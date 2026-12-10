@@ -8314,9 +8314,12 @@ Creates, every target named `name` or `name_...`:
   its pool after layout, or what a search plans in a later round.
 
 Its other targets that draw or simulate are manual: `bazel build` and `bazel
-test` of a wildcard draw no variant's layout and simulate nothing of it, and
-run no test of the sweep's but `name_check`. Building the sweep by its name
-builds every report, as its suite names its entries.""",
+test` of a wildcard of rules, `//...` or `:all`, draw no variant's layout and
+simulate nothing of it, and select no test of the sweep's but `name_check`. A
+wildcard of every target, `:*` or `//...:*`, selects the files that rules
+generate too, a variant's GDS, LVS report and extraction among them, and so
+builds them. Building the sweep by its name builds every report, as its suite
+names its entries.""",
     implementation = _ledare_sweep_impl,
     attrs = {
         "block": attr.label(

@@ -7734,48 +7734,49 @@ and after layout, with DRC, LVS and the sign-off checks (next entry); a sweep
 without layout, of a block with one or without, draws none ("A sweep of Bazel
 targets without layout, ...", below). Each report is its variant's check's,
 named, its block, PDK, module and netlist, before its records. A sweep is built
-by its name: nothing of it that a wildcard reaches draws or simulates, but its
-check, which builds the first planning round of each variant's spec pool before
-layout (blocks.md, "A sweep's targets are `testonly`, ..."). Exploring the
-StrongARM by hand showed why each part matters: five hand-picked conditions
-missed the real worst one, so a change predicted to reach 1.28 ns reached 1.34
-ns (with the extraction of the time); and without LVS, an extraction can look
-right and be wrong (signoff.md, "Post-layout results need a layout that passes
-LVS"). Its variants' Monte Carlo samples deal Ledare's estimates, as the block's
-checks' do, with the block's declines and overrides, which they inherit
-(`inherit_estimates`), and the sweep's own over them, which an exceptions file
-of its own states, each with a reason, to measure what an estimate costs the
-block or how it fares at another figure, and its legend and record say whose
-each is (decided by the user: proposals/done/estimates.md, decision 2, and the
-proposal's step 1): nothing that it finds reaches the block without the block's
-exceptions file's decline or override and its reason, which review reads, and a
-variant copied from it meets the block's own in its tests. A sweep's entries of
-the sign-off project each key's run's report from the variant's sign-off reports
-target (`<variant>_<pdk>_signoff_reports`), with a status entry (which is no
-report) for a key the PDK doesn't list or lists as unimplemented, and a reader
-that depends on no `PdkInfo` ("A sweep's entries of the sign-off are one for
-each key ...", below). Under `--keep_going`, each failure's scope follows what
-failed: a failing run action, or a fault that the sign-off rule finds in one
-check (`LedareSignoffFault`, in place of `fail()`), fails that run's keys'
-entries alone (both keys of a run that answers two, such as `drc` and
-`antenna`), leaving the variant's other reports intact; a failure of a
-prerequisite, such as a simulation pool's planning or solving or an input of a
-pool, fails every check that reads it; a failure in the variant's exceptions
-extraction fails its sign-off whole (and where no report of the variant built,
-its status and parameters entries being no reports, the reader records one
-failure of the whole variant); and an analysis failure of `ledare_pdk` or one of
-a PDK's tool targets fails every report on the PDK, while the reader still
-builds and renders the table with each failed sign-off key named by itself
-(`entry of <key>`). `framework_tests/private/sweeps/attribution/check.sh` holds
-all five cases on a real `--keep_going` build. A variant's values merge over the
-block's parameters, after the fields that it clears, so a sweep states only what
-changes; every variant keeps the block's requirements (see "What a use requires
-of a block is data"). A variant that changes a child's fields places a variant
-of the child that the sweep makes (`children`), so that no cell is undeclared
-(blocks.md, "A variant may put its own children and verification in place of its
-block's, ..."). Bazel caches and schedules the variants' checks, as many at once
-as `--jobs` allows, one CPU each, and a solver session is keyed by its request,
-so that a variant simulates only the sessions that no variant, block or build
+by its name: nothing of it that a wildcard of rules, `//...` or `:all`, reaches
+draws or simulates, but its check, which builds the first planning round of each
+variant's spec pool before layout (blocks.md, "A sweep's targets are `testonly`,
+..."). Exploring the StrongARM by hand showed why each part matters: five
+hand-picked conditions missed the real worst one, so a change predicted to reach
+1.28 ns reached 1.34 ns (with the extraction of the time); and without LVS, an
+extraction can look right and be wrong (signoff.md, "Post-layout results need a
+layout that passes LVS"). Its variants' Monte Carlo samples deal Ledare's
+estimates, as the block's checks' do, with the block's declines and overrides,
+which they inherit (`inherit_estimates`), and the sweep's own over them, which
+an exceptions file of its own states, each with a reason, to measure what an
+estimate costs the block or how it fares at another figure, and its legend and
+record say whose each is (decided by the user: proposals/done/estimates.md,
+decision 2, and the proposal's step 1): nothing that it finds reaches the block
+without the block's exceptions file's decline or override and its reason, which
+review reads, and a variant copied from it meets the block's own in its tests. A
+sweep's entries of the sign-off project each key's run's report from the
+variant's sign-off reports target (`<variant>_<pdk>_signoff_reports`), with a
+status entry (which is no report) for a key the PDK doesn't list or lists as
+unimplemented, and a reader that depends on no `PdkInfo` ("A sweep's entries of
+the sign-off are one for each key ...", below). Under `--keep_going`, each
+failure's scope follows what failed: a failing run action, or a fault that the
+sign-off rule finds in one check (`LedareSignoffFault`, in place of `fail()`),
+fails that run's keys' entries alone (both keys of a run that answers two, such
+as `drc` and `antenna`), leaving the variant's other reports intact; a failure
+of a prerequisite, such as a simulation pool's planning or solving or an input
+of a pool, fails every check that reads it; a failure in the variant's
+exceptions extraction fails its sign-off whole (and where no report of the
+variant built, its status and parameters entries being no reports, the reader
+records one failure of the whole variant); and an analysis failure of
+`ledare_pdk` or one of a PDK's tool targets fails every report on the PDK, while
+the reader still builds and renders the table with each failed sign-off key
+named by itself (`entry of <key>`).
+`framework_tests/private/sweeps/attribution/check.sh` holds all five cases on a
+real `--keep_going` build. A variant's values merge over the block's parameters,
+after the fields that it clears, so a sweep states only what changes; every
+variant keeps the block's requirements (see "What a use requires of a block is
+data"). A variant that changes a child's fields places a variant of the child
+that the sweep makes (`children`), so that no cell is undeclared (blocks.md, "A
+variant may put its own children and verification in place of its block's,
+..."). Bazel caches and schedules the variants' checks, as many at once as
+`--jobs` allows, one CPU each, and a solver session is keyed by its request, so
+that a variant simulates only the sessions that no variant, block or build
 simulated before (netlists_and_simulation.md, "A solver session is keyed by its
 request, ..."). A variant's layout is held to the electromigration limits as the
 block's test holds it, and its `em` column counts the nets' layers over their
