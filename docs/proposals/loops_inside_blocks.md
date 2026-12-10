@@ -15,7 +15,9 @@ and records the user's decisions of that day:
 - before and after layout from the start;
 - the type in Python;
 - its name, BrokenLoopGain;
-- after layout, an exact cut or a refusal.
+- after layout, an exact cut or a refusal;
+- the framework, in Rust, does both injections and Tian's combination, and the
+  type turns T into figures.
 
 One question is open ([below](#open-questions)): fd_ota's common-mode phase
 margin.
@@ -100,7 +102,8 @@ On 2026-12-10:
      and the views. It needs a rule on whether it leaves a block finished, and
      it would be thrown away later.
 5. **The type in Python,** on library/gain.py and `ledare_measurement` as
-   LoopGain is. The compile program's circuit edit stays Rust.
+   LoopGain is. The compile program's circuit edit stays Rust, and so, by
+   decision 8, do the two injections and Tian's combination.
    - *Why:* measurement types are the one thing that the user plans to keep as a
      user-facing Python API. A user shouldn't need to compile code to write a
      measurement, and the user doesn't want to build a Starlark DSL or the like,
@@ -134,6 +137,21 @@ On 2026-12-10:
      a burden on the writer, and the break after layout would differ from the
      terminal before it. It stays a possible later addition, if refusals ever
      block a real block.
+8. **The framework, in Rust, does both injections and Tian's combination, and
+   returns T(f); the type, in Python, turns T into figures.** The type plans one
+   simulation, which asks for the return ratio at the terminal. The compile
+   program writes one deck that runs both AC injections at the break. The runner
+   decodes both runs and computes T by the formula, beside the cut, and returns
+   T(f) in the result ([below](#before-layout)).
+   - *Why, in the user's words:*
+     - the arithmetic that has to be exact sits next to the cut, and is tested
+       once, in Rust, against a known answer;
+     - one simulation instead of two, so the type doesn't coordinate two runs
+       and pair their results.
+   - *Not a reason:* shrinking the type's Python. The user accepts measurement
+     logic in Python (decision 5), and doesn't want framework additions made
+     only to shrink one measurement's code.
+   - *Rejected:* the type running two simulations and combining them in Python.
 
 ## The loop gain at a break
 
@@ -434,14 +452,15 @@ T) of a response, or Tian's T of a break, by whether a field is set.
     devices share, and a resistor's or a capacitor's extracted card has no place
     of its own ([below](#after-layout)).
 
-- **What it plans:** two simulations, each the AC analysis that its parameters
-  state with a break at the terminal: one with a volt of AC in series, one with
-  an ampere into the device's side. A break is a field of a simulation beside
-  its drives, `Simulation.broken` in compile.proto, one at most.
+- **What it plans:** one simulation, the AC analysis that its parameters state,
+  which asks for the return ratio at the terminal: `Simulation.broken` in
+  compile.proto, beside the simulation's drives, one at most. The framework runs
+  both injections and combines them ([decision 8](#the-users-decisions);
+  [below](#before-layout)).
 
-- **What it reads:** of each analysis, the device's side's voltage and the
-  current through the series source, the result's `AnalysisResult.broken` in
-  protocol.proto. It makes T by the formula above.
+- **What it reads:** T(f), the framework's return ratio at the break, a complex
+  response over the analysis's frequencies, the result's `AnalysisResult.broken`
+  in protocol.proto. It reads no per-run vector, as the result exposes none.
 
 - **What it reports:** `GainFigures` (gain.proto), as LoopGain does:
 
@@ -475,11 +494,12 @@ T) of a response, or Tian's T of a break, by whether a field is set.
 library/broken_loop_gain.py and its proto, declared by `ledare_measurement` as
 LoopGain is, held by its purity test.
 
-- It calls gain.py's `sweep`, `figures` and `loop_figure`, and computes T from
-  the two runs in numpy. Before it reads a margin, it checks the phase
-  reference. The type is small: the plan, the formula, the phase reference.
-- The circuit edit isn't the type's. It is the compile program's, in Rust
-  ([below](#before-layout)).
+- It plans one simulation and reads T. Of T it does the rest: the established
+  phase reference, with the margin left unset without one; `GainFigures`, by
+  gain.py's `sweep` and `figures` where they apply; and the Bode figure, by
+  gain.py's `loop_figure`.
+- The circuit edit, the two injections and Tian's combination aren't the type's.
+  They are the framework's, in Rust ([below](#before-layout)).
 
 ## Before layout
 
@@ -494,12 +514,12 @@ schematic module, an instance's netlist:
   already, the instance's own connection serves. Each module on the path is
   copied and renamed, so that no other instance of a child shares the edit;
 - the testbench gains the probe between the two: a voltage source and a current
-  source, each 0 at DC, the run's one at 1 in AC. Ideal elements stay in the
-  testbench, as circuit.proto holds them, and a deck saves the testbench's own
-  nets and sources (ngspice decisions, "Simulations save only the testbench's
-  nets and sources at the points of their analyses.");
-- the bindings name the two nets and the source's current as the break's, never
-  as the fixture's, and the runner decodes them into `AnalysisResult.broken`.
+  source, each 0 at DC. Ideal elements stay in the testbench, as circuit.proto
+  holds them, and a deck saves the testbench's own nets and sources (ngspice
+  decisions, "Simulations save only the testbench's nets and sources at the
+  points of their analyses.");
+- the bindings name the device side's voltage and the source's current of each
+  run as the break's, never as the fixture's.
 
 **Only the probe excites the circuit.** In both runs the compile program sets
 the AC value of every other independent source of the fixture to 0, keeping its
@@ -512,10 +532,10 @@ network's inputs first.
   gf180mcuD, M11's gate reads 65.2 dB at DC in place of 78.8 dB; the crossover
   and the margin are as they were. Before layout the symmetric circuit keeps the
   differential drive off `cm`, so nothing moves.
-- **Its test (step 1)** is a fixture that drives AC into the loop itself: the
-  OTA's `in_use` follower (blocks/ota/ota.bench), whose `VIN` drives `inp` at 1
-  V AC, broken at M2's gate on `inn`. Its T must be the same as with `VIN`'s AC
-  zeroed by hand.
+- **Its test (step 1, in Rust)** is a fixture that drives AC into the loop
+  itself: the OTA's `in_use` follower (blocks/ota/ota.bench), whose `VIN` drives
+  `inp` at 1 V AC, broken at M2's gate on `inn`. Its T must be the same as with
+  `VIN`'s AC zeroed by hand.
 
 **One device, one node.** A schematic device is one card, its fingers `nf` and
 its units `m`. The break takes all of them behind its node: on gf180mcuD M16's
@@ -523,15 +543,39 @@ four copies are one card of `m=4`, and on sky130A, whose fingers the netlister
 writes as parallel devices, so are M11's four fingers. A break of one finger or
 one unit isn't expressible, and no use needs it.
 
-**Two runs, two decks.** The two simulations are of one structure. Today they
-are two sessions: the solver shares a session between requests that differ only
-in their testbench's sources' DC values, set by `alter`, and these differ in AC
-values (ngspice decisions, "Requests that differ only in their testbenches' own
-sources' DC values simulate in one solver session, ..."). A second session costs
-a model load, about 1 s on sky130A. Extending the sharing to the probe's AC
-magnitudes, 0 and 1, which `alter` writes exactly, would put both in one session
-with one operating point. That's an optimisation for later. Both runs solve the
-same netlist at 0 V and 0 A, so their operating points are the same.
+**One simulation, one deck, both runs.** The compile program writes one deck
+that runs the simulation's AC analysis twice at the break:
+
+- first with the series volt, the current source's AC at 0;
+- then, its sources' AC values set by `alter` or an equivalent within the deck,
+  with the ampere into the device's side, the voltage source's AC at 0.
+
+Every other source's AC is 0 in both. Both runs solve one netlist at 0 V and 0
+A, in one session, so their operating points are the same. The scratch runs
+above used two decks; one deck's `alter` of an AC magnitude wasn't tried.
+
+**The runner computes T,** in Rust, beside the cut. Its decoding reads both
+runs' device-side voltage and series current, and computes T = S / (1 − S) by
+the formula ([above](#the-loop-gain-at-a-break)). It returns T(f) in the result,
+`AnalysisResult.broken`, a complex response over the analysis's frequencies, in
+place of the raw voltage and current.
+
+- **The formula lives once,** in a module beside the terminal's walk
+  (ledare/sim/compile/broken.rs). The runner's decoding (`spec_decode`) and the
+  framework's decode extension, for in-process callers, both link it, so a
+  type's program and an in-process caller read one T.
+- **T needs a home in the result.** A result names its analyses' plots and holds
+  none of their values (decisions/specs.md, "A request of a type's calls has one
+  form of a result, ..."). T is computed, not a vector of ngspice's plot. So
+  either the result carries T's values, the one computed series that a result
+  holds, which revises that decision; or the runner writes T into a plot of its
+  own, which the result names as it names the solver's. Step 1 settles which,
+  and records the revision.
+- **Its tests are Rust's,** of the framework's T directly:
+  - the bilateral circuit ([above](#holding-the-arithmetic-to-a-known-answer)),
+    held to its nodal matrix;
+  - the OTA's `in_use` follower broken at M2's gate, held to the same with
+    `VIN`'s AC zeroed by hand.
 
 ## After layout
 
@@ -722,24 +766,28 @@ Read on main at 6ee5699d2.
 The work lands as changes for review in an order that keeps every test passing.
 No spec uses the type before step 4.
 
-1. **The role and the break before layout.**
+1. **The role, the break before layout, and T.**
    - `ledare.Terminal` in roles.proto, and the checker's recognition of it.
    - The terminal's own walk (ledare/sim/compile/terminal.rs), the runner's
      resolution and its refusals. Its tests include a dotted net spelled as a
      terminal's path, `DUT.M1.d` beside a net named `M1.d`, which the walk reads
      as M1's drain, and a device of a nested instance, `DUT.X1.M3.g`.
-   - `Simulation.broken` and `AnalysisResult.broken`.
-   - The compile program's edit of a schematic module, in Rust: the other
-     sources' AC values zeroed, the saves and bindings, and the runner's
-     decoding. Until step 3 it refuses a module of cards, naming that step.
-   - Its tests:
+   - `Simulation.broken` and `AnalysisResult.broken`, T(f), and T's home in the
+     result ([above](#before-layout)).
+   - The compile program's edit of a schematic module, in Rust: one deck that
+     runs both injections, the other sources' AC values zeroed, the saves and
+     bindings. Until step 3 it refuses a module of cards, naming that step.
+   - The runner's decoding of both runs, and Tian's combination in Rust
+     (ledare/sim/compile/broken.rs), linked by `spec_decode` and the framework's
+     decode extension.
+   - Its tests, in Rust, of the framework's T:
      - the bilateral circuit [above](#holding-the-arithmetic-to-a-known-answer),
-       its T held to its nodal matrix's;
-     - the OTA's `in_use` follower broken at M2's gate, its T held to the same
-       with `VIN`'s AC zeroed by hand;
+       held to its nodal matrix;
+     - the OTA's `in_use` follower broken at M2's gate, held to the same with
+       `VIN`'s AC zeroed by hand;
      - and the refusals.
 2. **BrokenLoopGain,** in Python on gain.py and `ledare_measurement`.
-   - Its plan, extraction and show.
+   - Its plan of one simulation, its reading of T, its figures and its show.
    - Its established phase reference, and the margin unavailable without one,
      tested on a sweep that starts above a loop's dominant pole.
    - Its row in measurement_types.md's library and its role in bench_format.md.
@@ -775,24 +823,28 @@ words:
   user's decision of 2026-12-10 ([5](#the-users-decisions)); a Rust harness is
   rejected (2).
 - A new entry for BrokenLoopGain (2):
-  - Tian's method, and the formula in the paper's terms;
+  - Tian's method, the framework's T, and the formula in the paper's terms;
   - what T judges and doesn't, and the phase reference;
   - the break's choice;
   - its name, by the user's decision;
   - the rejected alternatives under [Not proposed](#not-proposed).
+- "A request of a type's calls has one form of a result, ...": T's home, a
+  computed series in the result or a plot that the runner writes (1).
 
 In
 [decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
 a new entry beside "Probes walk the circuit.": a break moves a device's terminal
-onto a node of its own, with the probe in the testbench (1), and, of an
-extracted block, every finger that its places name, by the cut (3).
+onto a node of its own, with the probe in the testbench, and the framework
+computes T from its two runs, in one deck (1); and, of an extracted block, every
+finger that its places name, by the cut (3).
 
 In [the ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md):
 
 - "Simulations save only the testbench's nets and sources at the points of their
   analyses.": a break's nets and source too (1);
-- "Requests that differ only in their testbenches' own sources' DC values ...":
-  unchanged, the two runs two sessions, until the sharing takes AC magnitudes.
+- a new entry, or an addition to "The compile program compiles a stage's file of
+  simulations, ...": a broken simulation's deck runs its AC analysis twice, the
+  probe's AC values set by `alter` or an equivalent between (1).
 
 In [decisions/signoff.md](../internal/decisions/signoff.md), "An extracted
 netlist says where each transistor is.": the compile program reads the places
@@ -810,10 +862,12 @@ for a break too (3).
   null double injection measures. It ignores reverse transmission and gives the
   break a direction. It reads nothing at a drain, and 80.7° where the bilateral
   circuit above has 60.7°. At fd_ota's gates it agrees with T.
-- **The loop gain as an analysis of the simulator,** as a stability analysis of
-  a commercial simulator does, the solver combining the two runs. That moves a
-  measurement's arithmetic out of its type, where Ledare keeps it, into the
-  simulator, and a plot holds the simulator's vectors, not a type's figures.
+- **The combination in ngspice,** the deck's own control language combining the
+  two runs into a vector. The arithmetic that has to be exact would then be
+  ngspice script, tested through a deck, not Rust beside the cut, tested once.
+- **The raw per-run vectors in the result:** each run's device-side voltage and
+  series current. No type needs them, and the result gives T alone. They can be
+  added if a type ever needs them.
 - **The probe inside the block's subcircuit.** Ideal elements stay in the
   testbench, and a source's current inside an instance is no vector that a deck
   saves today.
