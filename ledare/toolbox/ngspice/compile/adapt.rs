@@ -830,28 +830,6 @@ fn path_netlist<'a>(module: &'a mut Module, path: &str) -> Result<&'a mut Netlis
     }
 }
 
-/// The independent source's value of `device`, if it is one, matching every
-/// kind.
-fn independent_value(device: &Device) -> Option<&SourceValue> {
-    match &device.kind {
-        Some(device::Kind::VoltageSource(source)) => source.value.as_option(),
-        Some(device::Kind::CurrentSource(source)) => source.value.as_option(),
-        Some(
-            device::Kind::Mosfet(_)
-            | device::Kind::PdkResistor(_)
-            | device::Kind::PdkCapacitor(_)
-            | device::Kind::PdkDiode(_)
-            | device::Kind::IdealResistor(_)
-            | device::Kind::IdealCapacitor(_)
-            | device::Kind::IdealInductor(_)
-            | device::Kind::Vcvs(_)
-            | device::Kind::Vccs(_)
-            | device::Kind::Switch(_),
-        )
-        | None => None,
-    }
-}
-
 /// The independent source's value of `device`, if it is one and has one,
 /// matching every kind.
 fn source_value_mut(device: &mut Device) -> Option<&mut SourceValue> {
@@ -874,6 +852,86 @@ fn source_value_mut(device: &mut Device) -> Option<&mut SourceValue> {
     }
 }
 
+/// Sets the AC magnitude and phase of every independent source of every
+/// module of netlists that `package`'s top reaches to 0 where either isn't,
+/// keeping its DC value, its waveform and its nets, and names each module
+/// so edited, and each that instantiates one, up to the top, by its content
+/// anew, `<base>_<module_hash[:12]>` of `base`, every instance following
+/// it; the top keeps its name, which its caller gives it. Gives the
+/// renames, each old name with its new one. An edited module is renamed in
+/// place rather than copied, as every instance of it is quieted alike.
+fn quieted(
+    package: &mut Package,
+    base: &dyn Fn(&str) -> String,
+) -> Result<Vec<(String, String)>, String> {
+    let top = package.top.clone();
+    // The reached modules, each after every module that it instantiates.
+    let mut order: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+    fn visit(package: &Package, name: &str, seen: &mut HashSet<String>, order: &mut Vec<String>) {
+        if !seen.insert(name.to_string()) {
+            return;
+        }
+        if let Some(module) = package.modules.iter().find(|module| module.name == name)
+            && let Some(module::Body::Netlist(netlist)) = &module.body
+        {
+            for instance in &netlist.instances {
+                visit(package, &instance.module, seen, order);
+            }
+        }
+        order.push(name.to_string());
+    }
+    visit(package, &top, &mut seen, &mut order);
+    let mut renames: HashMap<String, String> = HashMap::new();
+    let mut renamed: Vec<(String, String)> = Vec::new();
+    for name in order {
+        let Some(at) = package
+            .modules
+            .iter()
+            .position(|module| module.name == name)
+        else {
+            return Err(format!("the testbench has no module {}", quoted(&name)));
+        };
+        let mut changed = false;
+        if let Some(module::Body::Netlist(netlist)) = &mut package.modules[at].body {
+            for device in &mut netlist.devices {
+                if let Some(value) = source_value_mut(device)
+                    && (value.ac_magnitude != 0.0 || value.ac_phase_degrees != 0.0)
+                {
+                    value.ac_magnitude = 0.0;
+                    value.ac_phase_degrees = 0.0;
+                    changed = true;
+                }
+            }
+            for instance in &mut netlist.instances {
+                if let Some(new) = renames.get(&instance.module) {
+                    instance.module = new.clone();
+                    changed = true;
+                }
+            }
+        }
+        if !changed || name == top {
+            continue;
+        }
+        let hash = canonical::module_hash(package, &name).map_err(|e| e.to_string())?;
+        let new = format!("{}_{}", base(&name), &hash[..12]);
+        if new == name {
+            continue;
+        }
+        if package.modules.iter().any(|module| module.name == new) {
+            return Err(format!(
+                "{}, its sources' AC values zeroed, would be {}, a module of the testbench",
+                quoted(&name),
+                quoted(&new)
+            ));
+        }
+        package.modules[at].name = new.clone();
+        renames.insert(name.clone(), new.clone());
+        renamed.push((name, new));
+    }
+    Ok(renamed)
+}
+
 /// Returns `fixture` broken at the terminal `path`, a MOSFET's drain, gate
 /// or source inside an instance of its testbench, as a `ledare.Terminal`
 /// names one (`DUT/M11.g`), and the probe at the break
@@ -890,14 +948,16 @@ fn source_value_mut(device: &mut Device) -> Option<&mut SourceValue> {
 ///   with what the fixture carries of it, its places moving to its copy;
 /// - the testbench gains the probe between the two ([`Probe`]), each source
 ///   0 at DC, the series one of [`SERIES_VOLTS`] AC and the shunt one of
-///   none, and every other source of it keeps its DC value and its
-///   waveform, its AC value 0, so that only the probe excites the circuit;
+///   none, a net that it adds named apart from the words that ngspice's
+///   `save` reads as its own;
+/// - every other independent source that the testbench reaches, its own
+///   and those of the modules below it, keeps its DC value, its waveform
+///   and its nets, its AC magnitude and phase 0, so that only the probe
+///   excites the circuit ([`quieted`]);
 /// - its top module is named by its content, as [`driven`] names it.
 ///
-/// Refuses a path that the terminal walk refuses, a terminal inside a block
-/// extracted from its layout, which a break doesn't reach yet, and a
-/// source with an AC value below the testbench's own module, whose value it
-/// can't zero.
+/// Refuses a path that the terminal walk refuses, and a terminal inside a
+/// block extracted from its layout, which a break doesn't reach yet.
 pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixture, Probe), String> {
     let found = sim_compile_terminal::terminal(&fixture.testbench, path, &fixture.schematics)?;
     if let Some(extracted) = &found.extracted {
@@ -917,6 +977,14 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
             .position(|module| module.name == name)
             .ok_or_else(|| format!("the testbench has no module {}", quoted(name)))
     };
+    let base = |name: &str| {
+        name.rsplit_once('_')
+            .map_or(name, |(prefix, _)| prefix)
+            .to_string()
+    };
+    // Only the probe excites the circuit: every source that the testbench
+    // reaches has its AC value 0 in the copy.
+    let mut renamed = quieted(&mut package, &base)?;
     // The modules of the path, the testbench's and each instance's, outermost
     // first.
     let mut chain: Vec<String> = vec![top.clone()];
@@ -930,39 +998,31 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
             .ok_or_else(|| format!("terminal {}: no instance {}", quoted(path), quoted(name)))?;
         chain.push(instance.module.clone());
     }
-    let reached = canonical::closure(&package, &top).map_err(|e| e.to_string())?;
-    for module in reached.modules.iter().filter(|module| module.name != top) {
-        if let Some(module::Body::Netlist(netlist)) = &module.body
-            && let Some(device) = netlist.devices.iter().find(|device| {
-                independent_value(device).is_some_and(|value| value.ac_magnitude != 0.0)
-            })
-        {
-            return Err(format!(
-                "a simulation that breaks a loop at {} zeroes every other source's AC value, \
-                 and {}, below the testbench's own module, has {}, whose value it can't zero",
-                quoted(path),
-                module.name,
-                quoted(&device.name)
-            ));
-        }
-    }
-    let base = |name: &str| {
-        name.rsplit_once('_')
-            .map_or(name, |(prefix, _)| prefix)
-            .to_string()
-    };
     let node_name = format!("{}_{}", found.device, found.pin.name());
     let depth = found.inside.len();
     // From the device's module up, each module's copy, and the ports of the
     // module below that carry the node and the net.
-    let mut renamed: Vec<(String, String)> = Vec::new();
     let mut below: Option<(String, String, String)> = None;
     let mut probe: Option<(String, String, Vec<String>)> = None;
     for level in (0..=depth).rev() {
         let at = position(&package, &chain[level])?;
         let mut module = package.modules[at].clone();
         let netlist = path_netlist(&mut module, path)?;
-        let mut nets = spice_writer::Names::new(netlist.nets.iter().map(String::as_str));
+        // A net that the break adds to the testbench is one that every deck
+        // saves, so it is named apart from the words that ngspice's `save`
+        // reads as its own, `all` among them (`spice_writer::saved_nets`).
+        let unsaved: &[(&str, &str)] = if level == 0 {
+            &spice_writer::UNSAVED_NETS
+        } else {
+            &[]
+        };
+        let mut nets = spice_writer::Names::new(
+            netlist
+                .nets
+                .iter()
+                .map(String::as_str)
+                .chain(unsaved.iter().map(|(word, _)| *word)),
+        );
         let node = nets.alloc(&node_name);
         netlist.nets.push(node.clone());
         let mut added = vec![node.clone()];
@@ -1054,12 +1114,6 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
         .map(|port| port.name.clone())
         .ok_or_else(|| format!("testbench {top} has no GROUND port"))?;
     let netlist = path_netlist(&mut package.modules[at], path)?;
-    for device in &mut netlist.devices {
-        if let Some(value) = source_value_mut(device) {
-            value.ac_magnitude = 0.0;
-            value.ac_phase_degrees = 0.0;
-        }
-    }
     let mut names = spice_writer::Names::new(
         netlist
             .instances
@@ -1104,31 +1158,43 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
     let package = canonical::canonicalize(&package).map_err(|e| e.to_string())?;
     let kept: HashSet<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
 
+    // What the fixture carries of a module, its places among them, moves to
+    // each module that it became, through every rename, a module quieted
+    // and then copied on the path among them, that an instance reaches.
+    let became = |name: &str| -> Vec<String> {
+        let mut found: Vec<String> = vec![name.to_string()];
+        let mut at = 0;
+        while at < found.len() {
+            for (old, new) in &renamed {
+                if *old == found[at] && !found.contains(new) {
+                    found.push(new.clone());
+                }
+            }
+            at += 1;
+        }
+        found
+            .into_iter()
+            .filter(|module| kept.contains(module.as_str()))
+            .collect()
+    };
     let mut places: Vec<(String, Vec<Place>)> = Vec::with_capacity(fixture.places.len());
     for (name, own) in &fixture.places {
-        if kept.contains(name.as_str()) {
-            places.push((name.clone(), own.clone()));
-        }
-        if let Some((_, copy)) = renamed.iter().find(|(old, _)| old == name) {
-            places.push((copy.clone(), own.clone()));
+        for module in became(name) {
+            places.push((module, own.clone()));
         }
     }
-    fn moved<T: Clone>(
+    fn moved_map<T: Clone>(
         found: &HashMap<String, T>,
-        renamed: &[(String, String)],
-        kept: &HashSet<&str>,
+        became: &dyn Fn(&str) -> Vec<String>,
     ) -> HashMap<String, T> {
-        let mut out: HashMap<String, T> = found
+        found
             .iter()
-            .filter(|(name, _)| kept.contains(name.as_str()))
-            .map(|(name, value)| (name.clone(), value.clone()))
-            .collect();
-        for (old, copy) in renamed {
-            if let Some(value) = found.get(old) {
-                out.insert(copy.clone(), value.clone());
-            }
-        }
-        out
+            .flat_map(|(name, value)| {
+                became(name)
+                    .into_iter()
+                    .map(move |module| (module, value.clone()))
+            })
+            .collect()
     }
     let probe = Probe {
         node,
@@ -1140,9 +1206,9 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
     Ok((
         ExtractedFixture {
             places,
-            units: moved(&fixture.units, &renamed, &kept),
-            stress_scales: moved(&fixture.stress_scales, &renamed, &kept),
-            schematics: moved(&fixture.schematics, &renamed, &kept),
+            units: moved_map(&fixture.units, &became),
+            stress_scales: moved_map(&fixture.stress_scales, &became),
+            schematics: moved_map(&fixture.schematics, &became),
             testbench: package,
             schematics_below_top: None,
         },

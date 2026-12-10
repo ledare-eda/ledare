@@ -4369,7 +4369,8 @@ _SIMULATOR_ESTIMATES = {
 # `in_use` follower, whose VIN drives inp at 1 V AC, broken at M2's gate,
 # compiled by `ngspice_compile`, solved by the kernel on each PDK's models
 # and decoded by the runner's decoder, reads as the follower with VIN's AC
-# zeroed by hand, to the bit (proposals/loops_inside_blocks.md, "Before
+# zeroed by hand, to the bit, and so does the follower whose VIN is inside a
+# module of the testbench's (proposals/loops_inside_blocks.md, "Before
 # layout"). Small: about 3 s on both PDKs (2026-12-10).
 rust_test(
     name = "broken_loop_test",
@@ -4411,6 +4412,7 @@ rust_test(
     use_libtest_harness = False,
     deps = [
         "//ledare:build_decode_rust",
+        "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim:index_rust_proto",

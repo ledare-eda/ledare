@@ -438,14 +438,22 @@ analysis (proposals/loops_inside_blocks.md, the user's decisions 1, 2 and 8 of
   what no instance reaches any more going with what the fixture carries of it,
   its places moving to its copy; and the testbench gains the probe between the
   two, a voltage source from the node to the net and a current source from
-  ground into the node, each 0 at DC. Every other source of the testbench keeps
-  its DC value and its waveform and has its AC value 0, so that only the probe
-  excites the circuit, as the paper's algorithm deactivates the network's inputs
-  first; a source with an AC value below the testbench's own module, which it
-  can't zero, is refused. The probe's node, its series source and a net that the
-  break adds to the testbench are bound as the break's (`Bindings.broken`),
-  never as the fixture's. A schematic device is one card, its fingers `nf` and
-  its units `m`, and the break takes all of them behind its node.
+  ground into the node, each 0 at DC. A net that the break adds to the
+  testbench, which every deck saves, is named apart from the words that
+  ngspice's `save` reads as its own too, so that a block's net `all` brought up
+  is `all_1` there (ngspice decisions, "A deck saves no net of a name that
+  ngspice's `save` reads as a word of its own, ..."). Every other independent
+  source that the testbench reaches, its own and those of the modules below it,
+  keeps its DC value, its waveform and its nets and has its AC magnitude and
+  phase 0, so that only the probe excites the circuit, as the paper's algorithm
+  deactivates the network's inputs first; a module so edited, and each that
+  instantiates one, is named by its content anew, in place, as every instance of
+  it is quieted alike (`quieted`), so that a fixture whose sources carry AC
+  breaks as the one generated with their AC 0, to the deck's byte. The probe's
+  node, its series source and a net that the break adds to the testbench are
+  bound as the break's (`Bindings.broken`), never as the fixture's. A schematic
+  device is one card, its fingers `nf` and its units `m`, and the break takes
+  all of them behind its node.
 - **After layout it refuses for now**: a terminal inside a module of cards, an
   extracted block, is refused, naming step 3 of the proposal, which breaks the
   extracted net at an exact cut.
@@ -470,7 +478,9 @@ analysis (proposals/loops_inside_blocks.md, the user's decisions 1, 2 and 8 of
   6.2e-15 relative (2026-12-10); and
   `//framework_tests/private:broken_loop_test` holds the OTA's `in_use` follower
   broken at M2's gate, its `VIN` at 1 V AC, to the same follower with `VIN`'s AC
-  zeroed by hand, on both PDKs, to the bit.
+  zeroed by hand, on both PDKs, to the bit, and the follower whose `VIN`, at 1 V
+  AC and 30°, is inside a module of the testbench's to the same with its AC
+  zeroed by hand, to the bit, and to the follower's own T, to 2.4e-13.
 
 *Rejected:* the probe walk for a terminal (it reads `DUT/M1.d` as the net
 `M1.d`); a terminal's path written with dots, `DUT.M11.g`, as the proposal first
@@ -486,7 +496,12 @@ deck saves the testbench's own nets and sources); the two runs combined in
 ngspice's control language (the arithmetic that has to be exact would be a
 deck's script, tested through a deck, rather than Rust beside the walk, tested
 once); the type running two simulations and combining them (the user's decision
-8: it would coordinate two runs and pair their results).
+8: it would coordinate two runs and pair their results); a source with an AC
+value below the testbench's own module refused (a nested testbench's source
+would keep a fixture from breaking that simulates as an ordinary AC run); such a
+module's sources quieted in place under its own name (its name would no longer
+be its content's, and the fixture would break otherwise than the one generated
+with their AC 0).
 
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
 Arrow file of its session's directory, and otherwise by the tests alone, with
