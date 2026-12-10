@@ -3631,16 +3631,23 @@ row of its own, whose centroids are apart whatever the gaps and whose second
 moments a gap changes alike; and, of a subcell whose part holds some of a group
 of MOSFETs or of capacitors and not all, a gap between its rows that the
 lowering derives, or frames side by side, as its placer can't see what such a
-gap moves (see [Subcells](#subcells)). The lowering holds each pair at mirror
-places, and a point that is its own image on the axis; where the contacts keep
-one off the axis, its conflict says where the axis stands. It holds the gaps
-held equal as wide as each other, and refuses images that can't stand. `finish`
-checks no correspondence. The symmetry test compares the extraction through the
-schematic's mirror map, where its `ParasiticSymmetry` asks, and each matched
-group's wiring by the electrical properties that the group asks for; the
-matching test measures the groups' geometry. Neither reads the diagram's
-symmetry statements, so the schematic's symmetry intents hold on the drawn cell
-whatever the diagram pairs.
+gap moves (see [Subcells](#subcells)). The expansion holds the centroids, not
+the second moments: widening a gap with a group's members on its two sides in
+equal shares changes each member's second moment about the group's centroid the
+more, the farther apart the member's centroids on the gap's two sides stand, so
+it parts the second moments of members whose centroids there stand at different
+distances apart, which the matching test measures at each size that it draws.
+Between rows, a pinned gap (`exact_gap`) holds them, as do rows that each stand
+every member's places at one height and in its share, as ABBA over BAAB does.
+The lowering holds each pair at mirror places, and a point that is its own image
+on the axis; where the contacts keep one off the axis, its conflict says where
+the axis stands. It holds the gaps held equal as wide as each other, and refuses
+images that can't stand. `finish` checks no correspondence. The symmetry test
+compares the extraction through the schematic's mirror map, where its
+`ParasiticSymmetry` asks, and each matched group's wiring by the electrical
+properties that the group asks for; the matching test measures the groups'
+geometry. Neither reads the diagram's symmetry statements, so the schematic's
+symmetry intents hold on the drawn cell whatever the diagram pairs.
 
 ## Reading and checking
 
