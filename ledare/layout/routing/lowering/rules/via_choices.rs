@@ -343,6 +343,37 @@ pub fn room_targets(
     first: &FirstPass,
     request: &Request,
 ) -> Result<Ordered<String, BTreeSet<String>>, Error> {
+    let mut rooms: HashMap<(&str, &str), usize> = HashMap::new();
+    for (owner, shape) in &first.drawn {
+        if tech.is_cut(&shape.layer) && via_of(nodes, owner).is_some() {
+            *rooms.entry((owner, &shape.layer)).or_insert(0) += 1;
+        }
+    }
+    targets_from(
+        tech,
+        graph,
+        nodes,
+        pins,
+        &|via| first.nets.get(via).map(String::as_str),
+        &|via, cut| rooms.get(&(via, cut)).copied().unwrap_or(1) == 1,
+        request,
+    )
+}
+
+/// Like `room_targets`, but determines whether a via's cut layer is naturally
+/// one cut via `is_single(via, cut)` instead of inspecting a single-cut pass's
+/// `drawn` shapes (`targets_from`). Reuses the exact conductor-pair union-find
+/// so parallel vias joining the same pair of conductors are never treated as
+/// single-cut connections.
+pub fn targets_from<'a>(
+    tech: &Tech,
+    graph: &Graph,
+    nodes: &Ordered<String, Node>,
+    pins: &Ordered<String, Shape>,
+    net_of: &dyn Fn(&str) -> Option<&'a str>,
+    is_single: &dyn Fn(&str, &str) -> bool,
+    request: &Request,
+) -> Result<Ordered<String, BTreeSet<String>>, Error> {
     let mut parent: HashMap<Key, Key> = HashMap::new();
     fn find(parent: &mut HashMap<Key, Key>, key: Key) -> Key {
         let mut key = key;
@@ -463,23 +494,13 @@ pub fn room_targets(
             );
         }
     }
-    let mut rooms: HashMap<(&str, &str), usize> = HashMap::new();
-    for (owner, shape) in &first.drawn {
-        if tech.is_cut(&shape.layer) && via_of(nodes, owner).is_some() {
-            *rooms.entry((owner, &shape.layer)).or_insert(0) += 1;
-        }
-    }
     let cuts = &tech.pdk().layout.cuts;
     let mut joined: Ordered<(String, Key, Key), Vec<String>> = Ordered::new();
     for n in &graph.nodes {
         let Some(Kind::Via(v)) = &n.kind else {
             continue;
         };
-        if first
-            .nets
-            .get(v.name.as_str())
-            .is_some_and(|net| single.contains(net))
-        {
+        if net_of(v.name.as_str()).is_some_and(|net| single.contains(net)) {
             continue;
         }
         let mut bottom = v.bottom.clone();
@@ -497,13 +518,7 @@ pub fn room_targets(
     }
     let mut found: Ordered<String, BTreeSet<String>> = Ordered::new();
     for ((cut, _, _), vias) in joined.iter() {
-        if vias.len() == 1
-            && rooms
-                .get(&(vias[0].as_str(), cut.as_str()))
-                .copied()
-                .unwrap_or(1)
-                == 1
-        {
+        if vias.len() == 1 && is_single(&vias[0], cut) {
             found
                 .setdefault(vias[0].clone(), BTreeSet::new)
                 .insert(cut.clone());

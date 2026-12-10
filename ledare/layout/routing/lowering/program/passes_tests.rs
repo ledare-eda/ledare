@@ -13,7 +13,7 @@ use trace_rust_proto::ledare::routing as trace;
 use work::{Limit, Limited, Spent};
 
 #[path = "../testing/request_testing.rs"]
-mod request_testing;
+pub(super) mod request_testing;
 
 use request_testing::graph::segment::Direction::{RIGHT, UP};
 use request_testing::{junction, object, rect, request, rich, segment};
@@ -1042,7 +1042,7 @@ fn a_failure_or_a_decision_that_its_message_cant_hold_is_refused() {
 
 // These requests state their geometry here. Events below are only call
 // counters for the promised zero-solve rebuild, never expected traces.
-mod rooms {
+pub(super) mod rooms {
     use super::*;
     use circuit_rust_proto::ledare::{
         Device, Intent, MatchGroup, Mosfet, Netlist, device, intent, match_group, module,
@@ -1066,7 +1066,7 @@ mod rooms {
 
     /// A 1000 nm m3 track between two row bounds, initially 400 nm apart.
     /// Its broad pin windows are outside the rows and do not move with them.
-    pub(super) fn track_request() -> lowering::Request {
+    pub(crate) fn track_request() -> lowering::Request {
         let mut native = placed::Rows::default();
         for (name, y) in [("upper", 500), ("lower", 0)] {
             let envelope = rect(-3000, y, 5000, y + 100);
@@ -1933,7 +1933,7 @@ mod rooms {
             });
     }
 
-    pub(super) fn move_upper(m: &mut lowering::Request, by: i64) {
+    pub(crate) fn move_upper(m: &mut lowering::Request, by: i64) {
         let native = native(m);
         native.rows[0].offset += by;
         let envelope = native.rows[0].envelope.get_or_insert_default();
@@ -13920,11 +13920,15 @@ mod construction_primitives {
             m
         };
         let site_req = base_req(true);
-        // `first` and `needed_room` validate sites and refuse until Step 2b-1b.
-        let first_err = first_of(&site_req).expect_err("sites refused in first");
-        assert!(
-            format!("{first_err:?}").contains("construction sites"),
-            "{first_err:?}"
+        // `first` lowers construction sites jointly and records the winning
+        // site choice; `room_of` and `needed_room` still refuse until Step 2b-2.
+        let Lowered::Drawn(first_drawn) = first_of(&site_req).expect("sites lowered in first")
+        else {
+            panic!("expected Lowered::Drawn");
+        };
+        assert_eq!(
+            first_drawn.choices.sites,
+            vec![("s0".into(), "one_via".into())]
         );
         let decoded_site = request(&site_req);
         let room_err =

@@ -1,0 +1,1010 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! An orbit's alternative's own model (`Local`;
+//! proposals/lowering_construction_choices.md, §2, "Sound pre-solve pruning
+//! and exact CP-SAT enforcement"): the graph that the alternative's choice
+//! makes of the graph without sites (`sites::materialized`), read and
+//! assembled once by the passes that assemble any graph (`reading`,
+//! `graph_footprints::assembled`), so that its rows are the rows that
+//! drawing it states; its arrays' selection (`array_rule::selected`), its
+//! accesses' bounds (`bounds_by_option`), the pairs of its shapes that the
+//! completion would order (`open_orders::offered_pairs`) and its pads'
+//! sides (`near_pairs`), each proved by its own differences, which are the
+//! graph's without sites (`D_uncond`) and the alternative's, frozen once
+//! built. What it adds to `D_uncond` is its own (`Extracted`): each row that
+//! names one of its private variables, and each of the others that
+//! `D_uncond`'s differences don't prove or its rows don't hold as they stand
+//! (no row is matched by its words or by a pattern of its variables); its
+//! wire length's and extent's terms beyond `D_uncond`'s; its own shapes,
+//! those of the graph's that it changes among them; its vias' choices of
+//! their cuts, their option rows and pads. An alternative that the
+//! statements leave no choice, whose graph the passes refuse or whose
+//! differences can't hold is ruled out, with why.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+use constraints::{Constraints, Edge};
+use exact::Ordered;
+use graph_footprints::{Pads, assembled, natural_single_cuts};
+use graph_order::Holders;
+use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::{Graph, Node};
+use metric::{Row, Solver};
+use open_orders::{Offered, Opening, offered_pairs};
+use placing::{Expr, Footprint, PieceWidths, Wide};
+use reading::Read;
+use request::Request;
+use results::{Clusters, CutChoice, LandingBound, way};
+use shapes::Shape;
+use sides::NearPair;
+use sites::Sites;
+use statements::single_vias;
+use tech::Tech;
+use via_rows::{CoupledGroup, OptionRows, Pick};
+
+use crate::{Error, ReadBounds, SideKey};
+
+/// What every orbit's alternative is assembled against (`Given`): the
+/// request as given, its sites as checked, the request of the graph without
+/// sites (`base`) with its graph's stated orders (`graph`), the pins and the
+/// objects, the base's choices of its vias' cuts every way (`every`) and
+/// their targets, the gaps held equal and the rules.
+pub struct Given<'a> {
+    pub request: &'a Request,
+    pub sites: &'a Sites<'a>,
+    pub base: &'a Request,
+    pub graph: &'a Graph,
+    pub pins: &'a Ordered<String, Shape>,
+    pub objects: Option<&'a Ordered<String, lowered_rows::Object>>,
+    pub every: &'a [CutChoice],
+    pub targets: &'a Ordered<String, BTreeSet<String>>,
+    pub alike: &'a [Vec<usize>],
+    pub tech: &'a Tech,
+}
+
+/// A near pair of an alternative's own (`NearLocal`), whose pad or shape is
+/// its: the pair as the alternative's model found it, and its side's key
+/// with the pads and shapes by which the solve's point says which side it
+/// took (`side_key`, `sides::key_relation`).
+pub(crate) struct NearLocal {
+    pub pair: NearPair,
+    pub key: SideKey,
+    pub pads: Vec<Footprint>,
+    pub shapes: Vec<(Footprint, bool)>,
+}
+
+/// Why an orbit's alternative is ruled out before the joint solve (`Dead`):
+/// either structurally (excluded by statements or a malformed/unbuildable
+/// alternative) or geometrically (its local differences contradicted the
+/// current placement, tagged so Step 2b-2 can trigger open-site `room_of`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DeadKind {
+    Structural,
+    Geometry,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Dead {
+    pub kind: DeadKind,
+    pub why: String,
+}
+
+/// An orbit's alternative's own model (`Local`): its orbit by place, the
+/// binary that draws it (its first site's), the choice of each of its sites,
+/// and why it is ruled out, if it is; its private items' names and nodes;
+/// its frozen differences (`probe`), which every proof of its own reads;
+/// what it adds to `D_uncond`, once extracted; its own shapes and rooms; its
+/// vias' choices, their targets and statements of one cut, their option rows
+/// and pads' edges; its pads as assembled, for the bounds that the decision
+/// carries; its accesses' bounds as read; its arrays' selection; the pairs
+/// that its completion orders; its near pairs; and its pieces' widths, by
+/// which a side is read.
+pub(crate) struct Local<S: Solver + Clone> {
+    pub orbit: usize,
+    pub guard: String,
+    pub choice: Vec<(String, String)>,
+    pub dead: Option<Dead>,
+    pub private: BTreeSet<String>,
+    pub own_nodes: Ordered<String, Node>,
+    pub probe: Option<Constraints<S>>,
+    pub variables: BTreeSet<String>,
+    pub edges: Vec<Edge>,
+    pub sums: Vec<Row>,
+    pub objective: Ordered<String, i64>,
+    pub extent: Ordered<String, i64>,
+    pub cell_box: Ordered<String, i64>,
+    pub ties: Vec<String>,
+    pub footprints: Vec<Footprint>,
+    pub rooms: Vec<Footprint>,
+    pub choices: Vec<CutChoice>,
+    pub coupled: Vec<CoupledGroup>,
+    pub targets: Ordered<String, BTreeSet<String>>,
+    pub stated: BTreeSet<String>,
+    pub option_rows: OptionRows,
+    pub guarded_joint: Vec<(String, Pick, Vec<Wide>)>,
+    pub guarded_barred: Vec<(String, Pick, String)>,
+    pub edge_vars: Ordered<String, Vec<String>>,
+    pub pads: Option<Pads>,
+    pub read_bounds: Option<ReadBounds>,
+    pub clusters: Clusters,
+    pub offered: Vec<Offered>,
+    pub near: Vec<NearLocal>,
+    pub widths: Option<PieceWidths>,
+    pub slot_extents: Ordered<String, Vec<Footprint>>,
+    pub slot_own: Ordered<String, Vec<Footprint>>,
+    pub slot_rooms: Ordered<String, Vec<Footprint>>,
+    pub slot_widened: Ordered<String, String>,
+    pub default_space: Option<i64>,
+    pub widths_used: BTreeSet<String>,
+}
+
+impl<S: Solver + Clone> Local<S> {
+    /// An alternative ruled out before its model is built, `dead`.
+    fn ruled_out(orbit: usize, guard: String, choice: Vec<(String, String)>, dead: Dead) -> Self {
+        Local {
+            orbit,
+            guard,
+            choice,
+            dead: Some(dead),
+            private: BTreeSet::new(),
+            own_nodes: Ordered::new(),
+            probe: None,
+            variables: BTreeSet::new(),
+            edges: Vec::new(),
+            sums: Vec::new(),
+            objective: Ordered::new(),
+            extent: Ordered::new(),
+            cell_box: Ordered::new(),
+            ties: Vec::new(),
+            footprints: Vec::new(),
+            rooms: Vec::new(),
+            choices: Vec::new(),
+            coupled: Vec::new(),
+            targets: Ordered::new(),
+            stated: BTreeSet::new(),
+            option_rows: OptionRows::default(),
+            guarded_joint: Vec::new(),
+            guarded_barred: Vec::new(),
+            edge_vars: Ordered::new(),
+            pads: None,
+            read_bounds: None,
+            clusters: Clusters::default(),
+            offered: Vec::new(),
+            near: Vec::new(),
+            widths: None,
+            slot_extents: Ordered::new(),
+            slot_own: Ordered::new(),
+            slot_rooms: Ordered::new(),
+            slot_widened: Ordered::new(),
+            default_space: None,
+            widths_used: BTreeSet::new(),
+        }
+    }
+}
+
+/// The names of the items of `choice`'s alternatives (`private_items`):
+/// their nodes, segments, accesses and copper groups.
+fn private_items(sites: &Sites<'_>, choice: &[(String, String)]) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    for (site, alternative) in choice {
+        let s = &sites.graph.sites[sites.place(site).expect("a checked site")];
+        let a = s
+            .alternatives
+            .iter()
+            .find(|a| &a.name == alternative)
+            .expect("a checked alternative");
+        found.extend(a.nodes.iter().map(|n| sites::node_name(n).to_string()));
+        found.extend(a.segments.iter().map(|s| s.name.clone()));
+        found.extend(a.accesses.iter().map(|x| x.name.clone()));
+        found.extend(a.copper_groups.iter().map(|g| g.name.clone()));
+    }
+    found
+}
+
+/// Result of [`private_choices`]: pure-private cut choices, conditional
+/// couplings onto unconditional base choices, private target vias, and
+/// explicitly stated single-cut private vias.
+struct PrivateChoices {
+    choices: Vec<CutChoice>,
+    coupled: Vec<CoupledGroup>,
+    targets: Ordered<String, BTreeSet<String>>,
+    stated: BTreeSet<String>,
+}
+
+/// The choices of the cuts of `read`'s private vias, `private`, and which
+/// of them a statement keeps at one cut (`private_choices`): each private
+/// via of a cut that no net of the statements keeps single whole, a target
+/// offered every way of its cuts, its group and its group without
+/// statements as `passes::choices_of` gives a via's, or, where a statement
+/// keeps it at one cut, a choice of one cut; mixed base/private groups are
+/// split into a pure-private choice plus a [`CoupledGroup`] so unconditional
+/// base choices are never overwritten or made conditional. Preserves typed
+/// `Error::Rules` so tech-rule failures propagate as fatal errors.
+fn private_choices(
+    given: &Given<'_>,
+    request: &Request,
+    graph: &Graph,
+    read: &Read<'_>,
+    private: &BTreeSet<String>,
+    orbit: usize,
+    guard: &str,
+) -> Result<PrivateChoices, Error> {
+    let tech = given.tech;
+    let mut nodes: Ordered<String, Node> = Ordered::new();
+    for n in &graph.nodes {
+        nodes.insert(proofs::name(n).to_string(), n.clone());
+    }
+    let stated_at: BTreeSet<String> = single_vias(&request.stated)
+        .into_iter()
+        .map(|(v, _)| v)
+        .collect();
+    let mut natural_single: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for n in &graph.nodes {
+        let Some(Kind::Via(v)) = &n.kind else {
+            continue;
+        };
+        let cuts = natural_single_cuts(read, given.pins, v)?;
+        if !cuts.is_empty() {
+            natural_single.insert(v.name.clone(), cuts);
+        }
+    }
+    let raw_targets = via_choices::targets_from(
+        tech,
+        graph,
+        &nodes,
+        given.pins,
+        &|via| read.nets.get(via).map(String::as_str),
+        &|via, cut| natural_single.get(via).is_some_and(|s| s.contains(cut)),
+        request,
+    )
+    .map_err(|e| match e {
+        via_choices::Error::Layout(text) => Error::Layout(text),
+        via_choices::Error::Rules(e) => Error::Rules(e),
+    })?;
+    let mut targets: Ordered<String, BTreeSet<String>> = Ordered::new();
+    let mut stated: BTreeSet<String> = BTreeSet::new();
+    let mut stated_cuts: HashMap<String, BTreeSet<String>> = HashMap::new();
+    for (v, cuts) in raw_targets.iter() {
+        if !private.contains(v) {
+            continue;
+        }
+        if stated_at.contains(v) {
+            stated.insert(v.clone());
+            stated_cuts.insert(v.clone(), cuts.clone());
+        } else {
+            targets.insert(v.clone(), cuts.clone());
+        }
+    }
+    // The base's targets too, which a statement of two cuts or an access
+    // envelope may couple with a private via.
+    let mut every = given.targets.clone();
+    for (v, cuts) in targets.iter() {
+        every.insert(v.clone(), cuts.clone());
+    }
+    let mut all: Vec<String> = every.iter().map(|(v, _)| v.clone()).collect();
+    all.extend(stated.iter().cloned());
+    let free = via_choices::coupled_groups(graph, &nodes, &via_choices::mirror_groups(graph, &all));
+    let kept: Vec<String> = every.iter().map(|(v, _)| v.clone()).collect();
+    let groups =
+        via_choices::coupled_groups(graph, &nodes, &via_choices::mirror_groups(graph, &kept));
+    let raw: Vec<CutChoice> =
+        via_choices::cut_choices(request, graph, &nodes, &every, &groups, given.pins, tech)
+            .map_err(|e| match e {
+                via_choices::Error::Layout(text) => Error::Layout(text),
+                via_choices::Error::Rules(e) => Error::Rules(e),
+            })?;
+    let mut base_by_via: HashMap<&str, &CutChoice> = HashMap::new();
+    for bc in given.every {
+        for (v, _) in &bc.members {
+            base_by_via.insert(v.as_str(), bc);
+        }
+    }
+    let mut choices: Vec<CutChoice> = Vec::new();
+    let mut coupled: Vec<CoupledGroup> = Vec::new();
+    for mut c in raw {
+        if let Some(group) = free.get(c.members[0].0.as_str()) {
+            c.free = group.clone();
+        }
+        let mut base_members: Vec<(String, BTreeSet<String>)> = Vec::new();
+        let mut priv_members: Vec<(String, BTreeSet<String>)> = Vec::new();
+        for (v, cuts) in &c.members {
+            if private.contains(v) {
+                priv_members.push((v.clone(), cuts.clone()));
+            } else {
+                base_members.push((v.clone(), cuts.clone()));
+            }
+        }
+        if base_members.is_empty() {
+            choices.push(c);
+            continue;
+        }
+        let mut base_choices: Vec<String> = Vec::new();
+        for (v, _) in &base_members {
+            if let Some(bc) = base_by_via.get(v.as_str())
+                && !base_choices.contains(&bc.name)
+            {
+                base_choices.push(bc.name.clone());
+            }
+        }
+        if !priv_members.is_empty() {
+            let priv_cuts: BTreeSet<String> = priv_members
+                .iter()
+                .flat_map(|(_, cuts)| cuts.iter().cloned())
+                .collect();
+            let priv_options: Vec<Vec<(String, results::Way)>> = c
+                .options
+                .iter()
+                .map(|opt| {
+                    let w = way(opt);
+                    priv_cuts.iter().map(|cut| (cut.clone(), w)).collect()
+                })
+                .collect();
+            let priv_name = priv_members[0].0.clone();
+            choices.push(CutChoice {
+                name: priv_name.clone(),
+                members: priv_members,
+                options: priv_options,
+                axis: c.axis.clone(),
+                line: c.line.clone(),
+                left_out: BTreeSet::new(),
+                free: c.free.clone(),
+            });
+            if !base_choices.is_empty() {
+                coupled.push(CoupledGroup {
+                    orbit,
+                    guard: guard.to_string(),
+                    priv_choice: Some(priv_name),
+                    base_choices,
+                    combined: c,
+                });
+            }
+        } else if base_choices.len() >= 2 {
+            coupled.push(CoupledGroup {
+                orbit,
+                guard: guard.to_string(),
+                priv_choice: None,
+                base_choices,
+                combined: c,
+            });
+        } else if let [base_name] = base_choices.as_slice()
+            && let Some(bc) = given.every.iter().find(|x| &x.name == base_name)
+        {
+            let base_ways: BTreeSet<results::Way> = bc
+                .options
+                .iter()
+                .map(|o| way(o))
+                .filter(|w| !bc.left_out.contains(w))
+                .collect();
+            let new_ways: BTreeSet<results::Way> = c.options.iter().map(|o| way(o)).collect();
+            if c.axis != bc.axis || c.line != bc.line || new_ways != base_ways {
+                coupled.push(CoupledGroup {
+                    orbit,
+                    guard: guard.to_string(),
+                    priv_choice: None,
+                    base_choices,
+                    combined: c,
+                });
+            }
+        }
+    }
+    for v in &stated {
+        let Some(cuts) = stated_cuts.get(v.as_str()) else {
+            continue;
+        };
+        let mut one = via_choices::one_cut(v, cuts);
+        one.axis = via_choices::free_axis(graph, &nodes, &free, v);
+        if let Some(group) = free.get(v.as_str()) {
+            one.free = group.clone();
+        }
+        choices.push(one);
+    }
+    Ok(PrivateChoices {
+        choices,
+        coupled,
+        targets,
+        stated,
+    })
+}
+
+/// A footprint's identity across two models of the graph (`shape_key`):
+/// its owner, layer, net and edges, but not what it joins, which an
+/// alternative may add to.
+fn shape_key(f: &Footprint) -> (String, String, String, [Expr; 4]) {
+    (
+        f.owner.clone(),
+        f.layer.clone(),
+        f.net.clone(),
+        [f.x0.clone(), f.y0.clone(), f.x1.clone(), f.y1.clone()],
+    )
+}
+
+/// A canonical key for a linear sum row (`RowKey`): sorted terms, bounds,
+/// and optional enforcement literal.
+pub type RowKey = (Vec<(String, i64)>, i64, Option<i64>, Option<(String, bool)>);
+
+/// A canonical key for an option-row difference (`DiffKey`): endpoints and
+/// distance in nm.
+pub type DiffKey = (String, String, i128);
+
+fn diff_key(d: &Wide) -> DiffKey {
+    (d.before.clone(), d.after.clone(), d.distance)
+}
+
+/// What `D_uncond`, the model of the graph without sites, holds of its own
+/// (`Uncond`), by which an alternative's model is told apart from it: its
+/// variables, its differences by their two variables, its rows as they
+/// stand, its wire length's and extent's terms, its ties, its shapes, and
+/// its base `OptionRows`.
+pub struct Uncond {
+    pub variables: BTreeSet<String>,
+    pub edges: HashMap<(String, String), i64>,
+    pub sums: HashSet<RowKey>,
+    pub objective: Ordered<String, i64>,
+    pub extent: Ordered<String, i64>,
+    pub ties: HashSet<String>,
+    pub shapes: HashSet<(String, String, String, [Expr; 4])>,
+    pub option_by: HashMap<(String, usize), HashSet<DiffKey>>,
+    pub option_dropped: HashSet<(String, usize)>,
+    pub option_joint: HashMap<Pick, HashSet<DiffKey>>,
+    pub option_barred: HashSet<Pick>,
+}
+
+/// A row as it stands, for telling an alternative's from `D_uncond`'s:
+/// its terms sorted, its bounds and its literal.
+pub fn row_key(r: &Row) -> RowKey {
+    let mut terms = r.terms.clone();
+    terms.sort();
+    (terms, r.lower, r.upper, r.enforcement.clone())
+}
+
+impl Uncond {
+    /// What `constraints`, `D_uncond`, its shapes (`footprints`, `rooms`),
+    /// and its base `option_rows` hold.
+    pub fn of<S: Solver + Clone>(
+        constraints: &Constraints<S>,
+        footprints: &[Footprint],
+        rooms: &[Footprint],
+        option_rows: &OptionRows,
+    ) -> Uncond {
+        let mut option_by: HashMap<(String, usize), HashSet<DiffKey>> = HashMap::new();
+        for (name, options) in option_rows.by.iter() {
+            for (k, diffs) in options.iter().enumerate() {
+                option_by.insert((name.clone(), k), diffs.iter().map(diff_key).collect());
+            }
+        }
+        let mut option_dropped: HashSet<(String, usize)> = HashSet::new();
+        for (name, dropped) in option_rows.dropped.iter() {
+            for (k, _) in dropped.iter() {
+                option_dropped.insert((name.clone(), *k));
+            }
+        }
+        let mut option_joint: HashMap<Pick, HashSet<DiffKey>> = HashMap::new();
+        for (pick, diffs) in &option_rows.joint {
+            option_joint
+                .entry(pick.clone())
+                .or_default()
+                .extend(diffs.iter().map(diff_key));
+        }
+        let option_barred: HashSet<Pick> = option_rows
+            .barred
+            .iter()
+            .map(|(pick, _)| pick.clone())
+            .collect();
+        Uncond {
+            variables: constraints.variables.clone(),
+            edges: constraints
+                .edges
+                .iter()
+                .map(|e| ((e.before.clone(), e.after.clone()), e.distance))
+                .collect(),
+            sums: constraints.sums().iter().map(row_key).collect(),
+            objective: constraints.objective.clone(),
+            extent: constraints.extent.clone(),
+            ties: constraints.ties.iter().cloned().collect(),
+            shapes: footprints.iter().chain(rooms).map(shape_key).collect(),
+            option_by,
+            option_dropped,
+            option_joint,
+            option_barred,
+        }
+    }
+}
+
+/// `orbit`'s alternative `k`'s model (`local`), assembled once against the
+/// graph without sites, `uncond` its model; ruled out where the statements
+/// leave it no choice, its graph is refused or its differences can't hold.
+pub(crate) fn local<S: Solver + Clone>(
+    given: &Given<'_>,
+    uncond: &Uncond,
+    orbit: usize,
+    k: usize,
+    solver: S,
+) -> Result<Local<S>, Error> {
+    let sites = given.sites;
+    let o = &sites.orbits[orbit];
+    let first = &sites.graph.sites[o.sites[0]];
+    let guard = sites::binary(&first.name, o.alternatives[k][0]);
+    let choice = sites.orbit_choice(orbit, k);
+    let structural = |why: String| {
+        Local::ruled_out(
+            orbit,
+            guard.clone(),
+            choice.clone(),
+            Dead {
+                kind: DeadKind::Structural,
+                why,
+            },
+        )
+    };
+    if let Some(why) = sites.orbit_excluded(orbit, k, &given.request.stated) {
+        return Ok(structural(why));
+    }
+    let (mut graph, stated) =
+        match sites::materialized(sites, &given.request.stated, &choice, false) {
+            Ok(found) => found,
+            Err(why) => return Ok(structural(why)),
+        };
+    if !graph.sites.is_empty() {
+        let pending: HashSet<&str> = graph
+            .sites
+            .iter()
+            .flat_map(|s| s.images.iter().map(|i| i.correspondence.as_str()))
+            .chain(
+                sites
+                    .graph
+                    .correspondences
+                    .iter()
+                    .filter(|c| {
+                        c.pairs.iter().any(|p| {
+                            sites.slot_site(&p.first).is_some()
+                                || sites.slot_site(&p.second).is_some()
+                        })
+                    })
+                    .map(|c| c.name.as_str()),
+            )
+            .collect();
+        graph
+            .correspondences
+            .retain(|c| !c.pairs.is_empty() || !pending.contains(c.name.as_str()));
+    }
+    let request = Request {
+        graph,
+        stated,
+        ..given.base.clone()
+    };
+    let objects = request.objects.clone().unwrap_or_default();
+    let (graph, _) = open_orders::stated_orders(&request, &request.graph, &objects);
+    let private = private_items(sites, &choice);
+    let mut own_nodes: Ordered<String, Node> = Ordered::new();
+    for n in &graph.nodes {
+        let name = proofs::name(n);
+        if private.contains(name) {
+            own_nodes.insert(name.to_string(), n.clone());
+        }
+    }
+    let classify = |error: Error| -> Result<Local<S>, Error> {
+        Ok(Local::ruled_out(
+            orbit,
+            guard.clone(),
+            choice.clone(),
+            dead_or_fatal(error)?,
+        ))
+    };
+    let mut read = match reading::read(&request, &graph, given.pins, given.objects, given.tech) {
+        Ok(read) => read,
+        Err(e) => return classify(Error::from(e)),
+    };
+    let widths_used = widths::used_names(&read.graph, &read.nets, given.tech);
+    let PrivateChoices {
+        choices,
+        coupled,
+        targets,
+        stated,
+    } = match private_choices(given, &request, &graph, &read, &private, orbit, &guard) {
+        Ok(found) => found,
+        Err(e) => return classify(e),
+    };
+    let mut every: Vec<CutChoice> = given.every.to_vec();
+    every.extend(choices.iter().map(CutChoice::every_way));
+    let held_rows = match reading::rows_held(&request, &read.graph, given.pins, &read.objects, true)
+    {
+        Ok(held) => held,
+        Err(e) => return classify(Error::from(e)),
+    };
+    // Pass `completing = false` so `Stated::Ordered` touching this orbit is
+    // stated directly into `asm.constraints` (using `graph_rows::graph_orders`)
+    // rather than deferred to completion and suppressed by `offered_pairs`.
+    let mut asm = match assembled(
+        &mut read, &held_rows, given.pins, &every, None, false, false, true, None, solver,
+    ) {
+        Ok(asm) => asm,
+        Err(e) => return classify(Error::from(e)),
+    };
+    let read = asm.read;
+    if let Err(e) = row_places::discovered(
+        &mut asm.constraints,
+        crate::placed_in_solve(&held_rows),
+        &held_rows.row_names,
+        given.alike,
+    ) {
+        return classify(Error::from(e));
+    }
+    if let Err(e) = asm.constraints.check_differences() {
+        return classify(Error::from(e));
+    }
+    // Its arrays' selection, of its vias and the cuts drawn before the
+    // routing, as the decide pass's (`orders_opened`).
+    let holders = Holders::of(&read.objects, &read.places);
+    let before: Vec<(Footprint, Shape)> = read
+        .base_shapes
+        .iter()
+        .filter(|s| read.tech.is_cut(&s.layer))
+        .map(|s| (asm.moving(&held_rows, holders.holder(s), s), s.clone()))
+        .collect();
+    let clusters = match array_rule::selected(
+        &mut asm.constraints,
+        &read.graph,
+        &mut asm.order_spaces,
+        &asm.stated_held,
+        &asm.footprints,
+        &every,
+        &before,
+    ) {
+        Ok(found) => found,
+        Err(e) => return classify(Error::from(e)),
+    };
+    let clustered = asm.order_spaces.clustered.clone();
+    // Its accesses' bounds, as the decide pass reads them.
+    let read_bounds = match crate::bounds_by_option(&mut asm) {
+        Ok((_, read_bounds)) => read_bounds,
+        Err(e) => return classify(e),
+    };
+    if let Err(e) = asm.constraints.check_differences() {
+        return classify(Error::from(e));
+    }
+    // The pairs of its own shapes (and any base via whose `$room.*`/`$pad.*`
+    // bindings or room footprints changed relative to `D_uncond`) that the
+    // completion orders, among themselves and with the graph's, proved by its
+    // own differences.
+    let mut changed_base_vias: BTreeSet<String> = BTreeSet::new();
+    for f in asm.pad_sets.rooms() {
+        if !private.contains(&f.owner) && !uncond.shapes.contains(&shape_key(&f)) {
+            changed_base_vias.insert(f.owner);
+        }
+    }
+    for (name, options) in asm.option_rows.by.iter() {
+        if choices.iter().any(|c| &c.name == name) {
+            continue;
+        }
+        for (k, diffs) in options.iter().enumerate() {
+            let base_set = uncond.option_by.get(&(name.clone(), k));
+            for d in diffs {
+                if base_set.is_some_and(|s| s.contains(&diff_key(d))) {
+                    continue;
+                }
+                for end in [&d.before, &d.after] {
+                    if let Some(rest) = end
+                        .strip_prefix("$room.")
+                        .or_else(|| end.strip_prefix("$pad."))
+                        && let Some(via) = rest.rsplitn(3, '.').nth(2)
+                        && !private.contains(via)
+                    {
+                        changed_base_vias.insert(via.to_string());
+                    }
+                }
+            }
+        }
+    }
+    let owned = |name: &str| private.contains(name);
+    let owned_open = |name: &str| private.contains(name) || changed_base_vias.contains(name);
+    let offered = {
+        let pinned = asm.constraints.pinned.clone();
+        let moving = |owner: &str, shape: &Shape| {
+            placing::moving(
+                &pinned,
+                owner,
+                shape,
+                &held_rows.shape_rows,
+                &held_rows.shape_tops,
+                &held_rows.rows_at,
+                &held_rows.shape_frames,
+            )
+        };
+        let mut shapes: Vec<Shape> = read.base_shapes.clone();
+        shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
+        let rooms = asm.pad_sets.rooms();
+        let opening = Opening {
+            request: read.request,
+            graph: &read.graph,
+            tech: read.tech,
+            footprints: &asm.footprints,
+            base_shapes: &read.base_shapes,
+            joints: &asm.joints,
+            objects: &read.objects,
+            places: &read.places,
+            moving: &moving,
+            kind_pads: &asm.pad_sets.kind_pads,
+            rooms: &rooms,
+            room_ways: &asm.pad_sets.room_ways,
+            spaced: &read.spaced,
+            clustered: &clustered,
+            terminals: &read.terminals,
+            continued: &read.continued,
+            order_spaces: &asm.order_spaces,
+            runs: &read.runs,
+            big: placing::big(&shapes),
+            dry: false,
+            joined: &read.joined,
+            object_joints: &asm.object_joints,
+            explain: None,
+        };
+        match offered_pairs(&mut asm.constraints, &opening, &owned_open) {
+            Ok(found) => found,
+            Err(e) => return classify(Error::from(e)),
+        }
+    };
+    // Its pads near other shapes, of its own vias or near its own shapes,
+    // with the sides that each may take, and those that the layout states.
+    let base = crate::base_footprints(read, &held_rows, &asm);
+    let mut near_found = if every.is_empty() {
+        Vec::new()
+    } else {
+        match crate::near_pairs(read, &mut asm, &base, &every, &clustered) {
+            Ok(found) => found,
+            Err(e) => return classify(e),
+        }
+    };
+    if crate::stating_sides(read) {
+        match crate::held_sides(read, &mut asm, &base, &clustered, &[]) {
+            Ok(held) => {
+                for pair in &mut near_found {
+                    let (place, _) = crate::side_key(read, &asm, &base, pair)?;
+                    pair.stated = held.contains(&crate::key_of(pair, place));
+                }
+            }
+            Err(e) => return classify(e),
+        }
+    }
+    let mut near = Vec::new();
+    for pair in near_found {
+        let other = pair.other.as_ref().expect("the shape near");
+        if !owned(&pair.via) && !owned(other.object()) {
+            continue;
+        }
+        let (place, shapes) = crate::side_key(read, &asm, &base, &pair)?;
+        let key = crate::key_of(&pair, place);
+        let pads: Vec<Footprint> = crate::pads_of(&asm.footprints, &pair.via, &pair.layer)
+            .into_iter()
+            .cloned()
+            .collect();
+        let shapes: Vec<(Footprint, bool)> =
+            shapes.into_iter().map(|(f, b)| (f.clone(), b)).collect();
+        near.push(NearLocal {
+            pair,
+            key,
+            pads,
+            shapes,
+        });
+    }
+    if let Err(e) = asm.constraints.check_differences() {
+        return classify(Error::from(e));
+    }
+    // Its own shapes and rooms: those that the graph without sites lacks.
+    let footprints: Vec<Footprint> = asm
+        .footprints
+        .iter()
+        .filter(|f| !uncond.shapes.contains(&shape_key(f)))
+        .cloned()
+        .collect();
+    let rooms: Vec<Footprint> = asm
+        .pad_sets
+        .rooms()
+        .into_iter()
+        .filter(|f| !uncond.shapes.contains(&shape_key(f)))
+        .collect();
+    // Its choices' option rows, the joint picks that one of them takes, and
+    // any local additions/exclusions keyed solely by base cut choices (diffed
+    // by content against `D_uncond` so e.g. a private run ending at a base via
+    // keeps its per-option minimum-area row guarded by both `guard` and the
+    // base option binary).
+    let names: BTreeSet<&str> = choices.iter().map(|c| c.name.as_str()).collect();
+    let mut option_rows = OptionRows::default();
+    let mut guarded_joint: Vec<(String, Pick, Vec<Wide>)> = Vec::new();
+    let mut guarded_barred: Vec<(String, Pick, String)> = Vec::new();
+    let is_local_diff = |d: &Wide, base_set: Option<&HashSet<DiffKey>>| -> bool {
+        !uncond.variables.contains(&d.before)
+            || !uncond.variables.contains(&d.after)
+            || !base_set.is_some_and(|s| s.contains(&diff_key(d)))
+    };
+    for (name, options) in asm.option_rows.by.iter() {
+        if names.contains(name.as_str()) {
+            option_rows.by.insert(name.clone(), options.clone());
+        } else {
+            for (k, diffs) in options.iter().enumerate() {
+                let base_set = uncond.option_by.get(&(name.clone(), k));
+                let added: Vec<Wide> = diffs
+                    .iter()
+                    .filter(|d| is_local_diff(d, base_set))
+                    .cloned()
+                    .collect();
+                if !added.is_empty() {
+                    guarded_joint.push((guard.clone(), vec![(name.clone(), k)], added));
+                }
+            }
+        }
+    }
+    for (name, dropped) in asm.option_rows.dropped.iter() {
+        if names.contains(name.as_str()) {
+            option_rows.dropped.insert(name.clone(), dropped.clone());
+        } else {
+            for (k, why) in dropped.iter() {
+                if !uncond.option_dropped.contains(&(name.clone(), *k)) {
+                    guarded_barred.push((guard.clone(), vec![(name.clone(), *k)], why.clone()));
+                }
+            }
+        }
+    }
+    let ours = |pick: &Pick| pick.iter().any(|(n, _)| names.contains(n.as_str()));
+    for (pick, diffs) in &asm.option_rows.joint {
+        if ours(pick) {
+            option_rows.joint.push((pick.clone(), diffs.clone()));
+        } else {
+            let base_set = uncond.option_joint.get(pick);
+            let added: Vec<Wide> = diffs
+                .iter()
+                .filter(|d| is_local_diff(d, base_set))
+                .cloned()
+                .collect();
+            if !added.is_empty() {
+                guarded_joint.push((guard.clone(), pick.clone(), added));
+            }
+        }
+    }
+    for (pick, why) in &asm.option_rows.barred {
+        if ours(pick) {
+            option_rows.barred.push((pick.clone(), why.clone()));
+        } else if !uncond.option_barred.contains(pick) {
+            guarded_barred.push((guard.clone(), pick.clone(), why.clone()));
+        }
+    }
+    let mut edge_vars = Ordered::new();
+    for (via, vars) in asm.pad_sets.edge_vars.iter() {
+        if private.contains(via) {
+            edge_vars.insert(via.clone(), vars.clone());
+        }
+    }
+    // Bound slot nodes' extents, own footprints, rooms, and widened notes, so
+    // cross-orbit authored orders can call `graph_rows::order_differences`
+    // directly with drawing-identical semantics.
+    let mut bound_nodes: BTreeSet<&str> = BTreeSet::new();
+    for (site_name, alt_name) in &choice {
+        let s = &sites.graph.sites[sites.place(site_name).expect("a checked site")];
+        let alt = s
+            .alternatives
+            .iter()
+            .find(|a| &a.name == alt_name)
+            .expect("a checked alternative");
+        for b in &alt.bindings {
+            bound_nodes.insert(b.node.as_str());
+        }
+    }
+    let mut slot_extents: Ordered<String, Vec<Footprint>> = Ordered::new();
+    let mut slot_own: Ordered<String, Vec<Footprint>> = Ordered::new();
+    let mut slot_rooms: Ordered<String, Vec<Footprint>> = Ordered::new();
+    let mut slot_widened: Ordered<String, String> = Ordered::new();
+    for node in bound_nodes {
+        if let Some(fs) = asm.order_spaces.extents.get(node) {
+            slot_extents.insert(node.to_string(), fs.clone());
+        }
+        if let Some(fs) = asm.order_spaces.own.get(node) {
+            slot_own.insert(node.to_string(), fs.clone());
+        }
+        if let Some(fs) = asm.order_spaces.rooms.get(node) {
+            slot_rooms.insert(node.to_string(), fs.clone());
+        }
+        if let Some(w) = asm.order_spaces.widened_by.get(node) {
+            slot_widened.insert(node.to_string(), w.clone());
+        }
+    }
+    let default_space = asm.order_spaces.default_space;
+    let widths = asm.order_spaces.widths.clone();
+    let constraints = asm.constraints;
+    let ties: Vec<String> = constraints
+        .ties
+        .iter()
+        .filter(|t| !uncond.ties.contains(*t))
+        .cloned()
+        .collect();
+    Ok(Local {
+        orbit,
+        guard,
+        choice,
+        dead: None,
+        private,
+        own_nodes,
+        variables: constraints.variables.clone(),
+        edges: constraints.edges.clone(),
+        sums: constraints.sums().to_vec(),
+        objective: constraints.objective.clone(),
+        extent: constraints.extent.clone(),
+        cell_box: constraints.cell_box.clone(),
+        ties,
+        probe: Some(constraints),
+        footprints,
+        rooms,
+        choices,
+        coupled,
+        targets,
+        stated,
+        option_rows,
+        guarded_joint,
+        guarded_barred,
+        edge_vars,
+        pads: Some(asm.pad_sets),
+        read_bounds: Some(read_bounds),
+        clusters,
+        offered,
+        near,
+        widths: Some(widths),
+        slot_extents,
+        slot_own,
+        slot_rooms,
+        slot_widened,
+        default_space: Some(default_space),
+        widths_used,
+    })
+}
+
+/// Classify a local-assembly error: structural refusals (`Layout`, `Geometry`,
+/// `Cell`) and geometric contradictions (`Constraint`) rule out the
+/// alternative cleanly, while solver limits, faults, and tech-rule errors
+/// propagate immediately instead of being swallowed.
+fn dead_or_fatal(error: Error) -> Result<Dead, Error> {
+    match error {
+        Error::Layout(why) | Error::Geometry(why) | Error::Cell(why) => Ok(Dead {
+            kind: DeadKind::Structural,
+            why,
+        }),
+        Error::Constraint {
+            error: metric::Error::Constraint { reason, .. },
+            ..
+        }
+        | Error::Metric(metric::Error::Constraint { reason, .. }) => Ok(Dead {
+            kind: DeadKind::Geometry,
+            why: if reason.is_empty() {
+                "contradictory constraints".to_string()
+            } else {
+                reason
+            },
+        }),
+        Error::Metric(metric::Error::Refused(why)) => Ok(Dead {
+            kind: DeadKind::Structural,
+            why,
+        }),
+        other => Err(other),
+    }
+}
+
+/// The landings' bounds that `read`, an alternative's bounds as read, holds
+/// of its own accesses (`own_landings`), fixed and by pick, which the
+/// decision carries where it takes the alternative.
+pub(crate) fn own_landings(
+    read: &ReadBounds,
+    private: &BTreeSet<String>,
+) -> (Vec<LandingBound>, Vec<(Pick, Vec<LandingBound>)>) {
+    let own = |b: &LandingBound| private.contains(&b.bound.access);
+    (
+        read.fixed.iter().filter(|b| own(b)).cloned().collect(),
+        read.by_pick
+            .iter()
+            .map(|(pick, found)| {
+                (
+                    pick.clone(),
+                    found.iter().filter(|b| own(b)).cloned().collect(),
+                )
+            })
+            .filter(|(_, found): &(Pick, Vec<LandingBound>)| !found.is_empty())
+            .collect(),
+    )
+}

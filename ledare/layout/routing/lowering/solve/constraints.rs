@@ -727,6 +727,50 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(())
     }
 
+    /// Drops previously added `Added::Add` difference edges matching `drop`
+    /// (`relax_edges`), rebuilds `edges` and `edge` from the remaining
+    /// `Added::Add` entries, and invalidates cached shortest-path / potential
+    /// state so widened bounds (such as overridden base-via `$room.*`/`$pad.*`
+    /// edge bounds in `site_decide`) can replace tighter unconditional bounds.
+    pub fn relax_edges(&mut self, drop: impl Fn(&str, &str, &str) -> bool) -> Result<(), Error> {
+        let kept: Vec<Added> = self
+            .added
+            .drain(..)
+            .filter(|a| match a {
+                Added::Add {
+                    before,
+                    after,
+                    reason,
+                    ..
+                } => !drop(before, after, reason),
+                _ => true,
+            })
+            .collect();
+        self.edges.clear();
+        self.edge.clear();
+        self.paths.clear();
+        self.tied = None;
+        self.differences_checked = false;
+        self.potentials = None;
+        self.metric = None;
+        for item in kept {
+            if let Added::Add {
+                before,
+                after,
+                distance,
+                reason,
+                names,
+                source,
+            } = item
+            {
+                self.add(&before, &after, distance, &reason, &names, &source)?;
+            } else {
+                self.added.push(item);
+            }
+        }
+        Ok(())
+    }
+
     /// Updates `self.differences_checked` and `self.tied` after adding or
     /// strengthening `b >= a + distance` (`keep_checked`): where the
     /// differences were checked and tied before it, the edge back from `b` to
@@ -1214,6 +1258,44 @@ impl<S: Solver + Clone> Constraints<S> {
         }
         self.push_sum(made);
         Ok(())
+    }
+
+    /// Its differences alone, with its pins, grid and variables, a model of
+    /// their own that answers bounds (`copy_of_differences`): frozen as
+    /// they stand, whatever rows this one is given later, so that a pass
+    /// that holds rows of the solve's own reads the bounds that hold
+    /// wherever those rows are taken (proposals/lowering_construction
+    /// _choices.md, "Sound pre-solve pruning + exact CP-SAT enforcement").
+    pub fn copy_of_differences(&self) -> Constraints<S> {
+        let pinned: Vec<(&str, i64)> = self.pinned.iter().map(|(n, &v)| (n.as_str(), v)).collect();
+        let mut copy = Constraints::new(self.grid, &pinned, self.solver.clone());
+        copy.variables = self.variables.clone();
+        for e in &self.edges {
+            copy.edge
+                .insert(EdgeKey(e.before.clone(), e.after.clone()), copy.edges.len());
+            copy.edges.push(e.clone());
+        }
+        copy
+    }
+
+    /// `made`, a row of the solve's in grid steps as [`row`] made it,
+    /// held always, or only where its enforcement literal holds
+    /// (`add_row`): a construction site's own row, its one-hot, its images'
+    /// and its guarded rows (proposals/lowering_construction_choices.md,
+    /// "Conditional encoding: ..."), which `settle` keeps, as it keeps any
+    /// row that it isn't given to drop.
+    pub fn add_row(&mut self, made: Row) {
+        for name in made
+            .terms
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .chain(made.enforcement.iter().map(|(n, _)| n.as_str()))
+        {
+            if self.variables.insert(name.into()) {
+                self.potentials = None;
+            }
+        }
+        self.push_sum(made);
     }
 
     /// `b >= a + distance` where `enforcement` holds (`add_enforced`), as

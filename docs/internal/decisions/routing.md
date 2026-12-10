@@ -5212,6 +5212,42 @@ correspondences (the correspondence already says the transform, and
 materialization pairs the chosen alternatives' nodes in it, which every pass
 reads).
 
+**A graph's sites are chosen in the decide pass's one solve over one frozen base
+difference model, one local assembly per orbit alternative, and guarded
+keep-off, open-order, and cut passes, projecting the winning decision straight
+to the unchanged draw pass.** In `passes::first` (`sites_first`, `census`), a
+site-bearing graph runs one unconditional base single-cut census (with fallback
+plus `site_nets` coverage), builds one unconditional base model `D_uncond`
+(`assembly::site_decide`), and assembles each symmetry orbit's alternative once
+(`site_locals`, O(orbits × alternatives) total) against `D_uncond`. Each live
+alternative contributes LP-visible private difference edges
+(`b - a - units * g >= 0`), private coordinate bounds (`lo * g <= v <= hi * g`),
+and wirelength/extent deltas, plus guarded keep-off (`keep_off_guarded`,
+covering both MP.10's 1% budget and shared `Shares` balances), guarded open
+orders and cross-orbit cut-array Rules 1 and 2 (`site_orders`, with base-via
+`$room.*`/`$pad.*` override reconciliation and `Constraints::relax_edges` run
+before keep-off and open-order discovery), and joint cut choices
+(`via_rows::choose_cuts_guarded`, including an O(|comp|) linear encoding for
+same-`base_choices` multi-orbit coupled groups). The one CP-SAT solve ranks
+`sum_S preference_tier(alt_S)` strictly below all existing objective levels and
+projects the winning `Decision` directly onto
+`sites::materialized(..., complete = true)` (with `canonicalize_merged_runs`)
+and into either `Lowered::Decision` or the unchanged `draw_pass` with no second
+decide solve. Plain graphs without `Graph.sites` never enter `sites_first`. See
+[site_lowering.md](../site_lowering.md) for the full internal API contract and
+explicit scope boundaries (per-orbit `room_targets`, linear `covered_equally`
+summation, co-active coupled `line_axis` fallback, eliminated base rooms, and
+the 256-state heterogeneous bound). *Rejected:* running black-box
+`assembly::lower` across O(M² × A²) pairs of orbits (scales poorly on multi-site
+blocks and repeats full assembly hundreds of times); deduplicating constraints
+by `#`-wildcarded string `form()` matching (fragile across row wording changes);
+solving CP-SAT a second time on the materialized plain graph (doubles solve time
+on site-bearing blocks); pure `OnlyEnforceIf` on private edges, inactive
+pinning, and `$site_length` without unconditional LP bounds (leaves CP-SAT's LP
+relaxation unbounded across sites and causes exponential branching on 10+
+sites); enumerating a Cartesian product over all orbits in collector-track
+coupled cut groups (blows up exponentially on 15–20 finger rows).
+
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for
 diagnosis. Each constraint carries its reason and the names of the routing

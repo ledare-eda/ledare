@@ -187,6 +187,10 @@ rust_library(
     srcs = [
         "assembly.rs",
         "assembly_tests.rs",
+        "site_decide.rs",
+        "site_locals.rs",
+        "site_orders.rs",
+        "site_symmetry.rs",
         "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "assembly",
@@ -196,6 +200,7 @@ rust_library(
     deps = [
         ":realization_rust",
         "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering:trace_rust_proto",
@@ -211,7 +216,10 @@ rust_library(
         "//ledare/layout/routing/lowering/passes:row_places_rust",
         "//ledare/layout/routing/lowering/passes:sides_rust",
         "//ledare/layout/routing/lowering/passes:via_rows_rust",
+        "//ledare/layout/routing/lowering/passes:widths_rust",
         "//ledare/layout/routing/lowering/rules:cuts_rust",
+        "//ledare/layout/routing/lowering/rules:spacings_rust",
+        "//ledare/layout/routing/lowering/rules:via_choices_rust",
         "//ledare/layout/routing/lowering/solve:constraints_rust",
         "//ledare/layout/routing/lowering/solve:metric_rust",
         "//ledare/layout/routing/lowering/solve:traces_rust",
@@ -223,8 +231,10 @@ rust_library(
         "//ledare/layout/routing/lowering/values:request_rust",
         "//ledare/layout/routing/lowering/values:results_rust",
         "//ledare/layout/routing/lowering/values:shapes_rust",
+        "//ledare/layout/routing/lowering/values:sites_rust",
         "//ledare/layout/routing/lowering/values:work_rust",
         "//ledare/layout/statements:statements_rust",
+        "@crates//:buffa",
     ],
 )
 
@@ -273,6 +283,7 @@ rust_library(
     srcs = [
         "passes.rs",
         "passes_tests.rs",
+        "sites_tests.rs",
         "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],
     crate_name = "passes",
@@ -325,6 +336,7 @@ rust_test(
     tags = ["manual"],
     target_compatible_with = NATIVE,
     deps = REQUEST_TESTING_DEPS + [
+        "//ledare:parameters_rust_proto",
         "//ledare/layout/routing/lowering:trace_rust_proto",
         "//ledare/layout/routing/lowering/solve:constraints_rust",
         "//ledare/layout/routing/lowering/solve:cpsat_rust",

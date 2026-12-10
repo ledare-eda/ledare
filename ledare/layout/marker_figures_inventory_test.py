@@ -285,6 +285,10 @@ INVENTORY: dict[str, InventoryEntry] = {
         view="base view (routing metals/cuts only)",
         reads=frozenset({("dynamic_space",), ("dynamic_width",)}),
     ),
+    "ledare/layout/routing/lowering/program/site_orders.rs": InventoryEntry(
+        view="base view (routing metals/cuts only)",
+        reads=frozenset({("dynamic_space",), ("dynamic_width",)}),
+    ),
     "ledare/layout/routing/lowering/rules/cuts.rs": InventoryEntry(
         view="base view (routing metals/cuts only)",
         reads=frozenset(

@@ -87,7 +87,7 @@ fn nearer(a: &Rect, b: &Rect, space: i64) -> bool {
 
 /// Whether `layer` is a cut layer whose array the descriptor describes
 /// (`Cut.array_reach_nm`), but contacts.
-fn arrayed(tech: &Tech, layer: &str) -> bool {
+pub fn arrayed(tech: &Tech, layer: &str) -> bool {
     tech.is_cut(layer)
         && layer != "contact"
         && tech.cut(layer).is_ok_and(|cut| cut.array_reach_nm != 0)
@@ -522,7 +522,7 @@ fn nearer_wide(a: [i128; 4], b: [i128; 4], space: i64) -> bool {
 
 /// Whether a via's `cuts` on a layer, at its point, stand nearer than an
 /// array's `space` among themselves.
-fn tight(cuts: &[Footprint], space: i64) -> bool {
+pub fn tight(cuts: &[Footprint], space: i64) -> bool {
     cuts.iter().enumerate().any(|(k, a)| {
         cuts[k + 1..].iter().any(|b| {
             a.x0.variable == b.x0.variable
@@ -530,6 +530,54 @@ fn tight(cuts: &[Footprint], space: i64) -> bool {
                 && nearer_wide(offsets(a), offsets(b), space)
         })
     })
+}
+
+/// One group of cuts drawn before the routing on an arrayed cut layer
+/// (`DrawnGroup`), moving together with one row and frame: its cut footprints,
+/// its placed holders, whether its own cuts already form an array, and whether
+/// any of its cuts are crowded below the array space.
+pub struct DrawnGroup {
+    pub footprints: Vec<Footprint>,
+    pub holders: BTreeSet<String>,
+    pub is_array: bool,
+    pub crowded: bool,
+}
+
+/// Group cuts drawn before the routing on `layer` as [`array_rule`] does, for
+/// cross-orbit array-cluster detection in site lowering.
+pub fn drawn_groups(
+    tech: &Tech,
+    layer: &str,
+    before: &[(Footprint, Shape)],
+) -> Result<Vec<DrawnGroup>, Error> {
+    if !arrayed(tech, layer) {
+        return Ok(Vec::new());
+    }
+    let cut = cut_of(tech, layer);
+    let mut moving: Ordered<(String, String), Vec<(Footprint, Shape)>> = Ordered::new();
+    for (f, shape) in before {
+        if shape.layer == layer {
+            moving
+                .setdefault((f.x0.variable.clone(), f.y0.variable.clone()), Vec::new)
+                .push((f.clone(), shape.clone()));
+        }
+    }
+    let mut out = Vec::new();
+    for (_, members) in moving.iter() {
+        let rects: Vec<Rect> = members.iter().map(|(_, s)| s.rect).collect();
+        for group in groups_of(&rects, cut)? {
+            let found: Vec<(Footprint, Shape)> =
+                group.iter().map(|&i| members[i].clone()).collect();
+            let grects: Vec<Rect> = found.iter().map(|(_, s)| s.rect).collect();
+            out.push(DrawnGroup {
+                footprints: found.iter().map(|(f, _)| f.clone()).collect(),
+                holders: found.iter().map(|(f, _)| f.owner.clone()).collect(),
+                is_array: !read(&grects, cut)?.arrays.is_empty(),
+                crowded: crowded(&grects, cut)?,
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// The pairs of `vias`, each a via's cuts on one cut layer, that the

@@ -1238,12 +1238,33 @@ pub fn materialized(
     plain.orders = graph
         .orders
         .iter()
-        .filter_map(|o| {
-            let items: Option<Vec<String>> = o.items.iter().map(|i| resolve(i)).collect();
-            Some(graph_rust_proto::ledare::routing::SpatialOrder {
-                items: items?,
-                ..o.clone()
-            })
+        .flat_map(|o| {
+            let resolved: Vec<Option<String>> = o.items.iter().map(|i| resolve(i)).collect();
+            if resolved.iter().all(Option::is_some) {
+                vec![graph_rust_proto::ledare::routing::SpatialOrder {
+                    items: resolved.into_iter().map(Option::unwrap).collect(),
+                    ..o.clone()
+                }]
+            } else if !complete {
+                // During partial materialization, keep every adjacent pair
+                // whose both endpoints resolve (e.g., `(site_A, base)` and
+                // `(base, site_B)` in `[site_A, base, site_B]`) so single-orbit
+                // and base assembly retain those authored edges.
+                resolved
+                    .windows(2)
+                    .filter_map(|pair| match (&pair[0], &pair[1]) {
+                        (Some(first), Some(second)) => {
+                            Some(graph_rust_proto::ledare::routing::SpatialOrder {
+                                items: vec![first.clone(), second.clone()],
+                                ..o.clone()
+                            })
+                        }
+                        _ => None,
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            }
         })
         .collect();
     plain.withins = graph
