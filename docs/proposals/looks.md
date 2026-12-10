@@ -6,7 +6,7 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: looks, a block's waveforms as tables
 
 Status: proposed on 2026-12-10, from a design discussion with the lead, with its
-[steps](#steps). Nothing is built. Revised six times the same day after five
+[steps](#steps). Nothing is built. Revised seven times the same day after six
 rounds of review of the design, four of them beside a review from the seat of an
 agent building blocks.
 
@@ -318,13 +318,13 @@ it with `analysis = "capture"`, in any kind of trace.
 - **It is one row for each simulation and seed**, so a call of several
   simulations has several plots of one row.
 - **It holds more nets than an analysis's plot, and not all.** It holds the
-  voltages and currents that the deck's analyses save, those that resolve to a
-  connected node, and the voltage of the nets inside the block that the deck
-  could name: on a schematic every one but those whose path is too long for
-  ngspice, and on an extracted netlist the schematic's nets that resolve to a
-  node, no piece of a wire among them. An activity's holds its flat testbench's
-  nets. A term of one of these needs no save, and in a pool of the look's own it
-  adds none.
+  voltages that the deck's analyses save of nodes that are connected, the
+  currents that they save of sources, and the voltage of the nets inside the
+  block that the deck could name: on a schematic every one but those whose path
+  is too long for ngspice, and on an extracted netlist the schematic's nets that
+  resolve to a node, no piece of a wire among them. An activity's holds its flat
+  testbench's nets. A term of one of these needs no save, and in a pool of the
+  look's own it adds none.
 - **A term is found as the pool binds it**: by the stage's index's bindings of
   the schematic's nets in a spec's pool or the look's own, and by what the
   electromigration pool publishes of its vectors. One that the capture doesn't
@@ -333,13 +333,13 @@ it with `analysis = "capture"`, in any kind of trace.
   at the tolerance of the deck's last analysis, as the guide says.
 - **`devices.arrow`** has a row for each quantity of each device of each
   captured simulation, as the session's result lists them. The result holds a
-  quantity's name and value and no unit, and the Schematic tab shows only some,
-  so the step states one unit for each quantity that a listing can hold, in one
-  place that the tab reads too. After layout a device is named by the
-  schematic's path where the layout's annotation places it, as that tab's join
-  does, and by its card's otherwise; its card and its piece stay in the row, as
-  several cards may be of one schematic device. A capture's trace may state no
-  columns, and then gives this table alone.
+  quantity's name, its value where it has one, and no unit, and the Schematic
+  tab shows only some, so the step states one unit for each quantity that a
+  listing can hold, in one place that the tab reads too. After layout a device
+  is named by the schematic's path where the layout's annotation places it, as
+  that tab's join does, and by its card's otherwise; its card and its piece stay
+  in the row, as several cards may be of one schematic device. A capture's trace
+  may state no columns, and then gives this table alone.
 - **Where the capture's operating point wasn't found**, which fails no session
   and which its listing says, its row is there and holds no values.
 - **A capture that follows an aborted analysis in its reading of the circuit**
@@ -581,12 +581,14 @@ data out of a session that failed.
   kernel records it and exits 0. An analysis whose operating point isn't found
   is such an abort and is recorded as one: after layout it is the failure that a
   block meets most, and step 12 isn't done until a merged session's is recorded.
-  The kernel's own test of one has ngspice state `op aborted`. Each of ngspice's
-  other errors stays its action's failure until it is shown to be the circuit's
-  ([open questions](#open-questions)), an analysis that started and has no
-  outcome among them. So do a deadline, a machine's fault, a caller's mistake, a
-  deck command that the kernel refuses, an analysis interrupted or resumed, and
-  output that the kernel can't read. None of those is cached.
+  The kernel's test of its diagnostics holds a fixture of one whose statement is
+  `op aborted`; what ngspice states of a merged session's is for the step to
+  run. Each of ngspice's other errors stays its action's failure until it is
+  shown to be the circuit's ([open questions](#open-questions)), an analysis
+  that started and has no outcome among them. So do a deadline, a machine's
+  fault, a caller's mistake, a deck command that the kernel refuses, an analysis
+  interrupted or resumed, and output that the kernel can't read. None of those
+  is cached.
 - **Which analysis.** A request lists its plots' files, which isn't the order
   that its deck runs in: a deck runs seed by seed, a merged one runs its members
   within each shared part, and a noise analysis writes two files. So the compile
@@ -597,23 +599,28 @@ data out of a session that failed.
   action where they don't agree. The capture isn't in the sequence, as its
   statements go to its own log. The kernel doesn't go by which plot was written
   next, as its error's words do today: an analysis that aborts may write none.
-- **What the record explains.** An analysis's span runs from its start to the
-  next analysis's, so it holds the analysis's own output commands, which the
-  deck runs whatever the outcome: its `write`, and of a noise analysis the step
-  to its second plot and that one's `write`. The kernel takes the error lines
-  within a recorded abort's span for that abort's, an output command's among
-  them, and scans the rest as today. ngspice exits with its last analysis's
-  status, so where the last analysis is a recorded abort a normal exit with that
-  status is its, and no fault.
+- **What the record explains.** The deck runs an analysis's own output commands
+  whatever its outcome: its `write`, and of a noise analysis the steps to its
+  second plot and back and that one's `write`. ngspice states an analysis's
+  start and outcome and each raw file that it opens, and nothing where a `write`
+  made no file, so the compile program ends each analysis's output commands with
+  a statement of their end. An abort's diagnostics are bounded to that analysis
+  and its output commands, from its start to that statement. What lies outside,
+  the capture, its listing, a read-back, a reload, and the next seed's setup, is
+  scanned as today. ngspice exits with its last analysis's status, so where the
+  last analysis is a recorded abort a normal exit with that status is its, and
+  no fault.
 - **What an aborted analysis leaves of its plots.** Its `write` runs on whatever
-  plot ngspice then holds, so of a recorded abort each of its own plots counts
-  as not written where its raw file is missing, holds no points, or isn't a plot
-  of that analysis, as the constants that a `write` gives where no analysis's
-  plot exists. A noise analysis whose operating point fails leaves both of its
-  plots so, and a transient that aborts before its first stored point leaves one
-  of no points. Any other error line, any other exit that isn't 0, a signal's
-  among them, a completed analysis's `write` that fails, and any other plot that
-  is missing or malformed fail the action as today.
+  plot ngspice then holds. Of a recorded abort a plot counts as not written only
+  where the kernel can tell that there was none to write: ngspice opened no file
+  for it and said that it had nothing to write, or the file's header names
+  another kind of plot than the analysis's, as the constants that a `write`
+  gives where no analysis's plot exists, or the header has no points. A header
+  can't tell two plots of one kind apart, so a plot of the analysis's kind is
+  taken for its own. A file that couldn't be opened or written, one that is
+  malformed, and one with other vectors than its table's fail the action as
+  today, within an abort's bounds as outside them. So do any other error line
+  and any other exit that isn't 0, a signal's among them.
 - **What follows it.** Every analysis after a failed one in the same reading of
   the circuit is recorded as failed after it, and so is the capture that the
   reading keeps. A seed reads the circuit again, so the analyses of later seeds
@@ -929,7 +936,8 @@ run.
 - **The kernel** (`ledare/toolbox/ngspice/solver/lib.rs`) decides after ngspice
   exits. The bundled ngspice states each analysis's start and its outcome on its
   error stream (`third_party/ngspice/analysis_status.patch`), a start alone on
-  some early returns; the capture's go to its own log. `incomplete` reads them
+  some early returns, and each raw file that it opens; the capture's `op` goes
+  to its own log, and its write and its listing don't. `incomplete` reads them
   and places a failure between the plots written before and after it; then the
   kernel takes ngspice's exit, `reported_error`, and each missing raw plot for a
   failure. A request lists its outputs' files and no sequence of analyses
@@ -1008,19 +1016,21 @@ alone: they read every completed check's figures and waveforms.
     the readings' failure of each condition and the report's; the statuses in
     the look's tables. Tested on failures that a test gives each reader. No file
     that the kernel is built of changes, so no session simulates again.
-12. **A failure's record.** The sequence of a deck's analyses in its request;
-    the record in a session's result, by its analyses' plots, and the mark in a
-    plot, written and read; the kernel binding ngspice's statements to the
-    sequence, taking a recorded abort's error lines and exit for its own,
-    recording an aborted analysis and exiting 0; an operating point that isn't
-    found, of a merged session after layout; the in-process error; the solve
-    contract and the plot's rule. Tests of a last or only abort, an abort that
-    writes no plot, a noise analysis whose operating point fails, a `write` that
-    gives another plot than its analysis's, a merged request of several seeds
-    with a failed seed between two that complete, a later member's and a
-    capture's `failed after` found through the index, and an activity that
-    aborts before what it stored. Leg 5 and the second half of leg 6. Every
-    session simulates again once.
+12. **A failure's record.** The sequence of a deck's analyses in its request,
+    and the statement that ends each one's output commands; the record in a
+    session's result, by its analyses' plots, and the mark in a plot, written
+    and read; the kernel binding ngspice's statements to the sequence, taking a
+    recorded abort's error lines and exit for its own, recording an aborted
+    analysis and exiting 0; an operating point that isn't found, of a merged
+    session after layout; the in-process error; the solve contract and the
+    plot's rule. Tests of a last or only abort, an abort that writes no plot, a
+    noise analysis whose operating point fails, a `write` that gives another
+    plot than its analysis's, a `write` that fails within an abort's bounds and
+    a capture's error just outside them, each still the action's failure, a
+    merged request of several seeds with a failed seed between two that
+    complete, a later member's and a capture's `failed after` found through the
+    index, and an activity that aborts before what it stored. Leg 5 and the
+    second half of leg 6. Every session simulates again once.
 13. **Expressions.** A column's evaluator over rows and complex values; formulas
     and labels; `phase`, `real` and `imag`. Leg 4.
 14. **Looks and sweeps checked in.** A variant's layout targets and tables
