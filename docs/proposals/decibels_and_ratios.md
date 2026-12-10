@@ -117,11 +117,12 @@ it is written and clears its unit, which the spec then states by hand,
 at_most(to(3 * sigma(drops.voltage) / r().sense_resistance, "A"), q("10 uA"), label = "current")
 ```
 
-Of a spread of 30 uV, a file that says `0.01 ohm` gives 3 mA, which fails as it
-should, and one that says `10 mohm` gives 3 uA, which passes. A unit stated by
-hand has the same fault alone: `to(3 * sigma(ratio) / target, "%")` records a
-spread of 0.02 as 0.02 %. No checked-in spec divides a statistic by a quantity
-of another dimension or states one in a scaled unit, so none is wrong today.
+Where three sigma is 30 uV, a file that says `0.01 ohm` gives 3 mA, which fails
+as it should, and one that says `10 mohm` gives 3 uA, which passes. A unit
+stated by hand has the same fault alone: `to(3 * sigma(ratio) / target, "%")`
+records a spread of 0.02 as 0.02 %. No checked-in spec divides a statistic by a
+quantity of another dimension or states one in a scaled unit, so none is wrong
+today.
 
 ## The model
 
@@ -151,9 +152,12 @@ There are three kinds of value:
   means the same of a gain whether it is written in dB or as a number, which is
   the rule above.
 - **A level**, in `dBV`, `dBm`: a magnitude against a fixed reference, written
-  as its logarithm. It takes the ratio column with values in dB, `level * gain`
-  a level and `level / level` a gain in dB, and it converts to and from its
-  linear unit, `to(q("-40 dBV"), "V")`, as its unit fixes the conversion.
+  as its logarithm. Of the ratio column it takes three operations,
+  `level * gain` and `level / gain`, each a level, and `level / level`, a gain
+  in dB. A product of two levels and a power of one are refused:
+  `q("0 dBm") ** 2` would be 0 dBm, and −60 dBW of the same power written as −30
+  dBW. It converts to and from its linear unit, `to(q("-40 dBV"), "V")`, as its
+  unit fixes the conversion.
 
 The names in the two columns don't mirror each other. Names that did would be
 strange ones, so the table above goes into the docs, and is what makes the pairs
@@ -173,7 +177,9 @@ that it was written or computed in, so a gain's field, its limit and its report
 still say `V/V`, and a reader sees what was divided. The text means nothing
 more, as `%` means 0.01 and nothing more: no rule reads it. Only the dimension
 changes: `V*(V/V)` is of `V`'s, `Cf / (Cs + Cf)` multiplies a gain, and each
-workaround above is a product or quotient by 1 that its spec may drop.
+workaround above is a product or quotient by 1 that its spec may drop. The
+current mirror's and the voltage divider's targets keep theirs, which states the
+unit that their reports record, `A/A` and `V/V`.
 
 `%` and `ppm` stay what they are, scales of `1`: `q("5 %")` is 0.05 wherever it
 stands, and `1 %/mm` is `0.01/mm`.
@@ -204,12 +210,15 @@ stands, and `1 %/mm` is `0.01/mm`.
   `threshold_sensitivity` and `current_factor_sensitivity` of samples in dB,
   which would give one. A value in such a unit is written, compared with another
   in it and held to a limit or a range in it, and takes no `within`
-  ([below](#a-band-about-a-target-says-its-kind)). One against a reference,
-  `dBm/Hz`, converts to and from its linear unit with `to()`, as a level does;
-  one of a ratio, `dB/Hz`, converts to none. Today a slope's product depends on
-  how its operand is spelled: `q("1 dB/%") * r().duty_delta` is 5 dB where the
-  file says `5 %`, and a slope of 0.05 dB/% where it says `0.05`. No block uses
-  such a unit, and arithmetic on one waits for a block that does.
+  ([below](#a-band-about-a-target-says-its-kind)). `greatest`, `least`, `min`
+  and `max`, which only order, take one; no statistic, sensitivity, `sum`,
+  `peak_to_peak` or `greatest_to_least_ratio` does, as each computes a
+  difference or a ratio. One against a reference, `dBm/Hz`, converts to and from
+  its linear unit with `to()`, as a level does; one of a ratio, `dB/Hz`,
+  converts to none. Today a slope's product depends on how its operand is
+  spelled: `q("1 dB/%") * r().duty_delta` is 5 dB where the file says `5 %`, and
+  a slope of 0.05 dB/% where it says `0.05`. No block uses such a unit, and
+  arithmetic on one waits for a block that does.
 
 ### A band about a target says its kind
 
@@ -230,8 +239,12 @@ about a linear target, `within(power.level, q("1 mW"), relative = 0.1)`,
 converts to `mW` and takes any of the three, and a power in `W` about
 `q("0 dBm")` takes `factor` in dB. A temperature in `degC` takes `absolute` in
 `K`, as today, and neither `relative` nor `factor`, as a ratio of temperatures
-in `degC` depends on where their zero is. A factor is at least 1, or 0 dB, and a
-linear target of one is positive.
+in `degC` depends on where their zero is. A factor is finite and at least 1, or
+0 dB. Its target is finite, and positive where it is linear: about
+`amplitude_db(0)`, which is −∞ dB, both edges would be −∞, and a response of no
+gain would pass. A band of any kind whose edge comes out infinite is refused.
+`relative` is a fraction of its target's magnitude, as today, so a negative
+target's band is as wide as a positive one's.
 
 A compound unit with a logarithmic part takes no `within`, as a value or as a
 target. A noise density in `dBm/Hz` is held within 1 dB and a gain's drift in
@@ -297,7 +310,8 @@ and the standard deviation of the samples' logarithms:
 - Their bounds are `mean`'s and `sigma`'s of the logarithms, exact where the
   logarithms are normally distributed, the assumption that `sigma` states, on
   the logarithmic scale. Samples that don't spread are refused, as `sigma`'s
-  are.
+  are, by a test of their logarithms before any figure is converted, so that it
+  is the same of a factor near 1 and of a value near 0 dB.
 - A geometric statistic takes one piece of arithmetic: `geometric_sigma(x) ** n`
   of a positive number, `** 3` three sigma, its bounds raised alike. A
   statistic's arithmetic is a list of what it takes, in the checker and in the
@@ -307,7 +321,8 @@ and the standard deviation of the samples' logarithms:
   `q("3 dB")` would be one of −1 dB, under any limit. A negative exponent would
   make every spread a factor under 1, and 0 would leave none. `geometric_mean`
   takes no arithmetic, `abs` or `to()` until a block needs one, and is recorded
-  in its limit's unit as any value is. Two statistics still don't combine, so
+  in its limit's unit as any value is. A derived value that names a geometric
+  statistic is one, with its list. Two statistics still don't combine, so
   `geometric_mean(x) * geometric_sigma(x) ** 3` explains the factor and isn't a
   spec's value.
 - A factor records no relative margin, as a level doesn't, since a factor of 1
@@ -327,16 +342,30 @@ part in it:
   current whether its file says `0.01 ohm` or `10 mohm`. Over a quantity of its
   own dimension it is their ratio, a dimensionless quantity.
 - A statistic times a quantity is in the product of their units alike. Today it
-  is refused, as no arithmetic carried a unit.
+  is refused, as no arithmetic carried a unit. A spread that a negative quantity
+  multiplies or divides is negated, as one that a negative number scales is
+  today.
 - `to(statistic, "unit")` converts it as it converts a quantity, 0.02 to 2 %,
   and refuses a unit of another dimension. Nothing states a unit by hand, so an
   expectation's value needs no `to()`, and the estimate of a number, which was a
   statistic that waited for one, is gone. A number shifts a dimensionless
-  statistic, where today it shifts an estimate of a number.
+  statistic, where today it shifts an estimate of a number, and it shifts as the
+  quantity that it is in `1`, converted into the statistic's unit:
+  `to(mean(gains.gain) / target, "%") - 1` is the mean's relative error, the
+  ratio less 100 %. Added to the figure as it stands, the 1 would take 1 % off,
+  and a scale written `50 %` or `0.5` would decide what a number adds.
 - What divides nothing today still doesn't. A mean of temperatures in `degC`
-  takes neither a product nor a quotient, a statistic takes neither with a
-  level, a value in dB or a temperature in `degC`, and nothing divides by a
-  statistic.
+  takes neither a product nor a quotient: it shifts by a difference in `K`, and
+  less another temperature it is a difference in `K`, as today. Their `sigma` is
+  in `K`, a linear statistic like any other. A statistic takes neither a product
+  nor a quotient with a level, a value in dB or a temperature in `degC`, and
+  nothing divides by a statistic.
+- A negated spread is held to no upper limit. `sigma(currents.id) / nominal.id`
+  of a branch current of −1 mA and a spread of 50 uA is −5 %, which is under any
+  limit: today `at_most` passes it against 1 %, and only `holds` refuses a
+  negated spread (`recording.rs`). `at_most` refuses one, of an expectation or
+  through a reduction of statistics, and its error names `abs(nominal.id)`. The
+  sign is a run's, so the refusal is the run's.
 
 No checked-in spec's value changes: each divides by a quantity of the
 statistic's own dimension, which today converts too.
@@ -447,12 +476,17 @@ field's declared unit or the unit of an axis's first written value, and each
 value and bound converts into it. Today the report refuses a label that two
 conditions record in two units. Two expectations that share a label and whose
 limits the checker types in different units are refused when the spec is
-checked: both are the spec's own text, so no file can cause it. A limit's unit
-depends on no simulation's result and is read of the whole test, so every shard
-finds the same unit whatever part it runs, and a key of `each(...)` that some
-conditions lack has its label's unit as the rest do. The new records are a
-statistic's, which says that it is geometric, and `greatest_to_least_ratio`'s, a
-reduction of its own kind beside `peak_to_peak`'s.
+checked: both are the spec's own text, so no file can cause it. Where only a
+run's results show that two share a label, as a key of `each(...)` that a
+measurement names beside a label written out, the report holds them to the same
+rule where it assembles the label's records: it converts them where the checker
+types their limits in one unit, and refuses them, as today, where it doesn't. A
+limit's unit depends on no simulation's result and is read of the whole test, so
+every shard finds the same unit whatever part it runs, and a key of `each(...)`
+that some conditions lack has its label's unit as the rest do. The new records
+are a statistic's, which says that it is geometric, and
+`greatest_to_least_ratio`'s, a reduction of its own kind beside
+`peak_to_peak`'s.
 
 The results view shows a margin in dB as a percentage too, and ranks lines by
 it, converting it as the field's ratio (`tightness`,
@@ -487,7 +521,9 @@ stay `mean`'s and `sigma`'s.
   refused, with an error that says to write `*`. With `+`, a writer who takes
   two linear figures for values in dB and holds their sum to a requirement gets
   a linear sum and no error; `stage1.gain * stage2.gain` is the cascade either
-  way. The cost is a refusal, and never a wrong result.
+  way. Refusing `+` of values in dB costs an error and gives no wrong result.
+  That writer's linear sum remains, as `+` of linear values must, and the habit
+  of `*` is what avoids it.
 
 ### What remains
 
@@ -553,12 +589,13 @@ gone.
 1. **`within` with `absolute`, `relative` and `factor`.** The model, the reader,
    the checker, the printer, the runner and the core; `within_relative` and the
    positional tolerance gone; the 46 calls and the tests' inline fixtures.
-   `factor` about a level takes today's tolerance in dB. A tolerance and a
-   range's bounds in any units of their kind, converted alike where the checker
-   previews a limit and where the runner records it, a label recorded in one
-   unit ([above](#what-a-report-keeps)), and no `within` about a compound
-   logarithmic unit, whose test in the runner's (`report_tests.rs`) becomes a
-   refusal's.
+   `factor` about a level takes today's tolerance in dB, and the low-pass
+   filter's band, a gain in `V/V` about a target in dB, still converts as today
+   until step 2 moves it and step 4 refuses it. A tolerance and a range's bounds
+   in any units of their kind, converted alike where the checker previews a
+   limit and where the runner records it, a label recorded in one unit
+   ([above](#what-a-report-keeps)), and no `within` about a compound logarithmic
+   unit, whose test in the runner's (`report_tests.rs`) becomes a refusal's.
 2. **The four conversions,** added. Until step 5 they take a ratio's unit, as
    `V/V`, as they will a dimensionless quantity's. The eight block specs and the
    four framework tests' convert through them, with the test of a response of no
@@ -571,30 +608,39 @@ gone.
 4. **Decibels and linear values never mix unasked.** The evaluator's rules for a
    value in dB and a level, `to()`, comparisons, collections and reductions;
    `mean` and `sigma` of samples in dB or of levels, and the sensitivities; the
-   Python statistics' `unit`; no arithmetic of a compound logarithmic unit; the
-   view's percentage of a margin in dB. The confirmed bug's
-   `0.9 * r().min_dc_gain` is refused here. The core's guard on a spread of
-   levels goes with what it guarded.
-5. **Like units cancel.** The dimension; the specs' workarounds dropped, and
-   with the current mirror's its `to(..., "1")`, as a statistic over a number,
-   which its target then is, keeps its unit; `sq`. It needs step 4, without
-   which `to(x, "dB")` of a dimensionless quantity would have no factor. A
-   statistic's arithmetic still tells a bare number from a quantity in `1`, and
-   the voltage divider's spread of a ratio of voltages, which holds
-   `RESISTOR_SIZE`, records what it does today.
+   Python statistics' `unit`, whose tests of statistics in dB
+   (`statistics_test.py`) become the refusal's; no arithmetic of a compound
+   logarithmic unit, nor of a level but its three operations; the view's
+   percentage of a margin in dB. The confirmed bug's `0.9 * r().min_dc_gain` is
+   refused here. The core's guard on a spread of levels goes with what it
+   guarded.
+5. **Like units cancel.** The dimension; the specs' workarounds dropped, but for
+   the current mirror's and the voltage divider's targets, which state their
+   reports' units, so that no record changes its unit and the mirror's statistic
+   divides by a quantity as today; `sq`. It needs step 4, without which
+   `to(x, "dB")` of a dimensionless quantity would have no factor. A statistic's
+   arithmetic still tells a bare number from a quantity in `1`, and the voltage
+   divider's spread of a ratio of voltages, which holds `RESISTOR_SIZE`, records
+   what it does today.
 6. **`greatest_to_least_ratio`,** beside `peak_to_peak` in the format, the
    runner, the report and the view, with what it refuses of its members.
-7. **`geometric_mean` and `geometric_sigma`,** with `geometric_sigma`'s power,
-   their records, and the view's axis and words for them. Checked end to end:
-   the verdict, the bounds, the report and the view agree on what the figure is.
+7. **`geometric_mean` and `geometric_sigma`,** with the statistic's kind and its
+   list of arithmetic in the checker and the core, which step 8 keeps as it
+   widens `mean`'s and `sigma`'s, the test of spread on the logarithms, a way
+   past the gate that refuses samples in dB before a statistic is chosen
+   (`evaluation.rs`), their records, and the view's axis and words for them.
+   Checked end to end: the verdict, the bounds, the report and the view agree on
+   what the figure is.
 8. **A statistic's arithmetic carries its units.** The core's estimate and the
    format's steps (`ledare/spec/estimates.rs`,
    `ledare/spec/format/estimates.rs`): a quotient and a product with a quantity
-   in their units, `to()` converting, and the estimate of a number gone. The
-   specs that state a ratio's unit by hand, as `to(..., "Hz/Hz")`, keep it as a
-   conversion or drop it. Its test is the sense resistor's, one current of two
-   spellings. It needs step 5, so that a spread in `V` over a gain is in `V`,
-   and no other.
+   in their units, a spread's sign carried through both, `to()` converting, a
+   number's shift converted, the estimate of a number gone, and `at_most` of a
+   negated spread refused. The specs that state a ratio's unit by hand, as
+   `to(..., "Hz/Hz")`, keep it as a conversion or drop it. Its tests are the
+   sense resistor's, one current of two spellings, a number's shift of a
+   statistic in `%`, and the spread over a negative current. It needs step 5, so
+   that a spread in `V` over a gain is in `V`, and no other.
 
 Each step revises `docs/bench_format.md`, `docs/measurement_types.md` where it
 states a unit's rules, and the decisions
@@ -628,13 +674,14 @@ words:
   requirement read alone keep its file's unit, `dB` of a field in `V/V`: the
   field's kind (3).
 - "A margin is the signed distance from the value to the bound that applies,
-  ...": a factor's relative margin (7).
+  ...": a factor records no relative margin (7).
 - "A statistic is of quantities, of their values in one unit, ...", "A statistic
   of samples that don't spread is refused." and "An expression of a Monte Carlo
   statistic is the estimate's arithmetic, ...": no `mean` or `sigma` of levels
   (4) and the geometric statistics (7). The last also changes for a quotient's
   units (8): it rejected `to(...)` of an estimate converting it, as a statistic
-  over a quantity had no unit to convert from, and now it has one.
+  over a quantity had no unit to convert from, and now it has one. A negated
+  spread at an upper limit is refused there too.
 - The entries of [Expectations](../internal/decisions/specs.md#expectations)
   that state `within`'s and `within_relative`'s units, and "The checker checks a
   bench and a spec that reads it against the descriptors ...", which holds a
