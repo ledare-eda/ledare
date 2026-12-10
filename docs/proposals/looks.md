@@ -117,11 +117,14 @@ look(
   `doc`, comments, the canonical text and the checker are the spec's
   ([bench_format.md](../bench_format.md)). The crate that reads a bench and a
   spec reads a look as a third kind of file.
-- **A query states one source**, `test`, `activity` or `simulate`, then
-  `columns`, and optionally `window`, `keep_bias_point`, `seeds`, `named` and
-  `doc`. The first two take `where`; the third takes `conditions`. They are two
-  words because they are two things: one chooses among calls that exist, the
-  other plans calls.
+- **A query states one source**, `test`, `activity` or `simulate`, and
+  optionally `columns`, `window`, `keep_bias_point`, `seeds`, `named` and `doc`.
+  The first two take `where`; the third takes `conditions`. They are two words
+  because they are two things: one chooses among calls that exist, the other
+  plans calls. A query without `columns` gives its calls, their figures and, of
+  the bias point, its devices, and no plot's table; `columns = []` is the same,
+  and the printer writes neither. It is how a look reads the figures of a test
+  whose plots it doesn't export, as a noise analysis's.
 - **Nothing reads a look.** No spec, no bench and no measurement type does, so a
   look can't change a verdict. A spec still refuses a test with no expectations.
 
@@ -428,7 +431,7 @@ variant or a sweep's variant, and `pdk` one of its PDKs. Every target is
 | Target | Builds | Simulates |
 | -- | -- | -- |
 | `<name>_check` | A test: the file's check against the bench, the spec, the PDK's conditions and the target's sources, and the first planning round on the schematic's netlist of each pool that a test's query or a query with `simulate` reads, where that round draws no layout. | No |
-| `<name>_plan` | Each query's calls, with each one's id and its condition as written and as simulated, and the simulations of each one's first stage, from the first planning round of the pool that it reads. Where the target plans a pool, each first-round session with its request's digest and whether the block's check plans it too. A search's later stages are listed as not yet planned. | No. It builds what a first round needs: a layout after layout; the layout's circuit, which an activity's pool reads of a block with a layout; and a child's layout and extraction where a variant's children's forms are extracted. |
+| `<name>_plan` | Each query's calls, with each one's id and its condition as written and as simulated, and the simulations of each one's first stage, from the first planning round of the pool that it reads. Where the target plans a pool, each first-round session with its request's digest and whether the block's check plans it too. A search's later stages are listed as not yet planned. | No. It builds what a first round needs: a layout, its extraction and its LVS after layout; the layout's circuit, which an activity's pool reads of a block with a layout; and a child's layout and extraction where a variant's children's forms are extracted, or a grandchild's through a child's own forms. |
 | `<name>` | The tables. | A pool of the look's own, and the block's where they aren't built. |
 | `<name>_python` | Runs a script with PyArrow on the tables, building them first ([below](#pyarrow)). | As `<name>` |
 
@@ -485,10 +488,11 @@ states the block and the PDK.
   string's text. A figure that its type left unset has a row with no value. An
   activity's call has no figures: what sign-off reads of it is in its report.
 - **`plots.arrow`**: a row for each plot of each call. Its key is the call and
-  the plot's stage, simulation and analysis. Its columns add the simulation's
-  name where its type gave one ([below](#a-look-and-its-measurement-type)), its
-  seed, its session's digest, its number of rows, what became of its analysis,
-  and its file.
+  the plot's stage, simulation and analysis, and its role, as a noise analysis
+  writes two plots, its spectrum and its totals (the stage's index's
+  `Outputs.noise_totals`). Its columns add the simulation's name where its type
+  gave one ([below](#a-look-and-its-measurement-type)), its seed, its session's
+  digest, its number of rows, what became of its analysis, and its file.
 - **`plots/<n>.arrow`**: one query's columns and window of one stored plot: its
   axis and each column as float64 in its unit, in the format of a simulated
   plot. Within a query, calls that share a stored plot name one file. Two
@@ -935,8 +939,8 @@ they were graded by reading against this proposal.
   test's full list of conditions, and how many plots a call has. `<name>_plan`
   lists the ids and the first stage's simulations, and solves nothing
   ([The target](#the-target)); what a search adds after its first stage, as the
-  StrongARM's regeneration adds a transient where the one before didn't decide,
-  is known only once it runs.
+  StrongARM's regeneration runs another transient to refine its offset where the
+  estimate isn't yet centred to its tolerance, is known only once it runs.
 - **What both wanted that a look didn't give**: a device's terminal current
   during a test's transient, which is step 15
   ([Saving a net that the type doesn't](#saving-a-net-that-the-type-doesnt)).
@@ -1193,8 +1197,9 @@ alone: they read every completed check's figures and waveforms.
     strings and numbers; a walk of a result's fields by its descriptor, in a
     crate that the view reads too; the action over the block's spec pool, with
     the same resolution of a test's conditions; bare terms, the plots of every
-    kind of analysis, the window, `measure`, `where` and `seeds`; `<name>`, and
-    `<name>_plan` of a test's query's calls. Leg 1 of the trial.
+    kind of analysis, keyed by their role, a noise analysis's listed with no
+    file, a query without columns, the window, `measure`, `where` and `seeds`;
+    `<name>`, and `<name>_plan` of a test's query's calls. Leg 1 of the trial.
 05. **PyArrow and the guide.** The pinned wheel and its two targets; a guide,
     `docs/looks.md`, its row in the reading map, and the macro in the public
     Bazel surface's list. Leg 7 against a remote cache.
