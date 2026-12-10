@@ -1185,18 +1185,22 @@ units checks the expressions and their bounds and not the unit that the run
 records; where only a run's results show that two share one, as a key of
 `each(...)` that a measurement names beside a label written out, the report
 does, as each record carries its typed unit (`reports.unit_problems`). Records
-of two kinds, as `V/V` and `dB`, are refused, as they were. *Rejected:* a
-decision of the whole test before anything simulates, which the report action
-took from planning's resolution of each limit's unit at every condition
-(planning reads no table's case and no keyed dict's entry, so that a table's
-file spelling still decided, and only the run shows a key of `each(...)` that
-names another expectation's label, so that it needed the conversion where
-records are assembled beside it: two mechanisms, where this one covers both);
-always the checker's unit (every report of a requirement stated in `mV` for a
-field of `V` would move to `V`); two expectations of one label refused by their
-run's units alone (a file's spelling would decide whether a report is accepted);
-the label typed by every retyping of an axis (a label that limits of one typing
-share would be refused at a typing that the run never records).
+of two kinds, as `V/V` and `dB`, are refused, as they were. A merge holds its
+shards' summaries' worsts to these rules as it holds their measurements, before
+it combines any counts or chooses a worst (`summaries::refusals`), so that
+shards that hold a label's summary alone, typed in `dBm` and in `dBW`, are
+refused as their measurements would be. *Rejected:* a decision of the whole test
+before anything simulates, which the report action took from planning's
+resolution of each limit's unit at every condition (planning reads no table's
+case and no keyed dict's entry, so that a table's file spelling still decided,
+and only the run shows a key of `each(...)` that names another expectation's
+label, so that it needed the conversion where records are assembled beside it:
+two mechanisms, where this one covers both); always the checker's unit (every
+report of a requirement stated in `mV` for a field of `V` would move to `V`);
+two expectations of one label refused by their run's units alone (a file's
+spelling would decide whether a report is accepted); the label typed by every
+retyping of an axis (a label that limits of one typing share would be refused at
+a typing that the run never records).
 
 **A measurement type returns each figure of its result as a quantity in the
 exact unit string by which the figure's field states its dimension
@@ -3062,11 +3066,11 @@ that must be in another unit of its dimension states it, `to(expr, "m")`, the
 quantity crate's node, which refuses a unit of another dimension; no unit is
 normalized implicitly; and the checker types each file field (`r()`, `p()`,
 `pdk()`) in its field's dimension, which states its kind — which the runner
-types again in the unit that its file states, of that kind — while typing each
-quantity figure of a measure's result in the exact unit its result field
-states.** The expectation core records a measurement in its limit's unit, so a
-limit's unit is its report's: the low-offset OTA's limit on its offset per
-threshold gradient,
+types again in the unit that its file states, of that kind, but a figure of no
+dimension in its field's declared unit — while typing each quantity figure of a
+measure's result in the exact unit its result field states.** The expectation
+core records a measurement in its limit's unit, so a limit's unit is its
+report's: the low-offset OTA's limit on its offset per threshold gradient,
 `0.1 * f * (condition().vdd / 2) / process().threshold_gradient`, is in
 `V/(V/m)`, which its Python spec stated in `m`, by a factor of exactly 1, so the
 spec writes `to(..., "m")`. A requirement read alone, `r().min_dc_gain`, is a
@@ -3075,18 +3079,32 @@ expression keeps, as the checker reads no file's values; the field is of `dB`,
 which takes `dB` alone ("Every Quantity field of every proto states its
 dimension and its kind, ..."), so the checker types it in `dB` too, and no
 file's unit decides what an expression of it computes; within a kind the two may
-still differ by a unit's scale, `mV` of a field of `V`, which converts exactly;
-a measure's quantity figure is always returned in its field's stated
-`(ledare.dimension)` unit (enforced by `quantity.check_result` in `program.py`
-and at the runner's extraction boundary in `figures.rs`), so the checker knows
-its runtime unit directly. `to` is a node of the evaluator's tree rather than
-the format's, so that the runner evaluates it as the checker types it.
-*Rejected:* units normalized to each dimension's normative unit (a gain stated
-in dB would be recorded in V/V, a phase margin in deg in rad); a unit field of
-an expectation (only a whole value or limit could state one, in a syntax beside
-the expression's); the checker typing file fields in a file's units (a variant's
-or a sweep's file may state another unit of the field's kind and dimension,
-which the schema allows).
+still differ by a unit's scale, `mV` of a field of `V`, which converts exactly,
+but not where the field is of no dimension: `1`, `%` and `ppm` differ to the
+evaluator by more than a scale, as a number scales a slope and a fraction
+cancels its denominator, so `q("10 dB/%") * r().fraction_pct` of a field of `%`
+is 1 dB where its file states `0.1 %` and, read in the file's unit, a slope of
+0.01 dB/% where it states `0.001`, which no band takes as a target; so such a
+figure reads in its field's declared unit (`scope::declared`), the checker's,
+and every product and quotient of it, alone, in a formula or in a table's case,
+computes what the checker typed; a measure's quantity figure is always returned
+in its field's stated `(ledare.dimension)` unit (enforced by
+`quantity.check_result` in `program.py` and at the runner's extraction boundary
+in `figures.rs`), so the checker knows its runtime unit directly. `to` is a node
+of the evaluator's tree rather than the format's, so that the runner evaluates
+it as the checker types it. *Rejected:* units normalized to each dimension's
+normative unit (a gain stated in dB would be recorded in V/V, a phase margin in
+deg in rad); a unit field of an expectation (only a whole value or limit could
+state one, in a syntax beside the expression's); the checker typing file fields
+in a file's units (a variant's or a sweep's file may state another unit of the
+field's kind and dimension, which the schema allows); a product's choice between
+scaling a slope and cancelling its denominator made of each operand's typed unit
+carried through the evaluator's tree (a formula's value and a table's case are
+evaluated apart and cached, so every value of the runner's scope would carry its
+typed unit too, where reading a figure of no dimension in its declared unit
+gives each expression the checker's units at its leaves); every figure read in
+its field's declared unit (a requirement stated in `mV` for a field of `V` would
+be recorded in `V`).
 
 **An expression of a Monte Carlo statistic is the estimate's arithmetic, as
 spec.py's `Estimate` takes Python's numbers and quantities, and `to(x, "unit")`
@@ -4421,39 +4439,40 @@ two units (`summaries::unit_problems`), in every shard's report and every
 merge's. A refusal of either, whose line is its label's, records the label, and
 of one expectation held at groups alone that expectation's position
 (`TestError.label`, `TestError.expectation`), and is made again of a merge's
-measurements, keyed by test and label, its units in their sorted order, so that
-shards that each refused it, merged in any order, say it once and alike
-(`summaries::refuse_mixed_units`). A test's `after_layout` subset of its
-conditions, which the check after layout runs alone ("A test may narrow its
-post-layout conditions ..."), runs each group of each of its reductions over
-conditions whole or not at all, which the plan holds on both checks, as it holds
-the subset itself, before any solve (`groups::whole_after_layout`): after layout
-a group covers the points that it covers before layout, one claim under its
-label at both stages, the subset dropping whole groups alone; the check after
-layout deals and runs the group cases of the groups that it runs, their
-conditions by their indices in the full list, beside the subset's conditions'
-cases. *Rejected:* a group of an `after_layout` subset over the points that the
-subset keeps (a spread over fewer points after layout would be another claim
-under its label, which its value could only shrink); a label of mixed kinds
-counted as evaluations (each reader would tell the kinds apart by every
-measurement, where the summary's worst tells them by one, and the view's line
-would hold conditions' cells and groups both, which it shows apart); an
-`each(...)` over keys known only to the run refused beside any expectation held
-at groups (it would refuse what no key collides in), or its collision left to
-the readers (the rule would not hold); a merge's refusals told apart by their
-words (two shards in two orders of units would say one refusal two ways); the
-expectation evaluated at each of its group's conditions and the worst kept (a
-group gives one value, which its conditions share); a group's error recorded as
-a measurement of no value (a value of no unit, which the expectation core
-refuses, where the test's error names the member's point); a failed member's
-record kept in the group's record beside a value (a measurement that the error
-leaves unrecorded would hold it nowhere); the records nested, each reduction's
-members holding their earlier reductions' records (a record read by several
-members would be repeated); the members ordered by their values or by their
-points' words (a tie and the first value that is no number would be named by
-what no reader sees in the conditions' order); a group's condition with its
-collapsed axes at their first condition's values (a reader would take it for one
-of its test's, as the proposal's "What a report keeps" refuses).
+measurements and its shards' summaries' worsts, keyed by test and label, its
+units in their sorted order, so that shards that each refused it, merged in any
+order, say it once and alike (`summaries::refusals`, `record_refusals`). A
+test's `after_layout` subset of its conditions, which the check after layout
+runs alone ("A test may narrow its post-layout conditions ..."), runs each group
+of each of its reductions over conditions whole or not at all, which the plan
+holds on both checks, as it holds the subset itself, before any solve
+(`groups::whole_after_layout`): after layout a group covers the points that it
+covers before layout, one claim under its label at both stages, the subset
+dropping whole groups alone; the check after layout deals and runs the group
+cases of the groups that it runs, their conditions by their indices in the full
+list, beside the subset's conditions' cases. *Rejected:* a group of an
+`after_layout` subset over the points that the subset keeps (a spread over fewer
+points after layout would be another claim under its label, which its value
+could only shrink); a label of mixed kinds counted as evaluations (each reader
+would tell the kinds apart by every measurement, where the summary's worst tells
+them by one, and the view's line would hold conditions' cells and groups both,
+which it shows apart); an `each(...)` over keys known only to the run refused
+beside any expectation held at groups (it would refuse what no key collides in),
+or its collision left to the readers (the rule would not hold); a merge's
+refusals told apart by their words (two shards in two orders of units would say
+one refusal two ways); the expectation evaluated at each of its group's
+conditions and the worst kept (a group gives one value, which its conditions
+share); a group's error recorded as a measurement of no value (a value of no
+unit, which the expectation core refuses, where the test's error names the
+member's point); a failed member's record kept in the group's record beside a
+value (a measurement that the error leaves unrecorded would hold it nowhere);
+the records nested, each reduction's members holding their earlier reductions'
+records (a record read by several members would be repeated); the members
+ordered by their values or by their points' words (a tie and the first value
+that is no number would be named by what no reader sees in the conditions'
+order); a group's condition with its collapsed axes at their first condition's
+values (a reader would take it for one of its test's, as the proposal's "What a
+report keeps" refuses).
 
 **A statistic reads a derived value of each sample, a reduction over its test's
 conditions of one population of Monte Carlo samples' figure,

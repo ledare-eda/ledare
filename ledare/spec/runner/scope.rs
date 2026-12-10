@@ -3,8 +3,9 @@
 
 //! The values of the names that a bench's or a spec's expressions read, at
 //! a condition: the block's parameters and its use's requirements, `p().x`
-//! and `r().x`, each a quantity in the unit that its file states or a
-//! number, read from the binary messages that the block's Python writes
+//! and `r().x`, each a quantity in the unit that its file states, one of no
+//! dimension in its field's declared unit (`declared`), or a number, read
+//! from the binary messages that the block's Python writes
 //! (ledare/spec/dut); the condition's figures, `condition().vdd`; of a
 //! spec's expectations, the framework's figures that its Python wrote of the
 //! block, `layout().area`, `layout().width` and `process().threshold_gradient`, and the PDK's
@@ -25,13 +26,13 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
-use buffa::Message;
+use buffa::{ExtensionSet, Message};
 use buffa_descriptor::generated::descriptor::field_descriptor_proto::Type;
 use buffa_descriptor::generated::descriptor::{DescriptorProto, FieldDescriptorProto};
 use buffa_descriptor::reflect::{DynamicMessage, MapKey, ReflectMessage, Value as Field};
 use buffa_descriptor::{DescriptorPool, FieldDescriptor, FieldKind, ScalarType, SingularKind};
 use quantity::evaluator::{Value, check, evaluate};
-use quantity_rust_proto::ledare::Quantity;
+use quantity_rust_proto::ledare::{DIMENSION, Quantity};
 use spec_format::model::Expression;
 use spec_format::{
     CONDITION, COUPLING, ELEMENT_NAME, FieldType, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE,
@@ -508,7 +509,7 @@ fn walk(
                         return Err(format!("{named} is {what}, which has no fields"));
                     }
                     let value = if full_name == QUANTITY {
-                        quantity_of(found, &named)
+                        quantity_of(found, &named).map(|value| declared(value, field))
                     } else {
                         length_of(found, &named)
                     };
@@ -573,6 +574,38 @@ fn quantity_of(found: &DynamicMessage, named: &str) -> Result<Value, String> {
         _ => Err(format!(
             "{named} is a quantity without its value or its unit"
         )),
+    }
+}
+
+/// `value`, a quantity of `field`, in the unit that its field declares
+/// where both are of no dimension and its file states another: `0.001` of a
+/// field of `%` reads as `0.1 %`. A file chooses among `1`, `%` and `ppm`
+/// (`quantity::of_dimension`), but an expression's arithmetic tells a
+/// number from a fraction by its unit: a slope per % scales by a number,
+/// `2 * q("10 dB/%")` is in dB/%, and times its denominator's dimension is a
+/// difference, `q("10 dB/%") * q("0.1 %")` is 1 dB. The checker types the
+/// field in its declared unit, so read in it, an expression of it computes
+/// what the checker typed, whatever its file writes (decisions/specs.md, "A
+/// computed value is in the unit that its operators give, ..."). A figure
+/// of a dimension reads in the unit that its file states, which changes no
+/// kind; and so does one that isn't finite in the declared unit, which its
+/// use refuses as it would have.
+fn declared(value: Value, field: &FieldDescriptor) -> Value {
+    let Some(dimension) = field
+        .options()
+        .and_then(|options| options.extension(&DIMENSION))
+    else {
+        return value;
+    };
+    let number = |unit: &str| {
+        quantity::kind(unit) == Ok("linear") && quantity::convert(1.0, unit, "1").is_ok()
+    };
+    if value.unit == dimension || !number(&dimension) || !number(&value.unit) {
+        return value;
+    }
+    match quantity::convert(value.value, &value.unit, &dimension) {
+        Ok(converted) if converted.is_finite() => Value::new(converted, &dimension),
+        _ => value,
     }
 }
 

@@ -3594,6 +3594,24 @@ fn plan_refuses_eligible_limit_unit_mismatches_and_accepts_neighbours() {
     );
     assert!(plan_with(&relative_db, &msgs_vv, &base_block, &[], false).is_ok());
 
+    // 3b. A slope per % times a field declared `%` is a difference in dB, a
+    //     factor's target, whichever of % and 1 its file writes, as the
+    //     figure reads in its field's declared unit (`scope::declared`).
+    let slope_target = spec_text(
+        r#"
+        "t": test(
+            expect = [within(q("1 dB"), q("10 dB/%") * r().fraction_pct, factor = q("1 dB"), label = "slope")],
+        ),
+        "#,
+    );
+    for written in [(0.1, "%"), (0.001, "1")] {
+        let msgs = make_messages(&[("fraction_pct", written.0, written.1)]);
+        assert!(
+            plan_with(&slope_target, &msgs, &base_block, &[], false).is_ok(),
+            "{written:?}"
+        );
+    }
+
     // 4. Swept axis with units of two kinds across conditions; of one kind,
     //    they convert.
     let swept_axis = spec_text(

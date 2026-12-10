@@ -214,8 +214,14 @@ fn named(unit: &str) -> &str {
 /// a label recorded in two units whose limits' units the run alone gives
 /// (decisions/specs.md, "A label is recorded in one unit, ...").
 pub fn unit_problems(measurements: &[Measurement]) -> Vec<(Key<'_>, String)> {
+    problems(by_label(measurements))
+}
+
+/// `unit_problems` of records grouped by the test and label that each is
+/// of.
+fn problems<'m>(groups: Vec<(Key<'m>, Vec<&'m Measurement>)>) -> Vec<(Key<'m>, String)> {
     let mut found = Vec::new();
-    for ((test, label), measured) in by_label(measurements) {
+    for ((test, label), measured) in groups {
         // Its units in their sorted order, as recorded, so that the words of
         // a merge are the same however its shards came.
         let mut units: Vec<&str> = Vec::new();
@@ -284,22 +290,56 @@ pub fn unit_problems(measurements: &[Measurement]) -> Vec<(Key<'_>, String)> {
     found
 }
 
-/// Records, as an error of its test, each expectation of `report` that
-/// `unit_problems` finds, in the order of their tests and labels, of no
-/// condition, with its label (`TestError.label`), whose line alone it is
-/// of, and, where its measurements are of one expectation held at groups
-/// alone, that expectation's position (`TestError.expectation`): once, made
-/// again of its measurements, so that a merge of shards that each found it,
-/// in any order, says it once and alike; drops its summary, so that no worst
-/// of them is read; and returns them, by test and label. Every summary of a
-/// report, a run's, a shard's or a merge's, passes through it (`summarize`,
-/// and the crate `reading`'s `merges::merge`).
-pub fn refuse_mixed_units(report: &mut SpecReport) -> HashSet<(String, String)> {
-    let mut problems: Vec<((String, String), String)> = unit_problems(&report.measurements)
-        .into_iter()
-        .map(|((test, label), why)| ((test.to_owned(), label.to_owned()), why))
+/// Each expectation of `records` that `unit_problems` finds, as a refusal
+/// records it (`record_refusals`): its test and label, why, and, where its
+/// records are of one expectation held at groups alone, that expectation's
+/// position (`TestError.expectation`), in the order of their tests and
+/// labels.
+pub type Refusals = Vec<((String, String), String, Option<i32>)>;
+
+/// The refusals of `records` (`Refusals`), each by the test and label that
+/// it is of: a report's measurements, or of a merge, every shard's
+/// measurements and the worst of each summary that it counts by, so that a
+/// shard that holds a label's summary alone is held to one unit as its
+/// measurements would be.
+pub fn refusals<'m>(records: impl IntoIterator<Item = (Key<'m>, &'m Measurement)>) -> Refusals {
+    let groups = grouped(records);
+    let owners: HashMap<Key, Option<i32>> = groups
+        .iter()
+        .map(|(key, measured)| {
+            let mut of: Vec<i32> = Vec::new();
+            for m in measured {
+                if m.group.is_set() && !of.contains(&m.group.expectation) {
+                    of.push(m.group.expectation);
+                }
+            }
+            let one = match of.as_slice() {
+                [only] if measured.iter().all(|m| m.group.is_set()) => Some(*only),
+                _ => None,
+            };
+            (*key, one)
+        })
         .collect();
-    let refused: HashSet<(String, String)> = problems.iter().map(|(key, _)| key.clone()).collect();
+    let mut found: Refusals = problems(groups)
+        .into_iter()
+        .map(|(key, why)| {
+            let owner = owners.get(&key).copied().flatten();
+            ((key.0.to_owned(), key.1.to_owned()), why, owner)
+        })
+        .collect();
+    found.sort();
+    found
+}
+
+/// Records, as an error of its test, each of `refusals` (`refusals`), of no
+/// condition, with its label (`TestError.label`), whose line alone it is
+/// of, and its expectation's position where it has one: once, made again of
+/// the records, so that a merge of shards that each found it, in any order,
+/// says it once and alike; drops its summary, so that no worst of them is
+/// read; and returns them, by test and label.
+pub fn record_refusals(report: &mut SpecReport, refusals: Refusals) -> HashSet<(String, String)> {
+    let refused: HashSet<(String, String)> =
+        refusals.iter().map(|(key, _, _)| key.clone()).collect();
     if refused.is_empty() {
         return refused;
     }
@@ -313,41 +353,33 @@ pub fn refuse_mixed_units(report: &mut SpecReport) -> HashSet<(String, String)> 
             && e.group_conditions.is_empty()
             && refused.contains(&(e.test.clone(), e.label.clone())))
     });
-    problems.sort();
-    let owners: HashMap<(String, String), Option<i32>> = by_label(&report.measurements)
-        .into_iter()
-        .map(|((test, label), measured)| {
-            let mut of: Vec<i32> = Vec::new();
-            for m in &measured {
-                if m.group.is_set() && !of.contains(&m.group.expectation) {
-                    of.push(m.group.expectation);
-                }
-            }
-            let one = match of.as_slice() {
-                [only] if measured.iter().all(|m| m.group.is_set()) => Some(*only),
-                _ => None,
-            };
-            ((test.to_owned(), label.to_owned()), one)
-        })
-        .collect();
-    let added: Vec<TestError> = problems
-        .into_iter()
-        .map(|((test, label), message)| {
-            let expectation = owners
-                .get(&(test.clone(), label.clone()))
-                .copied()
-                .flatten();
-            TestError {
+    report.errors.extend(
+        refusals
+            .into_iter()
+            .map(|((test, label), message, expectation)| TestError {
                 test,
                 message,
                 label,
                 expectation,
                 ..Default::default()
-            }
-        })
-        .collect();
-    report.errors.extend(added);
+            }),
+    );
     refused
+}
+
+/// Records, as an error of its test, each expectation of `report` that
+/// `unit_problems` finds of its measurements (`refusals`,
+/// `record_refusals`). Every summary of a report, a run's, a shard's or a
+/// merge's, is held so (`summarize`, and the crate `reading`'s
+/// `merges::merge`, which holds its shards' summaries' worsts too).
+pub fn refuse_mixed_units(report: &mut SpecReport) -> HashSet<(String, String)> {
+    let found = refusals(
+        report
+            .measurements
+            .iter()
+            .map(|m| ((m.test.as_str(), m.label.as_str()), m)),
+    );
+    record_refusals(report, found)
 }
 
 /// Fills in `report`'s summaries from its measurements, in place of any it

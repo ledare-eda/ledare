@@ -4191,64 +4191,55 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     }
     let empty = protocol::Responses::default();
 
-    // Round 1 finding 1, direction A: `fraction_pct` declared `%` but supplied
-    // in `1`. Checker accepts, and runner keeps `dB/%` via multiply-by-`1` and
-    // records.
+    // A slope per % times a field of no dimension is what the checker types
+    // it as, whichever of 1 and % its file writes, as a figure of no
+    // dimension reads in its field's declared unit (`scope::declared`).
+    // Times a field declared `%`, it is a difference in dB, whose samples'
+    // mean the checker leaves to the run, as the field's unit isn't exact,
+    // and the run refuses, as samples in dB have no normative unit.
     let slope_pct_spec = r#"
         "mc": test(
             measures = [samples := monte_carlo(bench().gain, samples = 3)],
             expect = [at_most(mean(samples.slope * r().fraction_pct), q("10 dB/%") * r().fraction_pct, label = "s")],
         ),
     "#;
-    let (diags, rep) = run_with(
-        "",
-        slope_pct_spec,
-        vec![("fraction_pct", quantity(&pool, 1.0, "1"))],
-        &mc_responses,
-    );
-    assert!(diags.is_empty(), "expected checker accept, got {diags:?}");
-    assert!(
-        rep.errors.is_empty(),
-        "expected runner accept, got {:?}",
-        rep.errors
-    );
-    assert_eq!(rep.measurements.len(), 1);
-
-    // Round 1 finding 1, direction B: `fraction_one` declared `1` but supplied
-    // in `%`. Checker accepts, and runner cancels to `dB` and refuses with
-    // `no_normative_unit`.
+    for written in [(1.0, "%"), (0.01, "1")] {
+        let (diags, rep) = run_with(
+            "",
+            slope_pct_spec,
+            vec![("fraction_pct", quantity(&pool, written.0, written.1))],
+            &mc_responses,
+        );
+        assert!(diags.is_empty(), "expected checker accept, got {diags:?}");
+        assert!(rep.measurements.is_empty(), "{written:?}");
+        assert_eq!(rep.errors.len(), 1, "{written:?}: {:?}", rep.errors);
+        assert!(
+            rep.errors[0]
+                .message
+                .ends_with(&spec_format::no_normative_unit("mean", &["dB"])),
+            "{written:?}: {:?}",
+            rep.errors[0].message
+        );
+    }
+    // Times a field declared `1`, it is a slope in dB/%, which records.
     let slope_one_spec = r#"
         "mc": test(
             measures = [samples := monte_carlo(bench().gain, samples = 3)],
             expect = [at_most(mean(samples.slope * r().fraction_one), q("10 dB/%") * r().fraction_one, label = "s")],
         ),
     "#;
-    let (diags, rep) = run_with(
-        "",
-        slope_one_spec,
-        vec![("fraction_one", quantity(&pool, 1.0, "%"))],
-        &mc_responses,
-    );
-    assert!(diags.is_empty(), "expected checker accept, got {diags:?}");
-    assert!(rep.measurements.is_empty());
-    assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
-    assert!(
-        rep.errors[0]
-            .message
-            .ends_with(&spec_format::no_normative_unit("mean", &["dB"])),
-        "{:?}",
-        rep.errors[0].message
-    );
-    // And when supplied in `1`, direction B records cleanly.
-    let (diags, rep) = run_with(
-        "",
-        slope_one_spec,
-        vec![("fraction_one", quantity(&pool, 1.0, "1"))],
-        &mc_responses,
-    );
-    assert!(diags.is_empty(), "{diags:?}");
-    assert!(rep.errors.is_empty(), "{:?}", rep.errors);
-    assert_eq!(rep.measurements.len(), 1);
+    for written in [(1.0, "1"), (100.0, "%")] {
+        let (diags, rep) = run_with(
+            "",
+            slope_one_spec,
+            vec![("fraction_one", quantity(&pool, written.0, written.1))],
+            &mc_responses,
+        );
+        assert!(diags.is_empty(), "{diags:?}");
+        assert!(rep.errors.is_empty(), "{written:?}: {:?}", rep.errors);
+        assert_eq!(rep.measurements.len(), 1);
+        assert_eq!(rep.measurements[0].unit, "dB/%");
+    }
 
     // A compound unit with a logarithmic part takes no band, as a value or
     // as a target: a density in dB/Hz may be a noise density or a filter's
@@ -4280,27 +4271,20 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
         "{:?}",
         rep.errors[0].message
     );
-    // A target that the checker types in dB, as a slope per % times a field
-    // of %, and the run gives in dB/% of a file that states the field in 1:
-    // the checker can't see it, and the run refuses.
-    let slope_target = r#"
+    // A target so written alike.
+    let density_target = r#"
         "check": test(
-            expect = [within(q("1 dB"), q("10 dB/%") * r().fraction_pct, factor = q("1 dB"), label = "d")],
+            expect = [within(q("1 (V/V)/Hz"), q("1 dB/Hz"), factor = q("1 dB"), label = "d")],
         ),
     "#;
-    let (diags, rep) = run_with(
-        "",
-        slope_target,
-        vec![("fraction_pct", quantity(&pool, 1.0, "1"))],
-        &empty,
-    );
-    assert!(diags.is_empty(), "{diags:?}");
+    let (diags, rep) = run_with("", density_target, Vec::new(), &empty);
+    assert_eq!(diags, [no_band("d: a target", "dB/Hz")]);
     assert!(rep.measurements.is_empty());
     assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
     assert!(
         rep.errors[0]
             .message
-            .ends_with(&no_band("d: a target", "dB/%")),
+            .ends_with(&no_band("d: a target", "dB/Hz")),
         "{:?}",
         rep.errors[0].message
     );
@@ -4315,10 +4299,12 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     assert!(rep.errors.is_empty(), "{:?}", rep.errors);
     assert_eq!(rep.measurements.len(), 1);
 
-    // Round 2 finding 1: `max_offset` declared `V`, supplied `2 dBV`:
+    // Round 2 finding 1: `max_offset` declared `V`, given `2 dBV`, a
+    // synthetic runner input, which the fixture's decoded message carries and
+    // the loader refuses in a file, as a field of `V` takes no level:
     // `within(q("1 V"), q("0 dBV"), factor = r().max_offset - q("1 V"))` checks (as on
-    // `origin/main`) and records when supplied `2 dBV` (the run evaluates
-    // `2 dBV - 1 V` to `2 dB`), and fails at run time when supplied `1 V`.
+    // `origin/main`) and records when given `2 dBV` (the run evaluates
+    // `2 dBV - 1 V` to `2 dB`), and fails at run time when given `1 V`.
     let var_diff_spec = r#"
         "check": test(
             expect = [within(q("1 V"), q("0 dBV"), factor = r().max_offset - q("1 V"), label = "v")],
@@ -4345,7 +4331,7 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     assert_eq!(rep.errors.len(), 1, "var_diff V: {:?}", rep.errors);
 
     // Round 2 finding 2: with formula `x = r().max_offset` (declared `V`,
-    // supplied `2 dBV`), `within(q("1 V"), x, factor = q("5 dBV") - (q("2 dBV") - (x - x)))`
+    // given `2 dBV`, synthetic as above), `within(q("1 V"), x, factor = q("5 dBV") - (q("2 dBV") - (x - x)))`
     // checks (as on `origin/main`) and records (the run evaluates `x - x` to
     // `0 dB`, `2 dBV - 0 dB` to `2 dBV`, and `5 dBV - 2 dBV` to `3 dB`).
     let nested_sub_spec = r#"
@@ -8244,6 +8230,64 @@ fn a_tables_levels_that_a_file_states_in_dbm_and_dbw_are_recorded_in_their_field
         assert_eq!(merged[0].errors, Vec::new(), "{requirements:?}");
         assert_eq!(merged[0].measurements, whole.measurements);
         assert_eq!(merged[0].expectations, whole.expectations);
+    }
+}
+
+#[test]
+fn a_slopes_product_with_a_field_of_no_dimension_is_the_same_whatever_its_file_writes() {
+    // A slope per % times a field declared `%` is a difference in dB, as the
+    // checker types it, whether the file writes the field as 0.1 % or as
+    // 0.001, read alone and through a table by mode: a figure of no
+    // dimension reads in its field's declared unit (`scope::declared`), so
+    // the product cancels the slope's % alike, and a factor in dB holds it.
+    let formulas = "by_mode = {0: q(\"10 dB/%\") * r().fraction_pct, 1: q(\"10 dB/%\") * r().fraction_pct}[condition()[\"mode\"]]\n\n";
+    let test = |target: &str| {
+        format!(
+            r#"
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            expect = [within(q("1 dB"), {target}, factor = q("0.5 dB"), label = "power")],
+        ),
+    "#
+        )
+    };
+    let empty = protocol::Responses::default();
+    for (formulas, target) in [
+        (formulas, "by_mode"),
+        ("", r#"q("10 dB/%") * r().fraction_pct"#),
+    ] {
+        let tests = test(target);
+        let reports: Vec<SpecReport> = [(0.1, "%"), (0.001, "1")]
+            .iter()
+            .map(|&(value, unit)| {
+                typed_report_of(
+                    formulas,
+                    &tests,
+                    &[("fraction_pct", value, unit)],
+                    &empty,
+                    Shard::WHOLE,
+                )
+            })
+            .collect();
+        for (report, written) in reports.iter().zip(["0.1 %", "0.001"]) {
+            assert_eq!(report.errors, Vec::new(), "{target}, {written}");
+            assert_eq!(report.measurements.len(), 2, "{target}, {written}");
+            for measurement in &report.measurements {
+                assert_eq!(
+                    measurement.unit, "dB",
+                    "{target}, {written}: {measurement:?}"
+                );
+                assert!(measurement.passed, "{target}, {written}: {measurement:?}");
+                let Some(limit::Kind::Between(range)) = &measurement.limit.kind else {
+                    panic!("{target}, {written}: {measurement:?} is held to no range");
+                };
+                assert!(
+                    (range.low - 0.5).abs() < 1e-12 && (range.high - 1.5).abs() < 1e-12,
+                    "{target}, {written}: {measurement:?}"
+                );
+            }
+        }
+        assert_eq!(reports[0].expectations, reports[1].expectations, "{target}");
     }
 }
 
