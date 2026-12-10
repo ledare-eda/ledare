@@ -55,7 +55,7 @@ fn diagnostics(bench: &str, spec: &str) -> Vec<String> {
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
             File::Bench => ("double_tail.bench", bench),
-            File::Spec => ("double_tail.spec", spec),
+            File::Spec | File::Look => ("double_tail.spec", spec),
         };
         diagnostic
             .render(name, text)

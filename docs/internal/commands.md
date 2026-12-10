@@ -19,12 +19,12 @@ bazel run //:requirements.update  # re-lock Python dependencies after editing re
 ```
 
 Formatting covers Python, Starlark, Rust, C/C++, JavaScript, CSS, Markdown,
-drawn schematics (`.schi`), stick diagrams (`.stk`), benches and specs
-(`.bench`, `.spec`), textprotos (`.txtpb`), and SPDX headers. Textprotos use the
-pinned LLVM toolchain's clang-format in TextProto mode, with two-space
-indentation and an 80-column limit. Append `-- path/to/file ...` to either
-formatting command to limit it to those files or directories. Generated golden
-snapshots keep their entry-per-line form and are excluded through
+drawn schematics (`.schi`), stick diagrams (`.stk`), benches, specs and looks
+(`.bench`, `.spec`, `.look`), textprotos (`.txtpb`), and SPDX headers.
+Textprotos use the pinned LLVM toolchain's clang-format in TextProto mode, with
+two-space indentation and an 80-column limit. Append `-- path/to/file ...` to
+either formatting command to limit it to those files or directories. Generated
+golden snapshots keep their entry-per-line form and are excluded through
 `.gitattributes`.
 
 The lint build checks local Markdown links, images and heading anchors across

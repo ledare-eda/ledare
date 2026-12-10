@@ -108,7 +108,7 @@ fn diagnostics(bench: &str, spec: &str, of: &Bench, ports: &[&str]) -> Vec<Strin
     let render = |diagnostic: &Diagnostic| {
         let (name, text) = match diagnostic.file {
             File::Bench => (of.file, bench),
-            File::Spec => ("spec", spec),
+            File::Spec | File::Look => ("spec", spec),
         };
         diagnostic
             .render(name, text)

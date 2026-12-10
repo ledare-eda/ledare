@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Format .bench and .spec files, benches and specs as data, with the format's
-own formatter, spec_fmt (docs/bench_format.md, "Formatting")."""
+"""Format .bench, .spec and .look files, benches, specs and looks as data, with
+the format's own formatter, spec_fmt (docs/bench_format.md, "Formatting")."""
 
 import argparse
 import difflib
@@ -18,7 +18,7 @@ from tools.format.spec_fmt_runfile import SPEC_FMT_RUNFILE
 
 # The suffixes of the format's files, which say to spec_fmt which kind each
 # is.
-SUFFIXES = (".bench", ".spec")
+SUFFIXES = (".bench", ".spec", ".look")
 
 
 def main(argv: Sequence[str]) -> int:

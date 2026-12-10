@@ -6,7 +6,7 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 
-_FORMATTERS = ["schi", "stk", "spec", "bench", "star", "py", "bazel", "bzl", "md"]
+_FORMATTERS = ["schi", "stk", "spec", "bench", "look", "star", "py", "bazel", "bzl", "md"]
 _CHECKERS = [item for item in _FORMATTERS if item != "py"] + ["ruff", "markdown_links"]
 
 def _validate_selection(items, allowed):
@@ -33,7 +33,7 @@ ledare_format = macro(
         "formatters": attr.string_list(
             mandatory = True,
             configurable = False,
-            doc = "Formats to enable: schi, stk, spec, bench, star, py, bazel, bzl, md.",
+            doc = "Formats to enable: schi, stk, spec, bench, look, star, py, bazel, bzl, md.",
         ),
     },
 )
@@ -74,7 +74,7 @@ ledare_lint = rule(
     attrs = {
         "checkers": attr.string_list(
             mandatory = True,
-            doc = "Checks to enable: schi, stk, spec, bench, star, bazel, bzl, md, ruff, markdown_links.",
+            doc = "Checks to enable: schi, stk, spec, bench, look, star, bazel, bzl, md, ruff, markdown_links.",
         ),
         "paths": attr.string_list(mandatory = True),
         "python_config": attr.label(allow_single_file = True),

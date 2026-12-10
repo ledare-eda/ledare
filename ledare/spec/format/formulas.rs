@@ -49,7 +49,9 @@ use quantity_from_python::Location;
 use crate::diagnostic::At;
 use crate::estimates::{Operand, analysis};
 use crate::expression::{self, names};
-use crate::model::{Axis, Bench, Conditions, Expression, Formula, Place, Spec, axis, formula};
+use crate::model::{
+    Axis, Bench, Conditions, Expression, Formula, Look, Place, Spec, axis, formula,
+};
 use crate::read::MOST_OPERATORS;
 
 /// The most axes that a product of conditions expands to, each formula of
@@ -942,6 +944,50 @@ fn read_in(texts: Vec<String>) -> BTreeSet<String> {
                     .into_iter()
                     .map(|(path, _)| path[0].clone()),
             );
+        }
+    }
+    read
+}
+
+/// The bare names that `look`'s expressions read, its formulas' among them,
+/// its columns' in the look's mode (`expression::look_tree`), and the
+/// formulas of conditions that its products of conditions name, its
+/// queries' `where` and `conditions` and its formulas' (proposals/looks.md,
+/// step 3).
+pub(crate) fn read_in_look(look: &Look) -> BTreeSet<String> {
+    let mut read = BTreeSet::new();
+    crate::walk::look(&mut look.clone(), &mut |e| {
+        let converted = expression::tree(e, true).or_else(|_| expression::look_tree(e));
+        if let Ok(converted) = converted {
+            read.extend(
+                converted
+                    .names()
+                    .into_iter()
+                    .map(|(path, _)| path[0].clone()),
+            );
+        }
+    });
+    let mut products: Vec<&[Axis]> = Vec::new();
+    for bound in &look.formulas {
+        if let Some(formula::Value::Conditions(conditions)) = &bound.value {
+            products.push(&conditions.axes);
+            products.extend(conditions.added.iter().map(|added| added.axes.as_slice()));
+        }
+    }
+    for asked in &look.queries {
+        for conditions in [asked.r#where.as_option(), asked.conditions.as_option()]
+            .into_iter()
+            .flatten()
+        {
+            products.push(&conditions.axes);
+            products.extend(conditions.added.iter().map(|added| added.axes.as_slice()));
+        }
+    }
+    for axes in products {
+        for found in axes {
+            if let Some(axis::Kind::Formula(name)) = &found.kind {
+                read.insert(name.name.clone());
+            }
         }
     }
     read

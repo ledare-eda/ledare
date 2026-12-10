@@ -47,6 +47,14 @@ use crate::prose;
 use crate::roles::{EMPTY_CHILD, ElementKind};
 use crate::transient::{self, PULSE_TIMES};
 
+/// A look file's reading, which reads with this module's reader
+/// (proposals/looks.md, step 3).
+#[path = "look_read.rs"]
+mod look_read;
+
+pub use look_read::read_look;
+pub(crate) use look_read::{COMPUTED, bare, named_refusal, simulated_name};
+
 /// The largest file that reading takes, in bytes, as it is written, which
 /// bounds the parser's work, and as the format writes it, which bounds the
 /// model, so that a file that reads prints as one that reads: a bench is a
@@ -291,7 +299,9 @@ impl<'t> Reader<'t> {
         let shape = if bench {
             "a bench file binds its formulas, each as name = <expression>, then its fixtures, each as follower = fixture(...), and then calls bench(...): it has no other statement".to_string()
         } else {
-            "a spec file binds its formulas, each as name = <expression>, and then calls spec(...): it has no other statement".to_string()
+            format!(
+                "a {word} file binds its formulas, each as name = <expression>, and then calls {word}(...): it has no other statement"
+            )
         };
         let mut formulas = Vec::new();
         let mut fixtures: Vec<Fixture> = Vec::new();
@@ -329,7 +339,7 @@ impl<'t> Reader<'t> {
                         if !bench {
                             self.error(
                                 call.func.range(),
-                                format!("{id} is bound to fixture(...), which its bench binds: a spec binds formulas, as reference = condition().vdd / 2"),
+                                format!("{id} is bound to fixture(...), which its bench binds: a {word} binds formulas, as reference = condition().vdd / 2"),
                             );
                             ok = false;
                             continue;
@@ -370,9 +380,11 @@ impl<'t> Reader<'t> {
         let Some(call) = found else {
             let end = TextRange::empty(to_u32(self.text.len()).into());
             let binds = if bench {
-                "a bench file binds its formulas and its fixtures and then calls bench(...), which it lacks"
+                "a bench file binds its formulas and its fixtures and then calls bench(...), which it lacks".to_string()
             } else {
-                "a spec file binds its formulas and then calls spec(...), which it lacks"
+                format!(
+                    "a {word} file binds its formulas and then calls {word}(...), which it lacks"
+                )
             };
             return self.fail(end, binds);
         };
@@ -498,6 +510,8 @@ impl<'t> Reader<'t> {
                 names: found,
                 ..Default::default()
             }))
+        } else if self.file == File::Look && self.reads_vectors(value) {
+            return self.fail(value.range(), look_read::VECTOR_FORMULA);
         } else {
             formula::Value::Expression(Box::new(self.expression(value, false)?))
         };
@@ -660,6 +674,7 @@ impl<'t> Reader<'t> {
                         "fixture(...), an element, wire(...), label(...) and a measurement"
                     }
                     File::Spec => "test(...), an expectation, dc_state(...) and activity(...)",
+                    File::Look => "query(...)",
                 };
                 if !signature.doc {
                     self.error(
@@ -1941,7 +1956,7 @@ impl<'t> Reader<'t> {
                 "follower",
                 "testbench(open_loop, common_mode = condition().vdd / 2)",
             ),
-            File::Spec => (
+            File::Spec | File::Look => (
                 "bench().follower",
                 "testbench(bench().open_loop, common_mode = condition().vdd / 2)",
             ),
@@ -1958,16 +1973,26 @@ impl<'t> Reader<'t> {
                 place: self.place(name.range).into(),
                 ..Default::default()
             }),
-            (File::Spec, Py::Attribute(_)) => self.bench_reference(expr, "a fixture of the bench"),
-            (File::Spec, Py::Name(name)) => self.fail(
+            (File::Spec | File::Look, Py::Attribute(_)) => {
+                self.bench_reference(expr, "a fixture of the bench")
+            }
+            (File::Spec | File::Look, Py::Name(name)) => self.fail(
                 name.range,
-                format!("a spec reads a fixture of its bench as bench().{}", name.id),
+                format!(
+                    "a {} reads a fixture of its bench as bench().{}",
+                    if self.file == File::Look {
+                        "look"
+                    } else {
+                        "spec"
+                    },
+                    name.id
+                ),
             ),
             (_, Py::StringLiteral(literal)) => {
                 let name = literal.value.to_str();
                 let written = match self.file {
                     File::Bench => name.to_string(),
-                    File::Spec => format!("bench().{name}"),
+                    File::Spec | File::Look => format!("bench().{name}"),
                 };
                 self.fail(
                     literal.range,
@@ -1978,7 +2003,7 @@ impl<'t> Reader<'t> {
                 let name = word_of(call).expect("a call of a name");
                 let written = match self.file {
                     File::Bench => name.to_string(),
-                    File::Spec => format!("bench().{name}"),
+                    File::Spec | File::Look => format!("bench().{name}"),
                 };
                 self.fail(
                     call.func.range(),

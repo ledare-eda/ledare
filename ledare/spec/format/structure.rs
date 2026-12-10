@@ -21,11 +21,19 @@ use quantity::evaluator::{Binary, Node};
 use crate::diagnostic::{At, Diagnostic, File};
 use crate::expression;
 use crate::model::{
-    Axis, AxisNames, Bench, Conditions, Expectation, Expression, FixtureUse, Formula, Place,
-    Reason, Reference, Spec, argument, axis, expectation, formula, label, measure, wire_step,
+    Argument, Axis, AxisNames, Bench, ConditionOverride, Conditions, Expectation, Expression,
+    FixtureUse, Formula, Place, Reason, Reference, Spec, argument, axis, expectation, formula,
+    label, measure, wire_step,
 };
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
+
+/// A look's structure, with this module's checks (proposals/looks.md, step
+/// 3).
+#[path = "look_structure.rs"]
+mod look_structure;
+
+pub(crate) use look_structure::look;
 
 struct Structure {
     file: File,
@@ -532,6 +540,52 @@ impl Structure {
         }
     }
 
+    /// That `arguments`, an instance's parameters of its type, are each
+    /// given once, as an identifier, and each of a value that a file could
+    /// write.
+    fn arguments(&mut self, arguments: &[Argument]) {
+        self.keywords(arguments.iter().map(|a| (a.name.as_str(), &*a.place)));
+        for argument in arguments {
+            match &argument.value {
+                None => {
+                    self.error(&argument.place, format!("{} has no value", argument.name));
+                }
+                // A file writes a list of none as [], which reads as a list
+                // of names, so that a model of no expressions wouldn't print
+                // as itself.
+                Some(argument::Value::Expressions(expressions))
+                    if expressions.values.is_empty() =>
+                {
+                    self.error(
+                        &expressions.place,
+                        format!(
+                            "{} is a list of no expressions, which a file writes as [], a list of no names: hold an empty list as References of no names",
+                            argument.name
+                        ),
+                    );
+                }
+                Some(_) => {}
+            }
+        }
+    }
+
+    /// That `over`, an instance's condition of its own where it states one,
+    /// sets something, each figure finite.
+    fn over_condition(&mut self, over: Option<&ConditionOverride>) {
+        let Some(over) = over else {
+            return;
+        };
+        if over.corner.is_unset() && over.temperature.is_none() && over.supply.is_none() {
+            self.error(&over.place, names::PVT_EMPTY);
+        }
+        if let Some(temperature) = over.temperature {
+            self.number(&over.place, temperature, names::TEMPERATURE);
+        }
+        if let Some(supply) = over.supply {
+            self.number(&over.place, supply, names::SUPPLY);
+        }
+    }
+
     fn reason(&mut self, reason: Option<&Reason>, what: &str) {
         if let Some(reason) = reason
             && reason.why.trim().is_empty()
@@ -782,46 +836,9 @@ pub fn bench(bench: &Bench) -> Vec<Diagnostic> {
     for instance in &bench.measurements {
         structure.doc(&instance.place, &instance.doc);
         structure.identifier(&instance.r#type.place, &instance.r#type.name);
-        structure.keywords(
-            instance
-                .arguments
-                .iter()
-                .map(|a| (a.name.as_str(), &*a.place)),
-        );
-        for argument in &instance.arguments {
-            match &argument.value {
-                None => {
-                    structure.error(&argument.place, format!("{} has no value", argument.name));
-                }
-                // A file writes a list of none as [], which reads as a list
-                // of names, so that a model of no expressions wouldn't print
-                // as itself.
-                Some(argument::Value::Expressions(expressions))
-                    if expressions.values.is_empty() =>
-                {
-                    structure.error(
-                        &expressions.place,
-                        format!(
-                            "{} is a list of no expressions, which a file writes as [], a list of no names: hold an empty list as References of no names",
-                            argument.name
-                        ),
-                    );
-                }
-                Some(_) => {}
-            }
-        }
+        structure.arguments(&instance.arguments);
         structure.fixture_use(&instance.fixture);
-        if let Some(over) = instance.at.as_option() {
-            if over.corner.is_unset() && over.temperature.is_none() && over.supply.is_none() {
-                structure.error(&over.place, names::PVT_EMPTY);
-            }
-            if let Some(temperature) = over.temperature {
-                structure.number(&over.place, temperature, names::TEMPERATURE);
-            }
-            if let Some(supply) = over.supply {
-                structure.number(&over.place, supply, names::SUPPLY);
-            }
-        }
+        structure.over_condition(instance.at.as_option());
     }
     structure.canonical(print::faults_bench(bench));
     structure.diagnostics

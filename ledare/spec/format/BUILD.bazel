@@ -48,6 +48,11 @@ rust_library(
         "geometry.rs",
         "geometry_tests.rs",
         "lib.rs",
+        "look_check.rs",
+        "look_print.rs",
+        "look_read.rs",
+        "look_structure.rs",
+        "look_tests.rs",
         "names.rs",
         "print.rs",
         "print_tests.rs",
@@ -83,10 +88,11 @@ rust_library(
     ],
 )
 
-# Formats a bench or a spec file: reads it from stdin and writes its
+# Formats a bench, a spec or a look file: reads it from stdin and writes its
 # canonical text to stdout, or its diagnostics to stderr, under the name that
-# `--name` gives, whose suffix, `.bench` or `.spec`, says which it is, and
-# exits 1. //tools/format runs it on every .bench and .spec file.
+# `--name` gives, whose suffix, `.bench`, `.spec` or `.look`, says which it
+# is, and exits 1. //tools/format runs it on every .bench, .spec and .look
+# file.
 rust_binary(
     name = "spec_fmt",
     srcs = ["spec_fmt.rs"],

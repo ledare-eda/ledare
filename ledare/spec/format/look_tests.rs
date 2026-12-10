@@ -1,0 +1,817 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! A look's reader's, printer's and checker's tests (proposals/looks.md,
+//! step 3), on the bench and the spec of the reader's tests (tests.rs),
+//! with an activity, an axis of the block's own that a formula of the
+//! bench reads, and an instance that reads it. Each refusal is held to its
+//! words and its place, `file:line:column: message`.
+
+use crate::diagnostic::{Diagnostic, File};
+use crate::model::{query, simulated};
+use crate::tests::{BENCH, SPEC, replaced, schema};
+use crate::{Inside, Sources, check_look, format, print_look, read_bench, read_look, read_spec};
+
+/// The tests' bench, with a formula that reads an axis of the block's own,
+/// `common_mode`, and an instance that reads it, `centred`, beside the
+/// others, which read none.
+fn bench() -> String {
+    let bench = replaced(
+        BENCH,
+        "buffer = fixture(",
+        "middle = condition()[\"common_mode\"]\n\nbuffer = fixture(",
+    );
+    replaced(
+        &bench,
+        "        \"settling\": settling(",
+        "        \"centred\": operating_point(testbench(biased, level = middle), voltages = [\"out\"]),\n        \"settling\": settling(",
+    )
+}
+
+/// The tests' spec, with an activity of the buffer and a test that sweeps
+/// `common_mode`, which the bench's `centred` reads.
+fn spec() -> String {
+    let spec = replaced(
+        SPEC,
+        "    no_activity = \"biased at DC\",\n",
+        "    activities = {\n        \"swinging\": activity(bench().buffer, stop = q(\"1 us\"), step = q(\"1 ns\"), period = q(\"100 ns\")),\n    },\n",
+    );
+    replaced(
+        &spec,
+        "        \"area\": test(",
+        "        \"centred\": test(\n            conditions = sweep(\"common_mode\", q(\"0.4 V\"), q(\"0.6 V\")),\n            measures = [centred := bench().centred],\n            expect = [at_least(centred.voltages[\"out\"], q(\"0 V\"), label = \"out\")],\n        ),\n        \"area\": test(",
+    )
+}
+
+/// A look of each kind of query, in its canonical text.
+const LOOK: &str = r#"# A look of each kind of query.
+
+slow = corners("ss") * temperatures(125)
+start = q("100 ns")
+
+look(
+    queries = {
+        "slow_levels": query(
+            test = "response",
+            where = slow,
+            measure = "levels",
+            columns = [v("out"), i("VDD"), v("DUT/X1/mid")],
+            keep_bias_point = True,
+            doc = "The levels at ss and 125 degC, which the check simulated.",
+        ),
+        "swinging": query(
+            activity = "swinging",
+            where = corners("ff"),
+            columns = [v("out"), i("DUT/M1.d")],
+            window = (start, 2 * start),
+        ),
+        "own": query(
+            simulate = [
+                bench().levels,
+                monte_carlo(bench().offset, samples = 30),
+                low := altered(bench().swing, testbench(level = q("0.4 V")), span = q("0.2 V")),
+                inputs := operating_point(bench().buffer, voltages = ["inp"]),
+            ],
+            conditions = slow * supplies(0.9),
+            columns = [v("inp")],
+            seeds = [3, 17],
+            named = ["code 3071"],
+        ),
+    },
+)
+"#;
+
+/// Every source that `LOOK` reads, stated.
+const ALL: Sources = Sources {
+    spec: true,
+    electromigration: true,
+    plans: true,
+    postlayout: false,
+};
+
+/// The first line of each diagnostic, as a reader sees it, of `look`,
+/// `bench` and `spec`.
+fn rendered(diagnostics: &[Diagnostic], look: &str, bench: &str, spec: &str) -> Vec<String> {
+    diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let (path, text) = match diagnostic.file {
+                File::Bench => ("bench", bench),
+                File::Spec => ("spec", spec),
+                File::Look => ("look", look),
+            };
+            let rendered = diagnostic.render(path, text);
+            rendered.lines().next().expect("a line").to_string()
+        })
+        .collect()
+}
+
+/// Every diagnostic of reading and checking `look` against the tests'
+/// bench and spec (`bench`, `spec`), its target stating `sources`, and the
+/// paths inside the block that its columns read. A look that reads prints
+/// as a canonical text that reads back to its model.
+fn checked(look: &str, sources: Sources) -> (Vec<String>, Vec<Inside>) {
+    let (bench_text, spec_text) = (bench(), spec());
+    let read = match read_look(look) {
+        Ok(read) => read,
+        Err(errors) => return (rendered(&errors, look, &bench_text, &spec_text), Vec::new()),
+    };
+    crate::print_tests::round_trips_look(&read);
+    let bench = read_bench(&bench_text).expect("the bench reads");
+    let spec = read_spec(&spec_text).expect("the spec reads");
+    let found = check_look(&read, &bench, &spec, &schema(), sources);
+    (
+        rendered(&found.diagnostics, look, &bench_text, &spec_text),
+        found.inside,
+    )
+}
+
+/// A look of one query, `query`, its target stating `sources`.
+fn one(query: &str, sources: Sources) -> Vec<String> {
+    checked(
+        &format!("look(\n    queries = {{\n        \"q\": {query},\n    }},\n)\n"),
+        sources,
+    )
+    .0
+}
+
+const SPEC_ONLY: Sources = Sources {
+    spec: true,
+    electromigration: false,
+    plans: false,
+    postlayout: false,
+};
+
+const PLANS: Sources = Sources {
+    spec: false,
+    electromigration: false,
+    plans: true,
+    postlayout: false,
+};
+
+// ---------------------------------------------------------------------------
+// Reading and printing.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn the_bench_and_the_spec_of_the_looks_check() {
+    assert_eq!(
+        crate::tests::diagnostics(&bench(), &spec()),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_look_of_each_kind_of_query_reads_and_checks() {
+    let (found, inside) = checked(LOOK, ALL);
+    assert_eq!(found, Vec::<String>::new());
+    // The paths inside the block that its columns read, which the look's
+    // program walks on the block's schematic.
+    let walked: Vec<(&str, &str, &str)> = inside
+        .iter()
+        .map(|found| (found.query.as_str(), found.word, found.path.as_str()))
+        .collect();
+    assert_eq!(
+        walked,
+        [("slow_levels", "v", "X1/mid"), ("swinging", "i", "M1.d")]
+    );
+}
+
+#[test]
+fn a_look_reads_into_its_model() {
+    let look = read_look(LOOK).expect("the look reads");
+    assert_eq!(look.file_comment, ["A look of each kind of query."]);
+    let names: Vec<&str> = look.formulas.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(names, ["slow", "start"]);
+    let names: Vec<&str> = look.queries.iter().map(|q| q.name.as_str()).collect();
+    assert_eq!(names, ["slow_levels", "swinging", "own"]);
+    let slow = &look.queries[0];
+    assert!(matches!(&slow.source, Some(query::Source::Test(test)) if test.name == "response"));
+    assert_eq!(slow.measure.name, "levels");
+    assert!(slow.keep_bias_point);
+    assert_eq!(slow.columns.len(), 3);
+    assert_eq!(slow.columns[2].value.text, "v(\"DUT/X1/mid\")");
+    let swinging = &look.queries[1];
+    assert_eq!(swinging.window.stop.text, "2 * start");
+    let own = &look.queries[2];
+    let Some(query::Source::Simulate(planned)) = &own.source else {
+        panic!("own simulates");
+    };
+    let known: Vec<&str> = planned
+        .measures
+        .iter()
+        .map(crate::read::simulated_name)
+        .collect();
+    assert_eq!(known, ["levels", "offset", "low", "inputs"]);
+    assert_eq!(planned.measures[1].monte_carlo.samples, 30);
+    let Some(simulated::Measure::Altered(low)) = &planned.measures[2].measure else {
+        panic!("low is altered");
+    };
+    assert_eq!(low.instance.name, "swing");
+    assert_eq!(low.fixture[0].name, "level");
+    assert_eq!(low.arguments[0].name, "span");
+    assert_eq!(own.seeds.values, [3, 17]);
+    assert_eq!(own.named[0].name, "code 3071");
+}
+
+#[test]
+fn a_look_prints_as_its_canonical_text_and_formats_to_it() {
+    let look = read_look(LOOK).expect("the look reads");
+    assert_eq!(print_look(&look), LOOK);
+    let untidy = r#"# A look of each kind of query.
+slow=corners('ss')*temperatures(125)
+start=q('100 ns')
+look(queries={"slow_levels":query(test='response',where=slow,measure='levels',columns=[v( 'out' ),i("VDD"),v("DUT/X1/mid")],keep_bias_point=True,doc='The levels at ss and 125 degC, which the check simulated.'),
+"swinging":query(activity="swinging",where=corners("ff"),columns=[v("out"),i("DUT/M1.d")],window=(start,(2*start))),
+"own":query(simulate=[bench().levels,monte_carlo(bench().offset,samples=30),low:=altered(bench().swing,testbench(level=q("0.4 V")),span=q("0.2 V")),inputs:=operating_point(bench().buffer,voltages=["inp"])],conditions=slow*supplies(0.9),columns=[v("inp")],seeds=[3,17],named=["code 3071"],keep_bias_point=False)})
+"#;
+    assert_eq!(format(untidy, File::Look), Ok(LOOK.to_string()));
+    // A query of no columns, as of `columns = []`, prints none.
+    let none = replaced(LOOK, "columns = [v(\"inp\")],", "columns = [],");
+    let read = read_look(&none).expect("the look reads");
+    assert!(read.queries[2].columns.is_empty());
+    assert!(!print_look(&read).contains("columns = [],"));
+}
+
+/// A look's text whose one query is `query`, as `one` writes it.
+fn of_one(query: &str) -> String {
+    format!("look(\n    queries = {{\n        \"q\": {query},\n    }},\n)\n")
+}
+
+/// The first line of each diagnostic of reading `text`, a look.
+fn read_refusals(text: &str) -> Vec<String> {
+    match read_look(text) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors
+            .iter()
+            .map(|error| {
+                error
+                    .render("look", text)
+                    .lines()
+                    .next()
+                    .expect("a line")
+                    .to_string()
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn a_query_states_one_source_and_the_keywords_that_its_source_takes() {
+    assert_eq!(
+        read_refusals(&of_one("query(columns = [v(\"out\")])")),
+        [
+            "look:3:14: query q states its source, one of test = \"...\", activity = \"...\" or simulate = [...]"
+        ]
+    );
+    assert_eq!(
+        read_refusals(&of_one(
+            "query(test = \"response\", activity = \"swinging\")"
+        )),
+        [
+            "look:3:39: query q states one source, and states test and activity: a look's other queries read the others"
+        ]
+    );
+    assert_eq!(
+        read_refusals(&of_one(
+            "query(simulate = [bench().levels], where = corners(\"ss\"))"
+        )),
+        [
+            "look:3:49: where chooses among the calls of a test or an activity, which exist: a query that simulates plans its calls at conditions = ..."
+        ]
+    );
+    assert_eq!(
+        read_refusals(&of_one(
+            "query(test = \"response\", conditions = corners(\"ss\"))"
+        )),
+        [
+            "look:3:39: conditions plan the calls of a query that simulates: a query of a test or an activity chooses among the calls that exist with where = ..."
+        ]
+    );
+    assert_eq!(
+        read_refusals(&of_one(
+            "query(activity = \"swinging\", measure = \"levels\")"
+        )),
+        [
+            "look:3:43: measure keeps one of a test's measures, by its label: a query that simulates lists its measures in simulate, and an activity's has none"
+        ]
+    );
+    assert_eq!(
+        read_refusals("look(queries = {})\n"),
+        [
+            "look:1:16: a look has one query or more, as queries = {\"slow\": query(test = \"decisions\", ...)}"
+        ]
+    );
+}
+
+#[test]
+fn a_column_is_a_bare_term_until_columns_are_computed() {
+    let computed = "a column is a bare term, as v(\"outp\"), v(\"DUT/tail\") or i(\"VDD\"): a look doesn't compute columns yet, so export the terms and compute in a script";
+    for (column, at) in [
+        ("v(\"out\") - v(\"inp\")", 3),
+        ("vod := v(\"out\") - v(\"inp\")", 3),
+        ("abs(i(\"VDD\"))", 3),
+        ("q(\"1 V\")", 3),
+    ] {
+        assert_eq!(
+            read_refusals(&of_one(&format!(
+                "query(test = \"response\", columns = [{column}])"
+            ))),
+            [format!("look:{at}:50: {computed}")],
+            "{column}"
+        );
+    }
+    assert_eq!(
+        read_refusals(&of_one(
+            "query(test = \"response\", columns = [phase(v(\"out\"))])"
+        )),
+        [
+            "look:3:50: no function is named phase: the functions are abs, exp, ln, log10, max, min, sqrt"
+        ]
+    );
+    assert_eq!(
+        read_refusals(&of_one(
+            "query(test = \"response\", columns = [v(\"out\", \"inp\")])"
+        )),
+        [
+            "look:3:50: v takes one string, a net's name or its path inside the block, as v(\"outp\") or v(\"DUT/tail\")"
+        ]
+    );
+    assert_eq!(
+        read_refusals(
+            "t = v(\"out\") / v(\"inp\")\n\nlook(queries = {\"q\": query(test = \"response\")})\n"
+        ),
+        [
+            "look:1:5: a formula reads no vector, v(...) or i(...): a look doesn't compute columns yet, so export the terms and compute in a script"
+        ]
+    );
+}
+
+#[test]
+fn seeds_named_and_a_window_are_of_their_forms() {
+    for (keyword, refusal) in [
+        (
+            "seeds = []",
+            "look:3:47: seeds keeps one sample or more, as seeds = [17]: leave it out to keep every one",
+        ),
+        (
+            "seeds = [0]",
+            "look:3:48: a seed is a sample's number, a whole number from 1, as 17",
+        ),
+        ("seeds = [3, 3]", "look:3:51: seeds has 3 twice"),
+        (
+            "named = []",
+            "look:3:47: named keeps one simulation or more, as named = [\"code 3071\"]: leave it out to keep every one",
+        ),
+        ("named = [\"a\", \"a\"]", "look:3:53: named has a twice"),
+        (
+            "window = q(\"1 ns\")",
+            "look:3:48: window is the range of a plot's axis that a query exports, its start and its stop, as window = (period, 2 * period)",
+        ),
+        (
+            "keep_bias_point = 1",
+            "look:3:57: keep_bias_point is True or False",
+        ),
+    ] {
+        assert_eq!(
+            read_refusals(&of_one(&format!("query(test = \"response\", {keyword})"))),
+            [refusal],
+            "{keyword}"
+        );
+    }
+}
+
+#[test]
+fn a_measure_that_a_query_simulates_is_of_its_forms() {
+    for (measure, refusal) in [
+        (
+            "altered(bench().swing, span = q(\"0.2 V\"))",
+            "look:3:32: altered(...) is labelled with the name that its calls are known by, as top := altered(...)",
+        ),
+        (
+            "operating_point(bench().buffer, voltages = [\"inp\"])",
+            "look:3:32: an instance written whole is labelled with the name that its calls are known by, as top := an instance written whole",
+        ),
+        (
+            "own := operating_point(bench().buffer, voltages = [\"inp\"], doc = \"Its input.\")",
+            "look:3:91: a measure of simulate takes no doc: the query's doc says what it asks",
+        ),
+        (
+            "low := altered(bench().swing, testbench(bench().biased, level = q(\"0.4 V\")))",
+            "look:3:72: testbench(...) in altered(...) replaces parameters of the instance's own fixture, and names none: write their keywords alone",
+        ),
+        (
+            "low := altered(bench().swing)",
+            "look:3:39: altered(...) replaces one parameter or more: measure bench().swing alone as the bench does",
+        ),
+        (
+            "gradients(bench().offset)",
+            "look:3:32: simulate plans Monte Carlo samples, and no gradients' cases, which the drawn layout's fingers shift: a query of the test that measures them reads them",
+        ),
+        (
+            "bench().levels, bench().levels",
+            "look:3:48: simulate has levels twice: label one of them, as other := bench().levels",
+        ),
+    ] {
+        assert_eq!(
+            read_refusals(&of_one(&format!("query(simulate = [{measure}])"))),
+            [refusal],
+            "{measure}"
+        );
+    }
+}
+
+/// A spec's test whose `expect` reads `value`, and a bench's element whose
+/// value is `value`, each in its file: a look's word, refused in both.
+#[test]
+fn a_looks_words_are_refused_in_a_spec_and_a_bench() {
+    let words = [
+        ("v(\"out\")", "no function is named v"),
+        ("i(\"VDD\")", "no function is named i"),
+    ];
+    for (word, refusal) in words {
+        let spec = replaced(
+            SPEC,
+            "at_most(layout().area, r().max_area, label = \"area\")",
+            &format!("at_most({word}, r().max_area, label = \"area\")"),
+        );
+        let errors = read_spec(&spec).expect_err("the spec refuses it");
+        assert!(
+            errors.iter().any(|e| e.message.starts_with(refusal)),
+            "{word} in a spec: {errors:?}"
+        );
+        let bench = replaced(BENCH, "capacitor(r().load,", &format!("capacitor({word},"));
+        let errors = read_bench(&bench).expect_err("the bench refuses it");
+        assert!(
+            errors.iter().any(|e| e.message.starts_with(refusal)),
+            "{word} in a bench: {errors:?}"
+        );
+    }
+    // The look's root, its query and `altered(...)`: words that neither file
+    // has, each where it would stand.
+    let errors = read_spec("look(queries = {\"q\": query(test = \"response\")})\n")
+        .expect_err("a spec refuses look(...)");
+    assert!(
+        errors[0]
+            .message
+            .starts_with("a spec file binds its formulas"),
+        "{errors:?}"
+    );
+    let errors = read_bench("look(queries = {\"q\": query(test = \"response\")})\n")
+        .expect_err("a bench refuses look(...)");
+    assert!(
+        errors[0]
+            .message
+            .starts_with("a bench file binds its formulas"),
+        "{errors:?}"
+    );
+    let spec = replaced(
+        SPEC,
+        "\"area\": test(expect = [at_most(layout().area, r().max_area, label = \"area\")]),",
+        "\"area\": query(test = \"response\"),",
+    );
+    let errors = read_spec(&spec).expect_err("a spec refuses query(...)");
+    assert!(
+        errors[0].message.starts_with("test area is test(...)"),
+        "{errors:?}"
+    );
+    let spec = replaced(
+        SPEC,
+        "step := bench().settling,",
+        "step := altered(bench().settling, samples = [q(\"1 ns\")]),",
+    );
+    let errors = read_spec(&spec).expect_err("a spec refuses altered(...)");
+    assert!(
+        errors[0]
+            .message
+            .starts_with("measure step is monte_carlo(...) or gradients(...)"),
+        "{errors:?}"
+    );
+    // A query's keywords, each refused by a spec's test as a keyword that it
+    // lacks.
+    for keyword in [
+        "test = \"x\"",
+        "activity = \"x\"",
+        "simulate = [bench().offset]",
+        "where = corners(\"ss\")",
+        "measure = \"x\"",
+        "columns = []",
+        "window = (q(\"1 ns\"), q(\"2 ns\"))",
+        "keep_bias_point = True",
+        "seeds = [1]",
+        "named = [\"x\"]",
+    ] {
+        let spec = replaced(
+            SPEC,
+            "\"area\": test(expect",
+            &format!("\"area\": test({keyword}, expect"),
+        );
+        let errors = read_spec(&spec).expect_err("a spec's test refuses a query's keyword");
+        let name = keyword.split(' ').next().expect("a keyword");
+        assert!(
+            errors[0]
+                .message
+                .starts_with(&format!("test has no keyword {name}")),
+            "{keyword}: {errors:?}"
+        );
+    }
+    // A bench's instance takes no `altered(...)` for its fixture, and its
+    // fixture is no look's `bench()`.
+    let bench = replaced(
+        BENCH,
+        "\"offset\": amplifier_offset(buffer,",
+        "\"offset\": amplifier_offset(altered(buffer),",
+    );
+    assert!(read_bench(&bench).is_err(), "a bench refuses altered(...)");
+}
+
+// ---------------------------------------------------------------------------
+// Checking.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn a_query_reads_names_that_the_spec_and_the_bench_have() {
+    assert_eq!(
+        one("query(test = \"nothing\")", SPEC_ONLY),
+        [
+            "look:3:27: the spec has no test nothing: its tests are response, offset, centred, area and settled"
+        ]
+    );
+    assert_eq!(
+        one("query(test = \"response\", measure = \"step\")", SPEC_ONLY),
+        ["look:3:49: test response has no measure step: its measures are response and levels"]
+    );
+    assert_eq!(
+        one("query(test = \"area\")", SPEC_ONLY),
+        ["look:3:27: test area measures nothing, so it has no call that a query reads"]
+    );
+    assert_eq!(
+        one(
+            "query(activity = \"idle\")",
+            Sources {
+                electromigration: true,
+                ..Sources::default()
+            }
+        ),
+        ["look:3:31: the spec has no activity idle: its activities are swinging"]
+    );
+    assert_eq!(
+        one("query(simulate = [bench().missing])", PLANS),
+        [
+            "look:3:40: the bench has no measurement missing: its measurements are offset, response, levels, swing, centred and settling"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(test = \"response\", where = corners(\"xx\"))",
+            SPEC_ONLY
+        ),
+        ["look:3:55: \"xx\" is no corner: they are tt, ff, ss, fs and sf"]
+    );
+}
+
+#[test]
+fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
+    assert_eq!(
+        one(
+            "query(test = \"response\", columns = [v(\"mid\")])",
+            SPEC_ONLY
+        ),
+        [
+            "look:3:50: fixture buffer has no net mid, where v(\"mid\") reads a net's voltage: its nets are inp, out, vdd and vss"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(test = \"response\", columns = [v(\"VDD\")])",
+            SPEC_ONLY
+        ),
+        [
+            "look:3:50: VDD is a voltage source of fixture buffer, where v(\"VDD\") reads a net's voltage: its nets are inp, out, vdd and vss"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(test = \"response\", columns = [i(\"CL\")])",
+            SPEC_ONLY
+        ),
+        [
+            "look:3:50: CL is a capacitor of fixture buffer, where i(\"CL\") reads a voltage source's current: its voltage sources are VDD and VIN"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(test = \"response\", columns = [v(\"X1/mid\")])",
+            SPEC_ONLY
+        ),
+        [
+            "look:3:50: v(\"X1/mid\") reads inside X1, which isn't fixture buffer's block under test: its block under test is DUT"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(test = \"response\", columns = [v(\"DUT//mid\")])",
+            SPEC_ONLY
+        ),
+        [
+            "look:3:50: v(\"DUT//mid\") names a path inside the block under test by its element's name and the names inside it, each after a slash, as v(\"DUT/X1/mid\")"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(test = \"response\", columns = [i(\"DUT/M1.d\")])",
+            SPEC_ONLY
+        ),
+        [
+            "look:3:50: i(\"DUT/M1.d\") reads the current into a device's terminal, which no test's pool saves: read it of an activity's query, whose testbench meters each terminal"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [bench().levels], columns = [i(\"DUT/M1.d\")])",
+            PLANS
+        ),
+        [
+            "look:3:60: i(\"DUT/M1.d\") reads the current into a device's terminal, which a pool of the look's own doesn't save yet: read it of an activity's query, whose testbench meters each terminal"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(activity = \"swinging\", columns = [i(\"DUT/M1\")])",
+            Sources {
+                electromigration: true,
+                ..Sources::default()
+            }
+        ),
+        [
+            "look:3:54: i(\"DUT/M1\") reads a current inside the block, which is the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")"
+        ]
+    );
+    // Of a test's measure kept by `measure`, its fixture's alone: `out` is a
+    // net of both the buffer and the swing's fixture, `biased`.
+    assert_eq!(
+        one(
+            "query(simulate = [bench().levels, bench().swing], columns = [v(\"out\"), i(\"VIN\")])",
+            PLANS
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [bench().levels, bench().swing], columns = [i(\"RL\")])",
+            PLANS
+        ),
+        [
+            "look:3:75: RL is a resistor of fixture biased, where i(\"RL\") reads a voltage source's current: its voltage sources are VDD and VIN",
+            "look:3:75: fixture buffer has no element RL, where i(\"RL\") reads a voltage source's current: its voltage sources are VDD and VIN",
+        ]
+    );
+}
+
+#[test]
+fn a_window_is_of_a_plots_axis() {
+    assert_eq!(
+        one(
+            "query(test = \"response\", window = (q(\"1 V\"), q(\"2 V\")))",
+            SPEC_ONLY
+        ),
+        [
+            "look:3:49: a window is of a plot's axis, in s of a transient's time or in Hz of an AC analysis's frequency, and this is in V",
+            "look:3:59: a window is of a plot's axis, in s of a transient's time or in Hz of an AC analysis's frequency, and this is in V",
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(test = \"response\", window = (q(\"1 ns\"), q(\"2 Hz\")))",
+            SPEC_ONLY
+        ),
+        ["look:3:48: a window's start and stop are of one axis, and this is from ns to Hz"]
+    );
+    assert_eq!(
+        one(
+            "query(test = \"response\", window = (q(\"1 Hz\"), q(\"1 MHz\")))",
+            SPEC_ONLY
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn the_target_states_each_source_that_a_query_reads_and_no_other() {
+    assert_eq!(
+        one("query(test = \"response\")", Sources::default()),
+        [
+            "look:3:9: query q reads test response, whose calls the spec's pool holds, which the target doesn't read: add \"spec\" to its reads"
+        ]
+    );
+    assert_eq!(
+        one("query(activity = \"swinging\")", Sources::default()),
+        [
+            "look:3:9: query q reads activity swinging, which the electromigration pool simulates, which the target doesn't read: add \"electromigration\" to its reads"
+        ]
+    );
+    assert_eq!(
+        one("query(simulate = [bench().levels])", Sources::default()),
+        [
+            "look:3:9: query q simulates in a pool of the look's own, which the target doesn't plan: set plans = True"
+        ]
+    );
+    assert_eq!(
+        one("query(test = \"response\")", ALL),
+        [
+            "look: the target plans a pool of the look's own, and no query simulates: unset plans, as it would build a pool for nothing",
+            "look: the target reads \"electromigration\", the electromigration pool, and no query reads an activity: remove it from reads, as it would build a pool for nothing",
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(activity = \"swinging\")",
+            Sources {
+                electromigration: true,
+                postlayout: true,
+                ..Sources::default()
+            }
+        ),
+        [
+            "look: postlayout reads a test's calls of the spec's pool after layout and gives a pool of the look's own the extracted netlist, and no query reads a test or simulates: unset postlayout, which an activity's query doesn't read"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(test = \"response\")",
+            Sources {
+                spec: true,
+                postlayout: true,
+                ..Sources::default()
+            }
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_query_that_simulates_types_what_its_measures_reach_of_the_bench() {
+    // `centred` reads `middle`, which reads `common_mode`, which the
+    // query's conditions sweep or don't.
+    assert_eq!(
+        one("query(simulate = [bench().centred])", PLANS),
+        [
+            "look:3:40: query q measures bench().centred, which reads middle, which reads condition()[\"common_mode\"], at the bench's 68:62, and its conditions don't sweep common_mode: sweep it in them, as sweep(\"common_mode\", ...), or measure an instance that reads none"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [bench().centred], conditions = sweep(\"common_mode\", q(\"0.5 V\")))",
+            PLANS
+        ),
+        Vec::<String>::new()
+    );
+    // What the measures don't reach isn't typed: `levels` reads no
+    // `common_mode`, which the query doesn't sweep.
+    assert_eq!(
+        one("query(simulate = [bench().levels])", PLANS),
+        Vec::<String>::new()
+    );
+    // What `altered(...)` replaces isn't the bench's: `centred` at a level
+    // of its own reads no `common_mode`.
+    assert_eq!(
+        one(
+            "query(simulate = [fixed := altered(bench().centred, testbench(level = q(\"0.5 V\")))])",
+            PLANS
+        ),
+        Vec::<String>::new()
+    );
+    // What the look writes is typed as the bench's is, in the look.
+    assert_eq!(
+        one(
+            "query(simulate = [low := altered(bench().swing, span = q(\"1 s\"))])",
+            PLANS
+        ),
+        ["look:3:69: span is of dimension V, and this is in s"]
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [low := altered(bench().swing, testbench(depth = q(\"1 V\")))])",
+            PLANS
+        ),
+        ["look:3:72: fixture biased has no parameter depth: it takes level"]
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [own := operating_point(bench().buffer, voltages = [\"nowhere\"])])",
+            PLANS
+        ),
+        [
+            "look:3:83: buffer has no net nowhere, where voltages binds a net of the fixture, by its name: its nets are inp, out, vdd and vss"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [own := missing_type(bench().buffer)])",
+            PLANS
+        ),
+        [
+            "look:3:39: no measurement type is named missing_type: the bench's types are amplifier_offset, amplifier_swing, open_loop_response, operating_point and settling"
+        ]
+    );
+}

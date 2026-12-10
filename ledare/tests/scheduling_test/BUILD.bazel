@@ -47,6 +47,11 @@ ledare_verification(
 # own: the runner's Rust tests cover building the gradients' cases and
 # sharing populations, each apart (ledare/spec/runner/tests.rs,
 # ledare/spec/gradients_tests.rs).
+#
+# A look of another package's names it (ledare/tests/look_test), which its
+# target's visibility grants; its pools take the package's default, which
+# keeps them private, and the look reaches them as `ledare_look`, defined in
+# //ledare, derives their labels.
 ledare_block(
     name = "scheduled",
     parameters_files = {"gf180mcuD": "parameters.txtpb"},
@@ -55,6 +60,7 @@ ledare_block(
     schematic = "scheduled.schi.star",
     shard_count = 2,
     verification = ":scheduled_verification",
+    visibility = ["//ledare/tests/look_test:__pkg__"],
 )
 
 ledare_verification(

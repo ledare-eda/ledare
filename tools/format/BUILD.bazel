@@ -139,9 +139,9 @@ genrule(
     cmd = "echo 'SPEC_FMT_RUNFILE = \"$(rlocationpath //ledare/spec/format:spec_fmt)\"' > $@",
 )
 
-# Benches and specs as data, .bench and .spec files, by the format's own
-# formatter (docs/bench_format.md, "Formatting"); ruff_format leaves them to
-# it.
+# Benches, specs and looks as data, .bench, .spec and .look files, by the
+# format's own formatter (docs/bench_format.md, "Formatting"); ruff_format
+# leaves them to it.
 py_binary(
     name = "spec_format",
     srcs = [

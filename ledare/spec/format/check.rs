@@ -81,6 +81,12 @@ use crate::schema::{
 use crate::structure;
 use crate::transient;
 
+/// A look's checker, with this module's (proposals/looks.md, step 3).
+#[path = "look_check.rs"]
+mod look_check;
+
+pub use look_check::{Inside, LookChecked, Sources, check_look};
+
 /// The figures that the framework gives expressions beside the block's
 /// messages, the condition's fields and a test's measures, each with its
 /// unit, and whether only a spec's expressions read it: what no bench
@@ -223,7 +229,7 @@ const PASSIVE_CORNERS: &[&str] = &["tt", "ll", "hh", "hl", "lh"];
 fn used_as(file: File, name: &str) -> String {
     match file {
         File::Bench => name.to_string(),
-        File::Spec => format!("bench().{name}"),
+        File::Spec | File::Look => format!("bench().{name}"),
     }
 }
 
@@ -610,22 +616,9 @@ fn checked_at(
     TypedLimits,
 ) {
     let mut checker = Checker {
-        schema,
         diagnostics: structure::bench(bench),
-        typed: TypedLimits::new(),
-        formulas: BTreeMap::new(),
-        axes: BTreeMap::new(),
-        sweep_axes: BTreeSet::new(),
-        points_axes: BTreeMap::new(),
-        points_columns: BTreeMap::new(),
         choice,
-        tables: Vec::new(),
-        keyed: Vec::new(),
-        reads: Vec::new(),
-        crossable: Cell::new(false),
-        crossings: RefCell::new(Vec::new()),
-        sampled: RefCell::new(None),
-        in_statistic: Cell::new(false),
+        ..Checker::new(schema)
     };
     checker.diagnostics.extend(structure::spec(spec));
     // The axes of the block's own that the spec sweeps, which the bench's
@@ -656,22 +649,8 @@ fn checked_at(
 /// of the block's own, so that a read of one is refused.
 pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
     let mut checker = Checker {
-        schema,
         diagnostics: structure::bench(bench),
-        typed: TypedLimits::new(),
-        formulas: BTreeMap::new(),
-        axes: BTreeMap::new(),
-        sweep_axes: BTreeSet::new(),
-        points_axes: BTreeMap::new(),
-        points_columns: BTreeMap::new(),
-        choice: Choice::default(),
-        tables: Vec::new(),
-        keyed: Vec::new(),
-        reads: Vec::new(),
-        crossable: Cell::new(false),
-        crossings: RefCell::new(Vec::new()),
-        sampled: RefCell::new(None),
-        in_statistic: Cell::new(false),
+        ..Checker::new(schema)
     };
     checker.formulas(File::Bench, &bench.formulas);
     checker.bench(bench);
@@ -886,6 +865,7 @@ impl AxisRead {
         let file = match self.file {
             File::Bench => "the bench",
             File::Spec => "the spec",
+            File::Look => "the look",
         };
         match self.at {
             Some(at) => format!("{file}'s {}:{}", at.line, at.column),
@@ -1152,6 +1132,26 @@ struct Checker<'s> {
     /// Whether the names typed are a statistic's argument's, which alone
     /// reads a derived value of each sample (`statistic`).
     in_statistic: Cell<bool>,
+    /// The file whose entries read the bench's measures at conditions that
+    /// they sweep, a spec's tests, or a look's queries that simulate
+    /// (look_check.rs), where the axes that they sweep are checked.
+    spec_file: File,
+    /// Of an instance that a look writes or alters, which of its parts are
+    /// the look's (`Owned`); none of a bench's own.
+    owned: Option<Owned>,
+}
+
+/// Of an instance that a look writes whole or alters (look_check.rs), the
+/// parts that are the look's, whose diagnostics stand in the look's file:
+/// every part of one written whole, and of one altered, the parameters of
+/// its type and of its fixture and the condition of its own that it
+/// replaces. The rest is the bench's.
+#[derive(Clone, Debug, Default)]
+struct Owned {
+    whole: bool,
+    arguments: BTreeSet<String>,
+    parameters: BTreeSet<String>,
+    at: bool,
 }
 
 fn at(place: &crate::model::Place) -> Option<At> {
@@ -1169,9 +1169,63 @@ fn converts(unit: &str, dimension: &str) -> bool {
     dimension == quantity::ANY || quantity::same_dimension(unit, dimension) == Ok(true)
 }
 
+impl<'s> Checker<'s> {
+    /// A checker of `schema` that has checked nothing yet: no formulas, no
+    /// axes swept, each axis read in its first unit.
+    fn new(schema: &'s Schema) -> Checker<'s> {
+        Checker {
+            schema,
+            diagnostics: Vec::new(),
+            typed: TypedLimits::new(),
+            formulas: BTreeMap::new(),
+            axes: BTreeMap::new(),
+            sweep_axes: BTreeSet::new(),
+            points_axes: BTreeMap::new(),
+            points_columns: BTreeMap::new(),
+            choice: Choice::default(),
+            tables: Vec::new(),
+            keyed: Vec::new(),
+            reads: Vec::new(),
+            crossable: Cell::new(false),
+            crossings: RefCell::new(Vec::new()),
+            sampled: RefCell::new(None),
+            in_statistic: Cell::new(false),
+            spec_file: File::Spec,
+            owned: None,
+        }
+    }
+}
+
 impl Checker<'_> {
     fn error(&mut self, file: File, at: Option<At>, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic::new(file, at, message));
+    }
+
+    /// What an entry of `spec_file` is called, a spec's test or a look's
+    /// query.
+    fn entry(&self) -> &'static str {
+        match self.spec_file {
+            File::Look => "query",
+            _ => "test",
+        }
+    }
+
+    /// The file of the instance that the checker types: the bench's, or the
+    /// look's where the look writes it whole (`Owned`).
+    fn instance_file(&self) -> File {
+        match &self.owned {
+            Some(owned) if owned.whole => File::Look,
+            _ => File::Bench,
+        }
+    }
+
+    /// The file of the instance's argument `name`: the look's where the look
+    /// writes the instance whole or replaces the argument (`Owned`).
+    fn argument_file(&self, name: &str) -> File {
+        match &self.owned {
+            Some(owned) if owned.whole || owned.arguments.contains(name) => File::Look,
+            _ => File::Bench,
+        }
     }
 
     fn sorted(mut self) -> Vec<Diagnostic> {
@@ -2114,7 +2168,7 @@ impl Checker<'_> {
         let formula = matches!(scope, Scope::Formula(_));
         // A spec's formula reads the gradients that a spec's expectations
         // read, never its layout, which an expectation reads in place.
-        let spec_formula = formula && file == File::Spec;
+        let spec_formula = formula && file != File::Bench;
         if let Some((name, unit, _)) = FRAMEWORK.iter().find(|(name, _, spec_only)| {
             *name == dotted && (test || !spec_only || (spec_formula && !name.starts_with(LAYOUT)))
         }) {
@@ -3502,7 +3556,7 @@ impl Checker<'_> {
         instance: &Instance,
         fixtures: &BTreeMap<String, FixtureFacts>,
     ) -> InstanceFacts {
-        let file = File::Bench;
+        let file = self.instance_file();
         self.reads.clear();
         let fixture = self.fixture_use(file, &instance.fixture, fixtures);
         // The axes of the block's own that it reads: its fixture's, then its
@@ -3544,6 +3598,7 @@ impl Checker<'_> {
                 continue;
             };
             let name = &argument.name;
+            let file = self.argument_file(name);
             let value_at = argument_at(argument);
             let fixture_name = &instance.fixture.fixture.name;
             match (field_type(pool, field), &argument.value) {
@@ -3554,7 +3609,7 @@ impl Checker<'_> {
                     },
                     Some(argument::Value::Reference(reference)),
                 ) => {
-                    self.role(role, name, reference, fixture, fixture_name);
+                    self.role(file, role, name, reference, fixture, fixture_name);
                     bindings.insert(name.clone(), vec![reference.name.clone()]);
                 }
                 (
@@ -3573,7 +3628,7 @@ impl Checker<'_> {
                                 format!("{name} binds {} twice", reference.name),
                             );
                         }
-                        self.role(role, name, reference, fixture, fixture_name);
+                        self.role(file, role, name, reference, fixture, fixture_name);
                     }
                     bindings.insert(
                         name.clone(),
@@ -3929,6 +3984,7 @@ impl Checker<'_> {
     /// fixture, where its drawing parsed.
     fn role(
         &mut self,
+        file: File,
         role: &Role,
         field: &str,
         reference: &Reference,
@@ -3953,7 +4009,7 @@ impl Checker<'_> {
                     None => format!("{fixture_name} has no net {name}"),
                 };
                 self.error(
-                    File::Bench,
+                    file,
                     place,
                     format!(
                         "{is}, where {field} binds {}: its nets are {}",
@@ -3985,7 +4041,7 @@ impl Checker<'_> {
                     None => format!("{fixture_name} has no element {name}"),
                 };
                 self.error(
-                    File::Bench,
+                    file,
                     place,
                     format!(
                         "{is}, where {field} binds {}: of its elements, {} {}",
@@ -4043,7 +4099,7 @@ impl Checker<'_> {
                 });
                 if found.is_none() {
                     self.error(
-                        File::Bench,
+                        file,
                         place,
                         format!(
                             "{name} isn't a net inside {fixture_name}'s block under test, where {field} binds {}: its block under test is {}",
@@ -4077,6 +4133,11 @@ impl Checker<'_> {
             return None;
         };
         for binding in &used.parameters {
+            // A parameter that a look replaces is the look's.
+            let file = match &self.owned {
+                Some(owned) if owned.parameters.contains(&binding.name) => File::Look,
+                _ => file,
+            };
             match fixture
                 .parameters
                 .iter()
@@ -4125,7 +4186,10 @@ impl Checker<'_> {
         let Some(over) = instance.at.as_option() else {
             return;
         };
-        let file = File::Bench;
+        let file = match &self.owned {
+            Some(owned) if owned.whole || owned.at => File::Look,
+            _ => File::Bench,
+        };
         if let Some(corner) = over.corner.as_option()
             && !CORNERS.contains(&corner.name.as_str())
         {
@@ -4289,7 +4353,7 @@ impl Checker<'_> {
     /// `column_unit_fault`), so that a read of it, typed in the first unit
     /// (`swept`), types in each that a condition states it in.
     fn sweeps(&mut self, spec: &Spec) {
-        let file = File::Spec;
+        let file = self.spec_file;
         let products = crate::formulas::products(spec);
         let where_at = |place: Option<At>| match place {
             Some(place) => format!(" at {}:{}", place.line, place.column),
@@ -4614,9 +4678,16 @@ impl Checker<'_> {
         for measure in &test.measures {
             let instance = facts.instances.get(&measure.instance.name);
             if let (Some(instance), Some(conditions)) = (instance, &conditions) {
-                self.unswept_measure(test, measure, instance, conditions);
+                let shown = format!("bench().{}", measure.instance.name);
+                self.unswept_measure(
+                    &test.name,
+                    &shown,
+                    at(&measure.instance.place),
+                    instance,
+                    conditions,
+                );
                 for read in &instance.axes {
-                    self.table_keys(test, read, conditions, Some(&*measure.instance));
+                    self.table_keys(&test.name, read, conditions, Some(&*measure.instance));
                 }
             }
             if instance.is_none() {
@@ -5560,7 +5631,7 @@ impl Checker<'_> {
     /// which it is read assigns, and, of a table's key, values that the
     /// table has cases of (`table_keys`): each refused where it is read.
     fn swept_where_read(&mut self, test: &Test, read: &AxisRead, conditions: &Expanded) {
-        self.table_keys(test, read, conditions, None);
+        self.table_keys(&test.name, read, conditions, None);
         if lacks(conditions, &allowed(&read.guards), &read.axis) {
             let message = format!(
                 "{} reads an axis of the block's own that test {}'s conditions don't sweep, which they do as sweep({}, ...)",
@@ -5583,7 +5654,7 @@ impl Checker<'_> {
     /// choose the case alone.
     fn table_keys(
         &mut self,
-        test: &Test,
+        test: &str,
         read: &AxisRead,
         conditions: &Expanded,
         measured: Option<&crate::model::Reference>,
@@ -5593,7 +5664,7 @@ impl Checker<'_> {
         };
         let table = read.via.as_deref().unwrap_or("the table");
         let (file, place) = match measured {
-            Some(measure) => (File::Spec, at(&measure.place)),
+            Some(measure) => (self.spec_file, at(&measure.place)),
             None => (read.file, read.at),
         };
         let Some(reached) = reached(conditions, &allowed(&read.guards), &read.axis) else {
@@ -5604,9 +5675,9 @@ impl Checker<'_> {
                 file,
                 place,
                 format!(
-                    "{table}, a table of {}, is read by test {}, whose conditions assign {} as a column of points({}, ...): a table's key is an axis swept with sweep(...), not a column of points",
+                    "{table}, a table of {}, is read by {} {test}, whose conditions assign {} as a column of points({}, ...): a table's key is an axis swept with sweep(...), not a column of points",
                     read.axis,
-                    test.name,
+                    self.entry(),
                     read.axis,
                     crate::print::quote(points_name)
                 ),
@@ -5632,10 +5703,10 @@ impl Checker<'_> {
                 file,
                 place,
                 format!(
-                    "{table}, a table of {}, has no case of {}, to which test {}'s conditions sweep it: a table has a case of each value of its axis, and no default",
+                    "{table}, a table of {}, has no case of {}, to which {} {test}'s conditions sweep it: a table has a case of each value of its axis, and no default",
                     read.axis,
                     shown(&missing),
-                    test.name
+                    self.entry()
                 ),
             );
         }
@@ -5677,14 +5748,16 @@ impl Checker<'_> {
                         if let Some(&earlier_points) = any.get(name) {
                             let message = if earlier_points || from_points {
                                 format!(
-                                    "test {test}'s conditions assign {name} twice, and a condition has one value of it: assign it once"
+                                    "{} {test}'s conditions assign {name} twice, and a condition has one value of it: assign it once",
+                                    self.entry()
                                 )
                             } else {
                                 format!(
-                                    "test {test}'s conditions sweep {name} twice, and a condition has one value of it: sweep it once"
+                                    "{} {test}'s conditions sweep {name} twice, and a condition has one value of it: sweep it once",
+                                    self.entry()
                                 )
                             };
-                            self.error(File::Spec, place, message);
+                            self.error(self.spec_file, place, message);
                         }
                         if matches!(factor, Factor::Axis(_)) {
                             swept.insert(name.to_string());
@@ -5709,15 +5782,17 @@ impl Checker<'_> {
         everywhere.unwrap_or_default()
     }
 
-    /// That `measure` of `test`, of `instance`, reads no axis of the block's
-    /// own that a condition of the test's, `conditions`, at which it reads it
-    /// lacks, through its instance in the bench: each refused at the measure,
-    /// saying where the bench reads it, as its instance has no value of it at
-    /// that condition.
+    /// That a measure of `test`, `shown` as its file writes it, at `place`,
+    /// of `instance`, reads no axis of the block's own that a condition of
+    /// the test's, `conditions`, at which it reads it lacks, through its
+    /// instance in the bench: each refused at the measure, saying where the
+    /// bench reads it, as its instance has no value of it at that condition.
+    /// A test is a look's query where the checker types a look's.
     fn unswept_measure(
         &mut self,
-        test: &Test,
-        measure: &crate::model::Measure,
+        test: &str,
+        shown: &str,
+        place: Option<At>,
         instance: &InstanceFacts,
         conditions: &Expanded,
     ) {
@@ -5729,12 +5804,11 @@ impl Checker<'_> {
                 continue;
             }
             self.error(
-                File::Spec,
-                at(&measure.instance.place),
+                self.spec_file,
+                place,
                 format!(
-                    "test {} measures bench().{}, which reads {} at {}, and its conditions don't sweep {}: sweep it in them, as sweep({}, ...), or measure an instance that reads none",
-                    test.name,
-                    measure.instance.name,
+                    "{} {test} measures {shown}, which reads {} at {}, and its conditions don't sweep {}: sweep it in them, as sweep({}, ...), or measure an instance that reads none",
+                    self.entry(),
                     read.reader(),
                     read.where_in(),
                     read.axis,

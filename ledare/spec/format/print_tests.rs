@@ -28,8 +28,14 @@ use crate::model::{
     Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
     argument, axis, element, expectation, formula, label, measure, source, tolerance, wire_step,
 };
+use crate::model::{
+    Altered, Column, Look, Query, Seeds, Simulate, Simulated, Window, query, simulated,
+};
 use crate::print::{float, quote};
-use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
+use crate::{
+    File, check_bench, format, print_bench, print_look, print_spec, read_bench, read_look,
+    read_spec,
+};
 
 // ---------------------------------------------------------------------------
 // The properties.
@@ -69,6 +75,12 @@ fn stripped_spec(model: &Spec) -> (Spec, Vec<String>) {
     (model, texts)
 }
 
+fn stripped_look(model: &Look) -> (Look, Vec<String>) {
+    let (mut model, mut texts) = (model.clone(), Vec::new());
+    crate::walk::look(&mut model, &mut |e| texts.push(std::mem::take(&mut e.text)));
+    (model, texts)
+}
+
 /// That `model` prints as a text that reads back to it, but for places and
 /// expressions' texts, whose trees are equal, and that prints again as
 /// itself, as `format` gives it; the text.
@@ -84,6 +96,19 @@ pub(crate) fn round_trips_bench(model: &Bench) -> String {
     assert_eq!(format(&printed, File::Bench), Ok(printed.clone()));
     let ((model, texts), (read, again)) = (stripped_bench(model), stripped_bench(&read));
     assert_eq!(read, model, "the printed bench reads back\n{printed}");
+    same_trees(&texts, &again);
+    printed
+}
+
+/// As [`round_trips_bench`], of a look.
+pub(crate) fn round_trips_look(model: &Look) -> String {
+    let printed = print_look(model);
+    let read = read_look(&printed)
+        .unwrap_or_else(|errors| panic!("the printed look reads: {errors:?}\n{printed}"));
+    assert_eq!(print_look(&read), printed, "the printed look is canonical");
+    assert_eq!(format(&printed, File::Look), Ok(printed.clone()));
+    let ((model, texts), (read, again)) = (stripped_look(model), stripped_look(&read));
+    assert_eq!(read, model, "the printed look reads back\n{printed}");
     same_trees(&texts, &again);
     printed
 }
@@ -1806,8 +1831,27 @@ impl Maker {
     }
 
     fn instance(&mut self, names: &mut Vec<String>, fixtures: &[String]) -> Instance {
+        let arguments = self.arguments();
+        let at = self.condition_override();
+        let mut types = Vec::new();
+        let type_name = self.name(&mut types, &[]);
+        Instance {
+            name: self.name(names, &[]),
+            place: self.place(),
+            r#type: self.reference(type_name).into(),
+            fixture: self.fixture_use(fixtures),
+            arguments,
+            at,
+            doc: self.doc(),
+            ..Default::default()
+        }
+    }
+
+    /// An instance's arguments, each of a kind, none named `at` or `doc`,
+    /// which are the format's keywords.
+    fn arguments(&mut self) -> Vec<Argument> {
         let mut keywords = Vec::new();
-        let arguments = (0..self.below(5))
+        (0..self.below(5))
             .map(|_| {
                 let name = self.name(&mut keywords, &["at", "doc"]);
                 let value = match self.below(5) {
@@ -1846,8 +1890,13 @@ impl Maker {
                     ..Default::default()
                 }
             })
-            .collect();
-        let at = if self.chance(50) {
+            .collect()
+    }
+
+    /// An instance's condition of its own, half of the time, which sets
+    /// something.
+    fn condition_override(&mut self) -> MessageField<ConditionOverride, Inline<ConditionOverride>> {
+        if self.chance(50) {
             let corner = self.string();
             let mut over = ConditionOverride {
                 place: self.place(),
@@ -1866,17 +1915,296 @@ impl Maker {
             over.into()
         } else {
             MessageField::none()
+        }
+    }
+
+    /// A look: its formulas, of values and of conditions, as a spec's, and
+    /// its queries, each of a source, now and then of none or of a keyword
+    /// that its source doesn't take, which the structure refuses.
+    fn look(&mut self) -> Look {
+        let mut names = Vec::new();
+        let formulas = self.formulas(&mut names, true);
+        let conditions: Vec<String> = formulas
+            .iter()
+            .filter(|f| matches!(f.value, Some(formula::Value::Conditions(_))))
+            .map(|f| f.name.clone())
+            .collect();
+        let values: Vec<String> = formulas
+            .iter()
+            .filter(|f| matches!(f.value, Some(formula::Value::Expression(_))))
+            .map(|f| f.name.clone())
+            .collect();
+        let mut used = Vec::new();
+        let count = self.below(3) + usize::from(!self.chance(3));
+        let queries = (0..count)
+            .map(|_| self.query(&mut used, &conditions, &values))
+            .collect();
+        Look {
+            file_comment: vec!["A generated look.".to_string()],
+            formulas,
+            queries,
+            ..Default::default()
+        }
+    }
+
+    /// A product of conditions or a sum of them, a query's `where` or
+    /// `conditions`, of the look's formulas of conditions now and then, of
+    /// no axis now and then, which the structure refuses.
+    fn query_conditions(&mut self, formulas: &[String]) -> Conditions {
+        let count = if self.chance(3) { 0 } else { self.below(3) + 1 };
+        let axes = self.axes(count, formulas);
+        let added = if self.chance(20) {
+            let count = self.below(2) + 1;
+            vec![Conditions {
+                axes: self.axes(count, formulas),
+                ..Default::default()
+            }]
+        } else {
+            Vec::new()
         };
-        let mut types = Vec::new();
-        let type_name = self.name(&mut types, &[]);
-        Instance {
-            name: self.name(names, &[]),
+        Conditions {
+            axes,
+            added,
+            ..Default::default()
+        }
+    }
+
+    /// A column's bare term, untidy: `v( "out" )`, `i('VDD')`, a path inside
+    /// the block; now and then a computed one, which the structure refuses.
+    fn term(&mut self) -> String {
+        let word = *self.random.pick(&["v", "i"]);
+        let name = if self.chance(90) {
+            self.random
+                .pick(&[
+                    "out",
+                    "inp",
+                    "VDD",
+                    "DUT/tail",
+                    "DUT/X1/mid",
+                    "DUT/M1.d",
+                    "a.b",
+                ])
+                .to_string()
+        } else {
+            self.string()
+        };
+        let term = format!(
+            "{word}({}{}{})",
+            self.space(),
+            self.literal(&name),
+            self.space()
+        );
+        if self.chance(2) {
+            format!("{term} - v(\"out\")")
+        } else {
+            term
+        }
+    }
+
+    fn query(&mut self, used: &mut Vec<String>, conditions: &[String], values: &[String]) -> Query {
+        let name = self.name(used, &[]);
+        let kind = self.below(3);
+        let source = match kind {
+            0 => {
+                let test = self.name(&mut Vec::new(), &[]);
+                query::Source::Test(Box::new(self.reference(test)))
+            }
+            1 => {
+                let activity = self.string();
+                query::Source::Activity(Box::new(self.reference(activity)))
+            }
+            _ => query::Source::Simulate(Box::new(self.simulate())),
+        };
+        let source = (!self.chance(2)).then_some(source);
+        let chosen = if (kind < 2 && self.chance(50)) || self.chance(2) {
+            self.query_conditions(conditions).into()
+        } else {
+            MessageField::none()
+        };
+        let planned = if (kind == 2 && self.chance(50)) || self.chance(2) {
+            self.query_conditions(conditions).into()
+        } else {
+            MessageField::none()
+        };
+        let measure = if (kind == 0 && self.chance(40)) || self.chance(2) {
+            let measure = self.string();
+            self.reference(measure).into()
+        } else {
+            MessageField::none()
+        };
+        let columns = (0..self.below(4))
+            .map(|_| Column {
+                value: Expression {
+                    text: self.term(),
+                    place: self.place(),
+                    ..Default::default()
+                }
+                .into(),
+                ..Default::default()
+            })
+            .collect();
+        let window = if self.chance(30) {
+            let bound = |maker: &mut Maker| {
+                let text = if !values.is_empty() && maker.chance(50) {
+                    format!("2 * {}", maker.random.pick(values))
+                } else {
+                    format!("q({})", maker.literal("100 ns"))
+                };
+                Expression {
+                    text,
+                    place: maker.place(),
+                    ..Default::default()
+                }
+            };
+            let start = bound(self);
+            let stop = if self.chance(2) {
+                MessageField::none()
+            } else {
+                bound(self).into()
+            };
+            Window {
+                start: start.into(),
+                stop,
+                place: self.place(),
+                ..Default::default()
+            }
+            .into()
+        } else {
+            MessageField::none()
+        };
+        let seeds = if self.chance(30) {
+            let count = if self.chance(2) { 0 } else { self.below(3) + 1 };
+            let mut values: Vec<u32> = Vec::new();
+            for _ in 0..count {
+                let seed = if self.chance(2) {
+                    0
+                } else {
+                    1 + self.below(40) as u32
+                };
+                // Twice now and then, which the structure refuses.
+                if !values.contains(&seed) || self.chance(5) {
+                    values.push(seed);
+                }
+            }
+            Seeds {
+                values,
+                place: self.place(),
+                ..Default::default()
+            }
+            .into()
+        } else {
+            MessageField::none()
+        };
+        let mut names = Vec::new();
+        let named = (0..self.below(3))
+            .map(|_| {
+                let named = if self.chance(90) {
+                    loop {
+                        let found = format!("code {}", self.below(4096));
+                        if !names.contains(&found) {
+                            names.push(found.clone());
+                            break found;
+                        }
+                    }
+                } else {
+                    self.string()
+                };
+                self.reference(named)
+            })
+            .collect();
+        Query {
+            name,
             place: self.place(),
-            r#type: self.reference(type_name).into(),
-            fixture: self.fixture_use(fixtures),
-            arguments,
-            at,
+            source,
+            r#where: chosen,
+            conditions: planned,
+            measure,
+            columns,
+            window,
+            keep_bias_point: self.chance(30),
+            seeds,
+            named,
             doc: self.doc(),
+            ..Default::default()
+        }
+    }
+
+    /// The measures of a query that simulates: each of the bench, altered
+    /// or written whole, labelled where it must be but now and then, and
+    /// now and then a population.
+    fn simulate(&mut self) -> Simulate {
+        let mut labels = Vec::new();
+        let measures = (0..self.below(3) + usize::from(!self.chance(3)))
+            .map(|_| self.simulated(&mut labels))
+            .collect();
+        Simulate {
+            measures,
+            place: self.place(),
+            ..Default::default()
+        }
+    }
+
+    fn simulated(&mut self, labels: &mut Vec<String>) -> Simulated {
+        let kind = self.below(3);
+        let name = if (kind > 0 && !self.chance(2)) || self.chance(20) {
+            self.name(labels, &[])
+        } else {
+            String::new()
+        };
+        let measure = match kind {
+            0 => {
+                let instance = self.name(&mut Vec::new(), &[]);
+                simulated::Measure::Instance(Box::new(self.reference(instance)))
+            }
+            1 => {
+                let instance = self.name(&mut Vec::new(), &[]);
+                let instance = self.reference(instance);
+                let mut bound = Vec::new();
+                let fixture = (0..self.below(3))
+                    .map(|_| Binding {
+                        name: self.name(&mut bound, &[]),
+                        place: self.place(),
+                        value: self.expressions(),
+                        ..Default::default()
+                    })
+                    .collect();
+                simulated::Measure::Altered(Box::new(Altered {
+                    instance: instance.into(),
+                    place: self.place(),
+                    arguments: self.arguments(),
+                    fixture,
+                    at: self.condition_override(),
+                    ..Default::default()
+                }))
+            }
+            _ => {
+                let mut written = self.instance(&mut Vec::new(), &["follower".to_string()]);
+                if !self.chance(2) {
+                    written.name = String::new();
+                    written.doc = String::new();
+                }
+                simulated::Measure::Written(Box::new(written))
+            }
+        };
+        let monte_carlo = if self.chance(30) {
+            MonteCarlo {
+                samples: if self.chance(2) {
+                    1
+                } else {
+                    2 + self.below(60) as u32
+                },
+                place: self.place(),
+                ..Default::default()
+            }
+            .into()
+        } else {
+            MessageField::none()
+        };
+        Simulated {
+            name,
+            place: self.place(),
+            measure: Some(measure),
+            monte_carlo,
             ..Default::default()
         }
     }
@@ -2382,6 +2710,15 @@ fn models_made_at_random_print_and_read_back() {
     let mut prose = Prose::default();
     let mut seen = BTreeSet::new();
     let (mut taken, mut formatted) = (0, 0);
+    // Looks, made by a maker of their own, so that the benches and the specs
+    // are those that they were before looks; of them, those taken and the
+    // texts formatted.
+    let mut looks = Maker {
+        random: Random(20_261_210),
+        count: 0,
+        kinds: vec![0; PROSE_KINDS.len()],
+    };
+    let (mut looks_taken, mut looks_formatted) = (0, 0);
     // Of the models taken, those with formulas, of conditions, of dicts by
     // key, and those whose formulas the printer parenthesizes; of the
     // texts, those refused as a formula's charge as the format writes it.
@@ -2472,9 +2809,15 @@ fn models_made_at_random_print_and_read_back() {
                     .any(|opener| text.contains(opener)),
             );
         }
+        let look = looks.look();
+        looks_taken += usize::from(holds_look(&look));
+        for text in [print_look(&look), as_written(|| print_look(&look))] {
+            looks_formatted += usize::from(formats(&text, File::Look));
+        }
         for (name, bytes) in [
             ("ledare.format.Bench", bench.encode_to_vec()),
             ("ledare.format.Spec", spec.encode_to_vec()),
+            ("ledare.format.Look", look.encode_to_vec()),
         ] {
             let index = pool.message_index(name).expect("a message of the model");
             let message = DynamicMessage::decode(Arc::clone(&pool), index, &bytes)
@@ -2544,6 +2887,14 @@ fn models_made_at_random_print_and_read_back() {
     assert!(
         with_points > 5,
         "{with_points} specs taken with a points axis"
+    );
+    // Looks are taken and formatted, and some refused, as of a query of no
+    // source or of a keyword that its source doesn't take.
+    assert!(
+        (MODELS / 5..MODELS).contains(&looks_taken)
+            && (2 * MODELS / 5..2 * MODELS).contains(&looks_formatted),
+        "{looks_taken} of {MODELS} looks taken, {looks_formatted} of {} texts formatted",
+        2 * MODELS
     );
     // Most models are a checker's to take, and most texts read, and some
     // are refused, past the limits, of names that no file can write or
@@ -2696,6 +3047,25 @@ fn holds_bench(model: &Bench) -> bool {
     taken
 }
 
+/// As [`holds_bench`], of a look, whose columns read in the look's mode.
+fn holds_look(model: &Look) -> bool {
+    let read = stripped_look(model).1.iter().all(|text| {
+        let expression = Expression {
+            text: text.clone(),
+            ..Default::default()
+        };
+        crate::expression::tree(&expression, true).is_ok()
+            || crate::expression::look_tree(&expression).is_ok()
+    });
+    let taken = crate::structure::look(model).is_empty() && read;
+    if taken {
+        round_trips_look(model);
+    }
+    let reads = read_look(&print_look(model)).is_ok();
+    assert!(reads || !taken, "a model taken prints as what reads");
+    taken
+}
+
 /// As [`holds_bench`], of a spec.
 fn holds_spec(model: &Spec) -> bool {
     let taken =
@@ -2715,6 +3085,7 @@ fn formats(text: &str, file: File) -> bool {
     let read = match file {
         File::Bench => read_bench(text).map(|_| ()),
         File::Spec => read_spec(text).map(|_| ()),
+        File::Look => read_look(text).map(|_| ()),
     };
     match format(text, file) {
         Ok(formatted) => {
@@ -2736,6 +3107,13 @@ fn formats(text: &str, file: File) -> bool {
                     let (a, b) = (read_spec(text), read_spec(&formatted));
                     let ((a, at), (b, bt)) =
                         (stripped_spec(&a.unwrap()), stripped_spec(&b.unwrap()));
+                    assert_eq!(a, b);
+                    same_trees(&at, &bt);
+                }
+                File::Look => {
+                    let (a, b) = (read_look(text), read_look(&formatted));
+                    let ((a, at), (b, bt)) =
+                        (stripped_look(&a.unwrap()), stripped_look(&b.unwrap()));
                     assert_eq!(a, b);
                     same_trees(&at, &bt);
                 }

@@ -46,6 +46,14 @@ use crate::read::{self, read_bench, read_spec};
 use crate::transient;
 use crate::walk;
 
+/// A look file's printing, with this module's layout (proposals/looks.md,
+/// step 3).
+#[path = "look_print.rs"]
+mod look_print;
+
+pub(crate) use look_print::faults_look;
+pub use look_print::print_look;
+
 /// The lines' width, in characters, that a call, list, dict or expression
 /// is broken to fit, and a prose string's block is wrapped to. Any other
 /// string is never broken, nor a prose string that no block writes exactly,
@@ -357,6 +365,12 @@ pub fn format(text: &str, file: File) -> Result<String, Vec<Diagnostic>> {
             let spec = read_spec(text)?;
             let printed = print_spec(&spec);
             let again = read_spec(&printed).map(|again| same_spec(&again, &spec));
+            verified(file, printed, again)
+        }
+        File::Look => {
+            let look = read::read_look(text)?;
+            let printed = print_look(&look);
+            let again = read::read_look(&printed).map(|again| look_print::same_look(&again, &look));
             verified(file, printed, again)
         }
     }
@@ -840,8 +854,9 @@ fn canonical(expression: &Expression) -> X {
     }
     // An expression that reads is within the reader's bounds of length,
     // nesting and depth, which bound Ruff's parser and the printer's
-    // recursion; statistics are taken wherever they stand.
-    if expression::tree(expression, true).is_err() {
+    // recursion; statistics are taken wherever they stand, and a look's
+    // vectors, `v("outp")`.
+    if expression::tree(expression, true).is_err() && expression::look_tree(expression).is_err() {
         return X::Atom(text.to_string());
     }
     let range = TextRange::up_to(TextSize::new(to_u32(text.len())));
@@ -924,9 +939,12 @@ fn x(expr: &Py) -> Result<X, Refusal> {
                 })
                 .collect::<Result<Vec<X>, Refusal>>()?;
             let name = identifier(&name.id, name.range)?;
-            // A quantity, `q("1 V")`, and a call of a word, `p()`, are
-            // never broken.
-            if args.is_empty() || name == quantity_from_python::QUANTITY {
+            // A quantity, `q("1 V")`, a call of a word, `p()`, and a
+            // look's vector, `v("outp")`, are never broken.
+            if args.is_empty()
+                || name == quantity_from_python::QUANTITY
+                || [expression::VOLTAGE, expression::CURRENT].contains(&name.as_str())
+            {
                 Ok(X::Atom(flat_x(&X::Call(name, args))))
             } else {
                 Ok(X::Call(name, args))
@@ -1138,7 +1156,7 @@ fn reason(reason: Option<&Reason>) -> Option<P> {
 fn fixture_use(used: &FixtureUse, file: File) -> P {
     let name = match file {
         File::Bench => used.fixture.name.clone(),
-        File::Spec => format!("bench().{}", used.fixture.name),
+        File::Spec | File::Look => format!("bench().{}", used.fixture.name),
     };
     if used.parameters.is_empty() {
         return P::Text(name);
@@ -1345,8 +1363,25 @@ fn source_keywords(source: &Source) -> Keywords {
 /// An instance: its type's parameters in the model's order, as the
 /// formatter knows no type's fields, then `at` and `doc`.
 fn instance(instance: &Instance) -> P {
+    instance_in(instance, File::Bench)
+}
+
+/// An instance as `file` writes it, its fixture by its name there (`fixture_use`).
+fn instance_in(instance: &Instance, file: File) -> P {
+    let keywords = arguments(&instance.arguments);
+    call(
+        &instance.r#type.name,
+        vec![fixture_use(&instance.fixture, file)],
+        keywords
+            .some(crate::names::AT, instance.at.as_option().map(pvt))
+            .doc(&instance.doc),
+    )
+}
+
+/// A type's parameters, each by its keyword, in the model's order.
+fn arguments(arguments: &[crate::model::Argument]) -> Keywords {
     let mut keywords = Keywords::new();
-    for argument in &instance.arguments {
+    for argument in arguments {
         let value = match &argument.value {
             Some(argument::Value::Expression(value)) => expression(value),
             Some(argument::Value::Reference(name)) => string(&name.name),
@@ -1364,13 +1399,7 @@ fn instance(instance: &Instance) -> P {
         };
         keywords = keywords.add(&argument.name, value);
     }
-    call(
-        &instance.r#type.name,
-        vec![fixture_use(&instance.fixture, File::Bench)],
-        keywords
-            .some(crate::names::AT, instance.at.as_option().map(pvt))
-            .doc(&instance.doc),
-    )
+    keywords
 }
 
 fn pvt(over: &ConditionOverride) -> P {

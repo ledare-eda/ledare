@@ -11,8 +11,9 @@
 use buffa::{MessageField, ProtoBox};
 
 use crate::model::{
-    Axis, AxisNames, Bench, Expression, FixtureUse, Formula, Place, Reason, Reference, Spec,
-    argument, axis, element, expectation, formula, label, measure, source, wire_step,
+    Argument, Axis, AxisNames, Bench, ConditionOverride, Conditions, Expression, FixtureUse,
+    Formula, Instance, Look, Place, Reason, Reference, Spec, argument, axis, element, expectation,
+    formula, label, measure, query, simulated, source, wire_step,
 };
 
 fn unplace<P: ProtoBox<Place>>(place: &mut MessageField<Place, P>) {
@@ -222,33 +223,114 @@ impl Walk<'_> {
             }
         }
         for instance in &mut bench.measurements {
-            unplace(&mut instance.place);
-            self.reference(&mut instance.r#type);
-            self.fixture_use(&mut instance.fixture);
-            for argument in &mut instance.arguments {
-                unplace(&mut argument.place);
-                match &mut argument.value {
-                    Some(argument::Value::Expression(value)) => self.expression(value),
-                    Some(argument::Value::Reference(name)) => unplace(&mut name.place),
-                    Some(argument::Value::References(names)) => {
-                        unplace(&mut names.place);
-                        for name in &mut names.names {
-                            unplace(&mut name.place);
-                        }
+            self.instance(instance);
+        }
+    }
+
+    fn instance(&mut self, instance: &mut Instance) {
+        unplace(&mut instance.place);
+        self.reference(&mut instance.r#type);
+        self.fixture_use(&mut instance.fixture);
+        self.arguments(&mut instance.arguments);
+        self.over(&mut instance.at);
+    }
+
+    fn arguments(&mut self, arguments: &mut [Argument]) {
+        for argument in arguments {
+            unplace(&mut argument.place);
+            match &mut argument.value {
+                Some(argument::Value::Expression(value)) => self.expression(value),
+                Some(argument::Value::Reference(name)) => unplace(&mut name.place),
+                Some(argument::Value::References(names)) => {
+                    unplace(&mut names.place);
+                    for name in &mut names.names {
+                        unplace(&mut name.place);
                     }
-                    Some(argument::Value::Flag(flag)) => unplace(&mut flag.place),
-                    Some(argument::Value::Expressions(values)) => {
-                        unplace(&mut values.place);
-                        for value in &mut values.values {
-                            self.expression(value);
-                        }
-                    }
-                    None => {}
                 }
+                Some(argument::Value::Flag(flag)) => unplace(&mut flag.place),
+                Some(argument::Value::Expressions(values)) => {
+                    unplace(&mut values.place);
+                    for value in &mut values.values {
+                        self.expression(value);
+                    }
+                }
+                None => {}
             }
-            if let Some(over) = instance.at.as_option_mut() {
-                unplace(&mut over.place);
-                self.reference(&mut over.corner);
+        }
+    }
+
+    fn over<P: ProtoBox<ConditionOverride>>(
+        &mut self,
+        over: &mut MessageField<ConditionOverride, P>,
+    ) {
+        if let Some(over) = over.as_option_mut() {
+            unplace(&mut over.place);
+            self.reference(&mut over.corner);
+        }
+    }
+
+    fn conditions<P: ProtoBox<Conditions>>(
+        &mut self,
+        conditions: &mut MessageField<Conditions, P>,
+    ) {
+        if let Some(conditions) = conditions.as_option_mut() {
+            self.axes(&mut conditions.axes);
+            for added in &mut conditions.added {
+                self.axes(&mut added.axes);
+            }
+        }
+    }
+
+    fn look(&mut self, look: &mut Look) {
+        self.formulas(&mut look.formulas);
+        for query in &mut look.queries {
+            unplace(&mut query.place);
+            match &mut query.source {
+                Some(query::Source::Test(name)) | Some(query::Source::Activity(name)) => {
+                    unplace(&mut name.place);
+                }
+                Some(query::Source::Simulate(simulate)) => {
+                    unplace(&mut simulate.place);
+                    for measure in &mut simulate.measures {
+                        unplace(&mut measure.place);
+                        match &mut measure.measure {
+                            Some(simulated::Measure::Instance(name)) => unplace(&mut name.place),
+                            Some(simulated::Measure::Altered(altered)) => {
+                                unplace(&mut altered.place);
+                                self.reference(&mut altered.instance);
+                                self.arguments(&mut altered.arguments);
+                                for binding in &mut altered.fixture {
+                                    unplace(&mut binding.place);
+                                    self.field(&mut binding.value);
+                                }
+                                self.over(&mut altered.at);
+                            }
+                            Some(simulated::Measure::Written(instance)) => self.instance(instance),
+                            None => {}
+                        }
+                        if let Some(samples) = measure.monte_carlo.as_option_mut() {
+                            unplace(&mut samples.place);
+                        }
+                    }
+                }
+                None => {}
+            }
+            self.conditions(&mut query.r#where);
+            self.conditions(&mut query.conditions);
+            self.reference(&mut query.measure);
+            for column in &mut query.columns {
+                self.field(&mut column.value);
+            }
+            if let Some(window) = query.window.as_option_mut() {
+                unplace(&mut window.place);
+                self.field(&mut window.start);
+                self.field(&mut window.stop);
+            }
+            if let Some(seeds) = query.seeds.as_option_mut() {
+                unplace(&mut seeds.place);
+            }
+            for name in &mut query.named {
+                unplace(&mut name.place);
             }
         }
     }
@@ -346,4 +428,9 @@ pub(crate) fn bench(bench: &mut Bench, expression: &mut dyn FnMut(&mut Expressio
 /// As [`bench`], of a spec.
 pub(crate) fn spec(spec: &mut Spec, expression: &mut dyn FnMut(&mut Expression)) {
     Walk { expression }.spec(spec);
+}
+
+/// As [`bench`], of a look.
+pub(crate) fn look(look: &mut Look, expression: &mut dyn FnMut(&mut Expression)) {
+    Walk { expression }.look(look);
 }

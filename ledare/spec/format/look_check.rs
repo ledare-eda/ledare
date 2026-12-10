@@ -1,0 +1,876 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! A look's checker (proposals/looks.md, step 3): a look checked against the
+//! bench and the spec of the block that it reads, the schemas that they are
+//! checked against, and the sources that its target states, before anything
+//! is planned. A child of the checker's module, so that it types as the
+//! checker types a bench and a spec. It checks:
+//!
+//! - the look's structure (look_structure.rs), its formulas, typed as a
+//!   spec's are, each read somewhere, and each query's `where` or
+//!   `conditions`, each axis of the condition's own of a value that it has,
+//!   expanded through the look's formulas of conditions;
+//! - the target's stated sources, both ways: a query of a test reads the
+//!   spec's pool, of an activity the electromigration pool, and one that
+//!   simulates a pool of the look's own, each of which the target states,
+//!   and the target states none that no query reads;
+//! - the names that each query reads: a test or an activity of the spec, a
+//!   test's measure by its label, and of a query that simulates, the
+//!   bench's instances;
+//! - each column's term on each fixture whose plots the query reads: a
+//!   net's voltage, a voltage source's current, and of a path inside the
+//!   block under test, its first part the fixture's element of the block,
+//!   which the look's program walks on the block's schematic (`Inside`); a
+//!   terminal's current of an activity's query alone, as no other pool
+//!   saves one;
+//! - a window's bounds, of a plot's axis's unit, s or Hz, both of one;
+//! - of each query that simulates, the bench as far as its measures reach
+//!   it: their instances, the bench's or written in the look, those that
+//!   `altered(...)` keeps and what it replaces of them, their fixtures and
+//!   the bench's formulas that those read, typed at the axes of the block's
+//!   own that the spec and the query's conditions sweep, and each axis that
+//!   a measure reads held to the query's conditions, which sweep it where
+//!   they read it. No other expression of the bench is typed, as a query's
+//!   conditions needn't sweep what its measures don't read.
+//!
+//! What needs the block's schematic or the PDK's conditions, a path inside
+//! the block and a test's query's `where`, the look's program checks
+//! (ledare/spec/look), and what needs a pool's planning round, a type's
+//! probes and the kinds of analysis that a query's calls run, the steps
+//! that plan one.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use buffa::MessageField;
+
+use super::{Checker, FixtureFacts, Owned, Scope, at, converts};
+use crate::diagnostic::{At, Diagnostic, File, listed};
+use crate::expression::{CURRENT, VOLTAGE};
+use crate::formulas::{Expanded, Formulas, read_in_bench, read_in_look};
+use crate::model::{
+    Altered, Bench, Formula, Instance, Look, Query, Reference, Simulate, Spec, Test, formula,
+    query, simulated,
+};
+use crate::read::{bare, simulated_name};
+use crate::roles::ElementKind;
+use crate::schema::Schema;
+use crate::structure;
+
+/// What a look's target states of its sources (proposals/looks.md, "The
+/// target"): of `reads`, the spec's pool, `"spec"`, and the
+/// electromigration pool, `"electromigration"`; `plans`, a pool of the
+/// look's own; and `postlayout`, the extracted netlist's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sources {
+    pub spec: bool,
+    pub electromigration: bool,
+    pub plans: bool,
+    pub postlayout: bool,
+}
+
+/// A path inside the block under test that a query's column reads, which
+/// the look's program walks on the block's schematic: the query, the term
+/// as the look writes it, `v("DUT/X1/mid")`, its word, `v` or `i`, the
+/// block under test's element that it starts at, `DUT`, and its path below
+/// it, `X1/mid`; of `i`, a device's terminal, `X1/M1.d`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inside {
+    pub query: String,
+    pub term: String,
+    pub word: &'static str,
+    pub element: String,
+    pub path: String,
+    pub at: Option<At>,
+}
+
+/// A look checked: every diagnostic, in the order of its file, the bench's
+/// and the look's, and the paths inside the block that its columns read,
+/// which the look's program walks.
+#[derive(Clone, Debug, Default)]
+pub struct LookChecked {
+    pub diagnostics: Vec<Diagnostic>,
+    pub inside: Vec<Inside>,
+}
+
+/// What a query reads, by its source.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Test,
+    Activity,
+    Simulate,
+}
+
+/// Checks `look` against `bench` and `spec`, the block's, which `schema`
+/// checks, and against `sources`, its target's.
+pub fn check_look(
+    look: &Look,
+    bench: &Bench,
+    spec: &Spec,
+    schema: &Schema,
+    sources: Sources,
+) -> LookChecked {
+    let mut checker = Checker {
+        diagnostics: structure::look(look),
+        spec_file: File::Look,
+        ..Checker::new(schema)
+    };
+    // The axes of the block's own that the look's conditions assign, each
+    // checked once where it is written, as a spec's are.
+    checker.sweeps(&lowered(look));
+    checker.formulas(File::Look, &look.formulas);
+    let fixtures = fixtures(bench, schema);
+    checker.sources(look, sources);
+    let mut inside = Vec::new();
+    for asked in &look.queries {
+        checker.query(look, asked, bench, spec, &fixtures, &mut inside);
+    }
+    checker.unused(File::Look, &look.formulas, &read_in_look(look));
+    let mut diagnostics = checker.sorted();
+    for asked in &look.queries {
+        if let Some(query::Source::Simulate(planned)) = &asked.source {
+            diagnostics.extend(reached(look, asked, planned, bench, spec, schema));
+        }
+    }
+    // A fault that two typings meet is said once.
+    diagnostics.sort_by(|a, b| {
+        (a.file, a.at.map(|at| (at.start, at.end)), &a.message).cmp(&(
+            b.file,
+            b.at.map(|at| (at.start, at.end)),
+            &b.message,
+        ))
+    });
+    diagnostics.dedup_by(|later, earlier| later.at.is_some() && later == earlier);
+    LookChecked {
+        diagnostics,
+        inside,
+    }
+}
+
+/// The look's conditions as a spec's tests' and formulas', of which the
+/// checker takes the axes that they assign (`Checker::sweeps`): its formulas
+/// of conditions, and each query's `where` or `conditions` as a test's.
+fn lowered(look: &Look) -> Spec {
+    Spec {
+        formulas: conditions_of(&look.formulas),
+        tests: look
+            .queries
+            .iter()
+            .filter_map(|asked| {
+                let written = asked.r#where.as_option().or(asked.conditions.as_option())?;
+                Some(Test {
+                    name: asked.name.clone(),
+                    conditions: written.axes.clone(),
+                    added: written.added.clone(),
+                    ..Default::default()
+                })
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// `formulas`' formulas of conditions.
+fn conditions_of(formulas: &[Formula]) -> Vec<Formula> {
+    formulas
+        .iter()
+        .filter(|bound| matches!(bound.value, Some(formula::Value::Conditions(_))))
+        .cloned()
+        .collect()
+}
+
+/// What the checker knows of each of `bench`'s fixtures, its nets and its
+/// elements, by its name, the first of a name: as a check of the bench
+/// knows them, whose diagnostics are its own.
+fn fixtures(bench: &Bench, schema: &Schema) -> BTreeMap<String, FixtureFacts> {
+    let mut scratch = Checker::new(schema);
+    let mut found = BTreeMap::new();
+    for fixture in &bench.fixtures {
+        let facts = scratch.fixture(fixture);
+        found.entry(fixture.name.clone()).or_insert(facts);
+    }
+    found
+}
+
+impl Checker<'_> {
+    /// That the target states each source that a query reads, and none
+    /// that none reads, which would build a pool for nothing.
+    fn sources(&mut self, look: &Look, sources: Sources) {
+        let file = File::Look;
+        let reads = |kind: Kind| {
+            look.queries
+                .iter()
+                .any(|asked| kind_of(asked) == Some(kind))
+        };
+        for asked in &look.queries {
+            let (stated, missing) = match &asked.source {
+                Some(query::Source::Test(test)) => (
+                    sources.spec,
+                    format!(
+                        "query {} reads test {}, whose calls the spec's pool holds, which the target doesn't read: add \"spec\" to its reads",
+                        asked.name, test.name
+                    ),
+                ),
+                Some(query::Source::Activity(activity)) => (
+                    sources.electromigration,
+                    format!(
+                        "query {} reads activity {}, which the electromigration pool simulates, which the target doesn't read: add \"electromigration\" to its reads",
+                        asked.name, activity.name
+                    ),
+                ),
+                Some(query::Source::Simulate(_)) => (
+                    sources.plans,
+                    format!(
+                        "query {} simulates in a pool of the look's own, which the target doesn't plan: set plans = True",
+                        asked.name
+                    ),
+                ),
+                None => continue,
+            };
+            if !stated {
+                self.error(file, at(&asked.place), missing);
+            }
+        }
+        for (stated, kind, message) in [
+            (
+                sources.spec,
+                Kind::Test,
+                "the target reads \"spec\", the spec's pool, and no query reads a test: remove it from reads, as it would build a pool for nothing",
+            ),
+            (
+                sources.electromigration,
+                Kind::Activity,
+                "the target reads \"electromigration\", the electromigration pool, and no query reads an activity: remove it from reads, as it would build a pool for nothing",
+            ),
+            (
+                sources.plans,
+                Kind::Simulate,
+                "the target plans a pool of the look's own, and no query simulates: unset plans, as it would build a pool for nothing",
+            ),
+        ] {
+            if stated && !reads(kind) {
+                self.error(file, None, message);
+            }
+        }
+        if sources.postlayout && !reads(Kind::Test) && !reads(Kind::Simulate) {
+            self.error(
+                file,
+                None,
+                "postlayout reads a test's calls of the spec's pool after layout and gives a pool of the look's own the extracted netlist, and no query reads a test or simulates: unset postlayout, which an activity's query doesn't read",
+            );
+        }
+    }
+
+    /// `asked`'s names, conditions, columns and window, of `look`, against
+    /// `bench`, `spec` and `fixtures`, the bench's fixtures' facts; each path
+    /// inside the block that a column reads added to `inside`.
+    fn query(
+        &mut self,
+        look: &Look,
+        asked: &Query,
+        bench: &Bench,
+        spec: &Spec,
+        fixtures: &BTreeMap<String, FixtureFacts>,
+        inside: &mut Vec<Inside>,
+    ) {
+        let file = File::Look;
+        let name = &asked.name;
+        let fixture_of = |instance: &str| {
+            bench
+                .measurements
+                .iter()
+                .find(|found| found.name == instance)
+                .map(|found| found.fixture.fixture.name.clone())
+        };
+        // The fixtures whose plots the query reads, by their names, each
+        // once, in the order that its measures read them.
+        let mut read: Vec<String> = Vec::new();
+        let kind = match &asked.source {
+            Some(query::Source::Test(test)) => {
+                match spec.tests.iter().find(|found| found.name == test.name) {
+                    None => {
+                        let tests: Vec<&str> = spec.tests.iter().map(|t| t.name.as_str()).collect();
+                        self.error(
+                            file,
+                            at(&test.place),
+                            format!(
+                                "the spec has no test {}: its tests are {}",
+                                test.name,
+                                listed(&tests)
+                            ),
+                        );
+                    }
+                    Some(found) => {
+                        let measure = asked.measure.as_option();
+                        if let Some(measure) = measure
+                            && !found.measures.iter().any(|m| m.name == measure.name)
+                        {
+                            let measures: Vec<&str> =
+                                found.measures.iter().map(|m| m.name.as_str()).collect();
+                            self.error(
+                                file,
+                                at(&measure.place),
+                                format!(
+                                    "test {} has no measure {}: its measures are {}",
+                                    found.name,
+                                    measure.name,
+                                    listed(&measures)
+                                ),
+                            );
+                        }
+                        if found.measures.is_empty() {
+                            self.error(
+                                file,
+                                at(&test.place),
+                                format!(
+                                    "test {} measures nothing, so it has no call that a query reads",
+                                    found.name
+                                ),
+                            );
+                        }
+                        for measured in &found.measures {
+                            if measure.is_some_and(|kept| kept.name != measured.name) {
+                                continue;
+                            }
+                            read.extend(fixture_of(&measured.instance.name));
+                        }
+                    }
+                }
+                Kind::Test
+            }
+            Some(query::Source::Activity(activity)) => {
+                match spec
+                    .activities
+                    .iter()
+                    .find(|found| found.name == activity.name)
+                {
+                    None => {
+                        let activities: Vec<&str> =
+                            spec.activities.iter().map(|a| a.name.as_str()).collect();
+                        self.error(
+                            file,
+                            at(&activity.place),
+                            format!(
+                                "the spec has no activity {}: its activities are {}",
+                                activity.name,
+                                listed(&activities)
+                            ),
+                        );
+                    }
+                    Some(found) => read.push(found.fixture.fixture.name.clone()),
+                }
+                Kind::Activity
+            }
+            Some(query::Source::Simulate(planned)) => {
+                for measure in &planned.measures {
+                    let fixture = match &measure.measure {
+                        Some(simulated::Measure::Instance(found)) => fixture_of(&found.name),
+                        Some(simulated::Measure::Altered(found)) => {
+                            fixture_of(&found.instance.name)
+                        }
+                        Some(simulated::Measure::Written(found)) => {
+                            Some(found.fixture.fixture.name.clone())
+                        }
+                        None => None,
+                    };
+                    read.extend(fixture);
+                }
+                Kind::Simulate
+            }
+            None => return,
+        };
+        let mut seen = BTreeSet::new();
+        read.retain(|fixture| seen.insert(fixture.clone()));
+        // Its `where` or its `conditions`, each axis of the condition's own
+        // of a value that it has, expanded through the look's formulas.
+        for written in [asked.r#where.as_option(), asked.conditions.as_option()]
+            .into_iter()
+            .flatten()
+        {
+            for axis in written
+                .axes
+                .iter()
+                .chain(written.added.iter().flat_map(|added| &added.axes))
+            {
+                self.axis(file, axis);
+            }
+            let expanded = self
+                .formulas
+                .get(&file)
+                .map(|facts| facts.formulas.conditions(&written.axes, &written.added));
+            match expanded {
+                Some(Err(Some((place, why)))) => self.error(file, place, why),
+                Some(Ok(expanded)) => {
+                    self.swept_once(name, &expanded);
+                }
+                _ => {}
+            }
+        }
+        // Its columns, each a term of each fixture that it reads.
+        let mut walked: BTreeSet<(&'static str, String)> = BTreeSet::new();
+        for column in &asked.columns {
+            let Some(value) = column.value.as_option() else {
+                continue;
+            };
+            // A term that isn't bare its structure refuses.
+            let Some((word, term)) = bare(value) else {
+                continue;
+            };
+            let place = at(&value.place);
+            let written = format!("{word}({})", crate::print::quote(&term));
+            let Some((element, path)) = term.split_once('/') else {
+                for fixture in &read {
+                    self.term(word, &term, &written, place, fixture, fixtures);
+                }
+                continue;
+            };
+            if element.is_empty() || path.split('/').any(str::is_empty) {
+                self.error(
+                    file,
+                    place,
+                    format!(
+                        "{written} names a path inside the block under test by its element's name and the names inside it, each after a slash, as v(\"DUT/X1/mid\")"
+                    ),
+                );
+                continue;
+            }
+            for fixture in &read {
+                let Some(facts) = fixtures.get(fixture) else {
+                    continue;
+                };
+                let duts: Vec<&String> = facts
+                    .elements
+                    .iter()
+                    .filter(|(_, kind)| **kind == ElementKind::Dut)
+                    .map(|(found, _)| found)
+                    .collect();
+                if !duts.iter().any(|found| found.as_str() == element) {
+                    self.error(
+                        file,
+                        place,
+                        format!(
+                            "{written} reads inside {element}, which isn't fixture {fixture}'s block under test: its block under test is {}",
+                            listed(&duts)
+                        ),
+                    );
+                }
+            }
+            if word == CURRENT {
+                let refusal = match kind {
+                    Kind::Test => Some(
+                        "reads the current into a device's terminal, which no test's pool saves: read it of an activity's query, whose testbench meters each terminal",
+                    ),
+                    Kind::Simulate => Some(
+                        "reads the current into a device's terminal, which a pool of the look's own doesn't save yet: read it of an activity's query, whose testbench meters each terminal",
+                    ),
+                    Kind::Activity
+                        if !path
+                            .rsplit('/')
+                            .next()
+                            .is_some_and(|last| last.contains('.')) =>
+                    {
+                        Some(
+                            "reads a current inside the block, which is the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")",
+                        )
+                    }
+                    Kind::Activity => None,
+                };
+                if let Some(why) = refusal {
+                    self.error(file, place, format!("{written} {why}"));
+                    continue;
+                }
+            }
+            if walked.insert((word, path.to_string())) {
+                inside.push(Inside {
+                    query: name.clone(),
+                    term: written,
+                    word,
+                    element: element.to_string(),
+                    path: path.to_string(),
+                    at: place,
+                });
+            }
+        }
+        // Its window, of a plot's axis: s of a transient's time or Hz of an
+        // AC analysis's frequency, its two bounds of one.
+        if let Some(window) = asked.window.as_option() {
+            let scope = Scope::Formula(look.formulas.len());
+            let mut units = Vec::new();
+            for bound in [&window.start, &window.stop] {
+                let Some(bound) = bound.as_option() else {
+                    continue;
+                };
+                let Some(unit) = self.expression(file, bound, &scope) else {
+                    continue;
+                };
+                if !converts(&unit, "s") && !converts(&unit, "Hz") {
+                    self.error(
+                        file,
+                        at(&bound.place),
+                        format!(
+                            "a window is of a plot's axis, in s of a transient's time or in Hz of an AC analysis's frequency, and this is in {unit}"
+                        ),
+                    );
+                    continue;
+                }
+                units.push(unit);
+            }
+            if let [start, stop] = units.as_slice()
+                && quantity::same_dimension(start, stop) != Ok(true)
+            {
+                self.error(
+                    file,
+                    at(&window.place),
+                    format!(
+                        "a window's start and stop are of one axis, and this is from {start} to {stop}"
+                    ),
+                );
+            }
+            // A window reads no axis of the block's own that a check holds.
+            self.reads.clear();
+        }
+    }
+
+    /// That `term`, a column's bare term of `word`, `written` as the look
+    /// writes it, at `place`, is of `fixture`, whose plots a query reads: a
+    /// net's voltage, `v`, of a net of it, and a voltage source's current,
+    /// `i`, of a voltage source of it.
+    fn term(
+        &mut self,
+        word: &str,
+        term: &str,
+        written: &str,
+        place: Option<At>,
+        fixture: &str,
+        fixtures: &BTreeMap<String, FixtureFacts>,
+    ) {
+        let Some(facts) = fixtures.get(fixture) else {
+            return;
+        };
+        let file = File::Look;
+        if word == VOLTAGE {
+            // Of a fixture whose geometry didn't resolve, the bench's check
+            // says why.
+            let Some(nets) = &facts.nets else {
+                return;
+            };
+            if nets.contains(term) {
+                return;
+            }
+            let is = match facts.elements.get(term) {
+                Some(kind) => format!("{term} is {} of fixture {fixture}", kind.what()),
+                None => format!("fixture {fixture} has no net {term}"),
+            };
+            self.error(
+                file,
+                place,
+                format!(
+                    "{is}, where {written} reads a net's voltage: its nets are {}",
+                    listed(&nets.iter().collect::<Vec<_>>())
+                ),
+            );
+            return;
+        }
+        let found = facts.elements.get(term);
+        if found == Some(&ElementKind::VoltageSource) {
+            return;
+        }
+        let sources: Vec<&String> = facts
+            .elements
+            .iter()
+            .filter(|(_, kind)| **kind == ElementKind::VoltageSource)
+            .map(|(found, _)| found)
+            .collect();
+        let is = match found {
+            Some(kind) => format!("{term} is {} of fixture {fixture}", kind.what()),
+            None if facts.nets.as_ref().is_some_and(|nets| nets.contains(term)) => {
+                format!("{term} is a net of fixture {fixture}")
+            }
+            None => format!("fixture {fixture} has no element {term}"),
+        };
+        self.error(
+            file,
+            place,
+            format!(
+                "{is}, where {written} reads a voltage source's current: its voltage sources are {}",
+                listed(&sources)
+            ),
+        );
+    }
+}
+
+/// What `kind` a query reads, by its source.
+fn kind_of(asked: &Query) -> Option<Kind> {
+    match &asked.source {
+        Some(query::Source::Test(_)) => Some(Kind::Test),
+        Some(query::Source::Activity(_)) => Some(Kind::Activity),
+        Some(query::Source::Simulate(_)) => Some(Kind::Simulate),
+        None => None,
+    }
+}
+
+/// An instance that a query's measure reaches: the instance as typed, its
+/// parts that are the look's, how a diagnostic names it and where.
+struct Reached {
+    instance: Instance,
+    owned: Option<Owned>,
+    shown: String,
+    at: Option<At>,
+}
+
+/// The diagnostics of `asked`, a query of `look` that simulates `planned`,
+/// typed by what its measures reach of `bench`: their instances, the
+/// bench's, altered or written whole, and those instances' fixtures, and the
+/// bench's formulas that what is the bench's of them reads, at the axes of
+/// the block's own that the spec and the query sweep; and each axis that
+/// a measure reads held to the query's conditions, which sweep it where
+/// they read it (proposals/looks.md, "How the code is laid out").
+fn reached(
+    look: &Look,
+    asked: &Query,
+    planned: &Simulate,
+    bench: &Bench,
+    spec: &Spec,
+    schema: &Schema,
+) -> Vec<Diagnostic> {
+    let mut checker = Checker {
+        spec_file: File::Look,
+        ..Checker::new(schema)
+    };
+    // The axes of the block's own that the spec's tests and the query sweep,
+    // so that what the bench reads types as the spec's check typed it, and a
+    // read that the query doesn't sweep is refused at its measure.
+    checker.sweeps(&swept(spec, look, asked));
+    let names: Vec<&str> = bench.measurements.iter().map(|m| m.name.as_str()).collect();
+    let mut instances: Vec<Reached> = Vec::new();
+    for measure in &planned.measures {
+        let label = simulated_name(measure).to_string();
+        let of_bench = |name: &str| bench.measurements.iter().find(|found| found.name == name);
+        match &measure.measure {
+            Some(simulated::Measure::Instance(found)) => match of_bench(&found.name) {
+                Some(instance) => instances.push(Reached {
+                    instance: Instance {
+                        name: label,
+                        ..instance.clone()
+                    },
+                    owned: None,
+                    shown: format!("bench().{}", found.name),
+                    at: at(&found.place),
+                }),
+                None => checker.error(
+                    File::Look,
+                    at(&found.place),
+                    format!(
+                        "the bench has no measurement {}: its measurements are {}",
+                        found.name,
+                        listed(&names)
+                    ),
+                ),
+            },
+            Some(simulated::Measure::Altered(found)) => match of_bench(&found.instance.name) {
+                Some(instance) => {
+                    let (instance, owned) = altered(instance, found, &label);
+                    instances.push(Reached {
+                        instance,
+                        owned: Some(owned),
+                        shown: label,
+                        at: at(&measure.place),
+                    });
+                }
+                None => checker.error(
+                    File::Look,
+                    at(&found.instance.place),
+                    format!(
+                        "the bench has no measurement {}: its measurements are {}",
+                        found.instance.name,
+                        listed(&names)
+                    ),
+                ),
+            },
+            Some(simulated::Measure::Written(found)) => instances.push(Reached {
+                instance: Instance {
+                    name: label.clone(),
+                    ..(**found).clone()
+                },
+                owned: Some(Owned {
+                    whole: true,
+                    ..Owned::default()
+                }),
+                shown: label,
+                at: at(&measure.place),
+            }),
+            None => {}
+        }
+    }
+    // The bench as far as the measures reach it: their instances' fixtures,
+    // and the formulas that what is the bench's of them reads.
+    let fixtures: BTreeSet<&str> = instances
+        .iter()
+        .map(|found| found.instance.fixture.fixture.name.as_str())
+        .collect();
+    let mut kept = Bench {
+        fixtures: bench
+            .fixtures
+            .iter()
+            .filter(|fixture| fixtures.contains(fixture.name.as_str()))
+            .cloned()
+            .collect(),
+        measurements: instances
+            .iter()
+            .map(|found| of_the_bench(&found.instance, found.owned.as_ref()))
+            .collect(),
+        ..Default::default()
+    };
+    kept.formulas = read_formulas(bench, &kept);
+    checker.formulas(File::Bench, &kept.formulas);
+    let mut facts: BTreeMap<String, FixtureFacts> = BTreeMap::new();
+    for fixture in &kept.fixtures {
+        let found = checker.fixture(fixture);
+        facts.entry(fixture.name.clone()).or_insert(found);
+    }
+    let (formulas, _) = Formulas::new(&look.formulas);
+    let conditions = match asked.conditions.as_option() {
+        Some(written) => formulas.conditions(&written.axes, &written.added).ok(),
+        None => Some(Expanded::product(&[])),
+    };
+    for found in &instances {
+        checker.owned = found.owned.clone();
+        let typed = checker.instance(&found.instance, &facts);
+        checker.owned = None;
+        let Some(conditions) = &conditions else {
+            continue;
+        };
+        checker.unswept_measure(&asked.name, &found.shown, found.at, &typed, conditions);
+        let measured = Reference {
+            name: found.shown.clone(),
+            place: found.at.map(At::place).into(),
+            ..Default::default()
+        };
+        for read in &typed.axes {
+            checker.table_keys(&asked.name, read, conditions, Some(&measured));
+        }
+    }
+    checker.sorted()
+}
+
+/// The conditions whose axes a query's typing reads (`Checker::sweeps`):
+/// the spec's tests' and formulas' of conditions, at which the bench was
+/// checked, and then the look's formulas' and `asked`'s, so that a fault
+/// of a unit that both sweep stands at the look's.
+fn swept(spec: &Spec, look: &Look, asked: &Query) -> Spec {
+    let mut tests: Vec<Test> = spec
+        .tests
+        .iter()
+        .map(|test| Test {
+            name: test.name.clone(),
+            conditions: test.conditions.clone(),
+            added: test.added.clone(),
+            after_layout: test.after_layout.clone(),
+            ..Default::default()
+        })
+        .collect();
+    if let Some(written) = asked.conditions.as_option() {
+        tests.push(Test {
+            name: asked.name.clone(),
+            conditions: written.axes.clone(),
+            added: written.added.clone(),
+            ..Default::default()
+        });
+    }
+    let mut formulas = conditions_of(&spec.formulas);
+    formulas.extend(conditions_of(&look.formulas));
+    Spec {
+        formulas,
+        tests,
+        ..Default::default()
+    }
+}
+
+/// `instance`, the bench's, as `found` alters it, named `label`, and the
+/// parts of it that are the look's: each argument of its type, each
+/// parameter of its fixture and its condition of its own that `found`
+/// replaces, each in its place, or after the others where the bench's
+/// instance gives none of its name.
+fn altered(instance: &Instance, found: &Altered, label: &str) -> (Instance, Owned) {
+    let mut merged = Instance {
+        name: label.to_string(),
+        ..instance.clone()
+    };
+    let mut owned = Owned::default();
+    for argument in &found.arguments {
+        owned.arguments.insert(argument.name.clone());
+        match merged
+            .arguments
+            .iter_mut()
+            .find(|kept| kept.name == argument.name)
+        {
+            Some(kept) => *kept = argument.clone(),
+            None => merged.arguments.push(argument.clone()),
+        }
+    }
+    if !found.fixture.is_empty() {
+        let used = merged.fixture.get_or_insert_default();
+        for binding in &found.fixture {
+            owned.parameters.insert(binding.name.clone());
+            match used
+                .parameters
+                .iter_mut()
+                .find(|kept| kept.name == binding.name)
+            {
+                Some(kept) => *kept = binding.clone(),
+                None => used.parameters.push(binding.clone()),
+            }
+        }
+    }
+    if let Some(over) = found.at.as_option() {
+        owned.at = true;
+        merged.at = MessageField::some(over.clone());
+    }
+    (merged, owned)
+}
+
+/// What is the bench's of `instance`, whose parts `owned` are the look's:
+/// none of its arguments and its fixture's parameters where the look writes
+/// it whole, else those that the look doesn't replace.
+fn of_the_bench(instance: &Instance, owned: Option<&Owned>) -> Instance {
+    let Some(owned) = owned else {
+        return instance.clone();
+    };
+    let mut kept = instance.clone();
+    kept.arguments
+        .retain(|argument| !owned.whole && !owned.arguments.contains(&argument.name));
+    if let Some(used) = kept.fixture.as_option_mut() {
+        used.parameters
+            .retain(|binding| !owned.whole && !owned.parameters.contains(&binding.name));
+    }
+    if owned.whole || owned.at {
+        kept.at = MessageField::none();
+    }
+    kept
+}
+
+/// The formulas of `bench` that `kept`'s fixtures and instances read, and
+/// those that they read, each reading those above it, in the bench's order.
+fn read_formulas(bench: &Bench, kept: &Bench) -> Vec<Formula> {
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    let mut stack: Vec<String> = read_in_bench(kept).into_iter().collect();
+    while let Some(name) = stack.pop() {
+        let Some(bound) = bench.formulas.iter().find(|bound| bound.name == name) else {
+            continue;
+        };
+        if !found.insert(name) {
+            continue;
+        }
+        let one = Bench {
+            formulas: vec![bound.clone()],
+            ..Default::default()
+        };
+        stack.extend(read_in_bench(&one));
+    }
+    bench
+        .formulas
+        .iter()
+        .filter(|bound| found.contains(&bound.name))
+        .cloned()
+        .collect()
+}
