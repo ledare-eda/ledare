@@ -768,24 +768,24 @@ their testbenches' own sources' DC values ...").
 solved by one target, //ledare/sim/sessions:solve, in a configuration that a
 label flag, `which`, sets to the stage's round, under paths that name no pool
 and no stage, whose solver actions support path mapping, which this repository's
-.bazelrc turns on for them alone.** A pool is a target of each planning round,
-`<pool>_plan_<n>`, the last the pool's own, and of each stage's results,
-`<pool>_results_<n>`, which enters the solver target with `which` set to the
-round (`to_round`, ledare/sim/sessions/sessions.bzl); each round is entered with
-`which` reset (`sessions_reset`), so that it, and what it reads, is analysed and
-built once in the build's configuration, whichever asks for it. The solver
-target links the round's requests of each set of the PDK's simulator's models
-under its own `<set>_requests` and solves them into `<set>_results`, one
-`LedareSimulate` a session, each session's result a directory of its name, the
-SHA-256 of its request's bytes, its protobuf, `<session>/session.binpb`, and
-each plot's Arrow file, `<session>/<file>.arrow`, which the template declares
-one by one, as Bazel 9.3.3's template has no `declare_subdirectory`, from the
-markers of the plots that the stage's compile program writes (`plots_<n>`,
-`<session>/<file>.arrow`, linked as the solver target's `plots`), in their
-names' order, a spawn's inputs its request and the models alone
-(proposals/done/arrow_waveforms.md, "Results"), each path a File of the action's
-arguments, so that with `--experimental_output_paths=strip` every pool's and
-stage's spawn for a request has the same paths,
+.bazelrc and the project template's turn on for them alone.** A pool is a target
+of each planning round, `<pool>_plan_<n>`, the last the pool's own, and of each
+stage's results, `<pool>_results_<n>`, which enters the solver target with
+`which` set to the round (`to_round`, ledare/sim/sessions/sessions.bzl); each
+round is entered with `which` reset (`sessions_reset`), so that it, and what it
+reads, is analysed and built once in the build's configuration, whichever asks
+for it. The solver target links the round's requests of each set of the PDK's
+simulator's models under its own `<set>_requests` and solves them into
+`<set>_results`, one `LedareSimulate` a session, each session's result a
+directory of its name, the SHA-256 of its request's bytes, its protobuf,
+`<session>/session.binpb`, and each plot's Arrow file, `<session>/<file>.arrow`,
+which the template declares one by one, as Bazel 9.3.3's template has no
+`declare_subdirectory`, from the markers of the plots that the stage's compile
+program writes (`plots_<n>`, `<session>/<file>.arrow`, linked as the solver
+target's `plots`), in their names' order, a spawn's inputs its request and the
+models alone (proposals/done/arrow_waveforms.md, "Results"), each path a File of
+the action's arguments, so that with `--experimental_output_paths=strip` every
+pool's and stage's spawn for a request has the same paths,
 `bazel-out/cfg/bin/ledare/sim/sessions/solve/...`, and the same key: the
 request's bytes, the copy of the models that it simulates with, the kernel's
 closure, the action's environment and command line, and the execution platform;
@@ -814,11 +814,16 @@ which `no_judging_test`'s aspect reads, configured the judging libraries'
 dependencies again in each round's configuration, 179,273 targets for the
 inverter's package where main configured 69,977, and the whole repository's
 analysis ran out of a 15.5 GB heap, where with it the repository analyses with
-710 MB retained, 69 MB more than before. The two lines are a project's choice
-(project_template/.bazelrc carries them commented out, as they act on the
-project's own actions that opt into path mapping too): without them a session is
-keyed by its round's configuration, correct, and simulated again in each pool
-and stage that asks for it. Path mapping needs a sandboxed or remote spawn
+710 MB retained, 69 MB more than before. The two lines are the template's
+default, and a project's to remove (proposals/looks.md, step 2): a pool of a
+look's own then shares a check's sessions, and their cost is stated beside them
+in project_template/.bazelrc, that they act on the project's own actions that
+opt into path mapping too, change the keys of every Rust, C++ autoconf and
+Clippy action once, and fail the solver's actions under
+`--spawn_strategy=local`. Without them a session is keyed by its round's
+configuration, correct, and simulated again in each pool and stage that asks for
+it. A project made from the template before they were set keeps its own
+.bazelrc, and sets them itself. Path mapping needs a sandboxed or remote spawn
 (`--spawn_strategy=local` fails a `LedareSimulate`), and the flag is
 experimental: //ledare/sim/sessions/sharing_test, in `bazel test //...`, holds
 that two pools' sessions of one request, at stage 0 and at stage 1, have one key
@@ -852,7 +857,9 @@ contents, which are what the key holds, without an action);
 `--experimental_output_paths=strip` alone (it changes the bytes of every Rust
 binary once, for no sharing that sessions need); a rule that refuses a build
 without path mapping (no rule can read the option, and sessions without it are
-correct).
+correct); the lines commented out in the template (a pool of a look's own, or a
+sweep's variant, would simulate again every session that its block's check
+simulated, for want of two lines that most projects can have).
 
 **A pool's stages are declared by the number that its block or its variant
 states: a block's `simulation_stages`, and a variant's, which states its block's

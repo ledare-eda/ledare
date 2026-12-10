@@ -18,8 +18,10 @@ package can see, for instance from a git-ignored package, as this repository's
 `scratch/` is. The examples here sweep this repository's blocks, which its own
 packages alone can see; a module sweeps its own blocks the same way. It needs no
 setting beyond those that the project template's `.bazelrc` marks required; of
-its optional ones, the two lines of path mapping share a session's simulation
-across pools, stages and sweeps, and
+its others, the two lines of path mapping share a session's simulation across
+pools, stages and sweeps, and a project made from the template before it set
+them sets them itself
+([simulations.md](simulations.md#bazel-ownership-and-caching)), and
 `--incompatible_check_testonly_for_output_files` holds a sweep's output files to
 its `testonly` ([A sweep's targets](#a-sweeps-targets)). It makes a variant of
 the block for each variant, `<name>_<variant>`, with every check of the block at

@@ -353,18 +353,21 @@ session is keyed by its request alone, and a session that one pool simulated is
 a cache hit for every pool, stage, block and branch that asks for it again, in
 the local cache and a remote one. Path mapping is two lines of a project's
 `.bazelrc`, for the solver alone, which
-[project_template/.bazelrc](../project_template/.bazelrc) carries commented out,
-as they act on the project's own actions that opt into path mapping too, and
-which this repository sets; without them, a session is keyed by its pool and its
-stage, and simulated again in each that asks for it. Path mapping needs a
-sandboxed or remote spawn: `--spawn_strategy=local` fails the solver's actions.
-Requests of a stage whose testbenches differ only in their own sources' DC
-values, of operating points and AC analyses alone, simulate in one session, and
-a Monte Carlo chunk simulates seed by seed. Each pool takes its compile and
-solve programs, its sets of models (`model_sets`, the ngspice simulator's
-`ordinary` and `mismatch`), and the compile program's files, the ngspice
-simulator's configuration (`<pdk>_simulation.txtpb`, compiled) and the PDK's
-cards' facts among them (`compile_files`), from its PDK's `ledare_simulator`
+[project_template/.bazelrc](../project_template/.bazelrc) sets, with what they
+cost: they act on the project's own actions that opt into path mapping too, the
+keys of every Rust, C++ autoconf and Clippy action change once, and path mapping
+needs a sandboxed or remote spawn, so `--spawn_strategy=local` fails the
+solver's actions. A project that can't have that comments them out; without
+them, a session is keyed by its pool and its stage, and simulated again in each
+that asks for it. A project made from the template before it set them keeps its
+own `.bazelrc`, and sets the two lines itself, from the template's. Requests of
+a stage whose testbenches differ only in their own sources' DC values, of
+operating points and AC analyses alone, simulate in one session, and a Monte
+Carlo chunk simulates seed by seed. Each pool takes its compile and solve
+programs, its sets of models (`model_sets`, the ngspice simulator's `ordinary`
+and `mismatch`), and the compile program's files, the ngspice simulator's
+configuration (`<pdk>_simulation.txtpb`, compiled) and the PDK's cards' facts
+among them (`compile_files`), from its PDK's `ledare_simulator`
 (`PdkInfo.simulator`, [pdks.md](pdks.md#simulator)) — for the bundled
 `ngspice_simulator` in `@ledare//ledare/toolbox/ngspice:defs.bzl`,
 `@ledare//ledare/toolbox/ngspice:compile` and `:kernel`. Solver actions depend
