@@ -2045,18 +2045,26 @@ Retryable Newton solves bracket their retry loops — `NIiter` (`niiter.c`),
 `CKTop` (`cktop.c`), `DCtran`'s per-timepoint retry loop (`dctran.c`),
 `DCtrCurv`'s continuation `NIiter` + fallback `CKTop`/`EVTop` (`dctrcurv.c`),
 and `EVTop`'s continuation `NIiter` + fallback `CKTop` (`evtop.c`) — discarding
-buffered `E_PARMVAL` diagnostics when the solve converges and flushing the last
-error to `stderr` (and honoring `ft_stricterror`) when the solve fails without
-recovering (`CKTop` flushes before
+buffered `E_PARMVAL` diagnostics whenever any deferred scope ends successfully
+(`!failed`, at any nesting depth) and flushing any remaining error to `stderr`
+(and honoring `ft_stricterror`) when failure reaches depth `0` (`CKTop` also
+flushes explicitly via `IFeval_defer_end(1); IFeval_defer_flush();` before
 `Error: The operating point could not be simulated successfully.` so nested
-callers preserve stock message order without double-printing). `CKTdoJob`
-(`cktdojob.c`) and `ft_sigintr_cleanup` (`signal_handler.c`) call
-`IFeval_defer_reset()` so no signal `longjmp` can leave deferral active across
-jobs. Non-iterative `MODETRANOP && MODEUIC` loads (explicit `.ic` in
-`tran ... uic`), post-convergence `MODEINITSMSIG` `CKTload` calls, `ASRCpzLoad`,
-`inp_evaluate_temper`, and internal parse-tree errors (`E_PANIC`) are never
-deferred and print immediately as in stock. No numerical computation, iteration
-sequence, or convergence decision changes (except that
+callers preserve stock message order without double-printing). Discarding on
+inner-scope success ensures that an overflow from a recovered attempt — such as
+`DCtran` overflowing on attempt 1, converging in `NIiter` after `dt /= 8`, and
+later failing `CKTtrunc` LTE with `E_TIMESTEP`, or `DCtrCurv` + XSPICE `EVTop`
+solving `CKTop` cleanly and later failing `max_op_alternations` — is dropped
+rather than flushed alongside an unrelated later failure. The trade-off (chosen
+explicitly) is that inside `CKTop`, if plain Newton overflows a B-source and one
+gmin step then converges, that plain-Newton error is gone even if a later step
+fails with `E_ITERLIM`. `CKTdoJob` (`cktdojob.c`) and `ft_sigintr_cleanup`
+(`signal_handler.c`) call `IFeval_defer_reset()` so no signal `longjmp` can
+leave deferral active across jobs. Non-iterative `MODETRANOP && MODEUIC` loads
+(explicit `.ic` in `tran ... uic`), post-convergence `MODEINITSMSIG` `CKTload`
+calls, `ASRCpzLoad`, `inp_evaluate_temper`, and internal parse-tree errors
+(`E_PANIC`) are never deferred and print immediately as in stock. No numerical
+computation, iteration sequence, or convergence decision changes (except that
 `set strict_errorhandling` no longer aborts on a discarded iterate before
 retries run).
 
@@ -2081,19 +2089,23 @@ retries run).
 - `//third_party/ngspice:ifeval_discarded_errors_test` (with standalone
   reproducer `third_party/ngspice/ifeval_discarded_errors_repro.cir`) regresses
   discarded-iterate suppression across `CKTop` (KLU and SPARSE 1.3, `pow`, `^`,
-  unary `log`), `DCtran` timestep cutback, `DCtrCurv` fallback, XSPICE `EVTop`
-  continuation, `op >& cap.log`, and `strict_errorhandling`, alongside preserved
-  reporting on unrecoverable OP, stepping-disabled OP, transient, DC sweep,
-  `tran ... uic` `.ic`, and job-time `inp_evaluate_temper` failures, long
-  instance-name truncation marking (`... [truncated]`), and multi-analysis
-  deferral balance.
+  unary `log`), `DCtran` timestep cutback, `DCtran` recovered overflow discarded
+  before an unrelated `CKTtrunc` LTE `Timestep too small` failure, `DCtrCurv`
+  fallback, XSPICE `EVTop` continuation, `op >& cap.log`, and
+  `strict_errorhandling`, alongside preserved reporting on unrecoverable OP,
+  stepping-disabled OP, transient, DC sweep, `tran ... uic` `.ic`, and job-time
+  `inp_evaluate_temper` failures, long instance-name truncation marking
+  (`... [truncated]`), and multi-analysis deferral balance.
 
 *Limits:* changing the simulator binary reruns every simulation. The fixed
 2048-byte buffer keeps only the latest `E_PARMVAL` message within a retry scope
-(rather than replaying dozens of duplicate stepping retries on failure), cuts
-any deferred diagnostic exceeding 2047 bytes cleanly with `... [truncated]\n`,
-and uses file-local static state like `PTfudge_factor` and `asrc_vals`, matching
-ngspice's single-threaded `ASRC` evaluator (`USE_OMP` is off in this build).
+(rather than replaying dozens of duplicate stepping retries on failure), clears
+on any successful inner scope (so in `CKTop`, a plain-Newton B-source overflow
+followed by a converging gmin step is discarded even if a later step fails with
+`E_ITERLIM`), cuts any deferred diagnostic exceeding 2047 bytes cleanly with
+`... [truncated]\n`, and uses file-local static state like `PTfudge_factor` and
+`asrc_vals`, matching ngspice's single-threaded `ASRC` evaluator (`USE_OMP` is
+off in this build).
 
 *Rejected:* adding an exception in `solver/lib.rs`'s `reported_error` for
 `out of range for pow` / `^` inside a completed analysis (weakens Ledare's rule

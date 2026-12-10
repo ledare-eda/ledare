@@ -15,6 +15,10 @@ Verifies that B-source parse-tree arithmetic range errors (`E_PARMVAL` in
      operating-point iterates recovered by dynamic gmin stepping.
    - Transient (`DCtran`) rejected-timepoint overflow recovered by `CKTdelta`
      cutback.
+   - Transient (`DCtran`) recovered overflow followed by an unrelated `CKTtrunc`
+     LTE `Timestep too small` failure inside the same timepoint retry scope:
+     the recovered attempt's `Error:` line is discarded when attempt 2's
+     `NIiter` converges, so only `Timestep too small` is printed.
    - DC sweep (`DCtrCurv`) continuation-iterate overflow recovered by `CKTop`
      fallback.
    - Redirected capture `op >& cap.log`: neither process `stderr` nor `cap.log`
@@ -225,6 +229,59 @@ end
         self.assertNotIn("in line bmon", ran.stderr)
         vals = _printed_values(ran.stdout)
         self.assertAlmostEqual(vals["vx_end"], 10.0, delta=0.05)
+
+    def test_transient_recovered_overflow_discarded_before_unrelated_lte_failure(
+        self,
+    ) -> None:
+        # At t = 15.12 ns (row 13), DCtran proposes dt = 5 ns -> t = 20.12 ns.
+        # Bstep is nonzero only for t in (15.12 ns, 19 ns): without Bmon
+        # overflowing at 20.12 ns, DCtran jumps straight over (15.12 ns, 19 ns)
+        # and finishes cleanly (sim_status=0). With Bmon present:
+        #   1. Attempt 1 (20.12 ns) overflows Bmon (`pow(10, 500)`), cutting
+        #      dt /= 8 to t = 15.745 ns.
+        #   2. Attempt 2 (15.745 ns) has Bmon = 0 so NIiter converges cleanly
+        #      and IFeval_defer_end(0) discards Bmon's error at depth > 0.
+        #   3. Inside the same DCtran retry loop, CKTtrunc rejects Cz across
+        #      Bstep's 1e6 V step (trtol=1e-12) down to E_TIMESTEP.
+        # Only `Timestep too small` must be printed; Bmon's recovered error must
+        # not leak out.
+        template = """\
+* DCtran: attempt 1 overflows Bmon, attempt 2 NIiter converges, CKTtrunc hits E_TIMESTEP
+{options}
+{bmon}
+R2 y 0 1k
+Bstep z 0 V=1e6*u(time - 15.12n)*u(19n - time)
+Cz z 0 1n
+.control
+tran 5n 50n 0 5n
+echo sim_status=$sim_status
+quit
+.endc
+.end
+"""
+        bmon_overflow = "Bmon y 0 V=1e-3*pow(10*u(time - 19n), 500)"
+
+        # Control: without Bmon's attempt-1 overflow, DCtran steps directly from
+        # 15.12 ns to 20.12 ns and never enters the (15.12 ns, 19 ns) LTE trap.
+        ctrl_ran, _ = _run_ngspice(
+            template.format(options=".options klu trtol=1e-12", bmon="Bmon y 0 V=0")
+        )
+        self.assertEqual(ctrl_ran.returncode, 0, ctrl_ran.stderr)
+        self.assertIn("sim_status=0", ctrl_ran.stdout)
+        self.assertEqual(_error_lines(ctrl_ran), [], ctrl_ran.stderr)
+
+        for label, opts in [
+            ("klu", ".options klu trtol=1e-12"),
+            ("sparse", ".options trtol=1e-12"),
+        ]:
+            with self.subTest(solver=label):
+                ran, _ = _run_ngspice(template.format(options=opts, bmon=bmon_overflow))
+                self.assertIn("sim_status=1", ran.stdout)
+                self.assertIn("Timestep too small", ran.stderr)
+                self.assertIn("time = 1.512e-08", ran.stderr)
+                self.assertEqual(_error_lines(ran), [], ran.stderr)
+                self.assertNotIn("out of range for pow", ran.stderr)
+                self.assertNotIn("in line bmon", ran.stderr)
 
     def test_dc_sweep_continuation_overflow_suppressed_on_cktop_recovery(self) -> None:
         deck = """\

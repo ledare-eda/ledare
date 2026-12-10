@@ -39,14 +39,26 @@ instance name — is cut cleanly at the buffer bound with `... [truncated]\n`):
   (around continuation `NIiter` + fallback `CKTop`/`EVTop`), and `EVTop` (around
   continuation `NIiter` + fallback `CKTop`) bracket retryable Newton solves with
   `IFeval_defer_begin()` and `IFeval_defer_end(failed)`.
+- When any deferred scope exits successfully (`!failed`), at any nesting depth,
+  `IFeval_defer_end` discards the buffered diagnostic immediately, and flushes
+  only when `failed && ifeval_defer_depth == 0`. Thus an overflow from an
+  attempt that later recovered inside an enclosing retry scope (for example,
+  `DCtran` overflowing on attempt 1, converging in `NIiter` after `dt /= 8`, and
+  then hitting `CKTtrunc` LTE `E_TIMESTEP`; or `DCtrCurv` + XSPICE `EVTop`
+  recovering `CKTop` cleanly and then failing `max_op_alternations`) is dropped
+  rather than flushed alongside an unrelated later failure. Trade-off (chosen
+  explicitly): in `CKTop`, if plain Newton overflows a B-source and one gmin
+  step then converges, that plain-Newton error is discarded even if a later
+  homotopy step fails with `E_ITERLIM`.
 - Non-iterative `MODETRANOP && MODEUIC` loads (explicit user `.ic` in
   `tran ... uic`), post-convergence `MODEINITSMSIG` `CKTload` calls,
   `ASRCpzLoad`, `inp_evaluate_temper`, and internal parse-tree errors
   (`E_PANIC`) are never deferred and print immediately to `stderr` as before.
 - When `CKTop` fails after exhausting all stepping methods, it flushes any
-  deferred arithmetic error before printing `Error: The operating point could
-  not be simulated successfully.` so nested callers (`DCtrCurv`, `EVTop`) report
-  the cause in stock order without double-printing.
+  remaining deferred arithmetic error (`IFeval_defer_end(1); IFeval_defer_flush();`)
+  before printing `Error: The operating point could not be simulated successfully.`
+  so nested callers (`DCtrCurv`, `EVTop`) report the cause in stock order
+  without double-printing.
 - `CKTdoJob` and `ft_sigintr_cleanup` call `IFeval_defer_reset()` so no signal
   `longjmp` can leave deferral active across jobs or commands.
 
@@ -422,7 +434,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
  #include "ngspice/ifsim.h"
  #include "ngspice/inpmacs.h"
  #include "ngspice/fteext.h"
-@@ -19,6 +21,118 @@ Author: 1985 Thomas L. Quarles
+@@ -19,6 +21,116 @@ Author: 1985 Thomas L. Quarles
  
  extern double PTfudge_factor;
  
@@ -521,14 +533,12 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
 +{
 +    if (ifeval_defer_depth > 0)
 +        ifeval_defer_depth--;
-+    if (ifeval_defer_depth == 0) {
-+        if (failed) {
-+            IFeval_defer_flush();
-+        } else {
-+            ifeval_defer_len = 0;
-+            ifeval_defer_buf[0] = '\0';
-+            ifeval_defer_truncated = 0;
-+        }
++    if (!failed) {
++        ifeval_defer_len = 0;
++        ifeval_defer_buf[0] = '\0';
++        ifeval_defer_truncated = 0;
++    } else if (ifeval_defer_depth == 0) {
++        IFeval_defer_flush();
 +    }
 +}
 +
@@ -541,7 +551,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
  static int PTeval(INPparseNode * tree, double gmin, double *res,
  		  double *vals);
  
-@@ -50,7 +164,7 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
+@@ -50,7 +162,7 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
              for (i = 0; i < myTree->p.numVars; i++)
  	        printf("\tvar%d = %lg\n", i, vals[i]);
          }
@@ -550,7 +560,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
              controlled_exit(EXIT_BAD);
          return err;
      }
-@@ -63,7 +177,7 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
+@@ -63,7 +175,7 @@ IFeval(IFparseTree * tree, double gmin, double *result, double *vals,
                  for (i = 0; i < myTree->p.numVars; i++)
  	                printf("\td / d var%d = %lg\n", i, derivs[i]);
              }
@@ -559,7 +569,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
                  controlled_exit(EXIT_BAD);
              return err;
          }
-@@ -108,8 +222,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
+@@ -108,8 +220,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
                  return (err);
              *res = PTbinary(tree -> function) (r1, r2);
              if (*res == HUGE) {
@@ -570,7 +580,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
                  return (E_PARMVAL);
              }
          break;
-@@ -123,8 +237,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
+@@ -123,8 +235,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
              else
                  *res = PTunary_with_private(tree -> function) (r1, tree->data);
              if (*res == HUGE) {
@@ -581,7 +591,7 @@ diff --git a/src/spicelib/parser/ifeval.c b/src/spicelib/parser/ifeval.c
                  return (E_PARMVAL);
              }
          break;
-@@ -163,8 +277,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
+@@ -163,8 +275,8 @@ PTeval(INPparseNode * tree, double gmin, double *res, double *vals)
  	    return (err);
  	*res = PTbinary(tree -> function) (r1, r2);
  	if (*res == HUGE) {

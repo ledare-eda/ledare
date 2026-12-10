@@ -556,12 +556,22 @@ around continuation `NIiter` + fallback `CKTop` (`src/xspice/evt/evtop.c`), with
 `IFeval_defer_reset()` at entry to `CKTdoJob`
 (`src/spicelib/analysis/cktdojob.c`) and in `ft_sigintr_cleanup`
 (`src/frontend/signal_handler.c`) so no signal `longjmp` can leave deferral
-active across jobs. Non-iterative `MODETRANOP && MODEUIC` loads (explicit user
-`.ic` in `tran ... uic`), post-convergence `MODEINITSMSIG` `CKTload` calls,
+active across jobs. Whenever any deferred scope ends successfully (`!failed`),
+at any nesting depth, `IFeval_defer_end` discards the buffered diagnostic
+immediately so an overflow from an attempt that recovered (for instance a
+`DCtran` retry whose `NIiter` converges before `CKTtrunc` hits `E_TIMESTEP`, or
+a `DCtrCurv` + XSPICE `EVTop` fallback whose `CKTop` converges before
+`max_op_alternations` fails) is not flushed if the enclosing scope later fails
+for an unrelated reason; flushing happens only when `failed` reaches depth `0`
+(or via `CKTop`'s explicit `IFeval_defer_end(1); IFeval_defer_flush();`). As an
+explicit trade-off, if plain Newton in `CKTop` overflows a B-source and one gmin
+step then converges, that plain-Newton error is dropped even if a later step
+fails with `E_ITERLIM`. Non-iterative `MODETRANOP && MODEUIC` loads (explicit
+user `.ic` in `tran ... uic`), post-convergence `MODEINITSMSIG` `CKTload` calls,
 `ASRCpzLoad`, `inp_evaluate_temper`, and internal parse-tree errors (`E_PANIC`)
 are never deferred and print immediately as in stock. When `CKTop` fails after
-exhausting all stepping methods, it flushes the last deferred arithmetic error
-before printing
+exhausting all stepping methods, it flushes any remaining deferred arithmetic
+error before printing
 `Error: The operating point could not be simulated successfully.` so nested
 callers (`DCtrCurv`, `EVTop`) preserve stock message order without
 double-printing. No numerical calculation or convergence decision changes
@@ -575,14 +585,15 @@ to `1.961179751371539 V`, and emits no `Error:` line with the patch.
 [`ifeval_discarded_errors_test`](ifeval_discarded_errors_test.py), which fails
 without the patch, regresses the standalone reproducer against a `noopiter`
 reference under KLU and SPARSE 1.3, `^` and unary `log` discarded iterates,
-transient `CKTdelta` cutback recovery, DC sweep `CKTop` fallback recovery,
-XSPICE `EVTop` pass-2 continuation recovery, redirected `op >& cap.log`
-non-leakage, `set strict_errorhandling` recovery and failure, unrecoverable OP,
-stepping-disabled OP, transient, DC sweep (single flush), non-iterative
-`tran ... uic` `.ic`, and job-time `inp_evaluate_temper` error reporting, long
-instance-name truncation marking (`... [truncated]`), and multi-analysis
-deferral balance. Like `op_soundness.patch`, this patch changes the simulator
-binary, so every simulation reruns; not upstreamed.
+transient `CKTdelta` cutback recovery, transient recovered overflow discarded
+before an unrelated `CKTtrunc` LTE `Timestep too small` failure, DC sweep
+`CKTop` fallback recovery, XSPICE `EVTop` pass-2 continuation recovery,
+redirected `op >& cap.log` non-leakage, `set strict_errorhandling` recovery and
+failure, unrecoverable OP, stepping-disabled OP, transient, DC sweep (single
+flush), non-iterative `tran ... uic` `.ic`, and job-time `inp_evaluate_temper`
+error reporting, long instance-name truncation marking (`... [truncated]`), and
+multi-analysis deferral balance. Like `op_soundness.patch`, this patch changes
+the simulator binary, so every simulation reruns; not upstreamed.
 
 [`keep_lines.patch`](keep_lines.patch) lets the card reader (below) keep, of
 each card, the lines that it was made of, each with its file and its number, and

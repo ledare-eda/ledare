@@ -118,13 +118,14 @@ py_test(
 # Regression tests of ifeval_discarded_errors.patch: standalone reproducer
 # (`ifeval_discarded_errors_repro.cir`) under KLU and SPARSE 1.3 matching a
 # `noopiter` reference with zero `Error:` lines; `^` and unary `log` discarded
-# iterates; transient `CKTdelta` cutback recovery; DC sweep `CKTop` fallback
-# recovery; XSPICE `EVTop` pass-2 continuation recovery; `op >& cap.log`
-# non-leakage; `set strict_errorhandling` recovery and failure; unrecoverable
-# OP, stepping-disabled OP, transient, DC sweep (single flush, no double print),
-# non-iterative `tran ... uic` `.ic`, and job-time `inp_evaluate_temper` error
-# reporting; long instance-name truncation marking (`... [truncated]`); and
-# multi-analysis deferral balance.
+# iterates; transient `CKTdelta` cutback recovery; transient recovered overflow
+# discarded before an unrelated `CKTtrunc` LTE `Timestep too small` failure; DC
+# sweep `CKTop` fallback recovery; XSPICE `EVTop` pass-2 continuation recovery;
+# `op >& cap.log` non-leakage; `set strict_errorhandling` recovery and failure;
+# unrecoverable OP, stepping-disabled OP, transient, DC sweep (single flush, no
+# double print), non-iterative `tran ... uic` `.ic`, and job-time
+# `inp_evaluate_temper` error reporting; long instance-name truncation marking
+# (`... [truncated]`); and multi-analysis deferral balance.
 # Measured < 1 s uncached on Linux x86_64.
 py_test(
     name = "ifeval_discarded_errors_test",

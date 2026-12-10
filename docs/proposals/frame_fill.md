@@ -297,19 +297,21 @@ and of the reports cited. Built so far across these pull requests:
   (`E_PARMVAL` in `PTeval` / `ASRCload`,
   `third_party/ngspice/ifeval_discarded_errors.patch`) inside retryable Newton
   solves (`NIiter`, `CKTop`, `DCtran` timepoint retry loop, `DCtrCurv` and
-  `EVTop` continuation + fallback), discarding them when the solve converges and
-  flushing them to `stderr` (with `ft_stricterror` preserved) when the solve
-  fails without recovering, while keeping non-iterative `MODETRANOP && MODEUIC`
-  (`.ic`), `MODEINITSMSIG`, `ASRCpzLoad`, `inp_evaluate_temper`, and `E_PANIC`
-  immediate. Unblocks step 4b's `fd_ota_sky130A_postlayout` pool (`287 / 287`
-  requests pass `solver/kernel`, `0` failures; both named decks `04b52f10…` and
-  `fd6c050f…` drop from `16` to `0` `Error:` lines with `9/9` `.show` files
-  bit-identical and `18/18` `.raw` files byte-identical after stripping their
-  `Date:` header timestamp) while leaving all `45 / 45` sampled healthy
-  extracted post-layout decks across `12` pools / `8` blocks on both PDKs
-  (including all four `sky130A` `res_high_po` blocks) bit-identical
-  (`session.binpb`, `.arrow`, `.show`, and timestamp-stripped `.raw`) with
-  identical messages. Regressed by
+  `EVTop` continuation + fallback), discarding buffered errors whenever any
+  deferred scope ends successfully (at any nesting depth, so a recovered
+  attempt's overflow is not flushed on a later unrelated failure) and flushing
+  them to `stderr` (with `ft_stricterror` preserved) when failure reaches depth
+  `0` or `CKTop` exhausts stepping, while keeping non-iterative
+  `MODETRANOP && MODEUIC` (`.ic`), `MODEINITSMSIG`, `ASRCpzLoad`,
+  `inp_evaluate_temper`, and `E_PANIC` immediate. Unblocks step 4b's
+  `fd_ota_sky130A_postlayout` pool (`287 / 287` requests pass `solver/kernel`,
+  `0` failures; both named decks `04b52f10…` and `fd6c050f…` drop from `16` to
+  `0` `Error:` lines with `9/9` `.show` files bit-identical and `18/18` `.raw`
+  files byte-identical after stripping their `Date:` header timestamp) while
+  leaving all `45 / 45` sampled healthy extracted post-layout decks across `12`
+  pools / `8` blocks on both PDKs (including all four `sky130A` `res_high_po`
+  blocks) bit-identical (`session.binpb`, `.arrow`, `.show`, and
+  timestamp-stripped `.raw`) with identical messages. Regressed by
   `//third_party/ngspice:ifeval_discarded_errors_test` (with standalone
   reproducer `third_party/ngspice/ifeval_discarded_errors_repro.cir`) and
   recorded in `ledare/toolbox/ngspice/docs/decisions.md`.
@@ -3634,26 +3636,38 @@ it, but the diagram's rows and tracks are fixed in its text.
       `src/include/ngspice/inpptree.h`) that buffers `E_PARMVAL` diagnostics
       from `PTeval` and `ASRCload` (`asrcload.c`) inside retryable Newton solves
       — `NIiter` (`niiter.c`), `CKTop` (`cktop.c`), `DCtran`'s per-timepoint
-      retry loop (`dctran.c`), `DCtrCurv`'s continuation `NIiter`
-      - fallback `CKTop`/`EVTop` (`dctrcurv.c`), and `EVTop`'s continuation
-        `NIiter` + fallback `CKTop` (`evtop.c`) — discarding them on convergence
-        and flushing the last deferred error to `stderr` (and honoring
-        `ft_stricterror`) on failure (`CKTop` flushes before
-        `Error: The operating point could not be simulated successfully.` so
-        nested callers avoid double-printing). `CKTdoJob` (`cktdojob.c`) and
-        `ft_sigintr_cleanup` (`signal_handler.c`) reset deferral state across
-        jobs and after signal `longjmp`s. Non-iterative `MODETRANOP && MODEUIC`
-        (`.ic` in `tran ... uic`), post-convergence `MODEINITSMSIG` `CKTload`,
-        `ASRCpzLoad`, `inp_evaluate_temper`, and `E_PANIC` are never deferred.
+      retry loop (`dctran.c`), `DCtrCurv`'s continuation `NIiter` + fallback
+      `CKTop`/`EVTop` (`dctrcurv.c`), and `EVTop`'s continuation `NIiter` +
+      fallback `CKTop` (`evtop.c`) — discarding buffered errors whenever any
+      deferred scope exits successfully (`!failed`, at any nesting depth) and
+      flushing any remaining error to `stderr` (and honoring `ft_stricterror`)
+      when failure reaches depth `0` (`CKTop` also flushes explicitly via
+      `IFeval_defer_end(1); IFeval_defer_flush();` before
+      `Error: The operating point could not be simulated successfully.` so
+      nested callers avoid double-printing). Dropping on inner-scope success
+      prevents an overflow from a recovered attempt (such as `DCtran` converging
+      in `NIiter` after `dt /= 8` and then hitting `CKTtrunc` LTE `E_TIMESTEP`,
+      or `DCtrCurv` + XSPICE `EVTop` solving `CKTop` cleanly and then failing
+      `max_op_alternations`) from leaking onto an unrelated later failure; as an
+      explicit trade-off, if plain Newton in `CKTop` overflows a B-source and
+      one gmin step then converges, that plain-Newton error is dropped even if a
+      later step fails with `E_ITERLIM`. `CKTdoJob` (`cktdojob.c`) and
+      `ft_sigintr_cleanup` (`signal_handler.c`) reset deferral state across jobs
+      and after signal `longjmp`s. Non-iterative `MODETRANOP && MODEUIC` (`.ic`
+      in `tran ... uic`), post-convergence `MODEINITSMSIG` `CKTload`,
+      `ASRCpzLoad`, `inp_evaluate_temper`, and `E_PANIC` are never deferred.
     - *Reproducer and regression tests:* standalone 5-element reproducer
       `third_party/ngspice/ifeval_discarded_errors_repro.cir` (no PDK,
       reproducing the `pow` overflow on unpatched ngspice 47 under both KLU and
       SPARSE 1.3) and `//third_party/ngspice:ifeval_discarded_errors_test`
       covering recovery across `CKTop`, `DCtran`, `DCtrCurv`, `EVTop`,
-      redirected `op >& cap.log`, and `set strict_errorhandling`, plus preserved
-      error reporting on unrecoverable OP, stepping-disabled OP, transient, DC
-      sweep, `tran ... uic` `.ic`, and `inp_evaluate_temper` failures and
-      multi-analysis deferral balance.
+      redirected `op >& cap.log`, and `set strict_errorhandling`, recovered
+      transient overflow discarded before an unrelated `CKTtrunc` LTE
+      `Timestep too small` failure, plus preserved error reporting on
+      unrecoverable OP, stepping-disabled OP, transient, DC sweep,
+      `tran ... uic` `.ic`, and job-time `inp_evaluate_temper` failures, long
+      instance-name truncation marking (`... [truncated]`), and multi-analysis
+      deferral balance.
     - *Verification:* all `287 / 287` step-4b `fd_ota_sky130A_postlayout`
       requests (`175` ordinary + `112` mismatch) pass `solver/kernel` with `0`
       failures; both named decks (`04b52f10…` and `fd6c050f…`) drop from `16` to
