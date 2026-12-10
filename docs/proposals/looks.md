@@ -6,9 +6,10 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: looks, a block's waveforms as tables
 
 Status: proposed on 2026-12-10, from a design discussion with the lead, with its
-[steps](#steps). Nothing is built. Revised eight times the same day after seven
-rounds of review of the design, four of them beside a review from the seat of an
-agent building blocks, and then given
+[steps](#steps). Its reading test ran the same day and renamed four of its words
+([what it found](#what-the-reading-test-found)). Revised eight times the same
+day after seven rounds of review of the design, four of them beside a review
+from the seat of an agent building blocks, and then given
 [how its code is laid out](#how-the-code-is-laid-out).
 
 Ledare says whether a block meets its spec. It has no good answer to "what did
@@ -74,15 +75,15 @@ needs, and it doesn't reduce what a solver's action writes
 
 ### The file
 
-A look of the StrongARM, `decisions.look`, with a trace of each kind:
+A look of the StrongARM, `decisions.look`, with a query of each kind:
 
 ```python
 period = r().clock_period
 slow = corners("ss") * temperatures(125)
 
 look(
-    traces = {
-        "slow_decision": trace(
+    queries = {
+        "slow_decision": query(
             test = "decisions",
             where = slow,
             columns = [
@@ -95,14 +96,14 @@ look(
                 Why the decision time is longest at ss and 125 degC: what the check simulated.
             """,
         ),
-        "heaviest_activity": trace(
+        "heaviest_activity": query(
             activity = "positive_at_0_8_of_supply",
             where = corners("ff"),
             columns = [v("outp"), v("DUT/tail"), i("DUT/M1.d")],
             doc = "What sign-off simulated of the activity that draws the most.",
         ),
-        "tail": trace(
-            measures = [bench().decisions],
+        "tail": query(
+            simulate = [bench().decisions],
             conditions = slow * sweep("common_mode", q("0.8 1")),
             columns = [v("DUT/tail")],
             doc = "The tail, which the decisions' type doesn't save: a pool of the look's own.",
@@ -116,15 +117,18 @@ look(
   `doc`, comments, the canonical text and the checker are the spec's
   ([bench_format.md](../bench_format.md)). The crate that reads a bench and a
   spec reads a look as a third kind of file.
-- **A trace states one source**, `test`, `activity` or `measures`, then
-  `columns`, and optionally `window`, `analysis`, `seeds` and `doc`. The first
-  two take `where`; the third takes `conditions`. They are two words because
-  they are two things: one chooses among calls that exist, the other plans
-  calls.
+- **A query states one source**, `test`, `activity` or `simulate`, and
+  optionally `columns`, `window`, `keep_bias_point`, `seeds`, `named` and `doc`.
+  The first two take `where`; the third takes `conditions`. They are two words
+  because they are two things: one chooses among calls that exist, the other
+  plans calls. A query without `columns` gives its calls, their figures and, of
+  the bias point, its devices, and no plot's table; `columns = []` is the same,
+  and the printer writes neither. It is how a look reads the figures of a test
+  whose plots it doesn't export, as a noise analysis's.
 - **Nothing reads a look.** No spec, no bench and no measurement type does, so a
   look can't change a verdict. A spec still refuses a test with no expectations.
 
-### A trace of what the block simulates
+### A query of what the block simulates
 
 `test = "decisions"` names a test of the block's spec, and
 `activity = "positive_at_0_8_of_supply"` an activity of it, each as the spec
@@ -139,13 +143,13 @@ nothing and solves nothing of its own.
 - **It reads only what the pool saved.** An analysis's plot holds what the two
   kinds below state, and the operating point that every simulation keeps holds
   more ([below](#the-operating-point-that-every-simulation-keeps)). A term that
-  a plot doesn't hold is refused by the check. Of a test, a trace of `measures`
-  can save it. Of an activity, nothing here can.
+  a plot doesn't hold is refused by the check. Of a test, a query that states
+  `simulate` can save it. Of an activity, nothing here can.
 - **Its sessions are the check's own**, merged operating points among them,
   whatever a project's `.bazelrc` says. Building it builds the block's pool,
   which a build of the check already did.
 
-**A test's trace** reads the spec's pool: the schematic's, or the extracted
+**A test's query** reads the spec's pool: the schematic's, or the extracted
 netlist's where the target says `postlayout = True`.
 
 - **`where` is matched against the test's own conditions**, as the spec writes
@@ -164,7 +168,7 @@ netlist's where the target says `postlayout = True`.
   it each is exported.
 - It can read the fixture's nets and sources, and the nets that its type probes.
 
-**An activity's trace** reads the electromigration pool, which simulates each
+**An activity's query** reads the electromigration pool, which simulates each
 activity at each condition of the block's use.
 
 - **Its conditions are the use's, not the spec's**: MOSFET corner, passive
@@ -187,18 +191,19 @@ activity at each condition of the block's use.
   flat. So it publishes each path's vector, beside which condition each stored
   entry stands for, as outputs of its first round that every later round carries
   on; a round that is copied runs no planner.
-- **It is stored from a little before its last period**, which starts at its
-  `stop` less its `period`, or whole where the compiler can't be sure of that.
-  Its plot starts where it was stored from. A window is in the transient's own
-  time, where sign-off's reports count from the period's start. An activity that
+- **It is stored from two of its greatest steps before its last period**, which
+  starts at its `stop` less its `period`, or whole where the compiler can't be
+  sure of what ngspice stores (`ledare/toolbox/ngspice/compile/stored.rs`). Its
+  plot starts where it was stored from. A window is in the transient's own time,
+  where sign-off's reports count from the period's start. An activity that
   aborts before what was stored left no rows
   ([below](#a-failed-simulation-is-its-calls-status)).
-- **Where the PDK doesn't list the check, the pool is empty**, and a trace of it
+- **Where the PDK doesn't list the check, the pool is empty**, and a query of it
   is refused.
 
-### A trace of the look's own
+### A query of the look's own
 
-`measures = [...]` plans calls in a pool of the look's own, as a test does. It
+`simulate = [...]` plans calls in a pool of the look's own, as a test does. It
 is for what the block's pools don't hold.
 
 - **A measure is an instance of the bench**, `bench().decisions`, named by its
@@ -208,7 +213,7 @@ is for what the block's pools don't hold.
 - **Or the bench's instance with some parameters replaced**, with a label:
 
   ```python
-  measures = [
+  simulate = [
       top := altered(bench().function, levels = [q("3.06 V")], repeats = 1),
       small := altered(bench().kick, testbench(difference = q("1e-3 V"))),
   ],
@@ -226,7 +231,7 @@ is for what the block's pools don't hold.
 - **Or an instance written whole**, of a type that the block's verification
   names and a fixture of the bench, with a label, as a bench writes one.
 
-- **`conditions` are planned**, written as a test's are; a trace without them
+- **`conditions` are planned**, written as a test's are; a query without them
   runs at the nominal condition.
 
 - **It reads the bench and not the spec.**
@@ -235,17 +240,17 @@ is for what the block's pools don't hold.
   do, so they are solved again even where a check solved the same ones
   ([below](#what-a-look-simulates)). To solve one alone is a target of its own.
 
-In any kind of trace, `seeds = [17]` keeps those samples of each Monte Carlo
+In any kind of query, `seeds = [17]` keeps those samples of each Monte Carlo
 population. Sample *k* is seed *k*, as in a check. It isn't `monte_carlo`'s
 `samples`, which is a count, and it filters nothing else: a call of no
-population is kept, and a gradient's cases aren't seeds. In a trace of the
+population is kept, and a gradient's cases aren't seeds. In a query of the
 look's own each kept sample is planned whole: its session, which is its PDK's
 chunk of seeds, and its search's every stage.
 
-`simulations = ["code 3071"]` keeps the plots of the simulations that their type
-named so ([below](#a-look-and-its-measurement-type)), in any kind of trace. It
-chooses what is exported and plans nothing, and a name that no simulation has is
-an error.
+`named = ["code 3071"]` keeps the plots of the simulations that their type named
+so ([below](#a-look-and-its-measurement-type)), in any kind of query. It chooses
+what is exported and plans nothing, and a name that no simulation has is an
+error.
 
 ### Columns
 
@@ -254,9 +259,12 @@ A column is an expression over the vectors of one plot, evaluated row by row.
 - **Terms name a vector.** `v("outp")` is a net's voltage and `i("VDD")` is a
   voltage source's current, each of the fixture by its name. `v("DUT/tail")` is
   a net inside the block under test, by its path
-  ([below](#a-probes-path-is-written-with-a-slash)). In an activity's trace
-  `i("DUT/M1.d")` is the current into a device's terminal, the device by its
-  path and the terminal as a pin is written.
+  ([below](#a-probes-path-is-written-with-a-slash)). In an activity's query and
+  in a query of the look's own, `i("DUT/M1.d")` is the current into a device's
+  terminal, the device by its path and the terminal as a pin is written, as the
+  schematic writes `M1.d` of a pin and of the net named for it; `v("DUT/M1.d")`
+  is that net. A test's query can't read a terminal's current, which no check
+  saves, and the check says to `simulate` it.
 - **A term is the plot's vector as ngspice saved it.** A source's current is the
   current into its positive terminal, so a supply's is negative while it sources
   ([simulations.md](../simulations.md#what-every-simulation-keeps-of-its-operating-point)).
@@ -284,10 +292,25 @@ A column is an expression over the vectors of one plot, evaluated row by row.
   `columns` names one that is, `loop := t / (1 - t)`. A column may read a
   formula or a column before it. A bare term needs no label and is named by its
   vector. Two columns of one name are refused.
-- **A trace exports the plots of one kind of analysis.** Where its calls'
-  simulations run more than one kind, it says which, `analysis = "tran"`.
-  `"ac"`, `"dc"` and `"op"` are the others, and `"capture"` is
-  [below](#the-operating-point-that-every-simulation-keeps).
+- **A query exports every plot that its calls' types planned**: of a transient,
+  an AC analysis, a DC sweep and an operating point, each its own table, and
+  `plots.arrow` says of what. It names no kind of analysis. A noise analysis's
+  plots, its spectra and its totals, are the exception: they hold no vector that
+  a term names ([Not proposed](#not-proposed)), so `plots.arrow` lists each with
+  no file, and a query whose calls run noise alone gives their calls and figures
+  and no plot's table, and is refused if it states columns. Its columns and its
+  window are held to every kind that its calls run, as the first stage's
+  planning shows it: a window in seconds over a frequency axis, or `max` of an
+  AC vector, is refused, and the fix is to narrow the query, usually with
+  `measure`. The check holds it where it plans that stage
+  ([The target](#the-target)), and the tables' action holds it always, of every
+  stage, by the query's name. A type that adds an operating point adds a table
+  to a query; one that adds an AC analysis to a transient's has the check refuse
+  the queries that it would change. A type that runs both in one call can name
+  its simulations ([below](#a-look-and-its-measurement-type)), and a query
+  chooses them with `named`. `keep_bias_point = True` reads the operating point
+  that every simulation keeps instead
+  ([below](#the-operating-point-that-every-simulation-keeps)).
 
 Computed columns are the last of a look to be built ([steps](#steps)). An agent
 that analyses a waveform needs numpy anyway and can export bare terms. A column
@@ -299,12 +322,13 @@ a remote executor.
 
 `window = (start, stop)` limits the exported rows to a range of the axis, in the
 axis's unit: the second clock period above. It is of a transient's time or an AC
-analysis's frequency, which only rise; a trace of a DC sweep or an operating
-point has none. The rows are the solver's own, from the last at or before
-`start` to the first at or after `stop`, so that a reader can interpolate at
-either end. Without it every row that was stored is exported. A window that lies
-outside what a completed plot stored is refused when the table is written, with
-the range that was stored.
+analysis's frequency, which only rise. A plot without such an axis, of a DC
+sweep or an operating point, is exported whole. The rows are the solver's own,
+from the last at or before `start` to the first at or after `stop`, so that a
+reader can interpolate at either end. Without it every row that was stored is
+exported. A window that lies outside what a completed plot stored is refused
+when the table is written, with the range that was stored. Of an aborted plot it
+gives the rows stored within it, and none where the abort came before `start`.
 
 It is applied when the table is written and changes no simulation
 ([Not proposed](#not-proposed)).
@@ -314,8 +338,10 @@ It is applied when the table is written and changes no simulation
 Every simulation keeps an operating point after its analyses, with each device's
 listed quantities
 ([simulations.md](../simulations.md#what-every-simulation-keeps-of-its-operating-point)).
-Today the Schematic tab shows it and nothing gives it as numbers. A trace reads
-it with `analysis = "capture"`, in any kind of trace.
+Today the Schematic tab shows it and nothing gives it as numbers. A query reads
+it with `keep_bias_point = True`, in any kind of query, in place of its calls'
+analyses' plots. This proposal calls it the capture, as the code does; a user
+knows it as the bias point.
 
 - **It is one row for each simulation and seed**, so a call of several
   simulations has several plots of one row.
@@ -340,8 +366,8 @@ it with `analysis = "capture"`, in any kind of trace.
   listing can hold, in one place that the tab reads too. After layout a device
   is named by the schematic's path where the layout's annotation places it, as
   that tab's join does, and by its card's otherwise; its card and its piece stay
-  in the row, as several cards may be of one schematic device. A capture's trace
-  may state no columns, and then gives this table alone.
+  in the row, as several cards may be of one schematic device. A query of the
+  bias point may state no columns, and then gives this table alone.
 - **Where the capture's operating point wasn't found**, which fails no session
   and which its listing says, its row is there and holds no values.
 - **A capture that follows an aborted analysis in its reading of the circuit**
@@ -372,18 +398,18 @@ variant or a sweep's variant, and `pdk` one of its PDKs. Every target is
 `testonly`.
 
 - **The target states its sources**, as Bazel must know a target's inputs before
-  any action reads the file. `reads` lists the block's pools that its traces
+  any action reads the file. `reads` lists the block's pools that its queries
   read, `"spec"` for tests and `"electromigration"` for activities. `plans`
-  declares a pool of the look's own for traces with `measures`. The check holds
-  the file to them both ways: a trace whose source the target doesn't state is
-  refused with what to add, and so is a stated source that no trace uses, which
+  declares a pool of the look's own for queries with `simulate`. The check holds
+  the file to them both ways: a query whose source the target doesn't state is
+  refused with what to add, and so is a stated source that no query uses, which
   would build a pool for nothing.
 - **`simulation_stages`** is the look's own pool's, and one is enough unless a
   measure's type searches. Then it is the count that the type needs, which the
   block states too, as a sweep states it ([sweeps.md](../sweeps.md)).
 - **`postlayout = True`** reads the spec's extracted pool for tests, and gives a
   pool of the look's own the extracted netlist. It changes nothing of an
-  activity's trace in the same file, and a target with neither a test's trace
+  activity's query in the same file, and a target with neither a test's query
   nor a pool refuses it. A block with no layout has no such pool, and a look
   that asks for it fails to build, naming the target that isn't there. The
   schematic's and the extracted netlist's side by side are two targets of one
@@ -404,35 +430,41 @@ variant or a sweep's variant, and `pdk` one of its PDKs. Every target is
 
 | Target | Builds | Simulates |
 | -- | -- | -- |
-| `<name>_check` | A test: the file's check against the bench, the spec, the PDK's conditions and the target's sources, and, of traces with `measures`, the first planning round on the schematic's netlist. | No |
-| `<name>_plan` | Where the target plans a pool: each first-round session with its request's digest and whether the block's check plans it too. A search's later stages are listed as not yet planned. | No |
+| `<name>_check` | A test: the file's check against the bench, the spec, the PDK's conditions and the target's sources, and the first planning round on the schematic's netlist of each pool that a test's query or a query with `simulate` reads, where that round draws no layout. | No |
+| `<name>_plan` | Each query's calls, with each one's id and its condition as written and as simulated, and the simulations of each one's first stage, from the first planning round of the pool that it reads. Where the target plans a pool, each first-round session with its request's digest and whether the block's check plans it too. A search's later stages are listed as not yet planned. | No. It builds what a first round needs: a layout, its extraction and its LVS after layout; the layout's circuit, which an activity's pool reads of a block with a layout; and a child's layout and extraction where a variant's children's forms are extracted, or a grandchild's through a child's own forms. |
 | `<name>` | The tables. | A pool of the look's own, and the block's where they aren't built. |
 | `<name>_python` | Runs a script with PyArrow on the tables, building them first ([below](#pyarrow)). | As `<name>` |
 
-`<name>_check` is the only one that isn't tagged `manual`. It proves the names,
-a test's `where`, the columns' units, each term that a block's pool must have
-saved, and each path that the schematic has. It doesn't prove an activity's
-`where`, which the tables' action does from the pool's own outputs; nor a path
-that only the extracted netlist has; nor anything that a search plans after its
-first stage.
+`<name>_check` is the only one that isn't tagged `manual`, so it draws nothing.
+It proves the names, a test's `where`, the columns' units, each path that the
+schematic has, and, where it plans a pool's first round, each term that the pool
+must have saved and the kinds of analysis that the columns and the window meet.
+It plans no round that would draw: none of a variant whose children's forms are
+extracted, whose schematic round reads a child's extracted netlist. Nor does a
+schematic round hold the calls of a test that the schematic's check leaves to
+the check after layout, as the StrongARM's `gradient`, which needs the drawn
+layout. What it doesn't prove the tables' action holds when the look is built,
+each by the query's name: those queries' terms and kinds, an activity's `where`,
+a path that only the extracted netlist has, and anything that a search plans
+after its first stage.
 
 ### The tables
 
 The action that writes them reads the look's file and the bench, and, of each
-pool that a trace reads, its plan with each invocation's history, each stage's
-simulations and index, and its results' directories. For a test's trace it also
+pool that a query reads, its plan with each invocation's history, each stage's
+simulations and index, and its results' directories. For a test's query it also
 reads the spec and the PDK's conditions, and for an activity's the spec. Of a
 spec's pool or the look's own it also reads the collected extractions. Of the
 electromigration pool it also reads what that pool publishes of its entries:
 which conditions each stored entry stands for, and each path's vector. The look
 doesn't rebuild those with the planner's code, as Ledare's code names no PDK's
-planner. A look of `measures` alone reads no spec.
+planner. A look whose queries all state `simulate` reads no spec.
 
 `<name>` is the action's output, a directory of Arrow IPC files whose metadata
 states the block and the PDK.
 
-- **`calls.arrow`**: a row for each call that a trace exports or plans. Its key
-  is the trace and the call's id: the runner's
+- **`calls.arrow`**: a row for each call that a query exports or plans. Its key
+  is the query and the call's id: the runner's
   `<test>/<index>/<measure>/<sample>`, or an activity and its condition's place
   among the pool's. That place is the build's: an edit that adds a condition
   moves it, so a comparison across edits goes by the activity and the condition.
@@ -456,15 +488,16 @@ states the block and the PDK.
   string's text. A figure that its type left unset has a row with no value. An
   activity's call has no figures: what sign-off reads of it is in its report.
 - **`plots.arrow`**: a row for each plot of each call. Its key is the call and
-  the plot's stage, simulation and analysis. Its columns add the simulation's
-  name where its type gave one ([below](#a-look-and-its-measurement-type)), its
-  seed, its session's digest, its number of rows, what became of its analysis,
-  and its file.
-- **`plots/<n>.arrow`**: one trace's columns and window of one stored plot: its
+  the plot's stage, simulation and analysis, and its role, as a noise analysis
+  writes two plots, its spectrum and its totals (the stage's index's
+  `Outputs.noise_totals`). Its columns add the simulation's name where its type
+  gave one ([below](#a-look-and-its-measurement-type)), its seed, its session's
+  digest, its number of rows, what became of its analysis, and its file.
+- **`plots/<n>.arrow`**: one query's columns and window of one stored plot: its
   axis and each column as float64 in its unit, in the format of a simulated
-  plot. Within a trace, calls that share a stored plot name one file. Two traces
-  never share one, as their columns or windows may differ.
-- **`devices.arrow`**, of a trace of the capture
+  plot. Within a query, calls that share a stored plot name one file. Two
+  queries never share one, as their columns or windows may differ.
+- **`devices.arrow`**, of a query of the capture
   ([above](#the-operating-point-that-every-simulation-keeps)).
 
 Every call has a row whatever became of it
@@ -474,7 +507,7 @@ thinned.
 
 ### A look and its measurement type
 
-A test's trace and a trace of the look's own read a measure, whose type does
+A test's query and a query of the look's own read a measure, whose type does
 what it does in a check.
 
 | Stage | Whose | What it does |
@@ -484,11 +517,11 @@ what it does in a check.
 | Extract | The type's | Figures along the axis: crossings, settling, interpolation. |
 | Reductions | The spec's | Across calls: `worst`, `sigma`. |
 
-- **A look reads the plots that the type reads.** A trace of the look's own may
-  save one more net ([below](#saving-a-net-that-the-type-doesnt)). No trace
+- **A look reads the plots that the type reads.** A query of the look's own may
+  save one more net ([below](#saving-a-net-that-the-type-doesnt)). No query
   changes the analysis: other stimulus is another instance of the type.
 - **A call is often several plots.** The StrongARM's `threshold` is a search of
-  three stages and four transients. A trace exports each, with its stage and its
+  three stages and four transients. A query exports each, with its stage and its
   simulation's place in `plots.arrow`.
 - **A type may name its simulations.** What "simulation 7" is, code 3071 or the
   level at 3.06 V, only the type knows. A type states a name with a simulation
@@ -497,8 +530,8 @@ what it does in a check.
   commits holds. It is optional, and a plot without one is known by its place.
 - **A look can't plan one simulation of a call.** A measure that plans 24
   searches plans them all. The way to fewer is `altered(...)` with fewer of
-  them. `simulations` chooses which of them a trace exports, of those that their
-  type named.
+  them. `named` chooses which of them a query exports, of those that their type
+  named.
 - **The type's figures stand beside the plots**, in `figures.arrow`, so
   `decision_time` is next to the waveform that it was read of.
 - **A column can prepare a figure's input and can't compute the figure.** The
@@ -510,7 +543,7 @@ what it does in a check.
 
 ### What a look simulates
 
-A trace of a test or an activity simulates nothing: it reads the block's pool.
+A query of a test or an activity simulates nothing: it reads the block's pool.
 
 A pool of the look's own is planned by the runner as a check's is, and compiled
 by the PDK's compile program as a check's is. A solver's action is reused where
@@ -523,7 +556,7 @@ devices, its outputs and what it reads back
 check's session is a matter of the deck:
 
 - **A transient, a DC sweep or a noise analysis is a session of its own**,
-  whatever else its stage holds. A trace that names a check's measure at one of
+  whatever else its stage holds. A query that names a check's measure at one of
   its conditions gets the check's request, and its session where the rest holds.
 - **A Monte Carlo sample's session is its PDK's whole chunk of seeds**,
   whichever samples are planned, so one sample of a transient population gets
@@ -536,7 +569,7 @@ check's session is a matter of the deck:
 - **A saved net is in the deck.** A look that saves one more gets another
   session for each simulation that saves it.
 
-For either kind of trace:
+For either kind of query:
 
 - **Changing `columns` or `window` solves nothing** while the nets that it saves
   stay the same. Only the action that writes the tables runs again.
@@ -548,7 +581,7 @@ digest the block's check also plans is one that a cache can answer.
 
 ### Saving a net that the type doesn't
 
-In a trace of the look's own, a term of a net inside the block that the
+In a query of the look's own, a term of a net inside the block that the
 measure's type doesn't probe adds a save to that measure's simulations.
 
 - **It travels beside the type's probes, not among them.** A stage's simulation
@@ -563,6 +596,20 @@ measure's type doesn't probe adds a save to that measure's simulations.
 - **The exporter reads it** through its own binding, in every stage of the call.
 - **A PDK's compile program** takes the list as part of the compile contract
   (`ledare/sim/compile/compile.proto`).
+- **A device's terminal current is saved so too**, `i("DUT/M1.d")`, as the
+  current into the terminal, in the sign that an activity's query reads. A PDK's
+  compile program lowers it to what ngspice saves of the device, as only it
+  knows how its models wrap a device: a subcircuit model puts the device a level
+  deeper. After layout a schematic device is several extracted cards, and its
+  terminal's current is a sum over the card terminals that make it up, each in a
+  sign. The bindings that `devices.arrow` uses find a device's cards and not
+  their terminals: an extraction may give a MOSFET's finger its drain and source
+  swapped, and a resistor's or a capacitor's cards may be in series, where one
+  card's current is the device's and a sum is wrong. So after layout the term
+  holds only of a kind of device whose terminals' attribution the step
+  establishes, and is refused of any other. It is the last step's
+  ([steps](#steps)), which first holds that ngspice saves such a current through
+  each pinned PDK's models in a transient, and reports where it can't.
 - **In a postlayout look a path may name a node that only the extracted netlist
   has**, a piece of a wire such as `DUT/opb.t3`, which the walk of an extracted
   block's cards finds today and the schematic's refuses. A bench can't, as its
@@ -677,7 +724,7 @@ analysis.
 - **A failed session is cached**, as any result is, and isn't simulated again.
 - **A sign-off check still fails its build**, at its report. What changes for it
   is that the failure is cached, its words are ngspice's, one failed entry stops
-  no other entry's trace, and a look has what was stored.
+  no other entry's query, and a look has what was stored.
 - **An activity that aborts before what was stored has no waveform.** Its
   transient is stored from a little before its last period, so of an earlier
   abort ngspice stored nothing. The look gives ngspice's words, which name the
@@ -740,7 +787,7 @@ cache for every other.
 [project_template/.bazelrc](../../project_template/.bazelrc) carried them
 commented out, and sets them since step 2. Without them a pool of a look's own
 simulates again every session that its block's check simulated, and so does a
-sweep's variant. A trace of a test or an activity doesn't need them.
+sweep's variant. A query of a test or an activity doesn't need them.
 
 The cost is what the template's comment states: the lines act on the whole
 build, they change the keys of every Rust, C++ autoconf and Clippy action once,
@@ -771,8 +818,8 @@ package. Three rules make the kept ones safe.
    variant's parameters and netlist, needs no layout and solves nothing. It
    doesn't prove a variant's layout, its post-layout pool, or what a search
    plans later.
-3. **It says what question it answers**, a look in its traces' `doc` and a sweep
-   in a comment above it. Its results stay build outputs.
+3. **It says what question it answers**, a look in its queries' `doc` and a
+   sweep in a comment above it. Its results stay build outputs.
 
 ## PyArrow
 
@@ -788,24 +835,24 @@ one tool's.
   targets.
 
 PyArrow read a prototype of Ledare's plots bit for bit through its memory map
-when the format was chosen ([arrow_waveforms.md](done/arrow_waveforms.md)). A
-table's query, choosing and grouping calls, is PyArrow's, and what a calculator
-does with a waveform is numpy's.
+when the format was chosen ([arrow_waveforms.md](done/arrow_waveforms.md)).
+Choosing and grouping a table's calls is PyArrow's, and what a calculator does
+with a waveform is numpy's.
 
 ## A worked exploration
 
 The trial that the steps run, on the StrongARM on gf180mcuD. Nothing of it has
 been run.
 
-1. **Read what the check judged.** A trace of the test `decisions` at the
+1. **Read what the check judged.** A query of the test `decisions` at the
    condition whose decision time is the worst, with `v("outp")` and `v("outn")`.
    With the check built, building the look runs no solver's action, with path
    mapping or without. `figures.arrow` holds each cycle's `decision_time`, and
    the plot's table the waveforms that it was read of.
-2. **Ask where it sits.** The same trace with `analysis = "capture"` and a net
+2. **Ask where it sits.** The same query with `keep_bias_point = True` and a net
    inside the block. No solver's action runs. The row has the net's voltage, and
    `devices.arrow` each device's quantities.
-3. **Ask what the tail did.** A trace of `bench().decisions` at that condition
+3. **Ask what the tail did.** A query of `bench().decisions` at that condition
    with `v("DUT/tail")`. `<name>_plan` shows a digest that the check doesn't
    plan, and the transient solves once. The type's figures are the same, to the
    bit.
@@ -815,7 +862,7 @@ been run.
 5. **Look at a failure.** A condition at which the transient aborts. The call is
    `aborted` in `calls.arrow`, the plot's table ends where ngspice stopped, and
    the block's report has its other tests.
-6. **Read what sign-off simulated.** A trace of an activity, with a net inside
+6. **Read what sign-off simulated.** A query of an activity, with a net inside
    the block and a device's terminal's current. No solver's action runs. Then
    one of an activity made to abort before the time that it is stored from: its
    call is `aborted` with ngspice's words, and its plot has no rows.
@@ -829,8 +876,9 @@ solved, where the project's agent first wrote a reader of its own.
 
 ## What it gives up
 
-- **A look can't change an analysis, or pick one simulation of a call.** Either
-  is another instance, and a look of a long search costs the search.
+- **A look can't change an analysis, or plan one simulation of a call.** Either
+  is another instance, and a look of a long search costs the search. Of the
+  simulations planned, `named` chooses which are exported.
 - **A column can't measure.** Whatever reads along the axis is a script on the
   table or a measurement type.
 - **A look's arithmetic can drift from its type's.** The loop gain's phase is
@@ -841,7 +889,7 @@ solved, where the project's agent first wrote a reader of its own.
   one failed operating point of a merged session takes those after it. A look
   gives ngspice's words and the tail of its log, which is where finding the
   cause starts and not where it ends.
-- **A trace of a test or an activity shows what its pool saved and no more.**
+- **A query of a test or an activity shows what its pool saved and no more.**
   Should a solver's action one day write less, it shows less.
 - **A target repeats what its file says of its sources.**
 - **A one-off question costs a file, a target and a build.** That is small for
@@ -856,6 +904,52 @@ solved, where the project's agent first wrote a reader of its own.
 - **Every session simulates again once**, when the kernel learns to record a
   failure.
 - **A wildcard build no longer builds a sweep's reports.**
+
+## What the reading test found
+
+On 2026-12-10 two agents, one Claude Opus and one GPT, that read only the public
+docs, a draft of the guide as step 5 would write it, and two blocks' files,
+wrote looks for eight tasks on the StrongARM and the OTA, predicted their
+tables, and said what each word had first meant to them. Nothing was built, so
+they were graded by reading against this proposal.
+
+- **What they read alike, and right.** Both wrote each kind of query as meant: a
+  test's at a `where`, an activity's at its use's conditions, a pool of the
+  look's own for a net that the type doesn't save, the operating point that
+  every simulation keeps for where a net sits, one Monte Carlo sample by
+  `seeds`, and `altered` of a fixture's parameter and a type's together. Both
+  said which sessions a cache answers: none that saves another net, the check's
+  chunk of seeds for one sample, and every one where only columns or a window
+  change.
+- **The words, as the lead decided them.** Both took `trace` for one waveform;
+  it is `query`. `measures`, which plans, beside `measure`, which filters, was a
+  trap for both; the word that plans is `simulate`. Both read `simulations` as
+  sessions; it is `named`. `analysis` is gone: a query exports every kind of
+  plot that its calls' types planned ([Columns](#columns)), and the operating
+  point that every simulation keeps, which is no analysis, is read with
+  `keep_bias_point = True`. `look`, `where`, `conditions`, `seeds`, `altered`,
+  `columns` and `window` stay: where one reader offered another name, the other
+  kept the word.
+- **What the draft left unclear, now stated**: what a window gives of an aborted
+  plot; where an activity's stored part starts; that a pool of the look's own
+  sweeps each axis of the block's own that its instance reads; and
+  `v("DUT/M1.d")` beside `i("DUT/M1.d")`, a net and a terminal, as the schematic
+  writes them.
+- **What they couldn't learn before building**: a call's id, which counts its
+  test's full list of conditions, and how many plots a call has. `<name>_plan`
+  lists the ids and the first stage's simulations, and solves nothing
+  ([The target](#the-target)); what a search adds after its first stage, as the
+  StrongARM's regeneration runs another transient to refine its offset where the
+  estimate isn't yet centred to its tolerance, is known only once it runs.
+- **What both wanted that a look didn't give**: a device's terminal current
+  during a test's transient, which is step 15
+  ([Saving a net that the type doesn't](#saving-a-net-that-the-type-doesnt)).
+  Both also wanted to simulate a session again by hand, a noise analysis's
+  spectra and an unwrapped phase, which stay out ([Not proposed](#not-proposed),
+  [Columns](#columns)).
+- **Two contradictions with today's guides**, which the steps that change the
+  behaviour resolve: a failure's status (11, 12) and the template's path mapping
+  (2).
 
 ## Where the code stands
 
@@ -982,7 +1076,7 @@ format and the runner, and one file of it is in `ledare/`: the macro's.
 | -- | -- |
 | The file: its model, reader, checker and printer | `ledare/spec/format`: `format.proto` and modules of its own |
 | A look loaded with its bench and spec; a `where` resolved | `ledare/spec/runner` (`load.rs`, `conditions.rs`) |
-| A trace of the look's own planned | `ledare/spec/runner` (`plan.rs`, `spec_runner plan`) and the spec pool's rule (`ledare/spec/simulation.bzl`) |
+| A query of the look's own planned | `ledare/spec/runner` (`plan.rs`, `spec_runner plan`) and the spec pool's rule (`ledare/spec/simulation.bzl`) |
 | The check, the tables and the plan's listing | `ledare/spec/look`: a crate and one program |
 | A table of strings, numbers and nulls | `ledare/sim/waveforms`: a third crate |
 | The macro | A file of package `//ledare`, loaded through `ledare/spec/look/look.bzl` |
@@ -1000,18 +1094,18 @@ format and the runner, and one file of it is in `ledare/`: the macro's.
   expressions alone set (`ledare/spec/format/expression.rs`). There `v` and `i`
   take a string and name a vector; they aren't functions. The reader's tests
   hold each of a look's words refused in a spec and in a bench.
-- **A trace of the look's own is planned as a test, once the look is checked as
+- **A query of the look's own is planned as a test, once the look is checked as
   a look.** `spec_runner plan`, given a look, reads and checks it as it reads
-  and checks a spec. The format's check of a look types, of each trace, the
+  and checks a spec. The format's check of a look types, of each query, the
   bench's expressions that its measures reach, through their instances and
   fixtures, those that `altered(...)` keeps among them, and holds that the
-  trace's conditions sweep each axis that they read. It types no other
+  query's conditions sweep each axis that they read. It types no other
   expression of the bench. A spec's check types the whole bench at the axes that
-  its tests sweep together, which a look can't: a trace of the StrongARM's
+  its tests sweep together, which a look can't: a query of the StrongARM's
   `bench().offset` at the nominal condition sweeps no `common_mode`, and the
   bench's `decided_common_mode`, which reads `condition()["common_mode"]`, isn't
   among what it reaches (`check_bench` has no swept axes at all). It then lowers
-  each trace with `measures` to a test with no expectations, and `altered(...)`
+  each query with `simulate` to a test with no expectations, and `altered(...)`
   and an instance written whole to instances of a bench held in memory, and
   plans them by the planner's code (`plan`, `plan.rs`). Of a test, that code
   reads its name, its conditions, its measures and its `after_layout`, and of a
@@ -1026,8 +1120,8 @@ format and the runner, and one file of it is in `ledare/`: the macro's.
   `RunnerPoolInfo`), and the tables' action reads it as it reads a spec's pool.
   What the rule takes of the block for a check it takes of the look instead. Its
   stages are the look's `simulation_stages`, where a check's pool is held to its
-  block's schedule (`_runner_round`). It plans the look's traces, with none of a
-  check's `tests` and `unsimulated`. A variant's child forms reach it through
+  block's schedule (`_runner_round`). It plans the look's queries, with none of
+  a check's `tests` and `unsimulated`. A variant's child forms reach it through
   the variant's block-under-test files (`<name>_block_under_test_files`), whose
   label the macro derives.
 - **The rounds after planning take the look's calls as they are.** `advance`,
@@ -1038,7 +1132,7 @@ format and the runner, and one file of it is in `ledare/`: the macro's.
 - **The look's program** (`ledare/spec/look`) has three commands, `check`,
   `tables` and `plan`, on one loading of the files. It is apart from
   `spec_runner`, which every spec pool's planning runs, so an edit of it runs no
-  pool again. A trace's kind chooses its calls; then one walk of each call's
+  pool again. A query's kind chooses its calls; then one walk of each call's
   stages to its plots (`spec_decode`'s `stages.rs`, which the view's curves walk
   too), one application of its columns and its window, and one set of writers
   serve every kind. The check runs the same choice of calls, up to what it would
@@ -1072,7 +1166,7 @@ format and the runner, and one file of it is in `ledare/`: the macro's.
   `abs` of a complex value is its magnitude. `sqrt`, which the checker lowers to
   a power, refuses a complex value before it does.
 - **The tables' writer is a crate of the plots' package**, beside
-  `waveforms_write` and `waveforms_read`, and a trace's plots are written by
+  `waveforms_write` and `waveforms_read`, and a query's plots are written by
   `waveforms_write`. `ledare/tables` is another thing, sign-off's rendered
   tables.
 
@@ -1085,43 +1179,45 @@ exists comes before what plans one. Steps 3 to 5 are the first that are of use
 alone: they read every completed check's figures and waveforms.
 
 00. **A reading test**, as the spec reductions' was: agents write looks from a
-    draft of the guide and say what tables they expect. It may rename `look`,
-    `trace`, `where`, `seeds`, `altered`, `columns` and `window`.
+    draft of the guide and say what tables they expect. Run on 2026-12-10
+    ([what it found](#what-the-reading-test-found)).
 01. **A probe's path with a slash.** The checker, the walk, the figure's key,
     the Python type API, the five benches, the two specs and the tests;
     sign-off's generated paths and the pool gate's walker.
 02. **Path mapping in the project template**, with what the guide says of a
     local spawn strategy.
 03. **The file and its check.** The format's third root with its three kinds of
-    trace, its checker and printer, and the reader's tests of a look's words in
+    query, its checker and printer, and the reader's tests of a look's words in
     a spec and a bench; the look's program with its `check`; `ledare_look`,
     defined in package `//ledare`, with an analysis test of a look in another
     package reaching a block's private pools, its stated sources and
-    `<name>_check`, of a test's trace and its `where`, by the runner's
+    `<name>_check`, of a test's query and its `where`, by the runner's
     resolution of a test's conditions from the bench, the spec and the PDK's.
 04. **A test's tables.** A third crate of the plots' package for a table of
     strings and numbers; a walk of a result's fields by its descriptor, in a
     crate that the view reads too; the action over the block's spec pool, with
-    the same resolution of a test's conditions; bare terms, `analysis`, the
-    window, `measure`, `where` and `seeds`; `<name>`. Leg 1 of the trial.
+    the same resolution of a test's conditions; bare terms, the plots of every
+    kind of analysis, keyed by their role, a noise analysis's listed with no
+    file, a query without columns, the window, `measure`, `where` and `seeds`;
+    `<name>`, and `<name>_plan` of a test's query's calls. Leg 1 of the trial.
 05. **PyArrow and the guide.** The pinned wheel and its two targets; a guide,
     `docs/looks.md`, its row in the reading map, and the macro in the public
     Bazel surface's list. Leg 7 against a remote cache.
-06. **The capture's tables.** `analysis = "capture"`; a term found by the
+06. **The bias point's tables.** `keep_bias_point = True`; a term found by the
     index's bindings, and one that the capture lacks refused; `devices.arrow`,
     with a device's schematic name after layout, by the view's join moved to a
     crate that both read. Leg 2.
 07. **An activity's tables.** The electromigration pool's entries' conditions
     and each path's vector as outputs of its first round, carried by each round
     after; a row for each condition and a file for each stored entry; the check
-    of an activity's trace. The first half of leg 6.
+    of an activity's query. The first half of leg 6.
 08. **A pool of the look's own.** `spec_runner plan` given a look: the look's
-    check, then each trace with `measures` lowered to a test with no
+    check, then each query with `simulate` lowered to a test with no
     expectations and planned by the planner's code. The spec pool's rule given a
     look, with the look's stages and none of a check's filters, and with what
     its block's check's takes, child forms among them through the variant's
-    block-under-test files. The first planning round in `<name>_check`, and
-    `<name>_plan`.
+    block-under-test files. The first planning round in `<name>_check` where it
+    draws no layout, and `<name>_plan`.
 09. **A look's own saves and instances.** The list of a look's saves in the
     compile contract, through `gather`, the deck and the index, with the tests
     that an empty list changes no request and that a type's figures are the same
@@ -1130,7 +1226,7 @@ alone: they read every completed check's figures and waveforms.
     fixture's, and a measure written whole. Leg 3.
 10. **A type's names for its simulations**, in the measurement API, the stage's
     simulations and `plots.arrow`, with the test that a name changes no request;
-    and a trace's `simulations`.
+    and a query's `named`.
 11. **A failed call's readers.** A plan's invocation that ended failed, in the
     runner and in sign-off's planner, and a last round that accepts one; a
     search's advance and a call's extraction of one; the report and the view;
@@ -1157,10 +1253,20 @@ alone: they read every completed check's figures and waveforms.
     and labels; `phase`, `real` and `imag`. Leg 4.
 14. **Looks and sweeps checked in.** A variant's layout targets and tables
     `manual` in a sweep, a sweep's check that isn't, and the guides' advice.
+15. **A device's terminal current in a pool of the look's own.** First a test
+    that ngspice saves the current into each terminal of a device through each
+    pinned PDK's models in a transient, before and after layout, and that
+    establishes, for each kind of device that a pinned PDK's cells make, which
+    extracted cards' terminals make up a schematic terminal and in which sign;
+    then the term in a look's saves, its lowering by each PDK's compile program,
+    and the sum after layout of the kinds whose attribution the test
+    established, the term refused of the others. Where a PDK's models don't
+    allow the saves, the step reports back before it builds the term.
 
-Steps 1, 2 and 14 don't need a look and can land at any time. Steps 10, 11 and
-12 each add a column to the look's tables beside what they change elsewhere, so
-they keep their place, 11 before 12.
+Steps 1, 2 and 14 don't need a look and can land at any time. Step 15 follows 9,
+whose saves it extends; it is numbered last as the reading test added it. Steps
+10, 11 and 12 each add a column to the look's tables beside what they change
+elsewhere, so they keep their place, 11 before 12.
 
 ## What it changes of the decisions
 
@@ -1187,9 +1293,10 @@ In [decisions/specs.md](../internal/decisions/specs.md):
 - "Sweeps run the block's own spec, through layout, as Bazel targets: ...":
   nothing that a wildcard reaches simulates or draws, with a check that isn't
   `manual` (14).
-- New entries: a look's file and its three kinds of trace; the rule that admits
+- New entries: a look's file and its three kinds of query; the rule that admits
   a word to a column, and a complex value's words; the tables and their keys; a
-  look's saves beside a type's probes; a type's names for its simulations.
+  look's saves beside a type's probes, a device's terminal current among them
+  (15); a type's names for its simulations.
 
 In [decisions/blocks.md](../internal/decisions/blocks.md):
 
@@ -1253,16 +1360,12 @@ second half stays (12).
 
 ## Open questions
 
-1. **The names**, which the reading test may change.
-2. **Whether a trace always states its `analysis`.** Stating it only where a
-   call's simulations mix kinds is shorter, and a trace then changes meaning if
-   its type adds an analysis.
-3. **Which of ngspice's other errors are a circuit's.** An analysis that it
+1. **Which of ngspice's other errors are a circuit's.** An analysis that it
    states aborted is, an operating point that isn't found among them. What
    `not-started` is said of, and what a start with no outcome means, weren't
    read. Each is recorded once a test shows what ngspice does, and fails its
    action until then.
-4. **Whether a project that builds no look fetches PyArrow's wheel.** Not
+2. **Whether a project that builds no look fetches PyArrow's wheel.** Not
    determined. If it does, the wheel goes in a lock of its own.
 
 ## Not proposed
@@ -1284,15 +1387,16 @@ second half stays (12).
 - **A window in the solver's request, or an earlier stop.** A later start
   doesn't shorten a solve, as ngspice simulates from 0 and stores from the
   start, and either would give the type's extraction another plot than its own.
-- **A trace of a DC state.** Its pool simulates one in two stages of operating
+- **A query of a DC state.** Its pool simulates one in two stages of operating
   points, the second of fixtures that the planner makes, and sign-off's report
   shows its values.
-- **A trace of the hot carriers' pool or the symmetry check's.** The first
+- **A query of the hot carriers' pool or the symmetry check's.** The first
   simulates the activities that the electromigration pool does, and what it
   alone keeps, each device's channel current, waits for a look that wants it.
-- **A device's terminal by its schematic's name in an extracted netlist**, the
-  gate of `MNAP1` for the piece of wire that it sits on. A postlayout look names
-  the node.
+- **A node of an extracted netlist by a device's terminal**, `v` of the gate of
+  `MNAP1` for the piece of wire that it sits on. A postlayout look names the
+  node. A terminal's current, `i`, is step 15's, which reads the extracted
+  cards' terminals.
 - **A look in the spec's file.** A spec is an input of planning, reports and the
   datasheet, and a look must be writable where a spec isn't: in a scratch
   package, in another module, or of a sweep's variant.
@@ -1300,8 +1404,6 @@ second half stays (12).
   for conditions' algebra, formulas or columns.
 - **A command line or an in-process path.** Neither is a declared output, so
   neither works with a remote executor.
-- **A device's current in a pool of the look's own.** An activity's pool meters
-  it; a measurement type's simulation doesn't.
 - **SQL, DuckDB, Polars or DataFusion.** PyArrow reads the tables, and each of
   the others can be added when a look needs it.
 - **A viewer.** Ledare's own or another's, later, on the same tables.
