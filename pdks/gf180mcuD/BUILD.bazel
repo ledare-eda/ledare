@@ -13,6 +13,7 @@ load(
     "ledare_pdk_render",
     "ledare_pool_answers",
 )
+load("//ledare/layout/draw/lowering_cases:construction_qualification.bzl", "construction_qualification_test")
 load(
     "//ledare/pdk:estimates.bzl",
     "estimate_part",
@@ -1170,6 +1171,28 @@ py_test(
         "//third_party/python:protobuf",
         "@rules_python//python/runfiles",
     ],
+)
+
+# The construction catalogue's finite-grid qualification on gf180mcuD
+# (proposals/lowering_construction_choices.md, §5, layer 3, and "Step 3's
+# qualification"): every 5 nm of rows' joins across a channel, 573 offsets of
+# each of 40 configurations, 22,920 placements, each lowered by the `lower`
+# program, proved and finished, and DRC checked where the chosen construction
+# changes. Its 50 shards, Bazel's most, took at most 232 s, a mean of 104 s,
+# in two runs, so enormous, as four times its slowest shard is past large's
+# 900 s.
+# Manual: at 12 jobs (2026-12-10) the two PDKs' 98 shards took 2.2
+# CPU-hours, about 0.2 s a placement with its share of DRC, 0.07 s of it the
+# lowering's, too much for every run of `//...`, whose catalogue_oracle_test
+# and constructions_rust_test hold the catalogue. Run it by name, with
+# QUALIFICATION_STEP and QUALIFICATION_ONLY to narrow it
+# (construction_qualification_tests.rs).
+construction_qualification_test(
+    name = "construction_qualification_test",
+    size = "enormous",
+    pdk = "gf180mcuD",
+    shard_count = 50,
+    tags = ["manual"],
 )
 
 license_check(name = "license_query")

@@ -191,8 +191,9 @@ side binaries.
 
 ## Known scope boundaries and limitations
 
-Callers (such as `stick/expansion/` and the construction catalogue) should rely
-on the guarantees above and be aware of the following deliberate boundaries:
+Callers (such as `stick/expansion/` and the construction catalogue,
+`ledare/layout/routing/constructions.rs`) should rely on the guarantees above
+and be aware of the following deliberate boundaries:
 
 - **Per-orbit `room_targets` parallel-via elimination:** Single-cut target
   detection (`via_choices::targets_from`) runs per symmetry orbit against
@@ -242,6 +243,16 @@ on the guarantees above and be aware of the following deliberate boundaries:
   caller that lowers a materialized choice as a plain request of its own (the
   oracle's `lowered_plain`) may draw that pad nearer the other strap than the
   site lowering would, and can meet the plain proof's notches there.
+- **Shapes drawn before the routing that no object holds:** As in plain lowering
+  (`open_orders`), no order keeps a site's metal off such a shape
+  (`existing geometry`); the proof judges it after the solve. A site may so
+  choose an alternative that crosses one and fail at the proof where another
+  alternative would draw. Rows' metal is held by its objects and is kept off.
+- **Slots in the drawing's statements:** The lowering resolves a statement's
+  slot onto the chosen alternative's node for itself; the drawing's `finish`
+  reads the statements as stated, so a caller that names slots in statements of
+  cuts renames them to the chosen nodes before `finish`, as the qualification
+  (`construction_qualification.rs`, `resolved`) does.
 - **Diagnosis of one orbit at a time:** a conflict that implicates several
   orbits only names their sites. Trying combinations of their alternatives would
   multiply, so it doesn't.

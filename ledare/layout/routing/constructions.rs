@@ -1,0 +1,1522 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The construction catalogue (proposals/lowering_construction_choices.md,
+//! §1; constructions.proto), read from constructions.txtpb as the build
+//! compiled it, checked whole (`validate_catalogue`) and instantiated into
+//! the graph's sites (`site`), their images under the graph's
+//! correspondences (`images`, `self_image`) and the plain construction that
+//! a placement outside a family's envelope takes (`fallback`). It holds no
+//! PDK figure: a writer gives it the escape layer's pitch for the envelope
+//! (`envelope_nm`), and the lowering solves which alternative fits.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::OnceLock;
+
+use buffa::{EnumValue, Message, MessageField};
+use constructions_rust_proto::ledare::routing::construction::Intent;
+use constructions_rust_proto::ledare::routing::construction_envelope::Axis;
+use constructions_rust_proto::ledare::routing::{
+    Construction, ConstructionCatalogue, ConstructionFamily, ConstructionImage,
+    ConstructionSegment, ConstructionSymmetry,
+};
+use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::correspondence::Transform;
+use graph_rust_proto::ledare::routing::cover_edge::Side as Edge;
+use graph_rust_proto::ledare::routing::native_access::Side as AccessSide;
+use graph_rust_proto::ledare::routing::segment::Direction;
+use graph_rust_proto::ledare::routing::{self as graph, CoverEdge, CoverRect};
+use ledare_literals::quoted;
+
+/// The catalogue's bytes, constructions.txtpb as the build compiled it.
+static BYTES: &[u8] = include_bytes!(env!("CONSTRUCTIONS"));
+
+/// Two rows' joins facing each other across a wire that keeps one
+/// unconditional run.
+pub const ON_TRACK: &str = "opposing_joins_on_track";
+
+/// Two rows' joins of a wire that joins them alone.
+pub const DIRECT: &str = "opposing_joins_direct";
+
+/// The transforms of which each family states its map onto itself.
+pub const TRANSFORMS: [Transform; 3] = [
+    Transform::MIRROR_X,
+    Transform::MIRROR_Y,
+    Transform::HALF_TURN,
+];
+
+/// The catalogue, read and checked once: the shipped catalogue's refusal
+/// where it is malformed, which its tests hold it never is.
+pub fn catalogue() -> Result<&'static ConstructionCatalogue, String> {
+    static READ: OnceLock<Result<ConstructionCatalogue, String>> = OnceLock::new();
+    READ.get_or_init(|| {
+        let catalogue = ConstructionCatalogue::decode_from_slice(BYTES)
+            .map_err(|e| format!("the construction catalogue doesn't read: {e}"))?;
+        validate_catalogue(&catalogue)?;
+        Ok(catalogue)
+    })
+    .as_ref()
+    .map_err(Clone::clone)
+}
+
+/// The catalogue's family `name`.
+pub fn family(name: &str) -> Result<&'static ConstructionFamily, String> {
+    catalogue()?
+        .families
+        .iter()
+        .find(|f| f.name == name)
+        .ok_or_else(|| format!("the catalogue has no family {}", quoted(name)))
+}
+
+/// Whether `name` is plain: nonempty and without a `$`, which marks a slot.
+fn plain(name: &str) -> bool {
+    !name.is_empty() && !name.contains('$')
+}
+
+/// `catalogue` refused where any family is (`validate_family`) or two
+/// share a name.
+pub fn validate_catalogue(catalogue: &ConstructionCatalogue) -> Result<(), String> {
+    let mut names = HashSet::new();
+    for family in &catalogue.families {
+        validate_family(family)?;
+        if !names.insert(family.name.as_str()) {
+            return Err(format!(
+                "the family {} comes twice in the catalogue",
+                quoted(&family.name)
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Whether `transform` exchanges the upper and lower rows.
+pub fn swaps_rows(transform: Transform) -> bool {
+    matches!(transform, Transform::MIRROR_Y | Transform::HALF_TURN)
+}
+
+/// Whether `transform` exchanges left and right.
+pub fn swaps_sides(transform: Transform) -> bool {
+    matches!(transform, Transform::MIRROR_X | Transform::HALF_TURN)
+}
+
+/// A segment's direction under `transform`.
+pub fn direction_under(transform: Transform, d: Direction) -> Direction {
+    let (sides, rows) = (swaps_sides(transform), swaps_rows(transform));
+    match d {
+        Direction::RIGHT if sides => Direction::LEFT,
+        Direction::LEFT if sides => Direction::RIGHT,
+        Direction::UP if rows => Direction::DOWN,
+        Direction::DOWN if rows => Direction::UP,
+        other => other,
+    }
+}
+
+/// The reverse of a direction.
+fn reversed(d: Direction) -> Direction {
+    match d {
+        Direction::RIGHT => Direction::LEFT,
+        Direction::LEFT => Direction::RIGHT,
+        Direction::UP => Direction::DOWN,
+        Direction::DOWN => Direction::UP,
+        other => other,
+    }
+}
+
+/// A cover edge's side under `transform`.
+fn edge_under(transform: Transform, side: Edge) -> Edge {
+    let (sides, rows) = (swaps_sides(transform), swaps_rows(transform));
+    match side {
+        Edge::LEFT if sides => Edge::RIGHT,
+        Edge::RIGHT if sides => Edge::LEFT,
+        Edge::BOTTOM if rows => Edge::TOP,
+        Edge::TOP if rows => Edge::BOTTOM,
+        other => other,
+    }
+}
+
+/// An intent under `transform`: reaching from one row, that from the row
+/// that it maps onto.
+pub fn intent_under(transform: Transform, intent: Intent) -> Intent {
+    match intent {
+        Intent::REACH_FROM_UPPER_ALLOWED if swaps_rows(transform) => {
+            Intent::REACH_FROM_LOWER_ALLOWED
+        }
+        Intent::REACH_FROM_LOWER_ALLOWED if swaps_rows(transform) => {
+            Intent::REACH_FROM_UPPER_ALLOWED
+        }
+        other => other,
+    }
+}
+
+/// A slot of `family` under `transform`: the pins' and the via slots' first
+/// two (upper, lower) exchanged where it exchanges the rows, the tracks'
+/// (left, right) where it exchanges the sides; any other slot, a layer's,
+/// itself.
+pub fn slot_under<'f>(
+    family: &'f ConstructionFamily,
+    transform: Transform,
+    slot: &'f str,
+) -> &'f str {
+    let slots = family.slots.as_option();
+    let swap = |list: &'f [String], on: bool| -> Option<&'f str> {
+        if !on || list.len() < 2 {
+            return None;
+        }
+        if list[0] == slot {
+            Some(list[1].as_str())
+        } else if list[1] == slot {
+            Some(list[0].as_str())
+        } else {
+            None
+        }
+    };
+    slots
+        .and_then(|s| {
+            swap(&s.pins, swaps_rows(transform))
+                .or_else(|| swap(&s.vias, swaps_rows(transform)))
+                .or_else(|| swap(&s.tracks, swaps_sides(transform)))
+        })
+        .unwrap_or(slot)
+}
+
+/// A reference of a construction under `transform`: a slot's (`$name`) by
+/// `slot_under`, an item of its own by `nodes`, its map's pairs, where they
+/// pair it, else unchanged (a segment's, which the caller maps by its ends).
+fn reference_under(
+    family: &ConstructionFamily,
+    transform: Transform,
+    nodes: &HashMap<&str, &str>,
+    reference: &str,
+) -> String {
+    match reference.strip_prefix('$') {
+        Some(slot) => format!("${}", slot_under(family, transform, slot)),
+        None => nodes
+            .get(reference)
+            .map_or_else(|| reference.to_string(), |n| (*n).to_string()),
+    }
+}
+
+/// What a construction's own ids name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Own {
+    Via,
+    Junction,
+    Segment,
+    Access,
+    Group,
+}
+
+/// The ids of `alternative`'s own items, by kind; refused where one isn't
+/// plain or comes twice.
+fn own_ids<'a>(of: &str, alternative: &'a Construction) -> Result<HashMap<&'a str, Own>, String> {
+    let mut ids: HashMap<&'a str, Own> = HashMap::new();
+    let items = alternative
+        .vias
+        .iter()
+        .map(|v| (v.id.as_str(), Own::Via))
+        .chain(
+            alternative
+                .junctions
+                .iter()
+                .map(|j| (j.id.as_str(), Own::Junction)),
+        )
+        .chain(
+            alternative
+                .segments
+                .iter()
+                .map(|s| (s.id.as_str(), Own::Segment)),
+        )
+        .chain(
+            alternative
+                .accesses
+                .iter()
+                .map(|a| (a.id.as_str(), Own::Access)),
+        )
+        .chain(
+            alternative
+                .copper_groups
+                .iter()
+                .map(|g| (g.id.as_str(), Own::Group)),
+        );
+    for (id, kind) in items {
+        if !plain(id) {
+            return Err(format!(
+                "{of}: an item's id {}, which is nonempty and without a '$'",
+                quoted(id)
+            ));
+        }
+        if ids.insert(id, kind).is_some() {
+            return Err(format!("{of}: its id {} comes twice", quoted(id)));
+        }
+    }
+    Ok(ids)
+}
+
+/// The slots of `family` by kind, each checked plain and unique.
+struct SlotKinds<'a> {
+    pins: HashSet<&'a str>,
+    tracks: HashSet<&'a str>,
+    layers: HashSet<&'a str>,
+    vias: HashSet<&'a str>,
+}
+
+fn slot_kinds(family: &ConstructionFamily) -> Result<SlotKinds<'_>, String> {
+    let of = format!("family {}", quoted(&family.name));
+    let Some(slots) = family.slots.as_option() else {
+        return Err(format!("{of}: states no slots"));
+    };
+    let mut all: HashSet<&str> = HashSet::new();
+    let mut kinds = SlotKinds {
+        pins: HashSet::new(),
+        tracks: HashSet::new(),
+        layers: HashSet::new(),
+        vias: HashSet::new(),
+    };
+    for (list, set) in [
+        (&slots.pins, &mut kinds.pins),
+        (&slots.tracks, &mut kinds.tracks),
+        (&slots.layers, &mut kinds.layers),
+        (&slots.vias, &mut kinds.vias),
+    ] {
+        for slot in list {
+            if !plain(slot) {
+                return Err(format!(
+                    "{of}: a slot {}, which is nonempty and without a '$'",
+                    quoted(slot)
+                ));
+            }
+            if !all.insert(slot.as_str()) {
+                return Err(format!("{of}: the slot {} comes twice", quoted(slot)));
+            }
+            set.insert(slot.as_str());
+        }
+    }
+    if kinds.pins.len() != 2 {
+        return Err(format!(
+            "{of}: {} pin slots, where a family joins two, upper then lower",
+            kinds.pins.len()
+        ));
+    }
+    if !(kinds.tracks.is_empty() || kinds.tracks.len() == 2) {
+        return Err(format!(
+            "{of}: {} track slots, where a track has two ends, left then right",
+            kinds.tracks.len()
+        ));
+    }
+    if !(kinds.vias.is_empty() || kinds.vias.len() == 2) {
+        return Err(format!(
+            "{of}: {} via slots, where a family's via slots are its two joins', upper then lower",
+            kinds.vias.len()
+        ));
+    }
+    Ok(kinds)
+}
+
+/// `family` refused where it is malformed: its name and slots, its
+/// envelope, each alternative's items and what each names (`alternative_
+/// checked`), and its symmetries, one for each of `TRANSFORMS`, each a
+/// bijection of its alternatives that maps each item onto the image's item
+/// as the transform moves it, its own inverse (`symmetry_checked`).
+pub fn validate_family(family: &ConstructionFamily) -> Result<(), String> {
+    if !plain(&family.name) {
+        return Err(format!(
+            "a family's name {}, which is nonempty and without a '$'",
+            quoted(&family.name)
+        ));
+    }
+    let of = format!("family {}", quoted(&family.name));
+    let kinds = slot_kinds(family)?;
+    if family.alternatives.is_empty() {
+        return Err(format!("{of}: has no alternatives"));
+    }
+    let mut names: HashSet<&str> = HashSet::new();
+    for alternative in &family.alternatives {
+        if !plain(&alternative.name) {
+            return Err(format!(
+                "{of}: an alternative's name {}, which is nonempty and without a '$'",
+                quoted(&alternative.name)
+            ));
+        }
+        if !names.insert(alternative.name.as_str()) {
+            return Err(format!(
+                "{of}: its alternative {} comes twice",
+                quoted(&alternative.name)
+            ));
+        }
+        alternative_checked(family, &kinds, alternative)?;
+    }
+    let Some(envelope) = family.envelope.as_option() else {
+        return Err(format!("{of}: states no envelope"));
+    };
+    if !matches!(envelope.axis.as_known(), Some(Axis::X | Axis::Y)) {
+        return Err(format!("{of}: its envelope's axis is X or Y"));
+    }
+    if envelope.pitch_multiple < 1 {
+        return Err(format!(
+            "{of}: its envelope's pitch multiple {}, which is at least 1",
+            envelope.pitch_multiple
+        ));
+    }
+    match family
+        .alternatives
+        .iter()
+        .find(|a| a.name == envelope.fallback_alternative)
+    {
+        None => {
+            return Err(format!(
+                "{of}: its envelope's fallback {} is no alternative of the family's",
+                quoted(&envelope.fallback_alternative)
+            ));
+        }
+        Some(fallback) if !fallback.requires_intent.is_empty() => {
+            return Err(format!(
+                "{of}: its envelope's fallback {} requires an intent, where a fallback takes \
+                 every placement",
+                quoted(&fallback.name)
+            ));
+        }
+        Some(_) => {}
+    }
+    let mut seen: Vec<Transform> = Vec::new();
+    for symmetry in &family.symmetries {
+        let Some(t) = symmetry
+            .transform
+            .as_known()
+            .filter(|t| TRANSFORMS.contains(t))
+        else {
+            return Err(format!(
+                "{of}: a symmetry's transform is one of MIRROR_X, MIRROR_Y and HALF_TURN"
+            ));
+        };
+        if seen.contains(&t) {
+            return Err(format!("{of}: its symmetry under {t:?} comes twice"));
+        }
+        seen.push(t);
+    }
+    for t in TRANSFORMS {
+        if !seen.contains(&t) {
+            return Err(format!("{of}: states no symmetry under {t:?}"));
+        }
+    }
+    for symmetry in &family.symmetries {
+        symmetry_checked(family, symmetry)?;
+    }
+    Ok(())
+}
+
+/// `alternative` of `family` refused where its tier is negative, an intent
+/// unknown or repeated, an id not plain or repeated, or an item names what
+/// it may not: a layer a layer slot, a landing two track slots and the
+/// via's bottom or top, a segment's end a pin slot or a node of its own,
+/// its overhang a node's end, an access a pin slot's escape to a via of its
+/// own, a copper group its own segments and vias on its layer, its covers'
+/// owners its own nodes and their edges its members' fitting sides, and a
+/// binding a via slot once to a via of its own; or where a junction ends
+/// fewer than two segments, a via none, or its segments and landings leave
+/// the pins and the track apart.
+fn alternative_checked(
+    family: &ConstructionFamily,
+    kinds: &SlotKinds<'_>,
+    alternative: &Construction,
+) -> Result<(), String> {
+    let of = format!(
+        "family {}'s alternative {}",
+        quoted(&family.name),
+        quoted(&alternative.name)
+    );
+    if alternative.preference_tier < 0 {
+        return Err(format!(
+            "{of}: a preference tier of {}, which is at least 0",
+            alternative.preference_tier
+        ));
+    }
+    let mut intents = Vec::new();
+    for intent in &alternative.requires_intent {
+        match intent.as_known() {
+            Some(Intent::INTENT_UNSPECIFIED) | None => {
+                return Err(format!("{of}: requires an unspecified or unknown intent"));
+            }
+            Some(i) if intents.contains(&i) => {
+                return Err(format!("{of}: requires {i:?} twice"));
+            }
+            Some(i) => intents.push(i),
+        }
+    }
+    let ids = own_ids(&of, alternative)?;
+    let slot = |reference: &str, set: &HashSet<&str>| -> bool {
+        reference.strip_prefix('$').is_some_and(|s| set.contains(s))
+    };
+    let layer = |what: &str, reference: &str| -> Result<(), String> {
+        if slot(reference, &kinds.layers) {
+            Ok(())
+        } else {
+            Err(format!(
+                "{of}: {what} is on {}, which is no layer slot of the family's",
+                quoted(reference)
+            ))
+        }
+    };
+    let node =
+        |reference: &str| -> bool { matches!(ids.get(reference), Some(Own::Via | Own::Junction)) };
+    let mut vias: HashMap<&str, (&str, &str)> = HashMap::new();
+    for via in &alternative.vias {
+        let what = format!("the via {}", quoted(&via.id));
+        layer(&what, &via.bottom)?;
+        layer(&what, &via.top)?;
+        if via.bottom == via.top {
+            return Err(format!("{of}: {what} joins {} to itself", quoted(&via.top)));
+        }
+        if let Some(on) = via.on.as_option() {
+            if !slot(&on.first, &kinds.tracks)
+                || !slot(&on.second, &kinds.tracks)
+                || on.first == on.second
+            {
+                return Err(format!(
+                    "{of}: {what} lands between {} and {}, where it lands between the family's \
+                     two track slots",
+                    quoted(&on.first),
+                    quoted(&on.second)
+                ));
+            }
+            if on.layer != via.bottom && on.layer != via.top {
+                return Err(format!(
+                    "{of}: {what} lands on a track of {}, which is neither its bottom nor its top",
+                    quoted(&on.layer)
+                ));
+            }
+        }
+        vias.insert(via.id.as_str(), (via.bottom.as_str(), via.top.as_str()));
+    }
+    for junction in &alternative.junctions {
+        layer(
+            &format!("the junction {}", quoted(&junction.id)),
+            &junction.layer,
+        )?;
+    }
+    let mut ends: HashMap<&str, usize> = HashMap::new();
+    let mut segments: HashMap<&str, &ConstructionSegment> = HashMap::new();
+    for s in &alternative.segments {
+        let what = format!("the segment {}", quoted(&s.id));
+        layer(&what, &s.layer)?;
+        for end in [&s.start, &s.end] {
+            if !(slot(end, &kinds.pins) || node(end)) {
+                return Err(format!(
+                    "{of}: {what} ends at {}, which is neither a pin slot nor a node of its own",
+                    quoted(end)
+                ));
+            }
+            if let Some((bottom, top)) = vias.get(end.as_str())
+                && *bottom != s.layer
+                && *top != s.layer
+            {
+                return Err(format!(
+                    "{of}: {what} on {} ends at the via {}, which doesn't reach its layer",
+                    quoted(&s.layer),
+                    quoted(end)
+                ));
+            }
+            *ends.entry(end.as_str()).or_default() += 1;
+        }
+        if s.start == s.end {
+            return Err(format!("{of}: {what} starts and ends at one node"));
+        }
+        if !matches!(
+            s.direction.as_known(),
+            Some(Direction::RIGHT | Direction::LEFT | Direction::UP | Direction::DOWN)
+        ) {
+            return Err(format!("{of}: {what}'s direction is unset or unknown"));
+        }
+        for (overhang, end) in [(s.start_overhang, &s.start), (s.end_overhang, &s.end)] {
+            if overhang && !node(end) {
+                return Err(format!(
+                    "{of}: {what} may stand past {}, which is no node of its own: a free end \
+                     is a construction's own",
+                    quoted(end)
+                ));
+            }
+        }
+        segments.insert(s.id.as_str(), s);
+    }
+    for junction in &alternative.junctions {
+        if ends.get(junction.id.as_str()).copied().unwrap_or(0) < 2 {
+            return Err(format!(
+                "{of}: the junction {} ends fewer than two segments",
+                quoted(&junction.id)
+            ));
+        }
+    }
+    for via in &alternative.vias {
+        if !ends.contains_key(via.id.as_str()) {
+            return Err(format!("{of}: the via {} ends no segment", quoted(&via.id)));
+        }
+    }
+    let mut accessed: HashSet<&str> = HashSet::new();
+    for a in &alternative.accesses {
+        let what = format!("the access {}", quoted(&a.id));
+        if !slot(&a.pin, &kinds.pins) {
+            return Err(format!(
+                "{of}: {what} is of {}, which is no pin slot of the family's",
+                quoted(&a.pin)
+            ));
+        }
+        if !accessed.insert(a.pin.as_str()) {
+            return Err(format!("{of}: {} has two accesses", quoted(&a.pin)));
+        }
+        if !vias.contains_key(a.landing.as_str()) {
+            return Err(format!(
+                "{of}: {what} lands on {}, which is no via of its own",
+                quoted(&a.landing)
+            ));
+        }
+        let escape = alternative.segments.iter().find(|s| {
+            (s.start == a.pin && s.end == a.landing) || (s.end == a.pin && s.start == a.landing)
+        });
+        let Some(escape) = escape else {
+            return Err(format!(
+                "{of}: {what} has no escape from {} to {}, which an access accompanies",
+                quoted(&a.pin),
+                quoted(&a.landing)
+            ));
+        };
+        let leaves = if escape.start == a.pin {
+            escape.direction.as_known()
+        } else {
+            escape.direction.as_known().map(reversed)
+        };
+        let side = match a.side.as_known() {
+            Some(AccessSide::UP) => Direction::UP,
+            Some(AccessSide::DOWN) => Direction::DOWN,
+            _ => return Err(format!("{of}: {what}'s side is unset or unknown")),
+        };
+        if leaves != Some(side) {
+            return Err(format!(
+                "{of}: {what} leaves its pin {side:?}, where its escape {} leaves it {leaves:?}",
+                quoted(&escape.id)
+            ));
+        }
+    }
+    for g in &alternative.copper_groups {
+        let what = format!("the copper group {}", quoted(&g.id));
+        layer(&what, &g.layer)?;
+        if g.members.len() < 2 {
+            return Err(format!("{of}: {what} has fewer than two members"));
+        }
+        let mut members: HashSet<&str> = HashSet::new();
+        for m in &g.members {
+            let on = match ids.get(m.as_str()) {
+                Some(Own::Segment) => segments[m.as_str()].layer == g.layer,
+                Some(Own::Via) => {
+                    let (bottom, top) = vias[m.as_str()];
+                    bottom == g.layer || top == g.layer
+                }
+                _ => {
+                    return Err(format!(
+                        "{of}: {what}'s member {} is no segment or via of its own",
+                        quoted(m)
+                    ));
+                }
+            };
+            if !on {
+                return Err(format!(
+                    "{of}: {what}'s member {} has no shape on {}",
+                    quoted(m),
+                    quoted(&g.layer)
+                ));
+            }
+            if !members.insert(m.as_str()) {
+                return Err(format!("{of}: {what}'s member {} comes twice", quoted(m)));
+            }
+        }
+        for w in &g.area_waived {
+            if !members.contains(w.as_str()) || ids.get(w.as_str()) != Some(&Own::Segment) {
+                return Err(format!(
+                    "{of}: {what} waives the area of {}, which is no segment among its members",
+                    quoted(w)
+                ));
+            }
+        }
+        for c in &g.covers {
+            if !node(&c.owner) {
+                return Err(format!(
+                    "{of}: {what}'s cover is owned by {}, which is no node of its own",
+                    quoted(&c.owner)
+                ));
+            }
+            for (edge, sides) in [
+                (&c.left, [Edge::LEFT, Edge::RIGHT]),
+                (&c.right, [Edge::LEFT, Edge::RIGHT]),
+                (&c.bottom, [Edge::BOTTOM, Edge::TOP]),
+                (&c.top, [Edge::BOTTOM, Edge::TOP]),
+            ] {
+                let Some(e) = edge.as_option() else {
+                    return Err(format!("{of}: {what}'s cover leaves an edge unset"));
+                };
+                if !members.contains(e.member.as_str()) {
+                    return Err(format!(
+                        "{of}: {what}'s cover edge names {}, which is none of its members",
+                        quoted(&e.member)
+                    ));
+                }
+                if !e.side.as_known().is_some_and(|s| sides.contains(&s)) {
+                    return Err(format!(
+                        "{of}: {what}'s cover edge of {} takes a side across its own",
+                        quoted(&e.member)
+                    ));
+                }
+            }
+        }
+    }
+    let mut bound: HashSet<&str> = HashSet::new();
+    for b in &alternative.bindings {
+        if !kinds.vias.contains(b.slot.as_str()) {
+            return Err(format!(
+                "{of}: binds {}, which is no via slot of the family's",
+                quoted(&b.slot)
+            ));
+        }
+        if !bound.insert(b.slot.as_str()) {
+            return Err(format!("{of}: binds {} twice", quoted(&b.slot)));
+        }
+        if !vias.contains_key(b.node.as_str()) {
+            return Err(format!(
+                "{of}: binds {} to {}, which is no via of its own",
+                quoted(&b.slot),
+                quoted(&b.node)
+            ));
+        }
+    }
+    joined(&of, kinds, alternative)
+}
+
+/// `alternative` refused where its segments and its vias' landings leave
+/// the family's two pins and its track, where it has one, apart.
+fn joined(of: &str, kinds: &SlotKinds<'_>, alternative: &Construction) -> Result<(), String> {
+    const TRACK: &str = "$track";
+    let mut parent: HashMap<String, String> = HashMap::new();
+    fn root(parent: &mut HashMap<String, String>, x: &str) -> String {
+        let mut at = x.to_string();
+        while let Some(p) = parent.get(&at).filter(|p| **p != at) {
+            at = p.clone();
+        }
+        at
+    }
+    let mut join = |a: &str, b: &str| {
+        let (ra, rb) = (root(&mut parent, a), root(&mut parent, b));
+        if ra != rb {
+            parent.insert(ra, rb);
+        }
+    };
+    for s in &alternative.segments {
+        join(&s.start, &s.end);
+    }
+    for v in &alternative.vias {
+        if v.on.is_set() {
+            join(&v.id, TRACK);
+        }
+    }
+    let mut wanted: Vec<String> = kinds.pins.iter().map(|p| format!("${p}")).collect();
+    if !kinds.tracks.is_empty() {
+        wanted.push(TRACK.to_string());
+    }
+    wanted.sort();
+    let first = root(&mut parent, &wanted[0]);
+    for w in &wanted[1..] {
+        if root(&mut parent, w) != first {
+            return Err(format!(
+                "{of}: its segments and landings leave {} apart from {}",
+                quoted(w),
+                quoted(&wanted[0])
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// The alternative of `family` named `name`.
+fn alternative<'f>(family: &'f ConstructionFamily, name: &str) -> Option<&'f Construction> {
+    family.alternatives.iter().find(|a| a.name == name)
+}
+
+/// `symmetry` of `family` refused where it isn't a bijection of the
+/// family's alternatives onto themselves, its own inverse, that keeps each
+/// alternative's tier, maps its intents as the transform maps the rows
+/// (`intent_under`), pairs its nodes one to one with the image's of their
+/// kind and layers, and maps each of its items onto the image's as the
+/// transform moves it: each segment onto one between the images of its
+/// ends on its layer, its direction as `direction_under` turns it; each
+/// via's landing onto the image's tracks; each access onto the image pin's
+/// onto the image's landing; each binding onto the image slot's; each
+/// copper group onto one of the images of its members, waived and covered
+/// alike, each cover's edges on the sides that `edge_under` gives.
+fn symmetry_checked(
+    family: &ConstructionFamily,
+    symmetry: &ConstructionSymmetry,
+) -> Result<(), String> {
+    let t = symmetry.transform.as_known().expect("a transform, checked");
+    let of = format!("family {}'s symmetry under {t:?}", quoted(&family.name));
+    let mut from: HashSet<&str> = HashSet::new();
+    let mut onto: HashSet<&str> = HashSet::new();
+    for map in &symmetry.maps {
+        if alternative(family, &map.from).is_none() || alternative(family, &map.to).is_none() {
+            return Err(format!(
+                "{of}: maps {} onto {}, where each is an alternative of the family's",
+                quoted(&map.from),
+                quoted(&map.to)
+            ));
+        }
+        if !from.insert(map.from.as_str()) || !onto.insert(map.to.as_str()) {
+            return Err(format!(
+                "{of}: maps {} onto {}, where each alternative maps once onto a distinct one",
+                quoted(&map.from),
+                quoted(&map.to)
+            ));
+        }
+    }
+    if from.len() != family.alternatives.len() || onto.len() != family.alternatives.len() {
+        return Err(format!(
+            "{of}: maps {} of the family's {} alternatives onto {}, where it maps each onto one",
+            from.len(),
+            family.alternatives.len(),
+            onto.len()
+        ));
+    }
+    for map in &symmetry.maps {
+        image_checked(family, symmetry, t, map, &of)?;
+    }
+    Ok(())
+}
+
+/// `map` of `symmetry` refused as `symmetry_checked` says.
+fn image_checked(
+    family: &ConstructionFamily,
+    symmetry: &ConstructionSymmetry,
+    t: Transform,
+    map: &ConstructionImage,
+    of: &str,
+) -> Result<(), String> {
+    let a = alternative(family, &map.from).expect("checked");
+    let b = alternative(family, &map.to).expect("checked");
+    let at = format!("{of}: {} onto {}", quoted(&a.name), quoted(&b.name));
+    let back = symmetry
+        .maps
+        .iter()
+        .find(|m| m.from == map.to)
+        .expect("a bijection, checked");
+    if back.to != map.from {
+        return Err(format!(
+            "{at}: maps {} back onto {}, where the transform is its own inverse",
+            quoted(&back.from),
+            quoted(&back.to)
+        ));
+    }
+    if a.preference_tier != b.preference_tier {
+        return Err(format!(
+            "{at}: their tiers {} and {} differ",
+            a.preference_tier, b.preference_tier
+        ));
+    }
+    let intents = |c: &Construction, under: bool| -> BTreeSet<i32> {
+        c.requires_intent
+            .iter()
+            .filter_map(EnumValue::as_known)
+            .map(|i| {
+                let i = if under { intent_under(t, i) } else { i };
+                i as i32
+            })
+            .collect()
+    };
+    if intents(a, true) != intents(b, false) {
+        return Err(format!(
+            "{at}: requires intents that the transform doesn't map onto the image's"
+        ));
+    }
+    // The nodes' pairs, one to one, of a kind and layers.
+    fn nodes_of(c: &Construction) -> HashMap<&str, (bool, String, String)> {
+        c.vias
+            .iter()
+            .map(|v| (v.id.as_str(), (true, v.bottom.clone(), v.top.clone())))
+            .chain(
+                c.junctions
+                    .iter()
+                    .map(|j| (j.id.as_str(), (false, j.layer.clone(), String::new()))),
+            )
+            .collect()
+    }
+    let (na, nb) = (nodes_of(a), nodes_of(b));
+    let mut pairs: HashMap<&str, &str> = HashMap::new();
+    let mut images: HashSet<&str> = HashSet::new();
+    for p in &map.nodes {
+        let (Some(x), Some(y)) = (na.get(p.first.as_str()), nb.get(p.second.as_str())) else {
+            return Err(format!(
+                "{at}: pairs {} with {}, where a pair is of a node of each",
+                quoted(&p.first),
+                quoted(&p.second)
+            ));
+        };
+        if x != y {
+            return Err(format!(
+                "{at}: pairs {} with {}, nodes of different kinds or layers",
+                quoted(&p.first),
+                quoted(&p.second)
+            ));
+        }
+        if pairs.insert(p.first.as_str(), p.second.as_str()).is_some()
+            || !images.insert(p.second.as_str())
+        {
+            return Err(format!(
+                "{at}: pairs {} or {} twice",
+                quoted(&p.first),
+                quoted(&p.second)
+            ));
+        }
+    }
+    if pairs.len() != na.len() || images.len() != nb.len() {
+        return Err(format!(
+            "{at}: pairs {} of {} nodes with {} of {}, where it pairs every node",
+            pairs.len(),
+            na.len(),
+            images.len(),
+            nb.len()
+        ));
+    }
+    let back_pairs: HashMap<&str, &str> = back
+        .nodes
+        .iter()
+        .map(|p| (p.first.as_str(), p.second.as_str()))
+        .collect();
+    for (x, y) in &pairs {
+        if back_pairs.get(y) != Some(x) {
+            return Err(format!(
+                "{at}: pairs {} with {}, which the map back doesn't pair back",
+                quoted(x),
+                quoted(y)
+            ));
+        }
+    }
+    let under = |reference: &str| reference_under(family, t, &pairs, reference);
+    // Each segment onto one between its ends' images, turned.
+    let mut segment_images: HashMap<&str, &str> = HashMap::new();
+    for s in &a.segments {
+        let (start, end) = (under(&s.start), under(&s.end));
+        let d = direction_under(t, s.direction.as_known().expect("checked"));
+        let found = b.segments.iter().find(|x| {
+            x.layer == under(&s.layer)
+                && ((x.start == start
+                    && x.end == end
+                    && x.direction.as_known() == Some(d)
+                    && x.start_overhang == s.start_overhang
+                    && x.end_overhang == s.end_overhang)
+                    || (x.start == end
+                        && x.end == start
+                        && x.direction.as_known() == Some(reversed(d))
+                        && x.start_overhang == s.end_overhang
+                        && x.end_overhang == s.start_overhang))
+        });
+        let Some(found) = found else {
+            return Err(format!(
+                "{at}: its segment {} has no image from {} to {} going {d:?}",
+                quoted(&s.id),
+                quoted(&start),
+                quoted(&end)
+            ));
+        };
+        segment_images.insert(s.id.as_str(), found.id.as_str());
+    }
+    if segment_images.len() != b.segments.len()
+        || segment_images.values().collect::<HashSet<_>>().len() != b.segments.len()
+    {
+        return Err(format!(
+            "{at}: maps its {} segments onto {} of the image's {}",
+            a.segments.len(),
+            segment_images.values().collect::<HashSet<_>>().len(),
+            b.segments.len()
+        ));
+    }
+    let item = |id: &str| -> String {
+        segment_images
+            .get(id)
+            .map(|s| (*s).to_string())
+            .unwrap_or_else(|| under(id))
+    };
+    // Each via's landing onto the image's tracks.
+    for v in &a.vias {
+        let image = b
+            .vias
+            .iter()
+            .find(|x| x.id == under(&v.id))
+            .expect("a paired via");
+        let landing =
+            |l: Option<&constructions_rust_proto::ledare::routing::ConstructionLanding>,
+             mapped: bool| {
+                l.map(|l| {
+                    let f = |r: &str| if mapped { under(r) } else { r.to_string() };
+                    let mut ends = [f(&l.first), f(&l.second)];
+                    ends.sort();
+                    (ends, f(&l.layer))
+                })
+            };
+        if landing(v.on.as_option(), true) != landing(image.on.as_option(), false) {
+            return Err(format!(
+                "{at}: its via {}'s landing isn't its image's",
+                quoted(&v.id)
+            ));
+        }
+    }
+    // Each access onto the image pin's, landing on the landing's image.
+    let accesses = |c: &Construction, mapped: bool| -> BTreeSet<(String, String, i32)> {
+        c.accesses
+            .iter()
+            .map(|x| {
+                let f = |r: &str| if mapped { under(r) } else { r.to_string() };
+                let side = x.side.as_known().expect("checked");
+                let side = if mapped && swaps_rows(t) {
+                    match side {
+                        AccessSide::UP => AccessSide::DOWN,
+                        AccessSide::DOWN => AccessSide::UP,
+                        other => other,
+                    }
+                } else {
+                    side
+                };
+                (f(&x.pin), f(&x.landing), side as i32)
+            })
+            .collect()
+    };
+    if accesses(a, true) != accesses(b, false) {
+        return Err(format!("{at}: its accesses aren't the image's"));
+    }
+    // Each binding onto the image slot's.
+    let bindings = |c: &Construction, mapped: bool| -> BTreeSet<(String, String)> {
+        c.bindings
+            .iter()
+            .map(|x| {
+                if mapped {
+                    (slot_under(family, t, &x.slot).to_string(), under(&x.node))
+                } else {
+                    (x.slot.clone(), x.node.clone())
+                }
+            })
+            .collect()
+    };
+    if bindings(a, true) != bindings(b, false) {
+        return Err(format!("{at}: its bindings aren't the image's"));
+    }
+    // Each copper group onto one of its members' images, covers turned.
+    type Cover = (String, [(String, i32); 4]);
+    let groups = |c: &Construction,
+                  mapped: bool|
+     -> BTreeSet<(BTreeSet<String>, BTreeSet<String>, BTreeSet<Cover>)> {
+        let f = |r: &str| if mapped { item(r) } else { r.to_string() };
+        c.copper_groups
+            .iter()
+            .map(|g| {
+                let covers = g
+                    .covers
+                    .iter()
+                    .map(|cover| {
+                        let edge = |e: Option<&CoverEdge>| {
+                            let e = e.expect("checked");
+                            let side = e.side.as_known().expect("checked");
+                            let side = if mapped { edge_under(t, side) } else { side };
+                            (f(&e.member), side as i32)
+                        };
+                        // Under a transform the left edge is the image's
+                        // right where it swaps the sides, and so on.
+                        let (mut l, mut b, mut r, mut tp) = (
+                            edge(cover.left.as_option()),
+                            edge(cover.bottom.as_option()),
+                            edge(cover.right.as_option()),
+                            edge(cover.top.as_option()),
+                        );
+                        if mapped && swaps_sides(t) {
+                            std::mem::swap(&mut l, &mut r);
+                        }
+                        if mapped && swaps_rows(t) {
+                            std::mem::swap(&mut b, &mut tp);
+                        }
+                        (f(&cover.owner), [l, b, r, tp])
+                    })
+                    .collect();
+                (
+                    g.members.iter().map(|m| f(m)).collect(),
+                    g.area_waived.iter().map(|m| f(m)).collect(),
+                    covers,
+                )
+            })
+            .collect()
+    };
+    if groups(a, true) != groups(b, false) {
+        return Err(format!("{at}: its copper groups aren't the image's"));
+    }
+    Ok(())
+}
+
+/// The alternative that `family` maps `name` onto under `transform`.
+pub fn mapped<'f>(
+    family: &'f ConstructionFamily,
+    transform: Transform,
+    name: &str,
+) -> Result<&'f ConstructionImage, String> {
+    family
+        .symmetries
+        .iter()
+        .find(|s| s.transform.as_known() == Some(transform))
+        .and_then(|s| s.maps.iter().find(|m| m.from == name))
+        .ok_or_else(|| {
+            format!(
+                "family {} maps no {} under {transform:?}",
+                quoted(&family.name),
+                quoted(name)
+            )
+        })
+}
+
+/// The coarse envelope of `family` for an escape layer of pitch `pitch_nm`:
+/// its pitch multiple of it, in nm.
+pub fn envelope_nm(family: &ConstructionFamily, pitch_nm: i64) -> i64 {
+    let multiple = family.envelope.as_option().map_or(0, |e| e.pitch_multiple);
+    i64::from(multiple) * pitch_nm
+}
+
+/// Whether two joins `apart_nm` apart along the envelope's axis open a site
+/// of `family` for an escape layer of pitch `pitch_nm`.
+pub fn opens(family: &ConstructionFamily, pitch_nm: i64, apart_nm: i64) -> bool {
+    apart_nm.abs() <= envelope_nm(family, pitch_nm)
+}
+
+/// The access that a writer gives a pin of a site: its envelope, the
+/// graph's vias, and, where `own_vias` is set, the alternative's own vias
+/// after them, as a contact's access lists every via of its wire.
+#[derive(Clone, Debug, Default)]
+pub struct Access {
+    pub envelope: Vec<String>,
+    pub own_vias: bool,
+}
+
+/// What a writer binds to instantiate a family as a site: the site's name,
+/// its net, the graph's name of each pin, track and layer slot, the pins'
+/// accesses (none: the alternatives take no access), the intents that the
+/// design allows, and what the statements ask of the via slots: that some
+/// statement names one (`vias_named`), which leaves out an alternative that
+/// binds none, and that the two slots' statements conflict
+/// (`vias_distinct`), which leaves out one that binds both to one via.
+#[derive(Clone, Debug, Default)]
+pub struct Bindings {
+    pub site: String,
+    pub net: String,
+    pub slots: BTreeMap<String, String>,
+    pub accesses: BTreeMap<String, Access>,
+    pub allowed: Vec<Intent>,
+    pub vias_named: bool,
+    pub vias_distinct: bool,
+}
+
+impl Bindings {
+    /// Bindings of `site` of `net` with every intent allowed and nothing
+    /// asked of the vias, its slots as given.
+    pub fn new(site: &str, net: &str, slots: &[(&str, &str)]) -> Bindings {
+        Bindings {
+            site: site.into(),
+            net: net.into(),
+            slots: slots
+                .iter()
+                .map(|(s, g)| ((*s).to_string(), (*g).to_string()))
+                .collect(),
+            accesses: BTreeMap::new(),
+            allowed: vec![
+                Intent::SHARED_VIA_ALLOWED,
+                Intent::REACH_FROM_UPPER_ALLOWED,
+                Intent::REACH_FROM_LOWER_ALLOWED,
+            ],
+            vias_named: false,
+            vias_distinct: false,
+        }
+    }
+}
+
+/// The graph's name of the item `id` of `alternative` of the site `site`.
+pub fn item_name(site: &str, alternative: &str, id: &str) -> String {
+    format!("{site}.{alternative}.{id}")
+}
+
+/// The graph's name of the slot `slot` of the site `site`.
+pub fn slot_name(site: &str, slot: &str) -> String {
+    format!("{site}.{slot}")
+}
+
+/// Whether `bindings` offer `alternative`: the intents that it requires
+/// allowed, a via slot bound where a statement names one, two distinct
+/// vias where the slots' statements conflict.
+pub fn offered(
+    family: &ConstructionFamily,
+    alternative: &Construction,
+    bindings: &Bindings,
+) -> bool {
+    let intents = alternative
+        .requires_intent
+        .iter()
+        .filter_map(EnumValue::as_known)
+        .all(|i| bindings.allowed.contains(&i));
+    let vias = family.slots.as_option().map_or(0, |s| s.vias.len());
+    let named = !bindings.vias_named || (vias > 0 && alternative.bindings.len() == vias);
+    let distinct = !bindings.vias_distinct
+        || alternative
+            .bindings
+            .iter()
+            .map(|b| b.node.as_str())
+            .collect::<HashSet<_>>()
+            .len()
+            == alternative.bindings.len();
+    intents && named && distinct
+}
+
+/// A construction's items as the graph names them: `name` of each of its
+/// own ids, and each slot reference's binding.
+struct Namer<'a> {
+    bindings: &'a Bindings,
+    name: &'a dyn Fn(&str) -> String,
+}
+
+impl Namer<'_> {
+    fn of(&self, reference: &str) -> Result<String, String> {
+        match reference.strip_prefix('$') {
+            Some(slot) => self.bindings.slots.get(slot).cloned().ok_or_else(|| {
+                format!(
+                    "site {}: binds no {}",
+                    quoted(&self.bindings.site),
+                    quoted(slot)
+                )
+            }),
+            None => Ok((self.name)(reference)),
+        }
+    }
+}
+
+/// The graph's items of one construction.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Items {
+    pub nodes: Vec<graph::Node>,
+    pub segments: Vec<graph::Segment>,
+    pub accesses: Vec<graph::NativeAccess>,
+    pub copper_groups: Vec<graph::CopperGroup>,
+}
+
+/// `alternative`'s items as `namer` names them, with the accesses of the
+/// pins that `bindings` gives one.
+fn items(
+    alternative: &Construction,
+    bindings: &Bindings,
+    namer: &Namer<'_>,
+) -> Result<Items, String> {
+    let mut found = Items::default();
+    let mut own_vias = Vec::new();
+    for v in &alternative.vias {
+        let on = match v.on.as_option() {
+            Some(on) => MessageField::some(graph::Landing {
+                first: namer.of(&on.first)?,
+                second: namer.of(&on.second)?,
+                layer: namer.of(&on.layer)?,
+                ..Default::default()
+            }),
+            None => MessageField::none(),
+        };
+        let name = namer.of(&v.id)?;
+        own_vias.push(name.clone());
+        found.nodes.push(graph::Node {
+            kind: Some(Kind::Via(Box::new(graph::Via {
+                name,
+                bottom: namer.of(&v.bottom)?,
+                top: namer.of(&v.top)?,
+                on,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    for j in &alternative.junctions {
+        found.nodes.push(graph::Node {
+            kind: Some(Kind::Junction(Box::new(graph::Junction {
+                name: namer.of(&j.id)?,
+                layer: namer.of(&j.layer)?,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    for s in &alternative.segments {
+        found.segments.push(graph::Segment {
+            name: namer.of(&s.id)?,
+            layer: namer.of(&s.layer)?,
+            start: namer.of(&s.start)?,
+            end: namer.of(&s.end)?,
+            direction: s.direction,
+            start_overhang: s.start_overhang,
+            end_overhang: s.end_overhang,
+            ..Default::default()
+        });
+    }
+    for a in &alternative.accesses {
+        let slot = a.pin.trim_start_matches('$');
+        let Some(access) = bindings.accesses.get(slot) else {
+            continue;
+        };
+        let mut envelope = access.envelope.clone();
+        if access.own_vias {
+            envelope.extend(own_vias.iter().cloned());
+        }
+        found.accesses.push(graph::NativeAccess {
+            name: namer.of(&a.id)?,
+            pin: namer.of(&a.pin)?,
+            landing: namer.of(&a.landing)?,
+            side: a.side,
+            envelope,
+            ..Default::default()
+        });
+    }
+    for g in &alternative.copper_groups {
+        let edge = |e: Option<&CoverEdge>| -> Result<CoverEdge, String> {
+            let e = e.expect("a checked cover's edge");
+            Ok(CoverEdge {
+                member: namer.of(&e.member)?,
+                side: e.side,
+                ..Default::default()
+            })
+        };
+        let mut covers = Vec::new();
+        for c in &g.covers {
+            covers.push(CoverRect {
+                owner: namer.of(&c.owner)?,
+                left: MessageField::some(edge(c.left.as_option())?),
+                bottom: MessageField::some(edge(c.bottom.as_option())?),
+                right: MessageField::some(edge(c.right.as_option())?),
+                top: MessageField::some(edge(c.top.as_option())?),
+                ..Default::default()
+            });
+        }
+        found.copper_groups.push(graph::CopperGroup {
+            name: namer.of(&g.id)?,
+            net: bindings.net.clone(),
+            layer: namer.of(&g.layer)?,
+            members: g
+                .members
+                .iter()
+                .map(|m| namer.of(m))
+                .collect::<Result<_, _>>()?,
+            covers,
+            area_waived: g
+                .area_waived
+                .iter()
+                .map(|m| namer.of(m))
+                .collect::<Result<_, _>>()?,
+            ..Default::default()
+        });
+    }
+    Ok(found)
+}
+
+/// `family` instantiated as the site `bindings.site`: each alternative that
+/// `bindings` offer (`offered`), its items named `item_name`, its bindings of
+/// the site's slots, `slot_name` of each of the family's via slots; refused
+/// where a slot that an item names is unbound or no alternative is offered.
+pub fn site(family: &ConstructionFamily, bindings: &Bindings) -> Result<graph::Site, String> {
+    let via_slots: Vec<String> = family
+        .slots
+        .as_option()
+        .map(|s| s.vias.clone())
+        .unwrap_or_default();
+    let mut alternatives = Vec::new();
+    for alternative in &family.alternatives {
+        if !offered(family, alternative, bindings) {
+            continue;
+        }
+        let site = bindings.site.as_str();
+        let alt = alternative.name.as_str();
+        let name = move |id: &str| item_name(site, alt, id);
+        let namer = Namer {
+            bindings,
+            name: &name,
+        };
+        let Items {
+            nodes,
+            segments,
+            accesses,
+            copper_groups,
+        } = items(alternative, bindings, &namer)?;
+        alternatives.push(graph::Alternative {
+            name: alternative.name.clone(),
+            preference_tier: alternative.preference_tier,
+            nodes,
+            segments,
+            accesses,
+            copper_groups,
+            bindings: alternative
+                .bindings
+                .iter()
+                .map(|b| graph::SlotBinding {
+                    slot: slot_name(site, &b.slot),
+                    node: name(&b.node),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+    }
+    if alternatives.is_empty() {
+        return Err(format!(
+            "site {}: the intents and statements leave no alternative of {}",
+            quoted(&bindings.site),
+            quoted(&family.name)
+        ));
+    }
+    Ok(graph::Site {
+        name: bindings.site.clone(),
+        family: family.name.clone(),
+        slots: via_slots
+            .iter()
+            .map(|s| slot_name(&bindings.site, s))
+            .collect(),
+        alternatives,
+        ..Default::default()
+    })
+}
+
+/// The image of the site `from` of `family` on the site `onto` under the
+/// correspondence `correspondence` by `transform`: each alternative of
+/// `from` mapped onto its image in `onto`, each node of its own paired with
+/// its image's, as the family's symmetry says; refused where `onto` lacks
+/// an alternative's image, as different intents left it out.
+pub fn image(
+    family: &ConstructionFamily,
+    transform: Transform,
+    correspondence: &str,
+    from: &graph::Site,
+    onto: &graph::Site,
+) -> Result<graph::SiteImage, String> {
+    let mut alternatives = Vec::new();
+    for a in &from.alternatives {
+        let map = mapped(family, transform, &a.name)?;
+        if !onto.alternatives.iter().any(|b| b.name == map.to) {
+            return Err(format!(
+                "site {}'s alternative {} maps onto {} under {transform:?}, which {} doesn't offer",
+                quoted(&from.name),
+                quoted(&a.name),
+                quoted(&map.to),
+                quoted(&onto.name)
+            ));
+        }
+        alternatives.push(graph::AlternativeImage {
+            alternative: a.name.clone(),
+            image: map.to.clone(),
+            nodes: map
+                .nodes
+                .iter()
+                .map(|p| graph::Pair {
+                    first: item_name(&from.name, &a.name, &p.first),
+                    second: item_name(&onto.name, &map.to, &p.second),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        });
+    }
+    if alternatives.len() != onto.alternatives.len() {
+        return Err(format!(
+            "site {} offers {} alternatives and its image {} {}, where each maps onto one",
+            quoted(&from.name),
+            alternatives.len(),
+            quoted(&onto.name),
+            onto.alternatives.len()
+        ));
+    }
+    Ok(graph::SiteImage {
+        correspondence: correspondence.into(),
+        site: onto.name.clone(),
+        alternatives,
+        ..Default::default()
+    })
+}
+
+/// The sites `a` and `b` of `family` made each other's images under the
+/// correspondence `correspondence` by `transform`, each stating its image
+/// on the other.
+pub fn images(
+    family: &ConstructionFamily,
+    transform: Transform,
+    correspondence: &str,
+    a: &mut graph::Site,
+    b: &mut graph::Site,
+) -> Result<(), String> {
+    let there = image(family, transform, correspondence, a, b)?;
+    let back = image(family, transform, correspondence, b, a)?;
+    a.images.push(there);
+    b.images.push(back);
+    Ok(())
+}
+
+/// The site `s` of `family` made its own image under the correspondence
+/// `correspondence` by `transform`, as a site that the transform maps onto
+/// itself is.
+pub fn self_image(
+    family: &ConstructionFamily,
+    transform: Transform,
+    correspondence: &str,
+    s: &mut graph::Site,
+) -> Result<(), String> {
+    let own = image(family, transform, correspondence, s, s)?;
+    s.images.push(own);
+    Ok(())
+}
+
+/// The plain construction that a placement outside `family`'s envelope
+/// takes unconditionally, its items the graph's own: the envelope's
+/// fallback alternative, or its image under MIRROR_X where `upper_right`,
+/// the upper pin standing right of the lower one; a via bound to one slot
+/// named `slot_name` of it, so that the statements that name the slot name
+/// it, every other item `<site>.<id>`. Refused where it binds two slots to
+/// one via, which no plain via can be named for both.
+pub fn fallback(
+    family: &ConstructionFamily,
+    bindings: &Bindings,
+    upper_right: bool,
+) -> Result<Items, String> {
+    let named = family
+        .envelope
+        .as_option()
+        .map(|e| e.fallback_alternative.as_str())
+        .unwrap_or_default();
+    let chosen = if upper_right {
+        mapped(family, Transform::MIRROR_X, named)?.to.as_str()
+    } else {
+        named
+    };
+    let alternative = alternative(family, chosen)
+        .ok_or_else(|| format!("family {} has no {}", quoted(&family.name), quoted(chosen)))?;
+    let mut slot_of: HashMap<&str, &str> = HashMap::new();
+    for b in &alternative.bindings {
+        if slot_of.insert(b.node.as_str(), b.slot.as_str()).is_some() {
+            return Err(format!(
+                "family {}'s fallback {} binds two slots to {}",
+                quoted(&family.name),
+                quoted(chosen),
+                quoted(&b.node)
+            ));
+        }
+    }
+    let site = bindings.site.as_str();
+    let name = move |id: &str| match slot_of.get(id) {
+        Some(slot) => slot_name(site, slot),
+        None => format!("{site}.{id}"),
+    };
+    items(
+        alternative,
+        bindings,
+        &Namer {
+            bindings,
+            name: &name,
+        },
+    )
+}
+
+#[cfg(test)]
+#[path = "constructions_tests.rs"]
+mod tests;

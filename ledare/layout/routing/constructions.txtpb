@@ -1,0 +1,711 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/layout/routing/constructions.proto
+# proto-message: ledare.routing.ConstructionCatalogue
+#
+# The construction catalogue (proposals/lowering_construction_choices.md,
+# §1): no PDK figure, no rule of when to take an alternative, which the
+# lowering solves. constructions.rs reads and checks it.
+
+# Two rows' joins facing each other across a wire that keeps one
+# unconditional straight run on `$wire` from `$track_left` to
+# `$track_right`, for its other stops or its export: each alternative's
+# vias land on that run.
+families {
+  name: "opposing_joins_on_track"
+  slots {
+    pins: [ "upper_pin", "lower_pin" ]
+    tracks: [ "track_left", "track_right" ]
+    layers: [ "escape", "wire" ]
+    vias: [ "upper_via", "lower_via" ]
+  }
+  envelope { axis: X pitch_multiple: 6 fallback_alternative: "two_vias" }
+  # One via for both joins, both escapes straight to it.
+  alternatives {
+    name: "aligned"
+    preference_tier: 0
+    requires_intent: [ SHARED_VIA_ALLOWED ]
+    vias {
+      id: "v"
+      bottom: "$escape"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "v"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "v"
+      direction: UP
+    }
+    accesses { id: "au" pin: "$upper_pin" landing: "v" side: DOWN }
+    accesses { id: "al" pin: "$lower_pin" landing: "v" side: UP }
+    bindings { slot: "upper_via" node: "v" }
+    bindings { slot: "lower_via" node: "v" }
+  }
+  # A via and a straight escape for each join.
+  alternatives {
+    name: "two_vias"
+    preference_tier: 1
+    vias {
+      id: "vu"
+      bottom: "$escape"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    vias {
+      id: "vl"
+      bottom: "$escape"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "vu"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "vl"
+      direction: UP
+    }
+    accesses { id: "au" pin: "$upper_pin" landing: "vu" side: DOWN }
+    accesses { id: "al" pin: "$lower_pin" landing: "vl" side: UP }
+    bindings { slot: "upper_via" node: "vu" }
+    bindings { slot: "lower_via" node: "vl" }
+  }
+  # The via at the upper join; the lower escape turns at `turn` into a
+  # piece that runs right, or left, along the track to it, one copper group
+  # with a cover over the corner.
+  alternatives {
+    name: "reach_upper_right"
+    preference_tier: 2
+    requires_intent: [ SHARED_VIA_ALLOWED, REACH_FROM_LOWER_ALLOWED ]
+    vias {
+      id: "v"
+      bottom: "$escape"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    junctions { id: "turn" layer: "$escape" }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "v"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "turn"
+      direction: UP
+    }
+    segments {
+      id: "piece"
+      layer: "$escape"
+      start: "turn"
+      end: "v"
+      direction: RIGHT
+    }
+    accesses { id: "au" pin: "$upper_pin" landing: "v" side: DOWN }
+    copper_groups {
+      id: "group"
+      layer: "$escape"
+      members: [ "eu", "el", "piece", "v" ]
+      covers {
+        owner: "turn"
+        left { member: "el" side: LEFT }
+        bottom { member: "v" side: BOTTOM }
+        right { member: "v" side: RIGHT }
+        top { member: "el" side: TOP }
+      }
+      area_waived: [ "piece" ]
+    }
+    bindings { slot: "upper_via" node: "v" }
+    bindings { slot: "lower_via" node: "v" }
+  }
+  alternatives {
+    name: "reach_upper_left"
+    preference_tier: 2
+    requires_intent: [ SHARED_VIA_ALLOWED, REACH_FROM_LOWER_ALLOWED ]
+    vias {
+      id: "v"
+      bottom: "$escape"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    junctions { id: "turn" layer: "$escape" }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "v"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "turn"
+      direction: UP
+    }
+    segments {
+      id: "piece"
+      layer: "$escape"
+      start: "turn"
+      end: "v"
+      direction: LEFT
+    }
+    accesses { id: "au" pin: "$upper_pin" landing: "v" side: DOWN }
+    copper_groups {
+      id: "group"
+      layer: "$escape"
+      members: [ "eu", "el", "piece", "v" ]
+      covers {
+        owner: "turn"
+        left { member: "v" side: LEFT }
+        bottom { member: "v" side: BOTTOM }
+        right { member: "el" side: RIGHT }
+        top { member: "el" side: TOP }
+      }
+      area_waived: [ "piece" ]
+    }
+    bindings { slot: "upper_via" node: "v" }
+    bindings { slot: "lower_via" node: "v" }
+  }
+  # The via at the lower join; the upper escape turns and reaches it.
+  alternatives {
+    name: "reach_lower_right"
+    preference_tier: 2
+    requires_intent: [ SHARED_VIA_ALLOWED, REACH_FROM_UPPER_ALLOWED ]
+    vias {
+      id: "v"
+      bottom: "$escape"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    junctions { id: "turn" layer: "$escape" }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "turn"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "v"
+      direction: UP
+    }
+    segments {
+      id: "piece"
+      layer: "$escape"
+      start: "turn"
+      end: "v"
+      direction: RIGHT
+    }
+    accesses { id: "al" pin: "$lower_pin" landing: "v" side: UP }
+    copper_groups {
+      id: "group"
+      layer: "$escape"
+      members: [ "eu", "el", "piece", "v" ]
+      covers {
+        owner: "turn"
+        left { member: "eu" side: LEFT }
+        bottom { member: "eu" side: BOTTOM }
+        right { member: "v" side: RIGHT }
+        top { member: "v" side: TOP }
+      }
+      area_waived: [ "piece" ]
+    }
+    bindings { slot: "upper_via" node: "v" }
+    bindings { slot: "lower_via" node: "v" }
+  }
+  alternatives {
+    name: "reach_lower_left"
+    preference_tier: 2
+    requires_intent: [ SHARED_VIA_ALLOWED, REACH_FROM_UPPER_ALLOWED ]
+    vias {
+      id: "v"
+      bottom: "$escape"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    junctions { id: "turn" layer: "$escape" }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "turn"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "v"
+      direction: UP
+    }
+    segments {
+      id: "piece"
+      layer: "$escape"
+      start: "turn"
+      end: "v"
+      direction: LEFT
+    }
+    accesses { id: "al" pin: "$lower_pin" landing: "v" side: UP }
+    copper_groups {
+      id: "group"
+      layer: "$escape"
+      members: [ "eu", "el", "piece", "v" ]
+      covers {
+        owner: "turn"
+        left { member: "v" side: LEFT }
+        bottom { member: "eu" side: BOTTOM }
+        right { member: "eu" side: RIGHT }
+        top { member: "v" side: TOP }
+      }
+      area_waived: [ "piece" ]
+    }
+    bindings { slot: "upper_via" node: "v" }
+    bindings { slot: "lower_via" node: "v" }
+  }
+  # A mirror across x keeps the upper and lower joins and turns right for
+  # left.
+  symmetries {
+    transform: MIRROR_X
+    maps {
+      from: "aligned"
+      to: "aligned"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "two_vias"
+      to: "two_vias"
+      nodes { first: "vu" second: "vu" }
+      nodes { first: "vl" second: "vl" }
+    }
+    maps {
+      from: "reach_upper_right"
+      to: "reach_upper_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_upper_left"
+      to: "reach_upper_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_right"
+      to: "reach_lower_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_left"
+      to: "reach_lower_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+  }
+  # A mirror across y swaps the upper and lower joins and keeps right and
+  # left.
+  symmetries {
+    transform: MIRROR_Y
+    maps {
+      from: "aligned"
+      to: "aligned"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "two_vias"
+      to: "two_vias"
+      nodes { first: "vu" second: "vl" }
+      nodes { first: "vl" second: "vu" }
+    }
+    maps {
+      from: "reach_upper_right"
+      to: "reach_lower_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_upper_left"
+      to: "reach_lower_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_right"
+      to: "reach_upper_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_left"
+      to: "reach_upper_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+  }
+  # A half turn swaps both.
+  symmetries {
+    transform: HALF_TURN
+    maps {
+      from: "aligned"
+      to: "aligned"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "two_vias"
+      to: "two_vias"
+      nodes { first: "vu" second: "vl" }
+      nodes { first: "vl" second: "vu" }
+    }
+    maps {
+      from: "reach_upper_right"
+      to: "reach_lower_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_upper_left"
+      to: "reach_lower_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_right"
+      to: "reach_upper_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_left"
+      to: "reach_upper_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+  }
+}
+
+# Two rows' joins of a wire that joins them alone, with no other stop, no
+# export or width on `$wire` and no statement that requires a via of it
+# (the proposal's Decided #2): the whole connection is the site's, on
+# `$escape` where nothing crosses between, else bridged on `$wire`. No
+# public via slot: an alternative of no via is a choice.
+families {
+  name: "opposing_joins_direct"
+  slots {
+    pins: [ "upper_pin", "lower_pin" ]
+    layers: [ "escape", "wire" ]
+  }
+  envelope { axis: X pitch_multiple: 6 fallback_alternative: "bridged_right" }
+  # One straight segment between the two pins.
+  alternatives {
+    name: "aligned_m1"
+    preference_tier: 0
+    requires_intent: [ SHARED_VIA_ALLOWED ]
+    segments {
+      id: "w"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "$lower_pin"
+      direction: DOWN
+    }
+  }
+  # Both escapes turned into a piece that runs right, or left, from the
+  # upper one's turn to the lower one's, one copper group.
+  alternatives {
+    name: "jog_right"
+    preference_tier: 1
+    requires_intent: [
+      SHARED_VIA_ALLOWED,
+      REACH_FROM_UPPER_ALLOWED,
+      REACH_FROM_LOWER_ALLOWED
+    ]
+    junctions { id: "ju" layer: "$escape" }
+    junctions { id: "jl" layer: "$escape" }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "ju"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "jl"
+      direction: UP
+    }
+    segments {
+      id: "piece"
+      layer: "$escape"
+      start: "ju"
+      end: "jl"
+      direction: RIGHT
+    }
+    copper_groups {
+      id: "group"
+      layer: "$escape"
+      members: [ "eu", "el", "piece" ]
+      area_waived: [ "piece" ]
+    }
+  }
+  alternatives {
+    name: "jog_left"
+    preference_tier: 1
+    requires_intent: [
+      SHARED_VIA_ALLOWED,
+      REACH_FROM_UPPER_ALLOWED,
+      REACH_FROM_LOWER_ALLOWED
+    ]
+    junctions { id: "ju" layer: "$escape" }
+    junctions { id: "jl" layer: "$escape" }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "ju"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "jl"
+      direction: UP
+    }
+    segments {
+      id: "piece"
+      layer: "$escape"
+      start: "ju"
+      end: "jl"
+      direction: LEFT
+    }
+    copper_groups {
+      id: "group"
+      layer: "$escape"
+      members: [ "eu", "el", "piece" ]
+      area_waived: [ "piece" ]
+    }
+  }
+  # A via at each escape and a bridge on `$wire` between them, right, left
+  # or straight down, free to stand past both ends for its least area. No
+  # access: an access holds its landing in its lane, where a wire may not
+  # stand past its end.
+  alternatives {
+    name: "bridged_right"
+    preference_tier: 2
+    vias { id: "vu" bottom: "$escape" top: "$wire" }
+    vias { id: "vl" bottom: "$escape" top: "$wire" }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "vu"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "vl"
+      direction: UP
+    }
+    segments {
+      id: "bridge"
+      layer: "$wire"
+      start: "vu"
+      end: "vl"
+      direction: RIGHT
+      start_overhang: true
+      end_overhang: true
+    }
+  }
+  alternatives {
+    name: "bridged_left"
+    preference_tier: 2
+    vias { id: "vu" bottom: "$escape" top: "$wire" }
+    vias { id: "vl" bottom: "$escape" top: "$wire" }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "vu"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "vl"
+      direction: UP
+    }
+    segments {
+      id: "bridge"
+      layer: "$wire"
+      start: "vu"
+      end: "vl"
+      direction: LEFT
+      start_overhang: true
+      end_overhang: true
+    }
+  }
+  alternatives {
+    name: "bridged_straight"
+    preference_tier: 2
+    vias { id: "vu" bottom: "$escape" top: "$wire" }
+    vias { id: "vl" bottom: "$escape" top: "$wire" }
+    segments {
+      id: "eu"
+      layer: "$escape"
+      start: "$upper_pin"
+      end: "vu"
+      direction: DOWN
+    }
+    segments {
+      id: "el"
+      layer: "$escape"
+      start: "$lower_pin"
+      end: "vl"
+      direction: UP
+    }
+    segments {
+      id: "bridge"
+      layer: "$wire"
+      start: "vu"
+      end: "vl"
+      direction: DOWN
+      start_overhang: true
+      end_overhang: true
+    }
+  }
+  # A mirror across x keeps each turn and via and turns right for left.
+  symmetries {
+    transform: MIRROR_X
+    maps { from: "aligned_m1" to: "aligned_m1" }
+    maps {
+      from: "jog_right"
+      to: "jog_left"
+      nodes { first: "ju" second: "ju" }
+      nodes { first: "jl" second: "jl" }
+    }
+    maps {
+      from: "jog_left"
+      to: "jog_right"
+      nodes { first: "ju" second: "ju" }
+      nodes { first: "jl" second: "jl" }
+    }
+    maps {
+      from: "bridged_right"
+      to: "bridged_left"
+      nodes { first: "vu" second: "vu" }
+      nodes { first: "vl" second: "vl" }
+    }
+    maps {
+      from: "bridged_left"
+      to: "bridged_right"
+      nodes { first: "vu" second: "vu" }
+      nodes { first: "vl" second: "vl" }
+    }
+    maps {
+      from: "bridged_straight"
+      to: "bridged_straight"
+      nodes { first: "vu" second: "vu" }
+      nodes { first: "vl" second: "vl" }
+    }
+  }
+  # A mirror across y swaps the upper and lower ends, so a piece from the
+  # upper turn runs the other way.
+  symmetries {
+    transform: MIRROR_Y
+    maps { from: "aligned_m1" to: "aligned_m1" }
+    maps {
+      from: "jog_right"
+      to: "jog_left"
+      nodes { first: "ju" second: "jl" }
+      nodes { first: "jl" second: "ju" }
+    }
+    maps {
+      from: "jog_left"
+      to: "jog_right"
+      nodes { first: "ju" second: "jl" }
+      nodes { first: "jl" second: "ju" }
+    }
+    maps {
+      from: "bridged_right"
+      to: "bridged_left"
+      nodes { first: "vu" second: "vl" }
+      nodes { first: "vl" second: "vu" }
+    }
+    maps {
+      from: "bridged_left"
+      to: "bridged_right"
+      nodes { first: "vu" second: "vl" }
+      nodes { first: "vl" second: "vu" }
+    }
+    maps {
+      from: "bridged_straight"
+      to: "bridged_straight"
+      nodes { first: "vu" second: "vl" }
+      nodes { first: "vl" second: "vu" }
+    }
+  }
+  # A half turn swaps the ends and turns right for left, so each piece
+  # keeps its way.
+  symmetries {
+    transform: HALF_TURN
+    maps { from: "aligned_m1" to: "aligned_m1" }
+    maps {
+      from: "jog_right"
+      to: "jog_right"
+      nodes { first: "ju" second: "jl" }
+      nodes { first: "jl" second: "ju" }
+    }
+    maps {
+      from: "jog_left"
+      to: "jog_left"
+      nodes { first: "ju" second: "jl" }
+      nodes { first: "jl" second: "ju" }
+    }
+    maps {
+      from: "bridged_right"
+      to: "bridged_right"
+      nodes { first: "vu" second: "vl" }
+      nodes { first: "vl" second: "vu" }
+    }
+    maps {
+      from: "bridged_left"
+      to: "bridged_left"
+      nodes { first: "vu" second: "vl" }
+      nodes { first: "vl" second: "vu" }
+    }
+    maps {
+      from: "bridged_straight"
+      to: "bridged_straight"
+      nodes { first: "vu" second: "vl" }
+      nodes { first: "vl" second: "vu" }
+    }
+  }
+}

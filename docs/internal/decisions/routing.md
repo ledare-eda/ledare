@@ -5347,6 +5347,54 @@ product of several sites' alternatives (above); a branch's share of the solve's
 own budget rather than the narrowing's limit (a stuck branch would spend what
 the next request's narrowing needs).
 
+**A site's writer instantiates it from the construction catalogue, a
+PDK-independent protobuf of families whose alternatives, slots and symmetry
+tables are checked whole, and qualifies each family per PDK on a finite grid of
+real placements.** The catalogue (routing/constructions.proto, the data
+constructions.txtpb, the crate `constructions`;
+[lowering_construction_choices.md](../../proposals/lowering_construction_choices.md),
+§1 and §5) names each alternative's items by ids and the family's slots by `$`
+references, and declares its preference tier, the design intents that it
+requires (`SHARED_VIA_ALLOWED`, `REACH_FROM_UPPER_ALLOWED`,
+`REACH_FROM_LOWER_ALLOWED`), its coarse envelope (a pitch multiple that the
+writer turns into nm from the escape layer's pitch, so the crate reads no PDK)
+and its map onto itself under `MIRROR_X`, `MIRROR_Y` and `HALF_TURN`.
+`validate_family` refuses a family whose references dangle, whose junctions end
+fewer than two segments, whose segments and landings leave its pins and track
+apart, or whose symmetry isn't a bijection that is its own inverse node for node
+and moves every segment, landing, access, binding, intent and cover as the
+transform moves the plane; the structural tests also move each alternative's
+witness points and covers and check the image's. `site` instantiates a family
+for the intents allowed and the statements' demands on the via slots (a
+statement naming one drops alternatives that bind none, conflicting ones drop
+those that bind both to one via), `images`/`self_image` state the sites'
+`SiteImage`s from the table, and `fallback` gives the plain construction beyond
+the envelope: the alternative named for an upper pin left of the lower one, its
+`MIRROR_X` image for the other way, a via bound to one slot named as the slot.
+`opposing_joins_direct`'s bridges carry no `NativeAccess`: an access holds its
+landing in its lane, where the lowering lets no wire stand past its end, and the
+bridges need their overhang for the least area of a short run. The joint-
+enumeration oracle (program/catalogue_oracle_tests.rs) sits in the lowering's
+last directory, and each PDK's `construction_qualification_test` (the drawing's
+lowering cases, construction_qualification.bzl) lowers through the production
+`lower` program, one request per placement, because the drawing may run the
+lowering's program but link none of its crates (directories.bzl), as the
+runfiles give it, its requests unrecorded. The qualification resolves the sites'
+slots in the drawing's statements of cuts before `finish`, as the drawing of a
+graph of sites must once Stick emits them (step 4); it counts as answered, not
+as a dead zone, a clean conflict where conflicting cuts leave two vias that
+don't fit, before any offset draws, and one that names a neighbour's wire whose
+escape or via stands in a join's own lane; every other failure is a dead zone.
+*Rejected:* PDK thresholds or selection formulas in the catalogue or in
+`pdks/<pdk>/<pdk>.txtpb` (the drift that the catalogue removes); hand-written
+sites in the oracle (they test the oracle, not the catalogue); widening the
+lowering's crates' visibility to the drawing for an in-process qualification
+(breaks the directory order for a test's speed); the cases' `wire_checked`
+stand-in for each of the qualification's lowerings (a script written afresh for
+each, whose first run on macOS took 0.1–0.4 s, five to eight times the lowering;
+the other cases hold the requests to their encoding); one fallback per
+orientation in the catalogue (the `MIRROR_X` table already says it).
+
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for
 diagnosis. Each constraint carries its reason and the names of the routing
