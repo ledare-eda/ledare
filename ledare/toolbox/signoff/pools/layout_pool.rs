@@ -18,7 +18,8 @@
 //!   `pooled`), which alone are planned, as a catalog of the stages'
 //!   (`Catalog`);
 //! - a planner's command line (`Planning`, `Flags`) and its run
-//!   (`planned`, `main_of`).
+//!   (`planned`, `main_of`), which in its first round may publish what the
+//!   pool's measurements say of its entries (`Measuring::published`).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -488,7 +489,9 @@ pub fn pooled(
 
 /// A pool's measurements of its entries, each a measurement of the
 /// catalog's: its first stage (`prepare`), and its next after a stage that
-/// ended in `state`, of its sessions' analyses (`advance`).
+/// ended in `state`, of its sessions' analyses (`advance`); and what its
+/// first round publishes of `pooled`, its catalog, the bytes of its file
+/// (`published`), refused of a pool that publishes nothing.
 pub trait Measuring {
     fn prepare(&self, entry: &Entry) -> Result<Start, Fault>;
 
@@ -498,6 +501,10 @@ pub trait Measuring {
         state: &WorkflowState,
         sessions: Vec<Vec<Analysis>>,
     ) -> Result<Next, Fault>;
+
+    fn published(&self, _pooled: &Pooled) -> Result<Vec<u8>, Fault> {
+        Err(value_error("the pool publishes nothing of its entries"))
+    }
 }
 
 /// A pool's catalog of the stages' (`signoff_prepared::Measurement`): its
@@ -700,12 +707,15 @@ pub const POOL_FLAGS: [&str; 9] = [
 ];
 
 /// What a planner takes beside a pool's files, `POOL_FLAGS`: where it
-/// writes its plan and its simulations, the plan of the stage before, the
-/// stage's number and how many stages the pool has, and of the stages so
-/// far each index and file of simulations and each set's results.
-const STAGE_FLAGS: [&str; 8] = [
+/// writes its plan and its simulations, and of its first round where it
+/// publishes what its measurements say of its entries, the plan of the
+/// stage before, the stage's number and how many stages the pool has, and
+/// of the stages so far each index and file of simulations and each set's
+/// results.
+const STAGE_FLAGS: [&str; 9] = [
     "simulation-plan-out",
     "simulation-simulations-out",
+    "simulation-entries-out",
     "simulation-previous",
     "simulation-stage",
     "simulation-stages",
@@ -719,6 +729,9 @@ pub struct Planning {
     pub paths: Paths,
     pub plan: PathBuf,
     pub simulations: PathBuf,
+    /// Where it publishes what its measurements say of its entries
+    /// (`Measuring::published`), of its first round alone.
+    pub entries: Option<PathBuf>,
     pub previous: Option<PathBuf>,
     pub stage: u32,
     pub stages: u32,
@@ -791,6 +804,7 @@ impl Planning {
             paths: flags.paths(answers)?,
             plan: PathBuf::from(flags.required("simulation-plan-out")?),
             simulations: PathBuf::from(flags.required("simulation-simulations-out")?),
+            entries: flags.one("simulation-entries-out")?.map(PathBuf::from),
             previous: flags.one("simulation-previous")?.map(PathBuf::from),
             stage,
             stages,
@@ -816,7 +830,11 @@ impl Planning {
 /// identity of that catalog (`Given::identity`), and writes the plan and
 /// the simulations: in the last stage, refused, in `exceeded`'s words,
 /// where a measurement isn't complete or a simulation is planned (the
-/// planners' `main`).
+/// planners' `main`). Where the run names a file of its entries, of the
+/// first round, it writes there what the measurements publish of the
+/// catalog (`Measuring::published`), once the stage is planned, which
+/// changes neither the plan nor the simulations; refused at a later stage,
+/// which a copied round, which runs no planner, would not write.
 ///
 /// # Safety
 ///
@@ -830,6 +848,12 @@ pub unsafe fn planned(
     catalog: impl FnOnce(&Given) -> Result<(Box<dyn Measuring + '_>, Pooled), Fault>,
     exceeded: &str,
 ) -> Result<(), Fault> {
+    if run.entries.is_some() && run.stage != 0 {
+        return Err(value_error(format!(
+            "a pool publishes its entries in its first round, not at stage {}",
+            run.stage
+        )));
+    }
     let given = Given::read(&run.paths)?;
     let (measuring, pooled) = catalog(&given)?;
     let identity = given.identity(kind, &pooled);
@@ -854,9 +878,17 @@ pub unsafe fn planned(
     if run.last {
         last_stage(&stage, exceeded)?;
     }
+    let published = match &run.entries {
+        Some(path) => Some((path, measuring.published(&pooled)?)),
+        None => None,
+    };
     write_simulations(&stage.simulations, &run.simulations)?;
     std::fs::write(&run.plan, stage.plan.encode_to_vec())
-        .map_err(|e| Fault::Io(format!("{}: {e}", run.plan.display())))
+        .map_err(|e| Fault::Io(format!("{}: {e}", run.plan.display())))?;
+    if let Some((path, bytes)) = published {
+        std::fs::write(path, bytes).map_err(|e| Fault::Io(format!("{}: {e}", path.display())))?;
+    }
+    Ok(())
 }
 
 /// What a pool's readers couldn't read of its stages, as a fault: what the

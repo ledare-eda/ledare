@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// What the electromigration check's pool publishes of its activities'
+// entries (ledare/toolbox/signoff/pools/em_plan.rs, `entries`), an output of
+// its first round, `<pool>/entries.binpb`, which every later round carries
+// (`SimulationsInfo.entries` in ledare/spec/simulation.bzl): which
+// conditions each stored entry stands for, and of each stored entry the
+// vector of each path into the block. A reader of the pool's plots finds a
+// row's plot and its columns by these, and runs no planner
+// (proposals/looks.md, "A query of what the block simulates").
+syntax = "proto3";
+
+package ledare;
+
+message ElectromigrationEntries {
+  // Each activity that the block's spec declares, in its order, each with
+  // the conditions of the use that the pool plans it at. None of a pool that
+  // plans nothing.
+  repeated Activity activities = 1;
+  // Each stored entry of an activity, in the order of the stored entries.
+  repeated Stored stored = 2;
+
+  // A condition of the use, every field of it, as the pool's planning
+  // holds it (`signoff_readings::Condition`).
+  message Condition {
+    string corner = 1;
+    string passive_corner = 2;
+    double temperature_c = 3;
+    // Its supply's scale of the use's nominal, as the use states it.
+    double supply_scale = 4;
+    // In volts.
+    double vdd = 5;
+    // As a reading names it.
+    string described = 6;
+  }
+
+  message Activity {
+    // As the spec keys it.
+    string name = 1;
+    // Each condition at which the pool plans the activity, in the use's
+    // order, a condition's place among them its place here.
+    repeated At conditions = 2;
+  }
+
+  // An activity at a condition: the pool's logical entry, `bench/<n>`, by
+  // which its readings name it; its condition, as written; and the stored
+  // entry that simulates it, `bench/<k>`, as the plan names it, which
+  // several conditions that differ only in their passive corner may share.
+  message At {
+    string logical = 1;
+    Condition condition = 2;
+    string stored = 3;
+  }
+
+  // A stored entry of an activity: its id, `bench/<k>`; the activity; the
+  // condition that it is simulated at, its first logical entry's; and the
+  // vector of each path into the block that its simulation of the metered
+  // testbench keeps (transform.rs's `metered_paths`), the nets sorted by
+  // their paths, then each device's terminals in the metered copy's order.
+  message Stored {
+    string id = 1;
+    string activity = 2;
+    Condition condition = 3;
+    repeated Path paths = 4;
+  }
+
+  // A path of the testbench into the block, written with a slash, a net's,
+  // "DUT/tail", "DUT/X1/mid", or a device's terminal's, "DUT/M1.d", and
+  // what the simulation keeps of it, by its name in the metered testbench,
+  // which the stage's index binds to the vector of the plot
+  // (index.proto's `Bindings`). A path is once of each kind, a net's and a
+  // terminal's, but a net named for a terminal, as the StrongARM's drain of
+  // M1, "M1.d", has the terminal's path, which the kind tells apart.
+  message Path {
+    string path = 1;
+    oneof vector {
+      // The voltage of the testbench's net, of a net inside the block its
+      // path's, "DUT.X1.mid", of a port of the block the net that it is
+      // on. The testbench's ground, which no vector holds, is at 0 V.
+      string net = 2;
+      // The current through the testbench's 0 V source,
+      // `VMETERED<k>_<terminal>`, from the net into the terminal.
+      string source = 3;
+    }
+  }
+}

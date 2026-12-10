@@ -288,6 +288,7 @@ def pool_estimates_tests(name, of, pdk, exceptions, absent):
         absent = _NOT_GIVEN,
         arguments = ["--pdk=" + pdk, "--block=//%s:%s" % (package, of)],
         file_targets = given_targets,
+        entries = True,
         files = dict(given, **{"--answers": own_answers}),
         stages = 2,
         target_under_test = ":" + pool,

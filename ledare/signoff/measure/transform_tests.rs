@@ -18,8 +18,8 @@ use signoff_readings::{Class, Raised};
 use spec_fixtures::compile;
 
 use super::{
-    current_probes, flat_devices, held_devices, metered, passive_analyses, passive_bench,
-    unit_bench,
+    MeteredPath, MeteredVector, current_probes, flat_devices, held_devices, metered, metered_paths,
+    passive_analyses, passive_bench, unit_bench,
 };
 use crate::extract::read_currents;
 use crate::testing::{
@@ -255,6 +255,98 @@ fn a_transient_of_the_devices_placed_in_the_bench() {
         stack().modules,
     );
     assert_eq!(found, expected);
+}
+
+/// `metered_paths`' paths and their vectors, `(path, net)` each of a net
+/// and `(path, source)` each of a terminal's current.
+fn paths_of(nets: &[(&str, &str)], currents: &[(&str, &str)]) -> Vec<MeteredPath> {
+    let net = |(path, net): &(&str, &str)| MeteredPath {
+        path: path.to_string(),
+        vector: MeteredVector::Net(net.to_string()),
+    };
+    let current = |(path, source): &(&str, &str)| MeteredPath {
+        path: path.to_string(),
+        vector: MeteredVector::Source(source.to_string()),
+    };
+    nets.iter()
+        .map(net)
+        .chain(currents.iter().map(current))
+        .collect()
+}
+
+/// Each path into the block that a simulation of the metered testbench
+/// keeps names its vector there: a net inside the block, "DUT/X1/mid", is
+/// the testbench's net of its path, which the metered copy places; a port of
+/// the block, "DUT/iin", the net that it is on, the ground's among them; a
+/// port of an instance inside the block, X1's iin, is the net of the module
+/// that holds it, and no path of its own; and each device's terminal,
+/// "DUT/X1/M1.d", the current through its 0 V source, by the device's
+/// number in the metered copy. Each net and each source is the metered
+/// copy's own.
+#[test]
+fn each_path_names_its_vector_in_the_metered_testbench() {
+    let terminals = |k: usize, path: &str| -> Vec<(String, String)> {
+        ["d", "g", "s", "b"]
+            .iter()
+            .map(|terminal| {
+                (
+                    format!("{path}.{terminal}"),
+                    format!("VMETERED{k}_{terminal}"),
+                )
+            })
+            .collect()
+    };
+    let cases = [
+        (
+            nested(),
+            pulsed(false),
+            vec![
+                ("DUT/X1/mid", "DUT.X1.mid"),
+                ("DUT/iin", "iin"),
+                ("DUT/vss", "gnd"),
+            ],
+            [terminals(0, "DUT/X1/M1"), terminals(1, "DUT/X1/M2")].concat(),
+        ),
+        (
+            mirror(),
+            fed(&mirror()),
+            vec![("DUT/iin", "iin"), ("DUT/iout", "iout"), ("DUT/vss", "gnd")],
+            [terminals(0, "DUT/M1"), terminals(1, "DUT/M2")].concat(),
+        ),
+    ];
+    for (dut, bench, nets, currents) in cases {
+        let currents: Vec<(&str, &str)> = currents
+            .iter()
+            .map(|(path, source)| (path.as_str(), source.as_str()))
+            .collect();
+        let found = metered_paths(&bench, &dut).expect("the paths");
+        assert_eq!(found, paths_of(&nets, &currents));
+        let copy = metered(&bench, &dut).expect("the metered copy");
+        let Some(module::Body::Netlist(netlist)) = &copy
+            .modules
+            .iter()
+            .find(|found| found.name == copy.top)
+            .expect("the copy's testbench")
+            .body
+        else {
+            unreachable!("the copy's netlist")
+        };
+        for found in &found {
+            match &found.vector {
+                MeteredVector::Net(net) => assert!(netlist.nets.contains(net), "{net}"),
+                MeteredVector::Source(source) => assert!(
+                    netlist.devices.iter().any(|device| &device.name == source),
+                    "{source}"
+                ),
+            }
+        }
+    }
+    assert_eq!(
+        metered_paths(&pulsed(false), &mirror()),
+        Err(refused(
+            "the operating point's testbench pulsed places mirror 0 times; it is to place it once"
+        ))
+    );
 }
 
 /// Replaces operating_point_test.py's

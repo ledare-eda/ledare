@@ -38,11 +38,15 @@ use signoff_readings::{Class, Failure, Raised};
 use spec_decode::stages::Stages;
 use spec_fixtures::compile;
 
+use entries_rust_proto::ledare::ElectromigrationEntries;
+use entries_rust_proto::ledare::electromigration_entries::{self as published, path};
+use spec_fixtures::conditions::ALL_PASSIVE_CORNERS;
+
 use super::{
-    EXCEEDED, Electromigration, Period, catalog, conditions, kept_channels, metered_transient,
-    state_bytes, workflow,
+    EXCEEDED, Electromigration, Period, catalog, conditions, entries_of, kept_channels,
+    metered_transient, start, state_bytes, workflow,
 };
-use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled};
+use crate::layout_pool::{Catalog, Entry, Measure, Measuring, Pooled, stored_id};
 use crate::pools_testing::{
     Fixed, Scratch, compiled, gf180_config_without, gf180_facts, given, runfile_path,
 };
@@ -1245,4 +1249,292 @@ fn physics_a_stored_transient_reads_as_the_whole() {
     });
     assert_eq!(a.0, 2);
     assert_eq!(a, b);
+}
+
+/// The conditions of the mirror's use at `supplies` of the nominal, each
+/// MOSFET corner with each passive corner.
+fn use_at(hooks: &Fixed) -> Vec<signoff_readings::Condition> {
+    let given = given(None);
+    conditions(&given, Some(hooks), || given.tech()).expect("the conditions")
+}
+
+/// The published condition of `condition`, every field of it.
+fn condition_of(condition: &signoff_readings::Condition) -> published::Condition {
+    published::Condition {
+        corner: condition.corner.clone(),
+        passive_corner: condition.passive_corner.clone(),
+        temperature_c: condition.temperature_c,
+        supply_scale: condition.supply_scale,
+        vdd: condition.vdd,
+        described: condition.described.clone(),
+        ..Default::default()
+    }
+}
+
+/// What the pool publishes of its entries names, of each activity at each
+/// condition of the use, in its order, the logical entry and the stored
+/// entry that simulates it: the conditions that differ only in their
+/// passive corner, five of them, share one stored entry, which is simulated
+/// at the first of them, and which publishes the activity and that
+/// condition; and each stored entry stands for those conditions alone. A DC
+/// state's entries it leaves out, its stored entries' ids skipped; two
+/// activities each have their own entries; the bytes that the measurements
+/// publish are the message's; and a pool that plans nothing publishes
+/// nothing.
+#[test]
+fn a_stored_entry_publishes_the_conditions_that_it_stands_for() {
+    let mut hooks = Fixed::of(&["rest"], &["cycling", "idling"]);
+    hooks.lifetime = Ok(crate::pools_testing::lifetime(125.0, &[0.9, 1.0]));
+    let at = use_at(&hooks);
+    assert_eq!(at.len(), 50);
+    let dut = mirror();
+    let pooled = super::pooled(Some(&hooks), &dut, &at, &gf180_facts());
+    assert_eq!((pooled.logical.len(), pooled.stored.len()), (150, 30));
+    let found = entries_of(Some(&hooks), &dut, &pooled).expect("the entries");
+    assert_eq!(
+        found
+            .activities
+            .iter()
+            .map(|activity| activity.name.as_str())
+            .collect::<Vec<_>>(),
+        ["cycling", "idling"]
+    );
+    // Each activity at each condition, in the use's order.
+    let mut members: BTreeMap<String, Vec<(String, published::Condition)>> = BTreeMap::new();
+    for activity in &found.activities {
+        assert_eq!(activity.conditions.len(), at.len(), "{}", activity.name);
+        for (place, (published, condition)) in activity.conditions.iter().zip(&at).enumerate() {
+            let index = pooled
+                .logical
+                .iter()
+                .position(|entry| entry.id == published.logical)
+                .expect("a logical entry");
+            let entry = &pooled.logical[index];
+            assert_eq!(entry.measure, Measure::Period(activity.name.clone()));
+            assert_eq!(&entry.condition, condition, "{} at {place}", activity.name);
+            assert_eq!(
+                published.condition.as_option(),
+                Some(&condition_of(condition))
+            );
+            assert_eq!(published.stored, stored_id(pooled.of[index]));
+            members
+                .entry(published.stored.clone())
+                .or_default()
+                .push((activity.name.clone(), condition_of(condition)));
+        }
+    }
+    // Each stored entry of an activity, in their order, the DC state's
+    // skipped: of each supply, the state's and each activity's, five
+    // MOSFET corners each.
+    let ids: Vec<&str> = found.stored.iter().map(|s| s.id.as_str()).collect();
+    let expected: Vec<String> = (0..30).filter(|k| k % 3 != 0).map(stored_id).collect();
+    assert_eq!(ids, expected);
+    for stored in &found.stored {
+        let k: usize = stored.id["bench/".len()..].parse().expect("its position");
+        let own = pooled.own(k);
+        assert_eq!(own.measure, Measure::Period(stored.activity.clone()));
+        let simulated = condition_of(&own.condition);
+        assert_eq!(stored.condition.as_option(), Some(&simulated));
+        // The conditions that it stands for, which differ only in their
+        // passive corner, the first its own.
+        let standing = &members[&stored.id];
+        let passives: Vec<&str> = standing
+            .iter()
+            .map(|(_, condition)| condition.passive_corner.as_str())
+            .collect();
+        assert_eq!(passives, ALL_PASSIVE_CORNERS, "{}", stored.id);
+        assert_eq!(standing[0], (stored.activity.clone(), simulated.clone()));
+        for (activity, condition) in standing {
+            assert_eq!(activity, &stored.activity);
+            let same = |c: &published::Condition| {
+                (
+                    c.corner.clone(),
+                    c.temperature_c.to_bits(),
+                    c.supply_scale.to_bits(),
+                    c.vdd.to_bits(),
+                )
+            };
+            assert_eq!(same(condition), same(&simulated));
+        }
+        assert_eq!(
+            standing.len(),
+            pooled.stored[k].len(),
+            "{}: the conditions that its group holds",
+            stored.id
+        );
+    }
+    let measured = Electromigration {
+        hooks: Some(Box::new(hooks.clone())),
+        dut: &dut,
+    };
+    let bytes = measured.published(&pooled).expect("the bytes");
+    assert_eq!(
+        ElectromigrationEntries::decode_from_slice(&bytes).expect("the message"),
+        found
+    );
+    // Of a pool that plans nothing, nothing.
+    assert_eq!(
+        entries_of(None, &dut, &Pooled::apart(Vec::new())),
+        Ok(ElectromigrationEntries::default())
+    );
+}
+
+/// The nested stack in testing.rs's pulsed bench, its activity "cycling"
+/// at the use's first condition alone, and the pool's catalog of it, one
+/// stored entry.
+fn nested_pool() -> (Fixed, Package, Pooled) {
+    let hooks = Fixed {
+        bench: pulsing(),
+        ..Fixed::of(&[], &["cycling"])
+    };
+    let dut = nested();
+    let pooled = super::pooled(Some(&hooks), &dut, &planned_at(1), &gf180_facts());
+    assert_eq!(pooled.stored.len(), 1);
+    (hooks, dut, pooled)
+}
+
+/// The paths that the nested stack's one stored entry publishes, each with
+/// what its simulation keeps of it: `(path, net)` or `(path, source)`.
+fn published_paths(found: &ElectromigrationEntries) -> Vec<(String, path::Vector)> {
+    let [stored] = found.stored.as_slice() else {
+        panic!("one stored entry: {:?}", found.stored)
+    };
+    stored
+        .paths
+        .iter()
+        .map(|found| {
+            (
+                found.path.clone(),
+                found.vector.clone().expect("its vector"),
+            )
+        })
+        .collect()
+}
+
+/// Each path into the block that the stored entry publishes is a net or a
+/// source of its metered testbench that the stage's index binds, through
+/// which its reader finds the plot's vector: a net inside the block,
+/// "DUT/X1/mid", and each device's terminal current, "DUT/X1/M1.d", among
+/// them. The testbench's ground, which a port of the block is on, has no
+/// binding, as no vector holds it.
+#[test]
+fn each_published_path_is_bound_in_the_stages_index() {
+    let (hooks, dut, pooled) = nested_pool();
+    let found = entries_of(Some(&hooks), &dut, &pooled).expect("the entries");
+    let paths = published_paths(&found);
+    let net = |name: &str| path::Vector::Net(name.to_string());
+    let source = |name: &str| path::Vector::Source(name.to_string());
+    let mut expected = vec![
+        ("DUT/X1/mid".to_string(), net("DUT.X1.mid")),
+        ("DUT/iin".to_string(), net("iin")),
+        ("DUT/vss".to_string(), net("gnd")),
+    ];
+    for (k, device) in ["M1", "M2"].iter().enumerate() {
+        for terminal in ["d", "g", "s", "b"] {
+            expected.push((
+                format!("DUT/X1/{device}.{terminal}"),
+                source(&format!("VMETERED{k}_{terminal}")),
+            ));
+        }
+    }
+    assert_eq!(paths, expected);
+    let measured = Electromigration {
+        hooks: Some(Box::new(hooks)),
+        dut: &dut,
+    };
+    let stage = plan_stage(
+        &Catalog::new(&pooled, &measured, DcTerminalsState::FULL_NAME),
+        "pool",
+        &[],
+        None,
+        &no_stages(),
+        2,
+        0,
+    )
+    .expect("the stage");
+    let output = compiled(&stage.simulations, gf180_config_without(&[]), gf180_facts())
+        .expect("the stage compiled");
+    let [located] = output.compiled.simulations.as_slice() else {
+        panic!("one simulation")
+    };
+    let bindings = &output.compiled.bindings[located.bindings as usize];
+    let bound = |of: &[index_rust_proto::ledare::sim::Bound], name: &str| {
+        of.iter().any(|found| found.name == [name.to_string()])
+    };
+    for (path, vector) in &paths {
+        match vector {
+            path::Vector::Net(name) if name == "gnd" => {
+                assert!(!bound(&bindings.nets, name), "{path}: the ground")
+            }
+            path::Vector::Net(name) => assert!(bound(&bindings.nets, name), "{path}: {name}"),
+            path::Vector::Source(name) => {
+                assert!(bound(&bindings.sources, name), "{path}: {name}")
+            }
+        }
+    }
+}
+
+/// Each path that the stored entry publishes names its vector in the stored
+/// plot, as its reader finds it through the stage's index: simulated by the
+/// solver's kernel, a terminal's current is the series that the check reads
+/// of it (`metered_currents`), a net inside the block, "DUT/X1/mid", the
+/// voltage of the nets of the terminals on it, the ground 0 V.
+#[test]
+fn physics_each_published_path_names_its_vector_in_the_stored_plot() {
+    let (hooks, dut, pooled) = nested_pool();
+    let found = entries_of(Some(&hooks), &dut, &pooled).expect("the entries");
+    let Start::Once(simulations) = start(&hooks, &dut, pooled.own(0)).expect("the stage") else {
+        panic!("an activity's one stage")
+    };
+    let sessions = simulated(simulations, "published");
+    let plot = &sessions[0][0];
+    let bench = hooks.bench.clone();
+    let currents = metered_currents(&bench, &dut, plot).expect("the currents");
+    let volts = metered_voltages(&bench, &dut, plot).expect("the voltages");
+    let series = |device: &str, terminal: &str, of: &Terminals<Vec<f64>>| -> Vec<f64> {
+        of.get(&device.to_string())
+            .and_then(|terminals| terminals.get(&terminal.to_string()))
+            .cloned()
+            .expect("the terminal's series")
+    };
+    let mut read = 0;
+    for (path, vector) in published_paths(&found) {
+        match vector {
+            path::Vector::Source(name) => {
+                let (device, terminal) =
+                    path["DUT/X1/".len()..].split_once('.').expect("a terminal");
+                let found = reals_of(plot.i(&name).expect("the current"));
+                assert_eq!(
+                    found,
+                    series(&format!("XX1.{device}"), terminal, &currents),
+                    "{path}"
+                );
+                read += 1;
+            }
+            path::Vector::Net(name) => {
+                let found = reals_of(plot.v(&name, &[]).expect("the voltage"));
+                // A terminal on the net, whose 0 V source holds its own net
+                // at the same voltage.
+                let on = match path.as_str() {
+                    "DUT/X1/mid" => ("XX1.M2", "d"),
+                    "DUT/iin" => ("XX1.M1", "d"),
+                    "DUT/vss" => ("XX1.M2", "s"),
+                    other => panic!("a net of no terminal: {other}"),
+                };
+                let terminal = series(on.0, on.1, &volts);
+                assert_eq!(found.len(), terminal.len(), "{path}");
+                for (a, b) in found.iter().zip(&terminal) {
+                    assert!(
+                        (a - b).abs() <= 1e-6,
+                        "{path}: {a} where its terminal's is {b}"
+                    );
+                }
+                if path == "DUT/vss" {
+                    assert!(found.iter().all(|&v| v == 0.0), "{path}: the ground");
+                }
+                read += 1;
+            }
+        }
+    }
+    assert_eq!(read, 11);
 }

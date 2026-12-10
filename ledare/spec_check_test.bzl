@@ -173,6 +173,31 @@ def _spec_simulations_test_impl(ctx):
                 asserts.true(env, flag + "=" + found.path in plan.argv, "%s's last round plans with %s %s" % (target.label, flag, found.short_path))
                 asserts.true(env, found in inputs, "%s's last round reads %s" % (target.label, found.short_path))
 
+    # What the first round publishes of the pool's entries, the
+    # electromigration check's pool's alone: its planning action's output,
+    # which every later round carries to the pool's SimulationsInfo, a round
+    # that is copied too, as none plans it again (proposals/looks.md, step 7).
+    published = [
+        (index, argument.removeprefix("--simulation-entries-out="))
+        for index, plan in enumerate(plans)
+        for argument in plan.argv
+        if argument.startswith("--simulation-entries-out=")
+    ]
+    if ctx.attr.entries:
+        path = "%s/%s/entries.binpb" % (target.label.package, target.label.name)
+        asserts.equals(env, [0], [index for index, _ in published], "%s publishes its entries in its first round alone" % target.label)
+        asserts.true(env, info.entries != None, "%s's SimulationsInfo carries its entries" % target.label)
+        if published and info.entries:
+            asserts.equals(env, path, info.entries.short_path)
+            asserts.equals(env, info.entries.path, published[0][1], "%s's first round writes the entries that its pool carries" % target.label)
+            asserts.true(env, info.entries in plans[0].outputs.to_list(), "%s's first round declares its entries" % target.label)
+            asserts.true(env, info.entries in target[DefaultInfo].files.to_list(), "%s's outputs hold its entries" % target.label)
+        for plan in plans[1:]:
+            asserts.equals(env, [], [found.short_path for found in plan.outputs.to_list() if found.basename == "entries.binpb"], "%s's later rounds declare no entries" % target.label)
+    else:
+        asserts.equals(env, [], published, "%s publishes no entries" % target.label)
+        asserts.equals(env, None, info.entries, "%s's SimulationsInfo carries no entries" % target.label)
+
     for plan in plans:
         for argument in ctx.attr.arguments:
             asserts.true(env, argument in plan.argv, "%s plans with %s" % (target.label, argument))
@@ -188,13 +213,16 @@ def _spec_simulations_test_impl(ctx):
 # schedule gives, with `arguments` and
 # `files`, a dict from flag to the short path of the file that it names,
 # `file_targets`, a dict from flag to a single-file target checked by
-# execution path, and none of the flags of `absent`.
+# execution path, and none of the flags of `absent`; and that it publishes
+# its entries in its first round, which its SimulationsInfo carries, where
+# `entries`, and none where not.
 spec_simulations_test = analysistest.make(
     _spec_simulations_test_impl,
     extra_target_under_test_aspects = [pool_actions],
     attrs = {
         "absent": attr.string_list(),
         "arguments": attr.string_list(mandatory = True),
+        "entries": attr.bool(default = False),
         "file_targets": attr.string_keyed_label_dict(allow_files = True),
         "files": attr.string_dict(mandatory = True),
         "stages": attr.int(default = 1),
