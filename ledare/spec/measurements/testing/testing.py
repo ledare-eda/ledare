@@ -102,10 +102,10 @@ from ledare.spec.measurements.protocol import (
     pack as _pack,
 )
 from ledare.spec.measurements.protocol import (
-    results_of as _results_of,
+    planned_proto as _planned_proto,
 )
 from ledare.spec.measurements.protocol import (
-    simulation_proto as _simulation_proto,
+    results_of as _results_of,
 )
 from ledare.spec.preparation_pb2 import WorkflowState as _WorkflowState
 
@@ -756,8 +756,9 @@ def simulate_plans(
     pdk: str = _DEFAULT_PDK,
     timeout: int = 60,
 ) -> list[_protocol_pb2.SimulationResult]:
-    """Compiles and simulates raw measurement `Simulation` plans on
-    `testbench` at the PDK's nominal condition."""
+    """Compiles and simulates raw measurement `Simulation` plans, one
+    stage's, with their names, on `testbench` at the PDK's nominal
+    condition."""
     loaded = _pdk_testing.load(pdk)
     proto = _fixture_proto(testbench)
     (condition,) = _nominal.resolve(loaded)
@@ -776,9 +777,7 @@ def simulate_plans(
             responses=[
                 _protocol_pb2.Response(
                     id="plan",
-                    planned=_protocol_pb2.Planned(
-                        plans=[_simulation_proto(plan) for plan in plans]
-                    ),
+                    planned=_planned_proto(plans),
                 )
             ]
         ),

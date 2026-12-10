@@ -35,6 +35,12 @@ message StageSimulation {
   // The choices of `estimates` that its Monte Carlo sample deals, by their
   // positions there; none where it deals none.
   repeated uint32 estimates = 6;
+  // What its type named it when it planned it, such as "code 3071", unique
+  // among its invocation's simulations of the stage; empty where its type
+  // named it not. Its readers' alone: a compile program puts it in no deck
+  // and no request, so a name changes no session (proposals/looks.md,
+  // step 10).
+  string name = 7;
 }
 
 // A block's choice of one of its simulator's estimates.

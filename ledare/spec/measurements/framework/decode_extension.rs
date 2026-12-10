@@ -259,24 +259,26 @@ mod _decode {
     }
 
     /// Each of `plans`, each a `ledare.sim.Simulation`'s bytes, that the call
-    /// `id` planned, of its fixture and condition in `compile_inputs`, a
-    /// `CompileInputs`' bytes, as a file of simulations of it alone, a
-    /// `StageSimulations`' bytes (`stages::alone`), in order. Raises
-    /// `ValueError` where a message doesn't decode or the compile inputs
-    /// don't give the call.
+    /// `id` planned, with its name of `names` (`Planned.names`), of its
+    /// fixture and condition in `compile_inputs`, a `CompileInputs`' bytes,
+    /// as a file of simulations of it alone, a `StageSimulations`' bytes
+    /// (`stages::alone`), in order. Raises `ValueError` where a message
+    /// doesn't decode, the compile inputs don't give the call, or the names
+    /// aren't the plans' (`stages::names`).
     #[pyfunction]
     fn alone<'py>(
         py: Python<'py>,
         compile_inputs: &[u8],
         id: &str,
         plans: Vec<Vec<u8>>,
+        names: Vec<String>,
     ) -> PyResult<Vec<Bound<'py, PyBytes>>> {
         let inputs = decode_msg::<protocol::CompileInputs>(compile_inputs, "CompileInputs")?;
         let plans = plans
             .iter()
             .map(|bytes| decode_msg::<compile::Simulation>(bytes, "Simulation"))
             .collect::<PyResult<Vec<_>>>()?;
-        Ok(stages::alone(&inputs, id, &plans)
+        Ok(stages::alone(&inputs, id, &plans, &names)
             .map_err(refused)?
             .iter()
             .map(|file| PyBytes::new(py, &file.encode_to_vec()))

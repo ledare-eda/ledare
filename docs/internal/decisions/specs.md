@@ -3061,6 +3061,35 @@ view, as a message of the protocol's own (the deck compiler would convert it to
 `SourceValue`, and a test would hold the two alike, for a name:
 proposals/done/measurement_api.md, Decided 2).
 
+**A type's simulation may carry a name, which travels with the stage's
+simulations to their readers and is in no deck and no request.** What simulation
+7 of a call is, code 3071 or the level at 3.06 V, only its type knows, so a type
+states it as it plans the simulation (`Simulation.name`, optional,
+`measurement_type.py`). The program writes each stage's names beside its plans
+(`Planned.names`, protocol.proto), none where the type named none, so that a
+type that names nothing writes its responses as before, and refuses an empty
+name and two simulations of one stage of a call of one name (protocol.py,
+`planned_proto`); the runner, and an in-process caller of a call alone, carry
+each name into the stage's file of simulations (`StageSimulation.name`,
+ledare/sim/simulations.proto; `stages::names`, `gathered` and `stages::alone`),
+refusing names that aren't one a plan or two alike there too, and
+`stages::Simulated` gives it to every reader of a stage. The name is no field of
+`ledare.sim.Simulation`, which a compile program lowers, so the PDK's compile
+program doesn't read it: a named stage compiles to the unnamed one's requests,
+index and state to the byte (batch_tests.rs,
+`a_simulations_name_changes_no_request`; the runner's and the program's tests),
+a name changes no session and simulates nothing again, and the pool gate,
+comparing the pools of a type that names its simulations across the change,
+finds no request that differs. The StrongARM's decision threshold names its
+scans and the current DAC's transfer and transition their codes
+(proposals/looks.md, step 10). *Rejected:* a name in `ledare.sim.Simulation`
+(the compile program's input, which would then have to leave it out of the
+request by a rule of its own, of every PDK's program); a name in the deck, as a
+comment (every request of a named simulation would change, and its sessions
+simulate again); names of a look's own (a look can't know what a type chose a
+simulation to be); a stage's position alone (what a reader of a call's plots
+must then know of the type's code).
+
 **`ledare_measurement` makes a type's description at build time,
 `<name>_description`, its program run with `--describe`, a
 `ledare.measurements.Description` (description.proto) of its parameters' and its

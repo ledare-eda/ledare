@@ -50,14 +50,18 @@ pub struct Stages {
 
 /// A simulation of a stage, as its stage's index places it: its stage and
 /// its position in the stage's file of simulations, what was planned of it,
-/// what it simulates (its analyses, probes and kept devices) and its
-/// fixture, and its member, its place in its member's session and its
-/// bindings, the compile program's.
+/// the name that its type gave it, what it simulates (its analyses, probes
+/// and kept devices) and its fixture, and its member, its place in its
+/// member's session and its bindings, the compile program's.
 #[derive(Clone, Copy, Debug)]
 pub struct Simulated<'a> {
     pub stage: u32,
     pub position: u32,
     pub planned: &'a StageSimulation,
+    /// What its type named it (`StageSimulation.name`), such as "code
+    /// 3071"; none where its type named it not, as it is then known by its
+    /// place alone.
+    pub name: Option<&'a str>,
     pub simulation: &'a compile::Simulation,
     pub fixture: &'a compile::Fixture,
     pub member: &'a Member,
@@ -216,6 +220,7 @@ impl Stages {
             stage,
             position,
             planned,
+            name: Some(planned.name.as_str()).filter(|name| !name.is_empty()),
             simulation,
             fixture,
             member,
@@ -991,16 +996,45 @@ pub fn refusal(problems: &[String], session: &str) -> Option<String> {
     ))
 }
 
+/// Each name of `names`, a call's of its stage's `plans` simulations as its
+/// type's program wrote them (`Planned.names`), by its simulation's
+/// position, empty where its type named it not: none where `names` is
+/// empty; or why they aren't one each, or two are one name, which a
+/// reader of a name couldn't tell apart.
+pub fn names(plans: usize, names: &[String]) -> Result<Vec<&str>, String> {
+    if names.is_empty() {
+        return Ok(vec![""; plans]);
+    }
+    if names.len() != plans {
+        return Err(format!(
+            "{} names of {plans} simulations, where a name is each simulation's or none is",
+            names.len()
+        ));
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    for name in names.iter().filter(|name| !name.is_empty()) {
+        if !seen.insert(name.as_str()) {
+            return Err(format!(
+                "two simulations of a stage are named {}",
+                ledare_literals::quoted(name)
+            ));
+        }
+    }
+    Ok(names.iter().map(String::as_str).collect())
+}
+
 /// The simulation `simulation` that the call `invocation` planned at
-/// `position` among its simulations of a stage, of the fixture at `fixture`
-/// in its stage's file of simulations, at `condition`, as a planner writes it
-/// into the file (`StageSimulation`): a Monte Carlo sample deals every one of
-/// the block's `estimates` choices of the simulator's estimates, as each
-/// condition carried them before; a nominal simulation deals none, as the
-/// deck compiler dropped a nominal condition's.
+/// `position` among its simulations of a stage, named `name` by its type
+/// (empty where it named it not), of the fixture at `fixture` in its stage's
+/// file of simulations, at `condition`, as a planner writes it into the file
+/// (`StageSimulation`): a Monte Carlo sample deals every one of the block's
+/// `estimates` choices of the simulator's estimates, as each condition
+/// carried them before; a nominal simulation deals none, as the deck
+/// compiler dropped a nominal condition's.
 pub fn planned(
     invocation: &str,
     position: u32,
+    name: &str,
     fixture: u32,
     condition: &compile::Condition,
     simulation: &compile::Simulation,
@@ -1018,21 +1052,25 @@ pub fn planned(
         condition: MessageField::some(condition.clone()),
         simulation: MessageField::some(simulation.clone()),
         estimates: dealt,
+        name: name.to_string(),
         ..Default::default()
     }
 }
 
-/// Each of `plans`, the simulations that the call `id` planned, of its
-/// fixture and condition in `inputs`, the first round's compile inputs of its
-/// type, as a file of simulations of it alone, with the block's choices of
-/// the simulator's estimates (`planned`), in order, which the testing facade
-/// keeps of each (`PlannedSimulation.simulation`); or why the compile inputs
-/// don't give the call.
+/// Each of `plans`, the simulations that the call `id` planned, with its
+/// name of `names` (`Planned.names`), of its fixture and condition in
+/// `inputs`, the first round's compile inputs of its type, as a file of
+/// simulations of it alone, with the block's choices of the simulator's
+/// estimates (`planned`), in order, which the testing facade keeps of each
+/// (`PlannedSimulation.simulation`); or why the compile inputs don't give
+/// the call, or the names aren't the plans' ([`names`]).
 pub fn alone(
     inputs: &protocol::CompileInputs,
     id: &str,
     plans: &[compile::Simulation],
+    names: &[String],
 ) -> Result<Vec<StageSimulations>, String> {
+    let named = self::names(plans.len(), names).map_err(|why| format!("{id}: {why}"))?;
     let call = inputs
         .calls
         .iter()
@@ -1050,12 +1088,14 @@ pub fn alone(
         .ok_or_else(|| format!("call {id} has no condition"))?;
     Ok(plans
         .iter()
+        .zip(named)
         .enumerate()
-        .map(|(position, simulation)| StageSimulations {
+        .map(|(position, (simulation, name))| StageSimulations {
             fixtures: vec![fixture.clone()],
             simulations: vec![planned(
                 id,
                 u32::try_from(position).expect("a call's simulations fit in u32"),
+                name,
                 0,
                 condition,
                 simulation,

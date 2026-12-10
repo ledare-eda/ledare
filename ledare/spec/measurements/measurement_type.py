@@ -401,12 +401,21 @@ class Simulation:
     `Ac` analysis and saves no probe: the framework injects at the break
     twice and gives the loop gain there, T, as its result's `Result.broken`
     (decisions/netlists_and_simulation.md, "A break moves a device's
-    terminal onto a node of its own, ...")."""
+    terminal onto a node of its own, ...").
+
+    `name`, optional, says what the simulation is, as "code 7" or
+    "level 3.06 V": its place among the call's simulations doesn't, and the
+    type alone knows what it chose it to be. A name is unique among the
+    simulations that one stage of a call plans, which the program holds,
+    and isn't empty. It travels with the stage's simulations to their
+    readers and is in no deck and no request, so naming a simulation
+    simulates nothing again."""
 
     analyses: tuple[Analysis, ...]
     probes: tuple[str, ...] = ()
     drives: tuple[Drive, ...] = ()
     broken: str | None = None
+    name: str | None = None
 
 
 @dataclass(frozen=True)

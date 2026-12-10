@@ -323,9 +323,9 @@ pub fn gathered(
             .ok_or_else(|| format!("{id} is of {name}, which the pool's types don't hold"))?;
         Ok((found.search, found.max_stages))
     };
-    // Each invocation, and its stage's simulations where the round plans
-    // one.
-    let mut invocations: Vec<(PreparedInvocation, Option<Vec<compile::Simulation>>)> = Vec::new();
+    // Each invocation, and its stage's simulations, with their names, where
+    // the round plans one.
+    let mut invocations: Vec<(PreparedInvocation, Option<&protocol::Planned>)> = Vec::new();
     let answered = |id: &str| -> Result<&protocol::Response, String> {
         responses
             .get(id)
@@ -371,7 +371,7 @@ pub fn gathered(
                     stages: 1,
                     ..Default::default()
                 };
-                invocations.push((invocation, Some(outcome.plans.clone())));
+                invocations.push((invocation, Some(outcome)));
             }
         }
         Some(previous) => {
@@ -412,7 +412,7 @@ pub fn gathered(
                         }
                         invocation.stages += 1;
                         invocation.state = next.state.clone();
-                        invocations.push((invocation, Some(next.plans.clone())));
+                        invocations.push((invocation, Some(&**next)));
                     }
                     Some(Outcome::Error(why)) => errors.push(format!("{id}: {why}")),
                     _ => errors.push(format!("{id}'s advance gave no next stage or end")),
@@ -428,10 +428,10 @@ pub fn gathered(
     // Each fixture once, by its bytes, in the order of its first simulation.
     let mut fixtures: HashMap<Vec<u8>, u32> = HashMap::new();
     for (invocation, planned) in &mut invocations {
-        let Some(planned) = planned else {
+        let Some(planned) = *planned else {
             continue;
         };
-        if planned.is_empty() {
+        if planned.plans.is_empty() {
             errors.push(format!(
                 "{}: a measurement step must request simulations",
                 invocation.id
@@ -472,8 +472,17 @@ pub fn gathered(
                 found
             }
         };
-        let mut positions = Vec::with_capacity(planned.len());
-        for (position, simulation) in planned.iter().enumerate() {
+        // Each name travels with its simulation into the stage's file, and
+        // into no request (proposals/looks.md, step 10).
+        let named = match stages::names(planned.plans.len(), &planned.names) {
+            Ok(found) => found,
+            Err(why) => {
+                errors.push(format!("{}: {why}", invocation.id));
+                continue;
+            }
+        };
+        let mut positions = Vec::with_capacity(planned.plans.len());
+        for (position, (simulation, name)) in planned.plans.iter().zip(named).enumerate() {
             positions.push(
                 u32::try_from(simulations.simulations.len())
                     .expect("a stage's simulations fit in u32"),
@@ -481,6 +490,7 @@ pub fn gathered(
             simulations.simulations.push(stages::planned(
                 &invocation.id,
                 u32::try_from(position).expect("a stage's simulations fit in u32"),
+                name,
                 at,
                 condition,
                 simulation,

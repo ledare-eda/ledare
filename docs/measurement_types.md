@@ -180,6 +180,19 @@ block under test, where it breaks the loop.
   those values, its request to the byte, as the comparators' types were held to
   their benches' until their ports.
 
+- **A name** says what a simulation is, where its place among the call's
+  simulations doesn't. `Simulation(..., name="code 3071")` is the operating
+  point of code 3071 of the current DAC's transfer, and the StrongARM's
+  threshold names its search's scans `"coarse scan"`, `"fine scan"`,
+  `"lower end's scan"` and `"upper end's scan"`. A name is optional: a
+  simulation without one is known by its place. A good name says what the
+  simulation was chosen to be, in the words of the block's figures, a code, a
+  level such as `"level 3.06 V"` or a search's step, and is unique among the
+  simulations that one stage of a call plans. The program refuses an empty name
+  and two simulations of one stage of one name. A name travels with the stage's
+  simulations to their readers and is in no deck and no request, so naming a
+  simulation, or renaming it, simulates nothing again.
+
 - **`extract`** gives the result from `results.sessions`, each simulation's
   `Result`s (`measurement_type.Result`, requiring `AnalysisResult.ground`) in
   its plan's order. Neither the result message nor any message reachable through

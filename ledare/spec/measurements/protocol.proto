@@ -149,6 +149,13 @@ message Planned {
   // type's program and read by the deck compiler. Unset in the deck
   // compiler's response.
   repeated ledare.sim.Simulation plans = 3;
+  // Each plan's name, as the type stated it (`Simulation.name`), by its
+  // position in `plans`: none where the type named none of them, else one
+  // each, empty where it named that one not, and no two of one stage alike.
+  // The runner carries each into the stage's simulations
+  // (`StageSimulation.name`); no request holds it (proposals/looks.md,
+  // step 10).
+  repeated string names = 4;
 }
 
 // A simulation as a call's plan holds it once it is compiled in process (the

@@ -195,8 +195,9 @@ class CodeTransfer:
         fixture: Fixture,
     ) -> tuple[Simulation, ...]:
         """An operating point a code, its controls driven at the code's
-        levels; raises RoleError where a role names what the fixture lacks,
-        and ValueError for a reference that isn't positive."""
+        levels, named by the code, as "code 3071"; raises RoleError where a
+        role names what the fixture lacks, and ValueError for a reference
+        that isn't positive."""
         count = codes(parameters.controls)
         for control in parameters.controls:
             fixture.source(control)
@@ -208,7 +209,9 @@ class CodeTransfer:
         level = high(fixture, parameters.supply)
         return tuple(
             Simulation(
-                analyses=(Op(),), drives=driven(parameters.controls, code, level)
+                analyses=(Op(),),
+                drives=driven(parameters.controls, code, level),
+                name=f"code {code}",
             )
             for code in range(count)
         )
