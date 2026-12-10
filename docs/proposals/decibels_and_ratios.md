@@ -481,6 +481,10 @@ words:
   adds 0.1, as `gain + 0.1` does, and a rule against one would leave the other.
 - **A file's value converted to its field's unit when it is read.** A tolerance
   of 0.05 dB in a field in `V/V` would become 1.0058.
+- **A level accepted for a linear field and converted when it is read,** as −10
+  dBm for a field in `W`. The conversion is exact, so it would be safe, but a
+  report's limit would no longer be the figure that its file states. The strict
+  rule can be loosened to this later, where this one couldn't be tightened.
 - **A field or a figure that declares itself a gain,** so that `to()` converts
   it. One more thing to declare, for one case.
 - **Amounts and ratios as types.** Linear arithmetic makes both of the same
