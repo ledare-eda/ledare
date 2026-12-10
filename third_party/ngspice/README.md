@@ -455,6 +455,97 @@ and healthy RC transient parity. Like `op_soundness.patch` and
 `klu_refine.patch`, this patch changes the simulator binary, so every simulation
 reruns; not upstreamed.
 
+[`klu_btf_mna_matching.patch`](klu_btf_mna_matching.patch) matches the columns
+of KLU's circuit matrix as a modified nodal analysis (MNA) preorder would, by a
+structural heuristic, before KLU's block triangular form (BTF) searches any
+augmenting path (`src/maths/KLU/btf_maxtrans.c`). The circuit matrix is
+unchanged. On the decks where it was measured, `fd_ota`'s extracted netlists and
+a sample of every other block's, the order of a netlist's cards then moves KLU's
+ordering no more than AMD's own tie-breaking does (about 0.4 % of the non-zeros
+on the reproducer below).
+
+KLU runs BTF before AMD. BTF's maximum transversal (`btf_maxtrans`) matches the
+columns in equation order, each to the first free row of its column, and
+searches an augmenting path depth first for a column that finds none. A voltage
+source's branch equation, a controlled voltage source's, and a node that only
+sources and inductors touch have no diagonal entry, so such a column takes the
+first free row of its column, often another source's branch row or terminal, and
+that source's branch column then searches a path through the circuit, every
+column along which is matched to a neighbour's row instead of its own diagonal.
+On `fd_ota`'s extracted sky130A netlist under its switched-capacitor bench,
+paths of 55 to 576 equations shifted 663 diagonals through the supply and signal
+meshes. KLU then pivots on off-diagonal conductances, its pivot growth collapses
+(`klu_rgrowth` about `1e-6`), and `klu_refactor_rgrowth.patch` factors anew at
+`Common->tol = 0.5`, which multiplied the factors' non-zeros by three to four.
+Which paths the search takes follows the equations' numbering, so the cards'
+order: shuffling the cards of one extracted netlist swung KLU's non-zeros 1.4 to
+1.7 times on `fd_ota`.
+
+The patch adds a `prematch` before `maxtrans`'s augmenting paths, as SPARSE's
+`spMNA_Preorder` does for its own pivoting, reading the pattern alone. Each
+column whose diagonal is zero is matched with a free twin, a row `t` with
+entries at both `(t, c)` and `(c, t)`, as the 2-cycle of row `t` to column `c`
+and row `c` to column `t`: a source's branch and its terminal are twins through
+their ±1 incidences. A column with exactly one free twin goes first, and the
+matches cascade: a grounded source takes its node, which leaves a floating
+source stacked on it its other terminal. Each other free column with a diagonal
+entry is then matched with it, and augmenting paths are searched for the columns
+still free; a path may move a column that the pre-match matched to another row
+(a current-feedback circuit needs it to), so the matching stays maximum when the
+search runs to completion. It takes time linear in the matrix's entries (each
+column's twins are found once, through the transpose of the zero-diagonal rows,
+and its count of free twins is updated as twins are taken). The entries that it
+examines for twins count toward BTF's work, and so toward a caller's `maxwork`;
+the diagonal matches, like BTF's own cheap matches, don't. A pre-match that
+spends the limit stops pairing twins and reports it as BTF's search does (work
+`-1`). KLU's default sets no limit. No matrix entry is added or changed: every
+equation is the one ngspice solved, and `gshunt`, gmin stepping, `.nodeset` and
+`.ic` act as before; only the matching can move, and with it the order of
+independent blocks, the matching within each block (AMD orders the block's
+permuted pattern plus its transpose), the pivots and their rounding. Which
+equations form a block can move only where the matrix is structurally singular:
+every maximum matching of a structurally nonsingular matrix gives the same
+blocks (Dulmage–Mendelsohn).
+
+The rule doesn't know which equations are branches, so a reverse entry can make
+other pairs look like twins: a CCCS that feeds a VCVS's current into the VCVS's
+control pin gives the pin a twin's entries, and a lossless transmission line
+pairs its two branch equations with each other. Where a column has more than one
+free twin, which it takes can still follow the card order. Under `set ngdebug`,
+`SMPpreOrder` (`klusmp.c`) states the transversal's columns off their diagonal,
+how many of those are outside a swap, and BTF's work
+(`KLU BTF transversal: 20 of 122 columns off their diagonal, 0 of them outside swaps; BTF work 645`),
+or, where the matching is incomplete, only the structural rank and the work.
+
+[`klu_btf_mna_matching_repro.cir`](klu_btf_mna_matching_repro.cir) is an
+irregular RC mesh whose testbench has `fd_ota`'s five source-only nodes.
+[`klu_btf_mna_matching_test`](klu_btf_mna_matching_test.rs), which fails without
+the patch, holds that statement at 0 columns outside swaps and requires every
+transient to complete (`ledare-status: tran completed`): for the reproducer in
+its own and eight shuffled card orders, 20 columns off their diagonal (its ten
+sources' swaps) and KLU's non-zeros within 2 % (1,041 to 1,045; without the
+patch 1,220 to 1,679, six orderings escalating to `Common->tol = 0.5`); for a
+floating VCVS stacked on a grounded source, whose control pin a mesh reaches
+from its other terminal, the same non-zeros with either terminal numbered first
+(without the patch, and with every node given a diagonal entry, numbering `a`
+first took 8,183 to 21,044 non-zeros against 7,244 to 7,926). It also checks
+that a `.nodeset` and `gshunt` on a node that only a source touches act as in
+stock KLU; that a current-feedback deck, which needs an augmenting path to move
+columns the pre-match matched, solves; that a rank-deficient deck states its
+structural rank; that eight times an array of floating current probes, each a
+branch with two twins, takes at most 10 times BTF's work, a count that other
+processes' load doesn't move (8.0 times with the patch; the patch's first,
+quadratic pre-match, counted alike, took 63.9 times, and 1.12 s of user CPU
+against 0.19 s without the patch on a 20,000-cell array, which now takes 0.20
+s); and, through
+[`klu_btf_mna_matching_unit_test.c`](klu_btf_mna_matching_unit_test.c), that
+`btf_maxtrans` at a work limit, which no deck can set, reports a limit that the
+pre-match spent. It changes the simulator binary, so every simulation reruns;
+results move only where the matching moved
+([decisions](../../ledare/toolbox/ngspice/docs/decisions.md), "KLU's block
+triangular form matches a circuit matrix's columns as an MNA preorder does,
+..."). Not reported upstream.
+
 [`show_exact.patch`](show_exact.patch) lets `show` print each name whole and
 each real value in 17 significant digits, which read back to the same double,
 after `set show_exact`. `show` lists the instances of the circuit's state, each
@@ -732,3 +823,8 @@ its file's own).
     upstream added new `IFeval` or `NIiter` call sites or changed `PTeval`'s
     `stderr` error reporting, and run
     `//third_party/ngspice:ifeval_discarded_errors_test`.
+12. Check that `klu_btf_mna_matching.patch` still applies cleanly on top of
+    `klu_refactor_rgrowth.patch` (`src/maths/KLU/btf_maxtrans.c`,
+    `src/maths/KLU/klusmp.c`), check whether the release's KLU or BTF now
+    matches zero-diagonal columns as an MNA preorder does, and run
+    `//third_party/ngspice:klu_btf_mna_matching_test`.

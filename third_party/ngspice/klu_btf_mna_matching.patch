@@ -1,0 +1,534 @@
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-FileCopyrightText: 2004-2007 Timothy A. Davis, University of Florida
+SPDX-FileCopyrightText: 2020 Francesco Lannutti
+SPDX-License-Identifier: BSD-3-Clause AND LGPL-2.1-or-later
+
+Source: ngspice 47 (its KLU is SuiteSparse 3.7.0's KLU, AMD, BTF and COLAMD).
+
+Matches the columns of KLU's circuit matrix as a modified nodal analysis (MNA)
+preorder would, by a structural heuristic, before BTF's maximum transversal
+searches any augmenting path. The circuit matrix itself is unchanged.
+
+ngspice's KLU interface runs KLU with BTF and AMD (klu_defaults). BTF's maximum
+transversal (btf_maxtrans) matches the columns in equation order, each to the
+first free row of its column, and searches an augmenting path depth first for a
+column that finds none. In an MNA matrix, a voltage source's branch equation
+(and a controlled voltage source's, and a node that only sources and inductors
+touch) has no diagonal entry. Such a column takes the first free row of its
+column, often another source's branch row or terminal, and that source's
+branch column then searches an augmenting path through the circuit, often
+hundreds of equations long on an extracted RC network: every column along it is
+matched to a neighbour's row instead of its own diagonal. KLU orders and
+factors that permuted matrix: AMD orders the wrong pattern, the factorization
+at pivrel = 1e-3 pivots on off-diagonal conductances, its reciprocal pivot
+growth (klu_rgrowth) collapses, and klu_refactor_rgrowth.patch factors anew at
+Common->tol = 0.5, which multiplies the factors' non-zeros. Which paths the
+search takes follows the equations' numbering, so the order of the netlist's
+cards: shuffling only the card order of one extracted netlist swung KLU's
+non-zeros 1.4-1.7 times between orderings.
+
+In src/maths/KLU/btf_maxtrans.c, a new prematch runs before maxtrans's loop of
+augmenting paths, as SPARSE's spMNA_Preorder does for its own pivoting. It
+reads the matrix's pattern alone, not its values:
+
+1. Each column c whose diagonal is zero is matched with a twin, a row t with
+   entries at both (t,c) and (c,t) whose row and column are still free, as the
+   2-cycle row t to column c and row c to column t. A source's branch and its
+   terminal are such twins (their +-1 incidences). A column with exactly one
+   free twin goes first, in the order in which it came to have one, and the
+   matches cascade: a grounded source takes its node, which leaves a floating
+   source stacked on it its other terminal. Where no column has exactly one,
+   the first such column takes its first free twin.
+2. Each column still free with an entry on its diagonal is matched with it.
+3. maxtrans then searches augmenting paths, as before, for the columns still
+   free. An augmenting path may move a column matched in 1 or 2 to another row
+   (a current-feedback circuit needs it to), but never leaves it free, so the
+   matching stays maximum when the search runs to completion.
+
+It takes time and memory linear in the matrix's entries: each zero-diagonal
+column's twins are found once, through the transpose of the zero-diagonal rows,
+and each column's count of free twins is updated when a twin is taken. The
+entries that the twins' setup and matching examine are added to maxtrans's work;
+the scan for diagonals and step 2 are not, as maxtrans's own cheap matches
+aren't. Where a caller sets maxwork > 0 and the work exceeds the limit, during
+the setup or the matching of twins or by their last match, the pre-match stops
+matching twins and still does step 2, and maxtrans reports the limit reached
+(work = -1), as when its own search spends it: the columns still free take
+their cheap matches and search no augmenting path. KLU's default,
+Common->maxwork = 0, sets no limit, and the pre-match then runs whole. If its
+workspace can't be allocated, maxtrans runs as before.
+
+The rule is a heuristic, read from the structure: it doesn't know which
+equations are branches. Twins are usually a source's branch and its terminal,
+but a reverse entry can make other pairs look alike: a CCCS that feeds a VCVS's
+current into the VCVS's control pin gives the pin a twin's entries, and a
+lossless transmission line pairs its two branch equations with each other
+through their cross entries. Where a column has more than one free twin, which
+it takes can still follow the equations' numbering, and so the card order. So
+the order of a netlist's cards moves KLU's ordering no more than AMD's own
+tie-breaking does on the decks where that was measured (fd_ota's extracted
+netlists and a sample of every other block's), not on every circuit. No matrix
+entry is added or changed, so every equation that ngspice solves is the one it
+solved, and gshunt, gmin stepping, .nodeset and .ic act as they did; only the
+BTF matching can move, and with it the order of independent blocks, the
+matching within each block (AMD orders the block's permuted pattern plus its
+transpose), the pivots and their rounding. Which equations form a block can
+move only where the matrix is structurally singular: every maximum matching of
+a structurally nonsingular matrix gives the same blocks (Dulmage-Mendelsohn).
+
+In src/maths/KLU/klusmp.c, SMPpreOrder reports under ngdebug (set ngdebug) how
+many columns the transversal matched off their diagonal, how many of those are
+outside a 2-cycle swap, and the work that BTF counted (Common->work, the
+pre-match's and the augmenting paths'):
+
+  KLU BTF transversal: <off> of <n> columns off their diagonal, <k> of them outside swaps; BTF work <w>
+
+or, where the matching is incomplete (btf_order then completes the permutation
+with columns that match no entry), only the structural rank and the work:
+
+  KLU BTF transversal: structural rank <r> of <n>, the matching incomplete; BTF work <w>
+
+diff --git a/src/maths/KLU/btf_maxtrans.c b/src/maths/KLU/btf_maxtrans.c
+--- a/src/maths/KLU/btf_maxtrans.c
++++ b/src/maths/KLU/btf_maxtrans.c
+@@ -43,8 +43,13 @@
+  *
+  * Copyright (c) 2004-2007.  Tim Davis, University of Florida,
+  * with support from Sandia National Laboratories.  All Rights Reserved.
++ *
++ * Modified 2026-12-10 by Lumiary AB: before the augmenting paths, match each
++ * column whose diagonal is zero with a twin, as an MNA preorder does, and
++ * each other column with its own diagonal (prematch).
+  */
+ 
++#include <stdlib.h>
+ #include "ngspice/btf.h"
+ #include "btf_internal.h"
+ 
+@@ -289,6 +294,293 @@
+ 
+ 
+ /* ========================================================================== */
++/* === prematch ============================================================= */
++/* ========================================================================== */
++
++/* Match the columns of a square circuit matrix as a modified nodal analysis
++ * (MNA) preorder would, before any augmenting path is searched.  The rule is
++ * a structural heuristic, read from the pattern alone, not from its values:
++ *
++ * (1) A column c whose diagonal is zero (in MNA, a voltage source's branch
++ *     equation, or a node that only sources touch) is matched with a twin: a
++ *     row t with entries at both (t,c) and (c,t), whose row and column are
++ *     free, as the 2-cycle row t to column c and row c to column t.  A column
++ *     with exactly one free twin goes first, in the order in which it came to
++ *     have one; where none has exactly one, the first such column, in column
++ *     order, takes its first free twin, in the order of its rows.
++ * (2) Each free column with an entry on its diagonal is matched with it.
++ *
++ * maxtrans then searches augmenting paths for the columns still free, which
++ * may move a column matched here to another row.  Without this, maxtrans
++ * matches columns in order, each to the first free row of its column, so that
++ * a zero-diagonal column takes another source's branch row, and that source's
++ * branch column then searches a path through the circuit, every column along
++ * which leaves its diagonal.
++ *
++ * It takes time and memory linear in the number of entries: each column's
++ * twins are found once, through the transpose of the zero-diagonal rows, and
++ * each column's count of free twins is updated when a twin is taken.  The
++ * entries that the twins' setup and matching examine are added to *work; the
++ * scan for diagonals and (2), like maxtrans's own cheap matches, are not.
++ * Where maxwork > 0 and *work exceeds it, during the setup or the matching or
++ * by the last match, it stops matching twins, still does (2), and sets
++ * *limited, so that maxtrans reports the limit reached.  Colmatch [j] is set
++ * to the row of each column matched here.  Returns the number of matches, or
++ * EMPTY if it could not allocate its workspace (and has matched nothing). */
++
++static Int prematch
++(
++    Int n,
++    Int Ap [ ],
++    Int Ai [ ],
++    Int Match [ ],
++    Int Colmatch [ ],
++    double *work,
++    double maxwork,
++    Int *limited
++)
++{
++    Int *Mem, *Diag, *Zero, *Rowp, *Rowc, *Candp, *Cand, *Revp, *Rev, *Count,
++        *Queue, *Mark ;
++    Int i, j, k, p, q, t, c, x, z, nz, nzero, head, tail, next, nmatch, pair,
++        spent ;
++
++    nz = Ap [n] ;
++    Mem = (Int *) malloc ((size_t) (10 * n + 4 + 3 * nz) * sizeof (Int)) ;
++    if (Mem == NULL)
++    {
++        return (EMPTY) ;
++    }
++    Diag  = Mem ;
++    Zero  = Diag + n ;
++    Rowp  = Zero + n ;
++    Candp = Rowp + n + 1 ;
++    Revp  = Candp + n + 1 ;
++    Count = Revp + n + 1 ;
++    Queue = Count + n ;
++    Mark  = Queue + n ;
++    Rowc  = Mark + n ;
++    Cand  = Rowc + nz ;
++    Rev   = Cand + nz ;
++    nmatch = 0 ;
++    spent = FALSE ;
++
++    /* the columns whose diagonal is zero */
++    nzero = 0 ;
++    for (j = 0 ; j < n ; j++)
++    {
++        Diag [j] = FALSE ;
++        for (p = Ap [j] ; p < Ap [j+1] ; p++)
++        {
++            if (Ai [p] == j)
++            {
++                Diag [j] = TRUE ;
++            }
++        }
++        if (!Diag [j])
++        {
++            Zero [nzero++] = j ;
++        }
++    }
++
++    if (nzero > 0)
++    {
++        /* Rowc [Rowp [i] ... Rowp [i+1]-1]: the columns with an entry in row
++         * i, for each zero-diagonal row i */
++        for (i = 0 ; i <= n ; i++)
++        {
++            Rowp [i] = 0 ;
++        }
++        for (j = 0 ; j < n ; j++)
++        {
++            for (p = Ap [j] ; p < Ap [j+1] ; p++)
++            {
++                if (!Diag [Ai [p]])
++                {
++                    Rowp [Ai [p] + 1]++ ;
++                }
++            }
++        }
++        for (i = 0 ; i < n ; i++)
++        {
++            Rowp [i+1] += Rowp [i] ;
++        }
++        for (i = 0 ; i < n ; i++)
++        {
++            Mark [i] = Rowp [i] ;
++        }
++        for (j = 0 ; j < n ; j++)
++        {
++            for (p = Ap [j] ; p < Ap [j+1] ; p++)
++            {
++                if (!Diag [Ai [p]])
++                {
++                    Rowc [Mark [Ai [p]]++] = j ;
++                }
++            }
++        }
++        *work += nz ;
++        spent = (maxwork > 0 && *work > maxwork) ;
++    }
++
++    if (nzero > 0 && !spent)
++    {
++        /* Cand [Candp [c] ... Candp [c+1]-1]: the twins of each zero-diagonal
++         * column c, in the order of its rows */
++        for (i = 0 ; i < n ; i++)
++        {
++            Mark [i] = EMPTY ;
++        }
++        k = 0 ;
++        for (c = 0 ; c < n ; c++)
++        {
++            Candp [c] = k ;
++            if (Diag [c])
++            {
++                continue ;
++            }
++            for (q = Rowp [c] ; q < Rowp [c+1] ; q++)
++            {
++                Mark [Rowc [q]] = c ;
++            }
++            for (p = Ap [c] ; p < Ap [c+1] ; p++)
++            {
++                if (Ai [p] != c && Mark [Ai [p]] == c)
++                {
++                    Cand [k++] = Ai [p] ;
++                }
++            }
++            *work += (Rowp [c+1] - Rowp [c]) + (Ap [c+1] - Ap [c]) ;
++        }
++        Candp [n] = k ;
++        spent = (maxwork > 0 && *work > maxwork) ;
++    }
++
++    if (nzero > 0 && !spent)
++    {
++        /* Rev [Revp [t] ... Revp [t+1]-1]: the columns that have t as a twin,
++         * and each column's count of free twins */
++        for (t = 0 ; t <= n ; t++)
++        {
++            Revp [t] = 0 ;
++        }
++        for (q = 0 ; q < Candp [n] ; q++)
++        {
++            Revp [Cand [q] + 1]++ ;
++        }
++        for (t = 0 ; t < n ; t++)
++        {
++            Revp [t+1] += Revp [t] ;
++        }
++        for (t = 0 ; t < n ; t++)
++        {
++            Mark [t] = Revp [t] ;
++        }
++        for (c = 0 ; c < n ; c++)
++        {
++            Count [c] = Candp [c+1] - Candp [c] ;
++            for (q = Candp [c] ; q < Candp [c+1] ; q++)
++            {
++                Rev [Mark [Cand [q]]++] = c ;
++            }
++        }
++        *work += Candp [n] ;
++        spent = (maxwork > 0 && *work > maxwork) ;
++    }
++
++    if (nzero > 0 && !spent)
++    {
++        /* (1): lone twins first, as they come; else the first column's first */
++        head = 0 ;
++        tail = 0 ;
++        for (z = 0 ; z < nzero ; z++)
++        {
++            if (Count [Zero [z]] == 1)
++            {
++                Queue [tail++] = Zero [z] ;
++            }
++        }
++        next = 0 ;
++        for ( ; ; )
++        {
++            if (maxwork > 0 && *work > maxwork)
++            {
++                spent = TRUE ;
++                break ;
++            }
++            if (head < tail)
++            {
++                c = Queue [head++] ;
++                if (Colmatch [c] != EMPTY || Count [c] != 1)
++                {
++                    continue ;
++                }
++            }
++            else
++            {
++                while (next < nzero && (Colmatch [Zero [next]] != EMPTY
++                    || Count [Zero [next]] == 0))
++                {
++                    next++ ;
++                }
++                if (next == nzero)
++                {
++                    break ;
++                }
++                c = Zero [next] ;
++            }
++
++            /* c takes its first free twin t */
++            t = EMPTY ;
++            for (q = Candp [c] ; q < Candp [c+1] && t == EMPTY ; q++)
++            {
++                if (Colmatch [Cand [q]] == EMPTY)
++                {
++                    t = Cand [q] ;
++                }
++            }
++            *work += Candp [c+1] - Candp [c] ;
++            Match [t] = c ; Colmatch [c] = t ;
++            Match [c] = t ; Colmatch [t] = c ;
++            nmatch += 2 ;
++
++            /* c and t are no longer free: each column that had either as a
++             * twin has one fewer */
++            for (pair = 0 ; pair < 2 ; pair++)
++            {
++                x = (pair == 0) ? c : t ;
++                for (q = Revp [x] ; q < Revp [x+1] ; q++)
++                {
++                    if (Colmatch [Rev [q]] == EMPTY && --Count [Rev [q]] == 1)
++                    {
++                        Queue [tail++] = Rev [q] ;
++                    }
++                }
++                *work += Revp [x+1] - Revp [x] ;
++            }
++        }
++        spent = spent || (maxwork > 0 && *work > maxwork) ;
++    }
++
++    /* (2): every other free column on its own diagonal, as maxtrans's cheap
++     * matches would, uncounted */
++    for (j = 0 ; j < n ; j++)
++    {
++        if (Colmatch [j] == EMPTY && Diag [j])
++        {
++            Match [j] = j ;
++            Colmatch [j] = j ;
++            nmatch++ ;
++        }
++    }
++    *limited = spent ;
++
++    free (Mem) ;
++    return (nmatch) ;
++}
++
++
++/* ========================================================================== */
+ /* === maxtrans ============================================================= */
+ /* ========================================================================== */
+ 
+@@ -313,8 +605,8 @@
+     Int Work [ ]    /* size 5*ncol */
+ )
+ {
+-    Int *Cheap, *Flag, *Istack, *Jstack, *Pstack ;
+-    Int i, j, k, nmatch, work_limit_reached, result ;
++    Int *Cheap, *Flag, *Istack, *Jstack, *Pstack, *Colmatch ;
++    Int i, j, k, nmatch, work_limit_reached, result, limited ;
+ 
+     /* ---------------------------------------------------------------------- */
+     /* get workspace and initialize */
+@@ -351,10 +643,41 @@
+     /* find a matching row for each column k */
+     /* ---------------------------------------------------------------------- */
+ 
++    /* match as an MNA preorder would first (Colmatch [j] is the row of a
++     * column matched here); if there is no memory for it, every column is
++     * matched by augmenting paths, as before */
+     nmatch = 0 ;
+-    work_limit_reached = FALSE ;
++    limited = FALSE ;
++    Colmatch = (nrow == ncol) ? (Int *) malloc (ncol * sizeof (Int)) : NULL ;
++    if (Colmatch != NULL)
++    {
++        for (j = 0 ; j < ncol ; j++)
++        {
++            Colmatch [j] = EMPTY ;
++        }
++        nmatch = prematch (ncol, Ap, Ai, Match, Colmatch, work, maxwork,
++            &limited) ;
++        if (nmatch == EMPTY)
++        {
++            free (Colmatch) ;
++            Colmatch = NULL ;
++            nmatch = 0 ;
++            limited = FALSE ;
++        }
++    }
++
++    /* a pre-match that spent the work limit reports it, as an augmenting
++     * search that spends it does */
++    work_limit_reached = limited ;
+     for (k = 0 ; k < ncol ; k++)
+     {
++        /* a column that prematch matched stays matched, though an augmenting
++         * path may move it to another row */
++        if (Colmatch != NULL && Colmatch [k] != EMPTY)
++        {
++            continue ;
++        }
++
+         /* find an augmenting path to match some row i to column k */
+         result = augment (k, Ap, Ai, Match, Cheap, Flag, Istack, Jstack, Pstack,
+             work, maxwork) ;
+@@ -370,6 +693,8 @@
+         }
+     }
+ 
++    free (Colmatch) ;
++
+     /* ---------------------------------------------------------------------- */
+     /* return the Match, and the # of matches made */
+     /* ---------------------------------------------------------------------- */
+diff --git a/src/maths/KLU/klusmp.c b/src/maths/KLU/klusmp.c
+--- a/src/maths/KLU/klusmp.c
++++ b/src/maths/KLU/klusmp.c
+@@ -5,6 +5,8 @@
+  * SMPreorder, re-factoring with tolerance escalation while preserving the
+  * previous Numeric object until a replacement succeeds, and verifying the
+  * linear residual when severe pivot growth remains after exhausting the ladder.
++ * Modified 2026-12-10 by Lumiary AB: under ngdebug, report how many columns
++ * the BTF transversal matched off their own diagonal.
+ */
+ 
+ #include "ngspice/config.h"
+@@ -1582,6 +1584,47 @@
+ }
+ #endif
+ 
++/* Under ngdebug: how many columns KLU's BTF transversal matched off their own
++ * diagonal, and how many of those are not in a 2-cycle with their partner
++ * (column j on row t and column t on row j), the swap of a source's branch
++ * with its terminal.  Where the matching is incomplete (the structural rank is
++ * below n), btf_order has completed the permutation with columns that match
++ * no entry, so only the rank is stated.  Each states the work that BTF did
++ * (Common->work: the entries that its matching examined, EMPTY where a work
++ * limit stopped it). */
++
++static void
++klu_report_transversal (KLUmatrix *klu)
++{
++    int n = (int) klu->KLUmatrixN, j, off = 0, unswapped = 0 ;
++    int rank = klu->KLUmatrixSymbolic->structural_rank ;
++    int *row ;
++
++    if (rank >= 0 && rank < n) {
++        fprintf (stderr, "KLU BTF transversal: structural rank %d of %d, the matching incomplete; BTF work %.0f\n",
++                 rank, n, klu->KLUmatrixCommon->work) ;
++        return ;
++    }
++    row = (int *) malloc ((size_t) n * sizeof (int)) ;
++    if (row == NULL) {
++        return ;
++    }
++    for (j = 0 ; j < n ; j++) {
++        row [klu->KLUmatrixSymbolic->Q [j]] = klu->KLUmatrixSymbolic->P [j] ;
++    }
++    for (j = 0 ; j < n ; j++) {
++        if (row [j] != j) {
++            off++ ;
++            if (row [row [j]] != j) {
++                unswapped++ ;
++            }
++        }
++    }
++    free (row) ;
++    fprintf (stderr, "KLU BTF transversal: %d of %d columns off their diagonal, %d of them outside swaps; BTF work %.0f\n",
++             off, n, unswapped, klu->KLUmatrixCommon->work) ;
++}
++
+ /*
+  * SMPpreOrder()
+  */
+@@ -1610,6 +1653,9 @@
+                 return 1 ;
+             }
+         } else {
++            if (ft_ngdebug) {
++                klu_report_transversal (Matrix->SMPkluMatrix) ;
++            }
+             return 0 ;
+         }
+     } else {

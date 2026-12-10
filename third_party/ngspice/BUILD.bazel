@@ -7,7 +7,8 @@ load("@rules_license//rules:license.bzl", "license")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
-load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("@rules_rust//rust:defs.bzl", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load(":defs.bzl", "ngspice_binary")
 
@@ -32,6 +33,9 @@ exports_files([
     "ifeval_discarded_errors.patch",
     "ifeval_discarded_errors_repro.cir",
     "keep_lines.patch",
+    "klu_btf_mna_matching.patch",
+    "klu_btf_mna_matching_repro.cir",
+    "klu_btf_mna_matching_unit_test.c",
     "klu_refactor_rgrowth.patch",
     "klu_refactor_rgrowth_repro.cir",
     "klu_refactor_rgrowth_unit_test.c",
@@ -178,6 +182,44 @@ py_test(
     },
     python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
+)
+
+# Regression tests of klu_btf_mna_matching.patch, which hold the transversal's
+# own statement under `set ngdebug` (columns off their diagonal outside a
+# source's swap) at 0 and require each analysis to complete
+# (analysis_status.patch's `ledare-status`): the reproducer
+# (`klu_btf_mna_matching_repro.cir`, an RC mesh whose testbench has five nodes
+# that only sources touch) in its own and eight shuffled card orders, with
+# KLU's non-zeros within 2 % across them; a floating VCVS stacked on a grounded
+# source, its control reached through a mesh, factoring alike with either
+# terminal numbered first across shuffles; a `.nodeset` and `gshunt` on a node
+# that only a source touches acting as in stock KLU; a current-feedback deck
+# that only solves where augmenting paths move pre-matched columns; a
+# rank-deficient deck stating its structural rank; an array of floating current
+# probes whose BTF work, as the statement counts it, grows linearly (8 times
+# the cells, at most 10 times the work, measured 8.0); and
+# `klu_btf_mna_matching_unit_test.c`, which runs btf_maxtrans at work limits no
+# deck can set and requires a pre-match that spends one to report it.
+# Measured < 2 s uncached on Linux x86_64.
+rust_test(
+    name = "klu_btf_mna_matching_test",
+    size = "small",
+    srcs = ["klu_btf_mna_matching_test.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [
+        ":klu_btf_mna_matching_repro.cir",
+        ":ngspice",
+        "@ngspice//:klu_btf_mna_matching_unit_test",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "NGSPICE_RLOCATION": "$(rlocationpath :ngspice)",
+        "REPRO_RLOCATION": "$(rlocationpath :klu_btf_mna_matching_repro.cir)",
+        "UNIT_TEST_RLOCATION": "$(rlocationpath @ngspice//:klu_btf_mna_matching_unit_test)",
+    },
+    deps = ["@rules_rust//rust/runfiles"],
 )
 
 # Regression tests of klu_refine.patch (v6, DC-only KLU refinement): setup-time

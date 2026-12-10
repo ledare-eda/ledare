@@ -394,6 +394,20 @@ and of the reports cited. Built so far across these pull requests:
   reproducer `third_party/ngspice/ifeval_discarded_errors_repro.cir`) and
   recorded in `ledare/toolbox/ngspice/docs/decisions.md`.
 
+- **step 23:** KLU's block triangular form matches a circuit matrix's columns as
+  an MNA preorder does, by a structural heuristic, before it searches any
+  augmenting path (`third_party/ngspice/klu_btf_mna_matching.patch`), with the
+  circuit matrix unchanged. On `fd_ota`, the spread of KLU's non-zeros across 7
+  card orderings falls from 1.48–1.67 times to 1.02, no ordering escalates to
+  `Common->tol = 0.5`, and four 225 ns transients take 0.64 of the CPU on
+  `gf180mcuD` and 0.21 on `sky130A`; 94 of 102 sampled decks of every block stay
+  bit-identical (`fd_ota`'s within `5.7e-9 V`), and 115 of 121 spec reports
+  byte-identical. That card order then moves KLU's ordering no more than AMD's
+  own tie-breaking was measured on those decks, not shown for every circuit.
+  Regressed by `//third_party/ngspice:klu_btf_mna_matching_test` (with
+  reproducer `third_party/ngspice/klu_btf_mna_matching_repro.cir`) and recorded
+  in `ledare/toolbox/ngspice/docs/decisions.md`.
+
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
 right where its rows have an axis and top to bottom where its symmetry
@@ -3798,6 +3812,122 @@ it, but the diagram's rows and tracks are fixed in its text.
       on `sky130A`) cache-hit downstream against `main`. Recorded in
       `ledare/toolbox/ngspice/docs/decisions.md`.
 
+23. **KLU's ordering stable under card order, and fill-friendly.** Step 21's
+    follow-up found that shuffling only the card order of `fd_ota`'s extracted
+    netlists, an identical circuit, swung KLU's LU non-zeros 3.77 times on
+    `gf180mcuD` (9,881–37,261 over 7 orderings) and up to 7.68 times on
+    `sky130A`, where SPARSE held 9.4k and 49.4k, and that one layout's 1.72×
+    slowdown under step 21 was mostly that lottery. The user chose to make KLU's
+    ordering stable and fill-friendly on every PDK, without moving any extracted
+    capacitance, rather than tighten step 21's tie tolerance (PR #383, parked).
+
+    - *Where the order comes from.* ngspice numbers equations by each node's
+      first appearance in the flattened deck, then device-internal nodes and
+      source branches at setup, and hands KLU the matrix in that numbering; KLU
+      runs a block triangular form (BTF) and then AMD, once per circuit. AMD's
+      own tie-breaking moves the non-zeros by 1–3 % across orderings. The
+      lottery is BTF's maximum transversal (`btf_maxtrans`), which matched
+      columns in equation order, each to the first free row of its column, and
+      searched augmenting paths depth first. A voltage source's branch, a
+      controlled voltage source's, and a node that only sources and inductors
+      touch have no diagonal entry; `fd_ota`'s switched-capacitor bench has five
+      such nodes (`cm`, `diff`, `half`, `kickin`, `step`), whose columns took
+      other sources' branch rows, and those sources' branch columns found
+      augmenting paths of 55–576 equations through the extracted meshes,
+      matching 663 of the 3,674 `sky130A` columns to a neighbour's row. KLU then
+      pivoted on off-diagonal conductances, its pivot growth fell to about
+      `1e-6`, and step 15's patch factored anew at `Common->tol = 0.5`, three to
+      four times the non-zeros that AMD estimated. Which paths the transversal
+      takes follows the numbering, so the card order.
+
+    - *Candidates, measured* on `fd_ota` (main with PR #370's left-to-right
+      layout) and 1–4 sampled post-layout decks of every other block, in scratch
+      with an instrumented ngspice (7 card orderings for spread; child CPU of
+      single processes for time):
+
+      | Candidate | `fd_ota` `gf180mcuD` non-zeros (7 orderings) | `fd_ota` `sky130A` | CPU, 4 + 4 full decks | 102 other decks |
+      | -- | -- | -- | -- | -- |
+      | Today | 25.7k–38.7k (1.48–1.50×), all escalate | 229k–382k (1.40–1.67×), all escalate | 13.3 s, 248.9 s | — |
+      | ngspice: BTF matches as an MNA preorder does (chosen) | 14.3k–14.5k (1.018×) | 77.5k–79.4k (1.019×) | 8.6 s, 53.2 s | 94 bit-identical, `fd_ota`'s 8 within `5.7e-9 V` |
+      | ngspice: a diagonal on every node equation (the first version) | the same, to the bit | the same | 8.5 s, 53.2 s | 85 bit-identical, rest within `4.8e-6 V` |
+      | Ledare: 0 F capacitor on each node without a diagonal | the first version's matrix and results | same | same | same |
+      | ngspice: KLU without BTF | 14.5k–14.8k (1.018×) | 77.8k–79.7k (1.019×) | 8.5 s, 54.5 s | 3 bit-identical, within `8.5e-6 V`, up to 30 % more non-zeros |
+      | Ledare: a sorted card order | 14.6k (one ordering) | 79.3k | — | — |
+      | Ledare: reverse Cuthill–McKee order | 47.7k, escalates | 284k–299k, escalates | — | — |
+
+      A sorted order happened to keep the transversal's paths short (6
+      equations); reverse Cuthill–McKee lengthened one to 1,402. COLAMD gave
+      205k–238k non-zeros on a `sky130A` matrix against AMD's 75k, and analysing
+      twice to keep the smaller estimate can't see the defect, which is numeric
+      (BTF's estimate of 103k hid a 391k factor).
+
+    - *A first version, reworked.* PR #390 first gave every node equation a
+      diagonal entry in `CKTsetup`, the user's first choice of 2026-12-09. A
+      conceptual review disproved its guarantee, that a transversal whose nodes
+      all have diagonals only swaps sources with their terminals: a floating
+      VCVS `E1` from `a` to `b`, stacked on a grounded source `V2` at `a`, its
+      control pin reached through a 20 by 20 mesh from `b`, still sends the
+      search through the mesh when `a` is numbered first (`E1`'s branch takes
+      row `a`, and `V2`'s branch column then searches from row `a` through `b`
+      and the mesh to the control pin), 8,183–21,044 non-zeros against
+      7,244–7,926 with `b` first, every node already having a diagonal. It also
+      changed the matrix: `gshunt` and gmin stepping's diagonal gmin reached
+      source-only nodes, a `.nodeset` or `.ic` on one took effect where KLU
+      refused it, and an inductor's terminal and branch matched their zero DC
+      diagonals rather than their ±1 twins. The user chose to fix the matching
+      itself (2026-12-10).
+
+    - *The patch.* `third_party/ngspice/klu_btf_mna_matching.patch` adds a
+      `prematch` to `btf_maxtrans` in ngspice's bundled KLU, as SPARSE's
+      `spMNA_Preorder` does for its own pivoting, by a heuristic that reads the
+      pattern alone: each zero-diagonal column is matched with a free twin, a
+      row `t` with entries at both `(t, c)` and `(c, t)`, as a 2-cycle, lone
+      twins first and cascading (a grounded source takes its node, leaving a
+      floating source stacked on it its other terminal); then each other free
+      column with a diagonal entry with its diagonal; and only then augmenting
+      paths, for the columns still free, which may move a column matched so far
+      to another row, so the matching stays maximum when the search runs to
+      completion. It takes time linear in the matrix's entries; its twin search
+      counts toward BTF's work and a caller's `maxwork`, and reports a limit it
+      spends as BTF's search does. It doesn't know which equations are branches:
+      a CCCS feeding a VCVS's current into its control pin makes the pin look
+      like a twin, a lossless transmission line's two branch equations pair with
+      each other, and where a column has more than one free twin, card order can
+      still choose. No matrix entry is added or changed, so `gshunt`, gmin
+      stepping, `.nodeset` and `.ic` act as in stock KLU. Under `set ngdebug`,
+      `SMPpreOrder` states how many columns the transversal put off their
+      diagonal, how many of those are outside a swap and BTF's work, or the
+      structural rank and the work where the matching is incomplete. Regressed
+      by `//third_party/ngspice:klu_btf_mna_matching_test`, which holds that
+      count at 0 and requires each transient to complete: an irregular RC mesh
+      with the five source-only nodes, in its own and eight shuffled card
+      orders, 20 columns off their diagonal (its ten sources' swaps) and
+      non-zeros within 2 % (1,041–1,045; 1,220–1,679 without the patch, six
+      orderings escalating); the floating VCVS, the same non-zeros with either
+      terminal first across shuffles; a `.nodeset` and `gshunt` on a source-only
+      node acting as in stock KLU; a current-feedback deck that only solves
+      where augmenting paths move columns the pre-match matched; a
+      rank-deficient deck stating its structural rank; an array of floating
+      current probes whose BTF work grows linearly (8.0 times for 8 times the
+      cells, at most 10); and `btf_maxtrans` at work limits that no deck can
+      set, reporting a limit the pre-match spent. A second review found the
+      first version of this pre-match quadratic on such an array (1.12 s of user
+      CPU on 20,000 cells against 0.19 s without the patch, and 63.9 times the
+      work for 8 times the cells); it now takes 0.20 s. A third found the
+      pre-match could spend a caller's work limit without BTF reporting it, and
+      a timed scaling test that other processes' load could fail; both are
+      fixed.
+
+    - *What moves.* Of the 102 sampled decks, 94 are bit-identical and
+      `fd_ota`'s 8 move within `5.7e-9 V`. Of step 15's and step 20's
+      pivot-growth decks, the 10 `strongarm_four_tracks` `sky130A` decks are
+      bit-identical, and 12 pre-layout `fd_ota` decks move within `6.1e-10 V`,
+      two `sky130A` escalations gone. Of every block's 121 spec reports, before
+      and after layout, 115 are byte-identical; the 6 that move (`fd_ota` before
+      layout, `ota_low_offset`'s four gradient reports) move by at most 3e-8 of
+      a limit, with no pass or fail changed. `fd_ota`'s layout is on PR #370's
+      branch, so its speedup above is from the probes.
+
 The downstream charge pump is expected to drop its three fill violations when it
 moves its Ledare pin. That is unverified until it does.
 
@@ -4000,6 +4130,10 @@ moves its Ledare pin. That is unverified until it does.
   `E_PARMVAL` arithmetic range errors during retryable Newton solves, discarding
   them on convergence and flushing them on failure while leaving non-iterative
   and non-Newton evaluations immediate.
+- `ledare/toolbox/ngspice/docs/decisions.md` (step 23): adds "KLU's block
+  triangular form matches a circuit matrix's columns as an MNA preorder does,
+  ...", carrying `third_party/ngspice/klu_btf_mna_matching.patch`, with the
+  rejected alternatives, the node-diagonal patch among them.
 
 It doesn't reopen the rejection of fill mirrored across the middle for every
 mirrored block, which cost the DAC comparator all its own fill on gf180mcuD and
@@ -4176,6 +4310,18 @@ Of 2026-12-08:
     carry `third_party/ngspice/ifeval_discarded_errors.patch` rather than adding
     an exception to `solver/lib.rs`'s `reported_error` or clamping SKY130's
     `res_high_po` polynomial in Ledare's copy of the PDK models.
+
+Of 2026-12-09:
+
+30. **KLU's BTF matches a circuit matrix's columns as an MNA preorder does**
+    (step 23, 2026-12-10): carry
+    `third_party/ngspice/klu_btf_mna_matching.patch`, which fixes BTF's matching
+    in ngspice's bundled KLU and leaves the circuit matrix as it is, rather than
+    PR #390's first version, which gave every node equation a diagonal entry (a
+    floating VCVS disproved its guarantee, and it changed `gshunt`, `.nodeset`,
+    `.ic` and gmin stepping on source-only nodes), a 0 F capacitor that Ledare's
+    netlister writes, KLU without BTF, or a card order that Ledare writes; and
+    park tightening step 21's tie tolerance (PR #383).
 
 ## Open, to discuss
 

@@ -1,0 +1,425 @@
+* KLU BTF matching reproducer: the transversal and card order (ngspice 47)
+* SPDX-FileCopyrightText: Lumiary AB
+* SPDX-License-Identifier: Apache-2.0
+*
+* What this shows
+* ---------------
+* Two irregular RC meshes in a subcircuit, shaped like an extracted netlist: a
+* supply mesh (`vdd`) with four tap-bar hubs of 182 Ohm contacts, a signal mesh
+* between ports `a` and `b`, nearest-neighbour resistors of 0.1 Ohm to 1 kOhm,
+* substrate capacitance on every node and coupling capacitance between the
+* meshes. The testbench is the shape of fd_ota's switched-capacitor bench:
+* voltage-controlled voltage sources drive plates and a kick node and probe the
+* output, so its nodes `cm`, `diff`, `half`, `kickin` and `step` are touched
+* only by sources and have no diagonal entry, like the sources' branches.
+*
+* KLU's BTF maximum transversal matched columns in equation order, so those
+* columns took other sources' branch rows, and the branch columns then found
+* augmenting paths through the meshes, matching each mesh column on the path to
+* a neighbour's row. Which paths it finds depends on the order of the
+* subcircuit's cards. On ngspice 47 with this repository's earlier patches, the
+* regression test's nine orderings of the subcircuit's cards leave 17 to 57
+* columns off their diagonal outside a source's swap, give KLU 1,220 to 1,679
+* non-zeros (1.38 times apart), and in six of them KLU's pivot growth makes
+* klu_refactor_rgrowth.patch factor anew at Common->tol = 0.5.
+*
+* With klu_btf_mna_matching.patch, the transversal matches each zero-diagonal
+* column with a twin first, as an MNA preorder does: every ordering keeps 20
+* columns off their diagonal, the swaps of its ten sources with their
+* terminals, none outside them, no ordering escalates, and the orderings give
+* 1,041 to 1,045 non-zeros: what remains is AMD's own tie-breaking.
+*
+* How to run
+* ----------
+*   ngspice -b third_party/ngspice/klu_btf_mna_matching_repro.cir
+* and read "Circuit total non-zeroes" from `rusage all`; with `set ngdebug`
+* added before `tran`, the patched ngspice also states the transversal's
+* columns off their diagonal. The regression test
+* (klu_btf_mna_matching_test.rs) shuffles the subcircuit's cards.
+.options klu
+.subckt mesh a b vdd vss
+R0 vdd.n0 vdd.n2 6.06084
+R1 vdd.n0 vdd.n40 15.6265
+R2 vdd.n0 vdd.n22 0.132911
+C0 vdd.n0 vss 7.27793e-17
+R3 vdd.n1 vdd.n9 0.114855
+R4 vdd.n1 vdd.n44 47.4961
+C1 vdd.n1 vss 4.96788e-17
+R5 vdd.n2 vdd.n0 431.479
+R6 vdd.n2 vdd.n40 0.10263
+C2 vdd.n2 vss 3.17691e-17
+R7 vdd.n3 vdd.n32 881.124
+R8 vdd.n3 vdd.n43 2.10871
+C3 vdd.n3 vss 6.69896e-16
+R9 vdd.n4 vdd.n16 22.2632
+R10 vdd.n4 vdd.n35 9.28369
+R11 vdd.n4 vdd.n8 0.10237
+C4 vdd.n4 vss 5.13722e-17
+R12 vdd.n5 vdd.n28 2.29162
+C5 vdd.n5 vss 1.31256e-17
+R13 vdd.n6 vdd.n44 36.7834
+C6 vdd.n6 vss 1.0259e-16
+R14 vdd.n7 vdd.n28 888.583
+C7 vdd.n7 vss 2.8025e-16
+R15 vdd.n8 vdd.n35 2.18391
+R16 vdd.n8 vdd.n32 376.542
+C8 vdd.n8 vss 1.8093e-17
+R17 vdd.n9 vdd.n36 1.82221
+C9 vdd.n9 vss 8.25661e-17
+R18 vdd.n10 vdd.n27 15.5257
+R19 vdd.n10 vdd.n43 8.6466
+R20 vdd.n10 vdd.n3 423.627
+C10 vdd.n10 vss 6.13575e-17
+R21 vdd.n11 vdd.n21 0.104309
+R22 vdd.n11 vdd.n5 135.451
+R23 vdd.n11 vdd.n28 0.418712
+C11 vdd.n11 vss 2.04821e-16
+R24 vdd.n12 vdd.n31 41.9768
+C12 vdd.n12 vss 1.43762e-16
+R25 vdd.n13 vdd.n25 29.4362
+R26 vdd.n13 vdd.n34 1.94432
+R27 vdd.n13 vdd.n15 4.19685
+C13 vdd.n13 vss 9.12714e-16
+R28 vdd.n14 vdd.n17 12.0615
+R29 vdd.n14 vdd.n24 0.291718
+R30 vdd.n14 vdd.n48 13.1924
+C14 vdd.n14 vss 8.58531e-17
+R31 vdd.n15 vdd.n25 209.904
+C15 vdd.n15 vss 2.35003e-16
+R32 vdd.n16 vdd.n4 6.88877
+R33 vdd.n16 vdd.n35 26.1814
+C16 vdd.n16 vss 1.35929e-16
+R34 vdd.n17 vdd.n14 0.130095
+R35 vdd.n17 vdd.n24 2.22912
+C17 vdd.n17 vss 3.30904e-16
+R36 vdd.n18 vdd.n23 989.172
+R37 vdd.n18 vdd.n45 0.174458
+C18 vdd.n18 vss 6.79921e-16
+R38 vdd.n19 vdd.n37 21.5818
+R39 vdd.n19 vdd.n41 0.709007
+R40 vdd.n19 vdd.n24 0.18569
+C19 vdd.n19 vss 3.19024e-17
+R41 vdd.n20 vdd.n48 51.0269
+R42 vdd.n20 vdd.n43 150.242
+R43 vdd.n20 vdd.n3 76.8999
+C20 vdd.n20 vss 1.17658e-16
+R44 vdd.n21 vdd.n11 1.94292
+C21 vdd.n21 vss 1.68848e-16
+R45 vdd.n22 vdd.n38 2.97332
+C22 vdd.n22 vss 2.8322e-17
+R46 vdd.n23 vdd.n45 322.756
+R47 vdd.n23 vdd.n18 3.08422
+R48 vdd.n23 vdd.n7 18.9393
+C23 vdd.n23 vss 1.00593e-16
+R49 vdd.n24 vdd.n17 971.435
+R50 vdd.n24 vdd.n14 476.589
+C24 vdd.n24 vss 8.61948e-17
+R51 vdd.n25 vdd.n13 5.36752
+C25 vdd.n25 vss 7.01687e-17
+R52 vdd.n26 vdd.n33 804.922
+R53 vdd.n26 vdd.n31 0.97341
+C26 vdd.n26 vss 7.84358e-16
+R54 vdd.n27 vdd.n30 6.42214
+C27 vdd.n27 vss 6.44822e-17
+R55 vdd.n28 vdd.n5 0.474538
+R56 vdd.n28 vdd.n7 47.4277
+R57 vdd.n28 vdd.n11 947.055
+C28 vdd.n28 vss 1.67493e-16
+R58 vdd.n29 vdd.n30 6.02566
+R59 vdd.n29 vdd.n36 2.20717
+C29 vdd.n29 vss 5.93279e-16
+R60 vdd.n30 vdd.n27 142.939
+R61 vdd.n30 vdd.n29 3.64268
+R62 vdd.n30 vdd.n9 167.094
+C30 vdd.n30 vss 6.46276e-17
+R63 vdd.n31 vdd.n12 10.1898
+R64 vdd.n31 vdd.n33 0.315346
+R65 vdd.n31 vdd.n26 47.388
+C31 vdd.n31 vss 4.2277e-17
+R66 vdd.n32 vdd.n8 2.09682
+R67 vdd.n32 vdd.n3 69.0694
+C32 vdd.n32 vss 8.64791e-17
+R68 vdd.n33 vdd.n31 0.715139
+C33 vdd.n33 vss 2.75466e-17
+R69 vdd.n34 vdd.n25 10.5619
+R70 vdd.n34 vdd.n13 43.1142
+R71 vdd.n34 vdd.n39 60.4835
+C34 vdd.n34 vss 2.31579e-16
+R72 vdd.n35 vdd.n8 406.28
+R73 vdd.n35 vdd.n16 294.224
+C35 vdd.n35 vss 3.22212e-17
+R74 vdd.n36 vdd.n6 403.395
+R75 vdd.n36 vdd.n44 0.303399
+C36 vdd.n36 vss 5.89272e-16
+R76 vdd.n37 vdd.n41 0.754956
+R77 vdd.n37 vdd.n19 0.45091
+R78 vdd.n37 vdd.n46 1.09737
+C37 vdd.n37 vss 3.80898e-17
+R79 vdd.n38 vdd.n22 43.6669
+R80 vdd.n38 vdd.n40 0.915724
+C38 vdd.n38 vss 1.9894e-17
+R81 vdd.n39 vdd.n42 956.807
+R82 vdd.n39 vdd.n25 41.7341
+R83 vdd.n39 vdd.n34 147.705
+C39 vdd.n39 vss 6.16654e-17
+R84 vdd.n40 vdd.n2 0.764403
+R85 vdd.n40 vdd.n0 1.4029
+C40 vdd.n40 vss 6.53242e-17
+R86 vdd.n41 vdd.n37 7.56795
+R87 vdd.n41 vdd.n19 32.4052
+R88 vdd.n41 vdd.n46 4.08091
+C41 vdd.n41 vss 4.17169e-16
+R89 vdd.n42 vdd.n25 124.39
+R90 vdd.n42 vdd.n39 1.93333
+C42 vdd.n42 vss 5.78155e-17
+R91 vdd.n43 vdd.n3 3.25687
+R92 vdd.n43 vdd.n20 45.5824
+C43 vdd.n43 vss 1.55925e-17
+R93 vdd.n44 vdd.n6 9.66764
+C44 vdd.n44 vss 8.28875e-16
+R94 vdd.n45 vdd.n23 0.815517
+R95 vdd.n45 vdd.n18 42.4211
+R96 vdd.n45 vdd.n7 0.195459
+C45 vdd.n45 vss 2.41495e-16
+R97 vdd.n46 vdd.n21 1.67879
+R98 vdd.n46 vdd.n11 0.726143
+R99 vdd.n46 vdd.n24 9.78185
+C46 vdd.n46 vss 9.19964e-16
+R100 vdd.n47 vdd.n34 225.558
+C47 vdd.n47 vss 4.8255e-16
+R101 vdd.n48 vdd.n20 556.74
+R102 vdd.n48 vdd.n43 0.439974
+C48 vdd.n48 vss 1.09388e-16
+R103 vdd.n1 vdd.n0 207.8
+R104 vdd.n12 vdd.n0 791.71
+R105 vdd.n13 vdd.n0 131.59
+R106 vdd.hub0 vdd.n38 182
+R107 vdd.hub0 vdd.n40 182
+R108 vdd.hub0 vdd.n45 182
+R109 vdd.hub0 vdd.n21 182
+R110 vdd.hub0 vdd.n39 182
+R111 vdd.hub0 vdd.n7 182
+R112 vdd.hub0 vdd.n48 182
+R113 vdd.hub0 vdd.n2 182
+R114 vdd.hub0 vdd.n16 182
+R115 vdd.hub0 vdd.n3 182
+R116 vdd.hub0 vdd.n14 182
+R117 vdd.hub0 vdd.n41 182
+R118 vdd.hub0 vdd.n22 182
+R119 vdd.hub0 vdd.n25 182
+R120 vdd.hub0 vdd.n46 182
+C49 vdd.hub0 vss 1e-15
+R121 vdd.hub1 vdd.n18 182
+R122 vdd.hub1 vdd.n37 182
+R123 vdd.hub1 vdd.n40 182
+R124 vdd.hub1 vdd.n47 182
+R125 vdd.hub1 vdd.n20 182
+R126 vdd.hub1 vdd.n44 182
+R127 vdd.hub1 vdd.n23 182
+R128 vdd.hub1 vdd.n26 182
+R129 vdd.hub1 vdd.n35 182
+R130 vdd.hub1 vdd.n24 182
+R131 vdd.hub1 vdd.n0 182
+R132 vdd.hub1 vdd.n30 182
+R133 vdd.hub1 vdd.n36 182
+R134 vdd.hub1 vdd.n14 182
+R135 vdd.hub1 vdd.n41 182
+C50 vdd.hub1 vss 1e-15
+R136 sig.n0 sig.n42 51.0411
+R137 sig.n0 sig.n3 224.405
+C51 sig.n0 vss 5.41611e-17
+R138 sig.n1 sig.n32 0.377296
+C52 sig.n1 vss 2.29054e-16
+R139 sig.n2 sig.n13 0.912589
+R140 sig.n2 sig.n1 0.309627
+R141 sig.n2 sig.n32 0.188279
+C53 sig.n2 vss 9.99006e-16
+R142 sig.n3 sig.n46 1.81522
+C54 sig.n3 vss 7.33392e-17
+R143 sig.n4 sig.n9 0.149056
+C55 sig.n4 vss 2.88678e-16
+R144 sig.n5 sig.n30 0.630854
+R145 sig.n5 sig.n37 15.6508
+R146 sig.n5 sig.n11 4.61447
+C56 sig.n5 vss 1.3697e-16
+R147 sig.n6 sig.n48 0.115885
+R148 sig.n6 sig.n16 0.106291
+R149 sig.n6 sig.n38 0.219931
+C57 sig.n6 vss 1.54126e-17
+R150 sig.n7 sig.n18 795.142
+R151 sig.n7 sig.n43 0.532378
+C58 sig.n7 vss 6.66817e-17
+R152 sig.n8 sig.n36 69.9795
+R153 sig.n8 sig.n45 0.152662
+C59 sig.n8 vss 1.71157e-17
+R154 sig.n9 sig.n4 3.55613
+C60 sig.n9 vss 6.59418e-16
+R155 sig.n10 sig.n27 0.325337
+C61 sig.n10 vss 3.70273e-17
+R156 sig.n11 sig.n30 1.6608
+R157 sig.n11 sig.n37 3.01576
+R158 sig.n11 sig.n5 220.985
+C62 sig.n11 vss 1.66094e-16
+R159 sig.n12 sig.n15 590.811
+C63 sig.n12 vss 3.67724e-16
+R160 sig.n13 sig.n1 3.16622
+R161 sig.n13 sig.n32 14.6925
+C64 sig.n13 vss 9.90797e-17
+R162 sig.n14 sig.n21 1.23836
+R163 sig.n14 sig.n28 0.489311
+C65 sig.n14 vss 7.71022e-17
+R164 sig.n15 sig.n12 0.75638
+R165 sig.n15 sig.n43 2.99186
+C66 sig.n15 vss 2.07629e-16
+R166 sig.n16 sig.n14 4.12474
+C67 sig.n16 vss 1.85692e-16
+R167 sig.n17 sig.n47 0.203391
+R168 sig.n17 sig.n45 0.628006
+C68 sig.n17 vss 7.04493e-16
+R169 sig.n18 sig.n43 111.787
+R170 sig.n18 sig.n7 0.133856
+C69 sig.n18 vss 3.96456e-17
+R171 sig.n19 sig.n40 0.857072
+R172 sig.n19 sig.n0 53.9989
+R173 sig.n19 sig.n42 404.695
+C70 sig.n19 vss 1.09218e-17
+R174 sig.n20 sig.n35 103.033
+C71 sig.n20 vss 3.10165e-16
+R175 sig.n21 sig.n28 0.174662
+C72 sig.n21 vss 1.64573e-16
+R176 sig.n22 sig.n33 117.774
+R177 sig.n22 sig.n29 251.015
+C73 sig.n22 vss 1.45651e-17
+R178 sig.n23 sig.n21 25.9896
+R179 sig.n23 sig.n46 382.653
+C74 sig.n23 vss 2.00024e-17
+R180 sig.n24 sig.n40 0.156354
+R181 sig.n24 sig.n19 210.724
+R182 sig.n24 sig.n38 0.807671
+C75 sig.n24 vss 1.10063e-16
+R183 sig.n25 sig.n13 0.123818
+R184 sig.n25 sig.n2 0.261762
+R185 sig.n25 sig.n11 1.05086
+C76 sig.n25 vss 5.60596e-16
+R186 sig.n26 sig.n34 0.585552
+R187 sig.n26 sig.n35 1.43924
+R188 sig.n26 sig.n29 0.322223
+C77 sig.n26 vss 2.99116e-17
+R189 sig.n27 sig.n32 587.657
+R190 sig.n27 sig.n31 90.1426
+R191 sig.n27 sig.n1 952.047
+C78 sig.n27 vss 3.6445e-16
+R192 sig.n28 sig.n21 126.466
+R193 sig.n28 sig.n14 0.162419
+R194 sig.n28 sig.n20 554.681
+C79 sig.n28 vss 1.19506e-16
+R195 sig.n29 sig.n34 637.319
+C80 sig.n29 vss 1.50015e-17
+R196 sig.n30 sig.n37 14.246
+R197 sig.n30 sig.n11 0.336854
+C81 sig.n30 vss 2.61365e-17
+R198 sig.n31 sig.n27 0.26021
+R199 sig.n31 sig.n32 0.427164
+R200 sig.n31 sig.n17 0.186143
+C82 sig.n31 vss 1.12421e-16
+R201 sig.n32 sig.n1 254.782
+C83 sig.n32 vss 2.99699e-17
+R202 sig.n33 sig.n22 115.133
+R203 sig.n33 sig.n29 11.7092
+C84 sig.n33 vss 1.35998e-16
+R204 sig.n34 sig.n29 1.89628
+C85 sig.n34 vss 2.1887e-17
+R205 sig.n35 sig.n34 41.4978
+C86 sig.n35 vss 1.33001e-17
+R206 sig.n36 sig.n8 156.939
+C87 sig.n36 vss 5.64374e-17
+R207 sig.n37 sig.n30 42.1343
+R208 sig.n37 sig.n11 24.2936
+R209 sig.n37 sig.n5 0.196506
+C88 sig.n37 vss 1.45053e-16
+R210 sig.n38 sig.n0 884.173
+C89 sig.n38 vss 8.96882e-17
+R211 sig.n39 sig.n29 0.824391
+C90 sig.n39 vss 1.91038e-17
+R212 sig.n40 sig.n19 18.5533
+R213 sig.n40 sig.n24 1.54289
+C91 sig.n40 vss 1.73907e-16
+R214 sig.n41 sig.n9 268.436
+R215 sig.n41 sig.n4 127.662
+R216 sig.n41 sig.n42 2.80564
+C92 sig.n41 vss 7.07188e-16
+R217 sig.n42 sig.n3 511.997
+R218 sig.n42 sig.n0 183.686
+C93 sig.n42 vss 8.98509e-17
+R219 sig.n43 sig.n18 9.34218
+R220 sig.n43 sig.n44 44.8778
+C94 sig.n43 vss 2.48068e-17
+R221 sig.n44 sig.n43 10.0934
+C95 sig.n44 vss 1.72701e-16
+R222 sig.n45 sig.n17 1.02917
+R223 sig.n45 sig.n8 18.7468
+C96 sig.n45 vss 1.40259e-17
+R224 sig.n46 sig.n3 4.24477
+R225 sig.n46 sig.n42 1.10408
+C97 sig.n46 vss 6.39402e-16
+R226 sig.n47 sig.n17 41.914
+R227 sig.n47 sig.n45 7.05445
+R228 sig.n47 sig.n4 501.888
+C98 sig.n47 vss 1.88796e-17
+R229 sig.n48 sig.n6 3.10616
+R230 sig.n48 sig.n38 258.571
+C99 sig.n48 vss 2.75077e-16
+R231 sig.n7 sig.n0 12.0005
+C100 vdd.n28 sig.n14 4.78971e-17
+C101 vdd.n35 sig.n40 3.04108e-17
+C102 vdd.n27 sig.n12 8.41545e-17
+C103 vdd.n29 sig.n20 1.6566e-17
+C104 vdd.n5 sig.n9 4.69183e-17
+C105 vdd.n13 sig.n39 2.06236e-17
+C106 vdd.n21 sig.n25 1.1022e-17
+C107 vdd.n32 sig.n30 1.27946e-17
+C108 vdd.n36 sig.n20 4.45924e-17
+C109 vdd.n45 sig.n11 6.07645e-17
+C110 vdd.n1 sig.n41 7.45885e-17
+C111 vdd.n14 sig.n8 1.84495e-17
+C112 vdd.n15 sig.n38 1.44507e-17
+C113 vdd.n35 sig.n16 8.71313e-17
+C114 vdd.n44 sig.n34 1.17716e-17
+C115 vdd.n11 sig.n8 2.60623e-17
+C116 vdd.n6 sig.n35 1.07427e-17
+C117 vdd.n20 sig.n38 7.05649e-17
+C118 vdd.n1 sig.n0 2.87738e-17
+C119 vdd.n32 sig.n3 8.37625e-17
+C120 vdd.n27 sig.n47 3.21741e-17
+C121 vdd.n8 sig.n31 2.24821e-17
+C122 vdd.n36 sig.n17 6.44787e-17
+C123 vdd.n19 sig.n32 7.43667e-17
+R232 vdd vdd.hub0 0.5
+R233 a sig.n0 1
+R234 b sig.n48 1
+R235 a vdd.n0 10000
+R236 b vss 10000
+.ends mesh
+XM a b vdd 0 mesh
+VVDD vdd 0 DC 1.8
+VSTEP step 0 DC 0.27 PWL(0 0.27 0.5n 0.27 0.55n 0)
+EPLATE platep 0 step 0 1
+EPN platen 0 step 0 -1
+CSP platep a 0.5p
+CSN platen b 0.5p
+EDIFF diff 0 a b 1
+VSHIFT diff fb DC 0
+RFB fb b 1G
+EHALF half 0 b 0 0.5
+EMID cm half a 0 0.5
+VKICK kickin 0 DC 0
+EK kick 0 kickin 0 1
+CKP a kick 0.25p
+CKN b kick 0.25p
+CLP a 0 0.75p
+CLN b 0 0.75p
+.control
+tran 10p 2n
+rusage all
+.endc
+.end
