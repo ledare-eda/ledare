@@ -19,6 +19,17 @@
 //! it, where the lowering may widen it or any gap that moves it, as a
 //! pinned one is set again between the frames at their new heights.
 //!
+//! The guard holds the centroids, not the second moments: where widening a
+//! gap by w moves the places on one side of it whole, every member of a
+//! group having the same share f of its area among them, each member's
+//! centroid and the group's move by fw, and each member's second moment
+//! about the group's centroid along the motion changes by
+//! f(1 - f)(w² + 2wd), d the signed distance along the motion from the
+//! member's centroid among the places that stay to its centroid among those
+//! that move, while its second moment across the motion stays; so the gap
+//! changes the difference between members whose d differ, as the matching
+//! test measures at each size that it draws.
+//!
 //! A group of two members of one size, each in a single row of its own, is
 //! not judged: its centroids stand a row's or a frame's distance apart
 //! whatever the gaps, which the matching test reports at every size, and a
