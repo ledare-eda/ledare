@@ -170,8 +170,9 @@ fn described(name: &str, variable: &str) -> MeasurementType {
 }
 
 /// The types: the library's three, by their descriptions, and the tests'
-/// own: the swing, whose span and step are required, and the settling,
-/// whose result an expectation of several reads across.
+/// own: the swing, whose span and step are required, the settling, whose
+/// result an expectation of several reads across, and a loop broken at a
+/// terminal.
 fn types() -> Vec<MeasurementType> {
     vec![
         described("amplifier_offset", "AMPLIFIER_OFFSET"),
@@ -200,6 +201,15 @@ fn types() -> Vec<MeasurementType> {
                 role("channels", "Net", true),
                 role("groups", "Net", true),
             ],
+            search: false,
+            max_stages: 1,
+        },
+        MeasurementType {
+            name: "broken_loop".to_string(),
+            parameters: "ledare.format_test.BreakParameters".to_string(),
+            result: "ledare.format_test.SwingResult".to_string(),
+            descriptors: descriptors(),
+            roles: vec![role("broken_at", "Terminal", false)],
             search: false,
             max_stages: 1,
         },
@@ -2847,7 +2857,7 @@ fn a_types_description_states_the_roles_of_its_parameters() {
     );
     assert_eq!(
         with(vec![role("inp", "Element", false), role("held", "Net", false)]),
-        Some("amplifier_offset's role inp is a ledare.Element, which the format's checker doesn't recognize: it recognizes ledare.Net, ledare.Source and ledare.Probe".to_string())
+        Some("amplifier_offset's role inp is a ledare.Element, which the format's checker doesn't recognize: it recognizes ledare.Net, ledare.Source, ledare.Probe and ledare.Terminal".to_string())
     );
 }
 
@@ -3306,6 +3316,44 @@ fn a_probe_binds_a_net_inside_the_block_under_test() {
             "bench:57:100: VIN.p isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT/tail: its block under test is DUT"
         ]
     );
+}
+
+#[test]
+fn a_terminal_binds_a_device_s_terminal_inside_the_block_under_test() {
+    // By its path, the block's element's name, then at least its device's
+    // and its terminal's; the device the runner's planning finds in the
+    // block's schematic, which the checker can't.
+    let settling =
+        "\"settling\": settling(buffer, source = \"VIN\", samples = [q(\"1 ns\"), q(\"2 ns\")]),";
+    let broken = |terminal: &str| {
+        bench_with(
+            settling,
+            &format!(
+                "{settling}\n        \"loop\": broken_loop(buffer, broken_at = \"{terminal}\"),"
+            ),
+        )
+    };
+    assert_eq!(broken("DUT/M1.g"), Vec::<String>::new());
+    assert_eq!(broken("DUT/X1/M3.d"), Vec::<String>::new());
+    for terminal in [
+        "M1.g",
+        "VIN.p",
+        "DUT.M1.g",
+        "DUT/M1",
+        "DUT/.g",
+        "DUT/M1.",
+        "VIN/M1.g",
+        "DUT//M1.g",
+        "DUT/X1/",
+    ] {
+        assert_eq!(
+            broken(terminal),
+            [format!(
+                "bench:67:49: {terminal} isn't a terminal inside buffer's block under test, where broken_at binds a MOSFET's drain, gate or source inside the block under test, by its path, as DUT/M11.g: its block under test is DUT"
+            )],
+            "{terminal}"
+        );
+    }
 }
 
 #[test]
@@ -4462,7 +4510,15 @@ fn the_schematic_is_read_of_its_mosfets_multipliers() {
 #[test]
 fn the_roles_are_recognized_by_their_full_names() {
     let names: Vec<&str> = ROLES.iter().map(|role| role.message).collect();
-    assert_eq!(names, ["ledare.Net", "ledare.Source", "ledare.Probe"]);
+    assert_eq!(
+        names,
+        [
+            "ledare.Net",
+            "ledare.Source",
+            "ledare.Probe",
+            "ledare.Terminal"
+        ]
+    );
     assert!(crate::role("ledare.Net").is_some());
     assert!(crate::role("ledare.format_test.Net").is_none());
 }

@@ -104,6 +104,19 @@ message Bindings {
   // them: after layout the net `mid` of `X1` to the extracted node
   // `XX1.mid`, and no net to a wire's node such as `XX1.mid.n0`.
   repeated Bound part_nets = 6;
+  // Of a simulation that breaks a loop (`Simulation.broken`), its break,
+  // whose node and source are no net or source of its fixture's and none
+  // of `nets` or `sources`; unset of any other.
+  Break broken = 7;
+}
+
+// The probe at a simulation's break, in its testbench, each bound to its
+// lowered path: the node of the device's side, whose voltage each run's
+// plot holds, and the series voltage source from it to the net's side,
+// whose current each run's plot holds.
+message Break {
+  Bound node = 1;
+  Bound source = 2;
 }
 
 message Bound {
@@ -128,4 +141,9 @@ message Outputs {
   // captures none.
   string capture = 3;
   string devices = 4;
+  // Of a simulation that breaks a loop (`Simulation.broken`), the plot's
+  // file of its one analysis's second run, the shunt current injection's;
+  // `analyses` names its first, the series voltage injection's. Empty of
+  // any other.
+  string shunt = 5;
 }

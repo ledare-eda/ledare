@@ -8,12 +8,13 @@
 
 use std::collections::{HashMap, HashSet};
 
+use buffa::MessageField;
 use circuit_rust_proto::ledare::{Module, Netlist, Package, Polarity, device, module, port};
 use compile_rust_proto::ledare::sim as compile;
-use index_rust_proto::ledare::sim::{Bindings, Bound, Vectors};
+use index_rust_proto::ledare::sim::{Bindings, Bound, Break, Vectors};
 use kept_rust_proto::ledare::sim::Kept;
 use ledare_literals::quoted;
-use sim_compile::adapt::{ExtractedFixture, Simulation};
+use sim_compile::adapt::{ExtractedFixture, Probe, Simulation};
 use sim_compile::gradient::{
     Gradient, Parameter as GradientParameter, Polarity as GradientPolarity,
 };
@@ -171,11 +172,15 @@ pub fn validate_kept(
 }
 
 /// Builds a simulation's [`Bindings`] from its driven fixture, its probes and
-/// `Kept` entries, its optional die gradient, and its lowered [`DeckModel`].
+/// `Kept` entries, its optional die gradient, and its lowered [`DeckModel`];
+/// of a fixture broken at a terminal, its break's `probe`, whose node and
+/// series source it binds as the break's and never as the fixture's, nor
+/// the net that the break adds.
 #[allow(clippy::too_many_arguments)]
 pub fn build_bindings(
     fixture: &ExtractedFixture,
     simulation: &Simulation,
+    probe: Option<&Probe>,
     kept: &[Kept],
     gradient: Option<&Gradient>,
     deck: &DeckModel,
@@ -230,9 +235,13 @@ pub fn build_bindings(
         .collect();
     let mut bound_nets = Vec::new();
     let mut bound_sources = Vec::new();
+    let mut broken: Option<Break> = None;
+    let added: HashSet<&str> = probe
+        .map(|probe| probe.added.iter().map(String::as_str).collect())
+        .unwrap_or_default();
     if let Some(module::Body::Netlist(netlist)) = &top.body {
         for net in &netlist.nets {
-            if !grounds.contains(net.as_str()) {
+            if !grounds.contains(net.as_str()) && !added.contains(net.as_str()) {
                 let deck_net = deck
                     .top
                     .resolve_node(net)?
@@ -256,13 +265,38 @@ pub fn build_bindings(
                     .card_names
                     .get(&card.name)
                     .ok_or_else(|| format!("missing card component for {:?}", card.name))?;
-                bound_sources.push(Bound {
+                let bound = Bound {
                     name: vec![dev.name.clone()],
                     path: vec![comp.to_string()],
                     ..Default::default()
-                });
+                };
+                match probe {
+                    Some(probe) if probe.series == dev.name => {
+                        let node = deck
+                            .top
+                            .resolve_node(&probe.node)?
+                            .unwrap_or(probe.node.as_str())
+                            .to_string();
+                        broken = Some(Break {
+                            node: MessageField::some(Bound {
+                                name: vec![probe.node.clone()],
+                                path: vec![node],
+                                ..Default::default()
+                            }),
+                            source: MessageField::some(bound),
+                            ..Default::default()
+                        });
+                    }
+                    _ => bound_sources.push(bound),
+                }
             }
         }
+    }
+    if probe.is_some() && broken.is_none() {
+        return Err(format!(
+            "{} has no series source of its break",
+            quoted(&fixture.testbench.top)
+        ));
     }
 
     // 4. Kept device quantities (in simulation.kept order).
@@ -329,6 +363,7 @@ pub fn build_bindings(
         kept: bound_kept,
         parts: bound_parts,
         part_nets: bound_part_nets,
+        broken: broken.map_or_else(MessageField::none, MessageField::some),
         ..Default::default()
     })
 }

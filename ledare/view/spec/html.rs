@@ -641,6 +641,7 @@ fn measurement_card(m: &proto::Measurement) -> Markup {
     let roles_word = |binds: &str| match binds {
         "source" => "source",
         "probe" => "net inside the block",
+        "terminal" => "terminal inside the block",
         _ => "net",
     };
     html! {

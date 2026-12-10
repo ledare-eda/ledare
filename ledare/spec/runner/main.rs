@@ -751,6 +751,7 @@ mod tests {
             role("output", "ledare.Net", false),
             role("sources", "ledare.Source", true),
             role("probes", "ledare.Probe", true),
+            role("terminals", "ledare.Terminal", true),
         ] {
             fields.push(UnknownField {
                 number: 7,

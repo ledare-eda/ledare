@@ -187,6 +187,7 @@ const ALTERPARAM: &str = "alterparam";
 const ALTER: &str = "alter";
 const SAVE: &str = "save";
 const DC: &str = "dc";
+const ACMAG: &str = "acmag";
 const AC: &str = "ac";
 const TRAN: &str = "tran";
 const NOISE: &str = "noise";
@@ -306,6 +307,23 @@ pub fn is_alter(line: &str) -> bool {
     matches!(
         words(line).as_slice(),
         [ALTER, source, DC, EQUALS, value] if is_source(source) && is_number(value)
+    )
+}
+
+/// The setting of the AC magnitude of `source`, a source's card's name of
+/// the top module (`names::source`), to `value`,
+/// `alter <source> acmag = <value>`: of a break's probe, between the runs of
+/// its analysis (ledare/toolbox/ngspice/docs/decisions.md, "A simulation that
+/// breaks a loop runs its AC analysis twice in its deck, ...").
+pub fn alter_ac(source: &str, value: f64) -> String {
+    format!("{ALTER} {source} {ACMAG} {EQUALS} {}", number(value))
+}
+
+/// Whether `line` is a setting of [`alter_ac`].
+pub fn is_alter_ac(line: &str) -> bool {
+    matches!(
+        words(line).as_slice(),
+        [ALTER, source, ACMAG, EQUALS, value] if is_source(source) && is_number(value)
     )
 }
 
@@ -476,8 +494,8 @@ pub fn is_read_back(line: &str) -> bool {
 
 /// Whether `line` is a control line that a formatter of this module
 /// writes, whole: one of [`FIXED`], or of [`setseed`], [`alterparam_sign`],
-/// [`alterparam`], [`alter`], [`save`], [`dc`], [`ac`], [`tran`],
-/// [`noise`], [`write_plot`], [`set_point`], [`set_listed`] or
+/// [`alterparam`], [`alter`], [`alter_ac`], [`save`], [`dc`], [`ac`],
+/// [`tran`], [`noise`], [`write_plot`], [`set_point`], [`set_listed`] or
 /// [`read_back`].
 pub fn is_control_line(line: &str) -> bool {
     FIXED.contains(&line)
@@ -485,6 +503,7 @@ pub fn is_control_line(line: &str) -> bool {
             is_setseed,
             is_alterparam,
             is_alter,
+            is_alter_ac,
             is_save,
             is_dc,
             is_ac,

@@ -881,7 +881,7 @@ message Measurement {
 // A role of a measurement and what it binds of its fixture.
 message Role {
   string field = 1;
-  // "net", "source" or "probe".
+  // "net", "source", "probe" or "terminal".
   string binds = 2;
   repeated string names = 3;
 }

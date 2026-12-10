@@ -92,6 +92,7 @@ message ProbeParameters {
   repeated ledare.Quantity widths = 12 [(ledare.dimension) = "m"];
   // A list of doubles, which no infinity is packed into.
   repeated double levels = 13;
+  repeated ledare.Terminal terminals = 14;
 }
 
 message ProbeResult {

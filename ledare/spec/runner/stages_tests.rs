@@ -637,3 +637,144 @@ fn a_calls_simulations_are_written_alone_and_batched_once_each() {
         Err("simulations file 0: its simulation names estimate 4, of 1".to_string())
     );
 }
+
+/// A simulation that breaks a loop at `DUT/M1.g`, of one AC analysis, its
+/// series run's plot `series` and, where given, its shunt run's `shunt`,
+/// each its frequency, its break's node's voltage `v(x)` and its series
+/// source's current `i(Vseries)`, its index naming the second run's plot
+/// and its break as the compile program does.
+fn broken_pool(name: &str, series: Plot, shunt: Option<Plot>) -> Pool {
+    let mut pool = Pool::new(&scratch(name));
+    let mut planned = simulation(&[ac()], &[]);
+    planned.broken = vec!["DUT/M1.g".to_string()];
+    pool.stage(
+        simulations(&[("t/0", fixture(), planned)]),
+        vec![Session::of(vec![series])],
+    );
+    if let Some(shunt) = shunt {
+        shunt.write(
+            &pool
+                .directory(stages_testing::ORDINARY, 0)
+                .join("s0_0")
+                .join("0_0_shunt.arrow"),
+        );
+    }
+    let compiled = &mut pool.compiled_mut()[0];
+    compiled.simulations[0]
+        .outputs
+        .as_option_mut()
+        .expect("outputs")
+        .shunt = "0_0_shunt.arrow".to_string();
+    compiled.bindings[0].broken = MessageField::some(index_rust_proto::ledare::sim::Break {
+        node: MessageField::some(stages_testing::bound(&["x"], &["x"])),
+        source: MessageField::some(stages_testing::bound(&["series"], &["Vseries"])),
+        ..Default::default()
+    });
+    pool
+}
+
+/// A run's plot of `x`'s voltage and the series source's current.
+fn run(voltage: &[(f64, f64)], current: &[(f64, f64)]) -> Plot {
+    Plot::complex(
+        "ac",
+        &[
+            ("frequency", &[(1.0, 0.0), (10.0, 0.0)]),
+            ("v(x)", voltage),
+            ("i(Vseries)", current),
+            ("v(in)", &[(0.0, 0.0), (0.0, 0.0)]),
+            ("i(VIN)", &[(0.0, 0.0), (0.0, 0.0)]),
+        ],
+    )
+}
+
+fn decoded_alone(pool: &Pool) -> Result<spec_decode::protocol::SimulationResult, Unread> {
+    let stages = pool.stages();
+    let simulated = stages.simulated(0, 0).expect("simulated");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("its session");
+    let lookup = Lookup::for_fixture(simulated.fixture, &[]).expect("a lookup");
+    decoded(&simulated, &session, &lookup)
+}
+
+#[test]
+fn a_break_decodes_to_the_loop_gain_of_its_two_runs_by_value() {
+    let series_voltage = [(0.4, 0.1), (0.3, -0.2)];
+    let series_current = [(-1e-3, 2e-4), (5e-4, 1e-4)];
+    let shunt_voltage = [(2.0, -0.5), (1.5, 0.25)];
+    let shunt_current = [(0.6, 0.05), (0.7, -0.1)];
+    let pool = broken_pool(
+        "broken",
+        run(&series_voltage, &series_current),
+        Some(run(&shunt_voltage, &shunt_current)),
+    );
+    let result = decoded_alone(&pool).expect("decoded");
+    let [analysis] = result.analyses.as_slice() else {
+        panic!("one analysis");
+    };
+    // T alone, by its values, of the series run's sweep; no other series.
+    assert!(analysis.voltages.is_empty() && analysis.currents.is_empty());
+    assert!(analysis.probes.is_empty());
+    let place = analysis.plot.as_option().expect("its plot");
+    assert_eq!((place.file.as_str(), place.points), ("0_0_ac.arrow", 2));
+    let parts = |values: &[(f64, f64)]| sim_compile_broken::Parts {
+        real: values.iter().map(|(re, _)| *re).collect(),
+        imaginary: values.iter().map(|(_, im)| *im).collect(),
+    };
+    let expected = sim_compile_broken::loop_gains(
+        &parts(&series_voltage),
+        &parts(&series_current),
+        &parts(&shunt_voltage),
+        &parts(&shunt_current),
+    )
+    .expect("T");
+    let broken = analysis.broken.as_option().expect("T");
+    assert_eq!(broken.real, expected.real);
+    assert_eq!(broken.imaginary, expected.imaginary);
+    let (sweep, _) = pool.values(analysis, analysis.sweep.as_option().expect("a sweep"));
+    assert_eq!(sweep, vec![1.0, 10.0]);
+}
+
+#[test]
+fn a_break_without_its_second_run_or_its_vectors_is_refused() {
+    let two = [(1.0, 0.0), (1.0, 0.0)];
+    let refused = |pool: Pool| match decoded_alone(&pool) {
+        Err(Unread::Data(why)) => why,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        refused(broken_pool("no_shunt", run(&two, &two), None)),
+        "s0_0 has no output 0_0_shunt.arrow"
+    );
+    let short = Plot::complex(
+        "ac",
+        &[
+            ("frequency", &[(1.0, 0.0)]),
+            ("v(x)", &[(1.0, 0.0)]),
+            ("i(Vseries)", &[(1.0, 0.0)]),
+        ],
+    );
+    assert_eq!(
+        refused(broken_pool("short", run(&two, &two), Some(short))),
+        "the shunt run's plot of a break has 1 points, and the series run's 2"
+    );
+    let unbound = Plot::complex(
+        "ac",
+        &[("frequency", &[(1.0, 0.0), (10.0, 0.0)]), ("v(x)", &two)],
+    );
+    assert_eq!(
+        refused(broken_pool("unbound", run(&two, &two), Some(unbound))),
+        "the shunt run's plot has no vector 'i(Vseries)' (it has: frequency, v(x))"
+    );
+    let mut nameless = broken_pool("nameless", run(&two, &two), Some(run(&two, &two)));
+    nameless.compiled_mut()[0].simulations[0]
+        .outputs
+        .as_option_mut()
+        .expect("outputs")
+        .shunt
+        .clear();
+    assert_eq!(
+        refused(nameless),
+        "a simulation that breaks a loop, of which its index names no shunt run's plot"
+    );
+}

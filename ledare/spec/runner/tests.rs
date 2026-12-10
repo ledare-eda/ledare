@@ -858,6 +858,7 @@ pub(crate) fn probe(search: bool) -> MeasurementType {
             role("output", "ledare.Net", false),
             role("sources", "ledare.Source", true),
             role("probes", "ledare.Probe", true),
+            role("terminals", "ledare.Terminal", true),
         ],
         search,
         max_stages: if search { 3 } else { 1 },
@@ -3250,6 +3251,128 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
             "{bad_probe}: {errors:?}"
         );
     }
+}
+
+/// The tests' block with a MOSFET, M1, its drain on `out`, its gate on
+/// `inp`, beside a net named `M1.d`, as the drawing parser names an
+/// unlabelled net after a terminal.
+fn block_with_mosfet() -> BlockUnderTest {
+    let mut fixture = dut();
+    let amp = &mut fixture.testbench.as_option_mut().expect("package").modules[0];
+    let Some(module::Body::Netlist(netlist)) = &mut amp.body else {
+        panic!("expected netlist");
+    };
+    netlist.nets.push("M1.d".to_string());
+    netlist.devices.push(Device {
+        name: "M1".to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: "out".to_string(),
+            g: "inp".to_string(),
+            s: "vss".to_string(),
+            b: "vss".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let mut found = block();
+    found.dut = MessageField::some(fixture);
+    found
+}
+
+/// What planning `terminal`, a `ledare.Terminal`, of `block` gives: its
+/// errors, none where it plans.
+fn planned_terminal(block: &BlockUnderTest, terminal: &str) -> Vec<String> {
+    let types = [probe(false)];
+    let given = BENCH.split("measurements = {").next().unwrap().to_string()
+        + &format!(
+            r#"measurements = {{
+        "broken": probe(follower, output = "out", terminals = ["{terminal}"]),
+    }},
+)
+"#
+        );
+    let tested = spec_text(
+        r#"
+        "broken": test(
+            measures = [m := bench().broken],
+            expect = [at_least(m.gain, q("1 V/V"), label = "g")],
+        ),
+"#,
+    );
+    let pool_desc = pool();
+    let msgs = messages(&pool_desc);
+    let bench = read_bench(&given).expect("the bench reads");
+    let spec = read_spec(&tested).expect("the spec reads");
+    match plan(&Check {
+        bench: &bench,
+        spec: &spec,
+        bench_file: "test.bench",
+        spec_file: "test.spec",
+        pool: pool_desc,
+        types: &types,
+        block,
+        messages: &msgs,
+        stages: 1,
+        unsimulated: &[],
+        defers_layout: false,
+    }) {
+        Ok(_) => Vec::new(),
+        Err(errors) => errors,
+    }
+}
+
+#[test]
+fn plan_resolves_terminals_by_their_own_walk_and_refuses_bad_ones() {
+    let block = block_with_mosfet();
+    // M1's drain, never the net named `M1.d`.
+    assert_eq!(planned_terminal(&block, "DUT/M1.d"), Vec::<String>::new());
+    assert_eq!(planned_terminal(&block, "DUT/M1.g"), Vec::<String>::new());
+    // Refused before any type runs, in the walk's words.
+    for (terminal, expected) in [
+        ("DUT/M9.g", "amp_0123456789ab has no device 'M9'"),
+        (
+            "DUT/R1.a",
+            "'R1' of amp_0123456789ab, of kind ideal_resistor, isn't a MOSFET",
+        ),
+        ("DUT/M1.b", "'b' isn't a terminal at which a loop breaks"),
+        ("DUT/X1/M1.g", "amp_0123456789ab has no instance 'X1'"),
+    ] {
+        let errors = planned_terminal(&block, terminal);
+        assert!(
+            errors
+                .iter()
+                .any(|why| why.starts_with("broken/0/m/0: ") && why.contains(expected)),
+            "{terminal}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
+    // The block extracted from its layout, a module of cards, whose
+    // schematic names its devices: the break after layout comes later, and
+    // is the compile program's to refuse until then.
+    let schematic = block_with_mosfet().dut.as_option().expect("a DUT").clone();
+    let mut extracted = block_with_mosfet();
+    let fixture = extracted.dut.as_option_mut().expect("a DUT");
+    let amp = &mut fixture.testbench.as_option_mut().expect("package").modules[0];
+    amp.body = Some(module::Body::Cards(Box::default()));
+    assert!(
+        planned_terminal(&extracted, "DUT/M1.g")
+            .iter()
+            .any(|why| why.contains("DUT is a module of cards without its schematic")),
+    );
+    extracted.dut.as_option_mut().expect("a DUT").annotated[0].schematic =
+        schematic.testbench.clone();
+    assert_eq!(
+        planned_terminal(&extracted, "DUT/M1.g"),
+        Vec::<String>::new()
+    );
+    assert!(
+        planned_terminal(&extracted, "DUT/M9.g")
+            .iter()
+            .any(|why| why.contains("amp_0123456789ab has no device 'M9'"))
+    );
 }
 
 /// A fixture of the switch and the controlled sources around the tests'

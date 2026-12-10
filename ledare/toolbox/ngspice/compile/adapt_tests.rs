@@ -1646,3 +1646,546 @@ fn a_dc_sweeps_source_is_a_top_devices_or_one_inside_instances_by_its_flat_name(
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// A break (`broken`) and its simulation (`simulation_of`).
+// ---------------------------------------------------------------------------
+
+fn mosfet_device(name: &str, d: &str, g: &str, s: &str) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(
+            circuit_rust_proto::ledare::Mosfet {
+                d: d.to_string(),
+                g: g.to_string(),
+                s: s.to_string(),
+                b: "vss".to_string(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+/// A module of a netlist of `ports`, `nets`, `devices` and `instances`, of
+/// unset kind.
+fn module_with(name: &str, ports: Vec<Port>, nets: Vec<String>, devices: Vec<Device>) -> Module {
+    Module {
+        name: name.to_string(),
+        ports,
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets,
+            devices,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn plain_port(name: &str) -> Port {
+    Port {
+        name: name.to_string(),
+        ..Default::default()
+    }
+}
+
+fn instance_of(name: &str, module: &str, connections: &[(&str, &str)]) -> Instance {
+    Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: connections
+            .iter()
+            .map(|(port, net)| circuit_rust_proto::ledare::Connection {
+                port: (*port).to_string(),
+                net: (*net).to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// A testbench of a block, `amp_0123456789ab`, whose M1 has its gate on its
+/// port `inp` and its drain on its own net `mid`, and whose child `X1`,
+/// of `stage_0123456789ab`, has M3 with its gate on `mid`; a second
+/// instance of the child, `X2`, which a break of `X1` leaves as it is; the
+/// block's places; and VIN driving `inp` at 1 V AC beside a supply.
+fn amplifier_bench() -> compile::Fixture {
+    let mut stage = module_with(
+        "stage_0123456789ab",
+        vec![plain_port("a"), plain_port("vss")],
+        vec!["a".into(), "out".into(), "vss".into()],
+        vec![mosfet_device("M3", "out", "a", "vss")],
+    );
+    stage.kind = EnumValue::from(module::Kind::MANUFACTURABLE);
+    let mut amp = module_with(
+        "amp_0123456789ab",
+        ["inp", "out", "vdd", "vss"].map(plain_port).to_vec(),
+        ["inp", "mid", "out", "vdd", "vss"]
+            .map(String::from)
+            .to_vec(),
+        vec![mosfet_device("M1", "mid", "inp", "vss")],
+    );
+    amp.kind = EnumValue::from(module::Kind::MANUFACTURABLE);
+    let Some(module::Body::Netlist(netlist)) = &mut amp.body else {
+        unreachable!("a netlist");
+    };
+    netlist.instances = vec![
+        instance_of("X1", "stage_0123456789ab", &[("a", "mid"), ("vss", "vss")]),
+        instance_of("X2", "stage_0123456789ab", &[("a", "mid"), ("vss", "vss")]),
+    ];
+    let mut vin = vsource_device("VIN", "inp", "vss", 0.9);
+    let Some(device::Kind::VoltageSource(source)) = &mut vin.kind else {
+        unreachable!("a voltage source");
+    };
+    source.value.get_or_insert_default().ac_magnitude = 1.0;
+    let mut bench = module_with(
+        "bench_0123456789ab",
+        vec![ground_port("vss")],
+        ["inp", "out", "vdd", "vss"].map(String::from).to_vec(),
+        vec![
+            vin,
+            vsource_device("VDD", "vdd", "vss", 1.8),
+            isource_device("IB", "vdd", "out", 1e-6),
+        ],
+    );
+    bench.kind = EnumValue::from(module::Kind::TESTBENCH);
+    let Some(module::Body::Netlist(netlist)) = &mut bench.body else {
+        unreachable!("a netlist");
+    };
+    netlist.instances = vec![instance_of(
+        "DUT",
+        "amp_0123456789ab",
+        &[
+            ("inp", "inp"),
+            ("out", "out"),
+            ("vdd", "vdd"),
+            ("vss", "vss"),
+        ],
+    )];
+    compile::Fixture {
+        testbench: MessageField::some(Package {
+            modules: vec![amp, bench, stage],
+            top: "bench_0123456789ab".to_string(),
+            ..Default::default()
+        }),
+        annotated: vec![compile::Annotated {
+            module: "amp_0123456789ab".to_string(),
+            places: MessageField::some(compile::Places {
+                places: vec![place_proto("M1", "nmos", qty(0.0, "m"), qty(0.0, "m"))],
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+fn module_of<'a>(package: &'a Package, name: &str) -> &'a Module {
+    package
+        .modules
+        .iter()
+        .find(|module| module.name == name)
+        .unwrap_or_else(|| panic!("no module {name}"))
+}
+
+fn netlist_of(module: &Module) -> &Netlist {
+    let Some(module::Body::Netlist(netlist)) = &module.body else {
+        panic!("{} has no netlist", module.name);
+    };
+    netlist
+}
+
+fn device_of<'a>(module: &'a Module, name: &str) -> &'a Device {
+    netlist_of(module)
+        .devices
+        .iter()
+        .find(|device| device.name == name)
+        .unwrap_or_else(|| panic!("{} has no device {name}", module.name))
+}
+
+fn instance_in<'a>(module: &'a Module, name: &str) -> &'a Instance {
+    netlist_of(module)
+        .instances
+        .iter()
+        .find(|instance| instance.name == name)
+        .unwrap_or_else(|| panic!("{} has no instance {name}", module.name))
+}
+
+fn connection(instance: &Instance, port: &str) -> String {
+    instance
+        .connections
+        .iter()
+        .find(|connection| connection.port == port)
+        .map(|connection| connection.net.clone())
+        .unwrap_or_else(|| panic!("{} has no connection of {port}", instance.name))
+}
+
+#[test]
+fn a_break_at_a_gate_on_a_port_moves_the_terminal_and_probes_the_ports_net() {
+    let fixture = extract_fixture(&amplifier_bench()).expect("the fixture");
+    let (found, probe) = crate::adapt::broken(&fixture, "DUT/M1.g").expect("broken");
+    let package = &found.testbench;
+    // The testbench, named by its content, holds the probe between the new
+    // node and `inp`, M1's gate's net, a port of the block, whose instance's
+    // connection serves.
+    assert!(package.top.starts_with("bench_") && package.top != "bench_0123456789ab");
+    assert_eq!(probe.net, "inp");
+    assert_eq!(probe.node, "M1_g");
+    assert_eq!(probe.added, vec!["M1_g".to_string()]);
+    assert_eq!(
+        (probe.series.as_str(), probe.shunt.as_str()),
+        ("broken_series", "broken_shunt")
+    );
+    let top = module_of(package, &package.top);
+    let Some(device::Kind::VoltageSource(series)) = &device_of(top, "broken_series").kind else {
+        panic!("a voltage source");
+    };
+    assert_eq!((series.p.as_str(), series.n.as_str()), ("M1_g", "inp"));
+    let value = series.value.as_option().expect("its value");
+    assert_eq!((value.dc, value.ac_magnitude), (0.0, 1.0));
+    let Some(device::Kind::CurrentSource(shunt)) = &device_of(top, "broken_shunt").kind else {
+        panic!("a current source");
+    };
+    assert_eq!((shunt.p.as_str(), shunt.n.as_str()), ("vss", "M1_g"));
+    let shunt_value = shunt.value.as_option().expect("its value");
+    assert_eq!((shunt_value.dc, shunt_value.ac_magnitude), (0.0, 0.0));
+    // Every other source keeps its DC value, its AC value 0.
+    let Some(device::Kind::VoltageSource(vin)) = &device_of(top, "VIN").kind else {
+        panic!("a voltage source");
+    };
+    let vin = vin.value.as_option().expect("its value");
+    assert_eq!((vin.dc, vin.ac_magnitude), (0.9, 0.0));
+    // The block is a copy, named by its content, its new port the node,
+    // its gate moved; the original is gone, its places moved to the copy.
+    let dut = instance_in(top, "DUT");
+    assert!(dut.module.starts_with("amp_") && dut.module != "amp_0123456789ab");
+    assert_eq!(connection(dut, "M1_g"), "M1_g");
+    assert!(!package.modules.iter().any(|m| m.name == "amp_0123456789ab"));
+    let amp = module_of(package, &dut.module);
+    assert_eq!(
+        amp.ports
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>(),
+        ["inp", "out", "vdd", "vss", "M1_g"]
+    );
+    let Some(device::Kind::Mosfet(m1)) = &device_of(amp, "M1").kind else {
+        panic!("a MOSFET");
+    };
+    assert_eq!((m1.g.as_str(), m1.d.as_str()), ("M1_g", "mid"));
+    assert_eq!(
+        found
+            .places
+            .iter()
+            .map(|(m, _)| m.as_str())
+            .collect::<Vec<_>>(),
+        [dut.module.as_str()]
+    );
+}
+
+#[test]
+fn a_break_inside_a_child_copies_each_module_of_its_path_alone() {
+    let fixture = extract_fixture(&amplifier_bench()).expect("the fixture");
+    let (found, probe) = crate::adapt::broken(&fixture, "DUT/X1/M3.g").expect("broken");
+    let package = &found.testbench;
+    let top = module_of(package, &package.top);
+    let dut = instance_in(top, "DUT");
+    let amp = module_of(package, &dut.module);
+    // X1's module is a copy whose node and net, `mid`, not a port of the
+    // block, become ports up the path: the block's net `mid` reaches the
+    // testbench through new ports, `X2` keeps the original child.
+    let x1 = instance_in(amp, "X1");
+    let x2 = instance_in(amp, "X2");
+    assert_eq!(x2.module, "stage_0123456789ab");
+    assert!(x1.module.starts_with("stage_") && x1.module != x2.module);
+    let stage = module_of(package, &x1.module);
+    let Some(device::Kind::Mosfet(m3)) = &device_of(stage, "M3").kind else {
+        panic!("a MOSFET");
+    };
+    assert_eq!(m3.g, "M3_g");
+    // `a` is a port of the child already, so X1's connection serves.
+    assert_eq!(connection(x1, "M3_g"), "M3_g");
+    assert_eq!(connection(x1, "a"), "mid");
+    assert!(amp.ports.iter().any(|p| p.name == "M3_g"));
+    assert!(amp.ports.iter().any(|p| p.name == "mid"));
+    assert_eq!(connection(dut, "M3_g"), "M3_g");
+    assert_eq!(connection(dut, "mid"), "mid");
+    assert_eq!((probe.node.as_str(), probe.net.as_str()), ("M3_g", "mid"));
+    assert_eq!(probe.added, vec!["M3_g".to_string(), "mid".to_string()]);
+    assert!(netlist_of(top).nets.contains(&"mid".to_string()));
+}
+
+#[test]
+fn a_break_refuses_what_it_cant_break() {
+    let fixture = extract_fixture(&amplifier_bench()).expect("the fixture");
+    for (path, expected) in [
+        ("DUT/M9.g", "amp_0123456789ab has no device 'M9'"),
+        ("DUT/M1.b", "'b' isn't a terminal at which a loop breaks"),
+        (
+            "DUT/X1.g",
+            "'X1' is an instance of amp_0123456789ab, not a device",
+        ),
+        ("VIN.p", "isn't inside an instance of the testbench"),
+    ] {
+        let refused = crate::adapt::broken(&fixture, path).expect_err(path);
+        assert!(refused.contains(expected), "{path}: {refused}");
+    }
+    // A module of cards, an extracted block: the break after layout is
+    // step 3.
+    let mut extracted = amplifier_bench();
+    let package = extracted.testbench.as_option_mut().expect("a testbench");
+    let schematic = Package {
+        modules: package
+            .modules
+            .iter()
+            .filter(|m| m.name != "bench_0123456789ab")
+            .cloned()
+            .collect(),
+        top: "amp_0123456789ab".to_string(),
+        ..Default::default()
+    };
+    let amp = package
+        .modules
+        .iter_mut()
+        .find(|m| m.name == "amp_0123456789ab")
+        .expect("the block");
+    amp.body = Some(module::Body::Cards(Box::default()));
+    extracted.annotated[0].schematic = MessageField::some(schematic);
+    let fixture = extract_fixture(&extracted).expect("the fixture");
+    assert_eq!(
+        crate::adapt::broken(&fixture, "DUT/M1.g"),
+        Err(
+            "terminal 'DUT/M1.g': 'amp_0123456789ab' is a block extracted from its layout, \
+             where a loop doesn't break yet: the break after layout is step 3 of \
+             proposals/loops_inside_blocks.md"
+                .to_string()
+        )
+    );
+}
+
+/// The amplifier's bench with a source in its child's module, as a nested
+/// testbench may hold one: `VAC` from `a` to `vss`, 0.25 V at DC and, where
+/// `ac`, 1 V AC at 30°.
+fn nested_source(ac: bool) -> compile::Fixture {
+    let mut nested = amplifier_bench();
+    let package = nested.testbench.as_option_mut().expect("a testbench");
+    let stage = package
+        .modules
+        .iter_mut()
+        .find(|m| m.name == "stage_0123456789ab")
+        .expect("the child");
+    let Some(module::Body::Netlist(netlist)) = &mut stage.body else {
+        unreachable!("a netlist");
+    };
+    let mut inner = vsource_device("VAC", "a", "vss", 0.25);
+    let Some(device::Kind::VoltageSource(source)) = &mut inner.kind else {
+        unreachable!("a voltage source");
+    };
+    if ac {
+        let value = source.value.get_or_insert_default();
+        value.ac_magnitude = 1.0;
+        value.ac_phase_degrees = 30.0;
+    }
+    netlist.devices.push(inner);
+    nested
+}
+
+#[test]
+fn a_break_zeroes_the_ac_of_a_source_below_the_testbench_in_its_copy() {
+    // VAC's AC value is 0 in the break's copy, its DC value as it was, in a
+    // copy of its module named by its content, which X1 and X2 both place;
+    // the fixture breaks as it would with VAC's AC zeroed by hand.
+    let given = extract_fixture(&nested_source(true)).expect("the fixture");
+    let (found, _) = crate::adapt::broken(&given, "DUT/M1.g").expect("broken");
+    let package = &found.testbench;
+    let top = module_of(package, &package.top);
+    let amp = module_of(package, &instance_in(top, "DUT").module);
+    let (x1, x2) = (instance_in(amp, "X1"), instance_in(amp, "X2"));
+    assert_eq!(x1.module, x2.module);
+    assert!(x1.module.starts_with("stage_") && x1.module != "stage_0123456789ab");
+    let Some(device::Kind::VoltageSource(vac)) =
+        &device_of(module_of(package, &x1.module), "VAC").kind
+    else {
+        panic!("a voltage source");
+    };
+    let value = vac.value.as_option().expect("its value");
+    assert_eq!(
+        (value.dc, value.ac_magnitude, value.ac_phase_degrees),
+        (0.25, 0.0, 0.0)
+    );
+    assert_eq!((vac.p.as_str(), vac.n.as_str()), ("a", "vss"));
+    // The fixture as given is as it was.
+    let Some(module::Body::Netlist(netlist)) =
+        &module_of(&given.testbench, "stage_0123456789ab").body
+    else {
+        panic!("a netlist");
+    };
+    let Some(device::Kind::VoltageSource(given_vac)) = &netlist.devices[1].kind else {
+        panic!("VAC");
+    };
+    assert_eq!(
+        given_vac.value.as_option().expect("a value").ac_magnitude,
+        1.0
+    );
+    // It breaks as the fixture with VAC's AC zeroed by hand does, each
+    // module of the same content, of its own name: a module that the break
+    // quiets is named by its content anew, where one edited by hand keeps
+    // the name that it had.
+    let zeroed = extract_fixture(&nested_source(false)).expect("the fixture");
+    for path in ["DUT/M1.g", "DUT/X1/M3.g"] {
+        let (quieted, quieted_probe) = crate::adapt::broken(&given, path).expect("broken");
+        let (by_hand, by_hand_probe) = crate::adapt::broken(&zeroed, path).expect("broken");
+        assert_eq!(quieted_probe, by_hand_probe, "{path}");
+        assert_eq!(
+            unnamed(&quieted.testbench),
+            unnamed(&by_hand.testbench),
+            "{path}"
+        );
+        assert_eq!(quieted.places.len(), by_hand.places.len(), "{path}");
+    }
+    assert_eq!(found.places.len(), 1);
+}
+
+/// `package`'s modules, each without its name, nor the names of the
+/// modules that its instances place, in the order of the top's walk,
+/// each module once: what they hold, whatever they are named.
+fn unnamed(package: &Package) -> Vec<Module> {
+    let mut order: Vec<String> = Vec::new();
+    fn visit(package: &Package, name: &str, order: &mut Vec<String>) {
+        if order.iter().any(|found| found == name) {
+            return;
+        }
+        order.push(name.to_string());
+        if let Some(module::Body::Netlist(netlist)) = &module_of(package, name).body {
+            for instance in &netlist.instances {
+                visit(package, &instance.module, order);
+            }
+        }
+    }
+    visit(package, &package.top, &mut order);
+    order
+        .iter()
+        .map(|name| {
+            let mut module = module_of(package, name).clone();
+            module.name.clear();
+            if let Some(module::Body::Netlist(netlist)) = &mut module.body {
+                for instance in &mut netlist.instances {
+                    instance.module.clear();
+                }
+            }
+            module
+        })
+        .collect()
+}
+
+#[test]
+fn a_net_that_a_break_adds_to_the_testbench_is_one_that_a_deck_saves() {
+    // The block's own net `mid`, named `all`, reaches the testbench through
+    // a new port: there it is named apart from the words that ngspice's
+    // `save` reads as its own.
+    let mut named = amplifier_bench();
+    for module in &mut named
+        .testbench
+        .as_option_mut()
+        .expect("a testbench")
+        .modules
+    {
+        if module.name != "amp_0123456789ab" {
+            continue;
+        }
+        let Some(module::Body::Netlist(netlist)) = &mut module.body else {
+            unreachable!("a netlist");
+        };
+        for net in &mut netlist.nets {
+            if net == "mid" {
+                *net = "all".to_string();
+            }
+        }
+        for instance in &mut netlist.instances {
+            for connection in &mut instance.connections {
+                if connection.net == "mid" {
+                    connection.net = "all".to_string();
+                }
+            }
+        }
+        let Some(device::Kind::Mosfet(m1)) = &mut netlist.devices[0].kind else {
+            unreachable!("M1");
+        };
+        m1.d = "all".to_string();
+    }
+    let fixture = extract_fixture(&named).expect("the fixture");
+    let (found, probe) = crate::adapt::broken(&fixture, "DUT/X1/M3.g").expect("broken");
+    assert_eq!(probe.net, "all_1");
+    assert_eq!(probe.added, vec!["M3_g".to_string(), "all_1".to_string()]);
+    let top = module_of(&found.testbench, &found.testbench.top);
+    assert_eq!(connection(instance_in(top, "DUT"), "all"), "all_1");
+    let saved: Vec<String> = netlist_of(top)
+        .nets
+        .iter()
+        .map(|net| format!("v({net})"))
+        .collect();
+    assert_eq!(crate::spice_writer::saved_nets(&top.name, &saved), Ok(()));
+}
+
+#[test]
+fn a_simulation_breaks_one_loop_of_one_ac_analysis() {
+    let ac = compile::Analysis {
+        kind: Some(compile::analysis::Kind::Ac(Box::new(compile::Ac {
+            start: MessageField::some(qty(1.0, "Hz")),
+            stop: MessageField::some(qty(1e9, "Hz")),
+            points_per_decade: 10,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let op = compile::Analysis {
+        kind: Some(compile::analysis::Kind::Op(Box::default())),
+        ..Default::default()
+    };
+    let planned = |analyses: Vec<compile::Analysis>, broken: &[&str]| compile::Simulation {
+        analyses,
+        broken: broken.iter().map(|path| (*path).to_string()).collect(),
+        ..Default::default()
+    };
+    let found = simulation_of(&planned(vec![ac.clone()], &["DUT/M1.g"])).expect("planned");
+    assert_eq!(found.broken.as_deref(), Some("DUT/M1.g"));
+    assert_eq!(
+        simulation_of(&planned(vec![ac.clone()], &["DUT/M1.g", "DUT/M2.g"])),
+        Err(
+            "a simulation breaks a loop at one terminal at most, as T of several breaks at once \
+             isn't defined, and this one breaks 'DUT/M1.g', 'DUT/M2.g'"
+                .to_string()
+        )
+    );
+    for analyses in [
+        vec![op.clone()],
+        vec![ac.clone(), ac.clone()],
+        vec![op, ac.clone()],
+    ] {
+        let count = analyses.len();
+        assert_eq!(
+            simulation_of(&planned(analyses, &["DUT/M1.g"])),
+            Err(format!(
+                "a simulation that breaks a loop at 'DUT/M1.g' runs one AC analysis, which it \
+                 runs twice at the break, and this one plans {count} analyses of other kinds"
+            ))
+        );
+    }
+    let mut probed = planned(vec![ac.clone()], &["DUT/M1.g"]);
+    probed.probes = vec!["DUT.mid".to_string()];
+    assert_eq!(
+        simulation_of(&probed),
+        Err(
+            "a simulation that breaks a loop at 'DUT/M1.g' saves no probe, as its result is the \
+             loop gain at the break alone, and this one saves 'DUT.mid'"
+                .to_string()
+        )
+    );
+    let mut kept = planned(vec![ac], &["DUT/M1.g"]);
+    kept.kept = vec![Default::default()];
+    assert_eq!(
+        simulation_of(&kept),
+        Err("a simulation that breaks a loop at 'DUT/M1.g' keeps no device's quantity".to_string())
+    );
+}

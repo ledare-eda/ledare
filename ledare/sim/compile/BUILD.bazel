@@ -3,7 +3,7 @@
 
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
-load("@rules_rust//rust:defs.bzl", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/buffa:defs.bzl", "buffa_rust_library")
@@ -77,6 +77,60 @@ rust_library(
         # kernel runs it.
         ":vectors",
     ],
+)
+
+# The terminal walk (terminal.rs), a break's own, never the probe walk:
+# the runner's planning resolves a `ledare.Terminal` by it, before layout and,
+# through an extracted block's schematic, after it, and the deck compiler
+# moves the terminal that it finds.
+rust_library(
+    name = "terminal",
+    srcs = [
+        "terminal.rs",
+        "terminal_tests.rs",
+    ],
+    crate_name = "sim_compile_terminal",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare:literals_rust",
+        "//ledare/circuit:circuit_rust_proto",
+    ],
+)
+
+# Small: about 0.1 s (2026-12-10).
+rust_test(
+    name = "terminal_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":terminal",
+    edition = RUST_EDITION,
+)
+
+# Tian's combination of a break's two runs into the loop gain at it
+# (broken.rs), which the runner's decoder, and so the framework's decode
+# extension, link, so that a type's program and an in-process caller read
+# one T.
+rust_library(
+    name = "broken",
+    srcs = [
+        "broken.rs",
+        "broken_tests.rs",
+    ],
+    crate_name = "sim_compile_broken",
+    edition = RUST_EDITION,
+)
+
+# Small: about 0.1 s (2026-12-10).
+rust_test(
+    name = "broken_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":broken",
+    edition = RUST_EDITION,
 )
 
 # The names of the vectors of a node's voltage that a deck saves and the

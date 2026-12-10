@@ -404,6 +404,105 @@ dotted net shadow an instance's net of the same spelling, which the path
 couldn't name; a refusal of the dotted form in words of its own (the format's
 rule for a renamed word, "The format grows by additions, ...").
 
+**A break moves a device's terminal onto a node of its own, with the probe in
+the testbench, and the framework computes the loop gain there, T, by Tian's
+method of the two runs of one deck, in Rust beside the terminal's walk.** A
+simulation that breaks a loop names a terminal as a `ledare.Terminal` role does,
+`DUT/M11.g` (`Simulation.broken`, compile.proto, one at most), and runs one AC
+analysis (proposals/loops_inside_blocks.md, the user's decisions 1, 2 and 8 of
+2026-12-10).
+
+- **The terminal's walk is its own** (ledare/sim/compile/terminal.rs), never the
+  probe walk above. A terminal's path is written as a device's terminal is in a
+  path (proposals/looks.md, `i("DUT/M1.d")`): the instances that hold the
+  device, joined by a slash, and the terminal as a pin is written, the device's
+  name and the terminal's joined by a dot, `DUT/M11.g` and `DUT/X1/M3.g`. The
+  walk follows the instances, takes the device of the module that they reach and
+  the terminal of the device, and refuses anything else, so that `DUT/M1.d` is
+  M1's drain beside a net named `M1.d`, which the probe walk reads as that net.
+  Instances' and devices' names hold no dot or slash, so the parts are the
+  path's own. Through a module of cards it walks the extracted block's source
+  schematic (`Annotated.schematic`), the schematic identity that the block's
+  places name each finger by. It refuses a device that the module lacks, one
+  that isn't a MOSFET, and a terminal other than `d`, `g` or `s`: a body is a
+  well that many devices share after layout, and a passive's extracted card has
+  no place. `spec_runner plan` resolves each bound `ledare.Terminal` by it and
+  refuses a bad one in its words before any type runs, and the deck compiler
+  finds the terminal that it moves by it.
+- **The edit is the deck compiler's**, on the driven fixture's copy
+  (ledare/toolbox/ngspice/compile/adapt.rs, `broken`): the terminal moves onto a
+  node named apart from every net of its module, ignoring case; each module on
+  the path, the device's and each instance's that holds it, gains the node and,
+  where it isn't a port already, the net as ports, a copy named
+  `<base>_<module_hash[:12]>`, so that no other instance of it shares the edit,
+  what no instance reaches any more going with what the fixture carries of it,
+  its places moving to its copy; and the testbench gains the probe between the
+  two, a voltage source from the node to the net and a current source from
+  ground into the node, each 0 at DC. A net that the break adds to the
+  testbench, which every deck saves, is named apart from the words that
+  ngspice's `save` reads as its own too, so that a block's net `all` brought up
+  is `all_1` there (ngspice decisions, "A deck saves no net of a name that
+  ngspice's `save` reads as a word of its own, ..."). Every other independent
+  source that the testbench reaches, its own and those of the modules below it,
+  keeps its DC value, its waveform and its nets and has its AC magnitude and
+  phase 0, so that only the probe excites the circuit, as the paper's algorithm
+  deactivates the network's inputs first; a module so edited, and each that
+  instantiates one, is named by its content anew, in place, as every instance of
+  it is quieted alike (`quieted`), so that a fixture whose sources carry AC
+  breaks as the one generated with their AC 0, to the deck's byte. The probe's
+  node, its series source and a net that the break adds to the testbench are
+  bound as the break's (`Bindings.broken`), never as the fixture's. A schematic
+  device is one card, its fingers `nf` and its units `m`, and the break takes
+  all of them behind its node.
+- **After layout it refuses for now**: a terminal inside a module of cards, an
+  extracted block, is refused, naming step 3 of the proposal, which breaks the
+  extracted net at an exact cut.
+- **One deck runs both injections**, its analysis twice, the probe's AC values
+  set by `alter` before each run
+  ([ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md), "A
+  simulation that breaks a loop runs its AC analysis twice in its deck, ...").
+- **T is the framework's, in Rust** (ledare/sim/compile/broken.rs): of each
+  run's node voltage and series current, S = v_V + i_I + 2 (i_V v_I − v_V i_I)
+  and T = S / (1 − S), which is (y12 + y21) / (y11 + y22) of the rest of the
+  circuit's admittances at the break, the paper's Eq. 30, its true return ratio.
+  The runner's decoder computes it of the two runs' plots
+  (`spec_decode::stages`, `decode_broken`), and so does the framework's decode
+  extension, which calls the same decoder, so that a type's program and an
+  in-process caller read one T, carried by its values
+  ([specs](specs.md#measurement-types), "A request of a type's calls has one
+  form of a result, ..."). broken_test holds it to the bilateral loop's nodal
+  matrix, solved apart from the formula, at the proposal's figures, 36.42 dB,
+  1.156 MHz and 60.66°, where the normal return ratio reads 80.68° and
+  Middlebrook's single injection 108.7°; broken_e2e_test holds the deck that the
+  compiler writes of its probe, on the pinned ngspice, to the same matrix, to
+  6.2e-15 relative (2026-12-10); and
+  `//framework_tests/private:broken_loop_test` holds the OTA's `in_use` follower
+  broken at M2's gate, its `VIN` at 1 V AC, to the same follower with `VIN`'s AC
+  zeroed by hand, on both PDKs, to the bit, and the follower whose `VIN`, at 1 V
+  AC and 30°, is inside a module of the testbench's to the same with its AC
+  zeroed by hand, to the bit, and to the follower's own T, to 2.4e-13.
+
+*Rejected:* the probe walk for a terminal (it reads `DUT/M1.d` as the net
+`M1.d`); a terminal's path written with dots, `DUT.M11.g`, as the proposal first
+wrote it before probes' paths took a slash (a path through instances is written
+with a slash everywhere else, and a device's terminal so in a look's query); a
+break element drawn in the schematic (it would change the circuit's source, and
+has no counterpart in the layout; the user's decision 2); a net and the
+terminals on its load side (more general, more to write; the same);
+Middlebrook's single voltage injection (inexact where the device's side draws
+current, as a gate's capacitance does at crossover; the user's decision 1); the
+probe inside the block's subcircuit (ideal elements stay in the testbench, and a
+deck saves the testbench's own nets and sources); the two runs combined in
+ngspice's control language (the arithmetic that has to be exact would be a
+deck's script, tested through a deck, rather than Rust beside the walk, tested
+once); the type running two simulations and combining them (the user's decision
+8: it would coordinate two runs and pair their results); a source with an AC
+value below the testbench's own module refused (a nested testbench's source
+would keep a fixture from breaking that simulates as an ordinary AC run); such a
+module's sources quieted in place under its own name (its name would no longer
+be its content's, and the fixture would break otherwise than the one generated
+with their AC 0).
+
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
 Arrow file of its session's directory, and otherwise by the tests alone, with
 the crate `raw_plot` of ledare/sim; every reader of a result reads its plots'

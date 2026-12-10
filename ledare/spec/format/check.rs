@@ -3847,7 +3847,7 @@ impl Checker<'_> {
                             .filter_map(|path| path.split_once('/'))
                             .map(|(_, inside)| inside.to_string()),
                     ),
-                    Binds::Element(_) => {}
+                    Binds::Element(_) | Binds::Terminal => {}
                 }
             }
         }
@@ -3994,6 +3994,39 @@ impl Checker<'_> {
                         if of_kind.len() == 1 { "is one" } else { "are" }
                     ),
                 );
+            }
+            // A terminal inside the block, whose device the checker doesn't
+            // know, which the runner's planning finds in the block's
+            // schematic (ledare/sim/compile/terminal.rs): the block under
+            // test's element and any instances inside it, joined by a slash,
+            // then the device's name and the terminal's, joined by a dot.
+            Binds::Terminal => {
+                let duts: Vec<&String> = fixture
+                    .elements
+                    .iter()
+                    .filter(|(_, k)| **k == ElementKind::Dut)
+                    .map(|(name, _)| name)
+                    .collect();
+                let found = name.split_once('/').filter(|(dut, rest)| {
+                    duts.iter().any(|name| name.as_str() == *dut)
+                        && rest.split('/').all(|part| !part.is_empty())
+                        && rest
+                            .rsplit('/')
+                            .next()
+                            .and_then(|last| last.split_once('.'))
+                            .is_some_and(|(device, pin)| !device.is_empty() && !pin.is_empty())
+                });
+                if found.is_none() {
+                    self.error(
+                        File::Bench,
+                        place,
+                        format!(
+                            "{name} isn't a terminal inside {fixture_name}'s block under test, where {field} binds {}: its block under test is {}",
+                            role.what(),
+                            listed(&duts)
+                        ),
+                    );
+                }
             }
             // The net inside the block the checker doesn't know, which the
             // type's program finds in the testbench, and the simulation

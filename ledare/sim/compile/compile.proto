@@ -38,6 +38,16 @@ message Simulation {
   // them with `.options savecurrents_bsim4` and shares no session of such
   // a simulation.
   repeated Kept kept = 6;
+  // The terminal at which it breaks a loop, as a `ledare.Terminal` names
+  // one, `DUT/M11.g`; one at most. Its terminal moves onto a node of its
+  // own, joined to its net by a probe in the testbench, and its one
+  // analysis, an AC analysis, runs twice there, with a series voltage and
+  // then a shunt current injected and every other source's AC value 0, its
+  // result the loop gain at the break, T, by Tian's method
+  // (ledare/sim/compile/broken.rs; `AnalysisResult.broken` in
+  // ledare/spec/measurements/protocol.proto). It saves no probe and keeps
+  // no quantity.
+  repeated string broken = 7;
 }
 
 message Analysis {
