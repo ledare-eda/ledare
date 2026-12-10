@@ -702,328 +702,16 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
     let live: Vec<usize> = (0..locals.len())
         .filter(|&n| locals[n].dead.is_none())
         .collect();
-    // Every authored `width` statement unused by `D_uncond` must be consumed
-    // by at least one selected site alternative so `draw_pass`'s complete-graph
-    // `widths::sized` check never refuses a Decide winner.
-    let base_widths = widths::used_names(&read.graph, &read.nets, tech);
-    for w in &given.request.graph.widths {
-        if base_widths.contains(&w.name) {
-            continue;
-        }
-        let consumers: Vec<(String, i128)> = live
-            .iter()
-            .filter(|&&n| locals[n].widths_used.contains(&w.name))
-            .map(|&n| (locals[n].guard.clone(), 1))
-            .collect();
-        if consumers.is_empty() {
-            return Err(Error::Layout(widths::unused_message(w, tech)));
-        }
-        let site_names: Vec<String> = live
-            .iter()
-            .filter(|&&n| locals[n].widths_used.contains(&w.name))
-            .map(|&n| locals[n].choice[0].0.clone())
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .collect();
-        found.constraints.add_row(row(
-            consumers,
-            1,
-            None,
-            &format!(
-                "width {}: at least one site alternative carries a sized segment",
-                w.name
-            ),
-            &site_names,
-            "",
-            "",
-        )?);
-    }
-    let mut probes: Vec<Constraints<S>> = Vec::new();
-    let mut probe_of: HashMap<usize, usize> = HashMap::new();
-    for &n in &live {
-        probe_of.insert(n, probes.len());
-        probes.push(
-            locals[n]
-                .probe
-                .take()
-                .expect("a live alternative's differences"),
-        );
-    }
-    let shapes_of = |l: &Local<S>| -> Vec<(Footprint, bool)> {
-        l.footprints
-            .iter()
-            .map(|f| (f.clone(), false))
-            .chain(l.rooms.iter().map(|f| (f.clone(), true)))
-            .collect()
-    };
-    let owned: Vec<(usize, Vec<(Footprint, bool)>)> =
-        live.iter().map(|&n| (n, shapes_of(&locals[n]))).collect();
-    let kept = {
-        let mut footprints = Vec::new();
-        for (n, shapes) in &owned {
-            for (f, _) in shapes {
-                footprints.push(GuardedFootprint {
-                    footprint: f,
-                    guard: &locals[*n].guard,
-                    site: &locals[*n].choice[0].0,
-                    context: probe_of[n],
-                });
-            }
-        }
-        let mut guarded = Guarded {
-            footprints,
-            probes: &mut probes,
-        };
-        kept_off_guarded(
-            read.request,
-            &read.graph,
-            &mut found.constraints,
-            &routing,
-            &mut guarded,
-            &before,
-            crossings,
-            tech,
-        )?
-    };
-    if let Some(conflict) = &kept.kept.ruled_out {
-        return Err(match metric::Error::of(conflict.clone()) {
-            error @ metric::Error::Constraint { .. } => Error::Constraint {
-                error,
-                orders: Vec::new(),
-                crossings: None,
-                unheld: kept.kept.unheld.clone(),
-            },
-            error => Error::from(error),
-        });
-    }
-    let mut shapes: Vec<Shape> = read.base_shapes.clone();
-    shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
-    let big = placing::big(&shapes);
-    let in_solve = row_places::rows_in_solve(&mut found.constraints, placed, &held_rows.row_names)?;
-    let discovery = Discovery {
-        kept: kept.kept.clone(),
-        big,
-        in_solve,
-    };
-    // The graph's arrays and open orders, as the decide pass states them.
-    let how = How {
-        choices: given.every,
-        free_gaps: true,
-        alike: given.alike,
-        completing: true,
-        ..How::default()
-    };
-    let orders = crate::orders_opened(read, &held_rows, &mut found, &discovery, &how)?;
-    // Each alternative's orders, where it is taken, cross-orbit array clusters,
-    // and two orbits' shapes and authored relations.
+    // Reconcile any live base-via `$room.*`/`$pad.*` overrides and relax
+    // `D_uncond`'s stale `edge_bounds` on BOTH `found.constraints` and
+    // `frozen` BEFORE `keep_off_guarded`, `orders_opened`, and `offered_held`
+    // so every clearance proof, open-order discovery, and big-M bound sees the
+    // widened union of all reachable room states.
     let mut ordering = Ordering::default();
-    let cross_cl = {
-        {
-            let mut inactive = Inactive {
-                uncond: &mut frozen,
-                known: &uncond.variables,
-                cache: HashMap::new(),
-            };
-            for &n in &live {
-                let l = &locals[n];
-                offered_held(
-                    &mut found.constraints,
-                    &mut probes[probe_of[&n]],
-                    &mut inactive,
-                    &l.guard,
-                    &l.choice[0].0,
-                    &private[n],
-                    &l.offered,
-                    &mut ordering,
-                )?;
-            }
-        }
-        let holders = Holders::of(&read.objects, &read.places);
-        let base_before_cuts: Vec<(Footprint, Shape)> = read
-            .base_shapes
-            .iter()
-            .filter(|s| read.tech.is_cut(&s.layer))
-            .map(|s| (found.moving(&held_rows, holders.holder(s), s), s.clone()))
-            .collect();
-        let mut all_choices_for_clusters: Vec<CutChoice> = given.every.to_vec();
-        for &n in &live {
-            all_choices_for_clusters.extend(locals[n].choices.iter().map(CutChoice::every_way));
-        }
-        let cross_cl = cross_clusters(
-            tech,
-            &mut found.constraints,
-            &mut frozen,
-            &found.footprints,
-            &base_before_cuts,
-            &orders.clustered,
-            &locals,
-            &live,
-            &mut probes,
-            &probe_of,
-            &all_choices_for_clusters,
-            &mut ordering,
-        )?;
-        let spacing = Spacing {
-            tech,
-            spaced: &read.spaced,
-        };
-        let mut live_boxes: Vec<Vec<Boxed>> = Vec::with_capacity(live.len());
-        for (x, &n) in live.iter().enumerate() {
-            live_boxes.push(precompute_boxes(&mut probes[probe_of[&n]], &owned[x].1)?);
-        }
-        for (x, &n) in live.iter().enumerate() {
-            for (y, &m) in live.iter().enumerate().skip(x + 1) {
-                if locals[n].orbit == locals[m].orbit {
-                    continue;
-                }
-                let shapes_n: Vec<(&Footprint, bool)> =
-                    owned[x].1.iter().map(|(f, r)| (f, *r)).collect();
-                let shapes_m: Vec<(&Footprint, bool)> =
-                    owned[y].1.iter().map(|(f, r)| (f, *r)).collect();
-                let first = Side {
-                    guard: &locals[n].guard,
-                    site: &locals[n].choice[0].0,
-                    shapes: shapes_n,
-                    boxes: &live_boxes[x],
-                    clusters: &locals[n].clusters,
-                    widths: locals[n].widths.as_ref().expect("live widths"),
-                };
-                let second = Side {
-                    guard: &locals[m].guard,
-                    site: &locals[m].choice[0].0,
-                    shapes: shapes_m,
-                    boxes: &live_boxes[y],
-                    clusters: &locals[m].clusters,
-                    widths: locals[m].widths.as_ref().expect("live widths"),
-                };
-                cross_held(
-                    &mut found.constraints,
-                    &spacing,
-                    &first,
-                    &second,
-                    &cross_cl.held,
-                    &mut ordering,
-                )?;
-            }
-        }
-        cross_orbit_relations(
-            &mut found.constraints,
-            given.sites,
-            &given.request.stated,
-            read,
-            &held_rows,
-            &spacing,
-            &cross_cl.held,
-            &locals,
-            &live,
-            &owned,
-            &mut ordering,
-            solver.clone(),
-        )?;
-        cross_cl
-    };
-    // The pads' sides, the accesses' bounds and the choices of the vias'
-    // cuts, the graph's and the alternatives', as the decide pass states
-    // them (`solved`).
-    let base = crate::base_footprints(read, &held_rows, &found);
-    let mut near = if given.every.is_empty() {
-        Vec::new()
-    } else {
-        let found_near =
-            crate::near_pairs(read, &mut found, &base, given.every, &orders.clustered)?;
-        let spaces = sides::Spaces {
-            tech,
-            spaced: &read.spaced,
-            clustered: &orders.clustered,
-            widths: &found.order_spaces.widths,
-        };
-        sides::without_dominated(
-            found_near,
-            &found.footprints,
-            &orders.opened.choice_bounds,
-            &found.constraints.pinned,
-            &spaces,
-            &found.pad_sets.kind_pads,
-        )?
-    };
-    row_places::later(
-        &mut found.constraints,
-        tech,
-        placed,
-        &held_rows.row_names,
-        big,
-        false,
-    )?;
-    let (_, read_bounds) = crate::bounds_by_option(&mut found)?;
-    if crate::stating_sides(read) {
-        let held = crate::held_sides(read, &mut found, &base, &orders.clustered, &[])?;
-        for pair in &mut near {
-            let (place, _) = crate::side_key(read, &found, &base, pair)?;
-            pair.stated = held.contains(&crate::key_of(pair, place));
-        }
-    }
-    let base_near = near.len();
-    let mut near_guards: Vec<Option<String>> = vec![None; base_near];
-    let mut choices: Vec<CutChoice> = given.every.to_vec();
-    let mut guard_of: Ordered<String, String> = Ordered::new();
-    let mut option_rows: OptionRows = found.option_rows.clone();
     let mut guarded_joint: Vec<(String, Pick, Vec<Wide>)> = Vec::new();
-    let mut guarded_barred: Vec<(String, Pick, String)> = Vec::new();
-    let mut coupled: Vec<CoupledGroup> = Vec::new();
-    let mut single_all: BTreeSet<String> = single_vias(&given.base.stated)
-        .into_iter()
-        .map(|(v, _)| v)
-        .collect();
-    let mut edges = found.pad_sets.edge_vars.clone();
-    let mut ordered = read.graph.clone();
     for &n in &live {
-        let l = &locals[n];
-        for c in &l.choices {
-            guard_of.insert(c.name.clone(), l.guard.clone());
-            choices.push(c.every_way());
-        }
-        coupled.extend(l.coupled.iter().cloned());
-        single_all.extend(l.stated.iter().cloned());
-        for (name, options) in l.option_rows.by.iter() {
-            option_rows.by.insert(name.clone(), options.clone());
-        }
-        for (name, dropped) in l.option_rows.dropped.iter() {
-            option_rows.dropped.insert(name.clone(), dropped.clone());
-        }
-        option_rows
-            .joint
-            .extend(l.option_rows.joint.iter().cloned());
-        option_rows
-            .barred
-            .extend(l.option_rows.barred.iter().cloned());
-        guarded_joint.extend(l.guarded_joint.iter().cloned());
-        guarded_barred.extend(l.guarded_barred.iter().cloned());
-        for (via, vars) in l.edge_vars.iter() {
-            edges.insert(via.clone(), vars.clone());
-        }
-        for local_near in &l.near {
-            near.push(local_near.pair.clone());
-            near_guards.push(Some(l.guard.clone()));
-        }
-        // The alternatives' nodes, in the graph's order, after the graph's.
-        for (site, alternative) in &l.choice {
-            let s = &given.sites.graph.sites[given.sites.place(site).expect("a site")];
-            let a = s
-                .alternatives
-                .iter()
-                .find(|a| &a.name == alternative)
-                .expect("an alternative");
-            ordered.nodes.extend(a.nodes.iter().cloned());
-        }
+        guarded_joint.extend(locals[n].guarded_joint.iter().cloned());
     }
-    // If any live alternative changes a base choice's `$room.*` or `$pad.*`
-    // edge-variable binding for `(base_choice, k)` (e.g. a site attaches a
-    // segment to a base via, changing its G13 end-pad room), move `D_uncond`'s
-    // stale binding out of `option_rows.by` and reconcile every orbit
-    // combination: single-orbit overrides guard `D_uncond`'s binding by the
-    // orbit's untouched alternatives, while multi-orbit overrides partition
-    // over all touching/untouched orbit states and assemble any co-active
-    // override combination directly.
     fn edge_var_of(d: &Wide) -> Option<&str> {
         if d.before.starts_with("$room.") || d.before.starts_with("$pad.") {
             Some(d.before.as_str())
@@ -1071,7 +759,7 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
         let touching = via_layer_of(ev)
             .and_then(|vl| overridden_vias.get(&vl))
             .unwrap_or(edge_touching);
-        let Some(opts) = option_rows.by.get_mut(base_name.as_str()) else {
+        let Some(opts) = found.option_rows.by.get_mut(base_name.as_str()) else {
             continue;
         };
         let Some(base_slot) = opts.get_mut(*k) else {
@@ -1109,9 +797,6 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
             }
             continue;
         }
-        // Multi-orbit override on `(base_name, k, ev)`: pull each single
-        // touching alternative's `ev` rows out of `guarded_joint`, then emit
-        // one guarded binding per exact orbit-override state.
         let mut single_ev: HashMap<usize, Vec<Wide>> = HashMap::new();
         for (g, pick, diffs) in &mut guarded_joint {
             if let [(bn, pk)] = pick.as_slice()
@@ -1315,13 +1000,15 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
             .iter()
             .map(|((_, _, ev), _)| ev.clone())
             .collect();
-        found.constraints.relax_edges(|a, b, reason| {
+        let drop_stale = |a: &str, b: &str, reason: &str| {
             reason.ends_with(" by its cuts")
                 && (overridden_evs.contains(a) || overridden_evs.contains(b))
-        })?;
+        };
+        found.constraints.relax_edges(drop_stale)?;
+        frozen.relax_edges(drop_stale)?;
         for ev in &overridden_evs {
             let mut states_ev: Vec<Vec<Wide>> = Vec::new();
-            for (_, opts) in option_rows.by.iter() {
+            for (_, opts) in found.option_rows.by.iter() {
                 for slot in opts {
                     let here: Vec<Wide> = slot
                         .iter()
@@ -1347,7 +1034,347 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
                 found
                     .constraints
                     .add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
+                frozen.add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
             }
+        }
+    }
+    // Every authored `width` statement unused by `D_uncond` must be consumed
+    // by at least one selected site alternative so `draw_pass`'s complete-graph
+    // `widths::sized` check never refuses a Decide winner.
+    let base_widths = widths::used_names(&read.graph, &read.nets, tech);
+    for w in &given.request.graph.widths {
+        if base_widths.contains(&w.name) {
+            continue;
+        }
+        let consumers: Vec<(String, i128)> = live
+            .iter()
+            .filter(|&&n| locals[n].widths_used.contains(&w.name))
+            .map(|&n| (locals[n].guard.clone(), 1))
+            .collect();
+        if consumers.is_empty() {
+            return Err(Error::Layout(widths::unused_message(w, tech)));
+        }
+        let site_names: Vec<String> = live
+            .iter()
+            .filter(|&&n| locals[n].widths_used.contains(&w.name))
+            .map(|&n| locals[n].choice[0].0.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        found.constraints.add_row(row(
+            consumers,
+            1,
+            None,
+            &format!(
+                "width {}: at least one site alternative carries a sized segment",
+                w.name
+            ),
+            &site_names,
+            "",
+            "",
+        )?);
+    }
+    let mut probes: Vec<Constraints<S>> = Vec::new();
+    let mut probe_of: HashMap<usize, usize> = HashMap::new();
+    for &n in &live {
+        probe_of.insert(n, probes.len());
+        probes.push(
+            locals[n]
+                .probe
+                .take()
+                .expect("a live alternative's differences"),
+        );
+    }
+    let shapes_of = |l: &Local<S>| -> Vec<(Footprint, bool)> {
+        l.footprints
+            .iter()
+            .map(|f| (f.clone(), false))
+            .chain(l.rooms.iter().map(|f| (f.clone(), true)))
+            .collect()
+    };
+    let owned: Vec<(usize, Vec<(Footprint, bool)>)> =
+        live.iter().map(|&n| (n, shapes_of(&locals[n]))).collect();
+    let kept = {
+        let mut footprints = Vec::new();
+        for (n, shapes) in &owned {
+            for (f, _) in shapes {
+                footprints.push(GuardedFootprint {
+                    footprint: f,
+                    guard: &locals[*n].guard,
+                    site: &locals[*n].choice[0].0,
+                    context: probe_of[n],
+                });
+            }
+        }
+        let mut guarded = Guarded {
+            footprints,
+            probes: &mut probes,
+        };
+        kept_off_guarded(
+            read.request,
+            &read.graph,
+            &mut found.constraints,
+            &routing,
+            &mut guarded,
+            &before,
+            crossings,
+            tech,
+        )?
+    };
+    if let Some(conflict) = &kept.kept.ruled_out {
+        return Err(match metric::Error::of(conflict.clone()) {
+            error @ metric::Error::Constraint { .. } => Error::Constraint {
+                error,
+                orders: Vec::new(),
+                crossings: None,
+                unheld: kept.kept.unheld.clone(),
+            },
+            error => Error::from(error),
+        });
+    }
+    let mut shapes: Vec<Shape> = read.base_shapes.clone();
+    shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
+    let big = placing::big(&shapes);
+    let in_solve = row_places::rows_in_solve(&mut found.constraints, placed, &held_rows.row_names)?;
+    let discovery = Discovery {
+        kept: kept.kept.clone(),
+        big,
+        in_solve,
+    };
+    // The graph's arrays and open orders, as the decide pass states them.
+    let how = How {
+        choices: given.every,
+        free_gaps: true,
+        alike: given.alike,
+        completing: true,
+        ..How::default()
+    };
+    let orders = crate::orders_opened(read, &held_rows, &mut found, &discovery, &how)?;
+    // Pairs already ordered unconditionally by base `orders_opened`, skipped in
+    // `offered_held` when a site alternative's `changed_base_vias` also
+    // inspected them locally.
+    let canonical_pair = |o: &SpatialOrder| {
+        let mut items = o.items.clone();
+        items.sort();
+        let mut layers = o.layers.clone();
+        layers.sort();
+        (items, layers)
+    };
+    let mut base_ordered_pairs: HashSet<(Vec<String>, Vec<String>)> = HashSet::new();
+    for o in &orders.opened.stated {
+        base_ordered_pairs.insert(canonical_pair(o));
+    }
+    for opts in &orders.opened.choices {
+        if let Some((_, o)) = opts.first() {
+            base_ordered_pairs.insert(canonical_pair(o));
+        }
+    }
+    // Each alternative's orders, where it is taken, cross-orbit array clusters,
+    // and two orbits' shapes and authored relations.
+    let cross_cl = {
+        {
+            let mut inactive = Inactive {
+                uncond: &mut frozen,
+                known: &uncond.variables,
+                cache: HashMap::new(),
+            };
+            for &n in &live {
+                let l = &locals[n];
+                let filtered: Vec<_> = l
+                    .offered
+                    .iter()
+                    .filter(|rels| {
+                        rels.first()
+                            .is_none_or(|(o, _)| !base_ordered_pairs.contains(&canonical_pair(o)))
+                    })
+                    .cloned()
+                    .collect();
+                offered_held(
+                    &mut found.constraints,
+                    &mut probes[probe_of[&n]],
+                    &mut inactive,
+                    &l.guard,
+                    &l.choice[0].0,
+                    &private[n],
+                    &filtered,
+                    &mut ordering,
+                )?;
+            }
+        }
+        let holders = Holders::of(&read.objects, &read.places);
+        let base_before_cuts: Vec<(Footprint, Shape)> = read
+            .base_shapes
+            .iter()
+            .filter(|s| read.tech.is_cut(&s.layer))
+            .map(|s| (found.moving(&held_rows, holders.holder(s), s), s.clone()))
+            .collect();
+        let mut all_choices_for_clusters: Vec<CutChoice> = given.every.to_vec();
+        for &n in &live {
+            all_choices_for_clusters.extend(locals[n].choices.iter().map(CutChoice::every_way));
+        }
+        let cross_cl = cross_clusters(
+            tech,
+            &mut found.constraints,
+            &mut frozen,
+            &found.footprints,
+            &base_before_cuts,
+            &orders.clustered,
+            &locals,
+            &live,
+            &mut probes,
+            &probe_of,
+            &all_choices_for_clusters,
+            &mut ordering,
+        )?;
+        let spacing = Spacing {
+            tech,
+            spaced: &read.spaced,
+        };
+        let mut live_boxes: Vec<Vec<Boxed>> = Vec::with_capacity(live.len());
+        for (x, &n) in live.iter().enumerate() {
+            live_boxes.push(precompute_boxes(&mut probes[probe_of[&n]], &owned[x].1)?);
+        }
+        for (x, &n) in live.iter().enumerate() {
+            for (y, &m) in live.iter().enumerate().skip(x + 1) {
+                if locals[n].orbit == locals[m].orbit {
+                    continue;
+                }
+                let shapes_n: Vec<(&Footprint, bool)> =
+                    owned[x].1.iter().map(|(f, r)| (f, *r)).collect();
+                let shapes_m: Vec<(&Footprint, bool)> =
+                    owned[y].1.iter().map(|(f, r)| (f, *r)).collect();
+                let first = Side {
+                    guard: &locals[n].guard,
+                    site: &locals[n].choice[0].0,
+                    shapes: shapes_n,
+                    boxes: &live_boxes[x],
+                    clusters: &locals[n].clusters,
+                    widths: locals[n].widths.as_ref().expect("live widths"),
+                };
+                let second = Side {
+                    guard: &locals[m].guard,
+                    site: &locals[m].choice[0].0,
+                    shapes: shapes_m,
+                    boxes: &live_boxes[y],
+                    clusters: &locals[m].clusters,
+                    widths: locals[m].widths.as_ref().expect("live widths"),
+                };
+                cross_held(
+                    &mut found.constraints,
+                    &spacing,
+                    &first,
+                    &second,
+                    &cross_cl.held,
+                    &mut ordering,
+                )?;
+            }
+        }
+        cross_orbit_relations(
+            &mut found.constraints,
+            given.sites,
+            &given.request.stated,
+            read,
+            &held_rows,
+            &spacing,
+            &cross_cl.held,
+            &locals,
+            &live,
+            &owned,
+            &mut ordering,
+            solver.clone(),
+        )?;
+        cross_cl
+    };
+    // The pads' sides, the accesses' bounds and the choices of the vias'
+    // cuts, the graph's and the alternatives', as the decide pass states
+    // them (`solved`).
+    let base = crate::base_footprints(read, &held_rows, &found);
+    let mut near = if given.every.is_empty() {
+        Vec::new()
+    } else {
+        let found_near =
+            crate::near_pairs(read, &mut found, &base, given.every, &orders.clustered)?;
+        let spaces = sides::Spaces {
+            tech,
+            spaced: &read.spaced,
+            clustered: &orders.clustered,
+            widths: &found.order_spaces.widths,
+        };
+        sides::without_dominated(
+            found_near,
+            &found.footprints,
+            &orders.opened.choice_bounds,
+            &found.constraints.pinned,
+            &spaces,
+            &found.pad_sets.kind_pads,
+        )?
+    };
+    row_places::later(
+        &mut found.constraints,
+        tech,
+        placed,
+        &held_rows.row_names,
+        big,
+        false,
+    )?;
+    let (_, read_bounds) = crate::bounds_by_option(&mut found)?;
+    if crate::stating_sides(read) {
+        let held = crate::held_sides(read, &mut found, &base, &orders.clustered, &[])?;
+        for pair in &mut near {
+            let (place, _) = crate::side_key(read, &found, &base, pair)?;
+            pair.stated = held.contains(&crate::key_of(pair, place));
+        }
+    }
+    let base_near = near.len();
+    let mut near_guards: Vec<Option<String>> = vec![None; base_near];
+    let mut choices: Vec<CutChoice> = given.every.to_vec();
+    let mut guard_of: Ordered<String, String> = Ordered::new();
+    let mut option_rows: OptionRows = found.option_rows.clone();
+    let mut guarded_barred: Vec<(String, Pick, String)> = Vec::new();
+    let mut coupled: Vec<CoupledGroup> = Vec::new();
+    let mut single_all: BTreeSet<String> = single_vias(&given.base.stated)
+        .into_iter()
+        .map(|(v, _)| v)
+        .collect();
+    let mut edges = found.pad_sets.edge_vars.clone();
+    let mut ordered = read.graph.clone();
+    for &n in &live {
+        let l = &locals[n];
+        for c in &l.choices {
+            guard_of.insert(c.name.clone(), l.guard.clone());
+            choices.push(c.every_way());
+        }
+        coupled.extend(l.coupled.iter().cloned());
+        single_all.extend(l.stated.iter().cloned());
+        for (name, options) in l.option_rows.by.iter() {
+            option_rows.by.insert(name.clone(), options.clone());
+        }
+        for (name, dropped) in l.option_rows.dropped.iter() {
+            option_rows.dropped.insert(name.clone(), dropped.clone());
+        }
+        option_rows
+            .joint
+            .extend(l.option_rows.joint.iter().cloned());
+        option_rows
+            .barred
+            .extend(l.option_rows.barred.iter().cloned());
+        guarded_barred.extend(l.guarded_barred.iter().cloned());
+        for (via, vars) in l.edge_vars.iter() {
+            edges.insert(via.clone(), vars.clone());
+        }
+        for local_near in &l.near {
+            near.push(local_near.pair.clone());
+            near_guards.push(Some(l.guard.clone()));
+        }
+        // The alternatives' nodes, in the graph's order, after the graph's.
+        for (site, alternative) in &l.choice {
+            let s = &given.sites.graph.sites[given.sites.place(site).expect("a site")];
+            let a = s
+                .alternatives
+                .iter()
+                .find(|a| &a.name == alternative)
+                .expect("an alternative");
+            ordered.nodes.extend(a.nodes.iter().cloned());
         }
     }
     let mut orbit_live: HashMap<usize, usize> = HashMap::new();

@@ -5216,78 +5216,37 @@ reads).
 difference model, one local assembly per orbit alternative, and guarded
 keep-off, open-order, and cut passes, projecting the winning decision straight
 to the unchanged draw pass.** In `passes::first` (`sites_first`, `census`), a
-site-bearing graph runs one unconditional base single-cut census (falling back
-to offering every non-single-net via every cut mode on a `Constraint` failure,
-and adding base vias on nets touched by any site alternative via `site_nets`),
-builds one unconditional base model `D_uncond` (`assembly::site_decide`), and
-assembles each orbit's alternative once (`site_locals`, O(orbits × alternatives)
-total) against `D_uncond` (deferring `widths::sized`'s unused-width error while
-unchosen sites remain in `graph.sites`, enforcing `sum_{g uses w} g >= 1` for
-every authored `width` unused by `D_uncond` in `site_decide`, and restoring the
-full check on the complete materialized graph), classifying structural vs
-geometric exclusions (`DeadKind`) while propagating solver limits, faults, and
-PDK `Error::Rules`. Each live alternative contributes its non-redundant
-constraints guarded by its orbit binary (`site_symmetry`, enforcing one-hot per
-site, orbit-linked equality, and eliminating swapped alternatives of
-self-mirrored sites): private-only difference edges emit unconditional
-LP-visible inequalities `b - a - units * g >= 0`, private coordinates emit
-unconditional `lo * g <= v <= hi * g` bounds from each alternative's frozen
-difference probe (falling back to `!g => v == 0` when unbounded), and
-per-alternative wirelength and extent deltas emit tight
-`lo_tot * g <= $site_{length,extent} <= hi_tot * g` bounds so CP-SAT's LP
-relaxation sees each alternative's cost at the root node. Guarded keep-off
-(`keep_off::kept_off_guarded`) accumulates all unconditional and site crossings
-into both the 1% `NO_UNRELATED_CONDUCTORS` budget (via LP-gated `$crossing.*`
-depth slacks) and one shared `Shares` balance per matched band so independent
-sites in distinct orbits can balance each other's equal metal coverage (counting
-each shape linearly in CP-SAT while `check_kept_off` measures the drawn union
-after the solve, as on plain graphs); open orders (`site_orders`) use frozen
-probes with pin-shifted exact-gated tightened big-M (`sum_dir z_dir == g`,
-falling back to `enforcement_literal` when unbounded or past 64 bits),
-precomputed per-alternative footprint boxes (`precompute_boxes`), merged
-`PieceWidths`, and cross-orbit cut-array detection (`cross_clusters`, covering
-both Rules 1 and 2 via exact co-active component witnesses so inactive
-alternatives never bridge a component and same-orbit pairs pushed over threshold
-by another orbit are still enforced, projecting only active clusters) for
-cross-orbit pairs (`cross_held`), and `b_both`-guarded enforcement (via
-`graph_rows::order_differences` on resolved slot geometry) for cross-orbit
-slot-bearing `distances`, `orders`, `correspondences.pairs`, and `Sided`
-statements (`cross_orbit_relations`); cut choices and pad sides run jointly via
-`via_rows::choose_cuts_guarded` (preserving wide cut arrays via
-`natural_single_cuts`, computing private and fallback room targets per orbit +
-base through the shared conductor-pair union-find `via_choices::targets_from` so
-parallel vias within an orbit or base incur zero single-cut penalties — cross-
-orbit parallel vias between independent sites or a private via paralleling an
-existing base via do not dynamically disable `CutChoice`s across orbits, which
-upper levels avoid and which remains DRC/LVS-sound through `draw_pass` —
-conditionally coupling mixed base/private cut groups per connected component
-across overlapping orbits via `CoupledGroup` and `merge_coupled_component`
-keeping the earliest via's `line` axis in graph order, using an O(|comp|) linear
-encoding via `any_active`/`any_not_x`/`any_not_y` when all groups in a component
-share the same base choices, `line`, and exemption class — covering collector-
-track `access.envelope` groups with arbitrarily many orbits — and omitting
-impossible `none` states with a 256-state bound on heterogeneous fallbacks,
-guarding base-choice option-row diffs, reconciling single- and multi-orbit
-overridden `$room.*`/`$pad.*` bindings via `combo_base_option_rows`, and
-relaxing stale `D_uncond` `edge_bounds` via `Constraints::relax_edges` to the
-widened union across all reachable states, and accumulating forced single-cut
-penalties while honoring `Stated::SingleCuts` exemptions). The one CP-SAT solve
-ranks `sum_S preference_tier(alt_S)` strictly below all existing objective
-levels (and below cut preference) and places `$site.*` tie-breaks ahead of
-conditional cut/order/side binaries, then projects the winning `Decision`
-directly onto `sites::materialized(..., complete = true)` (canonicalizing
-`sides` and `crossings` segment names across straight runs that merge once
-multiple sites materialize together via `canonicalize_merged_runs`) and into
-either `Lowered::Decision` or the unchanged `draw_pass` (`Constraints::check`)
-with no second decide solve. Plain graphs without `Graph.sites` never enter
-`sites_first`. *Rejected:* running black-box `assembly::lower` across O(M² × A²)
-pairs of orbits (scales poorly on multi-site blocks and repeats full assembly
-hundreds of times); deduplicating constraints by `#`-wildcarded string `form()`
-matching (fragile across row wording changes); solving CP-SAT a second time on
-the materialized plain graph (doubles solve time on site-bearing blocks); pure
-`OnlyEnforceIf` on private edges, inactive pinning, and `$site_length` without
-unconditional LP bounds (leaves CP-SAT's LP relaxation unbounded across sites
-and causes exponential branching on 10+ sites).
+site-bearing graph runs one unconditional base single-cut census (with fallback
+plus `site_nets` coverage), builds one unconditional base model `D_uncond`
+(`assembly::site_decide`), and assembles each symmetry orbit's alternative once
+(`site_locals`, O(orbits × alternatives) total) against `D_uncond`. Each live
+alternative contributes LP-visible private difference edges
+(`b - a - units * g >= 0`), private coordinate bounds (`lo * g <= v <= hi * g`),
+and wirelength/extent deltas, plus guarded keep-off (`keep_off_guarded`,
+covering both MP.10's 1% budget and shared `Shares` balances), guarded open
+orders and cross-orbit cut-array Rules 1 and 2 (`site_orders`, with base-via
+`$room.*`/`$pad.*` override reconciliation and `Constraints::relax_edges` run
+before keep-off and open-order discovery), and joint cut choices
+(`via_rows::choose_cuts_guarded`, including an O(|comp|) linear encoding for
+same-`base_choices` multi-orbit coupled groups). The one CP-SAT solve ranks
+`sum_S preference_tier(alt_S)` strictly below all existing objective levels and
+projects the winning `Decision` directly onto
+`sites::materialized(..., complete = true)` (with `canonicalize_merged_runs`)
+and into either `Lowered::Decision` or the unchanged `draw_pass` with no second
+decide solve. Plain graphs without `Graph.sites` never enter `sites_first`. See
+[site_lowering.md](../site_lowering.md) for the full internal API contract and
+explicit scope boundaries (per-orbit `room_targets`, linear `covered_equally`
+summation, co-active coupled `line_axis` fallback, eliminated base rooms, and
+the 256-state heterogeneous bound). *Rejected:* running black-box
+`assembly::lower` across O(M² × A²) pairs of orbits (scales poorly on multi-site
+blocks and repeats full assembly hundreds of times); deduplicating constraints
+by `#`-wildcarded string `form()` matching (fragile across row wording changes);
+solving CP-SAT a second time on the materialized plain graph (doubles solve time
+on site-bearing blocks); pure `OnlyEnforceIf` on private edges, inactive
+pinning, and `$site_length` without unconditional LP bounds (leaves CP-SAT's LP
+relaxation unbounded across sites and causes exponential branching on 10+
+sites); enumerating a Cartesian product over all orbits in collector-track
+coupled cut groups (blows up exponentially on 15–20 finger rows).
 
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for

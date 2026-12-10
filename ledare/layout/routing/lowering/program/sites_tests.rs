@@ -3520,6 +3520,76 @@ fn base_via_room_override_widening_past_uncond_edge_bounds_draws_and_matches_ora
 }
 
 #[test]
+fn widened_base_via_room_discovers_clearance_order_against_base_wire() {
+    // Regression for Round-4 Finding 1:
+    // Same setup as `base_via_room_override_widening`, plus a movable base m2
+    // wire `bar_e` below `bv` with pin y window `[-1300, -760]` (`y1 <= -760`).
+    // Across EVERY cut mode in `D_uncond`, `$room.bv.m2.y0 >= -450`, so
+    // `-450 - (-760) = 310 >= 280` (m2 space) — `D_uncond` proves `(bv, bar_e)`
+    // already separated. When `attach_vert` widens `Way::Y`'s `$room.bv.m2.y0`
+    // past `-450` (to `-555`), `-555 - (-760) = 205 < 280`, so Decide must
+    // discover the clearance order `bv above bar_e` and push `bar_e` down so
+    // `draw_pass` succeeds and matches the plain-graph oracle.
+    let mut m = empty("gf180mcuD");
+    pin(&mut m, "bl", "n", "m1", (-1200, -115, -600, 115));
+    pin(&mut m, "pl", "n", "m2", (-2400, -140, -1800, 140));
+    pin(&mut m, "pt", "n", "m2", (-140, 1800, 140, 2400));
+    // Movable base m2 wire below `bv`: clear of `D_uncond`'s `-450` room at
+    // its upper edge (`-760`), but collided by `attach_vert`'s widened room.
+    pin(&mut m, "bar_l", "other", "m2", (-1200, -1300, -800, -760));
+    pin(&mut m, "bar_r", "other", "m2", (800, -1300, 1200, -760));
+    drawn(&mut m, "m1", "obs_r", (560, -300, 900, 300));
+    the_graph(&mut m)
+        .nodes
+        .push(request_testing::via("bv", "m1", "m2", None, None));
+    the_graph(&mut m).segments.extend([
+        seg("b_m1", "m1", "bl", "bv", Direction::RIGHT),
+        seg("b_m2", "m2", "pl", "bv", Direction::RIGHT),
+        seg("bar_e", "m2", "bar_l", "bar_r", Direction::RIGHT),
+    ]);
+    the_graph(&mut m).withins.push(graph::Within {
+        name: "hold_bv".into(),
+        item: "bv".into(),
+        object: "bv_box".into(),
+        end: graph::within::End::NEITHER.into(),
+        points: true,
+        ..Default::default()
+    });
+    m.objects
+        .get_or_insert_default()
+        .objects
+        .push(request_testing::object(
+            "bv_box",
+            request_testing::rect(-10, -10, 10, 10),
+        ));
+    let attach_vert = graph::Alternative {
+        name: "attach_vert".into(),
+        preference_tier: 0,
+        segments: vec![seg("s.v.e", "m2", "bv", "pt", Direction::UP)],
+        ..Default::default()
+    };
+    let detour = graph::Alternative {
+        name: "detour".into(),
+        preference_tier: 1,
+        nodes: vec![request_testing::junction("s.d.j", "m2", false)],
+        segments: vec![
+            seg("s.d.e1", "m2", "pl", "s.d.j", Direction::UP),
+            seg("s.d.e2", "m2", "s.d.j", "pt", Direction::RIGHT),
+        ],
+        ..Default::default()
+    };
+    the_graph(&mut m).sites.push(graph::Site {
+        name: "s".into(),
+        family: "widen_room_order".into(),
+        alternatives: vec![attach_vert, detour],
+        ..Default::default()
+    });
+    let drawn = oracle("base-room-override-clearance-order/gf180mcuD", &m)
+        .unwrap_or_else(|| panic!("widened room clearance order must draw: {:?}", lowered(&m)));
+    assert_eq!(chose(&drawn, "s"), "attach_vert");
+}
+
+#[test]
 fn merged_coupled_groups_preserve_earliest_base_vias_line_axis_on_gf180() {
     // Regression for Round-3 Finding 3:
     // On gf180mcuD (where `via1` has G13 end-pad layers on m1/m2), base vias

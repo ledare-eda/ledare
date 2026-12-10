@@ -7,7 +7,9 @@ SPDX-License-Identifier: Apache-2.0
 
 Internal architecture, binary interface, specimens, and crate layout for
 Ledare's routing lowering. User-facing lowering semantics, statements, and
-limits are in [lowering.md](../lowering.md).
+limits are in [lowering.md](../lowering.md); the internal API contract and scope
+boundaries for graphs with construction choices (`Graph.sites`) are in
+[site_lowering.md](site_lowering.md).
 
 ## The lowering's caller
 

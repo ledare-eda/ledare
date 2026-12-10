@@ -663,9 +663,41 @@ pub(crate) fn local<S: Solver + Clone>(
     if let Err(e) = asm.constraints.check_differences() {
         return classify(Error::from(e));
     }
-    // The pairs of its own shapes that the completion orders, among
-    // themselves and with the graph's, proved by its own differences.
+    // The pairs of its own shapes (and any base via whose `$room.*`/`$pad.*`
+    // bindings or room footprints changed relative to `D_uncond`) that the
+    // completion orders, among themselves and with the graph's, proved by its
+    // own differences.
+    let mut changed_base_vias: BTreeSet<String> = BTreeSet::new();
+    for f in asm.pad_sets.rooms() {
+        if !private.contains(&f.owner) && !uncond.shapes.contains(&shape_key(&f)) {
+            changed_base_vias.insert(f.owner);
+        }
+    }
+    for (name, options) in asm.option_rows.by.iter() {
+        if choices.iter().any(|c| &c.name == name) {
+            continue;
+        }
+        for (k, diffs) in options.iter().enumerate() {
+            let base_set = uncond.option_by.get(&(name.clone(), k));
+            for d in diffs {
+                if base_set.is_some_and(|s| s.contains(&diff_key(d))) {
+                    continue;
+                }
+                for end in [&d.before, &d.after] {
+                    if let Some(rest) = end
+                        .strip_prefix("$room.")
+                        .or_else(|| end.strip_prefix("$pad."))
+                        && let Some(via) = rest.rsplitn(3, '.').nth(2)
+                        && !private.contains(via)
+                    {
+                        changed_base_vias.insert(via.to_string());
+                    }
+                }
+            }
+        }
+    }
     let owned = |name: &str| private.contains(name);
+    let owned_open = |name: &str| private.contains(name) || changed_base_vias.contains(name);
     let offered = {
         let pinned = asm.constraints.pinned.clone();
         let moving = |owner: &str, shape: &Shape| {
@@ -707,7 +739,7 @@ pub(crate) fn local<S: Solver + Clone>(
             object_joints: &asm.object_joints,
             explain: None,
         };
-        match offered_pairs(&mut asm.constraints, &opening, &owned) {
+        match offered_pairs(&mut asm.constraints, &opening, &owned_open) {
             Ok(found) => found,
             Err(e) => return classify(Error::from(e)),
         }
