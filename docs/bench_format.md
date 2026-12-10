@@ -731,8 +731,13 @@ parameters by keyword, each a field of its parameters message:
   test by its path, `probes = ["DUT/tail"]`, the block's element's name, the
   instances' inside it and the net's joined by a slash (`DUT/X1/mid`; a net's
   name may hold a dot, `DUT/R1.b`), whose figure the type gives by its path
-  inside the instance, `voltages["tail"]` (`X1/mid` of `DUT/X1/mid`); every role
-  is bound;
+  inside the instance, `voltages["tail"]` (`X1/mid` of `DUT/X1/mid`), and one of
+  `ledare.Terminal` a MOSFET's drain, gate or source inside the block under test
+  by its path, `broken_at = "DUT/M11.g"`, the block's element's name and the
+  instances' inside it joined by a slash, then the device's name and the
+  terminal's, `d`, `g` or `s`, joined by a dot (`DUT/X1/M3.g`), which the runner
+  finds in the block's schematic and refuses before any type runs where the
+  block has no such MOSFET; every role is bound;
 - a quantity is an expression of its field's dimension, a repeated one a list of
   them, `samples = [r().max_settling_time]`, or of a repeated requirement's
   elements, `plates = [r().plates[0], r().plates[1]]`, or a list of quantities
@@ -761,7 +766,20 @@ Each variant is an instance of its own: the OTA's bench has `transfer_curve` and
 so a fixture configured otherwise is measured by another type, not by a flag:
 the OTA's `dc_gain` is an `open_loop_response` of `follower`, whose loop is open
 at the frequencies that it analyses, and its `loop` a `loop_gain` of `in_use`,
-the follower in unity feedback.
+the follower in unity feedback. A loop closed inside the block, which passes
+through no net of the fixture, is a `broken_loop_gain` of a fixture where the
+loop works, broken at a MOSFET's terminal on it, as a fully differential
+amplifier's common-mode loop at its sense pair's gate:
+
+```python
+"cmfb_loop": broken_loop_gain(
+    follower,
+    broken_at = "DUT/M11.g",
+    start = q("1 Hz"),
+    stop = q("10e9 Hz"),
+    per_decade = 20,
+),
+```
 
 ## A spec
 

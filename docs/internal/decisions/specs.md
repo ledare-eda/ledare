@@ -1849,7 +1849,14 @@ outputs' difference per volt of the sources', beside LowPassResponse, of one
 source and one output, whose result, `LowPassResponseResult`, and figures,
 gain.py's `low_pass`, it shares, rather than a second output and a second source
 on LowPassResponse that a single-ended instance would leave unbound
-(proposals/done/measurements.md, step 6). *Rejected:* the flag renamed,
+(proposals/done/measurements.md, step 6). So too BrokenLoopGain is a type beside
+LoopGain, whose fixture is any that holds a loop through a terminal inside the
+block under test, and whose gain is the framework's at a break there, of which
+it reports `GainFigures` through gain.py (proposals/loops_inside_blocks.md, "The
+type"; "BrokenLoopGain is the loop gain at a terminal inside the block under
+test, ...", below), rather than a `broken_at` field on LoopGain, which would
+make one type compute T / (1 - T) of a response or T at a break by whether a
+field is set. *Rejected:* the flag renamed,
 `open_loop_response(in_use, unity_feedback = True, ...)` (still one type that
 computes two things by a bool, under a name that says "open loop" of a closed
 one); a neutral type with an enum,
@@ -2151,6 +2158,108 @@ convex in linear frequency, so trapezoidal integration overestimates them at
 coarse decade spacing); a flag on `OpenLoopResponse` or `Ac` (a type measures
 one thing of one kind of fixture).
 
+**BrokenLoopGain is the loop gain at a terminal inside the block under test, the
+loop broken there: the framework's T by Tian's method, of which the type reads
+LoopGain's figures, `GainFigures`, its phase margin only where the sweep
+establishes the phase that it is read from, T real and positive within 5 degrees
+at the sweep's lowest frequency, and where |T| falls through 1 once.** Its
+fixture is any that holds the block at an operating point where a loop passes
+through the terminal that `broken_at`, a `ledare.Terminal`, names, `DUT/M11.g`,
+as fd_ota's common-mode loop passes through no net of its fixture, which
+LoopGain can't read (proposals/loops_inside_blocks.md, the user's decisions 1,
+5, 6 and 8 of 2026-12-10). The type plans one AC analysis that breaks the loop
+there (`Simulation.broken`) and reads T of its result (`Result.broken`). The
+framework moves the terminal onto a node of its own, runs the analysis with a
+series voltage and then a shunt current injected there, every other source's AC
+value 0, and combines the two runs into T = S / (1 - S), S = v_V + i_I + 2 (i_V
+v_I - v_V i_I), which is (y12 + y21) / (y11 + y22) of the rest of the circuit's
+admittances at the break
+([netlists and simulation](netlists_and_simulation.md#the-simulator), "A break
+moves a device's terminal onto a node of its own, ..."). In the paper's terms
+(Tian, Visvanathan, Hantgan and Kundert, "Striving for small-signal stability",
+IEEE Circuits and Devices Magazine 17(1), 2001), its Eq. 30 of A = -i_I, B =
+-i_V, C = v_I and D = v_V: the true return ratio, the sum of the normal return
+ratio y21 / (y11 + y22) and the reverse one y12 / (y11 + y22).
+
+- **What T judges.** T is exact at its break for any impedances on either side,
+  and counts transmission both ways, so that a drain breaks as a gate does. 1 +
+  T is the closed loop's determinant over a reference that the broken circuit
+  gives, so T judges the loops through its break with every other loop closed,
+  and doesn't by itself show every pole of the circuit. Where a critical wire
+  breaks every loop, its Nyquist reading judges the whole network; elsewhere a
+  break's margin is the margin of the loops through it, as fd_ota's M11 gate
+  reads 5 degrees below its M16 gate, by a second loop through `nbias`. So a
+  break is a choice: a circuit of one loop reads the same at every break, and a
+  circuit of several reads each break's own.
+- **The phase reference is established, not assumed.** gain.py's `figures`
+  unwraps the gain's phase from the sweep's lowest frequency, which is T's DC
+  phase only where T there is real and positive. The type takes it so within
+  `REFERENCE_TOLERANCE_DEGREES`, 5 degrees, where fd_ota's T at 1 Hz is 0.01
+  degrees from real and a dominant pole lags it so far at 0.087 of its
+  frequency. Otherwise it leaves `phase_margin` unset, which an expectation that
+  reads it records as its error, and its figure's caption gives T's phase there
+  and asks for a lower start. It names no cause, as one point can't tell a sweep
+  that starts too high from a loop whose feedback is positive at DC, as M11's
+  collapsed drain reads after layout. Its DC gain and its crossing are read
+  either way.
+- **The sweep's start is the bench's precondition.** It starts well below the
+  loop's dominant pole, which the docs state (measurement_types.md, "Ledare's
+  library"). The check sees T's principal phase at one frequency and can't tell
+  0 degrees from -360 degrees: a loop of three poles and a right-half-plane
+  zero, swept from above its poles, passed it in review and read +182.3 degrees
+  where a sweep from below them reads -177.7 degrees.
+- **One fall through 1.** Where |T| falls through 1 more than once within the
+  sweep, as a loop with peaking at high frequency may, each fall has a margin of
+  its own: a loop in review read +90 degrees at its first and -116 degrees at
+  its second. The type leaves `phase_margin` unset there and its caption names
+  each fall. `unity_gain_frequency` stays the first fall's, as LoopGain's is.
+- **Its figure** is LoopGain's Bode figure (gain.py's `broken_loop_figure`, by
+  `_bode`), its caption naming the break and why a figure is missing; it places
+  the crossing where the margin is unset, which LoopGain's figures never are.
+- **Its test is a loop of the library's own**
+  (library/broken_loop_gain_test.py), not fd_ota's follower, whose figures a
+  resize of fd_ota would move: a loop across the gate of an NMOS of gf180mcuD's
+  that an ideal source drives, so that T at the gate and LoopGain's T_cl / (1 -
+  T_cl) of the same fixture are one loop gain. On 2026-12-10 they agreed to
+  8e-14 of the DC gain, 2e-15 of the crossing and 7e-14 degrees of the margin,
+  57.0 dB, 95.4 MHz and 59.1 degrees. Its figures are held to those found apart
+  from gain.py of the same simulation's T, and a sweep that starts above the
+  pole and the loop with its feedback positive each leave the margin unset.
+  Loops of known form, given to its program as the framework gives T, hold the
+  rest: two falls through 1, a margin past -180 degrees that only an unwrapped
+  phase reads, and a sweep from a tenth of a pole. A spec of the same loop,
+  `//framework_tests/public_api:looped_follower`, runs it through the runner's
+  planning, the simulation and the report. fd_ota's checks are its spec's (the
+  proposal's step 4).
+
+*Rejected:* LoopGain with `broken_at` ("A measurement type measures one thing of
+one kind of fixture; ...", above); the names `LoopGainAt` with `terminal`, which
+reads oddly beside an instance's `at = pvt(...)`, `InternalLoopGain`, which
+names where the break is and not the loop, and ReturnRatio, Bode's return ratio
+of a controlled source, the device-based quantity (the user's decision 6:
+BrokenLoopGain, with `broken_at`, a phrase that designers use); the phase
+reference assumed at the sweep's lowest frequency, as LoopGain's is (a margin
+read of a sweep that starts above two poles is 360 degrees off, and one of
+positive feedback at DC judges no stable loop); the cause named from T at the
+start, positive feedback at DC where T is near negative and a late start
+otherwise (one point tells neither: a one-pole loop swept from a tenth of its
+pole was said to start above it); the first fall's margin where |T| falls
+through 1 again (an expectation passes on it where a later fall fails); a
+tolerance as a parameter (a loop's T below its dominant pole is real to far
+better than 5 degrees, and a sweep that starts too high is the bench's to move);
+the type running two simulations and combining them in Python (the user's
+decision 8: it would coordinate two runs and pair their results, and the
+arithmetic that has to be exact is tested once, in Rust, beside the break); the
+normal return ratio alone, Middlebrook's null double injection (it ignores y12,
+gives the break a direction and reads nothing at a drain); Middlebrook's single
+voltage injection (inexact where the device's side draws current, as a gate's
+capacitance does at crossover; the user's decision 1); the raw per-run vectors
+in the result (no type needs them); the device-based return ratio of a MOSFET's
+transconductance (it needs the model's internals, and differs from the
+loop-based value where the device has several controlled sources, as a MOSFET
+has); breaking a passive's terminal or a body (a passive's extracted card has no
+place, and a body is a well that many devices share after layout).
+
 **A measurement type shows the figure that it judges, as an optional `show`
 given what `extract` was and the result that it gave (figure.proto,
 measurement_type.py's `Shows`): its curves, its result's fields as markers and
@@ -2312,15 +2421,19 @@ roles.proto, and checks that it names a net of the fixture, or an element of the
 role's kind; a type's program checks the same before it calls the type, so that
 a singular role unbound, or one that names what the fixture doesn't have of its
 kind, is the call's error, and a repeated role may bind none. A type reads a
-role through its fixture, `Fixture.net`, `Fixture.source` and `Fixture.probe`.
-`ledare.Source` is a voltage source alone: the simulator saves the currents of
-voltage sources alone, and a DC sweep sweeps one (`dc V<name>`). A probe, the
-first role of a net inside the DUT, came at the resistor-load preamplifier's
-port, which reads its bias nodes: its path's first part an instance of the
-testbench's, which the checker holds to the block under test's element and the
-type's program to the testbench, and the net inside the simulation saves, as an
-extracted block keeps its schematic's names. `Fixture.probe` looks up the
-pre-resolved net in `FixtureView.probes`, which the runner builds with
+role through its fixture, `Fixture.net`, `Fixture.source`, `Fixture.probe` and
+`Fixture.terminal`. The view holds none of the block's devices, so
+`Fixture.terminal` checks the path's form alone, an instance's name, then a
+device's and its terminal's, and gives the path, which the runner's planning has
+found in the block's schematic before any type runs (below). `ledare.Source` is
+a voltage source alone: the simulator saves the currents of voltage sources
+alone, and a DC sweep sweeps one (`dc V<name>`). A probe, the first role of a
+net inside the DUT, came at the resistor-load preamplifier's port, which reads
+its bias nodes: its path's first part an instance of the testbench's, which the
+checker holds to the block under test's element and the type's program to the
+testbench, and the net inside the simulation saves, as an extracted block keeps
+its schematic's names. `Fixture.probe` looks up the pre-resolved net in
+`FixtureView.probes`, which the runner builds with
 `spec_decode::lookup::fixture_view` (by the probe walk of
 ledare/sim/compile/probed.rs: the path's parts joined by a slash, the last the
 net, whose name may hold a dot, so that `DUT/R1.b` is DUT's net `R1.b` and
@@ -2370,15 +2483,21 @@ and writes `Responses` (ledare/spec/measurements/protocol.proto), one a request
 in their order, each call, a plan, an advance or an extraction, answered on its
 own, and a call that fails with its error.** The Rust runner calls types as
 Bazel actions with protos in and out, as the runner's work is declared today
-(proposals/done/measurements.md, "The runner, in Rust from the start"). A plan's
-request holds the instance's parameters, packed by their type's name, and its
-fixture's name, of the fixture views (`Requests.views`, built by the runner with
-top-module nets, ground, voltage sources and resolved probes) that the requests'
-file holds once each, as a Monte Carlo population's samples measure on one; its
-response holds what the type planned as data (`Planned.plans`, each a
-`Simulation` of analyses, probes and drives) and of a search its state,
-compiling nothing. The runner gathers each type's round's plans, each call's
-against its separate `CompileInputs` file (holding full `Fixture`s, per-call
+(proposals/done/measurements.md, "The runner, in Rust from the start").
+Measurement types stay the user-facing Python API, which a user writes without
+compiling code, by the user's decision of 2026-12-10
+(proposals/loops_inside_blocks.md, decision 5): what has to be exact and is the
+same for every type, as the two injections at a break and Tian's combination of
+them, is the framework's, in Rust, and a type's Python turns what the framework
+gives into figures, as BrokenLoopGain does. A plan's request holds the
+instance's parameters, packed by their type's name, and its fixture's name, of
+the fixture views (`Requests.views`, built by the runner with top-module nets,
+ground, voltage sources and resolved probes) that the requests' file holds once
+each, as a Monte Carlo population's samples measure on one; its response holds
+what the type planned as data (`Planned.plans`, each a `Simulation` of analyses,
+probes and drives) and of a search its state, compiling nothing. The runner
+gathers each type's round's plans, each call's against its separate
+`CompileInputs` file (holding full `Fixture`s, per-call
 `(id, fixture, condition)` entries and the block's choices of the simulator's
 estimates — never passed to any type's program), into the stage's file of
 simulations, passing `done` and `error` responses through, which the stage's
@@ -2522,10 +2641,14 @@ readers' figures to the bit, or the port's MR names what moved. Until
 measurement_api.md's step 1, this entry rejected: the type's analyses as the
 response, which the runner lowers (a program of the netlister's own beside the
 types', until it is ported). *Rejected:* Python embedded in the runner through
-PyO3 (the proposal's); a run per instance (a Python's start and its imports
-each); compiling decks inside each type's program (couples every type's action
-cache to the netlister and keeps deck compilation inside every type's closure);
-the session's whole result given to an extraction (a Monte Carlo session's holds
+PyO3 (the proposal's); a type in Rust, with a harness of its own, a Rust
+counterpart of `program.serve` and a form of the macro that builds it (a user
+would compile code to write a measurement; the user's decision 5 of 2026-12-10,
+which also rejects a Starlark language of measurements, which would have to
+reinvent numpy); a run per instance (a Python's start and its imports each);
+compiling decks inside each type's program (couples every type's action cache to
+the netlister and keeps deck compilation inside every type's closure); the
+session's whole result given to an extraction (a Monte Carlo session's holds
 every seed's, of which the plan's session names the instance's, and a test that
 gives a type a bench's results gives the plots that it reads, as the AC analysis
 of the OTA's loop without its operating point); `google.protobuf.Any` for the
@@ -2723,62 +2846,66 @@ decade, 16 bytes a point, some 3 KB of 201 points, 0.7 MB of fd_ota's 225
 conditions, and no file holds it. The decoder computes it in every caller alike,
 the runner's and the framework's decode extension, which calls the same decoder,
 and so a caller in the type's own process gives it in the message too, its
-reader of memory holding the first run's sweep alone. `Result` reads it with the
-type that reads it (proposals/loops_inside_blocks.md, step 2). *Rejected:* the
-value fields kept for the in-process callers (the reader of memory serves them,
-holding the vectors that their results name as the values in the requests did;
-the fields would have kept the message a store for waveforms that no build uses,
-two forms that every reader handles and every test holds alike, and the runner a
-second decoder, `Form::Values`, for them alone); the value fields kept for tests
-that build results by hand (`analysis_result` serves them, of plots that a
-type's program reads as it reads a simulation's, in the test's process and in a
-program alike); the value fields deleted with their numbers free to reuse (a
-message that an older Ledare wrote would read its values as whatever field took
-their numbers); a series that carries a reserved field beside its vector
-accepted, the field refused only where the vector is missing, as no Ledare wrote
-both (it would read the plot's values in place of the ones that it carries, and
-compare unequal to a result of the same values that carries none);
-`Series.vector` of implicit presence (a request's bytes would lose the first
-vector's number, and a series that names none would read as one of the first
-vector); the callers' temporary directories kept until the extractions, for a
-reader of files (every session of a batch, a search's every stage's, on disk at
-once, where the vectors that the results name are what is read); a reader of
-memory for the test facade (its results cross a process boundary inside a
-request, which a program reads of files alone); a separate `MemoryPlots`-based
-synthetic helper alongside a file-based one for subprocess tests (two public
-APIs for a type's author to choose between, where the single Rust-writer-backed
-`analysis_result` serves both in-process and subprocess tests identically at
-negligible cost); writing synthetic plots via `session_testing.write_session`
-and `waveforms_from_raw` (spawns a subprocess per plot, adding avoidable wall
-time to tests that construct dozens of synthetic transients, and round-trips
-through ngspice raw format); dotted probe path strings on `analysis_result`
-(ambiguous between a nested instance `("DUT", "X1", "mid")` and a dotted net
-name `("DUT", "X1.mid")`); writing synthetic plot files directly into
-`<kept>/<session>/` without staging (leaves a window where a concurrent reader
-or failed write could expose an incomplete session); the reader of memory in
-Python (the same lines in the language that the repository moves away from, and
-the file reader's refusals' words a second time); one reader of memory for all
-of a call's stages (a search's earlier stages' vectors held until its
-extraction); a kept session reused by its request's digest (the digest that a
-plan records holds neither the models' root nor the deck as it is simulated: one
-deck simulated with two models' roots, of a source of 1 V and of 2 V, read 1 V
-of both, and a deck changed to text that ngspice refuses under its plan's digest
-read the old result, where each fails or reads its own simulated afresh; and the
-read-back was held only of the first), and so a session written in a directory
-of its own and moved into place, of which a second write of the request was
-dropped; the kept directories made once of each first use (`functools.cache`,
-which two first uses at once each run, so that one simulated into directories
-that the other's reader wasn't given); the vectors read of the plot opened again
-after the decoder had found their positions (of directories read by copies, a
-plot replaced between of the same points and reordered vectors gave another
-vector silently); T written into a plot of the runner's own, which the result
-names as it names the solver's (a plot that no solver wrote: the runner's
-actions that write requests would write a results directory of a set of their
-own, which every type's program and view action would be given beside the
-solver's, and the in-process callers' reader of memory would hold a vector of no
-plot, for a series that fits in a request many times over); the two runs'
-vectors named and T computed by the type (the user's decision 8 of 2026-12-10:
-the arithmetic that has to be exact is tested once, in Rust, beside the break).
+reader of memory holding the first run's sweep alone. `Result.broken` reads it,
+`real + 1j * imaginary` as a plot's complex vector reads, a result whose parts
+aren't one a point of its plot refused as it is made; and two results compare
+its values bit for bit, as they compare a plot's, not as protobuf compares the
+message's doubles (`_computed`; proposals/loops_inside_blocks.md, step 2).
+*Rejected:* the value fields kept for the in-process callers (the reader of
+memory serves them, holding the vectors that their results name as the values in
+the requests did; the fields would have kept the message a store for waveforms
+that no build uses, two forms that every reader handles and every test holds
+alike, and the runner a second decoder, `Form::Values`, for them alone); the
+value fields kept for tests that build results by hand (`analysis_result` serves
+them, of plots that a type's program reads as it reads a simulation's, in the
+test's process and in a program alike); the value fields deleted with their
+numbers free to reuse (a message that an older Ledare wrote would read its
+values as whatever field took their numbers); a series that carries a reserved
+field beside its vector accepted, the field refused only where the vector is
+missing, as no Ledare wrote both (it would read the plot's values in place of
+the ones that it carries, and compare unequal to a result of the same values
+that carries none); `Series.vector` of implicit presence (a request's bytes
+would lose the first vector's number, and a series that names none would read as
+one of the first vector); the callers' temporary directories kept until the
+extractions, for a reader of files (every session of a batch, a search's every
+stage's, on disk at once, where the vectors that the results name are what is
+read); a reader of memory for the test facade (its results cross a process
+boundary inside a request, which a program reads of files alone); a separate
+`MemoryPlots`-based synthetic helper alongside a file-based one for subprocess
+tests (two public APIs for a type's author to choose between, where the single
+Rust-writer-backed `analysis_result` serves both in-process and subprocess tests
+identically at negligible cost); writing synthetic plots via
+`session_testing.write_session` and `waveforms_from_raw` (spawns a subprocess
+per plot, adding avoidable wall time to tests that construct dozens of synthetic
+transients, and round-trips through ngspice raw format); dotted probe path
+strings on `analysis_result` (ambiguous between a nested instance
+`("DUT", "X1", "mid")` and a dotted net name `("DUT", "X1.mid")`); writing
+synthetic plot files directly into `<kept>/<session>/` without staging (leaves a
+window where a concurrent reader or failed write could expose an incomplete
+session); the reader of memory in Python (the same lines in the language that
+the repository moves away from, and the file reader's refusals' words a second
+time); one reader of memory for all of a call's stages (a search's earlier
+stages' vectors held until its extraction); a kept session reused by its
+request's digest (the digest that a plan records holds neither the models' root
+nor the deck as it is simulated: one deck simulated with two models' roots, of a
+source of 1 V and of 2 V, read 1 V of both, and a deck changed to text that
+ngspice refuses under its plan's digest read the old result, where each fails or
+reads its own simulated afresh; and the read-back was held only of the first),
+and so a session written in a directory of its own and moved into place, of
+which a second write of the request was dropped; the kept directories made once
+of each first use (`functools.cache`, which two first uses at once each run, so
+that one simulated into directories that the other's reader wasn't given); the
+vectors read of the plot opened again after the decoder had found their
+positions (of directories read by copies, a plot replaced between of the same
+points and reordered vectors gave another vector silently); T written into a
+plot of the runner's own, which the result names as it names the solver's (a
+plot that no solver wrote: the runner's actions that write requests would write
+a results directory of a set of their own, which every type's program and view
+action would be given beside the solver's, and the in-process callers' reader of
+memory would hold a vector of no plot, for a series that fits in a request many
+times over); the two runs' vectors named and T computed by the type (the user's
+decision 8 of 2026-12-10: the arithmetic that has to be exact is tested once, in
+Rust, beside the break).
 
 **The measurement API is the package `ledare/spec/measurements`, self-contained
 and public: its Python uses nothing of Ledare's but generated messages, the

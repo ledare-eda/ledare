@@ -215,19 +215,21 @@ def taken(simulation: object) -> Simulation:
     """A copy of `simulation`, as a type planned it, that nothing that the
     type holds reaches: each of its analyses one of the API's `Op`, `Dc`,
     `Ac`, `Tran` or `Noise`, made again of its fields as plain values
-    (`_rebuilt`); its probes, plain strings; and its drives, each its
-    source's name and its value's bytes. Each of its fields is read once.
-    Raises ProtocolError for a simulation of another class, an analysis of
-    another or with a field of another kind, a probe that isn't a plain
+    (`_rebuilt`); its probes, plain strings; its drives, each its source's
+    name and its value's bytes; and the terminal at which it breaks a loop,
+    a plain string, or None. Each of its fields is read once. Raises
+    ProtocolError for a simulation of another class, an analysis of another
+    or with a field of another kind, a probe or a break that isn't a plain
     string, or a drive of another class."""
     if type(simulation) is not Simulation:
         raise ProtocolError(
             f"a {type(simulation).__name__} planned, where a Simulation is"
         )
-    analyses, probes, drives = (
+    analyses, probes, drives, broken = (
         tuple(simulation.analyses),
         tuple(simulation.probes),
         tuple(simulation.drives),
+        simulation.broken,
     )
     copies = tuple(_rebuilt(analysis) for analysis in analyses)
     names = tuple(_text(probe, "a probe") for probe in probes)
@@ -241,6 +243,7 @@ def taken(simulation: object) -> Simulation:
             Drive(_text(found.source, "a driven source's name"), found.value)
             for found in drives
         ),
+        None if broken is None else _text(broken, "a break's terminal"),
     )
 
 
@@ -308,6 +311,7 @@ def simulation_proto(simulation: object) -> compile_pb2.Simulation:
             compile_pb2.Drive(source=found.source, value=found.value)
             for found in checked.drives
         ],
+        broken=[] if checked.broken is None else [checked.broken],
     )
 
 
