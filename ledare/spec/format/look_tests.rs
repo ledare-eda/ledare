@@ -135,6 +135,29 @@ fn one(query: &str, sources: Sources) -> Vec<String> {
     .0
 }
 
+/// That `found`, a check's diagnostics, are as many as `refusals`, in
+/// their order, each beginning with its refusal's lead-in, its place and
+/// what it refuses down to the list of what the files have, and that list
+/// naming each of its refusal's names. The tests' bench, spec and types are
+/// the format's other tests' too, which can gain a type, a measurement or a
+/// net that such a list then names too, so a look's test holds the names
+/// that it reads alone, and not the whole list.
+fn refused_listing(found: &[String], refusals: &[(&str, &[&str])]) {
+    assert_eq!(found.len(), refusals.len(), "{found:#?}");
+    for (diagnostic, (lead, names)) in found.iter().zip(refusals) {
+        let list = diagnostic
+            .strip_prefix(lead)
+            .unwrap_or_else(|| panic!("{diagnostic:?} begins with {lead:?}"));
+        let listed: Vec<&str> = list
+            .split(", ")
+            .flat_map(|part| part.split(" and "))
+            .collect();
+        for name in *names {
+            assert!(listed.contains(name), "{diagnostic:?} lists {name}");
+        }
+    }
+}
+
 const SPEC_ONLY: Sources = Sources {
     spec: true,
     electromigration: false,
@@ -321,13 +344,16 @@ fn a_column_is_a_bare_term_until_columns_are_computed() {
             "{column}"
         );
     }
-    assert_eq!(
-        read_refusals(&of_one(
-            "query(test = \"response\", columns = [phase(v(\"out\"))])"
+    // A column follows the formula language as it stands, whose functions
+    // its own steps can add to.
+    refused_listing(
+        &read_refusals(&of_one(
+            "query(test = \"response\", columns = [phase(v(\"out\"))])",
         )),
-        [
-            "look:3:50: no function is named phase: the functions are abs, exp, ln, log10, max, min, sqrt"
-        ]
+        &[(
+            "look:3:50: no function is named phase: the functions are ",
+            &["abs", "sqrt"],
+        )],
     );
     assert_eq!(
         read_refusals(&of_one(
@@ -585,15 +611,19 @@ fn a_looks_words_are_refused_in_a_spec_and_a_bench() {
 
 #[test]
 fn a_query_reads_names_that_the_spec_and_the_bench_have() {
-    assert_eq!(
-        one("query(test = \"nothing\")", SPEC_ONLY),
-        [
-            "look:3:27: the spec has no test nothing: its tests are response, offset, centred, area and settled"
-        ]
+    refused_listing(
+        &one("query(test = \"nothing\")", SPEC_ONLY),
+        &[(
+            "look:3:27: the spec has no test nothing: its tests are ",
+            &["response", "centred", "area"],
+        )],
     );
-    assert_eq!(
-        one("query(test = \"response\", measure = \"step\")", SPEC_ONLY),
-        ["look:3:49: test response has no measure step: its measures are response and levels"]
+    refused_listing(
+        &one("query(test = \"response\", measure = \"step\")", SPEC_ONLY),
+        &[(
+            "look:3:49: test response has no measure step: its measures are ",
+            &["response", "levels"],
+        )],
     );
     assert_eq!(
         one("query(test = \"area\")", SPEC_ONLY),
@@ -609,11 +639,12 @@ fn a_query_reads_names_that_the_spec_and_the_bench_have() {
         ),
         ["look:3:31: the spec has no activity idle: its activities are swinging"]
     );
-    assert_eq!(
-        one("query(simulate = [bench().missing])", PLANS),
-        [
-            "look:3:40: the bench has no measurement missing: its measurements are offset, response, levels, swing, centred and settling"
-        ]
+    refused_listing(
+        &one("query(simulate = [bench().missing])", PLANS),
+        &[(
+            "look:3:40: the bench has no measurement missing: its measurements are ",
+            &["levels", "swing", "centred"],
+        )],
     );
     assert_eq!(
         one(
@@ -626,32 +657,35 @@ fn a_query_reads_names_that_the_spec_and_the_bench_have() {
 
 #[test]
 fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
-    assert_eq!(
-        one(
+    refused_listing(
+        &one(
             "query(test = \"response\", columns = [v(\"mid\")])",
-            SPEC_ONLY
+            SPEC_ONLY,
         ),
-        [
-            "look:3:50: fixture buffer has no net mid, where v(\"mid\") reads a net's voltage: its nets are inp, out, vdd and vss"
-        ]
+        &[(
+            "look:3:50: fixture buffer has no net mid, where v(\"mid\") reads a net's voltage: its nets are ",
+            &["inp", "out"],
+        )],
     );
-    assert_eq!(
-        one(
+    refused_listing(
+        &one(
             "query(test = \"response\", columns = [v(\"VDD\")])",
-            SPEC_ONLY
+            SPEC_ONLY,
         ),
-        [
-            "look:3:50: VDD is a voltage source of fixture buffer, where v(\"VDD\") reads a net's voltage: its nets are inp, out, vdd and vss"
-        ]
+        &[(
+            "look:3:50: VDD is a voltage source of fixture buffer, where v(\"VDD\") reads a net's voltage: its nets are ",
+            &["vdd"],
+        )],
     );
-    assert_eq!(
-        one(
+    refused_listing(
+        &one(
             "query(test = \"response\", columns = [i(\"CL\")])",
-            SPEC_ONLY
+            SPEC_ONLY,
         ),
-        [
-            "look:3:50: CL is a capacitor of fixture buffer, where i(\"CL\") reads a voltage source's current: its voltage sources are VDD and VIN"
-        ]
+        &[(
+            "look:3:50: CL is a capacitor of fixture buffer, where i(\"CL\") reads a voltage source's current: its voltage sources are ",
+            &["VDD", "VIN"],
+        )],
     );
     assert_eq!(
         one(
@@ -710,15 +744,21 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
         ),
         Vec::<String>::new()
     );
-    assert_eq!(
-        one(
+    refused_listing(
+        &one(
             "query(simulate = [bench().levels, bench().swing], columns = [i(\"RL\")])",
-            PLANS
+            PLANS,
         ),
-        [
-            "look:3:75: RL is a resistor of fixture biased, where i(\"RL\") reads a voltage source's current: its voltage sources are VDD and VIN",
-            "look:3:75: fixture buffer has no element RL, where i(\"RL\") reads a voltage source's current: its voltage sources are VDD and VIN",
-        ]
+        &[
+            (
+                "look:3:75: RL is a resistor of fixture biased, where i(\"RL\") reads a voltage source's current: its voltage sources are ",
+                &["VIN"],
+            ),
+            (
+                "look:3:75: fixture buffer has no element RL, where i(\"RL\") reads a voltage source's current: its voltage sources are ",
+                &["VIN"],
+            ),
+        ],
     );
 }
 
@@ -869,38 +909,46 @@ fn a_query_that_simulates_types_what_its_measures_reach_of_the_bench() {
     // A parameter that the instance's type lacks is refused in the look,
     // where the look writes it, and not in the bench, which writes the
     // instance.
-    assert_eq!(
-        one(
+    refused_listing(
+        &one(
             "query(simulate = [low := altered(bench().swing, spanz = q(\"1 V\"))])",
-            PLANS
+            PLANS,
         ),
-        [
-            "look:3:62: amplifier_swing has no parameter spanz: its parameters are source, output, span, step and falling"
-        ]
+        &[(
+            "look:3:62: amplifier_swing has no parameter spanz: its parameters are ",
+            &["span"],
+        )],
     );
-    assert_eq!(
-        one(
+    refused_listing(
+        &one(
             "query(simulate = [low := altered(bench().swing, testbench(depth = q(\"1 V\")))])",
-            PLANS
+            PLANS,
         ),
-        ["look:3:72: fixture biased has no parameter depth: it takes level"]
+        &[(
+            "look:3:72: fixture biased has no parameter depth: it takes ",
+            &["level"],
+        )],
     );
-    assert_eq!(
-        one(
+    refused_listing(
+        &one(
             "query(simulate = [own := operating_point(bench().buffer, voltages = [\"nowhere\"])])",
-            PLANS
+            PLANS,
         ),
-        [
-            "look:3:83: buffer has no net nowhere, where voltages binds a net of the fixture, by its name: its nets are inp, out, vdd and vss"
-        ]
+        &[(
+            "look:3:83: buffer has no net nowhere, where voltages binds a net of the fixture, by its name: its nets are ",
+            &["inp", "out"],
+        )],
     );
-    assert_eq!(
-        one(
+    // The bench's types, by which a measure is typed, of which the look's
+    // measures name two.
+    refused_listing(
+        &one(
             "query(simulate = [own := missing_type(bench().buffer)])",
-            PLANS
+            PLANS,
         ),
-        [
-            "look:3:39: no measurement type is named missing_type: the bench's types are amplifier_offset, amplifier_swing, open_loop_response, operating_point and settling"
-        ]
+        &[(
+            "look:3:39: no measurement type is named missing_type: the bench's types are ",
+            &["amplifier_swing", "operating_point"],
+        )],
     );
 }
