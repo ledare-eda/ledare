@@ -70,8 +70,11 @@ tie-breaking does on the decks where that was measured (fd_ota's extracted
 netlists and a sample of every other block's), not on every circuit. No matrix
 entry is added or changed, so every equation that ngspice solves is the one it
 solved, and gshunt, gmin stepping, .nodeset and .ic act as they did; only the
-BTF matching, and with it the blocks, AMD's ordering, the pivots and their
-rounding can move.
+BTF matching can move, and with it the order of independent blocks, the
+matching within each block (AMD orders the block's permuted pattern plus its
+transpose), the pivots and their rounding. Which equations form a block can
+move only where the matrix is structurally singular: every maximum matching of
+a structurally nonsingular matrix gives the same blocks (Dulmage-Mendelsohn).
 
 In src/maths/KLU/klusmp.c, SMPpreOrder reports under ngdebug (set ngdebug) how
 many columns the transversal matched off their diagonal, how many of those are

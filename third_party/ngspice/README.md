@@ -500,8 +500,12 @@ the diagonal matches, like BTF's own cheap matches, don't. A pre-match that
 spends the limit stops pairing twins and reports it as BTF's search does (work
 `-1`). KLU's default sets no limit. No matrix entry is added or changed: every
 equation is the one ngspice solved, and `gshunt`, gmin stepping, `.nodeset` and
-`.ic` act as before; only the matching, and with it the blocks, AMD's ordering,
-the pivots and their rounding, can move.
+`.ic` act as before; only the matching can move, and with it the order of
+independent blocks, the matching within each block (AMD orders the block's
+permuted pattern plus its transpose), the pivots and their rounding. Which
+equations form a block can move only where the matrix is structurally singular:
+every maximum matching of a structurally nonsingular matrix gives the same
+blocks (Dulmage–Mendelsohn).
 
 The rule doesn't know which equations are branches, so a reverse entry can make
 other pairs look like twins: a CCCS that feeds a VCVS's current into the VCVS's

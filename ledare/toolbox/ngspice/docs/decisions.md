@@ -1814,12 +1814,15 @@ other), and where a column has more than one free twin, which it takes can still
 follow the card order: its stability under card order is what was measured on
 the decks below, not a property of every circuit. It adds and changes no matrix
 entry, so every equation is the one that ngspice solved, `gshunt`, gmin
-stepping, `.nodeset` and `.ic` act as in stock KLU, and only the matching, the
-blocks, AMD's ordering, the pivots and their rounding can move. Under
-`set ngdebug`, `SMPpreOrder` states how many columns the transversal put off
-their diagonal, how many of those are outside a swap, which the test holds at 0,
-and BTF's work, or, where the matching is incomplete, only the structural rank
-and the work.
+stepping, `.nodeset` and `.ic` act as in stock KLU, and only the matching can
+move, and with it the order of independent blocks, the matching within each
+block (AMD orders the block's permuted pattern plus its transpose), the pivots
+and their rounding. Which equations form a block can move only where the matrix
+is structurally singular: every maximum matching of a structurally nonsingular
+matrix gives the same blocks (Dulmage–Mendelsohn). Under `set ngdebug`,
+`SMPpreOrder` states how many columns the transversal put off their diagonal,
+how many of those are outside a swap, which the test holds at 0, and BTF's work,
+or, where the matching is incomplete, only the structural rank and the work.
 
 - *`fd_ota`* (main of 2026-12-09 with PR #370's left-to-right layout; child CPU,
   one process, the unpatched binary interleaved in both orders): on `gf180mcuD`,
@@ -1900,8 +1903,8 @@ its terminal, and card order can still choose among a column's twins; a
 zero-diagonal column left without a free twin still gets an augmenting path,
 which the statement under `ngdebug` counts; where a caller sets `maxwork`, the
 pre-match's work can use up the limit and leave columns that `maxtrans` alone
-would have matched, though BTF then reports the limit reached; SPARSE and
-CIDER's matrices are unchanged; not reported upstream.
+would have matched, though BTF then reports the limit reached; SPARSE is
+unchanged, and CIDER isn't built; not reported upstream.
 
 **ngspice's KLU interface checks reciprocal pivot growth after each
 refactorization outside an active `klu_refine` DC solve and factors anew with
