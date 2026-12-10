@@ -862,14 +862,16 @@ eight frames side by side aligned at one shared horizontal axis with
 
 Each of the seven symmetric frames holds one `mirror_y`-only subcell (no `|`),
 pairs its differential columns in the subcells and inter-frame gaps with
-`mirror_y(columns = {...})`, and mirrors its fill strip top to bottom about the
-single shared horizontal axis (`twice_axis_y = 360` on gf180mcuD, `170` on
-sky130A; no `axis_x` on any strip). The parent routes all inter-frame supply,
-bias, and signal buses mirrored above and below the subcells (`t_xa`/`t_xb` on
-the outermost tracks, `t_vss_sh`/`t_vdd_sh` shielding `t_cmfb` from `t_cm` and
-`t_nbias`, keeping the mirrored `t_cm_l`/`t_cmfb_l` stubs for parasitic
-symmetry, and pinning `vdd`/`vss` full-height across four mirrored buses for
-gf180mcuD electromigration).
+`mirror_y(columns = {...})` (including flush `m3` pin straps for `xa`/`xb` on
+`input_c`), and mirrors its fill strip top to bottom about the single shared
+horizontal axis (`twice_axis_y = 360` on gf180mcuD, `170` on sky130A; no
+`axis_x` on any strip). The parent routes all inter-frame supply, bias, and
+signal buses mirrored above and below the subcells (`t_xa`/`t_xb` on the
+outermost tracks; `t_vss_sh`/`t_vdd_sh` shielding `t_cmfb` locally from `bias`
+through `output` while `t_cm_u` runs across the short `resistors`–`cmfb` gap
+separated by one empty track slot; mirrored `t_cm_l`/`t_cmfb_l` stubs kept for
+parasitic symmetry; and `vdd`/`vss` pinned full-height across four mirrored
+buses for gf180mcuD electromigration).
 
 Measured bounding boxes (`fd_ota_top_to_bottom_layout_golden.txtpb`):
 
@@ -885,8 +887,8 @@ pass on both PDKs. After layout, all 31 spec expectations pass on both PDKs
 (`gf180mcuD` over the full 225-condition grid; `sky130A` over all 225 AC / 45
 DC-MC conditions and the 25-condition `after_layout` subset on `slewing` and
 `common_mode_loop`, measured locally with PR `#372` — step 22's ngspice
-discarded-iterate error deferral, head `4eb70faf1` — applied; `sky130A`'s
-post-layout result depends on PR `#372` landing, as running
+discarded-iterate error deferral — applied; `sky130A`'s post-layout result
+depends on PR `#372` landing, as running
 `fd_ota_top_to_bottom_sky130A_postlayout` without PR `#372` stops on the
 discarded-iterate `res_high_po` line):
 
@@ -894,10 +896,10 @@ discarded-iterate `res_high_po` line):
 | -- | -- | -- | -- |
 | Area | 21,722.2 µm² | 14,064.7 µm² | at most 27,153 / 17,581 µm² |
 | DC gain | 69.21 dB | 64.36 dB | at least 60.21 dB |
-| Unity-gain frequency | 71.58 MHz | 66.69 MHz | at least 66.19 MHz |
-| Phase margin | 62.16 deg | 60.94 deg | at least 60 deg |
+| Unity-gain frequency | 71.59 MHz | 66.70 MHz | at least 66.19 MHz |
+| Phase margin | 62.17 deg | 60.94 deg | at least 60 deg |
 | Gain at the full scale's ends | 69.07 dB | 63.76 dB | at least 60.21 dB |
-| Phase margin there | 62.12 deg | 60.88 deg | at least 60 deg |
+| Phase margin there | 62.13 deg | 60.88 deg | at least 60 deg |
 | Slew rate | 149.0 V/us | 79.6 V/us | at least 45.4 / 29.3 V/us |
 | Settling | 26.68 ns | 30.38 ns | at most 50 ns |
 | Where a step ends, from the full scale's end | 0.81 mV | 0.83 mV | at most 1.45 / 0.95 mV |
@@ -914,10 +916,10 @@ discarded-iterate `res_high_po` line):
 
 After applying the shared `SA`/`SB` dummy matching (`M10` `dummies = 1` on
 `sky130A`, `M16` `dummies = 1` per half matching `M13`/`M14` `dummies = 2`), the
-initial top-to-bottom frame order
-(`[bias, input, loads, output, resistors, compensation, cmfb, cmfb_loads]` at
-`rz_length = 2.5 µm`, `rz_multiplier = 4`, revision `970566fde`) passed
-`output_range` and `slewing` on `sky130A` but failed two post-layout checks:
+top-to-bottom layout in its original frame order
+(`[bias, input, loads, output, resistors, compensation, cmfb, cmfb_loads]` with
+`rz_length = 2.5 µm`, `rz_multiplier = 4`) passed `output_range` and `slewing`
+on `sky130A` but failed two post-layout checks:
 
 1. **CMFB settling (`58.03 / 57.28 ns` against `<= 50 ns`, `CMFB_PM = 42.87°` at
    `[fs, hl, 125 °C, 1.62 V]`).** Placing `compensation` between `resistors` and
@@ -926,24 +928,44 @@ initial top-to-bottom frame order
    the `cmfb` bus to `~240 µm` (`C(cmfb) = 134.53 fF`, including `46.40 fF`
    alongside `t_nbias_u`).
 2. **Differential phase margin (`59.49°` idle / `59.42°` swing against `>= 60°`
-   at `[sf, ll, 125 °C, 1.95 V]`).** Compared with left-to-right `fd_ota`
-   (`281fc3742`), the top-to-bottom layout had `~175 Ω` lower maximum
-   device-to-device wiring resistance along the compensation path (`xa`/`xb`
-   `374` vs `431 Ω`, `outp`/`outn` `224` vs `317 Ω`, `na`/`nb` `49` vs `75 Ω`),
+   at `[sf, ll, 125 °C, 1.95 V]`).** Measured by the same tied-terminal
+   equivalent two-port resistance (`R_tied`) along the three Miller-loop
+   segments `M1` drain → `RZa` → `CCa` → `M6a` drain used for `fd_ota` above,
+   the top-to-bottom layout in its original frame order had `340.6 Ω` (`xa`
+   `196.9 Ω`, `na` `45.3 Ω`, `outp` `98.5 Ω`; `M6a` gate → `RZa` `170.4 Ω`)
+   against `630.1 Ω` (`xa` `325.3 Ω`, `na` `71.1 Ω`, `outp` `233.7 Ω`; `M6a`
+   gate → `RZa` `264.5 Ω`) in the left-to-right layout with `rz_multiplier = 4`
+   — `289.5 Ω` (`~290 Ω`) lower (and `330.5 Ω` = `193.3 + 93.3 + 43.9 Ω`,
+   `299.6 Ω` lower, after the frame reorder and flush `xa`/`xb` straps) —
    leaving the nulling zero under-damped at the low-`RZ`, hot corner when
    `rz_length = 2.5 µm`.
 
-**Chosen fix (`exp3b` frame reorder + shared `rz_length = 2.7 µm`):** move
-`cmfb` and `cmfb_loads` directly beside `resistors` and place `compensation` at
-the far end
-(`[bias, input, loads, output, resistors, cmfb, cmfb_loads, compensation]`),
-place `t_xa`/`t_xb` on the outermost tracks, insert `t_vss_sh`/`t_vdd_sh` supply
-shields separating `t_cmfb` from `t_cm` and `t_nbias`, and keep the mirrored
-`t_cm_l`/`t_cmfb_l` stubs — cutting `C(cm)` to `25.72 fF`, `C(cm ↔ cmfb)` to
-`1.97 fF`, `C(cmfb)` to `102.93 fF`, and `C(xa)` to `77.52 fF` — paired with
-`rz_length: 2.5 → 2.7 µm` on `sky130A`. All 31/31 expectations pass on both PDKs
-(`gf180mcuD` `common_mode_settling` also improved from `45.03` to `36.88 ns` and
-`phase_margin` from `61.06°` to `62.16°`).
+**Chosen fix (`exp3b` frame reorder + flush `xa`/`xb` straps + shared
+`rz_length = 2.7 µm`):**
+
+- *Frame reorder:* move `cmfb` and `cmfb_loads` directly beside `resistors` and
+  place `compensation` at the far right
+  (`[bias, input, loads, output, resistors, cmfb, cmfb_loads, compensation]`),
+  keeping the mirrored `t_cm_l`/`t_cmfb_l` stubs. Shortening `t_cm_u` from
+  spanning `resistors`–`compensation`–`cmfb` down to just the `resistors`–`cmfb`
+  gap and taking `t_cmfb_u` off `compensation` drops `C(cm ↔ cmfb)` from `14.93`
+  to `1.97 fF` and `C(cm)` from `44.69` to `25.71 fF`.
+- *Local supply shields and outermost `t_xa`/`t_xb`:* `t_vss_sh_u`/`t_vdd_sh_u`
+  run from `bias` through `output` (ending at `output`; they do not span the
+  remaining `resistors`–`cmfb` overlap of `t_cm_u` and `t_cmfb_u`, which keeps
+  one empty track slot between them). `t_vss_u` runs full-width above `t_cmfb_u`
+  (with `t_vss_sh_u` beside it across `bias`–`output` as part of the four-bus
+  supply distribution), while `t_vdd_sh_u` shields `t_cmfb_u` from
+  `t_ibias_u`/`t_nbias_u` below across `input`–`output`, cutting
+  `C(cmfb ↔ nbias)` from `46.40` to `3.55 fF` and `C(cmfb)` from `134.53` to
+  `103.16 fF`. Placing `t_xa`/`t_xb` on the outermost tracks and connecting
+  `input_c`'s `xa`/`xb` pins with flush `m3` straps cuts `C(xa)` from `87.69` to
+  `77.45 fF`.
+- *Shared `rz_length: 2.5 → 2.7 µm` on `sky130A`:* lifts
+  `[sf, ll, 125 °C, 1.95 V]` to `60.94°` idle / `60.88°` swing while keeping
+  `[ff, hl, -40 °C, 1.95 V]` at `66.84°`. All 31/31 expectations pass on both
+  PDKs (`gf180mcuD` `common_mode_settling` also improved from `45.03` to
+  `36.88 ns` and `phase_margin` from `61.06°` to `62.17°`).
 
 **Rejected options:**
 
@@ -967,4 +989,5 @@ cost `+28 %` area on gf180mcuD and `+37 %` on sky130A), and gf180mcuD
 `source_tap_distance` decline, adding `M15` beside `M10` under the gf180mcuD
 `butted_taps` decline because splitting `M15` into separate upper and lower rows
 (`tail_cu`, `tail_cl`) makes each half a single-finger NMOS (`load.fingers = 1`)
-whose drain end (`ct`) cannot abut a `vss` tap.
+whose left (source) end already butts a `vss` tap while the reported right end
+is its drain-side diffusion (`ct`), which cannot abut a `vss` tap.

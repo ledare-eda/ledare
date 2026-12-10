@@ -85,13 +85,21 @@ guideline_decline {
 }
 
 # The bias diode M10 and each half of the split CMFB tail M15 are single-finger
-# NMOS rows on gf180mcuD (load.fingers = 1), so `butted = True` butts each row's
-# source end on vss while its opposite end is its drain, where no vss tap can
+# NMOS rows on gf180mcuD (load.fingers = 1). Their rows (`nmos_b`, `tail_cu`,
+# `tail_cl`) are drawn with `butted = True`, so their left (source) ends on vss
+# already butt vss taps, while the right ends flagged by the butted_taps report
+# are their drain-side diffusion ends (`nbias` / `ct`), where no vss tap can
 # abut (GF180MCU LU.8 and 14.3.4 item 3).
 guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
-  why: "M10 in `bias` and each half of the mirrored tail M15 (`tail_cu`, `tail_cl`) in `cmfb` are single-finger rows on gf180mcuD (load.fingers = 1, 4 um by 1 um), so `butted = True` butts each row's vss source end while its opposite end is its drain (`nbias` or `ct`), which cannot abut a vss tap; the adjacent substrate tap rows hold their tap distance and tap contact area"
+  why: "M10 in `bias` (`nmos_b`) and both halves of the split CMFB tail M15 "
+       "(`tail_cu`, `tail_cl`) in `cmfb` are single-finger rows on gf180mcuD "
+       "(load.fingers = 1, 4 um by 1 um); `butted = True` butts a vss tap to "
+       "each row's left (source) end, while the right ends reported by "
+       "butted_taps are their drain-side diffusion ends (`nbias` on M10, `ct` "
+       "on M15), which cannot abut a vss tap; the adjacent substrate tap rows "
+       "hold their tap distance and tap contact area"
   item { name: "M10" }
   item { name: "M15" }
 }

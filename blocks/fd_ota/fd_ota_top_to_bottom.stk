@@ -5,10 +5,10 @@
     Top-to-bottom layout of the fully differential Miller OTA: eight frames side by side aligned on
     one shared horizontal axis with `align_axes(...)`. The unmirrored `bias` frame holds M8, M9 and
     M10 directly with its `vss` rail `ground_b` on the shared axis, keeping the generator's own fill
-    (R3). Each of the seven symmetric frames (`input`, `loads`, `output`, `resistors`,
-    `cmfb`, `cmfb_loads`, `compensation`) holds one `mirror_y`-only subcell (no `|`) mirrored top to
-    bottom about the shared axis (R2), with differential columns in the subcells and inter-frame
-    gaps paired by `mirror_y(columns = {...})` and inter-frame wiring mirrored above and below the
+    (R3). Each of the seven symmetric frames (`input`, `loads`, `output`, `resistors`, `cmfb`,
+    `cmfb_loads`, `compensation`) holds one `mirror_y`-only subcell (no `|`) mirrored top to bottom
+    about the shared axis (R2), with differential columns in the subcells and inter-frame gaps
+    paired by `mirror_y(columns = {...})` and inter-frame wiring mirrored above and below the
     subcells (R4).
 """
 
@@ -745,9 +745,9 @@ layout(
                 cmfb_i_c := column("cmfb", layer = "m4"),
                 ib_i_c := column("ibias", layer = "m4"),
                 vdd_il_c := column("vdd"),
-                right_end(input_c),
                 xa_i_c := column("xa"),
                 xb_i_c := column("xb"),
+                right_end(input_c),
             ],
             rows = [
                 t_xa := track(
@@ -793,7 +793,7 @@ layout(
                 t_vdd_sh_u := track(
                     wire(
                         "vdd",
-                        vdd_pin_shu := via(vdd_pin),
+                        vdd_pin,
                         vdd_b_shu := via(vdd_b),
                         vdd_il_c,
                         vdd_o_shu := via(vdd_o_c),
@@ -814,26 +814,18 @@ layout(
                 t_vdd_u := track(
                     wire(
                         "vdd",
-                        vdd_pin_u := via(vdd_pin),
+                        vdd_pin,
                         vdd_b_u := via(vdd_b),
                         vdd_il_c,
                         vdd_o_u := via(vdd_o_c),
                         vdd_cl_u := via(vdd_cl_c),
                     ),
                 ),
-                input_c := cells(
-                    input_stage(),
-                    above = [
-                        t_xa_in := track(wire("xa", contacts(input_c, "xa"), xa_i_c, layer = "m4")),
-                    ],
-                    below = [
-                        t_xb_in := track(wire("xb", contacts(input_c, "xb"), xb_i_c, layer = "m4")),
-                    ],
-                ),
+                input_c := cells(input_stage()),
                 t_vdd_l := track(
                     wire(
                         "vdd",
-                        vdd_pin_l := via(vdd_pin),
+                        vdd_pin,
                         vdd_b_l := via(vdd_b),
                         vdd_il_c,
                         vdd_o_l := via(vdd_o_c),
@@ -855,7 +847,7 @@ layout(
                 t_vdd_sh_l := track(
                     wire(
                         "vdd",
-                        vdd_pin_shl := via(vdd_pin),
+                        vdd_pin,
                         vdd_b_shl := via(vdd_b),
                         vdd_il_c,
                         vdd_o_shl := via(vdd_o_c),
@@ -906,6 +898,8 @@ layout(
                 strap("ibias", [contacts(input_c, "ibias"), ib_i_c], layer = "m4"),
                 strap("vdd", [contacts(input_c, "vdd"), vdd_il_c], layer = "m3"),
                 strap("cmfb", [contacts(input_c, "cmfb"), cmfb_i_c], layer = "m4"),
+                strap("xa", [contacts(input_c, "xa"), xa_i_c], layer = "m3"),
+                strap("xb", [contacts(input_c, "xb"), xb_i_c], layer = "m3"),
             ],
             symmetry = [
                 mirror_y(nets = schematic(), columns = {xa_i_c: xb_i_c}, axis = input_c),
@@ -1236,9 +1230,6 @@ layout(
         above(vss_pin_shu, vss_pin_g),
         above(vss_pin_g, vss_pin_shl),
         above(vss_pin_shl, vss_pin_l),
-        above(vdd_pin_shu, vdd_pin_u),
-        above(vdd_pin_u, vdd_pin_l),
-        above(vdd_pin_l, vdd_pin_shl),
         above(vdd_b_shu, vdd_b_u),
         above(vdd_b_u, vdd_b_top),
         above(vdd_b_w, vdd_b_l),
