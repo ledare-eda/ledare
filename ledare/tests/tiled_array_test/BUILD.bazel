@@ -163,8 +163,8 @@ py_test(
 # derived gap in unequal shares, a derived gap in a tile, a tile of two
 # frames, a subcell of all of a member's tiles, a whole capacitor's row beside
 # a tile, a waiver of the group in a tile and in a subcell of all of its
-# tiles, and a precise pair of MOSFETs in two subcells, across a derived gap
-# in each or between them, each refused; tiles across a pinned gap, drawn
+# tiles, and a precise pair of MOSFETs, across a derived gap in a subcell of
+# one or between a row of cells of one and rows of the other, each refused; tiles across a pinned gap, drawn
 # with the block's waiver. Small, its timeout moderate: it draws some twenty
 # subcells of a few units or a transistor and one block, each by the host and
 # the drawing program, seconds warm and under a minute cold.

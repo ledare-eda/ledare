@@ -9506,12 +9506,24 @@ rules set a pinned one again at the frames' new heights (a gap between frames
 before it, or between the rows of a frame up to the one after it), so the
 expansion refuses a group whose members stand on its two sides in unequal
 shares, naming those gaps, which no statement pairs (symmetry across frames
-waits for a block that needs it, proposals/done/composition.md, decision 6). The
-check is one implementation (rows/centroids.rs, `placed::centroids`), which the
-expansion and the procedural layouts' host each feed and word: the host after a
-script's run, the gaps that its `alike` statements hold equal moving together,
-as the images that a diagram's statements keep, each refusal at the first
-member's row. A row counts what stands in it
+waits for a block that needs it, proposals/done/composition.md, decision 6). A
+group of two members of one size (one cell, one unit's width and length, as many
+units), each in a single row of its own, isn't judged: whatever the gaps, its
+centroids stand a row's or a frame's distance apart, which the matching test
+reports at every size and the block's exceptions file lists, and a gap moves
+each member, whole with its row or frame, as far from the group's centroid as
+the other, so the difference of their second moments about it stays as drawn
+(the matching test's figure divides that difference by the group's mean squared
+distance from its centroid, which the gaps change). A downstream comparator's
+input pairs, each member in its own body's n-well above and below the axis,
+pinned all sixteen gaps between the wells to pass the check, each width found by
+a failed lowering of four to five minutes, though it held nothing. Each front
+end gives the guard its devices' sizes from the circuit (`Facts.unit_sizes`, the
+host's `sizes`). The check is one implementation (rows/centroids.rs,
+`placed::centroids`), which the expansion and the procedural layouts' host each
+feed and word: the host after a script's run, the gaps that its `alike`
+statements hold equal moving together, as the images that a diagram's statements
+keep, each refusal at the first member's row. A row counts what stands in it
 (proposals/done/parallel_passives.md, step 3a): a row of transistors its
 pattern's places, a row of capacitor units its units, a row of a capacitor its
 units, and a row of cells, of a script or a diagram, each subcell's subtree's
@@ -9563,7 +9575,17 @@ BAAB, keep their centroids together whatever the gaps); exempting a pinned gap
 between frames (the rules set it again where the frames' heights change, and a
 group whose MN2 such a gap moves 1.4 µm towards MN1 passed); taking any
 statement over the group's rows (one that pairs nothing, or about another
-middle, or over rows unlike their images, holds nothing).
+middle, or over rows unlike their images, holds nothing); judging such a pair
+(it refuses what holds nothing, and its designer pins every gap between the rows
+from failed lowerings); comparing only the members whose centroids the gaps
+could bring together, so that two whose rows stand one's above the other's in a
+frame, or whose frames one's left of the other's, are never compared (the
+matching test measures each member's second moments about the group's centroid,
+which such a gap parts where the members' weights differ: CU's four units in two
+rows over CV's two in a third, on GF180MCU, passed at 0.0011 % at the gap's
+least and failed at 38.4 % 20 µm wider); and telling two of one size by their
+counts alone (two of other widths or lengths draw other areas, which a gap
+parts).
 
 **A `Document` is only of a text that reads: reading refuses dangling names,
 wrong kinds, formulas that don't type and unused names.** Every function after

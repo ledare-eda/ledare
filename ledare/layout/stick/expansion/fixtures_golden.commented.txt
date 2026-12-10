@@ -3562,13 +3562,13 @@ provenance:
 
 == centroids_frames_below.stk
 refused: centroids_frames_below.stk:13:17: MA/MB stand in rows `a` to `b` in unequal shares, and the lowering derives the gaps a to ground, b to ground2, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [a, b] over points drawn alike, which keeps the gaps that it derives each other's images
-                a := row("MA", sd = "up"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^
+                a := row("MA MB", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == centroids_frames_derived.stk
 refused: centroids_frames_derived.stk:13:17: MA/MB stand on both sides of the gap between frames power and power2 in unequal shares, and the lowering derives that gap, which could move the members' centroids apart: state as numbers the gaps that move it (frames power to power2), or place each member's share of its places on each side of it alike
-                a := row("MA", sd = "up"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^
+                a := row("MA MB", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == centroids_frames_pinned.stk
 nodes:
@@ -3579,11 +3579,14 @@ provenance:
   row.power: centroids_frames_pinned.stk:12:17: the bound of `power`, as the rows place it
   metal.power.vss: centroids_frames_pinned.stk:12:17: the metal on "vss" of `power`, as the rows place it
   native.a.bias.gate.0: centroids_frames_pinned.stk:13:17: the support of one of `a`'s gate straps of "bias", as the rows place it
-  native.a.outp.sd.1: centroids_frames_pinned.stk:13:17: the support of one of `a`'s contacts of "outp", as the rows place it
-  native.a.vss.sd.2: centroids_frames_pinned.stk:13:17: the support of one of `a`'s contacts of "vss", as the rows place it
+  native.a.outn.sd.1: centroids_frames_pinned.stk:13:17: the support of one of `a`'s contacts of "outn", as the rows place it
+  native.a.outp.sd.2: centroids_frames_pinned.stk:13:17: the support of one of `a`'s contacts of "outp", as the rows place it
   native.a.vss.sd.3: centroids_frames_pinned.stk:13:17: the support of one of `a`'s contacts of "vss", as the rows place it
+  native.a.vss.sd.4: centroids_frames_pinned.stk:13:17: the support of one of `a`'s contacts of "vss", as the rows place it
+  native.a.vss.sd.5: centroids_frames_pinned.stk:13:17: the support of one of `a`'s contacts of "vss", as the rows place it
   row.a: centroids_frames_pinned.stk:13:17: the bound of `a`, as the rows place it
   metal.a.bias: centroids_frames_pinned.stk:13:17: the metal on "bias" of `a`, as the rows place it
+  metal.a.outn: centroids_frames_pinned.stk:13:17: the metal on "outn" of `a`, as the rows place it
   metal.a.outp: centroids_frames_pinned.stk:13:17: the metal on "outp" of `a`, as the rows place it
   metal.a.vss: centroids_frames_pinned.stk:13:17: the metal on "vss" of `a`, as the rows place it
   native.ground.rail: centroids_frames_pinned.stk:14:17: the rail of `ground`, as the rows place it
@@ -3606,13 +3609,13 @@ provenance:
 
 == centroids_frames_rules.stk
 refused: centroids_frames_rules.stk:13:17: MA/MB stand on both sides of the gap between frames first and second in unequal shares, and the rules between the frames set that pinned gap again at the heights where the lowering places them, which could move the members' centroids apart: state as numbers the gaps that move it (power to a, power2 to b), or place each member's share of its places on each side of it alike
-                a := row("MA", sd = "up"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^
+                a := row("MA MB", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == centroids_frames_top.stk
 refused: centroids_frames_top.stk:13:17: MA/MB stand in rows `a` to `b` in unequal shares, and the lowering derives the gaps power to a, power2 to b, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [a, b] over points drawn alike, which keeps the gaps that it derives each other's images
-                a := row("MA", sd = "up"),
-                ^^^^^^^^^^^^^^^^^^^^^^^^^
+                a := row("MA MB", sd = "up"),
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == centroids_held.stk
 nodes:

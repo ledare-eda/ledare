@@ -2477,18 +2477,19 @@ fn a_subcell_that_draws_a_capacitor_in_part_holds_its_count_of_its_units() {
 
 #[test]
 fn a_row_of_cells_counts_its_subcells_units_of_a_group() {
-    // A row of cells of the subcell `half`, of MA, over a row of MB across a
-    // gap that the lowering derives: MA stands wholly above it and MB wholly
-    // below, refused as two rows of transistors are. Placed as a row of the
-    // fixtures' plug, X3, then read as the subcell's.
+    // A row of cells of the subcell `half`, of MA, between two rows of MB
+    // across gaps that the lowering derives: MB stands above and below MA,
+    // refused as rows of transistors are. Placed as a row of the fixtures'
+    // plug, X3, then read as the subcell's.
     let text = "layout(
     frames = [
         frame(
             columns = [
-                left_end(halves, b, ground),
-                right_end(halves, b, ground),
+                left_end(top, halves, b, ground),
+                right_end(top, halves, b, ground),
             ],
             rows = [
+                top := row(\"MB\", sd = \"up\"),
                 halves := cells(\"X3\"),
                 b := row(\"MB\", sd = \"up\"),
                 ground := rail(\"vss\"),
@@ -2512,13 +2513,20 @@ fn a_row_of_cells_counts_its_subcells_units_of_a_group() {
         .unwrap_or_default();
     assert!(
         found.iter().any(|m| m.starts_with(
-            "MA/MB stand in rows `halves` to `b` in unequal shares, and the lowering derives the \
-             gap halves to b, which could move the members' centroids apart"
+            "MA/MB stand in rows `top` to `b` in unequal shares, and the lowering derives the \
+             gaps top to halves, halves to b, which could move the members' centroids apart"
         )),
         "{found:?}"
     );
     // The plug's row, of no subcell: as before.
     assert!(expanded_placed_then(text, |_| {}, |_| {}).is_ok());
+    // MA's row of cells over MB's row, MA and MB of one size: their
+    // centroids are a row apart whatever the gap, which changes their second
+    // moments alike, so nothing is refused.
+    let above = (text.replace("                top := row(\"MB\", sd = \"up\"),\n", ""))
+        .replace("(top, halves", "(halves");
+    let found = expanded_placed_then(&above, |_| {}, calls_half);
+    assert!(found.is_ok(), "{found:?}");
 }
 
 #[test]
@@ -2607,9 +2615,53 @@ fn a_row_of_cells_counts_its_subcells_share_of_a_capacitor_drawn_in_part() {
 
 #[test]
 fn a_whole_capacitors_row_counts_its_units() {
-    // C1 and C2, a group that asks for a common centroid here, each in a
-    // row of its own across a gap that the lowering derives: refused.
+    // C1, whole in a row of its own, and MA, whose fingers stand in a row
+    // above it and one below, a group that asks for a common centroid
+    // here, across gaps that the lowering derives: refused, as C1's units
+    // count.
     let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(top, one, bottom, ground),
+                right_end(top, one, bottom, ground),
+            ],
+            rows = [
+                top := row(\"MA\", sd = \"up\"),
+                one := capacitors(\"C1\", contacts = \"left\"),
+                bottom := row(\"MA\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+";
+    let grouped = |members: &[&str]| {
+        let members: Vec<String> = members.iter().map(|m| m.to_string()).collect();
+        move |facts: &mut Facts| {
+            facts.groups.push(stick_frontend::MatchGroup {
+                members,
+                equal_metal_coverage: false,
+                no_unrelated_conductors: false,
+                common_centroid: true,
+                equal_second_moments: false,
+            });
+        }
+    };
+    let found = expanded_placed_then(text, grouped(&["C1", "MA"]), |_| {})
+        .err()
+        .unwrap_or_default();
+    assert!(
+        found.iter().any(|m| m.starts_with(
+            "C1/MA stand in rows `top` to `bottom` in unequal shares, and the lowering derives \
+             the gaps top to one, one to bottom"
+        )),
+        "{found:?}"
+    );
+    // C1 and C2, of one size, each whole in a row of its own: their
+    // centroids are a row apart whatever the gap, which changes their second
+    // moments alike, so nothing is refused.
+    let apart = "layout(
     frames = [
         frame(
             columns = [
@@ -2625,22 +2677,19 @@ fn a_whole_capacitors_row_counts_its_units() {
     ],
 )
 ";
-    let grouped = |facts: &mut Facts| {
-        facts.groups.push(stick_frontend::MatchGroup {
-            members: vec!["C1".to_string(), "C2".to_string()],
-            equal_metal_coverage: false,
-            no_unrelated_conductors: false,
-            common_centroid: true,
-            equal_second_moments: false,
-        });
-    };
-    let found = expanded_placed_then(text, grouped, |_| {})
+    let found = expanded_placed_then(apart, grouped(&["C1", "C2"]), |_| {});
+    assert!(found.is_ok(), "{found:?}");
+    // C1 over MA, each in a row of its own, of two sizes: refused, as a gap
+    // would part their second moments.
+    let unlike = text.replace("                top := row(\"MA\", sd = \"up\"),\n", "");
+    let unlike = unlike.replace("(top, one", "(one");
+    let found = expanded_placed_then(&unlike, grouped(&["C1", "MA"]), |_| {})
         .err()
         .unwrap_or_default();
     assert!(
         found.iter().any(|m| m.starts_with(
-            "C1/C2 stand in rows `one` to `two` in unequal shares, and the lowering derives the \
-             gap one to two"
+            "C1/MA stand in rows `one` to `bottom` in unequal shares, and the lowering derives \
+             the gap one to bottom"
         )),
         "{found:?}"
     );

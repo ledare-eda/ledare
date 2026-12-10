@@ -386,6 +386,11 @@ pub struct Facts {
     /// and a capacitor's units, its multiplier, as the procedural host's
     /// guard counts them (layout/procedural/centroids.rs).
     pub units: BTreeMap<String, i64>,
+    /// Of each device that `units` counts, by its name, its cell and one
+    /// unit's width and length, which with its count tell the centroid
+    /// guard two members of one size (expansion/symmetry.rs,
+    /// `check_centroids`).
+    pub unit_sizes: BTreeMap<String, UnitSize>,
     /// Of each PDK capacitor, by its name, what the rules of a call tree
     /// read of it, its multiplier and whether it is square: a capacitor
     /// that rows of capacitor units draw may stand in part in several
@@ -393,6 +398,18 @@ pub struct Facts {
     /// multiplier and to one turn where it isn't square (the crate `cuts`'
     /// `Tree::capacitors`).
     pub capacitors: BTreeMap<String, cuts::Capacitor>,
+}
+
+/// One unit of a MOSFET or a PDK capacitor: its cell, and a finger's width
+/// and its length, or a capacitor's width and length, nm.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnitSize {
+    /// Its cell.
+    pub cell: String,
+    /// A finger's width, or a capacitor's width.
+    pub width: i64,
+    /// Its length.
+    pub length: i64,
 }
 
 impl Facts {
@@ -413,6 +430,7 @@ impl Facts {
         let mut devices = BTreeMap::new();
         let mut diode_bodies = BTreeMap::new();
         let mut units = BTreeMap::new();
+        let mut unit_sizes = BTreeMap::new();
         let mut capacitors = BTreeMap::new();
         for device in &netlist.devices {
             match &device.kind {
@@ -421,9 +439,25 @@ impl Facts {
                         device.name.clone(),
                         i64::from(m.fingers) * i64::from(m.multiplier),
                     );
+                    unit_sizes.insert(
+                        device.name.clone(),
+                        UnitSize {
+                            cell: m.cell.clone(),
+                            width: m.finger_width_nm,
+                            length: m.length_nm,
+                        },
+                    );
                 }
                 Some(device::Kind::PdkCapacitor(c)) => {
                     units.insert(device.name.clone(), i64::from(c.multiplier));
+                    unit_sizes.insert(
+                        device.name.clone(),
+                        UnitSize {
+                            cell: c.cell.clone(),
+                            width: c.width_nm,
+                            length: c.length_nm,
+                        },
+                    );
                     capacitors.insert(
                         device.name.clone(),
                         cuts::Capacitor {
@@ -559,6 +593,7 @@ impl Facts {
             cut: false,
             diode_bodies,
             units,
+            unit_sizes,
             capacitors,
         })
     }

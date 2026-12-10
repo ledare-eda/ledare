@@ -18,6 +18,15 @@
 //! every other frame's, and a gap between frames moves the frames right of
 //! it, where the lowering may widen it or any gap that moves it, as a
 //! pinned one is set again between the frames at their new heights.
+//!
+//! A group of two members of one size, each in a single row of its own, is
+//! not judged: its centroids stand a row's or a frame's distance apart
+//! whatever the gaps, which the matching test reports at every size, and a
+//! gap moves each member, whole with its row or frame, as far from the
+//! group's centroid as the other, so the difference of their second
+//! moments about it stays as drawn (the matching test's figure divides
+//! that difference by the group's mean squared distance from its centroid,
+//! which the gaps change).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -47,6 +56,24 @@ pub struct Placement<'a> {
     /// The sets of `adjacent`'s gaps, by their places among them, that move
     /// together, each gap in one set.
     pub together: &'a [Vec<usize>],
+    /// Each device's size, by its name, where its front end knows it.
+    pub sizes: &'a BTreeMap<String, Size>,
+}
+
+/// A device's size, as the guard tells two members of one size: its cell,
+/// one unit's width and length, nm (a MOSFET's finger's, a capacitor's
+/// unit's), and its count of units, fingers times multiplier or a
+/// capacitor's multiplier. Two of one size draw one area.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Size {
+    /// Its cell.
+    pub cell: String,
+    /// One unit's width.
+    pub width: i64,
+    /// One unit's length.
+    pub length: i64,
+    /// Its units.
+    pub units: i64,
 }
 
 /// What a lowering may move between rows or frames.
@@ -90,6 +117,10 @@ pub enum Uncentred {
 /// centroid or equal second moments, in their order, whose centroids the
 /// gaps that the lowering derives on `placement` could move apart; a group
 /// at most once, the gaps between its rows before those between frames.
+/// A group of two members of one size, each in a single row of its own, is
+/// none: no gap could bring their centroids together, and a gap changes
+/// both members' second moments about the group's centroid alike, as it
+/// moves each as far from it as the other.
 pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> {
     let Placement {
         names,
@@ -101,6 +132,7 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
         frames_free,
         align,
         together,
+        sizes,
     } = *placement;
     let mut found = Vec::new();
     if !free.iter().chain(frames_free).any(|&f| f) {
@@ -131,6 +163,22 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
             })
             .collect();
         if with.len() < 2 || totals.contains(&0) {
+            continue;
+        }
+        // Two members of one size, each in a single row, two rows as `with`
+        // holds two: no gap brings their centroids together, and a gap
+        // changes their second moments alike.
+        let single = |m: &str| {
+            (0..rows)
+                .filter(|&r| places[r].get(m).is_some_and(|&n| n > 0))
+                .count()
+                == 1
+        };
+        if let [a, b] = &members[..]
+            && single(a)
+            && single(b)
+            && sizes.get(a).is_some_and(|size| sizes.get(b) == Some(size))
+        {
             continue;
         }
         // Each member's signed vertical displacement when gap `k` widens by 1:

@@ -31,7 +31,7 @@ use std::collections::BTreeMap;
 use circuit_rust_proto::ledare::{device, intent, match_group, module};
 use part_rust_proto::ledare::stick::Part;
 use placed::Align;
-use placed::centroids::{self, Mover, Placement, Uncentred};
+use placed::centroids::{self, Mover, Placement, Size, Uncentred};
 use placed_rust_proto::ledare::rows::{align, gap};
 use procedural_host::Diagnostic;
 use rows::declarations::{CellRow, EMPTY_PLACE};
@@ -110,6 +110,48 @@ fn units(inputs: &Inputs) -> BTreeMap<String, Whole> {
                 | None => return None,
             };
             Some((d.name.clone(), whole))
+        })
+        .collect()
+}
+
+/// The block's capacitors and MOSFETs by name, each with its size, by which
+/// the guard tells two members of one size (`placed::centroids::Size`): its
+/// cell, a finger's width and its length, or a capacitor's width and
+/// length, and what [`units`] counts of it.
+fn sizes(inputs: &Inputs) -> BTreeMap<String, Size> {
+    let Some(module::Body::Netlist(netlist)) = &inputs.module().body else {
+        return BTreeMap::new();
+    };
+    (netlist.devices.iter())
+        .filter_map(|d| {
+            let size = match &d.kind {
+                Some(device::Kind::PdkCapacitor(c)) => Size {
+                    cell: c.cell.clone(),
+                    width: c.width_nm,
+                    length: c.length_nm,
+                    units: i64::from(c.multiplier),
+                },
+                Some(device::Kind::Mosfet(m)) => Size {
+                    cell: m.cell.clone(),
+                    width: m.finger_width_nm,
+                    length: m.length_nm,
+                    units: i64::from(m.fingers) * i64::from(m.multiplier),
+                },
+                Some(
+                    device::Kind::PdkResistor(_)
+                    | device::Kind::PdkDiode(_)
+                    | device::Kind::IdealResistor(_)
+                    | device::Kind::IdealCapacitor(_)
+                    | device::Kind::IdealInductor(_)
+                    | device::Kind::VoltageSource(_)
+                    | device::Kind::CurrentSource(_)
+                    | device::Kind::Vcvs(_)
+                    | device::Kind::Vccs(_)
+                    | device::Kind::Switch(_),
+                )
+                | None => return None,
+            };
+            Some((d.name.clone(), size))
         })
         .collect()
 }
@@ -339,6 +381,7 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
         _ => Align::Top,
     });
     let together = together(recorder, &names, &adjacent);
+    let sizes = sizes(inputs);
     let placement = Placement {
         names: &names,
         row_frames: &row_frames,
@@ -349,6 +392,7 @@ pub(crate) fn check(inputs: &Inputs, recorder: &Recorder) -> Vec<Diagnostic> {
         frames_free: &frames_free,
         align: align.as_ref(),
         together: &together,
+        sizes: &sizes,
     };
     let members: Vec<&[String]> = groups.iter().map(Vec::as_slice).collect();
     let gap_words = |k: usize| format!("{} to {}", names[adjacent[k].0], names[adjacent[k].1]);

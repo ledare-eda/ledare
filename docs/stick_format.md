@@ -3625,10 +3625,13 @@ another image wider than a pinned one, and a matched group whose centroids the
 gaps that the lowering derives could move apart, a row of cells counting its
 subcell's MOSFETs' fingers and capacitors' units, its part's count of a
 capacitor that it draws in part, and a row of a capacitor its units, and a row
-of capacitor units its occupied places; and, of a subcell whose part holds some
-of a group of MOSFETs or of capacitors and not all, a gap between its rows that
-the lowering derives, or frames side by side, as its placer can't see what such
-a gap moves (see [Subcells](#subcells)). The lowering holds each pair at mirror
+of capacitor units its occupied places, though not a group of two members of one
+size (one cell, one unit's width and length, as many units), each in a single
+row of its own, whose centroids are apart whatever the gaps and whose second
+moments a gap changes alike; and, of a subcell whose part holds some of a group
+of MOSFETs or of capacitors and not all, a gap between its rows that the
+lowering derives, or frames side by side, as its placer can't see what such a
+gap moves (see [Subcells](#subcells)). The lowering holds each pair at mirror
 places, and a point that is its own image on the axis; where the contacts keep
 one off the axis, its conflict says where the axis stands. It holds the gaps
 held equal as wide as each other, and refuses images that can't stand. `finish`

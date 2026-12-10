@@ -14,14 +14,16 @@ guard.stk.star's cases on gf180mcuD:
   tile's two frames, refused at the tile for its frames;
 - a subcell that places two tiles of all of CA's units, beside a tile of
   CB's, refused for its gap that the lowering derives;
-- CW in a row of its own over a tile of CT's units, counted, its units in
-  the row and the tile's in its row of cells, refused across the gap;
+- CW in a row of its own between a row of one of CT's units and a tile of
+  the other, counted, its units in the row and the tile's in its row of
+  cells, refused across the gaps;
 - a waiver of the group's keep-off in a tile, and in a subcell that holds
   the whole group through its tiles, each refused when it runs, as a group
   drawn in tiles is the block's own layout's to waive;
-- a precise pair of MOSFETs, one in each of two subcells: a subcell's gap
-  that the lowering derives refused at the subcell, and with the subcells'
-  gaps pinned, the gap between their rows of cells refused at the block.
+- a precise pair of MOSFETs, one in each of two subcells, a subcell's gap
+  that the lowering derives refused at the subcell; and M1 in a subcell,
+  its gap pinned, its row of cells between two rows of M2's fingers, the
+  gaps between them refused at the block.
 
     guard_test --host=<rlocation> --draw=<rlocation> --descriptors=<rlocation>
         --script=<rlocation> --parameters=<rlocation>
@@ -176,8 +178,8 @@ class GuardTest(unittest.TestCase):
     def test_a_whole_capacitors_row_and_a_tile_are_counted(self) -> None:
         self._refused(
             "whole",
-            "CT/CW stand in rows `whole` to `t6` in unequal shares, and the lowering "
-            "derives the gap whole to t6",
+            "CT/CW stand in rows `units` to `t6` in unequal shares, and the lowering "
+            "derives the gaps units to whole, whole to t6",
         )
 
     def test_a_tiles_waiver_of_its_group_is_refused(self) -> None:
@@ -205,8 +207,9 @@ class GuardTest(unittest.TestCase):
     def test_a_row_of_cells_counts_its_subcells_fingers(self) -> None:
         self._refused(
             "halves",
-            "M1/M2 stand in rows `h1` to `h2` in unequal shares, and the lowering "
-            "derives the gap h1 to h2, which could move the members' centroids apart",
+            "M1/M2 stand in rows `top` to `bottom` in unequal shares, and the lowering "
+            "derives the gaps top to h1, h1 to bottom, which could move the members' "
+            "centroids apart",
         )
 
 

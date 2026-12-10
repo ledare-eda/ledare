@@ -2080,7 +2080,8 @@ impl Expander<'_> {
     /// aligned row against every other frame's, and a gap between frames
     /// moves the frames right of it, where the lowering may widen it or any
     /// gap that moves it, as a pinned one is set again between the frames
-    /// at their new heights.
+    /// at their new heights. A group of two members of one size, each in a
+    /// single row of its own, is not judged (`centroids::uncentred`).
     pub(super) fn check_centroids(&mut self, rows: &Rows, facts: &Facts) {
         let variant = self.variant;
         let placed = &rows.rows;
@@ -2177,6 +2178,20 @@ impl Expander<'_> {
             .filter(|g| g.common_centroid || g.equal_second_moments)
             .map(|g| g.members.as_slice())
             .collect();
+        // Each counted device's size, from the circuit, as the host's guard
+        // reads it (layout/procedural/centroids.rs, `sizes`).
+        let sizes: BTreeMap<String, centroids::Size> = (facts.unit_sizes.iter())
+            .filter_map(|(name, unit)| {
+                let units = *facts.units.get(name)?;
+                let size = centroids::Size {
+                    cell: unit.cell.clone(),
+                    width: unit.width,
+                    length: unit.length,
+                    units,
+                };
+                Some((name.clone(), size))
+            })
+            .collect();
         let placement = centroids::Placement {
             names: &names,
             row_frames: &row_frames,
@@ -2187,6 +2202,7 @@ impl Expander<'_> {
             frames_free: &frames_free,
             align: align.as_ref(),
             together: &together,
+            sizes: &sizes,
         };
         let range_of = |row: usize| {
             bands

@@ -3,12 +3,12 @@
 
 """Stick's centroids_frames_derived.stk, as a script states it.
 
-MA's row in one frame and MB's in another, each between two rails at
-pinned gaps, the frames aligned at their tops, the gap between them
-derived: MA and MB, a matched group that asks for a common centroid,
-stand on its two sides in unequal shares, so the lowering could move
-their centroids apart, which the host refuses as Stick's expansion does,
-in the same words. Each frame is named as the diagram's front end names a
+MA and MB in a row of one frame and MB alone in a row of another, each
+row between two rails at pinned gaps, the frames aligned at their tops,
+the gap between them derived: MA and MB, a matched group that asks for a
+common centroid, stand on its two sides in unequal shares, so the
+lowering could move their centroids apart, which the host refuses as
+Stick's expansion does, in the same words. Each frame is named as the diagram's front end names a
 frame without a label, by its top labelled band.
 """
 
@@ -16,7 +16,7 @@ def layout():
     """The two frames, side by side, the gap between them derived."""
     first = frame(
         "power",
-        [rail("power", "vss"), row("a", "MA", sd = "up"), rail("ground", "vss")],
+        [rail("power", "vss"), row("a", "MA MB", sd = "up"), rail("ground", "vss")],
         gaps = [exact_gap("power", "a", 600), exact_gap("a", "ground", 600)],
     )
     second = frame(

@@ -10,17 +10,18 @@ step 3a), each case a layout of guard_test.py's, which rewrites `CASE`:
 - "tile": a tile of CA's units over CB's, two rows across a derived gap;
 - "outer": a subcell `outer` that places two tiles of all of CA's units,
   across a derived gap, beside a tile of CB's;
-- "whole": CW in a row of its own over a tile of CT's units, across a
-  derived gap;
+- "whole": a row of one of CT's units over CW in a row of its own over a
+  tile of CT's other unit, across derived gaps;
 - "waive_tile": "rows_pinned" with the first tile waiving the group's
   keep-off of other nets' conductors;
 - "waive_outer": a subcell `whole_group` that places two tiles of every
   unit of CA and CB, and waives the group;
 - "frames": a subcell `framed` of CA's units and CB's in two frames side
   by side, the gaps pinned, beside a tile of the rest;
-- "half", "halves": the MOSFETs M1 and M2 of a precise group, each in a
-  subcell `half` over a tie, across a gap in the subcell that the lowering
-  derives, or pinned there and in two rows of cells across a gap that the
+- "half": the MOSFETs M1 and M2 of a precise group, each in a subcell
+  `half` over a tie, across a gap in the subcell that the lowering derives;
+- "halves": M1 in a subcell `half`, the gap there pinned, in a row of cells
+  between two rows of M2's fingers, under a tie, across gaps that the
   lowering derives.
 
 Each tile draws its rows' units, each row's pads run left to a column of
@@ -43,7 +44,7 @@ TILES = {
     3: ["CA CA CB CB"],
     4: ["CA CA"],
     5: ["CB CB CB CB"],
-    6: ["CT CT"],
+    6: ["CT"],
     7: ["CA CA"],
     8: ["CA CA CB CB"],
     9: ["CB CB CA CA"],
@@ -249,8 +250,10 @@ def layout():
         rows = [("o", outer), ("t5", subcell(tile, 5))]
     elif CASE == "frames":
         rows = [("f", framed), ("t3", subcell(tile, 3))]
-    elif CASE in ("half", "halves"):
+    elif CASE == "half":
         rows = [("h1", subcell(half, "M1")), ("h2", subcell(half, "M2"))]
+    elif CASE == "halves":
+        rows = [("h1", subcell(half, "M1"))]
     else:
         rows = [("t6", subcell(tile, 6))]
     names = [name for name, _ in rows]
@@ -259,7 +262,17 @@ def layout():
     if CASE not in ("rows", "halves"):
         gaps += [exact_gap(names[k], names[k + 1], 25000) for k in range(len(names) - 1)]
     if CASE == "whole":
-        declared = [capacitors("whole", "CW", contacts = "left")] + declared
+        declared = [
+            capacitor_units("units", "CT", legs = "down"),
+            capacitors("whole", "CW", contacts = "left"),
+        ] + declared
+    if CASE == "halves":
+        # A tie over the upper row of M2 too, within the latch-up rule's
+        # reach of its diffusion.
+        declared = [rail("cap", "vss"), row("top", "M2", sd = "down")] + declared + [
+            row("bottom", "M2", sd = "down"),
+        ]
+        gaps = [exact_gap("bottom", "tie", 10000)]
     place_rows(declared + [rail("tie", "vss")], gaps = gaps)
     if CASE in ("rows", "rows_pinned"):
         for net in ("top", "ba", "bb"):

@@ -10,7 +10,7 @@ layout(
             ],
             rows = [
                 power := rail("vss"),
-                a := row("MA", sd = "up"),
+                a := row("MA MB", sd = "up"),
                 ground := rail("vss"),
             ],
         ),

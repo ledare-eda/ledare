@@ -33,6 +33,7 @@ fn a_derived_gap_between_unequal_shares_of_a_group_moves_its_centroids() {
             frames_free: &[],
             align: None,
             together: &[vec![0]],
+            sizes: &BTreeMap::new(),
         };
         let found = uncentred(&placement, &groups);
         assert_eq!(
@@ -77,6 +78,7 @@ fn a_derived_gap_between_frames_with_unequal_shares_moves_its_centroids() {
             frames_free: &[true],
             align: Some(&Align::Top),
             together: &[],
+            sizes: &BTreeMap::new(),
         };
         let found = uncentred(&placement, &groups);
         assert_eq!(
@@ -174,6 +176,7 @@ fn align_links_propagates_gap_motion_through_the_frame_tree() {
         frames_free: &[false, false],
         align: Some(&align),
         together: &[vec![0]],
+        sizes: &BTreeMap::new(),
     };
     assert_eq!(
         uncentred(&placement, &groups),
@@ -233,6 +236,145 @@ fn equal_gaps_straddling_a_middle_aligned_row_keep_symmetric_centroids_level() {
         frames_free: &[false],
         align: Some(&align),
         together: &[vec![0, 1]],
+        sizes: &BTreeMap::new(),
     };
     assert!(uncentred(&placement, &groups).is_empty());
+}
+
+/// A size of `units` units of one cell, a unit 1 um by 0.5 um.
+fn size(units: i64) -> Size {
+    Size {
+        cell: "nfet".into(),
+        width: 1000,
+        length: 500,
+        units,
+    }
+}
+
+/// What the guard finds of the group MA/MB in `places`, three rows of one
+/// frame with every gap derived, with the devices' `sizes`.
+fn of_pair(places: &[BTreeMap<String, i64>], sizes: &[(&str, Size)]) -> Vec<Uncentred> {
+    let sizes: BTreeMap<String, Size> = (sizes.iter())
+        .map(|(device, size)| (device.to_string(), size.clone()))
+        .collect();
+    let members = vec!["MA".to_string(), "MB".to_string()];
+    uncentred(
+        &Placement {
+            names: &["upper", "middle", "lower"],
+            row_frames: &["", "", ""],
+            places,
+            adjacent: &[(0, 1), (1, 2)],
+            free: &[true, true],
+            frame_names: &[],
+            frames_free: &[],
+            align: None,
+            together: &[vec![0], vec![1]],
+            sizes: &sizes,
+        },
+        &[&members],
+    )
+}
+
+#[test]
+fn a_pair_of_one_size_each_in_a_row_of_its_own_is_not_judged() {
+    // MA in the upper row, MB in the lower one, of one size: their
+    // centroids stand a row apart whatever the gaps, and a gap moves each
+    // as far from the group's centroid as the other.
+    let split = places(&[&[("MA", 2)], &[], &[("MB", 2)]]);
+    let one = [("MA", size(2)), ("MB", size(2))];
+    assert!(of_pair(&split, &one).is_empty());
+    let refused = vec![Uncentred::Rows {
+        members: "MA/MB".into(),
+        top: 0,
+        bottom: 2,
+        gaps: vec![0, 1],
+    }];
+    // Of two sizes, as many units of other widths or as many of one width
+    // as not, a gap that widens parts their second moments: judged.
+    let wider = Size {
+        width: 2000,
+        ..size(2)
+    };
+    assert_eq!(of_pair(&split, &[("MA", size(2)), ("MB", wider)]), refused);
+    assert_eq!(
+        of_pair(&split, &[("MA", size(4)), ("MB", size(2))]),
+        refused
+    );
+    // A size that the front end doesn't know: judged.
+    assert_eq!(of_pair(&split, &[("MA", size(2))]), refused);
+    // MA in two rows over MB in the third, one size: the gap between MA's
+    // rows spreads MA's places and not MB's, which parts their second
+    // moments, so it is judged.
+    let two_rows = places(&[&[("MA", 1)], &[("MA", 1)], &[("MB", 2)]]);
+    assert_eq!(
+        of_pair(&two_rows, &one),
+        [Uncentred::Rows {
+            members: "MA/MB".into(),
+            top: 0,
+            bottom: 2,
+            gaps: vec![0, 1],
+        }]
+    );
+}
+
+#[test]
+fn a_pair_of_one_size_in_frames_side_by_side_is_not_judged() {
+    // MA's row in the left frame, MB's in the right one, the gap between the
+    // frames derived: as of the derived gap between frames above, of one
+    // size.
+    let names = ["a", "b"];
+    let frames = ["left", "right"];
+    let rows = places(&[&[("MA", 1)], &[("MB", 1)]]);
+    let members = vec!["MA".to_string(), "MB".to_string()];
+    let sizes: BTreeMap<String, Size> = [("MA", size(2)), ("MB", size(2))]
+        .into_iter()
+        .map(|(device, size)| (device.to_string(), size))
+        .collect();
+    let placement = Placement {
+        names: &names,
+        row_frames: &frames,
+        places: &rows,
+        adjacent: &[],
+        free: &[],
+        frame_names: &["left", "right"],
+        frames_free: &[true],
+        align: Some(&Align::Top),
+        together: &[],
+        sizes: &sizes,
+    };
+    assert!(uncentred(&placement, &[&members]).is_empty());
+}
+
+#[test]
+fn a_group_of_three_each_in_a_row_of_its_own_is_judged() {
+    // MA, MB and MC of one size, each in a row of its own: a gap moves MA
+    // and MC unlike MB, about the group's centroid too.
+    let names = ["upper", "middle", "lower"];
+    let rows = places(&[&[("MA", 1)], &[("MB", 1)], &[("MC", 1)]]);
+    let members = vec!["MA".to_string(), "MB".to_string(), "MC".to_string()];
+    let sizes: BTreeMap<String, Size> = ["MA", "MB", "MC"]
+        .into_iter()
+        .map(|device| (device.to_string(), size(1)))
+        .collect();
+    let placement = Placement {
+        names: &names,
+        row_frames: &["", "", ""],
+        places: &rows,
+        adjacent: &[(0, 1), (1, 2)],
+        free: &[true, true],
+        frame_names: &[],
+        frames_free: &[],
+        align: None,
+        together: &[vec![0], vec![1]],
+        sizes: &sizes,
+    };
+    assert_eq!(
+        uncentred(&placement, &[&members]),
+        [Uncentred::Rows {
+            members: "MA/MB/MC".into(),
+            top: 0,
+            bottom: 2,
+            gaps: vec![0, 1],
+        }]
+    );
 }
