@@ -2,12 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The check that every `ledare.Quantity` field of a proto states its
-dimension, `(ledare.dimension)`, one that quantity.py takes (a unit that is
-no level, or "any"), which the `quantity_dimensions` aspect runs on each
-proto_library's own files and `every_proto` on every .proto file of the
-repository (quantity_dimensions.bzl). A field is a message's, a nested
-message's or an extension's, singular, repeated or a map's, whose option is
-the map field's.
+dimension, `(ledare.dimension)`, one that quantity.py takes (a unit that the
+registry reads, of any kind, or "any"), which the `quantity_dimensions`
+aspect runs on each proto_library's own files and `every_proto` on every
+.proto file of the repository (quantity_dimensions.bzl). A field is a
+message's, a nested message's or an extension's, singular, repeated or a
+map's, whose option is the map field's.
 
     quantity_dimensions --descriptor-set=<file> --out=<file>
                         [--exempt=<field's full name> ...]

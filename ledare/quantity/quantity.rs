@@ -95,37 +95,109 @@ pub fn same_dimension(a: &str, b: &str) -> Result<bool, Error> {
     Ok(unit::plan(&a, &b, registry()).is_ok())
 }
 
-/// Ok where `dimension` states a field's dimension: `any`, or a unit that
-/// is no level, as a level's dimension is stated by its linear unit's.
+/// Ok where `dimension` states a field's dimension and its kind: `any`, or
+/// a unit that the registry reads, of any of the four kinds that a field
+/// takes (`FieldKind`): linear, as `V/V`; `dB`; a level, as `dBm`; or a
+/// compound with a logarithmic part, as `dB/K` or `dBm/Hz`.
 pub fn check_dimension(dimension: &str) -> Result<(), Error> {
     if dimension == ANY {
         return Ok(());
     }
-    match parse(dimension)?.kind {
-        Kind::Level(_) => Err(Error(format!(
-            "dimension {dimension:?} is a level: state its linear unit's, as \"V/V\" for dB or \
-             \"W\" for dBm"
-        ))),
-        _ => Ok(()),
+    check_unit(dimension)
+}
+
+/// Ok where `dimension` may be stated by a field of a measurement type's
+/// result: as `check_dimension`, but no level, alone or of a density, as a
+/// type gives a figure in its linear unit, which a spec holds to a limit in
+/// the level.
+pub fn check_result_dimension(dimension: &str) -> Result<(), Error> {
+    check_dimension(dimension)?;
+    if dimension != ANY && matches!(parse(dimension)?.kind, Kind::Level(_)) {
+        return Err(Error(format!(
+            "dimension {dimension:?} is a level, and a measurement type gives a figure in its \
+             linear unit: state its linear unit's, as \"V/V\" for dB or \"W\" for dBm"
+        )));
+    }
+    Ok(())
+}
+
+/// The kind of unit that a field's dimension states, which a quantity in
+/// the field is of too (`of_dimension`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum FieldKind {
+    /// A linear unit, `degC` alone among them: `V`, `V/V`, `1`.
+    Linear,
+    /// `dB` alone, a ratio written as its logarithm.
+    Decibel,
+    /// A level against a reference: `dBm`, `dBV`.
+    Level,
+    /// A compound with a logarithmic part: a slope, `dB/K`, or a density,
+    /// `dBm/Hz` and `dB/Hz`.
+    Compound,
+}
+
+impl FieldKind {
+    fn of(kind: &Kind) -> FieldKind {
+        match kind {
+            Kind::Linear(_) | Kind::Absolute(_) => FieldKind::Linear,
+            Kind::Slope(_) => FieldKind::Compound,
+            Kind::Level(_) if kind.per().is_some_and(|per| !per.is_none()) => FieldKind::Compound,
+            Kind::Level(_) if kind.level_dimension().is_none() => FieldKind::Decibel,
+            Kind::Level(_) => FieldKind::Level,
+        }
+    }
+
+    /// What a field of this kind takes, as an error says it.
+    fn takes(self) -> &'static str {
+        match self {
+            FieldKind::Linear => "linear units",
+            FieldKind::Decibel => "dB alone",
+            FieldKind::Level => "levels",
+            FieldKind::Compound => "compound units with a logarithmic part",
+        }
+    }
+
+    /// What a unit of this kind is, as an error says it.
+    fn is(self) -> &'static str {
+        match self {
+            FieldKind::Linear => "a linear unit",
+            FieldKind::Decibel => "a ratio in dB",
+            FieldKind::Level => "a level",
+            FieldKind::Compound => "a compound unit with a logarithmic part",
+        }
     }
 }
 
 /// Ok where a quantity in `unit` may stand in a field of `dimension`: a
-/// unit of `dimension`, which is no level, or any unit where it is `any`.
+/// unit of the field's kind (`FieldKind`) that converts to it, or any unit
+/// where it is `any`. So a field of `V/V` takes `V/V` and `mV/V`, not `dB`;
+/// one of `dB` takes `dB` alone; one of `dBm` takes `dBm` and `dBW`, not
+/// `W`; and one of `dB/K` takes `dB/mK`, not `1/K`. Within its kind a file
+/// chooses the unit, and nothing converts between kinds when it is read.
 pub fn of_dimension(unit: &str, dimension: &str) -> Result<(), Error> {
     check_dimension(dimension)?;
     if dimension == ANY {
         return check_unit(unit);
     }
     let (unit, of) = (parse(unit)?, parse(dimension)?);
+    let refused = |reason: &str| {
+        Error(format!(
+            "{:?} is no unit of dimension {dimension:?}: {reason}",
+            unit.text
+        ))
+    };
+    let (kind, field) = (FieldKind::of(&unit.kind), FieldKind::of(&of.kind));
+    if kind != field {
+        return Err(refused(&format!(
+            "a field of {dimension:?} takes {}, and {:?} is {}",
+            field.takes(),
+            unit.text,
+            kind.is()
+        )));
+    }
     unit::plan(&unit, &of, registry())
         .map(|_| ())
-        .map_err(|Error(reason)| {
-            Error(format!(
-                "{:?} is no unit of dimension {dimension:?}: {reason}",
-                unit.text
-            ))
-        })
+        .map_err(|Error(reason)| refused(&reason))
 }
 
 /// The unit of differences of values in `unit`, as margins, spreads and

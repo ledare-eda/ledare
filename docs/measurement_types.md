@@ -165,23 +165,24 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   its fields (singular, repeated, or map values) may declare an extension range:
   state every figure as a field of the result's message (parameters keep their
   extensions). It gives each quantity figure of a field that states a dimension
-  in the exact unit string stated by its field's `(ledare.dimension)` (never a
-  level for such a field, since a dimension may not be a level; a spec that
-  holds a figure as a level states its limit in the level, into which the
-  expectation converts the value; a field of `"any"` takes any valid unit,
-  levels included, and cannot be typed by a spec). The result's schema is
-  checked before anything simulates: the type's program at `--describe` and
-  Ledare's loading of the type's description refuse a result one of whose
-  messages declares an extension range, naming the type and the message and
-  saying to state the figure as a field. Each result is checked when it exists.
-  A type's program built on Ledare's checks its result before it answers
-  `extract`, and again before it calls `show`. The spec runner checks every
-  extracted result where it reads it, a replayed `--extracted` file's too, so
-  that a type whose program isn't built on Ledare's is held alike, though only
-  once its result is read. The report records the first extraction refusal for
-  each test condition. The verification view shows refusals alongside individual
-  results for non-population measurements and can identify the first failed
-  Monte Carlo sample. A refused extraction produces no figure request or
+  in the exact unit string stated by its field's `(ledare.dimension)`. A result
+  field states no level, alone or of a density, though a requirement's or a
+  parameter's field may: a type gives a figure in its linear unit, a gain in
+  `V/V`, and a spec that holds the figure as a level states its limit in the
+  level, into which the expectation converts the value. A field of `"any"` takes
+  any valid unit, levels included, and cannot be typed by a spec. The result's
+  schema is checked before anything simulates: the type's program at
+  `--describe` and Ledare's loading of the type's description refuse a result
+  one of whose messages declares an extension range, naming the type and the
+  message and saying to state the figure as a field. Each result is checked when
+  it exists. A type's program built on Ledare's checks its result before it
+  answers `extract`, and again before it calls `show`. The spec runner checks
+  every extracted result where it reads it, a replayed `--extracted` file's too,
+  so that a type whose program isn't built on Ledare's is held alike, though
+  only once its result is read. The report records the first extraction refusal
+  for each test condition. The verification view shows refusals alongside
+  individual results for non-population measurements and can identify the first
+  failed Monte Carlo sample. A refused extraction produces no figure request or
   displayed figure for that call. A result of another message type than the type
   declares is refused naming both types. A quantity in another unit than its
   field states, even one of the same dimension, is refused naming the type and

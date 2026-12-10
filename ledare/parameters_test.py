@@ -707,6 +707,34 @@ class QuantityTest(unittest.TestCase):
         ):
             parameters.check_fields(ExposedOneof(area=Quantity(value=1)), "r")
 
+    def test_a_quantity_of_another_kind_is_refused_where_it_is_read(self) -> None:
+        # A field's dimension states its kind, and within it a file chooses
+        # its unit: a field of dB takes dB alone, though V/V converts.
+        kinds = quantity_test_pb2.Kinds
+        base = parameters.parse(
+            'loss { value: 3 unit: "dB" } power { value: -30 unit: "dBW" }', kinds
+        )
+        self.assertEqual(base.loss, Quantity(value=3, unit="dB"))
+        error = (
+            'loss: "V/V" is no unit of dimension "dB": a field of "dB" takes dB '
+            'alone, and "V/V" is a linear unit'
+        )
+        snippet = 'loss { value: 2 unit: "V/V" }'
+        with self.assertRaisesRegex(
+            parameters.ParameterError, f"^x.txtpb: {re.escape(error)}$"
+        ):
+            parameters.parse(snippet, kinds, "x.txtpb")
+        with self.assertRaisesRegex(
+            parameters.ParameterError, f"^v: {re.escape(error)}$"
+        ):
+            parameters.with_values(base, {"loss": {"value": 2, "unit": "V/V"}}, "v")
+        # A variant's file, and a sweep's snippet and its axes.
+        for merge in (parameters.overridden, parameters.replaced):
+            with self.assertRaisesRegex(
+                parameters.ParameterError, f"^s: {re.escape(error)}$"
+            ):
+                merge(base, snippet, "s")
+
     def test_a_field_that_states_no_dimension_is_refused(self) -> None:
         # Its message's error, whatever the file states.
         with self.assertRaisesRegex(
