@@ -4,7 +4,9 @@
 //! The walk of a result's fields (fields.rs), of the tests' result message,
 //! `ledare.runner_test.ProbeResult`: a quantity, a map of quantities by
 //! key, a list of messages holding a map, an unset message's leaves, an
-//! unset quantity, a boolean and an exact length.
+//! unset quantity, a boolean and an exact length. The runner's tests share
+//! the message, so each test holds the leaves that it sets, in order, and
+//! no other set, not every leaf of the message.
 
 use std::sync::Arc;
 
@@ -49,6 +51,23 @@ fn quantity(value: f64, unit: &str) -> Field {
     set(&mut found, "value", Field::F64(value));
     set(&mut found, "unit", Field::String(unit.to_string()));
     Field::Message(found)
+}
+
+/// That `found` holds each of `expected`, in its order, and sets no leaf
+/// but those: a field that the tests' shared messages gain later, unset,
+/// changes neither, as the walk gives it beside them.
+fn holds_in_order(found: &[Leaf], expected: &[Leaf]) {
+    let mut from = 0;
+    for leaf in expected {
+        let place = found[from..]
+            .iter()
+            .position(|candidate| candidate == leaf)
+            .unwrap_or_else(|| panic!("{leaf:?} after place {from} of {found:#?}"));
+        from += place + 1;
+    }
+    for set in found.iter().filter(|candidate| candidate.set()) {
+        assert!(expected.contains(set), "{set:?} is set, and not expected");
+    }
 }
 
 fn leaf(path: &str, kind: Kind, value: Option<Value>) -> Leaf {
@@ -96,9 +115,9 @@ fn each_leaf_has_its_path_as_a_spec_writes_it_its_kind_and_its_value() {
     set(&mut result, "channel_length", Field::Message(length));
     let found = leaves(&result, "");
     let quantity = |value: f64, unit: &str| Some(Value::Quantity(value, unit.to_string()));
-    assert_eq!(
-        found,
-        [
+    holds_in_order(
+        &found,
+        &[
             leaf("gain", Kind::Quantity, quantity(2.5, "V/V")),
             leaf("fraction", Kind::Quantity, None),
             leaf("levels[\"out\"]", Kind::Quantity, quantity(1.25, "V")),
@@ -106,12 +125,12 @@ fn each_leaf_has_its_path_as_a_spec_writes_it_its_kind_and_its_value() {
             leaf(
                 "groups[0].name",
                 Kind::String,
-                Some(Value::Text("bias".to_string()))
+                Some(Value::Text("bias".to_string())),
             ),
             leaf(
                 "groups[0].voltages[\"x\"]",
                 Kind::Quantity,
-                quantity(3.0, "V")
+                quantity(3.0, "V"),
             ),
             leaf("errors[0]", Kind::Quantity, quantity(1e-3, "V")),
             leaf("errors[1]", Kind::Quantity, quantity(-2e-3, "V")),
@@ -121,9 +140,13 @@ fn each_leaf_has_its_path_as_a_spec_writes_it_its_kind_and_its_value() {
             leaf("step.settled", Kind::Boolean, None),
             leaf("slope", Kind::Quantity, None),
             leaf("channel_length", Kind::Quantity, quantity(180.0, "nm")),
-        ]
+        ],
     );
-    assert!(!found[1].set());
+    let fraction = found
+        .iter()
+        .find(|candidate| candidate.path == "fraction")
+        .expect("an unset quantity's leaf");
+    assert!(!fraction.set());
     assert_eq!(found[0].value.as_ref().and_then(Value::number), Some(2.5));
 }
 
@@ -137,21 +160,22 @@ fn a_boolean_is_0_or_1_and_a_prefix_starts_each_path() {
         Field::List(vec![quantity(1e-9, "s")]),
     );
     let found = leaves(&step, "steps[2]");
-    assert_eq!(
-        found,
-        [
+    let settled = leaf(
+        "steps[2].settled",
+        Kind::Boolean,
+        Some(Value::Boolean(true)),
+    );
+    holds_in_order(
+        &found,
+        &[
             leaf(
                 "steps[2].settling[0]",
                 Kind::Quantity,
-                Some(Value::Quantity(1e-9, "s".to_string()))
+                Some(Value::Quantity(1e-9, "s".to_string())),
             ),
-            leaf(
-                "steps[2].settled",
-                Kind::Boolean,
-                Some(Value::Boolean(true))
-            ),
-        ]
+            settled.clone(),
+        ],
     );
-    assert_eq!(found[1].value.as_ref().and_then(Value::number), Some(1.0));
+    assert_eq!(settled.value.as_ref().and_then(Value::number), Some(1.0));
     assert_eq!(Value::Text("a".to_string()).number(), None);
 }
