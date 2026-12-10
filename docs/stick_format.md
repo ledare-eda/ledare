@@ -3632,25 +3632,25 @@ moments a gap changes alike; and, of a subcell whose part holds some of a group
 of MOSFETs or of capacitors and not all, a gap between its rows that the
 lowering derives, or frames side by side, as its placer can't see what such a
 gap moves (see [Subcells](#subcells)). The expansion holds the centroids, not
-the second moments: widening a gap moves the places on one side of it whole, and
-with a group's members in equal shares among them, each member's second moment
-about the group's centroid along the motion changes by an amount that depends on
-where its places that move stand, along the motion, against those that stay, so
-the gap can change the difference between members whose places stand
-differently, which the matching test measures at each size that it draws. A gap
-between rows of one frame pinned with `exact_gap` moves nothing. Rows that each
-stand every member's places at one height and in its share keep the members'
-second moments across the rows equal whatever the gaps, though not those along
-the rows: ABBA over BAAB keeps both, ABBA over ABBA only the first. The lowering
-holds each pair at mirror places, and a point that is its own image on the axis;
-where the contacts keep one off the axis, its conflict says where the axis
-stands. It holds the gaps held equal as wide as each other, and refuses images
-that can't stand. `finish` checks no correspondence. The symmetry test compares
-the extraction through the schematic's mirror map, where its `ParasiticSymmetry`
-asks, and each matched group's wiring by the electrical properties that the
-group asks for; the matching test measures the groups' geometry. Neither reads
-the diagram's symmetry statements, so the schematic's symmetry intents hold on
-the drawn cell whatever the diagram pairs.
+the second moments: where widening a gap moves the places on one side of it
+whole, with a group's members in equal shares among them, each member's second
+moment about the group's centroid along the motion changes by an amount that
+depends on where its places that move stand, along the motion, against those
+that stay, so the gap can change the difference between members whose places
+stand differently, which the matching test measures at each size that it draws.
+A gap between rows of one frame pinned with `exact_gap` moves nothing. Rows that
+each stand every member's places at one height and in its share keep the
+members' second moments across the rows equal whatever the gaps, not those along
+the rows, which the rows' order and spacing set. The lowering holds each pair at
+mirror places, and a point that is its own image on the axis; where the contacts
+keep one off the axis, its conflict says where the axis stands. It holds the
+gaps held equal as wide as each other, and refuses images that can't stand.
+`finish` checks no correspondence. The symmetry test compares the extraction
+through the schematic's mirror map, where its `ParasiticSymmetry` asks, and each
+matched group's wiring by the electrical properties that the group asks for; the
+matching test measures the groups' geometry. Neither reads the diagram's
+symmetry statements, so the schematic's symmetry intents hold on the drawn cell
+whatever the diagram pairs.
 
 ## Reading and checking
 
