@@ -461,8 +461,11 @@ which conditions each stored entry stands for, and each path's vector. The look
 doesn't rebuild those with the planner's code, as Ledare's code names no PDK's
 planner. A look whose queries all state `simulate` reads no spec.
 
-`<name>` is the action's output, a directory of Arrow IPC files whose metadata
-states the block and the PDK.
+`<name>` is the action's output, a directory of Arrow IPC files. The metadata of
+`calls.arrow`, `figures.arrow` and `plots.arrow` states the block and the PDK,
+and that of each `plots/<n>.arrow` will from step 12: a plot's file is written
+by the plots' writer, which the solver's kernel links, so a key of its own
+changes every session, and step 12 changes that writer anyway.
 
 - **`calls.arrow`**: a row for each call that a query exports or plans. Its key
   is the query and the call's id: the runner's
@@ -1238,18 +1241,19 @@ alone: they read every completed check's figures and waveforms.
 12. **A failure's record.** The sequence of a deck's analyses in its request,
     and the statement that ends each one's output commands; the record in a
     session's result, by its analyses' plots, and the mark in a plot, written
-    and read; the kernel binding ngspice's statements to the sequence, taking a
-    recorded abort's error lines and exit for its own, recording an aborted
-    analysis and exiting 0; an operating point that isn't found, of a merged
-    session after layout; the in-process error; the solve contract and the
-    plot's rule. Tests of a last or only abort, an abort that writes no plot, a
-    noise analysis whose operating point fails, a `write` that gives another
-    plot than its analysis's, a `write` that fails within an abort's bounds and
-    a capture's error just outside them, each still the action's failure, a
-    merged request of several seeds with a failed seed between two that
-    complete, a later member's and a capture's `failed after` found through the
-    index, and an activity that aborts before what it stored. Leg 5 and the
-    second half of leg 6. Every session simulates again once.
+    and read, with the block's and the PDK's keys in a look's plot files; the
+    kernel binding ngspice's statements to the sequence, taking a recorded
+    abort's error lines and exit for its own, recording an aborted analysis and
+    exiting 0; an operating point that isn't found, of a merged session after
+    layout; the in-process error; the solve contract and the plot's rule. Tests
+    of a last or only abort, an abort that writes no plot, a noise analysis
+    whose operating point fails, a `write` that gives another plot than its
+    analysis's, a `write` that fails within an abort's bounds and a capture's
+    error just outside them, each still the action's failure, a merged request
+    of several seeds with a failed seed between two that complete, a later
+    member's and a capture's `failed after` found through the index, and an
+    activity that aborts before what it stored. Leg 5 and the second half of leg
+    6\. Every session simulates again once.
 13. **Expressions.** A column's evaluator over rows and complex values; formulas
     and labels; `phase`, `real` and `imag`. Leg 4.
 14. **Looks and sweeps checked in.** A variant's layout targets and tables
