@@ -22,7 +22,7 @@
 //! take it, a restriction of the input (decisions/routing.md, "The
 //! lowering's requests and its results ... are messages ...").
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use constraints::Constraints;
 use devices::primitives;
@@ -767,8 +767,26 @@ pub struct CoupledGroup {
 /// Merge a non-empty connected set of co-active `CoupledGroup`s into a single
 /// `CutChoice` (`merge_coupled_component`), shared between `coupled_rows`
 /// objective accounting and `site_decide::merge_coupled_choices` projection.
-pub fn merge_coupled_component(groups: &[&CoupledGroup]) -> CutChoice {
-    let first = &groups[0].combined;
+/// `via_order` maps via names to their graph order so `name`, `members`, and
+/// `line` match plain `via_choices::cut_choices` / `line_axis` (which reads
+/// the group's earliest via in graph order).
+pub fn merge_coupled_component(
+    groups: &[&CoupledGroup],
+    via_order: &HashMap<&str, usize>,
+) -> CutChoice {
+    let order_of = |v: &str| via_order.get(v).copied().unwrap_or(usize::MAX);
+    let earliest = groups
+        .iter()
+        .min_by_key(|cg| {
+            cg.combined
+                .members
+                .iter()
+                .map(|(v, _)| order_of(v))
+                .min()
+                .unwrap_or(usize::MAX)
+        })
+        .expect("a non-empty coupled component");
+    let first = &earliest.combined;
     let mut members: Vec<(String, BTreeSet<String>)> = Vec::new();
     for cg in groups {
         for (v, cuts) in &cg.combined.members {
@@ -779,12 +797,13 @@ pub fn merge_coupled_component(groups: &[&CoupledGroup]) -> CutChoice {
             }
         }
     }
+    members.sort_by_key(|(v, _)| order_of(v));
     let all_cuts: BTreeSet<String> = members
         .iter()
         .flat_map(|(_, cuts)| cuts.iter().cloned())
         .collect();
     let mut allowed: Vec<Way> = first.options.iter().map(|o| way(o)).collect();
-    for cg in &groups[1..] {
+    for cg in groups {
         let here: BTreeSet<Way> = cg.combined.options.iter().map(|o| way(o)).collect();
         allowed.retain(|w| here.contains(w));
     }
@@ -793,20 +812,20 @@ pub fn merge_coupled_component(groups: &[&CoupledGroup]) -> CutChoice {
         .map(|w| all_cuts.iter().map(|cut| (cut.clone(), w)).collect())
         .collect();
     let mut axis = first.axis.clone();
-    let mut line = first.line.clone();
-    for cg in &groups[1..] {
+    for cg in groups {
         if axis != cg.combined.axis {
             axis = None;
         }
-        if line != cg.combined.line {
-            line = None;
-        }
     }
-    let name = first.name.clone();
-    let free = members
+    // Plain `via_choices::line_axis` derives the group's line axis solely from
+    // its first via in graph order, so keep `earliest`'s `line` intact rather
+    // than clearing it when later members disagree.
+    let line = first.line.clone();
+    let name = members
         .first()
         .map(|(v, _)| v.clone())
-        .unwrap_or_else(|| name.clone());
+        .unwrap_or_else(|| first.name.clone());
+    let free = name.clone();
     CutChoice {
         name,
         members,
@@ -843,6 +862,10 @@ pub struct Guards<'g> {
     /// Conditional couplings between a site alternative and unconditional base
     /// cut choices (`CoupledGroup`).
     pub coupled: &'g [CoupledGroup],
+    /// Number of live alternatives per symmetry orbit, used to omit impossible
+    /// `none` states when every live alternative of an orbit touches a coupled
+    /// component.
+    pub orbit_live: Option<&'g HashMap<usize, usize>>,
 }
 
 impl Guards<'_> {
@@ -1669,6 +1692,69 @@ fn coupled_rows(
         }
     };
     let all_refs: Vec<&CoupledGroup> = guards.coupled.iter().collect();
+    let mut via_order: HashMap<&str, usize> = HashMap::new();
+    for c in choices {
+        for (v, _) in &c.members {
+            let next = via_order.len();
+            via_order.entry(v.as_str()).or_insert(next);
+        }
+    }
+    let or_many = |st: &mut Choosing,
+                   aux_id: &mut usize,
+                   lits: &[String],
+                   why: &str,
+                   names: &[String]|
+     -> Result<Option<String>, Error> {
+        match lits {
+            [] => Ok(None),
+            [one] => Ok(Some(one.clone())),
+            _ => {
+                let z = format!("$binary.coupled.{}", *aux_id);
+                *aux_id += 1;
+                st.binaries.push(z.clone());
+                for lit in lits {
+                    st.rows.push(row(
+                        vec![(z.clone(), 1), (lit.clone(), -1)],
+                        0,
+                        None,
+                        why,
+                        names,
+                    )?);
+                }
+                let mut sum_terms: Vec<(String, i128)> = Vec::with_capacity(lits.len() + 1);
+                for lit in lits {
+                    sum_terms.push((lit.clone(), 1));
+                }
+                sum_terms.push((z.clone(), -1));
+                st.rows.push(row(sum_terms, 0, None, why, names)?);
+                st.determined.push((lits.to_vec(), vec![z.clone()]));
+                Ok(Some(z))
+            }
+        }
+    };
+    let mut and_cache: HashMap<(String, String), String> = HashMap::new();
+    let mut and_two_cached = |st: &mut Choosing,
+                              aux_id: &mut usize,
+                              a: &str,
+                              b: &str,
+                              why: &str,
+                              names: &[String]|
+     -> Result<String, Error> {
+        if a == b {
+            return Ok(a.to_string());
+        }
+        let key = if a <= b {
+            (a.to_string(), b.to_string())
+        } else {
+            (b.to_string(), a.to_string())
+        };
+        if let Some(existing) = and_cache.get(&key) {
+            return Ok(existing.clone());
+        }
+        let z = and_two(st, aux_id, a, b, why, names)?;
+        and_cache.insert(key, z.clone());
+        Ok(z)
+    };
     for comp in components_of(&all_refs) {
         let orbits: Vec<usize> = comp
             .iter()
@@ -1699,7 +1785,7 @@ fn coupled_rows(
                         match way_slot(st, base0, w) {
                             Some(WaySlot::Always) => Some(g.to_string()),
                             Some(WaySlot::Var(b0) | WaySlot::Guard(b0)) => {
-                                Some(and_two(st, &mut aux_id, g, &b0, &why, &names)?)
+                                Some(and_two_cached(st, &mut aux_id, g, &b0, &why, &names)?)
                             }
                             None => None,
                         }
@@ -1715,9 +1801,6 @@ fn coupled_rows(
             }
             continue;
         }
-        // Multi-orbit component: build per-orbit guard options (each touching
-        // guard plus a single `none` indicator) and charge each non-empty
-        // active state's connected components exactly once.
         let comp_names: Vec<String> = comp
             .iter()
             .flat_map(|&i| all_refs[i].combined.members.iter().map(|(v, _)| v.clone()))
@@ -1728,6 +1811,233 @@ fn coupled_rows(
             "{}: coupled cuts across orbits",
             all_refs[comp[0]].combined.name
         );
+        // Linear O(|comp|) encoding when every `CoupledGroup` in `comp` couples
+        // the exact same set of base choices, agrees on `combined.line`, has
+        // distinct guards, clean private cut counts, and uniform single-cut
+        // exemption (covers all single-base-choice groups and all collector-
+        // track `access.envelope` groups with arbitrarily many orbits, avoiding
+        // any exponential Cartesian product).
+        fn canonical_bases<'a>(
+            cg: &'a CoupledGroup,
+            via_order: &HashMap<&str, usize>,
+        ) -> Vec<&'a str> {
+            let mut bs: Vec<&'a str> = cg
+                .base_choices
+                .iter()
+                .map(String::as_str)
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            bs.sort_by_key(|b| via_order.get(*b).copied().unwrap_or(usize::MAX));
+            bs
+        }
+        let first_bases = canonical_bases(all_refs[comp[0]], &via_order);
+        let first_line = &all_refs[comp[0]].combined.line;
+        let same_bases = !first_bases.is_empty()
+            && comp
+                .iter()
+                .all(|&i| canonical_bases(all_refs[i], &via_order) == first_bases);
+        let all_same_line = comp
+            .iter()
+            .all(|&i| &all_refs[i].combined.line == first_line);
+        let distinct_guards = comp
+            .iter()
+            .map(|&i| all_refs[i].guard.as_str())
+            .collect::<BTreeSet<_>>()
+            .len()
+            == comp.len();
+        let mut base_via_cuts: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+        for &b in &first_bases {
+            if let Some(bc) = by_name.get(b) {
+                for (v, cuts) in &bc.members {
+                    base_via_cuts
+                        .entry(v.as_str())
+                        .or_default()
+                        .extend(cuts.iter().map(String::as_str));
+                }
+            }
+        }
+        let base_cuts: i64 = base_via_cuts
+            .values()
+            .map(|cs| i64::try_from(cs.len()).expect("a count"))
+            .sum();
+        let priv_cuts_of = |cg: &CoupledGroup| -> i64 {
+            cg.priv_choice
+                .as_deref()
+                .and_then(|p| by_name.get(p))
+                .map(|pc| {
+                    pc.members
+                        .iter()
+                        .map(|(_, cs)| i64::try_from(cs.len()).expect("a count"))
+                        .sum()
+                })
+                .unwrap_or(0)
+        };
+        let clean_priv_counts = comp.iter().all(|&i| {
+            let cg = all_refs[i];
+            let total: i64 = cg
+                .combined
+                .members
+                .iter()
+                .map(|(_, cs)| i64::try_from(cs.len()).expect("a count"))
+                .sum();
+            total == base_cuts + priv_cuts_of(cg)
+        });
+        let any_base_exempt = first_bases.iter().any(|&b| {
+            by_name
+                .get(b)
+                .is_some_and(|bc| is_single_exempt(bc, guards.single))
+        });
+        let exempt_count = comp
+            .iter()
+            .filter(|&&i| is_single_exempt(&all_refs[i].combined, guards.single))
+            .count();
+        let uniform_exempt = any_base_exempt || exempt_count == 0 || exempt_count == comp.len();
+        if same_bases && all_same_line && distinct_guards && clean_priv_counts && uniform_exempt {
+            let always_exempt = any_base_exempt || exempt_count == comp.len();
+            let rep_base = first_bases[0];
+            let all_guards: Vec<String> = comp.iter().map(|&i| all_refs[i].guard.clone()).collect();
+            let Some(b_any) = or_many(st, &mut aux_id, &all_guards, &comp_why, &comp_names)? else {
+                continue;
+            };
+            let has_x = comp
+                .iter()
+                .any(|&i| all_refs[i].combined.axis.as_deref() == Some("x"));
+            let has_y = comp
+                .iter()
+                .any(|&i| all_refs[i].combined.axis.as_deref() == Some("y"));
+            let not_x_guards: Vec<String> = comp
+                .iter()
+                .filter(|&&i| all_refs[i].combined.axis.as_deref() != Some("x"))
+                .map(|&i| all_refs[i].guard.clone())
+                .collect();
+            let not_y_guards: Vec<String> = comp
+                .iter()
+                .filter(|&&i| all_refs[i].combined.axis.as_deref() != Some("y"))
+                .map(|&i| all_refs[i].guard.clone())
+                .collect();
+            let any_not_x = if has_x {
+                or_many(st, &mut aux_id, &not_x_guards, &comp_why, &comp_names)?
+            } else {
+                None
+            };
+            let any_not_y = if has_y {
+                or_many(st, &mut aux_id, &not_y_guards, &comp_why, &comp_names)?
+            } else {
+                None
+            };
+            for w in [Way::X, Way::Y, Way::One] {
+                if !comp
+                    .iter()
+                    .any(|&i| all_refs[i].combined.options.iter().any(|o| way(o) == w))
+                {
+                    continue;
+                }
+                let Some(w_slot) = way_slot(st, rep_base, w) else {
+                    continue;
+                };
+                let mut base_singles = 0i64;
+                let mut base_lines = 0i64;
+                let mut base_pref_keys: BTreeSet<&str> = BTreeSet::new();
+                for &base_name in &first_bases {
+                    let Some(bc) = by_name.get(base_name) else {
+                        continue;
+                    };
+                    let Some(k_b) = bc.options.iter().position(|o| way(o) == w) else {
+                        continue;
+                    };
+                    let bl = option_levels(bc, k_b);
+                    if !is_single_exempt(bc, guards.single) {
+                        base_singles += bl.singles;
+                    }
+                    base_lines += bl.line_ends.unwrap_or(0);
+                    if bl.not_preferred {
+                        base_pref_keys.insert(free_key(bc));
+                    }
+                }
+                let base_pref = i64::try_from(base_pref_keys.len()).expect("a count");
+                let comb_line_hit =
+                    along(first_line).is_some_and(|line| w != Way::One && w != line);
+                let base_delta_singles = if w == Way::One {
+                    if always_exempt {
+                        -base_singles
+                    } else {
+                        base_cuts - base_singles
+                    }
+                } else {
+                    0
+                };
+                let base_delta_lines = if comb_line_hit {
+                    base_cuts - base_lines
+                } else {
+                    -base_lines
+                };
+                let mut base_delta_pref = -base_pref;
+                let mut subtract_lits: Vec<&str> = Vec::new();
+                if has_x && w != Way::X {
+                    base_delta_pref += 1;
+                    if let Some(ref b_nx) = any_not_x {
+                        subtract_lits.push(b_nx.as_str());
+                    }
+                }
+                if has_y && w != Way::Y {
+                    base_delta_pref += 1;
+                    if let Some(ref b_ny) = any_not_y {
+                        subtract_lits.push(b_ny.as_str());
+                    }
+                }
+                let mut and_way = |st: &mut Choosing, lit: &str| -> Result<String, Error> {
+                    match &w_slot {
+                        WaySlot::Always => Ok(lit.to_string()),
+                        WaySlot::Var(b0) | WaySlot::Guard(b0) => {
+                            and_two_cached(st, &mut aux_id, lit, b0, &comp_why, &comp_names)
+                        }
+                    }
+                };
+                if base_delta_singles != 0 || base_delta_lines != 0 || base_delta_pref != 0 {
+                    let b_any_w = and_way(st, &b_any)?;
+                    add_term(&mut st.singles, &b_any_w, base_delta_singles);
+                    add_term(&mut st.lines, &b_any_w, base_delta_lines);
+                    add_term(&mut st.preference, &b_any_w, base_delta_pref);
+                }
+                for b_sub in subtract_lits {
+                    let b_sub_w = and_way(st, b_sub)?;
+                    add_term(&mut st.preference, &b_sub_w, -1);
+                }
+                let add_priv_singles = w == Way::One && !always_exempt;
+                let add_priv_lines = comb_line_hit;
+                if add_priv_singles || add_priv_lines {
+                    for &i in &comp {
+                        let cg = all_refs[i];
+                        let pc = priv_cuts_of(cg);
+                        if pc == 0 {
+                            continue;
+                        }
+                        let cg_bin = if let Some(priv_name) = &cg.priv_choice {
+                            match way_slot(st, priv_name, w) {
+                                Some(WaySlot::Var(b) | WaySlot::Guard(b)) => Some(b),
+                                _ => None,
+                            }
+                        } else {
+                            Some(and_way(st, &cg.guard)?)
+                        };
+                        if let Some(bin) = cg_bin {
+                            if add_priv_singles {
+                                add_term(&mut st.singles, &bin, pc);
+                            }
+                            if add_priv_lines {
+                                add_term(&mut st.lines, &bin, pc);
+                            }
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        // General heterogeneous multi-orbit fallback: build per-orbit guard
+        // options (omitting `none` whenever every live alternative of an orbit
+        // touches the component) and bound the product size before allocation.
+        const MAX_COUPLED_STATES: usize = 256;
         let mut orbit_opts: Vec<Vec<(Option<String>, String)>> = Vec::with_capacity(orbits.len());
         for &orb in &orbits {
             let mut orb_guards: Vec<String> = Vec::new();
@@ -1736,22 +2046,40 @@ fn coupled_rows(
                     orb_guards.push(all_refs[i].guard.clone());
                 }
             }
-            let u = format!("$binary.coupled.{aux_id}");
-            aux_id += 1;
-            st.binaries.push(u.clone());
-            let mut terms: Vec<(String, i128)> = Vec::with_capacity(orb_guards.len() + 1);
-            terms.push((u.clone(), 1));
-            for g in &orb_guards {
-                terms.push((g.clone(), 1));
+            let all_live_touch = guards
+                .orbit_live
+                .and_then(|m| m.get(&orb))
+                .is_some_and(|&live_n| orb_guards.len() >= live_n);
+            let mut opts: Vec<(Option<String>, String)> = Vec::new();
+            if !all_live_touch {
+                let u = format!("$binary.coupled.{aux_id}");
+                aux_id += 1;
+                st.binaries.push(u.clone());
+                let mut terms: Vec<(String, i128)> = Vec::with_capacity(orb_guards.len() + 1);
+                terms.push((u.clone(), 1));
+                for g in &orb_guards {
+                    terms.push((g.clone(), 1));
+                }
+                st.rows
+                    .push(row(terms, 1, Some(1), &comp_why, &comp_names)?);
+                st.determined.push((orb_guards.clone(), vec![u.clone()]));
+                opts.push((None, u));
             }
-            st.rows
-                .push(row(terms, 1, Some(1), &comp_why, &comp_names)?);
-            st.determined.push((orb_guards.clone(), vec![u.clone()]));
-            let mut opts: Vec<(Option<String>, String)> = vec![(None, u)];
             for g in orb_guards {
                 opts.push((Some(g.clone()), g));
             }
             orbit_opts.push(opts);
+        }
+        let state_count: usize = orbit_opts
+            .iter()
+            .try_fold(1usize, |acc, o| acc.checked_mul(o.len()))
+            .unwrap_or(usize::MAX);
+        if state_count > MAX_COUPLED_STATES {
+            return Err(Error::Layout(format!(
+                "{comp_why}: too many heterogeneous coupled orbit states ({state_count}) \
+                 across {} orbits",
+                orbits.len()
+            )));
         }
         for state in product(&orbit_opts) {
             let active_guards: BTreeSet<&str> =
@@ -1768,7 +2096,7 @@ fn coupled_rows(
                 .collect();
             for ac_idx in components_of(&active_cgs) {
                 let ac: Vec<&CoupledGroup> = ac_idx.iter().map(|&j| active_cgs[j]).collect();
-                let merged = merge_coupled_component(&ac);
+                let merged = merge_coupled_component(&ac, &via_order);
                 let mut ac_bases: Vec<&str> = Vec::new();
                 for cg in &ac {
                     for b in &cg.base_choices {
@@ -1789,9 +2117,14 @@ fn coupled_rows(
                     };
                     let target_bin = match way_slot(st, rep_base, w) {
                         Some(WaySlot::Always) => Some(b_state.clone()),
-                        Some(WaySlot::Var(b0) | WaySlot::Guard(b0)) => {
-                            Some(and_two(st, &mut aux_id, &b_state, &b0, &why, &names)?)
-                        }
+                        Some(WaySlot::Var(b0) | WaySlot::Guard(b0)) => Some(and_two_cached(
+                            st,
+                            &mut aux_id,
+                            &b_state,
+                            &b0,
+                            &why,
+                            &names,
+                        )?),
                         None => None,
                     };
                     if let Some(bin) = target_bin {

@@ -5254,31 +5254,40 @@ cross-orbit pairs (`cross_held`), and `b_both`-guarded enforcement (via
 slot-bearing `distances`, `orders`, `correspondences.pairs`, and `Sided`
 statements (`cross_orbit_relations`); cut choices and pad sides run jointly via
 `via_rows::choose_cuts_guarded` (preserving wide cut arrays via
-`natural_single_cuts`, computing private and fallback room targets through the
-shared conductor-pair union-find `via_choices::targets_from` so parallel vias
-incur zero single-cut penalties, conditionally coupling mixed base/private cut
-groups per connected component across overlapping orbits via `CoupledGroup` and
-`merge_coupled_component` so shared base cut costs are subtracted once per
-active group, guarding base-choice option-row diffs and reconciling single- and
-multi-orbit overridden `$room.*`/`$pad.*` bindings via `combo_base_option_rows`,
-and accumulating forced single-cut penalties while honoring `Stated::SingleCuts`
-exemptions). The one CP-SAT solve ranks `sum_S preference_tier(alt_S)` strictly
-below all existing objective levels (and below cut preference) and places
-`$site.*` tie-breaks ahead of conditional cut/order/side binaries, then projects
-the winning `Decision` directly onto `sites::materialized(..., complete = true)`
-(canonicalizing `sides` and `crossings` segment names across straight runs that
-merge once multiple sites materialize together via `canonicalize_merged_runs`)
-and into either `Lowered::Decision` or the unchanged `draw_pass`
-(`Constraints::check`) with no second decide solve. Plain graphs without
-`Graph.sites` never enter `sites_first`. *Rejected:* running black-box
-`assembly::lower` across O(M² × A²) pairs of orbits (scales poorly on multi-site
-blocks and repeats full assembly hundreds of times); deduplicating constraints
-by `#`-wildcarded string `form()` matching (fragile across row wording changes);
-solving CP-SAT a second time on the materialized plain graph (doubles solve time
-on site-bearing blocks); pure `OnlyEnforceIf` on private edges, inactive
-pinning, and `$site_length` without unconditional LP bounds (leaves CP-SAT's LP
-relaxation unbounded across sites and causes exponential branching on 10+
-sites).
+`natural_single_cuts`, computing private and fallback room targets per orbit +
+base through the shared conductor-pair union-find `via_choices::targets_from` so
+parallel vias within an orbit or base incur zero single-cut penalties — cross-
+orbit parallel vias between independent sites or a private via paralleling an
+existing base via do not dynamically disable `CutChoice`s across orbits, which
+upper levels avoid and which remains DRC/LVS-sound through `draw_pass` —
+conditionally coupling mixed base/private cut groups per connected component
+across overlapping orbits via `CoupledGroup` and `merge_coupled_component`
+keeping the earliest via's `line` axis in graph order, using an O(|comp|) linear
+encoding via `any_active`/`any_not_x`/`any_not_y` when all groups in a component
+share the same base choices, `line`, and exemption class — covering collector-
+track `access.envelope` groups with arbitrarily many orbits — and omitting
+impossible `none` states with a 256-state bound on heterogeneous fallbacks,
+guarding base-choice option-row diffs, reconciling single- and multi-orbit
+overridden `$room.*`/`$pad.*` bindings via `combo_base_option_rows`, and
+relaxing stale `D_uncond` `edge_bounds` via `Constraints::relax_edges` to the
+widened union across all reachable states, and accumulating forced single-cut
+penalties while honoring `Stated::SingleCuts` exemptions). The one CP-SAT solve
+ranks `sum_S preference_tier(alt_S)` strictly below all existing objective
+levels (and below cut preference) and places `$site.*` tie-breaks ahead of
+conditional cut/order/side binaries, then projects the winning `Decision`
+directly onto `sites::materialized(..., complete = true)` (canonicalizing
+`sides` and `crossings` segment names across straight runs that merge once
+multiple sites materialize together via `canonicalize_merged_runs`) and into
+either `Lowered::Decision` or the unchanged `draw_pass` (`Constraints::check`)
+with no second decide solve. Plain graphs without `Graph.sites` never enter
+`sites_first`. *Rejected:* running black-box `assembly::lower` across O(M² × A²)
+pairs of orbits (scales poorly on multi-site blocks and repeats full assembly
+hundreds of times); deduplicating constraints by `#`-wildcarded string `form()`
+matching (fragile across row wording changes); solving CP-SAT a second time on
+the materialized plain graph (doubles solve time on site-bearing blocks); pure
+`OnlyEnforceIf` on private edges, inactive pinning, and `$site_length` without
+unconditional LP bounds (leaves CP-SAT's LP relaxation unbounded across sites
+and causes exponential branching on 10+ sites).
 
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for

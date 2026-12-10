@@ -3443,3 +3443,362 @@ fn site_metal_uses_mp10_one_percent_gate_coverage_allowance() {
         assert_eq!(chose(&drawn_over, "s"), "clear", "{pdk}");
     }
 }
+
+#[test]
+fn base_via_room_override_widening_past_uncond_edge_bounds_draws_and_matches_oracle() {
+    // Regression for Round-3 Finding 2:
+    // On gf180mcuD, base via `bv` (`m1 -> m2`) has only horizontal m1 and
+    // horizontal m2 wires in `D_uncond` (`pl -> bv`), so `bv` has a horizontal
+    // m2 line-end and NO vertical m2 line-end: `D_uncond`'s `edge_bounds` on
+    // `$room.bv.m2.y0` stop at `Way::Y`'s bare pad edge (`-450 nm`).
+    // Site `s`'s shorter alternative `attach_vert` attaches a vertical m2
+    // segment `bv -> pt (UP)` directly to `bv`, creating a vertical m2
+    // line-end whose `Way::Y` G13 end-pad extends further in `-Y` — strictly
+    // outside `D_uncond`'s `edge_bounds`. An `m1` wall right of `bv` forces
+    // `bv` into `Way::Y`. Relaxing stale `D_uncond` `edge_bounds` lets
+    // `attach_vert` succeed in Decide and match the plain-graph oracle.
+    let mut m = empty("gf180mcuD");
+    pin(&mut m, "bl", "n", "m1", (-1200, -115, -600, 115));
+    pin(&mut m, "pl", "n", "m2", (-2400, -140, -1800, 140));
+    pin(&mut m, "pt", "n", "m2", (-140, 1800, 140, 2400));
+    // Unrelated base wire below and right of `bv` fixes `$box.bottom` and
+    // `$box.right` past `bv`'s widened room so `attach_vert` strictly wins on
+    // wirelength.
+    pin(&mut m, "al", "anc", "m1", (-2400, -1100, -2000, -800));
+    pin(&mut m, "ar", "anc", "m1", (600, -1100, 1000, -800));
+    // Wall just right of `bv` on m1 blocks `Way::X` (m1 half-x 450 + 230 = 680
+    // > 560) while permitting `Way::Y` (m1 end-pad room 295 + 230 = 525 < 560).
+    drawn(&mut m, "m1", "obs_r", (560, -300, 900, 300));
+    the_graph(&mut m)
+        .nodes
+        .push(request_testing::via("bv", "m1", "m2", None, None));
+    the_graph(&mut m).segments.extend([
+        seg("b_m1", "m1", "bl", "bv", Direction::RIGHT),
+        seg("b_m2", "m2", "pl", "bv", Direction::RIGHT),
+        seg("anc_e", "m1", "al", "ar", Direction::RIGHT),
+    ]);
+    the_graph(&mut m).withins.push(graph::Within {
+        name: "hold_bv".into(),
+        item: "bv".into(),
+        object: "bv_box".into(),
+        end: graph::within::End::NEITHER.into(),
+        points: true,
+        ..Default::default()
+    });
+    m.objects
+        .get_or_insert_default()
+        .objects
+        .push(request_testing::object(
+            "bv_box",
+            request_testing::rect(-10, -10, 10, 10),
+        ));
+    let attach_vert = graph::Alternative {
+        name: "attach_vert".into(),
+        preference_tier: 0,
+        segments: vec![seg("s.v.e", "m2", "bv", "pt", Direction::UP)],
+        ..Default::default()
+    };
+    let detour = graph::Alternative {
+        name: "detour".into(),
+        preference_tier: 1,
+        nodes: vec![request_testing::junction("s.d.j", "m2", false)],
+        segments: vec![
+            seg("s.d.e1", "m2", "pl", "s.d.j", Direction::UP),
+            seg("s.d.e2", "m2", "s.d.j", "pt", Direction::RIGHT),
+        ],
+        ..Default::default()
+    };
+    the_graph(&mut m).sites.push(graph::Site {
+        name: "s".into(),
+        family: "widen_room".into(),
+        alternatives: vec![attach_vert, detour],
+        ..Default::default()
+    });
+    let drawn = oracle("base-room-override-widen/gf180mcuD", &m)
+        .unwrap_or_else(|| panic!("widened base room override must draw: {:?}", lowered(&m)));
+    assert_eq!(chose(&drawn, "s"), "attach_vert");
+}
+
+#[test]
+fn merged_coupled_groups_preserve_earliest_base_vias_line_axis_on_gf180() {
+    // Regression for Round-3 Finding 3:
+    // On gf180mcuD (where `via1` has G13 end-pad layers on m1/m2), base vias
+    // `bv1` (`line = Some("x")`) and `bv2` (`line = Some("y")`) sit on one
+    // horizontal m2 collector track (`bv1` precedes `bv2` in `graph.nodes`).
+    // Site `s1` couples `[bv1, bv2]` (combined `line = Some("x")`) and site
+    // `s2` couples `[bv2]` (`line = Some("y")`). When both couple, the merged
+    // component must keep `bv1`'s `line = Some("x")` — matching plain
+    // `via_choices::line_axis` — rather than erasing `line` to `None`.
+    let mut m = empty("gf180mcuD");
+    pin(&mut m, "tl", "n", "m2", (-4200, -140, -3700, 140));
+    pin(&mut m, "tr", "n", "m2", (3700, -140, 4200, 140));
+    // `bv1`: horizontal m1 pin/wire -> `line = Some("x")`.
+    pin(&mut m, "b1_m1", "n", "m1", (-1800, -115, -1300, 115));
+    // `bv2`: vertical m1 wire from below -> `line = Some("y")`.
+    pin(&mut m, "b2_m1", "n", "m1", (885, -1800, 1115, -1300));
+    // Fixed-x (230 nm = gf180mcuD m1 min width) access pins below the track.
+    pin(&mut m, "p1_bot", "n", "m1", (-2715, -2200, -2485, -1700));
+    pin(&mut m, "p2_bot", "n", "m1", (2485, -2200, 2715, -1700));
+    drawn(&mut m, "m1", "n", (-2715, -2200, -2485, -1700));
+    drawn(&mut m, "m1", "n", (2485, -2200, 2715, -1700));
+    // Force `bv1` (and thus the merged group) to `Way::Y` so `line = Some("x")`
+    // incurs a positive `line_ends` penalty while erasing `line` to `None` would
+    // wrongly drop `line_ends` to 0!
+    drawn(&mut m, "m1", "obs1", (-480, -300, -200, 300));
+    the_graph(&mut m).nodes.extend([
+        request_testing::junction("jl", "m2", false),
+        request_testing::via("bv1", "m1", "m2", None, None),
+        request_testing::via("bv2", "m1", "m2", None, None),
+        request_testing::junction("jr", "m2", false),
+    ]);
+    the_graph(&mut m).segments.extend([
+        seg("be1", "m1", "b1_m1", "bv1", Direction::RIGHT),
+        seg("be2", "m1", "b2_m1", "bv2", Direction::UP),
+        seg("t_ll", "m2", "tl", "jl", Direction::RIGHT),
+        seg("t_l", "m2", "jl", "bv1", Direction::RIGHT),
+        seg("t_m", "m2", "bv1", "bv2", Direction::RIGHT),
+        seg("t_r", "m2", "bv2", "jr", Direction::RIGHT),
+        seg("t_rr", "m2", "jr", "tr", Direction::RIGHT),
+    ]);
+    the_graph(&mut m).withins.push(graph::Within {
+        name: "hold_bv1".into(),
+        item: "bv1".into(),
+        object: "bv1_box".into(),
+        end: graph::within::End::NEITHER.into(),
+        points: true,
+        ..Default::default()
+    });
+    m.objects
+        .get_or_insert_default()
+        .objects
+        .push(request_testing::object(
+            "bv1_box",
+            request_testing::rect(-1010, -10, -990, 10),
+        ));
+    let top_via = |name: &str, first: &str, second: &str| {
+        let mut node = request_testing::via(name, "m1", "m2", None, Some((first, second)));
+        if let Some(graph::node::Kind::Via(v)) = &mut node.kind {
+            v.on.get_or_insert_default().layer = "m2".into();
+        }
+        node
+    };
+    let s1 = graph::Site {
+        name: "s1".into(),
+        family: "l1".into(),
+        alternatives: vec![
+            graph::Alternative {
+                name: "couple_both".into(),
+                preference_tier: 0,
+                nodes: vec![top_via("s1.c.v", "jl", "bv1")],
+                segments: vec![seg("s1.c.e1", "m1", "p1_bot", "s1.c.v", Direction::UP)],
+                accesses: vec![graph::NativeAccess {
+                    name: "s1.c.acc".into(),
+                    pin: "p1_bot".into(),
+                    landing: "s1.c.v".into(),
+                    side: graph::native_access::Side::UP.into(),
+                    envelope: vec!["bv1".into(), "bv2".into()],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            graph::Alternative {
+                name: "separate".into(),
+                preference_tier: 1,
+                nodes: vec![top_via("s1.s.v", "jl", "bv1")],
+                segments: vec![seg("s1.s.e1", "m1", "p1_bot", "s1.s.v", Direction::UP)],
+                accesses: vec![graph::NativeAccess {
+                    name: "s1.s.acc".into(),
+                    pin: "p1_bot".into(),
+                    landing: "s1.s.v".into(),
+                    side: graph::native_access::Side::UP.into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    let s2 = graph::Site {
+        name: "s2".into(),
+        family: "l2".into(),
+        alternatives: vec![
+            graph::Alternative {
+                name: "couple_bv2".into(),
+                preference_tier: 0,
+                nodes: vec![top_via("s2.c.v", "bv2", "jr")],
+                segments: vec![seg("s2.c.e1", "m1", "p2_bot", "s2.c.v", Direction::UP)],
+                accesses: vec![graph::NativeAccess {
+                    name: "s2.c.acc".into(),
+                    pin: "p2_bot".into(),
+                    landing: "s2.c.v".into(),
+                    side: graph::native_access::Side::UP.into(),
+                    envelope: vec!["bv2".into()],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            graph::Alternative {
+                name: "separate".into(),
+                preference_tier: 1,
+                nodes: vec![top_via("s2.s.v", "bv2", "jr")],
+                segments: vec![seg("s2.s.e1", "m1", "p2_bot", "s2.s.v", Direction::UP)],
+                accesses: vec![graph::NativeAccess {
+                    name: "s2.s.acc".into(),
+                    pin: "p2_bot".into(),
+                    landing: "s2.s.v".into(),
+                    side: graph::native_access::Side::UP.into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    the_graph(&mut m).sites.push(s1);
+    the_graph(&mut m).sites.push(s2);
+    let drawn = oracle("merged-coupled-line-axis/gf180mcuD", &m)
+        .unwrap_or_else(|| panic!("merged coupled line axis must draw: {:?}", lowered(&m)));
+    assert_eq!(chose(&drawn, "s1"), "separate");
+    assert_eq!(chose(&drawn, "s2"), "couple_bv2");
+}
+
+#[test]
+fn many_orbits_coupled_to_one_collector_base_via_scale_linearly() {
+    // Regression for Round-3 Finding 4:
+    // 16 independent sites (16 distinct orbits -> 2^16 = 65,536 Cartesian
+    // states under naive enumeration) all land on one horizontal m2 collector
+    // track and offer an alternative coupling to the same base via `bv` via
+    // `NativeAccess.envelope`. The linear O(|comp|) encoding handles all 16
+    // orbits without Cartesian blowup, selects `couple` on `s0` (tier 0) and
+    // `separate` on `s1..s15` (tier 0), and achieves `choices_not_preferred = 0`.
+    let n_sites = 16usize;
+    let pitch = 900i64;
+    let half_span = (n_sites as i64 / 2 + 1) * pitch;
+    let mut m = empty("sky130A");
+    pin(
+        &mut m,
+        "tl",
+        "n",
+        "m2",
+        (-half_span - 800, -70, -half_span - 400, 70),
+    );
+    pin(
+        &mut m,
+        "tr",
+        "n",
+        "m2",
+        (half_span + 400, -70, half_span + 800, 70),
+    );
+    pin(&mut m, "bl", "n", "m1", (-650, -70, -350, 70));
+    drawn(&mut m, "m1", "obs_r", (360, -250, 560, 250));
+    the_graph(&mut m).nodes.extend([
+        request_testing::junction("jl", "m2", false),
+        request_testing::via("bv", "m1", "m2", None, None),
+        request_testing::junction("jr", "m2", false),
+    ]);
+    the_graph(&mut m).segments.extend([
+        seg("be1", "m1", "bl", "bv", Direction::RIGHT),
+        seg("t_ll", "m2", "tl", "jl", Direction::RIGHT),
+        seg("t_l", "m2", "jl", "bv", Direction::RIGHT),
+        seg("t_r", "m2", "bv", "jr", Direction::RIGHT),
+        seg("t_rr", "m2", "jr", "tr", Direction::RIGHT),
+    ]);
+    the_graph(&mut m).withins.push(graph::Within {
+        name: "hold_bv".into(),
+        item: "bv".into(),
+        object: "bv_box".into(),
+        end: graph::within::End::NEITHER.into(),
+        points: true,
+        ..Default::default()
+    });
+    m.objects
+        .get_or_insert_default()
+        .objects
+        .push(request_testing::object(
+            "bv_box",
+            request_testing::rect(-10, -10, 10, 10),
+        ));
+    let top_via = |name: &str, first: &str, second: &str| {
+        let mut node = request_testing::via(name, "m1", "m2", None, Some((first, second)));
+        if let Some(graph::node::Kind::Via(v)) = &mut node.kind {
+            v.on.get_or_insert_default().layer = "m2".into();
+        }
+        node
+    };
+    for i in 0..n_sites {
+        let left = i < n_sites / 2;
+        let idx = if left {
+            (n_sites / 2 - i) as i64
+        } else {
+            (i - n_sites / 2 + 1) as i64
+        };
+        let cx = if left { -idx * pitch } else { idx * pitch };
+        let (t0, t1) = if left { ("jl", "bv") } else { ("bv", "jr") };
+        let pin_name = format!("p{i}_bot");
+        pin(
+            &mut m,
+            &pin_name,
+            "n",
+            "m1",
+            (cx - 70, -1500, cx + 70, -1100),
+        );
+        drawn(&mut m, "m1", "n", (cx - 70, -1500, cx + 70, -1100));
+        let (couple_tier, sep_tier) = if i == 0 { (0, 1) } else { (1, 0) };
+        let s = graph::Site {
+            name: format!("s{i}"),
+            family: format!("c{i}"),
+            alternatives: vec![
+                graph::Alternative {
+                    name: "couple".into(),
+                    preference_tier: couple_tier,
+                    nodes: vec![top_via(&format!("s{i}.c.v"), t0, t1)],
+                    segments: vec![seg(
+                        &format!("s{i}.c.e1"),
+                        "m1",
+                        &pin_name,
+                        &format!("s{i}.c.v"),
+                        Direction::UP,
+                    )],
+                    accesses: vec![graph::NativeAccess {
+                        name: format!("s{i}.c.acc"),
+                        pin: pin_name.clone(),
+                        landing: format!("s{i}.c.v"),
+                        side: graph::native_access::Side::UP.into(),
+                        envelope: vec!["bv".into()],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "separate".into(),
+                    preference_tier: sep_tier,
+                    nodes: vec![top_via(&format!("s{i}.s.v"), t0, t1)],
+                    segments: vec![seg(
+                        &format!("s{i}.s.e1"),
+                        "m1",
+                        &pin_name,
+                        &format!("s{i}.s.v"),
+                        Direction::UP,
+                    )],
+                    accesses: vec![graph::NativeAccess {
+                        name: format!("s{i}.s.acc"),
+                        pin: pin_name.clone(),
+                        landing: format!("s{i}.s.v"),
+                        side: graph::native_access::Side::UP.into(),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        the_graph(&mut m).sites.push(s);
+    }
+    let drawn = lowered(&m)
+        .unwrap_or_else(|e| panic!("16-orbit coupled collector track must draw cleanly: {e:?}"));
+    assert_eq!(chose(&drawn, "s0"), "couple");
+    for i in 1..n_sites {
+        assert_eq!(chose(&drawn, &format!("s{i}")), "separate", "site s{i}");
+    }
+    assert_eq!(drawn.objective.choices_not_preferred, 0);
+}

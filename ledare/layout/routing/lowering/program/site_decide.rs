@@ -229,6 +229,18 @@ fn local_rows<S: Solver + Clone>(
     };
     let is_zero_when_off = |v: &str| v == "$zero" || private.contains(v);
     for e in &local.edges {
+        // Base-via `$room.*`/`$pad.*` `edge_bounds` are superseded by the
+        // exact reconciled option equalities and widened bounds installed
+        // after merging all site overrides, so a single orbit's tighter bound
+        // cannot contradict a co-active multi-orbit override.
+        if e.reason.ends_with(" by its cuts")
+            && (((e.before.starts_with("$room.") || e.before.starts_with("$pad."))
+                && !private.contains(&e.before))
+                || ((e.after.starts_with("$room.") || e.after.starts_with("$pad."))
+                    && !private.contains(&e.after)))
+        {
+            continue;
+        }
         let known = |v: &str| v == "$zero" || uncond.variables.contains(v);
         if known(&e.before) && known(&e.after) {
             let key = (e.before.clone(), e.after.clone());
@@ -1298,6 +1310,50 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
             }
         }
     }
+    if !overridden.is_empty() {
+        let overridden_evs: BTreeSet<String> = overridden
+            .iter()
+            .map(|((_, _, ev), _)| ev.clone())
+            .collect();
+        found.constraints.relax_edges(|a, b, reason| {
+            reason.ends_with(" by its cuts")
+                && (overridden_evs.contains(a) || overridden_evs.contains(b))
+        })?;
+        for ev in &overridden_evs {
+            let mut states_ev: Vec<Vec<Wide>> = Vec::new();
+            for (_, opts) in option_rows.by.iter() {
+                for slot in opts {
+                    let here: Vec<Wide> = slot
+                        .iter()
+                        .filter(|d| edge_var_of(d) == Some(ev.as_str()))
+                        .cloned()
+                        .collect();
+                    if !here.is_empty() {
+                        states_ev.push(here);
+                    }
+                }
+            }
+            for (_, _, diffs) in &guarded_joint {
+                let here: Vec<Wide> = diffs
+                    .iter()
+                    .filter(|d| edge_var_of(d) == Some(ev.as_str()))
+                    .cloned()
+                    .collect();
+                if !here.is_empty() {
+                    states_ev.push(here);
+                }
+            }
+            for d in via_rows::edge_bounds(&states_ev) {
+                found
+                    .constraints
+                    .add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")?;
+            }
+        }
+    }
+    let mut orbit_live: HashMap<usize, usize> = HashMap::new();
+    for &n in &live {
+        *orbit_live.entry(locals[n].orbit).or_insert(0) += 1;
+    }
     let mut decision = choose_cuts_guarded(
         &mut found.constraints,
         &ordered,
@@ -1313,6 +1369,7 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
             guarded_joint: &guarded_joint,
             guarded_barred: &guarded_barred,
             coupled: &coupled,
+            orbit_live: Some(&orbit_live),
         },
     )?;
     // The objective: the alternatives' tiers below the cuts' preference;
@@ -1593,6 +1650,17 @@ pub fn merge_coupled_choices(
     if coupled.is_empty() {
         return;
     }
+    let mut via_order_owned: HashMap<String, usize> = HashMap::new();
+    for c in choices.iter() {
+        for (v, _) in &c.members {
+            let next = via_order_owned.len();
+            via_order_owned.entry(v.clone()).or_insert(next);
+        }
+    }
+    let via_order: HashMap<&str, usize> = via_order_owned
+        .iter()
+        .map(|(k, &v)| (k.as_str(), v))
+        .collect();
     let mut seen = vec![false; coupled.len()];
     for start in 0..coupled.len() {
         if seen[start] {
@@ -1619,7 +1687,7 @@ pub fn merge_coupled_choices(
         }
         indices.sort_unstable();
         let component: Vec<&CoupledGroup> = indices.iter().map(|&i| &coupled[i]).collect();
-        let merged = merge_coupled_component(&component);
+        let merged = merge_coupled_component(&component, &via_order);
         let target_vias: BTreeSet<&str> = merged.members.iter().map(|(v, _)| v.as_str()).collect();
         let mut target_names: BTreeSet<&str> = BTreeSet::new();
         for cg in &component {

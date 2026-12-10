@@ -727,6 +727,50 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(())
     }
 
+    /// Drops previously added `Added::Add` difference edges matching `drop`
+    /// (`relax_edges`), rebuilds `edges` and `edge` from the remaining
+    /// `Added::Add` entries, and invalidates cached shortest-path / potential
+    /// state so widened bounds (such as overridden base-via `$room.*`/`$pad.*`
+    /// edge bounds in `site_decide`) can replace tighter unconditional bounds.
+    pub fn relax_edges(&mut self, drop: impl Fn(&str, &str, &str) -> bool) -> Result<(), Error> {
+        let kept: Vec<Added> = self
+            .added
+            .drain(..)
+            .filter(|a| match a {
+                Added::Add {
+                    before,
+                    after,
+                    reason,
+                    ..
+                } => !drop(before, after, reason),
+                _ => true,
+            })
+            .collect();
+        self.edges.clear();
+        self.edge.clear();
+        self.paths.clear();
+        self.tied = None;
+        self.differences_checked = false;
+        self.potentials = None;
+        self.metric = None;
+        for item in kept {
+            if let Added::Add {
+                before,
+                after,
+                distance,
+                reason,
+                names,
+                source,
+            } = item
+            {
+                self.add(&before, &after, distance, &reason, &names, &source)?;
+            } else {
+                self.added.push(item);
+            }
+        }
+        Ok(())
+    }
+
     /// Updates `self.differences_checked` and `self.tied` after adding or
     /// strengthening `b >= a + distance` (`keep_checked`): where the
     /// differences were checked and tied before it, the edge back from `b` to
