@@ -23,6 +23,7 @@ use buffa_descriptor::reflect::{DynamicMessage, MapKey, ReflectMessage, Value as
 use buffa_descriptor::{DescriptorPool, FieldKind, SingularKind};
 use measurement_rust_proto::ledare::{Condition as Recorded, Limit, Measurement, limit};
 use quantity::evaluator::{Value, check, evaluate};
+use quantity_rust_proto::ledare::Quantity;
 use spec_fixtures::protocol;
 use spec_fixtures::protocol::response::Outcome;
 use spec_fixtures::scope::{Crossing, Scope, crossing, read};
@@ -875,22 +876,23 @@ pub(crate) fn limit_text(limit: &Limit, from: &str, unit: &str) -> String {
 
 /// The limit that `e` states, and its unit, exactly as the runner records
 /// it of every measurement (ledare/spec/recording.rs, `Stated`), where it
-/// is one limit at every condition: of `at_least`, `at_most`, `between`,
-/// `within` and `within_relative`, each of its bounds the same at every
-/// condition (`Evaluated.fixed`) and finite. Each is made by the runner's
-/// own functions (ledare/spec/limits.rs) under the runner's unit rules: a
-/// range's bounds in one unit, a tolerance in its target's differences
-/// (`difference_unit`, of a level dB, of degC K, else the target's own), a
-/// relative one about a quantity of a true zero and of a fraction that
-/// converts to a number; a number's unit is "1", as the runner's. None
-/// where the runner would refuse it, as of an empty range or a negative
-/// tolerance, or of a limit that holds a guideline (`holds`) and has no
-/// upper bound (`at_least`), which recording refuses; of `is_true`; and of
-/// a bound that varies with the condition, that is each key's own or that
-/// the view can't evaluate: no one figure. A limit that holds a guideline
-/// otherwise is its own bound, which `holds` only names.
+/// is one limit at every condition: of `at_least`, `at_most`, `between` and
+/// `within`, each of its bounds the same at every condition
+/// (`Evaluated.fixed`) and finite. Each is made by the runner's own
+/// functions (ledare/spec/limits.rs, and recording.rs's `range_limit` and
+/// `band_limit`) under the runner's unit rules: a range's upper bound
+/// converted into its lower bound's unit, and a band of a kind that its
+/// target takes, its tolerance in a unit that it takes there; a number's
+/// unit is "1", as the runner's. None where the runner would refuse it, as
+/// of an empty range or a negative tolerance, or of a limit that holds a
+/// guideline (`holds`) and has no upper bound (`at_least`), which recording
+/// refuses; of `is_true`; and of a bound that varies with the condition,
+/// that is each key's own or that the view can't evaluate: no one figure. A
+/// limit that holds a guideline otherwise is its own bound, which `holds`
+/// only names.
 pub(crate) fn stated_limit(e: &proto::Expectation) -> Option<(Limit, String)> {
     use expectations::limits;
+    use expectations::recording::{Band, band_limit, range_limit};
     let fixed = |role: &str| -> Option<(f64, &str)> {
         let bound = e.limits.iter().find(|l| l.role == role)?;
         match bound.evaluated.as_option()?.value.as_ref()? {
@@ -908,41 +910,33 @@ pub(crate) fn stated_limit(e: &proto::Expectation) -> Option<(Limit, String)> {
             _ => None,
         }
     };
+    let quantity = |role: &str| -> Option<Quantity> {
+        let (value, unit) = fixed(role)?;
+        Some(Quantity {
+            value: Some(value),
+            unit: Some(unit.to_string()),
+            ..Default::default()
+        })
+    };
     let (limit, unit) = match e.kind.as_str() {
         "at_least" if e.holds.is_empty() => {
             let (bound, unit) = fixed("limit")?;
-            (limits::at_least(bound), unit)
+            (limits::at_least(bound), unit.to_string())
         }
         "at_most" => {
             let (bound, unit) = fixed("limit")?;
-            (limits::at_most(bound), unit)
+            (limits::at_most(bound), unit.to_string())
         }
-        "between" => {
-            let (low, unit) = fixed("low")?;
-            let (high, high_unit) = fixed("high")?;
-            if high_unit != unit {
-                return None;
-            }
-            (limits::between(low, high).ok()?, unit)
-        }
+        "between" => range_limit(&e.label, &quantity("low")?, &quantity("high")?).ok()?,
         "within" => {
-            let (target, unit) = fixed("target")?;
-            let (tolerance, tolerance_unit) = fixed("tolerance")?;
-            if quantity::difference_unit(unit).ok()? != tolerance_unit {
-                return None;
-            }
-            (limits::within(target, tolerance).ok()?, unit)
-        }
-        "within_relative" => {
-            let (target, unit) = fixed("target")?;
-            if !quantity::has_true_zero(unit).ok()? {
-                return None;
-            }
-            let fraction = match fixed("fraction")? {
-                (fraction, "1") => fraction,
-                (fraction, from) => quantity::convert(fraction, from, "1").ok()?,
-            };
-            (limits::within_relative(target, fraction).ok()?, unit)
+            let (band, role) = [
+                (Band::Absolute, "absolute"),
+                (Band::Relative, "relative"),
+                (Band::Factor, "factor"),
+            ]
+            .into_iter()
+            .find(|(_, role)| e.limits.iter().any(|l| l.role == *role))?;
+            band_limit(&e.label, &quantity("target")?, band, &quantity(role)?).ok()?
         }
         _ => return None,
     };
@@ -950,7 +944,7 @@ pub(crate) fn stated_limit(e: &proto::Expectation) -> Option<(Limit, String)> {
     if low.into_iter().chain(high).any(|b| !b.is_finite()) {
         return None;
     }
-    Some((limit, unit.to_string()))
+    Some((limit, unit))
 }
 
 /// A limit's lower and upper bounds, as a cell holds them.
@@ -1751,6 +1745,7 @@ impl Filler<'_> {
             messages: &self.loaded.messages,
             block,
             extracted,
+            typed: &spec_runner::evaluation::UNTYPED,
         });
 
         let mut lines = Vec::new();

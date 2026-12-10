@@ -93,10 +93,10 @@ spec(
             conditions = pvt,
             measures = [op := bench().operating_point, offset := bench().offset],
             expect = [
-                within_relative(
+                within(
                     op.currents["VDD"],
                     p().bias_current * (1 + p().tail_ratio + p().source_ratio),
-                    0.2,
+                    relative = 0.2,
                     label = "supply_current",
                     doc = """
                         The bias current, out of M8, and its copies in the tail, M5, and the second
@@ -111,7 +111,7 @@ spec(
                 within(
                     offset.offset,
                     q("0 V"),
-                    r().max_systematic_offset_per_full_scale * full_scale,
+                    absolute = r().max_systematic_offset_per_full_scale * full_scale,
                     label = "systematic_offset",
                 ),
             ],

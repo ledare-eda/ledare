@@ -343,3 +343,137 @@ fn a_refusal_names_its_label_and_its_one_expectation_held_at_groups() {
         [("span".to_owned(), None)]
     );
 }
+
+/// A measurement of `label` in `unit`, whose limit the checker typed in
+/// `typed`.
+fn typed(label: &str, unit: &str, typed: &str) -> Measurement {
+    Measurement {
+        typed_unit: typed.to_owned(),
+        ..in_unit(label, unit, true)
+    }
+}
+
+#[test]
+fn a_label_held_to_limits_typed_in_two_units_is_refused() {
+    // Typed in two units, however their values are recorded, as of a key
+    // of each(...) that names another expectation's label.
+    let mut report = SpecReport {
+        measurements: vec![
+            typed("v", "V", "V"),
+            typed("v", "V", "mV"),
+            typed("w", "mV", "V"),
+            typed("w", "mV", "V"),
+            // One that records no typed unit is compared by its unit alone.
+            typed("x", "V", "V"),
+            typed("x", "V", ""),
+        ],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    assert_eq!(labels(&report), [("t", "w"), ("t", "x")]);
+    let errors: Vec<&str> = report.errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        errors,
+        [
+            "t/v is held to limits that the checker types in V and in mV: a label is recorded in \
+          one unit, so expectations that share it state their limits in one"
+        ]
+    );
+}
+
+#[test]
+fn a_label_typed_in_one_unit_is_recorded_in_it_where_its_records_differ() {
+    use measurement_rust_proto::ledare::{Every, EveryMember, Sampled};
+    // At most 1 V and at most 500 mV, typed in mV: both recorded in mV, the
+    // margin converted as the difference that it is, the verdict and the
+    // relative margin as the expectation evaluated them.
+    let mut volts = typed("v", "V", "mV");
+    volts.value = 0.25;
+    volts.limit = MessageField::some(expectations::limits::at_most(1.0));
+    volts.margin = 0.75;
+    volts.relative_margin = 0.75;
+    volts.sampled = MessageField::some(Sampled {
+        estimate: 0.2,
+        ..Default::default()
+    });
+    volts.every = MessageField::some(Every {
+        members: vec![EveryMember {
+            key: "a".to_owned(),
+            value: 0.25,
+            estimate: Some(0.2),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let mut millivolts = typed("v", "mV", "mV");
+    millivolts.value = 250.0;
+    millivolts.limit = MessageField::some(expectations::limits::at_most(500.0));
+    millivolts.margin = 250.0;
+    millivolts.relative_margin = 0.5;
+    // A label whose records take one unit keeps it, though typed in another.
+    let kept = typed("w", "mV", "V");
+    let mut report = SpecReport {
+        measurements: vec![volts, millivolts, kept],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    assert_eq!(report.errors, Vec::new());
+    let converted = &report.measurements[0];
+    assert_eq!((converted.unit.as_str(), converted.value), ("mV", 250.0));
+    assert_eq!(
+        converted.limit.as_option(),
+        Some(&expectations::limits::at_most(1000.0))
+    );
+    assert_eq!((converted.margin, converted.passed), (750.0, true));
+    assert_eq!(converted.relative_margin, 0.75);
+    assert_eq!(converted.sampled.estimate, 200.0);
+    let member = &converted.every.members[0];
+    assert_eq!((member.value, member.estimate), (250.0, Some(200.0)));
+    assert_eq!(report.measurements[2].unit, "mV");
+    assert_eq!(labels(&report), [("t", "v"), ("t", "w")]);
+    // Units of two kinds aren't converted, and the label is refused.
+    let mut report = SpecReport {
+        measurements: vec![typed("g", "V/V", "V/V"), typed("g", "dB", "V/V")],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    assert_eq!(
+        report.errors[0].message,
+        "t/g is recorded in V/V and in dB: a label's measurements are in one unit at every \
+         condition, its limit's"
+    );
+}
+
+#[test]
+fn a_conversion_keeps_each_records_verdict() {
+    // A band from about 1e-322 mV, which 0 fails, beside a passing record in
+    // V, typed in V: converted into V, the band's lower edge rounds to 0,
+    // which 0 meets, but the record keeps the failure that its expectation
+    // evaluated, and the label's counts and worst are its records'.
+    let mut failing = typed("v", "mV", "V");
+    failing.value = 0.0;
+    failing.limit = MessageField::some(expectations::limits::between(1e-322, 1e-278).unwrap());
+    failing.margin = -1e-322;
+    failing.relative_margin = -1e-322 / 1e-278;
+    failing.passed = false;
+    let mut passing = typed("v", "V", "V");
+    passing.value = 1.0;
+    passing.limit = MessageField::some(expectations::limits::at_most(2.0));
+    passing.margin = 1.0;
+    passing.relative_margin = 0.5;
+    let mut report = SpecReport {
+        measurements: vec![failing, passing],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    let converted = &report.measurements[0];
+    assert_eq!(converted.unit, "V");
+    assert!(!converted.passed);
+    assert!(converted.margin <= 0.0 && converted.margin.is_sign_negative());
+    let summary = &report.expectations[0];
+    assert_eq!(
+        (summary.passed, summary.evaluations, summary.failures),
+        (false, 2, 1)
+    );
+    assert!(!summary.worst.passed);
+}

@@ -1,14 +1,14 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Plan-time checks of the three bound-unit predicates from
+//! Plan-time checks of the bound-unit predicates from
 //! [`expectations::recording`]:
 //!
-//! - `between`: a range's bounds are in one unit ([`check_between_units`]);
-//! - `within`: a tolerance is in its target's difference unit
-//!   ([`check_within_units`]);
-//! - `within_relative`: a target has a true zero
-//!   ([`check_within_relative_target_unit`]).
+//! - `between`: a range's bounds are in units of one kind that convert into
+//!   each other ([`check_between_units`]);
+//! - `within`: a target takes its band's kind, and a tolerance, where its
+//!   unit is known too, is in a unit that the band takes about the target
+//!   ([`check_band_units`]).
 //!
 //! Called once from [`crate::plan::plan`], before any simulation request is
 //! built, for the tests and conditions actually planned. Each bound's exact
@@ -27,9 +27,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use expectations::recording::{
-    check_between_units, check_within_relative_target_unit, check_within_units,
-};
+use expectations::recording::{Band, check_band_units, check_between_units};
 use quantity::evaluator::{Binary, Checked, Expr, Node, Unary};
 use quantity_from_python::Location;
 use spec_format::model::{Expectation, Expression, Spec, Test, expectation, formula};
@@ -50,7 +48,7 @@ struct BoundUnit {
     sources: Vec<(String, String)>,
 }
 
-/// Summary of one `between`, `within`, or `within_relative` expectation in a
+/// Summary of one `between` or `within` expectation in a
 /// planned test, as decided by [`inspect_plan_limits`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LimitOutcome {
@@ -65,7 +63,7 @@ pub struct LimitOutcome {
     pub refused: bool,
 }
 
-/// Checks every eligible `between`, `within`, and `within_relative` limit of
+/// Checks every eligible `between` and `within` limit of
 /// `planned_tests`, returning every distinct plan error in spec order (test
 /// order, then expectation order, then first refusing condition order).
 pub fn check_plan_limits(check: &Check, planned_tests: &[(&Test, Vec<Condition>)]) -> Vec<String> {
@@ -83,7 +81,7 @@ pub(crate) struct PlanLimitStats {
     pub conditions_checked: usize,
 }
 
-/// Checks every eligible `between`, `within`, and `within_relative` limit of
+/// Checks every eligible `between` and `within` limit of
 /// `planned_tests`, returning both the deduplicated plan errors in spec order
 /// and the per-expectation decision outcomes.
 pub fn inspect_plan_limits(
@@ -119,11 +117,7 @@ fn inspect_plan_limits_inner(
         test.expectations.iter().any(|stated| {
             matches!(
                 stated.limit,
-                Some(
-                    expectation::Limit::Between(_)
-                        | expectation::Limit::Within(_)
-                        | expectation::Limit::WithinRelative(_)
-                )
+                Some(expectation::Limit::Between(_) | expectation::Limit::Within(_))
             )
         })
     });
@@ -170,11 +164,7 @@ fn inspect_plan_limits_inner(
         let test_has_three_predicate = test.expectations.iter().any(|stated| {
             matches!(
                 stated.limit,
-                Some(
-                    expectation::Limit::Between(_)
-                        | expectation::Limit::Within(_)
-                        | expectation::Limit::WithinRelative(_)
-                )
+                Some(expectation::Limit::Between(_) | expectation::Limit::Within(_))
             )
         });
         if !test_has_three_predicate {
@@ -629,16 +619,13 @@ fn collect_needed<'a>(
                     seed_tree(tree);
                 }
             }
-            PreparedLimit::Within { target, tolerance } => {
+            PreparedLimit::Within {
+                target, tolerance, ..
+            } => {
                 if let Some(tree) = target {
                     seed_tree(tree);
                 }
                 if let Some(tree) = tolerance {
-                    seed_tree(tree);
-                }
-            }
-            PreparedLimit::WithinRelative { target } => {
-                if let Some(tree) = target {
                     seed_tree(tree);
                 }
             }
@@ -816,8 +803,7 @@ fn resolve_axis_formulas(
     }
 }
 
-/// Pre-converted bounds of one `between`, `within`, or `within_relative`
-/// expectation.
+/// Pre-converted bounds of one `between` or `within` expectation.
 enum PreparedLimit {
     Between {
         low: Option<Expr<Location>>,
@@ -825,10 +811,8 @@ enum PreparedLimit {
     },
     Within {
         target: Option<Expr<Location>>,
+        band: Band,
         tolerance: Option<Expr<Location>>,
-    },
-    WithinRelative {
-        target: Option<Expr<Location>>,
     },
 }
 
@@ -856,34 +840,22 @@ fn prepare_limit(
                 ),
             },
         )),
-        Some(expectation::Limit::Within(tolerance)) => Some((
-            "within",
-            PreparedLimit::Within {
-                target: prepare_bound(
-                    tolerance.target.as_option(),
-                    literals,
-                    test_measures,
-                    derived_indices,
-                ),
-                tolerance: prepare_bound(
-                    tolerance.tolerance.as_option(),
-                    literals,
-                    test_measures,
-                    derived_indices,
-                ),
-            },
-        )),
-        Some(expectation::Limit::WithinRelative(tolerance)) => Some((
-            "within_relative",
-            PreparedLimit::WithinRelative {
-                target: prepare_bound(
-                    tolerance.target.as_option(),
-                    literals,
-                    test_measures,
-                    derived_indices,
-                ),
-            },
-        )),
+        Some(expectation::Limit::Within(tolerance)) => {
+            let (band, by) = spec_format::band(tolerance)?;
+            Some((
+                "within",
+                PreparedLimit::Within {
+                    target: prepare_bound(
+                        tolerance.target.as_option(),
+                        literals,
+                        test_measures,
+                        derived_indices,
+                    ),
+                    band,
+                    tolerance: prepare_bound(Some(by), literals, test_measures, derived_indices),
+                },
+            ))
+        }
         Some(
             expectation::Limit::AtLeast(_)
             | expectation::Limit::AtMost(_)
@@ -957,36 +929,31 @@ impl Resolver<'_> {
                     }
                 }
             }
-            PreparedLimit::Within { target, tolerance } => {
-                let (Some(target_tree), Some(tol_tree)) = (target.as_ref(), tolerance.as_ref())
+            PreparedLimit::Within {
+                target,
+                band,
+                tolerance,
+            } => {
+                // The target decides which bands apply; the tolerance's
+                // unit is checked where it is known too.
+                let Some(target_unit) = target.as_ref().and_then(|tree| self.resolve_bound(tree))
                 else {
                     return LimitCheck::Unknown;
                 };
-                let (Some(target_unit), Some(tol_unit)) = (
-                    self.resolve_bound(target_tree),
-                    self.resolve_bound(tol_tree),
-                ) else {
-                    return LimitCheck::Unknown;
-                };
-                match check_within_units(label, &target_unit.unit, &tol_unit.unit) {
+                let tolerance_unit = tolerance.as_ref().and_then(|tree| self.resolve_bound(tree));
+                match check_band_units(
+                    label,
+                    *band,
+                    &target_unit.unit,
+                    tolerance_unit.as_ref().map(|found| found.unit.as_str()),
+                ) {
                     Ok(()) => LimitCheck::Accepted,
                     Err(refusal) => {
-                        let sources = combine_sources(&target_unit.sources, &tol_unit.sources);
+                        let sources = match &tolerance_unit {
+                            Some(found) => combine_sources(&target_unit.sources, &found.sources),
+                            None => target_unit.sources.clone(),
+                        };
                         LimitCheck::Refused(with_sources(refusal.to_string(), &sources))
-                    }
-                }
-            }
-            PreparedLimit::WithinRelative { target } => {
-                let Some(target_tree) = target.as_ref() else {
-                    return LimitCheck::Unknown;
-                };
-                let Some(target_unit) = self.resolve_bound(target_tree) else {
-                    return LimitCheck::Unknown;
-                };
-                match check_within_relative_target_unit(label, &target_unit.unit) {
-                    Ok(()) => LimitCheck::Accepted,
-                    Err(refusal) => {
-                        LimitCheck::Refused(with_sources(refusal.to_string(), &target_unit.sources))
                     }
                 }
             }

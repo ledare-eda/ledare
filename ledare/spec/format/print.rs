@@ -38,8 +38,9 @@ use crate::model::{
     Activity, AfterLayout, Axis, AxisNames, Bench, ConditionOverride, Conditions, DcState, Derived,
     Element, Expectation, Expression, Fixture, FixtureUse, Formula, GridPoint, Instance, Label,
     LabelSide, Measure, Place, Reason, Source, Spec, Test, Wire, WireStep, argument, axis, element,
-    expectation, formula, label, measure, source, wire_step,
+    expectation, formula, label, measure, source, tolerance, wire_step,
 };
+use crate::names;
 use crate::prose;
 use crate::read::{self, read_bench, read_spec};
 use crate::transient;
@@ -1663,6 +1664,8 @@ fn expectation(expectation: &Expectation) -> P {
             expression(found)
         }
     };
+    // A band's kind, its keyword and its tolerance.
+    let mut band = None;
     let (word, limits) = match &expectation.limit {
         Some(expectation::Limit::IsTrue(_)) => ("is_true", Vec::new()),
         Some(expectation::Limit::AtLeast(limit)) => ("at_least", vec![bound(limit)]),
@@ -1670,14 +1673,15 @@ fn expectation(expectation: &Expectation) -> P {
         Some(expectation::Limit::Between(range)) => {
             ("between", vec![bound(&range.low), bound(&range.high)])
         }
-        Some(expectation::Limit::Within(tolerance)) => (
-            "within",
-            vec![bound(&tolerance.target), bound(&tolerance.tolerance)],
-        ),
-        Some(expectation::Limit::WithinRelative(tolerance)) => (
-            "within_relative",
-            vec![bound(&tolerance.target), bound(&tolerance.tolerance)],
-        ),
+        Some(expectation::Limit::Within(tolerance)) => {
+            band = match &tolerance.by {
+                Some(tolerance::By::Absolute(by)) => Some((names::ABSOLUTE, bound(by))),
+                Some(tolerance::By::Relative(by)) => Some((names::RELATIVE, bound(by))),
+                Some(tolerance::By::Factor(by)) => Some((names::FACTOR, bound(by))),
+                None => None,
+            };
+            ("within", vec![bound(&tolerance.target)])
+        }
         None => return P::Text("None".to_string()),
     };
     // Several figures, each held apart: a dict written in the file, its
@@ -1718,10 +1722,14 @@ fn expectation(expectation: &Expectation) -> P {
     };
     let mut args = vec![value];
     args.extend(limits);
+    let keywords = match band {
+        Some((name, by)) => Keywords::new().add(name, by),
+        None => Keywords::new(),
+    };
     call(
         word,
         args,
-        Keywords::new()
+        keywords
             .add("label", string(&expectation.label))
             .some(
                 "holds",

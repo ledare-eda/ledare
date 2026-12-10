@@ -92,7 +92,7 @@ fn a_statistic_converts_the_bounds_that_its_limit_checks() {
     // A limit that checks the lower bound, or no limit, converts it.
     for limit in [
         Some(limits::at_least(0.0)),
-        Some(limits::within(30.0, 1.0).unwrap()),
+        Some(limits::absolute(30.0, 1.0).unwrap()),
         None,
     ] {
         let refused = mean.converted("dB", limit.as_ref()).unwrap_err();

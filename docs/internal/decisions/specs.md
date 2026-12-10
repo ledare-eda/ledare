@@ -946,11 +946,11 @@ by positions as `worst`'s are, with a label that names each by its key in `{}`
 (`"ratio_{}"`), and a limit that is a quantity, the same for every key, or
 `each(...)`, one to each key, the values' own keys or positions, matched to them
 by their names, as the label names them, as each output's weight is
-(`within_relative(weights, tolerance)`). Every key's limit is made, and its
-value converted into the limit's unit, before any is recorded, so that one that
-can't be, as an empty range, refuses the statement whole. A key's value may be
-several (`worst`), as the CDAC's DNL and INL are at every code. One statement
-then states one requirement, as a document's row would, and a test's
+(`within(ratios, weights, relative = tolerance)`). Every key's limit is made,
+and its value converted into the limit's unit, before any is recorded, so that
+one that can't be, as an empty range, refuses the statement whole. A key's value
+may be several (`worst`), as the CDAC's DNL and INL are at every code. One
+statement then states one requirement, as a document's row would, and a test's
 measurements come out grouped by label rather than by key, an order that no
 reader depends on. *Rejected:* a `for` loop of expectations (its statements are
 code that a document can't state, and the loop hides that they are one
@@ -1050,15 +1050,16 @@ dimension than its limit raises, as does a value or a limit that is a number, 0
 too, or a message that isn't a quantity, and a unit beside the value, as a
 number's unit string was, each naming what to write instead
 (proposals/done/units.md, step 3, which removed the old forms outright, as the
-user decided on 2026-11-18); so does a range whose bounds are in two units, a
-tolerance of `within` in another unit than the unit of its target's differences
-(`difference_unit`: dB about a level, K about degC, the target's own else), and
-`within_relative` about a level or degC, whose 0 is no quantity. A label's
-measurements are in one unit at every condition; a check's conditions run in
-shards of their own, so the spec test fails a label that two of them record in
-two units (`reports.unit_problems`), as its worst and the tables compare them,
-and a run in one process, as a sweep's, records it as its test's error and drops
-its summary (`reports.summarize`). What a spec computes is an expression, whose
+user decided on 2026-11-18); so does a range whose bounds are of two kinds or
+don't convert into each other, which converts its upper bound into its lower
+bound's unit, and a band of a kind that its target doesn't take or a tolerance
+that the band doesn't take about it ("A band about a target states its kind,
+..."). A label is recorded in one unit ("A label is recorded in one unit, ...");
+a check's conditions run in shards of their own, so the spec test fails a label
+that they record in two units or hold to limits typed in two
+(`reports.unit_problems`), as its worst and the tables compare them, and a run
+in one process, as a sweep's, records it as its test's error and drops its
+summary (`reports.summarize`). What a spec computes is an expression, whose
 units the format combines, `0.95 * condition().vdd`, where a Python spec made a
 quantity of it by hand, unchecked, as no arithmetic on quantities was added (the
 user's decision of 2026-11-16). The framework gives the units of what it
@@ -1077,12 +1078,129 @@ which no document states); a message for each quantity (proposals/done/units.md,
 "Rejected"); units carried through arithmetic by Python quantity objects (specs
 and benches are to become data, whose expressions are where units will be
 checked, so the Python would be replaced); unit strings (unchecked, beside the
-requirement's typed field); a tolerance in any unit of its target's differences'
-dimension (a range's bounds would be in two units); 0 as a number for any
-quantity (0 °C isn't no temperature); the old forms kept as a shorthand for a
-quantity (a compatibility layer, which would stay; proposals/done/units.md,
-"Rejected"); a functional check as a quantity in `1` (every report of one would
-change, and a condition has no unit).
+requirement's typed field); 0 as a number for any quantity (0 °C isn't no
+temperature); the old forms kept as a shorthand for a quantity (a compatibility
+layer, which would stay; proposals/done/units.md, "Rejected"); a functional
+check as a quantity in `1` (every report of one would change, and a condition
+has no unit).
+
+**A band about a target states its kind by one keyword of `within`,
+`absolute = ...`, `relative = ...` or `factor = ...`; the target's kind decides
+which it takes, the value converts into the target's unit and is recorded in it,
+a tolerance converts within its kind into the unit that the band reads it in,
+and the band's domain is held before the band is formed
+(proposals/decibels_and_ratios.md, "A band about a target says its kind", step
+1).** `within(value, target, tolerance)` and
+`within_relative(value, target, fraction)` differed by a suffix, and about a
+target that is a number their third arguments looked alike: leaving the suffix
+out turned a relative tolerance of 2 % into an absolute one of 0.02, which only
+the mismatch of a target in `A/A` and a fraction in `1` caught, by accident. Now
+`within` takes exactly one keyword, and neither `within_relative` nor a
+tolerance by position remains (format.proto's `Tolerance.by`, a oneof; the
+reader refuses none, two and a third positional argument, and the structure a
+model that states none). `absolute` is the target less to the target plus a
+tolerance in any unit of the target's differences that converts into it, `K` of
+`degC`'s; `relative` the same of a fraction of the target's magnitude, a number
+or a quantity of dimension `1`, so that a negative target's band is as wide as a
+positive one's; and `factor` the target over a factor to the target times it, a
+number or a quantity of dimension `1`, or about a target in dB or a level the
+target less to the target plus a factor in dB, the band that "within 0.05 dB"
+means (`limits::absolute`, `relative`, `factor`). A linear target takes any of
+the three; a target in dB or a level, `factor` alone; a temperature in `degC`,
+`absolute` alone, as a ratio of temperatures in `degC` depends on where their
+zero is; and a compound unit with a logarithmic part, a slope as `dB/K` or a
+density as `dB/Hz` or `dBm/Hz`, none, as a value or as a target, as `dB/Hz` may
+be a noise density or a filter's slope and the unit names no tolerance:
+`between`, of two written bounds, holds one. A tolerance in dB about a linear
+target is refused, saying to hold the value and its target in dB, not to convert
+the tolerance: as an amount, 0.05 dB is no factor of 1.0058. Before a band is
+formed, an absolute tolerance and a fraction are finite and not negative, a
+linear factor finite and at least 1 and one in dB finite and at least 0 dB, and
+a factor's target finite, and positive where it is linear: about −∞ dB, a gain
+of none, both edges would be −∞ and a response of no gain would pass; and a band
+whose edge comes out infinite is refused. A range's upper bound converts into
+its lower bound's unit within its kind, in which the range is recorded, and
+units of two kinds, or that no unit relates, as `dB/Hz` and `dB/kHz`, are
+refused (`quantity::convert` relates no densities of dB over different units).
+The rules of a limit's units are one crate, `bounds` (ledare/spec/bounds.rs),
+which the checker, planning (limit_units.rs) and the core (recording.rs,
+`band_limit` and `range_limit`, which the view's `stated_limit` calls too) call,
+so that the three refuse alike and in one wording; the checker holds a
+tolerance's unit to them where it knows the target's and the tolerance's units
+exactly, its dimension else, that of the target's differences or, but of `degC`,
+of the target, as a difference of levels may give, the target's and not the
+value's, as the run reads the tolerance in the target's unit; and a band to its
+target's kind where it types the target as a level, `degC` or a compound unit. A
+linear factor's band whose lower edge rounds to 0 about a positive target is
+refused, as it would accept a value of none. Until step 4, a gain in `V/V` about
+a target in dB converts as before, which the RC low-pass's passband needs.
+*Rejected:* a tolerance by position kept beside the keywords (its default would
+be one of three meanings, the mistake that the suffix made); the rules in each
+of the checker and the core (two wordings, which drifted before); a factor in dB
+about a linear target converted into a linear factor (a dB's factor needs an
+amplitude's or a power's, which step 2's conversions name); a factor's band
+about a target in dB computed as a ratio of linear values (the same band, in the
+target's unit, where the margin is in dB); a band of any kind about a compound
+logarithmic unit with a rule that tells a density from a slope (no block states
+one, and `between` holds it).
+
+**A label is recorded in one unit: the unit that its records take where they
+take one, and, where they take units that differ within a kind but are held to
+limits that the checker types in one, that typed unit, into which the report
+converts every record where it assembles the label's records and again where a
+check's shards merge; each measurement records the checker's unit
+(`Measurement.typed_unit`), and a label whose records the checker types in two
+units is refused, by the checker where it knows the labels and by the report
+where it assembles them (proposals/decibels_and_ratios.md, "What a report
+keeps", step 1).** A report refused a label that two conditions recorded in two
+units, so that an axis written `500 mV` and `1 V`, two requirements that a file
+spells in `mV` and in `V`, or a table whose cases it so spells decided whether a
+report was accepted, though a file's spelling changes no meaning. The checker's
+unit is the spec's own text and depends on no file: a field's declared unit, a
+unit written in the spec, an axis's first written value's, a table's or a keyed
+dict's first case's, of the limit's first bound, the bound of `at_least` and
+`at_most`, the lower of `between` and the target of `within`
+(`spec_format::check_typed`, `TypedLimits`, of the first typing, which the
+runner's loading keeps and the evaluation stamps on each record). Every summary
+passes through the conversion (`summaries::label_units` and `into_unit`, in
+`summarize`), and so does a merge, of all its shards' records and summaries'
+worsts before it combines them (`merges::merge`), so that a merge records what a
+whole run does however its shards came: a record's value, its limit's bounds,
+its statistic's estimate and every member's figures convert, and its margin as
+the difference that it is; its verdict and its relative margin are its
+expectation's, as a conversion is how a record is shown and never what it
+judged, so that a value within a rounding of an edge in one unit keeps the
+verdict that its expectation gave it, and the label's counts and worst stay its
+records'. A label whose records agree keeps their unit, as before, so a
+requirement stated in `mV` for a field of `V` records in `mV`; a shard alone
+records a label as its own records give it, and so does a key of `each(...)`
+that some conditions lack where its records take one, even after a whole merge,
+so that the recorded unit can differ from what a decision of the whole test
+would record, as proposals/decibels_and_ratios.md's "What a report keeps" has
+it, while no verdict and no report's acceptance does. Two expectations may share
+a label where the checker types their limits in one unit, and are refused where
+it doesn't, however a file spells them: the checker refuses them where it knows
+the labels, by its first typing alone, as a retyping at an axis's other written
+units checks the expressions and their bounds and not the unit that the run
+records; where only a run's results show that two share one, as a key of
+`each(...)` that a measurement names beside a label written out, the report
+does, as each record carries its typed unit (`reports.unit_problems`). Records
+of two kinds, as `V/V` and `dB`, are refused, as they were. A merge holds its
+shards' summaries' worsts to these rules as it holds their measurements, before
+it combines any counts or chooses a worst (`summaries::refusals`), so that
+shards that hold a label's summary alone, typed in `dBm` and in `dBW`, are
+refused as their measurements would be. *Rejected:* a decision of the whole test
+before anything simulates, which the report action took from planning's
+resolution of each limit's unit at every condition (planning reads no table's
+case and no keyed dict's entry, so that a table's file spelling still decided,
+and only the run shows a key of `each(...)` that names another expectation's
+label, so that it needed the conversion where records are assembled beside it:
+two mechanisms, where this one covers both); always the checker's unit (every
+report of a requirement stated in `mV` for a field of `V` would move to `V`);
+two expectations of one label refused by their run's units alone (a file's
+spelling would decide whether a report is accepted); the label typed by every
+retyping of an axis (a label that limits of one typing share would be refused at
+a typing that the run never records).
 
 **A measurement type returns each figure of its result as a quantity in the
 exact unit string by which the figure's field states its dimension
@@ -1262,45 +1380,50 @@ bound of -inf dB, where the difference would be NaN; of a statistic held to a
 range, the bound checked is the one whose margin, so scored, is nearer failing,
 an infinite end too. A range with one infinite end is relative to its finite
 end, as the one-sided limit that it is, where half its infinite width would make
-every relative margin a zero. A relative margin is a ratio to the limit, which
-of a level or of degC is a ratio to a reference, 0 dBm or 0 °C, not to none of
-the quantity, so it is recorded of V, uA, %, LSB and slopes, and not of levels
-or degC: such a measurement is marked `no_relative_margin`, explicitly, as an
-unset relative margin is one of 0, which proto3 doesn't write, so that every
-report kept its bytes. Readers read the mark, never a missing field
-(`reports.relative_margin`). A label any of whose measurements is marked is
-ranked by margin, which is in its one unit, and the spec test prints its worst's
-margin in the unit of its limit's differences, "margin +3.2 dB". One order ranks
-every label's measurements, a summary's and a merge's: a margin that isn't a
-number before any, -inf too, then one that failed before any that passed, as a
-failing -0 and a passing +0 tie, then the least (ledare/spec/order.rs); no
-report that a check wrote before held a failing measurement ranked behind a
-passing one, so that none changes. A merge's summary is that of all its shards'
-measurements (`reading.merge`), as a shard's worst, ranked by relative margin
-alone, needn't be the label's where another shard's measurement has none; every
-report that a check writes holds its measurements. Of shards that hold only
-their summaries, as tables' fixtures do, each shard's counts are combined, and
-the worst is the least of theirs where they rank alike, which is exact, as a
-label's measurements are all quantities or none (`reports.unit_problems`), so
-all marked or none; where they don't, the merge raises rather than guess. A
-shard whose measurements of a label are fewer than its summary counts, as of a
-report merged from one without them, counts by its summary. Every summary, a
-run's, a shard's or a merge's, passes through the one check of a label's units
-(`reports.unit_problems`): a label recorded in two units, or as quantities and
+every relative margin a zero. A limit of no size, a bound of 0 or a range of one
+value, is relative to one of its dimension's normative unit in its own unit,
+1000 of `mV` (`limits::margins_in`, `recording::normative_one`), where it was
+relative to 1 in its unit, so that `at_most` of 1 mV against 0 V and against 0
+mV score alike and a prefix reorders no label's worst. A relative margin is a
+ratio to the limit, which of a level or of degC is a ratio to a reference, 0 dBm
+or 0 °C, not to none of the quantity, so it is recorded of V, uA, %, LSB and
+slopes, and not of levels or degC: such a measurement is marked
+`no_relative_margin`, explicitly, as an unset relative margin is one of 0, which
+proto3 doesn't write, so that every report kept its bytes. Readers read the
+mark, never a missing field (`reports.relative_margin`). A label any of whose
+measurements is marked is ranked by margin, which is in its one unit, and the
+spec test prints its worst's margin in the unit of its limit's differences,
+"margin +3.2 dB". One order ranks every label's measurements, a summary's and a
+merge's: a margin that isn't a number before any, -inf too, then one that failed
+before any that passed, as a failing -0 and a passing +0 tie, then the least
+(ledare/spec/order.rs); no report that a check wrote before held a failing
+measurement ranked behind a passing one, so that none changes. A merge's summary
+is that of all its shards' measurements (`reading.merge`), as a shard's worst,
+ranked by relative margin alone, needn't be the label's where another shard's
+measurement has none; every report that a check writes holds its measurements.
+Of shards that hold only their summaries, as tables' fixtures do, each shard's
+counts are combined, and the worst is the least of theirs where they rank alike,
+which is exact, as a label's measurements are all quantities or none
+(`reports.unit_problems`), so all marked or none; where they don't, the merge
+raises rather than guess. A shard whose measurements of a label are fewer than
+its summary counts, as of a report merged from one without them, counts by its
+summary. Every summary, a run's, a shard's or a merge's, passes through the one
+check of a label's units (`reports.unit_problems`): a label held to limits that
+the checker types in two units, or recorded in two units, or as quantities and
 numbers, has no summary but its test's error, once, so that a merge of a sweep's
-report, or of shards that each record one unit, shows the error, not a pass.
-*Rejected:* a relative margin of a level or of degC (it would change with the
-reference: a margin of 3 dB is the same at 40 dB and at 3 dB, and 10 K the same
-at 0 °C and at 125 °C); `relative_margin` with presence (`optional`), which
-proposals/done/units.md proposed (a number's relative margin of 0, which no
-report wrote, would read as none recorded, and a level's margin of 0 as a
-relative margin of 0: the mode would be inferred from a missing field); a
-relative margin of 0 written as such (every report would gain a line for each
-margin of 0, as of each functional check that passes); a merge of the shards'
-worsts alone (the one of least margin may be in a shard whose worst was ranked
-by relative margin); NaN ranked as -inf (a gain of 0 against a finite bound in
-dB, -inf, would tie with one that failed to measure, and the first would be
-recorded).
+report, or of shards that each record one unit, shows the error, not a pass ("A
+label is recorded in one unit, ..."). *Rejected:* a relative margin of a level
+or of degC (it would change with the reference: a margin of 3 dB is the same at
+40 dB and at 3 dB, and 10 K the same at 0 °C and at 125 °C); `relative_margin`
+with presence (`optional`), which proposals/done/units.md proposed (a number's
+relative margin of 0, which no report wrote, would read as none recorded, and a
+level's margin of 0 as a relative margin of 0: the mode would be inferred from a
+missing field); a relative margin of 0 written as such (every report would gain
+a line for each margin of 0, as of each functional check that passes); a merge
+of the shards' worsts alone (the one of least margin may be in a shard whose
+worst was ranked by relative margin); NaN ranked as -inf (a gain of 0 against a
+finite bound in dB, -inf, would tie with one that failed to measure, and the
+first would be recorded).
 
 **A test names the passive corners at which it measures, as it names its MOSFET
 corners; one that names none measures with typical resistors and capacitors.**
@@ -1675,9 +1798,9 @@ measured quantity figure in its exact unit before any simulation runs. So
 LowPassResponse gives its gain as the response's magnitude in V/V, as the
 preamplifiers' Python benches computed it, where the RC low-pass's computed it
 in dB, 20 log10 of it; the RC low-pass's spec holds it within 0.05 dB of 0 dB,
-`within(response.gain, q("0 dB"), q("0.05 dB"), ...)`, whose report records it
-in dB, as the OTA's DC gain in V/V is held to its requirement in dB. The
-conversion is the quantity crate's, 20 times the platform's log10 of the
+`within(response.gain, q("0 dB"), factor = q("0.05 dB"), ...)`, whose report
+records it in dB, as the OTA's DC gain in V/V is held to its requirement in dB.
+The conversion is the quantity crate's, 20 times the platform's log10 of the
 magnitude, as numpy's was, so that each of the RC low-pass's records stayed the
 Python's to the bit (proposals/done/measurements.md, step 6). *Rejected:* the
 gain in dB from the type (a level isn't a linear value, which arithmetic and
@@ -2947,11 +3070,11 @@ that must be in another unit of its dimension states it, `to(expr, "m")`, the
 quantity crate's node, which refuses a unit of another dimension; no unit is
 normalized implicitly; and the checker types each file field (`r()`, `p()`,
 `pdk()`) in its field's dimension, which states its kind — which the runner
-types again in the unit that its file states, of that kind — while typing each
-quantity figure of a measure's result in the exact unit its result field
-states.** The expectation core records a measurement in its limit's unit, so a
-limit's unit is its report's: the low-offset OTA's limit on its offset per
-threshold gradient,
+types again in the unit that its file states, of that kind, but a figure of no
+dimension in its field's declared unit — while typing each quantity figure of a
+measure's result in the exact unit its result field states.** The expectation
+core records a measurement in its limit's unit, so a limit's unit is its
+report's: the low-offset OTA's limit on its offset per threshold gradient,
 `0.1 * f * (condition().vdd / 2) / process().threshold_gradient`, is in
 `V/(V/m)`, which its Python spec stated in `m`, by a factor of exactly 1, so the
 spec writes `to(..., "m")`. A requirement read alone, `r().min_dc_gain`, is a
@@ -2960,18 +3083,32 @@ expression keeps, as the checker reads no file's values; the field is of `dB`,
 which takes `dB` alone ("Every Quantity field of every proto states its
 dimension and its kind, ..."), so the checker types it in `dB` too, and no
 file's unit decides what an expression of it computes; within a kind the two may
-still differ by a unit's scale, `mV` of a field of `V`, which converts exactly;
-a measure's quantity figure is always returned in its field's stated
-`(ledare.dimension)` unit (enforced by `quantity.check_result` in `program.py`
-and at the runner's extraction boundary in `figures.rs`), so the checker knows
-its runtime unit directly. `to` is a node of the evaluator's tree rather than
-the format's, so that the runner evaluates it as the checker types it.
-*Rejected:* units normalized to each dimension's normative unit (a gain stated
-in dB would be recorded in V/V, a phase margin in deg in rad); a unit field of
-an expectation (only a whole value or limit could state one, in a syntax beside
-the expression's); the checker typing file fields in a file's units (a variant's
-or a sweep's file may state another unit of the field's kind and dimension,
-which the schema allows).
+still differ by a unit's scale, `mV` of a field of `V`, which converts exactly,
+but not where the field is of no dimension: `1`, `%` and `ppm` differ to the
+evaluator by more than a scale, as a number scales a slope and a fraction
+cancels its denominator, so `q("10 dB/%") * r().fraction_pct` of a field of `%`
+is 1 dB where its file states `0.1 %` and, read in the file's unit, a slope of
+0.01 dB/% where it states `0.001`, which no band takes as a target; so such a
+figure reads in its field's declared unit (`scope::declared`), the checker's,
+and every product and quotient of it, alone, in a formula or in a table's case,
+computes what the checker typed; a measure's quantity figure is always returned
+in its field's stated `(ledare.dimension)` unit (enforced by
+`quantity.check_result` in `program.py` and at the runner's extraction boundary
+in `figures.rs`), so the checker knows its runtime unit directly. `to` is a node
+of the evaluator's tree rather than the format's, so that the runner evaluates
+it as the checker types it. *Rejected:* units normalized to each dimension's
+normative unit (a gain stated in dB would be recorded in V/V, a phase margin in
+deg in rad); a unit field of an expectation (only a whole value or limit could
+state one, in a syntax beside the expression's); the checker typing file fields
+in a file's units (a variant's or a sweep's file may state another unit of the
+field's kind and dimension, which the schema allows); a product's choice between
+scaling a slope and cancelling its denominator made of each operand's typed unit
+carried through the evaluator's tree (a formula's value and a table's case are
+evaluated apart and cached, so every value of the runner's scope would carry its
+typed unit too, where reading a figure of no dimension in its declared unit
+gives each expression the checker's units at its leaves); every figure read in
+its field's declared unit (a requirement stated in `mV` for a field of `V` would
+be recorded in `V`).
 
 **An expression of a Monte Carlo statistic is the estimate's arithmetic, as
 spec.py's `Estimate` takes Python's numbers and quantities, and `to(x, "unit")`
@@ -3022,10 +3159,11 @@ name, of `bench().<instance>`, `monte_carlo(bench().<instance>, samples = n)` or
 `gradients(bench().<instance>)`, and a hook's fixture `bench().<fixture>` or
 `testbench(bench().<fixture>, ...)`; so a bench's fixtures and its measurements
 are one namespace, which the checker holds a model to. An expectation is
-`at_least`, `at_most`, `between`, `within` or `within_relative` of its value and
-its limit's operands, and `label = "..."`, and where its limit holds a guideline
-of the PDK's, `holds = "RESISTOR_SIZE"` (below); a test's conditions are a
-product of `corners`, `passive_corners`, `temperatures` and `supplies`, as
+`at_least`, `at_most`, `between` or `within` of its value and its limit's
+operands, a band's with the keyword of its kind ("A band about a target states
+its kind, ..."), and `label = "..."`, and where its limit holds a guideline of
+the PDK's, `holds = "RESISTOR_SIZE"` (below); a test's conditions are a product
+of `corners`, `passive_corners`, `temperatures` and `supplies`, as
 conditions.py's, their values numbers in degC and fractions of the nominal
 supply, and of `sweep`, an axis of the block's own, its values quantities
 (below). A test is named without `test_`, which its reports add (the proposal's
@@ -3570,58 +3708,61 @@ connected; every element's value, every argument and every fixture's parameter
 of its dimension; every role bound to a net or an element of its kind that the
 fixture has, and every required parameter given; every name that a spec reads
 one that its bench or the framework has, a population read through a statistic
-of its kind; every expectation's value and limit of one dimension, a tolerance
-of its value's differences and a relative one a number, and, where it knows a
-limit's units as the run gives them, a range's bounds in one unit, a tolerance
-in its target's differences' unit itself and a relative one about no level or
-degC, as the expectation core holds them, and refuses any statistic whose
-samples' exact unit has no normative unit (such as `dB`, `dB/Hz`, `dB/Hz^(1/2)`,
-or `g^34`); and every hook answered either way, one DC state typical.** A name
-resolves to a requirement's or a parameter's field's dimension, a number's `1`,
-a fixture's parameter's dimension, a measure's result's field's exact unit
-(since both `program.py`'s `_checked` and the runner's extraction boundary in
-`figures.rs` hold every result's quantity to its field's stated
-`(ledare.dimension)`), and a statistic's figure's, a sensitivity's over its
-gradient's, and `pi()` is the constant, a number; so a limit's unit is known
-statically (`fixed: true`, propagated by `expression_exact` strictly when every
-leaf outside `to(..., "<unit>")` is exact — never extrapolating from a
-representative unit of an unfixed operand) from literals, constants, numbers
-(including numeric fields, `condition().supply_scale`, and
-`schematic().mosfets[...].multiplier`), the condition's own figures (which the
-runner gives in their fields' dimensions, `vdd` in `V`), tables whose cases are
-all fixed in one unit, and a measure's result's quantity figures (never an exact
-length `ledare.Length` or PDK `*_nm`, which stay typed in `m` and unfixed, nor
-`layout()` figures, which are file-backed in `BlockUnderTest`, nor a statistic),
-or where `to(..., "<unit>")` fixes it, itself or through a formula, which keeps
-the exactness that its expression has in place. Typing exact lengths in `nm`
-statically was tried and removed because changing lengths' static spelling
-ripples into table-choice combinations, unit grammar-length bounds (including
-sensitivity quotients), and fallback diagnostics on unfixed expressions. The
-runner reads exact lengths in `nm`. When preparing an expectation for recording,
-`between` requires identical evaluated bound units, and `within` requires the
-evaluated tolerance unit to match the target's difference unit. Where an
-expression or limit bound reads any non-exact operand outside `to(...)`, the
-checker makes no new refusal and runs only its dimension checks, and, as before,
-`within_relative`'s check of its target's zero, which refuses a target that it
-types as a level or in `degC`; the checker first types a swept axis in its first
-stated unit, then checks the other swept units in combination. Thus
-`within(gain, q("0 V/V"), q("0.05 dB"))`,
-`within(v, condition().vdd / 2, q("10 mV"))`,
-`within(m.gain, m.gain, q("10 dB"))`, `between(m.gain, m.gain, q("100 dB"))`,
-`between(each(m.levels), each(m.levels), q("5000 mV"))`,
-`within(response.dc_gain, to(r().min_gain, "dB") + q("0 dB"), q("1 V/V"))`,
-`within(q("0 dBm"), q("0 dBm"), q("1 mW"))`, and
-`within(q("1 dBV"), q("2 dBV"), q("1 dBV"))` are all refused at check time in
-the run's words (while exact `within` about a level target accepts `dB`, and
-exact `within` about a linear target accepts a matching linear tolerance even
-for a level value), whereas a limit reading a file's quantity field (`r()`,
-`p()`, `pdk()`), an exact length, a `layout()` figure, a `process()` gradient, a
-swept axis, a multi-unit or unfixed table, or a statistic is held to its
-dimension (ledare/spec/recording.rs). Because every `.spec` statistic (`sigma`,
-`mean`, `threshold_sensitivity`, `current_factor_sensitivity`) calls the core
-with `unit = None`, samples whose exact unit has no normative unit are refused
-at check time, and samples of any unit that establish no normative unit at run
-time (`ledare/spec/runner/evaluation.rs`), in a statistic's own name
+of its kind; every expectation's value and limit of one dimension, a band of a
+kind that its target takes, a tolerance of its value's differences and a
+relative one a number, and, where it knows a limit's units as the run gives
+them, a range's bounds of one kind that convert into each other and a band's
+tolerance in a unit that the band takes about its target, as the expectation
+core holds them, by the same rules (ledare/spec/bounds.rs, "A band about a
+target states its kind, ..."); every label that it knows typed in one unit by
+its first typing ("A label is recorded in one unit, ..."); and refuses any
+statistic whose samples' exact unit has no normative unit (such as `dB`,
+`dB/Hz`, `dB/Hz^(1/2)`, or `g^34`); and every hook answered either way, one DC
+state typical.** A name resolves to a requirement's or a parameter's field's
+dimension, a number's `1`, a fixture's parameter's dimension, a measure's
+result's field's exact unit (since both `program.py`'s `_checked` and the
+runner's extraction boundary in `figures.rs` hold every result's quantity to its
+field's stated `(ledare.dimension)`), and a statistic's figure's, a
+sensitivity's over its gradient's, and `pi()` is the constant, a number; so a
+limit's unit is known statically (`fixed: true`, propagated by
+`expression_exact` strictly when every leaf outside `to(..., "<unit>")` is exact
+— never extrapolating from a representative unit of an unfixed operand) from
+literals, constants, numbers (including numeric fields,
+`condition().supply_scale`, and `schematic().mosfets[...].multiplier`), the
+condition's own figures (which the runner gives in their fields' dimensions,
+`vdd` in `V`), tables whose cases are all fixed in one unit, and a measure's
+result's quantity figures (never an exact length `ledare.Length` or PDK `*_nm`,
+which stay typed in `m` and unfixed, nor `layout()` figures, which are
+file-backed in `BlockUnderTest`, nor a statistic), or where `to(..., "<unit>")`
+fixes it, itself or through a formula, which keeps the exactness that its
+expression has in place. Typing exact lengths in `nm` statically was tried and
+removed because changing lengths' static spelling ripples into table-choice
+combinations, unit grammar-length bounds (including sensitivity quotients), and
+fallback diagnostics on unfixed expressions. The runner reads exact lengths in
+`nm`. When preparing an expectation for recording, `between` converts its upper
+bound into its lower bound's unit within its kind, and `within` takes a band of
+a kind that its target takes and a tolerance that the band takes about it. Where
+an expression or limit bound reads any non-exact operand outside `to(...)`, the
+checker makes no new refusal of a tolerance's unit and runs only its dimension
+checks, but holds a band to its target's kind where it types the target as a
+level, in `degC` or in a compound unit with a logarithmic part; the checker
+first types a swept axis in its first stated unit, then checks the other swept
+units in combination. Thus `within(gain, q("0 V/V"), absolute = q("0.05 dB"))`,
+`within(m.gain, m.gain, absolute = q("10 dB"))`,
+`between(m.gain, m.gain, q("100 dB"))`,
+`within(response.dc_gain, to(r().min_gain, "dB") + q("0 dB"), factor = q("1 V/V"))`,
+`within(q("0 dBm"), q("0 dBm"), factor = q("1 mW"))`, and
+`within(q("1 dBV"), q("2 dBV"), factor = q("1 dBV"))` are all refused at check
+time in the run's words (while a factor in dB about a level target is accepted,
+and a linear tolerance about a linear target in any unit of its kind, even for a
+level value), whereas a limit reading a file's quantity field (`r()`, `p()`,
+`pdk()`), an exact length, a `layout()` figure, a `process()` gradient, a swept
+axis, a multi-unit or unfixed table, or a statistic is held to its dimension
+(ledare/spec/bounds.rs). Because every `.spec` statistic (`sigma`, `mean`,
+`threshold_sensitivity`, `current_factor_sensitivity`) calls the core with
+`unit = None`, samples whose exact unit has no normative unit are refused at
+check time, and samples of any unit that establish no normative unit at run time
+(`ledare/spec/runner/evaluation.rs`), in a statistic's own name
 (`threshold_sensitivity`, not the core's `gradient_sensitivities`), with shared
 `spec_format::no_normative_unit` wording: for unspecified ratio levels (`dB`,
 `dB/Hz`, `dB/Hz^(1/2)`), it derives only converting linear suggestions keeping
@@ -3660,41 +3801,46 @@ states in mV would be refused, which the run takes); the checker refusing every
 bound whose unit it can't know and requiring `to(..., "unit")` in specs (it
 refuses working specs — `blocks/fd_ota/fd_ota.spec`,
 `blocks/mirror_bank/mirror_bank.spec`, and the many limits that read `r()` —
-whose units already agree); the expectation core converting a tolerance or a
-bound into the target's unit (a tolerance in dB about a target in V/V has no
-conversion — 0 dB would be 1 V/V — and "A measurement's figures reach the core
-as quantities ..." already rejects a tolerance in any unit of its target's
-differences' dimension other than its own); a limit's dimension alone, as the
-checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed it and
-failed the run).
+whose units already agree); a tolerance or a bound converted across kinds (a
+tolerance in dB about a target in V/V has no conversion as an amount — 0 dB
+would be 1 V/V — so a tolerance and a range's bounds convert within their kind
+alone, "A band about a target states its kind, ..."); a limit's dimension alone,
+as the checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed
+it and failed the run); the checker's typing of a unit that isn't exact applied
+to its tolerance's kind (an expression's arithmetic of an axis that the spec
+writes in two units can give another kind at each: times `q("10 dB/%")`, an axis
+written `q("0.1 %")` and `q("0.001 1")` is in dB at the one and in dB/% at the
+other, which the checker types at each written unit and planning holds as the
+run gives it, until step 4 of proposals/decibels_and_ratios.md refuses
+arithmetic on a slope).
 
 **When a target's checks are planned (`spec_runner::plan::plan`),
-`ledare/spec/runner/limit_units.rs` checks every `between`, `within` and
-`within_relative` expectation (including values wrapped in `each`, `worst`,
-`sum`, `greatest`, `least` or `peak_to_peak`) whose required operands have exact
-scalar units fixed by the target's files, its planned sweeps, non-population
-measures' declared fields, plain value formulas of those and plain scalar
-`derived` values of those, calling the three shared bound predicates in
-`ledare/spec/recording.rs` (`check_between_units`, `check_within_units`,
-`check_within_relative_target_unit`), and refuses a resolved bound-unit mismatch
-before anything simulates (even if a run might stop earlier for another reason
-before reaching that expectation); every unit check that neither the static
-checker nor planning makes is deferred to recording after simulating, where it
-runs if the expectation is reached.** The check runs once in `plan::plan` before
-any request is built (including in-process callers such as `data_run.calls`
-through `runner_extension.rs`), over the tests and resolved conditions that
-planning selects (`checked(spec, unsimulated, defers_layout)?.run`,
-`spec_formulas.expanded`, `resolve(&expanded, pdk)`), deduplicating each test's
-conditions by the unit tuple of only the swept axes read by that test's
-3-predicate limits so large sweeps pay once per distinct relevant axis-unit
-tuple. When any limit is refused, `plan::plan` returns the limit refusals alone
-before per-measure planning. An operand is eligible iff it is not a crossing
-bound (`!each`), converts with `spec_format::tree(bound, true)` with no
-statistics and every literal formula (including aliases of earlier literal
-formulas) substituted in place (matching `Formulas::in_place`; inside a formula
-definition itself, only earlier literal formulas bound above it are substituted,
-matching `Formulas::new`), every name resolves to an exact unit — a
-non-population measure's non-crossed figure is typed from its declared unit via
+`ledare/spec/runner/limit_units.rs` checks every `between` and `within`
+expectation (including values wrapped in `each`, `worst`, `sum`, `greatest`,
+`least` or `peak_to_peak`) whose required operands have exact scalar units fixed
+by the target's files, its planned sweeps, non-population measures' declared
+fields, plain value formulas of those and plain scalar `derived` values of
+those, calling the shared bound predicates of `ledare/spec/bounds.rs` through
+`ledare/spec/recording.rs` (`check_between_units`, `check_band_units`), and
+refuses a resolved bound-unit mismatch before anything simulates (even if a run
+might stop earlier for another reason before reaching that expectation); every
+unit check that neither the static checker nor planning makes is deferred to
+recording after simulating, where it runs if the expectation is reached.** The
+check runs once in `plan::plan` before any request is built (including
+in-process callers such as `data_run.calls` through `runner_extension.rs`), over
+the tests and resolved conditions that planning selects
+(`checked(spec, unsimulated, defers_layout)?.run`, `spec_formulas.expanded`,
+`resolve(&expanded, pdk)`), deduplicating each test's conditions by the unit
+tuple of only the swept axes read by that test's 3-predicate limits so large
+sweeps pay once per distinct relevant axis-unit tuple. When any limit is
+refused, `plan::plan` returns the limit refusals alone before per-measure
+planning. An operand is eligible iff it is not a crossing bound (`!each`),
+converts with `spec_format::tree(bound, true)` with no statistics and every
+literal formula (including aliases of earlier literal formulas) substituted in
+place (matching `Formulas::in_place`; inside a formula definition itself, only
+earlier literal formulas bound above it are substituted, matching
+`Formulas::new`), every name resolves to an exact unit — a non-population
+measure's non-crossed figure is typed from its declared unit via
 `spec_format::read_path(..., Across::Never)` where that unit is not `"any"`
 (with `reading.length` resolved to `"nm"`, matching `scope::length_of`,
 independent of how the static checker types exact lengths), a plain value
@@ -3716,9 +3862,9 @@ are `Unknown`, never an error; `layout()` figures carry provenance since a
 `BlockUnderTest` can state them in units such as `um`) — and
 `quantity::evaluator::check(&tree, &units)` succeeds (a `check` error is
 `Unknown`). Eligibility applies only to the operands each rule needs: `between`
-requires both bounds known, `within` requires target and tolerance known, and
-`within_relative` requires target alone known (so `within_relative` with an
-eligible scalar target and a crossing fraction is still decided at plan);
+requires both bounds known, and `within` its target, which decides which bands
+apply, and checks its tolerance's unit too where that is known (so a band with
+an eligible scalar target and a crossing tolerance is still decided at plan);
 everything else is `Unknown` and deferred to recording if reached. Refusals
 report in spec order (test order, then expectation order, then first refusing
 condition order) with the spec's location (`expectation.place`), the shared
@@ -3735,8 +3881,8 @@ selection, staging, aggregation and naming; ten disagreements in two reviews);
 running `evaluation.rs` on fabricated results (results are not representative of
 extractions, value-dependent errors are not separable from unit refusals, and
 placeholder values can decide a unit outcome); leaving all of it to the run (34
-of 34 statically undecided `between`/`within`/`within_relative` limits in the
-repository are decidable at plan time by this narrow check).
+of 34 statically undecided `between` and `within` limits in the repository were
+decidable at plan time by this narrow check).
 
 **An expectation states the guideline of the PDK's that its limit holds as
 `holds = "<name>"`, after its `label`, the name of a value of `ledare.Holds`
@@ -3980,7 +4126,7 @@ report holds the Python's measurements and summaries. A limit of each key's own,
 which the mirror bank's ratios need, each output's centre its weight, is a bound
 of an `each(...)` expectation's limit written `each(...)` of a path of a
 measure's result across a collection,
-`within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = "ratio_{}")`,
+`within(each(point.ratios), each(point.weights), relative = r().max_ratio_error, label = "ratio_{}")`,
 as spec.py's `each` took a mapping of one to each key: any of a limit's bounds,
 a tolerance's too, the model marking it (`Expression.each`), the checker typing
 it as the value's path (one path, of the value's dimension, a quantity), and the
@@ -4299,39 +4445,40 @@ two units (`summaries::unit_problems`), in every shard's report and every
 merge's. A refusal of either, whose line is its label's, records the label, and
 of one expectation held at groups alone that expectation's position
 (`TestError.label`, `TestError.expectation`), and is made again of a merge's
-measurements, keyed by test and label, its units in their sorted order, so that
-shards that each refused it, merged in any order, say it once and alike
-(`summaries::refuse_mixed_units`). A test's `after_layout` subset of its
-conditions, which the check after layout runs alone ("A test may narrow its
-post-layout conditions ..."), runs each group of each of its reductions over
-conditions whole or not at all, which the plan holds on both checks, as it holds
-the subset itself, before any solve (`groups::whole_after_layout`): after layout
-a group covers the points that it covers before layout, one claim under its
-label at both stages, the subset dropping whole groups alone; the check after
-layout deals and runs the group cases of the groups that it runs, their
-conditions by their indices in the full list, beside the subset's conditions'
-cases. *Rejected:* a group of an `after_layout` subset over the points that the
-subset keeps (a spread over fewer points after layout would be another claim
-under its label, which its value could only shrink); a label of mixed kinds
-counted as evaluations (each reader would tell the kinds apart by every
-measurement, where the summary's worst tells them by one, and the view's line
-would hold conditions' cells and groups both, which it shows apart); an
-`each(...)` over keys known only to the run refused beside any expectation held
-at groups (it would refuse what no key collides in), or its collision left to
-the readers (the rule would not hold); a merge's refusals told apart by their
-words (two shards in two orders of units would say one refusal two ways); the
-expectation evaluated at each of its group's conditions and the worst kept (a
-group gives one value, which its conditions share); a group's error recorded as
-a measurement of no value (a value of no unit, which the expectation core
-refuses, where the test's error names the member's point); a failed member's
-record kept in the group's record beside a value (a measurement that the error
-leaves unrecorded would hold it nowhere); the records nested, each reduction's
-members holding their earlier reductions' records (a record read by several
-members would be repeated); the members ordered by their values or by their
-points' words (a tie and the first value that is no number would be named by
-what no reader sees in the conditions' order); a group's condition with its
-collapsed axes at their first condition's values (a reader would take it for one
-of its test's, as the proposal's "What a report keeps" refuses).
+measurements and its shards' summaries' worsts, keyed by test and label, its
+units in their sorted order, so that shards that each refused it, merged in any
+order, say it once and alike (`summaries::refusals`, `record_refusals`). A
+test's `after_layout` subset of its conditions, which the check after layout
+runs alone ("A test may narrow its post-layout conditions ..."), runs each group
+of each of its reductions over conditions whole or not at all, which the plan
+holds on both checks, as it holds the subset itself, before any solve
+(`groups::whole_after_layout`): after layout a group covers the points that it
+covers before layout, one claim under its label at both stages, the subset
+dropping whole groups alone; the check after layout deals and runs the group
+cases of the groups that it runs, their conditions by their indices in the full
+list, beside the subset's conditions' cases. *Rejected:* a group of an
+`after_layout` subset over the points that the subset keeps (a spread over fewer
+points after layout would be another claim under its label, which its value
+could only shrink); a label of mixed kinds counted as evaluations (each reader
+would tell the kinds apart by every measurement, where the summary's worst tells
+them by one, and the view's line would hold conditions' cells and groups both,
+which it shows apart); an `each(...)` over keys known only to the run refused
+beside any expectation held at groups (it would refuse what no key collides in),
+or its collision left to the readers (the rule would not hold); a merge's
+refusals told apart by their words (two shards in two orders of units would say
+one refusal two ways); the expectation evaluated at each of its group's
+conditions and the worst kept (a group gives one value, which its conditions
+share); a group's error recorded as a measurement of no value (a value of no
+unit, which the expectation core refuses, where the test's error names the
+member's point); a failed member's record kept in the group's record beside a
+value (a measurement that the error leaves unrecorded would hold it nowhere);
+the records nested, each reduction's members holding their earlier reductions'
+records (a record read by several members would be repeated); the members
+ordered by their values or by their points' words (a tie and the first value
+that is no number would be named by what no reader sees in the conditions'
+order); a group's condition with its collapsed axes at their first condition's
+values (a reader would take it for one of its test's, as the proposal's "What a
+report keeps" refuses).
 
 **A statistic reads a derived value of each sample, a reduction over its test's
 conditions of one population of Monte Carlo samples' figure,
@@ -5718,170 +5865,170 @@ check holds nothing of nor any error of its test, states its expectation's limit
 only where the view knows it to be exactly the limit that the runner would
 record of it at every condition, and none elsewhere: a missing limit costs the
 reader a look at the spec, where a wrong one misleads (results.rs,
-`stated_limit`). That is a limit of `at_least`, `at_most`, `between`, `within`
-or `within_relative` whose bounds each evaluate to one finite value at every
-condition, made by the runner's own functions (limits.rs) under the runner's own
-unit rules (recording.rs): a range's bounds in one unit, a tolerance in its
-target's differences, a relative one about a quantity of a true zero and of a
-fraction that converts to a number, a number's unit "1". None is stated of what
-the runner refuses, as an empty range, a negative tolerance or a guideline held
-by a lower bound; of a functional check; nor of a bound that varies with the
-condition, each key's own or one that the view can't evaluate. A bound that
-varies in units of one dimension, as a `sweep(...)` of 500 mV and 1.2 V, is its
-range in the first's unit, never the first value (fill.rs, `ranged`); and one
-that agrees at every condition in two units, as 400 mV and 0.4 V, is no one
-figure either, as the runner records each in its own unit and refuses a label
-recorded in two. A limit that holds a guideline (`holds`) is its own bound,
-which `holds` only names (signoff.md), and is stated as any other. The line
-carries the stated limit's text, written as a measured line's (`limit_text`),
-and its bounds (`Line.stated_low`, `stated_high`), from which the page's data
-writes its limit in short as a measured line's cells give theirs
-(results_html.rs, `limit_words`), the static page puts its unit in the unit's
-column, and the summary reads the text, so that a row's two stages read alike in
-each; beside the other check's measured line, in that line's unit, where every
-bound converts to it finite, else in its own, which the page's data holds to as
-well (`shown_unit`). The limit is set once on the line, rather than in each
-output from the spec, which would let them differ; and is tested against the
-runner's own record of each shape (results_tests.rs, `stated_alike`). Alone,
-without a measured line, its prefix is its largest bound's, where a measured
-line's is its largest value's. The pages follow the layout viewer's fragment
-rules (layout_library.md, "A GDS file is shown by Ledare's unified layout
-viewer, ..."), and their style and script reach nothing of a view that they
-hold; each fixture's picture is the schematic view of its scene alone
-(schematics.md, "A view of a scene alone, ..."), of which the page places a copy
-where it shows the fixture, a measurement's roles its annotations; a net of a
-fixture that the block's port is on is the block's net of the port's name in the
-page's `ledare:select`, and what a fixture's view selects lights the roles that
-bind it; and a selector names what a page opens with (`--focus`, its hash:
-`results`, a line `test/label` and its condition `test/label@3`,
-`test/label@ss,125` or `test/label@worst`, `test:<test>` its heading open,
-`how:test/label` a line under "How it is measured", and `rest` with "What the
-results rest on" open). There is one view, with results or without: the bench
-and spec browser that stood behind "Bench and spec" (its Spec and Bench lists,
-its back and forward, a section of each test, expectation, fixture, measurement,
-DC state and activity) is gone, as the owner found it inconsistent with the
-results and hard to read, nearly all of it already in a line's detail. What only
-it showed moved: a test's description, its conditions in words and its measures
-to a "+" on the test's heading row, which opens them in place (tightest first,
-where no heading row is, an "about the test" disclosure in a line's detail); a
-fixture's description above its picture under "How it is measured", and each of
-its elements' values as one tag of the element on the picture with its role and
-the operating point's readings, its expression on hover; the measurements that
-no line reads and what sign-off assumes, its DC states, activities and the
-spec's reasons for declaring none, to two lists under "What the results rest
-on". A page without results (`<block>_<pdk>_bench_view`) is the same table of
-Line and Limit, its detail opening on "How it is measured". The browser's
-selectors name the nearest thing: `expect:` a line; `measurement:` and
-`fixture:` the first line in the spec's order that the measurement or the
-fixture measures, under "How it is measured"; `state:`, `activity:`, a DC
-state's or an activity's bare name, in the hash as in `--focus`, and `overview`
-`rest`; `list:spec` and `list:bench` `results`. What the browser showed of a
-limit is behind "where the limit comes from" in a line's detail, closed until
-opened: each bound as written and its value, the names that it reads, each with
-its formula and value, and a formula's own beneath it, down to requirements,
-parameters and the condition (`Name.names`); and its files and the nominal
-supply are a muted line under the header. Conditions that are a full product of
-two or more axes are a grid of two, corner by temperature where both are, each
-other axis a switch above it that opens at the line's worst and follows the
-chosen condition, and "Across conditions" draws the switches' slice, the other
-slices faint; other conditions are a list. A line's tabs stand on a row of their
-own above all that they switch. Every row of the table is one line: a test's or
-a line's name takes the width that the pane leaves it beside the other columns
-and a strip of 150 px, shortened in its middle past it and whole in the detail,
-as names broken at underscores made rows of up to four lines; while the pointer
-is on a shortened name it is written whole over its cell and as much of the next
-as it needs, wrapping at the frame's edge. The revealed name stays out of the
-table's layout and leaves pointer events to the cells underneath. The browser's
-hover text came late and small for a name that is what the row is about. The
-results table writes a row's shared unit once in a muted column after Margin,
-with an empty heading so it adds only its cell's padding. The Limit, Worst and
-Margin cells share that unit only where their written units match, prefix
-included. A cell in a different unit keeps it, and degrees and percent stay with
-their figures. A functional check leaves the unit cell empty. A limit that
-differs between conditions shows its range, "≥ 58.5 to 71.2", its statement on
-hover. _Rejected:_ repeating the unit in every cell, which gave the names less
-room on a narrow page. In the spec's order each test's name heads its lines in a
-muted row of its own and the table has no Test column; tightest first, a row is
-its line's name alone, its test on hover and after a name that two tests' lines
-share, and the Test column stands only where every name fits whole beside it, as
-measured from the names; where the browser lays the table out wider than its
-frame all the same, as bold figures and long units are wider than their
-characters' estimate, the names give up what it lacks, measured, in their middle
-(table.mjs, `fitTable`). Both the table's and the pane's widths are followed,
-including font changes, while height changes leave the names alone. A strip's
-forbidden side is a band of 14 px at any width, its limit that far inside the
-strip's edge, the values scaled into the room between; a value past its limit
-widens its band only as far as it lies, at its true place. A line of
-`each({...})` judges its own member: the view carries each member's key, value
-and measures (`EachMember`), its label made as the runner makes it (several.rs,
-`Expectations::new`), so that its claim, its figure, its limit, its snapshot and
-how it is measured are its member's, not guessed from the label's text. The page
-orders and picks every worst of a line's conditions by the report's own rule
-(ledare/spec/order.rs), which the page's data carries as each cell's rank
-(results.rs, `worst_first`): its grid's and its list's worst, the switches'
-markers, the strips' worst dot and the kept conditions, never ranked anew in the
-script; a margin is the headroom to the bound that applies, positive inside it.
-A report's line is of the spec's expectation whose label it is exactly, a
-literal's or a declared member's, or of the collection's pattern that gives it
-with a key that the collection has, which no file declares, read as the runner's
-evaluation reads every kind it reads across, the spec's formulas in place: a
-measure's result's collection in the pool's results, and the layout's coupling
-into a net in the pool's block under test (results.rs, `owner`,
-`collection_keys`), any key, the empty one too, as the runner labels a member of
-a map's empty key, and of a population each case's keys only as the runner reads
-them, every sample's result there and its keys alike, as it refuses the case at
-a missing or errored result or a differing key; a line of none, or of several, a
-literal's and a pattern's among them, says so, and why. A test's conditions are
-one of each recorded identity on the page, what the report can tell apart: the
-corner, the passive corner, the temperature, the supply (as the report records
-it, in V) and each axis of the block's own by its name, value and unit, and the
-sample, 0 of a test's condition (results.rs, `condition_identity`). Conditions
-equal in every field that the runner's `resolve` sets are one: their calls are
-the same requests, their results the same values. A condition that overlapping
-products state twice is one cell, stated twice, which its hover text and the
-detail say, and its calls are named by its first index in the runner's order
-(`Condition.indices`); conditions that differ in a field the report doesn't
-record, as two supply scales of one voltage do, are one cell too, never
-silently: it names what differs (`Condition.alike`), and their evaluations are
-listed as several. A line's measurements join their conditions by identity, in
-any order and from any shard, as the merge joins shards dealt round-robin in the
-order that it is given them; of one condition, measurements equal in every field
-the report records are one, as the doubles that one set of results gives are
-written whole, and ones that differ, as a literal label and an `each` member of
-one label give, are each kept, the cell the one that the report's own order
-ranks worst, the rest listed in the detail. A condition without a measurement of
-the line is unmeasured, with the report's error there. A label whose
-measurements the report keeps without a summary, of units that don't convert to
-one another, is still a line: each of its evaluations in its own unit, with its
-own limit and verdict on hover and in the detail, no worst, no rank and no
-strip, one of several in a cell never called the worst, failing where any fails
-(`Line.mixed`); and no figure of the page is written in a unit that it wasn't
-converted to (`in_unit`). The view's action fails on one thing alone, a
-measurement of no condition of its test, with the test, the line and the
-condition named, which no report of the build that made the view can hold, as a
-page silently wrong is the worst outcome. _Rejected:_ ordering a line's
-conditions by margin in the page (its worst contradicts the report's where
-relative margins rank otherwise); matching a label by its pattern's prefix and
-suffix (another expectation's literal label could be claimed); a key inferred
-from the label alone (a stray line claimed a key that the collection doesn't
-have); a literal label preferred to a pattern that also gives it (a guess);
-identities rounded (1 A and 1.00000000001 A collided, a cell lost); a spec's
-repeated condition refused (a spec that the runner accepts failed its view); a
-repeated condition's measurements placed by the report's order (merged shards
-reverse them, an erred repeat shifts them, and two evaluations under one label
-overflow them); a notice on the page of an incomplete join (a page that is wrong
-somewhere reads as right elsewhere). The page takes its natural height, as a
-document does, unless `--height` fixes one in which its panes scroll. Nothing
-that a check's actions read changes, so an edit of a view reruns no planning,
-pool or report. _Rejected:_ the block under test of the check's `dut` program
-(it waits on the layout's action); the report written in binary by its action as
-well (every report would rerun); results read from `bazel-bin` (a view of what
-an earlier build left); one target for both checks (a block without a layout has
-no check after it, and a view before layout would wait on one); requirements or
-reports read by a text-format reader of the view's own (a second parser of the
-files); the picture as an image (no net could be lit by a role); the layout as a
-link to its own page (the line's detail is where its reader asks what was
-measured).
+`stated_limit`). That is a limit of `at_least`, `at_most`, `between` or `within`
+whose bounds each evaluate to one finite value at every condition, made by the
+runner's own functions (limits.rs, and recording.rs's `range_limit` and
+`band_limit`) under the runner's own unit rules (bounds.rs): a range's upper
+bound converted into its lower bound's unit, a band of a kind that its target
+takes and a tolerance that the band takes about it, a number's unit "1". None is
+stated of what the runner refuses, as an empty range, a negative tolerance or a
+guideline held by a lower bound; of a functional check; nor of a bound that
+varies with the condition, each key's own or one that the view can't evaluate. A
+bound that varies in units of one dimension, as a `sweep(...)` of 500 mV and 1.2
+V, is its range in the first's unit, never the first value (fill.rs, `ranged`);
+and one that agrees at every condition in two units, as 400 mV and 0.4 V, is no
+one figure either, as the runner records it in the unit that the checker types
+it in, which the view doesn't hold ("A label is recorded in one unit, ..."). A
+limit that holds a guideline (`holds`) is its own bound, which `holds` only
+names (signoff.md), and is stated as any other. The line carries the stated
+limit's text, written as a measured line's (`limit_text`), and its bounds
+(`Line.stated_low`, `stated_high`), from which the page's data writes its limit
+in short as a measured line's cells give theirs (results_html.rs,
+`limit_words`), the static page puts its unit in the unit's column, and the
+summary reads the text, so that a row's two stages read alike in each; beside
+the other check's measured line, in that line's unit, where every bound converts
+to it finite, else in its own, which the page's data holds to as well
+(`shown_unit`). The limit is set once on the line, rather than in each output
+from the spec, which would let them differ; and is tested against the runner's
+own record of each shape (results_tests.rs, `stated_alike`). Alone, without a
+measured line, its prefix is its largest bound's, where a measured line's is its
+largest value's. The pages follow the layout viewer's fragment rules
+(layout_library.md, "A GDS file is shown by Ledare's unified layout viewer,
+..."), and their style and script reach nothing of a view that they hold; each
+fixture's picture is the schematic view of its scene alone (schematics.md, "A
+view of a scene alone, ..."), of which the page places a copy where it shows the
+fixture, a measurement's roles its annotations; a net of a fixture that the
+block's port is on is the block's net of the port's name in the page's
+`ledare:select`, and what a fixture's view selects lights the roles that bind
+it; and a selector names what a page opens with (`--focus`, its hash: `results`,
+a line `test/label` and its condition `test/label@3`, `test/label@ss,125` or
+`test/label@worst`, `test:<test>` its heading open, `how:test/label` a line
+under "How it is measured", and `rest` with "What the results rest on" open).
+There is one view, with results or without: the bench and spec browser that
+stood behind "Bench and spec" (its Spec and Bench lists, its back and forward, a
+section of each test, expectation, fixture, measurement, DC state and activity)
+is gone, as the owner found it inconsistent with the results and hard to read,
+nearly all of it already in a line's detail. What only it showed moved: a test's
+description, its conditions in words and its measures to a "+" on the test's
+heading row, which opens them in place (tightest first, where no heading row is,
+an "about the test" disclosure in a line's detail); a fixture's description
+above its picture under "How it is measured", and each of its elements' values
+as one tag of the element on the picture with its role and the operating point's
+readings, its expression on hover; the measurements that no line reads and what
+sign-off assumes, its DC states, activities and the spec's reasons for declaring
+none, to two lists under "What the results rest on". A page without results
+(`<block>_<pdk>_bench_view`) is the same table of Line and Limit, its detail
+opening on "How it is measured". The browser's selectors name the nearest thing:
+`expect:` a line; `measurement:` and `fixture:` the first line in the spec's
+order that the measurement or the fixture measures, under "How it is measured";
+`state:`, `activity:`, a DC state's or an activity's bare name, in the hash as
+in `--focus`, and `overview` `rest`; `list:spec` and `list:bench` `results`.
+What the browser showed of a limit is behind "where the limit comes from" in a
+line's detail, closed until opened: each bound as written and its value, the
+names that it reads, each with its formula and value, and a formula's own
+beneath it, down to requirements, parameters and the condition (`Name.names`);
+and its files and the nominal supply are a muted line under the header.
+Conditions that are a full product of two or more axes are a grid of two, corner
+by temperature where both are, each other axis a switch above it that opens at
+the line's worst and follows the chosen condition, and "Across conditions" draws
+the switches' slice, the other slices faint; other conditions are a list. A
+line's tabs stand on a row of their own above all that they switch. Every row of
+the table is one line: a test's or a line's name takes the width that the pane
+leaves it beside the other columns and a strip of 150 px, shortened in its
+middle past it and whole in the detail, as names broken at underscores made rows
+of up to four lines; while the pointer is on a shortened name it is written
+whole over its cell and as much of the next as it needs, wrapping at the frame's
+edge. The revealed name stays out of the table's layout and leaves pointer
+events to the cells underneath. The browser's hover text came late and small for
+a name that is what the row is about. The results table writes a row's shared
+unit once in a muted column after Margin, with an empty heading so it adds only
+its cell's padding. The Limit, Worst and Margin cells share that unit only where
+their written units match, prefix included. A cell in a different unit keeps it,
+and degrees and percent stay with their figures. A functional check leaves the
+unit cell empty. A limit that differs between conditions shows its range, "≥
+58.5 to 71.2", its statement on hover. _Rejected:_ repeating the unit in every
+cell, which gave the names less room on a narrow page. In the spec's order each
+test's name heads its lines in a muted row of its own and the table has no Test
+column; tightest first, a row is its line's name alone, its test on hover and
+after a name that two tests' lines share, and the Test column stands only where
+every name fits whole beside it, as measured from the names; where the browser
+lays the table out wider than its frame all the same, as bold figures and long
+units are wider than their characters' estimate, the names give up what it
+lacks, measured, in their middle (table.mjs, `fitTable`). Both the table's and
+the pane's widths are followed, including font changes, while height changes
+leave the names alone. A strip's forbidden side is a band of 14 px at any width,
+its limit that far inside the strip's edge, the values scaled into the room
+between; a value past its limit widens its band only as far as it lies, at its
+true place. A line of `each({...})` judges its own member: the view carries each
+member's key, value and measures (`EachMember`), its label made as the runner
+makes it (several.rs, `Expectations::new`), so that its claim, its figure, its
+limit, its snapshot and how it is measured are its member's, not guessed from
+the label's text. The page orders and picks every worst of a line's conditions
+by the report's own rule (ledare/spec/order.rs), which the page's data carries
+as each cell's rank (results.rs, `worst_first`): its grid's and its list's
+worst, the switches' markers, the strips' worst dot and the kept conditions,
+never ranked anew in the script; a margin is the headroom to the bound that
+applies, positive inside it. A report's line is of the spec's expectation whose
+label it is exactly, a literal's or a declared member's, or of the collection's
+pattern that gives it with a key that the collection has, which no file
+declares, read as the runner's evaluation reads every kind it reads across, the
+spec's formulas in place: a measure's result's collection in the pool's results,
+and the layout's coupling into a net in the pool's block under test (results.rs,
+`owner`, `collection_keys`), any key, the empty one too, as the runner labels a
+member of a map's empty key, and of a population each case's keys only as the
+runner reads them, every sample's result there and its keys alike, as it refuses
+the case at a missing or errored result or a differing key; a line of none, or
+of several, a literal's and a pattern's among them, says so, and why. A test's
+conditions are one of each recorded identity on the page, what the report can
+tell apart: the corner, the passive corner, the temperature, the supply (as the
+report records it, in V) and each axis of the block's own by its name, value and
+unit, and the sample, 0 of a test's condition (results.rs,
+`condition_identity`). Conditions equal in every field that the runner's
+`resolve` sets are one: their calls are the same requests, their results the
+same values. A condition that overlapping products state twice is one cell,
+stated twice, which its hover text and the detail say, and its calls are named
+by its first index in the runner's order (`Condition.indices`); conditions that
+differ in a field the report doesn't record, as two supply scales of one voltage
+do, are one cell too, never silently: it names what differs (`Condition.alike`),
+and their evaluations are listed as several. A line's measurements join their
+conditions by identity, in any order and from any shard, as the merge joins
+shards dealt round-robin in the order that it is given them; of one condition,
+measurements equal in every field the report records are one, as the doubles
+that one set of results gives are written whole, and ones that differ, as a
+literal label and an `each` member of one label give, are each kept, the cell
+the one that the report's own order ranks worst, the rest listed in the detail.
+A condition without a measurement of the line is unmeasured, with the report's
+error there. A label whose measurements the report keeps without a summary, of
+units that don't convert to one another, is still a line: each of its
+evaluations in its own unit, with its own limit and verdict on hover and in the
+detail, no worst, no rank and no strip, one of several in a cell never called
+the worst, failing where any fails (`Line.mixed`); and no figure of the page is
+written in a unit that it wasn't converted to (`in_unit`). The view's action
+fails on one thing alone, a measurement of no condition of its test, with the
+test, the line and the condition named, which no report of the build that made
+the view can hold, as a page silently wrong is the worst outcome. _Rejected:_
+ordering a line's conditions by margin in the page (its worst contradicts the
+report's where relative margins rank otherwise); matching a label by its
+pattern's prefix and suffix (another expectation's literal label could be
+claimed); a key inferred from the label alone (a stray line claimed a key that
+the collection doesn't have); a literal label preferred to a pattern that also
+gives it (a guess); identities rounded (1 A and 1.00000000001 A collided, a cell
+lost); a spec's repeated condition refused (a spec that the runner accepts
+failed its view); a repeated condition's measurements placed by the report's
+order (merged shards reverse them, an erred repeat shifts them, and two
+evaluations under one label overflow them); a notice on the page of an
+incomplete join (a page that is wrong somewhere reads as right elsewhere). The
+page takes its natural height, as a document does, unless `--height` fixes one
+in which its panes scroll. Nothing that a check's actions read changes, so an
+edit of a view reruns no planning, pool or report. _Rejected:_ the block under
+test of the check's `dut` program (it waits on the layout's action); the report
+written in binary by its action as well (every report would rerun); results read
+from `bazel-bin` (a view of what an earlier build left); one target for both
+checks (a block without a layout has no check after it, and a view before layout
+would wait on one); requirements or reports read by a text-format reader of the
+view's own (a second parser of the files); the picture as an image (no net could
+be lit by a role); the layout as a link to its own page (the line's detail is
+where its reader asks what was measured).
 
 **Each bench and verification view target (`<block>_<pdk>_bench_view`,
 `<block>_<pdk>_prelayout_verification_view`, and
@@ -7274,22 +7421,21 @@ statistic of a population from its samples' or cases' figures in their order:
 expression of a Monte Carlo statistic is the estimate's arithmetic, ..."), and a
 sensitivity to a gradient as the worst over the direction, a quantity; then
 stated, made and recorded by the crate `expectations`. Every expression of an
-expectation — its value and every bound of its limit, `within_relative`'s
-fraction among them — converts in the test's scope
-(`spec_format::tree(..., true)`), as the checker converts every expression in
-`Scope::Test`, so a limit reads a measure's figure by its fields, keys and
-positions and `layout().coupling` alike, while refusing a statistic of Monte
-Carlo samples by its type (`Checker::limit` before simulation, and
-`Figure::quantity` or the relative tolerance's number check at evaluation)
-rather than by turning off the converter's expectation paths, which also refused
-subscripted figures in limits. A call of a test at a condition that has no
-extraction fails the condition before any expectation, as the Python catalog's
-read failed a case; an expectation that can't be evaluated or recorded records
-the test's error at its place in the spec after the measurements before it, as a
-test method's exception did; and a condition that records nothing and fails
-nothing records "made no expectations". A figure that a type left unset is so an
-expectation's error, after the measurements before it, where a Python reader
-that raised failed its case before its method ran, recording none
+expectation — its value and every bound of its limit, a band's tolerance among
+them — converts in the test's scope (`spec_format::tree(..., true)`), as the
+checker converts every expression in `Scope::Test`, so a limit reads a measure's
+figure by its fields, keys and positions and `layout().coupling` alike, while
+refusing a statistic of Monte Carlo samples by its type (`Checker::limit` before
+simulation, and `Figure::quantity` or the relative tolerance's number check at
+evaluation) rather than by turning off the converter's expectation paths, which
+also refused subscripted figures in limits. A call of a test at a condition that
+has no extraction fails the condition before any expectation, as the Python
+catalog's read failed a case; an expectation that can't be evaluated or recorded
+records the test's error at its place in the spec after the measurements before
+it, as a test method's exception did; and a condition that records nothing and
+fails nothing records "made no expectations". A figure that a type left unset is
+so an expectation's error, after the measurements before it, where a Python
+reader that raised failed its case before its method ran, recording none
 (proposals/done/measurements.md, step 5, MR (c)'s "What the plan didn't say").
 An error's words are the runner's, not Python's: a refused call records its id
 and its extraction's error, the type's own or the runner's refusal of its

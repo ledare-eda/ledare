@@ -17,10 +17,10 @@ spec(
         "supply_current": test(
             measures = [op := bench().op],
             expect = [
-                within_relative(
+                within(
                     op.currents["VDD"],
                     q("100e-6 A"),
-                    0.01,
+                    relative = 0.01,
                     label = "supply_current",
                     doc = "The supply delivers the current into out: a check of the circuit.",
                 ),

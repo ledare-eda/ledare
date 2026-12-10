@@ -32,10 +32,10 @@ spec(
             conditions = pvt,
             measures = [divider := bench().divider],
             expect = [
-                within_relative(
+                within(
                     divider.voltages["out"] / condition().vdd,
                     target_ratio,
-                    r().max_ratio_error,
+                    relative = r().max_ratio_error,
                     label = "ratio",
                     doc = """
                         The output's voltage over the supply's, a ratio of voltages in V/V, within
@@ -77,10 +77,10 @@ spec(
         "resistance": test(
             measures = [divider := bench().divider],
             expect = [
-                within_relative(
+                within(
                     condition().vdd / divider.currents["VIN"],
                     resistance_estimate,
-                    0.1,
+                    relative = 0.1,
                     label = "total_resistance",
                     doc = """
                         The supply over the current, within 10 % of the units' estimate from the

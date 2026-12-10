@@ -48,10 +48,10 @@ spec(
             conditions = pvt,
             measures = [supply_current := bench().supply_current, offset := bench().offset],
             expect = [
-                within_relative(
+                within(
                     supply_current.currents["VDD"],
                     p().bias_current * (1 + p().tail_ratio),
-                    0.2,
+                    relative = 0.2,
                     label = "supply_current",
                 ),
                 at_most(
@@ -62,7 +62,7 @@ spec(
                 within(
                     offset.offset,
                     q("0 V"),
-                    r().max_systematic_offset,
+                    absolute = r().max_systematic_offset,
                     label = "systematic_offset",
                 ),
             ],

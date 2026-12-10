@@ -39,6 +39,7 @@
 //!   printed back before giving it, which `spec_fmt` runs in `//:format`.
 
 pub mod axes;
+mod bands;
 mod check;
 mod diagnostic;
 mod elements;
@@ -72,10 +73,11 @@ mod tests;
 /// The model: the messages of format.proto, package `ledare.format`.
 pub use format_rust_proto::ledare::format as model;
 
+pub use bands::{Band, band, band_mut};
 pub use check::{
-    COUPLING, FRAMEWORK, LAYOUT_SIZE, PDK_MESSAGE, check, check_bench, expectation_expressions,
-    expectation_reads_layout_size, no_normative_unit, reachable_expressions, reads_layout_size,
-    test_reads_layout_size,
+    COUPLING, FRAMEWORK, LAYOUT_SIZE, PDK_MESSAGE, TypedLimits, check, check_bench, check_typed,
+    expectation_expressions, expectation_reads_layout_size, no_normative_unit,
+    reachable_expressions, reads_layout_size, test_reads_layout_size,
 };
 pub use diagnostic::{At, Diagnostic, File};
 pub use elements::{

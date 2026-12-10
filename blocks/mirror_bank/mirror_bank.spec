@@ -34,10 +34,10 @@ spec(
             conditions = pvt,
             measures = [point := bench().operating_point],
             expect = [
-                within_relative(
+                within(
                     each(point.ratios),
                     each(point.weights),
-                    r().max_ratio_error,
+                    relative = r().max_ratio_error,
                     label = "ratio_{}",
                     doc = "Each output's ratio, in A/A, about its weight.",
                 ),

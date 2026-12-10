@@ -97,11 +97,11 @@ spec(
             conditions = pvt,
             measures = [op := bench().operating_point, offset := bench().offset],
             expect = [
-                within_relative(
+                within(
                     op.currents["VDD"],
                     p().bias_current
                     * (2 + 2 * p().load_ratio + 2 * p().source_ratio + p().cmfb_ratio),
-                    0.2,
+                    relative = 0.2,
                     label = "supply_current",
                     doc = """
                         The bias current, out of M8 and its copy M9, the tail's, which the loads
@@ -120,7 +120,7 @@ spec(
                 within(
                     offset.offset,
                     q("0 V"),
-                    r().max_systematic_offset_per_full_scale * full_scale,
+                    absolute = r().max_systematic_offset_per_full_scale * full_scale,
                     label = "systematic_offset",
                 ),
             ],
@@ -236,7 +236,7 @@ spec(
                 within(
                     up.high,
                     output_high,
-                    accuracy * full_scale / 2,
+                    absolute = accuracy * full_scale / 2,
                     label = "end_up",
                     doc = """
                         Where the outputs' difference ends, at the bench's reference time, two
@@ -248,7 +248,12 @@ spec(
                         full scale's end.
                     """,
                 ),
-                within(down.high, output_low, accuracy * full_scale / 2, label = "end_down"),
+                within(
+                    down.high,
+                    output_low,
+                    absolute = accuracy * full_scale / 2,
+                    label = "end_down",
+                ),
             ],
             doc = """
                 The amplifying phase from the reset, the outputs where they idle, to each end of the
@@ -280,7 +285,7 @@ spec(
                 within(
                     down.high,
                     down.low,
-                    accuracy * full_scale / 2,
+                    absolute = accuracy * full_scale / 2,
                     label = "common_mode_recovery_down",
                     doc = """
                         Where the common mode ends, at the bench's reference time, within the other
@@ -294,7 +299,7 @@ spec(
                 within(
                     up.high,
                     up.low,
-                    accuracy * full_scale / 2,
+                    absolute = accuracy * full_scale / 2,
                     label = "common_mode_recovery_up",
                 ),
             ],

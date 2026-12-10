@@ -1038,6 +1038,12 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
                 expectation.over.as_option(),
                 expectation.per.as_option(),
             );
+            // A band states its kind, as its file's keyword does.
+            if let Some(expectation::Limit::Within(tolerance)) = &expectation.limit
+                && crate::band(tolerance).is_none()
+            {
+                structure.error(&expectation.place, names::WITHIN_TAKES);
+            }
         }
     }
     structure.canonical(print::faults_spec(spec));
@@ -1056,15 +1062,12 @@ fn bounds(expectation: &Expectation) -> Vec<&Expression> {
                 .flatten()
                 .collect()
         }
-        Some(
-            expectation::Limit::Within(tolerance) | expectation::Limit::WithinRelative(tolerance),
-        ) => vec![
-            tolerance.target.as_option(),
-            tolerance.tolerance.as_option(),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+        Some(expectation::Limit::Within(tolerance)) => tolerance
+            .target
+            .as_option()
+            .into_iter()
+            .chain(crate::band(tolerance).map(|(_, by)| by))
+            .collect(),
         Some(expectation::Limit::IsTrue(_)) | None => Vec::new(),
     }
 }

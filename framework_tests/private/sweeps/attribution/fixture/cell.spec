@@ -7,7 +7,14 @@ spec(
     tests = {
         "current": test(
             measures = [idle := bench().idle],
-            expect = [within(idle.currents["VA"], q("0 A"), q("1e-6 A"), label = "input_current")],
+            expect = [
+                within(
+                    idle.currents["VA"],
+                    q("0 A"),
+                    absolute = q("1e-6 A"),
+                    label = "input_current",
+                ),
+            ],
             doc = "Trivial zero-current check.",
         ),
     },

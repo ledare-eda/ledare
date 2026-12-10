@@ -514,6 +514,7 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
             unsimulated: &unsimulated(flags),
             defers_layout: flags.switch(DEFER_LAYOUT),
             shard,
+            typed: &loaded.typed,
         },
         &stages,
     )

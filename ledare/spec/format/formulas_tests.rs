@@ -62,8 +62,8 @@ fn referenced() -> String {
                 "pvt * supplies",
             ),
             (
-                "condition().vdd / 2, r().max_offset",
-                "reference, r().max_offset",
+                "condition().vdd / 2, absolute = r().max_offset",
+                "reference, absolute = r().max_offset",
             ),
         ],
     )
@@ -95,8 +95,8 @@ fn a_file_binds_formulas_at_its_top_which_its_expressions_read() {
     let long = spec_of(
         "reference = (\n    condition().vdd / 2\n    + condition().vdd / 2\n    - condition().vdd / 2\n)\n",
         &[(
-            "condition().vdd / 2, r().max_offset",
-            "reference, r().max_offset",
+            "condition().vdd / 2, absolute = r().max_offset",
+            "reference, absolute = r().max_offset",
         )],
     );
     assert_eq!(diagnostics(BENCH, &long), Vec::<String>::new());
@@ -343,8 +343,8 @@ fn one_bare_name_means_one_thing_in_a_file() {
             &spec_of(
                 "half = condition().vdd / 2\n\n",
                 &[(
-                    "condition().vdd / 2, r().max_offset",
-                    "half, r().max_offset"
+                    "condition().vdd / 2, absolute = r().max_offset",
+                    "half, absolute = r().max_offset"
                 )]
             )
         ),
@@ -358,8 +358,8 @@ fn one_bare_name_means_one_thing_in_a_file() {
                 &[
                     ("bench().buffer, typical", "bench().half, typical"),
                     (
-                        "condition().vdd / 2, r().max_offset",
-                        "half, r().max_offset"
+                        "condition().vdd / 2, absolute = r().max_offset",
+                        "half, absolute = r().max_offset"
                     )
                 ]
             )
@@ -444,7 +444,10 @@ fn each_use_is_of_its_formula_s_kind() {
             BENCH,
             &spec_of(
                 "pvt = corners()\n\n",
-                &[("condition().vdd / 2, r().max_offset", "pvt, r().max_offset")]
+                &[(
+                    "condition().vdd / 2, absolute = r().max_offset",
+                    "pvt, absolute = r().max_offset"
+                )]
             )
         ),
         [
@@ -908,8 +911,8 @@ fn tabled(table: &str, values: &str) -> String {
                 &format!("supplies(0.9, 1.1) * passive_corners() * sweep(\"case\", {values}),"),
             ),
             (
-                "condition().vdd / 2, r().max_offset",
-                "condition().vdd / 2, limit",
+                "condition().vdd / 2, absolute = r().max_offset",
+                "condition().vdd / 2, absolute = limit",
             ),
         ],
     )
@@ -933,12 +936,12 @@ fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
         (
             table,
             "q(\"0 1\"), q(\"1 1\"), q(\"2 1\")",
-            "spec:25:69: limit, a table of case, has no case of 2, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default",
+            "spec:25:80: limit, a table of case, has no case of 2, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default",
         ),
         (
             table,
             "q(\"1 1\"), q(\"2 1\"), q(\"3 1\")",
-            "spec:25:69: limit, a table of case, has no case of 2 and 3, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default",
+            "spec:25:80: limit, a table of case, has no case of 2 and 3, to which test response's conditions sweep it: a table has a case of each value of its axis, and no default",
         ),
         // Its key is an axis of the block's own, in 1, that a test sweeps.
         (

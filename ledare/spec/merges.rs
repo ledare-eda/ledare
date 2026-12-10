@@ -125,10 +125,14 @@ fn shards_of(report: &SpecReport) -> Vec<(Key<'_>, Shard<'_>)> {
 /// PDK, module and netlist, in the order in which `reports` first name
 /// them, its first shard's with every shard's measurements and errors,
 /// each expectation's summary that of all its shards (`combined`), in the
-/// order in which they first name it, then the one check of a label's
-/// units (`summaries::refuse_mixed_units`), so that a label recorded in
-/// more than one unit has no summary but its error, once, however its
-/// shards came. An error where a check's shards have different LVS
+/// order in which they first name it, but of a label that the one check of
+/// a label's units refuses, of every shard's measurements and its
+/// summaries' worsts, before any is combined (`summaries::refusals`), so
+/// that a label recorded in more than one unit has no summary but its
+/// error, once, however its shards came, its summaries alone too; first,
+/// each label whose records, of all the shards, are in two units of its
+/// typed unit's kind converted into it, as a whole run's summary converts
+/// them (`summaries::label_units`). An error where a check's shards have different LVS
 /// reports, or leave different tests to the check after layout
 /// (`left_to_layout`, which each names whole), or where `combined` can't
 /// give a label's worst of all.
@@ -146,6 +150,40 @@ pub fn merge(reports: &[SpecReport]) -> Result<Vec<SpecReport>, Error> {
     }));
     let mut merged = Vec::with_capacity(checks.len());
     for (_, shards) in checks {
+        // Each label recorded in one unit, of all the shards' records, as a
+        // whole run's summary records it (`summaries::label_units`): each
+        // shard's measurements and summaries' worsts converted into it, so
+        // that the merge is the whole run's however the shards came.
+        let units = summaries::label_units(shards.iter().flat_map(|report| {
+            report.measurements.iter().chain(
+                report
+                    .expectations
+                    .iter()
+                    .filter_map(|s| s.worst.as_option()),
+            )
+        }));
+        let converted: Vec<SpecReport>;
+        let shards: Vec<&SpecReport> = if units.is_empty() {
+            shards
+        } else {
+            converted = shards
+                .iter()
+                .map(|report| {
+                    let mut report = (*report).clone();
+                    summaries::into_label_units(&mut report.measurements, &units)?;
+                    for summary in &mut report.expectations {
+                        let key = (summary.test.clone(), summary.label.clone());
+                        if let (Some(into), Some(worst)) =
+                            (units.get(&key), summary.worst.as_option_mut())
+                        {
+                            summaries::into_unit(worst, into)?;
+                        }
+                    }
+                    Ok(report)
+                })
+                .collect::<Result<_, Error>>()?;
+            converted.iter().collect()
+        };
         let mut target = shards[0].clone();
         for report in &shards[1..] {
             if target.lvs != report.lvs {
@@ -177,12 +215,36 @@ pub fn merge(reports: &[SpecReport]) -> Result<Vec<SpecReport>, Error> {
             target.errors.extend(report.errors.iter().cloned());
         }
         let labels = summaries::grouped(shards.iter().copied().flat_map(shards_of));
+        // A label's records held to one unit, of every shard's measurements
+        // and the worst of each summary that `combined` counts by, of a
+        // shard that doesn't hold the label's measurements whole, by the
+        // summary's test and label, before any counts are combined or a
+        // worst chosen: a shard that holds a label's summary alone is held
+        // as its measurements would be (`summaries::refusals`).
+        let refusals = summaries::refusals(labels.iter().flat_map(|(key, parts)| {
+            parts.iter().flat_map(move |(given, measured)| {
+                let counted = given
+                    .filter(|_| !whole(*given, measured))
+                    .and_then(|summary| summary.worst.as_option());
+                measured
+                    .iter()
+                    .copied()
+                    .chain(counted)
+                    .map(move |record| (*key, record))
+            })
+        }));
+        let refused: Vec<(&str, &str)> = refusals
+            .iter()
+            .map(|((test, label), _, _)| (test.as_str(), label.as_str()))
+            .collect();
         let mut expectations = Vec::with_capacity(labels.len());
         for ((test, label), parts) in &labels {
-            expectations.push(combined(test, label, parts)?);
+            if !refused.contains(&(*test, *label)) {
+                expectations.push(combined(test, label, parts)?);
+            }
         }
         target.expectations = expectations;
-        summaries::refuse_mixed_units(&mut target);
+        summaries::record_refusals(&mut target, refusals);
         merged.push(target);
     }
     Ok(merged)

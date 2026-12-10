@@ -12,10 +12,10 @@ spec(
             conditions = pvt,
             measures = [response := bench().response, capacitance := bench().input_capacitance],
             expect = [
-                within_relative(
+                within(
                     response.bandwidth,
                     p().target_cutoff,
-                    r().max_cutoff_error,
+                    relative = r().max_cutoff_error,
                     label = "cutoff",
                     doc = """
                         The cutoff within its relative error of the target that the dimensions were
@@ -26,7 +26,7 @@ spec(
                 within(
                     response.gain,
                     q("0 dB"),
-                    q("0.05 dB"),
+                    factor = q("0.05 dB"),
                     label = "passband_gain",
                     doc = """
                         A check of the circuit, not a requirement: unloaded, a first-order low-pass

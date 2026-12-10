@@ -502,7 +502,16 @@ pub fn keyed_read(name: &str) -> String {
 
 /// What a bound of each key's own reads, which the reader refuses of
 /// anything else.
-pub const EACH_LIMIT: &str = "a limit of each key's own is each(...) of a path of a measure's result across a collection with the value's keys, as within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = \"ratio_{}\")";
+pub const EACH_LIMIT: &str = "a limit of each key's own is each(...) of a path of a measure's result across a collection with the value's keys, as within(each(point.ratios), each(point.weights), relative = r().max_ratio_error, label = \"ratio_{}\")";
+
+pub use bounds::{ABSOLUTE, FACTOR, RELATIVE};
+
+/// `within`'s keywords of its band's kind, of which it takes one.
+pub const BANDS: &[&str] = &[ABSOLUTE, RELATIVE, FACTOR];
+
+/// What `within` takes beside its value and its target, which the reader
+/// refuses it without.
+pub const WITHIN_TAKES: &str = "within takes its value, its target and one of absolute, relative and factor, the kind of its band: within(vout, q(\"0.9 V\"), absolute = q(\"5 mV\")), within(ratio, target, relative = 0.02) or within(gain, q(\"100 V/V\"), factor = 1.1)";
 
 /// What a bound of each key's own is outside an `each(...)` expectation's
 /// limit, which the reader refuses of a file and the checker of a model.

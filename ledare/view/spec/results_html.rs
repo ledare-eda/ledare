@@ -1659,8 +1659,9 @@ pub(crate) fn expected_limit(e: &proto::Expectation) -> String {
         "at_least" => format!("≥ {}", text("limit")),
         "at_most" => format!("≤ {}", text("limit")),
         "between" => format!("{} to {}", text("low"), text("high")),
-        "within" => format!("{} ± {}", text("target"), text("tolerance")),
-        "within_relative" => match bound("fraction") {
+        // A band by its keyword: a tolerance, a fraction of the target, or a
+        // factor, which in dB is the target's ± in dB, and else ×/÷.
+        "within" if bound("relative").is_some() => match bound("relative") {
             Some((_, Some(fraction))) => format!(
                 "{} ± {}%",
                 text("target"),
@@ -1669,6 +1670,18 @@ pub(crate) fn expected_limit(e: &proto::Expectation) -> String {
             Some((written, None)) => format!("{} ± {written}×", text("target")),
             None => text("target"),
         },
+        "within" if bound("factor").is_some() => {
+            let in_db = e.limits.iter().any(|l| {
+                l.role == "factor"
+                    && matches!(
+                        l.evaluated.as_option().and_then(|v| v.value.as_ref()),
+                        Some(proto::evaluated::Value::Fixed(fixed)) if fixed.unit == "dB"
+                    )
+            });
+            let sign = if in_db { "±" } else { "×/÷" };
+            format!("{} {sign} {}", text("target"), text("factor"))
+        }
+        "within" => format!("{} ± {}", text("target"), text("absolute")),
         "is_true" => "holds true".to_string(),
         _ => String::new(),
     }

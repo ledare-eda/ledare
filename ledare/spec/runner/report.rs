@@ -24,9 +24,9 @@ use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::Preparation;
 use result_rust_proto::ledare::sim::Record;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
-use spec_format::Formulas;
 use spec_format::axes::{self, TestAxes};
 use spec_format::model::{Expectation, Spec, Test};
+use spec_format::{Formulas, TypedLimits};
 use spec_report_rust_proto::ledare::{
     CappedTest, ChosenMismatch, LeftToLayout, PostlayoutSubset, SampleSubset, SpecReport, TestError,
 };
@@ -60,6 +60,10 @@ pub struct Check<'a> {
     /// after layout, as its plan did (`plan::Check::defers_layout`).
     pub defers_layout: bool,
     pub shard: Shard,
+    /// The unit that the checker types each expectation's limit in, which
+    /// its measurements record, none of a spec that no checker typed
+    /// (`evaluation::UNTYPED`).
+    pub typed: &'a TypedLimits,
 }
 
 /// Which of a check's shards a report is: the `index`th of `count`, from 0.
@@ -333,6 +337,7 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
         messages: check.messages,
         block,
         extracted: check.extracted,
+        typed: check.typed,
     };
     for ((test, effective), found) in planned.into_iter().zip(&test_cases) {
         let resolved = &effective.full_conditions;

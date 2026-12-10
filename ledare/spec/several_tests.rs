@@ -411,23 +411,8 @@ fn every_keys_limit_is_made_before_any_is_recorded() {
     );
 }
 
-/// A fraction as a caller might give it, of which "str" isn't a number.
-fn number(fraction: &&str) -> Result<f64, Fault> {
-    fraction
-        .parse()
-        .map_err(|_| Fault::Raised(Box::new(fraction.to_string())))
-}
-
-/// The caller's own error, which `number` gave.
-fn raised<T: fmt::Debug>(faulted: Result<T, Fault>) -> String {
-    match faulted.unwrap_err() {
-        Fault::Raised(error) => *error.downcast::<String>().unwrap(),
-        fault => panic!("{fault:?} isn't the caller's"),
-    }
-}
-
 #[test]
-fn a_fraction_is_a_keys_own_and_read_where_its_limit_is_made() {
+fn a_bands_tolerance_is_a_keys_own_and_read_where_its_limit_is_made() {
     let currents = each(
         &["3", "4"],
         vec![
@@ -436,27 +421,29 @@ fn a_fraction_is_a_keys_own_and_read_where_its_limit_is_made() {
         ],
     );
     let expectations = Expectations::new(&currents, "current_code{}", none()).unwrap();
-    let fractions = PerKey::Own(vec![("4".to_string(), "0.1"), ("3".to_string(), "0")]);
-    let measured = recorded(expectations.within_relative(&same(q(1.0, "A")), &fractions, number));
+    let fraction = |value: f64| Bound::Quantity(q(value, "1"));
+    let fractions = PerKey::Own(vec![
+        ("4".to_string(), fraction(0.1)),
+        ("3".to_string(), fraction(0.0)),
+    ]);
+    let measured = recorded(expectations.within(&same(q(1.0, "A")), Band::Relative, &fractions));
     let passed: Vec<_> = measured.iter().map(|m| m.passed).collect();
     assert_eq!(passed, [true, false]);
-    // A fraction that isn't a number is read at its key, after the keys
+    // A fraction out of its domain is refused at its key, after the keys
     // before it.
     let wide = PerKey::Same(Bound::Quantity(q(1.0, "A")));
-    let late = PerKey::Own(vec![("3".to_string(), "-1"), ("4".to_string(), "str")]);
+    let late = PerKey::Own(vec![
+        ("3".to_string(), fraction(0.5)),
+        ("4".to_string(), fraction(-1.0)),
+    ]);
     assert_eq!(
-        of_value(expectations.within_relative(&wide, &late, number)),
-        "empty range [2.0, 0.0]"
-    );
-    let first = PerKey::Same("str");
-    assert_eq!(
-        raised(expectations.within_relative(&wide, &first, number)),
-        "str"
+        of_value(expectations.within(&wide, Band::Relative, &late)),
+        "current_code4: a relative tolerance is finite and not negative, not -1.0"
     );
     // After its target's refusal.
     let target = PerKey::Same(Bound::Refused("a limit is a quantity, not a number".into()));
     assert_eq!(
-        of_type(expectations.within_relative(&target, &first, number)),
+        of_type(expectations.within(&target, Band::Relative, &late)),
         "current_code3: a limit is a quantity, not a number"
     );
 }

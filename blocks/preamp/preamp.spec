@@ -70,10 +70,10 @@ spec(
                     r().max_output_common_mode_per_supply * condition().vdd,
                     label = "output_common_mode",
                 ),
-                within_relative(
+                within(
                     op.currents["VDD"],
                     p().bias_current * (1 + p().tail_ratio),
-                    0.1,
+                    relative = 0.1,
                     label = "supply_current",
                     doc = """
                         The tail mirrors the bias current tail_ratio times, so the supply current is
@@ -89,9 +89,8 @@ spec(
                 within(
                     offset.offset,
                     q("0 V"),
-                    r().max_systematic_offset,
+                    absolute = r().max_systematic_offset,
                     label = "systematic_offset",
-                    doc = "The target in the tolerance's unit, as within holds them in one.",
                 ),
             ],
             doc = "The outputs' common mode, the supply current, and the offset without mismatch.",

@@ -12,7 +12,7 @@ spec(
                 within(
                     response.gain,
                     q("0 dB"),
-                    q("0.05 dB"),
+                    factor = q("0.05 dB"),
                     label = "passband_gain",
                     doc = "Unloaded, the array passes 100 kHz whole.",
                 ),

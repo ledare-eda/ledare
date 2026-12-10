@@ -5,9 +5,45 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: decibels, ratios and tolerances that mean one thing
 
-Status: proposed on 2026-12-10, from a design discussion with the lead. Nothing
-is built. It replaces the guard on a difference of levels that #305 drafted and
-#389 built, both closed unmerged.
+Status: accepted on 2026-12-10, from a design discussion with the lead, and
+being built. It replaces the guard on a difference of levels that #305 drafted
+and #389 built, both closed unmerged.
+
+- **Proposal** (#395, `f98498ba9`).
+- **Step 0, the agent half** (2026-12-10, no PR): two agents, one Claude Opus
+  and one GPT, that read only the public docs and a draft of the new text took a
+  reading test of ten tasks on a line driver. Both answered every task as the
+  rules mean it, including four where the tempting spelling gives the opposite
+  verdict: a tolerance in dB about a linear target, `relative` against `factor`,
+  `greatest_to_least_ratio` against `amplitude_db` of a `peak_to_peak`, and
+  `power_db` of a power gain. Neither would have guessed the names unprompted
+  (`db20` and `db10`, `from_db`, `max_to_min_ratio`, `3 * geometric_sigma(x)`),
+  and both read them right once read, so the names and `geometric_sigma(x) ** 3`
+  stand. An error that names the right word is what leads a writer to it.
+- **Step 1, `within` with `absolute`, `relative` and `factor`** (#405): the
+  model's band of one keyword, the reader, the printer, the checker, the runner,
+  the core and the view; `within_relative` and the tolerance by position gone,
+  and the 46 calls and the tests' inline fixtures migrated. The rules of a
+  limit's units are one crate, `bounds`, which the checker, planning and the
+  core share: a band of a kind that its target takes, its domain held before it
+  is formed, and a tolerance and a range's upper bound converted within their
+  kind. A label is recorded in one unit by converting its records into the unit
+  that the checker types its limit in where the report assembles them and again
+  where shards merge, so that a merge is a whole run; each record carries that
+  unit (`Measurement.typed_unit`), and a label typed in two units is refused.
+  Unlike [What a report keeps](#what-a-report-keeps), the unit isn't decided of
+  the whole test before anything simulates: a shard alone, and a key of
+  `each(...)` that some conditions lack, keep their records' unit where they
+  take one, even after a whole merge, as does a label whose surviving records a
+  requirement's prefix leaves in one unit, so that the recorded unit can differ
+  from the whole-test rule's; no verdict and no report's acceptance does, as a
+  conversion keeps each record's verdict. A report keeps a file's unit but for a
+  requirement of no dimension, which is read, and so recorded and given to a
+  bench's bindings, in its field's declared unit, a field of `%` written `0.001`
+  as `0.1 %`, so that a slope's product with it is what the checker types; a
+  spec that wants another unit in its report states it with `to(...)`. No record
+  of a checked-in block changes but for its typed unit, and nothing
+  re-simulates.
 
 A spec is where a user has to trust Ledare most: a check that means something
 other than what its writer believes can pass a design that fails on silicon.
@@ -482,6 +518,15 @@ bound's, and a `within` of any kind is recorded as the range that it accepts,
 which `Limit.between` holds. A margin against a limit in dB stays a difference
 of the two figures in dB.
 
+A file's unit is kept, as today, with one exception: a requirement of no
+dimension is read, and so recorded and given to a bench's bindings, in its
+field's declared unit, so a field of `%` that a file writes as `0.001` reads as
+`0.1 %`. A number scales a slope and a fraction cancels its denominator, so
+`q("10 dB/%") * r().fraction_pct` would otherwise be 1 dB or a slope of 0.01
+dB/% by the file's spelling alone. A spec that wants a particular unit in its
+report states it with `to(...)`. Step 5 extends this to the spellings of like
+units, as `mV/V` given to a field of `V/V`.
+
 A label is recorded in one unit. Where every limit that it is held to is in one
 unit, at every condition of its test and in every expectation that states it,
 that is its unit, as today. Where they differ within a kind, as an axis written
@@ -710,20 +755,21 @@ words:
 
 ## Open questions
 
-1. **The names.** `greatest_to_least_ratio` is long and says what it is. The
-   shorter `spread_factor` uses "spread", which the docs keep for what `sigma`
-   measures, so it could be read as the geometric sigma. `amplitude_db`,
-   `power_db`, `amplitude_ratio` and `power_ratio` state in words the one choice
-   that a conversion can get silently wrong, where `db20` and `db10`, which
-   designers know from other tools, leave the reader to recall which is the
-   power's and have no usual name for the inverse. The other mistakes of a name
-   are refused: a value in dB given to `amplitude_db`, a number to
-   `amplitude_ratio`. They stand unless the reading test finds them misread.
-2. **`geometric_sigma(x) ** 3`.** It follows from the rules and is the least
-   natural spelling in the table, as an engineer says "three sigma is 0.3 dB".
-   `3 * geometric_sigma(x)` is refused with the spelling that works, so it costs
-   an error and no wrong result, and the usual check of a mismatch is
-   `3 * sigma(x) / target` of linear values. A keyword,
+1. **The names.** Settled by step 0: the names stand, read right by both agents
+   once read. `greatest_to_least_ratio` is long and says what it is. The shorter
+   `spread_factor` uses "spread", which the docs keep for what `sigma` measures,
+   so it could be read as the geometric sigma. `amplitude_db`, `power_db`,
+   `amplitude_ratio` and `power_ratio` state in words the one choice that a
+   conversion can get silently wrong, where `db20` and `db10`, which designers
+   know from other tools, leave the reader to recall which is the power's and
+   have no usual name for the inverse. The other mistakes of a name are refused:
+   a value in dB given to `amplitude_db`, a number to `amplitude_ratio`. They
+   stand unless the reading test finds them misread.
+2. **`geometric_sigma(x) ** 3`.** Settled by step 0: it stands. It follows from
+   the rules and is the least natural spelling in the table, as an engineer says
+   "three sigma is 0.3 dB". `3 * geometric_sigma(x)` is refused with the
+   spelling that works, so it costs an error and no wrong result, and the usual
+   check of a mismatch is `3 * sigma(x) / target` of linear values. A keyword,
    `geometric_sigma(x, sigmas = 3)`, is the alternative if the reading test
    finds writers stumbling.
 

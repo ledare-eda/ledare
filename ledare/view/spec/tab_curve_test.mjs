@@ -1101,7 +1101,7 @@ test("collection limits draw for each, worst (ringing judged member), dropped co
     "budget_code{}": {
       m: ["gain"],
       v: "each(gain.budget)",
-      k: "within_relative",
+      k: "within",
       claim: "45 µA ± 10%",
       h: "",
       rl: 0,

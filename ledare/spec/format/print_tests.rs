@@ -26,7 +26,7 @@ use crate::model::{
     Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
     PiecewiseLinear, PiecewiseLinearPoint, PinRef, Place, PointRow, Points, Pulse, Range, Reason,
     Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
-    argument, axis, element, expectation, formula, label, measure, source, wire_step,
+    argument, axis, element, expectation, formula, label, measure, source, tolerance, wire_step,
 };
 use crate::print::{float, quote};
 use crate::{File, check_bench, format, print_bench, print_spec, read_bench, read_spec};
@@ -2071,14 +2071,24 @@ impl Maker {
                     })),
                     3 => expectation::Limit::Within(Box::new(Tolerance {
                         target: limit().into(),
-                        tolerance: limit().into(),
+                        by: Some(tolerance::By::Absolute(Box::new(limit()))),
                         ..Default::default()
                     })),
-                    _ => expectation::Limit::WithinRelative(Box::new(Tolerance {
-                        target: limit().into(),
-                        tolerance: limit().into(),
-                        ..Default::default()
-                    })),
+                    // A relative band or a factor by the drawn tolerance's
+                    // text, so that the draws are as they were.
+                    _ => {
+                        let target = limit().into();
+                        let by = Box::new(limit());
+                        expectation::Limit::Within(Box::new(Tolerance {
+                            target,
+                            by: Some(if by.text.len() % 2 == 0 {
+                                tolerance::By::Relative(by)
+                            } else {
+                                tolerance::By::Factor(by)
+                            }),
+                            ..Default::default()
+                        }))
+                    }
                 };
                 let holds = if self.chance(30) {
                     let guideline = self.string();
@@ -2143,10 +2153,11 @@ impl Maker {
                             own(range.low.get_or_insert_default());
                             own(range.high.get_or_insert_default());
                         }
-                        expectation::Limit::Within(tolerance)
-                        | expectation::Limit::WithinRelative(tolerance) => {
+                        expectation::Limit::Within(tolerance) => {
                             own(tolerance.target.get_or_insert_default());
-                            own(tolerance.tolerance.get_or_insert_default());
+                            if let Some(by) = crate::band_mut(tolerance) {
+                                own(by);
+                            }
                         }
                     }
                 }

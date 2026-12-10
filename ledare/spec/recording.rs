@@ -83,48 +83,149 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
-/// Checks that a range's bounds are in one unit (`Expectation::between`).
-pub fn check_between_units(label: &str, low_unit: &str, high_unit: &str) -> Result<(), Error> {
-    if high_unit != low_unit {
-        return Err(Error(format!(
-            "{label}: a range's bounds are in one unit, not in {low_unit} and {high_unit}"
-        )));
+pub use bounds::{Band, converts_within_kind};
+use bounds::{Refused, Target};
+
+impl From<Refused> for Refusal {
+    fn from(refused: Refused) -> Refusal {
+        match refused {
+            Refused::Unit(error) => Refusal::unit(error),
+            Refused::Rule(words) => Refusal::Value(Error(words)),
+        }
     }
-    Ok(())
 }
 
-/// Checks that `within`'s tolerance is in the unit of its target's differences
-/// (`Expectation::within`): `dB` about a level, `K` about `degC`, the target's
-/// own else.
-pub fn check_within_units(
+/// Checks that a range's upper bound, in `high_unit`, converts into its
+/// lower bound's unit, `low_unit`, within its kind, as the range is made in
+/// it (`bounds::between_units`).
+pub fn check_between_units(label: &str, low_unit: &str, high_unit: &str) -> Result<(), Refusal> {
+    Ok(bounds::between_units(label, low_unit, high_unit)?)
+}
+
+/// Checks that `band` is one that a target in `target_unit` takes, and,
+/// where it is known, that its tolerance's unit, `tolerance_unit`, is one
+/// that the band takes about it (`bounds::band_units`).
+pub fn check_band_units(
     label: &str,
+    band: Band,
     target_unit: &str,
-    tolerance_unit: &str,
+    tolerance_unit: Option<&str>,
 ) -> Result<(), Refusal> {
-    let difference = quantity::difference_unit(target_unit).map_err(Refusal::unit)?;
-    if tolerance_unit != difference {
-        return Err(Error(format!(
-            "{label}: a tolerance about a target in {target_unit} is in {difference}, the unit of \
-             its differences, not in {tolerance_unit}"
-        ))
-        .into());
-    }
-    Ok(())
+    Ok(bounds::band_units(
+        label,
+        band,
+        target_unit,
+        tolerance_unit,
+    )?)
 }
 
-/// Checks that `within_relative`'s target has a true zero
-/// (`Expectation::within_relative`): refused about a level or `degC`.
-pub fn check_within_relative_target_unit(label: &str, target_unit: &str) -> Result<(), Refusal> {
-    if !quantity::has_true_zero(target_unit).map_err(Refusal::unit)? {
-        let difference = quantity::difference_unit(target_unit).map_err(Refusal::unit)?;
-        return Err(Error(format!(
-            "{label}: a tolerance relative to a target in {target_unit} means nothing, as 0 \
-             {target_unit} is no zero of the quantity: state it in {difference}, within(target, \
-             tolerance)"
-        ))
-        .into());
+/// A figure as a refusal of its domain names it, "-0.1 V", or of no unit,
+/// "-0.1".
+fn shown(value: f64, unit: &str) -> String {
+    let figure = ledare_literals::float(value);
+    if unit.is_empty() || unit == "1" {
+        figure
+    } else {
+        format!("{figure} {unit}")
     }
-    Ok(())
+}
+
+/// The limit of a band about `target` of `band`'s kind and `tolerance`, of
+/// the expectation `label`, and its unit, the target's, in which the band
+/// is made (decisions/specs.md, "A band about a target states its kind,
+/// ..."): its units as `check_band_units` takes them, the tolerance then
+/// converted into the unit that the band reads it in; and its domain held
+/// before the band is formed, an absolute tolerance and a fraction finite
+/// and not negative, a linear factor finite and at least 1 and one in dB
+/// finite and at least 0 dB, about a target that is finite, and positive
+/// where it is linear; and an edge that comes out infinite refused
+/// (`limits`).
+pub fn band_limit(
+    label: &str,
+    target: &Quantity,
+    band: Band,
+    tolerance: &Quantity,
+) -> Result<(Limit, String), Refusal> {
+    let stated = |quantity: &Quantity| {
+        whole(quantity).map_err(|e| Refusal::Quantity(format!("{label}: its limit is {e}")))
+    };
+    let (about, unit) = stated(target)?;
+    let (by, by_unit) = stated(tolerance)?;
+    check_band_units(label, band, &unit, Some(&by_unit))?;
+    let refused = |words: String| -> Result<(Limit, String), Refusal> { Err(Error(words).into()) };
+    let limit = match (band, bounds::target(&unit).map_err(Refusal::unit)?) {
+        (Band::Absolute | Band::Relative, _) => {
+            if !(by.is_finite() && by >= 0.0) {
+                let tolerance = if band == Band::Absolute {
+                    "an absolute tolerance"
+                } else {
+                    "a relative tolerance"
+                };
+                return refused(format!(
+                    "{label}: {tolerance} is finite and not negative, not {}",
+                    shown(by, &by_unit)
+                ));
+            }
+            if band == Band::Absolute {
+                let difference = quantity::difference_unit(&unit).map_err(Refusal::unit)?;
+                let by = quantity::convert(by, &by_unit, &difference).map_err(Refusal::unit)?;
+                limits::absolute(about, by)?
+            } else {
+                let fraction = quantity::convert(by, &by_unit, "1").map_err(Refusal::unit)?;
+                limits::relative(about, fraction)?
+            }
+        }
+        (Band::Factor, Target::Logarithmic) => {
+            if !(by.is_finite() && by >= 0.0) {
+                return refused(format!(
+                    "{label}: a factor in dB is finite and at least 0 dB, not {}",
+                    shown(by, &by_unit)
+                ));
+            }
+            if !about.is_finite() {
+                return refused(format!(
+                    "{label}: a factor's target is finite, not {}",
+                    shown(about, &unit)
+                ));
+            }
+            limits::absolute(about, by)?
+        }
+        (Band::Factor, _) => {
+            let factor = quantity::convert(by, &by_unit, "1").map_err(Refusal::unit)?;
+            if !(factor.is_finite() && factor >= 1.0) {
+                return refused(format!(
+                    "{label}: a factor is finite and at least 1, not {}",
+                    shown(by, &by_unit)
+                ));
+            }
+            if !(about.is_finite() && about > 0.0) {
+                return refused(format!(
+                    "{label}: a factor's target is finite and positive, not {}",
+                    shown(about, &unit)
+                ));
+            }
+            limits::factor(about, factor)?
+        }
+    };
+    Ok((limit, unit))
+}
+
+/// The limit of the range from `low` to `high`, of the expectation `label`,
+/// and its unit, the lower bound's, into which the upper bound converts
+/// within its kind (`check_between_units`).
+pub fn range_limit(
+    label: &str,
+    low: &Quantity,
+    high: &Quantity,
+) -> Result<(Limit, String), Refusal> {
+    let stated = |quantity: &Quantity| {
+        whole(quantity).map_err(|e| Refusal::Quantity(format!("{label}: its limit is {e}")))
+    };
+    let (bottom, unit) = stated(low)?;
+    let (top, top_unit) = stated(high)?;
+    check_between_units(label, &unit, &top_unit)?;
+    let top = quantity::convert(top, &top_unit, &unit).map_err(Refusal::unit)?;
+    Ok((limits::between(bottom, top)?, unit))
 }
 
 /// An expectation labelled `label` of its values, each by its key, of
@@ -201,30 +302,27 @@ impl Expectation {
         self.made(limits::at_most(bound), unit)
     }
 
-    /// From `low` to `high`, both in one unit.
+    /// From `low` to `high`, in `low`'s unit, into which `high` converts
+    /// within its kind (`range_limit`).
     pub fn between(&self, low: &Quantity, high: &Quantity) -> Result<Made, Refusal> {
-        let (bottom, unit) = self.stated(low)?;
-        let (top, top_unit) = self.stated(high)?;
-        check_between_units(&self.label, &unit, &top_unit)?;
-        self.made(limits::between(bottom, top)?, unit)
+        let (limit, unit) = range_limit(&self.label, low, high)?;
+        self.made(limit, unit)
     }
 
-    /// Within `tolerance` of `target`, in absolute terms: a tolerance in
-    /// the unit of the target's differences (`difference_unit`), dB about
-    /// a level, K about degC, the target's own else.
-    pub fn within(&self, target: &Quantity, tolerance: &Quantity) -> Result<Made, Refusal> {
-        let (about, unit) = self.stated(target)?;
-        let (by, by_unit) = self.stated(tolerance)?;
-        check_within_units(&self.label, &unit, &by_unit)?;
-        self.made(limits::within(about, by)?, unit)
-    }
-
-    /// Within `fraction` of `target`, as 0.05 for ±5 %: refused about a
-    /// quantity whose 0 is no quantity, a level or degC.
-    pub fn within_relative(&self, target: &Quantity, fraction: f64) -> Result<Made, Refusal> {
-        let (about, unit) = self.stated(target)?;
-        check_within_relative_target_unit(&self.label, &unit)?;
-        self.made(limits::within_relative(about, fraction)?, unit)
+    /// Within a band about `target` of `band`'s kind and `tolerance`, in the
+    /// target's unit (`band_limit`): refused of a value in a compound unit
+    /// with a logarithmic part (`bounds::band_value_unit`).
+    pub fn within(
+        &self,
+        target: &Quantity,
+        band: Band,
+        tolerance: &Quantity,
+    ) -> Result<Made, Refusal> {
+        for (key, value) in &self.values {
+            bounds::band_value_unit(&self.named(key), value.unit())?;
+        }
+        let (limit, unit) = band_limit(&self.label, target, band, tolerance)?;
+        self.made(limit, unit)
     }
 
     /// `limit`, in `unit`, and the values converted into it, where they are
@@ -330,7 +428,7 @@ impl Made {
             )));
         }
         let figures: Vec<_> = self.values.iter().map(|(_, held)| held.figure()).collect();
-        let found = limits::measure(&figures, limit)
+        let found = limits::measure_in(&figures, limit, normative_one(&self.unit))
             .ok_or_else(|| Error("no figures to measure".to_string()))?;
         let (key, chosen) = &self.values[found.index];
         let mut sampled = MessageField::none();
@@ -402,6 +500,21 @@ impl Made {
         }
         Ok(measurement)
     }
+}
+
+/// One of `unit`'s dimension's normative unit, in `unit`, 1000 of `mV`, by
+/// which a limit of no size is relative (`limits::margins_in`); 1 of a unit
+/// that has no normative unit, as `dB`, and of no unit, whose relative
+/// margins are the figures' own.
+pub fn normative_one(unit: &str) -> f64 {
+    if unit.is_empty() {
+        return 1.0;
+    }
+    quantity::normative(unit)
+        .and_then(|normative| quantity::convert(1.0, &normative, unit))
+        .ok()
+        .filter(|one| one.is_finite() && *one > 0.0)
+        .unwrap_or(1.0)
 }
 
 /// `label`, and of several values (`worst`) the key of the one meant:

@@ -58,6 +58,7 @@ use quantity::evaluator::{Binary, Checked, Expr, Node, Value, check as check_uni
 use quantity_from_python::Location;
 
 use crate::axes::{self, Reach, TestAxes};
+use crate::bands::Band;
 use crate::diagnostic::{At, Diagnostic, File, listed};
 use crate::elements::{self, SWITCH_VALUES};
 use crate::estimates::{Operand, analysis};
@@ -126,10 +127,9 @@ pub fn expectation_expressions(found: &Expectation) -> Vec<&Expression> {
             all.extend(range.low.as_option());
             all.extend(range.high.as_option());
         }
-        Some(expectation::Limit::Within(tolerance))
-        | Some(expectation::Limit::WithinRelative(tolerance)) => {
+        Some(expectation::Limit::Within(tolerance)) => {
             all.extend(tolerance.target.as_option());
-            all.extend(tolerance.tolerance.as_option());
+            all.extend(crate::band(tolerance).map(|(_, by)| by));
         }
         Some(expectation::Limit::IsTrue(_)) | None => {}
     }
@@ -306,7 +306,24 @@ struct Dimension {
 /// them at their entries of one key together, as a value across a
 /// collection reads each that it names at the collection's key.
 pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
-    let (mut diagnostics, axes, tables, keyed) = checked_at(bench, spec, schema, Choice::default());
+    check_typed(bench, spec, schema).0
+}
+
+/// The unit that the checker types each expectation's limit in, its first
+/// bound's (the bound of `at_least` and `at_most`, the lower of `between`
+/// and the target of `within`), by its test's name and its position among
+/// the test's expectations: a field's declared unit, the unit of an axis's
+/// first written value, a literal's own. A label is recorded in it where
+/// its limits' units differ within a kind at the run (decisions/specs.md,
+/// "A label is recorded in one unit, ...").
+pub type TypedLimits = BTreeMap<(String, usize), String>;
+
+/// As [`check`], with the unit that it types each expectation's limit in
+/// (`TypedLimits`), of its first typing, at the first written unit of each
+/// axis.
+pub fn check_typed(bench: &Bench, spec: &Spec, schema: &Schema) -> (Vec<Diagnostic>, TypedLimits) {
+    let (mut diagnostics, axes, tables, keyed, typed) =
+        checked_at(bench, spec, schema, Choice::default());
     // The places that a diagnostic stands at, of the first typing and then
     // of each other, so that a fault that two units both meet is said once.
     let mut placed: Vec<(File, Option<At>)> = diagnostics.iter().map(|d| (d.file, d.at)).collect();
@@ -388,7 +405,7 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
         if units.is_empty() && cases.is_empty() {
             continue;
         }
-        let (found, _, _, _) = checked_at(bench, spec, schema, choice);
+        let (found, _, _, _, _) = checked_at(bench, spec, schema, choice);
         for diagnostic in found {
             let place = (diagnostic.file, diagnostic.at);
             if !placed.contains(&place) {
@@ -411,7 +428,7 @@ pub fn check(bench: &Bench, spec: &Spec, schema: &Schema) -> Vec<Diagnostic> {
         }
     }
     diagnostics.sort_by_key(|d| (d.file, d.at.map(|at| (at.start, at.end))));
-    diagnostics
+    (diagnostics, typed)
 }
 
 /// The tables over the axis `axis`, `over`, as one way to retype the reads
@@ -579,6 +596,7 @@ fn keyed_dimension(over: &[&KeyedUnits]) -> Option<Dimension> {
 /// its case or entry there, and every other in the first unit that a sweep
 /// of it states or at its first case or entry: the diagnostics, the spec's axes, and the tables and the
 /// dicts by key as this typing typed them.
+#[allow(clippy::type_complexity)]
 fn checked_at(
     bench: &Bench,
     spec: &Spec,
@@ -589,10 +607,12 @@ fn checked_at(
     BTreeMap<String, Swept>,
     Vec<TableUnits>,
     Vec<KeyedUnits>,
+    TypedLimits,
 ) {
     let mut checker = Checker {
         schema,
         diagnostics: structure::bench(bench),
+        typed: TypedLimits::new(),
         formulas: BTreeMap::new(),
         axes: BTreeMap::new(),
         sweep_axes: BTreeSet::new(),
@@ -628,7 +648,8 @@ fn checked_at(
     let axes = std::mem::take(&mut checker.axes);
     let tables = std::mem::take(&mut checker.tables);
     let keyed = std::mem::take(&mut checker.keyed);
-    (checker.sorted(), axes, tables, keyed)
+    let typed = std::mem::take(&mut checker.typed);
+    (checker.sorted(), axes, tables, keyed, typed)
 }
 
 /// Checks `bench` alone against `schema`: with no spec, it sweeps no axis
@@ -637,6 +658,7 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
     let mut checker = Checker {
         schema,
         diagnostics: structure::bench(bench),
+        typed: TypedLimits::new(),
         formulas: BTreeMap::new(),
         axes: BTreeMap::new(),
         sweep_axes: BTreeSet::new(),
@@ -1086,6 +1108,9 @@ struct Bound {
 struct Checker<'s> {
     schema: &'s Schema,
     diagnostics: Vec<Diagnostic>,
+    /// The unit that it types each expectation's limit in, its first
+    /// bound's, by its test's name and its position there (`TypedLimits`).
+    typed: TypedLimits,
     /// Each file's formulas, as far as they are typed.
     formulas: BTreeMap<File, FormulaFacts>,
     /// The axes and `points` columns of the block's own that the spec
@@ -1656,6 +1681,80 @@ impl Checker<'_> {
                     self.error(file, valued, format!("{label}: {why}"));
                 }
             }
+        }
+    }
+
+    /// Checks a band about `target`, of `band`'s kind and its tolerance
+    /// `by`, of `label`'s expectation, each at its
+    /// place in `places`, the target's and the tolerance's, as the
+    /// expectation core holds them (ledare/spec/bounds.rs): the band one that
+    /// the target takes, where the target's kind is the run's, which of a
+    /// level, `degC` and a compound unit with a logarithmic part every unit
+    /// of its dimension shares, and of a linear unit only where it is exact;
+    /// and the tolerance's unit one that the band takes about it, where both
+    /// are exact, else its dimension, of the target's differences, as the run
+    /// reads the tolerance in the target's unit. A unit that isn't exact can
+    /// still give another kind through an expression's arithmetic where the
+    /// spec writes it in two units: times `q("10 dB/%")`, an axis written
+    /// `q("0.1 %")` and `q("0.001 1")` is in dB at the one and in dB/% at the
+    /// other, which the checker types at each written unit, and which step
+    /// 4's refusal of arithmetic on a slope removes
+    /// (proposals/decibels_and_ratios.md). Planning holds such a band as the
+    /// run gives it (`limit_units.rs`).
+    fn band(
+        &mut self,
+        file: File,
+        label: &str,
+        target: &Bound,
+        (band, by): (Band, Option<&Bound>),
+        (at_target, at_by): (Option<At>, Option<At>),
+    ) {
+        if let Err(why) = bounds::band_target_unit(label, band, &target.unit) {
+            self.error(file, at_target, why.to_string());
+            return;
+        }
+        let Some(by) = by else {
+            return;
+        };
+        let refusal = if target.exact && by.exact {
+            bounds::band_tolerance_unit(label, band, &target.unit, &by.unit)
+                .err()
+                .map(|why| why.to_string())
+        } else {
+            // Where either isn't exact, the tolerance's dimension alone: a
+            // difference of the target's, or of the target's own dimension,
+            // which a difference of levels may give at the run, a number,
+            // or of a factor any of these or one in dB.
+            let unit = &by.unit;
+            let target_unit = &target.unit;
+            let differences =
+                quantity::difference_unit(target_unit).unwrap_or_else(|_| target_unit.clone());
+            // A temperature's differences are in K alone, never in `degC`.
+            let temperature =
+                matches!(bounds::target(target_unit), Ok(bounds::Target::Temperature));
+            let difference = quantity::same_dimension(&differences, unit).unwrap_or(false)
+                || (!temperature && quantity::same_dimension(target_unit, unit).unwrap_or(false));
+            match band {
+                Band::Absolute => (!difference).then(|| {
+                    format!(
+                        "{label}'s tolerance is a difference of its target's, in {differences}, and this is in {unit}"
+                    )
+                }),
+                Band::Relative => bounds::band_tolerance_unit(label, band, target_unit, unit)
+                    .err()
+                    .map(|why| why.to_string()),
+                Band::Factor => (!difference
+                    && quantity::of_dimension(unit, "1").is_err()
+                    && !quantity::same_dimension(unit, "dB").unwrap_or(false))
+                .then(|| {
+                    format!(
+                        "{label}: a factor is a number of at least 1, factor = 1.1, or a tolerance in dB about a target in dB or a level, factor = q(\"0.05 dB\"), not a value in {unit}"
+                    )
+                }),
+            }
+        };
+        if let Some(why) = refusal {
+            self.error(file, at_by, why);
         }
     }
 
@@ -4778,7 +4877,10 @@ impl Checker<'_> {
                 }
             }
         }
-        for expectation in &test.expectations {
+        // Each label that the checker knows, the unit that it types the
+        // first limit that states it in, and that limit's place.
+        let mut typed: Vec<(String, String)> = Vec::new();
+        for (position, expectation) in test.expectations.iter().enumerate() {
             let label = &expectation.label;
             self.reads.clear();
             if matches!(expectation.limit, Some(expectation::Limit::IsTrue(_))) {
@@ -4878,124 +4980,56 @@ impl Checker<'_> {
                 }
                 Some(bound)
             };
+            // The unit that its limit is typed in, its first bound's.
+            let mut first = None;
             match &expectation.limit {
                 // Checked above (`condition`).
                 Some(expectation::Limit::IsTrue(_)) => {}
                 Some(expectation::Limit::AtLeast(limit))
                 | Some(expectation::Limit::AtMost(limit)) => {
-                    same(self, limit, "limit");
+                    first = same(self, limit, "limit").map(|bound| bound.unit);
                 }
                 Some(expectation::Limit::Between(range)) => {
                     let low = same(self, &range.low, "lower bound");
+                    first = low.as_ref().map(|bound| bound.unit.clone());
                     let high = same(self, &range.high, "upper bound");
                     if let (Some(low), Some(high)) = (low, high)
                         && low.exact
                         && high.exact
-                        && low.unit != high.unit
+                        && let Err(why) = bounds::between_units(label, &low.unit, &high.unit)
                     {
-                        self.error(
-                            file,
-                            at(&range.high.place),
-                            format!(
-                                "{label}: a range's bounds are in one unit, not in {} and {}",
-                                low.unit, high.unit
-                            ),
-                        );
+                        self.error(file, at(&range.high.place), why.to_string());
                     }
                 }
                 Some(expectation::Limit::Within(tolerance)) => {
                     let target = same(self, &tolerance.target, "target");
-                    let by = self.limit(file, &tolerance.tolerance, &scope);
-                    if let (Some(target), Some(by)) = (&target, &by)
-                        && target.exact
-                        && by.exact
-                    {
-                        // Both bounds are exact: the run holds the tolerance to
-                        // its target's differences' unit itself (`recording.rs`),
-                        // accepting `dB` about `dBV`/`dBm`/`dB/Hz` even for a
-                        // linear value and a linear tolerance about a linear
-                        // target even for a level value, while refusing `mW`
-                        // about `dBm` or `dBV` about `dBV` in the run's wording;
-                        // unrelated dimensions keep the generic value-based
-                        // message.
-                        let target_diff = quantity::difference_unit(&target.unit)
-                            .unwrap_or_else(|_| target.unit.clone());
-                        if by.unit != target_diff {
-                            let value_diff = value.as_ref().map(|u| {
-                                quantity::difference_unit(u).unwrap_or_else(|_| u.clone())
-                            });
-                            let same_diff_dim =
-                                quantity::same_dimension(&target_diff, &by.unit).unwrap_or(false);
-                            let same_target_dim =
-                                quantity::same_dimension(&target.unit, &by.unit).unwrap_or(false);
-                            let value_diff_mismatch = value_diff.as_ref().is_some_and(|v_diff| {
-                                !quantity::same_dimension(v_diff, &by.unit).unwrap_or(false)
-                            });
-                            let message = if same_diff_dim
-                                || same_target_dim
-                                || !value_diff_mismatch
-                            {
-                                format!(
-                                    "{label}: a tolerance about a target in {} is in {target_diff}, the unit of its differences, not in {}",
-                                    target.unit, by.unit
-                                )
-                            } else {
-                                let v_diff = value_diff.as_deref().unwrap_or(&target_diff);
-                                format!(
-                                    "{label}'s tolerance is a difference of its value's, in {v_diff}, and this is in {}",
-                                    by.unit
-                                )
-                            };
-                            self.error(file, at(&tolerance.tolerance.place), message);
+                    first = target.as_ref().map(|bound| bound.unit.clone());
+                    // A model without a band's kind, the structure refuses.
+                    if let Some((band, by_expression)) = crate::band(tolerance) {
+                        let by = self.limit(file, by_expression, &scope);
+                        // A value that takes no band leaves its band
+                        // unchecked, as it holds none.
+                        let mut takes = true;
+                        if let Some(value) = &value
+                            && let Err(why) = bounds::band_value_unit(label, value)
+                        {
+                            // At the value, or at the label of each({...})'s.
+                            let place = expectation
+                                .value
+                                .as_option()
+                                .map_or(&*expectation.place, |found| &*found.place);
+                            self.error(file, at(place), why.to_string());
+                            takes = false;
                         }
-                    } else if let (Some(value), Some(by)) = (&value, &by) {
-                        // When either bound is not exact (or `target` failed
-                        // its own check), behave identically to `origin/main`.
-                        let differences =
-                            quantity::difference_unit(value).unwrap_or_else(|_| value.clone());
-                        let unit = &by.unit;
-                        if !quantity::same_dimension(&differences, unit).unwrap_or(false) {
-                            self.error(
+                        if let Some(target) = target.as_ref().filter(|_| takes) {
+                            self.band(
                                 file,
-                                at(&tolerance.tolerance.place),
-                                format!(
-                                    "{label}'s tolerance is a difference of its value's, in {differences}, and this is in {unit}"
-                                ),
+                                label,
+                                target,
+                                (band, by.as_ref()),
+                                (at(&tolerance.target.place), at(&by_expression.place)),
                             );
                         }
-                    }
-                }
-                Some(expectation::Limit::WithinRelative(tolerance)) => {
-                    let target = same(self, &tolerance.target, "target");
-                    if let Some(by) = self.limit(file, &tolerance.tolerance, &scope)
-                        && quantity::of_dimension(&by.unit, "1").is_err()
-                    {
-                        let unit = &by.unit;
-                        self.error(
-                            file,
-                            at(&tolerance.tolerance.place),
-                            format!("{label}'s tolerance is a fraction of its target, a number, and this is in {unit}"),
-                        );
-                    }
-                    // About a level or degC, whose 0 is no zero of the
-                    // quantity, the run refuses it. A target that reads a name
-                    // is typed in its dimension's unit, never a level, and
-                    // every unit of degC's dimension is an absolute
-                    // temperature, so the refusal holds whatever its file's
-                    // unit.
-                    if let Some(target) = target
-                        && matches!(quantity::has_true_zero(&target.unit), Ok(false))
-                    {
-                        let unit = &target.unit;
-                        let differences =
-                            quantity::difference_unit(unit).unwrap_or_else(|_| unit.clone());
-                        self.error(
-                            file,
-                            at(&tolerance.target.place),
-                            format!(
-                                "{label}: a tolerance relative to a target in {unit} means nothing, as 0 {unit} is no zero of the quantity: state it in {differences}, within(target, tolerance)"
-                            ),
-                        );
                     }
                 }
                 None => self.error(
@@ -5003,6 +5037,29 @@ impl Checker<'_> {
                     at(&expectation.place),
                     format!("{label} has no limit"),
                 ),
+            }
+            // A label is recorded in one unit: expectations that share one
+            // that the checker knows are typed in one, however a file spells
+            // them (decisions/specs.md, "A label is recorded in one unit,
+            // ..."), of the first typing, which the run records
+            // (`TypedLimits`), never of a retyping of an axis or a table.
+            let first_typing = self.choice.units.is_empty() && self.choice.cases.is_empty();
+            if let Some(unit) = first.filter(|_| first_typing) {
+                for known in self.labels_known(expectation).unwrap_or_default() {
+                    match typed.iter().find(|(seen, _)| *seen == known) {
+                        Some((_, other)) if *other != unit => self.error(
+                            file,
+                            at(&expectation.place),
+                            format!(
+                                "{known} labels expectations of test {} whose limits are typed in {other} and in {unit}: a label is recorded in one unit, so state their limits in one, or give each a label of its own",
+                                test.name
+                            ),
+                        ),
+                        Some(_) => {}
+                        None => typed.push((known, unit.clone())),
+                    }
+                }
+                self.typed.insert((test.name.clone(), position), unit);
             }
             // Its value and its bounds are operands of one comparison: what
             // reads a reduction over conditions' result reads nothing that

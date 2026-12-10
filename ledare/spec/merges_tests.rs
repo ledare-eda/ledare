@@ -269,6 +269,141 @@ fn a_label_in_two_units_is_its_error_once_through_merges() {
 }
 
 #[test]
+fn shards_that_record_a_label_in_two_units_of_its_typed_kind_merge_as_a_whole_run() {
+    // One shard records the gain's label in V/V, the other in mV/V, both
+    // typed in V/V: each passes alone, and their merge records both in V/V,
+    // as a whole run's summary does, its summary made of them.
+    let in_unit = |corner: &str, unit: &str, value: f64, bound: f64| Measurement {
+        unit: unit.to_owned(),
+        typed_unit: "V/V".to_owned(),
+        value,
+        limit: MessageField::some(expectations::limits::at_least(bound)),
+        no_relative_margin: false,
+        ..gain(corner, value - bound, Some((value - bound) / bound))
+    };
+    let shards = [
+        shard(vec![in_unit("ss", "V/V", 30.0, 20.0)]),
+        shard(vec![in_unit("ff", "mV/V", 25000.0, 20000.0)]),
+    ];
+    assert!(shards.iter().all(|s| s.errors.is_empty()));
+    let merged = merged_one(&shards);
+    assert_eq!(merged.errors, Vec::new());
+    let units: Vec<(&str, f64)> = merged
+        .measurements
+        .iter()
+        .map(|m| (m.unit.as_str(), m.value))
+        .collect();
+    assert_eq!(units, [("V/V", 30.0), ("V/V", 25.0)]);
+    let mut whole = shard(vec![
+        in_unit("ss", "V/V", 30.0, 20.0),
+        in_unit("ff", "mV/V", 25000.0, 20000.0),
+    ]);
+    summarize(&mut whole).unwrap();
+    assert_eq!(merged.measurements, whole.measurements);
+    assert_eq!(merged.expectations, whole.expectations);
+    assert_eq!(merged.expectations[0].worst.value, 25.0);
+}
+
+#[test]
+fn a_merge_of_summaries_alone_keeps_each_worsts_verdict_through_a_conversion() {
+    // Two shards of summaries alone, as tables' fixtures are: one's worst
+    // fails a band from about 1e-322 mV, which in V rounds to 0, and the
+    // other's passes in V, both typed in V. The merge converts the first's
+    // worst into V, keeps its failure, and counts it.
+    let failing = Measurement {
+        unit: "mV".to_owned(),
+        typed_unit: "V".to_owned(),
+        value: 0.0,
+        limit: MessageField::some(expectations::limits::between(1e-322, 1e-278).unwrap()),
+        passed: false,
+        ..gain("ss", -1e-322, Some(-1e-322 / 1e-278))
+    };
+    let passing = Measurement {
+        unit: "V".to_owned(),
+        typed_unit: "V".to_owned(),
+        value: 1.0,
+        limit: MessageField::some(expectations::limits::at_most(2.0)),
+        ..gain("ff", 1.0, Some(0.5))
+    };
+    let merged = merged_one(&[alone(vec![failing]), alone(vec![passing])]);
+    assert_eq!(merged.errors, Vec::new());
+    let summary = &merged.expectations[0];
+    assert_eq!(
+        (summary.passed, summary.evaluations, summary.failures),
+        (false, 2, 1)
+    );
+    assert_eq!(summary.worst.unit, "V");
+    assert!(!summary.worst.passed);
+}
+
+#[test]
+fn a_label_typed_in_two_units_by_its_shards_is_refused_as_a_whole_run_refuses_it() {
+    // Each shard holds one of two expectations that share a label, each
+    // typed in its own unit though recorded in one: each shard passes it,
+    // and their merge refuses it, as a whole run's summary would.
+    let typed = |corner: &str, unit: &str| Measurement {
+        typed_unit: unit.to_owned(),
+        ..gain(corner, 1.0, None)
+    };
+    let shards = [
+        shard(vec![typed("ss", "dB")]),
+        shard(vec![typed("ff", "V/V")]),
+    ];
+    assert!(shards.iter().all(|s| s.errors.is_empty()));
+    let merged = merged_one(&shards);
+    assert!(merged.expectations.is_empty());
+    let errors: Vec<&str> = merged.errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        errors,
+        [
+            "test_gain/gain is held to limits that the checker types in V/V and in dB: a label is \
+          recorded in one unit, so expectations that share it state their limits in one"
+        ]
+    );
+    let mut whole = shard(vec![typed("ss", "dB"), typed("ff", "V/V")]);
+    summarize(&mut whole).unwrap();
+    assert_eq!(whole.errors, merged.errors);
+}
+
+#[test]
+fn summaries_alone_are_held_to_one_unit_as_their_measurements_would_be() {
+    // Two shards of summaries alone, each passing, whose worsts are typed in
+    // dBm and in dBW, and two whose worsts are recorded in dBm and in dBW
+    // with no typed unit: the merge refuses each label before it combines
+    // their counts or chooses a worst, as a whole run of the same records
+    // refuses it.
+    let level = |corner: &str, unit: &str, typed: &str| Measurement {
+        unit: unit.to_owned(),
+        typed_unit: typed.to_owned(),
+        ..gain(corner, 1.0, None)
+    };
+    for (ss, ff, why) in [
+        (
+            level("ss", "dBm", "dBm"),
+            level("ff", "dBW", "dBW"),
+            "test_gain/gain is held to limits that the checker types in dBW and in dBm: a label \
+             is recorded in one unit, so expectations that share it state their limits in one",
+        ),
+        (
+            level("ss", "dBm", ""),
+            level("ff", "dBW", ""),
+            "test_gain/gain is recorded in dBW and in dBm: a label's measurements are in one \
+             unit at every condition, its limit's",
+        ),
+    ] {
+        let shards = [alone(vec![ss.clone()]), alone(vec![ff.clone()])];
+        assert!(shards.iter().all(|s| s.expectations[0].passed));
+        let merged = merged_one(&shards);
+        assert!(merged.expectations.is_empty(), "{why}");
+        let errors: Vec<&str> = merged.errors.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(errors, [why]);
+        let mut whole = shard(vec![ss, ff]);
+        summarize(&mut whole).unwrap();
+        assert_eq!(whole.errors, merged.errors);
+    }
+}
+
+#[test]
 fn a_label_of_two_kinds_that_each_shard_refused_is_its_error_once_with_its_label() {
     // Each shard holds a gain at a condition and a group's under one label,
     // and refuses it; their merge says it once, of that label.
