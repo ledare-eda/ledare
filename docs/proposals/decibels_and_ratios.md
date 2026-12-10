@@ -37,8 +37,13 @@ and #389 built, both closed unmerged.
   take one, even after a whole merge, as does a label whose surviving records a
   requirement's prefix leaves in one unit, so that the recorded unit can differ
   from the whole-test rule's; no verdict and no report's acceptance does, as a
-  conversion keeps each record's verdict. No record of a checked-in block
-  changes but for its typed unit, and nothing re-simulates.
+  conversion keeps each record's verdict. A report keeps a file's unit but for a
+  requirement of no dimension, which is read, and so recorded and given to a
+  bench's bindings, in its field's declared unit, a field of `%` written `0.001`
+  as `0.1 %`, so that a slope's product with it is what the checker types; a
+  spec that wants another unit in its report states it with `to(...)`. No record
+  of a checked-in block changes but for its typed unit, and nothing
+  re-simulates.
 
 A spec is where a user has to trust Ledare most: a check that means something
 other than what its writer believes can pass a design that fails on silicon.
@@ -512,6 +517,15 @@ A measurement is recorded in its limit's unit, as today, a range's in its lower
 bound's, and a `within` of any kind is recorded as the range that it accepts,
 which `Limit.between` holds. A margin against a limit in dB stays a difference
 of the two figures in dB.
+
+A file's unit is kept, as today, with one exception: a requirement of no
+dimension is read, and so recorded and given to a bench's bindings, in its
+field's declared unit, so a field of `%` that a file writes as `0.001` reads as
+`0.1 %`. A number scales a slope and a fraction cancels its denominator, so
+`q("10 dB/%") * r().fraction_pct` would otherwise be 1 dB or a slope of 0.01
+dB/% by the file's spelling alone. A spec that wants a particular unit in its
+report states it with `to(...)`. Step 5 extends this to the spellings of like
+units, as `mV/V` given to a field of `V/V`.
 
 A label is recorded in one unit. Where every limit that it is held to is in one
 unit, at every condition of its test and in every expectation that states it,

@@ -1693,12 +1693,14 @@ impl Checker<'_> {
     /// of its dimension shares, and of a linear unit only where it is exact;
     /// and the tolerance's unit one that the band takes about it, where both
     /// are exact, else its dimension, of the target's differences, as the run
-    /// reads the tolerance in the target's unit. A unit that isn't exact is
-    /// one that a file chooses within its field's kind, and an expression's
-    /// arithmetic of it can give another kind: `q("10 dB/%") *
-    /// r().fraction_one` is in dB/% where the file states the field in 1, and
-    /// in dB where it states it in %. Planning holds such a band as the run
-    /// gives it (`limit_units.rs`).
+    /// reads the tolerance in the target's unit. A unit that isn't exact can
+    /// still give another kind through an expression's arithmetic where the
+    /// spec writes it in two units: times `q("10 dB/%")`, an axis written
+    /// `q("0.1 %")` and `q("0.001 1")` is in dB at the one and in dB/% at the
+    /// other, which the checker types at each written unit, and which step
+    /// 4's refusal of arithmetic on a slope removes
+    /// (proposals/decibels_and_ratios.md). Planning holds such a band as the
+    /// run gives it (`limit_units.rs`).
     fn band(
         &mut self,
         file: File,
