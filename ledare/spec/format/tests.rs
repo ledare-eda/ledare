@@ -1547,7 +1547,7 @@ fn an_expectations_value_and_limit_share_a_dimension() {
             "condition().vdd / 2, absolute = r().max_offset",
             "condition().vdd / 2, absolute = r().max_area"
         ),
-        ["spec:23:80: level's tolerance is a difference of its value's, in V, and this is in m^2"]
+        ["spec:23:80: level's tolerance is a difference of its target's, in V, and this is in m^2"]
     );
     // A level's tolerance is a difference of levels: dB of a dBm figure.
     assert_eq!(
@@ -2388,12 +2388,12 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
         (
             "",
             "within(q(\"1 (V/V)/Hz\"), r().density_goal, absolute = q(\"1 dB\"), label = \"d\"),",
-            Some("d's tolerance is a difference of its value's, in (V/V)/Hz, and this is in dB"),
+            Some("d's tolerance is a difference of its target's, in (V/V)/Hz, and this is in dB"),
         ),
         (
             "",
             "within(q(\"1 V\"), r().max_offset, absolute = q(\"1 dB\"), label = \"v\"),",
-            Some("v's tolerance is a difference of its value's, in V, and this is in dB"),
+            Some("v's tolerance is a difference of its target's, in V, and this is in dB"),
         ),
         (
             "",
@@ -2410,20 +2410,22 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
             "within(q(\"1 V\"), q(\"0 dBV\"), factor = r().max_offset, label = \"v\"),",
             None,
         ),
+        // A level's value about a target in V: the tolerance is of the
+        // target's differences, which the run reads it in.
         (
             "",
             "within(q(\"1 dBV\"), r().max_offset, absolute = q(\"1 mV\"), label = \"v\"),",
-            Some("v's tolerance is a difference of its value's, in dB, and this is in mV"),
+            None,
         ),
         (
             "",
             "within(q(\"1 F\"), r().max_load, absolute = q(\"1 dB\"), label = \"c\"),",
-            Some("c's tolerance is a difference of its value's, in F, and this is in dB"),
+            Some("c's tolerance is a difference of its target's, in F, and this is in dB"),
         ),
         (
             "",
             "within(q(\"1 m\"), r().span, absolute = q(\"1 dB\"), label = \"l\"),",
-            Some("l's tolerance is a difference of its value's, in m, and this is in dB"),
+            Some("l's tolerance is a difference of its target's, in m, and this is in dB"),
         ),
         (
             "",
@@ -2433,12 +2435,12 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
         (
             "",
             "within(q(\"25 degC\"), r().target_temp, absolute = q(\"1 dB\"), label = \"t\"),",
-            Some("t's tolerance is a difference of its value's, in K, and this is in dB"),
+            Some("t's tolerance is a difference of its target's, in K, and this is in dB"),
         ),
         (
             "",
             "within(q(\"25 degC\"), r().target_temp, absolute = q(\"1 degC\"), label = \"t\"),",
-            Some("t's tolerance is a difference of its value's, in K, and this is in degC"),
+            Some("t's tolerance is a difference of its target's, in K, and this is in degC"),
         ),
         (
             "",
@@ -2490,7 +2492,7 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
         (
             "",
             "within(q(\"1 V\"), r().max_offset, absolute = p().unit_length, label = \"v\"),",
-            Some("v's tolerance is a difference of its value's, in V, and this is in m"),
+            Some("v's tolerance is a difference of its target's, in V, and this is in m"),
         ),
         // Round 3 note 5: negating a `to(..., "dBV")` conversion is still
         // refused at check time as on `origin/main` (never replaced with a
@@ -8074,6 +8076,64 @@ fn a_label_is_typed_in_one_unit_by_every_expectation_that_states_it() {
         spec_with(level, &apart),
         [
             "spec:24:70: level labels expectations of test response whose limits are typed in V and in mV: a label is recorded in one unit, so state their limits in one, or give each a label of its own"
+        ]
+    );
+}
+
+#[test]
+fn an_absolute_tolerance_is_of_its_targets_differences_where_a_unit_is_unfixed() {
+    // A measured power held in dBm about a target in mW, by a tolerance that
+    // a requirement in W states: the run converts the value into mW and reads
+    // the tolerance there, so the checker holds it to the target's
+    // differences, not the value's dB.
+    let level = "within(levels.voltages[\"out\"], condition().vdd / 2, absolute = r().max_offset";
+    assert_eq!(
+        spec_with(
+            level,
+            "within(to(levels.voltages[\"out\"], \"dBV\"), q(\"1 V\"), absolute = r().max_offset"
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        spec_with(
+            level,
+            "within(to(levels.voltages[\"out\"], \"dBV\"), q(\"1 V\"), absolute = r().max_area"
+        ),
+        ["spec:23:80: level's tolerance is a difference of its target's, in V, and this is in m^2"]
+    );
+}
+
+#[test]
+fn a_label_shared_across_a_swept_axis_is_typed_by_the_first_typing() {
+    // An axis written 500 mV and 1 V types its reads in mV, the first
+    // written value's unit, which the run records; the retyping in V that
+    // checks the expressions at the axis's other unit holds no label to it.
+    let level = "within(levels.voltages[\"out\"], condition().vdd / 2, absolute = r().max_offset, label = \"level\"),";
+    let shared = SPEC
+        .replace(
+            "passive_corners(),",
+            "passive_corners() * sweep(\"vref\", q(\"500 mV\"), q(\"1 V\")),",
+        )
+        .replace(
+            level,
+            "at_least(levels.voltages[\"out\"], condition()[\"vref\"], label = \"level\"),\n                at_least(levels.voltages[\"out\"], q(\"500 mV\"), label = \"level\"),",
+        );
+    assert_eq!(diagnostics(BENCH, &shared), Vec::<String>::new());
+    let (_, typed) = check_typed(
+        &read_bench(BENCH).expect("reads"),
+        &read_spec(&shared).expect("reads"),
+        &schema(),
+    );
+    assert_eq!(
+        typed.get(&("response".to_string(), 3)).map(String::as_str),
+        Some("mV")
+    );
+    // Typed in V by its first typing, it shares no label with one in mV.
+    let apart = shared.replace("q(\"500 mV\"), q(\"1 V\")", "q(\"1 V\"), q(\"500 mV\")");
+    assert_eq!(
+        diagnostics(BENCH, &apart),
+        [
+            "spec:24:71: level labels expectations of test response whose limits are typed in V and in mV: a label is recorded in one unit, so state their limits in one, or give each a label of its own"
         ]
     );
 }

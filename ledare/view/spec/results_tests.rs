@@ -2156,7 +2156,7 @@ mod reading {
             messages: &loaded.messages,
             block: &loaded.block,
             extracted: &extracted_map,
-            units: &spec_runner::evaluation::NO_LIMIT_UNITS,
+            typed: &spec_runner::evaluation::UNTYPED,
         };
         let spec_test = loaded
             .spec
@@ -4182,7 +4182,7 @@ spec(
             messages: &loaded.messages,
             block: &loaded.block,
             extracted: &extracted_map,
-            units: &spec_runner::evaluation::NO_LIMIT_UNITS,
+            typed: &spec_runner::evaluation::UNTYPED,
         };
         let spec_test = loaded
             .spec

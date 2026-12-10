@@ -474,7 +474,7 @@ fn wrong_variants_are_refused_at_their_places() {
             "absolute = r().max_systematic_offset,\n                    label = \"systematic_offset\"",
             "absolute = r().max_supply_current,\n                    label = \"systematic_offset\"",
             &[
-                "spec:65:32: systematic_offset's tolerance is a difference of its value's, in V, and this is in A",
+                "spec:65:32: systematic_offset's tolerance is a difference of its target's, in V, and this is in A",
             ],
         ),
         (

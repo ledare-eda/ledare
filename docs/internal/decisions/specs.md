@@ -1127,9 +1127,13 @@ which the checker, planning (limit_units.rs) and the core (recording.rs,
 `band_limit` and `range_limit`, which the view's `stated_limit` calls too) call,
 so that the three refuse alike and in one wording; the checker holds a
 tolerance's unit to them where it knows the target's and the tolerance's units
-exactly, its dimension else, and a band to its target's kind where it types the
-target as a level, `degC` or a compound unit. Until step 4, a gain in `V/V`
-about a target in dB converts as before, which the RC low-pass's passband needs.
+exactly, its dimension else, that of the target's differences or, but of `degC`,
+of the target, as a difference of levels may give, the target's and not the
+value's, as the run reads the tolerance in the target's unit; and a band to its
+target's kind where it types the target as a level, `degC` or a compound unit. A
+linear factor's band whose lower edge rounds to 0 about a positive target is
+refused, as it would accept a value of none. Until step 4, a gain in `V/V` about
+a target in dB converts as before, which the RC low-pass's passband needs.
 *Rejected:* a tolerance by position kept beside the keywords (its default would
 be one of three meanings, the mistake that the suffix made); the rules in each
 of the checker and the core (two wordings, which drifted before); a factor in dB
@@ -1140,50 +1144,53 @@ target's unit, where the margin is in dB); a band of any kind about a compound
 logarithmic unit with a rule that tells a density from a slope (no block states
 one, and `between` holds it).
 
-**A label is recorded in one unit: the unit that its limits take where that is
-one at every condition of its test and in every expectation that states it, and,
-where they differ within a kind, the unit that the checker types the limit in,
-into which each bound and value converts; each measurement records the checker's
-unit (`Measurement.typed_unit`), and a label whose expectations the checker
-types in two units is refused, by the checker where it knows the labels and by
-the report where it assembles them (proposals/decibels_and_ratios.md, "What a
-report keeps", step 1).** A report refused a label that two conditions recorded
-in two units, so that an axis written `500 mV` and `1 V`, or two requirements a
-file spells in `mV` and in `V`, decided whether a report was accepted, though a
-file's spelling changes no meaning. The checker's unit is the spec's own text: a
-field's declared unit, an axis's first written value's, a literal's own, of the
-limit's first bound, the bound of `at_least` and `at_most`, the lower of
-`between` and the target of `within` (`spec_format::check_typed`, `TypedLimits`,
-which the runner's loading keeps). The report action decides each label's unit
-of the whole test, before anything simulates and whatever its shard (report.rs,
-`limit_units`): it reads each limit's first bound's unit at every condition that
-the check runs through planning's resolution (`limit_units_at_conditions`, the
-walk that `check_plan_limits` takes), so that every shard records a label alike,
-and a key of `each(...)` that some conditions lack has its label's unit, a label
-of `each(...)` being decided by its template. Where its units are one, the label
-is recorded in it, as before, a requirement stated in `mV` for a field of `V` in
-`mV`; where they differ within a kind and the checker types every expectation
-that states it in one unit, each bound converts into it before its limit is made
-(evaluation.rs, `LimitUnit.into`). Where planning can't read a bound's unit
-before the run — a table, a keyed dict, a crossing bound, a collection's
-reduction in `derived` — the label is recorded as each limit gives it, and
-refused where that gives two units, as before, as planning imitates no table's
-selection ("When a target's checks are planned, ..."). Two expectations may
-share a label where the checker types their limits in one unit, and are refused
-where it doesn't, however a file spells them; the checker refuses them where it
-knows the labels, and where only a run's results show that two share one, as a
-key of `each(...)` that a measurement names beside a label written out, the
-report does, where it assembles the label's records (`reports.unit_problems`),
-and as each record carries its typed unit, a merge of shards that each hold one
-of the two refuses it as a whole run does. *Rejected:* each shard deciding of
-its own records (a shard of the 1 V conditions would record in V and one of the
-500 mV in mV, and a key that some conditions lack would take another unit than
-the rest); the records converted where they are assembled (margins, members and
-bounds recomputed in a unit other than the one that they were made in, beside
-the run's); always the checker's unit (every report of a requirement stated in
-`mV` for a field of `V` would move to `V`); two expectations of one label
-refused by their run's units alone (a file's spelling would decide whether a
-report is accepted).
+**A label is recorded in one unit: the unit that its records take where they
+take one, and, where they take units that differ within a kind but are held to
+limits that the checker types in one, that typed unit, into which the report
+converts every record where it assembles the label's records and again where a
+check's shards merge; each measurement records the checker's unit
+(`Measurement.typed_unit`), and a label whose records the checker types in two
+units is refused, by the checker where it knows the labels and by the report
+where it assembles them (proposals/decibels_and_ratios.md, "What a report
+keeps", step 1).** A report refused a label that two conditions recorded in two
+units, so that an axis written `500 mV` and `1 V`, two requirements that a file
+spells in `mV` and in `V`, or a table whose cases it so spells decided whether a
+report was accepted, though a file's spelling changes no meaning. The checker's
+unit is the spec's own text and depends on no file: a field's declared unit, a
+unit written in the spec, an axis's first written value's, a table's or a keyed
+dict's first case's, of the limit's first bound, the bound of `at_least` and
+`at_most`, the lower of `between` and the target of `within`
+(`spec_format::check_typed`, `TypedLimits`, of the first typing, which the
+runner's loading keeps and the evaluation stamps on each record). Every summary
+passes through the conversion (`summaries::label_units` and `into_unit`, in
+`summarize`), and so does a merge, of all its shards' records and summaries'
+worsts before it combines them (`merges::merge`), so that a merge records what a
+whole run does however its shards came: a record's value, its limit's bounds,
+its statistic's estimate and every member's figures convert, and its margins and
+verdict are made again of them as the core makes them (`limits::margins`). A
+label whose records agree keeps their unit, as before, so a requirement stated
+in `mV` for a field of `V` records in `mV`; a shard alone records a label as its
+own records give it, and so does a key of `each(...)` that some conditions lack
+where its records take one. Two expectations may share a label where the checker
+types their limits in one unit, and are refused where it doesn't, however a file
+spells them: the checker refuses them where it knows the labels, by its first
+typing alone, as a retyping at an axis's other written units checks the
+expressions and their bounds and not the unit that the run records; where only a
+run's results show that two share one, as a key of `each(...)` that a
+measurement names beside a label written out, the report does, as each record
+carries its typed unit (`reports.unit_problems`). Records of two kinds, as `V/V`
+and `dB`, are refused, as they were. *Rejected:* a decision of the whole test
+before anything simulates, which the report action took from planning's
+resolution of each limit's unit at every condition (planning reads no table's
+case and no keyed dict's entry, so that a table's file spelling still decided,
+and only the run shows a key of `each(...)` that names another expectation's
+label, so that it needed the conversion where records are assembled beside it:
+two mechanisms, where this one covers both); always the checker's unit (every
+report of a requirement stated in `mV` for a field of `V` would move to `V`);
+two expectations of one label refused by their run's units alone (a file's
+spelling would decide whether a report is accepted); the label typed by every
+retyping of an axis (a label that limits of one typing share would be refused at
+a typing that the run never records).
 
 **A measurement type returns each figure of its result as a quantity in the
 exact unit string by which the figure's field states its dimension
@@ -3675,40 +3682,40 @@ relative one a number, and, where it knows a limit's units as the run gives
 them, a range's bounds of one kind that convert into each other and a band's
 tolerance in a unit that the band takes about its target, as the expectation
 core holds them, by the same rules (ledare/spec/bounds.rs, "A band about a
-target states its kind, ..."); every label that it knows typed in one unit ("A
-label is recorded in one unit, ..."); and refuses any statistic whose samples'
-exact unit has no normative unit (such as `dB`, `dB/Hz`, `dB/Hz^(1/2)`, or
-`g^34`); and every hook answered either way, one DC state typical.** A name
-resolves to a requirement's or a parameter's field's dimension, a number's `1`,
-a fixture's parameter's dimension, a measure's result's field's exact unit
-(since both `program.py`'s `_checked` and the runner's extraction boundary in
-`figures.rs` hold every result's quantity to its field's stated
-`(ledare.dimension)`), and a statistic's figure's, a sensitivity's over its
-gradient's, and `pi()` is the constant, a number; so a limit's unit is known
-statically (`fixed: true`, propagated by `expression_exact` strictly when every
-leaf outside `to(..., "<unit>")` is exact — never extrapolating from a
-representative unit of an unfixed operand) from literals, constants, numbers
-(including numeric fields, `condition().supply_scale`, and
-`schematic().mosfets[...].multiplier`), the condition's own figures (which the
-runner gives in their fields' dimensions, `vdd` in `V`), tables whose cases are
-all fixed in one unit, and a measure's result's quantity figures (never an exact
-length `ledare.Length` or PDK `*_nm`, which stay typed in `m` and unfixed, nor
-`layout()` figures, which are file-backed in `BlockUnderTest`, nor a statistic),
-or where `to(..., "<unit>")` fixes it, itself or through a formula, which keeps
-the exactness that its expression has in place. Typing exact lengths in `nm`
-statically was tried and removed because changing lengths' static spelling
-ripples into table-choice combinations, unit grammar-length bounds (including
-sensitivity quotients), and fallback diagnostics on unfixed expressions. The
-runner reads exact lengths in `nm`. When preparing an expectation for recording,
-`between` converts its upper bound into its lower bound's unit within its kind,
-and `within` takes a band of a kind that its target takes and a tolerance that
-the band takes about it. Where an expression or limit bound reads any non-exact
-operand outside `to(...)`, the checker makes no new refusal of a tolerance's
-unit and runs only its dimension checks, but holds a band to its target's kind
-where it types the target as a level, in `degC` or in a compound unit with a
-logarithmic part; the checker first types a swept axis in its first stated unit,
-then checks the other swept units in combination. Thus
-`within(gain, q("0 V/V"), absolute = q("0.05 dB"))`,
+target states its kind, ..."); every label that it knows typed in one unit by
+its first typing ("A label is recorded in one unit, ..."); and refuses any
+statistic whose samples' exact unit has no normative unit (such as `dB`,
+`dB/Hz`, `dB/Hz^(1/2)`, or `g^34`); and every hook answered either way, one DC
+state typical.** A name resolves to a requirement's or a parameter's field's
+dimension, a number's `1`, a fixture's parameter's dimension, a measure's
+result's field's exact unit (since both `program.py`'s `_checked` and the
+runner's extraction boundary in `figures.rs` hold every result's quantity to its
+field's stated `(ledare.dimension)`), and a statistic's figure's, a
+sensitivity's over its gradient's, and `pi()` is the constant, a number; so a
+limit's unit is known statically (`fixed: true`, propagated by
+`expression_exact` strictly when every leaf outside `to(..., "<unit>")` is exact
+— never extrapolating from a representative unit of an unfixed operand) from
+literals, constants, numbers (including numeric fields,
+`condition().supply_scale`, and `schematic().mosfets[...].multiplier`), the
+condition's own figures (which the runner gives in their fields' dimensions,
+`vdd` in `V`), tables whose cases are all fixed in one unit, and a measure's
+result's quantity figures (never an exact length `ledare.Length` or PDK `*_nm`,
+which stay typed in `m` and unfixed, nor `layout()` figures, which are
+file-backed in `BlockUnderTest`, nor a statistic), or where `to(..., "<unit>")`
+fixes it, itself or through a formula, which keeps the exactness that its
+expression has in place. Typing exact lengths in `nm` statically was tried and
+removed because changing lengths' static spelling ripples into table-choice
+combinations, unit grammar-length bounds (including sensitivity quotients), and
+fallback diagnostics on unfixed expressions. The runner reads exact lengths in
+`nm`. When preparing an expectation for recording, `between` converts its upper
+bound into its lower bound's unit within its kind, and `within` takes a band of
+a kind that its target takes and a tolerance that the band takes about it. Where
+an expression or limit bound reads any non-exact operand outside `to(...)`, the
+checker makes no new refusal of a tolerance's unit and runs only its dimension
+checks, but holds a band to its target's kind where it types the target as a
+level, in `degC` or in a compound unit with a logarithmic part; the checker
+first types a swept axis in its first stated unit, then checks the other swept
+units in combination. Thus `within(gain, q("0 V/V"), absolute = q("0.05 dB"))`,
 `within(m.gain, m.gain, absolute = q("10 dB"))`,
 `between(m.gain, m.gain, q("100 dB"))`,
 `within(response.dc_gain, to(r().min_gain, "dB") + q("0 dB"), factor = q("1 V/V"))`,
@@ -3822,20 +3829,16 @@ are `Unknown`, never an error; `layout()` figures carry provenance since a
 requires both bounds known, and `within` its target, which decides which bands
 apply, and checks its tolerance's unit too where that is known (so a band with
 an eligible scalar target and a crossing tolerance is still decided at plan);
-everything else is `Unknown` and deferred to recording if reached. The same walk
-over the planned conditions (`walk`, a `Visitor`'s) reads each limit's first
-bound's unit at every condition of its test for the report action, which decides
-the unit that each label is recorded in ("A label is recorded in one unit,
-..."). Refusals report in spec order (test order, then expectation order, then
-first refusing condition order) with the spec's location (`expectation.place`),
-the shared predicate's exact message (naming the written label template under
-`each(...)` rather than expanding `{}`), and a parenthesized provenance note
-(such as `(r().min_dc_gain is in dB)`) for non-fixed sources, deduplicated
-across conditions. Nothing else is checked at plan time: no
-`at_least`/`at_most`, no label inventory, no one-unit-per-label pass, no
-collision detection, and no imitation of table/keyed selection, staging,
-aggregation or naming, so by construction — and verified by
-`plan_accepts_every_cleanly_recorded_run` in
+everything else is `Unknown` and deferred to recording if reached. Refusals
+report in spec order (test order, then expectation order, then first refusing
+condition order) with the spec's location (`expectation.place`), the shared
+predicate's exact message (naming the written label template under `each(...)`
+rather than expanding `{}`), and a parenthesized provenance note (such as
+`(r().min_dc_gain is in dB)`) for non-fixed sources, deduplicated across
+conditions. Nothing else is checked at plan time: no `at_least`/`at_most`, no
+label inventory, no one-unit-per-label pass, no collision detection, and no
+imitation of table/keyed selection, staging, aggregation or naming, so by
+construction — and verified by `plan_accepts_every_cleanly_recorded_run` in
 `ledare/spec/runner/report_tests.rs` — whenever the run records cleanly,
 planning accepts. *Rejected:* the re-typing pass of PR #305 (imitated the run's
 selection, staging, aggregation and naming; ten disagreements in two reviews);

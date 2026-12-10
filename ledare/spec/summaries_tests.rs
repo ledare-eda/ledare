@@ -380,3 +380,61 @@ fn a_label_held_to_limits_typed_in_two_units_is_refused() {
         ]
     );
 }
+
+#[test]
+fn a_label_typed_in_one_unit_is_recorded_in_it_where_its_records_differ() {
+    use measurement_rust_proto::ledare::{Every, EveryMember, Sampled};
+    // At most 1 V and at most 500 mV, typed in mV: both recorded in mV,
+    // margins made again of the converted figures.
+    let mut volts = typed("v", "V", "mV");
+    volts.value = 0.25;
+    volts.limit = MessageField::some(expectations::limits::at_most(1.0));
+    volts.sampled = MessageField::some(Sampled {
+        estimate: 0.2,
+        ..Default::default()
+    });
+    volts.every = MessageField::some(Every {
+        members: vec![EveryMember {
+            key: "a".to_owned(),
+            value: 0.25,
+            estimate: Some(0.2),
+            ..Default::default()
+        }],
+        ..Default::default()
+    });
+    let mut millivolts = typed("v", "mV", "mV");
+    millivolts.value = 250.0;
+    millivolts.limit = MessageField::some(expectations::limits::at_most(500.0));
+    // A label whose records take one unit keeps it, though typed in another.
+    let kept = typed("w", "mV", "V");
+    let mut report = SpecReport {
+        measurements: vec![volts, millivolts, kept],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    assert_eq!(report.errors, Vec::new());
+    let converted = &report.measurements[0];
+    assert_eq!((converted.unit.as_str(), converted.value), ("mV", 250.0));
+    assert_eq!(
+        converted.limit.as_option(),
+        Some(&expectations::limits::at_most(1000.0))
+    );
+    assert_eq!((converted.margin, converted.passed), (750.0, true));
+    assert_eq!(converted.relative_margin, 750.0 / 1000.0);
+    assert_eq!(converted.sampled.estimate, 200.0);
+    let member = &converted.every.members[0];
+    assert_eq!((member.value, member.estimate), (250.0, Some(200.0)));
+    assert_eq!(report.measurements[2].unit, "mV");
+    assert_eq!(labels(&report), [("t", "v"), ("t", "w")]);
+    // Units of two kinds aren't converted, and the label is refused.
+    let mut report = SpecReport {
+        measurements: vec![typed("g", "V/V", "V/V"), typed("g", "dB", "V/V")],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    assert_eq!(
+        report.errors[0].message,
+        "t/g is recorded in V/V and in dB: a label's measurements are in one unit at every \
+         condition, its limit's"
+    );
+}

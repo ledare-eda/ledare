@@ -1745,7 +1745,7 @@ impl Filler<'_> {
             messages: &self.loaded.messages,
             block,
             extracted,
-            units: &spec_runner::evaluation::NO_LIMIT_UNITS,
+            typed: &spec_runner::evaluation::UNTYPED,
         });
 
         let mut lines = Vec::new();

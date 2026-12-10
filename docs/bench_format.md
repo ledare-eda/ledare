@@ -1220,25 +1220,28 @@ rounding of an edge may fall either side of it.
 
 ### A label's unit
 
-A label is recorded in one unit. Where every limit that it is held to, at every
-condition of its test and in every expectation that states it, is in one unit,
-it is recorded in that unit. Where they differ within a kind, as an axis written
-`500 mV` and `1 V` gives, it is recorded in the unit that the checker types the
-limit in — a field's declared unit, or the unit of an axis's first written value
-— and each value and bound converts into it. The unit is decided of the whole
-test, so that each shard of a check records a label alike, and a key of
-`each(...)` that some conditions lack has its label's unit as the rest do. Each
-measurement records the unit that the checker typed its limit in
-(`Measurement.typed_unit`).
+A label is recorded in one unit. Where its records take one unit, at every
+condition and in every expectation that states it, it is recorded in that unit.
+Where they take units that differ within a kind — as an axis written `500 mV`
+and `1 V` gives, two requirements that a file states in `mV` and in `V`, or a
+table whose cases a file so states — each record is converted into the unit that
+the checker types the limit in: a field's declared unit, a unit written in the
+spec, an axis's first written value's, or a table's or a keyed dict's first
+case's, which depend on no file. The report converts them where it assembles the
+label's records, and again where a check's shards merge, so that a merge records
+what a whole run does; a shard alone records a label as its own records give it.
+Each measurement records the unit that the checker typed its limit in
+(`Measurement.typed_unit`). A key of `each(...)` that some conditions lack keeps
+its records' unit where they take one.
 
 Two expectations may share a label where the checker types their limits in one
 unit, and are refused where it doesn't, however a file spells them. The checker
-refuses them where it knows the labels; where only a run's results show that two
-share one, as a key of `each(...)` that a measurement names beside a label
-written out, the report refuses the label, once, however its shards came. A
-label whose limits' units planning can't read before the run — a table, a keyed
-dict, a crossing bound or a collection's reduction in `derived` — and that the
-run records in two units is refused, as it was.
+refuses them where it knows the labels, by its first typing, the one at each
+axis's first written value, which the run records; where only a run's results
+show that two share one, as a key of `each(...)` that a measurement names beside
+a label written out, the report refuses the label, once, however its shards
+came. A label whose records are in units of two kinds, as `V/V` and `dB`, is
+refused, as it was.
 
 ## Axes of the block's own
 

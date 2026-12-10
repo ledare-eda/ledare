@@ -82,9 +82,19 @@ pub fn relative(target: f64, fraction: f64) -> Result<Limit, Error> {
 
 /// The band from `target` over `factor` to `target` times it, of a linear
 /// target (`within(..., factor = ...)`): about 100, a factor of 1.1 accepts
-/// 90.91 to 110.
+/// 90.91 to 110. Refused where its lower edge rounds to 0 about a positive
+/// target, as about 1e-300 a factor of 1e100 would, which would accept a
+/// value of none.
 pub fn factor(target: f64, factor: f64) -> Result<Limit, Error> {
-    band(target / factor, target * factor)
+    let (low, high) = (target / factor, target * factor);
+    if target > 0.0 && low == 0.0 && high.is_finite() {
+        return Err(Error(format!(
+            "a band from 0.0 to {} about a positive target has a lower edge of 0, as the target \
+             over its factor underflows",
+            ledare_literals::float(high)
+        )));
+    }
+    band(low, high)
 }
 
 /// A value's margins at a limit: the signed distance from the value to the

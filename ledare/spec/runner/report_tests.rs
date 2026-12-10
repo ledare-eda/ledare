@@ -39,7 +39,7 @@ use crate::conditions::Condition;
 use crate::evaluation::Evaluation;
 use crate::figures::{DeclaredResult, ExpectedResults, Extracted};
 use crate::protocol;
-use crate::report::{Check, Shard, Typing, report};
+use crate::report::{Check, Shard, report};
 use crate::stages::Stages;
 use crate::tests::{bench, block, message, messages, pdk, pool, probe, q, quantity, spec};
 use crate::{BlockUnderTest, Coupling};
@@ -300,7 +300,7 @@ fn deferring_report(
             unsimulated: &[],
             shard,
             defers_layout,
-            typing: None,
+            typed: &crate::evaluation::UNTYPED,
         },
         &stages,
     )
@@ -2222,7 +2222,7 @@ fn a_test_that_states_no_expectation_records_so() {
         messages: &messages,
         block: &block,
         extracted: &extracted,
-        units: &crate::evaluation::NO_LIMIT_UNITS,
+        typed: &crate::evaluation::UNTYPED,
     };
     let test = Test {
         name: "none".to_string(),
@@ -2828,7 +2828,7 @@ fn sampled_test(expect: &str) -> crate::evaluation::Recorded {
         messages: &messages,
         block: &block,
         extracted: &extracted,
-        units: &crate::evaluation::NO_LIMIT_UNITS,
+        typed: &crate::evaluation::UNTYPED,
     };
     evaluation.test(&spec.tests[0], 0, &Condition::default(), 1.8)
 }
@@ -3184,7 +3184,7 @@ fn evaluated(
         messages: &messages,
         block,
         extracted: &extracted,
-        units: &crate::evaluation::NO_LIMIT_UNITS,
+        typed: &crate::evaluation::UNTYPED,
     };
     evaluation.test(&spec.tests[0], 0, &Condition::default(), 1.8)
 }
@@ -4165,7 +4165,7 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
                 unsimulated: &[],
                 shard: Shard::WHOLE,
                 defers_layout: false,
-                typing: None,
+                typed: &crate::evaluation::UNTYPED,
             },
             &no_stages(),
         )
@@ -4505,7 +4505,7 @@ x4 = {0: p().length, 1: q("1 m")}[condition()["a4"]]
     );
     assert_eq!(
         diags,
-        ["case's tolerance is a difference of its value's, in V, and this is in m"]
+        ["case's tolerance is a difference of its target's, in V, and this is in m"]
     );
 
     // Round 3 note 5: `-to(..., "dBV")` is refused at check time as on
@@ -4850,13 +4850,7 @@ fn plan_accepts_every_cleanly_recorded_run() {
                     unsimulated: &[],
                     shard: Shard::WHOLE,
                     defers_layout: false,
-                    typing: Some(Typing {
-                        bench: &bench,
-                        bench_file: "test.bench",
-                        pool: pool.clone(),
-                        types: &types,
-                        typed: &typed,
-                    }),
+                    typed: &typed,
                 },
                 &no_stages(),
             );
@@ -5099,10 +5093,12 @@ spec(
             extractions: one(),
             expect: Outcome::BothAccept,
         },
-        // Table whose cases mix mV and V in `within`: `Held::Table` is Unknown
-        // at plan (never imitates table selection); run refuses.
+        // Table whose cases a file spells in mV and in V in `within`:
+        // `Held::Table` is Unknown at plan (never imitates table selection),
+        // and the report records the label in its typed unit, the first
+        // case's, so that no file's spelling decides whether it is accepted.
         Case {
-            name: "table_mixed_file_units_in_within_left_to_run",
+            name: "table_mixed_file_units_in_within_recorded_in_its_typed_unit_accepted",
             spec_src: r#"
 raw = {0: r().low, 1: r().high}[condition()["mode"]]
 target = raw * 1
@@ -5123,9 +5119,7 @@ spec(
             requirements: vec![("low", 500.0, "mV"), ("high", 1.5, "V")],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/g is recorded in V and in mV: a label's measurements are in one unit at every condition, its limit's",
-            },
+            expect: Outcome::BothAccept,
         },
         Case {
             name: "keyed_dict_mixed_file_db_and_linear_per_key_accepted",
@@ -5483,6 +5477,27 @@ spec(
             expect: Outcome::RunOnlyRefuses {
                 run_message: "test_t/lvl_a is held to limits that the checker types in V and in mV: a label is recorded in one unit, so expectations that share it state their limits in one",
             },
+        },
+        // A key that the run's map gives and a label written out, typed
+        // alike in V, one bound by a requirement that its file states in mV:
+        // the report records the label in V, its typed unit.
+        Case {
+            name: "extraction_only_map_key_and_label_typed_alike_accepted",
+            spec_src: spec_text(
+                r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [
+                at_least(each(m.levels), r().target, label = "lvl_{}"),
+                at_least(m.levels["a"], q("0.1 V"), label = "lvl_a"),
+            ],
+        ),
+        "#,
+            ),
+            requirements: vec![("target", 100.0, "mV")],
+            threshold_gradient: None,
+            extractions: one(),
+            expect: Outcome::BothAccept,
         },
         Case {
             name: "extraction_only_map_keys_tolerance_names_template_at_plan_and_key_at_run",
@@ -6208,8 +6223,8 @@ spec(
 
     assert_eq!(
         cases.len(),
-        61,
-        "expected all 41 #305 cases plus 20 extra probes"
+        62,
+        "expected all 41 #305 cases plus 21 extra probes"
     );
     for case in &cases {
         run_case(case);
@@ -6297,7 +6312,7 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
                 unsimulated: &[],
                 shard: Shard::WHOLE,
                 defers_layout: false,
-                typing: None,
+                typed: &crate::evaluation::UNTYPED,
             },
             &no_stages(),
         )
@@ -6564,7 +6579,7 @@ fn derived_values_evaluate_in_order_lazily_once_per_condition_and_through_reduct
             unsimulated: &[],
             shard: Shard::WHOLE,
             defers_layout: false,
-            typing: None,
+            typed: &crate::evaluation::UNTYPED,
         },
         &no_stages(),
     )
@@ -6679,7 +6694,7 @@ fn derived_values_evaluate_in_order_lazily_once_per_condition_and_through_reduct
         messages: &msgs,
         block: &blk,
         extracted: &lazy_extracted,
-        units: &crate::evaluation::NO_LIMIT_UNITS,
+        typed: &crate::evaluation::UNTYPED,
     };
     let (recorded, counts) =
         eval.test_counting_derived(&lazy_spec.tests[0], 0, &Condition::default(), 1.8);
@@ -6765,7 +6780,7 @@ fn plan_and_report_agree_on_limit_units_through_derived_values() {
                 unsimulated: &[],
                 shard: Shard::WHOLE,
                 defers_layout: false,
-                typing: None,
+                typed: &crate::evaluation::UNTYPED,
             },
             &no_stages(),
         )
@@ -7957,9 +7972,20 @@ fn a_cached_derived_value_reads_its_records_again_for_each_key_and_bound() {
 }
 
 /// The report of `tests` from `responses`, of the check's shard `shard`, as
-/// a check writes it of a spec that its checker typed (`check_typed`), each
-/// label recorded in one unit, with the requirements `requirements`.
+/// a check writes it of a spec that its checker typed (`check_typed`), with
+/// the requirements `requirements`.
 fn typed_report(
+    tests: &str,
+    requirements: &[(&str, f64, &str)],
+    responses: &protocol::Responses,
+    shard: Shard,
+) -> SpecReport {
+    typed_report_of("", tests, requirements, responses, shard)
+}
+
+/// As `typed_report`, of a spec that binds `formulas` at its top.
+fn typed_report_of(
+    formulas: &str,
     tests: &str,
     requirements: &[(&str, f64, &str)],
     responses: &protocol::Responses,
@@ -7969,7 +7995,8 @@ fn typed_report(
     let pool = pool();
     let bench = bench();
     let types = [probe(false)];
-    let parsed = spec(tests);
+    let parsed = spec_format::read_spec(&format!("{formulas}{}", crate::tests::spec_text(tests)))
+        .expect("the tests' spec reads");
     let schema = spec_format::Schema::new(
         descriptors(),
         PARAMETERS,
@@ -8011,13 +8038,7 @@ fn typed_report(
             unsimulated: &[],
             shard,
             defers_layout: false,
-            typing: Some(Typing {
-                bench: &bench,
-                bench_file: "test.bench",
-                pool: pool.clone(),
-                types: &types,
-                typed: &typed,
-            }),
+            typed: &typed,
         },
         &no_stages(),
     )
@@ -8055,8 +8076,8 @@ fn held_at_most(measurement: &Measurement) -> (&str, &str, f64) {
 #[test]
 fn a_label_whose_limits_differ_within_a_kind_is_recorded_in_their_typed_unit() {
     // An axis written 500 mV and 1 V: the checker types its reads in its
-    // first written value's unit, mV, in which the label is recorded at
-    // every condition.
+    // first written value's unit, mV, in which the report records the label
+    // where its records are in both.
     let swept = r#"
         "t": test(
             conditions = sweep("vref", q("500 mV"), q("1 V")),
@@ -8064,37 +8085,71 @@ fn a_label_whose_limits_differ_within_a_kind_is_recorded_in_their_typed_unit() {
             expect = [at_most(m.levels["ref"], condition()["vref"], label = "v")],
         ),
     "#;
-    let whole = typed_report(swept, &[], &label_unit_responses(2, &[]), Shard::WHOLE);
+    let responses = label_unit_responses(2, &[]);
+    let whole = typed_report(swept, &[], &responses, Shard::WHOLE);
     assert_eq!(whole.errors, Vec::new());
     let found: Vec<_> = whole.measurements.iter().map(held_at_most).collect();
     assert_eq!(found, [("mV", "mV", 500.0), ("mV", "mV", 1000.0)]);
     assert_eq!(whole.measurements[0].value, 250.0);
     assert_eq!(whole.expectations.len(), 1);
-    // Each shard decides of the whole test, so that each records the one
-    // condition that it runs in mV too, and their merge is the whole run's.
+    // A shard of one condition records it as its limit gives it, and the
+    // merge of the shards converts them as the whole run does.
+    let shards: Vec<SpecReport> = (0..2)
+        .map(|index| typed_report(swept, &[], &responses, Shard { index, count: 2 }))
+        .collect();
+    let alone: Vec<_> = shards
+        .iter()
+        .flat_map(|shard| shard.measurements.iter().map(held_at_most))
+        .collect();
+    assert_eq!(alone, [("mV", "mV", 500.0), ("V", "mV", 1.0)]);
+    let merged = reading::merges::merge(&shards).expect("merged");
+    assert_eq!(merged[0].errors, Vec::new());
+    assert_eq!(merged[0].measurements, whole.measurements);
+    assert_eq!(merged[0].expectations, whole.expectations);
+}
+
+#[test]
+fn a_tables_cases_that_a_file_spells_apart_are_recorded_in_the_first_cases_unit() {
+    // A table of two requirements, each declared in V, which a file states
+    // in mV and in V: the checker types the table in its first case's unit,
+    // V, in which the label is recorded, as it is where the file says 0.5 V.
+    let formulas = "target = {0: r().low, 1: r().high}[condition()[\"mode\"]]\n\n";
+    let tests = r#"
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            measures = [m := bench().gain],
+            expect = [within(m.levels["ref"], target, absolute = q("1 V"), label = "output")],
+        ),
+    "#;
+    let responses = label_unit_responses(2, &[]);
+    let bands = |requirements: &[(&str, f64, &str)], shard: Shard| {
+        typed_report_of(formulas, tests, requirements, &responses, shard)
+    };
+    let spelled = bands(&[("low", 500.0, "mV"), ("high", 1.5, "V")], Shard::WHOLE);
+    assert_eq!(spelled.errors, Vec::new());
+    let alike = bands(&[("low", 0.5, "V"), ("high", 1.5, "V")], Shard::WHOLE);
+    assert_eq!(alike.errors, Vec::new());
+    let units: Vec<(&str, &str)> = spelled
+        .measurements
+        .iter()
+        .map(|m| (m.unit.as_str(), m.typed_unit.as_str()))
+        .collect();
+    assert_eq!(units, [("V", "V"), ("V", "V")]);
+    for (spelled, alike) in spelled.measurements.iter().zip(&alike.measurements) {
+        assert!((spelled.value - alike.value).abs() < 1e-12, "{spelled:?}");
+        assert_eq!(spelled.passed, alike.passed);
+    }
     let shards: Vec<SpecReport> = (0..2)
         .map(|index| {
-            typed_report(
-                swept,
-                &[],
-                &label_unit_responses(2, &[]),
+            bands(
+                &[("low", 500.0, "mV"), ("high", 1.5, "V")],
                 Shard { index, count: 2 },
             )
         })
         .collect();
-    for shard in &shards {
-        assert_eq!(shard.errors, Vec::new());
-        let found: Vec<_> = shard.measurements.iter().map(held_at_most).collect();
-        assert!(
-            found
-                .iter()
-                .all(|(unit, typed, _)| (*unit, *typed) == ("mV", "mV")),
-            "{found:?}"
-        );
-    }
     let merged = reading::merges::merge(&shards).expect("merged");
     assert_eq!(merged[0].errors, Vec::new());
-    assert_eq!(merged[0].expectations.len(), 1);
+    assert_eq!(merged[0].measurements, spelled.measurements);
 }
 
 #[test]
@@ -8142,9 +8197,48 @@ fn expectations_that_share_a_label_typed_alike_are_recorded_in_their_typed_unit(
 }
 
 #[test]
-fn a_key_that_some_conditions_lack_is_recorded_in_its_labels_unit() {
-    // `ibias` at the condition of 1 V alone, which the label's unit, mV,
-    // records as the other keys' are, as it is read of the whole test.
+fn a_key_of_each_and_a_label_written_out_typed_alike_are_recorded_in_their_typed_unit() {
+    // A key of each(...) that names another expectation's label, which only
+    // the run's measurements show: both typed in V, one bound by a
+    // requirement that its file states in mV. Recorded in V, whole and as a
+    // merge of shards, where each shard holds one.
+    let tests = r#"
+        "t": test(
+            conditions = sweep("vref", q("1 V"), q("2 V")),
+            measures = [m := bench().gain],
+            expect = [
+                at_least(each(m.levels), r().target, label = "rail_{}"),
+                at_least(m.levels["ref"], condition()["vref"] / 10, label = "rail_ref"),
+            ],
+        ),
+    "#;
+    let responses = label_unit_responses(2, &[]);
+    for target in [(0.1, "V"), (100.0, "mV")] {
+        let requirements = [("target", target.0, target.1)];
+        let whole = typed_report(tests, &requirements, &responses, Shard::WHOLE);
+        assert_eq!(whole.errors, Vec::new(), "{target:?}");
+        let rail: Vec<(&str, &str)> = whole
+            .measurements
+            .iter()
+            .filter(|m| m.label == "rail_ref")
+            .map(|m| (m.unit.as_str(), m.typed_unit.as_str()))
+            .collect();
+        assert_eq!(rail, [("V", "V"); 4], "{target:?}");
+        let shards: Vec<SpecReport> = (0..2)
+            .map(|index| typed_report(tests, &requirements, &responses, Shard { index, count: 2 }))
+            .collect();
+        let merged = reading::merges::merge(&shards).expect("merged");
+        assert_eq!(merged[0].errors, Vec::new(), "{target:?}");
+        assert_eq!(merged[0].expectations, whole.expectations, "{target:?}");
+    }
+}
+
+#[test]
+fn a_key_that_some_conditions_lack_keeps_its_records_unit() {
+    // `ibias` at the condition of 1 V alone: its label's records take one
+    // unit, V, which it keeps, as a label whose records agree does; the
+    // other keys' records are in mV and in V, and are recorded in mV, their
+    // typed unit.
     let found = typed_report(
         r#"
         "t": test(
@@ -8164,11 +8258,12 @@ fn a_key_that_some_conditions_lack_is_recorded_in_its_labels_unit() {
         .filter(|m| m.label == "v_ibias")
         .map(held_at_most)
         .collect();
-    assert_eq!(ibias, [("mV", "mV", 1000.0)]);
+    assert_eq!(ibias, [("V", "mV", 1.0)]);
     assert!(
         found
             .measurements
             .iter()
+            .filter(|m| m.label != "v_ibias")
             .all(|m| m.unit == "mV" && m.typed_unit == "mV")
     );
 }

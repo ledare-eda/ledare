@@ -94,7 +94,6 @@ spec(
                     q("0 V"),
                     absolute = r().max_systematic_offset,
                     label = "systematic_offset",
-                    doc = "The target in the tolerance's unit, as within holds them in one.",
                 ),
             ],
             doc = "The outputs' common mode, the supply current, and the offset without mismatch.",

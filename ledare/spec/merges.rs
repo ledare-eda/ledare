@@ -128,7 +128,9 @@ fn shards_of(report: &SpecReport) -> Vec<(Key<'_>, Shard<'_>)> {
 /// order in which they first name it, then the one check of a label's
 /// units (`summaries::refuse_mixed_units`), so that a label recorded in
 /// more than one unit has no summary but its error, once, however its
-/// shards came. An error where a check's shards have different LVS
+/// shards came; first, each label whose records, of all the shards, are in
+/// two units of its typed unit's kind converted into it, as a whole run's
+/// summary converts them (`summaries::label_units`). An error where a check's shards have different LVS
 /// reports, or leave different tests to the check after layout
 /// (`left_to_layout`, which each names whole), or where `combined` can't
 /// give a label's worst of all.
@@ -146,6 +148,40 @@ pub fn merge(reports: &[SpecReport]) -> Result<Vec<SpecReport>, Error> {
     }));
     let mut merged = Vec::with_capacity(checks.len());
     for (_, shards) in checks {
+        // Each label recorded in one unit, of all the shards' records, as a
+        // whole run's summary records it (`summaries::label_units`): each
+        // shard's measurements and summaries' worsts converted into it, so
+        // that the merge is the whole run's however the shards came.
+        let units = summaries::label_units(shards.iter().flat_map(|report| {
+            report.measurements.iter().chain(
+                report
+                    .expectations
+                    .iter()
+                    .filter_map(|s| s.worst.as_option()),
+            )
+        }));
+        let converted: Vec<SpecReport>;
+        let shards: Vec<&SpecReport> = if units.is_empty() {
+            shards
+        } else {
+            converted = shards
+                .iter()
+                .map(|report| {
+                    let mut report = (*report).clone();
+                    summaries::into_label_units(&mut report.measurements, &units)?;
+                    for summary in &mut report.expectations {
+                        let key = (summary.test.clone(), summary.label.clone());
+                        if let (Some(into), Some(worst)) =
+                            (units.get(&key), summary.worst.as_option_mut())
+                        {
+                            summaries::into_unit(worst, into)?;
+                        }
+                    }
+                    Ok(report)
+                })
+                .collect::<Result<_, Error>>()?;
+            converted.iter().collect()
+        };
         let mut target = shards[0].clone();
         for report in &shards[1..] {
             if target.lvs != report.lvs {

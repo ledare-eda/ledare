@@ -1684,14 +1684,8 @@ impl Checker<'_> {
         }
     }
 
-    /// A bound of an expectation's limit, `expression`, in `scope`, where it
-    /// checks: a quantity, of no statistic of Monte Carlo samples, as
-    /// Python's `expect` took one; and of each key's own, `each(...)`, a
-    /// path of a measure's result across a collection, one, each element's
-    /// figure typed, whose keys the runner holds to the value's; else none,
-    /// each error a diagnostic.
     /// Checks a band about `target`, of `band`'s kind and its tolerance
-    /// `by`, of `label`'s expectation, whose value is in `value`, each at its
+    /// `by`, of `label`'s expectation, each at its
     /// place in `places`, the target's and the tolerance's, as the
     /// expectation core holds them (ledare/spec/bounds.rs): the band one that
     /// the target takes, where the target's kind is the run's, which of a
@@ -1699,12 +1693,12 @@ impl Checker<'_> {
     /// of its dimension shares, and of a linear unit only where it is exact,
     /// as a file may state a field of `V/V` in dB; and the tolerance's unit
     /// one that the band takes about it, where both are exact, else its
-    /// dimension.
+    /// dimension, of the target's differences, as the run reads the
+    /// tolerance in the target's unit.
     fn band(
         &mut self,
         file: File,
         label: &str,
-        value: Option<&str>,
         target: &Bound,
         (band, by): (Band, Option<&Bound>),
         (at_target, at_by): (Option<At>, Option<At>),
@@ -1722,19 +1716,25 @@ impl Checker<'_> {
                 .map(|why| why.to_string())
         } else {
             // Where either isn't exact, the tolerance's dimension alone: a
-            // difference of the value's, a number, or of a factor either or
-            // one in dB, as a level's difference is at the run.
+            // difference of the target's, or of the target's own dimension,
+            // which a difference of levels may give at the run, a number,
+            // or of a factor any of these or one in dB.
             let unit = &by.unit;
-            let of = value.unwrap_or(&target.unit);
-            let differences = quantity::difference_unit(of).unwrap_or_else(|_| of.to_string());
-            let difference = quantity::same_dimension(&differences, unit).unwrap_or(false);
+            let target_unit = &target.unit;
+            let differences =
+                quantity::difference_unit(target_unit).unwrap_or_else(|_| target_unit.clone());
+            // A temperature's differences are in K alone, never in `degC`.
+            let temperature =
+                matches!(bounds::target(target_unit), Ok(bounds::Target::Temperature));
+            let difference = quantity::same_dimension(&differences, unit).unwrap_or(false)
+                || (!temperature && quantity::same_dimension(target_unit, unit).unwrap_or(false));
             match band {
                 Band::Absolute => (!difference).then(|| {
                     format!(
-                        "{label}'s tolerance is a difference of its value's, in {differences}, and this is in {unit}"
+                        "{label}'s tolerance is a difference of its target's, in {differences}, and this is in {unit}"
                     )
                 }),
-                Band::Relative => bounds::band_tolerance_unit(label, band, &target.unit, unit)
+                Band::Relative => bounds::band_tolerance_unit(label, band, target_unit, unit)
                     .err()
                     .map(|why| why.to_string()),
                 Band::Factor => (!difference
@@ -1752,6 +1752,12 @@ impl Checker<'_> {
         }
     }
 
+    /// A bound of an expectation's limit, `expression`, in `scope`, where it
+    /// checks: a quantity, of no statistic of Monte Carlo samples, as
+    /// Python's `expect` took one; and of each key's own, `each(...)`, a
+    /// path of a measure's result across a collection, one, each element's
+    /// figure typed, whose keys the runner holds to the value's; else none,
+    /// each error a diagnostic.
     fn limit(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<Bound> {
         if expression.each {
             self.crossable.set(true);
@@ -4995,6 +5001,9 @@ impl Checker<'_> {
                     // A model without a band's kind, the structure refuses.
                     if let Some((band, by_expression)) = crate::band(tolerance) {
                         let by = self.limit(file, by_expression, &scope);
+                        // A value that takes no band leaves its band
+                        // unchecked, as it holds none.
+                        let mut takes = true;
                         if let Some(value) = &value
                             && let Err(why) = bounds::band_value_unit(label, value)
                         {
@@ -5004,12 +5013,12 @@ impl Checker<'_> {
                                 .as_option()
                                 .map_or(&*expectation.place, |found| &*found.place);
                             self.error(file, at(place), why.to_string());
+                            takes = false;
                         }
-                        if let Some(target) = &target {
+                        if let Some(target) = target.as_ref().filter(|_| takes) {
                             self.band(
                                 file,
                                 label,
-                                value.as_deref(),
                                 target,
                                 (band, by.as_ref()),
                                 (at(&tolerance.target.place), at(&by_expression.place)),
@@ -5026,8 +5035,10 @@ impl Checker<'_> {
             // A label is recorded in one unit: expectations that share one
             // that the checker knows are typed in one, however a file spells
             // them (decisions/specs.md, "A label is recorded in one unit,
-            // ...").
-            if let Some(unit) = first {
+            // ..."), of the first typing, which the run records
+            // (`TypedLimits`), never of a retyping of an axis or a table.
+            let first_typing = self.choice.units.is_empty() && self.choice.cases.is_empty();
+            if let Some(unit) = first.filter(|_| first_typing) {
                 for known in self.labels_known(expectation).unwrap_or_default() {
                     match typed.iter().find(|(seen, _)| *seen == known) {
                         Some((_, other)) if *other != unit => self.error(

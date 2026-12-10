@@ -51,6 +51,117 @@ pub fn by_label(measurements: &[Measurement]) -> Vec<(Key<'_>, Vec<&Measurement>
     )
 }
 
+/// Of each label whose `measurements` are in more than one unit but held to
+/// limits that the checker types in one (`Measurement.typed_unit`), into
+/// which every one of their units converts within its kind, that typed
+/// unit, by its test and label: the unit that the label is recorded in,
+/// each of its records converted into it (`into_label_units`;
+/// decisions/specs.md, "A label is recorded in one unit, ..."). A label
+/// whose records take one unit keeps it, and one whose records are typed in
+/// two units, or of which one records no typed unit, or whose units don't
+/// convert within their kind, is left to `unit_problems`.
+pub fn label_units<'m>(
+    measurements: impl IntoIterator<Item = &'m Measurement>,
+) -> HashMap<(String, String), String> {
+    let groups = grouped(
+        measurements
+            .into_iter()
+            .map(|m| ((m.test.as_str(), m.label.as_str()), m)),
+    );
+    let mut found = HashMap::new();
+    for ((test, label), measured) in groups {
+        let mut units: Vec<&str> = Vec::new();
+        let mut typed: Vec<&str> = Vec::new();
+        for m in &measured {
+            if !units.contains(&m.unit.as_str()) {
+                units.push(&m.unit);
+            }
+            if !typed.contains(&m.typed_unit.as_str()) {
+                typed.push(&m.typed_unit);
+            }
+        }
+        let [into] = typed.as_slice() else {
+            continue;
+        };
+        if units.len() < 2
+            || into.is_empty()
+            || !measured.iter().all(|m| m.quantity)
+            || !units.iter().all(|unit| {
+                expectations::recording::converts_within_kind(unit, into).unwrap_or(false)
+            })
+        {
+            continue;
+        }
+        found.insert((test.to_owned(), label.to_owned()), (*into).to_owned());
+    }
+    found
+}
+
+/// `measurement`, recorded in its unit, as it is recorded in `into`, a unit
+/// of its kind: its value, its limit's bounds, its statistic's estimate and
+/// every member's figures converted, its margins and its verdict made again
+/// of them as the expectation core makes them (`limits::margins`), so that
+/// a record converted where its label is assembled is the one that its
+/// expectation would have made of a limit in `into`, but for rounding.
+pub fn into_unit(measurement: &mut Measurement, into: &str) -> Result<(), Error> {
+    use measurement_rust_proto::ledare::limit::Kind;
+    let from = measurement.unit.clone();
+    if from == into {
+        return Ok(());
+    }
+    let named = format!("{}/{}", measurement.test, measurement.label);
+    let convert = |value: f64| -> Result<f64, Error> {
+        quantity::convert(value, &from, into).map_err(|error| Error(format!("{named}: {error}")))
+    };
+    measurement.value = convert(measurement.value)?;
+    if let Some(limit) = measurement.limit.as_option_mut() {
+        match &mut limit.kind {
+            Some(Kind::AtLeast(bound) | Kind::AtMost(bound)) => *bound = convert(*bound)?,
+            Some(Kind::Between(range)) => {
+                range.low = convert(range.low)?;
+                range.high = convert(range.high)?;
+            }
+            None => {}
+        }
+    }
+    if let Some(sampled) = measurement.sampled.as_option_mut() {
+        sampled.estimate = convert(sampled.estimate)?;
+    }
+    if let Some(every) = measurement.every.as_option_mut() {
+        for member in &mut every.members {
+            member.value = convert(member.value)?;
+            if let Some(estimate) = member.estimate.as_mut() {
+                *estimate = convert(*estimate)?;
+            }
+        }
+    }
+    let margins = expectations::limits::margins(measurement.value, &measurement.limit);
+    measurement.margin = margins.margin;
+    measurement.passed = margins.passed();
+    if !measurement.no_relative_margin {
+        measurement.relative_margin = margins.relative;
+    }
+    measurement.unit = into.to_owned();
+    Ok(())
+}
+
+/// Each of `measurements` whose label `units` names converted into its
+/// unit (`label_units`, `into_unit`).
+pub fn into_label_units(
+    measurements: &mut [Measurement],
+    units: &HashMap<(String, String), String>,
+) -> Result<(), Error> {
+    if units.is_empty() {
+        return Ok(());
+    }
+    for measurement in measurements {
+        if let Some(into) = units.get(&(measurement.test.clone(), measurement.label.clone())) {
+            into_unit(measurement, into)?;
+        }
+    }
+    Ok(())
+}
+
 /// A count as an `int32` field takes it, or the error in the words with
 /// which Python's protobuf refuses one out of its range.
 pub fn int32(count: i64) -> Result<i32, Error> {
@@ -239,8 +350,12 @@ pub fn refuse_mixed_units(report: &mut SpecReport) -> HashSet<(String, String)> 
 /// Fills in `report`'s summaries from its measurements, in place of any it
 /// had, one for each of their tests and labels, sorted by them, but of a
 /// label that `refuse_mixed_units` refuses, which it records as its test's
-/// error instead, so that no worst of them is read.
+/// error instead, so that no worst of them is read; first, each label whose
+/// records are in two units of its typed unit's kind converted into it
+/// (`label_units`).
 pub fn summarize(report: &mut SpecReport) -> Result<(), Error> {
+    let units = label_units(&report.measurements);
+    into_label_units(&mut report.measurements, &units)?;
     let refused = refuse_mixed_units(report);
     let mut groups = by_label(&report.measurements);
     groups.sort_by_key(|(key, _)| *key);

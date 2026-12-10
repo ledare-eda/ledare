@@ -109,51 +109,22 @@ pub(crate) fn inspect_plan_limits_with_stats(
     )
 }
 
-/// What a walk over planned tests' limits (`walk`) does with each.
-trait Visitor<'s> {
-    /// The limit of `stated` that it resolves, prepared, or None of one
-    /// that it leaves alone.
-    fn prepare(
-        &self,
-        stated: &'s Expectation,
-        literals: &BTreeMap<&str, Expr<Location>>,
-        test_measures: &BTreeMap<&str, MeasureKind<'_>>,
-        derived_indices: &BTreeMap<&str, usize>,
-    ) -> Option<(&'static str, PreparedLimit)>;
-
-    /// A test's prepared limits, each with its position among the test's
-    /// expectations, before any is visited, and how many distinct
-    /// conditions the walk resolves them at.
-    fn begin(
-        &mut self,
-        test: &'s Test,
-        limits: &[(usize, &'s Expectation, &'static str)],
-        conditions: usize,
-    );
-
-    /// The test's `slot`th prepared limit at a condition, whose names
-    /// `resolver` reads there.
-    fn visit(
-        &mut self,
-        slot: usize,
-        stated: &'s Expectation,
-        prepared: &PreparedLimit,
-        resolver: &Resolver,
-    );
-
-    /// After the test's every condition.
-    fn end(&mut self, test: &'s Test);
-}
-
-/// Walks the limits of `planned_tests` that `visitor` prepares, resolving
-/// the names that they read at each distinct relevant condition of their
-/// test; the peak entries of its formula caches and the conditions that it
-/// resolved at.
-fn walk<'s>(
+fn inspect_plan_limits_inner(
     check: &Check,
-    planned_tests: &[(&'s Test, Vec<Condition>)],
-    visitor: &mut dyn Visitor<'s>,
-) -> (usize, usize) {
+    planned_tests: &[(&Test, Vec<Condition>)],
+) -> (Vec<String>, Vec<LimitOutcome>, (usize, usize)) {
+    let has_three_predicate_limit = planned_tests.iter().any(|(test, _)| {
+        test.expectations.iter().any(|stated| {
+            matches!(
+                stated.limit,
+                Some(expectation::Limit::Between(_) | expectation::Limit::Within(_))
+            )
+        })
+    });
+    if !has_three_predicate_limit {
+        return (Vec::new(), Vec::new(), (0, 0));
+    }
+
     let prepared_formulas = prepare_formulas(check.spec);
     let empty_formulas =
         Formulas::of(&[], check.spec_file).expect("an empty formula list always converts");
@@ -185,15 +156,26 @@ fn walk<'s>(
     let mut peak_formula_cache_entries = 0usize;
     let mut conditions_checked = 0usize;
 
+    let mut errors = Vec::new();
+    let mut seen_errors = BTreeSet::new();
+    let mut outcomes = Vec::new();
+
     for (test, conditions) in planned_tests {
-        let test: &'s Test = test;
+        let test_has_three_predicate = test.expectations.iter().any(|stated| {
+            matches!(
+                stated.limit,
+                Some(expectation::Limit::Between(_) | expectation::Limit::Within(_))
+            )
+        });
+        if !test_has_three_predicate {
+            continue;
+        }
         let test_measures = classify_measures(test, &bench_types, &type_results);
         let prepared_derived = prepare_derived(test, &prepared_formulas, &test_measures);
-        // Pre-convert every limit that the visitor prepares, once per test.
+        // Pre-convert every eligible 3-predicate limit's bounds once per test.
         let mut prepared_limits: Vec<(&Expectation, &'static str, PreparedLimit)> = Vec::new();
-        let mut positions: Vec<(usize, &'s Expectation, &'static str)> = Vec::new();
-        for (position, stated) in test.expectations.iter().enumerate() {
-            let Some((kind, prepared)) = visitor.prepare(
+        for stated in &test.expectations {
+            let Some((kind, prepared)) = prepare_limit(
                 stated,
                 &prepared_formulas.literals,
                 &test_measures,
@@ -202,7 +184,6 @@ fn walk<'s>(
                 continue;
             };
             prepared_limits.push((stated, kind, prepared));
-            positions.push((position, stated, kind));
         }
         if prepared_limits.is_empty() {
             continue;
@@ -216,7 +197,13 @@ fn walk<'s>(
         );
         let unique_conditions = deduplicate_conditions(conditions, &needed_axes);
         conditions_checked += unique_conditions.len();
-        visitor.begin(test, &positions, unique_conditions.len());
+
+        let mut decided_all = vec![!unique_conditions.is_empty(); prepared_limits.len()];
+        let mut refused_any = vec![false; prepared_limits.len()];
+        // Collect per-expectation refusals so errors are emitted strictly in
+        // spec order (test order, then expectation order, then condition order)
+        // even when an earlier signature refuses a later expectation first.
+        let mut slot_errors: Vec<Vec<String>> = vec![Vec::new(); prepared_limits.len()];
         let mut resolved_derived: BTreeMap<usize, Option<BoundUnit>> = BTreeMap::new();
 
         if let Some(&first_condition) = unique_conditions.first() {
@@ -291,215 +278,45 @@ fn walk<'s>(
                     resolved_derived: &resolved_derived,
                     scope: &scope,
                 };
-                for (slot, (_, _, prepared)) in prepared_limits.iter().enumerate() {
-                    let (_, stated, _) = positions[slot];
-                    visitor.visit(slot, stated, prepared, &resolver);
+                for (slot, (stated, _, prepared)) in prepared_limits.iter().enumerate() {
+                    match resolver.check_limit(stated, prepared) {
+                        LimitCheck::Unknown => {
+                            decided_all[slot] = false;
+                        }
+                        LimitCheck::Accepted => {}
+                        LimitCheck::Refused(message) => {
+                            refused_any[slot] = true;
+                            let formatted = at_place(check.spec_file, stated, &message);
+                            if seen_errors.insert(formatted.clone()) {
+                                slot_errors[slot].push(formatted);
+                            }
+                        }
+                    }
                 }
             }
             axis_formulas.clear();
             resolved_derived.clear();
         }
-        visitor.end(test);
-    }
-    (peak_formula_cache_entries, conditions_checked)
-}
 
-/// The plan's check of `between`'s and `within`'s bounds' units
-/// (`check_limit`): each refusal in spec order, and each limit's outcome.
-#[derive(Default)]
-struct Inspect<'s> {
-    spec_file: &'s str,
-    errors: Vec<String>,
-    seen_errors: BTreeSet<String>,
-    outcomes: Vec<LimitOutcome>,
-    limits: Vec<(&'s Expectation, &'static str)>,
-    decided_all: Vec<bool>,
-    refused_any: Vec<bool>,
-    // Per-expectation refusals, so that errors are emitted strictly in spec
-    // order (test order, then expectation order, then condition order)
-    // even when an earlier signature refuses a later expectation first.
-    slot_errors: Vec<Vec<String>>,
-}
-
-impl<'s> Visitor<'s> for Inspect<'s> {
-    fn prepare(
-        &self,
-        stated: &'s Expectation,
-        literals: &BTreeMap<&str, Expr<Location>>,
-        test_measures: &BTreeMap<&str, MeasureKind<'_>>,
-        derived_indices: &BTreeMap<&str, usize>,
-    ) -> Option<(&'static str, PreparedLimit)> {
-        prepare_limit(stated, literals, test_measures, derived_indices)
-    }
-
-    fn begin(
-        &mut self,
-        _test: &'s Test,
-        limits: &[(usize, &'s Expectation, &'static str)],
-        conditions: usize,
-    ) {
-        self.limits = limits
-            .iter()
-            .map(|&(_, stated, kind)| (stated, kind))
-            .collect();
-        self.decided_all = vec![conditions > 0; limits.len()];
-        self.refused_any = vec![false; limits.len()];
-        self.slot_errors = vec![Vec::new(); limits.len()];
-    }
-
-    fn visit(
-        &mut self,
-        slot: usize,
-        stated: &'s Expectation,
-        prepared: &PreparedLimit,
-        resolver: &Resolver,
-    ) {
-        match resolver.check_limit(stated, prepared) {
-            LimitCheck::Unknown => {
-                self.decided_all[slot] = false;
-            }
-            LimitCheck::Accepted => {}
-            LimitCheck::Refused(message) => {
-                self.refused_any[slot] = true;
-                let formatted = at_place(self.spec_file, stated, &message);
-                if self.seen_errors.insert(formatted.clone()) {
-                    self.slot_errors[slot].push(formatted);
-                }
-            }
+        for errs in slot_errors {
+            errors.extend(errs);
         }
-    }
-
-    fn end(&mut self, test: &'s Test) {
-        for errs in std::mem::take(&mut self.slot_errors) {
-            self.errors.extend(errs);
-        }
-        for (slot, (stated, kind)) in self.limits.iter().enumerate() {
-            self.outcomes.push(LimitOutcome {
+        for (slot, (stated, kind, _)) in prepared_limits.iter().enumerate() {
+            outcomes.push(LimitOutcome {
                 test: test.name.clone(),
                 label: stated.label.clone(),
                 kind,
-                decided: self.decided_all[slot],
-                refused: self.refused_any[slot],
+                decided: decided_all[slot],
+                refused: refused_any[slot],
             });
         }
     }
-}
 
-fn inspect_plan_limits_inner(
-    check: &Check,
-    planned_tests: &[(&Test, Vec<Condition>)],
-) -> (Vec<String>, Vec<LimitOutcome>, (usize, usize)) {
-    let has_three_predicate_limit = planned_tests.iter().any(|(test, _)| {
-        test.expectations.iter().any(|stated| {
-            matches!(
-                stated.limit,
-                Some(expectation::Limit::Between(_) | expectation::Limit::Within(_))
-            )
-        })
-    });
-    if !has_three_predicate_limit {
-        return (Vec::new(), Vec::new(), (0, 0));
-    }
-    let mut inspect = Inspect {
-        spec_file: check.spec_file,
-        ..Default::default()
-    };
-    let stats = walk(check, planned_tests, &mut inspect);
-    (inspect.errors, inspect.outcomes, stats)
-}
-
-/// The unit of each expectation's limit, its first bound's, at every
-/// condition of its test in `planned_tests`, as the run gives it, by its
-/// test's name and its position among the test's expectations: the units
-/// that it takes, or None where it takes one that planning doesn't know
-/// before anything simulates (a table, a keyed dict, a crossing bound, a
-/// collection's reduction in `derived`), as `between`'s and `within`'s
-/// checks resolve their bounds (`check_plan_limits`). A label is recorded
-/// in one unit where its limits take several of a kind (decisions/specs.md,
-/// "A label is recorded in one unit, ...").
-pub fn limit_units_at_conditions(
-    check: &Check,
-    planned_tests: &[(&Test, Vec<Condition>)],
-) -> BTreeMap<(String, usize), Option<BTreeSet<String>>> {
-    struct Units<'s> {
-        found: BTreeMap<(String, usize), Option<BTreeSet<String>>>,
-        slots: Vec<(String, usize)>,
-        _test: std::marker::PhantomData<&'s ()>,
-    }
-    impl<'s> Visitor<'s> for Units<'s> {
-        fn prepare(
-            &self,
-            stated: &'s Expectation,
-            literals: &BTreeMap<&str, Expr<Location>>,
-            test_measures: &BTreeMap<&str, MeasureKind<'_>>,
-            derived_indices: &BTreeMap<&str, usize>,
-        ) -> Option<(&'static str, PreparedLimit)> {
-            let first = match &stated.limit {
-                Some(expectation::Limit::AtLeast(bound) | expectation::Limit::AtMost(bound)) => {
-                    Some(&**bound)
-                }
-                Some(expectation::Limit::Between(range)) => range.low.as_option(),
-                Some(expectation::Limit::Within(tolerance)) => tolerance.target.as_option(),
-                Some(expectation::Limit::IsTrue(_)) | None => return None,
-            };
-            Some((
-                "first",
-                PreparedLimit::Between {
-                    low: prepare_bound(first, literals, test_measures, derived_indices),
-                    high: None,
-                },
-            ))
-        }
-
-        fn begin(
-            &mut self,
-            test: &'s Test,
-            limits: &[(usize, &'s Expectation, &'static str)],
-            conditions: usize,
-        ) {
-            self.slots = limits
-                .iter()
-                .map(|&(position, _, _)| (test.name.clone(), position))
-                .collect();
-            for slot in &self.slots {
-                // A test that the check runs at no condition records nothing.
-                let units = (conditions > 0).then(BTreeSet::new);
-                self.found.insert(slot.clone(), units);
-            }
-        }
-
-        fn visit(
-            &mut self,
-            slot: usize,
-            _stated: &'s Expectation,
-            prepared: &PreparedLimit,
-            resolver: &Resolver,
-        ) {
-            let PreparedLimit::Between { low, .. } = prepared else {
-                return;
-            };
-            let unit = low.as_ref().and_then(|tree| resolver.resolve_bound(tree));
-            let entry = self
-                .found
-                .get_mut(&self.slots[slot])
-                .expect("a slot's units");
-            match (entry.as_mut(), unit) {
-                (Some(units), Some(found)) => {
-                    units.insert(found.unit);
-                }
-                _ => *entry = None,
-            }
-        }
-
-        fn end(&mut self, _test: &'s Test) {}
-    }
-    let mut units = Units {
-        found: BTreeMap::new(),
-        slots: Vec::new(),
-        _test: std::marker::PhantomData,
-    };
-    walk(check, planned_tests, &mut units);
-    units.found
+    (
+        errors,
+        outcomes,
+        (peak_formula_cache_entries, conditions_checked),
+    )
 }
 
 /// Keeps the first condition for each distinct unit tuple of `needed_axes`.

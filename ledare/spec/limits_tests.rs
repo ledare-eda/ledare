@@ -56,6 +56,14 @@ fn a_factors_band_is_its_target_over_and_times_it() {
     );
     assert_eq!(range_of(&made(relative(100.0, 0.1))), (90.0, 110.0));
     assert_eq!(range_of(&made(factor(2.0, 1.0))), (2.0, 2.0));
+    // A lower edge that underflows to 0 would accept a value of none.
+    assert_eq!(
+        factor(1e-300, 1e100).unwrap_err().to_string(),
+        "a band from 0.0 to 1e-200 about a positive target has a lower edge of 0, as the target \
+         over its factor underflows"
+    );
+    // One that comes out subnormal is a band still.
+    assert!(factor(1e-300, 1e10).is_ok());
 }
 
 #[test]

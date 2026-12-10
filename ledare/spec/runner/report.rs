@@ -18,30 +18,25 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
-use std::sync::Arc;
 
 use buffa::MessageField;
-use buffa_descriptor::DescriptorPool;
 use pdk_rust_proto::ledare::Pdk;
 use preparation_rust_proto::ledare::spec::Preparation;
 use result_rust_proto::ledare::sim::Record;
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 use spec_format::axes::{self, TestAxes};
-use spec_format::model::{Bench, Expectation, Spec, Test};
-use spec_format::{Formulas, MeasurementType, TypedLimits};
+use spec_format::model::{Expectation, Spec, Test};
+use spec_format::{Formulas, TypedLimits};
 use spec_report_rust_proto::ledare::{
     CappedTest, ChosenMismatch, LeftToLayout, PostlayoutSubset, SampleSubset, SpecReport, TestError,
 };
 
 use crate::BlockUnderTest;
 use crate::conditions::{SUPPLY_CLASS, above_cap, supply_cap, value_in};
-use crate::evaluation::{Evaluation, Grouping, LimitUnit, LimitUnits, group_condition};
+use crate::evaluation::{Evaluation, Grouping, group_condition};
 use crate::figures::Extracted;
 use crate::groups::Points;
-use crate::limit_units::limit_units_at_conditions;
-use crate::plan::{
-    Check as PlanCheck, EffectiveTest, Tests, checked, effective_test, is_extracted, pdk_matches,
-};
+use crate::plan::{EffectiveTest, Tests, checked, effective_test, is_extracted, pdk_matches};
 use crate::results::Unread;
 use crate::scope::Messages;
 use crate::stages::{Simulated, Stages};
@@ -65,23 +60,9 @@ pub struct Check<'a> {
     /// after layout, as its plan did (`plan::Check::defers_layout`).
     pub defers_layout: bool,
     pub shard: Shard,
-    /// What decides the unit that each label is recorded in (`Typing`);
-    /// none of a spec that no checker typed, whose measurements record no
-    /// typed unit and convert nothing.
-    pub typing: Option<Typing<'a>>,
-}
-
-/// What decides the unit that each of a check's labels is recorded in
-/// (decisions/specs.md, "A label is recorded in one unit, ..."): the unit
-/// that the checker types each limit in, and the bench, its types and their
-/// descriptors, by which each limit's unit is read at every condition of
-/// its test before anything simulates (`limit_units_at_conditions`), so
-/// that every shard decides as a whole run does.
-pub struct Typing<'a> {
-    pub bench: &'a Bench,
-    pub bench_file: &'a str,
-    pub pool: Arc<DescriptorPool>,
-    pub types: &'a [MeasurementType],
+    /// The unit that the checker types each expectation's limit in, which
+    /// its measurements record, none of a spec that no checker typed
+    /// (`evaluation::UNTYPED`).
     pub typed: &'a TypedLimits,
 }
 
@@ -350,17 +331,13 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     )?;
     record_netlisted_stress(&mut report, &simulated);
     record_read_back(&mut report, &simulated, stages)?;
-    let units = match &check.typing {
-        Some(typing) => limit_units(check, typing, &planned),
-        None => LimitUnits::new(),
-    };
     let evaluation = Evaluation {
         spec_file: check.spec_file,
         formulas: &formulas,
         messages: check.messages,
         block,
         extracted: check.extracted,
-        units: &units,
+        typed: check.typed,
     };
     for ((test, effective), found) in planned.into_iter().zip(&test_cases) {
         let resolved = &effective.full_conditions;
@@ -435,92 +412,6 @@ pub fn report(check: &Check, stages: &Stages) -> Result<SpecReport, String> {
     }
     reports::summaries::summarize(&mut report).map_err(|error| error.to_string())?;
     Ok(report)
-}
-
-/// Each expectation's `LimitUnit` of `planned`, the tests that `check` runs
-/// with the conditions that it runs them at, all of them, whatever its
-/// shard: the unit that the checker types its limit in, and, where its
-/// label's limits, in every expectation that states it, take units at
-/// those conditions that differ but convert into it within their kind, that
-/// unit, into which each converts (decisions/specs.md, "A label is recorded
-/// in one unit, ..."). A label whose limits take one unit is recorded in it,
-/// and one whose units planning can't read before the run, or that differ
-/// in kind, is recorded as each limit gives it, where its measurements are
-/// assembled refused if they are in two units (`summaries::unit_problems`).
-fn limit_units(check: &Check, typing: &Typing, planned: &[(&Test, EffectiveTest)]) -> LimitUnits {
-    let plan_check = PlanCheck {
-        bench: typing.bench,
-        spec: check.spec,
-        bench_file: typing.bench_file,
-        spec_file: check.spec_file,
-        pool: typing.pool.clone(),
-        types: typing.types,
-        block: check.block,
-        messages: check.messages,
-        stages: 0,
-        unsimulated: check.unsimulated,
-        defers_layout: check.defers_layout,
-    };
-    let tests: Vec<(&Test, Vec<crate::conditions::Condition>)> = planned
-        .iter()
-        .map(|(test, effective)| {
-            let conditions = effective
-                .run_indices
-                .iter()
-                .map(|&index| effective.full_conditions[index].clone())
-                .collect();
-            (*test, conditions)
-        })
-        .collect();
-    let at_conditions = limit_units_at_conditions(&plan_check, &tests);
-    let mut units = LimitUnits::new();
-    for (test, _) in &tests {
-        // The expectations that state each label, as written, of `each(...)`
-        // its label with `{}`, by their positions.
-        let mut labels: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-        for (position, found) in test.expectations.iter().enumerate() {
-            labels.entry(&found.label).or_default().push(position);
-        }
-        for positions in labels.values() {
-            let key = |position: usize| (test.name.clone(), position);
-            let typed: BTreeSet<&String> = positions
-                .iter()
-                .filter_map(|&position| typing.typed.get(&key(position)))
-                .collect();
-            // The units that its limits take, where planning reads each.
-            let mut taken: Option<BTreeSet<&String>> = Some(BTreeSet::new());
-            for &position in positions {
-                match (taken.as_mut(), at_conditions.get(&key(position))) {
-                    (Some(all), Some(Some(found))) => all.extend(found),
-                    _ => taken = None,
-                }
-            }
-            let into = match (typed.iter().collect::<Vec<_>>().as_slice(), taken) {
-                ([one], Some(taken))
-                    if taken.len() > 1
-                        && taken.iter().all(|unit| {
-                            expectations::recording::converts_within_kind(unit, one)
-                                .unwrap_or(false)
-                        }) =>
-                {
-                    Some((**one).clone())
-                }
-                _ => None,
-            };
-            for &position in positions {
-                if let Some(found) = typing.typed.get(&key(position)) {
-                    units.insert(
-                        key(position),
-                        LimitUnit {
-                            typed: found.clone(),
-                            into: into.clone(),
-                        },
-                    );
-                }
-            }
-        }
-    }
-    units
 }
 
 /// Records in `report` the cap on the supplies that a test states on `pdk`,

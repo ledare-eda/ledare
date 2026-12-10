@@ -44,7 +44,7 @@ fn recorded(spec: &str, at: &[Condition]) -> Result<Vec<Recorded>, Vec<String>> 
         messages: &loaded.messages,
         block: &loaded.block,
         extracted: &extracted,
-        units: &crate::evaluation::NO_LIMIT_UNITS,
+        typed: &crate::evaluation::UNTYPED,
     };
     Ok(at
         .iter()
@@ -255,7 +255,7 @@ fn sampled_at_nominal(spec: &str) -> Result<Bytes, Vec<String>> {
         messages: &loaded.messages,
         block: &loaded.block,
         extracted: &extracted,
-        units: &crate::evaluation::NO_LIMIT_UNITS,
+        typed: &crate::evaluation::UNTYPED,
     };
     let at = Condition::default();
     let vdd = at.vdd(&pdk()).expect("a supply");
@@ -329,7 +329,7 @@ fn a_formula_and_an_expectation_read_an_element_of_the_blocks_lists_and_maps() {
             messages: &loaded.messages,
             block: &loaded.block,
             extracted: &extracted,
-            units: &crate::evaluation::NO_LIMIT_UNITS,
+            typed: &crate::evaluation::UNTYPED,
         };
         let at = Condition::default();
         let vdd = at.vdd(&pdk()).expect("a supply");
