@@ -518,15 +518,20 @@ draw a layout or read a report: the layout, its LVS and extraction, and the
 qualification and sign-off tables' binaries, which have no launchers, so that
 `//ledare/tables:render` renders no variant's table. So `bazel build //...` and
 `bazel test //...` of a checkout that holds a sweep draw none of its variants
-and run none of their checks. Build the sweep by its name to build every report,
-as its suite names its entries, or a target of a variant by its label.
+and run none of their checks, unless a target that the wildcard reaches depends
+on them: a test of the sweep's records that reads its reports builds them, as
+any dependency does. Build the sweep by its name to build every report, as its
+suite names its entries, or a target of a variant by its label.
 
 The one test that a wildcard runs, `<name>_check`, builds the first planning
-round of each variant's spec check before layout on the sweep's PDK, with its
-`tests`: the variant's parameters and its netlist, with no layout and no solve.
-It fails where the block changes so that a variant no longer builds or its spec
-no longer plans, but it doesn't check a variant's layout, its checks after
-layout, or what a search plans in a later round; build the sweep for those.
+round of each of the sweep's own variants' spec checks before layout on the
+sweep's PDK, with its `tests`: the variant's parameters and its netlist, with no
+layout and no solve. It fails where the block changes so that a variant no
+longer builds or its spec no longer plans, but it doesn't check a variant's
+layout, its checks after layout, or what a search plans in a later round; build
+the sweep for those. Nor does it plan the variants that the sweep makes of a
+child (`children`): build a child variant's first round by its label,
+`<name>_<variant>_child_<field>-_<pdk>_simulations_plan_0`, to check it.
 
 ## Keeping a sweep
 
