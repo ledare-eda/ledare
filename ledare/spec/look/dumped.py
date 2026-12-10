@@ -1,0 +1,83 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""A look's tables as the tests read them without PyArrow (proposals/looks.md,
+step 4): each table printed by the plots' package's `table_dump`, and each
+plot's table by its `waveforms_dump`, parsed back into Python's values."""
+
+import struct
+import subprocess
+from dataclasses import dataclass
+
+from python.runfiles import runfiles
+
+
+def located(path: str) -> str:
+    """The file of the runfiles path `path`."""
+    found_runfiles = runfiles.Create()
+    assert found_runfiles is not None, "the test's runfiles"
+    found = found_runfiles.Rlocation(path)
+    assert found, path
+    return found
+
+
+@dataclass
+class Table:
+    """A table: its schema's metadata, its columns' names and its rows, each
+    value as `table_dump` writes it."""
+
+    metadata: dict[str, str]
+    columns: list[str]
+    rows: list[list[str]]
+
+    def records(self) -> list[dict[str, str]]:
+        """Each row, by its columns' names."""
+        return [dict(zip(self.columns, row, strict=True)) for row in self.rows]
+
+
+@dataclass
+class Dumps:
+    """A look's tables' directory and the two dumps, each a runfiles path."""
+
+    tables: str
+    table_dump: str
+    waveforms_dump: str
+
+    def table(self, name: str) -> Table:
+        """The table `name`, `calls.arrow`, of the tables."""
+        out = subprocess.run(
+            [located(self.table_dump), f"{located(self.tables)}/{name}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        found = Table(metadata={}, columns=[], rows=[])
+        for line in out.splitlines():
+            kind, _, rest = line.partition(" ")
+            if kind == "metadata":
+                key, _, value = rest.partition(" ")
+                found.metadata[key] = value
+            elif kind == "column":
+                found.columns.append(rest.split(" ")[0])
+            elif kind == "row":
+                found.rows.append(rest.split("\t"))
+        return found
+
+    def plot(self, path: str) -> dict[str, list[float]]:
+        """Each vector of the plot at `path` within the tables, by its name,
+        its real values."""
+        out = subprocess.run(
+            [located(self.waveforms_dump), f"{located(self.tables)}/{path}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+        vectors: dict[str, list[float]] = {}
+        current: list[float] = []
+        for line in out.splitlines():
+            parts = line.split(" ")
+            if parts[0] == "vector":
+                current = vectors.setdefault(parts[3], [])
+            elif parts[0].isdigit():
+                current.append(struct.unpack(">d", bytes.fromhex(parts[1]))[0])
+        return vectors

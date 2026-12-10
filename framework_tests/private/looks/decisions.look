@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "slow_decision": query(
+            test = "decisions",
+            where = corners("ss") * temperatures(125),
+            columns = [v("clk"), v("outp"), v("outn")],
+            doc = """
+                The decisions at ss and 125 degC, where they are slowest: what the check simulated.
+            """,
+        ),
+    },
+)

@@ -40,15 +40,21 @@
 //!   the check says so; an activity's, whose circuit is never extracted, is
 //!   refused.
 //!
-//! What needs a pool's planning round, a type's probes and the kinds of
-//! analysis that a query's calls run, the steps that plan one check.
+//! Where the target gives it the schematic's spec pool's first planning
+//! round, the check holds each test's query's terms and window to the
+//! simulations that the round plans of its calls (round.rs), and gives
+//! `<name>_plan` its listing of them; and the tables of a look's test's
+//! queries are written of the spec's pool (tables.rs), each query's calls
+//! chosen alike (calls.rs) (proposals/looks.md, step 4).
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use circuit_rust_proto::ledare::{Module, Package, module};
 use pdk_rust_proto::ledare::Pdk;
+use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::conditions::{Condition, resolve};
-use spec_fixtures::load::{Block, Text, loaded};
+use spec_fixtures::load::{Block, Loaded, Text, loaded};
 use spec_format::axes::TestAxes;
 use spec_format::model::Axis;
 use spec_format::model::{Look, Spec, measure, query};
@@ -58,6 +64,14 @@ use spec_format::{
 };
 use spec_runner::plan::{checked, effective_test};
 
+pub mod calls;
+pub mod pool;
+pub mod round;
+pub mod tables;
+pub mod terms;
+
+#[cfg(test)]
+mod calls_tests;
 #[cfg(test)]
 mod tests;
 
@@ -83,13 +97,73 @@ pub struct Pool {
     pub layout: bool,
 }
 
+/// Every diagnostic of `diagnostics`, each as a reader sees it in its file,
+/// the look's, the bench's or the spec's.
+fn rendered(diagnostics: &[Diagnostic], look: Text, bench: Text, spec: Text) -> Vec<String> {
+    diagnostics
+        .iter()
+        .map(|diagnostic| {
+            let text = match diagnostic.file {
+                File::Bench => bench,
+                File::Spec => spec,
+                File::Look => look,
+            };
+            diagnostic.render(text.path, text.text)
+        })
+        .collect()
+}
+
+/// `faults`, each of the look's, as a reader sees it in the look's file.
+fn rendered_faults(faults: Vec<Fault>, look: Text, bench: Text, spec: Text) -> Vec<String> {
+    let diagnostics: Vec<Diagnostic> = faults
+        .into_iter()
+        .map(|(at, message)| Diagnostic {
+            file: File::Look,
+            at,
+            message,
+        })
+        .collect();
+    rendered(&diagnostics, look, bench, spec)
+}
+
+/// The look of the text `look`, read and checked by the format's check
+/// against `loaded`, its target stating `sources`; or every diagnostic.
+fn read_checked(
+    look: Text,
+    bench: Text,
+    spec: Text,
+    loaded: &Loaded,
+    sources: Sources,
+) -> Result<(Look, spec_format::LookChecked), Vec<String>> {
+    let render = |diagnostics: &[Diagnostic]| rendered(diagnostics, look, bench, spec);
+    let read = read_look(look.text).map_err(|errors| render(&errors))?;
+    let found = check_look(&read, &loaded.bench, &loaded.spec, &loaded.schema, sources);
+    if !found.diagnostics.is_empty() {
+        return Err(render(&found.diagnostics));
+    }
+    Ok((read, found))
+}
+
+/// The PDK of `loaded`'s block under test.
+fn pdk_of(loaded: &Loaded) -> Result<&Pdk, Vec<String>> {
+    loaded
+        .block
+        .pdk
+        .as_option()
+        .ok_or_else(|| vec!["the block under test names no PDK".to_string()])
+}
+
 /// Checks `look`, a look's text, against `bench` and `spec`, its block's,
 /// and `block`, what the block's spec check reads of it before its
 /// children's forms are spliced into it, where `spliced` says that its pool
-/// splices them, its target stating `sources`, and its queries of tests
-/// reading `pool`: each path that the check leaves to the look's tables, as
-/// a reader sees it in the look's text; or every diagnostic, each as a
+/// splices them, its target stating `sources`, its queries of tests reading
+/// `pool`, and where it is given, `round`, the schematic's spec pool's first
+/// planning round, of which it holds each test's query's terms and window to
+/// the simulations that it plans of its calls: each path that the check
+/// leaves to the look's tables, as a reader sees it in the look's text; or
+/// every diagnostic, each as a
 /// reader sees it in its file.
+#[allow(clippy::too_many_arguments)]
 pub fn check(
     look: Text,
     bench: Text,
@@ -98,36 +172,16 @@ pub fn check(
     sources: Sources,
     spliced: bool,
     pool: &Pool,
+    round: Option<&StageSimulations>,
 ) -> Result<Vec<String>, Vec<String>> {
     let loaded = loaded(bench, spec, block)?;
-    let render = |diagnostics: &[Diagnostic]| -> Vec<String> {
-        diagnostics
-            .iter()
-            .map(|diagnostic| {
-                let text = match diagnostic.file {
-                    File::Bench => bench,
-                    File::Spec => spec,
-                    File::Look => look,
-                };
-                diagnostic.render(text.path, text.text)
-            })
-            .collect()
-    };
-    let read = read_look(look.text).map_err(|errors| render(&errors))?;
-    let found = check_look(&read, &loaded.bench, &loaded.spec, &loaded.schema, sources);
-    if !found.diagnostics.is_empty() {
-        return Err(render(&found.diagnostics));
-    }
-    let pdk = loaded
-        .block
-        .pdk
-        .as_option()
-        .ok_or_else(|| vec!["the block under test names no PDK".to_string()])?;
-    let mut faults = chosen(
+    let (read, found) = read_checked(look, bench, spec, &loaded, sources)?;
+    let pdk = pdk_of(&loaded)?;
+    // The queries of tests' faults and calls, as the plan's listing and the
+    // tables choose them.
+    let (selected, mut faults) = calls::chosen_calls(
         &read,
-        &loaded.spec,
-        &loaded.spec_formulas,
-        &loaded.spec_file,
+        calls::Read::of(&loaded),
         pdk,
         sources.postlayout,
         pool,
@@ -156,20 +210,135 @@ pub fn check(
     };
     let walk = walked(&found.inside, schematic, &elsewhere);
     faults.extend(walk.faults);
-    let placed = |faults: Vec<Fault>| -> Vec<Diagnostic> {
-        faults
-            .into_iter()
-            .map(|(at, message)| Diagnostic {
-                file: File::Look,
-                at,
-                message,
-            })
-            .collect()
-    };
-    if faults.is_empty() {
-        return Ok(render(&placed(walk.left)));
+    if let Some(simulations) = round {
+        let formulas = Formulas::of(&read.formulas, look.path).map_err(|why| vec![why])?;
+        faults.extend(round::held(
+            &selected,
+            &round::Round::of(simulations),
+            |query, condition| terms::window(query, condition, &loaded, &formulas, look.path, pdk),
+        ));
     }
-    Err(render(&placed(faults)))
+    if faults.is_empty() {
+        return Ok(rendered_faults(walk.left, look, bench, spec));
+    }
+    Err(rendered_faults(faults, look, bench, spec))
+}
+
+/// `bench`, `spec` and `block` loaded and `look` read and checked by the
+/// format's check, its target stating `sources`; or every diagnostic of
+/// them. A path inside the block isn't walked on the schematic: what reads
+/// a pool finds it by the pool's bindings.
+fn loaded_look(
+    look: Text,
+    bench: Text,
+    spec: Text,
+    block: Block,
+    sources: Sources,
+) -> Result<(Loaded, Look), Vec<String>> {
+    let loaded = loaded(bench, spec, block)?;
+    let (read, _) = read_checked(look, bench, spec, &loaded, sources)?;
+    Ok((loaded, read))
+}
+
+/// `<name>_plan`'s listing of `look`'s test's queries, of `round`, the first
+/// planning round of the spec's pool that they read, `pool`, before layout
+/// or after it where `sources.postlayout`, and `block`, the pool's block
+/// under test: each call with its id and its condition as written and as
+/// simulated, and its simulations of the first stage; or every diagnostic
+/// of the look, as its check gives them of a test that the pool doesn't run.
+pub fn plan(
+    look: Text,
+    bench: Text,
+    spec: Text,
+    block: Block,
+    sources: Sources,
+    pool: &Pool,
+    round: &StageSimulations,
+) -> Result<String, Vec<String>> {
+    let (loaded, read) = loaded_look(look, bench, spec, block, sources)?;
+    let pdk = pdk_of(&loaded)?;
+    let (selected, faults) = calls::chosen_calls(
+        &read,
+        calls::Read::of(&loaded),
+        pdk,
+        sources.postlayout,
+        pool,
+    );
+    if !faults.is_empty() {
+        return Err(rendered_faults(faults, look, bench, spec));
+    }
+    let netlist = if sources.postlayout {
+        "extracted"
+    } else {
+        "schematic"
+    };
+    Ok(round::listing(&selected, &round::Round::of(round), netlist))
+}
+
+/// Where a look's tables read the spec's pool: its last plan, each stage's
+/// index and simulations, its results' directories by set, and its
+/// extractions.
+pub struct PoolFiles {
+    pub manifest: PathBuf,
+    pub compiled: Vec<PathBuf>,
+    pub simulations: Vec<PathBuf>,
+    pub results: Vec<(String, PathBuf)>,
+    pub extracted: PathBuf,
+}
+
+/// Writes the tables of `look`'s test's queries into `out`, of the spec's
+/// pool at `files`, none of a look that reads no test, before layout or
+/// after it where `sources.postlayout`, `block` its block under test, which
+/// `given` states the label, the PDK and the tests of; or every diagnostic
+/// of the look, as its check gives them, and each refusal of a query by its
+/// name.
+///
+/// # Safety
+///
+/// No file under the pool's results' directories may be modified or
+/// truncated while this runs, as it reads plots through maps of their files
+/// (`spec_runner::stages`).
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn write_tables(
+    look: Text,
+    bench: Text,
+    spec: Text,
+    block: Block,
+    sources: Sources,
+    files: Option<PoolFiles>,
+    given: &tables::Given,
+    out: &Path,
+) -> Result<(), Vec<String>> {
+    let (loaded, read) = loaded_look(look, bench, spec, block, sources)?;
+    let pdk = pdk_of(&loaded)?;
+    let (selected, faults) = calls::chosen_calls(
+        &read,
+        calls::Read::of(&loaded),
+        pdk,
+        sources.postlayout,
+        given.pool,
+    );
+    if !faults.is_empty() {
+        return Err(rendered_faults(faults, look, bench, spec));
+    }
+    let stored = match files {
+        // SAFETY: this function's own contract, of the pool's results.
+        Some(files) => Some(
+            unsafe {
+                pool::Stored::read(
+                    &files.manifest,
+                    &files.compiled,
+                    &files.simulations,
+                    files.results,
+                    &files.extracted,
+                )
+            }
+            .map_err(|why| vec![why])?,
+        ),
+        None => None,
+    };
+    tables::tables(&read, &loaded, &selected, stored.as_ref(), given, out)
+        .map_err(|faults| rendered_faults(faults, look, bench, spec))
 }
 
 /// Each fault of `look`'s queries of a test: a test that `pool`, which they
@@ -196,8 +365,41 @@ pub fn chosen(
     extracted: bool,
     pool: &Pool,
 ) -> Vec<Fault> {
+    selected(look, spec, formulas, spec_file, pdk, extracted, pool).faults
+}
+
+/// What `look`'s queries of tests choose: every fault that `chosen` gives,
+/// and of each query of a test that has none, the conditions of the calls
+/// that it exports, so that what refuses a `where` and what chooses by it
+/// are one (calls.rs builds each call of them).
+#[derive(Clone, Debug, Default)]
+pub struct Selected {
+    pub faults: Vec<Fault>,
+    /// Of each query of a test that has no fault, by its name, each
+    /// condition of its test that the pool runs and that its `where`
+    /// chooses, every one without a `where`: its place in the test's full
+    /// list, which a call's id counts, and the condition as the spec writes
+    /// it, in the order that the pool runs them.
+    pub conditions: HashMap<String, Vec<(usize, Condition)>>,
+}
+
+/// What `look`'s queries of tests choose (`Selected`), as `chosen` holds
+/// them, of `spec`'s tests, through its `formulas` of `spec_file`, on
+/// `pdk`, after layout where `extracted`, of the tests that `pool` runs: a
+/// call of a query of a `where` is chosen where its condition agrees with a
+/// condition of a branch of the where on the axes that the branch names.
+pub fn selected(
+    look: &Look,
+    spec: &Spec,
+    formulas: &Formulas,
+    spec_file: &str,
+    pdk: &Pdk,
+    extracted: bool,
+    pool: &Pool,
+) -> Selected {
     let (own, _) = Formulas::new(&look.formulas);
     let mut faults = Vec::new();
+    let mut conditions = HashMap::new();
     let asks_tests = look
         .queries
         .iter()
@@ -207,7 +409,12 @@ pub fn chosen(
     let left = if asks_tests {
         match left_out(spec, pool) {
             Ok(left) => left,
-            Err(why) => return vec![(None, why)],
+            Err(why) => {
+                return Selected {
+                    faults: vec![(None, why)],
+                    conditions,
+                };
+            }
         }
     } else {
         HashMap::new()
@@ -227,10 +434,6 @@ pub fn chosen(
             ));
             continue;
         }
-        let Some(written) = asked.r#where.as_option() else {
-            continue;
-        };
-        let place = written.axes.first().and_then(|axis| At::of(&axis.place));
         let calls = formulas
             .expanded(&test.conditions, &test.added, spec_file)
             .and_then(|expanded| {
@@ -244,6 +447,21 @@ pub fn chosen(
                 continue;
             }
         };
+        let run: Vec<(usize, &Condition)> = effective
+            .run_indices
+            .iter()
+            .map(|&index| (index, &effective.full_conditions[index]))
+            .collect();
+        let Some(written) = asked.r#where.as_option() else {
+            conditions.insert(
+                asked.name.clone(),
+                run.iter()
+                    .map(|(index, condition)| (*index, (*condition).clone()))
+                    .collect(),
+            );
+            continue;
+        };
+        let place = written.axes.first().and_then(|axis| At::of(&axis.place));
         // A where that doesn't expand the format's check refuses.
         let Ok(expanded) = own.conditions(&written.axes, &written.added) else {
             continue;
@@ -273,11 +491,8 @@ pub fn chosen(
             ));
             continue;
         }
-        let run: Vec<&Condition> = effective
-            .run_indices
-            .iter()
-            .map(|&index| &effective.full_conditions[index])
-            .collect();
+        // Whether each condition that the pool runs is chosen, by a branch.
+        let mut chosen_run = vec![false; run.len()];
         let mut messages: Vec<String> = Vec::new();
         for branch in branches(&expanded) {
             // Each branch resolved alone, as the runner resolves it, and
@@ -292,7 +507,14 @@ pub fn chosen(
                 }
             };
             for choice in &choices {
-                if run.iter().any(|call| agrees(call, choice, &named)) {
+                let mut matched = false;
+                for (at, (_, call)) in run.iter().enumerate() {
+                    if agrees(call, choice, &named) {
+                        chosen_run[at] = true;
+                        matched = true;
+                    }
+                }
+                if matched {
                     continue;
                 }
                 let before = effective
@@ -301,7 +523,7 @@ pub fn chosen(
                     .any(|call| agrees(call, choice, &named));
                 let message = if before {
                     let mut ran: Vec<String> = Vec::new();
-                    for call in &run {
+                    for (_, call) in &run {
                         let call = shown(call, &named);
                         if !ran.contains(&call) {
                             ran.push(call);
@@ -327,9 +549,19 @@ pub fn chosen(
                 }
             }
         }
+        if messages.is_empty() {
+            conditions.insert(
+                asked.name.clone(),
+                run.iter()
+                    .zip(&chosen_run)
+                    .filter(|(_, chosen)| **chosen)
+                    .map(|((index, condition), _)| (*index, (*condition).clone()))
+                    .collect(),
+            );
+        }
         faults.extend(messages.into_iter().map(|message| (place, message)));
     }
-    faults
+    Selected { faults, conditions }
 }
 
 /// The branches of `expanded`, a where's conditions: each product of the

@@ -1,0 +1,852 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! A look's tables of its test's queries (proposals/looks.md, step 4; "The
+//! tables"): a directory of Arrow IPC files, the metadata of `calls.arrow`,
+//! `figures.arrow` and `plots.arrow` stating the block and the PDK. A plot's
+//! table, `plots/<n>.arrow`, states neither, as `waveforms_write` writes a
+//! plot's schema's metadata alone, and an edit of it would simulate every
+//! session again, as the kernel links it: deferred to step 12, which
+//! changes those files anyway.
+//!
+//! - `calls.arrow`, a row for each call that a query exports, keyed by the
+//!   query and the call's id, `<test>/<index>/<measure>/<sample>`: its pool
+//!   and its netlist, its test, its measure, its condition as the spec
+//!   writes it and as its pool simulated it, its seed, and its status,
+//!   `measured` or `refused`, with the error's words;
+//! - `figures.arrow`, a row for each field of each measured call's result,
+//!   as `spec_fields` walks it: its path as a spec writes it, its
+//!   kind, its value, a quantity's number and unit, a number, a boolean as
+//!   0 or 1, or a string's text, none where its type left it unset;
+//! - `plots.arrow`, a row for each plot of each call, keyed by the call, its
+//!   stage, its simulation's place among the call's simulations of that
+//!   stage, its analysis's place among the simulation's and its role, as a
+//!   noise analysis writes two plots, its spectrum, `noise`, and its totals,
+//!   `noise_totals`: its seed, its session's digest, its rows, and its file,
+//!   which a noise analysis's plots and the plots of a query without
+//!   columns don't have;
+//! - `plots/<n>.arrow`, a query's columns of one stored plot within its
+//!   window, in the format of a simulated plot (`waveforms_write`): the
+//!   plot's axis, of a transient, an AC analysis and a DC sweep, then each
+//!   column, its vector as the plot stores it, as float64 in its unit, a
+//!   complex vector as its two parts; calls of one query that read one
+//!   stored plot in one range of rows name one file.
+//!
+//! No row is thinned. A window keeps the solver's rows from the last at or
+//! before its start to the first at or after its stop, of a transient's
+//! time or an AC analysis's frequency; a plot of neither is exported whole.
+//! What the look's check can't prove it holds here, each by the query's
+//! name: a term that a call's simulation doesn't save, a window of another
+//! axis than a call's plot's or outside what the plot stored, columns of
+//! calls that run noise alone, and a call that the pool didn't plan. A
+//! query of a test that the pool doesn't run the look's check refuses
+//! before (`crate::chosen`), given the same selection of the spec's tests.
+
+use std::collections::{BTreeMap, HashMap};
+use std::fs::File;
+use std::path::{Path, PathBuf};
+
+use pdk_rust_proto::ledare::Pdk;
+use spec_fields::leaves;
+use spec_fixtures::conditions::Condition;
+use spec_fixtures::load::Loaded;
+use spec_format::model::{Look, query};
+use spec_format::{At, Formulas};
+use spec_runner::figures::{ExpectedResults, decode_result};
+use spec_runner::results::Opened;
+use spec_runner::stages::{Labels, Session, Simulated, role};
+use waveforms_read::{Series, Values as Vectors, Waveforms};
+use waveforms_table::{Column, Table, Values, write_table};
+use waveforms_write::{Plot, Vector, write_columns};
+
+use crate::Fault;
+use crate::calls::{Call, Chosen, gradient};
+use crate::pool::Stored;
+use crate::terms::{Term, Window, terms, window};
+
+/// A field's metadata key of its unit, as a plot's.
+const UNIT: &str = "ledare.waveforms.unit";
+
+/// What the tables say of their pool beside what it holds.
+pub struct Given<'a> {
+    /// The block's label and the PDK, which the metadata of `calls.arrow`,
+    /// `figures.arrow` and `plots.arrow` states.
+    pub block: &'a str,
+    pub pdk: &'a str,
+    /// Whether the pool is of the extracted netlist.
+    pub extracted: bool,
+    /// The tests that the pool runs, as its target gives the runner them,
+    /// which the look's check holds its queries of tests to.
+    pub pool: &'a crate::Pool,
+    /// The look's file, as an error names it.
+    pub look_file: &'a str,
+}
+
+/// A row of `calls.arrow`.
+struct CallRow<'c> {
+    query: String,
+    call: &'c Call,
+    error: Option<String>,
+}
+
+/// A row of `figures.arrow`.
+struct FigureRow {
+    query: String,
+    call: String,
+    field: String,
+    kind: &'static str,
+    value: Option<f64>,
+    unit: Option<String>,
+    text: Option<String>,
+}
+
+/// A row of `plots.arrow`.
+struct PlotRow {
+    query: String,
+    call: String,
+    stage: u32,
+    simulation: usize,
+    analysis: usize,
+    role: &'static str,
+    seed: Option<u32>,
+    session: String,
+    rows: usize,
+    file: Option<String>,
+}
+
+/// A query's rows of `calls.arrow`, `figures.arrow` and `plots.arrow`.
+type Rows<'c> = (Vec<CallRow<'c>>, Vec<FigureRow>, Vec<PlotRow>);
+
+/// Where the plots' tables are written: their directory, `plots`, and the
+/// next file's number, from 0, across the look's queries.
+struct Files<'o> {
+    directory: &'o Path,
+    next: usize,
+}
+
+/// The tables of `look`'s queries of `loaded`'s spec's tests, `chosen`
+/// with their calls (`calls::chosen_calls`), of what the spec's pool
+/// stored, `stored`, none of a look that reads no test, written into `out`;
+/// or every fault, each at its query.
+pub fn tables(
+    look: &Look,
+    loaded: &Loaded,
+    chosen: &[Chosen],
+    stored: Option<&Stored>,
+    given: &Given,
+    out: &Path,
+) -> Result<(), Vec<Fault>> {
+    let pdk = loaded
+        .block
+        .pdk
+        .as_option()
+        .ok_or_else(|| vec![(None, "the block under test names no PDK".to_string())])?;
+    let mut faults = unbuilt(look);
+    let formulas =
+        Formulas::of(&look.formulas, given.look_file).map_err(|why| vec![(None, why)])?;
+    let expected = ExpectedResults::from_loaded(loaded);
+    let plots = out.join("plots");
+    std::fs::create_dir_all(&plots)
+        .map_err(|error| vec![(None, format!("{}: {error}", plots.display()))])?;
+    let mut files = Files {
+        directory: &plots,
+        next: 0,
+    };
+    let mut calls = Vec::new();
+    let mut figures = Vec::new();
+    let mut plotted = Vec::new();
+    for asked in chosen {
+        let Some(stored) = stored else {
+            faults.push((
+                At::of(&asked.query.place),
+                format!(
+                    "query {}: its target reads no spec pool: add \"spec\" to reads",
+                    asked.query.name
+                ),
+            ));
+            continue;
+        };
+        let found = query_rows(
+            asked, loaded, stored, given, pdk, &formulas, &expected, &mut files,
+        );
+        match found {
+            Ok((call_rows, figure_rows, plot_rows)) => {
+                calls.extend(call_rows);
+                figures.extend(figure_rows);
+                plotted.extend(plot_rows);
+            }
+            Err(why) => faults.extend(why),
+        }
+    }
+    if !faults.is_empty() {
+        return Err(faults);
+    }
+    let metadata = vec![
+        ("ledare.look.block".to_string(), given.block.to_string()),
+        ("ledare.look.pdk".to_string(), given.pdk.to_string()),
+    ];
+    let netlist = if given.extracted {
+        "extracted"
+    } else {
+        "schematic"
+    };
+    let written = [
+        (
+            "calls.arrow",
+            calls_table(&calls, netlist).map_err(|why| vec![(None, why)])?,
+        ),
+        ("figures.arrow", figures_table(&figures)),
+        ("plots.arrow", plots_table(&plotted)),
+    ];
+    for (name, mut table) in written {
+        table.metadata = metadata.clone();
+        let path = out.join(name);
+        let file = File::create(&path)
+            .map_err(|error| vec![(None, format!("{}: {error}", path.display()))])?;
+        write_table(&table, file)
+            .map_err(|error| vec![(None, format!("{}: {error}", path.display()))])?;
+    }
+    Ok(())
+}
+
+/// Each fault of a query that asks what isn't built yet: an activity's, a
+/// pool of the look's own, the bias point and a simulation's name.
+fn unbuilt(look: &Look) -> Vec<Fault> {
+    let mut faults = Vec::new();
+    for asked in &look.queries {
+        let place = At::of(&asked.place);
+        let mut refuse = |why: &str| faults.push((place, format!("query {}: {why}", asked.name)));
+        match &asked.source {
+            Some(query::Source::Activity(_)) => refuse(
+                "an activity's query has no tables yet, as the electromigration pool doesn't publish which conditions each stored entry stands for (proposals/looks.md, step 7)",
+            ),
+            Some(query::Source::Simulate(_)) => refuse(
+                "a query that simulates has no tables yet, as a look has no pool of its own (proposals/looks.md, step 8)",
+            ),
+            _ => {}
+        }
+        if asked.keep_bias_point {
+            refuse(
+                "keep_bias_point has no tables yet (proposals/looks.md, step 6): read the analyses' plots",
+            );
+        }
+        if !asked.named.is_empty() {
+            refuse(
+                "named keeps the simulations that their types name, and no type names its simulations yet (proposals/looks.md, step 10)",
+            );
+        }
+    }
+    faults
+}
+
+/// The rows of a test's query, `asked`, of what its pool stored, `stored`,
+/// its plots' files written
+/// into `files`; or its first fault, by its name.
+#[allow(clippy::too_many_arguments)]
+fn query_rows<'c>(
+    asked: &'c Chosen,
+    loaded: &Loaded,
+    stored: &Stored,
+    given: &Given,
+    pdk: &Pdk,
+    formulas: &Formulas,
+    expected: &ExpectedResults,
+    files: &mut Files,
+) -> Result<Rows<'c>, Vec<Fault>> {
+    let query = asked.query;
+    let name = &query.name;
+    let place = At::of(&query.place);
+    let fault = |why: String| (place, format!("query {name}: {why}"));
+    if asked.calls.is_empty() {
+        // A where that matches no call the look's check refuses.
+        return if query.r#where.as_option().is_some() {
+            Ok((Vec::new(), Vec::new(), Vec::new()))
+        } else {
+            Err(vec![fault(format!(
+                "test {}'s pool runs no call that it exports",
+                asked.test.name
+            ))])
+        };
+    }
+    let columns = terms(query);
+    let mut calls = Vec::new();
+    let mut figures = Vec::new();
+    let mut plots = Vec::new();
+    // Each stored plot's file, by its path and its rows.
+    let mut named: HashMap<(PathBuf, usize, usize), String> = HashMap::new();
+    for call in &asked.calls {
+        let Some(invocation) = stored.invocations.get(&call.id) else {
+            return Err(vec![fault(format!("its pool planned no call {}", call.id))]);
+        };
+        let outcome = stored.extracted.get(&call.id).and_then(Option::as_ref);
+        let error = match decode_result(&loaded.pool, expected, &call.id, outcome) {
+            Ok(message) => {
+                for leaf in leaves(&message, "") {
+                    let (value, unit, text) = match &leaf.value {
+                        Some(spec_fields::Value::Quantity(value, unit)) => {
+                            (Some(*value), Some(unit.clone()), None)
+                        }
+                        Some(spec_fields::Value::Text(text)) => (None, None, Some(text.clone())),
+                        Some(other) => (other.number(), None, None),
+                        None => (None, None, None),
+                    };
+                    figures.push(FigureRow {
+                        query: name.clone(),
+                        call: call.id.clone(),
+                        field: leaf.path,
+                        kind: leaf.kind.as_str(),
+                        value,
+                        unit,
+                        text,
+                    });
+                }
+                None
+            }
+            Err(why) => Some(why),
+        };
+        calls.push(CallRow {
+            query: name.clone(),
+            call,
+            error,
+        });
+        let window = match window(query, &call.written, loaded, formulas, given.look_file, pdk) {
+            Ok(window) => window,
+            Err(why) => return Err(vec![fault(format!("at call {}, {why}", call.id))]),
+        };
+        let mut every = Vec::new();
+        for entry in &invocation.history {
+            for (place, &position) in entry.simulations.iter().enumerate() {
+                let simulated = stored
+                    .stages
+                    .simulated(entry.stage, position)
+                    .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
+                every.push((entry.stage, place, simulated));
+            }
+        }
+        // Columns of calls that run noise alone have no plot to be read of.
+        let noise_alone = every.iter().all(|(_, _, simulated)| {
+            simulated
+                .simulation
+                .analyses
+                .iter()
+                .all(|analysis| role(analysis) == Ok("noise"))
+        });
+        if !columns.is_empty() && noise_alone {
+            return Err(vec![fault(format!(
+                "it states columns, and call {} runs noise alone, whose spectra and totals hold no vector that a term names: state no columns, which gives its calls and figures",
+                call.id
+            ))]);
+        }
+        for (stage, place, simulated) in &every {
+            let read = Reading {
+                call,
+                stage: *stage,
+                place: *place,
+                simulated,
+                columns: &columns,
+                window,
+            };
+            plots.extend(
+                read.plots(stored, files, &mut named, name)
+                    .map_err(|why| vec![fault(why)])?,
+            );
+        }
+    }
+    Ok((calls, figures, plots))
+}
+
+/// What a query reads of one simulation of a call.
+struct Reading<'r> {
+    call: &'r Call,
+    stage: u32,
+    /// The simulation's place among the call's simulations of its stage.
+    place: usize,
+    simulated: &'r Simulated<'r>,
+    columns: &'r [Term],
+    window: Option<Window>,
+}
+
+impl Reading<'_> {
+    /// How an error names the simulation.
+    fn named(&self) -> String {
+        format!(
+            "call {}'s simulation {} of stage {}",
+            self.call.id, self.place, self.stage
+        )
+    }
+
+    /// The rows of the simulation's plots, each of its query, `query`, its
+    /// files written into `files`, each stored plot's in a range of rows
+    /// once, by `named`; or why it can't be read.
+    fn plots(
+        &self,
+        stored: &Stored,
+        files: &mut Files,
+        named: &mut HashMap<(PathBuf, usize, usize), String>,
+        query: &str,
+    ) -> Result<Vec<PlotRow>, String> {
+        let simulated = self.simulated;
+        let session = stored
+            .stages
+            .session(simulated.member, false)
+            .map_err(|why| format!("{}: {why}", self.named()))?;
+        let labels = Labels::of(simulated).map_err(|why| format!("{}: {why}", self.named()))?;
+        let outputs = simulated.located.outputs.as_option();
+        let analyses_files: &[String] = outputs.map_or(&[], |found| found.analyses.as_slice());
+        let totals: &[String] = outputs.map_or(&[], |found| found.noise_totals.as_slice());
+        let analyses = &simulated.simulation.analyses;
+        if analyses.len() != analyses_files.len() {
+            return Err(format!(
+                "{}: {} analyses, of which its index names {} plots",
+                self.named(),
+                analyses.len(),
+                analyses_files.len()
+            ));
+        }
+        let seed = (simulated.located.seed > 0).then_some(simulated.located.seed);
+        let mut rows = Vec::new();
+        for (index, (analysis, file)) in analyses.iter().zip(analyses_files).enumerate() {
+            let role = role(analysis).map_err(|why| format!("{}: {why}", self.named()))?;
+            let row = |role: &'static str, rows_of: usize, file: Option<String>| PlotRow {
+                query: query.to_string(),
+                call: self.call.id.clone(),
+                stage: self.stage,
+                simulation: self.place,
+                analysis: index,
+                role,
+                seed,
+                session: session.name().to_string(),
+                rows: rows_of,
+                file,
+            };
+            if role == "noise" {
+                // Its spectrum's and its totals' plots, listed with no file,
+                // as they hold no vector that a term names.
+                let total = totals.get(index).filter(|total| !total.is_empty());
+                for (part, stored) in [("noise", Some(file)), ("noise_totals", total)] {
+                    let Some(stored) = stored else {
+                        continue;
+                    };
+                    let points = self.opened(&session, stored, part)?.points();
+                    rows.push(row(part, points, None));
+                }
+                continue;
+            }
+            let plot = self.opened(&session, file, role)?;
+            // The window is held to the plot whether the query reads it or
+            // not, so that a query without columns refuses what one with
+            // them does.
+            let (first, end) = self.rows(&plot, role)?;
+            if self.columns.is_empty() {
+                rows.push(row(role, end - first, None));
+                continue;
+            }
+            let key = (session.directory().join(file), first, end);
+            let written = match named.get(&key) {
+                Some(found) => found.clone(),
+                None => {
+                    let found = self.write(&plot, role, &labels, (first, end), files)?;
+                    named.insert(key, found.clone());
+                    found
+                }
+            };
+            rows.push(row(role, end - first, Some(written)));
+        }
+        Ok(rows)
+    }
+
+    /// The plot of `role` in `session`'s file `file`; or why there is none.
+    fn opened(&self, session: &Session, file: &str, role: &str) -> Result<Waveforms, String> {
+        match session.plot(file) {
+            Ok(Some(Opened::Plot(plot))) => Ok(plot),
+            Ok(Some(Opened::Empty)) => Err(format!(
+                "{}: its {role} plot {file} is of no bytes",
+                self.named()
+            )),
+            Ok(None) => Err(format!(
+                "{}: {} has no plot {file}",
+                self.named(),
+                session.name()
+            )),
+            Err(why) => Err(format!("{}: {why}", self.named())),
+        }
+    }
+
+    /// The rows of `plot`, of `role`, that the window keeps, from the first
+    /// to before the end: of a transient's or an AC analysis's, from the
+    /// last at or before its start to the first at or after its stop; of a
+    /// plot of no such axis, or without a window, every row. Refused: a
+    /// window of another axis than the plot's, and one outside what it
+    /// stored.
+    fn rows(&self, plot: &Waveforms, role: &str) -> Result<(usize, usize), String> {
+        let points = plot.points();
+        let Some(window) = self.window else {
+            return Ok((0, points));
+        };
+        if role != "tran" && role != "ac" {
+            return Ok((0, points));
+        }
+        let unit = window.axis.unit();
+        if window.axis.role() != role {
+            let (axis, of) = if role == "tran" {
+                ("s", "a transient's time")
+            } else {
+                ("Hz", "an AC analysis's frequency")
+            };
+            return Err(format!(
+                "its window is in {unit}, and {} has a {role} plot, whose axis is {of}, in {axis}: narrow the query to the measures of one kind of analysis, usually with measure",
+                self.named()
+            ));
+        }
+        let axis = real(plot, 0).map_err(|why| format!("{}: {why}", self.named()))?;
+        let (Some(&low), Some(&high)) = (axis.first(), axis.last()) else {
+            return Err(format!("{}: its {role} plot stored no rows", self.named()));
+        };
+        if window.start < low || window.stop > high {
+            let float = ledare_literals::float;
+            return Err(format!(
+                "its window, {} {unit} to {} {unit}, lies outside what {}'s {role} plot stored, {} {unit} to {} {unit}",
+                float(window.start),
+                float(window.stop),
+                self.named(),
+                float(low),
+                float(high)
+            ));
+        }
+        let first = axis
+            .partition_point(|x| *x <= window.start)
+            .saturating_sub(1);
+        let last = axis.partition_point(|x| *x < window.stop).min(points - 1);
+        Ok((first, last + 1))
+    }
+
+    /// Writes the query's columns of `plot`, of `role`, its rows `range`,
+    /// into a new file of `files`, its axis first where it has one: the
+    /// file's path within the tables; or why a column's term isn't in it.
+    fn write(
+        &self,
+        plot: &Waveforms,
+        role: &str,
+        labels: &Labels,
+        range: (usize, usize),
+        files: &mut Files,
+    ) -> Result<String, String> {
+        let stored = plot.vectors();
+        let mut indices = Vec::new();
+        let mut vectors = Vec::new();
+        if matches!(role, "tran" | "ac" | "dc") {
+            let axis = stored
+                .first()
+                .ok_or_else(|| format!("{}: its {role} plot has no vectors", self.named()))?;
+            indices.push(0);
+            vectors.push(axis.clone());
+        }
+        for term in self.columns {
+            let label = term.label(labels).map_err(|why| {
+                format!(
+                    "{} saves no {}: {why}; its type probes {}",
+                    self.named(),
+                    term.column(),
+                    probes(self.simulated)
+                )
+            })?;
+            let index = plot.last(label).ok_or_else(|| {
+                format!(
+                    "{}'s {role} plot has no vector {label}, which {} reads",
+                    self.named(),
+                    term.column()
+                )
+            })?;
+            indices.push(index);
+            vectors.push(Vector {
+                name: term.column(),
+                kind: stored[index].kind.clone(),
+                unit: stored[index].unit.clone(),
+            });
+        }
+        let mut columns: Vec<Vec<f64>> = Vec::new();
+        for &index in &indices {
+            match plot
+                .vector(index)
+                .map_err(|why| format!("{}: {}", self.named(), why.0))?
+            {
+                Vectors::Real(series) => columns.push(sliced(&series, range)),
+                Vectors::Complex { real, imaginary } => {
+                    columns.push(sliced(&real, range));
+                    columns.push(sliced(&imaginary, range));
+                }
+            }
+        }
+        let table = Plot {
+            name: role.to_string(),
+            complex: plot.complex(),
+            vectors,
+        };
+        let name = format!("plots/{}.arrow", files.next);
+        let path = files.directory.join(format!("{}.arrow", files.next));
+        files.next += 1;
+        let output = File::create(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let slices: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
+        write_columns(&table, &slices, output)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        Ok(name)
+    }
+}
+
+/// The probes of `simulated`, as a message lists them.
+fn probes(simulated: &Simulated) -> String {
+    let probes = &simulated.simulation.probes;
+    if probes.is_empty() {
+        "none".to_string()
+    } else {
+        probes.join(", ")
+    }
+}
+
+/// The real values of `plot`'s vector at `index`: of a complex plot, its
+/// real parts, which a frequency's are.
+fn real(plot: &Waveforms, index: usize) -> Result<Vec<f64>, String> {
+    match plot.vector(index).map_err(|why| why.0)? {
+        Vectors::Real(series) | Vectors::Complex { real: series, .. } => Ok(series.to_vec()),
+    }
+}
+
+/// `series`' values of the rows `range`, from its first to before its end.
+fn sliced(series: &Series, range: (usize, usize)) -> Vec<f64> {
+    rows_of(series.slices(), range)
+}
+
+/// The values of the rows `range` of a series of `slices`, each a record
+/// batch's, in order.
+fn rows_of<'s>(slices: impl Iterator<Item = &'s [f64]>, range: (usize, usize)) -> Vec<f64> {
+    let (first, end) = range;
+    let mut values = Vec::with_capacity(end.saturating_sub(first));
+    let mut at = 0;
+    for slice in slices {
+        let (from, to) = (at, at + slice.len());
+        if to > first && from < end {
+            values.extend_from_slice(&slice[first.max(from) - from..end.min(to) - from]);
+        }
+        at = to;
+    }
+    values
+}
+
+/// The condition columns of `calls.arrow`, of each call's condition that
+/// `of` gives, each prefixed with `prefix`: its corner, its passive corner,
+/// its temperature in degC, its supply as a fraction of the nominal, each
+/// axis of the block's own of `axes`, in the unit that each names, and its
+/// gradient.
+fn condition_columns(
+    rows: &[CallRow],
+    of: impl Fn(&Call) -> &Condition,
+    prefix: &str,
+    axes: &BTreeMap<String, String>,
+) -> Result<Vec<Column>, String> {
+    let named = |name: &str| format!("{prefix}{name}");
+    let mut columns = vec![
+        Column::new(
+            &named("corner"),
+            Values::Strings(
+                rows.iter()
+                    .map(|row| Some(of(row.call).corner.clone()))
+                    .collect(),
+            ),
+        ),
+        Column::new(
+            &named("passive_corner"),
+            Values::Strings(
+                rows.iter()
+                    .map(|row| Some(of(row.call).passive_corner.clone()))
+                    .collect(),
+            ),
+        ),
+        Column::new(
+            &named("temperature"),
+            Values::Numbers(
+                rows.iter()
+                    .map(|row| Some(of(row.call).temperature_c))
+                    .collect(),
+            ),
+        )
+        .with(UNIT, "degC"),
+        Column::new(
+            &named("supply"),
+            Values::Numbers(
+                rows.iter()
+                    .map(|row| Some(of(row.call).supply_scale))
+                    .collect(),
+            ),
+        )
+        .with(UNIT, "1"),
+    ];
+    for (axis, unit) in axes {
+        let mut values = Vec::with_capacity(rows.len());
+        for row in rows {
+            let value = match of(row.call)
+                .values
+                .iter()
+                .find(|(found, _, _)| found == axis)
+            {
+                Some((_, value, from)) => Some(
+                    quantity::convert(*value, from, unit)
+                        .map_err(|error| format!("axis {axis}: {error}"))?,
+                ),
+                None => None,
+            };
+            values.push(value);
+        }
+        columns.push(Column::new(&named(axis), Values::Numbers(values)).with(UNIT, unit));
+    }
+    columns.push(Column::new(
+        &named("gradient"),
+        Values::Strings(rows.iter().map(|row| gradient(of(row.call))).collect()),
+    ));
+    Ok(columns)
+}
+
+/// `calls.arrow` of `rows`, each of a pool of the spec's on `netlist`.
+fn calls_table(rows: &[CallRow], netlist: &str) -> Result<Table, String> {
+    // Each axis of the block's own that a call's condition names, in the
+    // unit that it first names it in.
+    let mut axes: BTreeMap<String, String> = BTreeMap::new();
+    for row in rows {
+        for condition in [&row.call.written, &row.call.simulated] {
+            for (name, _, unit) in &condition.values {
+                axes.entry(name.clone()).or_insert_with(|| unit.clone());
+            }
+        }
+    }
+    let strings =
+        |of: &dyn Fn(&CallRow) -> Option<String>| Values::Strings(rows.iter().map(of).collect());
+    let mut columns = vec![
+        Column::new("query", strings(&|row| Some(row.query.clone()))),
+        Column::new("call", strings(&|row| Some(row.call.id.clone()))),
+        Column::new("pool", strings(&|_| Some("spec".to_string()))),
+        Column::new("netlist", strings(&|_| Some(netlist.to_string()))),
+        Column::new("test", strings(&|row| Some(row.call.test.clone()))),
+        Column::new("measure", strings(&|row| Some(row.call.measure.clone()))),
+        Column::new(
+            "index",
+            Values::Integers(rows.iter().map(|row| Some(row.call.index as i64)).collect()),
+        ),
+        Column::new(
+            "sample",
+            Values::Integers(
+                rows.iter()
+                    .map(|row| Some(row.call.sample as i64))
+                    .collect(),
+            ),
+        ),
+    ];
+    columns.extend(condition_columns(rows, |call| &call.written, "", &axes)?);
+    columns.extend(condition_columns(
+        rows,
+        |call| &call.simulated,
+        "simulated_",
+        &axes,
+    )?);
+    columns.push(Column::new(
+        "seed",
+        Values::Integers(
+            rows.iter()
+                .map(|row| row.call.seed.map(i64::from))
+                .collect(),
+        ),
+    ));
+    columns.push(Column::new(
+        "status",
+        strings(&|row| {
+            Some(
+                if row.error.is_some() {
+                    "refused"
+                } else {
+                    "measured"
+                }
+                .to_string(),
+            )
+        }),
+    ));
+    columns.push(Column::new("error", strings(&|row| row.error.clone())));
+    Ok(Table {
+        metadata: Vec::new(),
+        columns,
+    })
+}
+
+/// `figures.arrow` of `rows`.
+fn figures_table(rows: &[FigureRow]) -> Table {
+    Table {
+        metadata: Vec::new(),
+        columns: vec![
+            Column::new(
+                "query",
+                Values::Strings(rows.iter().map(|row| Some(row.query.clone())).collect()),
+            ),
+            Column::new(
+                "call",
+                Values::Strings(rows.iter().map(|row| Some(row.call.clone())).collect()),
+            ),
+            Column::new(
+                "field",
+                Values::Strings(rows.iter().map(|row| Some(row.field.clone())).collect()),
+            ),
+            Column::new(
+                "kind",
+                Values::Strings(rows.iter().map(|row| Some(row.kind.to_string())).collect()),
+            ),
+            Column::new(
+                "value",
+                Values::Numbers(rows.iter().map(|row| row.value).collect()),
+            ),
+            Column::new(
+                "unit",
+                Values::Strings(rows.iter().map(|row| row.unit.clone()).collect()),
+            ),
+            Column::new(
+                "text",
+                Values::Strings(rows.iter().map(|row| row.text.clone()).collect()),
+            ),
+        ],
+    }
+}
+
+/// `plots.arrow` of `rows`.
+fn plots_table(rows: &[PlotRow]) -> Table {
+    let integers =
+        |of: &dyn Fn(&PlotRow) -> Option<i64>| Values::Integers(rows.iter().map(of).collect());
+    Table {
+        metadata: Vec::new(),
+        columns: vec![
+            Column::new(
+                "query",
+                Values::Strings(rows.iter().map(|row| Some(row.query.clone())).collect()),
+            ),
+            Column::new(
+                "call",
+                Values::Strings(rows.iter().map(|row| Some(row.call.clone())).collect()),
+            ),
+            Column::new("stage", integers(&|row| Some(i64::from(row.stage)))),
+            Column::new("simulation", integers(&|row| Some(row.simulation as i64))),
+            Column::new("analysis", integers(&|row| Some(row.analysis as i64))),
+            Column::new(
+                "role",
+                Values::Strings(rows.iter().map(|row| Some(row.role.to_string())).collect()),
+            ),
+            Column::new("seed", integers(&|row| row.seed.map(i64::from))),
+            Column::new(
+                "session",
+                Values::Strings(rows.iter().map(|row| Some(row.session.clone())).collect()),
+            ),
+            Column::new("rows", integers(&|row| Some(row.rows as i64))),
+            Column::new(
+                "file",
+                Values::Strings(rows.iter().map(|row| row.file.clone()).collect()),
+            ),
+        ],
+    }
+}
+
+#[cfg(test)]
+#[path = "tables_tests.rs"]
+mod tests;

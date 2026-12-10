@@ -5688,16 +5688,17 @@ conversion ("A look's columns and formulas are converted in a mode of their own,
 ...", below), which the reader's tests hold of each word in both files
 (look_tests.rs). Its model's every field is made at random and printed and read
 back, as a bench's and a spec's (print_tests.rs, by a maker of its own, so that
-the benches and the specs made are those of before). Until a look's tables are
-built (proposals/looks.md, step 4), a look's file is read, printed and checked
-alone. *Rejected:* a look in the spec's file (a spec is an input of planning,
-reports and the datasheet, and a look is written where a spec isn't, in a
-scratch package, another module or of a sweep's variant); a look as BUILD
-attributes alone (no conditions' algebra, no formulas, no columns); its reader,
-printer and checker in read.rs, print.rs and check.rs themselves (check.rs is
-6,000 lines); `trace`, `measures` and `analysis`, the reading test's earlier
-words, which both its readers misread (proposals/looks.md, "What the reading
-test found").
+the benches and the specs made are those of before). Since step 4 of
+proposals/looks.md the tables of a look's test's queries are built ("A look's
+tables are a directory of Arrow IPC files, ...", below); its other queries' are
+refused by name until the steps that build them. *Rejected:* a look in the
+spec's file (a spec is an input of planning, reports and the datasheet, and a
+look is written where a spec isn't, in a scratch package, another module or of a
+sweep's variant); a look as BUILD attributes alone (no conditions' algebra, no
+formulas, no columns); its reader, printer and checker in read.rs, print.rs and
+check.rs themselves (check.rs is 6,000 lines); `trace`, `measures` and
+`analysis`, the reading test's earlier words, which both its readers misread
+(proposals/looks.md, "What the reading test found").
 
 **A query of a look states one source: `test = "<name>"`, a test of the block's
 spec, whose calls the spec's pool holds, `activity = "<name>"`, an activity of
@@ -5761,24 +5762,24 @@ which a computed column's checker would type apart).
 **A look's check holds it to the bench and the spec of its block, the schema
 that a spec check checks them against, and its target's stated sources
 (`check_look`), and the look's program to what reads the block under test, its
-PDK's conditions and its schematic (ledare/spec/look); what needs a pool's
-planning round, a type's probes and the kinds of analysis that a query's calls
-run, the steps that plan one check (proposals/looks.md, step 3).** It checks the
-look's structure and formulas, as a spec's, each read somewhere; each query's
-source among those that the target states, and the target's each among those
-that a query reads, both ways, `postlayout` where a query reads a test or
-simulates; each name, a test or an activity of the spec, a test's measure by its
-label, a bench's instance; each axis of a `where` or a `conditions` of a value
-that it has, expanded through the look's formulas; each column's bare term of
-each fixture whose plots its query reads, a net's voltage of a net, a source's
-current of a voltage source, a path inside the block of the fixture's element of
-the block under test, and a terminal's current of an activity's query alone,
-which the test's pool and a pool of the look's own don't save yet; and a
-window's two bounds of one axis's unit, s or Hz. The look's program then holds
-each test's query, with a `where` or without one, to the tests that the pool
-that it reads runs, the spec pool before layout or, of a look after layout, the
-pool after layout, as the pool's target gives the runner them
-(`spec_runner::plan::checked` on the tests that the pool's
+PDK's conditions and its schematic (ledare/spec/look), and each test's query's
+terms and window to the first planning round of the schematic's spec pool, where
+the target reads that pool and the round draws no layout (proposals/looks.md,
+steps 3 and 4).** It checks the look's structure and formulas, as a spec's, each
+read somewhere; each query's source among those that the target states, and the
+target's each among those that a query reads, both ways, `postlayout` where a
+query reads a test or simulates; each name, a test or an activity of the spec, a
+test's measure by its label, a bench's instance; each axis of a `where` or a
+`conditions` of a value that it has, expanded through the look's formulas; each
+column's bare term of each fixture whose plots its query reads, a net's voltage
+of a net, a source's current of a voltage source, a path inside the block of the
+fixture's element of the block under test, and a terminal's current of an
+activity's query alone, which the test's pool and a pool of the look's own don't
+save yet; and a window's two bounds of one axis's unit, s or Hz. The look's
+program then holds each test's query, with a `where` or without one, to the
+tests that the pool that it reads runs, the spec pool before layout or, of a
+look after layout, the pool after layout, as the pool's target gives the runner
+them (`spec_runner::plan::checked` on the tests that the pool's
 `RunnerPoolInfo.tests` name, the runner's `--test`): a query of a test that a
 sweep's variant's `tests` don't name, of one that measures a simulation that the
 block's `unsimulated` leaves out, or, before layout, of one that needs the drawn
@@ -5831,7 +5832,27 @@ runner's loading and conditions modules (`spec_fixtures`), the bench and the
 spec checked as a check reads them (`load::loaded`, which keeps the schema that
 it checked them against), and a test's effective conditions through the runner's
 plan, and is a program of its own, apart from `spec_runner`'s, so that an edit
-of it runs no pool again. *Rejected:* typing the whole bench at a query's
+of it runs no pool again. The check plans the first round of the schematic's
+spec pool through the pool's own targets, its stage 0's simulations
+(`SimulationsInfo.simulations[0]`), which each type's program plans and nothing
+solves; of a variant whose children's forms are extracted, or a grandchild's
+through a child's own forms, whose round would draw, it plans none
+(`_first_round_draws`, ledare/look.bzl). Of each call of each test's query that
+the round plans, chosen as the tables choose them (calls.rs), it holds that each
+simulation that runs an analysis other than noise saves each path inside the
+block that a column reads, among its type's probes; that a query that states
+columns has calls that run more than noise; and that its window, evaluated at
+the call's condition, is of the axis of each transient or AC analysis that it
+runs (round.rs); and of each query, that each of its `seeds` is a sample of a
+population of its calls. What the round doesn't show the tables hold when they
+are written, each by the query's name: a test that the check before layout
+leaves to the check after it, as the StrongARM's `gradient`, which the round
+doesn't plan, a term or a window of what a search plans after its first stage,
+and a query of a variant whose round would draw. `<name>_plan`, `manual`, lists
+each test's query's calls of the first round of the pool that it reads, after
+layout the extracted pool's, each with its id, its condition as written and as
+simulated, its seed and its first stage's simulations, their analyses and
+probes, and solves nothing. *Rejected:* typing the whole bench at a query's
 conditions (a query's conditions needn't sweep what its measures don't read); a
 lowered spec of each query as a test of no expectations, checked as a spec (a
 test of no expectations is refused, and stays a spec's refusal); `where` matched
@@ -5849,6 +5870,97 @@ every path that the schematic lacks refused (a look after layout couldn't read a
 piece of an extracted wire, which only the extracted netlist has); the check in
 the runner's program (every spec pool's planning runs it, so an edit of a look's
 check would run each again).
+
+**A look's tables are a directory of Arrow IPC files, `<name>`, a `manual`
+target of `ledare_look`, which the look's program writes (`look tables`) of the
+spec's pool that its test's queries read, before layout or after it, the
+metadata of `calls.arrow`, `figures.arrow` and `plots.arrow` stating the block
+and the PDK: `calls.arrow`, a row for each call that a query exports, keyed by
+the query and the runner's id of the call, `<test>/<index>/<measure>/<sample>`;
+`figures.arrow`, a row for each field of each measured call's result;
+`plots.arrow`, a row for each plot of each call, keyed by the call, its stage,
+its simulation's place among the call's simulations of that stage, its
+analysis's place among the simulation's and the plot's role; and
+`plots/<n>.arrow`, a query's columns of one stored plot within its window
+(proposals/looks.md, step 4).** The tables and `<name>_plan` are given the same
+selection of the spec's tests as the look's check, `--test`, `--unsimulated`,
+`--defer-layout` and `--layout` of the pool that the look's queries of tests
+read (`_selection_arguments`, ledare/look.bzl), and choose through one function,
+`calls::chosen_calls`, which refuses what the check's `chosen` refuses, a query
+of a test that the pool doesn't run, by the runner's `plan::checked`, and a
+branch of a `where` that matches no call that it runs, and chooses the
+conditions that it holds them to (`selected`), so that the three can't choose
+apart. A query's calls are those conditions: of the test's that the pool runs on
+its netlist and its PDK (`plan::effective_test`), each that agrees with a
+condition of a branch of `where`, a product that its sum adds, on the axes that
+the branch names, `corners("ss") + temperatures(125)` each at ss and each at 125
+degC, every one without a `where`, each by its place in the test's full list,
+the condition as the spec writes it; and of each, by the planner's own code
+(`effective_samples`, `conditions::monte_carlo`, `gradients` and `overridden`;
+calls.rs), `measure` keeping one measure, and `seeds` the samples of a Monte
+Carlo population, sample *k* seed *k*, a call of no population and a gradient's
+case kept; a seed that no call has is refused, as a `where` that matches none
+is. A call's row holds its pool, `spec`, its netlist, `schematic` or
+`extracted`, its test and its measure, its index and its sample, its condition
+as written and as simulated, which differ where its instance states
+`at = pvt(...)`, each its corner, its passive corner, its temperature in degC,
+its supply as a fraction of the nominal, each axis of the block's own in the
+unit that the first call names it in, which the field's metadata states, and its
+gradient; its seed; and its status, `measured`, or `refused` with the error's
+words where its extraction gave none or the runner refused it
+(`figures::decode_result`), as a failed call's statuses come in later steps (11
+and 12). A figure's row is a leaf of the call's result as `spec_fields` walks it
+by its descriptor (ledare/spec/runner/fields.rs): its path as a spec writes it,
+`cycles[1].reset_low`, `voltages["tail"]`; its kind, `quantity`, `number`,
+`boolean` or `string`; and its value, a quantity's number and unit, a number, a
+boolean as 0 or 1, or a string's or an enum's text, none where its type left it
+unset. The walk is a crate apart from `spec_runner`, whose program every spec
+pool's planning runs, so that an edit of it runs no pool again; the verification
+view keeps its own walk (`results::flatten`), which shows a repeated field as
+one curve or one table and skips what isn't set, where the look's gives each
+element and each unset field apart. A plot's row holds its seed, its session's
+digest, its rows and its file, which a noise analysis's spectrum, `noise`, and
+totals, `noise_totals`, don't have, as no term names a vector of them, and
+neither does any plot of a query without columns, which gives its calls and
+figures alone, and is held to its window as one with columns is, its plots' rows
+those that the window keeps. A plot's table is its axis, of a transient, an AC
+analysis and a DC sweep, and then each column, named by its term as the look
+writes it without its quotes, `v(outp)`, `v(DUT/tail)`, `i(VDD)`, its vector as
+the plot stores it, found by the simulation's bindings in the stage's index, a
+fixture's net's, a voltage source's, or a probe's by the probe as its type
+spells it (`stages::Labels`), as float64 in its unit, a complex vector as its
+two parts, in the format of a simulated plot, which `waveforms_write` writes;
+calls of one query that read one stored plot in one range of rows name one file,
+and two queries never share one. A plot's table doesn't state the block and the
+PDK, as `waveforms_write` writes a plot's schema's metadata alone, and an edit
+of it would simulate every session again, as the kernel links it; it is deferred
+to step 12, which changes those files anyway. No row is thinned: a window keeps
+the solver's rows from the last at or before its start to the first at or after
+its stop, of a transient's time or an AC analysis's frequency, and a plot of
+neither, a DC sweep's or an operating point's, is exported whole. The action
+holds what the check can't, each by the query's name: a call that the pool
+didn't plan; a term that a call's simulation doesn't save, in any stage; a
+window of another axis than a plot's, or outside what a plot stored, with the
+range that it stored; and columns of calls that run noise alone. A query of an
+activity, a query that simulates, `keep_bias_point` and `named` are refused by
+name until the steps that build them (6, 7, 8 and 10). The action reads the
+look, the bench, the spec, the types' descriptions and the pool's block under
+test, the pool's last round's plan, each stage's index and simulations, its
+results' directories and its collected extractions, ordered after the removal of
+its stale results through the last plan, as every reader outside a pool is, and
+maps each plot as the runner's readers do; a look whose target reads no spec
+pool is given none. Its tests read the tables without PyArrow, through the
+plots' package's dumps (ledare/tests/look_test, of a fixture's pool cheap enough
+for a wildcard, and framework_tests/private/looks, `manual`, of the
+StrongARM's). *Rejected:* a call's condition as simulated alone (a `where` reads
+the condition that the spec writes, which an instance's `at` changes); a plot's
+table's column named by its vector's label, `v(DUT.tail)` (a reader writes the
+term, and a label's escaping is the deck's); a query without columns' plots left
+out of `plots.arrow` (their sessions and rows say where the call's data is); the
+window applied in the solver's request (it would give a type's extraction
+another plot than its own: proposals/looks.md, "Not proposed"); the walk of a
+result's fields in `spec_runner` (every spec pool would plan again at each edit
+of it).
 
 ## The runner
 
@@ -7709,12 +7821,18 @@ were. The directories are the action's inputs, which no build changes while it
 runs, the promise on which the program maps its plots (program.py, `serve`), and
 the answering tool, which is in every answering action's key, forwards them
 unchanged (`//ledare/spec/runner:answer_forwarding_test` holds it of the built
-tool). Every file that the runner's command line and `figure_requests` write of
-a message whose size the data decides, a type's calls (plan, advance, extract
-and show) and its compile inputs, a round's plan, its stage's simulations, the
-refused calls and the extractions, is encoded through buffa's
-`try_encode_to_vec`, so that one that would pass 2 GiB fails its action, naming
-it, a type's calls by the type, and its whole encoded size, where
+tool). A look's tables are one more reader of a pool's results
+(proposals/looks.md, step 4): the look's program finds each analysis's plot as
+these do, through the stage's index (`spec_runner::stages`), takes the results'
+directories of the pool's stages and its last round's plan as its inputs, which
+order it after their stale results' removal, and maps each plot of a session's
+directory in place, writing the columns that a query reads into a table of its
+own where these name the plot to a type. Every file that the runner's command
+line and `figure_requests` write of a message whose size the data decides, a
+type's calls (plan, advance, extract and show) and its compile inputs, a round's
+plan, its stage's simulations, the refused calls and the extractions, is encoded
+through buffa's `try_encode_to_vec`, so that one that would pass 2 GiB fails its
+action, naming it, a type's calls by the type, and its whole encoded size, where
 `encode_to_vec` panicked (`spec_runner::encode`, `calls_bytes`, `encoded`):
 buffa's own count, which is exact to 4 GiB and stops there, so that a larger
 message is said to be at least that, but a type's calls, whose requests and
@@ -8012,56 +8130,59 @@ circuit).
 **A block's test or script that measures beyond its spec runs its bench's
 instances as its spec's tests call them, `data_run.calls`, at the conditions
 that it picks and with the parameters that it changes, each call answered alone
-by its type, `data_run.answered_alone`: no testbench of its own.** `calls` gives
-each type's `PlannedCalls(requests, compile_inputs)` of a test's first round, as
-the runner makes them, on the block under test that
-`ledare/spec/dut/program.py`'s `block_under_test` builds (by invoking
-`//ledare/spec/dut:block_under_test` as a subprocess from runfiles), its
-schematic, its extracted netlist or a copy of either that a diagnostic changes:
-each instance's parameters resolved at each condition, and the fixtures that
-place the block. `answered_alone` plans each with a fresh instance of the type's
-class, compiles its plans with the PDK's compile program, each call's
-simulations alone (`compile_rust.py`'s `compile_responses`), has each stage's
-simulations compiled and solved in process by the PDK's two programs
-(`kernel.execute`), holds each session to what its read-backs found of what its
-netlist states, of every seed that the session simulated, as the pool holds it
-before a measurement reads it, reads each simulation's plots, the sessions that
-the solve program wrote in a directory of the call's own, through the stage's
-index (`_decode.simulation_results`, the runner's Rust reader, by the labels of
-the simulation's bindings), each result naming its plot, and holds the vectors
-that they name in memory, read of the files before the directory is removed ("A
-request of a type's calls has one form of a result, ..."), the one way that a
-call is simulated in process, which Ledare's tests share
-(ledare/spec/measurements/framework/sessions.py), and extracts its result with
-another, given the vectors of each call's last stage, or gives the error that
-the type, compile program or reader gives; of a search, each stage after its
-plan's is an advance of the one before, from its results and its state, by
-another fresh instance, compiled by the PDK's compile program, at the plan's
-condition, until an advance ends it, as the runner advances it, and its result
-is extracted from its last stage's results and its end's state, so that a script
-finds a search's result at one condition as a check finds it at each. `call`
-picks a test's one call at the nominal corner and temperature, a supply's scale,
-a sample and the block's own axes, `parameters_of` and `with_parameters` read
-and change its parameters, and `measured` gives its result or raises its error,
-which the current DAC's bench tests used first and the mirror bank's and the
-StrongARM's since; the StrongARM picks its call itself, at a condition's own
-temperature and gradient, which its bench's one fixture allows
-(blocks/strongarm/bench_calls.py). So a block's bench tests and its scripts
-measure the fixtures that its spec checks, at a finer step or with another
-integration, as the current DAC's bench tests and its characterization do
-(blocks/current_dac), rather than a description of the testbench in Python that
-could drift from the bench's. *Rejected:* a testbench built in Python beside the
-bench's (a Python bench's, which a port removes, and a second description of
-each fixture); a bench and spec of the script's own (each fixture's drawing
-copied); instances of the bench's own that only a script reads (a bench holds
-what its spec checks); the type's program run through the harness on the calls
-(`measurements/harness.py`, which runs a type on a fixture of its own, a process
-for each file of calls, where the class answers in process); the calls merged
-and simulated as a round (a script varies one call, which shares no session with
-another, and a test reads one call's result without the spec's expectations); a
-search's call refused, its advances left to the runner (`run`, which ran every
-condition of a test, where a script measures one, and read its figures through
-the spec's expectations, and went with the in-process sweep).
+by its type, `data_run.answered_alone`: no testbench of its own.** A waveform
+that a check simulated is read in Bazel by a look (proposals/looks.md, step 4),
+whose tables are a build's outputs: `data_run` stays for a script that measures,
+which varies a call and reads its result, where a look reads what a pool
+simulated, solving nothing of its own. `calls` gives each type's
+`PlannedCalls(requests, compile_inputs)` of a test's first round, as the runner
+makes them, on the block under test that `ledare/spec/dut/program.py`'s
+`block_under_test` builds (by invoking `//ledare/spec/dut:block_under_test` as a
+subprocess from runfiles), its schematic, its extracted netlist or a copy of
+either that a diagnostic changes: each instance's parameters resolved at each
+condition, and the fixtures that place the block. `answered_alone` plans each
+with a fresh instance of the type's class, compiles its plans with the PDK's
+compile program, each call's simulations alone (`compile_rust.py`'s
+`compile_responses`), has each stage's simulations compiled and solved in
+process by the PDK's two programs (`kernel.execute`), holds each session to what
+its read-backs found of what its netlist states, of every seed that the session
+simulated, as the pool holds it before a measurement reads it, reads each
+simulation's plots, the sessions that the solve program wrote in a directory of
+the call's own, through the stage's index (`_decode.simulation_results`, the
+runner's Rust reader, by the labels of the simulation's bindings), each result
+naming its plot, and holds the vectors that they name in memory, read of the
+files before the directory is removed ("A request of a type's calls has one form
+of a result, ..."), the one way that a call is simulated in process, which
+Ledare's tests share (ledare/spec/measurements/framework/sessions.py), and
+extracts its result with another, given the vectors of each call's last stage,
+or gives the error that the type, compile program or reader gives; of a search,
+each stage after its plan's is an advance of the one before, from its results
+and its state, by another fresh instance, compiled by the PDK's compile program,
+at the plan's condition, until an advance ends it, as the runner advances it,
+and its result is extracted from its last stage's results and its end's state,
+so that a script finds a search's result at one condition as a check finds it at
+each. `call` picks a test's one call at the nominal corner and temperature, a
+supply's scale, a sample and the block's own axes, `parameters_of` and
+`with_parameters` read and change its parameters, and `measured` gives its
+result or raises its error, which the current DAC's bench tests used first and
+the mirror bank's and the StrongARM's since; the StrongARM picks its call
+itself, at a condition's own temperature and gradient, which its bench's one
+fixture allows (blocks/strongarm/bench_calls.py). So a block's bench tests and
+its scripts measure the fixtures that its spec checks, at a finer step or with
+another integration, as the current DAC's bench tests and its characterization
+do (blocks/current_dac), rather than a description of the testbench in Python
+that could drift from the bench's. *Rejected:* a testbench built in Python
+beside the bench's (a Python bench's, which a port removes, and a second
+description of each fixture); a bench and spec of the script's own (each
+fixture's drawing copied); instances of the bench's own that only a script reads
+(a bench holds what its spec checks); the type's program run through the harness
+on the calls (`measurements/harness.py`, which runs a type on a fixture of its
+own, a process for each file of calls, where the class answers in process); the
+calls merged and simulated as a round (a script varies one call, which shares no
+session with another, and a test reads one call's result without the spec's
+expectations); a search's call refused, its advances left to the runner (`run`,
+which ran every condition of a test, where a script measures one, and read its
+figures through the spec's expectations, and went with the in-process sweep).
 
 ## A spec's class
 

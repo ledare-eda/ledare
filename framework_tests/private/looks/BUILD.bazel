@@ -1,0 +1,52 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare/spec/look:look.bzl", "ledare_look")
+load("//LICENSES:lint.bzl", "license_check")
+
+# A look of a real block (proposals/looks.md, step 4; "A worked exploration",
+# leg 1, "Read what the check judged"): the StrongARM's decisions at ss and
+# 125 degC on gf180mcuD, the clock and both outputs of each call's
+# transients, beside each cycle's figures. Its check isn't `manual` and
+# plans the first round of the StrongARM's spec pool before layout, which
+# solves nothing; its tables and their test are, as they build the whole
+# pool, whose sessions a disk cache answers where the block's check built
+# it.
+package(
+    default_package_metadata = ["//LICENSES:gpl_3_0_only"],
+    default_testonly = True,
+)
+
+ledare_look(
+    name = "decisions",
+    src = "decisions.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+
+# The tables hold each call of the test at ss and 125 degC, each cycle's
+# figures, and each call's transient with the clock and both outputs, read
+# by the plots' package's dumps. Seconds once the pool is built.
+py_test(
+    name = "decisions_tables_test",
+    size = "small",
+    srcs = ["decisions_tables_test.py"],
+    args = [
+        "$(rlocationpath :decisions)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":decisions",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+license_check(name = "license_query")

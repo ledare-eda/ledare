@@ -78,7 +78,7 @@ fn inside(word: &'static str, path: &str) -> Inside {
     }
 }
 
-fn messages(faults: Vec<Fault>) -> Vec<String> {
+pub(crate) fn messages(faults: Vec<Fault>) -> Vec<String> {
     faults.into_iter().map(|(_, message)| message).collect()
 }
 
@@ -148,7 +148,7 @@ fn a_net_that_another_netlist_has_is_left_to_the_tables() {
 }
 
 /// A PDK whose core devices' nominal supply is 1.8 V, which caps no supply.
-fn pdk() -> Pdk {
+pub(crate) fn pdk() -> Pdk {
     Pdk {
         name: "test".to_string(),
         device_classes: vec![DeviceClass {
