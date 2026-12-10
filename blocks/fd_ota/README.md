@@ -177,37 +177,56 @@ both stages back to the sense: no fixture reaches `cm`. Driving `vcm` and
 reading the outputs' mean, the nearest that a fixture gets, also moves the CMFB
 pair's inputs together, whose response to that comes out as loop gain, and it
 leaves out the sense's own pole, its resistors with the CMFB pair's gate. Hand
-simulations outside Ledare's runs estimate how far that is from the loop, by
-voltage injection, at the parameter files' sizes, tt, 27 °C and the nominal
-supply:
+simulations outside Ledare's runs read the loop three ways, at the parameter
+files' sizes, tt, 27 °C and the nominal supply. Each value is the DC loop gain,
+the crossover and the phase margin:
 
 |  | gf180mcuD | sky130A |
 | -- | -- | -- |
-| Through `vcm`, read at the outputs' mean: crossover, phase margin | 46.7 MHz, 65.6 deg | 43.0 MHz, 51.7 deg |
-| Through `vcm`, read at `cm` itself: DC | 43.6 dB | 34.4 dB |
-| Broken at M11's gate: DC, crossover, phase margin | 78.5 dB, 40.4 MHz, 70.6 deg | 76.1 dB, 31.7 MHz, 69.6 deg |
+| Driven through `vcm`, T / (1 − T) of the outputs' mean | 43.6 dB, 46.7 MHz, 65.6 deg | 32.7 dB, 42.0 MHz, 48.9 deg |
+| Middlebrook's voltage injection at M11's gate | 78.6 dB, 40.4 MHz, 70.7 deg | 75.2 dB, 31.5 MHz, 66.4 deg |
+| Tian's method at M11's gate | 78.6 dB, 43.9 MHz, 64.2 deg | 75.2 dB, 37.2 MHz, 49.1 deg |
 
-They are estimates, not the return ratio: broken, a 0 V source with 1 V of AC
-stands between `cm` and M11's gate, and the loop gain read is -v(cm) / v(M11's
-gate), which would be exact only if the gate drew no current, but at the
-crossover its capacitance draws AC current from the source, so a voltage
-injection alone doesn't give the return ratio. Through `vcm`, the gain is T / (1
-\- T) of the response T, as LoopGain makes it. The spec judges the loop by the
-common mode's settling after a kick instead, which reads the loop as it is.
+- **Driven through `vcm`,** the gain is T / (1 − T) of the response T, as
+  LoopGain makes it. Read at `cm` itself, its DC value is the same.
+- **Middlebrook's voltage injection** puts a 0 V source with 1 V of AC between
+  `cm` and M11's gate, and reads −v(cm) / v(M11's gate). That would be exact
+  only if the gate drew no current. At the crossover the gate's capacitance
+  draws AC current from the source, and the injection reads the phase margin 6.5
+  deg high on gf180mcuD and 17.3 deg high on sky130A.
+- **Tian's method** runs the injection again with a current injected into the
+  gate's side in place of the voltage, and combines the two runs into the loop
+  gain at the break. That is exact for any impedances on either side (Tian,
+  Visvanathan, Hantgan and Kundert, "Striving for small-signal stability", IEEE
+  Circuits and Devices Magazine, 2001).
+
+M11's gate also carries a smaller second loop, through `nbias`, so it reads the
+lowest margin of the breaks tried.
+[The proposal to measure such a loop](../../docs/proposals/loops_inside_blocks.md)
+gives the other breaks and the figures after layout. The spec judges the loop by
+the common mode's settling after a kick instead, which reads the loop as it is.
 
 To regenerate them, take the deck that Ledare compiles for the `open_loop`
-measurement, the follower with the outputs where they idle, at tt (gf180mcuD's
+measurement: the follower with the outputs where they idle, at tt (gf180mcuD's
 `typical`, with `res_typical` and `mimcap_typical`), 27 °C and the nominal
-supply, and keep its circuit and that point's `alter` lines, then:
+supply. Its session requests are those of
+`//blocks/fd_ota:fd_ota_<pdk>_simulations_plan_0`, built with
+`--remote_download_outputs=all`. Keep its circuit and that point's `alter`
+lines, then:
 
 - set `VVAC`'s AC to 0, so that no differential drive mixes in;
-- broken: in the block's subcircuit, move M11's gate from `cm` to a net of its
-  own, `cmg`, add `VINJ cmg cm DC 0 AC 1`, run `op` and `ac dec 40 1 10e9`, and
-  read `-v(xdut.cm)/v(xdut.cmg)`: its dB at 1 Hz, where it crosses 0 dB, and 180
-  degrees plus its phase there;
-- through `vcm`: give `VVCM` 1 V of AC instead, run the same analyses, and read
-  T / (1 - T) of the outputs' mean, `(v(outp)+v(outn))/2`, at its 0 dB crossing,
-  and of `v(xdut.cm)` at 1 Hz.
+- through `vcm`: give `VVCM` 1 V of AC, run `op` and `ac dec 40 1 10e9`, and
+  read T / (1 - T) of the outputs' mean, `(v(outp)+v(outn))/2`: its dB at 1 Hz,
+  where it crosses 0 dB, and 180 degrees plus its phase there;
+- broken at M11's gate, with `VVCM`'s AC 0 as well: in the block's subcircuit,
+  move M11's gate from `cm` to a net of its own, `bx`. Bring `cm` and `bx` out
+  as ports, onto the testbench's nets `by` and `bx`, and add
+  `VINJ bx by DC 0 AC 1` and `IINJ 0 bx DC 0 AC 0`. Run the same analyses.
+  Middlebrook's loop gain is `-v(by)/v(bx)` of this run;
+- for Tian's, run again with `VINJ`'s AC 0 and `IINJ`'s 1. Of `v(bx)` and
+  `i(VINJ)`, take v_V and i_V from the first run and v_I and i_I from the
+  second. The loop gain is S / (1 − S), where S = v_V + i_I + 2 (i_V v_I − v_V
+  i_I).
 
 Its own requirements (`requirements/<pdk>.txtpb`):
 

@@ -266,6 +266,60 @@ fn cli_requirements_basic_variant_and_errors() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A requirement file, and a variant's over its block's, each of which
+/// writes a quantity of another kind than its field's, are refused where the
+/// build merges them, and nothing is written; within its kind a file
+/// chooses its unit.
+#[test]
+fn cli_refuses_a_quantity_of_another_kind_than_its_fields() {
+    let dir = temp_dir("kinds");
+    let fds = runfile("TEST_DESCRIPTORS");
+    let message = "ledare.quantity_test.Kinds";
+    let block = compile_txtpb(&dir, "block", message, r#"loss { value: 3 unit: "dB" }"#);
+    let other = compile_txtpb(&dir, "other", message, r#"loss { value: 2 unit: "V/V" }"#);
+    let levels = compile_txtpb(
+        &dir,
+        "levels",
+        message,
+        r#"power { value: -30 unit: "dBW" }"#,
+    );
+    let run = |name: &str, file: &Path, base: Option<&Path>| {
+        let out = dir.join(format!("{name}.binpb"));
+        let mut args = vec![
+            "--kind=requirements".to_owned(),
+            format!("--descriptor-set={}", fds.display()),
+            format!("--message={message}"),
+            "--source=//r:block on pdk".to_owned(),
+            format!("--file-binpb={}", file.display()),
+            "--file-path=r/requirements/pdk.txtpb".to_owned(),
+            format!("--out-binpb={}", out.display()),
+        ];
+        if let Some(base) = base {
+            args.extend([
+                format!("--base-binpb={}", base.display()),
+                "--base-path=r/base.txtpb".to_owned(),
+                "--variant-of=//r:base".to_owned(),
+            ]);
+        }
+        (run_cli(&args), out)
+    };
+    let refused = r#"loss: "V/V" is no unit of dimension "dB": a field of "dB" takes dB alone"#;
+    for (name, base) in [("file", None), ("variant", Some(block.as_path()))] {
+        let (output, out) = run(name, &other, base);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{name}: {stderr}");
+        assert!(stderr.contains(refused), "{name}: {stderr}");
+        assert!(!out.exists(), "{name}");
+    }
+    let (output, _) = run("levels", &levels, Some(&block));
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let _ = fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn cli_takes_values_as_a_file_alone() {
     // A dict of values is merged over its file by `write_values`, which

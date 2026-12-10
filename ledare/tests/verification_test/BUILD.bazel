@@ -10,6 +10,7 @@
 load("//ledare:ledare.bzl", "ledare_verification")
 load("//ledare:verification_test.bzl", "verification_info_test")
 load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
@@ -39,6 +40,40 @@ verification_info_test(
         "ledare/spec/data_spec.py",
     ],
     target_under_test = ":aliased_verification",
+)
+
+# Its `process` an already-compiled `.binpb` whose producer writes
+# `<name>_process.binpb` itself, the public path of a textproto's checked
+# file: `ledare_verification` checks it into a path of its own, so that the
+# two never meet, and gives that file.
+binary_proto(
+    name = "binary_gradients",
+    src = "gradients.txtpb",
+    out = "binary_verification_process.binpb",
+    message = "ledare.spec.ProcessGradients",
+    proto = "//ledare/spec:process_proto",
+)
+
+ledare_verification(
+    name = "binary_verification",
+    bench = "//ledare/signoff/fixture_specs:mirror.bench",
+    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    parameters_message = "ledare.NoParameters",
+    process = ":binary_gradients",
+    requirements_message = "ledare.NoRequirements",
+    spec = "//ledare/signoff/fixture_specs:mirror.spec",
+    tags = ["manual"],
+    deps = ["//ledare:parameters_proto"],
+)
+
+verification_info_test(
+    name = "binary_verification_test",
+    measurement_sources = ["ledare/spec/measurements/library/operating_point.py"],
+    process = "ledare/tests/verification_test/_binary_verification_process/checked.binpb",
+    spec_sources = [
+        "ledare/spec/data_spec.py",
+    ],
+    target_under_test = ":binary_verification",
 )
 
 license_check(name = "license_query")

@@ -15,7 +15,7 @@ load("//ledare:ledare.bzl", "layout_golden_test", "ledare_block", "ledare_except
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:single_cpu.bzl", "SINGLE_CPU_ENV")
 load("//ledare:spec_check_test.bzl", "spec_runner_answers_test")
-load("//ledare:verification_test.bzl", "block_process_data_test")
+load("//ledare:verification_test.bzl", "block_process_data_test", "checked_gradients_test")
 load("//ledare/layout/stick/frontend:stick.bzl", "descriptor_set")
 load("//ledare/signoff:heavy.bzl", "HEAVY", "MEASURING")
 load("//ledare/spec/dut/places:cells_file_testing.bzl", "cells_file", "circuit_file")
@@ -4657,6 +4657,18 @@ block_process_data_test(
     name = "ota_no_process_data_test",
     size = "small",
     target_under_test = "//blocks/ota",
+)
+
+# That the gradients that the benches' own tools read outside a
+# verification, //blocks:process_binpb (the StrongARM's, the double tail's,
+# the current DAC's and the mirror bank's), are the checked file alone, at
+# its path, compiled to a path of the target's own that only the check reads.
+checked_gradients_test(
+    name = "blocks_process_checked_test",
+    size = "small",
+    checked_from = "blocks/_process_binpb/unchecked.binpb",
+    file = "blocks/process.binpb",
+    target_under_test = "//blocks:process_binpb",
 )
 
 # Real blocks' `<name>_block_under_test_files` targets: laid-out blocks,

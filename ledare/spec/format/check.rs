@@ -1133,6 +1133,17 @@ fn at(place: &crate::model::Place) -> Option<At> {
     At::of(place)
 }
 
+/// Whether an expression in `unit` may stand where a bench's value of
+/// `dimension` does, a type's parameter, an element's value or a fixture's
+/// parameter: where it converts to it, of any kind, or where `dimension` is
+/// `any`. The loader holds a file's quantity to its field's kind too
+/// (`quantity::of_dimension`); what a bench's expression may convert of a
+/// value in dB or a level is what its arithmetic says, which these checks
+/// leave to it.
+fn converts(unit: &str, dimension: &str) -> bool {
+    dimension == quantity::ANY || quantity::same_dimension(unit, dimension) == Ok(true)
+}
+
 impl Checker<'_> {
     fn error(&mut self, file: File, at: Option<At>, message: impl Into<String>) {
         self.diagnostics.push(Diagnostic::new(file, at, message));
@@ -1713,7 +1724,7 @@ impl Checker<'_> {
         what: &str,
     ) -> Option<String> {
         let unit = self.expression(file, expression, scope)?;
-        if quantity::of_dimension(&unit, dimension).is_err() {
+        if !converts(&unit, dimension) {
             self.error(
                 file,
                 at(&expression.place),
@@ -1777,9 +1788,7 @@ impl Checker<'_> {
             return;
         };
         let named = expression::shown(&path);
-        let fits = |unit: &str| {
-            dimension == quantity::ANY || quantity::of_dimension(unit, dimension).is_ok()
-        };
+        let fits = |unit: &str| converts(unit, dimension);
         match read_list(&self.schema.pool, &message, &path[0], &path[1..]) {
             Err(why) => self.error(file, place, why),
             // One figure: as a list of one, where that would be of the
@@ -3329,21 +3338,26 @@ impl Checker<'_> {
                     );
                 }
             }
-            Some(source::Transient::Pwl(pwl)) => {
-                for (k, (time, value)) in transient::pwl_points(pwl).into_iter().enumerate() {
+            Some(source::Transient::PiecewiseLinear(waveform)) => {
+                for (k, (time, value)) in transient::piecewise_linear_points(waveform)
+                    .into_iter()
+                    .enumerate()
+                {
                     self.of_dimension(
                         file,
                         time,
                         scope,
                         "s",
-                        &format!("{name}'s pwl's time of point {k}, a time,"),
+                        &format!("{name}'s piecewise linear waveform's time of point {k}, a time,"),
                     );
                     self.of_dimension(
                         file,
                         value,
                         scope,
                         dimension,
-                        &format!("{name}'s pwl's value of point {k}, of {what},"),
+                        &format!(
+                            "{name}'s piecewise linear waveform's value of point {k}, of {what},"
+                        ),
                     );
                 }
             }
@@ -5686,7 +5700,7 @@ impl Checker<'_> {
                     "{label} holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled or its absolute value"
                 ),
             ),
-            "SUPPLY_WIRING" if quantity::of_dimension(unit, "V").is_err() => self.error(
+            "SUPPLY_WIRING" if !converts(unit, "V") => self.error(
                 file,
                 at(&holds.place),
                 format!(

@@ -79,10 +79,19 @@ class UnitsTest(unittest.TestCase):
             quantity.normative("dB")
 
     def test_a_fields_dimension(self) -> None:
-        for dimension in ("V/V", "W", "dB/K", "degC", "1", quantity.ANY):
+        # Of any kind: a linear unit, dB, a level, a slope or a density.
+        for dimension in (
+            "V/V",
+            "W",
+            "dB",
+            "dBm",
+            "dB/K",
+            "dBm/Hz",
+            "degC",
+            "1",
+            quantity.ANY,
+        ):
             quantity.check_dimension(dimension)
-        with self.assertRaisesRegex(quantity.QuantityError, "is a level"):
-            quantity.check_dimension("dBm")
         with self.assertRaisesRegex(quantity.QuantityError, "no unit"):
             quantity.check_dimension("volt")
 
@@ -103,7 +112,7 @@ class CheckTest(unittest.TestCase):
         quantity.check(
             requirements(
                 """
-                min_gain { value: 40 unit: "dB" }
+                min_gain { value: 100000 unit: "mV/V" }
                 load { value: 1 unit: "pF" }
                 currents { value: 5 unit: "uA" }
                 currents { value: 0 unit: "A" }
@@ -150,6 +159,17 @@ class CheckTest(unittest.TestCase):
             (
                 'fraction { value: 1 unit: "dB" }',
                 'fraction: "dB" is no unit of dimension "1"',
+            ),
+            # A unit of another kind, though it converts.
+            (
+                'min_gain { value: 40 unit: "dB" }',
+                'min_gain: "dB" is no unit of dimension "V/V": a field of "V/V" '
+                'takes linear units, and "dB" is a ratio in dB',
+            ),
+            (
+                'drift { value: 1 unit: "1/K" }',
+                'drift: "1/K" is no unit of dimension "dB/K": a field of "dB/K" '
+                "takes compound units with a logarithmic part",
             ),
         ]:
             with self.subTest(text=text):
@@ -258,23 +278,81 @@ class CheckTest(unittest.TestCase):
         ):
             quantity.check(undeclared, "undeclared.txtpb")
 
-    def test_refuses_a_level_as_a_dimension(self) -> None:
+    def test_refuses_a_dimension_that_the_registry_doesnt_read(self) -> None:
         with self.assertRaisesRegex(
             quantity.QuantityError,
-            r'^ledare.quantity_test.LevelDimension.power: dimension "dBm" is a level',
+            r'^ledare.quantity_test.UnreadDimension.power: unit "milliwatt": ',
         ):
-            quantity.check(quantity_test_pb2.LevelDimension(), "level.txtpb")
+            quantity.check(quantity_test_pb2.UnreadDimension(), "unread.txtpb")
+
+    def test_a_field_takes_units_of_its_kind_alone(self) -> None:
+        """A field's dimension states its kind, linear, dB, a level or a
+        compound with a logarithmic part, and within it a file chooses its
+        unit."""
+        quantity.check(
+            text_format.Parse(
+                """
+                gain { value: 100 unit: "mV/V" }
+                loss { value: 3 unit: "dB" }
+                power { value: -30 unit: "dBW" }
+                noise { value: -144 unit: "dBm/kHz" }
+                drift { value: 0.01 unit: "dB/mK" }
+                """,
+                quantity_test_pb2.Kinds(),
+            ),
+            "kinds.txtpb",
+        )
+        for field, unit in [
+            ("gain", "dB"),
+            ("loss", "V/V"),
+            ("loss", "dBm"),
+            ("power", "mW"),
+            ("power", "dBV"),
+            ("noise", "W/Hz"),
+            ("noise", "dBm"),
+            ("drift", "(V/V)/K"),
+        ]:
+            with self.subTest(field=field, unit=unit):
+                problem = f'{field}: "{unit}" is no unit of dimension'
+                kinds = quantity_test_pb2.Kinds()
+                getattr(kinds, field).CopyFrom(
+                    quantity_pb2.Quantity(value=1, unit=unit)
+                )
+                # A file's and an override's, and a BUILD file's dict.
+                for check in (quantity.check, quantity.check_override):
+                    with self.assertRaises(quantity.QuantityError) as raised:
+                        check(kinds, "kinds.txtpb")
+                    self.assertTrue(
+                        str(raised.exception).startswith(f"kinds.txtpb: {problem}"),
+                        str(raised.exception),
+                    )
+                with self.assertRaises(quantity.QuantityError) as raised:
+                    quantity.check_values(
+                        {field: {"value": 1, "unit": unit}},
+                        quantity_test_pb2.Kinds,
+                        "BUILD.bazel",
+                    )
+                self.assertTrue(
+                    str(raised.exception).startswith(f"BUILD.bazel: {problem}"),
+                    str(raised.exception),
+                )
 
     def test_holds_a_quantity_alone_to_a_dimension(self) -> None:
         """`check_quantity`, which a measurement's declared result reads:
         a quantity, not a message's field, as `check` holds each."""
-        quantity.check_quantity(quantity_pb2.Quantity(value=40, unit="dB"), "V/V", "x")
+        quantity.check_quantity(quantity_pb2.Quantity(value=40, unit="dB"), "dB", "x")
         quantity.check_quantity(quantity_pb2.Quantity(value=1, unit="LSB"), "any", "x")
         with self.assertRaisesRegex(
             quantity.QuantityError, r'^gain: "A" is no unit of dimension "V/V"'
         ):
             quantity.check_quantity(
                 quantity_pb2.Quantity(value=1, unit="A"), "V/V", "gain"
+            )
+        with self.assertRaisesRegex(
+            quantity.QuantityError, r'^gain: "dB" is no unit of dimension "V/V"'
+        ):
+            quantity.check_quantity(
+                quantity_pb2.Quantity(value=40, unit="dB"), "V/V", "gain"
             )
         with self.assertRaisesRegex(
             quantity.QuantityError, r"^gain is a quantity without its value$"
@@ -317,11 +395,6 @@ class CheckResultTest(unittest.TestCase):
                 'load { value: 1 unit: "pF" }',
                 'MyType: load is in "pF", where its field states "F": '
                 'return it in "F", or state [(ledare.dimension) = "pF"] on the field',
-            ),
-            (
-                'min_gain { value: 40 unit: "dB" }',
-                'MyType: min_gain is in "dB", a level, where its field states "V/V": '
-                'return it in "V/V", and let the spec state its limit in "dB"',
             ),
             (
                 'currents { value: 1 unit: "A" } currents { value: 5 unit: "uA" }',
@@ -375,6 +448,31 @@ class CheckResultTest(unittest.TestCase):
                 with self.assertRaises(quantity.QuantityError) as raised:
                     quantity.check_result(message, "MyType")
                 self.assertEqual(str(raised.exception), expected)
+
+    def test_a_figure_given_as_a_level_of_its_fields_unit(self) -> None:
+        # Which neither check takes, of another kind than its field's; a
+        # result's says what to return.
+        message = requirements('min_gain { value: 40 unit: "dB" }')
+        with self.assertRaisesRegex(quantity.QuantityError, "takes linear units"):
+            quantity.check(message, "use.txtpb")
+        with self.assertRaises(quantity.QuantityError) as raised:
+            quantity.check_result(message, "MyType")
+        self.assertEqual(
+            str(raised.exception),
+            'MyType: min_gain is in "dB", a level, where its field states "V/V": '
+            'return it in "V/V", and let the spec state its limit in "dB"',
+        )
+
+    def test_a_results_field_states_no_level(self) -> None:
+        # A type gives a figure in its linear unit, where any other field
+        # may state a level.
+        quantity.check(quantity_test_pb2.LevelResult(), "use.txtpb")
+        with self.assertRaisesRegex(
+            quantity.QuantityError,
+            r'^ledare.quantity_test.LevelResult.power: dimension "dBm" is a level, '
+            "and a measurement type gives a figure in its linear unit",
+        ):
+            quantity.check_result(quantity_test_pb2.LevelResult(), "MyType")
 
     def test_still_refuses_wrong_dimension_invalid_unit_and_half_quantities(
         self,
@@ -487,7 +585,7 @@ class OverrideTest(unittest.TestCase):
         quantity.check_values(
             {
                 "load": {"value": 1, "unit": "pF"},
-                "min_gain": {"value": 40.5, "unit": "dB"},
+                "min_gain": {"value": 40.5, "unit": "V/V"},
             },
             quantity_test_pb2.Requirements,
             "BUILD.bazel",

@@ -185,16 +185,20 @@ fn required_fields_and_bounds_and_quantities() {
         "got: {err}"
     );
 
-    // Level dimension rejected.
-    let empty_level = schema
-        .empty_message("ledare.quantity_test.LevelDimension")
+    // A dimension that the registry doesn't read rejected; a level is one.
+    let empty_unread = schema
+        .empty_message("ledare.quantity_test.UnreadDimension")
         .unwrap();
-    let err = check_quantities(&schema, &empty_level, "src", false).unwrap_err();
+    let err = check_quantities(&schema, &empty_unread, "src", false).unwrap_err();
     assert!(
         err.0
-            .starts_with("ledare.quantity_test.LevelDimension.power:"),
+            .starts_with("ledare.quantity_test.UnreadDimension.power: unit \"milliwatt\":"),
         "got: {err}"
     );
+    let empty_level = schema
+        .empty_message("ledare.quantity_test.LevelResult")
+        .unwrap();
+    check_quantities(&schema, &empty_level, "src", false).expect("a level is a dimension");
 
     // Quantity extension checked.
     let bad_ext = decode_text(
@@ -213,6 +217,77 @@ fn required_fields_and_bounds_and_quantities() {
             .0
             .starts_with("s: [ledare.parameters_test.capacitance] is overridden without its unit")
     );
+}
+
+/// A field's dimension states its kind, and a quantity of another kind is
+/// refused wherever it is read: a file, a BUILD file's dict (and a sweep's
+/// variant or axis, which merge as one), and a variant's or a sweep's
+/// snippet; within its kind a file chooses its unit.
+#[test]
+fn a_quantity_of_another_kind_is_refused_where_it_is_read() {
+    let schema = test_schema();
+    let message = "ledare.quantity_test.Kinds";
+    let taken = decode_text(
+        &schema,
+        message,
+        r#"
+        gain { value: 100 unit: "mV/V" }
+        loss { value: 3 unit: "dB" }
+        power { value: -30 unit: "dBW" }
+        noise { value: -144 unit: "dBm/kHz" }
+        drift { value: 0.01 unit: "dB/mK" }
+        "#,
+    );
+    check_quantities(&schema, &taken, "use.txtpb", false).expect("each of its field's kind");
+    let empty = schema.empty_message(message).unwrap();
+    for (field, unit, expected) in [
+        (
+            "gain",
+            "dB",
+            "gain: \"dB\" is no unit of dimension \"V/V\": a field of \"V/V\" takes linear \
+             units, and \"dB\" is a ratio in dB",
+        ),
+        (
+            "loss",
+            "V/V",
+            "loss: \"V/V\" is no unit of dimension \"dB\": a field of \"dB\" takes dB alone, and \
+             \"V/V\" is a linear unit",
+        ),
+        (
+            "power",
+            "mW",
+            "power: \"mW\" is no unit of dimension \"dBm\": a field of \"dBm\" takes levels, and \
+             \"mW\" is a linear unit",
+        ),
+        (
+            "noise",
+            "W/Hz",
+            "noise: \"W/Hz\" is no unit of dimension \"dBm/Hz\": a field of \"dBm/Hz\" takes \
+             compound units with a logarithmic part, and \"W/Hz\" is a linear unit",
+        ),
+        (
+            "drift",
+            "1/K",
+            "drift: \"1/K\" is no unit of dimension \"dB/K\": a field of \"dB/K\" takes compound \
+             units with a logarithmic part, and \"1/K\" is a linear unit",
+        ),
+    ] {
+        let text = format!("{field} {{ value: 1 unit: \"{unit}\" }}");
+        // A file, as a block's or a variant's .txtpb is read.
+        let file = decode_text(&schema, message, &text);
+        let err = check_quantities(&schema, &file, "use.txtpb", false).unwrap_err();
+        assert_eq!(err.0, format!("use.txtpb: {expected}"));
+        // A snippet, a variant's file or a sweep's, merged over a base.
+        let err = replaced(&schema, &empty, &file, "snippet").unwrap_err();
+        assert_eq!(err.0, format!("snippet: {expected}"));
+        // A BUILD file's dict, as a .bzl macro passes a requirement and
+        // as a sweep's variant and axes set fields.
+        let values = json_val(&format!(
+            r#"{{"{field}": {{"value": 1, "unit": "{unit}"}}}}"#
+        ));
+        let err = with_values(&schema, &empty, &values, "BUILD.bazel").unwrap_err();
+        assert_eq!(err.0, format!("BUILD.bazel: {expected}"));
+    }
 }
 
 #[test]

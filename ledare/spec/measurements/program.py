@@ -144,7 +144,10 @@ _DESCRIPTOR_PROTO: Any = message_factory.GetMessageClass(
 def _check_result_schema(measurement_type: MeasurementType[Any, Any]) -> None:
     """Refuses a measurement type whose result message, or any message
     reachable through its fields (nested, repeated, or map values), declares
-    an extension range. Parameters keep their extensions."""
+    an extension range, or has a Quantity field that states no dimension or
+    a level (`quantity.result_dimension`). Parameters keep their extensions
+    and may state levels."""
+    name = type(measurement_type).__name__
     root = measurement_type.result.DESCRIPTOR
     assert root is not None
     visited: set[str] = set()
@@ -158,7 +161,7 @@ def _check_result_schema(measurement_type: MeasurementType[Any, Any]) -> None:
         descriptor.CopyToProto(proto)
         if proto.extension_range:
             raise ProtocolError(
-                f"{type(measurement_type).__name__}: {descriptor.full_name} "
+                f"{name}: {descriptor.full_name} "
                 "declares an extension range, which a measurement type's result "
                 "may not: state the figure as a field of the result's message"
             )
@@ -167,9 +170,14 @@ def _check_result_schema(measurement_type: MeasurementType[Any, Any]) -> None:
             if nested is None:
                 continue
             if nested.GetOptions().map_entry:
-                entry = nested.fields_by_name["value"].message_type
-                if entry is not None:
-                    pending.append(entry)
+                nested = nested.fields_by_name["value"].message_type
+                if nested is None:
+                    continue
+            if nested == quantity.Quantity.DESCRIPTOR:
+                try:
+                    quantity.result_dimension(field)
+                except quantity.QuantityError as error:
+                    raise ProtocolError(f"{name}: {error}") from None
             else:
                 pending.append(nested)
 
@@ -256,11 +264,17 @@ def _respond(
     given: _Given,
 ) -> protocol_pb2.Response:
     """The response to `request`, its type given a `Fixture` view of its
-    fixture as `given` makes it."""
+    fixture as `given` makes it. The type's result schema is checked first
+    (`_check_result_schema`), so that a type whose result states a level or
+    declares an extension range is refused, as this call's error, before it
+    plans, advances, extracts or shows anything: in process and from a
+    program that was never asked to describe itself, as `testing.executed`'s
+    callers."""
     response = protocol_pb2.Response(id=request.id)
     name = type(measurement_type).__name__
     search = isinstance(measurement_type, Search)
     try:
+        _check_result_schema(measurement_type)
         parameters = unpack(request.parameters, measurement_type.parameters)
         fixture = given.view(request.fixture)
         bound_roles(parameters, fixture)

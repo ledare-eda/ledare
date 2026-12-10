@@ -168,8 +168,8 @@ impl Walk<'_> {
                                     self.field(value);
                                 }
                             }
-                            Some(source::Transient::Pwl(pwl)) => {
-                                for point in &mut pwl.points {
+                            Some(source::Transient::PiecewiseLinear(waveform)) => {
+                                for point in &mut waveform.points {
                                     self.field(&mut point.time);
                                     self.field(&mut point.value);
                                 }

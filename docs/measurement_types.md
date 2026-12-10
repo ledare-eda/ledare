@@ -151,7 +151,7 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   ```
 
   `drive(source, dc, ac=..., transient=...)` builds a `circuit_pb2.SourceValue`
-  directly (with the same DC, AC, pulse, sine and PWL semantics as
+  directly (with the same DC, AC, pulse, sine and piecewise linear semantics as
   `parts.vsource`), of the source that a `ledare.Source` role binds or of an
   element by its name. The drives cross the protocol in the plan message, and
   the PDK's compile program compiles each simulation from a copy of the fixture
@@ -165,47 +165,52 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   its fields (singular, repeated, or map values) may declare an extension range:
   state every figure as a field of the result's message (parameters keep their
   extensions). It gives each quantity figure of a field that states a dimension
-  in the exact unit string stated by its field's `(ledare.dimension)` (never a
-  level for such a field, since a dimension may not be a level; a spec that
-  holds a figure as a level states its limit in the level, into which the
-  expectation converts the value; a field of `"any"` takes any valid unit,
-  levels included, and cannot be typed by a spec). The result's schema is
-  checked before anything simulates: the type's program at `--describe` and
-  Ledare's loading of the type's description refuse a result one of whose
-  messages declares an extension range, naming the type and the message and
-  saying to state the figure as a field. Each result is checked when it exists.
-  A type's program built on Ledare's checks its result before it answers
-  `extract`, and again before it calls `show`. The spec runner checks every
-  extracted result where it reads it, a replayed `--extracted` file's too, so
-  that a type whose program isn't built on Ledare's is held alike, though only
-  once its result is read. The report records the first extraction refusal for
-  each test condition. The verification view shows refusals alongside individual
-  results for non-population measurements and can identify the first failed
-  Monte Carlo sample. A refused extraction produces no figure request or
-  displayed figure for that call. A result of another message type than the type
-  declares is refused naming both types. A quantity in another unit than its
-  field states, even one of the same dimension, is refused naming the type and
-  the field's path; where its unit is one of the field's dimension, the refusal
-  also names both units and says what to change. It leaves unset a figure that
-  it can't find, as a unity-gain frequency where the gain never falls to 1, and
-  raises for results that it can't read at all. It reads no condition: what it
-  needs beside its results is a parameter, or a role's value in the fixture. A
-  `Result` reads the vectors of the solver's plot that its result names, of the
-  plot's file or of memory alike ([The program](#the-program)), and reads a
-  vector only when the type first asks for it. Its length, its `repr` and its
-  ground's zeros are the points that the result states, which open no file. Two
-  `Result`s are equal where their values, ground, nets, sources, probes and
-  noise spectra are, whichever positions of their plots their values are at, the
-  values compared bit for bit: NaNs of the same bits are equal, and `0.0` and
-  `-0.0` are not. Two whose messages are alike, naming one plot and the same
-  vector of it for each series, through readers whose plots keep their values,
-  the program's reader of files kept in place, or another of the same
-  directories kept in place, or one reader of memory, are equal without reading
-  it; otherwise, as of files read by copies, or where their messages differ, as
-  in their ground or in the vectors that they name, two `Result`s are compared
-  by their ground, nets, sources, probes and spectra and then by their values,
-  read of their plots. A `Result` keeps a copy of its message as it was given,
-  so changing that message after makes no difference to it.
+  in the exact unit string stated by its field's `(ledare.dimension)`. A result
+  field states no level, alone or of a density, though a requirement's or a
+  parameter's field may: a type gives a figure in its linear unit, a gain in
+  `V/V`, and a spec that holds the figure as a level states its limit in the
+  level, into which the expectation converts the value. A field of `"any"` takes
+  any valid unit, levels included, and cannot be typed by a spec. The result's
+  schema is checked before anything simulates: the type's program at
+  `--describe`, Ledare's loading of the type's description, and a program built
+  on Ledare's at every request, before it plans, advances, extracts or shows,
+  each request's refusal its own, refuse a result one of whose messages declares
+  an extension range, naming the type and the message and saying to state the
+  figure as a field, or one of whose fields states a level, naming the field; so
+  a run that asks for no description, as `testing.executed`, plans nothing of
+  such a type. Each result is checked when it exists. A type's program built on
+  Ledare's checks its result before it answers `extract`, and again before it
+  calls `show`. The spec runner checks every extracted result where it reads it,
+  a replayed `--extracted` file's too, so that a type whose program isn't built
+  on Ledare's is held alike, though only once its result is read. The report
+  records the first extraction refusal for each test condition. The verification
+  view shows refusals alongside individual results for non-population
+  measurements and can identify the first failed Monte Carlo sample. A refused
+  extraction produces no figure request or displayed figure for that call. A
+  result of another message type than the type declares is refused naming both
+  types. A quantity in another unit than its field states, even one of the same
+  dimension, is refused naming the type and the field's path; where its unit is
+  one of the field's dimension, the refusal also names both units and says what
+  to change. It leaves unset a figure that it can't find, as a unity-gain
+  frequency where the gain never falls to 1, and raises for results that it
+  can't read at all. It reads no condition: what it needs beside its results is
+  a parameter, or a role's value in the fixture. A `Result` reads the vectors of
+  the solver's plot that its result names, of the plot's file or of memory alike
+  ([The program](#the-program)), and reads a vector only when the type first
+  asks for it. Its length, its `repr` and its ground's zeros are the points that
+  the result states, which open no file. Two `Result`s are equal where their
+  values, ground, nets, sources, probes and noise spectra are, whichever
+  positions of their plots their values are at, the values compared bit for bit:
+  NaNs of the same bits are equal, and `0.0` and `-0.0` are not. Two whose
+  messages are alike, naming one plot and the same vector of it for each series,
+  through readers whose plots keep their values, the program's reader of files
+  kept in place, or another of the same directories kept in place, or one reader
+  of memory, are equal without reading it; otherwise, as of files read by
+  copies, or where their messages differ, as in their ground or in the vectors
+  that they name, two `Result`s are compared by their ground, nets, sources,
+  probes and spectra and then by their values, read of their plots. A `Result`
+  keeps a copy of its message as it was given, so changing that message after
+  makes no difference to it.
 
 ## Ledare's library
 

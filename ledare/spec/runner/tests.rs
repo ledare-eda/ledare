@@ -1526,8 +1526,9 @@ fn stepped(points: &str) -> Result<compile::Fixture, String> {
     let messages = messages(&pool);
     let given = r#""VIN": vsource(condition().vdd / 2, ac = q("1 V"), at = (6, 14)),"#;
     assert!(BENCH.contains(given));
-    let stepped =
-        format!(r#""VIN": vsource(q("0 V"), transient = pwl([{points}]), at = (6, 14)),"#);
+    let stepped = format!(
+        r#""VIN": vsource(q("0 V"), transient = piecewise_linear([{points}]), at = (6, 14)),"#
+    );
     let bench = read_bench(&BENCH.replace(given, &stepped)).expect("the bench reads");
     let at = condition("tt", 0.9);
     let none = BTreeMap::new();
@@ -1545,7 +1546,7 @@ fn stepped(points: &str) -> Result<compile::Fixture, String> {
 }
 
 #[test]
-fn a_sources_pwl_is_built_as_parts_py_makes_one() {
+fn a_sources_piecewise_linear_waveform_is_built_as_parts_py_makes_one() {
     let found = stepped(
         r#"(q("0 s"), q("0 V")), (q("2.5e-9 s"), q("0 V")), (q("2.5e-9 s") + q("100 ps"), condition().vdd / 2)"#,
     )
@@ -1581,7 +1582,7 @@ fn a_sources_pwl_is_built_as_parts_py_makes_one() {
 }
 
 #[test]
-fn a_pwl_whose_times_are_out_of_order_is_refused() {
+fn a_piecewise_linear_waveform_whose_times_are_out_of_order_is_refused() {
     // As validate.py holds a PiecewiseLinear's times, sorted, as they
     // evaluate where the fixture is built; two at one time are a step, in
     // order.
@@ -1589,7 +1590,7 @@ fn a_pwl_whose_times_are_out_of_order_is_refused() {
         stepped(r#"(q("0 s"), q("0 V")), (q("1 ns"), q("0 V")), (q("1 ns"), q("1 V"))"#).is_ok()
     );
     let refused = stepped(r#"(q("0 s"), q("0 V")), (q("2 ns"), q("0 V")), (q("1 ns"), q("1 V"))"#)
-        .expect_err("the pwl is refused");
+        .expect_err("the waveform is refused");
     assert!(
         refused.starts_with("test.bench: follower's testbench is an invalid circuit:"),
         "{refused}"

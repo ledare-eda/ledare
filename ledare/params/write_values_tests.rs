@@ -213,6 +213,23 @@ fn errors_name_the_field_and_the_file() {
         &out,
         "//p:values_block on pdk (p/partial.txtpb): ",
     );
+
+    // A dict's quantity of another kind than its field's, as a .bzl macro
+    // passes a requirement in dB for a field of V/V, by its path.
+    let mut args = common(
+        "ledare.quantity_test.Kinds",
+        "//p:values_block on pdk",
+        &out,
+    );
+    args.extend([
+        "--kind=requirements".to_owned(),
+        r#"--values={"gain": {"unit": "dB", "value": 10.0}}"#.to_owned(),
+    ]);
+    assert_refused(
+        &run_cli(&args),
+        &out,
+        r#"gain: "dB" is no unit of dimension "V/V": a field of "V/V" takes linear units"#,
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 

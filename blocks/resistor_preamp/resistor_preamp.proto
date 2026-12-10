@@ -66,11 +66,10 @@ message ResistorPreampRequirements {
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "F"
   ];
-  // The least differential gain, driving the load, a voltage gain, which
-  // the use states in dB.
+  // The least differential gain, driving the load, a voltage gain in dB.
   ledare.Quantity min_gain = 5 [
     features.field_presence = LEGACY_REQUIRED,
-    (ledare.dimension) = "V/V"
+    (ledare.dimension) = "dB"
   ];
   // The range of the outputs' common mode, as fractions of the supply.
   ledare.Quantity min_output_common_mode_per_supply = 6 [

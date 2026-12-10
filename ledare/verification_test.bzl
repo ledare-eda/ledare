@@ -55,6 +55,67 @@ verification_info_test = analysistest.make(
     },
 )
 
+def _checked_gradients_test_impl(ctx):
+    """That every reader of process gradients reads the checked file.
+
+    The target's only file and runfile is `file`, the output of the check of
+    the gradients' quantities' kinds and dimensions
+    (`LedareCheckQuantities`), whose input, `checked_from`, no other action
+    of the target reads.
+    """
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    for what, files in [
+        ("files", target[DefaultInfo].files),
+        ("runfiles", target[DefaultInfo].default_runfiles.files),
+    ]:
+        listed = [f.short_path for f in files.to_list()]
+        asserts.equals(
+            env,
+            [ctx.attr.file],
+            listed,
+            "%s's %s are the checked gradients alone" % (target.label, what),
+        )
+    checks = [a for a in target.actions if a.mnemonic == "LedareCheckQuantities"]
+    asserts.equals(env, 1, len(checks), "expected one LedareCheckQuantities action")
+    if len(checks) != 1:
+        return analysistest.end(env)
+    check = checks[0]
+    asserts.equals(env, [ctx.attr.file], [f.short_path for f in check.outputs.to_list()])
+    asserts.true(
+        env,
+        "--message=ledare.spec.ProcessGradients" in check.argv,
+        "LedareCheckQuantities argv %s should name ledare.spec.ProcessGradients" % check.argv,
+    )
+    inputs = [f.short_path for f in check.inputs.to_list()]
+    asserts.true(
+        env,
+        ctx.attr.checked_from in inputs,
+        "LedareCheckQuantities inputs %s should hold %s" % (inputs, ctx.attr.checked_from),
+    )
+    for action in target.actions:
+        if action.mnemonic == "LedareCheckQuantities":
+            continue
+        read = [f.short_path for f in action.inputs.to_list()]
+        asserts.false(
+            env,
+            ctx.attr.checked_from in read,
+            "%s's %s reads the unchecked %s" % (target.label, action.mnemonic, ctx.attr.checked_from),
+        )
+    return analysistest.end(env)
+
+# Tests that `target_under_test`, a `ledare_process_gradients`, gives its
+# readers the checked gradients alone.
+checked_gradients_test = analysistest.make(
+    _checked_gradients_test_impl,
+    attrs = {
+        # The short path of the compiled file that only the check reads.
+        "checked_from": attr.string(mandatory = True),
+        # The short path of the checked gradients, its only file.
+        "file": attr.string(mandatory = True),
+    },
+)
+
 def _verification_failure_test_impl(ctx):
     env = analysistest.begin(ctx)
     asserts.expect_failure(env, ctx.attr.message)

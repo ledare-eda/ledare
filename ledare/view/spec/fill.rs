@@ -1869,8 +1869,8 @@ impl Filler<'_> {
                     ..Default::default()
                 });
             }
-            Some(source::Transient::Pwl(pwl)) => {
-                let points: Vec<String> = pwl
+            Some(source::Transient::PiecewiseLinear(waveform)) => {
+                let points: Vec<String> = waveform
                     .points
                     .iter()
                     .map(|point| {
@@ -1883,7 +1883,7 @@ impl Filler<'_> {
                     .collect();
                 values.push(proto::Valued {
                     name: "transient".to_string(),
-                    written: format!("pwl([{}])", points.join(", ")),
+                    written: format!("piecewise_linear([{}])", points.join(", ")),
                     ..Default::default()
                 });
             }

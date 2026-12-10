@@ -547,9 +547,11 @@ follower = fixture(
   reads one element of them: the list or the map whole, or a range of a list, is
   refused; a type's repeated quantity or number parameter alone takes a list
   whole, `plates = r().plates` ([below](#measurements)). The checker types the
-  element in its field's dimension, an exact length as a quantity of length
-  ([below](#a-spec)) and a number's in `1`, and the run refuses a position that
-  the file's list lacks, or a key that its map lacks.
+  element in its field's dimension, which states its kind too, so that
+  `r().min_dc_gain`, of a field of `dB`, is a value in dB, as every file must
+  state it, an exact length as a quantity of length ([below](#a-spec)) and a
+  number's in `1`, and the run refuses a position that the file's list lacks, or
+  a key that its map lacks.
 
 - A fixture may take parameters of its own, each labelled with its name and
   stating its dimension, which its values read by name,
@@ -650,10 +652,10 @@ choice where the run needs no more:
 ### A source's waveform
 
 A source's value in a transient analysis is its fixture's, as its DC value is:
-`transient = pulse(...)` or `transient = pwl([...])` after its `ac`, as
-parts.py's `vsource` states one, of its `pulse` or of (time, value) points. The
-power switch's gate rises to the supply at 1 ns and falls at 11 ns, each edge
-100 ps, its bench's formulas naming the times:
+`transient = pulse(...)` or `transient = piecewise_linear([...])` after its
+`ac`, as parts.py's `vsource` states one, of its `pulse` or of (time, value)
+points. The power switch's gate rises to the supply at 1 ns and falls at 11 ns,
+each edge 100 ps, its bench's formulas naming the times:
 
 ```python
 "VSLEEP": vsource(
@@ -691,15 +693,15 @@ power switch's gate rises to the supply at 1 ns and falls at 11 ns, each edge
   replaces, and its doc says so. Their slewing activities step the plate with a
   pulse, the fixture's, as an activity has no type.
 
-- `pwl([(time, value), ...])`: each point's value at its time, linear between
-  them and the last's after it, as SPICE's PWL, a list of one point or more,
-  each a pair in parentheses, its time in s and its value of its source's
-  dimension:
+- `piecewise_linear([(time, value), ...])`: each point's value at its time,
+  linear between them and the last's after it, as SPICE's PWL, a list of one
+  point or more, each a pair in parentheses, its time in s and its value of its
+  source's dimension:
 
   ```python
   "VINP": vsource(
       common_mode + difference / 2,
-      transient = pwl(
+      transient = piecewise_linear(
           [
               (q("0 s"), common_mode + difference / 2),
               (change, common_mode + difference / 2),

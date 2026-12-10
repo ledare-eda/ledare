@@ -1106,14 +1106,14 @@ fn a_sources_transient_is_a_pulse_of_its_levels_and_times() {
     );
     assert_eq!(
         pulsed_with("transient = pulse(", "transient = sine("),
-        ["bench:6:72: a source's transient is pulse(...) or pwl(...)"]
+        ["bench:6:72: a source's transient is pulse(...) or piecewise_linear(...)"]
     );
 }
 
 /// The buffer's VIN driven by a piecewise linear waveform, as a
 /// comparator's inputs are: at 0 V until 1 ns, then up to the supply in
 /// 100 ps, each time in s.
-const STEPPED: &str = r#"ac = q("1 V"), transient = pwl([(q("0 s"), q("0 V")), (q("1e-9 s"), q("0 V")), (q("1.1e-9 s"), condition().vdd)]),"#;
+const STEPPED: &str = r#"ac = q("1 V"), transient = piecewise_linear([(q("0 s"), q("0 V")), (q("1e-9 s"), q("0 V")), (q("1.1e-9 s"), condition().vdd)]),"#;
 
 fn stepped_with(old: &str, new: &str) -> Vec<String> {
     diagnostics(
@@ -1123,16 +1123,16 @@ fn stepped_with(old: &str, new: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_sources_transient_is_a_pwl_of_its_points() {
+fn a_sources_transient_is_a_piecewise_linear_waveform_of_its_points() {
     assert_eq!(stepped_with("", ""), Vec::<String>::new());
     let bench = read_bench(&replaced(BENCH, "ac = q(\"1 V\"),", STEPPED)).expect("it reads");
     let Some(element::Kind::VoltageSource(vin)) = &bench.fixtures[0].elements[2].kind else {
         panic!("VIN is a voltage source");
     };
-    let Some(source::Transient::Pwl(pwl)) = &vin.transient else {
-        panic!("VIN's transient is a pwl");
+    let Some(source::Transient::PiecewiseLinear(waveform)) = &vin.transient else {
+        panic!("VIN's transient is a piecewise linear waveform");
     };
-    let points: Vec<(&str, &str)> = pwl
+    let points: Vec<(&str, &str)> = waveform
         .points
         .iter()
         .map(|point| (point.time.text.as_str(), point.value.text.as_str()))
@@ -1148,19 +1148,24 @@ fn a_sources_transient_is_a_pwl_of_its_points() {
     // Its values are of its source's dimension, and its times of s.
     assert_eq!(
         stepped_with("(q(\"1e-9 s\"), q(\"0 V\"))", "(q(\"1e-9 V\"), q(\"0 V\"))"),
-        ["bench:6:100: VIN's pwl's time of point 1, a time, is of dimension s, and this is in V"]
+        [
+            "bench:6:113: VIN's piecewise linear waveform's time of point 1, a time, is of dimension s, and this is in V"
+        ]
     );
     assert_eq!(
         stepped_with("condition().vdd)]", "r().load)]"),
         [
-            "bench:6:140: VIN's pwl's value of point 2, of a voltage source, is of dimension V, and this is in F"
+            "bench:6:153: VIN's piecewise linear waveform's value of point 2, of a voltage source, is of dimension V, and this is in F"
         ]
     );
     // A list of one pair or more, each in parentheses.
     assert_eq!(
-        stepped_with("pwl([(q(\"0 s\"), q(\"0 V\")), ", "pwl([q(\"0 s\"), "),
+        stepped_with(
+            "piecewise_linear([(q(\"0 s\"), q(\"0 V\")), ",
+            "piecewise_linear([q(\"0 s\"), "
+        ),
         [
-            "bench:6:77: each of a pwl's points is a (time, value) pair: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+            "bench:6:90: each of a piecewise linear waveform's points is a (time, value) pair: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
     assert_eq!(
@@ -1169,25 +1174,25 @@ fn a_sources_transient_is_a_pwl_of_its_points() {
             ", (q(\"1.1e-9 s\"), condition().vdd, q(\"1 V\"))"
         ),
         [
-            "bench:6:124: each of a pwl's points is a (time, value) pair: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+            "bench:6:137: each of a piecewise linear waveform's points is a (time, value) pair: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
     assert_eq!(
         stepped_with(
-            "pwl([(q(\"0 s\"), q(\"0 V\")), (q(\"1e-9 s\"), q(\"0 V\")), (q(\"1.1e-9 s\"), condition().vdd)])",
-            "pwl([])"
+            "piecewise_linear([(q(\"0 s\"), q(\"0 V\")), (q(\"1e-9 s\"), q(\"0 V\")), (q(\"1.1e-9 s\"), condition().vdd)])",
+            "piecewise_linear([])"
         ),
         [
-            "bench:6:76: a pwl has a point at least: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+            "bench:6:89: a piecewise linear waveform has a point at least: its points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
     assert_eq!(
         stepped_with(
-            "pwl([(q(\"0 s\"), q(\"0 V\")), (q(\"1e-9 s\"), q(\"0 V\")), (q(\"1.1e-9 s\"), condition().vdd)])",
-            "pwl(q(\"0 V\"))"
+            "piecewise_linear([(q(\"0 s\"), q(\"0 V\")), (q(\"1e-9 s\"), q(\"0 V\")), (q(\"1.1e-9 s\"), condition().vdd)])",
+            "piecewise_linear(q(\"0 V\"))"
         ),
         [
-            "bench:6:76: a pwl's points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
+            "bench:6:89: a piecewise linear waveform's points are a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]"
         ]
     );
 }
@@ -5500,6 +5505,119 @@ fn a_types_result_may_not_declare_an_extension_range() {
         "settling: ledare.format_test.Track declares an extension range, which a measurement \
          type's result may not: state the figure as a field of the result's message"
     );
+}
+
+#[test]
+fn a_types_result_states_no_level() {
+    // A field of a requirement's may state a level; one of a type's result
+    // may not, so that a type that would give one is refused where its
+    // description is read, before it plans, as a result's extension range
+    // is: by `from_description` and `Schema::new`, of the result's own field
+    // and of a nested message's.
+    use buffa::UnknownFieldData::{LengthDelimited, Varint};
+    use buffa::{ExtensionSet, MessageField};
+    use buffa_descriptor::generated::descriptor::FieldOptions;
+    use quantity_rust_proto::ledare::DIMENSION;
+
+    let text = |text: &str| LengthDelimited(text.as_bytes().to_vec());
+    let encoded_role = |r: &TypeRole| {
+        LengthDelimited(description(vec![
+            (1, text(&r.field)),
+            (2, text(&r.reference)),
+            (3, Varint(u64::from(r.repeated))),
+        ]))
+    };
+    let base = &types()[4]; // `settling`: SettlingParameters / SettlingResult reaching Track
+    let stated = |message_name: &str, field_name: &str, dimension: &str| -> FileDescriptorSet {
+        let mut set = base.descriptors.clone();
+        let mut found = false;
+        for file in &mut set.file {
+            for message in &mut file.message_type {
+                if message.name.as_deref() != Some(message_name) {
+                    continue;
+                }
+                for field in &mut message.field {
+                    if field.name.as_deref() == Some(field_name) {
+                        let mut options = FieldOptions::default();
+                        options.set_extension(&DIMENSION, dimension.to_string());
+                        field.options = MessageField::some(options);
+                        found = true;
+                    }
+                }
+            }
+        }
+        assert!(
+            found,
+            "{message_name}.{field_name} not found in descriptors"
+        );
+        set
+    };
+    let description_for = |fds: &FileDescriptorSet| {
+        let mut fields = vec![
+            (1, text("Settling")),
+            (2, text(&base.parameters)),
+            (3, text(&base.result)),
+            (4, LengthDelimited(fds.encode_to_vec())),
+            (6, Varint(1)),
+        ];
+        for r in &base.roles {
+            fields.push((7, encoded_role(r)));
+        }
+        description(fields)
+    };
+    let make_schema = |fds: FileDescriptorSet, measurement: MeasurementType| {
+        Schema::new(
+            fds,
+            "ledare.format_test.TestParameters",
+            "ledare.format_test.TestRequirements",
+            "ledare.Condition",
+            vec![measurement],
+            &ports(),
+        )
+    };
+    for (message, field, dimension, refusal) in [
+        (
+            "SettlingResult",
+            "kick",
+            "dBV",
+            "ledare.format_test.SettlingResult.kick: dimension \"dBV\" is a level, and a \
+             measurement type gives a figure in its linear unit: state its linear unit's, as \
+             \"V/V\" for dB or \"W\" for dBm",
+        ),
+        (
+            "SettlingResult",
+            "levels",
+            "dBV",
+            "ledare.format_test.SettlingResult.levels: dimension \"dBV\" is a level",
+        ),
+        (
+            "Track",
+            "error",
+            "dB",
+            "ledare.format_test.Track.error: dimension \"dB\" is a level",
+        ),
+    ] {
+        let fds = stated(message, field, dimension);
+        let err = MeasurementType::from_description(&base.name, &description_for(&fds))
+            .expect_err("a result's level refused");
+        assert!(
+            err.starts_with(&format!("settling's description: {refusal}")),
+            "{message}.{field}: {err}"
+        );
+        let mut measurement = base.clone();
+        measurement.descriptors = fds.clone();
+        let err = make_schema(fds, measurement)
+            .err()
+            .expect("Schema::new refuses a result's level");
+        assert!(
+            err.starts_with(&format!("settling: {refusal}")),
+            "{message}.{field}: {err}"
+        );
+    }
+    // A slope stays a figure that a type may give, as before.
+    let slope = stated("SettlingResult", "kick", "dB/K");
+    MeasurementType::from_description(&base.name, &description_for(&slope))
+        .expect("a result's slope accepted");
 }
 
 #[test]

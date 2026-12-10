@@ -105,7 +105,8 @@ pub use schema::{
     named_elements, read_path,
 };
 pub use transient::{
-    PULSE, PULSE_TIMES, PWL, TRANSIENTS, pulse_levels, pulse_times, pwl_points, source_values,
+    PIECEWISE_LINEAR, PULSE, PULSE_TIMES, TRANSIENTS, piecewise_linear_points, pulse_levels,
+    pulse_times, source_values,
 };
 
 pub use buffa_descriptor::generated::descriptor::FileDescriptorSet;

@@ -86,6 +86,23 @@ rust_binary(
     ],
 )
 
+# Holds a compiled file's quantities to their fields' kinds and dimensions,
+# and passes it on unchanged: a PDK's descriptor and a verification's process
+# gradients, which a spec reads by name (`checked_quantities_action`,
+# ledare/checked_quantities.bzl).
+rust_binary(
+    name = "check_quantities",
+    srcs = [
+        "check_quantities.rs",
+        "check_quantities_tests.rs",
+    ],
+    edition = RUST_EDITION,
+    deps = [
+        ":cli_rust",
+        ":params_rust",
+    ],
+)
+
 # Fields of implicit presence, whose default a variant's overlay can't state
 # (write_values_tests.rs).
 proto_library(
@@ -117,6 +134,7 @@ descriptor_set(
         "//ledare:parameters_proto",
         "//ledare:parameters_test_proto",
         "//ledare:requirements_test_proto",
+        "//ledare/pdk:pdk_proto",
         "//ledare/quantity:quantity_test_proto",
         "@protobuf//:type_proto",
     ],
@@ -159,6 +177,29 @@ rust_test(
     env = {
         "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
         "MERGE_PARAMETERS": "$(rlocationpath :merge_parameters)",
+        "TEST_DESCRIPTORS": "$(rlocationpath :test_descriptors)",
+    },
+    deps = [
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+rust_test(
+    name = "check_quantities_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":check_quantities",
+    data = [
+        ":check_quantities",
+        ":test_descriptors",
+        "//tools/proto:binary_proto",
+    ],
+    edition = RUST_EDITION,
+    env = {
+        "BINARY_PROTO": "$(rlocationpath //tools/proto:binary_proto)",
+        "CHECK_QUANTITIES": "$(rlocationpath :check_quantities)",
         "TEST_DESCRIPTORS": "$(rlocationpath :test_descriptors)",
     },
     deps = [

@@ -72,10 +72,9 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(read.factor, 2)
 
     def test_a_quantity_in_another_unit_of_its_dimension(self) -> None:
-        # A level of volts too, which a field of volts takes.
         read = requirements.parse(
             'load { value: 10 unit: "fF" } max_area { value: 24.4 unit: "um^2" } '
-            'levels { value: 0 unit: "dBV" }',
+            'levels { value: 1000 unit: "mV" }',
             _RequiringSpec,
             "x",
         )
@@ -84,6 +83,18 @@ class ParseTest(unittest.TestCase):
         self.assertEqual(quantity.value_in(read.load, "F"), 10e-15)
         self.assertEqual(quantity.value_in(read.max_area, "m^2"), 24.4e-12)
         self.assertEqual(quantity.value_in(read.levels[0], "V"), 1)
+
+    def test_a_quantity_of_another_kind_than_its_fields(self) -> None:
+        # A level of volts converts to volts, but a field of volts takes
+        # linear units alone.
+        with self.assertRaisesRegex(
+            requirements.RequirementError,
+            r'^x: levels\[0\]: "dBV" is no unit of dimension "V": a field of "V" '
+            r'takes linear units, and "dBV" is a level$',
+        ):
+            requirements.parse(
+                _TEXT + 'levels { value: 0 unit: "dBV" }', _RequiringSpec, "x"
+            )
 
     def test_unknown_field_names_the_source(self) -> None:
         with self.assertRaisesRegex(

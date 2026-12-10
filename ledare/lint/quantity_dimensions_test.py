@@ -4,9 +4,10 @@
 """The check of the Quantity fields' dimensions that the
 `quantity_dimensions` aspect runs on every proto: on quantity_test.proto's
 descriptor set, as its proto_library writes it, whose two fields without a
-dimension, or with a level as one, the aspect exempts, and on a file of
-Quantity fields of every kind that the test makes, none with a dimension
-but one, so that those two stay the repository's only exempt fields."""
+dimension, or with one that the registry doesn't read, the aspect exempts,
+and on a file of Quantity fields of every kind that the test makes, none
+with a dimension but one, so that those two stay the repository's only
+exempt fields."""
 
 from __future__ import annotations
 
@@ -28,7 +29,7 @@ from ledare.quantity import quantity_pb2
 # (quantity_dimensions.bzl).
 _EXEMPT = (
     "ledare.quantity_test.Undeclared.load",
-    "ledare.quantity_test.LevelDimension.power",
+    "ledare.quantity_test.UnreadDimension.power",
 )
 
 
@@ -127,12 +128,15 @@ class ProblemsTest(unittest.TestCase):
             found[0], "ledare.quantity_test.Undeclared.load: states no dimension"
         )
         self.assertTrue(
-            found[1].startswith("ledare.quantity_test.LevelDimension.power: "),
+            found[1].startswith(
+                'ledare.quantity_test.UnreadDimension.power: unit "milliwatt": '
+            ),
             found[1],
         )
-        self.assertIn("is a level", found[1])
         # Its other fields, of stated dimensions and of "any", in maps and
-        # in nested messages, pass.
+        # in nested messages, pass, of every kind: dB, a level and a
+        # density too, as a field states its kind (LevelResult's too, which
+        # only a measurement type's result refuses).
         self.assertEqual(quantity_dimensions.problems(_files(), _EXEMPT), [])
 
     def test_every_kind_of_field_is_found(self) -> None:
