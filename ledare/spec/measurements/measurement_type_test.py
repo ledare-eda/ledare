@@ -3,7 +3,8 @@
 
 """A type's roles are its parameters' fields of the roles' messages, a fixture
 view gives what a role binds only of the role's kind, and `Result` requires a
-ground net and returns read-only arrays lazily."""
+ground net and returns read-only arrays lazily, and the loop gain at a break
+that a result carries by its values, compared bit for bit."""
 
 from __future__ import annotations
 
@@ -11,10 +12,15 @@ import math
 import unittest
 from typing import Any, cast
 
+import numpy as np
+
 from ledare.circuit import circuit_pb2
 from ledare.spec.measurements import protocol_pb2
 from ledare.spec.measurements.library.amplifier_offset_pb2 import (
     AmplifierOffsetParameters,
+)
+from ledare.spec.measurements.library.broken_loop_gain_pb2 import (
+    BrokenLoopGainParameters,
 )
 from ledare.spec.measurements.library.differential_low_pass_response_pb2 import (
     DifferentialLowPassResponseParameters,
@@ -49,7 +55,7 @@ from ledare.spec.measurements.measurement_type import (
     drive,
     roles,
 )
-from ledare.spec.measurements.roles_pb2 import Net, Probe, Source
+from ledare.spec.measurements.roles_pb2 import Net, Probe, Source, Terminal
 from ledare.spec.measurements.testing import testing
 
 
@@ -78,6 +84,10 @@ class RolesTest(unittest.TestCase):
         self.assertEqual(Role.NET.value, "ledare.Net")
         self.assertEqual(Role.SOURCE.value, "ledare.Source")
         self.assertEqual(Role.PROBE.value, "ledare.Probe")
+        self.assertEqual(Role.TERMINAL.value, "ledare.Terminal")
+        self.assertEqual(
+            roles(BrokenLoopGainParameters), {"broken_at": (Role.TERMINAL, False)}
+        )
         for parameters in (
             OpenLoopResponseParameters,
             LoopGainParameters,
@@ -152,6 +162,17 @@ class RolesTest(unittest.TestCase):
             fixture.probe(Probe(name="DUT/mid"))
         with self.assertRaisesRegex(RoleError, "isn't a path of an instance"):
             fixture.probe(Probe(name="mid"))
+        # A terminal's path is the runner's to resolve, of the block's
+        # schematic, which the view doesn't hold; the view refuses a path
+        # that names no device's terminal at all.
+        for path in ("DUT/M11.g", "DUT/X1/M3.d", "DUT/M1.d"):
+            self.assertEqual(fixture.terminal(Terminal(name=path)), path)
+        for path in ("M11.g", "DUT/M11", "DUT/.g", "DUT/M11.", "/M11.g", "DUT//M1.g"):
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(
+                    RoleError, "isn't a path of an instance and a device's terminal"
+                ):
+                    fixture.terminal(Terminal(name=path))
 
     def test_every_role_is_bound(self) -> None:
         fixture = _fixture()
@@ -181,6 +202,18 @@ class RolesTest(unittest.TestCase):
             RoleError, "the role currents: .* has no voltage source 'R1'"
         ):
             bound_roles(OperatingPointParameters(currents=[Source(name="R1")]), fixture)
+        self.assertEqual(
+            bound_roles(
+                BrokenLoopGainParameters(broken_at=Terminal(name="DUT/M11.g")), fixture
+            ),
+            {"broken_at": ("DUT/M11.g",)},
+        )
+        with self.assertRaisesRegex(RoleError, "the role broken_at is unbound"):
+            bound_roles(BrokenLoopGainParameters(), fixture)
+        with self.assertRaisesRegex(RoleError, "the role broken_at: the terminal"):
+            bound_roles(
+                BrokenLoopGainParameters(broken_at=Terminal(name="DUT/tail")), fixture
+            )
 
     def test_api_op_takes_no_sources_and_drive_builds_source_value(self) -> None:
         self.assertEqual(Op(), Op())
@@ -212,6 +245,74 @@ class RolesTest(unittest.TestCase):
         self.assertEqual(result.v("vss").tolist(), [0.0, 0.0])
         self.assertFalse(result.v("vss").flags.writeable)
         self.assertEqual(result.scalar_v("out"), 0.2)
+
+
+class BrokenTest(unittest.TestCase):
+    """The loop gain at a break, which a result carries by its values beside
+    its plot's sweep (`AnalysisResult.broken`)."""
+
+    @staticmethod
+    def _broken(
+        real: list[float], imaginary: list[float]
+    ) -> protocol_pb2.AnalysisResult:
+        found = testing.analysis_result(
+            ground="gnd", sweep=[1.0, 10.0][: len(real)], kind="ac"
+        )
+        found.broken.real.extend(real)
+        found.broken.imaginary.extend(imaginary)
+        return found
+
+    def test_a_result_reads_its_loop_gain_by_its_values(self) -> None:
+        result = Result(
+            self._broken([700.0, -0.5], [-0.25, 3.0]), plots=testing.plot_reader()
+        )
+        self.assertEqual(result.x.tolist(), [1.0, 10.0])
+        self.assertEqual(result.broken.tolist(), [700 - 0.25j, -0.5 + 3j])
+        self.assertEqual(result.broken.dtype, np.complex128)
+        self.assertFalse(result.broken.flags.writeable)
+        self.assertIs(result.broken, result.broken)
+        plain = Result(
+            testing.analysis_result(ground="gnd", sweep=[1.0, 10.0], kind="ac"),
+            plots=testing.plot_reader(),
+        )
+        with self.assertRaisesRegex(KeyError, "its simulation breaks no loop"):
+            plain.broken
+
+    def test_a_loop_gain_of_other_points_than_its_plot_s_is_refused(self) -> None:
+        for real, imaginary in (([1.0], [0.0]), ([1.0, 2.0], [0.0]), ([], [])):
+            with self.subTest(real=real, imaginary=imaginary):
+                found = testing.analysis_result(
+                    ground="gnd", sweep=[1.0, 10.0], kind="ac"
+                )
+                found.broken.real.extend(real)
+                found.broken.imaginary.extend(imaginary)
+                with self.assertRaisesRegex(
+                    ValueError,
+                    f"loop gain at a break has {len(real)} real parts and "
+                    f"{len(imaginary)} imaginary ones, where its plot has 2 points",
+                ):
+                    Result(found, plots=testing.plot_reader())
+
+    def test_loop_gains_are_equal_bit_for_bit(self) -> None:
+        """As a plot's values are compared: NaNs of the same bits equal, and
+        zeros of other signs not, whether the messages are alike or not."""
+        reader = testing.plot_reader()
+        message = self._broken([math.nan, 0.0], [1.0, 2.0])
+        self.assertEqual(Result(message, plots=reader), Result(message, plots=reader))
+        signed = protocol_pb2.AnalysisResult()
+        signed.CopyFrom(message)
+        signed.broken.real[1] = -0.0
+        self.assertNotEqual(Result(message, plots=reader), Result(signed, plots=reader))
+        other = protocol_pb2.AnalysisResult()
+        other.CopyFrom(message)
+        other.broken.imaginary[0] = 1.5
+        self.assertNotEqual(Result(message, plots=reader), Result(other, plots=reader))
+        unbroken = protocol_pb2.AnalysisResult()
+        unbroken.CopyFrom(message)
+        unbroken.ClearField("broken")
+        self.assertNotEqual(
+            Result(message, plots=reader), Result(unbroken, plots=reader)
+        )
 
 
 class AnalysesTest(unittest.TestCase):

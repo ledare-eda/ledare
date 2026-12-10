@@ -1075,9 +1075,10 @@ class LibraryTest(unittest.TestCase):
         places on no axis, so that a gap is a list here, not an accident: a
         rate that is no position on a figure against time, which a marker
         gives instead, and an input-referred noise, of which the figure
-        shows the output's. LogicTransfer, PropagationDelay and SweptOffset
-        hold the same property in their own test files, and the OTA's own
-        type in its package's (blocks/ota/measurements/amplifier_swing_test.py)."""
+        shows the output's. BrokenLoopGain, LogicTransfer, PropagationDelay
+        and SweptOffset hold the same property in their own test files, and
+        the OTA's own type in its package's
+        (blocks/ota/measurements/amplifier_swing_test.py)."""
         cases: list[tuple[str, Message, Block, type[Message], list[str]]] = [
             (
                 "open_loop_response",

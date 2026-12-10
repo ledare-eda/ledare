@@ -1,0 +1,30 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+// The parameters of the measurement type BrokenLoopGain
+// (broken_loop_gain.py), whose result is GainFigures (gain.proto).
+
+syntax = "proto3";
+
+package ledare.measurements;
+
+import "ledare/quantity/quantity.proto";
+import "ledare/spec/measurements/roles.proto";
+
+// Of any fixture that holds the block under test at an operating point where
+// a loop passes through the terminal `broken_at`, so that the loop gain at
+// that break, T, is the framework's, by Tian's method, of an AC analysis
+// injected there twice, every other source's AC value 0. A fixture in unity
+// feedback whose response gives the loop gain is LoopGain's
+// (loop_gain.proto).
+message BrokenLoopGainParameters {
+  // The terminal at which the loop is broken: a MOSFET's drain, gate or
+  // source inside the block under test, by its path, `DUT/M11.g`.
+  ledare.Terminal broken_at = 1;
+  // The AC analysis: from `start` to `stop`, `per_decade` points a decade.
+  // It starts below the loop's dominant pole, where T is real and positive,
+  // which its phase margin is read from.
+  ledare.Quantity start = 2 [(ledare.dimension) = "Hz"];
+  ledare.Quantity stop = 3 [(ledare.dimension) = "Hz"];
+  int32 per_decade = 4;
+}

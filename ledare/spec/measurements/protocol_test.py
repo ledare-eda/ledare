@@ -394,6 +394,20 @@ class SimulationPlanTest(unittest.TestCase):
         self.assertFalse(decoded.analyses[3].tran.HasField("max_step"))
         self.assertTrue(decoded.analyses[4].tran.HasField("max_step"))
 
+    def test_simulation_proto_encodes_a_break(self) -> None:
+        """A simulation that breaks a loop names its terminal, once; one that
+        breaks none names none."""
+        analysis = Ac(1.0, 10e9, 20)
+        self.assertEqual(
+            list(simulation_proto(Simulation((analysis,), broken="DUT/M11.g")).broken),
+            ["DUT/M11.g"],
+        )
+        self.assertEqual(list(simulation_proto(Simulation((analysis,))).broken), [])
+        for broken in (b"DUT/M11.g", 1, cast(Any, type("Text", (str,), {}))("X")):
+            with self.subTest(broken=broken):
+                with self.assertRaisesRegex(ProtocolError, "a break's terminal is a"):
+                    simulation_proto(Simulation((analysis,), broken=cast(Any, broken)))
+
     def test_simulator_analyses_and_invalid_plans_are_refused(self) -> None:
         with self.assertRaisesRegex(ProtocolError, "where the API's Op"):
             simulation_proto(Simulation((cast(Any, _Named()),)))

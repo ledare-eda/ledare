@@ -143,6 +143,28 @@ ledare_measurement(
 )
 
 proto_library(
+    name = "broken_loop_gain_proto",
+    srcs = ["broken_loop_gain.proto"],
+    deps = [
+        "//ledare/quantity:quantity_proto",
+        "//ledare/spec/measurements:roles_proto",
+    ],
+)
+
+# The loop gain at a terminal inside the block under test, the loop broken
+# there, which the framework gives (proposals/loops_inside_blocks.md).
+ledare_measurement(
+    name = "broken_loop_gain",
+    src = "broken_loop_gain.py",
+    parameters = ":broken_loop_gain_proto",
+    result = ":gain_proto",
+    deps = [
+        ":gain",
+        "@pypi//numpy",
+    ],
+)
+
+proto_library(
     name = "low_pass_response_proto",
     srcs = ["low_pass_response.proto"],
     deps = [
@@ -538,6 +560,41 @@ py_test(
         "//ledare/spec/measurements/testing",
         "//pdks/gf180mcuD:gf180mcuD_library",
         "//third_party/python:protobuf",
+        "@pypi//numpy",
+    ],
+)
+
+# BrokenLoopGain run as its program on a loop of ideal elements across the
+# gate of an NMOS of gf180mcuD's, simulated with its models, beside LoopGain
+# on the same fixture: six instances, each a program run of a plan, a
+# simulation, an extraction and a show; a plan, and six refused.
+py_test(
+    name = "broken_loop_gain_test",
+    size = "small",
+    srcs = ["broken_loop_gain_test.py"],
+    data = [
+        ":broken_loop_gain_program",
+        ":loop_gain_program",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = [
+        ":broken_loop_gain_library",
+        ":broken_loop_gain_py_pb2",
+        ":gain_py_pb2",
+        ":loop_gain_py_pb2",
+        "//ledare:units",
+        "//ledare/circuit:circuit_py_pb2",
+        "//ledare/pdk",
+        "//ledare/pdk:testing",
+        "//ledare/quantity",
+        "//ledare/schematic",
+        "//ledare/schematic:parts",
+        "//ledare/spec/measurements",
+        "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:roles_py_pb2",
+        "//ledare/spec/measurements/framework:measured",
+        "//ledare/spec/measurements/testing",
+        "//pdks/gf180mcuD:gf180mcuD_library",
         "@pypi//numpy",
     ],
 )

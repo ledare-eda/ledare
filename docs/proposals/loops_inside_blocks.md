@@ -6,9 +6,13 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: measuring a loop closed inside a block
 
 Status: proposed on 2026-12-10. Step 1, the role, the break before layout and T
-in the runner, is built ([below](#steps)); steps 2 to 4 are not. It comes from
-the item that [frame_fill.md](done/frame_fill.md) left open, "A loop closed
-inside a block", and records the user's decisions of that day:
+in the runner, and step 2, the type BrokenLoopGain, are built ([below](#steps));
+steps 3 and 4 are not. Step 2's tests hold the type on a loop of the measurement
+library's own rather than on fd_ota, whose sizes the user is changing in
+separate work, so that no figure pinned to today's fd_ota breaks under it;
+fd_ota's own checks come at step 4. It comes from the item that
+[frame_fill.md](done/frame_fill.md) left open, "A loop closed inside a block",
+and records the user's decisions of that day:
 
 - the method, Tian's;
 - the break, a device's terminal;
@@ -477,9 +481,9 @@ T) of a response, or Tian's T of a break, by whether a field is set.
 
   **The phase reference is established, not assumed.** The type takes T's phase
   at the sweep's lowest frequency as its reference only where T there is real
-  and positive. Its tolerance for that is a constant that its docs state: a few
-  degrees, where fd_ota's T at 1 Hz is at −0.01°. Otherwise the margin is
-  unavailable:
+  and positive. Its tolerance for that is a constant that its docs state, 5°
+  (`REFERENCE_TOLERANCE_DEGREES`), where fd_ota's T at 1 Hz is at −0.01°.
+  Otherwise the margin is unavailable:
 
   - T negative there is positive feedback at DC, as M11's collapsed drain reads
     after layout;
@@ -490,8 +494,9 @@ T) of a response, or Tian's T of a break, by whether a field is set.
   it records that as its error, as LoopGain's unset figures are recorded, and
   the type's figure says why.
 
-- **What it shows:** LoopGain's Bode figure (`gain.py`'s `loop_figure`), its
-  caption naming the break.
+- **What it shows:** LoopGain's Bode figure (`gain.py`'s `broken_loop_figure`,
+  by the `_bode` that `loop_figure` draws), its caption naming the break and,
+  where the margin is unset, why.
 
 **The name** is BrokenLoopGain, with `broken_at`, by the user's decision
 ([6](#the-users-decisions)).
@@ -503,7 +508,7 @@ LoopGain is, held by its purity test.
 - It plans one simulation and reads T. Of T it does the rest: the established
   phase reference, with the margin left unset without one; `GainFigures`, by
   gain.py's `sweep` and `figures` where they apply; and the Bode figure, by
-  gain.py's `loop_figure`.
+  gain.py's `broken_loop_figure`.
 - The circuit edit, the two injections and Tian's combination aren't the type's.
   They are the framework's, in Rust ([below](#before-layout)).
 
@@ -803,13 +808,33 @@ No spec uses the type before step 4.
      - the OTA's `in_use` follower broken at M2's gate, held to the same with
        `VIN`'s AC zeroed by hand;
      - and the refusals.
-2. **BrokenLoopGain,** in Python on gain.py and `ledare_measurement`.
-   - Its plan of one simulation, its reading of T, its figures and its show.
-   - Its established phase reference, and the margin unavailable without one,
-     tested on a sweep that starts above a loop's dominant pole.
+2. **BrokenLoopGain,** in Python on gain.py and `ledare_measurement`. Built on
+   2026-12-10.
+   - Its plan of one simulation, its reading of T, its figures and its show. The
+     measurement API gains what it needs: `Fixture.terminal`,
+     `Simulation.broken` and `Result.broken`, which reads T of the result and
+     compares it bit for bit.
+   - Its established phase reference, and the margin unavailable without one, 5°
+     either way of real and positive.
    - Its row in measurement_types.md's library and its role in bench_format.md.
-   - A test on fd_ota's follower before layout that holds M11's gate, M16's gate
-     and the drains to the table above.
+   - Its tests (library/broken_loop_gain_test.py) are on a stable specimen, a
+     loop of the library's own across the gate of an NMOS of gf180mcuD's, not on
+     fd_ota's follower as this step first planned. The user is resizing fd_ota
+     in separate work, which would move figures pinned to today's fd_ota.
+     - An ideal source drives the gate's net, so that T at the gate and
+       LoopGain's T / (1 − T) of the same fixture are one loop gain. They agree
+       to 8e-14 of the DC gain, 2e-15 of the crossover and 7e-14° of the margin:
+       57.0 dB, 95.4 MHz, 59.1°.
+     - The type's figures are held to those found apart from gain.py of the same
+       simulation's T.
+     - A sweep that starts above the loop's dominant pole, and the loop with its
+       feedback positive, each leave the margin unset, the figure saying why.
+   - Run by hand on fd_ota's gf180mcuD follower, at tt, 27 °C and the nominal
+     supply, on step 1's 49ae1f4bd: 78.50 dB, 43.88 MHz, 64.13° at M11's gate
+     and 78.50 dB, 40.38 MHz, 69.14° at M16's gate, at 20 points a decade. The
+     table above has 78.6 dB and a margin 0.06° higher at each. ngspice's KLU
+     ordering changed after its runs (#390), which wasn't traced as the cause.
+     fd_ota's checks come at step 4, which holds them in its spec.
 3. **After layout.**
    - The edit on cards through the places, by [the cut](#the-cut): per finger, a
      drain's or source's terminal found by its net; the cut nearest the

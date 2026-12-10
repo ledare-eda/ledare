@@ -84,32 +84,40 @@ if __name__ == "__main__":
 
 The class gives `MeasurementType`'s members (`measurement_type.py`) and derives
 from nothing; what types share is a function that they call, as
-OpenLoopResponse, LoopGain and the low-pass responses call `library/gain.py`'s,
-and may share a result message, as the first two share `GainFigures`, and
-LowPassResponse and DifferentialLowPassResponse `LowPassResponseResult`.
+OpenLoopResponse, LoopGain, BrokenLoopGain and the low-pass responses call
+`library/gain.py`'s, and may share a result message, as the first three share
+`GainFigures`, and LowPassResponse and DifferentialLowPassResponse
+`LowPassResponseResult`.
 
 A type measures one thing of one kind of fixture, and its docstring and its
 parameters' comment say which fixture it expects. A configuration of the fixture
 that changes what the type computes makes another type, not a flag: an
 OpenLoopResponse reads a fixture whose loop is open at the analysed frequencies,
-and a LoopGain one in unity feedback, whose response T it makes the loop gain T
-/ (1 - T).
+a LoopGain one in unity feedback, whose response T it makes the loop gain T / (1
+\- T), and a BrokenLoopGain one whose loop passes through a terminal inside the
+block under test, where it breaks the loop.
 
 - **Roles** are fields of the parameters whose type is `ledare.Net`, a net of
   the fixture's testbench's own module, `ledare.Source`, an independent voltage
-  source there, or `ledare.Probe`, a net inside the block under test by its
-  path, `DUT/tail`, its instances and its net joined by a slash, `DUT/X1/mid`,
-  and `DUT/R1.b` of a net whose name holds a dot (`roles.proto`); a role may be
-  repeated, as OperatingPoint's. The type reads a role through its fixture,
-  `fixture.net(parameters.output)`, `fixture.source(parameters.source)` or
-  `fixture.probe(probe)`, which refuse a name that the fixture doesn't have of
-  the role's kind, and the program refuses an instance whose singular role is
-  unbound before it calls the type. A probe the type saves
-  (`Simulation.probes`), reads where `fixture.probe(probe)` finds it,
-  `result.v(probed.net, inside=probed.inside)`, as the simulator walks to it,
-  and gives by its path inside its instance, `probed.name`, `tail` of `DUT/tail`
-  and `X1/mid` of `DUT/X1/mid`, beside the nets' figures of its kind. Never name
-  a net by convention.
+  source there, `ledare.Probe`, a net inside the block under test by its path,
+  `DUT/tail`, its instances and its net joined by a slash, `DUT/X1/mid`, and
+  `DUT/R1.b` of a net whose name holds a dot, or `ledare.Terminal`, a MOSFET's
+  drain, gate or source inside the block under test by its path, its instances
+  joined by a slash and the device's name and the terminal's by a dot,
+  `DUT/M11.g` (`roles.proto`); a role may be repeated, as OperatingPoint's. The
+  type reads a role through its fixture, `fixture.net(parameters.output)`,
+  `fixture.source(parameters.source)`, `fixture.probe(probe)` or
+  `fixture.terminal(parameters.broken_at)`, which refuse a name that the fixture
+  doesn't have of the role's kind, and the program refuses an instance whose
+  singular role is unbound before it calls the type. The runner finds a terminal
+  in the block's schematic and refuses one that the block lacks before any type
+  runs, so `fixture.terminal` refuses only a path that names no device's
+  terminal. A probe the type saves (`Simulation.probes`), reads where
+  `fixture.probe(probe)` finds it, `result.v(probed.net, inside=probed.inside)`,
+  as the simulator walks to it, and gives by its path inside its instance,
+  `probed.name`, `tail` of `DUT/tail` and `X1/mid` of `DUT/X1/mid`, beside the
+  nets' figures of its kind. A terminal is where a simulation breaks a loop
+  (below). Never name a net by convention.
 
 - **The fixture** is a view of the testbench (`Fixture`, wrapping
   `protocol.proto`'s `FixtureView`): the testbench's own module's nets
@@ -137,6 +145,16 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   through the fixture's sources or the instance's parameters, and a figure at
   another condition, as the OTA's drift reads its offset at the nominal one, is
   another instance, which the bench's expression combines.
+
+- **A break.** A simulation with `broken`, a terminal that
+  `fixture.terminal(...)` gives, breaks a loop there and runs one `Ac` analysis,
+  saving no probe:
+  `Simulation(analyses=(Ac(1.0, 10e9, 20),), broken=fixture.terminal(parameters.broken_at))`.
+  The framework moves the terminal onto a node of its own, injects a series
+  voltage and then a shunt current there, every other source's AC value 0, and
+  combines the two runs by Tian's method. The analysis's `Result.broken` is the
+  loop gain at the break, T, a complex array over `Result.x`'s frequencies, and
+  the result has no net's, source's or probe's values. BrokenLoopGain reads it.
 
 - **Drives** are how one fixture serves simulations of other stimuli. A
   comparator's scan drives its inputs' sources with the scan's differences:
@@ -200,20 +218,21 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   a parameter, or a role's value in the fixture. A `Result` reads the vectors of
   the solver's plot that its result names, of the plot's file or of memory alike
   ([The program](#the-program)), and reads a vector only when the type first
-  asks for it. Its length, its `repr` and its ground's zeros are the points that
-  the result states, which open no file. Two `Result`s are equal where their
-  values, ground, nets, sources, probes and noise spectra are, whichever
-  positions of their plots their values are at, the values compared bit for bit:
-  NaNs of the same bits are equal, and `0.0` and `-0.0` are not. Two whose
-  messages are alike, naming one plot and the same vector of it for each series,
-  through readers whose plots keep their values, the program's reader of files
-  kept in place, or another of the same directories kept in place, or one reader
-  of memory, are equal without reading it; otherwise, as of files read by
-  copies, or where their messages differ, as in their ground or in the vectors
-  that they name, two `Result`s are compared by their ground, nets, sources,
-  probes and spectra and then by their values, read of their plots. A `Result`
-  keeps a copy of its message as it was given, so changing that message after
-  makes no difference to it.
+  asks for it. A loop gain at a break, which no plot holds, the result carries
+  by its values. Its length, its `repr` and its ground's zeros are the points
+  that the result states, which open no file. Two `Result`s are equal where
+  their values, ground, nets, sources, probes, noise spectra and loop gains at a
+  break are, whichever positions of their plots their values are at, the values
+  compared bit for bit: NaNs of the same bits are equal, and `0.0` and `-0.0`
+  are not. Two whose messages are alike, naming one plot and the same vector of
+  it for each series, through readers whose plots keep their values, the
+  program's reader of files kept in place, or another of the same directories
+  kept in place, or one reader of memory, are equal without reading it;
+  otherwise, as of files read by copies, or where their messages differ, as in
+  their ground or in the vectors that they name, two `Result`s are compared by
+  their ground, nets, sources, probes and spectra and then by their values, read
+  of their plots. A `Result` keeps a copy of its message as it was given, so
+  changing that message after makes no difference to it.
 
 ## Ledare's library
 
@@ -223,6 +242,7 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 | AmplifierOffset | v(inp) − v(held), of a fixture whose feedback holds `held` | `offset` V |
 | OpenLoopResponse | The gain from the AC source to the output, of a fixture whose loop is open at the analysed frequencies | `GainFigures` |
 | LoopGain | The loop gain T / (1 − T), of a fixture in unity feedback whose response is T | `GainFigures` |
+| BrokenLoopGain | The loop gain T at a MOSFET's terminal inside the block under test, `broken_at`, the loop broken there, of any fixture whose loop passes through it, by Tian's method of two injections there; its phase margin only where T is real and positive within 5° at the sweep's start | `GainFigures` |
 | LowPassResponse | The gain from the AC source to the output at the analysis's start, and where it has fallen 3 dB from there, of a fixture that drives a low-pass circuit from one AC source | `gain` V/V, `bandwidth` Hz |
 | EnergyPerCycle | The energy that a window of a transient takes from a supply: the charge that a voltage source drives into the circuit from `start` to `end`, times the supply's voltage, `supply`; of a fixture whose sources drive a cycle | `energy` J |
 | SwitchedCapacitorStep | A switched-capacitor stage's output as the type steps its sampling capacitor's plate down by `swing` and up again a phase of two settling times later: each step's settling within `tolerance` and its slew rate; of the stage in its amplifying phase | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` |
@@ -235,6 +255,20 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 | ComparatorCycles | A clocked comparator's cycles at its `differences`, which it steps its inputs' sources through, a cycle each: each one's decision and its time, whether it decided its input's sign, the inputs' difference at the clock's rising edge and how far its kickback moves it until the latch commits, both outputs' and the `precharged` nets' levels at the reset's end, the residual where an input repeats, and the energy that it draws from the supply and the clocks; and the residuals by the repeating cycles' positions | repeated `ComparatorCycle`, `residuals` |
 | ComparatorOffset | A clocked comparator's offset from a scan of its decisions, `steps` cycles from `span` below 0 to `span` above: the middle between the inputs' differences at the edge of the last cycle that decides negative and the first after it that decides positive | `offset` V |
 | RegenerationOffset | A clocked comparator's offset from where its latch's regeneration starts, a search: each stage four cycles, a warm-up and three about its middle, whose outputs' differences early in the regeneration against their inputs at the edge are a line that crosses 0 at the offset, centred until the offset stands within `centred` of the middle | `offset` V |
+
+BrokenLoopGain plans one AC analysis, from `start` to `stop`, that breaks the
+loop at `broken_at` ([A break](#a-type)), and reads LoopGain's figures of T:
+`dc_gain`, |T| at the sweep's lowest frequency; `unity_gain_frequency`, where
+|T| falls to 1; and `phase_margin`, 180° plus T's phase there, unwrapped from
+the lowest frequency. That phase is the reference only where T there is real and
+positive within 5° (`REFERENCE_TOLERANCE_DEGREES`), as a loop's T is below its
+dominant pole. Otherwise `phase_margin` is unset, which an expectation that
+reads it records as its error, and the figure's caption says why: T negative
+there is positive feedback at DC, and T further from real is a sweep that starts
+above the loop's dominant pole. Start the sweep below that pole, a twelfth of
+its frequency or lower. T at a break is the loop gain through that terminal with
+every other loop closed: a circuit of one loop reads the same at every break,
+and a circuit of several reads each break's own.
 
 EnergyPerCycle plans the transient that its parameters state, `step`, `stop` and
 `max_step`, and reads its source's charge over a window within it, refusing one
@@ -419,14 +453,14 @@ names a field only on a panel that places the field, or with its value.
 
 Place every quantity of the result (singular or collection) on an axis where it
 is a position there, so that a spec line that judges it shows its limit:
-OpenLoopResponse and LoopGain share one figure (`library/gain.py`, `_bode`), its
-DC gain at the lowest frequency, its unity-gain frequency where the gain crosses
-0 dB on the x axis, and its phase margin on an axis of the phase above −180°. A
-field that is no position on the figure's axes, as a slew rate on a figure of
-the output against time, is a marker's value instead,
-`marker(x, y, label, field, value=...)`, which the view writes in its own number
-format and draws no limit of, as SwitchedCapacitorStep marks the slope that its
-rate is read over.
+OpenLoopResponse, LoopGain and BrokenLoopGain share one figure
+(`library/gain.py`, `_bode`), its DC gain at the lowest frequency, its
+unity-gain frequency where the gain crosses 0 dB on the x axis, and its phase
+margin on an axis of the phase above −180°. A field that is no position on the
+figure's axes, as a slew rate on a figure of the output against time, is a
+marker's value instead, `marker(x, y, label, field, value=...)`, which the view
+writes in its own number format and draws no limit of, as SwitchedCapacitorStep
+marks the slope that its rate is read over.
 
 Test it beside `extract`, on the same inputs: the markers and the fields' places
 agree with what `extract` returns, as

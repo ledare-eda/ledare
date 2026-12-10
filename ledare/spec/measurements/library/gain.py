@@ -5,14 +5,18 @@
 that they plan (`sweep`), the response of an output to one source that
 OpenLoopResponse, LoopGain and LowPassResponse read of it (`plan`,
 `response`), and the figures that they report of it, `GainFigures`
-(gain.proto) of the first two and a low-pass response's, of LowPassResponse
-and DifferentialLowPassResponse (`low_pass`).
+(gain.proto) of the first two and of BrokenLoopGain's loop gain at a break,
+and a low-pass response's, of LowPassResponse and
+DifferentialLowPassResponse (`low_pass`).
 
 OpenLoopResponse and LoopGain differ in what fixture they measure, and so
 in how they make the gain of the response, which each type's `extract`
 states; everything else is here, once, the figures that they show of it
 too (`open_loop_figure`, `loop_figure`) (decisions/specs.md, "A measurement
-type measures one thing of one kind of fixture; ..."). LowPassResponse
+type measures one thing of one kind of fixture; ..."). BrokenLoopGain reads
+the framework's loop gain at a break rather than a response, and shows it
+as `loop_figure` does, naming the break (`broken_loop_figure`;
+broken_loop_gain.py). LowPassResponse
 reads its response as OpenLoopResponse does, and DifferentialLowPassResponse
 its own, of a pair of outputs per volt of a pair of sources' difference;
 both report a low-pass response's figures of it and show its magnitude
@@ -230,7 +234,7 @@ def open_loop_figure(
     """The open-loop gain's magnitude in dB and its phase above -180
     degrees against frequency, with every figure of `result` where
     `figures` reads it (`_bode`)."""
-    return _bode(frequency, gain, result, "open-loop gain")
+    return _bode(frequency, gain, result, "open-loop gain", _read("open-loop gain"))
 
 
 def loop_figure(
@@ -241,7 +245,33 @@ def loop_figure(
     """The loop gain's magnitude in dB and its phase above -180 degrees
     against frequency, with every figure of `result` where `figures` reads
     it (`_bode`)."""
-    return _bode(frequency, loop, result, "loop gain")
+    return _bode(frequency, loop, result, "loop gain", _read("loop gain"))
+
+
+def broken_loop_figure(
+    frequency: npt.NDArray[np.float64],
+    loop: npt.NDArray[np.complex128],
+    result: GainFigures,
+    broken_at: str,
+    missing: str | None,
+) -> shown.Figure:
+    """The loop gain at a break, T, as `loop_figure` shows a loop gain, its
+    caption naming the terminal `broken_at` where the loop is broken and,
+    where `missing` is a sentence, saying with it why `result` lacks a
+    figure (broken_loop_gain.py)."""
+    caption = f"The loop is broken at {broken_at}. {_read('loop gain T')}"
+    if missing is not None:
+        caption += f" {missing}"
+    return _bode(frequency, loop, result, "loop gain", caption)
+
+
+def _read(name: str) -> str:
+    """How `figures` reads a gain, `name`, in a sentence."""
+    return (
+        f"dc_gain is the {name} at the lowest frequency of the sweep, "
+        "unity_gain_frequency where it crosses 0 dB, and phase_margin its "
+        "phase there above −180°."
+    )
 
 
 def _bode(
@@ -249,28 +279,29 @@ def _bode(
     gain: npt.NDArray[np.complex128],
     result: GainFigures,
     name: str,
+    caption: str,
 ) -> shown.Figure:
     """A gain, `name`, as `figures` reads it: its magnitude in dB, with
     `result`'s dc_gain at the lowest frequency and its unity_gain_frequency
     where it crosses 0 dB, and its phase above -180 degrees, with its
-    phase_margin there; each placed on its axis."""
+    phase_margin there; each that `result` has placed on its axis, and
+    `caption` under it."""
     x = shown.axis("frequency", "Hz", log=True)
     magnitude = analysis.db(gain)
     top = [shown.marker(frequency[0], magnitude[0], "dc_gain", "dc_gain")]
     bottom: list[shown.Marker] = []
     fields = [shown.place("dc_gain", 0, "y")]
-    if result.HasField("unity_gain_frequency") and result.HasField("phase_margin"):
+    if result.HasField("unity_gain_frequency"):
         crossing = result.unity_gain_frequency.value
         top.append(shown.marker(crossing, 0.0, "unity gain", "unity_gain_frequency"))
-        bottom.append(
-            shown.marker(
-                crossing, result.phase_margin.value, "phase margin", "phase_margin"
+        fields.append(shown.place("unity_gain_frequency", 0, "x"))
+        if result.HasField("phase_margin"):
+            bottom.append(
+                shown.marker(
+                    crossing, result.phase_margin.value, "phase margin", "phase_margin"
+                )
             )
-        )
-        fields += [
-            shown.place("unity_gain_frequency", 0, "x"),
-            shown.place("phase_margin", 1, "y"),
-        ]
+            fields.append(shown.place("phase_margin", 1, "y"))
     return shown.figure(
         [
             shown.panel(
@@ -288,9 +319,7 @@ def _bode(
                 references=[shown.reference("y", 0.0, "−180°")],
             ),
         ],
-        f"dc_gain is the {name} at the lowest frequency of the sweep, "
-        "unity_gain_frequency where it crosses 0 dB, and phase_margin its "
-        "phase there above −180°.",
+        caption,
         fields,
         shared_x=True,
     )

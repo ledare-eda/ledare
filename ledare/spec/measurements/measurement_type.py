@@ -9,10 +9,10 @@ only Python of a bench in data (docs/measurement_types.md). It gives
 interface, and inherits nothing: what types share is a function that they
 call (decisions/specs.md, "`MeasurementType` is an interface, ..."). Its
 roles, what an instance binds of its fixture, are fields of its parameters
-message whose types are `ledare.Net`, `ledare.Source` and `ledare.Probe`
-(roles.proto), which `roles` lists, and which it reads through its
-`Fixture` (a view of the fixture built by the runner: its top-module nets,
-ground net, voltage sources and resolved probes).
+message whose types are `ledare.Net`, `ledare.Source`, `ledare.Probe` and
+`ledare.Terminal` (roles.proto), which `roles` lists, and which it reads
+through its `Fixture` (a view of the fixture built by the runner: its
+top-module nets, ground net, voltage sources and resolved probes).
 
 `ledare_measurement` (measurement.bzl) builds a type into a program of its
 own, which program.py serves: it plans an instance's simulations from its
@@ -64,6 +64,7 @@ class Role(Enum):
     NET = "ledare.Net"
     SOURCE = "ledare.Source"
     PROBE = "ledare.Probe"
+    TERMINAL = "ledare.Terminal"
 
 
 def roles(parameters: type[Message]) -> dict[str, tuple[Role, bool]]:
@@ -247,8 +248,9 @@ class Fixture:
     voltage sources with their terminals and values, and the probes bound by
     the file's calls, already resolved by the runner.
 
-    A type reads it through its roles, `net`, `source` and `probe`, which
-    refuse a role that names what the view doesn't have of the role's kind.
+    A type reads it through its roles, `net`, `source`, `probe` and
+    `terminal`, which refuse a role that names what the view doesn't have of
+    the role's kind.
     """
 
     def __init__(self, view: protocol_pb2.FixtureView) -> None:
@@ -314,6 +316,23 @@ class Fixture:
             )
         return found
 
+    def terminal(self, role: roles_pb2.Terminal) -> str:
+        """The path of the terminal that `role` names, `DUT/M11.g`: the
+        instances that hold a MOSFET, joined by a slash, and the device's
+        name and the terminal's joined by a dot, at which a simulation breaks
+        a loop (`Simulation.broken`). The view holds none of the block's
+        devices: the runner's planning found the terminal in the block's
+        schematic before any type ran (ledare/sim/compile/terminal.rs).
+        Raises RoleError where the path isn't of that form."""
+        *inside, last = role.name.split("/")
+        device, dot, pin = last.partition(".")
+        if not inside or not all(inside) or not device or not dot or not pin:
+            raise RoleError(
+                f"the terminal {role.name!r} isn't a path of an instance and a "
+                "device's terminal inside it, as DUT/M11.g"
+            )
+        return role.name
+
 
 @dataclass(frozen=True, init=False)
 class Drive:
@@ -375,11 +394,19 @@ class Simulation:
     sources that it drives otherwise than the fixture (`drives`), each once,
     as the stages of a comparator's search drive its inputs' sources with
     each stage's differences. The program takes a copy of it as the plan
-    returns (protocol.py, `taken`)."""
+    returns (protocol.py, `taken`).
+
+    `broken` is the terminal at which it breaks a loop, as `Fixture.terminal`
+    gives one, `DUT/M11.g`, or None. A simulation that breaks one runs one
+    `Ac` analysis and saves no probe: the framework injects at the break
+    twice and gives the loop gain there, T, as its result's `Result.broken`
+    (decisions/netlists_and_simulation.md, "A break moves a device's
+    terminal onto a node of its own, ...")."""
 
     analyses: tuple[Analysis, ...]
     probes: tuple[str, ...] = ()
     drives: tuple[Drive, ...] = ()
+    broken: str | None = None
 
 
 @dataclass(frozen=True)
@@ -495,7 +522,9 @@ class Result:
     and must have been named in the simulation's `probes` ("DUT/mid").
     Currents are of the testbench's voltage sources, by their name.
     `AnalysisResult.ground` is required and returns read-only zeros without
-    a stored vector.
+    a stored vector. Of a simulation that breaks a loop, `broken` is the
+    loop gain at the break, T, which the result carries by its values, as no
+    plot holds it, and the result has no net's, source's or probe's series.
 
     The analysis names its plot (`AnalysisResult.plot`), and each series its
     vector there, which `plots` finds (`PlotReader`): of the results'
@@ -506,20 +535,23 @@ class Result:
     series that carries a field that `Series` reserves, the first such of
     the message, whatever else it holds, as a message of an older Ledare
     that held its values there does (`_refuse_reserved`); a result that
-    names no ground or no plot; a series that names no vector; and then no
-    reader, `plots` None. Its length is the points that the result states,
-    which its plot is held to as it is read, so that `repr` and the ground's
-    zeros trust them and read nothing. It reads a copy of the message taken
-    as it is made, so that a change to the caller's message after changes
-    neither what it reads nor what it compares.
+    names no ground or no plot; a series that names no vector; a loop gain
+    at a break of other counts of real and imaginary parts than the plot's
+    points; and then no reader, `plots` None. Its length is the points that
+    the result states, which its plot is held to as it is read, so that
+    `repr` and the ground's zeros trust them and read nothing. It reads a
+    copy of the message taken as it is made, so that a change to the
+    caller's message after changes neither what it reads nor what it
+    compares.
 
     Two results are equal where their shapes and their values are
     (`_equal`): their ground, the presence of each series, the names and
     order of their nets, sources and probes, and whatever else their
-    messages hold but their plots and vectors, as protobuf compares it; and
-    their values, bit for bit, whichever reader gives them, so that NaNs of
-    the same bits are equal and zeros of other signs are not. Two with alike
-    messages of equal readers whose plots keep their values
+    messages hold but their plots, vectors and loop gain's values, as
+    protobuf compares it; and their values, a loop gain's at a break among
+    them, bit for bit, whichever reader gives them, so that NaNs of the same
+    bits are equal and zeros of other signs are not. Two with alike messages
+    and loop gains of equal readers whose plots keep their values
     (`PlotReader.in_place`: of directories read in place, or of one reader
     of memory, never of directories read by copies) are equal without
     reading them; otherwise their values are read of their plots, so that
@@ -550,6 +582,14 @@ class Result:
                 raise ValueError(
                     f"{what} names no vector of its analysis result's plot"
                 )
+        if message.HasField("broken"):
+            counts = (len(message.broken.real), len(message.broken.imaginary))
+            if counts != (message.plot.points, message.plot.points):
+                raise ValueError(
+                    f"an analysis result's loop gain at a break has {counts[0]} "
+                    f"real parts and {counts[1]} imaginary ones, where its plot "
+                    f"has {message.plot.points} points"
+                )
         if plots is None:
             raise ValueError(
                 "an analysis result names its plot, and no reader of plots was "
@@ -574,6 +614,7 @@ class Result:
         self._zeros: npt.NDArray[np.float64] | None = None
         self._onoise: npt.NDArray[np.float64] | None = None
         self._inoise: npt.NDArray[np.float64] | None = None
+        self._broken: npt.NDArray[np.complex128] | None = None
         self._voltage_arrays: dict[
             str, npt.NDArray[np.float64] | npt.NDArray[np.complex128]
         ] = {}
@@ -692,6 +733,28 @@ class Result:
             self._inoise = array
         return self._inoise
 
+    @property
+    def broken(self) -> npt.NDArray[np.complex128]:
+        """The loop gain at the break of a simulation that breaks a loop
+        (`Simulation.broken`), T, at each of `x`'s frequencies: the
+        framework's, by Tian's method of its two AC runs, which the result
+        carries by its values (`AnalysisResult.broken`), `real + 1j * imag`
+        as a plot's complex vector reads. Raises KeyError of a result of a
+        simulation that breaks no loop."""
+        if self._broken is None:
+            if not self._message.HasField("broken"):
+                raise KeyError(
+                    "no loop gain at a break in the results: its simulation "
+                    "breaks no loop"
+                )
+            computed = self._message.broken
+            array = np.asarray(computed.real, dtype=np.float64) + 1j * np.asarray(
+                computed.imaginary, dtype=np.float64
+            )
+            array.setflags(write=False)
+            self._broken = array
+        return self._broken
+
 
 # The numbers of the fields that protocol.proto's `Series` reserves, in which
 # an older Ledare held a series' values, so that they reach this one as
@@ -749,29 +812,50 @@ def _series_of(message: protocol_pb2.AnalysisResult) -> list[protocol_pb2.Series
 
 
 def _shape(message: protocol_pb2.AnalysisResult) -> protocol_pb2.AnalysisResult:
-    """`message` but its plot and the vectors that its series name: each
-    series that it has kept, so that it stays present in its parent and
-    keeps whatever else it holds, as fields that this program doesn't know,
-    which protobuf compares too."""
+    """`message` but its plot, the vectors that its series name and the
+    values of its loop gain at a break: each series that it has kept, and
+    the loop gain where it has one, so that it stays present in its parent
+    and keeps whatever else it holds, as fields that this program doesn't
+    know, which protobuf compares too."""
     found = protocol_pb2.AnalysisResult()
     found.CopyFrom(message)
     found.ClearField("plot")
     for series in _series_of(found):
         series.ClearField("vector")
+    if found.HasField("broken"):
+        found.broken.ClearField("real")
+        found.broken.ClearField("imaginary")
     return found
 
 
+def _computed(message: protocol_pb2.AnalysisResult) -> tuple[bytes, bytes] | None:
+    """The bytes of the real and the imaginary parts of `message`'s loop
+    gain at a break, each a native-endian float64, which compare bit for
+    bit as a plot's values do; None where it has none."""
+    if not message.HasField("broken"):
+        return None
+    return (
+        np.asarray(message.broken.real, dtype=np.float64).tobytes(),
+        np.asarray(message.broken.imaginary, dtype=np.float64).tobytes(),
+    )
+
+
 def _equal(first: Result, second: Result) -> bool:
-    """Whether `first` and `second` are equal: where their shapes are, as
-    protobuf compares them (`_shape`), and each series' values' bytes are,
-    bit for bit, read of its plot. A result and itself, and two with alike
-    messages of equal readers whose plots keep their values
-    (`PlotReader.in_place`: of directories whose files are kept as they
-    are, or one memory reader), are so without a read: of directories read
-    by copies, two results of one reference may have copied a file that
-    changed between them, so those are compared as any others."""
+    """Whether `first` and `second` are equal: where their loop gains at a
+    break are, bit for bit (`_computed`), their shapes are, as protobuf
+    compares them (`_shape`), and each series' values' bytes are, bit for
+    bit, read of its plot. A result and itself, and two with alike messages
+    of equal readers whose plots keep their values (`PlotReader.in_place`:
+    of directories whose files are kept as they are, or one memory reader),
+    are so without a read: of directories read by copies, two results of one
+    reference may have copied a file that changed between them, so those are
+    compared as any others."""
     if first is second:
         return True
+    # A loop gain's values are the message's own, which protobuf would
+    # compare as numbers, NaNs unequal and zeros of either sign equal.
+    if _computed(first._message) != _computed(second._message):
+        return False
     if (
         first._message == second._message
         and first._plots == second._plots
@@ -856,10 +940,10 @@ class Search(MeasurementType[P, R], Protocol):
 
 def bound_roles(parameters: Message, fixture: Fixture) -> Mapping[str, tuple[str, ...]]:
     """The names that `parameters`' roles bind, each checked against
-    `fixture` (`Fixture.net`, `Fixture.source`, `Fixture.probe`), by role;
-    raises RoleError
-    for a role that is unbound, a singular one that is unset, or one that
-    names what the fixture doesn't have of its kind."""
+    `fixture` (`Fixture.net`, `Fixture.source`, `Fixture.probe`,
+    `Fixture.terminal`), by role; raises RoleError for a role that is
+    unbound, a singular one that is unset, or one that names what the
+    fixture doesn't have of its kind."""
     bound: dict[str, tuple[str, ...]] = {}
     for name, (role, repeated) in roles(type(parameters)).items():
         values = (
@@ -881,6 +965,8 @@ def bound_roles(parameters: Message, fixture: Fixture) -> Mapping[str, tuple[str
                     case Role.PROBE:
                         fixture.probe(value)
                         names.append(value.name)
+                    case Role.TERMINAL:
+                        names.append(fixture.terminal(value))
             except RoleError as error:
                 raise RoleError(f"the role {name}: {error}") from None
         bound[name] = tuple(names)
