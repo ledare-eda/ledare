@@ -176,15 +176,20 @@ stands, and `1 %/mm` is `0.01/mm`.
 - `+`, `-`, a negation, `abs`, `sum` and `peak_to_peak` refuse a value in dB or
   a level, each error saying what composes them instead.
 - A level and a linear value of its dimension still meet in a comparison, a
-  collection and `to()`, converted as today.
-- A slope, `dB/K`, keeps its arithmetic, whose product with its denominator's
-  dimension is a value in dB. No block uses one.
-- A level of a ratio's density, `dB/Hz`, is written and compared with another in
-  its unit, and takes no conversion and no arithmetic until a block states one:
-  its product with a bandwidth needs the choice of amplitude or power again. A
-  density against a reference, `dBm/Hz`, is a level.
-- `threshold_sensitivity` and `current_factor_sensitivity` refuse samples in dB,
-  as today, until a block needs a slope in dB per gradient.
+  collection and `to()`, converted as today. Two levels of one dimension against
+  different references, `dBm` and `dBW`, convert into the first's unit before
+  they compose or compare.
+- A compound unit with a logarithmic part, a slope as `dB/K` or `dB/%` or a
+  density as `dB/Hz` or `dBm/Hz`, takes no arithmetic, and no arithmetic makes
+  one: `gain / q("100 K")` of a gain in dB is refused, and so are
+  `threshold_sensitivity` and `current_factor_sensitivity` of samples in dB,
+  which would give one. A value in such a unit is written, compared with another
+  in it and held to a limit in it. One against a reference, `dBm/Hz`, converts
+  to and from its linear unit with `to()`, as a level does; one of a ratio,
+  `dB/Hz`, converts to none. Today a slope's product depends on how its operand
+  is spelled: `q("1 dB/%") * r().duty_delta` is 5 dB where the file says `5 %`,
+  and a slope of 0.05 dB/% where it says `0.05`. No block uses such a unit, and
+  arithmetic on one waits for a block that does.
 
 ### A band about a target says its kind
 
@@ -200,15 +205,18 @@ About a target of 100, `relative = 0.1` accepts 90 to 110 and `factor = 1.1`
 accepts 90.91 to 110: they are different contracts, and the docs show both. A
 value in dB or a level takes `factor` alone, with a tolerance in dB,
 `factor = q("0.05 dB")`, which is the band that "within 0.05 dB" means. A
-temperature in `degC` takes `absolute` in `K`, as today. A factor is at least 1,
-or 0 dB, and a linear target of one is positive.
+temperature in `degC` takes `absolute` in `K`, as today, and neither `relative`
+nor `factor`, as a ratio of temperatures in `degC` depends on where their zero
+is. A factor is at least 1, or 0 dB, and a linear target of one is positive.
 
 A tolerance and a range's bounds are in any units of their kind. `absolute`'s
 tolerance converts into the unit of its target's differences, `q("5 mV")` about
 a target in `V`, and `between`'s upper bound into its lower bound's unit, in
 which the measurement is recorded. Today both are refused unless their texts are
 the same, which lets a file's spelling decide whether a spec runs
-([below](#a-field-declares-its-kind)).
+([below](#a-field-declares-its-kind)). Two spellings of one band are the same
+band but for floating-point rounding: a value within a rounding of an edge may
+fall either side of it, as it may by any conversion today.
 
 `factor` is also where a converted tolerance belongs. A tolerance that a
 requirement states in dB, about a linear target, is
@@ -227,10 +235,11 @@ levels.
 - Over conditions it is an expectation's or a derived value's whole value, as
   every such reduction is, so a conversion goes inside it:
   `greatest_to_least_ratio(amplitude_db(gain), over = "temperature")`.
-- Its linear members are positive and finite, and its members in dB finite. One
-  that isn't is refused, naming it: of supply currents of −2 mA and −1 mA the
-  greatest over the least is 0.5, which would pass any limit above 1. A writer
-  who means their magnitudes writes `abs(...)`.
+- Its linear members are positive and finite, and its members in dB and its
+  levels finite, as no power is −∞ dBm. A temperature in `degC` is no member.
+  One that isn't allowed is refused, naming it: of supply currents of −2 mA and
+  −1 mA the greatest over the least is 0.5, which would pass any limit above 1.
+  A writer who means their magnitudes writes `abs(...)`.
 - Its members are of one kind. A collection that mixes a level with linear
   values, which the other reductions convert into its first member's unit, is
   refused, as the first member would choose between a quantity and dB.
@@ -238,7 +247,8 @@ levels.
 ### Statistics by ratio
 
 `mean` and `sigma` keep one meaning, the arithmetic mean and the standard
-deviation, and refuse samples in dB, as they do today. `geometric_mean` and
+deviation, and refuse samples in dB, as a spec's do today; the Python
+statistics, which take them with `unit = "dB"`, lose that. `geometric_mean` and
 `geometric_sigma` are the mean and the standard deviation of the samples'
 logarithms:
 
@@ -248,8 +258,9 @@ logarithms:
 - `geometric_sigma` is a factor, a number of at least 1 of linear samples and a
   value in dB of samples in dB or of levels. Its report must never give it its
   samples' unit.
-- Linear samples are positive and finite, samples in dB finite, and all of one
-  kind. One that isn't is refused, naming it.
+- Linear samples are positive and finite, samples in dB and levels finite, all
+  of one kind, and none a temperature in `degC`. One that isn't allowed is
+  refused, naming it.
 - Their bounds are `mean`'s and `sigma`'s of the logarithms, exact where the
   logarithms are normally distributed, the assumption that `sigma` states, on
   the logarithmic scale. Samples that don't spread are refused, as `sigma`'s
@@ -269,15 +280,16 @@ logarithms:
 ### A field declares its kind
 
 A field's `(ledare.dimension)` states its kind with its dimension: a linear
-unit, `dB`, or a level, as `dBm`. A requirements or parameters file, a variant,
-a sweep and an axis's values write a unit of that kind, and the loader refuses
-another when it reads them. So the checker knows the kind of every name before
-anything is simulated, and every rule above is checked then. Within a kind a
-file still chooses its unit, `mV` for `V`, which changes no meaning and, with
-the units of a band [above](#a-band-about-a-target-says-its-kind), no spec's
-checks: the buck stage's
-`between(switching.undershoot, q("0 V"), r().max_undershoot)` holds whether its
-requirement says `1 V` or `1000 mV`.
+unit, `dB`, a level, as `dBm`, or a compound with a logarithmic part, as `dB/K`.
+A requirements or parameters file, a variant, a sweep and an axis's values write
+a unit of that kind, and the loader refuses another when it reads them. So the
+checker knows the kind of every name before anything is simulated, and every
+rule above that is of kinds is checked then. What is of a value, that a member
+is positive or finite, is checked when the run has it. Within a kind a file
+still chooses its unit, `mV` for `V`, which changes no meaning and, with the
+units of a band [above](#a-band-about-a-target-says-its-kind), no spec's checks:
+the buck stage's `between(switching.undershoot, q("0 V"), r().max_undershoot)`
+holds whether its requirement says `1 V` or `1000 mV`.
 
 Four fields are declared in `dB`: the OTA's two `min_dc_gain`, which six
 requirements files write in dB, and the preamp's and the resistor preamp's
@@ -308,7 +320,8 @@ specs and the two preamps hold theirs to a requirement in dB, whose field says
 so:
 
 ```python
-at_least(amplitude_db(dc_gain.dc_gain), r().min_dc_gain, label = "dc_gain")
+at_least(amplitude_db(dc_gain.dc_gain), r().min_dc_gain, label = "dc_gain")   # the OTA
+at_least(amplitude_db(response.gain), r().min_gain, label = "gain")           # the preamps
 ```
 
 **The low-pass filter's passband.**
@@ -360,21 +373,30 @@ gain. A requirements file can no longer choose between them.
 A measurement is recorded in its limit's unit, as today, a range's in its lower
 bound's, and a `within` of any kind is recorded as the range that it accepts,
 which `Limit.between` holds. A margin against a limit in dB stays a difference
-of the two figures in dB. The new records are a statistic's, which says that it
-is geometric, and `greatest_to_least_ratio`'s, a reduction of its own kind
-beside `peak_to_peak`'s.
+of the two figures in dB.
+
+A label is recorded in one unit, its limit's at its test's first condition.
+Where its limit is in another unit of that kind at another condition, as an axis
+written `500 mV` and `1 V` gives, the value and the bound convert into the
+label's unit. Today the report refuses a label that two conditions record in two
+units. Every shard finds the same unit, as a limit's unit depends on no
+simulation's result. The new records are a statistic's, which says that it is
+geometric, and `greatest_to_least_ratio`'s, a reduction of its own kind beside
+`peak_to_peak`'s.
 
 The results view shows a margin in dB as a percentage too, and ranks lines by
 it, converting it as the field's ratio (`tightness`,
 `ledare/view/spec/results.rs`), an amplitude's where the field doesn't say. A
-margin against a level, as in `dBm`, keeps both, as its unit fixes the
-conversion: 3 dB of a power is 99.5 %. A margin in dB alone is shown in dB with
-no percentage, and ranked as an amplitude's, which orders lines and changes no
-verdict.
+margin against a level, as in `dBm`, or a level's density, as in `dBm/Hz`, keeps
+both, by its linear unit's power degree: 3 dB of a power is 99.5 %. Today the
+view takes a density's for an amplitude's (`ratio_of`), which the step corrects.
+A margin in dB alone is shown in dB with no percentage, and ranked as an
+amplitude's, which orders lines and changes no verdict.
 
-A geometric statistic's samples are drawn on a logarithmic axis, with its mean
-and, about it, its factor as a band by ratio. The view's arithmetic moments and
-its intervals by difference stay `mean`'s and `sigma`'s.
+A geometric statistic's samples are drawn on a logarithmic axis, those in dB or
+of levels in equal steps of dB, with its mean and, about it, its factor as a
+band by ratio. The view's arithmetic moments and its intervals by difference
+stay `mean`'s and `sigma`'s.
 
 ## What it gives up
 
@@ -463,7 +485,8 @@ gone.
    positional tolerance gone; the 46 calls and the tests' inline fixtures.
    `factor` about a level takes today's tolerance in dB. A tolerance and a
    range's bounds in any units of their kind, converted alike where the checker
-   previews a limit and where the runner records it.
+   previews a limit and where the runner records it, and a label in its limit's
+   unit at its test's first condition.
 2. **The four conversions,** added. Until step 5 they take a ratio's unit, as
    `V/V`, as they will a dimensionless quantity's. The eight block specs and the
    four framework tests' convert through them, with the test of a response of no
@@ -475,9 +498,10 @@ gone.
    an expression of the field computes.
 4. **Decibels and linear values never mix unasked.** The evaluator's rules for a
    value in dB and a level, `to()`, comparisons, collections and reductions;
-   `mean`, `sigma` and the sensitivities; the Python statistics' `unit`. The
-   confirmed bug's `0.9 * r().min_dc_gain` is refused here. The core's guard on
-   a spread of levels goes with what it guarded.
+   `mean`, `sigma` and the sensitivities; the Python statistics' `unit`; no
+   arithmetic of a compound logarithmic unit; the view's percentage of a margin
+   in dB. The confirmed bug's `0.9 * r().min_dc_gain` is refused here. The
+   core's guard on a spread of levels goes with what it guarded.
 5. **Like units cancel.** The dimension; the specs' workarounds dropped; `sq`.
    It needs step 4, without which `to(x, "dB")` of a dimensionless quantity
    would have no factor. A statistic's arithmetic still tells a bare number from
@@ -510,8 +534,12 @@ words:
   does, ..." and "The crate evaluates expressions of quantities from a tree
   ...": the three kinds, the ratio column and the conversions (2, 4).
 - "What the proposal leaves open of levels: a level over a unit of `Hz`'s ...":
-  a density of a ratio and a slope, and zero's −∞ through a named conversion (2,
-  4).
+  no arithmetic of a slope or a density, and zero's −∞ through a named
+  conversion (2, 4).
+- "A measurement's figures reach the core as quantities (`ledare.Quantity`),
+  each ...", which refuses a range in two units, a tolerance in another unit
+  than its target's differences' and a label recorded in two: each converts
+  within its kind (1).
 - "Every Quantity field of every proto states its dimension, ...": and its kind
   (3).
 - "A computed value is in the unit that its operators give, ...", which has a
@@ -584,5 +612,11 @@ words:
   it. One more thing to declare, for one case.
 - **Amounts and ratios as types.** Linear arithmetic makes both of the same
   numbers, so every operator would need a rule: the machinery of #389.
+- **A rule for a slope's arithmetic,** a bare number scaling it and a quantity
+  of its denominator's dimension applying it. It would close the hole that
+  today's has, for units that no block states.
+- **A band computed in a unit of its own,** so that a target's spelling couldn't
+  move a value at its edge by a rounding. A simulated value doesn't stand on an
+  edge to its last bit, and every conversion rounds alike.
 - **`mean` of samples in dB as their geometric mean,** told by where the
   conversion is written. One name would have two meanings.
