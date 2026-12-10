@@ -354,7 +354,7 @@ measured operating point beside the one that the same deck kept.
 ### The target
 
 ```starlark
-load("@ledare//ledare/look:look.bzl", "ledare_look")
+load("@ledare//ledare/spec/look:look.bzl", "ledare_look")
 
 ledare_look(
     name = "decisions",
@@ -973,16 +973,18 @@ run.
 ## How the code is laid out
 
 Each piece goes where the code that it extends is, in files of its own beside
-the large ones (`check.rs`, `ledare.bzl`), and nothing is written twice.
+the large ones (`check.rs`, `ledare.bzl`), and nothing is written twice. A look
+is a dialect of a spec, so what is its own is under `ledare/spec/`, beside the
+format and the runner, and one file of it is in `ledare/`: the macro's.
 
 | Piece | Where |
 | -- | -- |
 | The file: its model, reader, checker and printer | `ledare/spec/format`: `format.proto` and modules of its own |
 | A look loaded with its bench and spec; a `where` resolved | `ledare/spec/runner` (`load.rs`, `conditions.rs`) |
 | A trace of the look's own planned | `ledare/spec/runner` (`plan.rs`, `spec_runner plan`) and the spec pool's rule (`ledare/spec/simulation.bzl`) |
-| The check, the tables and the plan's listing | `ledare/look`: a crate and one program |
+| The check, the tables and the plan's listing | `ledare/spec/look`: a crate and one program |
 | A table of strings, numbers and nulls | `ledare/sim/waveforms`: a third crate |
-| The macro | A file of package `//ledare`, loaded through `ledare/look/look.bzl` |
+| The macro | A file of package `//ledare`, loaded through `ledare/spec/look/look.bzl` |
 | A column's evaluator | `ledare/quantity`, beside a formula's |
 
 - **A look's words are refused in a spec and a bench as any word is that a
@@ -1006,14 +1008,14 @@ the large ones (`check.rs`, `ledare.bzl`), and nothing is written twice.
 - **The look's own pool is the spec pool's rule** given a look, so its outputs
   are a check's pool's (`SimulationsInfo`, `RunnerPoolInfo`), and the tables'
   action reads it as it reads a spec's pool.
-- **The look's program** (`ledare/look`) has three commands, `check`, `tables`
-  and `plan`, on one loading of the files. It is apart from `spec_runner`, which
-  every pool's planning runs, so an edit of it runs no pool again. A trace's
-  kind chooses its calls; then one walk of each call's stages to its plots
-  (`spec_decode`'s `stages.rs`, which the view's curves walk too), one
-  application of its columns and its window, and one set of writers serve every
-  kind. The check runs the same choice of calls, up to what it would read of a
-  pool.
+- **The look's program** (`ledare/spec/look`) has three commands, `check`,
+  `tables` and `plan`, on one loading of the files. It is apart from
+  `spec_runner`, which every pool's planning runs, so an edit of it runs no pool
+  again. A trace's kind chooses its calls; then one walk of each call's stages
+  to its plots (`spec_decode`'s `stages.rs`, which the view's curves walk too),
+  one application of its columns and its window, and one set of writers serve
+  every kind. The check runs the same choice of calls, up to what it would read
+  of a pool.
 - **What the verification view already computes, the look reads from the same
   code.** A listed device's schematic name is the view's join
   (`ledare/view/spec/op.rs`, `Join`), and a result's fields are decoded as the
@@ -1023,10 +1025,12 @@ the large ones (`check.rs`, `ledare.bzl`), and nothing is written twice.
   in the same change.
 - **The macro is defined in package `//ledare`**, in a file beside `ledare.bzl`,
   as Bazel checks a symbolic macro's targets' references from the package that
-  defines the macro ([The target](#the-target)). `ledare/look/look.bzl` loads it
-  for other packages, as `ledare/sweep/sweep.bzl` loads a sweep's. The names of
-  a block's targets that the look derives are made by functions of one file,
-  which `ledare.bzl` calls where it declares those targets too.
+  defines the macro ([The target](#the-target)), and a block's private pools are
+  visible to its own package and to `//ledare` alone.
+  `ledare/spec/look/look.bzl` loads it for other packages, as
+  `ledare/sweep/sweep.bzl` loads a sweep's. The names of a block's targets that
+  the look derives are made by functions of one file, which `ledare.bzl` calls
+  where it declares those targets too.
 - **A column's evaluator is a second walk of a checked expression.** The checker
   that types a formula types a column (`ledare/quantity/evaluator.rs`), and one
   definition of each function serves the walk of one value and the walk of rows
