@@ -1091,23 +1091,26 @@ other actions should read that instead").** `//tools/proto:binary_proto`
 (tools/proto/binary_proto.bzl) parses `<pdk>.txtpb` and `<pdk>_signoff.txtpb`
 (and `<pdk>_cell_devices.txtpb`, `<pdk>_estimates.txtpb`,
 `<pdk>_extraction.txtpb`, `<pdk>_lvs.txtpb`, and `<pdk>_fill.txtpb`) with
-protobuf's own C++ text-format parser and writes `<pdk>.binpb` and
-`<pdk>_signoff.binpb`, deterministically, with no Python on the build path,
-which `pdk.load`, `signoff.load` and the models' action read, so that no
-program's runfiles hold the textprotos. An edit of a comment writes the same
-bytes, so that no action that reads them runs again: in a build of every
-sign-off table, one in gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action
-time, every layout, planning, DRC, LVS, extraction and check of the PDK, and one
-in gf180mcuD_signoff.txtpb 149, every sign-off, matching, resistor current and
-high-voltage wells' report (the poly checks' have read it since), where each now
-reruns its compile alone (commit 333a32fbf). A file that doesn't parse fails at
-its compile, naming the textproto, the line and the column, including a
-sign-off-only hazard placed in the descriptor (`DescriptorSignoff` has no field
-for it); PDK-specific semantic checks — quantity units and dimensions of every
-compiled file, conditionally required figures
-(`high_voltage_wells.limits.above`), and a descriptor hazard misplaced in
-`<pdk>_signoff.txtpb` — live in `//ledare/pdk:pdk_files_test`, which reads the
-compiled `.binpb` files, and an error that names a PDK's file names its
+protobuf's own C++ text-format parser, deterministically, with no Python on the
+build path, and writes `<pdk>_signoff.binpb` and the other files; the
+descriptor's public `<pdk>.binpb` is `ledare_pdk_descriptor`'s (ledare/pdk.bzl),
+which has `binary_proto`'s compile write a path of its own and the check of the
+descriptor's quantities' kinds and dimensions write `<pdk>.binpb` from it, the
+same bytes (below). `pdk.load`, `signoff.load` and the models' action read the
+binary files, so that no program's runfiles hold the textprotos. An edit of a
+comment writes the same bytes, so that no action that reads them runs again: in
+a build of every sign-off table, one in gf180mcuD.txtpb reran 1,054 actions,
+0.98 h of action time, every layout, planning, DRC, LVS, extraction and check of
+the PDK, and one in gf180mcuD_signoff.txtpb 149, every sign-off, matching,
+resistor current and high-voltage wells' report (the poly checks' have read it
+since), where each now reruns its compile alone (commit 333a32fbf). A file that
+doesn't parse fails at its compile, naming the textproto, the line and the
+column, including a sign-off-only hazard placed in the descriptor
+(`DescriptorSignoff` has no field for it); PDK-specific semantic checks —
+quantity units and dimensions of every compiled file, conditionally required
+figures (`high_voltage_wells.limits.above`), and a descriptor hazard misplaced
+in `<pdk>_signoff.txtpb` — live in `//ledare/pdk:pdk_files_test`, which reads
+the compiled `.binpb` files, and an error that names a PDK's file names its
 textproto, which a human edits. The descriptor's quantities alone are checked on
 the build path too, each of its field's kind and dimension, since a spec reads
 them by name, `pdk()` (specs.md, "Every Quantity field of every proto states its

@@ -37,16 +37,24 @@ class (`name_spec_deps`), which the programs that read the spec depend on.""",
     },
 )
 
-def _process_gradients_impl(ctx):
-    src = ctx.file.src
-    descriptor_sets = ctx.attr._process_proto[ProtoInfo].transitive_descriptor_sets
+def _checked_gradients(ctx, src, out):
+    """`src`, process gradients, checked into `out`.
 
-    # Its quantities held to their fields' kinds and dimensions, as a
-    # block's requirements' are, before a spec reads them, `process()`: a
-    # textproto compiled to a path of the target's own, which only the check
-    # reads, and the check's file at the public `<name>.binpb`; a `.binpb`
-    # given checked into a path of the target's own, so that a producer of
-    # `<name>.binpb` itself never meets the check's output.
+    Its quantities held to their fields' kinds and dimensions, as a block's
+    requirements' are, before a spec or a bench reads them, `process()`: a
+    textproto compiled to `_<name>/unchecked.binpb`, a path of the target's
+    own, which only the check reads, and a `.binpb` read as it is; the check
+    writes `out`, the compiled bytes unchanged, once each quantity passes
+    (`checked_quantities_action`).
+
+    Args:
+      ctx: The rule's context, with `_process_proto`,
+        `_binary_proto_compiler` and `_check_quantities`.
+      src: The gradients, a `.txtpb` or a `.binpb` that nothing checked.
+      out: The File that the gradients' readers read, declared.
+    """
+    descriptor_sets = ctx.attr._process_proto[ProtoInfo].transitive_descriptor_sets
+    compiled = src
     if src.extension == "txtpb":
         compiled = ctx.actions.declare_file("_%s/unchecked.binpb" % ctx.label.name)
         binary_proto_action(
@@ -56,10 +64,6 @@ def _process_gradients_impl(ctx):
             message = "ledare.spec.ProcessGradients",
             descriptor_sets = descriptor_sets,
         )
-        out = ctx.actions.declare_file(ctx.label.name + ".binpb")
-    else:
-        compiled = src
-        out = ctx.actions.declare_file("_%s/checked.binpb" % ctx.label.name)
     checked_quantities_action(
         ctx,
         src = compiled,
@@ -68,7 +72,57 @@ def _process_gradients_impl(ctx):
         descriptor_sets = descriptor_sets,
         source = src.short_path,
     )
+
+_GRADIENTS_ATTRS = {
+    "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+    "_check_quantities": CHECK_QUANTITIES,
+    "_process_proto": attr.label(
+        default = Label("//ledare/spec:process_proto"),
+        providers = [ProtoInfo],
+    ),
+}
+
+def _process_gradients_impl(ctx):
+    # The check's file at the public `<name>.binpb` of a textproto, and at a
+    # path of the target's own of a `.binpb` given, so that a producer of
+    # `<name>.binpb` itself never meets the check's output.
+    src = ctx.file.src
+    if src.extension == "txtpb":
+        out = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    else:
+        out = ctx.actions.declare_file("_%s/checked.binpb" % ctx.label.name)
+    _checked_gradients(ctx, src, out)
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
+
+def _ledare_process_gradients_impl(ctx):
+    out = ctx.actions.declare_file(ctx.attr.out)
+    _checked_gradients(ctx, ctx.file.src, out)
+    return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
+
+ledare_process_gradients = rule(
+    implementation = _ledare_process_gradients_impl,
+    doc = """Process gradients, `src`, compiled and checked into `out`.
+
+`src`, a `ledare.spec.ProcessGradients` textproto, is compiled as
+`binary_proto` compiles it, to a path of the target's own, and the check of
+its quantities' kinds and dimensions writes `out`, the same bytes, once each
+quantity is of its field's kind and dimension, as `ledare_verification`'s
+`process` is checked; gradients of another kind fail it. Its only output is
+`out`, so that every reader of the target, a bench's own tool as a
+verification, reads the checked gradients alone.
+""",
+    attrs = dict(_GRADIENTS_ATTRS, **{
+        "out": attr.string(
+            mandatory = True,
+            doc = "The checked gradients' file name, as `process.binpb`.",
+        ),
+        "src": attr.label(
+            allow_single_file = [".txtpb"],
+            mandatory = True,
+            doc = "The gradients, a `ledare.spec.ProcessGradients` textproto.",
+        ),
+    }),
+)
 
 # Compiles a verification's `ledare.spec.ProcessGradients` textproto to
 # `<name>.binpb` (or takes an already-compiled `.binpb`, to `_<name>/
@@ -76,15 +130,9 @@ def _process_gradients_impl(ctx):
 # given so verifications without it gain no extra dependencies.
 _process_gradients = rule(
     implementation = _process_gradients_impl,
-    attrs = {
+    attrs = dict(_GRADIENTS_ATTRS, **{
         "src": attr.label(allow_single_file = [".txtpb", ".binpb"], mandatory = True),
-        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
-        "_check_quantities": CHECK_QUANTITIES,
-        "_process_proto": attr.label(
-            default = Label("//ledare/spec:process_proto"),
-            providers = [ProtoInfo],
-        ),
-    },
+    }),
 )
 
 def _verification_impl(ctx):

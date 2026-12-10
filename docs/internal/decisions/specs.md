@@ -457,68 +457,70 @@ the public `<pdk>.binpb`, its path and bytes as before, so that nothing that
 reads it reruns, and `ledare_pdk` itself of a descriptor that no such target
 checked; and a verification's process gradients, `process()`, its public
 `<name>.binpb` of a textproto and a path of its own of a `.binpb` given, so that
-no producer's file meets the check's. A PDK's sign-off configurations are read
-by their tools in units that the tools name, never by a spec's expression, and
-aren't held so. So what an expression of a field computes doesn't hang on the
-unit that a file states, and the checker, which types a field by its dimension
-(below), knows the kind of every name before anything is simulated. The OTA's
-two `min_dc_gain` and the preamplifiers' two `min_gain` are of `"dB"`, as every
-file that states them writes them; no other block's file writes a field in a
-logarithmic unit. A measurement type's result field states no level, alone or of
-a density (`quantity::check_result_dimension`), as a type gives a figure in its
-linear unit ("Every measurement type — library and block-specific alike — gives
-each figure in one unit, ..."): the type's description refuses such a field
-where it is made and where it is read, and its program at every request, before
-it plans, advances, extracts or shows (`program.py`'s `_respond`, each request's
-error its own), so that a run that never asked for a description, as
-`testing.executed`, simulates nothing of it; and its extraction again
-(`quantity.check_result`, the runner's `figures.rs`). A fixture's parameter
-states none either (`names::dimension_refusal`), as an element's value is
-linear. The checker holds a bench's expression to a type's parameter, an
-element's value and a fixture's parameter by conversion alone (`check.rs`,
-`converts`): an expression is the bench's own text, whose arithmetic decides
-what a value in dB or a level means, where a file's unit is one that the spec
-doesn't show. .bazelrc applies the aspect as it applies `pdk_names`
-(pdks_and_tools.md), following every attribute through which a rule reaches a
-proto (`deps`, a buffa_rust_library's `srcs` and `proto`, `data`): on each
-target of the main repository that has a ProtoInfo, an action reads the
-descriptor set of its own files and fails for a Quantity field, of a message, a
-nested message or an extension, singular, repeated or a map's, whose option is
-the map field's, that states no dimension or one that quantity.py refuses, a
-unit that the registry doesn't read. So a focused build checks the protos that
-it compiles. `//ledare/lint:every_proto`, which `bazel test //...` builds,
-compiles every .proto file of `@proto_sources`, a view of the source tree that
-watches its directories, as `@textproto_sources` does for the textprotos'
-headers, leaving out `scratch` and Bazel's output links: the checked-in files
-and any other that those directories hold, untracked ones too. protoc compiles
-each on its own, as two may define one name, its imports from the tree and from
-the pinned protobuf's descriptor.proto and well-known types. So a proto of a
-`manual` target, or of none, is checked too, and a new one as it is added, with
-no list to keep: a field states `"any"` where its dimension differs from record
-to record, never nothing by omission. On a measurement type's result message,
-the same option also states the exact unit string that the type returns for that
-field (enforced both by `quantity.check_result` in `program.py` and at the
-runner's extraction boundary in `ledare/spec/runner/figures.rs`), while fields
-of requirements, parameters and PDK files keep the meaning above (any unit of
-that kind and dimension). A field is exempt only where `_EXEMPT` in
-ledare/lint/quantity_dimensions.bzl names it, quantity_test.proto's
-`Undeclared.load` and `UnreadDimension.power`, which show `check`'s refusals; an
-exemption of a field that needs none fails too, so `every_proto` passing shows
-that it read them. The checker's own test makes its malformed descriptors.
-*Rejected:* a test of a list of protos, or of those its deps reach (a proto that
-neither names goes unchecked); a rule that depends on every proto_library (a
-list again); importing every `_pb2` module by reflection (a test imports only
-what it depends on, which names them again); a genquery of `//...` (its scope
-must be listed); the aspect alone (`//...` leaves out a `manual` target, and a
-proto that only `data` reaches); one protoc run of every file (two define
-`ledare.routing.Difference`); `check` alone (it reads only the fields of
-messages that a file sets, and no proto that no loader reads, as a report's);
-presence alone (a dimension that the registry doesn't read would pass, and every
-quantity of the field then fail). For the kinds: a field of a linear unit that
-takes `dB` or a level of its dimension (a file's unit would choose what an
-expression of the field computes, `0.9 * r().min_dc_gain` 90 % of the gain in
-`V/V` and 0.9 of its dB in `dB`, and the checker, which reads no file, would
-type the field in a kind that the run doesn't give;
+no producer's file meets the check's, and the gradients that a bench's own tool
+reads outside a verification, by `ledare_process_gradients`,
+`//blocks:process_binpb`'s, at its path and with its bytes as before. A PDK's
+sign-off configurations are read by their tools in units that the tools name,
+never by a spec's expression, and aren't held so. So what an expression of a
+field computes doesn't hang on the unit that a file states, and the checker,
+which types a field by its dimension (below), knows the kind of every name
+before anything is simulated. The OTA's two `min_dc_gain` and the preamplifiers'
+two `min_gain` are of `"dB"`, as every file that states them writes them; no
+other block's file writes a field in a logarithmic unit. A measurement type's
+result field states no level, alone or of a density
+(`quantity::check_result_dimension`), as a type gives a figure in its linear
+unit ("Every measurement type — library and block-specific alike — gives each
+figure in one unit, ..."): the type's description refuses such a field where it
+is made and where it is read, and its program at every request, before it plans,
+advances, extracts or shows (`program.py`'s `_respond`, each request's error its
+own), so that a run that never asked for a description, as `testing.executed`,
+simulates nothing of it; and its extraction again (`quantity.check_result`, the
+runner's `figures.rs`). A fixture's parameter states none either
+(`names::dimension_refusal`), as an element's value is linear. The checker holds
+a bench's expression to a type's parameter, an element's value and a fixture's
+parameter by conversion alone (`check.rs`, `converts`): an expression is the
+bench's own text, whose arithmetic decides what a value in dB or a level means,
+where a file's unit is one that the spec doesn't show. .bazelrc applies the
+aspect as it applies `pdk_names` (pdks_and_tools.md), following every attribute
+through which a rule reaches a proto (`deps`, a buffa_rust_library's `srcs` and
+`proto`, `data`): on each target of the main repository that has a ProtoInfo, an
+action reads the descriptor set of its own files and fails for a Quantity field,
+of a message, a nested message or an extension, singular, repeated or a map's,
+whose option is the map field's, that states no dimension or one that
+quantity.py refuses, a unit that the registry doesn't read. So a focused build
+checks the protos that it compiles. `//ledare/lint:every_proto`, which
+`bazel test //...` builds, compiles every .proto file of `@proto_sources`, a
+view of the source tree that watches its directories, as `@textproto_sources`
+does for the textprotos' headers, leaving out `scratch` and Bazel's output
+links: the checked-in files and any other that those directories hold, untracked
+ones too. protoc compiles each on its own, as two may define one name, its
+imports from the tree and from the pinned protobuf's descriptor.proto and
+well-known types. So a proto of a `manual` target, or of none, is checked too,
+and a new one as it is added, with no list to keep: a field states `"any"` where
+its dimension differs from record to record, never nothing by omission. On a
+measurement type's result message, the same option also states the exact unit
+string that the type returns for that field (enforced both by
+`quantity.check_result` in `program.py` and at the runner's extraction boundary
+in `ledare/spec/runner/figures.rs`), while fields of requirements, parameters
+and PDK files keep the meaning above (any unit of that kind and dimension). A
+field is exempt only where `_EXEMPT` in ledare/lint/quantity_dimensions.bzl
+names it, quantity_test.proto's `Undeclared.load` and `UnreadDimension.power`,
+which show `check`'s refusals; an exemption of a field that needs none fails
+too, so `every_proto` passing shows that it read them. The checker's own test
+makes its malformed descriptors. *Rejected:* a test of a list of protos, or of
+those its deps reach (a proto that neither names goes unchecked); a rule that
+depends on every proto_library (a list again); importing every `_pb2` module by
+reflection (a test imports only what it depends on, which names them again); a
+genquery of `//...` (its scope must be listed); the aspect alone (`//...` leaves
+out a `manual` target, and a proto that only `data` reaches); one protoc run of
+every file (two define `ledare.routing.Difference`); `check` alone (it reads
+only the fields of messages that a file sets, and no proto that no loader reads,
+as a report's); presence alone (a dimension that the registry doesn't read would
+pass, and every quantity of the field then fail). For the kinds: a field of a
+linear unit that takes `dB` or a level of its dimension (a file's unit would
+choose what an expression of the field computes, `0.9 * r().min_dc_gain` 90 % of
+the gain in `V/V` and 0.9 of its dB in `dB`, and the checker, which reads no
+file, would type the field in a kind that the run doesn't give;
 proposals/decibels_and_ratios.md, "A file's unit changes what a spec computes");
 a file's value converted to its field's unit as it is read (a tolerance of 0.05
 dB in a field of `V/V` would become 1.0058, and a report's limit would no longer
