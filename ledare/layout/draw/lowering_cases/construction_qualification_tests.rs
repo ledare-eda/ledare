@@ -167,13 +167,6 @@ fn qualified(prepared: &q::Prepared, unit: &Unit) -> Qualified {
                 for (total, step) in seconds.iter_mut().zip(finished.seconds) {
                     *total += step;
                 }
-                if finished.placed_offset.abs() != offset {
-                    failures.push(format!(
-                        "{} at {offset} nm: the straps stand {} nm apart",
-                        config.label(),
-                        finished.placed_offset
-                    ));
-                }
                 chosen.insert(offset, finished.chosen);
                 libraries.insert(offset, finished.library);
             }

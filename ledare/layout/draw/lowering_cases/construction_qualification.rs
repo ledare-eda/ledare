@@ -778,17 +778,42 @@ fn clean_conflict(conflict: &lowering::Conflict, needle: Option<&str>) -> bool {
         && needle.is_none_or(|n| conflict.rows.iter().any(|r| row_references(r, n)))
 }
 
+/// The exclusion text that `site_locals::dead_or_fatal` records when a local
+/// alternative is ruled out by its own geometric constraints (as distinct from
+/// a structural / malformed-alternative refusal).
+const GEOMETRIC_EXCLUSION: &str = "contradictory constraints";
+
 /// Whether `alternative` is cleanly explained: either excluded before the
-/// joint solve with a non-empty reason (and no conflict), or backed by a
-/// non-stopped, non-empty per-alternative conflict.
+/// joint solve by its own geometric constraints (with no conflict), or backed
+/// by a non-stopped, non-empty per-alternative conflict.
 fn clean_alternative(alternative: &lowering::AlternativeConflict) -> bool {
     if !alternative.excluded.is_empty() {
-        return alternative.conflict.as_option().is_none();
+        return alternative.excluded == GEOMETRIC_EXCLUSION
+            && alternative.conflict.as_option().is_none();
     }
     alternative
         .conflict
         .as_option()
         .is_some_and(|c| clean_conflict(c, None))
+}
+
+/// Whether `sites.alternatives` covers every alternative of `family` once.
+fn covers_family_alternatives(sites: &lowering::SiteConflict, family_name: &str) -> bool {
+    let family = constructions::family(family_name).expect("the family");
+    if sites.alternatives.len() != family.alternatives.len() {
+        return false;
+    }
+    let expected: BTreeSet<&str> = family
+        .alternatives
+        .iter()
+        .map(|a| a.name.as_str())
+        .collect();
+    let actual: BTreeSet<&str> = sites
+        .alternatives
+        .iter()
+        .map(|a| a.alternative.as_str())
+        .collect();
+    actual == expected
 }
 
 /// Whether `alternative` implicates `needle`, either in its exclusion reason
@@ -819,18 +844,21 @@ fn neighbour_alternative_explained(alternative: &lowering::AlternativeConflict) 
 
 /// Whether `failure` of `config` at an offset that `opens` the site proves
 /// that no construction exists, rather than a dead zone or a budget stop:
-/// - `Failed::Other` (work limits, unproven proofs, faults, finish refusals)
-///   is never accepted;
+/// - `Failed::Other` (work limits, unproven proofs, faults, finish refusals,
+///   mispositioned placements) is never accepted;
 /// - any stopped outer or per-alternative conflict narrowing is rejected;
 /// - for [`Cuts::Conflicting`], the offset must be inside the envelope, the
 ///   conflict must implicate the site (`g.joins`) with `two_vias` as its lone
 ///   offered alternative cleanly explained and referencing `g.joins.two_vias.`;
 /// - for [`Family::OnTrack`] with [`Neighbour::Crossing`] or
-///   [`Neighbour::Cramped`], every alternative in `conflict.sites` (when
-///   present) must be cleanly explained (non-empty `site` and `alternatives`,
-///   no stopped narrowing, every live alternative implicating `"h.h/"` or, for
-///   `two_vias`, its own vias), and the conflict or at least one alternative
-///   must implicate the neighbour's wire `"h.h/"`;
+///   [`Neighbour::Cramped`]:
+///   - inside the envelope (`opens == true`), `conflict.sites` must be present
+///     for `g.joins` and cover every alternative of `opposing_joins_on_track`,
+///     each either geometrically excluded (`"contradictory constraints"`) or
+///     backed by a clean conflict implicating `"h.h/"` (or `g.joins.two_vias.`
+///     for `two_vias`), with at least one `"h.h/"` reference;
+///   - past the envelope (`opens == false`), `conflict.sites` must be unset
+///     and the plain conflict must implicate `"h.h/"`;
 /// - all other configurations accept no conflict.
 pub fn no_construction(config: &Config, opens: bool, failure: &Failed) -> bool {
     let Failed::Conflict { conflict, .. } = failure else {
@@ -856,8 +884,13 @@ pub fn no_construction(config: &Config, opens: bool, failure: &Failed) -> bool {
                 || clean_conflict(conflict, Some("g.joins.two_vias.")));
     }
     if config.family == Family::OnTrack && config.neighbour != Neighbour::Clear {
-        if let Some(sites) = conflict.sites.as_option() {
-            if !opens || sites.site != "g.joins" || sites.alternatives.is_empty() {
+        if opens {
+            let Some(sites) = conflict.sites.as_option() else {
+                return false;
+            };
+            if sites.site != "g.joins"
+                || !covers_family_alternatives(sites, constructions::ON_TRACK)
+            {
                 return false;
             }
             if !sites
@@ -873,7 +906,7 @@ pub fn no_construction(config: &Config, opens: bool, failure: &Failed) -> bool {
                     .iter()
                     .any(|a| alternative_references(a, "h.h/"));
         }
-        return clean_conflict(conflict, Some("h.h/"));
+        return conflict.sites.as_option().is_none() && clean_conflict(conflict, Some("h.h/"));
     }
     false
 }
@@ -1082,14 +1115,20 @@ impl Prepared {
         constructions::envelope_nm(family, self.pitch)
     }
 
+    /// The signed target offset (`upper_x - lower_x`) for `offset` under
+    /// `self.config.orientation`.
+    fn target_offset(&self, offset: i64) -> i64 {
+        match self.config.orientation {
+            Orientation::UpperRight => offset,
+            Orientation::LowerRight => -offset,
+        }
+    }
+
     /// The spacers' lengthening that places the first join's straps
     /// `offset` apart as the orientation says: the "A" spacers by
     /// `slope` nm per 100 nm, from `skew`, or the "B" spacers the other way.
     fn lengthened(&self, offset: i64) -> Result<(i64, i64), String> {
-        let target = match self.config.orientation {
-            Orientation::UpperRight => offset,
-            Orientation::LowerRight => -offset,
-        };
+        let target = self.target_offset(offset);
         let moved = (target - self.skew) * 100;
         if moved % self.slope != 0 {
             return Err(format!(
@@ -1120,6 +1159,12 @@ impl Prepared {
         let placed = self.placed.again(&tag, &package);
         let placing = started.elapsed().as_secs_f64();
         let placed_offset = first_offset(config, &placed.rows);
+        let target = self.target_offset(offset);
+        if placed_offset != target {
+            return Err(Failed::Other(format!(
+                "{label}: the straps stand {placed_offset} nm apart, expected {target} nm"
+            )));
+        }
         let mut expanded = self.base.clone();
         let mut chosen = self
             .graph_of(&mut expanded, &placed.rows, offset)

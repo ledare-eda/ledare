@@ -187,6 +187,38 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
     let direct_crossing = config(Family::Direct, Cuts::Free, Neighbour::Crossing);
     let clear = config(Family::OnTrack, Cuts::Free, Neighbour::Clear);
 
+    let full_alternatives = || {
+        vec![
+            alt_excluded("aligned", "contradictory constraints"),
+            alt_conflict(
+                "two_vias",
+                vec![row(
+                    "g.joins.two_vias.vl and g.joins.two_vias.vu: no order",
+                    &["g.joins"],
+                )],
+                "",
+            ),
+            alt_conflict(
+                "reach_upper_right",
+                vec![row(
+                    "g.joins.reach_upper_right.el and h.h/upper.h.gate.1.escape: no order",
+                    &["g.joins"],
+                )],
+                "",
+            ),
+            alt_excluded("reach_upper_left", "contradictory constraints"),
+            alt_excluded("reach_lower_right", "contradictory constraints"),
+            alt_conflict(
+                "reach_lower_left",
+                vec![row(
+                    "h.h/upper.h.gate.1.escape and g.joins.reach_lower_left.v: no order",
+                    &["g.joins"],
+                )],
+                "",
+            ),
+        ]
+    };
+
     let clean_site = conflict(
         vec![row(
             "h.h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
@@ -196,34 +228,57 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
         Some(SiteConflict {
             site: "g.joins".into(),
             sites: vec!["g.joins".into()],
-            alternatives: vec![
-                alt_excluded("aligned", "contradictory constraints"),
-                alt_conflict(
-                    "two_vias",
-                    vec![row(
-                        "g.joins.two_vias.vl and g.joins.two_vias.vu: no order",
-                        &["g.joins"],
-                    )],
-                    "",
-                ),
-                alt_conflict(
-                    "reach_upper_right",
-                    vec![row(
-                        "g.joins.reach_upper_right.el and h.h/upper.h.gate.1.escape: no order",
-                        &["g.joins"],
-                    )],
-                    "",
-                ),
-            ],
+            alternatives: full_alternatives(),
             ..Default::default()
         }),
     );
     assert!(no_construction(&crossing, true, &clean_site));
     assert!(!no_construction(&direct_crossing, true, &clean_site));
     assert!(!no_construction(&clear, true, &clean_site));
+    // Beyond the envelope, a site-bearing conflict is unexpected.
+    assert!(!no_construction(&crossing, false, &clean_site));
+
+    // Inside the envelope, an incomplete diagnosis (missing alternatives) or a
+    // conflict without a site diagnosis is rejected.
+    let mut partial = full_alternatives();
+    partial.pop();
+    let incomplete_site = conflict(
+        vec![row(
+            "h.h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
+            &["g.joins"],
+        )],
+        "",
+        Some(SiteConflict {
+            site: "g.joins".into(),
+            sites: vec!["g.joins".into()],
+            alternatives: partial,
+            ..Default::default()
+        }),
+    );
+    assert!(!no_construction(&crossing, true, &incomplete_site));
+
+    // A structural / malformed-alternative exclusion string is rejected even
+    // when every other alternative is clean.
+    let mut malformed = full_alternatives();
+    malformed[0] = alt_excluded("aligned", "missing selected straight native escape");
+    let malformed_site = conflict(
+        vec![row(
+            "h.h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
+            &["g.joins"],
+        )],
+        "",
+        Some(SiteConflict {
+            site: "g.joins".into(),
+            sites: vec!["g.joins".into()],
+            alternatives: malformed,
+            ..Default::default()
+        }),
+    );
+    assert!(!no_construction(&crossing, true, &malformed_site));
 
     // Beyond the envelope (plain fallback with no sites) accepts a clean
-    // neighbour conflict.
+    // neighbour conflict, whereas inside the envelope a siteless conflict is
+    // rejected.
     let fallback_h = conflict(
         vec![row(
             "kept apart",
@@ -233,9 +288,19 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
         None,
     );
     assert!(no_construction(&crossing, false, &fallback_h));
+    assert!(!no_construction(&crossing, true, &fallback_h));
 
     // A live reach alternative failing for an unrelated cause (not h.h/) is
-    // rejected even when another alternative names h.h/.
+    // rejected even when all 6 alternatives are present and others name h.h/.
+    let mut bad = full_alternatives();
+    bad[2] = alt_conflict(
+        "reach_upper_right",
+        vec![row(
+            "unexpected self conflict",
+            &["g.joins.reach_upper_right.v"],
+        )],
+        "",
+    );
     let bad_reach = conflict(
         vec![row(
             "h.h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
@@ -245,24 +310,7 @@ fn neighbour_classifier_checks_every_alternative_and_rejects_clear_or_direct() {
         Some(SiteConflict {
             site: "g.joins".into(),
             sites: vec!["g.joins".into()],
-            alternatives: vec![
-                alt_conflict(
-                    "two_vias",
-                    vec![row(
-                        "h.h/upper.h.gate.1.escape and g.joins.two_vias.vl: no order",
-                        &["g.joins"],
-                    )],
-                    "",
-                ),
-                alt_conflict(
-                    "reach_upper_right",
-                    vec![row(
-                        "unexpected self conflict",
-                        &["g.joins.reach_upper_right.v"],
-                    )],
-                    "",
-                ),
-            ],
+            alternatives: bad,
             ..Default::default()
         }),
     );
