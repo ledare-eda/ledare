@@ -101,18 +101,65 @@ pdk_validation_wired_test(
     target_under_test = ":mismatched_name_pdk",
 )
 
-# `ledare_pdk` holds each quantity of its descriptor to its field's kind and
-# dimension by a validation that every block reading the PDK carries
-# (`//ledare/params:check_quantities`, whose test refuses a descriptor's
-# `nominal_supply` in dBV), as it holds the descriptor's name.
+# Every reader of a PDK's descriptor reads a checked one, each quantity of its
+# field's kind and dimension (`//ledare/params:check_quantities`, whose test
+# refuses a descriptor's `nominal_supply` in dBV): a PDK package's
+# `ledare_pdk_descriptor` compiles it to a path of its own and publishes the
+# checked `<pdk>.binpb` alone, which `ledare_pdk` takes as it is; `ledare_pdk`
+# checks a textproto into `<name>.binpb` and a `.binpb` that nothing checked
+# into a path of its own.
 pdk_descriptor_checked_test(
-    name = "aliased_pdk_descriptor_checked_test",
-    target_under_test = ":aliased_pdk",
+    name = "gf180mcuD_descriptor_checked_test",
+    checked_from = "pdks/gf180mcuD/_gf180mcuD_descriptor_binpb/unchecked.binpb",
+    descriptor = "pdks/gf180mcuD/gf180mcuD.binpb",
+    target_under_test = "//pdks/gf180mcuD:gf180mcuD_descriptor_binpb",
 )
 
 pdk_descriptor_checked_test(
     name = "sky130A_descriptor_checked_test",
+    checked_from = "pdks/sky130A/_sky130A_descriptor_binpb/unchecked.binpb",
+    descriptor = "pdks/sky130A/sky130A.binpb",
+    target_under_test = "//pdks/sky130A:sky130A_descriptor_binpb",
+)
+
+pdk_descriptor_checked_test(
+    name = "aliased_pdk_descriptor_checked_test",
+    descriptor = "pdks/gf180mcuD/gf180mcuD.binpb",
+    target_under_test = ":aliased_pdk",
+)
+
+pdk_descriptor_checked_test(
+    name = "sky130A_pdk_descriptor_checked_test",
+    descriptor = "pdks/sky130A/sky130A.binpb",
     target_under_test = "//pdks/sky130A",
+)
+
+pdk_descriptor_checked_test(
+    name = "text_pdk_descriptor_checked_test",
+    checked_from = "ledare/tests/pdk_packages_test/_ihp-sg13g2/unchecked.binpb",
+    descriptor = "ledare/tests/pdk_packages_test/ihp-sg13g2.binpb",
+    target_under_test = ":ihp-sg13g2",
+)
+
+binary_proto(
+    name = "unchecked_ihp_sg13g2_descriptor",
+    src = "ihp_sg13g2.txtpb",
+    out = "unchecked_ihp_sg13g2.binpb",
+    message = "ledare.Pdk",
+    proto = "//ledare/pdk:pdk_proto",
+)
+
+ledare_pdk(
+    name = "unchecked_binary_pdk",
+    descriptor = ":unchecked_ihp_sg13g2_descriptor",
+    pdk_name = "ihp-sg13g2",
+)
+
+pdk_descriptor_checked_test(
+    name = "unchecked_binary_pdk_descriptor_checked_test",
+    checked_from = "ledare/tests/pdk_packages_test/unchecked_ihp_sg13g2.binpb",
+    descriptor = "ledare/tests/pdk_packages_test/_unchecked_binary_pdk/descriptor.binpb",
+    target_under_test = ":unchecked_binary_pdk",
 )
 
 # A `ledare_block` mapping a key in `pdks` to a `ledare_pdk` with another

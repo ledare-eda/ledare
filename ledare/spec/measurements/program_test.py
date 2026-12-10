@@ -591,18 +591,24 @@ class RequestTest(unittest.TestCase):
         self.assertEqual(described.result, "ledare.measurements.AmplifierOffsetResult")
 
     def test_a_result_that_states_a_level_is_refused(self) -> None:
-        """`describe`, `extract` and `show` refuse a result message whose
-        Quantity field states a level, which a requirement's field may: a
-        type gives a figure in its linear unit, so that a type that would
-        give one is refused before it plans."""
+        """`describe`, `plan`, `extract` and `show` refuse a result message
+        whose Quantity field states a level, which a requirement's field may:
+        a type gives a figure in its linear unit, so that a type that would
+        give one is refused before it plans, also where nothing asked it to
+        describe itself, as `testing.executed`'s callers don't, each request
+        with its own error."""
 
         class _LevelResult:
             parameters = AmplifierOffsetParameters
             result = quantity_test_pb2.LevelResult
 
+            def __init__(self) -> None:
+                self.planned = False
+
             def plan(
                 self, parameters: AmplifierOffsetParameters, fixture: Fixture
             ) -> Simulation:
+                self.planned = True
                 return Simulation(analyses=(Op(),))
 
             def extract(
@@ -628,6 +634,19 @@ class RequestTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(ProtocolError, f"^{want}"):
             program.describe(_LevelResult())
+        # A plan request, as a standalone run sends without a description:
+        # refused before the type plans, each request its own error.
+        planning = _LevelResult()
+        first, second = _answers(
+            planning,
+            _request(_offset(), request_id="first"),
+            _request(_offset(), request_id="second"),
+        )
+        self.assertFalse(planning.planned)
+        for response in (first, second):
+            self.assertIn(want, _error(response))
+            self.assertFalse(response.HasField("planned"))
+        self.assertEqual([first.id, second.id], ["first", "second"])
         self.assertIn(
             want, _error(_answer(_LevelResult(), _request(_offset(), "extract")))
         )

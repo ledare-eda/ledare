@@ -447,23 +447,31 @@ or a `.bzl` macro's dict (the SAR ADC's `preamplifier_min_gain`,
 variants and the values of its axes (a `grid()`'s, which merge as a variant's
 dict does), and a snippet. The other files whose figures a spec reads by name
 are held so where the build compiles them, by `//ledare/params:check_quantities`
-(ledare/checked_quantities.bzl): a PDK's descriptor, `pdk()`, by a validation of
-`ledare_pdk` that every block reading the PDK carries (`PdkInfo.validation`), as
-the descriptor's name is held, so that the descriptor keeps its path and bytes
-and nothing that reads it reruns; and a verification's process gradients,
-`process()`, whose compiled file the check writes, so that its readers read only
-one that passed. A PDK's sign-off configurations are read by their tools in
-units that the tools name, never by a spec's expression, and aren't held so. So
-what an expression of a field computes doesn't hang on the unit that a file
-states, and the checker, which types a field by its dimension (below), knows the
-kind of every name before anything is simulated. The OTA's two `min_dc_gain` and
-the preamplifiers' two `min_gain` are of `"dB"`, as every file that states them
-writes them; no other block's file writes a field in a logarithmic unit. A
-measurement type's result field states no level, alone or of a density
-(`quantity::check_result_dimension`), as a type gives a figure in its linear
-unit ("Every measurement type — library and block-specific alike — gives each
-figure in one unit, ..."): the type's description refuses such a field where it
-is made and where it is read, before the type plans, and its extraction again
+(ledare/checked_quantities.bzl), which writes the file that their readers read,
+the compiled bytes unchanged, once each quantity passes, so that no reader reads
+one that it refused: a PDK's descriptor, `pdk()`, by `ledare_pdk_descriptor`,
+the producer that every reader of a PDK package's descriptor names,
+`ledare_pdk`, its pool answers, its models' and its sign-off configurations
+alike, which compiles the textproto to a path of its own and has the check write
+the public `<pdk>.binpb`, its path and bytes as before, so that nothing that
+reads it reruns, and `ledare_pdk` itself of a descriptor that no such target
+checked; and a verification's process gradients, `process()`, its public
+`<name>.binpb` of a textproto and a path of its own of a `.binpb` given, so that
+no producer's file meets the check's. A PDK's sign-off configurations are read
+by their tools in units that the tools name, never by a spec's expression, and
+aren't held so. So what an expression of a field computes doesn't hang on the
+unit that a file states, and the checker, which types a field by its dimension
+(below), knows the kind of every name before anything is simulated. The OTA's
+two `min_dc_gain` and the preamplifiers' two `min_gain` are of `"dB"`, as every
+file that states them writes them; no other block's file writes a field in a
+logarithmic unit. A measurement type's result field states no level, alone or of
+a density (`quantity::check_result_dimension`), as a type gives a figure in its
+linear unit ("Every measurement type — library and block-specific alike — gives
+each figure in one unit, ..."): the type's description refuses such a field
+where it is made and where it is read, and its program at every request, before
+it plans, advances, extracts or shows (`program.py`'s `_respond`, each request's
+error its own), so that a run that never asked for a description, as
+`testing.executed`, simulates nothing of it; and its extraction again
 (`quantity.check_result`, the runner's `figures.rs`). A fixture's parameter
 states none either (`names::dimension_refusal`), as an element's value is
 linear. The checker holds a bench's expression to a type's parameter, an
@@ -516,11 +524,17 @@ a file's value converted to its field's unit as it is read (a tolerance of 0.05
 dB in a field of `V/V` would become 1.0058, and a report's limit would no longer
 be the figure that its file states); a level's dimension stated by its linear
 unit's alone, `"W"` for a field in `dBm` (the field couldn't say which kind it
-takes); the PDK's descriptor written again by its check, as the gradients' file
-is (its path, which every PDK's manifest records, would change, and with it
-everything that reads the manifest); a result field's level refused by the proto
-lint (it reads protos apart from the types that name them, so it can't tell a
-result's field from a requirement's).
+takes); the PDK's descriptor checked by a validation action of `ledare_pdk`, as
+its name is (the readers would run beside the check, `--norun_validations` and a
+reader in the exec configuration would skip it, and the pool answers and the
+models' and sign-off configurations read the descriptor's own target, not
+`ledare_pdk`'s); the checked descriptor at a new path of `ledare_pdk`'s (the
+path, which every PDK's manifest records, would change, and with it everything
+that reads the manifest); a result field's level refused by the proto lint (it
+reads protos apart from the types that name them, so it can't tell a result's
+field from a requirement's); a result's schema checked only where its type
+describes itself (a standalone run asks for no description, and would plan and
+simulate before its extraction refused the result).
 
 **A report's condition records its temperature, its supply and the block's own
 dimensions as quantities, and prints each as recorded, its unit after its value;

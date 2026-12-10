@@ -264,11 +264,17 @@ def _respond(
     given: _Given,
 ) -> protocol_pb2.Response:
     """The response to `request`, its type given a `Fixture` view of its
-    fixture as `given` makes it."""
+    fixture as `given` makes it. The type's result schema is checked first
+    (`_check_result_schema`), so that a type whose result states a level or
+    declares an extension range is refused, as this call's error, before it
+    plans, advances, extracts or shows anything: in process and from a
+    program that was never asked to describe itself, as `testing.executed`'s
+    callers."""
     response = protocol_pb2.Response(id=request.id)
     name = type(measurement_type).__name__
     search = isinstance(measurement_type, Search)
     try:
+        _check_result_schema(measurement_type)
         parameters = unpack(request.parameters, measurement_type.parameters)
         fixture = given.view(request.fixture)
         bound_roles(parameters, fixture)

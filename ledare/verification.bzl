@@ -40,9 +40,15 @@ class (`name_spec_deps`), which the programs that read the spec depend on.""",
 def _process_gradients_impl(ctx):
     src = ctx.file.src
     descriptor_sets = ctx.attr._process_proto[ProtoInfo].transitive_descriptor_sets
-    compiled = src
+
+    # Its quantities held to their fields' kinds and dimensions, as a
+    # block's requirements' are, before a spec reads them, `process()`: a
+    # textproto compiled to a path of the target's own, which only the check
+    # reads, and the check's file at the public `<name>.binpb`; a `.binpb`
+    # given checked into a path of the target's own, so that a producer of
+    # `<name>.binpb` itself never meets the check's output.
     if src.extension == "txtpb":
-        compiled = ctx.actions.declare_file(ctx.label.name + "_unchecked.binpb")
+        compiled = ctx.actions.declare_file("_%s/unchecked.binpb" % ctx.label.name)
         binary_proto_action(
             ctx,
             src = src,
@@ -50,10 +56,10 @@ def _process_gradients_impl(ctx):
             message = "ledare.spec.ProcessGradients",
             descriptor_sets = descriptor_sets,
         )
-
-    # Its quantities held to their fields' kinds and dimensions, as a
-    # block's requirements' are, before a spec reads them, `process()`.
-    out = ctx.actions.declare_file(ctx.label.name + ".binpb")
+        out = ctx.actions.declare_file(ctx.label.name + ".binpb")
+    else:
+        compiled = src
+        out = ctx.actions.declare_file("_%s/checked.binpb" % ctx.label.name)
     checked_quantities_action(
         ctx,
         src = compiled,
@@ -64,10 +70,10 @@ def _process_gradients_impl(ctx):
     )
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
 
-# Compiles a verification's `ledare.spec.ProcessGradients` textproto (or takes
-# an already-compiled `.binpb`) to `<name>.binpb`, once its quantities pass,
-# declared only when `process` is given so verifications without it gain no
-# extra dependencies.
+# Compiles a verification's `ledare.spec.ProcessGradients` textproto to
+# `<name>.binpb` (or takes an already-compiled `.binpb`, to `_<name>/
+# checked.binpb`), once its quantities pass, declared only when `process` is
+# given so verifications without it gain no extra dependencies.
 _process_gradients = rule(
     implementation = _process_gradients_impl,
     attrs = {
@@ -232,11 +238,12 @@ Makes:
   class reads alone, which every other program that imports the class
   imports, as an input of its own.
 * `name_process`: when `process` is given, the compiled binary
-  `ledare.spec.ProcessGradients` file, `name_process.binpb`, which the
-  check of its quantities' kinds and dimensions writes, the bytes of the
-  textproto compiled or of the `.binpb` given, once each quantity is of its
-  field's kind and dimension (ledare/checked_quantities.bzl); a file of
-  another kind fails it, and nothing reads it.
+  `ledare.spec.ProcessGradients` file, which the check of its quantities'
+  kinds and dimensions writes once each quantity is of its field's kind and
+  dimension (ledare/checked_quantities.bzl): `name_process.binpb`, the
+  bytes of the textproto compiled, or `_name_process/checked.binpb`, those
+  of the `.binpb` given, so that a producer of `name_process.binpb` itself
+  never meets it; a file of another kind fails it, and nothing reads it.
 * `name_spec_deps`: what imports the spec as a class
   (ledare/spec/data_spec.py), which the programs that read the spec depend
   on.

@@ -87,9 +87,9 @@ rust_binary(
 )
 
 # Holds a compiled file's quantities to their fields' kinds and dimensions,
-# and passes it on unchanged: a PDK's descriptor, as a validation, and a
-# verification's process gradients, which a spec reads by name
-# (`checked_quantities_action`, ledare/checked_quantities.bzl).
+# and passes it on unchanged: a PDK's descriptor and a verification's process
+# gradients, which a spec reads by name (`checked_quantities_action`,
+# ledare/checked_quantities.bzl).
 rust_binary(
     name = "check_quantities",
     srcs = [

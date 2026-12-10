@@ -5,7 +5,7 @@
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:block_info.bzl", "LedareBlockInfo")
-load("//ledare:pdk.bzl", "PdkInfo", "PdkSimulatorInfo")
+load("//ledare:pdk.bzl", "PdkDescriptorInfo", "PdkInfo", "PdkSimulatorInfo")
 load("//ledare:pdk_checks.bzl", "PdkCheckProgramInfo", "PdkPoolProgramInfo")
 load("//ledare:signoff_reports.bzl", "LedareReadingsInfo")
 load("//ledare/spec:simulation.bzl", "SimulationsInfo", "sessions_info_for_tests")
@@ -70,45 +70,73 @@ pdk_validation_wired_test = analysistest.make(
 )
 
 def _pdk_descriptor_checked_impl(ctx):
-    """That the PDK's descriptor's quantities are checked as a validation.
+    """That every reader of a PDK's descriptor reads a checked one.
 
-    The descriptor that `PdkInfo` gives its readers is the input of the
-    check of its quantities' kinds and dimensions (`LedareCheckQuantities`),
-    whose output is among the PDK's validations, both the target's
-    `_validation` group and `PdkInfo.validation`, which every block that
-    reads the PDK carries.
+    The descriptor that the target gives its readers, a
+    `ledare_pdk_descriptor`'s only file and runfile or `PdkInfo.descriptor`,
+    is at `descriptor`, its public path, and is the output of the check of its
+    quantities' kinds and dimensions (`LedareCheckQuantities`), whose input,
+    `checked_from`, no other action of the target reads; or, where
+    `checked_from` is empty, the target checks nothing, as a `ledare_pdk`
+    that takes its descriptor from a `ledare_pdk_descriptor`, which checked
+    it.
     """
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)
-    info = target[PdkInfo]
-    actions = [a for a in target.actions if a.mnemonic == "LedareCheckQuantities"]
-    asserts.equals(env, 1, len(actions), "expected one LedareCheckQuantities action")
-    action = actions[0]
+    if PdkInfo in target:
+        descriptor = target[PdkInfo].descriptor
+    else:
+        descriptor = target[PdkDescriptorInfo].descriptor
+        for what, files in [
+            ("files", target[DefaultInfo].files),
+            ("runfiles", target[DefaultInfo].default_runfiles.files),
+        ]:
+            listed = [f.short_path for f in files.to_list()]
+            asserts.equals(
+                env,
+                [descriptor.short_path],
+                listed,
+                "%s's %s are the checked descriptor alone" % (target.label, what),
+            )
+    asserts.equals(env, ctx.attr.descriptor, descriptor.short_path)
+    checks = [a for a in target.actions if a.mnemonic == "LedareCheckQuantities"]
+    if not ctx.attr.checked_from:
+        asserts.equals(env, 0, len(checks), "%s takes its descriptor checked" % target.label)
+        return analysistest.end(env)
+    asserts.equals(env, 1, len(checks), "expected one LedareCheckQuantities action")
+    if len(checks) != 1:
+        return analysistest.end(env)
+    check = checks[0]
+    asserts.equals(env, [descriptor.path], [f.path for f in check.outputs.to_list()])
     asserts.true(
         env,
-        "--message=ledare.Pdk" in action.argv,
-        "LedareCheckQuantities argv %s should name ledare.Pdk" % action.argv,
+        "--message=ledare.Pdk" in check.argv,
+        "LedareCheckQuantities argv %s should name ledare.Pdk" % check.argv,
     )
-    inputs = [f.path for f in action.inputs.to_list()]
+    inputs = [f.short_path for f in check.inputs.to_list()]
     asserts.true(
         env,
-        info.descriptor.path in inputs,
-        "LedareCheckQuantities inputs %s should hold the descriptor %s" % (inputs, info.descriptor.path),
+        ctx.attr.checked_from in inputs,
+        "LedareCheckQuantities inputs %s should hold %s" % (inputs, ctx.attr.checked_from),
     )
-    outputs = [f.path for f in action.outputs.to_list()]
-    for name, validations in [
-        ("_validation", target[OutputGroupInfo]._validation),
-        ("PdkInfo.validation", info.validation),
-    ]:
-        listed = [f.path for f in validations.to_list()]
-        asserts.true(
+    for action in target.actions:
+        if action.mnemonic == "LedareCheckQuantities":
+            continue
+        read = [f.short_path for f in action.inputs.to_list()]
+        asserts.false(
             env,
-            all([out in listed for out in outputs]),
-            "%s %s should hold the check's output %s" % (name, listed, outputs),
+            ctx.attr.checked_from in read,
+            "%s's %s reads the unchecked %s" % (target.label, action.mnemonic, ctx.attr.checked_from),
         )
     return analysistest.end(env)
 
-pdk_descriptor_checked_test = analysistest.make(_pdk_descriptor_checked_impl)
+pdk_descriptor_checked_test = analysistest.make(
+    _pdk_descriptor_checked_impl,
+    attrs = {
+        "checked_from": attr.string(),
+        "descriptor": attr.string(mandatory = True),
+    },
+)
 
 def _pdk_estimate_files_validated_impl(ctx):
     env = analysistest.begin(ctx)

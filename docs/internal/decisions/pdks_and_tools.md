@@ -1109,15 +1109,19 @@ compiled file, conditionally required figures
 `<pdk>_signoff.txtpb` — live in `//ledare/pdk:pdk_files_test`, which reads the
 compiled `.binpb` files, and an error that names a PDK's file names its
 textproto, which a human edits. The descriptor's quantities alone are checked on
-the build path too, each of its field's kind and dimension, by a validation of
-`ledare_pdk` (`//ledare/params:check_quantities`, in Rust) that every block
-reading the PDK carries, since a spec reads them by name, `pdk()` (specs.md,
-"Every Quantity field of every proto states its dimension and its kind, ...");
-the test still holds them with the other files'. Each `binary_proto` action
-passes only its own `proto_library`'s transitive descriptor sets (`pdk_proto`
-alone for descriptors), so that an edit of signoff.proto reruns no descriptor's
-compile. The descriptor and sign-off textprotos are private to their PDK's
-package, `pdks/<pdk>`
+the build path too, each of its field's kind and dimension, since a spec reads
+them by name, `pdk()` (specs.md, "Every Quantity field of every proto states its
+dimension and its kind, ..."): `ledare_pdk_descriptor`, the target that every
+reader of a PDK package's descriptor names, compiles the textproto to a path of
+its own and has `//ledare/params:check_quantities` (in Rust) write the public
+`<pdk>.binpb`, the compiled bytes unchanged, once each quantity passes, so that
+no reader, `ledare_pdk`, the pool answers or the models' and sign-off
+configurations, reads one that it refused, and the descriptor's path and bytes
+are as before; the test still holds them with the other files'. Each compile of
+a descriptor or a sign-off file passes only its own `proto_library`'s transitive
+descriptor sets (`pdk_proto` alone for descriptors), so that an edit of
+signoff.proto reruns no descriptor's compile. The descriptor and sign-off
+textprotos are private to their PDK's package, `pdks/<pdk>`
 (`exports_files(..., visibility = ["//visibility:private"])`), as Bazel 9
 exports to every package a source file that a rule names, so that a target
 elsewhere that names one fails with a visibility error, and in the package only
@@ -1164,7 +1168,7 @@ elements are the PDK's choice).
 **A PDK's figures are quantities, each in the unit that its file states and of
 the kind and dimension that its field states, which
 `//ledare/pdk:pdk_files_test` checks on its compiled descriptor, sign-off file,
-cell-devices file and estimates, and `ledare_pdk`'s validation on its
+cell-devices file and estimates, and the check that writes its compiled
 descriptor, on the build path; its layout rules stay whole nanometers, and a
 number of no unit, or a setting of the netlists, stays a double** (units step 3,
 proposals/done/units.md). A figure is a `ledare.Quantity`,
@@ -1197,29 +1201,34 @@ keeping the compile itself on C++ `//tools/proto:binary_proto` with no Python on
 the build path; the PDK's files are no block's parameters, which parameters.py
 checks where they are read (specs.md, "parameters.py calls the loader's checks
 ..."). The descriptor, whose figures a spec reads by name, is also checked where
-the build compiles it: a Rust validation of `ledare_pdk`,
-`LedareCheckQuantities`, holds each of its quantities to its field's kind and
-dimension and fails every block's build that reads the PDK, as the descriptor's
-name is held, leaving the descriptor's path and bytes as they are; the sign-off
-file, cell-devices file and estimates, which their tools read in units that the
-tools name, stay with the test. What stays a number: the layout rules in whole
-nanometers (`*_nm`), which layout code reads exactly, as the proposal's "What
-stays out" keeps lengths; the numbers of no unit, ratios, fractions, multiples
-and counts (`supply_scale`, `at_most_squares`, `least_multiple`,
-`least_width_multiple`, `contact_ratio`, `max_aspect_ratio`); and
-`Simulation.length_unit_m`, the netlists' unit of length, 1 or 1e-6, a setting
-of their format that every netlister and copy of the models scales a length by,
-not a figure that a source states or a check holds. *Rejected:* the check in
-`pdk.load`, `signoff.load` and the estimates' loader (each program would check
-each file at each load); the check in the readers' `value_in` alone (a figure
-that nothing reads would pass, and one read late would fail late); keeping a
-Python textproto compiler solely to run `quantity.check` during compilation
-(puts Python back on the build path of every target reading a PDK binary proto;
-the descriptor's build-path check is Rust, beside the compile); every figure
-restated in its normative unit (the files would no longer read as their sources
-state them); `length_unit_m` a quantity of `m` (every reader would read it in
-meters again, and a file could state the format's setting in µm, which would
-read as another format).
+the build compiles it: `ledare_pdk_descriptor` compiles it to a path of its own,
+and `LedareCheckQuantities`, in Rust, writes the public `<pdk>.binpb` from it,
+the same bytes at the same path, once each quantity is of its field's kind and
+dimension, so that every reader of the descriptor reads only a checked one and
+none reruns; `ledare_pdk` checks one that no such target did, for its own
+readers. The sign-off file, cell-devices file and estimates, which their tools
+read in units that the tools name, stay with the test. What stays a number: the
+layout rules in whole nanometers (`*_nm`), which layout code reads exactly, as
+the proposal's "What stays out" keeps lengths; the numbers of no unit, ratios,
+fractions, multiples and counts (`supply_scale`, `at_most_squares`,
+`least_multiple`, `least_width_multiple`, `contact_ratio`, `max_aspect_ratio`);
+and `Simulation.length_unit_m`, the netlists' unit of length, 1 or 1e-6, a
+setting of their format that every netlister and copy of the models scales a
+length by, not a figure that a source states or a check holds. *Rejected:* the
+check in `pdk.load`, `signoff.load` and the estimates' loader (each program
+would check each file at each load); the check in the readers' `value_in` alone
+(a figure that nothing reads would pass, and one read late would fail late);
+keeping a Python textproto compiler solely to run `quantity.check` during
+compilation (puts Python back on the build path of every target reading a PDK
+binary proto; the descriptor's build-path check is Rust, beside the compile);
+every figure restated in its normative unit (the files would no longer read as
+their sources state them); `length_unit_m` a quantity of `m` (every reader would
+read it in meters again, and a file could state the format's setting in µm,
+which would read as another format); the descriptor's check a validation action,
+as its name's is (a reader would run beside it, `--norun_validations` or a
+reader in the exec configuration would skip it, and the targets that read the
+descriptor's own target, the pool answers and the models' and sign-off
+configurations, would carry none).
 
 **A current limit's figures are of the dimension of its layer's kind, a current
 per length of a conductor's width, `mA/um`, a current of a cut layer's, `mA`, so

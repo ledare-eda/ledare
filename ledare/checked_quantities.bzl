@@ -25,10 +25,13 @@ def checked_quantities_action(ctx, src, out, message, descriptor_sets, source):
     dimension (`quantity::of_dimension`), as the loader holds a block's
     parameters and requirements; else the action fails, naming `source` and
     each field, and writes nothing. A rule gives its readers `out`, so that
-    none reads a file that it refused, as a verification's process gradients
-    are; or, where the file must keep its path, carries `out` as a validation
-    that every reader's build carries too, as a PDK's descriptor's is
-    (`PdkInfo.validation`). The rule runs the checker of its
+    none reads a file that it refused: a PDK's descriptor
+    (`ledare_pdk_descriptor`, and `ledare_pdk` of one that no such target
+    checked) and a verification's process gradients. A textproto is compiled
+    first to a path of the target's own, which only the check reads, so that
+    `out` keeps the public path and the bytes that readers read before; a
+    `.binpb` given is checked into a path of the target's own, so that no
+    producer's file meets `out`. The rule runs the checker of its
     `_check_quantities` (`CHECK_QUANTITIES`).
 
     Args:

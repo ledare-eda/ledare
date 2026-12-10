@@ -13,11 +13,10 @@
 //! its value and its unit, of its field's kind and dimension
 //! (`quantity::of_dimension`); else prints what is wrong, naming `source`
 //! and each field, and writes nothing. A rule whose file a spec reads by name
-//! runs it (ledare/checked_quantities.bzl): a verification's process
-//! gradients (`process()`) between the file's compilation and its readers,
-//! which read the output, and a PDK's descriptor (`pdk()`) as a validation,
-//! which every block that reads the PDK carries, as the descriptor keeps its
-//! path.
+//! runs it between the file's compilation and its readers, which read the
+//! output (ledare/checked_quantities.bzl): a PDK's descriptor (`pdk()`,
+//! `ledare_pdk_descriptor`) and a verification's process gradients
+//! (`process()`).
 
 use std::path::PathBuf;
 use std::process::ExitCode;

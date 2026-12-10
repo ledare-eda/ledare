@@ -84,7 +84,7 @@ PdkInfo = provider(
     fields = {
         "cell_devices": "Compiled `ledare.CellDevices` `.binpb` File (from `simulator`), or None.",
         "checks": "List of `PdkCheckInfo` providers in the order declared on `ledare_pdk.checks`.",
-        "descriptor": "Compiled `ledare.Pdk` `.binpb` File, whose quantities a validation action holds to their fields' kinds and dimensions (`validation`).",
+        "descriptor": "Compiled `ledare.Pdk` `.binpb` File, which the check of its quantities' kinds and dimensions wrote (`ledare_pdk_descriptor`, or `ledare_pdk`'s own check), so that no reader reads one that the check didn't pass.",
         "estimate_read_files": "Dict from estimate name to its `_read.binpb` File.",
         "estimates": "Sorted list of `PdkEstimateInfo` providers gathered from `ledare_pdk.estimates` and `simulator.estimates` (ordered by estimate name).",
         "extraction": "Optional `PdkLayoutToolInfo` (`kind == \"extraction\"`) for parasitic layout extraction, or None.",
@@ -106,7 +106,14 @@ PdkInfo = provider(
         "runfiles_manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `RLOCATION_PATH` paths for tests and `bazel run` binaries.",
         "simulator": "Optional `PdkSimulatorInfo` for circuit simulation, or None.",
         "stress_coefficients": "Dict from stress estimate name to its `_coefficients.binpb` File.",
-        "validation": "Depset of validation Files for this PDK: the descriptor-name check and the check of the descriptor's quantities' kinds and dimensions, which every block that reads the PDK carries in its `_validation` group.",
+        "validation": "Depset of validation Files for this PDK (the descriptor-name check), which every block that reads the PDK carries in its `_validation` group.",
+    },
+)
+
+PdkDescriptorInfo = provider(
+    doc = "A PDK's descriptor as `ledare_pdk_descriptor` writes it: compiled, and checked, each quantity of its field's kind and dimension.",
+    fields = {
+        "descriptor": "The checked `ledare.Pdk` `.binpb` File, which every reader of the descriptor reads.",
     },
 )
 
@@ -131,20 +138,82 @@ def _target_files(target):
         ]
     return depset(files)
 
-def _compile_or_keep(ctx, src, out_name, message, proto_target):
-    if src == None:
-        return None
+def _checked_descriptor(ctx, src, out):
+    """`src`, a PDK's descriptor, checked into `out`.
+
+    A textproto is compiled first to `_<name>/unchecked.binpb`, a path of the
+    target's own that only the check reads; the check writes `out`, the
+    compiled bytes unchanged, once each quantity is of its field's kind and
+    dimension (`checked_quantities_action`), and fails otherwise, so that no
+    reader of `out` reads a descriptor that it didn't pass.
+
+    Args:
+      ctx: The rule's context, with `_pdk_proto`, `_binary_proto_compiler`
+        and `_check_quantities`.
+      src: The descriptor, a `.txtpb` or a `.binpb` that nothing checked.
+      out: The File that the descriptor's readers read, declared.
+    """
+    descriptor_sets = ctx.attr._pdk_proto[ProtoInfo].transitive_descriptor_sets
+    compiled = src
     if src.extension == "txtpb":
-        out = ctx.actions.declare_file(out_name)
+        compiled = ctx.actions.declare_file("_%s/unchecked.binpb" % ctx.label.name)
         binary_proto_action(
             ctx,
             src = src,
-            out = out,
-            message = message,
-            descriptor_sets = proto_target[ProtoInfo].transitive_descriptor_sets,
+            out = compiled,
+            message = "ledare.Pdk",
+            descriptor_sets = descriptor_sets,
         )
-        return out
-    return src
+    _checked_quantities_action(
+        ctx,
+        src = compiled,
+        out = out,
+        message = "ledare.Pdk",
+        descriptor_sets = descriptor_sets,
+        source = src.short_path,
+    )
+
+def _ledare_pdk_descriptor_impl(ctx):
+    out = ctx.actions.declare_file(ctx.attr.out)
+    _checked_descriptor(ctx, ctx.file.src, out)
+    return [
+        DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out])),
+        PdkDescriptorInfo(descriptor = out),
+    ]
+
+ledare_pdk_descriptor = rule(
+    implementation = _ledare_pdk_descriptor_impl,
+    doc = """A PDK's descriptor, `src`, compiled and checked into `out`.
+
+`src`, a `ledare.Pdk` textproto, is compiled as `binary_proto` compiles it, to
+a path of the target's own, and the check of its quantities' kinds and
+dimensions writes `out`, the same bytes, once each quantity is of its
+field's kind and dimension, as the loader holds a block's requirements
+(decisions/specs.md, "Every Quantity field of every proto states its
+dimension and its kind, ..."); a descriptor of another kind fails it. Its
+only output is `out`, so that `ledare_pdk`, the pool answers, the models'
+and the sign-off configurations, and every other reader of the target, read
+the checked descriptor alone; `ledare_pdk` takes it as checked
+(`PdkDescriptorInfo`).
+""",
+    attrs = {
+        "out": attr.string(
+            mandatory = True,
+            doc = "The checked descriptor's file name, as `<pdk>.binpb`.",
+        ),
+        "src": attr.label(
+            allow_single_file = [".txtpb"],
+            mandatory = True,
+            doc = "The PDK's descriptor, a `ledare.Pdk` textproto.",
+        ),
+        "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+        "_check_quantities": _CHECK_QUANTITIES,
+        "_pdk_proto": attr.label(
+            default = "//ledare/pdk:pdk_proto",
+            providers = [ProtoInfo],
+        ),
+    },
+)
 
 def _textproto_str(value):
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
@@ -265,29 +334,22 @@ def _ledare_pdk_impl(ctx):
     pdk_name = ctx.attr.pdk_name or ctx.label.name
     _validate_pdk_name(ctx.label, pdk_name)
 
-    descriptor = _compile_or_keep(
-        ctx,
-        ctx.file.descriptor,
-        ctx.label.name + ".binpb",
-        "ledare.Pdk",
-        ctx.attr._pdk_proto,
-    )
-
-    # Validation action holding each quantity of the descriptor to its
-    # field's kind and dimension, as a block's requirements' are: a spec reads
-    # its figures by name, `pdk().device_classes["core"]...`, which the
-    # checker types by the field and the runner by the file. A validation, as
-    # the name's is, so that every block that reads the PDK carries it
-    # (`PdkInfo.validation`) and the descriptor keeps its path.
-    quantities_validated = ctx.actions.declare_file(ctx.label.name + ".quantities.validated")
-    _checked_quantities_action(
-        ctx,
-        src = descriptor,
-        out = quantities_validated,
-        message = "ledare.Pdk",
-        descriptor_sets = ctx.attr._pdk_proto[ProtoInfo].transitive_descriptor_sets,
-        source = ctx.file.descriptor.short_path,
-    )
+    # The descriptor that every reader reads, each quantity of its field's
+    # kind and dimension, as a block's requirements' are: a spec reads its
+    # figures by name, `pdk().device_classes["core"]...`, which the checker
+    # types by the field and the runner by the file. One that
+    # `ledare_pdk_descriptor` checked, as each PDK package's is, is read as
+    # it is, its path and bytes unchanged; a textproto is checked into
+    # `<name>.binpb`, and a `.binpb` that nothing checked into a path of the
+    # target's own, so that no producer's file meets the check's.
+    if PdkDescriptorInfo in ctx.attr.descriptor:
+        descriptor = ctx.attr.descriptor[PdkDescriptorInfo].descriptor
+    elif ctx.file.descriptor.extension == "txtpb":
+        descriptor = ctx.actions.declare_file(ctx.label.name + ".binpb")
+        _checked_descriptor(ctx, ctx.file.descriptor, descriptor)
+    else:
+        descriptor = ctx.actions.declare_file("_%s/descriptor.binpb" % ctx.label.name)
+        _checked_descriptor(ctx, ctx.file.descriptor, descriptor)
     simulator = ctx.attr.simulator[_PdkSimulatorInfo] if ctx.attr.simulator != None else None
     cell_devices = simulator.cell_devices if simulator != None else None
     sets = simulator.model_sets if simulator != None else []
@@ -498,7 +560,7 @@ def _ledare_pdk_impl(ctx):
             runfiles = ctx.runfiles(files = [descriptor]),
         ),
         OutputGroupInfo(
-            _validation = depset([validated, quantities_validated]),
+            _validation = depset([validated]),
             descriptor = depset([descriptor]),
             list = depset([pdk_list]),
             manifest = depset([manifest]),
@@ -529,7 +591,7 @@ def _ledare_pdk_impl(ctx):
             runfiles_manifest = runfiles_manifest,
             simulator = simulator,
             stress_coefficients = stress_coefficients,
-            validation = depset([validated, quantities_validated]),
+            validation = depset([validated]),
         ),
     ]
 
@@ -537,10 +599,12 @@ ledare_pdk = rule(
     implementation = _ledare_pdk_impl,
     doc = """Declares a PDK target returning `PdkInfo`.
 
-Compiles a `.txtpb` descriptor to a binary proto (or accepts an
-already-compiled `.binpb` file), validates that each of its quantities is of
-its field's kind and dimension and that the descriptor's `name` field matches
-`pdk_name` (by default the target's name), and exposes the PDK's files,
+Takes a descriptor that `ledare_pdk_descriptor` compiled and checked as it is,
+or compiles a `.txtpb` descriptor to a binary proto (or takes an
+already-compiled `.binpb` file) and checks that each of its quantities is of
+its field's kind and dimension, so that no reader of `PdkInfo.descriptor`
+reads one that the check didn't pass; validates that the descriptor's `name`
+field matches `pdk_name` (by default the target's name); and exposes the PDK's files,
 simulator, tools, matching configuration, estimates and guideline basis through
 `PdkInfo`.
 """,
@@ -552,7 +616,7 @@ simulator, tools, matching configuration, estimates and guideline basis through
         "descriptor": attr.label(
             allow_single_file = [".txtpb", ".binpb"],
             mandatory = True,
-            doc = "The PDK's descriptor (`ledare.Pdk`), `.txtpb` or `.binpb`.",
+            doc = "The PDK's descriptor (`ledare.Pdk`): a `ledare_pdk_descriptor`, which checked it, or a `.txtpb` or `.binpb`, which this target checks.",
         ),
         "estimates": attr.label_list(
             providers = [_PdkEstimateInfo],

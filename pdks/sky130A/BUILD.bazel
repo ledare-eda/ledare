@@ -11,6 +11,7 @@ load(
     "ledare_estimate",
     "ledare_matching_config",
     "ledare_pdk",
+    "ledare_pdk_descriptor",
     "ledare_pdk_render",
     "ledare_pool_answers",
 )
@@ -108,12 +109,12 @@ _MISMATCH_ESTIMATES = [name for name, fills in _ESTIMATES.items() if fills == "m
 
 _STRESS_ESTIMATES = [name for name, fills in _ESTIMATES.items() if fills == "stress"]
 
-binary_proto(
+# The descriptor, compiled and checked: every reader of this target reads
+# `sky130A.binpb` once each quantity is of its field's kind and dimension.
+ledare_pdk_descriptor(
     name = "sky130A_descriptor_binpb",
     src = "sky130A.txtpb",
     out = "sky130A.binpb",
-    message = "ledare.Pdk",
-    proto = "//ledare/pdk:pdk_proto",
 )
 
 # How sky130A's devices are written as SPICE cards (`ledare.toolbox.spice.CardFormat`,
