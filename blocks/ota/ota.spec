@@ -27,10 +27,10 @@ spec(
             measures = [dc_gain := bench().dc_gain, loop := bench().loop],
             expect = [
                 at_least(
-                    dc_gain.dc_gain,
+                    amplitude_db(dc_gain.dc_gain),
                     r().min_dc_gain,
                     label = "dc_gain",
-                    doc = "The gain, measured in V/V, held to the requirement in dB.",
+                    doc = "The gain in V/V, a ratio of amplitudes, held to the requirement in dB.",
                 ),
                 at_least(
                     loop.unity_gain_frequency,

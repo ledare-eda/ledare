@@ -44,6 +44,16 @@ and #389 built, both closed unmerged.
   spec that wants another unit in its report states it with `to(...)`. No record
   of a checked-in block changes but for its typed unit, and nothing
   re-simulates.
+- **Step 2, the four conversions**: `amplitude_db`, `power_db`,
+  `amplitude_ratio` and `power_ratio` in the quantity crate's evaluator, the
+  checker, the runner and the verification view, each refusal naming the word
+  that converts what it refuses. Zero's −∞ dB reaches a comparison as it
+  stands; what orders takes it too, comparisons, `min`, `max`, `greatest` and
+  `least`, and so do the two inverse conversions, which give 0. Every other
+  operation refuses it, in a reduction's members and a statistic's arithmetic
+  too, until step 4. The eight block specs that hold a gain and the four
+  framework tests' copies of the low-pass convert through them: their reports
+  are the same to the byte, and nothing re-simulates.
 
 A spec is where a user has to trust Ledare most: a check that means something
 other than what its writer believes can pass a design that fails on silicon.

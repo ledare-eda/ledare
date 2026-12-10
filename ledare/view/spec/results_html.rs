@@ -1016,13 +1016,16 @@ pub(crate) type Bounds = (u32, &'static str, Option<f64>, Option<f64>);
 /// on its own call's figure (`places`), each in that place's axis's unit,
 /// from the line's unit by way of `unit`, the page's: none of a cell whose
 /// call placed no field; a place whose axis isn't of the limit's dimension
-/// none; none at all where no call placed it.
+/// none; none at all where no call placed it. Of a line that converts the
+/// field to dB (`judged_decibels`), each bound stands where the field's own
+/// figure would (`field_figure`), the field's unit `line.converted_from`.
 pub(crate) fn field_limits(
     line: &proto::Line,
     unit: &str,
     places: &Places,
     measure: &str,
     field: &str,
+    decibels: Option<Decibels>,
 ) -> Option<Vec<Vec<Bounds>>> {
     let placed = |c: &proto::Cell| {
         places.get(&(
@@ -1035,9 +1038,17 @@ pub(crate) fn field_limits(
     if !line.cells.iter().any(|c| placed(c).is_some()) {
         return None;
     }
-    let bound = |b: Option<f64>, axis: &str| {
-        let shown = converted(b?, &line.unit, unit).unwrap_or(b?);
-        converted(shown, unit, axis)
+    let bound = |b: Option<f64>, axis: &str| match decibels {
+        Some(decibels) => field_figure(
+            converted(b?, &line.unit, "dB")?,
+            decibels,
+            &line.converted_from,
+            axis,
+        ),
+        None => {
+            let shown = converted(b?, &line.unit, unit).unwrap_or(b?);
+            converted(shown, unit, axis)
+        }
     };
     Some(
         line.cells
@@ -1058,6 +1069,31 @@ pub(crate) fn field_limits(
             })
             .collect(),
     )
+}
+
+/// Where a figure in dB, `decibels`, of a field in `from` that a spec
+/// converts to dB by `conversion` stands on an axis in `axis`, as the field's
+/// own figure would: of a field whose unit has a level, the field's level,
+/// which a figure in dB of the field held bare is, and which is the same
+/// figure where the conversion's decibels a decade are the unit's
+/// (`amplitude_db` of a gain in `V/V`) and twice it of `power_db` of one;
+/// of any other field, the ratio that the conversion gives the figure of, in
+/// the field's normative unit; none where `from` is no unit.
+pub(crate) fn field_figure(
+    decibels: f64,
+    conversion: Decibels,
+    from: &str,
+    axis: &str,
+) -> Option<f64> {
+    let normative = quantity::normative(from).ok()?;
+    match quantity::convert(10.0, &normative, "dB") {
+        Ok(own) => converted(decibels * (own / conversion.multiplier()), "dB", axis),
+        Err(_) => converted(
+            10f64.powf(decibels / conversion.multiplier()),
+            &normative,
+            axis,
+        ),
+    }
 }
 
 /// How an expectation judges a single field path of one measure: bare
@@ -1214,31 +1250,97 @@ fn collection_field<'a>(
     (!segments.is_empty()).then(|| (measure, segments.join(".")))
 }
 
+/// A ratio's conversion to dB that a spec names around a field that it
+/// judges, `amplitude_db(m.f)` or `power_db(m.f)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Decibels {
+    Amplitude,
+    Power,
+}
+
+impl Decibels {
+    /// Its decibels a decade.
+    pub(crate) fn multiplier(self) -> f64 {
+        match self {
+            Decibels::Amplitude => 20.0,
+            Decibels::Power => 10.0,
+        }
+    }
+
+    /// The ratio whose level it gives, as `results::ratio_of` names one.
+    pub(crate) fn ratio(self) -> &'static str {
+        match self {
+            Decibels::Amplitude => "V/V",
+            Decibels::Power => "W/W",
+        }
+    }
+}
+
+/// `text` without a conversion of a ratio to dB around it, and that
+/// conversion, where it has one.
+fn unconverted(text: &str) -> (Option<Decibels>, &str) {
+    for (name, decibels) in [
+        ("amplitude_db(", Decibels::Amplitude),
+        ("power_db(", Decibels::Power),
+    ] {
+        if let Some(inner) = text
+            .strip_prefix(name)
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            return (Some(decibels), inner.trim());
+        }
+    }
+    (None, text)
+}
+
+/// The value of `expectation` inside `each(...)` or `worst(...)`, which
+/// word, and of neither the value itself.
+fn crossing(expectation: &proto::Expectation) -> (Option<&'static str>, &str) {
+    let text = expectation.value.trim();
+    for word in ["each", "worst"] {
+        if let Some(inner) = text
+            .strip_prefix(word)
+            .and_then(|rest| rest.strip_prefix('('))
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            return (Some(word), inner.trim());
+        }
+    }
+    (None, text)
+}
+
 /// The measure and field path that an expectation judges directly: bare
 /// `measure.path`, one constant member of a collection (`measure.f[0]`,
 /// `measure.outputs["outa"].settling[1]`), `each(measure.path)` or
 /// `worst(measure.path)` (with an optional single slice `[start:stop]`
 /// stripped from `each`/`worst` and optional constant non-negative indices
-/// after the collection); none of any expression of fields, such as
-/// `each(3 * sigma(curves.linearity))` or `abs(measure.f[0])`, or of negative
-/// indices.
+/// after the collection), each also converted to dB, as
+/// `amplitude_db(measure.path)` or `each(power_db(measure.path))`, which
+/// judges the field that it converts (`judged_decibels`); none of any other
+/// expression of fields, such as `each(3 * sigma(curves.linearity))` or
+/// `abs(measure.f[0])`, or of negative indices.
 pub(crate) fn judged_field(expectation: &proto::Expectation) -> Option<JudgedField<'_>> {
-    let text = expectation.value.trim();
-    if let Some(inner) = text
-        .strip_prefix("each(")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        let (measure, field) = collection_field(expectation, inner.trim())?;
-        return Some(JudgedField::Each(measure, field));
+    let (word, text) = crossing(expectation);
+    let (_, text) = unconverted(text);
+    match word {
+        Some("each") => {
+            let (measure, field) = collection_field(expectation, text)?;
+            Some(JudgedField::Each(measure, field))
+        }
+        Some(_) => {
+            let (measure, field) = collection_field(expectation, text)?;
+            Some(JudgedField::Every(measure, field))
+        }
+        None => bare_or_member_field(expectation, text),
     }
-    if let Some(inner) = text
-        .strip_prefix("worst(")
-        .and_then(|rest| rest.strip_suffix(')'))
-    {
-        let (measure, field) = collection_field(expectation, inner.trim())?;
-        return Some(JudgedField::Every(measure, field));
-    }
-    bare_or_member_field(expectation, text)
+}
+
+/// The conversion to dB through which `expectation` judges its field,
+/// `amplitude_db(m.f)` or `power_db(m.f)` (`judged_field`); none of one that
+/// judges a field as it is, or none.
+pub(crate) fn judged_decibels(expectation: &proto::Expectation) -> Option<Decibels> {
+    judged_field(expectation)?;
+    unconverted(crossing(expectation).1).0
 }
 
 /// The keyed-curve collections carried by each `(test, measure)`'s figures
@@ -1567,8 +1669,9 @@ fn line_json(
             let _ = write!(out, ",\"mc\":{}", js(collection));
         }
     }
+    let decibels = expectation.and_then(judged_decibels);
     if let Some((measure, field)) = judged.as_ref().map(JudgedField::pair)
-        && let Some(cells) = field_limits(line, unit, places, measure, field)
+        && let Some(cells) = field_limits(line, unit, places, measure, field, decibels)
     {
         // Each cell's places, `[panel, "x" or "y", low, high]`.
         let bound = |b: Option<f64>| b.map_or("null".to_string(), num);

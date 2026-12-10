@@ -286,7 +286,9 @@ fn everything_else_is_refused_saying_what_an_expression_holds() {
     );
     assert_eq!(
         refused("2 * log(x)"),
-        ["1:5: no function is named log: the functions are abs, exp, ln, log10, max, min, sqrt"]
+        [
+            "1:5: no function is named log: the functions are abs, amplitude_db, amplitude_ratio, exp, ln, log10, max, min, power_db, power_ratio, sqrt"
+        ]
     );
     // Each error, on its line; a newline in an expression is within
     // parentheses, as in Python.

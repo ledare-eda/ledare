@@ -171,8 +171,8 @@ fn the_output_swings_ends_are_figures_of_one_dimension() {
     // its dimension (decisions/specs.md, "An expectation's value of several
     // figures that the report names apart is `each(...)`, ...").
     let refused = spec_with(
-        "each({\"low\": low.dc_gain, \"high\": high.dc_gain})",
-        "each({\"low\": low.dc_gain, \"high\": high.phase_margin})",
+        "each({\"low\": amplitude_db(low.dc_gain), \"high\": amplitude_db(high.dc_gain)})",
+        "each({\"low\": amplitude_db(low.dc_gain), \"high\": high.phase_margin})",
     );
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(

@@ -24,7 +24,8 @@ reads the PDK's descriptor and holds a guideline, the current mirror's
 sweeps an axis of its own ([Axes of the block's own](#axes-of-the-blocks-own)),
 the RC low-pass's ([rc_lowpass.bench](../blocks/rc_lowpass/rc_lowpass.bench),
 [rc_lowpass.spec](../blocks/rc_lowpass/rc_lowpass.spec)), which measures with a
-type of its own and holds a gain in V/V to limits in dB, the power switch's
+type of its own and holds a gain in V/V in dB, `amplitude_db(response.gain)`
+([Ratios in decibels](#ratios-in-decibels)), the power switch's
 ([power_switch.bench](../blocks/power_switch/power_switch.bench),
 [power_switch.spec](../blocks/power_switch/power_switch.spec)), whose gate a
 pulse drives ([A source's waveform](#a-sources-waveform)), the folded cascode's
@@ -40,7 +41,7 @@ inside its instance that a probe reads, each key of a map,
 ([miller_ota.bench](../blocks/miller_ota/miller_ota.bench),
 [miller_ota.spec](../blocks/miller_ota/miller_ota.spec)), which holds its gain
 and its phase margin at its output's ends apart, a dict written in the file,
-`each({"low": low.dc_gain, "high": high.dc_gain})`, the inverter's
+`each({"low": low.phase_margin, "high": high.phase_margin})`, the inverter's
 ([inverter.bench](../blocks/inverter/inverter.bench),
 [inverter.spec](../blocks/inverter/inverter.spec)), whose activity's input
 copies of itself drive, `driver(dut())`, the buffer's
@@ -110,8 +111,10 @@ keywords and names follow Stick's rule
 Everything that a value computes is an expression of quantities, which the
 quantity crate types: numbers, quantities as `q("0.95 V")`, names, the words'
 fields, `+ - * / **`, parentheses, `abs`, `exp`, `ln`, `log10`, `max`, `min`,
-`sqrt` and `pi()`, and `to(x, "m")`, which states a value in a unit of its
-dimension.
+`sqrt` and `pi()`, `to(x, "m")`, which states a value in a unit of its
+dimension, and `amplitude_db`, `power_db`, `amplitude_ratio` and `power_ratio`,
+which convert between a ratio and its level in dB
+([Ratios in decibels](#ratios-in-decibels)).
 
 ## Formulas
 
@@ -773,7 +776,7 @@ spec(
         "frequency_response": test(
             conditions = corners() * temperatures(-40, 27, 125),
             measures = [dc_gain := bench().dc_gain, loop := bench().loop],
-            expect = [at_least(dc_gain.dc_gain, r().min_dc_gain, label = "dc_gain")],
+            expect = [at_least(amplitude_db(dc_gain.dc_gain), r().min_dc_gain, label = "dc_gain")],
         ),
     },
 )
@@ -924,7 +927,7 @@ spec(
   aligns; the same path twice is one. `each`'s figures may instead be a dict
   written in the file, each key a name and each value an expression as an
   expectation's value is, all of one dimension, in its written order,
-  `at_least(each({"low": low.dc_gain, "high": high.dc_gain}), min_dc_gain, label = "dc_gain_at_output_{}")`.
+  `at_least(each({"low": low.phase_margin, "high": high.phase_margin}), r().min_phase_margin, label = "phase_margin_at_output_{}")`.
   A bound of `each`'s limit may be each key's own, `each(...)` of a path across
   a collection with the value's keys,
   `within(each(point.ratios), each(point.weights), relative = r().max_ratio_error, label = "ratio_{}")`;
@@ -1119,10 +1122,12 @@ spec(
   constants, numbers (including numeric fields, `condition().supply_scale`, and
   `schematic().mosfets[...].multiplier`), `condition()`'s own figures, tables
   whose cases are all fixed in one unit, plain derived values whose own
-  expressions are exact, and `to(..., "<unit>")` have fixed units. An expression
-  has a statically exact unit only when every leaf outside `to(..., "<unit>")`
-  is one of those (for example `to(r().x, "dB") + q("0 dB")` or
-  `2 * to(r().x, "V")`). Where a limit's bounds are all exact, the checker
+  expressions are exact, `to(..., "<unit>")`, and the conversions between a
+  ratio and dB, `amplitude_db(...)` in dB and `amplitude_ratio(...)` in `1` and
+  their powers' alike, have fixed units. An expression has a statically exact
+  unit only when every leaf outside those is one of them (for example
+  `to(r().x, "dB") + q("0 dB")`, `2 * to(r().x, "V")` or
+  `amplitude_db(r().ratio)`). Where a limit's bounds are all exact, the checker
   refuses units that the run would refuse before anything simulates: a range's
   bounds of two kinds, or that don't convert into each other, and a band that
   its target doesn't take or a tolerance that the band doesn't take about it
@@ -1174,16 +1179,61 @@ spec(
   where it is checked if the expectation is reached.
 - A label is recorded in one unit ([A label's unit](#a-labels-unit)).
 
+### Ratios in decibels
+
+A ratio is a number, or a quantity of a ratio's unit, as `V/V`, `A/A`, `W/W` or
+`F/F`, or of `1`, `%` or `ppm`. A value in dB is a ratio written as its
+logarithm, of amplitudes at 20 log10 or of powers at 10 log10, and no unit says
+which. Four functions convert, each naming it:
+
+| Function | Takes | Gives |
+| -- | -- | -- |
+| `amplitude_db(x)` | a ratio | `20 log10(x)`, in dB |
+| `power_db(x)` | a ratio | `10 log10(x)`, in dB |
+| `amplitude_ratio(g)` | a value in dB | `10^(g/20)`, in `1` |
+| `power_ratio(g)` | a value in dB | `10^(g/10)`, in `1` |
+
+A gain that a measurement gives in `V/V` is held to a limit in dB through the
+conversion that the spec writes, and a least gain that the spec computes as a
+ratio is stated in dB alike:
+
+```python
+min_dc_gain = amplitude_db(0.5 / (accuracy * beta))
+
+at_least(amplitude_db(open_loop.dc_gain), min_dc_gain, label = "dc_gain")
+at_least(amplitude_db(response.gain), r().min_gain, label = "gain")
+within(amplitude_db(response.gain), q("0 dB"), factor = q("0.05 dB"), label = "passband_gain")
+```
+
+- `amplitude_db` of a gain in `V/V`, and `power_db` of one in `W/W`, is the
+  figure that `to()` converts it to in dB. A conversion's value is a quantity,
+  in dB or in `1`, of a number too, and is recorded in its limit's unit as any
+  value is.
+- Nothing checks the choice of amplitude or power against the argument:
+  `power_db` of a voltage gain gives half its dB.
+- `amplitude_db` of a value in dB is refused, as it is one already, and so is
+  `amplitude_ratio` of a number or a ratio, as it is a ratio already. A level,
+  as `dBm`, is no ratio: `to()` converts it to and from its linear unit. A
+  linear value of another dimension, as `V`, is no ratio either, and
+  `to(x, "dBV")` states it as a level against its reference.
+- A ratio of 0 is −∞ dB, which compares: a response of no gain fails a least
+  gain or a band about 0 dB, and stops no test. A negative ratio has no level
+  and is refused; `amplitude_db(abs(x))` is its magnitude's.
+- −∞ dB reaches a comparison as it stands, or through a derived value that holds
+  it. No operation takes it, except `amplitude_ratio` and `power_ratio`, whose
+  ratio of it is 0, and a band about it is refused, as its edges would be
+  infinite.
+
 ### Bands
 
 `within(value, target, <band> = ...)` holds a value in a band about a target, of
 the kind that exactly one keyword states:
 
 ```python
-within(ratio, target, relative = r().max_ratio_error)   # target ± 2 % of it
-within(vout, q("0.9 V"), absolute = q("5 mV"))          # target ± 5 mV
-within(gain, q("100 V/V"), factor = 1.1)                # target / 1.1 to target * 1.1
-within(response.gain, q("0 dB"), factor = q("0.05 dB")) # 0 dB ± 0.05 dB
+within(ratio, target, relative = r().max_ratio_error)                 # target ± 2 % of it
+within(vout, q("0.9 V"), absolute = q("5 mV"))                        # target ± 5 mV
+within(gain, q("100 V/V"), factor = 1.1)                              # target / 1.1 to target * 1.1
+within(amplitude_db(response.gain), q("0 dB"), factor = q("0.05 dB")) # 0 dB ± 0.05 dB
 ```
 
 `absolute` and `relative` compare by difference: the target less to the target
@@ -1210,11 +1260,13 @@ target's unit, in which it is recorded:
   ends of its range with `between`.
 
 A tolerance in dB about a linear target is refused, as it bounds a ratio: hold
-the value and its target in dB instead, and state the band as a factor. A band's
-domain is held before it is formed: an `absolute` tolerance and a `relative`
-fraction are finite and not negative, a linear `factor` is finite and at least 1
-and one in dB finite and at least 0 dB, and a factor's target is finite, and
-positive where it is linear. A band whose edge comes out infinite is refused.
+the value and its target in dB instead, as `amplitude_db(...)` states a ratio
+([Ratios in decibels](#ratios-in-decibels)), and state the band as a factor. A
+band's domain is held before it is formed: an `absolute` tolerance and a
+`relative` fraction are finite and not negative, a linear `factor` is finite and
+at least 1 and one in dB finite and at least 0 dB, and a factor's target is
+finite, and positive where it is linear. A band whose edge comes out infinite is
+refused.
 
 A range's upper bound converts into its lower bound's unit, in which its value
 is recorded, `between(swing, q("100 mV"), r().max_swing)` with a requirement in

@@ -264,12 +264,15 @@ denominator only through its linear unit.** So `dBm/kHz` is a density as
 levels in dBm is in dB. A level of a ratio doesn't say its power degree, so
 `dB/Hz` doesn't convert to `dB/kHz`, and `normative("dB")` raises, where
 `normative("dBm")` is `W`. Zero converts to -inf and a negative value raises,
-NaN stays NaN. What expectations read of a unit (proposals/done/units.md,
-"Expectations") is the crate's: `difference_unit` (`dB` for a level, `K` for
-`degC`, the unit itself for any other, a slope's too) and `has_true_zero` (false
-for levels and `degC`, true for linear units and slopes, whose 0 is no drift).
-*Rejected:* a slope's numerator keeping its reference (`dBm/K` and `dB/K` would
-be two dimensions of one figure).
+NaN stays NaN; in a spec's expression, zero's -inf dB comes of a conversion that
+names it, `amplitude_db(x)` or `power_db(x)`, and reaches a comparison as it
+stands ("Arithmetic on quantities follows its operands' kinds, ..."). What
+expectations read of a unit (proposals/done/units.md, "Expectations") is the
+crate's: `difference_unit` (`dB` for a level, `K` for `degC`, the unit itself
+for any other, a slope's too) and `has_true_zero` (false for levels and `degC`,
+true for linear units and slopes, whose 0 is no drift). *Rejected:* a slope's
+numerator keeping its reference (`dBm/K` and `dB/K` would be two dimensions of
+one figure).
 
 **A table writes a quantity's figure with the prefix that the library chooses
 (`with_prefix`), and a functional check's number as recorded; no reader accepts
@@ -594,37 +597,41 @@ are expressions of quantities, which a spec computes in Python today, by hand
 (proposals/done/units.md, "Computed limits are made by hand").
 `ledare/quantity/evaluator.rs` holds the tree, `Expr<L>`: numbers, quantities of
 a value and a unit, names and attribute paths, unary `+` and `-`, binary
-`+ - * / **`, calls of `log10`, `ln`, `exp`, `sqrt`, `abs`, `min` and `max` by
-their names, and an operand stated in a unit of its dimension, `to(x, "m")`
-(`Node::Convert`), converted as the crate's `convert` converts and refused for a
-unit of another dimension; each node at a location `L` that its parser chooses
-and that displays as a reader finds it, `3:9`. Names resolve through scopes that
-the caller gives, `Units` for a check, a name's unit as its file states it or a
-measurement's dimension, and `Values` for an evaluation. A check walks the whole
-tree and reports each error once, at its node: a node whose operand failed
-reports nothing of its own, and independent operands are each checked, so that a
-checker or a GUI shows every error of a spec at once, before anything simulates.
-An error names each operand's unit and location and, where there is one, what to
+`+ - * / **`, calls of `log10`, `ln`, `exp`, `sqrt`, `abs`, `min` and `max`, and
+of the conversions between a ratio and dB, `amplitude_db`, `power_db`,
+`amplitude_ratio` and `power_ratio` (the entry below), by their names, and an
+operand stated in a unit of its dimension, `to(x, "m")` (`Node::Convert`),
+converted as the crate's `convert` converts and refused for a unit of another
+dimension; each node at a location `L` that its parser chooses and that displays
+as a reader finds it, `3:9`. Names resolve through scopes that the caller gives,
+`Units` for a check, a name's unit as its file states it or a measurement's
+dimension, and `Values` for an evaluation. A check walks the whole tree and
+reports each error once, at its node: a node whose operand failed reports
+nothing of its own, and independent operands are each checked, so that a checker
+or a GUI shows every error of a spec at once, before anything simulates. An
+error names each operand's unit and location and, where there is one, what to
 write instead: "can't add V (at 3:9) to A (at 3:15): an addition's operands are
 of one dimension". The `Checked` tree holds each node's unit and the conversions
 that its operators apply to their operands' values, the crate's, exact by powers
 of ten, so that what checks evaluates in the checked unit with nothing left to
 check of units: evaluation fails only where a value is out of an operation's
-domain (a logarithm of 0, a negative value as a level, a negative value's
-fractional power), where a result isn't finite (except in
-`evaluate_allowing_nonfinite`, which collection reductions use so `NaN` and
-infinite member figures reach the reduction and its record), or where its scope
-lacks a name's value or gives one that doesn't convert to the unit that the name
-was checked in. A value of another unit that converts, as 1800 mV of a name
-checked in V, is converted, as the check's unit is what the expression means and
-the conversion is exact. `check` refuses a node deeper than 64 (`MOST_DEPTH`),
-once, so that neither it nor `evaluate` recurses deeply, and a tree of any depth
-drops without recursing. A reader of a Starlark-like file, of specs or of
-benches, parses it with Ruff, as Stick's front end does, and converts each
-expression by `//ledare/quantity:from_python` (crate `quantity_from_python`),
-which depends on `quantity` and Ruff's crates, so that `quantity` holds no
-parser and one piece of code reads expressions for every format: `parse(text)`
-or `convert(expr, text)` gives the tree, each node at a `Location`, its range in
+domain (a logarithm of 0, a negative value as a level, a negative ratio's level
+in dB, a negative value's fractional power), where a result isn't finite (but
+-inf dB, a ratio of 0's level, which a conversion gives and a name of a value in
+dB holds, the entry below; and except in `evaluate_allowing_nonfinite`, which
+collection reductions use so `NaN` and infinite member figures reach the
+reduction and its record), or where its scope lacks a name's value or gives one
+that doesn't convert to the unit that the name was checked in. A value of
+another unit that converts, as 1800 mV of a name checked in V, is converted, as
+the check's unit is what the expression means and the conversion is exact.
+`check` refuses a node deeper than 64 (`MOST_DEPTH`), once, so that neither it
+nor `evaluate` recurses deeply, and a tree of any depth drops without recursing.
+A reader of a Starlark-like file, of specs or of benches, parses it with Ruff,
+as Stick's front end does, and converts each expression by
+`//ledare/quantity:from_python` (crate `quantity_from_python`), which depends on
+`quantity` and Ruff's crates, so that `quantity` holds no parser and one piece
+of code reads expressions for every format: `parse(text)` or
+`convert(expr, text)` gives the tree, each node at a `Location`, its range in
 bytes and the line and column where it starts, or every error of converting it,
 at its place. It takes numbers, quantities, names and attribute paths, unary `+`
 and `-`, binary `+ - * / **`, parentheses, calls of the evaluator's functions by
@@ -711,17 +718,61 @@ quantity in `dB` is a difference of levels.** The kinds are the crate's (`kind`,
   `4 degC^2` is `2 K`); its result is of the unit's dimension to the exponent,
   or an error. `sqrt` is the power 1/2.
 - **`log10`, `ln` and `exp`** take a dimensionless value, of unit `1`, `%` or
-  `ppm`, and give a number; `abs` keeps its argument's unit; `min` and `max`
-  take arguments of one dimension, each pair of them (`dB` converts to `V/V` and
-  to `W/W`, which are two), in the first one's unit, of levels too, as every
-  conversion keeps their order.
+  `ppm`, and give a number, and refuse a ratio's unit, as `V/V`, naming
+  `amplitude_db` and `power_db`; `abs` keeps its argument's unit; `min` and
+  `max` take arguments of one dimension, each pair of them (`dB` converts to
+  `V/V` and to `W/W`, which are two), in the first one's unit, of levels too, as
+  every conversion keeps their order.
+- **The conversions between a ratio and dB**, by the decibels and ratios
+  proposal's step 2, each naming what no unit says, whether the ratio is of
+  amplitudes or of powers: `amplitude_db(x)` and `power_db(x)` give the level in
+  `dB`, at 20 and 10 log10, of a ratio, a number or a quantity of no dimension
+  (`1`, `%`, `ppm`) or of ratios alone (`V/V`, `mV/V`, `F/F`, `(V/V)*(A/A)`),
+  whatever that unit's own power degree; `amplitude_ratio(g)` and
+  `power_ratio(g)` give the ratio, in `1`, of a value in `dB`. Each scales its
+  argument as the crate converts its unit to `dB` (`Conversion::ratio_to_level`
+  beside `plan`), so that `amplitude_db` of a gain in `V/V` is to the bit the
+  figure that `V/V` converts to, and every spec that moved from a gain held to a
+  limit in dB to its conversion records what it did. Nothing checks the choice
+  against the argument's unit. Each refuses what it doesn't convert with what
+  does: a value in dB to `amplitude_db` (it is one already), a number or a ratio
+  to `amplitude_ratio` (a ratio already), a level, which `to()` converts to and
+  from its linear unit, and a linear value of another dimension, whose level
+  against a reference `to(x, "dBV")` states (the registry's levels of its
+  dimension, the first by code point); `to()` of a ratio to `dB`'s, or the other
+  way, which fails, names the conversions too. A conversion's value is a
+  quantity, never a number, to the estimate's arithmetic
+  (`spec_format::estimates::analysis`), as `to(...)`'s is, so that
+  `amplitude_db(2)` keeps its unit; and its unit is fixed, its argument's
+  whatever, to the checker's exactness and the runner's sources of a limit's
+  unit. A ratio of 0 is -inf dB, and a negative ratio's level is refused, naming
+  `abs`; NaN is carried where an evaluation carries what isn't finite
+  (`evaluate_allowing_nonfinite`), as every function there carries it, and
+  refused elsewhere, as any figure that isn't finite is. Until like units cancel
+  (the proposal's step 5), a ratio's unit is of no dimension or of ratios alone,
+  which that step makes one dimension.
+- **-inf dB**, a ratio of 0's level, is the one value that isn't finite that an
+  evaluation gives: a conversion to dB gives it and a name of a value in dB
+  holds it, as a derived value, so that it reaches a comparison as it stands and
+  a response of no gain fails its check and stops no test, as when the
+  expectation converted the gain into its limit's unit. No operation takes it as
+  an operand, but `amplitude_ratio` and `power_ratio`, whose ratio of it is 0:
+  each refuses it at its place, "can't compute with -inf dB", until the
+  proposal's step 4 composes it as the zero that it is. A band about it is
+  refused as one with an infinite edge ("A band about a target states its kind
+  by one keyword of `within`, ...").
 
 *Rejected:* a quantity in `dB` as a level, which takes no scale (no gain could
 then be halved, nor a number of decibels made one); a flag on each value saying
 whether it is a level or a difference (a file states a unit, not a flag, and a
-gain in dB is both readings at once); a ratio, as `V/V`, taken by a logarithm
-(its writer would choose 20 or 10 log10, as the proposal's "dB of amplitudes and
-dB of powers as two units of a number" rejects; its level is its unit's, `dB`);
+gain in dB is both readings at once); a ratio, as `V/V`, taken by `log10` (a
+number of decibels that no unit marks, its 20 or 10 a factor beside it; the
+conversions name the choice and give `dB`); a conversion that reads its
+argument's unit, `power_db` refusing `V/V` (`V/V` is to be a spelling of `1`, as
+the proposal's "Not proposed" says); -inf dB composed by IEEE arithmetic in step
+2 (a gain over a dead reference's, `amplitude_db(out) - amplitude_db(ref)`,
+would be +inf, over any floor, and a quotient by it 0); every value that isn't
+finite let through (+inf and NaN would pass or fail as their comparisons fell);
 a float exponent of a dimensioned value (its unit needs an exact one, and
 `V^0.5` isn't a unit); products and quotients reduced to a named unit (`A*ohm`
 to `V`: a choice that an expectation makes, converting to its limit's unit); `1`
@@ -1133,16 +1184,17 @@ value's, as the run reads the tolerance in the target's unit; and a band to its
 target's kind where it types the target as a level, `degC` or a compound unit. A
 linear factor's band whose lower edge rounds to 0 about a positive target is
 refused, as it would accept a value of none. Until step 4, a gain in `V/V` about
-a target in dB converts as before, which the RC low-pass's passband needs.
-*Rejected:* a tolerance by position kept beside the keywords (its default would
-be one of three meanings, the mistake that the suffix made); the rules in each
-of the checker and the core (two wordings, which drifted before); a factor in dB
-about a linear target converted into a linear factor (a dB's factor needs an
-amplitude's or a power's, which step 2's conversions name); a factor's band
-about a target in dB computed as a ratio of linear values (the same band, in the
-target's unit, where the margin is in dB); a band of any kind about a compound
-logarithmic unit with a rule that tells a density from a slope (no block states
-one, and `between` holds it).
+a target in dB converts as before; the RC low-pass's passband converts its gain
+itself, `amplitude_db(response.gain)`, since step 2. *Rejected:* a tolerance by
+position kept beside the keywords (its default would be one of three meanings,
+the mistake that the suffix made); the rules in each of the checker and the core
+(two wordings, which drifted before); a factor in dB about a linear target
+converted into a linear factor (a dB's factor needs an amplitude's or a power's,
+which step 2's conversions name); a factor's band about a target in dB computed
+as a ratio of linear values (the same band, in the target's unit, where the
+margin is in dB); a band of any kind about a compound logarithmic unit with a
+rule that tells a density from a slope (no block states one, and `between` holds
+it).
 
 **A label is recorded in one unit: the unit that its records take where they
 take one, and, where they take units that differ within a kind but are held to
@@ -1798,16 +1850,19 @@ measured quantity figure in its exact unit before any simulation runs. So
 LowPassResponse gives its gain as the response's magnitude in V/V, as the
 preamplifiers' Python benches computed it, where the RC low-pass's computed it
 in dB, 20 log10 of it; the RC low-pass's spec holds it within 0.05 dB of 0 dB,
-`within(response.gain, q("0 dB"), factor = q("0.05 dB"), ...)`, whose report
-records it in dB, as the OTA's DC gain in V/V is held to its requirement in dB.
-The conversion is the quantity crate's, 20 times the platform's log10 of the
-magnitude, as numpy's was, so that each of the RC low-pass's records stayed the
-Python's to the bit (proposals/done/measurements.md, step 6). *Rejected:* the
-gain in dB from the type (a level isn't a linear value, which arithmetic and
-statistics take otherwise, "Arithmetic on quantities follows its operands'
-kinds, ...", and the preamplifiers' figures would be the converted ones); the
-unit as a parameter (a flag that changes what a figure is, as the entry above
-rejects); a type for each unit (one computation twice).
+`within(amplitude_db(response.gain), q("0 dB"), factor = q("0.05 dB"), ...)`,
+whose report records it in dB, as the OTA's spec holds its DC gain in V/V to its
+requirement in dB, `amplitude_db(dc_gain.dc_gain)`. The conversion is the
+quantity crate's, 20 times the platform's log10 of the magnitude, as numpy's
+was, and `amplitude_db` scales a ratio as the crate converts its unit to dB
+("Arithmetic on quantities follows its operands' kinds, ..."), so that each of
+the RC low-pass's records stayed the Python's to the bit
+(proposals/done/measurements.md, step 6). *Rejected:* the gain in dB from the
+type (a level isn't a linear value, which arithmetic and statistics take
+otherwise, "Arithmetic on quantities follows its operands' kinds, ...", and the
+preamplifiers' figures would be the converted ones); the unit as a parameter (a
+flag that changes what a figure is, as the entry above rejects); a type for each
+unit (one computation twice).
 
 **EnergyPerCycle is the energy that a window of a fixture's transient takes from
 a supply: the charge that a voltage source, its role `source`, drives into the
@@ -2082,12 +2137,12 @@ as places on its axes, its reference lines, and one sentence of how the result
 is read; a verification view's own actions call it, and the view draws a spec
 line's limit on a figure only where the line's expectation judges a placed field
 bare, by one constant member of a collection, or across a placed collection with
-`each(...)` or `worst(...)`.** A type knows how its value is read off its
-simulations, which neither the view nor the spec does, so it states it, sharing
-its computation with `extract` so that what it shows is what was judged; the
-spec knows the limit, so the view adds it, of a bare field path
-(`loop.unity_gain_frequency`), of one constant member of a placed collection
-(`response.absolute_error[0]`, `response.outputs["outa"].low`,
+`each(...)` or `worst(...)`, each also converted to dB.** A type knows how its
+value is read off its simulations, which neither the view nor the spec does, so
+it states it, sharing its computation with `extract` so that what it shows is
+what was judged; the spec knows the limit, so the view adds it, of a bare field
+path (`loop.unity_gain_frequency`), of one constant member of a placed
+collection (`response.absolute_error[0]`, `response.outputs["outa"].low`,
 `response.outputs["outa"].settling[1]`, whether standalone or an entry of
 `each({...})`, taking the expression's constant key or non-negative index as the
 judged member), or of `each(measure.path)` or `worst(measure.path)` over a
@@ -2099,78 +2154,92 @@ indices `[n]` on unnamed repeated fields after that collection (`outputs.low`,
 including a list slice (`worst(weights.dnl_magnitude[1:])`) matched to the
 unsliced placed path — and of no expression of fields, as `abs(...)` or
 `each(3 * sigma(...))`, nor of negative indices or unwrapped `each({...})`. A
-`FieldPlace` names the path once without the free collection's member key or
-slice (every member of that collection shares the axis; an index `[n]` is
-allowed only on unnamed repeated fields after the free collection, never before
-it or on a singular, map, or named-list field); a `Marker` adds an optional
-`key` with explicit presence (the map key, including an empty string, a repeated
-named message's `name` field where its message carries a singular `string name`,
-or an unnamed repeated field's index in the whole list as a decimal string,
-matching `proto::Line.key` and `proto::Cell.every_key`), which the view draws
-only when the line (`each(...)` or a constant-member line) or condition
-(`worst(...)`) judging that member is open so that many members on one panel do
-not clutter it. A `Curve` may likewise bind itself to a collection member with
-both `collection` (the result path up to and including the free collection,
-implicit presence so unkeyed curves add no wire bytes) and optional `key`, plus
-optional `more_collections` where one curve serves several collections with the
-same key (each collection and member verified by `figure.check` against the
-result, refusing either without the other): when the open line or `worst(...)`
-cell judges a path crossing any of the curve's collections for that member
-(matched in Rust when writing the page's data, never by string surgery in the
-script), the view draws that member's curve as chosen with hover readout
-priority wherever it stands among the panel's curves, every other curve on that
-panel in the quiet plain role (no new ink), and filters other conditions' faint
-curves and the other stage's dashed curve to that member; where a keyed panel
-lacks a curve for the judged member, all curves stay quiet with no readout and a
-note under the figure says so, and a line of another collection leaves the panel
-as unkeyed. A type keeps all of its data and never crops curves to make a
-crowded panel readable; instead it may state an opening range per axis
-(`Figure.open_x` when `shared_x`, else `Panel.open_x`, and `Panel.open_y`, in
-the axis's unit) chosen from the data (`figure.open_around`). `figure.check`
-holds each opening range finite, ordered, positive on a log axis, overlapping
-the panel's drawable data (a point inside or a line-curve segment crossing the
-opening window on drawn scales; point series have no segments), requiring all
-panels' x axes to have the same unit and scale when `Figure.open_x` is used with
-`shared_x`, and containing every marker of a field placed on that panel with no
-float tolerance (limits may lie outside, and an opening range that covers
-everything determining the panel's unpadded whole range on that axis is allowed
-and left unzoomed by the view). When an opening range is narrower than the
-panel's unpadded whole range on that axis — whether drawn data, own or sibling
-limits, reference lines, markers, or an explicit domain extend beyond it — the
-view opens zoomed to that range (never for a fallback figure shown for a
-budget-dropped condition, which opens on its whole range with no chip), places a
-toggle chip in the panel's title row ("Zoomed in · show all" / "Whole range ·
-zoom to reading"), and draws every edge that drawn data or the line's own limit
-continues past torn in the accent colour with a note giving the extreme in that
-direction and naming any off-panel own limit (on a shared x axis, the left and
-right tears appear on every panel and the note once on the last; a note that
-does not fit inside the frame without covering an earlier label drops the
-limit's name and then drops the note while the tear stays and the chip's
-accessible name and `title` always carry the full notes; a sibling's limit or
-reference line beyond an edge tears nothing and gets no note). `figure.check`
-holds every field path (at most one unindexed collection, with optional constant
-non-negative decimal indices on unnamed repeated fields after it; non-empty when
-placed, every member set for an unindexed path, or for an indexed path at least
-one member holding the indexed element and every present element set — skipping
-members where the indexed element is absent because its repeated field is
-shorter or an intermediate message before the last index is unset — and
-convertible to the axis's unit) and every field marker (singular or keyed,
-requiring its named member and every field and indexed element along its path to
-exist and be set) to the result's quantity on its placed axis or explicit
-`value` within float round-trip tolerance (`rel_tol=1e-9, abs_tol=1e-15`), and
-refuses one on a panel that places its field on no axis and gives no value.
-Sibling limits from multiple lines of one `each(...)` expectation that share
-identical bounds on one field and axis collapse into one sibling line. The call
-is the protocol's `Show`, beside plan, advance and extract, made by the view's
-rule (`_view_figures`, `ledare/view/spec/figure_requests.rs`) from the pool's
-last plan, first round, simulated stages' plans (`RunnerPoolInfo.plans`),
-results (each analysis's result naming its plot in the pool's results and each
-series its vector there, holding no simulated value, as `extract` writes it) and
-extractions, of a type whose description says that it shows, and answered by
-`LedareMeasurementShow` through `simulation.bzl`'s `answered_calls`, taking the
-same results' directories in the same order as declared inputs (so show answers
-are keyed on the pool's results' directories, as extractions and advances are,
-and stale-results removal precedes them through the pool's last plan), so that
+field that the line converts to dB, `amplitude_db(open_loop.dc_gain)` or
+`each(power_db(...))`, is judged as that field is, and the line's limit, in dB
+of the ratio that the conversion names, stands where the field's own figure
+would (results_html.rs, `field_figure`): of a field whose unit has a level, at
+the field's level, the same figure where the conversion's decibels a decade are
+the unit's, as `amplitude_db` of a gain in `V/V` on a figure of its dB, so that
+a spec that converts its gain draws what it drew when the expectation converted
+it, and twice it of `power_db` of one; of any other field, at the ratio that the
+conversion gives, in the field's unit; the line carries the field's unit
+(`Line.converted_from`), which the type's result declares. *Rejected* for it:
+the conversion's figure on the field's axis as it is (`power_db` of a gain in
+`V/V` would stand at half its dB); no limit on the figure of a converted line
+(every spec that holds a gain in dB converts it, and its figure would lose what
+it showed). A `FieldPlace` names the path once without the free collection's
+member key or slice (every member of that collection shares the axis; an index
+`[n]` is allowed only on unnamed repeated fields after the free collection,
+never before it or on a singular, map, or named-list field); a `Marker` adds an
+optional `key` with explicit presence (the map key, including an empty string, a
+repeated named message's `name` field where its message carries a singular
+`string name`, or an unnamed repeated field's index in the whole list as a
+decimal string, matching `proto::Line.key` and `proto::Cell.every_key`), which
+the view draws only when the line (`each(...)` or a constant-member line) or
+condition (`worst(...)`) judging that member is open so that many members on one
+panel do not clutter it. A `Curve` may likewise bind itself to a collection
+member with both `collection` (the result path up to and including the free
+collection, implicit presence so unkeyed curves add no wire bytes) and optional
+`key`, plus optional `more_collections` where one curve serves several
+collections with the same key (each collection and member verified by
+`figure.check` against the result, refusing either without the other): when the
+open line or `worst(...)` cell judges a path crossing any of the curve's
+collections for that member (matched in Rust when writing the page's data, never
+by string surgery in the script), the view draws that member's curve as chosen
+with hover readout priority wherever it stands among the panel's curves, every
+other curve on that panel in the quiet plain role (no new ink), and filters
+other conditions' faint curves and the other stage's dashed curve to that
+member; where a keyed panel lacks a curve for the judged member, all curves stay
+quiet with no readout and a note under the figure says so, and a line of another
+collection leaves the panel as unkeyed. A type keeps all of its data and never
+crops curves to make a crowded panel readable; instead it may state an opening
+range per axis (`Figure.open_x` when `shared_x`, else `Panel.open_x`, and
+`Panel.open_y`, in the axis's unit) chosen from the data (`figure.open_around`).
+`figure.check` holds each opening range finite, ordered, positive on a log axis,
+overlapping the panel's drawable data (a point inside or a line-curve segment
+crossing the opening window on drawn scales; point series have no segments),
+requiring all panels' x axes to have the same unit and scale when
+`Figure.open_x` is used with `shared_x`, and containing every marker of a field
+placed on that panel with no float tolerance (limits may lie outside, and an
+opening range that covers everything determining the panel's unpadded whole
+range on that axis is allowed and left unzoomed by the view). When an opening
+range is narrower than the panel's unpadded whole range on that axis — whether
+drawn data, own or sibling limits, reference lines, markers, or an explicit
+domain extend beyond it — the view opens zoomed to that range (never for a
+fallback figure shown for a budget-dropped condition, which opens on its whole
+range with no chip), places a toggle chip in the panel's title row ("Zoomed in ·
+show all" / "Whole range · zoom to reading"), and draws every edge that drawn
+data or the line's own limit continues past torn in the accent colour with a
+note giving the extreme in that direction and naming any off-panel own limit (on
+a shared x axis, the left and right tears appear on every panel and the note
+once on the last; a note that does not fit inside the frame without covering an
+earlier label drops the limit's name and then drops the note while the tear
+stays and the chip's accessible name and `title` always carry the full notes; a
+sibling's limit or reference line beyond an edge tears nothing and gets no
+note). `figure.check` holds every field path (at most one unindexed collection,
+with optional constant non-negative decimal indices on unnamed repeated fields
+after it; non-empty when placed, every member set for an unindexed path, or for
+an indexed path at least one member holding the indexed element and every
+present element set — skipping members where the indexed element is absent
+because its repeated field is shorter or an intermediate message before the last
+index is unset — and convertible to the axis's unit) and every field marker
+(singular or keyed, requiring its named member and every field and indexed
+element along its path to exist and be set) to the result's quantity on its
+placed axis or explicit `value` within float round-trip tolerance
+(`rel_tol=1e-9, abs_tol=1e-15`), and refuses one on a panel that places its
+field on no axis and gives no value. Sibling limits from multiple lines of one
+`each(...)` expectation that share identical bounds on one field and axis
+collapse into one sibling line. The call is the protocol's `Show`, beside plan,
+advance and extract, made by the view's rule (`_view_figures`,
+`ledare/view/spec/figure_requests.rs`) from the pool's last plan, first round,
+simulated stages' plans (`RunnerPoolInfo.plans`), results (each analysis's
+result naming its plot in the pool's results and each series its vector there,
+holding no simulated value, as `extract` writes it) and extractions, of a type
+whose description says that it shows, and answered by `LedareMeasurementShow`
+through `simulation.bzl`'s `answered_calls`, taking the same results'
+directories in the same order as declared inputs (so show answers are keyed on
+the pool's results' directories, as extractions and advances are, and
+stale-results removal precedes them through the pool's last plan), so that
 building a check runs nothing more and no simulation reruns; a type without
 `show` describes itself as before. A curve's `kind` (`CurveKind`: line by
 default, `POINTS` for discrete samples) lets a figure draw discrete measurements
@@ -5831,25 +5900,27 @@ one rule in Rust that its header and the summary's "Tightest" read too
 (results.rs, `tightest_first`): the report's relative margin; of a margin in dB,
 which the report gives none of, the ratio that it stands for less 1, as the
 quantities' library converts a level of the judged field's dimension (20 log10
-of V/V, 10 log10 of W/W), which the page writes beside other lines' percentages
-as "≈ +6.7%", the margin itself still in dB; a line with neither after those
-with one, the reports unchanged; a matrix of lines by conditions as the opening
-view was rejected, as it buries that verdict in cells that mean nothing until
-one knows each line's limit. A line whose limit differs between its conditions
-is drawn on its margin, the limit at 0; after layout the figures are written in
-the unit of the line before it, so that both stand on one scale; an expectation
-of a test left out by `unsimulated` displays as "unsimulated" with its
-`BUILD.bazel` reason in its detail and under "What the results rest on", while
-one missing from the report for another reason remains "not checked", neither
-passed nor failed. The block under test of every view is the circuit from the
-block's schematic alone, with its parameters in binary and its merged
-requirements, compiled to binary by binary_proto's compiler, so a limit that
-reads `layout()` or `process()` has no value of the view's own; the verification
-views take the checks' figures for it from their reports. A view adds no layout
-of its own: the schematic check reads none of the block's layout ("A spec check
-before layout reads none of the block's layout, ..."), and neither does its page
-before layout alone, `name_<pdk>_prelayout_verification_view`, which holds no
-layout viewer's fragment, so that it builds where the layout doesn't draw, as
+of V/V, 10 log10 of W/W), or of the ratio that its conversion names where the
+line converts its field, `amplitude_db` an amplitude's and `power_db` a power's,
+which the page writes beside other lines' percentages as "≈ +6.7%", the margin
+itself still in dB; a line with neither after those with one, the reports
+unchanged; a matrix of lines by conditions as the opening view was rejected, as
+it buries that verdict in cells that mean nothing until one knows each line's
+limit. A line whose limit differs between its conditions is drawn on its margin,
+the limit at 0; after layout the figures are written in the unit of the line
+before it, so that both stand on one scale; an expectation of a test left out by
+`unsimulated` displays as "unsimulated" with its `BUILD.bazel` reason in its
+detail and under "What the results rest on", while one missing from the report
+for another reason remains "not checked", neither passed nor failed. The block
+under test of every view is the circuit from the block's schematic alone, with
+its parameters in binary and its merged requirements, compiled to binary by
+binary_proto's compiler, so a limit that reads `layout()` or `process()` has no
+value of the view's own; the verification views take the checks' figures for it
+from their reports. A view adds no layout of its own: the schematic check reads
+none of the block's layout ("A spec check before layout reads none of the
+block's layout, ..."), and neither does its page before layout alone,
+`name_<pdk>_prelayout_verification_view`, which holds no layout viewer's
+fragment, so that it builds where the layout doesn't draw, as
 `ledare/tests/layout_size_test`'s `_prelayout_actions_test`s hold of `measured`
 and of `gapped_pinned`'s variant whose layout can't be drawn; the verification
 view after layout of a block with a layout, which shows the results after layout

@@ -663,6 +663,38 @@ pub enum Conversion {
 }
 
 impl Conversion {
+    /// From a ratio, a value of `from`, a linear unit of no dimension (`1`,
+    /// `%`) or of ratios alone (`V/V`, `mV/V`, `F/F`), to its level in the
+    /// level of a ratio, `dB`, at `multiplier` decibels a decade, which its
+    /// caller chooses whatever the ratio's own power degree, as
+    /// `amplitude_db` (20) and `power_db` (10) do: scaled as `plan` scales a
+    /// ratio to `dB`, so that `amplitude_db` of a gain in `V/V` is the figure
+    /// that `V/V` converts to. None of any other unit.
+    pub fn ratio_to_level(from: &Unit, multiplier: f64) -> Option<Conversion> {
+        let Kind::Linear(linear) = &from.kind else {
+            return None;
+        };
+        if !(linear.dimension.is_none() || linear.dimension.is_ratio()) {
+            return None;
+        }
+        Some(Conversion::ToLevel(
+            Scaling::between(linear.factor, Factor::ONE)?,
+            multiplier,
+        ))
+    }
+
+    /// From a value of `from`, the level of a ratio, `dB`, to the ratio in
+    /// `1`, at `multiplier` decibels a decade: what `amplitude_ratio` (20)
+    /// and `power_ratio` (10) take. None of any other unit.
+    pub fn level_to_ratio(from: &Unit, multiplier: f64) -> Option<Conversion> {
+        match &from.kind {
+            Kind::Level(level) if level.of.is_none() && level.per.is_none() => Some(
+                Conversion::FromLevel(Scaling::between(level.reference, Factor::ONE)?, multiplier),
+            ),
+            _ => None,
+        }
+    }
+
     /// `value` converted; None for a negative value that a level would hold,
     /// as a level is of a magnitude, however small. Zero converts to a level
     /// of -inf, and NaN to NaN.

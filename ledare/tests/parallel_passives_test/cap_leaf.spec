@@ -10,7 +10,7 @@ spec(
             expect = [
                 between(response.bandwidth, q("10 MHz"), q("1000 MHz"), label = "cutoff"),
                 within(
-                    response.gain,
+                    amplitude_db(response.gain),
                     q("0 dB"),
                     factor = q("0.05 dB"),
                     label = "passband_gain",

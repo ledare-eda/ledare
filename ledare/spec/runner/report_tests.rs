@@ -2115,6 +2115,72 @@ fn a_refused_call_fails_its_condition_before_any_expectation() {
 }
 
 #[test]
+fn a_response_of_no_gain_fails_its_check_in_db_and_stops_nothing() {
+    // A gain of 0 V/V is -inf dB: held to a least gain, to a band about
+    // 0 dB and, through a derived value, to a limit that converts a number,
+    // it fails each, and every expectation after it records too. A gain
+    // converted is recorded as the core records the gain in V/V held to a
+    // limit in dB, at no gain too.
+    let tests = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
+            measures = [gain := bench().gain],
+            derived = [level := amplitude_db(gain.gain)],
+            expect = [
+                at_least(amplitude_db(gain.gain), q("6 dB"), label = "gain"),
+                at_least(gain.gain, q("6 dB"), label = "converted"),
+                within(amplitude_db(gain.gain), q("0 dB"), factor = q("0.05 dB"), label = "passband"),
+                at_least(level, amplitude_db(2), label = "level"),
+                at_most(power_db(gain.gain), q("80 dB"), label = "leak"),
+            ],
+        ),
+"#;
+    let pool = pool();
+    let gains: BTreeMap<String, f64> = [0.0, 1.0, 2.0, 1000.0]
+        .into_iter()
+        .enumerate()
+        .map(|(index, gain)| (format!("response/{index}/gain/0"), gain))
+        .collect();
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    assert_eq!(found.errors, Vec::new());
+    let of = |label: &str| -> Vec<&Measurement> {
+        found
+            .measurements
+            .iter()
+            .filter(|m| m.label == label)
+            .collect()
+    };
+    for label in ["gain", "converted", "passband", "level", "leak"] {
+        assert_eq!(of(label).len(), 4, "{label}");
+    }
+    for (converted, today) in of("gain").into_iter().zip(of("converted")) {
+        let mut today = today.clone();
+        today.label = "gain".to_string();
+        assert_eq!(*converted, today);
+    }
+    for label in ["gain", "passband", "level"] {
+        let none = of(label)[0];
+        assert_eq!(
+            (none.value, none.unit.as_str(), none.passed),
+            (f64::NEG_INFINITY, "dB", false),
+            "{label}"
+        );
+    }
+    assert_eq!(of("gain")[0].margin, f64::NEG_INFINITY);
+    // No gain is under any most, as a gain of 0 is.
+    let leak = of("leak")[0];
+    assert_eq!((leak.value, leak.passed), (f64::NEG_INFINITY, true));
+    // A gain of 1 is 0 dB, within the band, and one of 2 at the least that
+    // `amplitude_db(2)`, a quantity in dB, gives.
+    assert!(of("passband")[1].passed);
+    let level = of("level")[2];
+    let least = 20.0 * 2f64.log10();
+    assert_eq!(level.limit.kind, Some(limit::Kind::AtLeast(least)));
+    assert_eq!((level.value, level.unit.as_str()), (least, "dB"));
+    assert!(level.passed);
+}
+
+#[test]
 fn an_unset_figure_records_its_error_after_the_measurements_before_it() {
     let pool = pool();
     let mut responses = extracted(&pool, &gains());

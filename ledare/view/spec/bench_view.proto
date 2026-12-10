@@ -437,6 +437,11 @@ message Line {
   // begins with (results.rs, `assign_rows`), as a label is no row's
   // identity; empty of any other line, whose row its label is.
   string row = 23;
+  // Of a line whose value converts a measure's field to dB,
+  // `amplitude_db(m.f)` or `power_db(m.f)`, the unit that the field's type
+  // states it in, by which a figure that places the field takes the line's
+  // limit (results_html.rs, `field_figure`); empty of any other line.
+  string converted_from = 24;
 }
 
 // A group of a test's conditions at which an expectation that reads a
