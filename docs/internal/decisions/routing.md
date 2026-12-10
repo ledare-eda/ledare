@@ -9454,19 +9454,21 @@ units), each in a single row of its own, isn't judged: whatever the gaps, its
 centroids stand a row's or a frame's distance apart, which the matching test
 reports at every size and the block's exceptions file lists, and a gap moves
 each member as far from the group's centroid as the other, which changes both
-members' second moments about it alike, as equal shares do. A downstream
-comparator's input pairs, each member in its own body's n-well above and below
-the axis, pinned all sixteen gaps between the wells to pass the check, each
-width found by a failed lowering of four to five minutes, though it held
-nothing. Each front end gives the guard its devices' sizes from the circuit
-(`Facts.unit_sizes`, the host's `sizes`). The check is one implementation
-(rows/centroids.rs, `placed::centroids`), which the expansion and the procedural
-layouts' host each feed and word: the host after a script's run, the gaps that
-its `alike` statements hold equal moving together, as the images that a
-diagram's statements keep, each refusal at the first member's row. A row counts
-what stands in it (proposals/done/parallel_passives.md, step 3a): a row of
-transistors its pattern's places, a row of capacitor units its units, a row of a
-capacitor its units, and a row of cells, of a script or a diagram, each
+members' second moments about it alike, as equal shares do. The guard holds that
+difference, here as in equal shares, not the matching test's figure, which
+divides it by the group's mean squared distance from its centroid, which any
+derived gap changes. A downstream comparator's input pairs, each member in its
+own body's n-well above and below the axis, pinned all sixteen gaps between the
+wells to pass the check, each width found by a failed lowering of four to five
+minutes, though it held nothing. Each front end gives the guard its devices'
+sizes from the circuit (`Facts.unit_sizes`, the host's `sizes`). The check is
+one implementation (rows/centroids.rs, `placed::centroids`), which the expansion
+and the procedural layouts' host each feed and word: the host after a script's
+run, the gaps that its `alike` statements hold equal moving together, as the
+images that a diagram's statements keep, each refusal at the first member's row.
+A row counts what stands in it (proposals/done/parallel_passives.md, step 3a): a
+row of transistors its pattern's places, a row of capacitor units its units, a
+row of a capacitor its units, and a row of cells, of a script or a diagram, each
 subcell's subtree's units of each capacitor, its part's count or every unit of
 one that it draws whole, and fingers of each MOSFET that it draws, fingers times
 multiplier, as a MOSFET stands whole in one drawing and the guard reads each
