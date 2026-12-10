@@ -1447,13 +1447,26 @@ fn value<L: Clone + fmt::Display>(
             }
         }
         Step::Call {
-            function: Function::FromDecibels(_),
+            function: Function::FromDecibels(of),
             args,
         } => {
-            // The ratio of -inf dB, too, which is 0.
+            // The ratio of -inf dB, too, which is 0; of a finite value, none
+            // past the doubles' range, in either evaluation, so that no
+            // reduction's member that the evaluation would carry is +inf.
             let (arg, convert) = &args[0];
             let g = value(arg, values, allow_nonfinite)?;
-            convert.apply(g).expect("a level converts to a ratio")
+            let ratio = convert.apply(g).expect("a level converts to a ratio");
+            if g.is_finite() && !ratio.is_finite() {
+                let name = match of {
+                    Of::Amplitudes => "amplitude_ratio",
+                    Of::Powers => "power_ratio",
+                };
+                return Err(fail(format!(
+                    "can't take {name} of {g} {} (at {}): its ratio is past the doubles' range",
+                    arg.unit, arg.at
+                )));
+            }
+            ratio
         }
         Step::Call { function, args } => {
             // `min` and `max` only order their arguments, -inf dB too.
@@ -1529,8 +1542,8 @@ pub fn is_zero_ratio(value: &Value) -> bool {
 pub fn zero_ratio_refusal(unit: &str, what: &str) -> String {
     format!(
         "can't compute with -inf {unit} ({what}), the level of a ratio of 0: a comparison or \
-         an ordering, as min, max, greatest and least, takes it as it stands, and no other \
-         operation does"
+         an ordering, as min, max, greatest and least, takes it as it stands, and so do \
+         amplitude_ratio and power_ratio, which give its ratio, 0; no other operation does"
     )
 }
 

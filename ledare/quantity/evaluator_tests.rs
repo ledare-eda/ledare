@@ -1111,6 +1111,20 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
             .value,
         3.0
     );
+    // An inverse conversion gives no infinity of a finite value here
+    // either, where -inf dB still gives 0.
+    for function in ["amplitude_ratio", "power_ratio"] {
+        let error = eval_nf(&call(function, vec![q(7000.0, "dB")]), &[])
+            .unwrap_err()
+            .message;
+        assert!(error.contains("past the doubles' range"), "{error}");
+        assert_eq!(
+            eval_nf(&call(function, vec![level("g")]), &zero)
+                .unwrap()
+                .value,
+            0.0
+        );
+    }
     // What isn't finite of another unit still carries.
     assert_eq!(
         eval_nf(&sub(x("v"), q(1.0, "V")), &[("v", f64::NEG_INFINITY, "V")])
@@ -1313,7 +1327,12 @@ fn a_ratio_of_zero_is_minus_infinity_db_which_compares_and_takes_no_operation() 
     let error = failed(&x("v"), &[("v", f64::NEG_INFINITY, "V")]);
     assert!(error.contains("isn't finite"), "{error}");
     let error = failed(&call("amplitude_ratio", vec![q(7000.0, "dB")]), &[]);
-    assert!(error.contains("isn't finite"), "{error}");
+    assert!(
+        error.contains(
+            "can't take amplitude_ratio of 7000 dB (at 1:1): its ratio is past the doubles' range"
+        ),
+        "{error}"
+    );
     // A negative ratio has no level.
     let error = failed(
         &call("amplitude_db", vec![at(1, 14, x("g"))]),

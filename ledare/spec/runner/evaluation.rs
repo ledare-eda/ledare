@@ -1529,7 +1529,10 @@ impl Reading<'_> {
         // Of each sample, a member that is no number or no finite one, which
         // would set or hide the group's value, fails the group before its
         // greatest and least are taken, naming the member's value, its point
-        // and the sample, as no record keeps them.
+        // and the sample, as no record keeps them; but -inf dB, a ratio of
+        // 0's level, which greatest and least only order, as a sample of a
+        // gain of none at one point is.
+        let ordering = matches!(kind, ReductionKind::GREATEST | ReductionKind::LEAST);
         if failed.is_none()
             && let Some(sample) = sample
             && let Some((member, value)) =
@@ -1540,6 +1543,9 @@ impl Reading<'_> {
                     .find_map(|(member, figure)| {
                         let value = match figure {
                             Figure::Number(value) => *value,
+                            Figure::Quantity(value) if ordering && is_zero_ratio(value) => {
+                                return None;
+                            }
                             Figure::Quantity(value) => value.value,
                             Figure::Estimate(_) => return None,
                         };

@@ -767,9 +767,15 @@ quantity in `dB` is a difference of levels.** The kinds are the crate's (`kind`,
   operand that is it. So no reduction or statistic passes a limit by it: a
   member that subtracted a dead reference's level would be +inf, which
   `greatest` would pick; a sum of members with it -inf, under any most; and a
-  spread shifted by it +inf in its bounds too. A band about it is refused as one
-  with an infinite edge ("A band about a target states its kind by one keyword
-  of `within`, ...").
+  spread shifted by it +inf in its bounds too. A reduction over conditions of
+  each Monte Carlo sample, which fails its group for a member that isn't finite,
+  spares -inf dB where it is `greatest` or `least`, which only order it, so that
+  a sample's gain of none at one point leaves its greatest the other points'.
+  `amplitude_ratio` and `power_ratio` refuse a ratio past the doubles' range of
+  a finite value in either evaluation, which a reduction's member would
+  otherwise carry as +inf. A band about it is refused as one with an infinite
+  edge ("A band about a target states its kind by one keyword of `within`,
+  ...").
 
 *Rejected:* a quantity in `dB` as a level, which takes no scale (no gain could
 then be halved, nor a number of decibels made one); a flag on each value saying
