@@ -78,6 +78,21 @@ proto_library(
     srcs = ["simulation.proto"],
 )
 
+# What the check's pool publishes of its activities' entries, which
+# conditions each stored entry stands for and each path's vector
+# (entries.proto), which its planner writes in the pool's first round
+# (ledare/toolbox/signoff/pools/em_plan.rs) and a look reads
+# (proposals/looks.md, step 7).
+proto_library(
+    name = "entries_proto",
+    srcs = ["entries.proto"],
+)
+
+buffa_rust_library(
+    name = "entries_rust_proto",
+    proto = ":entries_proto",
+)
+
 py_proto_library(
     name = "simulation_py_pb2",
     deps = [":simulation_proto"],

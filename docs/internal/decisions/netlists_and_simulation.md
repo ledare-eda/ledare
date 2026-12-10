@@ -983,14 +983,24 @@ keeps it in step with preparation.proto, and the planning tool, which every
 pool's round runs whatever its PDK's simulator, links nothing of the
 simulator's; copy_tests.rs holds `copied` to the planners' bytes, in the last
 round too. A change to what a planner copies of a complete plan changes `copied`
-with it. *Rejected:* a thin Python entry that copies before it imports the block
-(the interpreter still starts, and the sandbox still links its runfiles); the
-previous plan's bytes copied as they are (decoding them holds the copy to what
-the planner writes); fewer rounds in Starlark (how many stages a measurement
-takes is known only as it plans); the planner as a tool found in the copy's
-runfiles (each kind of pool has its own planner, which its rule knows, not the
-tool); the copy in a crate of the simulator's (the framework's planning tool
-would link the simulator, and the dependency test would refuse it).
+with it. A copied round carries what the pool's first round published of its
+entries, the electromigration check's pool's `<pool>/entries.binpb`, as every
+later round does: the first round's planning action writes it, and each round's
+provider carries the file on to the pool's `SimulationsInfo.entries`, so no
+later round writes it, and the copy needn't know it (proposals/looks.md, step 7;
+signoff.md, "A sign-off pool of a check of a layout plans, simulates and reads
+one stored entry ..."); a planner given where to publish at a later stage
+refuses (layout_pool.rs's `planned`), and spec_check_test.bzl's
+`spec_simulations_test` holds that the first round alone declares it and that
+the pool's provider carries it. *Rejected:* a thin Python entry that copies
+before it imports the block (the interpreter still starts, and the sandbox still
+links its runfiles); the previous plan's bytes copied as they are (decoding them
+holds the copy to what the planner writes); fewer rounds in Starlark (how many
+stages a measurement takes is known only as it plans); the planner as a tool
+found in the copy's runfiles (each kind of pool has its own planner, which its
+rule knows, not the tool); the copy in a crate of the simulator's (the
+framework's planning tool would link the simulator, and the dependency test
+would refuse it).
 
 **A simulation pool's actions and a spec check's report actions have no deadline
 of their own.** Planning, compile, solver and report actions run until they

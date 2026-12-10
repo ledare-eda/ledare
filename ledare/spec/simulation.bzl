@@ -39,6 +39,14 @@ made of the stage's simulations (`ledare.sim.Compiled`), a list of Files in
 the order of the stages, by which a reader finds each simulation's member,
 its session and the files that it reads (`--<kind>-compiled`); empty for an
 unlisted layout pool.""",
+        "entries": """Of the electromigration check's pool, the File that
+its first round published of its activities' entries, `<pool>/entries.binpb`
+(`ledare.ElectromigrationEntries`, ledare/signoff/electromigration/
+entries.proto): which conditions each stored entry stands for, and each
+path's vector, which every later round carries, a copied one too, so that a
+reader finds a row's plot and its columns without the planner's code
+(proposals/looks.md, step 7); None of every other pool, and of one that its
+PDK does not list.""",
         "listed": """Whether the pool is active for its PDK: True for spec,
 symmetry, and listed layout pools; False for a layout pool that the PDK does
 not list (which declares zero actions and produces no stage manifests).""",
@@ -862,6 +870,8 @@ _RoundInfo = provider(
 before it, which its next round and its final target read.""",
     fields = {
         "compiled": "Each round's index, to this one's (empty for an unlisted layout pool).",
+        "entries": """The File that the pool's first round published of its
+entries (`SimulationsInfo.entries`), or None.""",
         "markers": """Each round's directory of its sessions' plots' markers, to this
 one's (empty for an unlisted layout pool).""",
         "plan": "The File of this round's plan, or None for an unlisted layout pool.",
@@ -918,8 +928,9 @@ def _round_of(ctx, schedule, of):
       A struct of `name`, the pool's, which its outputs' paths take,
       `label`, the pool's, `stage` and `stages`, `previous`, the round
       before's plan or None, `state`, the compile program's state after the
-      round before's stage or None, and the `_RoundInfo` fields of what the
-      pool planned and solved before it.
+      round before's stage or None, `entries`, what the first round
+      published of its entries or None, and the `_RoundInfo` fields of what
+      the pool planned and solved before it.
     """
     stages = ctx.attr.stages
     if stages != schedule.stages:
@@ -940,6 +951,7 @@ def _round_of(ctx, schedule, of):
         return struct(
             previous = None,
             state = None,
+            entries = None,
             plans = [],
             simulations = [],
             compiled = [],
@@ -958,6 +970,7 @@ def _round_of(ctx, schedule, of):
     return struct(
         previous = before.plan,
         state = before.state,
+        entries = before.entries,
         plans = before.plans,
         simulations = before.simulations,
         compiled = before.compiled,
@@ -1084,7 +1097,7 @@ def _compiled_stage(ctx, round, simulations, pdk_info):
     )
     return struct(compiled = compiled, state = state, requests = requests, plots = plots)
 
-def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
+def _planned(ctx, round, plan, simulations, pdk_info, runner = None, entries = None):
     """A round's compile action, and its providers.
 
     Every round but the last compiles its stage's simulations
@@ -1099,6 +1112,9 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
       pdk_info: The process's `PdkInfo` provider.
       runner: Of a spec check's pool, what its later rounds read of its
         first and its plans; None of a sign-off pool.
+      entries: Of the electromigration check's pool's first round, the File
+        of what it published of its entries, which every later round
+        carries (`SimulationsInfo.entries`); None of every other round.
 
     Returns:
       A struct of `plan`, the round's plan, and `providers`: of a round but
@@ -1111,10 +1127,13 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
     """
     simulator = _require_simulator(ctx, pdk_info)
     plans = round.plans + [plan]
+    if entries and round.stage != 0:
+        fail("%s: only a pool's first round publishes its entries" % ctx.label)
+    entries = entries or round.entries
     if round.stage == round.stages:
         results = by_set(round.results)
         return struct(plan = plan, providers = [
-            DefaultInfo(files = depset([plan] + [directory for found in results for directory in found.directories])),
+            DefaultInfo(files = depset([plan] + ([entries] if entries else []) + [directory for found in results for directory in found.directories])),
             OutputGroupInfo(
                 gate_artifacts = depset(
                     plans + round.simulations + round.compiled + round.states + round.markers +
@@ -1122,6 +1141,7 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
                 ),
             ),
             SimulationsInfo(
+                entries = entries,
                 listed = True,
                 manifest = plan,
                 results = results,
@@ -1135,6 +1155,7 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
         _RoundInfo(
             stage = round.stage,
             plan = plan,
+            entries = entries,
             plans = plans,
             simulations = round.simulations + [simulations],
             compiled = round.compiled + [stage.compiled],
@@ -1157,7 +1178,7 @@ def _planned(ctx, round, plan, simulations, pdk_info, runner = None):
         ),
     ])
 
-def _pool(ctx, *, runner, args, files, schedule, of, pdk_info):
+def _pool(ctx, *, runner, args, files, schedule, of, pdk_info, publishes_entries = False):
     """Plans a sign-off pool's round; returns its providers (`_planned`).
 
     Args:
@@ -1170,6 +1191,11 @@ def _pool(ctx, *, runner, args, files, schedule, of, pdk_info):
       schedule: A `simulation_schedule(...)` struct.
       of: Whose schedule it is (`_round_of`).
       pdk_info: The process's `PdkInfo` provider.
+      publishes_entries: Whether the pool's first round publishes its
+        entries, `<pool>/entries.binpb`, which its planner writes
+        (`--simulation-entries-out`): the electromigration check's pool's
+        (`SimulationsInfo.entries`). Its stage's simulations and plan are
+        the same with it as without, so that no request changes.
     """
     _require_simulator(ctx, pdk_info)
     round = _round_of(ctx, schedule, of)
@@ -1199,6 +1225,12 @@ def _pool(ctx, *, runner, args, files, schedule, of, pdk_info):
     planning += read.args
     if round.stage == round.stages:
         planning.append("--simulation-final")
+    outputs = [plan, simulations]
+    entries = None
+    if publishes_entries and round.stage == 0:
+        entries = ctx.actions.declare_file(round.name + "/entries.binpb")
+        planning.append("--simulation-entries-out=" + entries.path)
+        outputs.append(entries)
 
     # The planning tool, which copies a round whose previous plan has
     # every invocation complete and runs the planner, a tool of the
@@ -1210,11 +1242,11 @@ def _pool(ctx, *, runner, args, files, schedule, of, pdk_info):
         runner = ctx.attr._plan[DefaultInfo].files_to_run,
         args = [runner.executable.path] + planning,
         inputs = inputs,
-        outputs = [plan, simulations],
+        outputs = outputs,
         tools = [runner],
         mnemonic = "LedarePlan",
     )
-    return _planned(ctx, round, plan, simulations, pdk_info).providers
+    return _planned(ctx, round, plan, simulations, pdk_info, entries = entries).providers
 
 def _round_name(pool, stage):
     return "%s_plan_%d" % (pool, stage)
@@ -2211,6 +2243,7 @@ def _unlisted_layout_pool(ctx, schedule, of):
             DefaultInfo(files = depset()),
             OutputGroupInfo(gate_artifacts = depset()),
             SimulationsInfo(
+                entries = None,
                 listed = False,
                 manifest = None,
                 results = [],
@@ -2223,6 +2256,7 @@ def _unlisted_layout_pool(ctx, schedule, of):
         _RoundInfo(
             stage = stage,
             plan = None,
+            entries = None,
             plans = [],
             simulations = [],
             compiled = [],
@@ -2306,6 +2340,9 @@ def _layout_pool(ctx, schedule, answers_flag, of, kind):
         schedule = schedule,
         of = of,
         pdk_info = planned.pdk_info,
+        # The electromigration check's pool publishes its activities'
+        # entries, which a look reads (proposals/looks.md, step 7).
+        publishes_entries = kind == "electromigration",
     )
 
 # What both pools that a check of a layout plans have (`_layout_pool`): a

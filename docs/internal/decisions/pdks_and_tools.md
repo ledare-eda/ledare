@@ -528,6 +528,13 @@ something builds it. Guideline check and matching-rule sets live on each PDK's
 `ledare_pdk` target (`ledare_check` `basis = "guideline"` and
 `guideline_matching_rules`, compiled into `PdkInfo.list` and checked against the
 PDKs' files by `guideline_basis_test.py`) rather than in `ledare/listing.bzl`.
+What a reader outside `ledare/toolbox` needs of a pool that the toolbox's
+planner plans, the pool publishes in a format of the framework's, so that the
+reader runs no planner: the electromigration check's pool publishes which
+conditions each stored entry stands for and each path's vector
+(signoff/electromigration/entries.proto; signoff.md, "A sign-off pool of a check
+of a layout plans, simulates and reads one stored entry ..."), which a look
+reads through `SimulationsInfo.entries` (proposals/looks.md, step 7).
 *Rejected:* a finalizer macro that every BUILD file of Ledare's called,
 `non_test_python`, gathering the package's files for one test (the user,
 2026-11-05: a call in every BUILD file is brittle, and its name unclear); a list

@@ -1324,6 +1324,42 @@ program test). The planner and the readings action both make the catalog, of the
 same files, so a readings action of another grouping fails to bind; making it
 fails nothing, as grouping reports nothing.
 
+The electromigration check's pool publishes which conditions each stored entry
+of an activity stands for, and of each stored entry the vector of each path into
+the block, so that a reader of its plots, a look, rebuilds neither with the
+planner's code (proposals/looks.md, step 7). Its planner writes them in the
+pool's first round, `<pool>/entries.binpb` (`ElectromigrationEntries`,
+signoff/electromigration/entries.proto; em_plan.rs's `entries_of`), once the
+stage is planned, which changes neither the plan nor the simulations, so no
+request changed: of each activity, in the spec's order, each condition of the
+use in its order, with its logical entry and its stored entry; and of each
+stored entry of an activity, its activity, the condition that it is simulated
+at, its own logical entry's, and each path's vector in its metered testbench
+(transform.rs's `metered_paths`): a net that the block's devices connect, by its
+path inside the block, "DUT/X1/mid", the testbench's net that the metered copy
+gives it, "DUT.X1.mid", or the net that a port of the block is on; and a
+device's terminal, "DUT/X1/M1.d", its 0 V source, `VMETERED<k>_<terminal>`,
+whose current is into the terminal. A net named for a terminal, as the
+StrongARM's "M1.d", has the terminal's path, which the vector's kind tells
+apart, as a look's `v(...)` and `i(...)` do. A reader finds the plot's column
+through the stage's index's bindings of that net or source, as every reader of a
+pool's plots does; the testbench's ground has none, and is at 0 V. A DC state's
+entries are left out, as a look reads an activity's. The paths are published of
+each stored entry, of the testbench that its first stage meters, rather than
+once of an activity, so that they are its own simulation's whatever its
+condition. Its tests: em_plan_tests.rs's
+`a_stored_entry_publishes_the_conditions_that_it_stands_for`,
+`each_published_path_is_bound_in_the_stages_index` and
+`physics_each_published_path_names_its_vector_in_the_stored_plot`. *Rejected:*
+the conditions and the paths rebuilt by the reader with the planner's code and
+the testbench as it was, as the readings' program does (a look is the
+framework's, which names no PDK's planner, and the toolbox's planner is a
+dependency that only `testonly` targets outside the toolbox may have,
+pdks_and_tools.md); the conditions in the plan (`Preparation` is every pool's,
+and the plan's bytes are what a later round copies and the gate compares); the
+vectors' labels (they are the compile program's, which the planner doesn't
+know).
+
 The readings action walks the logical entries in their order (pool_readings.rs's
 `bind`). It reads a stored entry's result once, where the walk first reaches one
 of its logical entries, which is always its own, and gives the group's later

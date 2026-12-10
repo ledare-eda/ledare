@@ -56,6 +56,7 @@ fn a_planners_command_line() {
     let run = Planning::parse(&argv(&base), "answers", 2).expect("the run");
     assert_eq!(run.stages, 2);
     assert!(!run.last);
+    assert_eq!(run.entries, None);
     assert_eq!(run.paths.spec, None);
     assert_eq!(run.paths.max_conditions, None);
     let mut more = base.to_vec();
@@ -74,6 +75,7 @@ fn a_planners_command_line() {
         "--simulation-results=mismatch=mismatch_0",
         "--max-conditions=2",
         "--simulation-final",
+        "--simulation-entries-out=entries.binpb",
     ]);
     let run = Planning::parse(&argv(&more), "answers", 2).expect("the run");
     assert_eq!((run.stage, run.stages), (2, 3));
@@ -97,6 +99,7 @@ fn a_planners_command_line() {
         paths(&["simulations_0.binpb", "simulations_1.binpb"])
     );
     assert_eq!(run.paths.max_conditions, Some(2));
+    assert_eq!(run.entries, Some("entries.binpb".into()));
     assert_eq!(run.paths.requirements, Some("r.binpb".into()));
     assert_eq!(run.paths.facts, std::path::PathBuf::from("n.binpb"));
     let refused = |extra: &[&str], answers: &str| {
@@ -142,6 +145,62 @@ fn a_planners_command_line() {
     assert_eq!(
         Flags::parse(&argv(&["--x"]), &[], &["x"]).map(|f| f.given("x")),
         Ok(true)
+    );
+}
+
+/// A pool publishes its entries in its first round alone, which no previous
+/// plan precedes: a planner given where to publish them at a later stage
+/// refuses before it reads a file, as a round that is copied runs no planner
+/// and would publish nothing; and a pool's measurements that publish
+/// nothing of their entries, the hot carrier check's, refuse to.
+#[test]
+fn a_pool_publishes_its_entries_in_its_first_round_alone() {
+    let given = [
+        "--block=//t:mirror",
+        "--pdk=gf180mcuD",
+        "--descriptor=missing/d.binpb",
+        "--facts=missing/n.binpb",
+        "--circuit=missing/c.binpb",
+        "--parameters-file=missing/p.binpb",
+        "--answers=missing/a.binpb",
+        "--simulation-plan-out=missing/plan.binpb",
+        "--simulation-simulations-out=missing/simulations.binpb",
+        "--simulation-entries-out=missing/entries.binpb",
+        "--simulation-stage=1",
+        "--simulation-previous=missing/stage_0_plan.binpb",
+    ];
+    let run = Planning::parse(&argv(&given), "answers", 2).expect("the run");
+    // SAFETY: it reads no results.
+    let refused = unsafe {
+        super::planned(
+            &run,
+            Kind::ELECTROMIGRATION,
+            DcTerminalsState::FULL_NAME,
+            |_| unreachable!("no catalog of a refused run"),
+            "exceeded",
+        )
+    };
+    assert_eq!(
+        refused,
+        Err(Fault::Raised(Raised::new(
+            Class::ValueError,
+            "a pool publishes its entries in its first round, not at stage 1"
+        )))
+    );
+    let hooks = Fixed::of(&[], &["cycling"]);
+    let at = use_of(&hooks);
+    let dut = mirror();
+    let pooled = channels_plan::pooled(Some(&hooks), &dut, &at, &gf180_facts());
+    let channels = channels_plan::Channels {
+        hooks: Some(Box::new(hooks)),
+        dut: &dut,
+    };
+    assert_eq!(
+        channels.published(&pooled),
+        Err(Fault::Raised(Raised::new(
+            Class::ValueError,
+            "the pool publishes nothing of its entries"
+        )))
     );
 }
 

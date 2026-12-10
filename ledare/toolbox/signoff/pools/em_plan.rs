@@ -15,13 +15,17 @@
 //! passive corner that changes nothing share one stored entry, which alone
 //! is planned (`pooled`). Every stage's plan, the last's too, is bound to
 //! the pool's identity (identity.proto's `PoolIdentity`), of its logical
-//! catalog and its groups.
+//! catalog and its groups. Its first round publishes which conditions each
+//! stored entry of an activity stands for, and the vector of each path into
+//! the block in its simulation (`entries`, entries.proto), which every later
+//! round carries.
 //!
 //!     electromigration_planner --block=<label> --pdk=<name> --descriptor=<path>
 //!         --circuit=<path> [--spec-file=<path> --requirements-file=<path>]
 //!         --parameters-file=<path> --answers=<path>
 //!         [--max-conditions=<n>]
 //!         --simulation-plan-out=<path> --simulation-requests-out=<path>
+//!         [--simulation-entries-out=<path>]
 //!         [--simulation-previous=<path> --simulation-results=<path> ...]
 //!         [--simulation-stages=<n>] [--simulation-final]
 
@@ -29,6 +33,8 @@ use buffa::{EnumValue, MessageField, MessageName};
 use circuit_rust_proto::ledare::Package;
 use dc_terminals_rust_proto::ledare::DcTerminalsState;
 use dc_terminals_rust_proto::ledare::dc_terminals_state::{TerminalCurrents, TerminalVolts};
+use entries_rust_proto::ledare::ElectromigrationEntries;
+use entries_rust_proto::ledare::electromigration_entries::{self as published, path};
 use kept_rust_proto::ledare::sim::Kept;
 use preparation_rust_proto::ledare::spec::WorkflowState;
 use quantity_rust_proto::ledare::Quantity;
@@ -39,13 +45,15 @@ use tech::Tech;
 use upb_maps::{delimited, double, map, varint};
 
 use crate::layout_pool::{
-    self, Entry, Given, Measure, Measuring, Planning, Pooled, entries, main_of, planned,
+    self, Entry, Given, Measure, Measuring, Planning, Pooled, entries, main_of, planned, stored_id,
     value_error_class,
 };
 use signoff_measure::extract::{Analysis, read_currents, read_voltages};
 use signoff_measure::hooks::{HooksSource, condition_proto, conditions_of};
 use signoff_measure::identity::pool_identity::Kind;
-use signoff_measure::transform::{current_probes, held_devices, metered};
+use signoff_measure::transform::{
+    MeteredVector, current_probes, held_devices, metered, metered_paths,
+};
 use simulator_facts_rust_proto::ledare::SimulatorFacts;
 
 /// What the planner says where its last stage would plan more.
@@ -398,6 +406,90 @@ pub fn start(hooks: &dyn HooksSource, dut: &Package, entry: &Entry) -> Result<St
     }
 }
 
+/// `condition`, as the pool publishes it.
+fn published_condition(condition: &Condition) -> published::Condition {
+    published::Condition {
+        corner: condition.corner.clone(),
+        passive_corner: condition.passive_corner.clone(),
+        temperature_c: condition.temperature_c,
+        supply_scale: condition.supply_scale,
+        vdd: condition.vdd,
+        described: condition.described.clone(),
+        ..Default::default()
+    }
+}
+
+/// What the pool publishes of its activities' entries, of its catalog
+/// `pooled`, of `hooks`' activities, whose block under test is `dut`
+/// (entries.proto): each activity, in the order of the catalog's first
+/// entries of them, which is the spec's, with each condition that the pool
+/// plans it at, in the use's order, its logical entry and the stored entry
+/// that simulates it, which conditions that differ only in their passive
+/// corner share; and each stored entry of an activity, with the condition
+/// that it is simulated at, its own logical entry's, and the vector of each
+/// path into the block of its metered testbench (`metered_paths`), of the
+/// testbench that its first stage meters (`start`). A DC state's entries it
+/// leaves out. Of the first round, whose every stored entry `start` built,
+/// so that it fails nowhere that the stage didn't.
+pub fn entries_of(
+    hooks: Option<&dyn HooksSource>,
+    dut: &Package,
+    pooled: &Pooled,
+) -> Result<ElectromigrationEntries, Fault> {
+    let mut found = ElectromigrationEntries::default();
+    for (index, entry) in pooled.logical.iter().enumerate() {
+        let Measure::Period(name) = &entry.measure else {
+            continue;
+        };
+        let at = published::At {
+            logical: entry.id.clone(),
+            condition: MessageField::some(published_condition(&entry.condition)),
+            stored: stored_id(pooled.of[index]),
+            ..Default::default()
+        };
+        match found.activities.iter_mut().find(|a| &a.name == name) {
+            Some(activity) => activity.conditions.push(at),
+            None => found.activities.push(published::Activity {
+                name: name.clone(),
+                conditions: vec![at],
+                ..Default::default()
+            }),
+        }
+    }
+    for k in 0..pooled.stored.len() {
+        let own = pooled.own(k);
+        let Measure::Period(name) = &own.measure else {
+            continue;
+        };
+        let hooks = hooks.ok_or_else(|| no_spec(own))?;
+        let testbench = period(hooks, name, &own.condition)?
+            .fixture
+            .testbench
+            .as_option()
+            .cloned()
+            .unwrap_or_default();
+        let paths = metered_paths(&testbench, dut)?
+            .into_iter()
+            .map(|found| published::Path {
+                path: found.path,
+                vector: Some(match found.vector {
+                    MeteredVector::Net(net) => path::Vector::Net(net),
+                    MeteredVector::Source(source) => path::Vector::Source(source),
+                }),
+                ..Default::default()
+            })
+            .collect();
+        found.stored.push(published::Stored {
+            id: stored_id(k),
+            activity: name.clone(),
+            condition: MessageField::some(published_condition(&own.condition)),
+            paths,
+            ..Default::default()
+        });
+    }
+    Ok(found)
+}
+
 /// The electromigration check's measurements of a block's DC states and
 /// activities, of its spec's hooks, `hooks`, none of a block without a
 /// spec, whose block under test is `dut` (simulation.py's `_DcTerminals`
@@ -463,6 +555,11 @@ impl Measuring for Electromigration<'_> {
             }
             _ => Err(value_error("unknown phase of the DC currents' measurement")),
         }
+    }
+
+    fn published(&self, pooled: &Pooled) -> Result<Vec<u8>, Fault> {
+        use buffa::Message;
+        Ok(entries_of(self.hooks.as_deref(), self.dut, pooled)?.encode_to_vec())
     }
 }
 

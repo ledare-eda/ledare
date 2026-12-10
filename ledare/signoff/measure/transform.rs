@@ -15,7 +15,10 @@
 //!   probes (`current_probes`), then a copy of each device held at its
 //!   terminals' voltages there (`held_devices`);
 //! - over an activity's period, a copy of its testbench with the block's
-//!   devices placed in it, each terminal through a 0 V source (`metered`);
+//!   devices placed in it, each terminal through a 0 V source (`metered`),
+//!   and which of its vectors each net that the block's devices connect and
+//!   each of their terminals' currents is, by its path in the testbench
+//!   (`metered_paths`);
 //! - of the symmetry test's calibration, two diode-connected unit fingers
 //!   of a MOSFET fed a current (`unit_bench`), and two units of a resistor
 //!   or a capacitor driven by 1 V (`passive_bench`), at the analysis that
@@ -87,12 +90,26 @@ pub fn flat_devices(dut: &Package) -> Result<Vec<Placed>, Raised> {
 /// flat netlist, the device, and where each of its terminals' nets is in a
 /// simulation of the testbench, in SPICE pin order: a net of the testbench,
 /// `["iin"]`, or the path of instances to a net inside one, ending with the
-/// net, `["DUT", "X1", "mid"]` (operating_point.py's `_Where`).
+/// net, `["DUT", "X1", "mid"]` (operating_point.py's `_Where`). Beside
+/// them, the path of the instances inside the block that place it,
+/// `["X1"]`, and each terminal's net by its path inside the block, in the
+/// same order: of the module that holds it, `["X1", "mid"]`, or of the
+/// block's own, a port's among them, `["iin"]`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found {
     pub flat: String,
     pub device: Device,
     pub nets: Vec<(String, Vec<String>)>,
+    pub instances: Vec<String>,
+    pub inside: Vec<Vec<String>>,
+}
+
+/// `net`, as the crate `signoff_devices` names a net of the block, by its
+/// path inside the block: "X1/X3:mid" as `["X1", "X3", "mid"]`, a net of
+/// the block's own module, "mid", as `["mid"]`. Instances' and nets' names
+/// hold neither "/" nor ":".
+fn inside_of(net: &str) -> Vec<String> {
+    net.split(['/', ':']).map(str::to_string).collect()
 }
 
 /// Where `net`, of a device that `instances` place in the block, as the
@@ -156,6 +173,7 @@ pub(crate) fn placed_in(bench: &Package, dut: &Package) -> Result<(Instance, Vec
     let found = walked
         .into_iter()
         .map(|placed| Found {
+            inside: placed.nets.values().map(|net| inside_of(net)).collect(),
             nets: placed
                 .nets
                 .iter()
@@ -166,6 +184,7 @@ pub(crate) fn placed_in(bench: &Package, dut: &Package) -> Result<(Instance, Vec
                 .collect(),
             flat: placed.flat,
             device: placed.device,
+            instances: placed.instances,
         })
         .collect();
     Ok((instance.clone(), found))
@@ -476,7 +495,7 @@ pub fn metered(bench: &Package, dut: &Package) -> Result<Package, Raised> {
         .iter()
         .flat_map(|f| f.nets.iter())
         .filter(|(_, at)| at.len() > 1)
-        .map(|(_, at)| at.join("."))
+        .map(|(_, at)| flat_net(at))
         .collect();
     let named: HashSet<&str> = own.nets.iter().map(String::as_str).collect();
     let clashes: Vec<&str> = inner
@@ -497,9 +516,9 @@ pub fn metered(bench: &Package, dut: &Package) -> Result<Package, Raised> {
         for (terminal, at) in &device.nets {
             let net = copied.net(format!("metered{k}_{terminal}"));
             copied.device(voltage_source(
-                format!("VMETERED{k}_{terminal}"),
+                meter(k, terminal),
                 value(0.0, 0.0),
-                &at.join("."),
+                &flat_net(at),
                 &net,
             ))?;
             nets.insert(terminal.clone(), net);
@@ -517,6 +536,87 @@ pub fn metered(bench: &Package, dut: &Package) -> Result<Package, Raised> {
         })
         .collect();
     copied.build("metered", ports)
+}
+
+/// The net of the metered testbench where a terminal's net is, `at`, as
+/// `Found.nets` gives it: a net of the testbench, "iin", or of a net inside
+/// the block, the testbench's net of its path, "DUT.X1.mid".
+fn flat_net(at: &[String]) -> String {
+    at.join(".")
+}
+
+/// The metered testbench's 0 V source of the `k`th device's `terminal`,
+/// `VMETERED<k>_<terminal>`, whose current, from p, the net, through it to
+/// n, the terminal, is the current into the terminal.
+fn meter(k: usize, terminal: &str) -> String {
+    format!("VMETERED{k}_{terminal}")
+}
+
+/// What a simulation of the metered testbench (`metered`) keeps of a path:
+/// the voltage of its own net (`Net`), or the current through its own
+/// voltage source (`Source`), each by its name in the testbench, which the
+/// stage's index binds to the vector of the simulation's plot
+/// (index.proto's `Bindings.nets` and `Bindings.sources`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MeteredVector {
+    Net(String),
+    Source(String),
+}
+
+/// A path of the testbench into the block, as a look writes it, and the
+/// vector of a simulation of the metered testbench that is it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MeteredPath {
+    pub path: String,
+    pub vector: MeteredVector,
+}
+
+/// Of `metered(bench, dut)`, the vector of each path into the block that
+/// its simulation keeps: of each net that the block's devices connect, by
+/// the instance that places the block and the net's path inside it,
+/// "DUT/tail", "DUT/X1/mid", its voltage, the testbench's net of a net
+/// inside the block, "DUT.X1.mid", or the net that a port of the block is
+/// on, which may be the testbench's ground; then of each terminal of each
+/// device of the block, by the instance that places the block, the
+/// instances inside it that place the device, its name and the terminal,
+/// "DUT/M1.d", "DUT/X1/M3.d", the current into the terminal, its 0 V
+/// source's. The nets sorted by their paths, each once, a net by the path
+/// of the module that holds it, as the crate `signoff_devices` names it, so
+/// that a port of an instance inside the block is the net that it is on;
+/// the terminals in the order of `flat_devices`, each device's in SPICE pin
+/// order. Refused where `bench` places `dut` otherwise than once.
+pub fn metered_paths(bench: &Package, dut: &Package) -> Result<Vec<MeteredPath>, Raised> {
+    let (placed, found) = placed_in(bench, dut)?;
+    let mut nets: BTreeMap<String, String> = BTreeMap::new();
+    for device in &found {
+        for ((_, at), inside) in device.nets.iter().zip(&device.inside) {
+            let path = std::iter::once(placed.name.as_str())
+                .chain(inside.iter().map(String::as_str))
+                .collect::<Vec<_>>()
+                .join("/");
+            nets.insert(path, flat_net(at));
+        }
+    }
+    let mut paths: Vec<MeteredPath> = nets
+        .into_iter()
+        .map(|(path, net)| MeteredPath {
+            path,
+            vector: MeteredVector::Net(net),
+        })
+        .collect();
+    for (k, device) in found.iter().enumerate() {
+        let mut named = vec![placed.name.as_str()];
+        named.extend(device.instances.iter().map(String::as_str));
+        named.push(&device.device.name);
+        let named = named.join("/");
+        for (terminal, _) in &device.nets {
+            paths.push(MeteredPath {
+                path: format!("{named}.{terminal}"),
+                vector: MeteredVector::Source(meter(k, terminal)),
+            });
+        }
+    }
+    Ok(paths)
 }
 
 /// The same pair of diode-connected unit fingers for every sample: `M1`
