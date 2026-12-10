@@ -164,7 +164,10 @@ look_selects_tests_test(
 
 # A look before layout of the buffer, which its child is, of its static
 # levels' test: the buffer's pool before layout leaves out the tests that
-# need its drawn layout, its area's, to its check after layout.
+# need its drawn layout, its area's, to its check after layout. Its where is a
+# sum whose branches name different axes, a corner and a temperature, each
+# matched on its own, as the test runs at -40 and 125 degC alone, and not at
+# the nominal 27 degC of the corner's branch.
 ledare_look(
     name = "buffer_levels_look",
     src = "buffer_levels.look",

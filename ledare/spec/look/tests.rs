@@ -188,6 +188,10 @@ spec(
             ),
             expect = [at_least(condition().vdd, q("0 V"), label = "vdd")],
         ),
+        "extremes": test(
+            conditions = corners("tt", "ss") * temperatures(-40, 125),
+            expect = [at_least(condition().vdd, q("0 V"), label = "vdd")],
+        ),
         "area": test(expect = [at_most(layout().area, q("100 um^2"), label = "area")]),
         "offset": test(
             measures = [offsets := monte_carlo(bench().offset, samples = 5)],
@@ -212,11 +216,24 @@ fn chosen_after(test: &str, written: &str, extracted: bool) -> Vec<String> {
 /// The faults of a query of a test, `test`, at `where` where it is given,
 /// a look's, after layout where `extracted`, that reads `pool`.
 fn chosen_in(test: &str, written: Option<&str>, extracted: bool, pool: &Pool) -> Vec<String> {
+    chosen_with("", test, written, extracted, pool)
+}
+
+/// The faults of a query of a test, `test`, at `where` where it is given,
+/// a look's whose formulas are `bound`, after layout where `extracted`,
+/// that reads `pool`.
+fn chosen_with(
+    bound: &str,
+    test: &str,
+    written: Option<&str>,
+    extracted: bool,
+    pool: &Pool,
+) -> Vec<String> {
     let spec = read_spec(SPEC).expect("the spec reads");
     let formulas = Formulas::of(&spec.formulas, "spec").expect("its formulas");
     let at = written.map_or(String::new(), |written| format!(", where = {written}"));
     let look = read_look(&format!(
-        "look(queries = {{\"q\": query(test = \"{test}\"{at})}})\n"
+        "{bound}look(queries = {{\"q\": query(test = \"{test}\"{at})}})\n"
     ))
     .expect("the look reads");
     messages(chosen(
@@ -270,6 +287,77 @@ fn a_tests_query_chooses_among_the_calls_that_its_conditions_resolve_to() {
         chosen_of("swept", "sweep(\"vcm\", q(\"0.5 V\"))"),
         [
             "query q's where chooses vcm 0.5 V, at which test swept has no call: a condition of where's that matches no call is refused, so that a look can't come back empty by a misspelling"
+        ]
+    );
+}
+
+#[test]
+fn each_branch_of_a_sum_chooses_by_the_axes_that_it_names() {
+    // A test that runs at -40 and 125 degC alone, as the buffer's static
+    // levels' test does: each branch of a sum is matched on its own axes,
+    // so that the corner's branch reads no temperature, as the nominal
+    // 27 degC that it resolves to, which no call runs at.
+    let every = Pool::default();
+    for written in [
+        "corners(\"ss\")",
+        "temperatures(125)",
+        "corners(\"ss\") + temperatures(125)",
+        "temperatures(125) + corners(\"ss\") * temperatures(-40)",
+    ] {
+        assert_eq!(
+            chosen_in("extremes", Some(written), false, &every),
+            Vec::<String>::new(),
+            "{written}"
+        );
+    }
+    // A branch that matches no call is refused, on its own axes.
+    assert_eq!(
+        chosen_in(
+            "extremes",
+            Some("corners(\"ff\") + temperatures(125)"),
+            false,
+            &every
+        ),
+        [
+            "query q's where chooses corner ff, at which test extremes has no call: a condition of where's that matches no call is refused, so that a look can't come back empty by a misspelling"
+        ]
+    );
+    assert_eq!(
+        chosen_in(
+            "extremes",
+            Some("corners(\"ss\") + temperatures(27)"),
+            false,
+            &every
+        ),
+        [
+            "query q's where chooses 27 degC, at which test extremes has no call: a condition of where's that matches no call is refused, so that a look can't come back empty by a misspelling"
+        ]
+    );
+    // A formula that adds products, a factor of a product, is distributed
+    // over the product's other factors: each branch names a corner and a
+    // temperature.
+    let either = "either = corners(\"ss\") + corners(\"tt\")\n\n";
+    assert_eq!(
+        chosen_with(
+            either,
+            "extremes",
+            Some("temperatures(-40) * either"),
+            false,
+            &every
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        chosen_with(
+            either,
+            "extremes",
+            Some("temperatures(27) * either"),
+            false,
+            &every
+        ),
+        [
+            "query q's where chooses corner ss, 27 degC, at which test extremes has no call: a condition of where's that matches no call is refused, so that a look can't come back empty by a misspelling",
+            "query q's where chooses corner tt, 27 degC, at which test extremes has no call: a condition of where's that matches no call is refused, so that a look can't come back empty by a misspelling",
         ]
     );
 }
@@ -369,7 +457,7 @@ fn a_tests_query_reads_a_test_that_its_pool_runs() {
     assert_eq!(
         chosen_in("plain", None, false, &unknown),
         [
-            "the block's pool names tests that its spec lacks, test_nothing: its tests are test_corners, test_plain, test_swept, test_narrowed, test_area, test_offset"
+            "the block's pool names tests that its spec lacks, test_nothing: its tests are test_corners, test_plain, test_swept, test_narrowed, test_extremes, test_area, test_offset"
         ]
     );
     let leaves_none = Pool {

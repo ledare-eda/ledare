@@ -5580,21 +5580,23 @@ narrows them, by the runner's own selection
 (`spec_runner::plan::effective_test`, whose indices into the full list a call's
 id keeps): a `where` that names an axis that the test's conditions don't state
 is refused, so that a test of no conditions, of one call at the nominal
-condition, refuses any, and each condition of a `where` agrees with a call that
-the pool runs on each axis that it names, a value of the block's own axis in
-either's unit; and it walks each path inside the block on the block's source
-schematic, a net's by the walk of a probe's path (`sim_names::probed`) and a
-terminal's by its instances, its device and the device's terminal. It reads the
-block under test of the block's spec pool before layout as it is before its
-children's forms are spliced into it
-(`RunnerPoolInfo.unspliced_block_under_test`), so that it draws nothing: the
-spliced one would draw each child whose form is extracted, its layout, its
-extraction and its LVS, which a test holds no file that the check reads to be
-made by, at any depth (framework_tests/private/child_forms). So what only
-another netlist than the schematic has it doesn't prove: a net's path of a
-test's query or of one that simulates, after layout or of a block whose pool
-splices its children's forms, that the schematic lacks, as a piece of an
-extracted wire, `y.t1`, is left to the look's tables, which read the pool's
+condition, refuses any, and each condition of each branch of a `where`, a
+product that its sum adds, a formula that adds products distributed over the
+product's other factors, agrees with a call that the pool runs on each axis that
+the branch names, a value of the block's own axis in either's unit, so that
+`corners("ss") + temperatures(125)` chooses each call at ss and each at 125
+degC; and it walks each path inside the block on the block's source schematic, a
+net's by the walk of a probe's path (`sim_names::probed`) and a terminal's by
+its instances, its device and the device's terminal. It reads the block under
+test of the block's spec pool before layout as it is before its children's forms
+are spliced into it (`RunnerPoolInfo.unspliced_block_under_test`), so that it
+draws nothing: the spliced one would draw each child whose form is extracted,
+its layout, its extraction and its LVS, which a test holds no file that the
+check reads to be made by, at any depth (framework_tests/private/child_forms).
+So what only another netlist than the schematic has it doesn't prove: a net's
+path of a test's query or of one that simulates, after layout or of a block
+whose pool splices its children's forms, that the schematic lacks, as a piece of
+an extracted wire, `y.t1`, is left to the look's tables, which read the pool's
 netlist (proposals/looks.md, step 4), and the check's output names each; an
 activity's, whose circuit is never extracted, and a terminal's, an activity's
 alone, are refused. A query that simulates is typed by what its measures reach
@@ -5621,16 +5623,19 @@ conditions (a query's conditions needn't sweep what its measures don't read); a
 lowered spec of each query as a test of no expectations, checked as a spec (a
 test of no expectations is refused, and stays a spec's refusal); `where` matched
 against what a call simulated at (an instance's `at` would hide a test's own
-condition); `where` matched against each of a test's conditions after layout (a
-condition that its `after_layout` leaves out is one that the pool after layout
-never ran); a query of any test of the spec (a sweep's variant's pool plans the
-tests that its sweep names alone, and a pool before layout leaves out a test
-that needs the drawn layout, so that a look of another would read calls that its
-pool never ran); the spliced block under test (a look of a variant whose child
-is extracted would draw the child's layout); every path that the schematic lacks
-refused (a look after layout couldn't read a piece of an extracted wire, which
-only the extracted netlist has); the check in the runner's program (every spec
-pool's planning runs it, so an edit of a look's check would run each again).
+condition); a `where` matched on every axis that any of its branches names (a
+branch of a corner alone would be held to the nominal temperature, at which a
+test of -40 and 125 degC has no call); `where` matched against each of a test's
+conditions after layout (a condition that its `after_layout` leaves out is one
+that the pool after layout never ran); a query of any test of the spec (a
+sweep's variant's pool plans the tests that its sweep names alone, and a pool
+before layout leaves out a test that needs the drawn layout, so that a look of
+another would read calls that its pool never ran); the spliced block under test
+(a look of a variant whose child is extracted would draw the child's layout);
+every path that the schematic lacks refused (a look after layout couldn't read a
+piece of an extracted wire, which only the extracted netlist has); the check in
+the runner's program (every spec pool's planning runs it, so an edit of a look's
+check would run each again).
 
 ## The runner
 

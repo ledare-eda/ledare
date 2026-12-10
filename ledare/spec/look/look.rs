@@ -25,9 +25,10 @@
 //!   conditions or merge them, and of a look after layout as its check after
 //!   layout runs them, a subset where its `after_layout` narrows them
 //!   (`spec_runner::plan::effective_test`): where names no axis that the
-//!   test's conditions don't state, and each of its conditions agrees with a
-//!   call of the test's that the pool runs on each axis that it names
-//!   (`chosen`);
+//!   test's conditions don't state, and each condition of each of its
+//!   branches, the products that its sum adds, agrees with a call of the
+//!   test's that the pool runs on each axis that the branch names
+//!   (`chosen`, `branches`);
 //! - each path inside the block that a column reads, walked on the block's
 //!   source schematic: a net's by the walk that a probe's path takes
 //!   (`sim_names::probed`), and a device's terminal by its instances, its
@@ -49,9 +50,11 @@ use pdk_rust_proto::ledare::Pdk;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Text, loaded};
 use spec_format::axes::TestAxes;
+use spec_format::model::Axis;
 use spec_format::model::{Look, Spec, measure, query};
 use spec_format::{
-    At, Diagnostic, File, Formulas, Inside, Sources, VOLTAGE, check_look, read_look,
+    At, Diagnostic, Expanded, Factor, File, Formulas, Inside, Sources, VOLTAGE, check_look,
+    read_look,
 };
 use spec_runner::plan::{checked, effective_test};
 
@@ -177,10 +180,13 @@ pub fn check(
 /// where `extracted`, a subset where the test's `after_layout` narrows them
 /// (`effective_test`, whose indices into the full list a call's id keeps):
 /// an axis that where names and the test's conditions don't state, or a
-/// condition of where's that agrees with no call that the pool runs. A
-/// where is matched against the test's own conditions, as the spec writes
-/// them, and not against what a call simulated at, which an instance's `at`
-/// changes.
+/// condition of a branch of where's, a product that its sum adds
+/// (`branches`), that agrees with no call that the pool runs on the axes
+/// that the branch names, as each branch chooses by its own axes alone:
+/// `corners("ss") + temperatures(125)` chooses each call at ss and each at
+/// 125 degC. A where is matched against the test's own conditions, as the
+/// spec writes them, and not against what a call simulated at, which an
+/// instance's `at` changes.
 pub fn chosen(
     look: &Look,
     spec: &Spec,
@@ -267,50 +273,96 @@ pub fn chosen(
             ));
             continue;
         }
-        let choices = match resolve(&expanded, pdk) {
-            Ok(choices) => choices,
-            Err(why) => {
-                faults.push((place, why));
-                continue;
-            }
-        };
         let run: Vec<&Condition> = effective
             .run_indices
             .iter()
             .map(|&index| &effective.full_conditions[index])
             .collect();
-        for choice in &choices {
-            if run.iter().any(|call| agrees(call, choice, &named_axes)) {
-                continue;
-            }
-            let before = effective
-                .full_conditions
-                .iter()
-                .any(|call| agrees(call, choice, &named_axes));
-            let message = if before {
-                format!(
-                    "query {}'s where chooses {}, at which test {} runs no call after layout: its after_layout narrows its conditions there, to {}",
-                    asked.name,
-                    shown(choice, &named_axes),
-                    test.name,
-                    listed(
-                        &run.iter()
-                            .map(|call| shown(call, &named_axes))
-                            .collect::<Vec<_>>()
-                    )
-                )
-            } else {
-                format!(
-                    "query {}'s where chooses {}, at which test {} has no call: a condition of where's that matches no call is refused, so that a look can't come back empty by a misspelling",
-                    asked.name,
-                    shown(choice, &named_axes),
-                    test.name
-                )
+        let mut messages: Vec<String> = Vec::new();
+        for branch in branches(&expanded) {
+            // Each branch resolved alone, as the runner resolves it, and
+            // matched on the axes that it names alone.
+            let branch = Expanded::product(&branch);
+            let named = TestAxes::of(&branch);
+            let choices = match resolve(&branch, pdk) {
+                Ok(choices) => choices,
+                Err(why) => {
+                    messages.push(why);
+                    break;
+                }
             };
-            faults.push((place, message));
+            for choice in &choices {
+                if run.iter().any(|call| agrees(call, choice, &named)) {
+                    continue;
+                }
+                let before = effective
+                    .full_conditions
+                    .iter()
+                    .any(|call| agrees(call, choice, &named));
+                let message = if before {
+                    let mut ran: Vec<String> = Vec::new();
+                    for call in &run {
+                        let call = shown(call, &named);
+                        if !ran.contains(&call) {
+                            ran.push(call);
+                        }
+                    }
+                    format!(
+                        "query {}'s where chooses {}, at which test {} runs no call after layout: its after_layout narrows its conditions there, to {}",
+                        asked.name,
+                        shown(choice, &named),
+                        test.name,
+                        listed(&ran)
+                    )
+                } else {
+                    format!(
+                        "query {}'s where chooses {}, at which test {} has no call: a condition of where's that matches no call is refused, so that a look can't come back empty by a misspelling",
+                        asked.name,
+                        shown(choice, &named),
+                        test.name
+                    )
+                };
+                if !messages.contains(&message) {
+                    messages.push(message);
+                }
+            }
         }
+        faults.extend(messages.into_iter().map(|message| (place, message)));
     }
     faults
+}
+
+/// The branches of `expanded`, a where's conditions: each product of the
+/// sum that it is, in their order, a factor that is a sum of its own, a
+/// formula that adds products, distributed over the product's other
+/// factors, so that each branch is a product of axes alone, which name the
+/// axes that it chooses by. `temperatures(-40) * either`, where `either =
+/// corners("ss") + corners("tt")`, is two branches, `temperatures(-40) *
+/// corners("ss")` and `temperatures(-40) * corners("tt")`, whose conditions
+/// are where's, each branch's in the order that the runner resolves them.
+fn branches(expanded: &Expanded) -> Vec<Vec<Axis>> {
+    let mut found = Vec::new();
+    for product in &expanded.products {
+        let mut partial: Vec<Vec<Axis>> = vec![Vec::new()];
+        for factor in product {
+            let options = match factor {
+                Factor::Axis(axis) => vec![vec![axis.clone()]],
+                Factor::Sum(sum) => branches(sum),
+            };
+            partial = partial
+                .iter()
+                .flat_map(|before| {
+                    options.iter().map(move |option| {
+                        let mut after = before.clone();
+                        after.extend(option.iter().cloned());
+                        after
+                    })
+                })
+                .collect();
+        }
+        found.extend(partial);
+    }
+    found
 }
 
 /// Of `spec`'s tests, by name, why `pool` runs none of each that it leaves

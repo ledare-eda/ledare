@@ -137,9 +137,10 @@ nothing and solves nothing of its own.
 
 - **`where` chooses, and plans nothing.** It is written as conditions are. A
   call is exported where its condition agrees with one of `where`'s on every
-  axis that `where` names. Without `where` every call is exported. One of its
-  conditions that matches no call is an error, so a look can't come back empty
-  by a misspelling.
+  axis that its branch names, each product that a sum adds choosing by its own
+  axes: `corners("ss") + temperatures(125)` exports each call at ss and each at
+  125 °C. Without `where` every call is exported. One of its conditions that
+  matches no call is an error, so a look can't come back empty by a misspelling.
 - **It reads only what the pool saved.** An analysis's plot holds what the two
   kinds below state, and the operating point that every simulation keeps holds
   more ([below](#the-operating-point-that-every-simulation-keeps)). A term that
