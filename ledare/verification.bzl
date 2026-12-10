@@ -232,8 +232,11 @@ Makes:
   class reads alone, which every other program that imports the class
   imports, as an input of its own.
 * `name_process`: when `process` is given, the compiled binary
-  `ledare.spec.ProcessGradients` file (`name_process.binpb`, or the
-  `.binpb` passed through).
+  `ledare.spec.ProcessGradients` file, `name_process.binpb`, which the
+  check of its quantities' kinds and dimensions writes, the bytes of the
+  textproto compiled or of the `.binpb` given, once each quantity is of its
+  field's kind and dimension (ledare/checked_quantities.bzl); a file of
+  another kind fails it, and nothing reads it.
 * `name_spec_deps`: what imports the spec as a class
   (ledare/spec/data_spec.py), which the programs that read the spec depend
   on.
@@ -270,7 +273,7 @@ the verification on a process, before layout or after it) and the
             configurable = False,
         ),
         "process": attr.label(
-            doc = "The `ledare.spec.ProcessGradients` textproto (`.txtpb`, compiled to binary) or compiled `.binpb` that states the gradients across the die that the spec assumes, as `//blocks:process.txtpb`, which the spec's expressions read (`process().threshold_gradient`, `process().current_factor_gradient`); None for none.",
+            doc = "The `ledare.spec.ProcessGradients` textproto (`.txtpb`, compiled to binary) or compiled `.binpb` that states the gradients across the die that the spec assumes, as `//blocks:process.txtpb`, which the spec's expressions read (`process().threshold_gradient`, `process().current_factor_gradient`), each quantity of its field's kind and dimension, which `name_process` checks of either; None for none.",
             allow_single_file = [".txtpb", ".binpb"],
             configurable = False,
         ),
