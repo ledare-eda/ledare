@@ -14,7 +14,7 @@ load(
     "ledare_pdk_render",
     "ledare_pool_answers",
 )
-load("//ledare/layout/draw/lowering_cases:construction_qualification.bzl", "construction_qualification_test")
+load("//ledare/layout/draw/lowering_cases:construction_qualification_test.bzl", "construction_qualification_test")
 load(
     "//ledare/pdk:estimates.bzl",
     "estimate_part",

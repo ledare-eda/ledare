@@ -4,7 +4,7 @@
 //! The construction catalogue's finite-grid qualification on one PDK
 //! (proposals/lowering_construction_choices.md, §5, layer 3;
 //! construction_qualification.rs), which the PDK's package runs
-//! (construction_qualification.bzl): each configuration of the matrix
+//! (construction_qualification_test.bzl): each configuration of the matrix
 //! (`matrix`) placed at every 5 nm from 0 past its family's envelope, so
 //! that both sides of the hand-off from the site to its unconditional
 //! fallback are drawn, each placement lowered, its proofs held and its

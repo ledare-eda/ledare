@@ -5376,9 +5376,9 @@ landing in its lane, where the lowering lets no wire stand past its end, and the
 bridges need their overhang for the least area of a short run. The joint-
 enumeration oracle (program/catalogue_oracle_tests.rs) sits in the lowering's
 last directory, and each PDK's `construction_qualification_test` (the drawing's
-lowering cases, construction_qualification.bzl) lowers through the production
-`lower` program, one request per placement, because the drawing may run the
-lowering's program but link none of its crates (directories.bzl), as the
+lowering cases, construction_qualification_test.bzl) lowers through the
+production `lower` program, one request per placement, because the drawing may
+run the lowering's program but link none of its crates (directories.bzl), as the
 runfiles give it, its requests unrecorded. The qualification resolves the sites'
 slots in the drawing's statements of cuts before `finish`, as the drawing of a
 graph of sites must once Stick emits them (step 4); it counts as answered, not
