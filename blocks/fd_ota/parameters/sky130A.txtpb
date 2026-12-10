@@ -81,9 +81,11 @@ cc_multiplier: 3
 # transconductance takes a smaller resistor for its zero, and four 2.7 um
 # strips balance the two worst post-layout phase-margin corners — ff/hl/-40 C
 # (over-damped by high RZ plus wiring R) and sf/ll/125 C (under-damped by low
-# RZ) — across both the left-to-right layout and the step 4a top-to-bottom
-# experiment (where compensation-path wiring resistance was ~175 ohm lower;
-# README.md, "Sizing" and "Post-layout diagnosis and fix (sky130A)").
+# RZ) — across both the left-to-right layout and the top-to-bottom layout
+# (whose tied-terminal Miller-path wiring resistance from M1 drain through RZa
+# and CCa to M6a drain is about 290 ohm lower in its original frame order,
+# 340.6 vs 630.1 ohm, and 300 ohm lower after frame reorder; README.md,
+# "Sizing" and "Post-layout diagnosis and fix (sky130A)").
 rz_length { um: 2.7 }
 rz_multiplier: 4
 # About 50 kohm a side, one strip of 45 um (387 ohm/sq, plus 610 ohm of

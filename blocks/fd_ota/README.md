@@ -368,8 +368,9 @@ pre-layout passing on both PDKs — worst sky130A pre-layout phase margin 61.51
 deg idle / 61.45 deg swing against 60 deg — while balancing the two worst
 post-layout phase-margin corners, `ff/hl/-40 C` over-damped by high RZ plus
 wiring R and `sf/ll/125 C` under-damped by low RZ, across both this layout and
-the step 4a top-to-bottom experiment, whose baseline compensation-path wiring
-resistance was about 175 ohm lower; see
+the top-to-bottom layout, whose tied-terminal Miller-path wiring resistance
+(`M1` drain through `RZa` and `CCa` to `M6a` drain) was about `290 Ω` lower
+(`340.6` vs `630.1 Ω`) in its original frame order; see
 [Post-layout diagnosis and fix](#post-layout-diagnosis-and-fix-sky130a)). The
 kick then found the CMFB loop short: with M13 and M16 at the bias unit's size, a
 sense of 100 kohm and a CMFB pair 32 um wide, the common mode, kicked, took up
@@ -656,10 +657,10 @@ mismatches on both PDKs, zero fill-caused exceptions), and sign-off pass on both
 PDKs. After layout, all 31 spec expectations pass on both PDKs (`gf180mcuD` over
 the full 225-condition grid; `sky130A` over all 225 AC / 45 DC-MC conditions and
 a 25-condition `after_layout` subset on `slewing` and `common_mode_loop`,
-measured locally with PR `#372` — step 22's ngspice discarded-iterate error
-deferral, head `4eb70faf1` — applied; `sky130A`'s post-layout result depends on
-PR `#372` landing, as running `fd_ota_sky130A_postlayout` on this branch without
-PR `#372` stops on the discarded-iterate `res_high_po` line):
+measured locally with PR `#372` (step 22's ngspice discarded-iterate error
+deferral) applied; `sky130A`'s post-layout result depends on PR `#372` landing,
+as running `fd_ota_sky130A_postlayout` on this branch without PR `#372` stops on
+the discarded-iterate `res_high_po` line):
 
 | Post-layout figure (worst) | gf180mcuD (225/225) | sky130A (25/225 trans.) | Limit, gf180mcuD / sky130A |
 | -- | -- | -- | -- |
@@ -707,16 +708,17 @@ extracted netlist recovers the schematic exactly (`72.5807 dB`, `211.010 MHz`,
 `[ff, hl, -40 °C, 1.95 V]`).** `res_high_po`'s TCR is nearly flat
 (`1,360 → 1,390 Ω` across `-40..125 °C`), while `hl`/`hh` raises `RZ` from
 `929 Ω` (`ll`) / `1,145 Ω` (`tt`) to `1,360 Ω`. Adding `633.1 Ω` of
-compensation-path wiring resistance along the Miller loop from `M1`/`M2` drain
-through `RZa`/`RZb` and `CCa`/`CCb` to `M6a`/`M6b` drain — symmetric across both
-halves: `xa`/`xb` (`M1`/`M2` drain to `RZa`/`RZb`) `326.9 Ω`, `na`/`nb`
-(`RZa`/`RZb` to `CCa`/`CCb`) `72.5 Ω`, and `outp`/`outn` (`CCa`/`CCb` to
-`M6a`/`M6b` drain) `233.7 Ω` (with `256.4 Ω` on `xa`/`xb` from `M6a`/`M6b` gate
-to `RZa`/`RZb`, `562.6 Ω` from `M6a`/`M6b` gate to drain) — gives
-`R_eff ≈ 1,993 Ω` (`~5.4× 1/gm6`), pulling the LHP zero from `-172.4` to
-`-120.9 MHz` and collapsing the complex non-dominant pair `f_p2,3` (`|f|`:
-`320.1 → 225.8 MHz`) onto `-40 °C`'s highest-mobility `UGF` (`220.9 MHz`). The
-CMFB loop plays no part (diff-to-CM leakage `< 8e-5`).
+compensation-path wiring resistance (measured as the sum of tied-terminal
+equivalent two-port resistances across the three Miller-loop segments from
+`M1`/`M2` drain through `RZa`/`RZb` and `CCa`/`CCb` to `M6a`/`M6b` drain,
+symmetric across both halves: `xa`/`xb` `M1`/`M2` drain to `RZa`/`RZb`
+`326.9 Ω`, `na`/`nb` `RZa`/`RZb` to `CCa`/`CCb` `72.5 Ω`, and `outp`/`outn`
+`CCa`/`CCb` to `M6a`/`M6b` drain `233.7 Ω`; the branch on `xa`/`xb` from
+`M6a`/`M6b` gate to `RZa`/`RZb` is `256.4 Ω`, giving `562.6 Ω` from `M6a`/`M6b`
+gate to drain) gives `R_eff ≈ 1,993 Ω` (`~5.4× 1/gm6`), pulling the LHP zero
+from `-172.4` to `-120.9 MHz` and collapsing the complex non-dominant pair
+`f_p2,3` (`|f|`: `320.1 → 225.8 MHz`) onto `-40 °C`'s highest-mobility `UGF`
+(`220.9 MHz`). The CMFB loop plays no part (diff-to-CM leakage `< 8e-5`).
 
 | Extracted subset | Effect added to schematic | Effect stripped from extracted |
 | -- | -- | -- |
@@ -753,18 +755,21 @@ fingers per row on `sky130A`, 4 per row on `gf180mcuD`), add `dummies = 1` on
 `-2.2 %` nominal current; all 30 pre-layout expectations pass on both PDKs with
 `sky130A` worst pre-layout phase margin `61.51°` idle / `61.45°` swing, and all
 31 post-layout expectations pass on both PDKs with PR `#372` applied locally for
-`sky130A`). Raising `rz_length` from `2.5` to `2.7 µm` was motivated by the step
-4a top-to-bottom layout experiment (`t3/fd-ota-top-to-bottom` baseline
-`970566fde` vs left-to-right `281fc3742`), where maximum device-to-device
-compensation-path wiring resistance was `~175 Ω` lower (`xa`/`xb` `374` vs
-`431 Ω`, `outp`/`outn` `224` vs `317 Ω`, `na`/`nb` `49` vs `75 Ω`), leaving
+`sky130A`). Raising `rz_length` from `2.5` to `2.7 µm` was motivated by the
+companion top-to-bottom layout (step 4a): measured by the same tied-terminal
+equivalent resistance along `M1` drain → `RZa` → `CCa` → `M6a` drain, the
+top-to-bottom layout in its original frame order (`rz_length = 2.5 µm`) had
+`340.6 Ω` (`xa` `196.9 Ω`, `na` `45.3 Ω`, `outp` `98.5 Ω`) against `630.1 Ω`
+(`xa` `325.3 Ω`, `na` `71.1 Ω`, `outp` `233.7 Ω`) in the left-to-right layout
+with `rz_multiplier = 4` — `289.5 Ω` (`~290 Ω`) lower (and `330.5 Ω`, `299.6 Ω`
+lower, after step 4a's frame reorder and flush input-stage straps) — leaving
 `[sf, ll, 125 °C, 1.95 V]` at `59.49°` idle / `59.42°` swing (`59.97°` swing
-after step 4a's frame reorder `exp3b`) at `2.5 µm`. At `2.7 µm`, left-to-right
-4b holds `61.88°` idle / `61.94°` swing at `[ff, hl, -40 °C, 1.95 V]` (and
-`63.93°` at `[sf, ll, 125 °C, 1.95 V]`), and step 4a's `exp3b` `sky130A`
-post-layout run (measured locally on `tmp/4a-pr372` `484c028af` with PR `#372`)
-passes all 31/31 expectations with worst phase margin `60.94°` idle / `60.88°`
-swing (`[sf, ll, 125 °C, 1.95 V]`, `66.82°` at `[ff, hl, -40 °C, 1.95 V]`).
+after step 4a's frame reorder) at `2.5 µm`. At `2.7 µm`, left-to-right 4b holds
+`61.88°` idle / `61.94°` swing at `[ff, hl, -40 °C, 1.95 V]` (and `63.93°` at
+`[sf, ll, 125 °C, 1.95 V]`), and step 4a's reordered top-to-bottom layout
+(measured locally with PR `#372`) passes all 31/31 expectations with worst phase
+margin `60.94°` idle / `60.88°` swing (`[sf, ll, 125 °C, 1.95 V]`, `66.84°` at
+`[ff, hl, -40 °C, 1.95 V]`).
 
 **Rejected alternatives:**
 
