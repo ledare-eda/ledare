@@ -291,16 +291,18 @@ own, isn't judged: its centroids are apart whatever the gaps, which the matching
 test reports, and a gap changes both members' second moments alike. The check
 holds the centroids, not the second moments: widening a gap with a group's
 members on its two sides in equal shares changes each member's second moment
-about the group's centroid the more, the farther apart the member's centroids on
-the gap's two sides stand, so it parts the second moments of members whose
-centroids there stand at different distances apart, which the matching test
-measures at each size that it draws. Between rows, a pinned gap (`exact_gap`)
-holds them, as do rows that each stand every member's places at one height and
-in its share, as ABBA over BAAB does. A row counts a row of transistors' places,
-a row of capacitor units' and a row of a capacitor's units, and a row of cells'
-subcells' units of each capacitor and fingers of each MOSFET (Subcells). It
-counts no row of resistors, so it holds no group of resistors, in one layout or
-across subcells. The host's fixture `frames.stk.star` places two:
+about the group's centroid along the way the gap widens the more, the farther
+apart that way the member's centroids on the gap's two sides stand, so it
+changes the difference between members whose centroids there stand at different
+distances apart, which the matching test measures at each size that it draws. A
+gap pinned with `exact_gap` moves nothing. Rows that each stand every member's
+places at one height and in its share keep the members' second moments across
+the rows equal whatever the gaps between them, though not those along the rows:
+ABBA over BAAB keeps both, ABBA over ABBA only the first. A row counts a row of
+transistors' places, a row of capacitor units' and a row of a capacitor's units,
+and a row of cells' subcells' units of each capacitor and fingers of each MOSFET
+(Subcells). It counts no row of resistors, so it holds no group of resistors, in
+one layout or across subcells. The host's fixture `frames.stk.star` places two:
 
 ```python
 left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])
