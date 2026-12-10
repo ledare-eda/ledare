@@ -387,6 +387,7 @@ rust_test(
     target_compatible_with = NATIVE,
     deps = REQUEST_TESTING_DEPS + [
         ":passes_rust",
+        "//ledare/layout/model:tech_rust",
         "//ledare/layout/routing:constructions_rust",
         "//ledare/layout/routing/lowering/solve:constraints_rust",
         "//ledare/layout/routing/lowering/solve:metric_rust",

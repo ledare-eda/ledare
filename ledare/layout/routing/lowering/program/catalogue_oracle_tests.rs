@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use buffa::MessageField;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use circuit_rust_proto::ledare::{module, port};
-use constructions::{Bindings, DIRECT, ON_TRACK};
+use constructions::{Access, Bindings, DIRECT, ON_TRACK};
 use failures::{Failure, RefusedKind};
 use graph_rust_proto::ledare::routing as graph;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
@@ -279,31 +279,70 @@ fn tiers(m: &lowering::Request, choice: &[(String, String)]) -> i64 {
         .sum()
 }
 
-/// What a first request gave, a drawing or its failure's words; a fault
-/// panics.
-fn outcome(request: &request::Request) -> Result<Drawn, String> {
+/// The structured outcome of a first request: a drawing, a clean non-stopped
+/// constraint conflict, or a plain-branch proof/exclusion rejection. Unexpected
+/// failures (`Fault`, `Refused`, `WorkLimit`, `Unanchored`, `BoxDependent`,
+/// `Invalid`, or stopped narrowing) panic immediately so malformed fixtures
+/// cannot pass as "no choice".
+enum Outcome {
+    Drawn(Box<Drawn>),
+    Conflict(String),
+    BranchRejected(String),
+}
+
+fn outcome(request: &request::Request) -> Outcome {
     match first(request, Limits::DEFAULT, &mut Untraced) {
-        Ok(Lowered::Drawn(drawn)) => Ok(*drawn),
+        Ok(Lowered::Drawn(drawn)) => Outcome::Drawn(drawn),
         Ok(other) => panic!("a drawing or a failure, not {other:?}"),
-        Err(Stopped::Failed(failure)) => {
-            if let Failure::Refused {
+        Err(Stopped::Failed(failure)) => match failure.as_ref() {
+            Failure::Constraint(cf) => {
+                let Some(conflict) = &cf.conflict else {
+                    return Outcome::BranchRejected(format!("Held({:?}: {})", cf.held, cf.reason));
+                };
+                assert!(
+                    conflict.stopped.is_empty(),
+                    "narrowing stopped at limit: {}",
+                    conflict.stopped
+                );
+                if let Some(sites) = &conflict.sites {
+                    for alt in &sites.alternatives {
+                        if let Some(inner) = &alt.conflict {
+                            assert!(
+                                inner.stopped.is_empty(),
+                                "alternative {} narrowing stopped: {}",
+                                alt.alternative,
+                                inner.stopped
+                            );
+                        }
+                    }
+                }
+                Outcome::Conflict(format!("{cf:?}"))
+            }
+            Failure::Unproven(unproven) => {
+                Outcome::BranchRejected(format!("Unproven({unproven:?})"))
+            }
+            Failure::Refused {
                 kind: RefusedKind::Fault,
                 text,
-            } = failure.as_ref()
-            {
-                panic!("a fault: {text}");
-            }
-            Err(format!("{failure:?}"))
-        }
+            } => panic!("a fault: {text}"),
+            Failure::Refused {
+                kind: RefusedKind::Request,
+                text,
+            } => panic!("malformed request refused: {text}"),
+            other => panic!("unexpected lowering failure: {other:?}"),
+        },
     }
 }
 
 /// `choice` materialized completely into a plain request and lowered by the
 /// plain lowering.
-fn lowered_plain(m: &lowering::Request, choice: &[(String, String)]) -> Result<Drawn, String> {
+fn lowered_plain(m: &lowering::Request, choice: &[(String, String)]) -> Outcome {
     let req = request_testing::request(m);
-    let checked = sites::checked(&req.graph)?;
-    let (graph, stated) = sites::materialized(&checked, &req.stated, choice, true)?;
+    let checked = sites::checked(&req.graph).expect("valid sites");
+    let (graph, stated) = match sites::materialized(&checked, &req.stated, choice, true) {
+        Ok(materialized) => materialized,
+        Err(why) => return Outcome::BranchRejected(format!("materialized: {why}")),
+    };
     assert!(graph.sites.is_empty());
     outcome(&request::Request {
         graph,
@@ -340,34 +379,49 @@ fn oracle(label: &str, m: &lowering::Request) -> Option<Drawn> {
     let mut seen: Vec<String> = Vec::new();
     for choice in assignments(m) {
         match lowered_plain(m, &choice) {
-            Ok(drawn) => {
+            Outcome::Drawn(drawn) => {
                 let k = key(&drawn, tiers(m, &choice));
                 seen.push(format!("{choice:?} => {k:?}"));
                 if best.as_ref().is_none_or(|b| k < *b) {
                     best = Some(k);
                 }
             }
-            Err(failure) => seen.push(format!("{choice:?} => {failure}")),
+            Outcome::Conflict(why) | Outcome::BranchRejected(why) => {
+                seen.push(format!("{choice:?} => {why}"));
+            }
         }
     }
     let joint = outcome(&request_testing::request(m));
     let Some(best) = best else {
-        assert!(
-            joint.is_err(),
-            "{label}: the joint solve drew what no choice draws:\n{}",
-            seen.join("\n")
-        );
+        match joint {
+            Outcome::Conflict(_) => {}
+            Outcome::Drawn(_) => {
+                panic!(
+                    "{label}: the joint solve drew what no choice draws:\n{}",
+                    seen.join("\n")
+                );
+            }
+            Outcome::BranchRejected(why) => {
+                panic!(
+                    "{label}: expected a structured conflict when no choice draws, got {why}\n{}",
+                    seen.join("\n")
+                );
+            }
+        }
         if std::env::var_os("ORACLE_SEEN").is_some() {
             eprintln!("{label}: no choice draws:\n{}", seen.join("\n"));
         }
         return None;
     };
-    let drawn = joint.unwrap_or_else(|failure| {
-        panic!(
-            "{label}: the joint solve failed where a choice draws: {failure}\n{}",
-            seen.join("\n")
-        )
-    });
+    let drawn = match joint {
+        Outcome::Drawn(drawn) => *drawn,
+        Outcome::Conflict(failure) | Outcome::BranchRejected(failure) => {
+            panic!(
+                "{label}: the joint solve failed where a choice draws: {failure}\n{}",
+                seen.join("\n")
+            );
+        }
+    };
     let choice = drawn.choices.sites.clone();
     // Sound: its choice is one that the images keep and the oracle drew,
     // and its drawing names nothing of what it didn't choose.
@@ -375,9 +429,12 @@ fn oracle(label: &str, m: &lowering::Request) -> Option<Drawn> {
         assignments(m).contains(&choice),
         "{label}: the joint solve chose {choice:?}, which the images don't keep"
     );
-    let plain = lowered_plain(m, &choice).unwrap_or_else(|failure| {
-        panic!("{label}: the joint solve's choice {choice:?} doesn't draw plainly: {failure}")
-    });
+    let plain = match lowered_plain(m, &choice) {
+        Outcome::Drawn(plain) => *plain,
+        Outcome::Conflict(failure) | Outcome::BranchRejected(failure) => {
+            panic!("{label}: the joint solve's choice {choice:?} doesn't draw plainly: {failure}");
+        }
+    };
     assert!(!plain.shapes.is_empty(), "{label}: no shapes");
     let others = unchosen(m, &choice);
     for (owner, _) in &drawn.shapes {
@@ -624,27 +681,101 @@ fn interacting_sites_are_chosen_together() {
 
 #[test]
 fn a_cramped_neighbour_moves_a_two_x_via_to_the_free_join_in_either_mirror() {
-    // PR #320's refused case: two cuts across x at both joins, and another
-    // net's m1 metal beside the lower join where the track runs, so that the
-    // wide via fits at the upper join alone; and the pair's mirror image
-    // across x, its neighbour on the other side. One solve each, as each
-    // orientation finds its own keeper.
+    // PR #320's refused case: two cuts across x at both joins, with native
+    // accesses on both joins and another net's routed escape + via beside the
+    // lower join (so the wide two_x via is blocked at the lower join's lane
+    // and must move to the upper join), checked in both x-mirrors and also
+    // with the neighbour beside the upper join (moving the keeper to lower).
     for pdk in PDKS {
-        for mirror in [false, true] {
-            let sign = if mirror { -1 } else { 1 };
-            let mut m = one_site(pdk, (-150, 150), (sign * 450 - 150, sign * 450 + 150));
-            let x = sign * 450 + sign * 520;
-            before(
-                &mut m,
-                "m1",
-                "h",
-                (x.min(x + sign * 400), -2600, x.max(x + sign * 400), 600),
-            );
-            two_cuts(&mut m, "s.upper_via", CutsAxis::X);
-            two_cuts(&mut m, "s.lower_via", CutsAxis::X);
-            let label = format!("cramped mirror {mirror}/{pdk}");
-            let drawn = oracle(&label, &m).expect("a drawing");
-            assert_ne!(chose(&drawn, "s"), "aligned", "{label}");
+        let family = constructions::family(ON_TRACK).expect("the family");
+        let half = tech::Tech::new(request_testing::descriptor(pdk))
+            .expect("tech")
+            .width("m1")
+            .expect("m1 width")
+            / 2;
+        let off = 350_i64;
+        // Neighbour x offset from the cramped join's centre: wide enough for
+        // the reaching escape (min width) + m1 space, too tight for a two_x
+        // m1 pad + m1 space.
+        let cramp = if pdk == "gf180mcuD" { 540_i64 } else { 420_i64 };
+        for (cramp_lower, expected_base) in [(true, "reach_upper"), (false, "reach_lower")] {
+            for mirror in [false, true] {
+                let sign = if mirror { -1 } else { 1 };
+                let (ux, lx) = if cramp_lower {
+                    (0, sign * off)
+                } else {
+                    (sign * off, 0)
+                };
+                let mut m = empty(pdk);
+                pin(&mut m, "u", "g", "m1", (ux - half, 2000, ux + half, 2600));
+                pin(&mut m, "l", "g", "m1", (lx - half, -2600, lx + half, -2000));
+                before(&mut m, "m1", "g", (ux - half, 2000, ux + half, 2600));
+                before(&mut m, "m1", "g", (lx - half, -2600, lx + half, -2000));
+                anchor(&mut m, "tl", "g", (-2000, 0));
+                anchor(&mut m, "tr", "g", (2000, 0));
+                wire(&mut m, "t", "m2", ("tl", "tr"), Direction::RIGHT);
+
+                // Routed neighbour `h` whose m1 escape crosses the channel
+                // right beside the cramped join's x, blocking a wide two_x
+                // via there while leaving the narrow reaching escape clear.
+                let hx = sign * off + sign * cramp;
+                let (hy_pin, hy_via, hd) = if cramp_lower {
+                    ((-2600, -2000), 1200, Direction::UP)
+                } else {
+                    ((2000, 2600), -1200, Direction::DOWN)
+                };
+                pin(
+                    &mut m,
+                    "hp",
+                    "h",
+                    "m1",
+                    (hx - half, hy_pin.0, hx + half, hy_pin.1),
+                );
+                before(
+                    &mut m,
+                    "m1",
+                    "h",
+                    (hx - half, hy_pin.0, hx + half, hy_pin.1),
+                );
+                anchor(&mut m, "htl", "h", (-2000, hy_via));
+                anchor(&mut m, "htr", "h", (2000, hy_via));
+                wire(&mut m, "ht", "m2", ("htl", "htr"), Direction::RIGHT);
+                let mut hv = request_testing::via("hv", "m1", "m2", None, Some(("htl", "htr")));
+                if let Some(graph::__buffa::oneof::node::Kind::Via(v)) = &mut hv.kind {
+                    v.on.get_or_insert_default().layer = "m2".into();
+                }
+                the_graph(&mut m).nodes.push(hv);
+                wire(&mut m, "he", "m1", ("hp", "hv"), hd);
+
+                let mut b = Bindings::new(
+                    "s",
+                    "g",
+                    &[
+                        ("upper_pin", "u"),
+                        ("lower_pin", "l"),
+                        ("track_left", "tl"),
+                        ("track_right", "tr"),
+                        ("escape", "m1"),
+                        ("wire", "m2"),
+                    ],
+                );
+                b.accesses.insert("upper_pin".into(), Access::default());
+                b.accesses.insert("lower_pin".into(), Access::default());
+                the_graph(&mut m)
+                    .sites
+                    .push(constructions::site(family, &b).expect("a site"));
+                two_cuts(&mut m, "s.upper_via", CutsAxis::X);
+                two_cuts(&mut m, "s.lower_via", CutsAxis::X);
+
+                let expected = if mirror {
+                    format!("{expected_base}_right")
+                } else {
+                    format!("{expected_base}_left")
+                };
+                let label = format!("cramped lower={cramp_lower} mirror={mirror}/{pdk}");
+                let drawn = oracle(&label, &m).expect("a drawing");
+                assert_eq!(chose(&drawn, "s"), expected, "{label}");
+            }
         }
     }
 }
@@ -708,14 +839,43 @@ fn gate(
 
 #[test]
 fn a_reachs_cover_is_kept_off_matched_gates_with_its_group() {
-    // Matched gates that `none` keeps every other net's metal off, one under
-    // the channel right of the upper pin, where a reach's piece and its
-    // cover over the corner would stand at the track, co-active with the
-    // group's other members.
-    for pdk in PDKS {
-        let mut m = one_site(pdk, (-150, 150), (500, 800));
-        gate(&mut m, "M1", ("d1", "mg", "sm"), (200, -400, 500, 400));
-        gate(&mut m, "M2", ("d2", "mg", "sm"), (4000, -400, 4300, 400));
+    // Matched gates under `SameMetal::EQUAL`, both crossed identically by the
+    // m2 track:
+    // 1. Positive control: tight offset (fixed m1-width pins 280 nm apart, so
+    //    neither `aligned` nor `two_vias` fits) with `M1` clear of the site
+    //    draws a `reach_*` alternative with its `turn`-owned `CopperGroup`
+    //    cover while `SameMetal::EQUAL` holds.
+    // 2. Negative control: moving `M1` onto that same tight-offset reach's
+    //    piece and cover makes the site infeasible (clean conflict matching
+    //    plain enumeration), proving `SameMetal::EQUAL` keeps the reach and
+    //    its cover off `M1`.
+    let build = |pdk: &str, m1_x: (i64, i64)| {
+        let half = tech::Tech::new(request_testing::descriptor(pdk))
+            .expect("tech")
+            .width("m1")
+            .expect("m1 width")
+            / 2;
+        let mut m = empty(pdk);
+        pin(&mut m, "u", "g", "m1", (-half, 2000, half, 2600));
+        pin(
+            &mut m,
+            "l",
+            "g",
+            "m1",
+            (280 - half, -2600, 280 + half, -2000),
+        );
+        anchor(&mut m, "tl", "g", (-3000, 0));
+        anchor(&mut m, "tr", "g", (4500, 0));
+        wire(&mut m, "t", "m2", ("tl", "tr"), Direction::RIGHT);
+        let site = on_track("s", "g", "u", "l", ("tl", "tr"));
+        the_graph(&mut m).sites.push(site);
+        gate(
+            &mut m,
+            "M1",
+            ("d1", "mg", "sm"),
+            (m1_x.0, -300, m1_x.1, 300),
+        );
+        gate(&mut m, "M2", ("d2", "mg", "sm"), (3000, -300, 3300, 300));
         let module = m
             .circuit
             .get_or_insert_default()
@@ -727,8 +887,6 @@ fn a_reachs_cover_is_kept_off_matched_gates_with_its_group() {
                     circuit_rust_proto::ledare::MatchGroup {
                         members: vec!["M1".into(), "M2".into()],
                         geometry: vec![
-                            circuit_rust_proto::ledare::match_group::Geometry::NO_UNRELATED_CONDUCTORS
-                                .into(),
                             circuit_rust_proto::ledare::match_group::Geometry::EQUAL_METAL_COVERAGE
                                 .into(),
                         ],
@@ -741,10 +899,35 @@ fn a_reachs_cover_is_kept_off_matched_gates_with_its_group() {
         the_graph(&mut m).same_metals.push(graph::SameMetal {
             name: "kept".into(),
             members: vec!["M1".into(), "M2".into()],
-            coverage: graph::same_metal::Coverage::NONE.into(),
+            coverage: graph::same_metal::Coverage::EQUAL.into(),
             ..Default::default()
         });
-        oracle(&format!("keep-off covers/{pdk}"), &m);
+        m
+    };
+    for pdk in PDKS {
+        // Positive control: M1 sits clear of the site, so reach draws its cover.
+        let clear = build(pdk, (-1800, -1500));
+        let drawn = oracle(&format!("keep-off covers clear/{pdk}"), &clear)
+            .expect("reach draws with cover under SameMetal::EQUAL");
+        let chosen = chose(&drawn, "s");
+        assert!(
+            chosen.starts_with("reach_"),
+            "{pdk}: expected reach, got {chosen}"
+        );
+        assert!(
+            drawn
+                .shapes
+                .iter()
+                .any(|(owner, _)| owner == &format!("s.{chosen}.turn")),
+            "{pdk}: expected reach cover owned by turn"
+        );
+
+        // Negative control: M1 sits right under the reach and its cover.
+        let blocked = build(pdk, (0, 300));
+        assert!(
+            oracle(&format!("keep-off covers blocked/{pdk}"), &blocked).is_none(),
+            "{pdk}: reach and its cover must be kept off M1"
+        );
     }
 }
 

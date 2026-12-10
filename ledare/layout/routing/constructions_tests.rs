@@ -216,6 +216,17 @@ fn malformed_alternatives_are_refused() {
         "which is at least 1",
     );
     refused_with(
+        DIRECT,
+        |f| {
+            for name in ["jog_right", "jog_left"] {
+                for j in &mut alt(f, name).junctions {
+                    j.layer = "$wire".into();
+                }
+            }
+        },
+        "ends at the junction",
+    );
+    refused_with(
         ON_TRACK,
         |f| {
             f.slots

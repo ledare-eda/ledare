@@ -1687,6 +1687,25 @@ rust_test(
     ],
 )
 
+# Unit tests for the construction qualification's structured conflict
+# classifier, infeasible-interval checks, and balanced shard partitioning
+# (construction_qualification_unit_tests.rs). Small: pure unit tests (< 1 s).
+rust_test(
+    name = "construction_qualification_unit_test",
+    size = "small",
+    srcs = ["construction_qualification_unit_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "construction_qualification_unit_tests.rs",
+    edition = RUST_EDITION,
+    deps = [
+        ":expansion_cases",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "@crates//:buffa",
+    ],
+)
+
 # The construction catalogue's finite-grid qualification of each PDK
 # (construction_qualification_tests.rs), which the PDK's package runs as its
 # `construction_qualification_test` (construction_qualification.bzl): manual

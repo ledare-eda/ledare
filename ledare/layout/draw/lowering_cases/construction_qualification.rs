@@ -40,6 +40,7 @@ use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
 use graph_rust_proto::ledare::routing::{self as graph, boundary, segment};
+use lowering_rust_proto::ledare::lowering;
 use pdk_classes::{MosfetSize, Pdk};
 use pdk_rust_proto::ledare::Pdk as PdkDescriptor;
 use placement_rust_proto::ledare::rows::Placed;
@@ -736,6 +737,278 @@ pub struct Finished {
     pub seconds: [f64; 3],
 }
 
+/// Why a placement did not finish: a lowering constraint conflict, carrying
+/// its structured [`lowering::Conflict`] alongside the formatted message, or
+/// any other failure (a work limit, an unproven separation, a request/fault
+/// refusal, a conflictless `Held` error, `said`, `finish`, or an unreachable
+/// offset).
+#[derive(Clone, Debug)]
+pub enum Failed {
+    Conflict {
+        conflict: Box<lowering::Conflict>,
+        text: String,
+    },
+    Other(String),
+}
+
+impl Failed {
+    /// The human-readable refusal message.
+    pub fn text(&self) -> &str {
+        match self {
+            Failed::Conflict { text, .. } | Failed::Other(text) => text,
+        }
+    }
+}
+
+/// Whether `row` references `needle` in its structured routing-object names,
+/// variable terms, source, or reason (ruled-out site orders record the pair's
+/// items in `reason` while putting the site name in `names`).
+fn row_references(row: &lowering::ConflictRow, needle: &str) -> bool {
+    row.names.iter().any(|n| n.contains(needle))
+        || row.terms.iter().any(|t| t.variable.contains(needle))
+        || row.source.contains(needle)
+        || row.reason.contains(needle)
+}
+
+/// Whether `conflict` has a non-empty, non-stopped set of rows, and if
+/// `needle` is given, at least one row referencing it.
+fn clean_conflict(conflict: &lowering::Conflict, needle: Option<&str>) -> bool {
+    conflict.stopped.is_empty()
+        && !conflict.rows.is_empty()
+        && needle.is_none_or(|n| conflict.rows.iter().any(|r| row_references(r, n)))
+}
+
+/// Whether `alternative` is cleanly explained: either excluded before the
+/// joint solve with a non-empty reason (and no conflict), or backed by a
+/// non-stopped, non-empty per-alternative conflict.
+fn clean_alternative(alternative: &lowering::AlternativeConflict) -> bool {
+    if !alternative.excluded.is_empty() {
+        return alternative.conflict.as_option().is_none();
+    }
+    alternative
+        .conflict
+        .as_option()
+        .is_some_and(|c| clean_conflict(c, None))
+}
+
+/// Whether `alternative` implicates `needle`, either in its exclusion reason
+/// or in its per-alternative conflict rows.
+fn alternative_references(alternative: &lowering::AlternativeConflict, needle: &str) -> bool {
+    alternative.excluded.contains(needle)
+        || alternative
+            .conflict
+            .as_option()
+            .is_some_and(|c| clean_conflict(c, Some(needle)))
+}
+
+/// Whether a live (non-excluded) alternative's conflict in a neighbour case
+/// has an expected cause: either it implicates the neighbour `"h.h/"`, or
+/// it is `two_vias` failing between its own two vias while the straps stand
+/// closer than two vias fit.
+fn neighbour_alternative_explained(alternative: &lowering::AlternativeConflict) -> bool {
+    if !clean_alternative(alternative) {
+        return false;
+    }
+    if !alternative.excluded.is_empty() {
+        return true;
+    }
+    alternative_references(alternative, "h.h/")
+        || (alternative.alternative == "two_vias"
+            && alternative_references(alternative, "g.joins.two_vias."))
+}
+
+/// Whether `failure` of `config` at an offset that `opens` the site proves
+/// that no construction exists, rather than a dead zone or a budget stop:
+/// - `Failed::Other` (work limits, unproven proofs, faults, finish refusals)
+///   is never accepted;
+/// - any stopped outer or per-alternative conflict narrowing is rejected;
+/// - for [`Cuts::Conflicting`], the offset must be inside the envelope, the
+///   conflict must implicate the site (`g.joins`) with `two_vias` as its lone
+///   offered alternative cleanly explained and referencing `g.joins.two_vias.`;
+/// - for [`Family::OnTrack`] with [`Neighbour::Crossing`] or
+///   [`Neighbour::Cramped`], every alternative in `conflict.sites` (when
+///   present) must be cleanly explained (non-empty `site` and `alternatives`,
+///   no stopped narrowing, every live alternative implicating `"h.h/"` or, for
+///   `two_vias`, its own vias), and the conflict or at least one alternative
+///   must implicate the neighbour's wire `"h.h/"`;
+/// - all other configurations accept no conflict.
+pub fn no_construction(config: &Config, opens: bool, failure: &Failed) -> bool {
+    let Failed::Conflict { conflict, .. } = failure else {
+        return false;
+    };
+    if !clean_conflict(conflict, None) {
+        return false;
+    }
+    if config.cuts == Cuts::Conflicting {
+        if !opens {
+            return false;
+        }
+        let Some(sites) = conflict.sites.as_option() else {
+            return false;
+        };
+        if sites.site != "g.joins" || sites.alternatives.len() != 1 {
+            return false;
+        }
+        let only = &sites.alternatives[0];
+        return only.alternative == "two_vias"
+            && clean_alternative(only)
+            && (alternative_references(only, "g.joins.two_vias.")
+                || clean_conflict(conflict, Some("g.joins.two_vias.")));
+    }
+    if config.family == Family::OnTrack && config.neighbour != Neighbour::Clear {
+        if let Some(sites) = conflict.sites.as_option() {
+            if !opens || sites.site != "g.joins" || sites.alternatives.is_empty() {
+                return false;
+            }
+            if !sites
+                .alternatives
+                .iter()
+                .all(neighbour_alternative_explained)
+            {
+                return false;
+            }
+            return clean_conflict(conflict, Some("h.h/"))
+                || sites
+                    .alternatives
+                    .iter()
+                    .any(|a| alternative_references(a, "h.h/"));
+        }
+        return clean_conflict(conflict, Some("h.h/"));
+    }
+    false
+}
+
+/// Checks that the infeasible offsets of a whole-grid unit of `config` form
+/// the expected single interval with drawn placements on the expected sides:
+/// - for [`Cuts::Conflicting`], `infeasible` must be a strict prefix of
+///   `offsets`, at least one offset must draw, and the last offset must draw;
+/// - for [`Family::OnTrack`] with a neighbour, if `infeasible` is non-empty,
+///   it must be a single contiguous interior slice of `offsets` with both the
+///   first and last offsets drawn;
+/// - for all other configurations, `infeasible` must be empty.
+pub fn validate_infeasible(
+    config: &Config,
+    offsets: &[i64],
+    chosen: &BTreeMap<i64, String>,
+    infeasible: &[i64],
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    let label = config.label();
+    if offsets.is_empty() {
+        return errors;
+    }
+    let first = offsets[0];
+    let last = *offsets.last().expect("non-empty offsets");
+    if config.cuts == Cuts::Conflicting {
+        if chosen.is_empty() {
+            errors.push(format!("{label}: conflicting cuts drew no offset at all"));
+            return errors;
+        }
+        if !chosen.contains_key(&last) {
+            errors.push(format!(
+                "{label}: conflicting cuts did not draw at the end of the grid ({last} nm)"
+            ));
+        }
+        if !offsets.starts_with(infeasible) {
+            errors.push(format!(
+                "{label}: conflicting cuts infeasible offsets {infeasible:?} are not a \
+                 contiguous prefix of the grid"
+            ));
+        }
+        if let Some(&first_drawn) = chosen.keys().next()
+            && infeasible.iter().any(|&o| o >= first_drawn)
+        {
+            errors.push(format!(
+                "{label}: conflicting cuts had an infeasible offset at or past the first drawn \
+                 offset ({first_drawn} nm)"
+            ));
+        }
+        return errors;
+    }
+    if config.family == Family::OnTrack && config.neighbour != Neighbour::Clear {
+        if infeasible.is_empty() {
+            return errors;
+        }
+        let contiguous = offsets
+            .iter()
+            .position(|&o| o == infeasible[0])
+            .is_some_and(|start| offsets.get(start..start + infeasible.len()) == Some(infeasible));
+        if !contiguous {
+            errors.push(format!(
+                "{label}: infeasible offsets {infeasible:?} do not form a single contiguous \
+                 interval"
+            ));
+        }
+        if !chosen.contains_key(&first) {
+            errors.push(format!(
+                "{label}: expected a drawn placement before the infeasible interval at {first} nm"
+            ));
+        }
+        if !chosen.contains_key(&last) {
+            errors.push(format!(
+                "{label}: expected a drawn placement after the infeasible interval at {last} nm"
+            ));
+        }
+        return errors;
+    }
+    if !infeasible.is_empty() {
+        errors.push(format!(
+            "{label}: unexpected infeasible offsets {infeasible:?}"
+        ));
+    }
+    errors
+}
+
+/// Whether `config` must stay as one whole-grid unit (not split into chunks)
+/// so its infeasible interval and both drawn sides are checked together.
+pub fn whole_unit(config: &Config) -> bool {
+    config.cuts == Cuts::Conflicting
+        || (config.family == Family::OnTrack && config.neighbour != Neighbour::Clear)
+}
+
+/// Partitions `unit_lengths` (the offset count of each unit) across `total`
+/// shards and returns the unit indices assigned to `index`, keeping chunked
+/// units of the same configuration contiguous while giving whole-grid units
+/// dedicated shards when enough shards exist so no shard is overloaded.
+pub fn shard_units(unit_lengths: &[usize], chunk: usize, index: usize, total: usize) -> Vec<usize> {
+    if total <= 1 {
+        return (0..unit_lengths.len()).collect();
+    }
+    let whole: Vec<usize> = unit_lengths
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &len)| (len > chunk).then_some(i))
+        .collect();
+    let chunked: Vec<usize> = unit_lengths
+        .iter()
+        .enumerate()
+        .filter_map(|(i, &len)| (len <= chunk).then_some(i))
+        .collect();
+    if whole.len() < total {
+        if index < whole.len() {
+            return vec![whole[index]];
+        }
+        let rest_shards = total - whole.len();
+        let rest_index = index - whole.len();
+        let from = chunked.len() * rest_index / rest_shards;
+        let to = chunked.len() * (rest_index + 1) / rest_shards;
+        return chunked[from..to].to_vec();
+    }
+    // Fewer shards than whole-grid units: assign whole units greedily to the
+    // lightest shard, then append contiguous slices of chunked units.
+    let mut loads = vec![0_usize; total];
+    let mut assigned = vec![Vec::new(); total];
+    for i in whole {
+        let best = (0..total).min_by_key(|&s| loads[s]).expect("total > 0");
+        loads[best] += unit_lengths[i];
+        assigned[best].push(i);
+    }
+    let from = chunked.len() * index / total;
+    let to = chunked.len() * (index + 1) / total;
+    assigned[index].extend_from_slice(&chunked[from..to]);
+    assigned.swap_remove(index)
+}
+
 /// A statement of two cuts along `along` at `at`.
 fn two_cuts(at: &str, along: CutsAxis) -> Statement {
     Statement {
@@ -832,26 +1105,47 @@ impl Prepared {
 
     /// The configuration placed with its first join's straps `offset`
     /// apart, its graph of the joined nets the sites or the fallbacks,
-    /// lowered, applied and finished; or the words of the first step that
-    /// failed.
-    pub fn at(&self, offset: i64) -> Result<Finished, String> {
+    /// lowered, applied and finished; or the structured failure of the first
+    /// step that failed.
+    pub fn at(&self, offset: i64) -> Result<Finished, Failed> {
         let config = &self.config;
         let label = format!("{} at {offset} nm", config.label());
         let started = std::time::Instant::now();
-        let package = package(&self.desc, config, self.lengthened(offset)?);
+        let package = package(
+            &self.desc,
+            config,
+            self.lengthened(offset).map_err(Failed::Other)?,
+        );
         let tag = format!("{}_{offset}", config.tag());
         let placed = self.placed.again(&tag, &package);
         let placing = started.elapsed().as_secs_f64();
         let placed_offset = first_offset(config, &placed.rows);
         let mut expanded = self.base.clone();
-        let mut chosen = self.graph_of(&mut expanded, &placed.rows, offset)?;
+        let mut chosen = self
+            .graph_of(&mut expanded, &placed.rows, offset)
+            .map_err(Failed::Other)?;
         let name = format!("{tag}.stk");
         let lowered = LoweredFixture::lower_expanded_unrecorded(placed, &name, expanded, true)
             .map_err(|f| {
-                format!(
+                let text = format!(
                     "{label}: the lowering refused: {}",
                     f.refusal.failure.said()
-                )
+                );
+                if let Some(lowering::failure::Failure::Conflict(cf)) = f
+                    .refusal
+                    .lowering
+                    .as_deref()
+                    .and_then(|l| l.failure.as_ref())
+                    .and_then(|m| m.failure.as_ref())
+                    && let Some(conflict) = cf.conflict.as_option()
+                {
+                    Failed::Conflict {
+                        conflict: Box::new(conflict.clone()),
+                        text,
+                    }
+                } else {
+                    Failed::Other(text)
+                }
             })?;
         let LoweredFixture {
             mut drawing,
@@ -877,13 +1171,15 @@ impl Prepared {
                 let choice = choices
                     .iter()
                     .find(|c| c.site == site.name)
-                    .ok_or_else(|| format!("{label}: no choice of {}", site.name))?;
+                    .ok_or_else(|| Failed::Other(format!("{label}: no choice of {}", site.name)))?;
                 names.push(choice.alternative.clone());
                 let alternative = site
                     .alternatives
                     .iter()
                     .find(|a| a.name == choice.alternative)
-                    .ok_or_else(|| format!("{label}: no alternative {}", choice.alternative))?;
+                    .ok_or_else(|| {
+                        Failed::Other(format!("{label}: no alternative {}", choice.alternative))
+                    })?;
                 bound.extend(
                     alternative
                         .bindings
@@ -903,22 +1199,27 @@ impl Prepared {
             script: false,
         };
         draw_lowering::applied::said(&mut drawing, &inputs, &expanded, &said)
-            .map_err(|r| format!("{label}: said: {}", r.failure.said()))?;
+            .map_err(|r| Failed::Other(format!("{label}: said: {}", r.failure.said())))?;
         let (checked, failure) = draw_finishing::checked(&mut drawing, &mut inputs);
         if let Some(failure) = failure {
-            return Err(format!("{label}: finish failed: {}", failure.said()));
+            return Err(Failed::Other(format!(
+                "{label}: finish failed: {}",
+                failure.said()
+            )));
         }
         if let Some(refusal) = checked.refusal {
-            return Err(format!("{label}: finish refused the cell: {refusal}"));
+            return Err(Failed::Other(format!(
+                "{label}: finish refused the cell: {refusal}"
+            )));
         }
         let written = checked
             .written
-            .ok_or_else(|| format!("{label}: finish wrote nothing"))?;
+            .ok_or_else(|| Failed::Other(format!("{label}: finish wrote nothing")))?;
         let bytes = written
             .files
             .into_iter()
             .find(|(flag, _)| *flag == "--cells")
-            .ok_or_else(|| format!("{label}: no cells written"))?
+            .ok_or_else(|| Failed::Other(format!("{label}: no cells written")))?
             .1;
         let library = Library::decode_from_slice(&bytes).expect("the finished cells");
         let finishing = started.elapsed().as_secs_f64() - placing - lowering;

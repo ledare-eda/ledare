@@ -487,11 +487,13 @@ fn alternative_checked(
         }
         vias.insert(via.id.as_str(), (via.bottom.as_str(), via.top.as_str()));
     }
+    let mut junctions: HashMap<&str, &str> = HashMap::new();
     for junction in &alternative.junctions {
         layer(
             &format!("the junction {}", quoted(&junction.id)),
             &junction.layer,
         )?;
+        junctions.insert(junction.id.as_str(), junction.layer.as_str());
     }
     let mut ends: HashMap<&str, usize> = HashMap::new();
     let mut segments: HashMap<&str, &ConstructionSegment> = HashMap::new();
@@ -513,6 +515,16 @@ fn alternative_checked(
                     "{of}: {what} on {} ends at the via {}, which doesn't reach its layer",
                     quoted(&s.layer),
                     quoted(end)
+                ));
+            }
+            if let Some(j_layer) = junctions.get(end.as_str())
+                && *j_layer != s.layer
+            {
+                return Err(format!(
+                    "{of}: {what} on {} ends at the junction {}, which is on {}",
+                    quoted(&s.layer),
+                    quoted(end),
+                    quoted(j_layer)
                 ));
             }
             *ends.entry(end.as_str()).or_default() += 1;

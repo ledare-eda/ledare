@@ -97,28 +97,12 @@ fn violations(tech: &Tech, library: &Library, name: &str) -> i64 {
     report.violations
 }
 
-/// Whether `failure` of `config` says that no construction exists, rather
-/// than that the lowering missed one: the lowering's clean conflict of its
-/// constraints, where conflicting cuts leave two vias alone before the
-/// first offset that draws (`before_any`), or, where a neighbour stands
-/// beside, where the conflict names the neighbour's wire ("h"), whose
-/// escape or via stands in a join's own lane.
-fn no_construction(config: &Config, before_any: bool, failure: &str) -> bool {
-    const CONFLICT: &str = "the lowering refused: contradictory geometry constraints";
-    if !failure.contains(CONFLICT) {
-        return false;
-    }
-    if config.cuts == q::Cuts::Conflicting {
-        return before_any;
-    }
-    config.neighbour != q::Neighbour::Clear && failure.contains("h.h/")
-}
-
 /// A unit of the test's work: a configuration's offsets, in order, and the
 /// offset after them, which it lowers to see a transition at its end
-/// (`overlap`), none at the grid's end. A configuration of conflicting cuts
-/// is one unit, as its offsets where no construction exists must all come
-/// before the first that draws; any other is cut into units of `CHUNK`.
+/// (`overlap`), none at the grid's end. Any configuration that can have an
+/// infeasible interval (`q::whole_unit`) stays one unit so its interval and
+/// both drawn sides are checked together; any other is cut into units of
+/// `CHUNK`.
 struct Unit {
     config: usize,
     offsets: Vec<i64>,
@@ -138,7 +122,7 @@ fn units(matrix: &[Config], step: i64) -> Vec<Unit> {
             .into_iter()
             .filter(|o| o % step == 0)
             .collect();
-        let size = if config.cuts == q::Cuts::Conflicting {
+        let size = if q::whole_unit(config) {
             offsets.len()
         } else {
             CHUNK
@@ -195,12 +179,18 @@ fn qualified(prepared: &q::Prepared, unit: &Unit) -> Qualified {
             }
             // The next unit's first offset: its own unit reports it.
             Err(_) if last => {}
-            Err(failure) if no_construction(config, chosen.is_empty(), &failure) => {
+            Err(failure) if q::no_construction(config, prepared.opens(offset), &failure) => {
                 infeasible.push(offset);
             }
-            Err(failure) => failures.push(failure),
+            Err(failure) => failures.push(failure.text().to_string()),
         }
     }
+    failures.extend(q::validate_infeasible(
+        config,
+        &unit.offsets,
+        &chosen,
+        &infeasible,
+    ));
     // Both sides of the hand-off: a site within the envelope, the fallback
     // beyond it.
     for (offset, construction) in &chosen {
@@ -250,13 +240,15 @@ fn every_grid_point_draws_and_finishes_and_each_transition_passes_drc() {
         .into_iter()
         .filter(|c| only.split('|').any(|part| c.label().contains(part)))
         .collect();
-    // Each shard's units a run of the matrix's, so that it prepares few
-    // configurations.
+    // Whole-grid configurations get dedicated shards when enough shards exist,
+    // and chunked configurations stay in contiguous runs so each shard
+    // prepares few configurations.
     let all = units(&matrix, step);
-    let (from, to) = (all.len() * index / total, all.len() * (index + 1) / total);
+    let lengths: Vec<usize> = all.iter().map(|u| u.offsets.len()).collect();
     let mut failures = Vec::new();
     let mut prepared: Option<q::Prepared> = None;
-    for unit in &all[from..to] {
+    for u in q::shard_units(&lengths, CHUNK, index, total) {
+        let unit = &all[u];
         let config = &matrix[unit.config];
         if prepared.as_ref().is_none_or(|p| p.config != *config) {
             prepared = Some(q::prepare(config));
