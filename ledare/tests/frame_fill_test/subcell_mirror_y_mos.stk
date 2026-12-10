@@ -3,8 +3,8 @@
 
 """
     A frame holding a `mirror_y`-only transistor-pair subcell (no `|`) beside an unmirrored bias
-    frame (proposals/frame_fill.md, step 9). The subcell `pair` draws M1 over a substrate tie over
-    M2 under a whole-frame `mirror_y` with no `|` axis, so `Part.axis` is false and
+    frame (proposals/done/frame_fill.md, step 9). The subcell `pair` draws M1 over a substrate tie
+    over M2 under a whole-frame `mirror_y` with no `|` axis, so `Part.axis` is false and
     `Part.top_to_bottom` is true, and its cell records its own axis height (`twice_axis_y`). The
     parent frame `left` places `pair` alone and relies on that height (`mirror_y(axis = stage)`),
     mirroring its strip top to bottom with no `axis_x`. Its `vss` leaves `pair` at its middle tie

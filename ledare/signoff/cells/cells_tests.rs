@@ -2247,7 +2247,8 @@ fn branched_hand_drawn_active_reports_ambiguity_and_unchecked_skips_it() {
 /// Documents the inherited hand-drawn end-calculation behavior on a stepped
 /// narrower terminal extension (`stepped_end_cells`) and an L-shaped drain
 /// elbow (`l_cells`), matching `main` (recorded as a known limitation in
-/// `docs/internal/decisions/signoff.md` and `docs/proposals/frame_fill.md`).
+/// `docs/internal/decisions/signoff.md` and
+/// `docs/proposals/done/frame_fill.md`).
 #[test]
 fn hand_drawn_stepped_end_and_l_elbow_match_main_end_calculation() {
     let pdk_bytes = gf180().encode_to_vec();

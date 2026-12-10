@@ -5,7 +5,7 @@
 shared differential outputs outn and outp, each mirrored top to bottom about a
 substrate/well tie of a different net. Used to test `align_axes` aligning
 different-net axis rails without a strap and mirrored differential signal
-wiring between frames with `mirror_y(columns = {...})` (proposals/frame_fill.md,
+wiring between frames with `mirror_y(columns = {...})` (proposals/done/frame_fill.md,
 step 11)."""
 
 ports([

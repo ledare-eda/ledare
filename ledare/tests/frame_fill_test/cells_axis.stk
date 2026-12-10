@@ -3,8 +3,8 @@
 
 """
     A frame that relies on its subcell's own axis height for its strip's fill
-    (proposals/frame_fill.md, step 7). The subcell, `quad`, draws M1 | M2 over a substrate tie over
-    M3 | M4, each pair about its own axis, the whole its own image top to bottom under its own
+    (proposals/done/frame_fill.md, step 7). The subcell, `quad`, draws M1 | M2 over a substrate tie
+    over M3 | M4, each pair about its own axis, the whole its own image top to bottom under its own
     `mirror_y`, which records the height about which in its cell: its correspondence's centre and
     its tie's, which agree. Its placer's frame holds it alone, its own image, and its `mirror_y`,
     which pairs no node of its own, says that it relies on that height (`axis = stage`), the frame's

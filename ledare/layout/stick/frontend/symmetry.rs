@@ -2879,7 +2879,7 @@ pub(crate) fn top_to_bottom_devices(variant: &Variant, facts: &Facts) -> BTreeSe
 /// `within`) on its one frame — i.e., passive pairs scoped only to `within`
 /// or `half_turn` without a whole-frame `mirror_y`, or in a subcell of frames
 /// side by side (which neither mirror the subcell's fill top to bottom nor
-/// record `Geometry.twice_axis_y`; proposals/frame_fill.md, step 9). A
+/// record `Geometry.twice_axis_y`; proposals/done/frame_fill.md, step 9). A
 /// single-frame subcell with a whole-frame `mirror_y` carries
 /// `Part.top_to_bottom = true` and is accepted.
 pub(crate) fn subcell_capacitor_pairs(variant: &Variant) -> Vec<Diagnostic> {

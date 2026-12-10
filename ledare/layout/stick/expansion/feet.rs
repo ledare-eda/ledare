@@ -3,7 +3,7 @@
 
 //! A row of capacitor units' feet, the ends of its units' legs, that a wire
 //! of a track in the channel on the row's legs' side takes (stick_format.md,
-//! "Passive rows"; proposals/frame_fill.md, "Joining it"): the one wire of
+//! "Passive rows"; proposals/done/frame_fill.md, "Joining it"): the one wire of
 //! a passive row's own frame that takes the row's terminals, as the front
 //! end holds it.
 //!

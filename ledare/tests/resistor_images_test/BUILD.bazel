@@ -13,8 +13,8 @@ package(
 )
 
 # End-to-end flat fixtures for resistor rows mirrored top to bottom
-# (docs/proposals/frame_fill.md, step 8): single-frame `mirror_y` (inward taps,
-# outward taps, quarter-turned 90/90 and 270/270), single-frame `half_turn`
+# (docs/proposals/done/frame_fill.md, step 8): single-frame `mirror_y` (inward
+# taps, outward taps, quarter-turned 90/90 and 270/270), single-frame `half_turn`
 # (upright 0/180 and quarter-turned 90/270), and multi-frame diagrams and a
 # matching procedural script with a `mirror_y` resistor frame (establishing its
 # strip axis from resistor row images alone, and with a middle rail) beside an

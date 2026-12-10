@@ -4,7 +4,7 @@
 """A subcell whose capacitor pair is mirrored both left to right (`C1 | C2`
 over `C2 | C1`) and top to bottom (`top_to_bottom()` with
 `images = [("upper", "lower")]`), placed by the parent's `left` frame beside an
-unmirrored `side` frame (proposals/frame_fill.md, step 9). Keeping vertical
+unmirrored `side` frame (proposals/done/frame_fill.md, step 9). Keeping vertical
 (`Part.left_to_right_devices`) and horizontal (`Part.top_to_bottom_devices`)
 pair evidence apart ensures the parent's `left` strip keeps both `axis_x` and
 `twice_axis_y`."""

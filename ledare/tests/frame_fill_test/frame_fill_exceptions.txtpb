@@ -326,7 +326,7 @@ known_violation {
   why: "vss's resistance between M1's and M3's sources against M2's and "
        "M4's: the two frames stand mirrored about two heights, so the "
        "wiring between them is the image of nothing, which one axis across "
-       "frames would hold (proposals/frame_fill.md, Left for later); the "
+       "frames would hold (proposals/done/frame_fill.md, Left for later); the "
        "fill, floating, adds no resistance, and every coupling matches its "
        "image"
   item { name: "resistance on vss between M1.s and M3.s" }
@@ -338,7 +338,7 @@ known_violation {
   why: "vss's resistance between MN1's and MN4's sources against MN2's and "
        "MN3's: each frame is mirrored about its own axis, so the wiring "
        "between them is the image of nothing, which one axis across frames "
-       "would hold (proposals/frame_fill.md, Left for later); the fill, "
+       "would hold (proposals/done/frame_fill.md, Left for later); the fill, "
        "floating, adds no resistance, and every coupling matches its image"
   item { name: "resistance on vss between MN1.s and MN4.s" }
 }
@@ -349,7 +349,7 @@ known_violation {
   why: "vss's resistance between M1's source and the loads' frame's M5 and "
        "M6 against M2's: the loads' frame stands right of the pair's axis, "
        "so the wiring between the frames is the image of nothing, which one "
-       "axis across frames would hold (proposals/frame_fill.md, Left for "
+       "axis across frames would hold (proposals/done/frame_fill.md, Left for "
        "later); the fill, floating, adds no resistance, and every coupling "
        "matches its image"
   item { name: "resistance on vss between M1.s and M5.s" }
@@ -362,7 +362,7 @@ known_violation {
   why: "tail's resistance between M0's drain and M1's source against M2's: "
        "the tail's wire reaches the pair's frame from its tail's frame, on "
        "its right, so it is the image of nothing about the pair's axis, "
-       "which one axis across frames would hold (proposals/frame_fill.md, "
+       "which one axis across frames would hold (proposals/done/frame_fill.md, "
        "Left for later); the fill, floating, adds no resistance, and every "
        "coupling matches its image"
   item { name: "resistance on tail between M0.d and M1.s" }

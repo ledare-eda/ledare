@@ -219,7 +219,7 @@ message Geometry {
   // `Fill.mirrored` and the module's mirror images still gate it). Empty of
   // a layout of one frame, which keeps `top_to_bottom`; the fill refuses a
   // cell that sets both. No layout writes it yet: the drawing program will
-  // (proposals/frame_fill.md, step 2).
+  // (proposals/done/frame_fill.md, step 2).
   repeated FillStrip strips = 27;
   // The cuts that the rows drew alone on their layer of a stack whose count
   // the size of what it contacts sets, each with what holds it: a
@@ -243,8 +243,8 @@ message Geometry {
   // bottom and says about which height (a stick diagram of one frame's
   // `mirror_y` without `within`, whose sources give the height as a frame's
   // among several do, or a script of one frame's `top_to_bottom(axis = ...)`;
-  // proposals/frame_fill.md, step 7), that height twice over, in the cell's own
-  // frame, where its rows finally stand and its lowering drew
+  // proposals/done/frame_fill.md, step 7), that height twice over, in the
+  // cell's own frame, where its rows finally stand and its lowering drew
   // (draw/strips.rs's `own_axis`), so that a height halfway between two grid
   // points is exact. A frame of its placer whose statement names the row of
   // cells that places it relies on it as a source of the frame's axis height,

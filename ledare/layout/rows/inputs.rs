@@ -24,7 +24,7 @@
 //!   rows/inputs.py's words, each problem of a row after its source.
 //! - [`frames_mirroring_pairs`] names the frames whose rows mirror a pair of
 //!   the schematic's about their own axis, which the drawing program's
-//!   strips mirror left to right (proposals/frame_fill.md).
+//!   strips mirror left to right (proposals/done/frame_fill.md).
 //!
 //! A crate of its own beside the rows' crate, as inputs.py is beside
 //! native.py, so that the rows' crate keeps no dependency on the circuit's
@@ -1070,7 +1070,7 @@ pub fn check_pairs_for(
 /// axis among `subcells`, which stands on its row's axis and mirrors what it
 /// owns about it, as [`check_pairs_among`] credits it. A frame of a layout
 /// of several frames is mirrored left to right where its rows hold such a
-/// pair (proposals/frame_fill.md, "A strip's mirrors"). A device on the
+/// pair (proposals/done/frame_fill.md, "A strip's mirrors"). A device on the
 /// axis, its own image, is none, as `M0 | M0` proves no pair; and two rows
 /// that a symmetry statement makes each other's images top to bottom
 /// picture their pair about no axis across, so they count for none. The

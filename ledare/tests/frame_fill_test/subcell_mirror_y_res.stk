@@ -4,11 +4,11 @@
 """
     A frame holding a `mirror_y`-only resistor-pair subcell (step 8's `tap = "down"` and `tap =
     "up"` rows, no middle rail, no `|`, exercising `fd_ota`'s resistor structure) beside an
-    unmirrored capacitor frame (proposals/frame_fill.md, step 9). The subcell `res_pair` pairs `r1`
-    and `r2` under a whole-frame `mirror_y`, so `Part.axis` is false, `Part.top_to_bottom` is true,
-    `Part.top_to_bottom_devices` lists R1 and R2, and its cell records its own axis height. The
-    parent frame `left` relies on that height (`mirror_y(axis = stage)`), mirroring its strip top to
-    bottom with no `axis_x`.
+    unmirrored capacitor frame (proposals/done/frame_fill.md, step 9). The subcell `res_pair` pairs
+    `r1` and `r2` under a whole-frame `mirror_y`, so `Part.axis` is false, `Part.top_to_bottom` is
+    true, `Part.top_to_bottom_devices` lists R1 and R2, and its cell records its own axis height.
+    The parent frame `left` relies on that height (`mirror_y(axis = stage)`), mirroring its strip
+    top to bottom with no `axis_x`.
 """
 
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]

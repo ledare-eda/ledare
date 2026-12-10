@@ -3,7 +3,7 @@
 
 """
     A frame holding a `mirror_y`-only capacitor-pair subcell (two `capacitors` rows, no middle rail,
-    no `|`) beside an unmirrored capacitor frame (proposals/frame_fill.md, step 9). The subcell
+    no `|`) beside an unmirrored capacitor frame (proposals/done/frame_fill.md, step 9). The subcell
     `caps` pairs `c1` and `c2` under a whole-frame `mirror_y`, so `Part.axis` is false,
     `Part.top_to_bottom` is true, `Part.top_to_bottom_devices` lists C1 and C2, and its cell records
     its own axis height from the two rows' images and correspondence. The parent frame `left` relies

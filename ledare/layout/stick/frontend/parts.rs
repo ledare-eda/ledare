@@ -618,8 +618,8 @@ fn axis(variant: &Variant, callees: &[&Part]) -> bool {
 }
 
 /// Whether this subcell's own layout of one frame declares top-to-bottom
-/// fill / axis height (`Part.top_to_bottom`, proposals/frame_fill.md, step 9):
-/// its one frame has a whole-frame `mirror_y` (without `within`). Never
+/// fill / axis height (`Part.top_to_bottom`, proposals/done/frame_fill.md,
+/// step 9): its one frame has a whole-frame `mirror_y` (without `within`). Never
 /// inherited from a callee, and carries no pair credit by itself; a layout of
 /// frames side by side has no single top-to-bottom axis.
 fn top_to_bottom(variant: &Variant) -> bool {

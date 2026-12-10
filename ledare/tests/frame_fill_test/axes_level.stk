@@ -6,8 +6,8 @@
     one over M4 on the right, each under its own `mirror_y`, beside a bias frame between them that
     holds no pair and states nothing; the three standing level at their ties, which the layout's
     straps join, so that the two mirrored frames' axes stand at one height though their frames'
-    heights differ (proposals/frame_fill.md, R2 and R3). Each mirrored frame's axis height is its
-    correspondence's centre and its tie's, which agree; the bias frame keeps the generator's own
+    heights differ (proposals/done/frame_fill.md, R2 and R3). Each mirrored frame's axis height is
+    its correspondence's centre and its tie's, which agree; the bias frame keeps the generator's own
     fill.
 """
 

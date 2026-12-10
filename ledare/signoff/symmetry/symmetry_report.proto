@@ -56,7 +56,7 @@ message SymmetryReport {
   // drops; empty in the report action's.
   string drops_unchecked = 11;
   // Coupling-placement diagnostic across mirrored terminals on resistive nets
-  // (proposals/frame_fill.md, step 21): resistance-weighted effective
+  // (proposals/done/frame_fill.md, step 21): resistance-weighted effective
   // resistance Σ (C_ab / C_tot) · R_eff(a, t) compared with its mirror image.
   // Diagnostic only: never affects `compared`, `mismatches`, or pass/fail.
   repeated CouplingPlacement coupling_placements = 12;

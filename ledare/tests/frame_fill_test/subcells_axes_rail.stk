@@ -4,7 +4,7 @@
 """
     Two dual-axis subcells of deliberately different heights aligned with an unmirrored bias frame's
     ground rail at one shared horizontal axis by `align_axes(left, right, ground_c)`
-    (proposals/frame_fill.md, step 11).
+    (proposals/done/frame_fill.md, step 11).
 """
 
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]

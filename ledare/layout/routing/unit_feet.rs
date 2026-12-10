@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What holds a pad off its own plate at a capacitor unit's foot, on the
-//! graph's messages (proposals/frame_fill.md, "Joining it"), so that one
+//! graph's messages (proposals/done/frame_fill.md, "Joining it"), so that one
 //! rule holds a procedural script's graph and a stick diagram's expansion
 //! alike: the procedural layouts' host holds a script to it after its run
 //! (procedural/feet.rs), and Stick's expansion its own graph, whose stubs,

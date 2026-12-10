@@ -3,7 +3,7 @@
 
 //! Holds a table of diagrams of two rows of capacitor units, `upper` and
 //! `lower`, whose feet of C1 one wire takes across their channel, to what
-//! Stick makes of them (proposals/frame_fill.md, step 3; stick_format.md,
+//! Stick makes of them (proposals/done/frame_fill.md, step 3; stick_format.md,
 //! "Passive rows" and "Where the joins stand"), on sky130A's layers, as the
 //! wire's column lands on its `m4` from `m5`, and gf180mcuD's feet's wire is
 //! its top metal.

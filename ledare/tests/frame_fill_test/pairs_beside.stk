@@ -5,10 +5,10 @@
     Two differential pairs side by side, each a frame of its own whose row mirrors its pair about
     the frame's own axis (`|`), each frame's wiring under its own `mirror_x`, their ground rails
     strapped, 6 um apart: so each frame's strip of the fill is mirrored left to right about its own
-    axis, the second's about an axis that isn't the first's (proposals/frame_fill.md, R1). A vss
-    rail 15 um above each pair, which two columns over its pair's ends join to its ground, leaves
-    room for the fill in each frame's band on both PDKs, GF180MCU's rings keeping its fill 6 um
-    inside the box.
+    axis, the second's about an axis that isn't the first's (proposals/done/frame_fill.md, R1). A
+    vss rail 15 um above each pair, which two columns over its pair's ends join to its ground,
+    leaves room for the fill in each frame's band on both PDKs, GF180MCU's rings keeping its fill 6
+    um inside the box.
 """
 
 layout(

@@ -35,7 +35,7 @@ choices, or the missing PDK device classes.
   The Miller OTA uses this, and [frame symmetry tests][frame-symmetry-tests]
   exercise two mirrored pairs side by side. Each frame's strip of the fill is
   mirrored about its own axes, where its rows mirror a pair or its whole-frame
-  statements ask (proposals/frame_fill.md, step 2;
+  statements ask (proposals/done/frame_fill.md, step 2;
   ledare/tests/frame_fill_test). A declaration that spans frames is refused, and
   one axis across frames, about which frames mirrored about a third's axis would
   mirror their strips, is left for later.

@@ -432,10 +432,10 @@ of the present spec's pre-layout sessions printed the line; raising
 discarded-iterate `res_high_po` line
 (`Error: 4.90165e+173, 2 out of range for ^`, followed by
 `Dynamic gmin stepping completed`) in one pre-layout `output_range` Monte Carlo
-session, whereas `rz_length = 2.7 um` passes pre-layout cleanly without it while
-post-layout `sky130A` still meets the line and depends on PR `#372` (step 22's
-ngspice discarded-iterate error deferral) landing; running
-`fd_ota_sky130A_postlayout` without PR `#372` stops on that line.
+session, whereas `rz_length = 2.7 um` passes pre-layout cleanly without it.
+Post-layout `sky130A` still meets the line, which ngspice's discarded-iterate
+error deferral (`third_party/ngspice/ifeval_discarded_errors.patch`, #372)
+discards; without it, `fd_ota_sky130A_postlayout` stops on that line.
 
 At the parameter files' sizes, the spec before layout passes on both PDKs. The
 worst over its conditions, against each limit:
@@ -667,11 +667,9 @@ DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
 mismatches on both PDKs, zero fill-caused exceptions), and sign-off pass on both
 PDKs. After layout, all 31 spec expectations pass on both PDKs (`gf180mcuD` over
 the full 225-condition grid; `sky130A` over all 225 AC / 45 DC-MC conditions and
-a 25-condition `after_layout` subset on `slewing` and `common_mode_loop`,
-measured locally with PR `#372` (step 22's ngspice discarded-iterate error
-deferral) applied; `sky130A`'s post-layout result depends on PR `#372` landing,
-as running `fd_ota_sky130A_postlayout` on this branch without PR `#372` stops on
-the discarded-iterate `res_high_po` line):
+a 25-condition `after_layout` subset on `slewing` and `common_mode_loop`, with
+ngspice's discarded-iterate error deferral, #372, without which
+`fd_ota_sky130A_postlayout` stops on the discarded-iterate `res_high_po` line):
 
 | Post-layout figure (worst) | gf180mcuD (225/225) | sky130A (25/225 trans.) | Limit, gf180mcuD / sky130A |
 | -- | -- | -- | -- |
@@ -765,7 +763,7 @@ fingers per row on `sky130A`, 4 per row on `gf180mcuD`), add `dummies = 1` on
 `rz_length = 2.7 µm` on `sky130A` (`+4.8 %` sky130A area, `0 %` gf180mcuD area,
 `-2.2 %` nominal current; all 30 pre-layout expectations pass on both PDKs with
 `sky130A` worst pre-layout phase margin `61.51°` idle / `61.45°` swing, and all
-31 post-layout expectations pass on both PDKs with PR `#372` applied locally for
+31 post-layout expectations pass on both PDKs, with #372's ngspice patch on
 `sky130A`). Raising `rz_length` from `2.5` to `2.7 µm` was motivated by the
 companion top-to-bottom layout (step 4a): measured by the same tied-terminal
 equivalent resistance along `M1` drain → `RZa` → `CCa` → `M6a` drain, the
@@ -777,9 +775,9 @@ lower, after step 4a's frame reorder and flush input-stage straps) — leaving
 `[sf, ll, 125 °C, 1.95 V]` at `59.49°` idle / `59.42°` swing (`59.97°` swing
 after step 4a's frame reorder) at `2.5 µm`. At `2.7 µm`, left-to-right 4b holds
 `61.88°` idle / `61.94°` swing at `[ff, hl, -40 °C, 1.95 V]` (and `63.93°` at
-`[sf, ll, 125 °C, 1.95 V]`), and step 4a's reordered top-to-bottom layout
-(measured locally with PR `#372`) passes all 31/31 expectations with worst phase
-margin `60.96°` idle / `60.90°` swing (`[sf, ll, 125 °C, 1.95 V]`, `66.84°` at
+`[sf, ll, 125 °C, 1.95 V]`), and step 4a's reordered top-to-bottom layout (with
+#372's ngspice patch) passes all 31/31 expectations with worst phase margin
+`60.96°` idle / `60.90°` swing (`[sf, ll, 125 °C, 1.95 V]`, `66.84°` at
 `[ff, hl, -40 °C, 1.95 V]`).
 
 **Rejected alternatives:**
@@ -887,10 +885,8 @@ specs (all 30 checked expectations on both PDKs; `area` runs only after layout)
 pass on both PDKs. After layout, all 31 spec expectations pass on both PDKs
 (`gf180mcuD` over the full 225-condition grid; `sky130A` over all 225 AC / 45
 DC-MC conditions and the 25-condition `after_layout` subset on `slewing` and
-`common_mode_loop`, measured locally with PR `#372` — step 22's ngspice
-discarded-iterate error deferral — applied; `sky130A`'s post-layout result
-depends on PR `#372` landing, as running
-`fd_ota_top_to_bottom_sky130A_postlayout` without PR `#372` stops on the
+`common_mode_loop`, with ngspice's discarded-iterate error deferral, #372,
+without which `fd_ota_top_to_bottom_sky130A_postlayout` stops on the
 discarded-iterate `res_high_po` line):
 
 | Post-layout figure (worst) | gf180mcuD (225/225) | sky130A (25/225 trans.) | Limit, gf180mcuD / sky130A |

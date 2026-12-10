@@ -17,7 +17,7 @@ package(
 )
 
 # The scripts and the diagrams that Stick's procedural_comparisons_test
-# holds to each other (diagram_*.stk; proposals/frame_fill.md, step 3).
+# holds to each other (diagram_*.stk; proposals/done/frame_fill.md, step 3).
 exports_files(
     [
         "diagram_pair_single.stk",
@@ -708,11 +708,12 @@ py_test(
     ],
 )
 
-# Rows of capacitor units drawn from stick diagrams (proposals/frame_fill.md,
-# step 3): `pair_single` and `two_bit` as diagrams, which Stick's
-# procedural_comparisons_test holds to their scripts, and a pair of rows of
-# one unit each whose legs leave opposite ways, which a `mirror_y` makes
-# each other's images, through DRC, LVS, matching and symmetry on both PDKs.
+# Rows of capacitor units drawn from stick diagrams
+# (proposals/done/frame_fill.md, step 3): `pair_single` and `two_bit` as
+# diagrams, which Stick's procedural_comparisons_test holds to their scripts,
+# and a pair of rows of one unit each whose legs leave opposite ways, which a
+# `mirror_y` makes each other's images, through DRC, LVS, matching and symmetry
+# on both PDKs.
 ledare_exceptions(
     name = "diagram_shared_exceptions",
     src = "diagram_exceptions.txtpb",

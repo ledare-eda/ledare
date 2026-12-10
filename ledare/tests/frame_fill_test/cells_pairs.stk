@@ -5,9 +5,9 @@
     `pairs_beside` cut into subcells: two frames side by side, each holding a subcell that draws its
     differential pair about its own axis (`|`), alone in its row of cells, its axis on its frame's,
     so that each frame's strip of the fill is mirrored left to right about its own axis, the pairs
-    check crediting each subcell's pair to it (proposals/frame_fill.md, step 7). Each frame joins
-    its subcell's vss pins to a tie of its own on m4, the two ties strapped on m2; the subcells'
-    other pins are the block's.
+    check crediting each subcell's pair to it (proposals/done/frame_fill.md, step 7). Each frame
+    joins its subcell's vss pins to a tie of its own on m4, the two ties strapped on m2; the
+    subcells' other pins are the block's.
 """
 
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]

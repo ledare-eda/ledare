@@ -4,7 +4,7 @@
 """
     A transistor frame whose horizontal axis is its ground rail beside a capacitor frame whose
     horizontal axis is a self-image capacitor row `c_mid` (`a == b` in `DeclaredFrame.images`),
-    aligned by `align_axes(mos, caps)` (proposals/frame_fill.md, step 11).
+    aligned by `align_axes(mos, caps)` (proposals/done/frame_fill.md, step 11).
 """
 
 top = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]

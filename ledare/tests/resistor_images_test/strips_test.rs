@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Multi-frame resistor-image fixtures' fill strips (`Cell.strips`) and fill
-//! symmetry on both PDKs (proposals/frame_fill.md, step 8):
+//! symmetry on both PDKs (proposals/done/frame_fill.md, step 8):
 //!
 //! - `res` carries `twice_axis_y` and no `axis_x` (whether established from
 //!   resistor row images alone or together with a middle `vss` rail);

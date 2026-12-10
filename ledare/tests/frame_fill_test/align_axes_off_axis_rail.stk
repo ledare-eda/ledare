@@ -4,7 +4,7 @@
 """
     Refusal fixture for `align_axes` naming an off-axis rail (`rail_bu`) of a frame (`right`) that
     has a whole-frame `mirror_y`: refused, telling the author to name frame `right` itself instead
-    (proposals/frame_fill.md, step 11).
+    (proposals/done/frame_fill.md, step 11).
 """
 
 layout(

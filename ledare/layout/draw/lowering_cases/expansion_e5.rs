@@ -789,7 +789,7 @@ pub fn run_a_column_over_a_block_of_a_subcell_lowers() {
 /// (`drop`), and a single-`to` column whose only landing is in frame 0
 /// (`pin_m4`), lower and draw in their `columns` order strictly left of
 /// frame 1's neighbour column (`nbr`) and row (`pair`) without any manual
-/// `left_of` statement (`docs/proposals/frame_fill.md`, step 13).
+/// `left_of` statement (`docs/proposals/done/frame_fill.md`, step 13).
 pub fn run_a_foreign_only_drop_column_draws_in_columns_order() {
     for pdk in PDKS {
         let f = ok_lower("foreign_column_drop", pdk);

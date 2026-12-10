@@ -176,11 +176,11 @@ occurrence mirrors across vertical `|` and every callee drawing either member
 stands alone, turned 0°/180°, with `axis` and both members in its own
 `left_to_right_devices`), keeping vertical `Part.axis` and horizontal evidence
 separate (a subcell of frames side by side has none of them, in both Stick's
-`parts.rs` and a script's `plan.rs`; proposals/frame_fill.md, step 9). Schematic
-child-block instance pairs keep their vertical `|` row-axis rule and are not
-credited top to bottom. For passive row pairs in subcells, Stick and scripts
-differ precisely in what statements are allowed versus which statements earn
-`Part.top_to_bottom_devices` credit: Stick's
+`parts.rs` and a script's `plan.rs`; proposals/done/frame_fill.md, step 9).
+Schematic child-block instance pairs keep their vertical `|` row-axis rule and
+are not credited top to bottom. For passive row pairs in subcells, Stick and
+scripts differ precisely in what statements are allowed versus which statements
+earn `Part.top_to_bottom_devices` credit: Stick's
 `symmetry.rs::subcell_capacitor_pairs` refuses pairing two distinct passive rows
 in a multi-frame subcell, or in a single-frame subcell that has no whole-frame
 `mirror_y` (without `within`) — i.e., passive pairs scoped only to `within` or

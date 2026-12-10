@@ -4,7 +4,7 @@
 """Procedural layout aligning two dual-axis subcells of deliberately different
 heights and an unmirrored bias frame's ground rail at one shared horizontal axis
 via `place_rows([left, right, bias], align = ("stage_a", "stage_b", "ground_c"))`
-(proposals/frame_fill.md, step 11)."""
+(proposals/done/frame_fill.md, step 11)."""
 
 _PIN_WIDTH = 330 if pdk() == "sky130A" else 0
 

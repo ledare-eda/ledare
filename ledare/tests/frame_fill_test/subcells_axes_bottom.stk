@@ -4,7 +4,7 @@
 """
     Two dual-axis subcells of deliberately different bottom-to-axis and top-to-axis heights aligned
     at their horizontal axes by `align_axes(left, right)` beside an unmirrored bias frame aligned at
-    the bottom by `align = "bottom"` (proposals/frame_fill.md, step 11).
+    the bottom by `align = "bottom"` (proposals/done/frame_fill.md, step 11).
 """
 
 pin_width = {"gf180mcuD": None, "sky130A": 330}[pdk()]

@@ -3,7 +3,7 @@
 
 //! Each frame fill fixture's strips, as its drawing wrote them into its
 //! cells (`Cell.strips`), and its fill, as the fill program wrote it into
-//! its GDS, on both PDKs (proposals/frame_fill.md, step 2's acceptance):
+//! its GDS, on both PDKs (proposals/done/frame_fill.md, step 2's acceptance):
 //!
 //! - the strips name the fixture's frames, left to right, each mirrored the
 //!   ways that its rows and statements ask, and span the drawn box, the

@@ -92,8 +92,8 @@ struct Cut {
     axis: bool,
     /// Whether `top_to_bottom(...)` was called before `place_rows(...)` in
     /// its one frame with an explicit horizontal-reflection axis source
-    /// (`axis = ...` or `mirror_y` passive row `images`; proposals/frame_fill.md,
-    /// step 9).
+    /// (`axis = ...` or `mirror_y` passive row `images`;
+    /// proposals/done/frame_fill.md, step 9).
     top_to_bottom: bool,
     /// Distinct `mirror_y` (`!across`) passive row pairs `(upper, lower)` from
     /// single-frame `place_rows(..., images = ...)`, each side its ordered

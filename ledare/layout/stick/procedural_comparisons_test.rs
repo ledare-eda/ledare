@@ -92,7 +92,7 @@
 //! taken where it is pinned (centroids_frames_pinned.stk).
 //!
 //! A case whose diagram a `--units` flag names is of rows of capacitor
-//! units (proposals/frame_fill.md, step 3): a diagram of
+//! units (proposals/done/frame_fill.md, step 3): a diagram of
 //! //ledare/tests/capacitor_units_test's held to the script there that draws
 //! the same rows, on that script's fixture's circuit, its nets' images and
 //! its parameters, on each PDK that a flag gives. Beside the rows'
@@ -112,7 +112,7 @@
 //! lowering derives, once the parameters leave it unset, each in its own
 //! words of what to state. A diagram of a `--units` flag that defines
 //! subcells, whose subcells hold its rows of units, //ledare/tests/
-//! paired_tiles_test's (proposals/frame_fill.md, step 6), is compared as a
+//! paired_tiles_test's (proposals/done/frame_fill.md, step 6), is compared as a
 //! case `subcells_*` is: its parts, each tile's part counting its units of
 //! each capacitor and the pair that it pictures, and each leaf subcell's
 //! rows, placed with the units that its part counts. A script's subcell

@@ -116,7 +116,7 @@ rust_test(
 )
 
 # What holds a pad off its own plate at a capacitor unit's foot, on the
-# graph's messages (proposals/frame_fill.md, "Joining it"): the crate
+# graph's messages (proposals/done/frame_fill.md, "Joining it"): the crate
 # `unit_feet`, the one rule that the procedural layouts' host holds a
 # script's graph to (procedural/feet.rs) and Stick's expansion its own.
 rust_library(

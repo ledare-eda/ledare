@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Procedural counterpart of `subcell_mirror_y_caps.stk`
-(proposals/frame_fill.md, step 9): a subcell `caps` that calls
+(proposals/done/frame_fill.md, step 9): a subcell `caps` that calls
 `top_to_bottom()` (omitting `axis`, with no middle rail) before
 `place_rows([c1, c2], images = [("c1", "c2")])`, recording `Part.top_to_bottom`,
 `Part.top_to_bottom_devices`, and `Geometry.twice_axis_y` from its single-frame

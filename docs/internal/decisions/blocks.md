@@ -3963,6 +3963,53 @@ listing the excursion (the block judges it no shortfall); changing the estimate
 for every sky130A block here (a decision of the estimate's own, left as a
 follow-up: holding V_GB only where the channel isn't inverted).
 
+## Fully differential Miller OTA
+
+**`fd_ota` is drawn twice, by two stick diagrams of a subcell per frame: left to
+right in five frames side by side, each mirrored about its own vertical axis,
+and top to bottom in eight, seven of them mirrored about one horizontal axis
+that `align_axes(...)` shares, beside the unmirrored bias
+(proposals/done/frame_fill.md, the user's decisions 3, 5 and 17).** Ledare's own
+blocks had never met the limit that the proposal lifted, a layout of several
+frames' fill mirrored about the first frame's axis alone: only the Miller OTA
+had several frames, and its pairs all stood in its first. `fd_ota`'s halves, its
+CMFB pair and its Miller capacitors are pairs in frames among several, each way,
+so the block exercises each frame's fill mirrored about its own axes, and each
+layout met a gap of Ledare's that a step of the proposal closed:
+`capacitor_units` in a diagram, rows of cells in frames side by side, resistor
+rows as top-to-bottom images, `mirror_y`-only subcells,
+`mirror_y(columns = {...})` and `align_axes`. Both layouts pass DRC, LVS,
+matching, symmetry with no exception that the fill causes, and sign-off on both
+PDKs, and their specs after layout; the block's README gives their figures.
+*Rejected:* one layout, with fixtures for the other direction (the user's
+decision 5); a procedural layout for the left-to-right one (a diagram that needs
+a left-right capacitor pair would have had to become a script, the rough edge
+that the proposal's `capacitor_units` removes; decision 4); the frames drawn
+flat (the left-to-right diagram exceeded the lowering's limits on both PDKs,
+with a bus under every frame and joined only in the gaps alike; decision 17).
+
+**`fd_ota`'s sky130A post-layout spec runs `slewing` and `common_mode_loop` at
+25 of their 225 conditions; gf180mcuD runs all 225, and every other test runs in
+full on both (proposals/done/frame_fill.md, the user's decision 25).** The 25
+are the nominal condition, and `ss` and `fs` at the lowest supply and `ff` and
+`sf` at the highest, each at -40 and 125 °C and at three passive corners, `hl`
+and `lh` among them for the nulling zero's shift (`postlayout_transient` in
+`fd_ota.spec`). On sky130A's extracted netlist the two tests' 900 transients
+took about 10.8 CPU-hours when the subset was chosen, even after extraction's
+pruning and KLU's ladder without `0.1`, where gf180mcuD's take 48 CPU-minutes;
+KLU's matching of step 23 later cut four of sky130A's from 248.9 to 53.2 s of
+CPU. The AC tests after layout, `frequency_response` and `output_swing`, keep
+all 225 conditions, so the phase margin is read at every corner and the
+transients at the corners that bound slewing and settling. Each of the two tests
+states its subset by
+`after_layout(conditions = ..., pdks = ["sky130A"], why = "...")` (specs.md, "A
+test may narrow its post-layout conditions or Monte Carlo sample count ..."),
+and the sign-off table rates `Spec` `OK` with "after layout, 25 of 225
+conditions". *Rejected:* the full grid on sky130A (its cost); the subset on both
+PDKs (gf180mcuD needs none); the AC tests narrowed too (they are fast, and read
+the stability at the corners that the transients leave out); the pre-layout
+report's worst corners, or conditions drawn at random (specs.md's entry).
+
 ## Folded cascode
 
 **The folded cascode draws from its stick diagram, each crossing's outer tracks
@@ -4832,9 +4879,9 @@ whatever height either stage takes — wide second stages, where once at the
 input's pin at the top edge alone they met only up to 4.3 and 5.5 times (and
 with the NMOS 0.84 µm wide up to 5.1 times), and narrow step-down second stages
 on sky130A (`0.35` to `0.45` times with the well tap), where tighter per-layer
-lane and order spacing (proposals/frame_fill.md, step 14) shrank the shorter
-stage below the first's PMOS drain. *Rejected:* extending `y_pin` to the bottom
-edge too (`to = ["top", "bottom"], pin = True`, which widens gf180mcuD's
+lane and order spacing (proposals/done/frame_fill.md, step 14) shrank the
+shorter stage below the first's PMOS drain. *Rejected:* extending `y_pin` to the
+bottom edge too (`to = ["top", "bottom"], pin = True`, which widens gf180mcuD's
 inverter and `inverter_x3` by 120 nm and buffer by 240 nm); splitting
 `buffer.stk` into two `align = "top"` frames with inter-frame `m3` columns
 (widens nominal buffer by 505 to 970 nm, or step-down buffers by 1.5 to 2.4 µm

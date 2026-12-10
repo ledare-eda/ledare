@@ -1393,16 +1393,16 @@ fifth, and no other byte. The fifth was extraction fill-in pruning at 0.1 % and
 SKY130 well-tap collapse at 0 mΩ/sq (`extresist prune 1e-3` in
 `ledare/toolbox/extraction/extract.rs` and
 `third_party/pdk/sky130_magic_extraction.patch`;
-[frame_fill.md](../../proposals/frame_fill.md), step 16; signoff.md, "Extraction
-prunes weak parallel fill-in paths at 0.1 % ..."), which shrank the extracted
-netlists embedded in the `sky130A` symmetry readings of the OTA (`1,014` to
-`351` resistors), the voltage divider (`15` to `14` resistors), and the double
-tail (`475` to `244` resistors), leaving `cdac`, all `gf180mcuD` symmetry
-readings, all schematic calibration fields, and all electromigration pool
-readings unchanged. The sixth was native access lanes taking `terminal.layer`'s
-drawn space and layerless-object orders taking their own layers' space rather
-than the graph's widest segment's
-([frame_fill.md](../../proposals/frame_fill.md), step 14;
+[frame_fill.md](../../proposals/done/frame_fill.md), step 16; signoff.md,
+"Extraction prunes weak parallel fill-in paths at 0.1 % ..."), which shrank the
+extracted netlists embedded in the `sky130A` symmetry readings of the OTA
+(`1,014` to `351` resistors), the voltage divider (`15` to `14` resistors), and
+the double tail (`475` to `244` resistors), leaving `cdac`, all `gf180mcuD`
+symmetry readings, all schematic calibration fields, and all electromigration
+pool readings unchanged. The sixth was native access lanes taking
+`terminal.layer`'s drawn space and layerless-object orders taking their own
+layers' space rather than the graph's widest segment's
+([frame_fill.md](../../proposals/done/frame_fill.md), step 14;
 [routing.md](routing.md#the-lowering)), which moved `ota`'s and `double_tail`'s
 layouts and therefore their extracted `symmetry` readings on both PDKs (leaving
 all schematic electromigration readings and the unchanged voltage divider and
