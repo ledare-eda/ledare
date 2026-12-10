@@ -9453,42 +9453,42 @@ group of two members of one size (one cell, one unit's width and length, as many
 units), each in a single row of its own, isn't judged: whatever the gaps, its
 centroids stand a row's or a frame's distance apart, which the matching test
 reports at every size and the block's exceptions file lists, and a gap moves
-each member as far from the group's centroid as the other, which changes both
-members' second moments about it alike, as equal shares do. The guard holds that
-difference, here as in equal shares, not the matching test's figure, which
-divides it by the group's mean squared distance from its centroid, which any
-derived gap changes. A downstream comparator's input pairs, each member in its
-own body's n-well above and below the axis, pinned all sixteen gaps between the
-wells to pass the check, each width found by a failed lowering of four to five
-minutes, though it held nothing. Each front end gives the guard its devices'
-sizes from the circuit (`Facts.unit_sizes`, the host's `sizes`). The check is
-one implementation (rows/centroids.rs, `placed::centroids`), which the expansion
-and the procedural layouts' host each feed and word: the host after a script's
-run, the gaps that its `alike` statements hold equal moving together, as the
-images that a diagram's statements keep, each refusal at the first member's row.
-A row counts what stands in it (proposals/done/parallel_passives.md, step 3a): a
-row of transistors its pattern's places, a row of capacitor units its units, a
-row of a capacitor its units, and a row of cells, of a script or a diagram, each
-subcell's subtree's units of each capacitor, its part's count or every unit of
-one that it draws whole, and fingers of each MOSFET that it draws, fingers times
-multiplier, as a MOSFET stands whole in one drawing and the guard reads each
-member's share of its own count; so where a drawing's subtree holds every unit
-of a group, a block or a subcell that places tiles, a gap between its rows of
-tiles that the lowering derives is refused where the members stand on its two
-sides in unequal shares, as between two rows of units. A subcell whose subtree
-holds some of a group's units and not all, a group of capacitors or of MOSFETs,
-states every gap between its rows and places one frame, refused at a script's
-`place_rows` or a diagram's expansion, naming the group, its count and the free
-gaps, the two front ends finding such a group by one calculation of the shared
-guard's (`placed::centroids::partial`) and each wording it at its own place: its
-own guard can't judge such a gap, which moves its rows and every row beyond it
-in its placer, which it doesn't see, and its placer sees it as one count; a
-pinned gap moves nothing. So a tile is pinned, and so is a subcell that places
-tiles of one member where another's stand outside it, as rows of units in
-unequal shares are pinned already; one whose subtree holds none of a group's
-units is as before. So `current_dac_bits`, whose slices each draw one source of
-its sources' precise group, pins each slice's gaps, and its block's gap from the
-reference row to the slices, at the widths that its lowering solved, its drawing
+each member, whole with its row or frame, as far from the group's centroid as
+the other, so the difference of their second moments about it stays as drawn
+(the matching test's figure divides that difference by the group's mean squared
+distance from its centroid, which the gaps change). A downstream comparator's
+input pairs, each member in its own body's n-well above and below the axis,
+pinned all sixteen gaps between the wells to pass the check, each width found by
+a failed lowering of four to five minutes, though it held nothing. Each front
+end gives the guard its devices' sizes from the circuit (`Facts.unit_sizes`, the
+host's `sizes`). The check is one implementation (rows/centroids.rs,
+`placed::centroids`), which the expansion and the procedural layouts' host each
+feed and word: the host after a script's run, the gaps that its `alike`
+statements hold equal moving together, as the images that a diagram's statements
+keep, each refusal at the first member's row. A row counts what stands in it
+(proposals/done/parallel_passives.md, step 3a): a row of transistors its
+pattern's places, a row of capacitor units its units, a row of a capacitor its
+units, and a row of cells, of a script or a diagram, each subcell's subtree's
+units of each capacitor, its part's count or every unit of one that it draws
+whole, and fingers of each MOSFET that it draws, fingers times multiplier, as a
+MOSFET stands whole in one drawing and the guard reads each member's share of
+its own count; so where a drawing's subtree holds every unit of a group, a block
+or a subcell that places tiles, a gap between its rows of tiles that the
+lowering derives is refused where the members stand on its two sides in unequal
+shares, as between two rows of units. A subcell whose subtree holds some of a
+group's units and not all, a group of capacitors or of MOSFETs, states every gap
+between its rows and places one frame, refused at a script's `place_rows` or a
+diagram's expansion, naming the group, its count and the free gaps, the two
+front ends finding such a group by one calculation of the shared guard's
+(`placed::centroids::partial`) and each wording it at its own place: its own
+guard can't judge such a gap, which moves its rows and every row beyond it in
+its placer, which it doesn't see, and its placer sees it as one count; a pinned
+gap moves nothing. So a tile is pinned, and so is a subcell that places tiles of
+one member where another's stand outside it, as rows of units in unequal shares
+are pinned already; one whose subtree holds none of a group's units is as
+before. So `current_dac_bits`, whose slices each draw one source of its sources'
+precise group, pins each slice's gaps, and its block's gap from the reference
+row to the slices, at the widths that its lowering solved, its drawing
 unchanged. A group of resistors is left unguarded, across subcells as in one
 drawing: no row of resistors is counted, by the host's guard or Stick's, so a
 group of resistors in rows on two sides of a derived gap passes in one drawing

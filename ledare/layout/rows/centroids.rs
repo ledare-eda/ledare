@@ -22,11 +22,11 @@
 //! A group of two members of one size, each in a single row of its own, is
 //! not judged: its centroids stand a row's or a frame's distance apart
 //! whatever the gaps, which the matching test reports at every size, and a
-//! gap moves each member as far from the group's centroid as the other,
-//! which changes both members' second moments about it alike. The guard
-//! holds that difference, as it does of members in equal shares, not the
-//! matching test's figure, which divides it by the group's mean squared
-//! distance from its centroid, which any derived gap changes.
+//! gap moves each member, whole with its row or frame, as far from the
+//! group's centroid as the other, so the difference of their second
+//! moments about it stays as drawn (the matching test's figure divides
+//! that difference by the group's mean squared distance from its centroid,
+//! which the gaps change).
 
 use std::collections::{BTreeMap, BTreeSet};
 
