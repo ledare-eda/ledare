@@ -600,13 +600,14 @@ data out of a session that failed.
   statements go to its own log. The kernel doesn't go by which plot was written
   next, as its error's words do today: an analysis that aborts may write none.
 - **What the record explains.** The deck runs an analysis's own output commands
-  whatever its outcome: its `write`, and of a noise analysis the steps to its
-  second plot and back and that one's `write`. ngspice states an analysis's
-  start and outcome and each raw file that it opens, and nothing where a `write`
-  made no file, so the compile program ends each analysis's output commands with
-  a statement of their end. An abort's diagnostics are bounded to that analysis
-  and its output commands, from its start to that statement. What lies outside,
-  the capture, its listing, a read-back, a reload, and the next seed's setup, is
+  whatever its outcome: its `write`, and of a noise analysis the step to its
+  first plot, that plot's `write`, the step to its totals and theirs. ngspice
+  states an analysis's start and outcome and each raw file that it opens. Where
+  a `write` opens none it gives no such statement, though it may print an error,
+  so the compile program ends each analysis's output commands with a statement
+  of their end. An abort's diagnostics are bounded to that analysis and its
+  output commands, from its start to that statement. What lies outside, the
+  capture, its listing, a read-back, a reload, and the next seed's setup, is
   scanned as today. ngspice exits with its last analysis's status, so where the
   last analysis is a recorded abort a normal exit with that status is its, and
   no fault.
@@ -615,12 +616,16 @@ data out of a session that failed.
   where the kernel can tell that there was none to write: ngspice opened no file
   for it and said that it had nothing to write, or the file's header names
   another kind of plot than the analysis's, as the constants that a `write`
-  gives where no analysis's plot exists, or the header has no points. A header
-  can't tell two plots of one kind apart, so a plot of the analysis's kind is
-  taken for its own. A file that couldn't be opened or written, one that is
-  malformed, and one with other vectors than its table's fail the action as
-  today, within an abort's bounds as outside them. So do any other error line
-  and any other exit that isn't 0, a signal's among them.
+  gives where no analysis's plot exists, or the header has no points. The file's
+  structure and its payload are checked before either of those two, so a file
+  that is cut short fails whatever its header names, and a whole plot of another
+  kind is set aside though its vectors aren't the table's. A header can't tell
+  two plots of one kind apart, so a plot of the analysis's kind is taken for its
+  own, and is held to its table's vectors as any plot is. A file that couldn't
+  be opened or written, one that is malformed, and one of the analysis's kind
+  with other vectors than its table's fail the action as today, within an
+  abort's bounds as outside them. So do any other error line and any other exit
+  that isn't 0, a signal's among them.
 - **What follows it.** Every analysis after a failed one in the same reading of
   the circuit is recorded as failed after it, and so is the capture that the
   reading keeps. A seed reads the circuit again, so the analyses of later seeds
