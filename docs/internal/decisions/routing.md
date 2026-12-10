@@ -4719,10 +4719,13 @@ violation; the native fills (below, and "A native row's bound stands for the
 row's own layers") take their own cases first, each held to the width alike, and
 the matched vias' joins too ("A matched device's first vias, ..."). The fill
 between an access's pad and its bar (`realization::native_joins`) joins what the
-pad joins and the bar's joints, as it touches both: joining the pad's alone, it
-stood beside a diode's strap from the bar's pin neither joined to it nor kept
-apart (the construction qualification's cramped neighbour, gf180mcuD 1125-1160
-nm). A fill's edges are its two shapes', a shape drawn before the routing's
+pad joins and the bar's physical piece joints (`proofs::native_piece_joints`,
+excluding net-wide access-landing stamps from disconnected bars of the same
+net), as it touches both: joining the pad's alone, it stood beside a diode's
+strap from the bar's pin neither joined to it nor kept apart (the construction
+qualification's cramped neighbour, gf180mcuD 1125-1160 nm), while copying
+net-wide landing IDs would falsely merge the fill with an unrelated bar's
+landing. A fill's edges are its two shapes', a shape drawn before the routing's
 where it stands, it joins what they join, and the proof holds it apart from what
 it doesn't take as one with it, so that the solve makes room for it: a lack of
 its proof names the routing's objects whose shapes it joins (`Footprint.of`), as

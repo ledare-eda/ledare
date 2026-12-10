@@ -287,17 +287,35 @@ fn terminal_of<'a>(given: &'a Given<'_>, access: &NativeAccess) -> &'a Shape {
 /// single-cut pass moves the rows, as no metal of its net is left to fill
 /// against.
 fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<(), Error> {
+    if given.graph.accesses.is_empty() {
+        return Ok(());
+    }
     let tech = given.tech;
     assert_eq!(
         given.base_shapes.len(),
         given.joints.len(),
         "a joint of each shape"
     );
+    // Physical bar piece joints (pins on the bar + one-hop routed footprints
+    // standing on those pins), excluding net-wide landing stamps from unrelated
+    // disconnected bars of the same net.
+    let piece_joints = proofs::native_piece_joints(
+        tech,
+        given.graph,
+        given.terminals,
+        footprints,
+        given.base_shapes,
+    )
+    .map_err(|e| match e {
+        proofs::Error::Layout(s) => Error::Layout(s),
+        proofs::Error::Rules(r) => Error::Rules(r),
+    })?;
+    let mut added: Vec<Footprint> = Vec::new();
     for access in &given.graph.accesses {
         let terminal = terminal_of(given, access);
-        // The bar, and its joints: the largest shape of the terminal's
-        // layer and net that holds it, as `largest` picks it, the first of
-        // equal ones.
+        // The bar, and its physical piece joints: the largest shape of the
+        // terminal's layer and net that holds it, as `largest` picks it, the
+        // first of equal ones.
         let Some((native, bar_joints)) = largest(
             given
                 .base_shapes
@@ -315,7 +333,7 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
                 .iter()
                 .position(|s| s.layer == terminal.layer && s.net == terminal.net && s.rect == bar)
                 .expect("the bar among the shapes");
-            (bar, &given.joints[at])
+            (bar, &piece_joints[at])
         }) else {
             return Err(Error::Layout(format!(
                 "{}: native access window is not covered by existing same-net metal where the \
@@ -355,8 +373,9 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
             continue;
         }
         let mut joins = joins_at(given, footprints, &terminal.layer, &access.landing);
+        joins.insert(given.alias_of(&access.landing).to_string());
         joins.extend(bar_joints.iter().cloned());
-        footprints.push(Footprint {
+        added.push(Footprint {
             owner: format!("$native_join:{}", access.name),
             layer: terminal.layer.clone(),
             net: terminal.net.clone(),
@@ -368,6 +387,7 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
             of: vec![access.landing.clone()],
         });
     }
+    footprints.extend(added);
     Ok(())
 }
 

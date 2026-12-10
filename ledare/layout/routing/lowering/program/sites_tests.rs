@@ -5374,4 +5374,76 @@ mod dead_zones {
             assert!(decide < 1.0, "{pdk}: {decide}");
         }
     }
+
+    #[test]
+    fn a_sites_private_junction_reaches_a_distant_within_object() {
+        // Shapes and terminals lie inside [-1000, 1000], while a placed object
+        // `far` sits at x = [200_000, 201_000] (past `placing::big` of the
+        // initial shapes alone). Site A has an open-right private junction `ja`
+        // linked by cross-orbit Distance(0) to site B's private junction `jb`,
+        // which `Within.points` holds inside `far`. `reach_of` includes placed
+        // objects, so the LP-visible box does not clip `ja` short of `far`.
+        let mut m = empty("gf180mcuD");
+        pin(&mut m, "pa", "a", "m2", (-200, 200, 200, 600));
+        pin(&mut m, "pb", "b", "m2", (-200, -600, 200, -200));
+        drawn(&mut m, "m1", "g", (-1000, -1000, 1000, 1000));
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(placed::Object {
+                name: "far".into(),
+                rect: MessageField::some(request_testing::rect(200_000, -1000, 201_000, 1000)),
+                ..Default::default()
+            });
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "sa".into(),
+            slots: vec!["sa.end".into()],
+            alternatives: vec![graph::Alternative {
+                name: "only".into(),
+                nodes: vec![request_testing::junction("sa.ja", "m2", false)],
+                segments: vec![seg("sa.seg", "m2", "pa", "sa.ja", Direction::RIGHT)],
+                bindings: vec![bind("sa.end", "sa.ja")],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "sb".into(),
+            slots: vec!["sb.end".into()],
+            alternatives: vec![graph::Alternative {
+                name: "only".into(),
+                nodes: vec![request_testing::junction("sb.jb", "m2", false)],
+                segments: vec![seg("sb.seg", "m2", "pb", "sb.jb", Direction::RIGHT)],
+                bindings: vec![bind("sb.end", "sb.jb")],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        the_graph(&mut m).withins.push(graph::Within {
+            name: "sb_in_far".into(),
+            item: "sb.end".into(),
+            object: "far".into(),
+            end: graph::within::End::NEITHER.into(),
+            points: true,
+            ..Default::default()
+        });
+        the_graph(&mut m).distances.push(graph::Distance {
+            name: "link_ab".into(),
+            first: "sa.end".into(),
+            second: "sb.end".into(),
+            most: 0,
+            ..Default::default()
+        });
+        let Ok(Lowered::Drawn(drawn)) = outcome(&m) else {
+            panic!("distant Within.points object must remain feasible");
+        };
+        let sa_seg = drawn
+            .shapes
+            .iter()
+            .find(|(owner, _)| owner == "sa.seg")
+            .expect("sa.seg drawn")
+            .1
+            .rect;
+        assert!(sa_seg.x1 >= 200_000, "{sa_seg:?}");
+    }
 }

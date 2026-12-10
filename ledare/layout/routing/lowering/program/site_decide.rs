@@ -323,7 +323,11 @@ fn local_rows<S: Solver + Clone>(
             (None, None) => (-reach, reach),
         };
         let mut bounded = false;
-        if lo == hi {
+        // Keep `kBox + |bound| < kMostActivity (2^62)` in cpsat.cc so the
+        // unenforced row cannot trigger CP-SAT's row-activity check.
+        const MAX_LP_BOUND: i128 = 1i128 << 60;
+        let fits_activity = lo.abs() <= MAX_LP_BOUND && hi.abs() <= MAX_LP_BOUND;
+        if fits_activity && lo == hi {
             let mut terms = vec![(v.clone(), 1)];
             if lo != 0 {
                 terms.push((g.clone(), -lo));
@@ -340,7 +344,7 @@ fn local_rows<S: Solver + Clone>(
                 constraints.add_row(made);
                 bounded = true;
             }
-        } else {
+        } else if fits_activity {
             let mut lo_terms = vec![(v.clone(), 1)];
             if lo != 0 {
                 lo_terms.push((g.clone(), -lo));
@@ -559,17 +563,22 @@ fn local_rows<S: Solver + Clone>(
 
 /// More than any coordinate of a lowering's solve, in grid steps, rounded up
 /// (`reach_of`): `placing::big`, more than any distance between two of its
-/// coordinates, past the farthest edge from the origin of the shapes that it
-/// draws on, `shapes`; exact, in 128 bits. A room's build, whose rows and
-/// frames are free, takes it as its big-M bounds (`via_rows`) take `big`.
-fn reach_of(shapes: &[Shape], grid: i64) -> i128 {
+/// coordinates, past the farthest edge from the origin of the shapes,
+/// terminals, placed objects and row/frame envelopes that it draws on, plus
+/// any explicit row/frame gap or latch-up margins (`extra_nm`); exact, in 128
+/// bits. A room's build, whose rows and frames are free, includes those gap
+/// margins as well as `placing::big`.
+fn reach_of(shapes: &[Shape], extra_nm: i128, grid: i64) -> i128 {
     let farthest = shapes
         .iter()
         .flat_map(|s| [s.rect.x0, s.rect.y0, s.rect.x1, s.rect.y1])
         .map(|edge| i128::from(edge).abs())
         .max()
         .unwrap_or(0);
-    -exact::floor_div_wide(-(placing::big(shapes) + farthest), i128::from(grid))
+    let span = placing::big(shapes)
+        .saturating_add(farthest)
+        .saturating_add(extra_nm.max(0));
+    -exact::floor_div_wide(-span, i128::from(grid))
 }
 
 /// The variables of each alternative's model that no other alternative's
@@ -727,7 +736,21 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
     let reach = {
         let mut shapes: Vec<Shape> = read.base_shapes.clone();
         shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
-        reach_of(&shapes, found.constraints.grid)
+        shapes.extend(read.objects.iter().map(|(_, o)| Shape::new("", o.rect, "")));
+        if let Some(placed) = placed {
+            for r in &placed.rows {
+                shapes.push(Shape::new("", r.envelope, ""));
+            }
+            for f in &placed.frames {
+                shapes.push(Shape::new("", f.envelope, ""));
+                shapes.push(Shape::new("", f.extent, ""));
+            }
+        }
+        reach_of(
+            &shapes,
+            placed.map_or(0, lowered_rows::Rows::reach_margin),
+            found.constraints.grid,
+        )
     };
     let c = &mut found.constraints;
     // The sites' binaries.

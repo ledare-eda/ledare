@@ -1748,6 +1748,41 @@ pub fn native_joints(
     base_shapes: &[Shape],
     narrowed: &BTreeSet<String>,
 ) -> Result<Vec<BTreeSet<String>>, Error> {
+    native_joints_impl(
+        tech,
+        graph,
+        terminals,
+        footprints,
+        base_shapes,
+        Some(narrowed),
+    )
+}
+
+/// The physical piece joints of each shape drawn before the routing
+/// (`native_piece_joints`): the pins on its native piece and one-hop routed
+/// footprints at those pins (or at an access's landing from them), without
+/// net-wide access-landing stamps from disconnected bars of the same net.
+/// Used by `realization::native_joins` so a `$native_join` fill inherits its
+/// own bar's physical joints (such as a diode strap from the bar's pin) without
+/// picking up landing IDs belonging to unrelated disconnected bars.
+pub fn native_piece_joints(
+    tech: &Tech,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    footprints: &[Footprint],
+    base_shapes: &[Shape],
+) -> Result<Vec<BTreeSet<String>>, Error> {
+    native_joints_impl(tech, graph, terminals, footprints, base_shapes, None)
+}
+
+fn native_joints_impl(
+    tech: &Tech,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    footprints: &[Footprint],
+    base_shapes: &[Shape],
+    narrowed: Option<&BTreeSet<String>>,
+) -> Result<Vec<BTreeSet<String>>, Error> {
     let alias: HashMap<&str, &str> = graph
         .nodes
         .iter()
@@ -1781,17 +1816,19 @@ pub fn native_joints(
             .entry(alias_of(&access.landing))
             .or_default()
             .insert(access.pin.clone());
-        let key = (terminal.layer.as_str(), terminal.net.as_str());
-        if narrowed.contains(&access.name) {
-            own_landings
-                .entry(key)
-                .or_default()
-                .push((alias_of(&access.landing), alias_of(&access.pin)));
-        } else {
-            landings
-                .entry(key)
-                .or_default()
-                .insert(alias_of(&access.landing));
+        if let Some(narrowed) = narrowed {
+            let key = (terminal.layer.as_str(), terminal.net.as_str());
+            if narrowed.contains(&access.name) {
+                own_landings
+                    .entry(key)
+                    .or_default()
+                    .push((alias_of(&access.landing), alias_of(&access.pin)));
+            } else {
+                landings
+                    .entry(key)
+                    .or_default()
+                    .insert(alias_of(&access.landing));
+            }
         }
     }
     let root = pieces(base_shapes);
@@ -1866,16 +1903,21 @@ pub fn native_joints(
                 return BTreeSet::new();
             }
             let mut found = joints.get(&root[i]).cloned().unwrap_or_default();
-            let key = (s.layer.as_str(), s.net.as_str());
-            if let Some(more) = landings.get(&key) {
-                found.extend(more.iter().cloned());
-            }
-            // A narrowed landing, on its pin's piece or a piece of no pin.
-            let holds = |pin: &str| pin_pieces.get(pin).is_some_and(|p| p.contains(&root[i]));
-            let pinned = pin_pieces.values().any(|p| p.contains(&root[i]));
-            for (landing, pin) in own_landings.get(&key).into_iter().flatten() {
-                if !pinned || holds(pin) {
-                    found.insert(landing.clone());
+            if narrowed.is_some() {
+                let key = (s.layer.as_str(), s.net.as_str());
+                if let Some(more) = landings.get(&key) {
+                    found.extend(more.iter().cloned());
+                }
+                // A narrowed landing, on its pin's piece or a piece of no pin.
+                if let Some(own) = own_landings.get(&key) {
+                    let holds =
+                        |pin: &str| pin_pieces.get(pin).is_some_and(|p| p.contains(&root[i]));
+                    let pinned = pin_pieces.values().any(|p| p.contains(&root[i]));
+                    for (landing, pin) in own {
+                        if !pinned || holds(pin) {
+                            found.insert(landing.clone());
+                        }
+                    }
                 }
             }
             found

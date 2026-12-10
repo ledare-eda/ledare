@@ -642,6 +642,95 @@ fn an_accesss_join_to_its_bar_joins_what_stands_at_the_bars_pins() {
 }
 
 #[test]
+fn an_accesss_join_to_its_bar_inherits_no_disconnected_bars_landing() {
+    // Two disconnected same-net bars holding pins `p` and `q`, with accesses
+    // landing at `lp` and `lq`. Plain `native_joints` stamps both landing IDs
+    // onto both bars by net, so copying `given.joints` verbatim would let
+    // `$native_join:ap` inherit `lq` and treat the fill as one conductor with
+    // `lq`'s pad across a 170 nm sub-spacing gap (under gf180mcuD's 230 nm
+    // m1 space). Copying only physical piece joints keeps `$native_join:ap`
+    // separate from `lq`.
+    let graph = Graph {
+        nodes: vec![
+            pin_node("p"),
+            pin_node("q"),
+            via_node("lp", "m1", "m2"),
+            via_node("lq", "m1", "m2"),
+        ],
+        accesses: vec![
+            NativeAccess {
+                name: "ap".into(),
+                pin: "p".into(),
+                landing: "lp".into(),
+                side: AccessSide::UP.into(),
+                ..Default::default()
+            },
+            NativeAccess {
+                name: "aq".into(),
+                pin: "q".into(),
+                landing: "lq".into(),
+                side: AccessSide::DOWN.into(),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    // `bar_p` top at y = 0; `lp` pad spans x = [0, 300], y = [225, 525] so
+    // `$native_join:ap` is (0, 0, 300, 225). `lq` pad spans (470, -550, 850, -170),
+    // 170 nm away on each axis (under m1's 230 nm space).
+    let bar_p = Rect::new(-100, -400, 300, 0);
+    let bar_q = Rect::new(470, 500, 900, 900);
+    let pad_lp = Rect::new(-150, -150, 150, 150);
+    let pad_lq = Rect::new(-190, -190, 190, 190);
+    let points = coordinates(&[
+        ("$zero", 0),
+        ("lp.x", 150),
+        ("lp.y", 375),
+        ("lq.x", 660),
+        ("lq.y", -360),
+    ]);
+    let mut case = Case::new(graph, points.clone());
+    case.terminals.insert(
+        "p".into(),
+        Shape::new("m1", Rect::new(0, -300, 230, 0), NET),
+    );
+    case.terminals.insert(
+        "q".into(),
+        Shape::new("m1", Rect::new(500, 500, 730, 800), NET),
+    );
+    case.caps
+        .insert("lp".into(), vec![Shape::new("m1", pad_lp, NET)]);
+    case.caps
+        .insert("lq".into(), vec![Shape::new("m1", pad_lq, NET)]);
+    case.base_shapes = vec![Shape::new("m1", bar_p, NET), Shape::new("m1", bar_q, NET)];
+    let mut footprints = vec![pad("lp", "m1", pad_lp), pad("lq", "m1", pad_lq)];
+    case.joined(&footprints);
+    // Plain `native_joints` gives `bar_p` both `lp` and `lq` by net alone.
+    assert!(case.joints[0].contains("lq"), "{:?}", case.joints[0]);
+    let one = filled(&case.given(), &mut footprints).expect("the fills");
+    let fill = footprints
+        .iter()
+        .find(|f| f.owner == "$native_join:ap")
+        .expect("the fill between bar_p and lp");
+    assert_eq!(fill.shape(&points).unwrap().rect, Rect::new(0, 0, 300, 225));
+    assert!(
+        fill.joins.contains("lp") && fill.joins.contains("p"),
+        "{:?}",
+        fill.joins
+    );
+    assert!(
+        !fill.joins.contains("lq"),
+        "fill must not inherit disconnected bar_q's landing: {:?}",
+        fill.joins
+    );
+    let lq_pad = footprints
+        .iter()
+        .find(|f| f.owner == "lq")
+        .expect("lq's pad");
+    assert!(!one.is_one(fill, lq_pad, &case.continued));
+}
+
+#[test]
 fn access_notches_join_native_metal_and_keep_net_membership() {
     // The landing's pad a grid step under m1's space above the bar that
     // holds the pin: no notch to the pin's own metal. The landing's pad
