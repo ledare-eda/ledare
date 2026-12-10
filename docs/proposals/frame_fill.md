@@ -76,18 +76,18 @@ and of the reports cited. Built so far across these pull requests:
   `t_xa`/`t_xb`, and mirrored `t_cm_l`/`t_cmfb_l` stubs) resolved `sky130A`
   post-layout CMFB settling (`58.03 → 48.28 ns`), and sharing
   `rz_length = 2.7 µm` resolved the `[sf, ll, 125 °C, 1.95 V]` phase margin
-  (`59.42° → 60.88°`). On both PDKs, pre-layout specs (all 30 checked
+  (`59.42° → 60.90°`). On both PDKs, pre-layout specs (all 30 checked
   expectations; `area` runs only after layout), DRC (0 rule violations), LVS,
   matching, symmetry (0 parasitic mismatches, 0 fill-caused exceptions),
   sign-off, `fd_ota_top_to_bottom_strips_test` (all seven mirrored strips
   sharing one `twice_axis_y` tied to their placed subcells, no `axis_x`),
-  `max_area`, and `fd_ota_top_to_bottom_layout_golden.txtpb` (`14,064.7 µm²`
-  sky130A, `21,722.2 µm²` gf180mcuD) pass. `gf180mcuD`'s full 225-condition
+  `max_area`, and `fd_ota_top_to_bottom_layout_golden.txtpb` (`14,106.1 µm²`
+  sky130A, `21,764.5 µm²` gf180mcuD) pass. `gf180mcuD`'s full 225-condition
   post-layout spec passes all 31/31 expectations (`common_mode_settling`
-  `36.88 / 36.23 ns`, `phase_margin` `62.17°`), and `sky130A`'s post-layout spec
+  `36.93 / 36.23 ns`, `phase_margin` `61.91°`), and `sky130A`'s post-layout spec
   passes all 31/31 expectations (`Spec: OK`,
-  `"after layout, 25 of 225 conditions"`, `phase_margin` `60.94°` idle /
-  `60.88°` swing, `common_mode_settling` `48.28 / 47.53 ns`) measured locally
+  `"after layout, 25 of 225 conditions"`, `phase_margin` `60.96°` idle /
+  `60.90°` swing, `common_mode_settling` `48.28 / 47.48 ns`) measured locally
   with step 22's ngspice patch (PR `#372`) applied (dependent on PR `#372`
   landing).
 
@@ -123,7 +123,7 @@ and of the reports cited. Built so far across these pull requests:
   original frame order (`rz_length = 2.5 µm`), whose tied-terminal Miller-path
   wiring resistance (`M1` drain → `RZa` → `CCa` → `M6a` drain) was `289.5 Ω`
   lower (`340.6` vs `630.1 Ω`), bringing step 4a's reordered layout to 31/31
-  passing with `60.88°` worst phase margin under PR `#372`). Pre-layout specs
+  passing with `60.90°` worst phase margin under PR `#372`). Pre-layout specs
   pass all 30 checked expectations on both PDKs (`area` runs only after layout);
   `gf180mcuD`'s full 225-condition post-layout spec passes all 31/31
   expectations (`outp_at_output_low_3sigma` improved `45.72 → 40.51 mV`), and
@@ -961,12 +961,12 @@ it, but the diagram's rows and tracks are fixed in its text.
       runs only after layout), DRC, LVS, matching (with `10 × 30.4 µm` MP.9
       plates on gf180mcuD), symmetry (0 mismatches, 0 fill-caused exceptions),
       sign-off, `fd_ota_top_to_bottom_strips_test`, and its layout golden on
-      both PDKs (`14,064.7 µm²` on sky130A, `21,722.2 µm²` on gf180mcuD).
+      both PDKs (`14,106.1 µm²` on sky130A, `21,764.5 µm²` on gf180mcuD).
       `gf180mcuD` passes its full 225-condition post-layout spec (all 31/31
       expectations); `sky130A` applies decision 25's 25-condition `after_layout`
       subset on `slewing` and `common_mode_loop` and passes all 31/31
-      expectations (`phase_margin` `60.94°` idle / `60.88°` swing,
-      `common_mode_settling` `48.28 / 47.53 ns`) measured locally with step 22's
+      expectations (`phase_margin` `60.96°` idle / `60.90°` swing,
+      `common_mode_settling` `48.28 / 47.48 ns`) measured locally with step 22's
       ngspice patch (PR `#372`) applied (dependent on PR `#372` landing).
     - **4b, left to right, exceeded the lowering's limits drawn flat.** Each of
       its five frames lowers alone, but two together exhaust the decide pass's
@@ -997,7 +997,7 @@ it, but the diagram's rows and tracks are fixed in its text.
       layout in its original frame order (`rz_length = 2.5 µm`), whose
       tied-terminal Miller-path wiring resistance (`M1` drain → `RZa` → `CCa` →
       `M6a` drain) was `289.5 Ω` lower (`340.6` vs `630.1 Ω`) and whose
-      reordered layout at `2.7 µm` passes 31/31 with `60.88°` worst phase margin
+      reordered layout at `2.7 µm` passes 31/31 with `60.90°` worst phase margin
       under PR `#372`). `gf180mcuD` passes its full 225-condition post-layout
       spec (all 31/31 expectations); `sky130A` applies decision 25's
       25-condition `after_layout` subset on `slewing` and `common_mode_loop` and

@@ -229,8 +229,9 @@ Its own requirements (`requirements/<pdk>.txtpb`):
   `21,602 µm²` for `fd_ota` (`11,806.9 µm²` on sky130A after the M16/M10
   `SA`/`SB` fix and `17,281.5 µm²` on gf180mcuD, now `15,010.6 µm²` with MP.9
   plates), and `17,581` and `27,153 µm²` for `fd_ota_top_to_bottom`
-  (`14,064.7 µm²` on sky130A and `21,722.2 µm²` on gf180mcuD after the MP.9
-  plates, `SA`/`SB` dummy matching, and `exp3b` frame reorder).
+  (`14,064.7 µm²` on sky130A and `21,722.2 µm²` on gf180mcuD when set after the
+  MP.9 plates, `SA`/`SB` dummy matching, and `exp3b` frame reorder; now
+  `14,106.1` and `21,764.5 µm²` with inter-frame outer-column ordering).
 
 The latch that the first sizes met on sky130A, the outputs at the supply at fs
 (slow PMOS), -40 C and 0.9 of the supply (see [Sizing](#sizing)), stays a
@@ -778,7 +779,7 @@ after step 4a's frame reorder) at `2.5 µm`. At `2.7 µm`, left-to-right 4b hold
 `61.88°` idle / `61.94°` swing at `[ff, hl, -40 °C, 1.95 V]` (and `63.93°` at
 `[sf, ll, 125 °C, 1.95 V]`), and step 4a's reordered top-to-bottom layout
 (measured locally with PR `#372`) passes all 31/31 expectations with worst phase
-margin `60.94°` idle / `60.88°` swing (`[sf, ll, 125 °C, 1.95 V]`, `66.84°` at
+margin `60.96°` idle / `60.90°` swing (`[sf, ll, 125 °C, 1.95 V]`, `66.84°` at
 `[ff, hl, -40 °C, 1.95 V]`).
 
 **Rejected alternatives:**
@@ -875,9 +876,9 @@ buses for gf180mcuD electromigration).
 
 Measured bounding boxes (`fd_ota_top_to_bottom_layout_golden.txtpb`):
 
-- `sky130A`: `295.850 × 47.540 µm = 14,064.7 µm²` (`max_area` limit
+- `sky130A`: `295.850 × 47.680 µm = 14,106.1 µm²` (`max_area` limit
   `17,581 µm²`).
-- `gf180mcuD`: `235.165 × 92.370 µm = 21,722.2 µm²` (`max_area` limit
+- `gf180mcuD`: `235.165 × 92.550 µm = 21,764.5 µm²` (`max_area` limit
   `27,153 µm²`).
 
 DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
@@ -894,16 +895,16 @@ discarded-iterate `res_high_po` line):
 
 | Post-layout figure (worst) | gf180mcuD (225/225) | sky130A (25/225 trans.) | Limit, gf180mcuD / sky130A |
 | -- | -- | -- | -- |
-| Area | 21,722.2 µm² | 14,064.7 µm² | at most 27,153 / 17,581 µm² |
+| Area | 21,764.5 µm² | 14,106.1 µm² | at most 27,153 / 17,581 µm² |
 | DC gain | 69.21 dB | 64.36 dB | at least 60.21 dB |
-| Unity-gain frequency | 71.59 MHz | 66.70 MHz | at least 66.19 MHz |
-| Phase margin | 62.17 deg | 60.94 deg | at least 60 deg |
+| Unity-gain frequency | 71.63 MHz | 66.71 MHz | at least 66.19 MHz |
+| Phase margin | 61.91 deg | 60.96 deg | at least 60 deg |
 | Gain at the full scale's ends | 69.07 dB | 63.76 dB | at least 60.21 dB |
-| Phase margin there | 62.13 deg | 60.88 deg | at least 60 deg |
-| Slew rate | 149.0 V/us | 79.6 V/us | at least 45.4 / 29.3 V/us |
-| Settling | 26.68 ns | 30.38 ns | at most 50 ns |
-| Where a step ends, from the full scale's end | 0.81 mV | 0.83 mV | at most 1.45 / 0.95 mV |
-| Common mode's settling after a kick | 36.88 ns | 48.28 ns | at most 50 ns |
+| Phase margin there | 61.87 deg | 60.90 deg | at least 60 deg |
+| Slew rate | 148.7 V/us | 79.6 V/us | at least 45.4 / 29.3 V/us |
+| Settling | 26.63 ns | 30.38 ns | at most 50 ns |
+| Where a step ends, from the full scale's end | 0.90 mV | 0.83 mV | at most 1.45 / 0.95 mV |
+| Common mode's settling after a kick | 36.93 ns | 48.28 ns | at most 50 ns |
 | Common mode's return from idle | 0.01 mV | 0.05 mV | at most 1.77 / 1.14 mV |
 | Each output's mean, room within range less 3 sigma | 245.0 mV | 13.1 mV | at least 0 |
 | Each output, 3 sigma (95 % bound) | 40.11 mV | 26.11 mV | at most 48.3 / 33.6 mV |
@@ -962,10 +963,10 @@ on `sky130A` but failed two post-layout checks:
   `input_c`'s `xa`/`xb` pins with flush `m3` straps cuts `C(xa)` from `87.69` to
   `77.45 fF`.
 - *Shared `rz_length: 2.5 → 2.7 µm` on `sky130A`:* lifts
-  `[sf, ll, 125 °C, 1.95 V]` to `60.94°` idle / `60.88°` swing while keeping
+  `[sf, ll, 125 °C, 1.95 V]` to `60.96°` idle / `60.90°` swing while keeping
   `[ff, hl, -40 °C, 1.95 V]` at `66.84°`. All 31/31 expectations pass on both
   PDKs (`gf180mcuD` `common_mode_settling` also improved from `45.03` to
-  `36.88 ns` and `phase_margin` from `61.06°` to `62.17°`).
+  `36.93 ns` and `phase_margin` from `61.06°` to `61.91°`).
 
 **Rejected options:**
 
