@@ -291,18 +291,22 @@ A column is an expression over the vectors of one plot, evaluated row by row.
   vector. Two columns of one name are refused.
 - **A query exports every plot that its calls' types planned**: of a transient,
   an AC analysis, a DC sweep and an operating point, each its own table, and
-  `plots.arrow` says of what. It names no kind of analysis. Its columns and its
-  window are held to every kind that its calls run, which the check reads of a
-  first planning round on the schematic's netlist, the block's pool's or the
-  look's own, as a type plans the same kinds of either netlist: a window in
-  seconds over a frequency axis, or `max` of an AC vector, is refused, and the
-  fix is to narrow the query, usually with `measure`. A type that adds an
-  operating point adds a table to a query; one that adds an AC analysis to a
-  transient's has the check refuse the queries that it would change. A type that
-  runs both in one call can name its simulations
-  ([below](#a-look-and-its-measurement-type)), and a query chooses them with
-  `named`. `keep_bias_point = True` reads the operating point that every
-  simulation keeps instead
+  `plots.arrow` says of what. It names no kind of analysis. A noise analysis's
+  plots, its spectra and its totals, are the exception: they hold no vector that
+  a term names ([Not proposed](#not-proposed)), so `plots.arrow` lists each with
+  no file, and a query whose calls run noise alone gives their calls and figures
+  and no plot's table, and is refused if it states columns. Its columns and its
+  window are held to every kind that its calls run, as the first stage's
+  planning shows it: a window in seconds over a frequency axis, or `max` of an
+  AC vector, is refused, and the fix is to narrow the query, usually with
+  `measure`. The check holds it where it plans that stage
+  ([The target](#the-target)), and the tables' action holds it always, of every
+  stage, by the query's name. A type that adds an operating point adds a table
+  to a query; one that adds an AC analysis to a transient's has the check refuse
+  the queries that it would change. A type that runs both in one call can name
+  its simulations ([below](#a-look-and-its-measurement-type)), and a query
+  chooses them with `named`. `keep_bias_point = True` reads the operating point
+  that every simulation keeps instead
   ([below](#the-operating-point-that-every-simulation-keeps)).
 
 Computed columns are the last of a look to be built ([steps](#steps)). An agent
@@ -423,17 +427,23 @@ variant or a sweep's variant, and `pdk` one of its PDKs. Every target is
 
 | Target | Builds | Simulates |
 | -- | -- | -- |
-| `<name>_check` | A test: the file's check against the bench, the spec, the PDK's conditions and the target's sources, and the first planning round on the schematic's netlist of each pool that a test's query or a query with `simulate` reads. | No |
-| `<name>_plan` | Each query's calls, with each one's id and its condition as written and as simulated, and the simulations of each one's first stage, from the first planning round of the pool that it reads. Where the target plans a pool, each first-round session with its request's digest and whether the block's check plans it too. A search's later stages are listed as not yet planned. | No; it builds what a first round needs, a layout among it after layout |
+| `<name>_check` | A test: the file's check against the bench, the spec, the PDK's conditions and the target's sources, and the first planning round on the schematic's netlist of each pool that a test's query or a query with `simulate` reads, where that round draws no layout. | No |
+| `<name>_plan` | Each query's calls, with each one's id and its condition as written and as simulated, and the simulations of each one's first stage, from the first planning round of the pool that it reads. Where the target plans a pool, each first-round session with its request's digest and whether the block's check plans it too. A search's later stages are listed as not yet planned. | No. It builds what a first round needs: a layout after layout; the layout's circuit, which an activity's pool reads of a block with a layout; and a child's layout and extraction where a variant's children's forms are extracted. |
 | `<name>` | The tables. | A pool of the look's own, and the block's where they aren't built. |
 | `<name>_python` | Runs a script with PyArrow on the tables, building them first ([below](#pyarrow)). | As `<name>` |
 
-`<name>_check` is the only one that isn't tagged `manual`. It proves the names,
-a test's `where`, the columns' units, each term that a block's pool must have
-saved, and each path that the schematic has. It doesn't prove an activity's
-`where`, which the tables' action does from the pool's own outputs; nor a path
-that only the extracted netlist has; nor anything that a search plans after its
-first stage.
+`<name>_check` is the only one that isn't tagged `manual`, so it draws nothing.
+It proves the names, a test's `where`, the columns' units, each path that the
+schematic has, and, where it plans a pool's first round, each term that the pool
+must have saved and the kinds of analysis that the columns and the window meet.
+It plans no round that would draw: none of a variant whose children's forms are
+extracted, whose schematic round reads a child's extracted netlist. Nor does a
+schematic round hold the calls of a test that the schematic's check leaves to
+the check after layout, as the StrongARM's `gradient`, which needs the drawn
+layout. What it doesn't prove the tables' action holds when the look is built,
+each by the query's name: those queries' terms and kinds, an activity's `where`,
+a path that only the extracted netlist has, and anything that a search plans
+after its first stage.
 
 ### The tables
 
@@ -586,11 +596,16 @@ measure's type doesn't probe adds a save to that measure's simulations.
   current into the terminal, in the sign that an activity's query reads. A PDK's
   compile program lowers it to what ngspice saves of the device, as only it
   knows how its models wrap a device: a subcircuit model puts the device a level
-  deeper. After layout a schematic device is several extracted cards, a finger
-  each, and its terminal's current is their sum, found through the bindings that
-  `devices.arrow` uses. It is the last step's ([steps](#steps)), which first
-  holds that ngspice saves such a current through each pinned PDK's models in a
-  transient, and reports where it can't.
+  deeper. After layout a schematic device is several extracted cards, and its
+  terminal's current is a sum over the card terminals that make it up, each in a
+  sign. The bindings that `devices.arrow` uses find a device's cards and not
+  their terminals: an extraction may give a MOSFET's finger its drain and source
+  swapped, and a resistor's or a capacitor's cards may be in series, where one
+  card's current is the device's and a sum is wrong. So after layout the term
+  holds only of a kind of device whose terminals' attribution the step
+  establishes, and is refused of any other. It is the last step's
+  ([steps](#steps)), which first holds that ngspice saves such a current through
+  each pinned PDK's models in a transient, and reports where it can't.
 - **In a postlayout look a path may name a node that only the extracted netlist
   has**, a piece of a wire such as `DUT/opb.t3`, which the walk of an extracted
   block's cards finds today and the schematic's refuses. A bench can't, as its
@@ -857,8 +872,9 @@ solved, where the project's agent first wrote a reader of its own.
 
 ## What it gives up
 
-- **A look can't change an analysis, or pick one simulation of a call.** Either
-  is another instance, and a look of a long search costs the search.
+- **A look can't change an analysis, or plan one simulation of a call.** Either
+  is another instance, and a look of a long search costs the search. Of the
+  simulations planned, `named` chooses which are exported.
 - **A column can't measure.** Whatever reads along the axis is a script on the
   table or a measurement type.
 - **A look's arithmetic can drift from its type's.** The loop gain's phase is
@@ -917,7 +933,10 @@ they were graded by reading against this proposal.
   writes them.
 - **What they couldn't learn before building**: a call's id, which counts its
   test's full list of conditions, and how many plots a call has. `<name>_plan`
-  lists both and solves nothing ([The target](#the-target)).
+  lists the ids and the first stage's simulations, and solves nothing
+  ([The target](#the-target)); what a search adds after its first stage, as the
+  StrongARM's regeneration adds a transient where the one before didn't decide,
+  is known only once it runs.
 - **What both wanted that a look didn't give**: a device's terminal current
   during a test's transient, which is step 15
   ([Saving a net that the type doesn't](#saving-a-net-that-the-type-doesnt)).
@@ -1192,8 +1211,8 @@ alone: they read every completed check's figures and waveforms.
     expectations and planned by the planner's code. The spec pool's rule given a
     look, with the look's stages and none of a check's filters, and with what
     its block's check's takes, child forms among them through the variant's
-    block-under-test files. The first planning round in `<name>_check`, and
-    `<name>_plan`.
+    block-under-test files. The first planning round in `<name>_check` where it
+    draws no layout, and `<name>_plan`.
 09. **A look's own saves and instances.** The list of a look's saves in the
     compile contract, through `gather`, the deck and the index, with the tests
     that an empty list changes no request and that a type's figures are the same
@@ -1231,10 +1250,13 @@ alone: they read every completed check's figures and waveforms.
     `manual` in a sweep, a sweep's check that isn't, and the guides' advice.
 15. **A device's terminal current in a pool of the look's own.** First a test
     that ngspice saves the current into each terminal of a device through each
-    pinned PDK's models in a transient, before and after layout; then the term
-    in a look's saves, its lowering by each PDK's compile program, and the sum
-    over a device's extracted cards. Where a PDK's models don't allow it, the
-    step reports back before it builds the term.
+    pinned PDK's models in a transient, before and after layout, and that
+    establishes, for each kind of device that a pinned PDK's cells make, which
+    extracted cards' terminals make up a schematic terminal and in which sign;
+    then the term in a look's saves, its lowering by each PDK's compile program,
+    and the sum after layout of the kinds whose attribution the test
+    established, the term refused of the others. Where a PDK's models don't
+    allow the saves, the step reports back before it builds the term.
 
 Steps 1, 2 and 14 don't need a look and can land at any time. Step 15 follows 9,
 whose saves it extends; it is numbered last as the reading test added it. Steps
@@ -1366,9 +1388,10 @@ second half stays (12).
 - **A query of the hot carriers' pool or the symmetry check's.** The first
   simulates the activities that the electromigration pool does, and what it
   alone keeps, each device's channel current, waits for a look that wants it.
-- **A device's terminal by its schematic's name in an extracted netlist**, the
-  gate of `MNAP1` for the piece of wire that it sits on. A postlayout look names
-  the node.
+- **A node of an extracted netlist by a device's terminal**, `v` of the gate of
+  `MNAP1` for the piece of wire that it sits on. A postlayout look names the
+  node. A terminal's current, `i`, is step 15's, which reads the extracted
+  cards' terminals.
 - **A look in the spec's file.** A spec is an input of planning, reports and the
   datasheet, and a look must be writable where a spec isn't: in a scratch
   package, in another module, or of a sweep's variant.
