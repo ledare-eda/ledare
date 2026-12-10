@@ -172,6 +172,10 @@ wherever it stands, and `1 %/mm` is `0.01/mm`.
   collection and `to()`, converted as today.
 - A slope, `dB/K`, keeps its arithmetic, whose product with its denominator's
   dimension is a value in dB. No block uses one.
+- A level of a ratio's density, `dB/Hz`, is written and compared with another in
+  its unit, and takes no conversion and no arithmetic until a block states one:
+  its product with a bandwidth needs the choice of amplitude or power again. A
+  density against a reference, `dBm/Hz`, is a level.
 
 ### A band about a target says its kind
 
@@ -226,8 +230,11 @@ logarithms:
   Two statistics still don't combine, so
   `geometric_mean(x) * geometric_sigma(x) ** 3` explains the factor and isn't a
   spec's value.
-- A factor records no relative margin, as a level doesn't: "no spread" is 1, not
-  0\.
+- A factor records no relative margin, as a level doesn't, since a factor of 1
+  is no spread.
+- A geometric spread holds no guideline (`holds`), which takes `sigma`'s, until
+  a block needs one. Refusing it can be loosened once sign-off's reading of a
+  factor is settled.
 
 ### A field declares its kind
 
@@ -446,16 +453,19 @@ words:
 1. **The names.** `greatest_to_least_ratio` is long and says what it is. The
    shorter `spread_factor` uses "spread", which the docs keep for what `sigma`
    measures, so it could be read as the geometric sigma. `amplitude_db`,
-   `power_db`, `amplitude_ratio` and `power_ratio` are placeholders. The reading
-   test decides.
+   `power_db`, `amplitude_ratio` and `power_ratio` state in words the one choice
+   that a conversion can get silently wrong, where `db20` and `db10`, which
+   designers know from other tools, leave the reader to recall which is the
+   power's and have no usual name for the inverse. The other mistakes of a name
+   are refused: a value in dB given to `amplitude_db`, a number to
+   `amplitude_ratio`. They stand unless the reading test finds them misread.
 2. **`geometric_sigma(x) ** 3`.** It follows from the rules and is the least
    natural spelling in the table, as an engineer says "three sigma is 0.3 dB".
-   The reading test should include it.
-3. **A geometric spread that holds a guideline.** `holds` takes a spread of
-   Monte Carlo samples. Whether a geometric one may hold a guideline waits for a
-   block that needs it; until then it is refused.
-4. **Levels of a ratio's density,** `dB/Hz`. No block states one. They follow
-   `dB` and get no conversion until one does.
+   `3 * geometric_sigma(x)` is refused with the spelling that works, so it costs
+   an error and no wrong result, and the usual check of a mismatch is
+   `3 * sigma(x) / target` of linear values. A keyword,
+   `geometric_sigma(x, sigmas = 3)`, is the alternative if the reading test
+   finds writers stumbling.
 
 ## Not proposed
 
