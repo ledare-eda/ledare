@@ -1690,11 +1690,15 @@ impl Checker<'_> {
     /// expectation core holds them (ledare/spec/bounds.rs): the band one that
     /// the target takes, where the target's kind is the run's, which of a
     /// level, `degC` and a compound unit with a logarithmic part every unit
-    /// of its dimension shares, and of a linear unit only where it is exact,
-    /// as a file may state a field of `V/V` in dB; and the tolerance's unit
-    /// one that the band takes about it, where both are exact, else its
-    /// dimension, of the target's differences, as the run reads the
-    /// tolerance in the target's unit.
+    /// of its dimension shares, and of a linear unit only where it is exact;
+    /// and the tolerance's unit one that the band takes about it, where both
+    /// are exact, else its dimension, of the target's differences, as the run
+    /// reads the tolerance in the target's unit. A unit that isn't exact is
+    /// one that a file chooses within its field's kind, and an expression's
+    /// arithmetic of it can give another kind: `q("10 dB/%") *
+    /// r().fraction_one` is in dB/% where the file states the field in 1, and
+    /// in dB where it states it in %. Planning holds such a band as the run
+    /// gives it (`limit_units.rs`).
     fn band(
         &mut self,
         file: File,

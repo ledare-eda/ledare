@@ -4254,9 +4254,9 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     // as a target: a density in dB/Hz may be a noise density or a filter's
     // slope, so its unit names no tolerance. A value written so the checker
     // refuses, and the run too, which a model that no checker took reaches.
-    let no_band = |named: &str| {
+    let no_band = |named: &str, unit: &str| {
         format!(
-            "{named} in dB/Hz takes no within, as a unit with a logarithmic part over another names no tolerance: state the ends of its range, between(value, low, high)"
+            "{named} in {unit} takes no within, as a unit with a logarithmic part over another names no tolerance: state the ends of its range, between(value, low, high)"
         )
     };
     let density_value = r#"
@@ -4267,50 +4267,50 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     let (diags, rep) = run_with(
         "",
         density_value,
-        vec![("density_goal", quantity(&pool, 1.0, "dB/Hz"))],
+        vec![("density_goal", quantity(&pool, 1.0, "(V/V)/Hz"))],
         &empty,
     );
-    assert_eq!(diags, [no_band("d: a value")]);
+    assert_eq!(diags, [no_band("d: a value", "dB/Hz")]);
     assert!(rep.measurements.is_empty());
     assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
     assert!(
-        rep.errors[0].message.ends_with(&no_band("d: a value")),
+        rep.errors[0]
+            .message
+            .ends_with(&no_band("d: a value", "dB/Hz")),
         "{:?}",
         rep.errors[0].message
     );
-    // A target that a file states in dB/Hz, for a field of `(V/V)/Hz`, the
-    // checker can't see, and the run refuses.
-    let density_target = r#"
+    // A target that the checker types in dB, as a slope per % times a field
+    // of %, and the run gives in dB/% of a file that states the field in 1:
+    // the checker can't see it, and the run refuses.
+    let slope_target = r#"
         "check": test(
-            expect = [within(q("1 (V/V)/Hz"), r().density_goal, factor = q("1 dB"), label = "d")],
+            expect = [within(q("1 dB"), q("10 dB/%") * r().fraction_pct, factor = q("1 dB"), label = "d")],
         ),
     "#;
     let (diags, rep) = run_with(
         "",
-        density_target,
-        vec![("density_goal", quantity(&pool, 1.0, "dB/Hz"))],
+        slope_target,
+        vec![("fraction_pct", quantity(&pool, 1.0, "1"))],
         &empty,
     );
     assert!(diags.is_empty(), "{diags:?}");
     assert!(rep.measurements.is_empty());
     assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
     assert!(
-        rep.errors[0].message.ends_with(&no_band("d: a target")),
+        rep.errors[0]
+            .message
+            .ends_with(&no_band("d: a target", "dB/%")),
         "{:?}",
         rep.errors[0].message
     );
     // Its range, which `between` states, it takes.
     let density_range = r#"
         "check": test(
-            expect = [between(q("1 dB/Hz"), r().density_goal, q("2 dB/Hz"), label = "d")],
+            expect = [between(q("1 dB/Hz"), q("0 dB/Hz"), q("2 dB/Hz"), label = "d")],
         ),
     "#;
-    let (diags, rep) = run_with(
-        "",
-        density_range,
-        vec![("density_goal", quantity(&pool, 0.0, "dB/Hz"))],
-        &empty,
-    );
+    let (diags, rep) = run_with("", density_range, Vec::new(), &empty);
     assert!(diags.is_empty(), "{diags:?}");
     assert!(rep.errors.is_empty(), "{:?}", rep.errors);
     assert_eq!(rep.measurements.len(), 1);
@@ -8150,6 +8150,101 @@ fn a_tables_cases_that_a_file_spells_apart_are_recorded_in_the_first_cases_unit(
     let merged = reading::merges::merge(&shards).expect("merged");
     assert_eq!(merged[0].errors, Vec::new());
     assert_eq!(merged[0].measurements, spelled.measurements);
+}
+
+/// Responses of `conditions` conditions, each a probe's power of `watts`
+/// alone.
+fn power_responses(conditions: usize, watts: f64) -> protocol::Responses {
+    let pool = pool();
+    protocol::Responses {
+        responses: (0..conditions)
+            .map(|index| protocol::Response {
+                id: format!("t/{index}/m/0"),
+                outcome: Some(protocol::response::Outcome::Result(Box::new(
+                    protocol::Packed {
+                        type_name: RESULT.to_string(),
+                        payload: message(
+                            &pool,
+                            RESULT,
+                            vec![("power", quantity(&pool, watts, "W"))],
+                        )
+                        .encode_to_vec(),
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_tables_levels_that_a_file_states_in_dbm_and_dbw_are_recorded_in_their_fields_unit() {
+    // Two requirements declared in dBm, which a file states as 0 dBm and
+    // -30 dBW, the target of a factor in dB by mode: the checker types the
+    // table in its fields' unit, dBm, whichever case the file spells in
+    // dBW, and the label is recorded in dBm, whole and merged from shards.
+    let formulas = "target = {0: r().power_0, 1: r().power_1}[condition()[\"mode\"]]\n\n";
+    let tests = r#"
+        "t": test(
+            conditions = sweep("mode", q("0 1"), q("1 1")),
+            measures = [m := bench().gain],
+            expect = [within(m.power, target, factor = q("1 dB"), label = "power")],
+        ),
+    "#;
+    let responses = power_responses(2, 1e-3);
+    let bands = |requirements: &[(&str, f64, &str)], shard: Shard| {
+        typed_report_of(formulas, tests, requirements, &responses, shard)
+    };
+    for requirements in [
+        [("power_0", 0.0, "dBm"), ("power_1", -30.0, "dBW")],
+        [("power_0", -30.0, "dBW"), ("power_1", 0.0, "dBm")],
+    ] {
+        let whole = bands(&requirements, Shard::WHOLE);
+        assert_eq!(whole.errors, Vec::new(), "{requirements:?}");
+        for measurement in &whole.measurements {
+            assert_eq!(
+                (measurement.unit.as_str(), measurement.typed_unit.as_str()),
+                ("dBm", "dBm"),
+                "{requirements:?}"
+            );
+            assert!(measurement.passed, "{measurement:?}");
+            assert!(measurement.value.abs() < 1e-9, "{measurement:?}");
+            let Some(limit::Kind::Between(range)) = &measurement.limit.kind else {
+                panic!("{measurement:?} is held to no range");
+            };
+            assert!(
+                (range.low + 1.0).abs() < 1e-9 && (range.high - 1.0).abs() < 1e-9,
+                "{measurement:?}"
+            );
+        }
+        assert_eq!(whole.measurements.len(), 2);
+        assert_eq!(whole.expectations.len(), 1);
+        assert_eq!(
+            (
+                whole.expectations[0].evaluations,
+                whole.expectations[0].failures
+            ),
+            (2, 0)
+        );
+        // A shard of one mode records its label as its limit gives it, in
+        // dBW where the file states its case so, and the merge records it
+        // in dBm, as the whole run does.
+        let shards: Vec<SpecReport> = (0..2)
+            .map(|index| bands(&requirements, Shard { index, count: 2 }))
+            .collect();
+        let alone: Vec<&str> = shards
+            .iter()
+            .flat_map(|shard| shard.measurements.iter().map(|m| m.unit.as_str()))
+            .collect();
+        let spelled: Vec<&str> = requirements.iter().map(|(_, _, unit)| *unit).collect();
+        assert_eq!(alone, spelled);
+        let merged = reading::merges::merge(&shards).expect("merged");
+        assert_eq!(merged[0].errors, Vec::new(), "{requirements:?}");
+        assert_eq!(merged[0].measurements, whole.measurements);
+        assert_eq!(merged[0].expectations, whole.expectations);
+    }
 }
 
 #[test]

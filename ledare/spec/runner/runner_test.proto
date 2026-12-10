@@ -65,6 +65,10 @@ message TestRequirements {
   ledare.Quantity high = 16 [(ledare.dimension) = "V"];
   ledare.Quantity target = 17 [(ledare.dimension) = "V"];
   ledare.Quantity gain_tol = 18 [(ledare.dimension) = "V/V"];
+  // Levels, each of which a file states in a unit of its kind, `0 dBm` or
+  // `-30 dBW`, and which the checker types in dBm.
+  ledare.Quantity power_0 = 19 [(ledare.dimension) = "dBm"];
+  ledare.Quantity power_1 = 20 [(ledare.dimension) = "dBm"];
 }
 
 message LoadGroup {
@@ -116,6 +120,9 @@ message ProbeResult {
   // An exact length figure, read in `nm` by the runner regardless of how the
   // static checker types lengths.
   ledare.Length channel_length = 12;
+  // A power, which a type gives in its linear unit and a spec holds to a
+  // level.
+  ledare.Quantity power = 13 [(ledare.dimension) = "W"];
 }
 
 message ProbeStep {

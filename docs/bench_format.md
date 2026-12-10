@@ -1223,17 +1223,18 @@ rounding of an edge may fall either side of it.
 A label is recorded in one unit. Where its records take one unit, at every
 condition and in every expectation that states it, it is recorded in that unit.
 Where they take units that differ within a kind — as an axis written `500 mV`
-and `1 V` gives, two requirements that a file states in `mV` and in `V`, or a
-table whose cases a file so states — each record is converted into the unit that
-the checker types the limit in: a field's declared unit, a unit written in the
-spec, an axis's first written value's, or a table's or a keyed dict's first
-case's, which depend on no file. The report converts them where it assembles the
-label's records, and again where a check's shards merge, so that a merge records
-what a whole run does; a shard alone records a label as its own records give it.
-Each measurement records the unit that the checker typed its limit in
-(`Measurement.typed_unit`). A key of `each(...)` that some conditions lack keeps
-its records' unit where they take one. A conversion changes how a record is
-shown, never its verdict: each keeps the verdict that its expectation gave it.
+and `1 V` gives, two requirements that a file states in `mV` and in `V`, or as
+`0 dBm` and `-30 dBW` of fields declared in `dBm`, or a table whose cases a file
+so states — each record is converted into the unit that the checker types the
+limit in: a field's declared unit, a unit written in the spec, an axis's first
+written value's, or a table's or a keyed dict's first case's, which depend on no
+file. The report converts them where it assembles the label's records, and again
+where a check's shards merge, so that a merge records what a whole run does; a
+shard alone records a label as its own records give it. Each measurement records
+the unit that the checker typed its limit in (`Measurement.typed_unit`). A key
+of `each(...)` that some conditions lack keeps its records' unit where they take
+one. A conversion changes how a record is shown, never its verdict: each keeps
+the verdict that its expectation gave it.
 
 Two expectations may share a label where the checker types their limits in one
 unit, and are refused where it doesn't, however a file spells them. The checker

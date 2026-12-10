@@ -3784,9 +3784,11 @@ tolerance in dB about a target in V/V has no conversion as an amount — 0 dB
 would be 1 V/V — so a tolerance and a range's bounds convert within their kind
 alone, "A band about a target states its kind, ..."); a limit's dimension alone,
 as the checker held it before (`within(gain, q("0 V/V"), q("0.05 dB"))` passed
-it and failed the run); the checker's typing of a field's unit applied to its
-tolerance's kind (a file may state a field of `V/V` in dB, which the run takes
-as a factor's tolerance).
+it and failed the run); the checker's typing of a unit that isn't exact applied
+to its tolerance's kind (a file chooses a field's unit within its kind, and an
+expression's arithmetic of it can give another kind:
+`q("10 dB/%") * r().fraction_one` is in dB/% where the file states the field in
+1 and in dB where it states it in %, which planning holds as the run gives it).
 
 **When a target's checks are planned (`spec_runner::plan::plan`),
 `ledare/spec/runner/limit_units.rs` checks every `between` and `within`
