@@ -113,7 +113,7 @@ Each way has its own words:
 | Combine two values | `a + b` | `a * b` |
 | How two values differ | `a - b` | `a / b` |
 | Repeat n times | `n * a` | `a ** n` |
-| Spread of several | `peak_to_peak(...)` | `spread_factor(...)` |
+| Spread of several | `peak_to_peak(...)` | `greatest_to_least_ratio(...)` |
 | A band about a target | `within(..., absolute = t)` | `within(..., factor = f)` |
 | Centre of samples | `mean(...)` | `geometric_mean(...)` |
 | Spread of samples | `sigma(...)` | `geometric_sigma(...)` |
@@ -145,9 +145,11 @@ findable.
 
 `V/V`, `A/A`, `W/W`, `F/F`, `m/m` and `1` are one dimension, as in SI. A unit
 keeps the text that it was written or computed in, so a gain's field, its limit
-and its report still say `V/V`, and a reader sees what was divided. Only the
-dimension changes: `V*(V/V)` is of `V`'s, `Cf / (Cs + Cf)` multiplies a gain,
-and each workaround above is a product or quotient by 1 that its spec may drop.
+and its report still say `V/V`, and a reader sees what was divided. The text
+means nothing more, as `%` means 0.01 and nothing more: no rule reads it. Only
+the dimension changes: `V*(V/V)` is of `V`'s, `Cf / (Cs + Cf)` multiplies a
+gain, and each workaround above is a product or quotient by 1 that its spec may
+drop.
 
 `%` and `ppm` stay what they are, prefixes of a number: `q("5 %")` is 0.05
 wherever it stands, and `1 %/mm` is `0.01/mm`.
@@ -159,11 +161,8 @@ wherever it stands, and `1 %/mm` is `0.01/mm`.
 - Four functions convert, each naming what the unit no longer says:
   `amplitude_db(x)` and `power_db(x)` give dB of a positive number, at 20 log10
   and 10 log10; `amplitude_ratio(g)` and `power_ratio(g)` give the number of a
-  value in dB.
-- Where the argument's unit is written as a unit over itself, it is checked
-  against the function: `amplitude_db` refuses `W/W` and `V^2/V^2`, and
-  `power_db` refuses `V/V` and `A/A`. A unit that says nothing, as `1`, `%` or
-  `F/F`, takes either.
+  value in dB. Nothing checks the choice against the argument, whose unit is a
+  number's whatever its text.
 - A number never scales a value in dB or a level. `0.9 * x` of a gain in dB has
   three readings, 0.9 of its dB, 90 % of an amplitude and 90 % of a power, so it
   is refused; `x / q("1 dB")` is the gain less 1 dB, and no longer a number.
@@ -198,11 +197,11 @@ tolerance of today's means the same.
 
 ### A spread by ratio
 
-`spread_factor(...)` is the greatest over the least, where `peak_to_peak(...)`
-is the greatest less the least. It takes `peak_to_peak`'s operands, across a
-collection or over a test's conditions with `over` and `per`, records the two
-members that set it as `peak_to_peak` does, and gives a number of linear values
-and a value in dB of values in dB or of levels.
+`greatest_to_least_ratio(...)` is the greatest over the least, where
+`peak_to_peak(...)` is the greatest less the least. It takes `peak_to_peak`'s
+operands, across a collection or over a test's conditions with `over` and `per`,
+records the two members that set it as `peak_to_peak` does, and gives a number
+of linear values and a value in dB of values in dB or of levels.
 
 ### Statistics by ratio
 
@@ -275,7 +274,7 @@ within(amplitude_db(response.gain), q("0 dB"), factor = q("0.05 dB"), label = "p
 of 0.1 dB:
 
 ```python
-at_most(amplitude_db(spread_factor(response.gain, over = "frequency")), q("0.1 dB"), label = "ripple")
+at_most(amplitude_db(greatest_to_least_ratio(response.gain, over = "frequency")), q("0.1 dB"), label = "ripple")
 ```
 
 It records 0.0104 dB. `amplitude_db(peak_to_peak(...))` would record −38.4 dB
@@ -299,7 +298,8 @@ A measurement is recorded in its limit's unit, as today, and a `within` of any
 kind is recorded as the range that it accepts, which `Limit.between` holds. A
 margin against a limit in dB stays a difference of the two figures in dB. The
 new records are a statistic's, which says that it is geometric, and
-`spread_factor`'s, a reduction of its own kind beside `peak_to_peak`'s.
+`greatest_to_least_ratio`'s, a reduction of its own kind beside
+`peak_to_peak`'s.
 
 The results view ranks a margin in dB beside relative margins by converting it
 as the field's ratio (`tightness`, `ledare/view/spec/results.rs`), an
@@ -311,9 +311,9 @@ amplitude's instead, which changes an order of lines and no verdict.
 - **The unit that chose 20 log10 or 10 log10.**
   [The units proposal](done/units.md) rejected two conversions, as the writer of
   a limit would choose and a voltage gain of 100 would pass a limit of 20 dB of
-  power. Here the writer of the conversion chooses, at the value, and the
-  function refuses a unit written as the other kind of ratio. A value whose unit
-  says nothing converts as its writer says.
+  power. Here the writer of the conversion chooses, at the value that it
+  converts, so the choice stands beside the figure's name, where a review reads
+  it. Nothing checks it: `power_db` of a voltage gain gives half its dB.
 - **A current's ratio told from a voltage's.** A ratio in `A/A` held to a limit
   in `V/V` is accepted, as in SI. No case is known where the check found a
   mistake.
@@ -335,10 +335,10 @@ written, and give the nonsense of
 [above](#a-conversion-between-db-and-a-linear-unit-needs-two-facts). Nothing in
 a value tells a ratio from an amount, and a rule that guessed would be #389's
 again. What changes is that each has one meaning, visible in the spec's text and
-independent of any file, and that the right spelling has a word: `spread_factor`
-for a spread, `factor` for a band. An error about a tolerance of the wrong kind
-says to convert the value, not the tolerance. It is a mistake that a review can
-see, where today's is one that a review can't.
+independent of any file, and that the right spelling has a word:
+`greatest_to_least_ratio` for a spread, `factor` for a band. An error about a
+tolerance of the wrong kind says to convert the value, not the tolerance. It is
+a mistake that a review can see, where today's is one that a review can't.
 
 A voltage in `V` doesn't say whether it is RMS, a peak or DC, so a peak held to
 an RMS limit is wrong in `V` and in `dBV` alike. That is no worse here and isn't
@@ -383,7 +383,7 @@ gone.
 
 0. **A reading test** of the new words, as the spec reductions' was: agents
    write and predict checks from the docs' draft of the table and the rules. It
-   may rename `spread_factor`, the four conversions and `factor`
+   may rename `greatest_to_least_ratio`, the four conversions and `factor`
    ([open questions](#open-questions)).
 1. **`within` with `absolute`, `relative` and `factor`.** The model, the reader,
    the checker, the printer, the runner and the core; `within_relative` and the
@@ -402,8 +402,8 @@ gone.
 5. **Like units cancel.** The dimension; the specs' workarounds dropped; `sq`.
    It needs step 4, without which `to(x, "dB")` of a number would have no
    factor.
-6. **`spread_factor`,** beside `peak_to_peak` in the format, the runner, the
-   report and the view.
+6. **`greatest_to_least_ratio`,** beside `peak_to_peak` in the format, the
+   runner, the report and the view.
 7. **`geometric_mean` and `geometric_sigma`,** with a statistic's ratio
    arithmetic, their records and the view's words for them. Checked end to end:
    the verdict, the bounds and the report agree on what the figure is.
@@ -443,21 +443,18 @@ words:
 
 ## Open questions
 
-1. **The names.** `spread_factor` uses "spread", which the docs keep for what
-   `sigma` measures, so it could be read as the geometric sigma;
-   `greatest_to_least_ratio` is the literal alternative. `amplitude_db`,
+1. **The names.** `greatest_to_least_ratio` is long and says what it is. The
+   shorter `spread_factor` uses "spread", which the docs keep for what `sigma`
+   measures, so it could be read as the geometric sigma. `amplitude_db`,
    `power_db`, `amplitude_ratio` and `power_ratio` are placeholders. The reading
    test decides.
-2. **The check of a conversion against its argument's unit.** It is the one rule
-   that reads a unit's text where every other reads its dimension. Without it,
-   `power_db` of a gain in `V/V` gives half its dB with no error.
-3. **`geometric_sigma(x) ** 3`.** It follows from the rules and is the least
+2. **`geometric_sigma(x) ** 3`.** It follows from the rules and is the least
    natural spelling in the table, as an engineer says "three sigma is 0.3 dB".
    The reading test should include it.
-4. **A geometric spread that holds a guideline.** `holds` takes a spread of
+3. **A geometric spread that holds a guideline.** `holds` takes a spread of
    Monte Carlo samples. Whether a geometric one may hold a guideline waits for a
    block that needs it; until then it is refused.
-5. **Levels of a ratio's density,** `dB/Hz`. No block states one. They follow
+4. **Levels of a ratio's density,** `dB/Hz`. No block states one. They follow
    `dB` and get no conversion until one does.
 
 ## Not proposed
@@ -476,6 +473,10 @@ words:
 - **`V/V` kept apart from `1` to tell a signal's ratio from a relative amount.**
   It does protect a `within` that lost its suffix, by a rule that no engineer
   reads that meaning into. The keyword states it.
+- **A conversion checked against its argument's unit,** `power_db` refusing a
+  value written in `V/V`. `V/V` is a spelling of 1, as `%` is of 0.01, and a
+  rule that read a unit's text would keep `V/V` apart from `1` by another door.
+  It would also hold only where a value's text survives its arithmetic.
 - **`%` dropped, or adding only to `%`.** `%` is a prefix. `gain + q("10 %")`
   adds 0.1, as `gain + 0.1` does, and a rule against one would leave the other.
 - **A file's value converted to its field's unit when it is read.** A tolerance
