@@ -5248,6 +5248,60 @@ relaxation unbounded across sites and causes exponential branching on 10+
 sites); enumerating a Cartesian product over all orbits in collector-track
 coupled cut groups (blows up exponentially on 15–20 finger rows).
 
+**A room of a graph of sites keeps its sites and their cuts open, is built with
+the room's offsets free from the start, and is asked by a conflict across the
+rows or by an alternative that its own geometry ruled out.** `room_of` and
+`needed_room` of a site-bearing request (`passes::site_room_of`,
+`site_room_built`) build the decide pass's model of the sites
+(`site_decide::built`) with `Given.room`, the offsets that the room's solve
+frees (`least_gaps::room_free`), freed in `D_uncond` and in every alternative's
+model before anything is assembled (`site_locals::room_freed`). The build stops
+after `choose_cuts_guarded`, with no span in the solve and no bounds of the
+statements on the gaps. The room's solve, `least_gaps::least_room`, is then
+`lowest_room`'s tail on those constraints: it holds the gaps, links, span and
+`alike` sets, and minimizes the span, the width and the ties, with every site's
+binary and every admitted way of every via's cuts open. So the room is the least
+over every construction and cut mode at once, and an alternative that needs two
+cuts, or a construction that the tie-break wouldn't take, counts at its own
+size. `room_of` asks where `least_gaps::site_room_asked` holds: the plain
+`across_rows`, a `$row.*` term, a `$frame.*` term of frames side by side, or a
+row of source `conflicts::SITE_GEOMETRY`, which `site_decide` gives the binary
+row of an alternative that its own geometry ruled out (`DeadKind::Geometry`).
+That way a conflict of the sites' binaries alone still asks for room, and a
+statement's or the graph's exclusion asks for none. *Rejected:* the plain room's
+build, every via at one cut and the sites' tie-break winner fixed (it misses a
+smaller construction, and a two-cut alternative's real size); freeing the gaps
+after the build (`Constraints::freed` replays only what `added` holds, so every
+row of a site's own would be lost, and derived exclusions made with a row pinned
+would stay); one room per alternative, compared after (a solve per combination
+of sites); `across_rows` alone (a conflict of binaries and offsets names no
+coordinate's axis).
+
+**A conflict of a graph of sites says why each alternative of the one site that
+it implicates fails, and otherwise names the sites that it implicates.**
+`site_diagnosis::diagnosed` reads the joint solve's narrowed conflict
+(proposals/lowering_construction_choices.md, §4). A site's binary is its site's
+point (`conflicts::point_of`, `site_of`), and `passes::sited_parts` lists each
+site and its alternatives' items in every part that holds an item that they
+name, so `Parts` narrowing keeps or drops a site's rows with what it joins. A
+conflict of no site's rows is unchanged. One of several orbits names their sites
+(`Conflict.sites`, no alternative), as their alternatives' combinations would
+multiply. One of a single orbit tries each of its alternatives: one ruled out
+before the solve says why, and any other is solved on the rows that the parts'
+narrowing kept and the orbit's own, with its binaries and their images resolved,
+under a share of a narrowing's work limit. A row that the binaries contradict
+with no term left is the alternative's one-row conflict, never a row of no terms
+for the solver. A branch's core that no binary changed and that names none of
+the orbit's sites is reported alone, as it holds whatever the site takes. Where
+an alternative holds on its slice, or its share runs out, the joint conflict
+names the site. The words (`failure_words`, metric.py) add these after the rows,
+and a conflict without sites reads as before. *Rejected:* the raw joint core
+alone (it mixes one-hot rows with every alternative's); every alternative solved
+on the whole model (a narrowing per alternative over every frame); a Cartesian
+product of several sites' alternatives (above); a branch's share of the solve's
+own budget rather than the narrowing's limit (a stuck branch would spend what
+the next request's narrowing needs).
+
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for
 diagnosis. Each constraint carries its reason and the names of the routing

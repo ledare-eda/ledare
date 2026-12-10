@@ -845,6 +845,7 @@ fn ruling<S: Solver + Clone>(
         off_grid: false,
         chooses: false,
         parts: Vec::new(),
+        sites: None,
     })
 }
 

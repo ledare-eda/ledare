@@ -67,6 +67,86 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
    `Lowered::Decision` or the unchanged `draw_pass` (`Constraints::check`) with
    no second decide solve.
 
+## Rooms of a graph of sites
+
+`passes::room_of` and `passes::needed_room` take site-bearing requests
+(`site_room_of`, `site_room_built`). Plain graphs keep the unchanged `room_made`
+/ `built` / `least_gaps::lowest_room` path.
+
+- **When `room_of` asks for room:** on native rows that are two or more, where
+  `least_gaps::site_room_asked` holds of the failure's conflict: the plain
+  `across_rows` test, a term of a row's offset (`$row.*`) or, of frames side by
+  side, a frame's (`$frame.*`), or a row whose `source` is
+  `conflicts::SITE_GEOMETRY`. `site_decide` gives that source to the row
+  `$site.<S>.<k> == 0` of an alternative that `site_locals` ruled out by its own
+  geometry (`DeadKind::Geometry`), so that a conflict of the sites' binaries
+  alone still asks for room. A structural exclusion (`DeadKind::Structural`) has
+  no source and asks for none.
+- **The build:** the graph without its sites (`site_base`), its census (which
+  falls back to every via every way on a refusal of its single-cut pass's solve,
+  such as a lone frame's span, as well as on a conflict), and the decide pass's
+  model of the sites (`site_decide::built`). `Given.room` carries the offsets
+  that the room's solve frees (`least_gaps::room_free`), which
+  `site_locals::room_freed` frees in `D_uncond`'s rows and in each alternative's
+  before anything is assembled. Every derived exclusion and every row of the
+  solve's own is then made with them free, as `Constraints::freed` replays only
+  `Constraints.added` and drops what `add_row` and `transient` gave. The build
+  stops after `choose_cuts_guarded`, with every site's choice and every admitted
+  way of every via's cuts open. It states neither the rows' span in the solve
+  (`rows_in_solve`) nor `row_places::later`'s bounds on the gaps, which the
+  room's solve holds its own way.
+- **The solve:** `least_gaps::least_room`, the tail of `lowest_room`, on those
+  constraints. `room_of` solves once with the pinned gaps held where the layout
+  lets some gaps widen (`Constraints::duplicate` of the build) and keeps that
+  room where it widens a gap, else solves with every gap free, as
+  `least_gaps::reported` does. `needed_room` holds the pinned gaps. The
+  accesses' bounds come from the build, made with the rows free, so `least_room`
+  makes none again. The least gaps are taken over every allowed construction and
+  cut mode at once.
+- **Failures:** a conflict of the build gives no room, as `room_failed` gives
+  for a plain build. An orbit whose every alternative is ruled out structurally
+  is refused, as in `first`. A conflict of the room's solve gives a room of none
+  with its conflict. Work limits, faults and refusals end the entry. The build's
+  metrics serve the entry's recorder and limits, with the request's parts
+  extended by the sites (`sited_parts`).
+
+## Failure explanation across disjunctions
+
+`site_diagnosis::diagnosed` rewrites the joint solve's narrowed conflict before
+`sites_first` reports it. A conflict whose narrowing stopped stays as it is.
+
+- **Provenance:** `conflicts::point_of` reads `$site.<S>.<k>` as site `S`'s
+  point (`conflicts::site_of`; the sites' own `$site.$*` binaries are no
+  site's), so `Members::of_row` puts every row with a site's binary among its
+  terms or as its enforcement literal in the parts that list the site.
+  `passes::sited_parts` adds each site, with its alternatives' items, to every
+  part that holds an item that its alternatives name or one of its slots.
+- **No site implicated:** the conflict is unchanged.
+- **Several orbits implicated:** the conflict gets a `SiteConflict` that lists
+  their sites, with no alternatives tried.
+- **One orbit implicated:** each of its alternatives is tried in turn. An
+  alternative ruled out before the solve reports why. Any other is tried on a
+  slice of the joint rows: every row of the orbit's sites, plus every row that
+  the parts' narrowing kept (all rows where it narrowed by none). The orbit's
+  binaries are resolved there (`site_diagnosis::taken`, images included): a row
+  whose literal is false is dropped, one whose literal is true is held always,
+  and the binaries' terms move into the bounds. A row left with no term whose
+  bounds exclude 0 is that alternative's one-row conflict, so the solver never
+  sees an empty row. The rest is solved and narrowed under a share of the
+  narrowing's work limit (`Limits.narrow / live alternatives`), which the branch
+  metric carries in as its budget's spent part, so its trace keeps the request's
+  limits. A branch core that no resolved row changed and that names none of the
+  orbit's sites is reported alone. A branch that holds, or whose share runs out,
+  reports the joint conflict with its site named.
+- **Records:** `Conflict.sites` (lowering.proto's `SiteConflict` and
+  `AlternativeConflict`; metric.py's records of the same names) goes both ways
+  through the Rust and Python codecs. `Conflict::unwritable` and `check_text`
+  read each alternative's conflict. A message's rows carry no enforcement
+  literal. `failure_words::describe` (and metric.py's `describe`) add, after the
+  rows, either each alternative and why it fails, its conflict said one level
+  further in, or the sites that the conflict joins. A conflict without sites
+  reads as before.
+
 ## Objective and tie-breaking
 
 The joint solve preserves the exact plain-lowering lexicographic objective:
@@ -123,7 +203,10 @@ on the guarantees above and be aware of the following deliberate boundaries:
   `any_not_x`, `any_not_y`). Heterogeneous multi-orbit coupled components and
   multi-orbit `$room.*`/`$pad.*` overrides on one `(via, layer)` cap their
   Cartesian product at `256` states and return a `LayoutError` above that bound.
-- **Open-site `room_of` and per-alternative `Narrow` (deferred):** Site-bearing
-  `RoomRequest`s are currently refused by `room_of`; open-site room queries and
-  `Parts`-focused per-alternative `Narrow` diagnostics are planned for the next
-  step (Step 2b-2).
+- **Rooms of frames side by side ignore the failed lowering's orders:** a site
+  room's build discovers its own orders and crossings, as the decide pass does,
+  rather than stating `RoomRequest.orders` and `RoomRequest.crossings` as a
+  plain room of frames side by side does.
+- **Diagnosis of one orbit at a time:** a conflict that implicates several
+  orbits only names their sites. Trying combinations of their alternatives would
+  multiply, so it doesn't.

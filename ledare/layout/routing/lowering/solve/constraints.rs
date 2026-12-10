@@ -2478,10 +2478,12 @@ impl<S: Solver + Clone> Constraints<S> {
         self.carrying(0.0, Vec::new())
     }
 
-    /// The metric solve of the relations (`metric_of`), carrying in `work`
-    /// from the metric before it, and what each kind of its calls `spent`,
-    /// as `settle` carries them, which its solver is told of with the work.
-    fn carrying(&self, work: f64, spent: Vec<Spent>) -> IntegerMetric<S> {
+    /// The rows that its metric solve holds (`metric_rows`), as `metric_of`
+    /// builds them, in their order: each difference, each row of its own,
+    /// and the origin at 0; with its binaries (`choices` and `auxiliary`).
+    /// A site's failure's diagnosis reads them (site_decide.rs's
+    /// `diagnosed`) without building a metric of them all.
+    pub fn metric_rows(&self) -> (Vec<Row>, BTreeSet<String>) {
         let mut rows: Vec<Row> = self
             .edges
             .iter()
@@ -2504,6 +2506,49 @@ impl<S: Solver + Clone> Constraints<S> {
             .flat_map(|c| c.options.iter().map(|(_, b)| b.clone()))
             .collect();
         choices.extend(self.auxiliary.iter().cloned());
+        (rows, choices)
+    }
+
+    /// A copy of it, every relation, row and choice as they stand, with no
+    /// metric of its last solve (`duplicate`): what a room of a graph of
+    /// sites solves once with the pinned gaps held and once without, both
+    /// of one build (passes.rs's `site_room`).
+    pub fn duplicate(&self) -> Constraints<S> {
+        Constraints {
+            grid: self.grid,
+            pinned: self.pinned.clone(),
+            added: self.added.clone(),
+            edges: self.edges.clone(),
+            edge: self.edge.clone(),
+            variables: self.variables.clone(),
+            paths: self.paths.clone(),
+            tied: self.tied.clone(),
+            differences_checked: self.differences_checked,
+            potentials: self.potentials.clone(),
+            sums: self.sums.clone(),
+            sum_ids: self.sum_ids.clone(),
+            next_id: self.next_id,
+            objective: self.objective.clone(),
+            extent: self.extent.clone(),
+            cell_box: self.cell_box.clone(),
+            ties: self.ties.clone(),
+            metric: None,
+            choices: self.choices.clone(),
+            auxiliary: self.auxiliary.clone(),
+            row_choices: self.row_choices.clone(),
+            placings: self.placings.clone(),
+            slack: self.slack.clone(),
+            transient: self.transient.clone(),
+            determined: self.determined.clone(),
+            solver: self.solver.clone(),
+        }
+    }
+
+    /// The metric solve of the relations (`metric_of`), carrying in `work`
+    /// from the metric before it, and what each kind of its calls `spent`,
+    /// as `settle` carries them, which its solver is told of with the work.
+    fn carrying(&self, work: f64, spent: Vec<Spent>) -> IntegerMetric<S> {
+        let (rows, choices) = self.metric_rows();
         let names: Vec<String> = self.variables.iter().cloned().collect();
         let mut metric = IntegerMetric::new(
             &names,
@@ -2721,6 +2766,7 @@ impl<S: Solver + Clone> Constraints<S> {
             off_grid: false,
             chooses: false,
             parts: Vec::new(),
+            sites: None,
         }
     }
 

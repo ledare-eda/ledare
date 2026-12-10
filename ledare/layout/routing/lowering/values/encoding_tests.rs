@@ -209,6 +209,7 @@ fn an_unproven_pair_ruled_out_and_none_are_told_apart() {
                     off_grid: false,
                     chooses: false,
                     parts: Vec::new(),
+                    sites: None,
                 },
             })
             .collect(),
@@ -415,6 +416,7 @@ fn conflict_of(factor: BigInt) -> Conflict {
         off_grid: false,
         chooses: false,
         parts: Vec::new(),
+        sites: None,
     }
 }
 

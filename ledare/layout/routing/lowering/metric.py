@@ -75,6 +75,28 @@ CENTRE = "$centre."
 ROW = "$row."
 FRAME = "$frame."
 
+# The prefix of a construction site's alternatives' binaries
+# (``$site.<site>.<k>``, conflicts.rs's `SITE`), each its site's point
+# (`point_of`).
+SITE = "$site."
+
+# The source of a site's row that rules out an alternative whose own geometry
+# contradicted itself before the joint solve (conflicts.rs's `SITE_GEOMETRY`).
+SITE_GEOMETRY = "$site geometry"
+
+
+def site_of(variable: str) -> str | None:
+    """The site whose alternative's binary ``variable`` is
+    (``$site.<site>.<k>``, ``k`` in ASCII digits), or None (conflicts.rs's
+    `site_of`)."""
+    if not variable.startswith(SITE):
+        return None
+    site, dot, k = variable[len(SITE) :].rpartition(".")
+    numbered = bool(k) and all("0" <= c <= "9" for c in k)
+    if dot and numbered and site and not site.startswith("$"):
+        return site
+    return None
+
 
 @dataclass(frozen=True)
 class Row:
@@ -134,6 +156,57 @@ def binary(name: str) -> bool:
     return name.startswith((CHOICE, BINARY))
 
 
+def _and_listed(said: Sequence[str]) -> str:
+    """``said`` as words list them, the last after "and", the rest
+    between commas (failure_words.rs's `listed`)."""
+    if len(said) <= 1:
+        return "".join(said)
+    return ", ".join(said[:-1]) + f" and {said[-1]}"
+
+
+@dataclass(frozen=True)
+class AlternativeConflict:
+    """Why one alternative of a site fails alone (lowering.proto's
+    ``AlternativeConflict``): ruled out before the joint solve, with why
+    (``excluded``), or the conflict of the rows that hold where it is
+    taken."""
+
+    alternative: str
+    excluded: str = ""
+    conflict: Conflict | None = None
+
+
+@dataclass(frozen=True)
+class SiteConflict:
+    """The construction sites that a conflict implicates (lowering.proto's
+    ``SiteConflict``): of one site, ``site``, each of its alternatives and
+    why it fails alone; else the sites alone, ``site`` empty."""
+
+    site: str = ""
+    sites: tuple[str, ...] = ()
+    alternatives: tuple[AlternativeConflict, ...] = ()
+
+    def lines(self, locate: Callable[[str], str] | None = None) -> list[str]:
+        """The lines that a conflict's text says of its sites after its
+        rows (failure_words.rs's `site_lines`)."""
+        if not self.alternatives:
+            sites = "site" if len(self.sites) == 1 else "sites"
+            return [
+                f"They rule out the alternatives of {sites} "
+                f"{_and_listed(list(self.sites))} together."
+            ]
+        lines = [f"Site {self.site} can't take any of its alternatives alone:"]
+        for a in self.alternatives:
+            if a.conflict is None:
+                lines.append(
+                    f"  {a.alternative}: ruled out before the solve: {a.excluded}"
+                )
+                continue
+            said = a.conflict.describe(locate, "its constraints")
+            lines.append(f"  {a.alternative}: " + said.replace("\n", "\n  "))
+        return lines
+
+
 @dataclass(frozen=True)
 class Conflict:
     """Rows of a solve that can't all hold, in units of ``grid`` nm, with
@@ -163,6 +236,10 @@ class Conflict:
     # hold with fractions of binaries, so neither a sum nor the grid shows
     # why.
     chooses: bool = False
+    # The construction sites whose alternatives its rows rule out together,
+    # and why each alternative of one of them fails alone (`SiteConflict`);
+    # None where no site's row is among them.
+    sites: SiteConflict | None = None
 
     @property
     def excess(self) -> int:
@@ -189,6 +266,19 @@ class Conflict:
         ValueError), its magnitude at least 10^`DIGITS`. A ConstraintError
         refuses such a conflict where it is made, as it writes its text
         there (`Unwritable`)."""
+        own = self._own_unwritable()
+        if own or self.sites is None:
+            return own
+        for alternative in self.sites.alternatives:
+            if alternative.conflict is not None:
+                found = alternative.conflict.unwritable()
+                if found:
+                    return found
+        return ""
+
+    def _own_unwritable(self) -> str:
+        """`unwritable` of its own rows and factors, not its
+        alternatives'."""
         if self.factors is None or self.stopped or self.chooses or self.off_grid:
             return ""
         try:
@@ -256,6 +346,8 @@ class Conflict:
             lines.append(f"  {times}{reason}: {_relation(row, factor, self.grid)}")
         if n > shown:
             lines.append(f"  and {n - shown} more")
+        if self.sites is not None:
+            lines.extend(self.sites.lines(locate))
         return "\n".join(lines)
 
 
@@ -780,7 +872,12 @@ def point_of(variable: str) -> tuple[str, Axis]:
     no axis, where it is no point's coordinate: one of the lowering's own
     others, whose names begin with ``$`` as no graph object's may (a row's
     offset, ``$row.<name>``, whatever the row's name, x or y among them),
-    or one with neither suffix or nothing before it (a bare ``y``)."""
+    or one with neither suffix or nothing before it (a bare ``y``). A
+    site's alternative's binary is its site's point, with no axis
+    (`site_of`)."""
+    site = site_of(variable)
+    if site is not None:
+        return site, ""
     if variable.startswith("$") and not variable.startswith(CENTRE):
         return variable, ""
     name, _, axis = variable.rpartition(".")

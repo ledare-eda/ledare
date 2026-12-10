@@ -307,11 +307,43 @@ pub fn lowest_room<S: Solver + Clone>(
     if !framed && placed.rows.len() < 2 {
         return Ok(None);
     }
+    let free = room_free(placed)?;
+    let Some(freed) = freed(found, &free)? else {
+        return Ok(None);
+    };
+    least_room(freed, placed, hold, alike, Some(&found.lanes))
+}
+
+/// The variables of the rows' and the frames' offsets that the room's
+/// solve frees (`room_free`), as `lowest_room` frees them: each row's but
+/// each frame's aligned row's, or the first frame's alone where the
+/// alignment links the frames' rows, and each frame's across but the
+/// first's. Refused as `framing` refuses the rows.
+pub fn room_free(placed: &Rows) -> Result<Vec<String>, Failed> {
     let framing = framing(placed)?;
-    let rows = &placed.rows;
-    let names: Vec<String> = rows.iter().map(|r| format!("$row.{}", r.name)).collect();
-    let linked = matches!(placed.align, Some(Align::Links(_)));
-    let kept: BTreeSet<usize> = if linked {
+    let kept = kept_rows(placed, &framing);
+    let mut free: Vec<String> = placed
+        .rows
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| !kept.contains(i))
+        .map(|(_, r)| format!("$row.{}", r.name))
+        .collect();
+    free.extend(
+        placed
+            .frames
+            .iter()
+            .skip(1)
+            .map(|f| format!("$frame.{}", f.name)),
+    );
+    Ok(free)
+}
+
+/// The rows that the room's solve holds where they stand, by their place
+/// (`kept_rows`): each frame's aligned row, or the first frame's alone
+/// where the alignment links the frames' rows.
+fn kept_rows(placed: &Rows, framing: &Framing<'_>) -> BTreeSet<usize> {
+    if matches!(placed.align, Some(Align::Links(_))) {
         framing
             .stacks
             .first()
@@ -320,22 +352,38 @@ pub fn lowest_room<S: Solver + Clone>(
             .collect()
     } else {
         framing.stacks.iter().map(|s| s.aligned).collect()
-    };
+    }
+}
+
+/// `lowest_room` of relations whose rows' and frames' offsets `room_free`
+/// already frees (`least_room`): the gaps held as `lowest_room` holds them,
+/// with `hold` those that the layout pins as they are, the frames' links,
+/// span and width, each set of `alike` equal, and, where `lanes` gives
+/// them, the accesses' bounds made again with the rows free; then the least
+/// gaps at which they hold. A graph of sites' room gives no `lanes`, as its
+/// build made its accesses' bounds with those rows free already
+/// (site_decide.rs's `built`).
+pub fn least_room<S: Solver + Clone>(
+    mut freed: Constraints<S>,
+    placed: &Rows,
+    hold: bool,
+    alike: &[Vec<usize>],
+    lanes: Option<&Lanes<'_>>,
+) -> Result<Option<Room>, Failed> {
+    let framed = !placed.frames.is_empty();
+    if !framed && placed.rows.len() < 2 {
+        return Ok(None);
+    }
+    let framing = framing(placed)?;
+    let rows = &placed.rows;
+    let names: Vec<String> = rows.iter().map(|r| format!("$row.{}", r.name)).collect();
+    let linked = matches!(placed.align, Some(Align::Links(_)));
+    let kept = kept_rows(placed, &framing);
     let frames: Vec<String> = placed
         .frames
         .iter()
         .map(|f| format!("$frame.{}", f.name))
         .collect();
-    let mut free: Vec<String> = names
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| !kept.contains(i))
-        .map(|(_, n)| n.clone())
-        .collect();
-    free.extend(frames.iter().skip(1).cloned());
-    let Some(mut freed) = freed(found, &free)? else {
-        return Ok(None);
-    };
     gaps_held(&mut freed, placed, &names, &kept, hold)?;
     if linked {
         let links = placed.align_links().map_err(Failed::Layout)?;
@@ -357,13 +405,16 @@ pub fn lowest_room<S: Solver + Clone>(
     if let Err(error) = held_alike(&mut freed, placed, &names, alike) {
         return unsolved(error, framed);
     }
-    let edges = match graph_rows::access_bounds(&found.lanes, &mut freed, None, None) {
-        Ok((edges, _)) => edges,
-        Err(error) => return unbounded(error, framed),
-    };
-    for e in &edges {
-        if let Err(error) = freed.add(&e.before, &e.after, e.distance, &e.reason, &e.names, "") {
-            return unsolved(error, framed);
+    if let Some(lanes) = lanes {
+        let edges = match graph_rows::access_bounds(lanes, &mut freed, None, None) {
+            Ok((edges, _)) => edges,
+            Err(error) => return unbounded(error, framed),
+        };
+        for e in &edges {
+            if let Err(error) = freed.add(&e.before, &e.after, e.distance, &e.reason, &e.names, "")
+            {
+                return unsolved(error, framed);
+            }
         }
     }
     let least = match freed.least(&span, &extent, &ties) {
@@ -386,6 +437,25 @@ pub fn lowest_room<S: Solver + Clone>(
         framed,
         undetermined: None,
     }))
+}
+
+/// Whether a room's request of a graph of sites asks for room
+/// (`site_room_asked`): where `conflict` relates coordinates across the
+/// rows (`across_rows`), names a row's or a frame's offset, or holds a
+/// row that rules out a site's alternative by its own geometry
+/// (`conflicts::SITE_GEOMETRY`), whose sites more room may let draw
+/// (decisions/routing.md, "A room of a graph of sites keeps its sites and
+/// their cuts open, ..."). A row that rules an alternative out for any
+/// other reason, a statement's or a refusal of its graph's, asks for none.
+pub fn site_room_asked(conflict: &Conflict, framed: bool) -> bool {
+    across_rows(conflict, framed)
+        || conflict.rows.iter().any(|row| {
+            row.source == conflicts::SITE_GEOMETRY
+                || row
+                    .terms
+                    .iter()
+                    .any(|(n, _)| n.starts_with("$row.") || (framed && n.starts_with("$frame.")))
+        })
 }
 
 /// A frame of the rows as the room's solve takes it (`Stack`): its name;

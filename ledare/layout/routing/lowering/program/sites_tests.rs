@@ -3872,3 +3872,694 @@ fn many_orbits_coupled_to_one_collector_base_via_scale_linearly() {
     }
     assert_eq!(drawn.objective.choices_not_preferred, 0);
 }
+
+/// Open-site rooms and the failure of a graph of sites said alternative by
+/// alternative (proposals/lowering_construction_choices.md, step 2b-2): the
+/// track between two rows pinned 400 nm apart (`rooms::track_request`) as
+/// the alternatives of a site, each a track of its own width through a
+/// junction that the rows' order holds between them by the site's slot.
+mod open_sites {
+    use super::*;
+    use crate::tests::rooms::{move_upper, track_request};
+    use graph_rust_proto::ledare::routing::spatial_order::Direction::TOP_TO_BOTTOM;
+    use metric::Native;
+
+    /// Items in order from the top down.
+    fn order(items: &[&str]) -> graph::SpatialOrder {
+        graph::SpatialOrder {
+            direction: TOP_TO_BOTTOM.into(),
+            items: items.iter().map(|n| n.to_string()).collect(),
+            ..Default::default()
+        }
+    }
+
+    /// Site `name` of slot `<name>.mid`: each of `tracks`, an alternative
+    /// of its name, width and tier, the track from wide0 to wide1 on m3
+    /// through a junction of its own that it binds to the slot; and of
+    /// `unbound`, an alternative of the same width that binds none.
+    fn track_site(name: &str, tracks: &[(&str, i64, i32)], unbound: bool) -> graph::Site {
+        let slot = format!("{name}.mid");
+        let mut alternatives: Vec<graph::Alternative> = tracks
+            .iter()
+            .map(|&(alt, width, tier)| {
+                let id = |item: &str| format!("{name}.{alt}.{item}");
+                graph::Alternative {
+                    name: alt.into(),
+                    preference_tier: tier,
+                    nodes: vec![request_testing::junction(&id("j"), "m3", false)],
+                    segments: vec![
+                        request_testing::segment(
+                            &id("a"),
+                            "m3",
+                            "wide0",
+                            &id("j"),
+                            Direction::RIGHT,
+                            width,
+                            false,
+                        ),
+                        request_testing::segment(
+                            &id("b"),
+                            "m3",
+                            &id("j"),
+                            "wide1",
+                            Direction::RIGHT,
+                            width,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![bind(&slot, &id("j"))],
+                    ..Default::default()
+                }
+            })
+            .collect();
+        if unbound {
+            let id = |item: &str| format!("{name}.unbound.{item}");
+            alternatives.push(graph::Alternative {
+                name: "unbound".into(),
+                preference_tier: 3,
+                segments: vec![request_testing::segment(
+                    &id("w"),
+                    "m3",
+                    "wide0",
+                    "wide1",
+                    Direction::RIGHT,
+                    600,
+                    false,
+                )],
+                ..Default::default()
+            });
+        }
+        graph::Site {
+            name: name.into(),
+            family: "track".into(),
+            slots: vec![slot],
+            alternatives,
+            ..Default::default()
+        }
+    }
+
+    /// The track request of `pdk` with its track the sites `sites`, each
+    /// held between the rows, in their order, by its slot.
+    fn sited(pdk: &str, sites: Vec<graph::Site>) -> lowering::Request {
+        let mut m = track_request();
+        m.rules = MessageField::some(request_testing::descriptor(pdk));
+        let g = the_graph(&mut m);
+        g.segments.retain(|s| s.name != "wide");
+        g.orders.clear();
+        let mut items = vec!["row.upper".to_string()];
+        items.extend(sites.iter().map(|s| format!("{}.mid", s.name)));
+        items.push("row.lower".into());
+        let items: Vec<&str> = items.iter().map(String::as_str).collect();
+        g.orders.push(order(&items));
+        g.sites = sites;
+        m
+    }
+
+    /// The two tracks, 1000 and 600 nm wide, of one site `w`.
+    fn two_widths(pdk: &str) -> lowering::Request {
+        sited(
+            pdk,
+            vec![track_site(
+                "w",
+                &[("wide", 1000, 0), ("narrow", 600, 1)],
+                false,
+            )],
+        )
+    }
+
+    /// `m`'s graph with `choice` drawn, a graph without sites.
+    fn plain(m: &lowering::Request, choice: &[(&str, &str)]) -> Request {
+        let req = request_testing::request(m);
+        let checked = sites::checked(&req.graph).expect("checked");
+        let choice: Vec<(String, String)> = choice
+            .iter()
+            .map(|(s, a)| (s.to_string(), a.to_string()))
+            .collect();
+        let (graph, stated) =
+            sites::materialized(&checked, &req.stated, &choice, true).expect("materialized");
+        Request {
+            graph,
+            stated,
+            ..req
+        }
+    }
+
+    /// The room's request of the failure of `req`'s first request.
+    fn failed(req: &Request) -> RoomRequest {
+        match first(req, Limits::DEFAULT, &mut Untraced) {
+            Err(Stopped::Failed(failure)) => match *failure {
+                Failure::Constraint(found) => RoomRequest {
+                    request: req.clone(),
+                    conflict: found.conflict.expect("a conflict"),
+                    orders: found.orders,
+                    crossings: found.crossings.unwrap_or_default(),
+                },
+                other => panic!("a constraint failure: {other:?}"),
+            },
+            found => panic!("a failure: {found:?}"),
+        }
+    }
+
+    /// The least gaps of a room.
+    fn least(found: Result<Lowered, Stopped>) -> Vec<i64> {
+        match found {
+            Ok(Lowered::Room(room)) => {
+                assert!(
+                    room.conflict.is_none() && room.undetermined.is_none(),
+                    "{room:?}"
+                );
+                room.gaps
+                    .as_ref()
+                    .expect("gaps")
+                    .iter()
+                    .map(|g| g.least)
+                    .collect()
+            }
+            found => panic!("a room: {found:?}"),
+        }
+    }
+
+    /// The room that `room_of` gives, of each alternative of `w` alone, a
+    /// graph without sites.
+    fn rooms_alone(m: &lowering::Request, alternatives: &[&str]) -> Vec<Vec<i64>> {
+        alternatives
+            .iter()
+            .map(|alt| {
+                let alone = failed(&plain(m, &[("w", alt)]));
+                least(room_of(&alone, Limits::DEFAULT, &mut Untraced))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn an_open_sites_room_is_the_least_of_its_alternatives_rooms() {
+        // Neither track fits the 400 nm pinned gap. The room of the joint
+        // failure keeps the site open, so it is the narrow track's, the
+        // least of the rooms of each alternative drawn alone, not the
+        // wide's, which the objective's tie-break prefers.
+        for pdk in PDKS {
+            let m = two_widths(pdk);
+            let joint = failed(&request_testing::request(&m));
+            let found = least(room_of(&joint, Limits::DEFAULT, &mut Untraced));
+            let alone = rooms_alone(&m, &["wide", "narrow"]);
+            assert!(alone[1] < alone[0], "{pdk}: {alone:?}");
+            assert_eq!(found, alone[1], "{pdk}: {alone:?}");
+        }
+    }
+
+    #[test]
+    fn the_room_that_a_graph_of_sites_needs_is_its_least_alternatives() {
+        // With the gap free, the room that the request needs, the pinned
+        // gaps held, is the narrow track's, as needed alone.
+        for pdk in PDKS {
+            let mut m = two_widths(pdk);
+            free_gap(&mut m);
+            let found = least(needed_room(
+                &request_testing::request(&m),
+                Limits::DEFAULT,
+                &mut Untraced,
+            ));
+            let alone: Vec<Vec<i64>> = ["wide", "narrow"]
+                .iter()
+                .map(|alt| {
+                    least(needed_room(
+                        &plain(&m, &[("w", alt)]),
+                        Limits::DEFAULT,
+                        &mut Untraced,
+                    ))
+                })
+                .collect();
+            assert!(alone[1] < alone[0], "{pdk}: {alone:?}");
+            assert_eq!(found, alone[1], "{pdk}: {alone:?}");
+            // And it is a room that the first request then decides at.
+            let mut wider = m.clone();
+            move_upper(&mut wider, found[0] - 400);
+            match first(
+                &request_testing::request(&wider),
+                Limits::DEFAULT,
+                &mut Untraced,
+            ) {
+                Ok(Lowered::Drawn(drawn)) => assert_eq!(chose(&drawn, "w"), "narrow"),
+                Ok(Lowered::Decision(decision)) => assert_eq!(
+                    decision.site_choices.get("w").map(String::as_str),
+                    Some("narrow")
+                ),
+                found => panic!("{pdk}: a drawing at the room: {found:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_lone_frames_room_of_sites_frees_its_rows_from_the_start() {
+        // The rows in frame L alone, aligned at its top, which a first
+        // request refuses but a room takes, of the stack's conflict: the
+        // room's solve keeps the top row where it stands and frees the
+        // bottom one, which the decide pass would hold; the site's build
+        // frees it before it assembles anything, so its room is the narrow
+        // track's alone, in frame L.
+        for pdk in PDKS {
+            let stack = two_widths(pdk);
+            let mut m = stack.clone();
+            let native = m
+                .placed
+                .get_or_insert_default()
+                .native_rows
+                .get_or_insert_default();
+            for r in &mut native.rows {
+                r.frame = "L".into();
+            }
+            let envelope = request_testing::rect(-3000, 0, 5000, 600);
+            native.frames.push(placed::Frame {
+                name: "L".into(),
+                rows: vec!["upper".into(), "lower".into()],
+                envelope: MessageField::some(envelope.clone()),
+                extent: MessageField::some(envelope),
+                ..Default::default()
+            });
+            native.align = MessageField::some(placed::Align {
+                align: Some(placed::__buffa::oneof::align::Align::Side(
+                    placed::align::Side::TOP.into(),
+                )),
+                ..Default::default()
+            });
+            let joint = RoomRequest {
+                request: request_testing::request(&m),
+                ..failed(&request_testing::request(&stack))
+            };
+            let found = least(room_of(&joint, Limits::DEFAULT, &mut Untraced));
+            let alone: Vec<Vec<i64>> = ["wide", "narrow"]
+                .iter()
+                .map(|alt| {
+                    let framed = RoomRequest {
+                        request: plain(&m, &[("w", alt)]),
+                        ..failed(&plain(&stack, &[("w", alt)]))
+                    };
+                    least(room_of(&framed, Limits::DEFAULT, &mut Untraced))
+                })
+                .collect();
+            assert!(alone[1] < alone[0], "{pdk}: {alone:?}");
+            assert_eq!(found, alone[1], "{pdk}: {alone:?}");
+        }
+    }
+
+    #[test]
+    fn a_room_holds_the_cuts_that_a_slots_statement_asks() {
+        // The narrow track turned through a via from m3 to m4 at the slot:
+        // two cuts along y at the slot, which the room keeps open as every
+        // admitted way of the via's cuts, take more room than one cut, the
+        // only way that a room of every via at one cut would hold.
+        for pdk in PDKS {
+            let mut m = two_widths(pdk);
+            for pin in &mut m.pins {
+                if pin.name == "wide1" {
+                    pin.shape.get_or_insert_default().layer = "m4".into();
+                }
+            }
+            let site = &mut the_graph(&mut m).sites[0];
+            for a in &mut site.alternatives {
+                let j = format!("w.{}.j", a.name);
+                a.nodes = vec![request_testing::via(&j, "m3", "m4", None, None)];
+                a.segments[1].layer = "m4".into();
+            }
+            let one = least(room_of(
+                &failed(&request_testing::request(&m)),
+                Limits::DEFAULT,
+                &mut Untraced,
+            ));
+            let mut two = m.clone();
+            two_cuts(&mut two, "w.mid", CutsAxis::Y);
+            let both = least(room_of(
+                &failed(&request_testing::request(&two)),
+                Limits::DEFAULT,
+                &mut Untraced,
+            ));
+            assert!(both[0] > one[0], "{pdk}: {one:?} {both:?}");
+        }
+    }
+
+    /// `joint`'s request with a conflict of `w`'s binaries alone: each of
+    /// its two alternatives ruled out (by `source`) and its one-hot row.
+    fn binaries_alone(joint: &RoomRequest, source: &str) -> RoomRequest {
+        let row = |terms: &[(&str, i64)], lower: i64, reason: &str, source: &str| conflicts::Row {
+            source: source.into(),
+            names: vec!["w".into()],
+            ..conflicts::Row::new(terms, lower, Some(lower), reason)
+        };
+        RoomRequest {
+            conflict: conflicts::Conflict {
+                rows: vec![
+                    row(&[("$site.w.0", 1)], 0, "site w's alternative wide", source),
+                    row(
+                        &[("$site.w.1", 1)],
+                        0,
+                        "site w's alternative narrow",
+                        source,
+                    ),
+                    row(
+                        &[("$site.w.0", 1), ("$site.w.1", 1)],
+                        1,
+                        "site w: one of its alternatives",
+                        "",
+                    ),
+                ],
+                grid: 5,
+                factors: None,
+                of: 3,
+                stopped: String::new(),
+                off_grid: false,
+                chooses: true,
+                parts: Vec::new(),
+                sites: None,
+            },
+            ..joint.clone()
+        }
+    }
+
+    #[test]
+    fn a_conflict_of_binaries_alone_asks_for_room_where_geometry_ruled_them_out() {
+        // A conflict of no row's coordinate: where a site's alternatives
+        // were ruled out by their own geometry, more room may let them
+        // draw, so the room is found as of any conflict across the rows;
+        // where a statement or the graph ruled them out, none is.
+        for pdk in PDKS {
+            let m = two_widths(pdk);
+            let joint = failed(&request_testing::request(&m));
+            let expected = least(room_of(&joint, Limits::DEFAULT, &mut Untraced));
+            let geometric = binaries_alone(&joint, conflicts::SITE_GEOMETRY);
+            assert_eq!(
+                least(room_of(&geometric, Limits::DEFAULT, &mut Untraced)),
+                expected,
+                "{pdk}"
+            );
+            let structural = binaries_alone(&joint, "");
+            assert!(
+                matches!(
+                    room_of(&structural, Limits::DEFAULT, &mut Untraced),
+                    Ok(Lowered::NoRoom)
+                ),
+                "{pdk}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_failure_of_one_site_says_why_each_of_its_alternatives_fails() {
+        // Neither track fits, and the alternative that binds no node to the
+        // slot that the order names is ruled out before the solve: the
+        // conflict says each, the tracks' each by its own rows.
+        for pdk in PDKS {
+            let m = sited(
+                pdk,
+                vec![track_site(
+                    "w",
+                    &[("wide", 1000, 0), ("narrow", 600, 1)],
+                    true,
+                )],
+            );
+            let joint = failed(&request_testing::request(&m));
+            let sites = joint.conflict.sites.as_ref().expect("the site's");
+            assert_eq!(sites.site, "w", "{pdk}");
+            assert_eq!(sites.sites, ["w"], "{pdk}");
+            let said: Vec<(&str, bool, bool)> = sites
+                .alternatives
+                .iter()
+                .map(|a| {
+                    (
+                        a.alternative.as_str(),
+                        a.excluded.is_empty(),
+                        a.conflict.is_some(),
+                    )
+                })
+                .collect();
+            assert_eq!(
+                said,
+                [
+                    ("wide", true, true),
+                    ("narrow", true, true),
+                    ("unbound", false, false)
+                ],
+                "{pdk}"
+            );
+            for a in &sites.alternatives[..2] {
+                let rows = &a.conflict.as_ref().expect("a conflict").rows;
+                // Its binaries resolved: no row of the site's own binary.
+                assert!(
+                    rows.iter()
+                        .all(|r| r.terms.iter().all(|(n, _)| conflicts::site_of(n).is_none())),
+                    "{pdk} {}: {rows:?}",
+                    a.alternative
+                );
+            }
+            // The message holds it both ways, but the rows' enforcement
+            // literals, which no message holds.
+            let message = messages::encoding::conflict_message(&joint.conflict).expect("written");
+            let read = messages::conflict_of_message(&message).expect("read");
+            assert_eq!(read.sites, joint.conflict.sites, "{pdk}");
+            assert_eq!(
+                messages::encoding::conflict_message(&read).expect("written"),
+                message,
+                "{pdk}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_failure_of_no_sites_rows_is_said_as_it_is() {
+        // The track of the graph's own, which no site's row bears on, and a
+        // site elsewhere: the conflict names no site.
+        for pdk in PDKS {
+            let mut m = track_request();
+            m.rules = MessageField::some(request_testing::descriptor(pdk));
+            tied(&mut m, 0);
+            let joint = failed(&request_testing::request(&m));
+            assert!(
+                joint.conflict.sites.is_none(),
+                "{pdk}: {:?}",
+                joint.conflict
+            );
+            assert!(
+                joint
+                    .conflict
+                    .rows
+                    .iter()
+                    .all(|r| r.terms.iter().all(|(n, _)| conflicts::site_of(n).is_none())),
+                "{pdk}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_failure_of_two_sites_together_names_both_and_tries_no_alternative() {
+        // Two sites' tracks, stacked between the rows, each of which fits
+        // the gap alone: the conflict is of both, said with their names.
+        for pdk in PDKS {
+            let mut m = sited(
+                pdk,
+                vec![
+                    track_site("w1", &[("wide", 800, 0), ("narrow", 600, 1)], false),
+                    track_site("w2", &[("wide", 800, 0), ("narrow", 600, 1)], false),
+                ],
+            );
+            let space = rules(&request_testing::request(&m))
+                .expect("rules")
+                .space("m3", None)
+                .expect("m3's space");
+            move_upper(&mut m, 600 + 2 * space + 200 - 400);
+            let joint = failed(&request_testing::request(&m));
+            let sites = joint.conflict.sites.as_ref().expect("the sites'");
+            assert_eq!(sites.site, "", "{pdk}");
+            assert_eq!(sites.sites, ["w1", "w2"], "{pdk}");
+            assert!(sites.alternatives.is_empty(), "{pdk}");
+        }
+    }
+
+    /// The decide pass's error of `conflict`, a ConstraintError.
+    fn error_of(conflict: conflicts::Conflict) -> assembly::Error {
+        assembly::Error::Constraint {
+            error: metric::Error::Constraint {
+                held: None,
+                reason: String::new(),
+                conflict: Some(Box::new(conflict)),
+            },
+            orders: Vec::new(),
+            crossings: None,
+            unheld: None,
+        }
+    }
+
+    /// The conflict of `rows`, as the joint solve would narrow it.
+    fn conflict_of(rows: Vec<conflicts::Row>) -> conflicts::Conflict {
+        conflicts::Conflict {
+            of: i64::try_from(rows.len()).expect("a count"),
+            rows,
+            grid: 5,
+            factors: None,
+            stopped: String::new(),
+            off_grid: false,
+            chooses: true,
+            parts: Vec::new(),
+            sites: None,
+        }
+    }
+
+    /// `tied`'s site `w`, of its alternatives `first` and `second`, and a
+    /// model of `rows` beside its one-hot row; what the diagnosis of a
+    /// conflict of the one-hot row alone gives.
+    fn diagnosed_of(rows: &[conflicts::Row]) -> conflicts::Conflict {
+        let mut m = empty("sky130A");
+        tied(&mut m, 0);
+        let req = request_testing::request(&m);
+        let checked = sites::checked(&req.graph).expect("checked");
+        let mut c = constraints::Constraints::new(5, &[], Native);
+        let one_hot = conflicts::Row {
+            names: vec!["w".into()],
+            ..conflicts::Row::new(
+                &[("$site.w.0", 1), ("$site.w.1", 1)],
+                1,
+                Some(1),
+                "site w: one of its alternatives",
+            )
+        };
+        c.add_row(one_hot.clone());
+        for r in rows {
+            c.add_row(r.clone());
+        }
+        let tried = [
+            assembly::site_diagnosis::Tried {
+                orbit: 0,
+                alternative: "first",
+                excluded: None,
+            },
+            assembly::site_diagnosis::Tried {
+                orbit: 0,
+                alternative: "second",
+                excluded: None,
+            },
+        ];
+        let found = assembly::site_diagnosis::diagnosed(
+            error_of(conflict_of(vec![one_hot])),
+            &c,
+            &checked,
+            &tried,
+            &Native,
+        )
+        .expect("no fault");
+        let assembly::Error::Constraint {
+            error:
+                metric::Error::Constraint {
+                    conflict: Some(conflict),
+                    ..
+                },
+            ..
+        } = found
+        else {
+            panic!("a conflict: {found:?}");
+        };
+        *conflict
+    }
+
+    fn at_least(name: &str, units: i64, reason: &str) -> conflicts::Row {
+        conflicts::Row::new(&[(name, 1)], units, None, reason)
+    }
+
+    fn at_most(name: &str, units: i64, reason: &str) -> conflicts::Row {
+        conflicts::Row::new(&[(name, 1)], i64::MIN / 2, Some(units), reason)
+    }
+
+    #[test]
+    fn a_conflict_that_holds_whichever_alternative_is_said_alone() {
+        // x at least 2 and at most 1, whatever the site takes: the first
+        // alternative's rows say so with no binary of the site's changed,
+        // so the diagnosis stops there and says them alone.
+        let found = diagnosed_of(&[
+            at_least("x", 2, "x at least 2"),
+            at_most("x", 1, "x at most 1"),
+        ]);
+        assert!(found.sites.is_none(), "{found:?}");
+        let mut reasons: Vec<&str> = found.rows.iter().map(|r| r.reason.as_str()).collect();
+        reasons.sort_unstable();
+        assert_eq!(reasons, ["x at least 2", "x at most 1"]);
+    }
+
+    #[test]
+    fn where_an_alternative_holds_on_its_rows_the_joint_conflict_names_the_site() {
+        // The first alternative can't hold, the second can: the joint
+        // conflict, with the site named and no alternative said.
+        let found = diagnosed_of(&[
+            at_least("x", 2, "x at least 2 where w takes first")
+                .with_enforcement("$site.w.0", false),
+            at_most("x", 1, "x at most 1"),
+        ]);
+        let sites = found.sites.as_ref().expect("the site");
+        assert_eq!(
+            (sites.site.as_str(), &sites.sites[..]),
+            ("", &["w".to_string()][..])
+        );
+        assert!(sites.alternatives.is_empty());
+    }
+
+    #[test]
+    fn a_row_that_an_alternatives_binary_contradicts_is_its_conflict_alone() {
+        // The first alternative ruled out by its geometry, which its row of
+        // its binary at 0 says, and the second by y's bounds where it is
+        // taken: each its own conflict, the first's that one row, never a
+        // row of no terms asked of the solver.
+        let dead = conflicts::Row {
+            source: conflicts::SITE_GEOMETRY.into(),
+            names: vec!["w".into()],
+            ..conflicts::Row::new(
+                &[("$site.w.0", 1)],
+                0,
+                Some(0),
+                "site w's alternative first",
+            )
+        };
+        let found = diagnosed_of(&[
+            dead.clone(),
+            at_least("y", 2, "y at least 2 where w takes second")
+                .with_enforcement("$site.w.1", false),
+            at_most("y", 1, "y at most 1"),
+        ]);
+        let sites = found.sites.as_ref().expect("the site");
+        assert_eq!(sites.site, "w");
+        let first = sites.alternatives[0].conflict.as_ref().expect("first's");
+        assert_eq!(first.rows, [dead]);
+        let second = sites.alternatives[1].conflict.as_ref().expect("second's");
+        let mut reasons: Vec<&str> = second.rows.iter().map(|r| r.reason.as_str()).collect();
+        reasons.sort_unstable();
+        assert_eq!(
+            reasons,
+            ["y at least 2 where w takes second", "y at most 1"]
+        );
+    }
+
+    #[test]
+    fn an_orbits_alternative_takes_its_images_in_the_other_sites() {
+        // Two sites, each the other's image: an alternative of the orbit
+        // sets one binary of each site, the image's of the first's.
+        for transform in [
+            Transform::MIRROR_X,
+            Transform::MIRROR_Y,
+            Transform::HALF_TURN,
+        ] {
+            let m = mirrored("sky130A", transform);
+            let req = request_testing::request(&m);
+            let checked = sites::checked(&req.graph).expect("checked");
+            assert_eq!(checked.orbits.len(), 1);
+            let orbit = &checked.orbits[0];
+            for (k, taken) in orbit.alternatives.iter().enumerate() {
+                let values = assembly::site_diagnosis::taken(&checked, 0, k);
+                for (j, &s) in orbit.sites.iter().enumerate() {
+                    let site = &checked.graph.sites[s];
+                    let set: Vec<usize> = (0..site.alternatives.len())
+                        .filter(|&x| values[&sites::binary(&site.name, x)] == 1)
+                        .collect();
+                    assert_eq!(set, [taken[j]], "{transform:?} {k}");
+                }
+                let first = &checked.graph.sites[orbit.sites[0]].alternatives[taken[0]].name;
+                let second = &checked.graph.sites[orbit.sites[1]].alternatives[taken[1]].name;
+                assert_eq!(*second, imaged(first, transform), "{transform:?}");
+            }
+        }
+    }
+}

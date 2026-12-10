@@ -3838,6 +3838,7 @@ fn each_other_failure_gives_its_every_value() {
                         off_grid: false,
                         chooses: false,
                         parts: Vec::new(),
+                        sites: None,
                     },
                 }],
             }),
@@ -5190,4 +5191,69 @@ fn a_decision_and_a_drawing_carry_each_sites_chosen_alternative_both_ways() {
         drawn_of_message(&drawn).expect_err("refused"),
         "drawn.choices.sites: 's' comes twice"
     );
+}
+
+#[test]
+fn a_conflicts_sites_go_both_ways_and_an_alternative_is_ruled_out_or_of_a_conflict() {
+    let one = |reason: &str| Conflict {
+        rows: vec![Row::new(&[("p.y", 1)], 1, None, reason)],
+        grid: 5,
+        factors: Some(vec![BigInt::from(1)]),
+        of: 3,
+        stopped: String::new(),
+        off_grid: false,
+        chooses: false,
+        parts: Vec::new(),
+        sites: None,
+    };
+    for sites in [
+        SiteConflict {
+            site: "s".into(),
+            sites: vec!["s".into(), "t".into()],
+            alternatives: vec![
+                AlternativeConflict {
+                    alternative: "aligned".into(),
+                    excluded: "its windows don't overlap".into(),
+                    conflict: None,
+                },
+                AlternativeConflict {
+                    alternative: "two_vias".into(),
+                    excluded: String::new(),
+                    conflict: Some(one("pads")),
+                },
+            ],
+        },
+        SiteConflict {
+            site: String::new(),
+            sites: vec!["s".into(), "t".into()],
+            alternatives: Vec::new(),
+        },
+    ] {
+        let conflict = Conflict {
+            sites: Some(Box::new(sites)),
+            ..one("joint")
+        };
+        let message = encoding::conflict_message(&conflict).expect("written");
+        assert_eq!(conflict_of_message(&message).expect("read"), conflict);
+    }
+    let mut both = encoding::conflict_message(&Conflict {
+        sites: Some(Box::new(SiteConflict {
+            site: "s".into(),
+            sites: vec!["s".into()],
+            alternatives: vec![AlternativeConflict {
+                alternative: "a".into(),
+                excluded: "why".into(),
+                conflict: Some(one("r")),
+            }],
+        })),
+        ..one("joint")
+    })
+    .expect("written");
+    let words = "conflict.sites.alternatives[0]: 'a', either ruled out with why or of a \
+                 conflict, one of the two";
+    assert_eq!(conflict_of_message(&both).expect_err("refused"), words);
+    let alternative = &mut both.sites.get_or_insert_default().alternatives[0];
+    alternative.excluded.clear();
+    alternative.conflict = MessageField::none();
+    assert_eq!(conflict_of_message(&both).expect_err("refused"), words);
 }

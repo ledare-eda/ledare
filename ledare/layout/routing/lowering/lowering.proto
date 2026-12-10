@@ -458,6 +458,32 @@ message Conflict {
   // What its narrowing kept of each level of the request's parts, as many
   // levels as it reached; none where the request gives no parts.
   repeated KeptParts parts = 8;
+  // The construction sites whose alternatives its rows rule out together, and
+  // why each alternative of one of them fails alone; unset where no site's row
+  // is among them (None).
+  SiteConflict sites = 9;
+}
+
+// The sites that a conflict implicates (proposals/lowering_construction_
+// choices.md, section 4): of one site, `site`, each of its alternatives and why
+// it fails alone; else, of several sites that interact, or of one whose
+// alternatives the lowering couldn't tell apart within its diagnostic budget,
+// their names alone, `site` empty and no alternative.
+message SiteConflict {
+  string site = 1;
+  // Every site that the conflict implicates, in the graph's order: `site`'s
+  // orbit where it is set.
+  repeated string sites = 2;
+  repeated AlternativeConflict alternatives = 3;
+}
+
+// Why one alternative of a site fails: ruled out before the joint solve, with
+// why (`excluded`, nonempty), or the conflict of the rows that hold where it is
+// taken (`conflict`), one of the two.
+message AlternativeConflict {
+  string alternative = 1;
+  string excluded = 2;
+  Conflict conflict = 3;
 }
 
 // What a conflict's narrowing kept of a level of the request's parts: the

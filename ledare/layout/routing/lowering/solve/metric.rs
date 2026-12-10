@@ -1429,6 +1429,7 @@ impl<S: Solver> IntegerMetric<S> {
                     off_grid: false,
                     chooses: false,
                     parts: Vec::new(),
+                    sites: None,
                 });
             }
         }
@@ -1453,6 +1454,7 @@ impl<S: Solver> IntegerMetric<S> {
             off_grid: false,
             chooses: false,
             parts,
+            sites: None,
         };
         let budget = match self.left() {
             Ok(budget) => budget,
@@ -1575,6 +1577,7 @@ impl<S: Solver> IntegerMetric<S> {
             off_grid,
             chooses,
             parts: kept,
+            sites: None,
         })
     }
 }

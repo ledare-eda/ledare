@@ -217,10 +217,12 @@ pub fn first(
     let tech = rules(request)?;
     let alike = least_gaps::stated_alike(request.placed.native_rows.as_ref(), &request.stated)
         .map_err(refused)?;
-    let recorder = Recorder::limited(metric::Native, limits, events).parted(&request.parts);
     if !request.graph.sites.is_empty() {
+        let parts = sited_parts(&request.parts, &request.graph);
+        let recorder = Recorder::limited(metric::Native, limits, events).parted(&parts);
         return sites_first(request, &alike, &tech, &recorder);
     }
+    let recorder = Recorder::limited(metric::Native, limits, events).parted(&request.parts);
     let (stated, used) = open_orders::stated_orders(request, &request.graph, &objects);
     recorder.pass(Pass::SingleCut);
     let found = choices_of(
@@ -294,18 +296,7 @@ fn sites_first(
     checked
         .objects_checked(site_object_names(request, None))
         .map_err(refused)?;
-    let (mut base_raw, base_stated) =
-        sites::materialized(&checked, &request.stated, &[], false).map_err(refused)?;
-    // Drop site-supplied correspondences whose pairs are currently empty only
-    // because unchosen sites remain in `graph.sites` (leaving genuinely empty
-    // non-site correspondences intact so `graph_rows::correspondences` still
-    // refuses them).
-    strip_pending_correspondences(&mut base_raw, &checked);
-    let base = Request {
-        graph: base_raw,
-        stated: base_stated,
-        ..request.clone()
-    };
+    let base = site_base(request, &checked)?;
     let objects = base.objects.clone().unwrap_or_default();
     let (base_graph, _) = open_orders::stated_orders(&base, &base.graph, &objects);
     recorder.pass(Pass::SingleCut);
@@ -327,6 +318,7 @@ fn sites_first(
         targets: &base_census.targets,
         alike,
         tech,
+        room: None,
     };
     let projected = assembly::site_decide::decided(&given, recorder.clone())
         .map_err(|error| failed(error, Pass::Decide))?;
@@ -438,6 +430,180 @@ fn sites_first(
     Ok(Lowered::Drawn(Box::new(drawn)))
 }
 
+/// The request of the graph without its sites (`site_base`): every site's
+/// alternatives left out (`sites::materialized`), and the correspondences
+/// whose pairs only those would give.
+fn site_base(request: &Request, checked: &sites::Sites<'_>) -> Result<Request, Stopped> {
+    let (mut base_raw, base_stated) =
+        sites::materialized(checked, &request.stated, &[], false).map_err(refused)?;
+    // Drop site-supplied correspondences whose pairs are currently empty only
+    // because unchosen sites remain in `graph.sites` (leaving genuinely empty
+    // non-site correspondences intact so `graph_rows::correspondences` still
+    // refuses them).
+    strip_pending_correspondences(&mut base_raw, checked);
+    Ok(Request {
+        graph: base_raw,
+        stated: base_stated,
+        ..request.clone()
+    })
+}
+
+/// `parts` with each construction site of `graph` a member of every part
+/// that holds an item that the site's alternatives name or one of its
+/// slots, together with each alternative's own items (`sited_parts`;
+/// proposals/lowering_construction_choices.md, §4): so that a site's rows,
+/// by its binaries (`conflicts::point_of`) or by its items, are of the parts
+/// of what it joins, which a conflict's narrowing keeps or drops whole, and
+/// those of a part of none of its items are of no part of that level, which
+/// the narrowing never drops. None where the request gives none.
+fn sited_parts(parts: &conflicts::Parts, graph: &Graph) -> conflicts::Parts {
+    let mut sited = parts.clone();
+    for site in &graph.sites {
+        let mut own: Vec<String> = Vec::new();
+        let mut named: HashSet<&str> = site.slots.iter().map(String::as_str).collect();
+        for a in &site.alternatives {
+            own.extend(a.nodes.iter().map(|n| sites::node_name(n).to_string()));
+            own.extend(a.segments.iter().map(|x| x.name.clone()));
+            own.extend(a.accesses.iter().map(|x| x.name.clone()));
+            own.extend(a.copper_groups.iter().map(|g| g.name.clone()));
+            for x in &a.segments {
+                named.extend([x.start.as_str(), x.end.as_str()]);
+            }
+            for x in &a.accesses {
+                named.insert(&x.pin);
+            }
+            for n in &a.nodes {
+                if let Some(Kind::Via(v)) = &n.kind {
+                    named.extend(v.at.iter().map(String::as_str));
+                    if let Some(on) = v.on.as_option() {
+                        named.extend([on.first.as_str(), on.second.as_str()]);
+                    }
+                }
+            }
+        }
+        for level in &mut sited.levels {
+            for part in level.iter_mut() {
+                if !part.members.iter().any(|m| named.contains(m.as_str())) {
+                    continue;
+                }
+                for name in std::iter::once(&site.name).chain(&own) {
+                    if !part.members.contains(name) {
+                        part.members.push(name.clone());
+                    }
+                }
+            }
+        }
+    }
+    sited
+}
+
+/// A room's build of a graph of sites (`site_room_built`): the graph
+/// without its sites (`site_base`), its census (`census`), and the decide
+/// pass's model of its sites, every site and every admitted way of every
+/// via's cuts open, built with `free`, the offsets that the room's solve
+/// frees, free from the start (`site_decide::built`). None where a conflict
+/// stopped it; any other failure is the entry's (`room_failed`).
+fn site_room_built<'e>(
+    request: &Request,
+    checked: &sites::Sites<'_>,
+    free: &[String],
+    alike: &[Vec<usize>],
+    tech: &Tech,
+    recorder: &Recorder<'e>,
+) -> Result<Option<constraints::Constraints<Recorder<'e>>>, Stopped> {
+    let base = site_base(request, checked)?;
+    let objects = base.objects.clone().unwrap_or_default();
+    let (base_graph, _) = open_orders::stated_orders(&base, &base.graph, &objects);
+    let base_census = census_of(
+        &base,
+        &base_graph,
+        Some(checked),
+        alike,
+        tech,
+        recorder,
+        true,
+    )?;
+    let every_base: Vec<CutChoice> = base_census
+        .choices
+        .iter()
+        .map(CutChoice::every_way)
+        .collect();
+    let given = assembly::site_decide::Given {
+        request,
+        sites: checked,
+        base: &base,
+        graph: &base_graph,
+        pins: &request.pins,
+        objects: request.objects.as_ref(),
+        every: &every_base,
+        targets: &base_census.targets,
+        alike,
+        tech,
+        room: Some(free),
+    };
+    match assembly::site_decide::built(&given, recorder.clone()) {
+        Ok(built) => Ok(Some(built)),
+        Err(error) => room_failed(error).map(|()| None),
+    }
+}
+
+/// The offsets that a room's solve of `native` frees (`least_gaps::room_free`),
+/// none where no gap parts its rows.
+fn room_freed(native: Option<&Rows>) -> Result<Vec<String>, Stopped> {
+    match native {
+        Some(n) if !n.frames.is_empty() || n.rows.len() >= 2 => {
+            least_gaps::room_free(n).map_err(room_stopped)
+        }
+        _ => Ok(Vec::new()),
+    }
+}
+
+/// The room of a failed lowering of a graph of sites (`site_room_of`;
+/// decisions/routing.md, "A room of a graph of sites keeps its sites and
+/// their cuts open, ..."): none where the rows aren't native, are fewer
+/// than two, or the conflict asks for none (`least_gaps::site_room_asked`);
+/// else the least gaps at which the decide pass's model of its sites holds,
+/// every site and every admitted way of every via's cuts open, built with
+/// the room's offsets free (`site_room_built`), as `least_gaps::reported`
+/// finds them: with the gaps that the layout pins held, where it lets some
+/// widen and that fits, else with every gap free.
+fn site_room_of(
+    room: &RoomRequest,
+    checked: &sites::Sites<'_>,
+    tech: &Tech,
+    limits: Limits,
+    events: &mut dyn Events,
+) -> Result<Lowered, Stopped> {
+    let request = &room.request;
+    let Some(native) = &request.placed.native_rows else {
+        return Ok(Lowered::NoRoom);
+    };
+    let alike = least_gaps::stated_alike(Some(native), &request.stated).map_err(refused)?;
+    let framed = !native.frames.is_empty();
+    if native.rows.len() < 2 || !least_gaps::site_room_asked(&room.conflict, framed) {
+        return Ok(Lowered::NoRoom);
+    }
+    let free = room_freed(Some(native))?;
+    let parts = sited_parts(&request.parts, &request.graph);
+    let recorder = Recorder::limited(metric::Native, limits, events).parted(&parts);
+    let Some(built) = site_room_built(request, checked, &free, &alike, tech, &recorder)? else {
+        return Ok(Lowered::NoRoom);
+    };
+    if built.pinned.is_empty() {
+        return Ok(Lowered::NoRoom);
+    }
+    if native.any_free() {
+        let held = least_gaps::least_room(built.duplicate(), native, true, &alike, None)
+            .map_err(room_stopped)?;
+        if let Some(held) = held
+            && held.widens()
+        {
+            return Ok(Lowered::Room(Box::new(held)));
+        }
+    }
+    room_given(least_gaps::least_room(built, native, false, &alike, None))
+}
+
 /// Remove correspondences from a partial materialization (`complete == false`)
 /// whose `pairs` are empty solely because their pairs come from unchosen sites
 /// still present in `graph.sites`.
@@ -470,7 +636,10 @@ fn strip_pending_correspondences(graph: &mut Graph, sites: &sites::Sites<'_>) {
 /// The single-cut pass of a graph of sites (`census`): runs `choices_of` on
 /// the base graph, falling back to every non-single-net via on a `Constraint`
 /// failure, and augments the targets with any base via on a net touched by a
-/// site alternative (`site_nets`).
+/// site alternative (`site_nets`). A room's census (`room`) falls back on a
+/// refusal of the request too, as its single-cut pass solves what a room's
+/// build never does (a lone frame's span, `row_places::span_held`), and the
+/// room's own build refuses what it must.
 fn census(
     request: &Request,
     graph: &Graph,
@@ -478,6 +647,19 @@ fn census(
     alike: &[Vec<usize>],
     tech: &Tech,
     recorder: &Recorder<'_>,
+) -> Result<Choices, Stopped> {
+    census_of(request, graph, sites, alike, tech, recorder, false)
+}
+
+/// `census`, or a room's (`room`).
+fn census_of(
+    request: &Request,
+    graph: &Graph,
+    sites: Option<&sites::Sites<'_>>,
+    alike: &[Vec<usize>],
+    tech: &Tech,
+    recorder: &Recorder<'_>,
+    room: bool,
 ) -> Result<Choices, Stopped> {
     let stopped = |error| failed(error, Pass::SingleCut);
     let found = match choices_of(
@@ -491,6 +673,7 @@ fn census(
     ) {
         Ok(found) => Some(found),
         Err(assembly::Error::Constraint { .. }) => None,
+        Err(assembly::Error::Layout(_)) if room => None,
         Err(error) => return Err(stopped(error)),
     };
     let (mut targets, mut stated, first) = match found {
@@ -1348,16 +1531,12 @@ pub fn room_of(
     let objects = request.objects.clone().unwrap_or_default();
     if !request.graph.sites.is_empty() {
         unreserved(&request.graph, &objects).map_err(refused)?;
-        let _ = rules(request)?;
+        let tech = rules(request)?;
         let checked = sites::checked(&request.graph).map_err(refused)?;
         checked
             .objects_checked(site_object_names(request, None))
             .map_err(refused)?;
-        return Err(refused(
-            "construction sites are not yet supported in room_of requests; open-site rooms land \
-             in step 2b-2"
-                .into(),
-        ));
+        return site_room_of(room, &checked, &tech, limits, events);
     }
     let Some(native) = &request.placed.native_rows else {
         return Ok(Lowered::NoRoom);
@@ -1530,11 +1709,19 @@ pub fn needed_room(
         checked
             .objects_checked(site_object_names(request, None))
             .map_err(refused)?;
-        return Err(refused(
-            "construction sites are not yet supported in needed_room requests; open-site rooms \
-             land in step 2b-2"
-                .into(),
-        ));
+        // As a graph without sites' room, but of the decide pass's model of
+        // its sites, every site and every admitted way of every via's cuts
+        // open, its offsets free from the start (`site_room_built`), the
+        // gaps that the layout pins held (`least_gaps::least_room`).
+        let alike = least_gaps::stated_alike(native, &request.stated).map_err(refused)?;
+        let free = room_freed(native)?;
+        let parts = sited_parts(&request.parts, &request.graph);
+        let recorder = Recorder::limited(metric::Native, limits, events).parted(&parts);
+        let built = site_room_built(request, &checked, &free, &alike, &tech, &recorder)?;
+        let (Some(native), Some(built)) = (native, built) else {
+            return Ok(Lowered::NoRoom);
+        };
+        return room_given(least_gaps::least_room(built, native, true, &alike, None));
     }
     let alike = least_gaps::stated_alike(native, &request.stated).map_err(refused)?;
     let recorder = Recorder::limited(metric::Native, limits, events).parted(&request.parts);

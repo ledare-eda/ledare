@@ -330,6 +330,7 @@ fn the_rooms_solve_answers_its_conflicts_and_ends_at_any_other_failure() {
         off_grid: false,
         chooses: false,
         parts: Vec::new(),
+        sites: None,
     };
     let none = |framed: bool, conflict: Option<Conflict>, undetermined: Option<Undetermined>| {
         Ok(Some(Room {
@@ -613,6 +614,7 @@ mod rooms {
             off_grid: false,
             chooses: false,
             parts: Vec::new(),
+            sites: None,
         }
     }
 
@@ -1235,4 +1237,50 @@ mod rooms {
         let room = searched(&c, &rows, true, &[]);
         assert_eq!(gaps(&room), [400]);
     }
+}
+
+#[test]
+fn a_room_of_sites_is_asked_by_rows_across_the_rows_or_by_geometry_that_ruled_one_out() {
+    // A room of a graph of sites is asked where the conflict relates
+    // coordinates across the rows, names a row's or a frame's offset (a
+    // frame's only of frames side by side), or rules out an alternative by
+    // its geometry; a statement's or the graph's ruling out asks none.
+    let conflict = |rows: Vec<conflicts::Row>| Conflict {
+        rows,
+        grid: 5,
+        factors: None,
+        of: 3,
+        stopped: String::new(),
+        off_grid: false,
+        chooses: true,
+        parts: Vec::new(),
+        sites: None,
+    };
+    let ruled = |source: &str| conflicts::Row {
+        source: source.into(),
+        ..conflicts::Row::new(&[("$site.s.0", 1)], 0, Some(0), "site s's alternative a")
+    };
+    let one_hot = conflicts::Row::new(&[("$site.s.0", 1), ("$site.s.1", 1)], 1, Some(1), "one");
+    let geometric = conflict(vec![ruled(conflicts::SITE_GEOMETRY), one_hot.clone()]);
+    let structural = conflict(vec![ruled(""), one_hot.clone()]);
+    assert!(site_room_asked(&geometric, false));
+    assert!(!across_rows(&geometric, false));
+    assert!(!site_room_asked(&structural, false));
+    let offsets = conflict(vec![conflicts::Row::new(
+        &[("$row.upper", 1), ("$row.lower", -1)],
+        0,
+        Some(80),
+        "upper above lower as placed, pinned",
+    )]);
+    assert!(site_room_asked(&offsets, false));
+    let frames = conflict(vec![conflicts::Row::new(
+        &[("$frame.b", 1)],
+        0,
+        Some(0),
+        "b",
+    )]);
+    assert!(!site_room_asked(&frames, false));
+    assert!(site_room_asked(&frames, true));
+    let y = conflict(vec![conflicts::Row::new(&[("p.y", 1)], 3, None, "p")]);
+    assert!(site_room_asked(&y, false));
 }

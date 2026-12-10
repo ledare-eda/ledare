@@ -55,7 +55,10 @@ use std::hash::Hash;
 use buffa::{EnumValue, Enumeration};
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use circuit_rust_proto::ledare::port;
-use conflicts::{Conflict, DIGITS, Held, KeptParts, Part, Parts, Row, past_float};
+use conflicts::{
+    AlternativeConflict, Conflict, DIGITS, Held, KeptParts, Part, Parts, Row, SiteConflict,
+    past_float,
+};
 use exact::Ordered;
 use failures::{
     By, ConstraintFailure, Corner, CornerKind, Failure, InvalidKind, ItemKind, Lack, Lacking, Lead,
@@ -1051,6 +1054,48 @@ fn conflict_of(message: &lowering::Conflict, field: &str) -> Result<Conflict, St
                 needed: kept.needed,
             })
             .collect(),
+        sites: match message.sites.as_option() {
+            Some(sites) => Some(Box::new(site_conflict_of(
+                sites,
+                &format!("{field}.sites"),
+            )?)),
+            None => None,
+        },
+    })
+}
+
+/// The sites that a conflict implicates (`_site_conflict_of`): refused
+/// where an alternative is neither ruled out nor of a conflict, or is both,
+/// or its conflict is.
+fn site_conflict_of(message: &lowering::SiteConflict, field: &str) -> Result<SiteConflict, String> {
+    let alternatives = message
+        .alternatives
+        .iter()
+        .enumerate()
+        .map(|(i, a)| {
+            let at = format!("{field}.alternatives[{i}]");
+            let conflict = a
+                .conflict
+                .as_option()
+                .map(|c| conflict_of(c, &format!("{at}.conflict")))
+                .transpose()?;
+            if a.excluded.is_empty() == conflict.is_none() {
+                return Err(format!(
+                    "{at}: {}, either ruled out with why or of a conflict, one of the two",
+                    quoted(&a.alternative)
+                ));
+            }
+            Ok(AlternativeConflict {
+                alternative: a.alternative.clone(),
+                excluded: a.excluded.clone(),
+                conflict,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(SiteConflict {
+        site: message.site.clone(),
+        sites: message.sites.clone(),
+        alternatives,
     })
 }
 
@@ -1718,6 +1763,19 @@ fn constraint_of(
 /// whose option the text numbers ends with no number: of a row of a choice's
 /// binaries alone, its first and its last; of a row of an option, the one.
 fn check_text(conflict: &Conflict, field: &str) -> Result<(), String> {
+    check_own_text(conflict, field)?;
+    if let Some(sites) = &conflict.sites {
+        for (i, a) in sites.alternatives.iter().enumerate() {
+            if let Some(c) = &a.conflict {
+                check_text(c, &format!("{field}.sites.alternatives[{i}].conflict"))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `check_text` of `conflict`'s own rows and factors.
+fn check_own_text(conflict: &Conflict, field: &str) -> Result<(), String> {
     let says_excess = conflict.factors.is_some()
         && conflict.stopped.is_empty()
         && !conflict.chooses

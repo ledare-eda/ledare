@@ -558,6 +558,7 @@ fn stopped(items: KeptParts) -> Failure {
                 },
                 items,
             ],
+            sites: None,
         }),
         reason: String::new(),
         lead: Lead::Conflict,
@@ -694,6 +695,7 @@ fn a_stopped_narrowing_of_rows_of_no_placed_item_says_them_by_the_frames() {
             off_grid: false,
             chooses: false,
             parts: Vec::new(),
+            sites: None,
         }),
         reason: String::new(),
         lead: Lead::Conflict,
@@ -755,6 +757,7 @@ fn a_failure_that_names_a_rails_run_on_and_its_straps_landing_says_what_to_write
                 off_grid: false,
                 chooses: false,
                 parts: Vec::new(),
+                sites: None,
             }),
             reason: String::new(),
             lead: Lead::Conflict,
@@ -834,5 +837,88 @@ fn a_separation_that_a_column_on_the_strap_lacks_from_the_rails_column_says_what
             vec![lack("y", "u@strap.vss.u-g", true)]
         ))
         .is_empty()
+    );
+}
+
+/// A conflict of one row, `reason`, of `x` at least 2 grid steps.
+fn one_row(reason: &str) -> Conflict {
+    Conflict {
+        rows: vec![Row::new(&[("x.y", 1)], 2, None, reason)],
+        grid: 5,
+        factors: None,
+        of: 4,
+        stopped: String::new(),
+        off_grid: false,
+        chooses: false,
+        parts: Vec::new(),
+        sites: None,
+    }
+}
+
+#[test]
+fn a_conflict_of_one_sites_alternatives_says_why_each_fails() {
+    // Each alternative after the conflict's rows: ruled out before the
+    // solve with why, or by its own conflict, said as a conflict is, a line
+    // further in; and with no site, the conflict's words are as they were.
+    let plain = one_row("the joint row");
+    let said = describe(&plain, None, "contradictory");
+    assert_eq!(
+        said,
+        "contradictory: this one can't hold:\n  the joint row: x.y >= 0.01 um"
+    );
+    let with = Conflict {
+        sites: Some(Box::new(SiteConflict {
+            site: "s".into(),
+            sites: vec!["s".into()],
+            alternatives: vec![
+                conflicts::AlternativeConflict {
+                    alternative: "aligned".into(),
+                    excluded: "its windows don't overlap".into(),
+                    conflict: None,
+                },
+                conflicts::AlternativeConflict {
+                    alternative: "two_vias".into(),
+                    excluded: String::new(),
+                    conflict: Some(one_row("m1 pads apart")),
+                },
+            ],
+        })),
+        ..plain
+    };
+    assert_eq!(
+        describe(&with, None, "contradictory"),
+        format!(
+            "{said}\nSite s can't take any of its alternatives alone:\n  aligned: ruled out \
+             before the solve: its windows don't overlap\n  two_vias: its constraints: this one \
+             can't hold:\n    m1 pads apart: x.y >= 0.01 um"
+        )
+    );
+}
+
+#[test]
+fn a_conflict_of_sites_together_names_them() {
+    let joint = Conflict {
+        sites: Some(Box::new(SiteConflict {
+            site: String::new(),
+            sites: vec!["a".into(), "b".into(), "c".into()],
+            alternatives: Vec::new(),
+        })),
+        ..one_row("r")
+    };
+    assert!(
+        describe(&joint, None, "contradictory")
+            .ends_with("\nThey rule out the alternatives of sites a, b and c together."),
+    );
+    let one = Conflict {
+        sites: Some(Box::new(SiteConflict {
+            site: String::new(),
+            sites: vec!["a".into()],
+            alternatives: Vec::new(),
+        })),
+        ..one_row("r")
+    };
+    assert!(
+        describe(&one, None, "contradictory")
+            .ends_with("\nThey rule out the alternatives of site a together."),
     );
 }

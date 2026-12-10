@@ -2941,6 +2941,7 @@ fn the_first_unrepresentable_choice_bound_is_a_request_refusal() {
             off_grid: false,
             chooses: true,
             parts: Vec::new(),
+            sites: None,
         };
         let words = format!(
             "b well below a: a bound of {exact} grid steps, past the 64 bits in which a conflict's message holds it"
@@ -4492,6 +4493,7 @@ mod program_wiring {
                         off_grid: false,
                         chooses: false,
                         parts: Vec::new(),
+                        sites: None,
                     },
                     orders: Vec::new(),
                     crossings: BTreeSet::new(),
@@ -5880,6 +5882,7 @@ mod program_boundaries {
                 off_grid: false,
                 chooses: false,
                 parts: Vec::new(),
+                sites: None,
             },
             orders,
             crossings: BTreeSet::new(),
@@ -13860,10 +13863,10 @@ mod construction_primitives {
     }
 
     #[test]
-    fn drawing_materializes_sites_and_first_refuses_sites_before_joint_decide() {
+    fn drawing_materializes_sites_and_the_entries_take_them() {
         // Build a native-row request with one via inside a Site; validate that
-        // `first` and `needed_room` check sites and refuse site-bearing graphs
-        // before Step 2b-1b lands, while `passes::drawing` materializes a
+        // `first`, `room_of` and `needed_room` check sites and take
+        // site-bearing graphs, while `passes::drawing` materializes a
         // site-bearing graph from `Decision.site_choices`, draws it cleanly
         // with `choices.sites` reported, and rejects `site_choices` on a
         // siteless graph.
@@ -13921,7 +13924,8 @@ mod construction_primitives {
         };
         let site_req = base_req(true);
         // `first` lowers construction sites jointly and records the winning
-        // site choice; `room_of` and `needed_room` still refuse until Step 2b-2.
+        // site choice; `room_of` and `needed_room` take them, and of one row,
+        // which no gap parts, give no room.
         let Lowered::Drawn(first_drawn) = first_of(&site_req).expect("sites lowered in first")
         else {
             panic!("expected Lowered::Drawn");
@@ -13931,12 +13935,10 @@ mod construction_primitives {
             vec![("s0".into(), "one_via".into())]
         );
         let decoded_site = request(&site_req);
-        let room_err =
-            needed_room(&decoded_site, Limits::DEFAULT, &mut Vec::new()).expect_err("room refused");
-        assert!(
-            format!("{room_err:?}").contains("construction sites"),
-            "{room_err:?}"
-        );
+        assert!(matches!(
+            needed_room(&decoded_site, Limits::DEFAULT, &mut Vec::new()),
+            Ok(Lowered::NoRoom)
+        ));
         let room_req = RoomRequest {
             request: decoded_site.clone(),
             conflict: conflicts::Conflict {
@@ -13948,16 +13950,15 @@ mod construction_primitives {
                 off_grid: false,
                 chooses: false,
                 parts: Vec::new(),
+                sites: None,
             },
             orders: Vec::new(),
             crossings: BTreeSet::new(),
         };
-        let room_of_err =
-            room_of(&room_req, Limits::DEFAULT, &mut Vec::new()).expect_err("room_of refused");
-        assert!(
-            format!("{room_of_err:?}").contains("construction sites"),
-            "{room_of_err:?}"
-        );
+        assert!(matches!(
+            room_of(&room_req, Limits::DEFAULT, &mut Vec::new()),
+            Ok(Lowered::NoRoom)
+        ));
 
         // Invalid site is refused by sites::checked before the placeholder error.
         let mut bad_req = site_req.clone();

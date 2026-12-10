@@ -2370,6 +2370,7 @@ impl Explained {
             off_grid: false,
             chooses: true,
             parts: Vec::new(),
+            sites: None,
         }
     }
 
