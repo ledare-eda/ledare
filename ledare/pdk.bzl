@@ -13,6 +13,11 @@ mapping short name to `ledare_pdk` label), its facts carry the `PdkInfo` map
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load(
+    "//ledare:checked_quantities.bzl",
+    _CHECK_QUANTITIES = "CHECK_QUANTITIES",
+    _checked_quantities_action = "checked_quantities_action",
+)
+load(
     "//ledare:pdk_checks.bzl",
     _PdkCheckConfigInfo = "PdkCheckConfigInfo",
     _PdkCheckInfo = "PdkCheckInfo",
@@ -79,7 +84,7 @@ PdkInfo = provider(
     fields = {
         "cell_devices": "Compiled `ledare.CellDevices` `.binpb` File (from `simulator`), or None.",
         "checks": "List of `PdkCheckInfo` providers in the order declared on `ledare_pdk.checks`.",
-        "descriptor": "Compiled `ledare.Pdk` `.binpb` File.",
+        "descriptor": "Compiled `ledare.Pdk` `.binpb` File, whose quantities a validation action holds to their fields' kinds and dimensions (`validation`).",
         "estimate_read_files": "Dict from estimate name to its `_read.binpb` File.",
         "estimates": "Sorted list of `PdkEstimateInfo` providers gathered from `ledare_pdk.estimates` and `simulator.estimates` (ordered by estimate name).",
         "extraction": "Optional `PdkLayoutToolInfo` (`kind == \"extraction\"`) for parasitic layout extraction, or None.",
@@ -101,7 +106,7 @@ PdkInfo = provider(
         "runfiles_manifest": "Compiled `ledare.PdkManifest` `.binpb` File with `RLOCATION_PATH` paths for tests and `bazel run` binaries.",
         "simulator": "Optional `PdkSimulatorInfo` for circuit simulation, or None.",
         "stress_coefficients": "Dict from stress estimate name to its `_coefficients.binpb` File.",
-        "validation": "Depset of validation Files for this PDK (the descriptor-name check).",
+        "validation": "Depset of validation Files for this PDK: the descriptor-name check and the check of the descriptor's quantities' kinds and dimensions, which every block that reads the PDK carries in its `_validation` group.",
     },
 )
 
@@ -266,6 +271,22 @@ def _ledare_pdk_impl(ctx):
         ctx.label.name + ".binpb",
         "ledare.Pdk",
         ctx.attr._pdk_proto,
+    )
+
+    # Validation action holding each quantity of the descriptor to its
+    # field's kind and dimension, as a block's requirements' are: a spec reads
+    # its figures by name, `pdk().device_classes["core"]...`, which the
+    # checker types by the field and the runner by the file. A validation, as
+    # the name's is, so that every block that reads the PDK carries it
+    # (`PdkInfo.validation`) and the descriptor keeps its path.
+    quantities_validated = ctx.actions.declare_file(ctx.label.name + ".quantities.validated")
+    _checked_quantities_action(
+        ctx,
+        src = descriptor,
+        out = quantities_validated,
+        message = "ledare.Pdk",
+        descriptor_sets = ctx.attr._pdk_proto[ProtoInfo].transitive_descriptor_sets,
+        source = ctx.file.descriptor.short_path,
     )
     simulator = ctx.attr.simulator[_PdkSimulatorInfo] if ctx.attr.simulator != None else None
     cell_devices = simulator.cell_devices if simulator != None else None
@@ -477,7 +498,7 @@ def _ledare_pdk_impl(ctx):
             runfiles = ctx.runfiles(files = [descriptor]),
         ),
         OutputGroupInfo(
-            _validation = depset([validated]),
+            _validation = depset([validated, quantities_validated]),
             descriptor = depset([descriptor]),
             list = depset([pdk_list]),
             manifest = depset([manifest]),
@@ -508,7 +529,7 @@ def _ledare_pdk_impl(ctx):
             runfiles_manifest = runfiles_manifest,
             simulator = simulator,
             stress_coefficients = stress_coefficients,
-            validation = depset([validated]),
+            validation = depset([validated, quantities_validated]),
         ),
     ]
 
@@ -517,8 +538,9 @@ ledare_pdk = rule(
     doc = """Declares a PDK target returning `PdkInfo`.
 
 Compiles a `.txtpb` descriptor to a binary proto (or accepts an
-already-compiled `.binpb` file), validates that the descriptor's `name` field
-matches `pdk_name` (by default the target's name), and exposes the PDK's files,
+already-compiled `.binpb` file), validates that each of its quantities is of
+its field's kind and dimension and that the descriptor's `name` field matches
+`pdk_name` (by default the target's name), and exposes the PDK's files,
 simulator, tools, matching configuration, estimates and guideline basis through
 `PdkInfo`.
 """,
@@ -592,6 +614,7 @@ palette, is refused; pass the default alone.""",
             doc = "Optional circuit simulator (`ledare_simulator`).",
         ),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+        "_check_quantities": _CHECK_QUANTITIES,
         "_list_proto": attr.label(
             default = "//ledare/pdk:list_proto",
             providers = [ProtoInfo],

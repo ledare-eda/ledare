@@ -69,6 +69,47 @@ pdk_validation_wired_test = analysistest.make(
     },
 )
 
+def _pdk_descriptor_checked_impl(ctx):
+    """That the PDK's descriptor's quantities are checked as a validation.
+
+    The descriptor that `PdkInfo` gives its readers is the input of the
+    check of its quantities' kinds and dimensions (`LedareCheckQuantities`),
+    whose output is among the PDK's validations, both the target's
+    `_validation` group and `PdkInfo.validation`, which every block that
+    reads the PDK carries.
+    """
+    env = analysistest.begin(ctx)
+    target = analysistest.target_under_test(env)
+    info = target[PdkInfo]
+    actions = [a for a in target.actions if a.mnemonic == "LedareCheckQuantities"]
+    asserts.equals(env, 1, len(actions), "expected one LedareCheckQuantities action")
+    action = actions[0]
+    asserts.true(
+        env,
+        "--message=ledare.Pdk" in action.argv,
+        "LedareCheckQuantities argv %s should name ledare.Pdk" % action.argv,
+    )
+    inputs = [f.path for f in action.inputs.to_list()]
+    asserts.true(
+        env,
+        info.descriptor.path in inputs,
+        "LedareCheckQuantities inputs %s should hold the descriptor %s" % (inputs, info.descriptor.path),
+    )
+    outputs = [f.path for f in action.outputs.to_list()]
+    for name, validations in [
+        ("_validation", target[OutputGroupInfo]._validation),
+        ("PdkInfo.validation", info.validation),
+    ]:
+        listed = [f.path for f in validations.to_list()]
+        asserts.true(
+            env,
+            all([out in listed for out in outputs]),
+            "%s %s should hold the check's output %s" % (name, listed, outputs),
+        )
+    return analysistest.end(env)
+
+pdk_descriptor_checked_test = analysistest.make(_pdk_descriptor_checked_impl)
+
 def _pdk_estimate_files_validated_impl(ctx):
     env = analysistest.begin(ctx)
     target = analysistest.target_under_test(env)

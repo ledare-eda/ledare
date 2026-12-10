@@ -167,6 +167,16 @@ def check_result(message: Message, source: str) -> None:
     _raise(source, _problems(message, "", whole=False, exact=True))
 
 
+def result_dimension(field: FieldDescriptor) -> str:
+    """The dimension that `field`, a Quantity field of a measurement type's
+    result or of a message that the result reaches, states. Raises
+    QuantityError where it states none, one that the registry doesn't read,
+    or a level, alone or of a density, as a type gives a figure in its
+    linear unit (`check_result_dimension`), so that a type's description
+    refuses such a result before anything plans."""
+    return _dimension(field, exact=True)
+
+
 def check_quantity(value: Quantity, dimension: str, source: str) -> None:
     """Raises QuantityError, naming `source`, unless `value` has both its
     value and its unit, and a unit of `dimension`'s kind and dimension, or

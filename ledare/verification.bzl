@@ -8,6 +8,7 @@ are held to, a target of its own, which a block names
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 load("@rules_python//python:py_info.bzl", "PyInfo")
 load("@rules_python//python:py_library.bzl", "py_library")
+load("//ledare:checked_quantities.bzl", "CHECK_QUANTITIES", "checked_quantities_action")
 load("//ledare/spec/measurements:measurement.bzl", "LedareMeasurementInfo")
 load("//ledare/spec/runner:runner.bzl", "LedareSpecDataInfo", "hooks_spec", "spec_data")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -38,27 +39,41 @@ class (`name_spec_deps`), which the programs that read the spec depend on.""",
 
 def _process_gradients_impl(ctx):
     src = ctx.file.src
-    if src.extension != "txtpb":
-        return [DefaultInfo(files = depset([src]), runfiles = ctx.runfiles(files = [src]))]
+    descriptor_sets = ctx.attr._process_proto[ProtoInfo].transitive_descriptor_sets
+    compiled = src
+    if src.extension == "txtpb":
+        compiled = ctx.actions.declare_file(ctx.label.name + "_unchecked.binpb")
+        binary_proto_action(
+            ctx,
+            src = src,
+            out = compiled,
+            message = "ledare.spec.ProcessGradients",
+            descriptor_sets = descriptor_sets,
+        )
+
+    # Its quantities held to their fields' kinds and dimensions, as a
+    # block's requirements' are, before a spec reads them, `process()`.
     out = ctx.actions.declare_file(ctx.label.name + ".binpb")
-    binary_proto_action(
+    checked_quantities_action(
         ctx,
-        src = src,
+        src = compiled,
         out = out,
         message = "ledare.spec.ProcessGradients",
-        descriptor_sets = ctx.attr._process_proto[ProtoInfo].transitive_descriptor_sets,
+        descriptor_sets = descriptor_sets,
+        source = src.short_path,
     )
     return [DefaultInfo(files = depset([out]), runfiles = ctx.runfiles(files = [out]))]
 
-# Compiles a verification's `ledare.spec.ProcessGradients` textproto to
-# `<name>.binpb` (or passes an already-compiled `.binpb` through), declared
-# only when `process` is given so verifications without it gain no extra
-# dependencies.
+# Compiles a verification's `ledare.spec.ProcessGradients` textproto (or takes
+# an already-compiled `.binpb`) to `<name>.binpb`, once its quantities pass,
+# declared only when `process` is given so verifications without it gain no
+# extra dependencies.
 _process_gradients = rule(
     implementation = _process_gradients_impl,
     attrs = {
         "src": attr.label(allow_single_file = [".txtpb", ".binpb"], mandatory = True),
         "_binary_proto_compiler": BINARY_PROTO_COMPILER,
+        "_check_quantities": CHECK_QUANTITIES,
         "_process_proto": attr.label(
             default = Label("//ledare/spec:process_proto"),
             providers = [ProtoInfo],

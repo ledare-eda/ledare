@@ -444,25 +444,36 @@ as each calls `of_dimension` ("parameters.py calls the loader's checks wherever
 ..."): a block's or a variant's parameters or requirements file, a BUILD file's
 or a `.bzl` macro's dict (the SAR ADC's `preamplifier_min_gain`,
 `{"unit": "dB", ...}`, for the preamplifiers' field of `"dB"`), a sweep's
-variants and the values of its axes, and a snippet. So what an expression of a
-field computes doesn't hang on the unit that a file states, and the checker,
-which types a field by its dimension (below), knows the kind of every name
-before anything is simulated. The OTA's two `min_dc_gain` and the preamplifiers'
-two `min_gain` are of `"dB"`, as every file that states them writes them; no
-other block's file writes a field in a logarithmic unit. A measurement type's
-result field states no level, alone or of a density
-(`quantity::check_result_dimension`, which `quantity.check_result` and the
-runner's `figures.rs` read), as a type gives a figure in its linear unit ("Every
-measurement type — library and block-specific alike — gives each figure in one
-unit, ..."), and a fixture's parameter none either (`names::dimension_refusal`),
-as an element's value is linear. The checker holds a bench's expression to a
-type's parameter, an element's value and a fixture's parameter by conversion
-alone (`check.rs`, `converts`): an expression is the bench's own text, whose
-arithmetic decides what a value in dB or a level means, where a file's unit is
-one that the spec doesn't show. .bazelrc applies the aspect as it applies
-`pdk_names` (pdks_and_tools.md), following every attribute through which a rule
-reaches a proto (`deps`, a buffa_rust_library's `srcs` and `proto`, `data`): on
-each target of the main repository that has a ProtoInfo, an action reads the
+variants and the values of its axes (a `grid()`'s, which merge as a variant's
+dict does), and a snippet. The other files whose figures a spec reads by name
+are held so where the build compiles them, by `//ledare/params:check_quantities`
+(ledare/checked_quantities.bzl): a PDK's descriptor, `pdk()`, by a validation of
+`ledare_pdk` that every block reading the PDK carries (`PdkInfo.validation`), as
+the descriptor's name is held, so that the descriptor keeps its path and bytes
+and nothing that reads it reruns; and a verification's process gradients,
+`process()`, whose compiled file the check writes, so that its readers read only
+one that passed. A PDK's sign-off configurations are read by their tools in
+units that the tools name, never by a spec's expression, and aren't held so. So
+what an expression of a field computes doesn't hang on the unit that a file
+states, and the checker, which types a field by its dimension (below), knows the
+kind of every name before anything is simulated. The OTA's two `min_dc_gain` and
+the preamplifiers' two `min_gain` are of `"dB"`, as every file that states them
+writes them; no other block's file writes a field in a logarithmic unit. A
+measurement type's result field states no level, alone or of a density
+(`quantity::check_result_dimension`), as a type gives a figure in its linear
+unit ("Every measurement type — library and block-specific alike — gives each
+figure in one unit, ..."): the type's description refuses such a field where it
+is made and where it is read, before the type plans, and its extraction again
+(`quantity.check_result`, the runner's `figures.rs`). A fixture's parameter
+states none either (`names::dimension_refusal`), as an element's value is
+linear. The checker holds a bench's expression to a type's parameter, an
+element's value and a fixture's parameter by conversion alone (`check.rs`,
+`converts`): an expression is the bench's own text, whose arithmetic decides
+what a value in dB or a level means, where a file's unit is one that the spec
+doesn't show. .bazelrc applies the aspect as it applies `pdk_names`
+(pdks_and_tools.md), following every attribute through which a rule reaches a
+proto (`deps`, a buffa_rust_library's `srcs` and `proto`, `data`): on each
+target of the main repository that has a ProtoInfo, an action reads the
 descriptor set of its own files and fails for a Quantity field, of a message, a
 nested message or an extension, singular, repeated or a map's, whose option is
 the map field's, that states no dimension or one that quantity.py refuses, a
@@ -505,7 +516,11 @@ a file's value converted to its field's unit as it is read (a tolerance of 0.05
 dB in a field of `V/V` would become 1.0058, and a report's limit would no longer
 be the figure that its file states); a level's dimension stated by its linear
 unit's alone, `"W"` for a field in `dBm` (the field couldn't say which kind it
-takes).
+takes); the PDK's descriptor written again by its check, as the gradients' file
+is (its path, which every PDK's manifest records, would change, and with it
+everything that reads the manifest); a result field's level refused by the proto
+lint (it reads protos apart from the types that name them, so it can't tell a
+result's field from a requirement's).
 
 **A report's condition records its temperature, its supply and the block's own
 dimensions as quantities, and prints each as recorded, its unit after its value;
@@ -1091,18 +1106,26 @@ extraction fails validation never produce a `Show` request in
 matching, successfully decoded extraction (dropping figures when an extraction
 is refused or missing, and refusing duplicate extraction IDs with the same
 `"{id} is extracted twice"` error as `Extracted::new`), leaving valid sibling
-calls unaffected. Because `quantity::check_dimension` forbids levels as a
-dimension, no result field that states a dimension returns a level; a spec that
-holds a figure as a level states its limit in the level, into which the
-expectation converts the value. Requirements, parameters and PDK files keep the
-ordinary dimension rule (`quantity.check`). A result that isn't what its type
-declares, or has a quantity in another unit than its field states (even of the
-same dimension), is refused with a `ProtocolError` or `QuantityError` (or a
-per-call refusal at the runner's boundary, where the first failed extraction is
-recorded as the test case's error): a result of another message type naming both
-types, and a quantity naming the measure or the type and the field's path and,
-where its unit is one of the field's dimension, both units and what to change
-(return it in the stated unit, or state the returned unit as the field's
+calls unaffected. Because `quantity::check_result_dimension` forbids a level,
+alone or of a density, as a result field's dimension, no result field that
+states a dimension returns a level; a spec that holds a figure as a level states
+its limit in the level, into which the expectation converts the value. The
+type's description refuses such a result where it is made (`program.py`'s
+`describe`) and where it is read (`spec_format`'s `from_description` and
+`Schema::new`, `check_result_dimensions`), so that the type plans and simulates
+nothing, and extraction holds each result again, a replayed one's too.
+Requirements, parameters and PDK files keep the ordinary rule
+(`quantity::of_dimension`, of the field's kind and dimension), whose fields may
+state a level. The proto lint (`quantity_dimensions`) takes a level as any
+field's dimension: it reads protos without the types that name them, and only a
+type's program names its result. A result that isn't what its type declares, or
+has a quantity in another unit than its field states (even of the same
+dimension), is refused with a `ProtocolError` or `QuantityError` (or a per-call
+refusal at the runner's boundary, where the first failed extraction is recorded
+as the test case's error): a result of another message type naming both types,
+and a quantity naming the measure or the type and the field's path and, where
+its unit is one of the field's dimension, both units and what to change (return
+it in the stated unit, or state the returned unit as the field's
 `(ledare.dimension)`; for a level, return the field's linear unit and state the
 limit in the level), which fails the test's case at that condition before the
 test runs, where it failed at `expect`, after its pool, or passed where a limit

@@ -50,6 +50,7 @@ load(
     "fixture_pool_program",
     "layout_tool_action_test",
     "pdk_default_runfiles_test",
+    "pdk_descriptor_checked_test",
     "pdk_estimate_files_validated_test",
     "pdk_layout_tools_agreement_test",
     "pdk_list_provider_test",
@@ -98,6 +99,20 @@ pdk_validation_wired_test(
     expected_arg = "--pdk-name=wrong_name",
     expected_validation = "ledare/tests/pdk_packages_test/mismatched_name_pdk.pdk_name.validated",
     target_under_test = ":mismatched_name_pdk",
+)
+
+# `ledare_pdk` holds each quantity of its descriptor to its field's kind and
+# dimension by a validation that every block reading the PDK carries
+# (`//ledare/params:check_quantities`, whose test refuses a descriptor's
+# `nominal_supply` in dBV), as it holds the descriptor's name.
+pdk_descriptor_checked_test(
+    name = "aliased_pdk_descriptor_checked_test",
+    target_under_test = ":aliased_pdk",
+)
+
+pdk_descriptor_checked_test(
+    name = "sky130A_descriptor_checked_test",
+    target_under_test = "//pdks/sky130A",
 )
 
 # A `ledare_block` mapping a key in `pdks` to a `ledare_pdk` with another
