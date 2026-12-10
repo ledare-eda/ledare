@@ -364,8 +364,8 @@ message Line {
   // nothing of, nor any error of its test, its expectation's own, written
   // alike, where the view knows it to be exactly the limit that the runner
   // would record at every condition (results.rs, `stated_limit`: `at_least`,
-  // `at_most`, `between`, `within` and `within_relative` of fixed, finite
-  // bounds in the units that the runner accepts), else empty.
+  // `at_most`, `between` and `within` of fixed, finite bounds in the units
+  // that the runner accepts), else empty.
   string limit = 3;
   bool passed = 4;
   int32 evaluations = 5;
@@ -683,15 +683,17 @@ message Measure {
 message Expectation {
   string label = 1;
   string doc = 2;
-  // "at_least", "at_most", "between", "within", "within_relative",
-  // "is_true", as the file's word.
+  // "at_least", "at_most", "between", "within", "is_true", as the file's
+  // word.
   string kind = 3;
   // The value as written, `dc_gain.dc_gain`, with `each(...)`, `worst(...)`,
   // `sum(...)`, `greatest(...)`, `least(...)` or `peak_to_peak(...)` around it
   // where it reads across a collection.
   string value = 4;
   // The limit's bounds, in the word's order: one of at_least and at_most,
-  // two of the others, none of is_true.
+  // two of the others, none of is_true; of within, its target, "target",
+  // and its band's tolerance by its keyword, "absolute", "relative" or
+  // "factor".
   repeated Limit limits = 5;
   // The PDK's guideline that the limit holds, by its name, or empty.
   string holds = 6;

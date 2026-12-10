@@ -18,7 +18,6 @@ pub fn kind_words(kind: &str) -> &'static str {
         "at_most" => "at most",
         "between" => "between",
         "within" => "within",
-        "within_relative" => "within, relative",
         "is_true" => "holds true",
         _ => "",
     }
@@ -103,16 +102,18 @@ fn claim_with(expectation: &proto::Expectation, show: &dyn Fn(String) -> String)
             bound("limit")
         ),
         "between" => format!("{value} between {} and {}", bound("low"), bound("high")),
-        "within" => format!(
-            "{value} within {} of {}",
-            bound("tolerance"),
-            bound("target")
-        ),
-        "within_relative" => format!(
-            "{value} within a fraction {} of {}",
-            bound("fraction"),
-            bound("target")
-        ),
+        // Its band by its keyword: the tolerance, a fraction or a factor.
+        "within" => {
+            let by = |role: &str| expectation.limits.iter().any(|l| l.role == role);
+            let band = if by("relative") {
+                format!("a fraction {}", bound("relative"))
+            } else if by("factor") {
+                format!("a factor {}", bound("factor"))
+            } else {
+                bound("absolute")
+            };
+            format!("{value} within {band} of {}", bound("target"))
+        }
         "is_true" => format!("{value} holds true"),
         _ => value.clone(),
     }

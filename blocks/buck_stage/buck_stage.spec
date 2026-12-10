@@ -92,10 +92,10 @@ spec(
                         junction says: a floor that checks it.
                     """,
                 ),
-                within_relative(
+                within(
                     switching.inductor_current,
                     r().load_current,
-                    0.1,
+                    relative = 0.1,
                     label = "inductor_current",
                     doc = """
                         The bench's premise: the inductor carries the load's current, within a

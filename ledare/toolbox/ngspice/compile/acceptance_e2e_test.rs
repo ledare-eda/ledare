@@ -1194,6 +1194,9 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
             unsimulated: &[],
             defers_layout: false,
             shard: Shard::WHOLE,
+            // Of a spec that no checker typed: its records name no typed
+            // unit, which what this test reads of the report doesn't hold.
+            typing: None,
         },
         &stages_mc,
     )

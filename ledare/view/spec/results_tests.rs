@@ -2156,6 +2156,7 @@ mod reading {
             messages: &loaded.messages,
             block: &loaded.block,
             extracted: &extracted_map,
+            units: &spec_runner::evaluation::NO_LIMIT_UNITS,
         };
         let spec_test = loaded
             .spec
@@ -4181,6 +4182,7 @@ spec(
             messages: &loaded.messages,
             block: &loaded.block,
             extracted: &extracted_map,
+            units: &spec_runner::evaluation::NO_LIMIT_UNITS,
         };
         let spec_test = loaded
             .spec
@@ -4325,43 +4327,63 @@ mod stated {
         assert_eq!(written(&at_most, "um^2").as_deref(), Some("≤ 38.25 um^2"));
         let at_least = expectation("at_least", vec![fixed("limit", 40.0, "dB")]);
         assert_eq!(written(&at_least, "dB").as_deref(), Some("≥ 40 dB"));
-        // A range's bounds in one unit.
+        // A range in its lower bound's unit, its upper converted into it.
         let between = expectation(
             "between",
             vec![fixed("low", 0.5, "V"), fixed("high", 0.9, "V")],
         );
         assert_eq!(written(&between, "V").as_deref(), Some("0.5 V to 0.9 V"));
-        // A tolerance in its target's differences, K of degC, dB of a level.
+        let between = expectation(
+            "between",
+            vec![fixed("low", 0.5, "V"), fixed("high", 900.0, "mV")],
+        );
+        assert_eq!(written(&between, "V").as_deref(), Some("0.5 V to 0.9 V"));
+        // A tolerance in a unit of its target's differences, K of degC, and
+        // a factor in dB about a level.
         let within = expectation(
             "within",
-            vec![fixed("target", 27.0, "degC"), fixed("tolerance", 3.0, "K")],
+            vec![fixed("target", 27.0, "degC"), fixed("absolute", 3.0, "K")],
         );
         assert_eq!(written(&within, "degC").as_deref(), Some("24 °C to 30 °C"));
         let within = expectation(
             "within",
-            vec![fixed("target", 10.0, "dBm"), fixed("tolerance", 2.0, "dB")],
+            vec![fixed("target", 10.0, "dBm"), fixed("factor", 2.0, "dB")],
         );
         assert_eq!(written(&within, "dBm").as_deref(), Some("8 dBm to 12 dBm"));
         let within = expectation(
             "within",
-            vec![fixed("target", 900.0, "mV"), fixed("tolerance", 10.0, "mV")],
+            vec![fixed("target", 900.0, "mV"), fixed("absolute", 10.0, "mV")],
         );
         assert_eq!(written(&within, "mV").as_deref(), Some("890 mV to 910 mV"));
+        let within = expectation(
+            "within",
+            vec![fixed("target", 0.9, "V"), fixed("absolute", 10.0, "mV")],
+        );
+        assert_eq!(written(&within, "V").as_deref(), Some("0.89 V to 0.91 V"));
         // A fraction of the target's size either side of it, a number's
         // unit "1", as the runner's; of a fraction in %, its number.
         let relative = expectation(
-            "within_relative",
-            vec![fixed("target", -2.0, "uA"), fixed("fraction", 0.1, "")],
+            "within",
+            vec![fixed("target", -2.0, "uA"), fixed("relative", 0.1, "")],
         );
         assert_eq!(
             written(&relative, "uA").as_deref(),
             Some("-2.2 uA to -1.8 uA")
         );
         let relative = expectation(
-            "within_relative",
-            vec![fixed("target", 4.0, "V"), fixed("fraction", 25.0, "%")],
+            "within",
+            vec![fixed("target", 4.0, "V"), fixed("relative", 25.0, "%")],
         );
         assert_eq!(written(&relative, "V").as_deref(), Some("3 V to 5 V"));
+        // A factor's band, over and times its target.
+        let factor = expectation(
+            "within",
+            vec![fixed("target", 100.0, "V/V"), fixed("factor", 1.25, "")],
+        );
+        assert_eq!(
+            written(&factor, "V/V").as_deref(),
+            Some("80 V/V to 125 V/V")
+        );
         let number = expectation("at_least", vec![fixed("limit", 2.0, "")]);
         assert_eq!(
             stated_limit(&number).map(|(_, unit)| unit).as_deref(),
@@ -4374,7 +4396,7 @@ mod stated {
         assert_eq!(written(&holds, "V/V").as_deref(), Some("≤ 0.1 V/V"));
         let mut holds = expectation(
             "within",
-            vec![fixed("target", 0.9, "V"), fixed("tolerance", 0.01, "V")],
+            vec![fixed("target", 0.9, "V"), fixed("absolute", 0.01, "V")],
         );
         holds.holds = "SUPPLY_WIRING".to_string();
         assert_eq!(written(&holds, "V").as_deref(), Some("0.89 V to 0.91 V"));
@@ -4384,10 +4406,10 @@ mod stated {
     /// the view states none of it.
     #[test]
     fn a_limit_that_the_runner_refuses_is_none() {
-        // A range's bounds in two units, though they convert.
+        // A range's bounds of two kinds.
         let between = expectation(
             "between",
-            vec![fixed("low", 0.5, "V"), fixed("high", 900.0, "mV")],
+            vec![fixed("low", 1.0, "V/V"), fixed("high", 40.0, "dB")],
         );
         assert_eq!(stated_limit(&between), None);
         // An empty range.
@@ -4396,35 +4418,41 @@ mod stated {
             vec![fixed("low", 0.9, "V"), fixed("high", 0.5, "V")],
         );
         assert_eq!(stated_limit(&empty), None);
-        // A tolerance in another unit than its target's differences: of the
-        // same dimension, or a ratio about a level, which only a logarithm
-        // would take into dB.
-        let within = expectation(
-            "within",
-            vec![fixed("target", 0.9, "V"), fixed("tolerance", 10.0, "mV")],
-        );
-        assert_eq!(stated_limit(&within), None);
+        // A band that its target doesn't take, or a tolerance of another
+        // kind than the band takes about it: a ratio about a level, which
+        // only a logarithm would take into dB.
         let level = expectation(
             "within",
-            vec![fixed("target", 10.0, "dBm"), fixed("tolerance", 2.0, "V/V")],
+            vec![fixed("target", 10.0, "dBm"), fixed("absolute", 2.0, "dB")],
         );
         assert_eq!(stated_limit(&level), None);
         let level = expectation(
             "within",
-            vec![fixed("target", 40.0, "dB"), fixed("tolerance", 1.0, "V/V")],
+            vec![fixed("target", 10.0, "dBm"), fixed("factor", 2.0, "V/V")],
         );
         assert_eq!(stated_limit(&level), None);
-        // A negative tolerance, or fraction, of which the range is empty.
+        let level = expectation(
+            "within",
+            vec![fixed("target", 40.0, "dB"), fixed("factor", 1.0, "V/V")],
+        );
+        assert_eq!(stated_limit(&level), None);
+        // A negative tolerance or fraction, and a factor under 1, which the
+        // runner refuses before it forms the band.
         let negative = expectation(
             "within",
-            vec![fixed("target", 1.0, "V"), fixed("tolerance", -0.1, "V")],
+            vec![fixed("target", 1.0, "V"), fixed("absolute", -0.1, "V")],
         );
         assert_eq!(stated_limit(&negative), None);
         let negative = expectation(
-            "within_relative",
-            vec![fixed("target", 4.0, "V"), fixed("fraction", -0.25, "")],
+            "within",
+            vec![fixed("target", 4.0, "V"), fixed("relative", -0.25, "")],
         );
         assert_eq!(stated_limit(&negative), None);
+        let small = expectation(
+            "within",
+            vec![fixed("target", 4.0, "V/V"), fixed("factor", 0.9, "")],
+        );
+        assert_eq!(stated_limit(&small), None);
         // A bound that isn't finite.
         let infinite = expectation("at_least", vec![fixed("limit", f64::INFINITY, "dB")]);
         assert_eq!(stated_limit(&infinite), None);
@@ -4482,8 +4510,8 @@ mod stated {
         // A relative tolerance about a quantity whose 0 is none, as the
         // runner refuses it.
         let level = expectation(
-            "within_relative",
-            vec![fixed("target", 20.0, "dB"), fixed("fraction", 0.1, "")],
+            "within",
+            vec![fixed("target", 20.0, "dB"), fixed("relative", 0.1, "")],
         );
         assert_eq!(stated_limit(&level), None);
     }
@@ -4632,7 +4660,7 @@ mod stated {
 /// none.
 mod stated_alike {
     use buffa::{EnumValue, MessageField};
-    use expectations::recording::{Expectation as Recording, Made, Refusal};
+    use expectations::recording::{Band, Expectation as Recording, Made, Refusal};
     use expectations::values::Given;
     use holds_rust_proto::ledare::Holds;
     use measurement_rust_proto::ledare::Measurement;
@@ -4655,13 +4683,13 @@ mod stated_alike {
                 at_most(open.high * q("1 %/um") / q("1 V"), q("3 %/um"), label = "slope"),
                 between(open.high * q("1 deg") / q("1 V"), q("45 deg"), q("90 deg"), label = "phase"),
                 between(open.duty, q("40 %"), q("60 %"), label = "duty"),
-                within(open.high, q("900 mV"), q("10 mV"), label = "centre"),
-                within(open.gain, q("20 dB"), q("1 dB"), label = "gain_db"),
-                within_relative(open.gain, q("2 V/V"), 0.1, label = "ratio"),
+                within(open.high, q("900 mV"), absolute = q("10 mV"), label = "centre"),
+                within(open.gain, q("20 dB"), factor = q("1 dB"), label = "gain_db"),
+                within(open.gain, q("2 V/V"), relative = 0.1, label = "ratio"),
                 at_most(open.high, q("900 mV"), label = "drop", holds = "SUPPLY_WIRING"),
                 between(open.high, q("800 mV"), q("950 mV"), label = "band", holds = "SUPPLY_WIRING"),
-                within(open.high, q("900 mV"), q("10 mV"), label = "near", holds = "SUPPLY_WIRING"),
-                within_relative(open.high, q("900 mV"), 0.05, label = "rel", holds = "SUPPLY_WIRING"),
+                within(open.high, q("900 mV"), absolute = q("10 mV"), label = "near", holds = "SUPPLY_WIRING"),
+                within(open.high, q("900 mV"), relative = 0.05, label = "rel", holds = "SUPPLY_WIRING"),
             ],
         ),
         "swept": test(
@@ -4728,13 +4756,13 @@ mod stated_alike {
                 e.between(&q(40.0, "%"), &q(60.0, "%"))
             }),
             recorded("centre", (905.0, "mV"), none, |e| {
-                e.within(&q(900.0, "mV"), &q(10.0, "mV"))
+                e.within(&q(900.0, "mV"), Band::Absolute, &q(10.0, "mV"))
             }),
             recorded("gain_db", (20.5, "dB"), none, |e| {
-                e.within(&q(20.0, "dB"), &q(1.0, "dB"))
+                e.within(&q(20.0, "dB"), Band::Factor, &q(1.0, "dB"))
             }),
             recorded("ratio", (2.05, "V/V"), none, |e| {
-                e.within_relative(&q(2.0, "V/V"), 0.1)
+                e.within(&q(2.0, "V/V"), Band::Relative, &q(0.1, "1"))
             }),
             recorded("drop", (850.0, "mV"), wiring, |e| {
                 e.at_most(&q(900.0, "mV"))
@@ -4743,10 +4771,10 @@ mod stated_alike {
                 e.between(&q(800.0, "mV"), &q(950.0, "mV"))
             }),
             recorded("near", (905.0, "mV"), wiring, |e| {
-                e.within(&q(900.0, "mV"), &q(10.0, "mV"))
+                e.within(&q(900.0, "mV"), Band::Absolute, &q(10.0, "mV"))
             }),
             recorded("rel", (910.0, "mV"), wiring, |e| {
-                e.within_relative(&q(900.0, "mV"), 0.05)
+                e.within(&q(900.0, "mV"), Band::Relative, &q(0.05, "1"))
             }),
         ]
     }

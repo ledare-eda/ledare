@@ -135,6 +135,17 @@ message Measurement {
   // it has, so that no reader takes it for one of its test's conditions.
   // Unset for every other expectation.
   Group group = 16;
+
+  // The unit that the spec checker types the expectation's limit in, its
+  // first bound's: a field's declared unit, the unit of an axis's first
+  // written value or a literal's own. A label's measurements are recorded
+  // in `unit` alike, and in this one where their limits' units differ
+  // within a kind; and they share this one, as expectations that share a
+  // label are typed in one unit, so that a merge of shards refuses one
+  // typed in two as a whole run does (decisions/specs.md, "A label is
+  // recorded in one unit, ..."). Unset of a functional check, and of a
+  // measurement that no checked spec recorded.
+  string typed_unit = 17;
 }
 
 // The group of a test's conditions that a measurement is of, and the

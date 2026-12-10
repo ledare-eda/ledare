@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 use circuit_rust_proto::ledare::{Package, Port, device, module};
 use spec_format::model::{Bench, Spec};
 use spec_format::{
-    Diagnostic, File, FileDescriptorSet, Formulas, MeasurementType, PortKinds, Schema, check,
-    read_bench, read_spec,
+    Diagnostic, File, FileDescriptorSet, Formulas, MeasurementType, PortKinds, Schema, TypedLimits,
+    check_typed, read_bench, read_spec,
 };
 
 use crate::BlockUnderTest;
@@ -58,6 +58,8 @@ pub struct Loaded {
     pub types: Vec<MeasurementType>,
     pub pool: Arc<DescriptorPool>,
     pub messages: Messages,
+    /// The unit that the checker types each expectation's limit in.
+    pub typed: TypedLimits,
 }
 
 /// Every diagnostic, rendered as a reader of `bench` and `spec` finds it.
@@ -125,7 +127,7 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         Some(found) => schema.with_mosfets(found.keys().cloned()),
         None => schema,
     };
-    let diagnostics = check(&read, &specified, &schema);
+    let (diagnostics, typed) = check_typed(&read, &specified, &schema);
     if !diagnostics.is_empty() {
         return Err(rendered(&diagnostics, bench, spec));
     }
@@ -161,6 +163,7 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         types: block.types,
         pool,
         messages,
+        typed,
     })
 }
 

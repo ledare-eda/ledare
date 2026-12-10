@@ -861,14 +861,14 @@ spec(
     `"Worst value over checked conditions"` in the legend).
 - Its conditions and its expressions read the spec's formulas (Formulas).
 - Its expectations are `at_least(value, limit, ...)`, `at_most`,
-  `between(value, low, high, ...)`, `within(value, target, tolerance, ...)`,
-  `within_relative(value, target, fraction, ...)` and `is_true(value, ...)`, a
-  functional check of a bool of a measure's result or every one across a
-  collection, `is_true(worst(cycles.cycles.decided), ...)` (never a derived
-  value), of no limit, each with its `label`, of ASCII letters, digits, `_` and
-  `-`, with `{}` where `each(...)`'s key stands, once, in its label alone, as
-  the selectors and the view's row ids name a line by it, and, where its limit
-  holds a guideline of the PDK's, the guideline by its name in `ledare.Holds`,
+  `between(value, low, high, ...)`, `within(value, target, <band> = ..., ...)`
+  ([Bands](#bands)) and `is_true(value, ...)`, a functional check of a bool of a
+  measure's result or every one across a collection,
+  `is_true(worst(cycles.cycles.decided), ...)` (never a derived value), of no
+  limit, each with its `label`, of ASCII letters, digits, `_` and `-`, with `{}`
+  where `each(...)`'s key stands, once, in its label alone, as the selectors and
+  the view's row ids name a line by it, and, where its limit holds a guideline
+  of the PDK's, the guideline by its name in `ledare.Holds`,
   `holds = "RESISTOR_SIZE"`: resistors' size by a spread of Monte Carlo samples,
   `sigma`, a supply's wiring by a drop in V. A value reads a measure's result by
   its fields, `loop.phase_margin`, and a map by its key,
@@ -925,7 +925,7 @@ spec(
   `at_least(each({"low": low.dc_gain, "high": high.dc_gain}), min_dc_gain, label = "dc_gain_at_output_{}")`.
   A bound of `each`'s limit may be each key's own, `each(...)` of a path across
   a collection with the value's keys,
-  `within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = "ratio_{}")`;
+  `within(each(point.ratios), each(point.weights), relative = r().max_ratio_error, label = "ratio_{}")`;
   the run refuses keys other than the value's. `sum` adds the figures of its
   path across a collection, as `each` reads them, in their order, as Python's
   `sum` adds floats, one measurement, its label without `{}`,
@@ -1121,54 +1121,124 @@ spec(
   has a statically exact unit only when every leaf outside `to(..., "<unit>")`
   is one of those (for example `to(r().x, "dB") + q("0 dB")` or
   `2 * to(r().x, "V")`). Where a limit's bounds are all exact, the checker
-  refuses mismatched units before anything simulates — a range's bounds in two
-  units (`between`), a tolerance not in its target's differences' unit
-  (`within`, including `mW` about `dBm` or `dBV` about `dBV`, while accepting
-  `dB` about `dBV`/`dBm` and a matching linear tolerance about a linear target),
-  or a relative tolerance about a level or `degC` (`within_relative`). The
-  checker also refuses a statistic (`sigma`, `mean`, `threshold_sensitivity`,
-  `current_factor_sensitivity`) whose samples have an exact unit with no
-  normative unit: for an unspecified ratio level (`dB`, `dB/Hz`, `dB/Hz^(1/2)`)
-  it recommends the matching linear conversion keeping any density denominator
-  (`to(..., "V/V")` / `to(..., "W/W")`, `to(..., "(V/V)/Hz")` /
-  `to(..., "(W/W)/Hz")`, or `to(..., "(V/V)/Hz^(1/2)")` /
-  `to(..., "(W/W)/Hz^(1/2)")`), and for a unit whose normative spelling exceeds
-  the unit grammar's bounds (such as `g^34`) it states that without suggesting a
-  respelling. Where an expression or limit bound reads any unfixed operand
-  outside `to(...)` (a requirement, parameter or PDK quantity, an exact length,
-  a `layout()` figure, a `process()` gradient, a swept axis, a multi-unit or
-  unfixed table, or a statistic), the checker applies only dimension checks, and
-  refuses a relative tolerance about a target that it types as a level or in
-  `degC` (the checker first types a swept axis in its first stated unit, then
-  checks the other swept units in combination), leaving exact-unit checks to
-  planning and run time. A requirement, parameter or PDK quantity read alone
-  keeps its file's unit. When the target's checks are planned, a `between`,
-  `within` or `within_relative` (including over `each`, `worst`, `sum`,
+  refuses units that the run would refuse before anything simulates: a range's
+  bounds of two kinds, or that don't convert into each other, and a band that
+  its target doesn't take or a tolerance that the band doesn't take about it
+  ([Bands](#bands)). The checker also refuses a statistic (`sigma`, `mean`,
+  `threshold_sensitivity`, `current_factor_sensitivity`) whose samples have an
+  exact unit with no normative unit: for an unspecified ratio level (`dB`,
+  `dB/Hz`, `dB/Hz^(1/2)`) it recommends the matching linear conversion keeping
+  any density denominator (`to(..., "V/V")` / `to(..., "W/W")`,
+  `to(..., "(V/V)/Hz")` / `to(..., "(W/W)/Hz")`, or `to(..., "(V/V)/Hz^(1/2)")`
+  / `to(..., "(W/W)/Hz^(1/2)")`), and for a unit whose normative spelling
+  exceeds the unit grammar's bounds (such as `g^34`) it states that without
+  suggesting a respelling. Where an expression or limit bound reads any unfixed
+  operand outside `to(...)` (a requirement, parameter or PDK quantity, an exact
+  length, a `layout()` figure, a `process()` gradient, a swept axis, a
+  multi-unit or unfixed table, or a statistic), the checker applies only
+  dimension checks, and refuses a band about a target that it types as a level,
+  in `degC` or in a compound unit with a logarithmic part where the band isn't
+  one that such a target takes (the checker first types a swept axis in its
+  first stated unit, then checks the other swept units in combination), leaving
+  exact-unit checks to planning and run time. A requirement, parameter or PDK
+  quantity read alone keeps its file's unit. When the target's checks are
+  planned, a `between` or `within` (including over `each`, `worst`, `sum`,
   `greatest`, `least` or `peak_to_peak`) whose required operands have exact
   scalar units fixed by the target's files (`p()`, `r()`, `pdk()`, `process()`,
   `layout()` from the target's `BlockUnderTest`, and `schematic()`), its planned
   sweeps (`condition()["<axis>"]`), non-population measures' declared fields
   (typed from each field's declared unit, or `nm` for `ledare.Length`), plain
   value formulas of those and plain scalar `derived` values of those is checked
-  before anything simulates — both bounds for `between`, target and tolerance
-  for `within`, and target alone for `within_relative` (so `within_relative`
-  with a scalar target and a crossing fraction such as `each(...)` is still
-  checked). The exclusions — tables, keyed dicts, crossing bounds, statistics,
-  collection reductions in `derived` and unset file fields — apply only to the
-  operands each rule needs. A plan refusal establishes a mismatch in those
-  resolved bound units before simulating (even if a run would have stopped
-  earlier for another reason before reaching that expectation), naming the
-  source of any file, sweep, layout or declared-field unit in parentheses (such
-  as `(r().min_dc_gain is in dB)`); under `each(...)`, a plan refusal names the
+  before anything simulates — both bounds for `between`, and for `within` its
+  target, with its tolerance too where that is known (so a band with a scalar
+  target and a crossing tolerance such as `each(...)` is still checked). The
+  exclusions — tables, keyed dicts, crossing bounds, statistics, collection
+  reductions in `derived` and unset file fields — apply only to the operands
+  each rule needs. A plan refusal establishes a mismatch in those resolved bound
+  units before simulating (even if a run would have stopped earlier for another
+  reason before reaching that expectation), naming the source of any file,
+  sweep, layout or declared-field unit in parentheses (such as
+  `(r().min_dc_gain is in dB)`); under `each(...)`, a plan refusal names the
   label as written (its template) rather than expanding `{}`. The same plan-time
   refusal applies where bench tests and characterization scripts plan a spec's
   tests in process (`data_run.calls`, through `runner_extension.rs`). Whenever a
   run records cleanly, planning accepts. Every unit check that neither the
   static checker nor planning makes — including required operands that read a
-  table, keyed dict, crossing bound, statistic or unset file field, `at_least`
-  and `at_most` runtime unit checks, and one-unit-per-label checks across
-  expectations or conditions — is deferred to recording after simulating, where
-  it is checked if the expectation is reached.
+  table, keyed dict, crossing bound, statistic or unset file field, and
+  `at_least` and `at_most` runtime unit checks — is deferred to recording after
+  simulating, where it is checked if the expectation is reached.
+- A label is recorded in one unit ([A label's unit](#a-labels-unit)).
+
+### Bands
+
+`within(value, target, <band> = ...)` holds a value in a band about a target, of
+the kind that exactly one keyword states:
+
+```python
+within(ratio, target, relative = r().max_ratio_error)   # target ± 2 % of it
+within(vout, q("0.9 V"), absolute = q("5 mV"))          # target ± 5 mV
+within(gain, q("100 V/V"), factor = 1.1)                # target / 1.1 to target * 1.1
+within(response.gain, q("0 dB"), factor = q("0.05 dB")) # 0 dB ± 0.05 dB
+```
+
+`absolute` and `relative` compare by difference: the target less to the target
+plus a tolerance, or a fraction of the target's magnitude, so that a negative
+target's band is as wide as a positive one's. `factor` compares by ratio: the
+target over a factor to the target times it. About a target of 100,
+`relative = 0.1` accepts 90 to 110 and `factor = 1.1` accepts 90.91 to 110: they
+are different contracts.
+
+The target's kind decides which bands it takes, and the value converts into the
+target's unit, in which it is recorded:
+
+- A linear target, as `V`, `1` or `V/V`, takes any of the three. An `absolute`
+  tolerance is in any unit of the target's differences that converts into it,
+  `q("5 mV")` about a target in `V`; a `relative` fraction and a `factor` are
+  numbers or quantities of dimension `1`, `0.02` or `q("2 %")`.
+- A target in dB or a level, as `dBm`, takes `factor` alone, with a tolerance in
+  dB, `factor = q("0.05 dB")`, the band that "within 0.05 dB" means.
+- A temperature in `degC` takes `absolute` alone, in `K`, as a ratio of
+  temperatures in `degC` depends on where their zero is.
+- A compound unit with a logarithmic part, a slope as `dB/K` or a density as
+  `dB/Hz` or `dBm/Hz`, takes no band, as a value or as a target: `dB/Hz` may be
+  a noise density or a filter's slope, so the unit names no tolerance. State the
+  ends of its range with `between`.
+
+A tolerance in dB about a linear target is refused, as it bounds a ratio: hold
+the value and its target in dB instead, and state the band as a factor. A band's
+domain is held before it is formed: an `absolute` tolerance and a `relative`
+fraction are finite and not negative, a linear `factor` is finite and at least 1
+and one in dB finite and at least 0 dB, and a factor's target is finite, and
+positive where it is linear. A band whose edge comes out infinite is refused.
+
+A range's upper bound converts into its lower bound's unit, in which its value
+is recorded, `between(swing, q("100 mV"), r().max_swing)` with a requirement in
+`V`. Units of two kinds, as a linear unit and a level, and units that don't
+convert into each other, as `dB/Hz` and `dB/kHz`, are refused. Two spellings of
+one band or range are the same but for floating-point rounding: a value within a
+rounding of an edge may fall either side of it.
+
+### A label's unit
+
+A label is recorded in one unit. Where every limit that it is held to, at every
+condition of its test and in every expectation that states it, is in one unit,
+it is recorded in that unit. Where they differ within a kind, as an axis written
+`500 mV` and `1 V` gives, it is recorded in the unit that the checker types the
+limit in — a field's declared unit, or the unit of an axis's first written value
+— and each value and bound converts into it. The unit is decided of the whole
+test, so that each shard of a check records a label alike, and a key of
+`each(...)` that some conditions lack has its label's unit as the rest do. Each
+measurement records the unit that the checker typed its limit in
+(`Measurement.typed_unit`).
+
+Two expectations may share a label where the checker types their limits in one
+unit, and are refused where it doesn't, however a file spells them. The checker
+refuses them where it knows the labels; where only a run's results show that two
+share one, as a key of `each(...)` that a measurement names beside a label
+written out, the report refuses the label, once, however its shards came. A
+label whose limits' units planning can't read before the run — a table, a keyed
+dict, a crossing bound or a collection's reduction in `derived` — and that the
+run records in two units is refused, as it was.
 
 ## Axes of the block's own
 
@@ -1186,7 +1256,7 @@ spec(
             conditions = pvt * sweep("iin", q("5e-6 A"), q("20e-6 A")),
             measures = [mirror := bench().swept_input],
             expect = [
-                within_relative(
+                within(
                     mirror.currents["VOUT"] / condition()["iin"],
                     ...
 ```

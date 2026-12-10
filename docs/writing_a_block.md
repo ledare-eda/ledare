@@ -594,23 +594,28 @@ The notes below say what each part of a spec states
   test holds them to the figures.
 
 - An expectation is `at_least(value, limit, label = ...)`, `at_most`, `between`,
-  `within` or `within_relative`, or `is_true(...)` for a functional check. Its
-  value is a quantity, a measure's figure or an expression of figures:
+  or `within`, or `is_true(...)` for a functional check. Its value is a
+  quantity, a measure's figure or an expression of figures:
   `at_least(dc_gain.dc_gain, r().min_dc_gain, label = "dc_gain")` holds it to a
   limit that is a quantity, and records it in the limit's unit, dB where the
   requirement states dB. A type gives its figures as quantities in the units of
   its result message, a gain in `V/V`, a fraction in `1`, which the spec holds
   straight to their limits; a limit that the spec computes is an expression of
-  quantities, `0.95 * condition().vdd`. `within`'s tolerance is in its target's
-  difference unit (dB about a level, K about `degC`, the target's own unit
-  otherwise), so a target written beside a tolerance that a requirement states
-  is in the unit whose difference that is,
-  `within(curve.offset, q("0 LSB"), r().max_offset, label = "offset")`. The
-  checker types every value and limit by its dimension — and by its exact unit
-  where the run's unit is known, including a measure's quantity figures — and
-  refuses a mismatch, naming what to write. Keep labels stable: reports track
-  them over time. A label names what is measured, not a requirement's value (the
-  inverter's `delay`, not `delay_10ff`), as a variant measures at its own.
+  quantities, `0.95 * condition().vdd`. `within` states its band's kind by one
+  keyword: `absolute = ...`, a tolerance in any unit of its target's
+  differences,
+  `within(curve.offset, q("0 LSB"), absolute = r().max_offset, label = "offset")`;
+  `relative = ...`, a fraction of the target's magnitude; or `factor = ...`, the
+  target over and times a factor, and about a target in dB or a level the target
+  ± a tolerance in dB, `factor = q("0.05 dB")`
+  ([bench_format.md](bench_format.md#bands)). The checker types every value and
+  limit by its dimension — and by its exact unit where the run's unit is known,
+  including a measure's quantity figures — and refuses a mismatch, naming what
+  to write. A label is recorded in one unit, the checker's where its limits'
+  units differ ([bench_format.md](bench_format.md#a-labels-unit)). Keep labels
+  stable: reports track them over time. A label names what is measured, not a
+  requirement's value (the inverter's `delay`, not `delay_10ff`), as a variant
+  measures at its own.
 
 - Hold several values to one limit with `worst`, never `max` or `min`:
   `at_most(worst(cycles.cycles.decision_time), r().max_decision_time, label = "decision_time")`
@@ -624,7 +629,7 @@ The notes below say what each part of a spec states
 
 - State a requirement on values that the report names apart with `each`, never
   an expectation for each:
-  `within_relative(each(point.ratios), each(point.weights), r().max_ratio_error, label = "ratio_{}")`
+  `within(each(point.ratios), each(point.weights), relative = r().max_ratio_error, label = "ratio_{}")`
   records a measurement a key, `ratio_outa` to `ratio_outd`, its label naming it
   by its key in `{}`. A limit is a quantity, the same for every key, or each
   key's own, `each(...)` with the value's keys; and the value may be a dict

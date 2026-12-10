@@ -50,15 +50,41 @@ pub fn between(low: f64, high: f64) -> Result<Limit, Error> {
     })
 }
 
-/// The range within `tolerance` of `target`, in absolute terms.
-pub fn within(target: f64, tolerance: f64) -> Result<Limit, Error> {
-    between(target - tolerance, target + tolerance)
+/// The range from `low` to `high` of a band, as `between` makes it, but
+/// refused where an edge comes out infinite, as of a target that is one or
+/// a tolerance so wide that it overflows: a band that holds a value to
+/// nothing on one side holds no tolerance.
+fn band(low: f64, high: f64) -> Result<Limit, Error> {
+    if low.is_infinite() || high.is_infinite() {
+        return Err(Error(format!(
+            "a band from {} to {} has an infinite edge",
+            ledare_literals::float(low),
+            ledare_literals::float(high)
+        )));
+    }
+    between(low, high)
 }
 
-/// The range within `fraction` of `target`, as 0.05 for ±5 %.
-pub fn within_relative(target: f64, fraction: f64) -> Result<Limit, Error> {
+/// The band within `tolerance` of `target`, the target less to the target
+/// plus it (`within(..., absolute = ...)`), and of a target in dB or a
+/// level, its band by a factor in dB (`within(..., factor = ...)`), which
+/// is the same arithmetic of its figures.
+pub fn absolute(target: f64, tolerance: f64) -> Result<Limit, Error> {
+    band(target - tolerance, target + tolerance)
+}
+
+/// The band within `fraction` of `target`'s magnitude, as 0.05 for ±5 %
+/// (`within(..., relative = ...)`).
+pub fn relative(target: f64, fraction: f64) -> Result<Limit, Error> {
     let tolerance = target.abs() * fraction;
-    between(target - tolerance, target + tolerance)
+    band(target - tolerance, target + tolerance)
+}
+
+/// The band from `target` over `factor` to `target` times it, of a linear
+/// target (`within(..., factor = ...)`): about 100, a factor of 1.1 accepts
+/// 90.91 to 110.
+pub fn factor(target: f64, factor: f64) -> Result<Limit, Error> {
+    band(target / factor, target * factor)
 }
 
 /// A value's margins at a limit: the signed distance from the value to the

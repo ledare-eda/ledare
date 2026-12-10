@@ -23,7 +23,6 @@
 //! other refusals (`Offered::Refused`, `Bound::Refused`), so that of a
 //! statement with two faults, the one that spec.py named is named.
 
-use std::any::Any;
 use std::collections::HashSet;
 use std::fmt;
 
@@ -32,19 +31,16 @@ use holds_rust_proto::ledare::Holds;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::Error;
-use crate::recording::{Expectation, Made, Refusal};
+use crate::recording::{Band, Expectation, Made, Refusal};
 use crate::values::Given;
 
 /// Why a statement of several values, or what it holds, can't be stated,
 /// as spec.py raised it: a value or a bound of a type that it doesn't
-/// take, in a TypeError's words; a refusal of a value or of its limit
-/// (`Refusal`), a QuantityError's or a ValueError's; or an error of the
-/// caller's own, as of a fraction that isn't a number, which it raises as
-/// it is (`Expectations::within_relative`).
+/// take, in a TypeError's words; or a refusal of a value or of its limit
+/// (`Refusal`), a QuantityError's or a ValueError's.
 pub enum Fault {
     Type(String),
     Refused(Refusal),
-    Raised(Box<dyn Any>),
 }
 
 impl fmt::Debug for Fault {
@@ -52,7 +48,6 @@ impl fmt::Debug for Fault {
         match self {
             Fault::Type(words) => write!(f, "TypeError: {words}"),
             Fault::Refused(refusal) => write!(f, "{refusal:?}"),
-            Fault::Raised(_) => f.write_str("an error of the caller's own"),
         }
     }
 }
@@ -74,7 +69,6 @@ impl fmt::Display for Fault {
         match self {
             Fault::Type(words) => f.write_str(words),
             Fault::Refused(refusal) => refusal.fmt(f),
-            Fault::Raised(_) => f.write_str("an error of the caller's own"),
         }
     }
 }
@@ -472,10 +466,12 @@ impl Expectations {
         })
     }
 
-    /// Within `tolerance` of `target`, by key, in absolute terms.
+    /// Within a band about `target` of `band`'s kind and `tolerance`, by
+    /// key (`Expectation::within`).
     pub fn within(
         &self,
         target: &PerKey<Bound>,
+        band: Band,
         tolerance: &PerKey<Bound>,
     ) -> Result<Vec<Made>, Fault> {
         let targets = target.at(&self.keys, &self.label)?;
@@ -483,26 +479,7 @@ impl Expectations {
         self.made(|index, expectation, label| {
             let target = targets[index].quantity(label)?;
             let tolerance = tolerances[index].quantity(label)?;
-            Ok(expectation.within(target, tolerance)?)
-        })
-    }
-
-    /// Within `fraction` of `target`, by key: each key's fraction a
-    /// number as `number` reads it, where its key's limit is made, after
-    /// its target, so that the caller's error of one that isn't a number
-    /// is raised where spec.py raised it.
-    pub fn within_relative<F>(
-        &self,
-        target: &PerKey<Bound>,
-        fraction: &PerKey<F>,
-        number: impl Fn(&F) -> Result<f64, Fault>,
-    ) -> Result<Vec<Made>, Fault> {
-        let targets = target.at(&self.keys, &self.label)?;
-        let fractions = fraction.at(&self.keys, &self.label)?;
-        self.made(|index, expectation, label| {
-            let target = targets[index].quantity(label)?;
-            let fraction = number(fractions[index])?;
-            Ok(expectation.within_relative(target, fraction)?)
+            Ok(expectation.within(target, band, tolerance)?)
         })
     }
 

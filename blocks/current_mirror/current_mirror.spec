@@ -22,10 +22,10 @@ spec(
             conditions = pvt * sweep("iin", q("5e-6 A"), q("20e-6 A")),
             measures = [mirror := bench().swept_input],
             expect = [
-                within_relative(
+                within(
                     mirror.currents["VOUT"] / condition()["iin"],
                     target,
-                    r().max_ratio_error,
+                    relative = r().max_ratio_error,
                     label = "current_ratio",
                     doc = """
                         The output's current over the input's, a ratio of currents in A/A, within
@@ -69,10 +69,10 @@ spec(
                         Python spec's .stated("1") did.
                     """,
                 ),
-                within_relative(
+                within(
                     mean(mirrors.currents["VOUT"] / typical),
                     target,
-                    r().max_ratio_error,
+                    relative = r().max_ratio_error,
                     label = "ratio_mean",
                     doc = """
                         The samples' mean ratio, within the ratio's relative error of its target.

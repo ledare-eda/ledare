@@ -104,7 +104,7 @@ use spec_runner::figures::{ExpectedResults, Extracted};
 use spec_runner::load::{Block, Loaded, Text, loaded};
 use spec_runner::plan::{Check, plan, validate_block_pdks};
 use spec_runner::protocol;
-use spec_runner::report::{Shard, report};
+use spec_runner::report::{Shard, Typing, report};
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
 use spec_runner::stages::Stages;
 
@@ -514,6 +514,13 @@ fn report_command(flags: &Flags) -> Result<(), Vec<String>> {
             unsimulated: &unsimulated(flags),
             defers_layout: flags.switch(DEFER_LAYOUT),
             shard,
+            typing: Some(Typing {
+                bench: &loaded.bench,
+                bench_file: &loaded.bench_file,
+                pool: loaded.pool.clone(),
+                types: &loaded.types,
+                typed: &loaded.typed,
+            }),
         },
         &stages,
     )

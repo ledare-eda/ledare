@@ -148,38 +148,54 @@ fn a_value_that_doesnt_convert_is_refused() {
 }
 
 #[test]
-fn a_range_is_in_one_unit_and_not_empty() {
-    assert_eq!(
-        of_value(of("swing", 0.5, "V").between(&q(100.0, "mV"), &q(1.0, "V"))),
-        "swing: a range's bounds are in one unit, not in mV and V"
-    );
+fn a_ranges_upper_bound_converts_into_its_lower_bounds_unit() {
+    // The range is made and recorded in its lower bound's unit.
+    let swing = recorded(of("swing", 0.5, "V").between(&q(100.0, "mV"), &q(1.0, "V")));
+    assert_eq!(swing.unit, "mV");
+    assert_eq!(range_of(swing.limit.as_option().unwrap()), (100.0, 1000.0));
+    assert_eq!(swing.value, 500.0);
+    let level = recorded(of("level", 1.0, "mW").between(&q(-10.0, "dBm"), &q(-20.0, "dBW")));
+    assert_eq!(level.unit, "dBm");
+    assert_eq!(range_of(level.limit.as_option().unwrap()), (-10.0, 10.0));
+    // Units of two kinds, or that no unit relates, are refused.
+    for (low, high) in [
+        (q(1.0, "V/V"), q(60.0, "dB")),
+        (q(1.0, "mW"), q(10.0, "dBm")),
+        (q(1.0, "dB/Hz"), q(2.0, "dB/kHz")),
+    ] {
+        let (low_unit, high_unit) = (low.unit.clone().unwrap(), high.unit.clone().unwrap());
+        assert_eq!(
+            of_value(of("x", 1.0, &low_unit).between(&low, &high)),
+            format!(
+                "x: a range's bounds are in units of one kind that convert into each other, not in \
+                 {low_unit} and {high_unit}"
+            )
+        );
+    }
     assert_eq!(
         of_value(of("swing", 0.5, "V").between(&q(0.5, "V"), &q(0.4, "V"))),
         "empty range [0.5, 0.4]"
     );
-    let swing = recorded(of("swing", 0.5, "V").between(&q(0.25, "V"), &q(1.0, "V")));
-    assert_eq!(range_of(swing.limit.as_option().unwrap()), (0.25, 1.0));
+    assert_eq!(
+        of_value(of("swing", 0.5, "V").between(&q(500.0, "mV"), &q(0.4, "V"))),
+        "empty range [500.0, 400.0]"
+    );
 }
 
 #[test]
-fn a_tolerance_is_in_its_targets_differences() {
-    for (target, tolerance, difference) in [
-        (q(27.0, "degC"), q(5.0, "degC"), "K"),
-        (q(40.0, "dB"), q(1.0, "V/V"), "dB"),
-        (q(1.0, "V"), q(10.0, "mV"), "V"),
-    ] {
-        let unit = target.unit.as_deref().unwrap();
-        let by = tolerance.unit.as_deref().unwrap();
-        assert_eq!(
-            of_value(of("x", 1.0, unit).within(&target, &tolerance)),
-            format!(
-                "x: a tolerance about a target in {unit} is in {difference}, the unit of its \
-                 differences, not in {by}"
-            )
-        );
-    }
-    let temperature =
-        recorded(of("temperature", 28.0, "degC").within(&q(25.0, "degC"), &q(5.0, "K")));
+fn an_absolute_tolerance_converts_into_its_targets_differences() {
+    let level =
+        recorded(of("level", 0.903, "V").within(&q(0.9, "V"), Band::Absolute, &q(5.0, "mV")));
+    assert_eq!(level.unit, "V");
+    assert_eq!(
+        range_of(level.limit.as_option().unwrap()),
+        (0.9 - 0.005, 0.9 + 0.005)
+    );
+    let temperature = recorded(of("temperature", 28.0, "degC").within(
+        &q(25.0, "degC"),
+        Band::Absolute,
+        &q(5000.0, "mK"),
+    ));
     assert_eq!(
         range_of(temperature.limit.as_option().unwrap()),
         (20.0, 30.0)
@@ -189,24 +205,231 @@ fn a_tolerance_is_in_its_targets_differences() {
         ("degC", 2.0)
     );
     assert!(temperature.no_relative_margin);
+    for (target, tolerance, words) in [
+        (
+            q(27.0, "degC"),
+            q(5.0, "degC"),
+            "x: an absolute tolerance about a target in degC is in a unit of its differences, as \
+             K, not in degC",
+        ),
+        (
+            q(1.0, "V/V"),
+            q(0.05, "dB"),
+            "x: a tolerance in dB bounds a ratio, a factor about a target in dB or a level, not an \
+             absolute band about a target in V/V: hold the value and its target in dB, not the \
+             tolerance in V/V",
+        ),
+        (
+            q(1.0, "V"),
+            q(1.0, "A"),
+            "x: an absolute tolerance about a target in V is in a unit of its differences, as V, \
+             not in A",
+        ),
+    ] {
+        let unit = target.unit.as_deref().unwrap();
+        assert_eq!(
+            of_value(of("x", 1.0, unit).within(&target, Band::Absolute, &tolerance)),
+            words
+        );
+    }
 }
 
 #[test]
-fn a_relative_tolerance_is_about_a_true_zero() {
-    for (unit, difference) in [("dB", "dB"), ("degC", "K")] {
+fn a_relative_band_is_a_fraction_of_a_linear_targets_magnitude() {
+    let level = recorded(of("level", 1.04, "V").within(&q(1.0, "V"), Band::Relative, &q(5.0, "%")));
+    assert_eq!(range_of(level.limit.as_option().unwrap()), (0.95, 1.05));
+    let negative =
+        recorded(of("current", -1.0, "mA").within(&q(-1.0, "mA"), Band::Relative, &q(0.1, "1")));
+    assert_eq!(range_of(negative.limit.as_option().unwrap()), (-1.1, -0.9));
+    assert_eq!(
+        of_value(of("x", 1.0, "V").within(&q(1.0, "V"), Band::Relative, &q(1.0, "mV"))),
+        "x: a relative tolerance is a fraction of its target's magnitude, a number, not a value in \
+         mV"
+    );
+}
+
+#[test]
+fn a_factor_band_is_by_ratio_and_in_db_about_a_target_in_db() {
+    let gain =
+        recorded(of("gain", 95.0, "V/V").within(&q(100.0, "V/V"), Band::Factor, &q(1.1, "1")));
+    assert_eq!(
+        range_of(gain.limit.as_option().unwrap()),
+        (100.0 / 1.1, 100.0 * 1.1)
+    );
+    // A gain in V/V about a target in dB converts as it does into any
+    // limit in dB, and a factor in dB is the band that "within 0.05 dB"
+    // means.
+    let passband = recorded(of("passband_gain", 1.0, "V/V").within(
+        &q(0.0, "dB"),
+        Band::Factor,
+        &q(0.05, "dB"),
+    ));
+    assert_eq!(passband.unit, "dB");
+    assert_eq!(range_of(passband.limit.as_option().unwrap()), (-0.05, 0.05));
+    assert_eq!(passband.value, 0.0);
+    // About a level, the value converted into it.
+    let power =
+        recorded(of("power", 1.0, "mW").within(&q(0.0, "dBm"), Band::Factor, &q(1.0, "dB")));
+    assert_eq!((power.unit.as_str(), power.value), ("dBm", 0.0));
+    assert_eq!(range_of(power.limit.as_option().unwrap()), (-1.0, 1.0));
+    // A level about a linear target converts into its unit, and takes any
+    // band.
+    let level =
+        recorded(of("level", 0.0, "dBm").within(&q(1.0, "mW"), Band::Relative, &q(0.1, "1")));
+    assert_eq!((level.unit.as_str(), level.value), ("mW", 1.0));
+}
+
+#[test]
+fn a_targets_kind_decides_its_bands() {
+    for (target, band, tolerance, words) in [
+        (
+            q(0.0, "dB"),
+            Band::Absolute,
+            q(0.05, "dB"),
+            "x: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 \
+             dB\"), not absolute",
+        ),
+        (
+            q(0.0, "dBm"),
+            Band::Relative,
+            q(0.1, "1"),
+            "x: a band about a target in dBm is a factor, with a tolerance in dB, factor = \
+             q(\"0.05 dB\"), not relative",
+        ),
+        (
+            q(25.0, "degC"),
+            Band::Relative,
+            q(0.1, "1"),
+            "x: a band about a target in degC is absolute, with a tolerance in K, absolute = q(\"1 \
+             K\"), not relative, as a ratio of temperatures in degC depends on where their zero is",
+        ),
+        (
+            q(25.0, "degC"),
+            Band::Factor,
+            q(1.1, "1"),
+            "x: a band about a target in degC is absolute, with a tolerance in K, absolute = q(\"1 \
+             K\"), not factor, as a ratio of temperatures in degC depends on where their zero is",
+        ),
+        (
+            q(0.0, "dB"),
+            Band::Factor,
+            q(1.1, "1"),
+            "x: a factor about a target in dB is in dB, factor = q(\"0.05 dB\"), not in 1",
+        ),
+        (
+            q(1.0, "V/V"),
+            Band::Factor,
+            q(0.05, "dB"),
+            "x: a factor about a target in V/V is a number of at least 1, factor = 1.1, not a value \
+             in dB",
+        ),
+    ] {
+        let unit = target.unit.as_deref().unwrap();
         assert_eq!(
-            of_value(of("x", 40.0, unit).within_relative(&q(40.0, unit), 0.05)),
-            format!(
-                "x: a tolerance relative to a target in {unit} means nothing, as 0 {unit} is no \
-                 zero of the quantity: state it in {difference}, within(target, tolerance)"
-            )
+            of_value(of("x", 0.0, unit).within(&target, band, &tolerance)),
+            words
         );
     }
-    let level = recorded(of("level", 1.04, "V").within_relative(&q(1.0, "V"), 0.05));
+    // A target of a compound logarithmic unit takes no band, nor a value.
     assert_eq!(
-        range_of(level.limit.as_option().unwrap()),
-        (1.0 - 0.05, 1.0 + 0.05)
+        of_value(of("noise", 1e-18, "W/Hz").within(
+            &q(-150.0, "dBm/Hz"),
+            Band::Factor,
+            &q(1.0, "dB")
+        )),
+        "noise: a target in dBm/Hz takes no within, as a unit with a logarithmic part over another \
+         names no tolerance: state the ends of its range, between(value, low, high)"
     );
+    assert_eq!(
+        of_value(of("noise", -150.0, "dB/Hz").within(
+            &q(-150.0, "dB/Hz"),
+            Band::Factor,
+            &q(1.0, "dB")
+        )),
+        "noise: a value in dB/Hz takes no within, as a unit with a logarithmic part over another \
+         names no tolerance: state the ends of its range, between(value, low, high)"
+    );
+}
+
+#[test]
+fn a_bands_domain_is_held_before_it_is_formed() {
+    for (target, band, tolerance, words) in [
+        // About 0 V, a fraction of -10 % would give the band that 10 %
+        // does.
+        (
+            q(0.0, "V"),
+            Band::Relative,
+            q(-10.0, "%"),
+            "x: a relative tolerance is finite and not negative, not -10.0 %",
+        ),
+        (
+            q(0.0, "V"),
+            Band::Absolute,
+            q(-10.0, "mV"),
+            "x: an absolute tolerance is finite and not negative, not -10.0 mV",
+        ),
+        (
+            q(1.0, "V"),
+            Band::Absolute,
+            q(f64::NAN, "V"),
+            "x: an absolute tolerance is finite and not negative, not nan V",
+        ),
+        (
+            q(1.0, "V/V"),
+            Band::Factor,
+            q(0.9, "1"),
+            "x: a factor is finite and at least 1, not 0.9",
+        ),
+        (
+            q(1.0, "V/V"),
+            Band::Factor,
+            q(f64::INFINITY, "1"),
+            "x: a factor is finite and at least 1, not inf",
+        ),
+        (
+            q(0.0, "V/V"),
+            Band::Factor,
+            q(1.1, "1"),
+            "x: a factor's target is finite and positive, not 0.0 V/V",
+        ),
+        (
+            q(-2.0, "V/V"),
+            Band::Factor,
+            q(1.1, "1"),
+            "x: a factor's target is finite and positive, not -2.0 V/V",
+        ),
+        (
+            q(0.0, "dB"),
+            Band::Factor,
+            q(-0.05, "dB"),
+            "x: a factor in dB is finite and at least 0 dB, not -0.05 dB",
+        ),
+        // A gain of none is -inf dB, about which both edges would be -inf,
+        // and a response of no gain would pass.
+        (
+            q(f64::NEG_INFINITY, "dB"),
+            Band::Factor,
+            q(1.0, "dB"),
+            "x: a factor's target is finite, not -inf dB",
+        ),
+        (
+            q(f64::MAX, "V"),
+            Band::Absolute,
+            q(f64::MAX, "V"),
+            "a band from 0.0 to inf has an infinite edge",
+        ),
+    ] {
+        let unit = target.unit.as_deref().unwrap();
+        assert_eq!(
+            of_value(of("x", 1.0, unit).within(&target, band, &tolerance)),
+            words
+        );
+    }
+    // A factor of exactly 1 and a tolerance of 0 are bands of one value.
+    let exact = recorded(of("x", 2.0, "V/V").within(&q(2.0, "V/V"), Band::Factor, &q(1.0, "1")));
+    assert!(exact.passed);
+    let exact = recorded(of("x", 2.0, "V").within(&q(2.0, "V"), Band::Absolute, &q(-0.0, "V")));
+    assert!(exact.passed);
 }
 
 #[test]
@@ -347,7 +570,7 @@ fn every_keeps_every_members_value_in_the_limits_unit_and_order() {
         ("3".to_string(), Given::Quantity(q(1.01, "V"))),
     ];
     let range = Expectation::new("bias", true, sliced, none()).unwrap();
-    let within = recorded(range.within(&q(1.0, "V"), &q(0.1, "V")));
+    let within = recorded(range.within(&q(1.0, "V"), Band::Absolute, &q(0.1, "V")));
     let which = within.every.as_option().unwrap();
     assert_eq!((which.key.as_str(), which.count), ("2", 3));
     let keys: Vec<&str> = which.members.iter().map(|m| m.key.as_str()).collect();
@@ -532,7 +755,10 @@ fn samples_that_dont_spread_are_refused_where_recorded() {
         Given::Statistic(spread(0.5e-17, 0.0, 1e-17, "V")),
     )];
     let range = Expectation::new("inl", true, values, none()).unwrap();
-    let refused = range.within(&q(0.0, "V"), &q(0.25, "V")).unwrap().record();
+    let refused = range
+        .within(&q(0.0, "V"), Band::Absolute, &q(0.25, "V"))
+        .unwrap()
+        .record();
     assert!(
         refused
             .unwrap_err()

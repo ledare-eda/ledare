@@ -1050,25 +1050,17 @@ impl Filler<'_> {
                 .filter_map(|(role, bound)| bound.map(|bound| (role, bound)))
                 .collect(),
             ),
+            // Its band's tolerance by its keyword, "absolute", "relative"
+            // or "factor".
             Some(expectation::Limit::Within(tolerance)) => (
                 "within",
-                [
-                    ("target", tolerance.target.as_option()),
-                    ("tolerance", tolerance.tolerance.as_option()),
-                ]
-                .into_iter()
-                .filter_map(|(role, bound)| bound.map(|bound| (role, bound)))
-                .collect(),
-            ),
-            Some(expectation::Limit::WithinRelative(tolerance)) => (
-                "within_relative",
-                [
-                    ("target", tolerance.target.as_option()),
-                    ("fraction", tolerance.tolerance.as_option()),
-                ]
-                .into_iter()
-                .filter_map(|(role, bound)| bound.map(|bound| (role, bound)))
-                .collect(),
+                tolerance
+                    .target
+                    .as_option()
+                    .map(|target| ("target", target))
+                    .into_iter()
+                    .chain(spec_format::band(tolerance).map(|(band, by)| (band.keyword(), by)))
+                    .collect(),
             ),
             Some(expectation::Limit::IsTrue(_)) => ("is_true", Vec::new()),
             None => ("", Vec::new()),

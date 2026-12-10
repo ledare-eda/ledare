@@ -185,8 +185,8 @@ fn the_stepped_ammeter_is_one_of_the_fixtures_sources() {
 fn each_outputs_centre_is_its_own_of_each_outputs_ratio() {
     one_saying(
         &spec_with(
-            "each(point.ratios),\n                    each(point.weights),\n                    r().max_ratio_error,\n                    label = \"ratio_{}\",",
-            "point.ratios[\"outa\"],\n                    each(point.weights),\n                    r().max_ratio_error,\n                    label = \"ratio_outa\",",
+            "each(point.ratios),\n                    each(point.weights),\n                    relative = r().max_ratio_error,\n                    label = \"ratio_{}\",",
+            "point.ratios[\"outa\"],\n                    each(point.weights),\n                    relative = r().max_ratio_error,\n                    label = \"ratio_outa\",",
         ),
         "a limit of each key's own, each(...), is the limit of an expectation whose value is each(...)",
     );

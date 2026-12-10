@@ -117,7 +117,7 @@ spec(
         ),
         "nominal": test(
             measures = [open := bench().open_gain],
-            expect = [within(open.high, target_level, q("0.01 V"), label = "level")],
+            expect = [within(open.high, target_level, absolute = q("0.01 V"), label = "level")],
         ),
         "mismatch": test(
             measures = [gains := monte_carlo(bench().gain, samples = 5)],

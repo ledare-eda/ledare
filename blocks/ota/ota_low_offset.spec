@@ -48,10 +48,10 @@ spec(
                 nominal_offset := bench().nominal_offset,
             ],
             expect = [
-                within_relative(
+                within(
                     supply_current.currents["VDD"],
                     p().bias_current * (1 + p().tail_ratio),
-                    0.2,
+                    relative = 0.2,
                     label = "supply_current",
                 ),
                 at_most(
@@ -62,13 +62,13 @@ spec(
                 within(
                     offset.offset,
                     q("0 V"),
-                    r().max_systematic_offset,
+                    absolute = r().max_systematic_offset,
                     label = "systematic_offset",
                 ),
                 within(
                     offset.offset - condition().supply_scale * nominal_offset.offset,
                     q("0 V"),
-                    r().max_systematic_drift_per_reference * reference,
+                    absolute = r().max_systematic_drift_per_reference * reference,
                     label = "systematic_drift",
                 ),
             ],

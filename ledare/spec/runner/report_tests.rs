@@ -39,7 +39,7 @@ use crate::conditions::Condition;
 use crate::evaluation::Evaluation;
 use crate::figures::{DeclaredResult, ExpectedResults, Extracted};
 use crate::protocol;
-use crate::report::{Check, Shard, report};
+use crate::report::{Check, Shard, Typing, report};
 use crate::stages::Stages;
 use crate::tests::{bench, block, message, messages, pdk, pool, probe, q, quantity, spec};
 use crate::{BlockUnderTest, Coupling};
@@ -300,6 +300,7 @@ fn deferring_report(
             unsimulated: &[],
             shard,
             defers_layout,
+            typing: None,
         },
         &stages,
     )
@@ -1435,7 +1436,7 @@ fn a_limit_of_each_keys_own_holds_each_figure_to_its_own_bound() {
         ]
     );
     let relative = report(
-        r#"within_relative(each(gain.tracks.voltages["tail"]), each(gain.tracks.voltages["tail"]), 0.1, label = "{}_tail"),"#,
+        r#"within(each(gain.tracks.voltages["tail"]), each(gain.tracks.voltages["tail"]), relative = 0.1, label = "{}_tail"),"#,
     );
     assert_eq!(relative.errors, Vec::new());
     assert!(
@@ -1460,8 +1461,8 @@ fn a_limit_of_each_keys_own_holds_each_figure_to_its_own_bound() {
 #[test]
 fn a_limit_reads_a_measures_figure_through_a_key_or_a_position() {
     // Every bound of every limit form — at_least, at_most, between, within
-    // (target and tolerance), within_relative (target and fraction, plain
-    // and in each(...)) — reads a measure's figure through a map's key, a
+    // (target and tolerance, absolute and relative, plain and in each(...))
+    // — reads a measure's figure through a map's key, a
     // list's position, or both, recording value, limit and margin.
     let pool = pool();
     let report = simple_report(
@@ -1473,25 +1474,25 @@ fn a_limit_reads_a_measures_figure_through_a_key_or_a_position() {
                 within(
                     gain.steps[1].settling[0],
                     gain.steps[0].settling[1],
-                    gain.steps[0].settling[0],
+                    absolute = gain.steps[0].settling[0],
                     label = "within_nested",
                 ),
                 within(
                     gain.tracks["b"].voltages["tail"],
                     gain.tracks["a"].voltages["tail"],
-                    q("10 V"),
+                    absolute = q("10 V"),
                     label = "within_map",
                 ),
-                within_relative(
+                within(
                     gain.levels["tail"],
                     gain.levels["ibias"],
-                    gain.fractions[1],
-                    label = "within_relative_fraction",
+                    relative = gain.fractions[1],
+                    label = "relative_fraction",
                 ),
-                within_relative(
+                within(
                     each(gain.tracks.voltages["tail"]),
                     each(gain.tracks.voltages["tail"]),
-                    gain.fractions[0],
+                    relative = gain.fractions[0],
                     label = "{}_each_fraction",
                 ),"#,
         ),
@@ -1565,11 +1566,11 @@ fn a_limit_reads_a_measures_figure_through_a_key_or_a_position() {
     assert_eq!(m.margin, 4.0);
     assert!(m.passed);
 
-    let m = at_first("within_relative_fraction");
+    let m = at_first("relative_fraction");
     assert_eq!(m.value, 3.0);
     assert_eq!(m.unit, "V");
     let Some(limit::Kind::Between(range)) = &m.limit.kind else {
-        panic!("within_relative_fraction: a range");
+        panic!("relative_fraction: a range");
     };
     assert_eq!((range.low, range.high), (0.0, 3.0));
     assert_eq!(m.margin, 0.0);
@@ -1636,15 +1637,18 @@ fn a_limit_reads_a_measures_figure_through_a_key_or_a_position() {
 fn a_limit_refuses_a_statistic_of_monte_carlo_samples() {
     // Even if an unchecked model reaches evaluation, the runner still
     // refuses a statistic of Monte Carlo samples in any limit bound or
-    // relative tolerance and records no measurement.
+    // band's tolerance and records no measurement.
     let bound_cases = [
         r#"at_least(q("1 V/V"), sigma(gains.gain), label = "at_least")"#,
         r#"at_most(q("1 V/V"), mean(gains.gain), label = "at_most")"#,
         r#"between(q("1 V/V"), q("0 V/V"), 3 * sigma(gains.gain), label = "between")"#,
-        r#"within(q("1 V/V"), sigma(gains.gain), q("1 V/V"), label = "within_target")"#,
-        r#"within(q("1 V/V"), q("1 V/V"), sigma(gains.gain), label = "within_tol")"#,
-        r#"within_relative(q("1 V/V"), sigma(gains.gain), 0.1, label = "within_rel_target")"#,
+        r#"within(q("1 V/V"), sigma(gains.gain), absolute = q("1 V/V"), label = "within_target")"#,
+        r#"within(q("1 V/V"), q("1 V/V"), absolute = sigma(gains.gain), label = "within_tol")"#,
+        r#"within(q("1 V/V"), sigma(gains.gain), relative = 0.1, label = "relative_target")"#,
+        r#"within(q("1 V/V"), q("1 V/V"), relative = sigma(gains.fraction), label = "rel_frac")"#,
+        r#"within(q("1 V/V"), q("1 V/V"), factor = sigma(gains.fraction), label = "factor")"#,
         r#"at_least(each({"a": q("1 V")}), sigma(gains.levels["tail"]), label = "{}_each_bound")"#,
+        r#"within(each({"a": q("1 V")}), q("1 V"), relative = sigma(gains.fraction), label = "{}_each_frac")"#,
     ];
     for expect in bound_cases {
         let found = sampled_test(expect);
@@ -1652,19 +1656,6 @@ fn a_limit_refuses_a_statistic_of_monte_carlo_samples() {
         let error = found.error.expect("an error");
         assert!(
             error.contains("a limit is a quantity, not a statistic of samples"),
-            "{expect}: {error}"
-        );
-    }
-    let fraction_cases = [
-        r#"within_relative(q("1 V/V"), q("1 V/V"), sigma(gains.fraction), label = "rel_frac")"#,
-        r#"within_relative(each({"a": q("1 V")}), q("1 V"), sigma(gains.fraction), label = "{}_each_frac")"#,
-    ];
-    for expect in fraction_cases {
-        let found = sampled_test(expect);
-        assert_eq!(found.measurements, Vec::new(), "{expect}");
-        let error = found.error.expect("an error");
-        assert!(
-            error.contains("a relative tolerance is a number"),
             "{expect}: {error}"
         );
     }
@@ -2231,6 +2222,7 @@ fn a_test_that_states_no_expectation_records_so() {
         messages: &messages,
         block: &block,
         extracted: &extracted,
+        units: &crate::evaluation::NO_LIMIT_UNITS,
     };
     let test = Test {
         name: "none".to_string(),
@@ -2836,6 +2828,7 @@ fn sampled_test(expect: &str) -> crate::evaluation::Recorded {
         messages: &messages,
         block: &block,
         extracted: &extracted,
+        units: &crate::evaluation::NO_LIMIT_UNITS,
     };
     evaluation.test(&spec.tests[0], 0, &Condition::default(), 1.8)
 }
@@ -3191,6 +3184,7 @@ fn evaluated(
         messages: &messages,
         block,
         extracted: &extracted,
+        units: &crate::evaluation::NO_LIMIT_UNITS,
     };
     evaluation.test(&spec.tests[0], 0, &Condition::default(), 1.8)
 }
@@ -4171,6 +4165,7 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
                 unsimulated: &[],
                 shard: Shard::WHOLE,
                 defers_layout: false,
+                typing: None,
             },
             &no_stages(),
         )
@@ -4255,18 +4250,65 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     assert!(rep.errors.is_empty(), "{:?}", rep.errors);
     assert_eq!(rep.measurements.len(), 1);
 
-    // Round 1 finding 2: `within(q("1 dB/Hz"), r().density_goal, q("1 dB"))`
-    // with `density_goal` declared `(V/V)/Hz` and supplied `dB/Hz` checks (as
-    // on `origin/main`) and records.
-    let density_spec = r#"
+    // A compound unit with a logarithmic part takes no band, as a value or
+    // as a target: a density in dB/Hz may be a noise density or a filter's
+    // slope, so its unit names no tolerance. A value written so the checker
+    // refuses, and the run too, which a model that no checker took reaches.
+    let no_band = |named: &str| {
+        format!(
+            "{named} in dB/Hz takes no within, as a unit with a logarithmic part over another names no tolerance: state the ends of its range, between(value, low, high)"
+        )
+    };
+    let density_value = r#"
         "check": test(
-            expect = [within(q("1 dB/Hz"), r().density_goal, q("1 dB"), label = "d")],
+            expect = [within(q("1 dB/Hz"), r().density_goal, absolute = q("1 dB"), label = "d")],
         ),
     "#;
     let (diags, rep) = run_with(
         "",
-        density_spec,
+        density_value,
         vec![("density_goal", quantity(&pool, 1.0, "dB/Hz"))],
+        &empty,
+    );
+    assert_eq!(diags, [no_band("d: a value")]);
+    assert!(rep.measurements.is_empty());
+    assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
+    assert!(
+        rep.errors[0].message.ends_with(&no_band("d: a value")),
+        "{:?}",
+        rep.errors[0].message
+    );
+    // A target that a file states in dB/Hz, for a field of `(V/V)/Hz`, the
+    // checker can't see, and the run refuses.
+    let density_target = r#"
+        "check": test(
+            expect = [within(q("1 (V/V)/Hz"), r().density_goal, factor = q("1 dB"), label = "d")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "",
+        density_target,
+        vec![("density_goal", quantity(&pool, 1.0, "dB/Hz"))],
+        &empty,
+    );
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(rep.measurements.is_empty());
+    assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
+    assert!(
+        rep.errors[0].message.ends_with(&no_band("d: a target")),
+        "{:?}",
+        rep.errors[0].message
+    );
+    // Its range, which `between` states, it takes.
+    let density_range = r#"
+        "check": test(
+            expect = [between(q("1 dB/Hz"), r().density_goal, q("2 dB/Hz"), label = "d")],
+        ),
+    "#;
+    let (diags, rep) = run_with(
+        "",
+        density_range,
+        vec![("density_goal", quantity(&pool, 0.0, "dB/Hz"))],
         &empty,
     );
     assert!(diags.is_empty(), "{diags:?}");
@@ -4274,12 +4316,12 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     assert_eq!(rep.measurements.len(), 1);
 
     // Round 2 finding 1: `max_offset` declared `V`, supplied `2 dBV`:
-    // `within(q("1 V"), q("0 dBV"), r().max_offset - q("1 V"))` checks (as on
+    // `within(q("1 V"), q("0 dBV"), factor = r().max_offset - q("1 V"))` checks (as on
     // `origin/main`) and records when supplied `2 dBV` (the run evaluates
     // `2 dBV - 1 V` to `2 dB`), and fails at run time when supplied `1 V`.
     let var_diff_spec = r#"
         "check": test(
-            expect = [within(q("1 V"), q("0 dBV"), r().max_offset - q("1 V"), label = "v")],
+            expect = [within(q("1 V"), q("0 dBV"), factor = r().max_offset - q("1 V"), label = "v")],
         ),
     "#;
     let (diags, rep) = run_with(
@@ -4303,12 +4345,12 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     assert_eq!(rep.errors.len(), 1, "var_diff V: {:?}", rep.errors);
 
     // Round 2 finding 2: with formula `x = r().max_offset` (declared `V`,
-    // supplied `2 dBV`), `within(q("1 V"), x, q("5 dBV") - (q("2 dBV") - (x - x)))`
+    // supplied `2 dBV`), `within(q("1 V"), x, factor = q("5 dBV") - (q("2 dBV") - (x - x)))`
     // checks (as on `origin/main`) and records (the run evaluates `x - x` to
     // `0 dB`, `2 dBV - 0 dB` to `2 dBV`, and `5 dBV - 2 dBV` to `3 dB`).
     let nested_sub_spec = r#"
         "check": test(
-            expect = [within(q("1 V"), x, q("5 dBV") - (q("2 dBV") - (x - x)), label = "v")],
+            expect = [within(q("1 V"), x, factor = q("5 dBV") - (q("2 dBV") - (x - x)), label = "v")],
         ),
     "#;
     let (diags, rep) = run_with(
@@ -4452,7 +4494,7 @@ x4 = {0: p().length, 1: q("1 m")}[condition()["a4"]]
     // `m` (matching `origin/main`).
     let unfixed_diag_spec = r#"
         "check": test(
-            expect = [within(q("1 V"), r().max_offset, p().length, label = "case")],
+            expect = [within(q("1 V"), r().max_offset, absolute = p().length, label = "case")],
         ),
     "#;
     let (diags, _) = run_with(
@@ -4489,7 +4531,7 @@ x4 = {0: p().length, 1: q("1 m")}[condition()["a4"]]
     // declared, supplied `dBV` or `V`) check statically and record in `dBV`.
     let unfixed_val_spec = r#"
         "check": test(
-            expect = [within(r().max_offset, q("0 dBV"), q("1 dB"), label = "case")],
+            expect = [within(r().max_offset, q("0 dBV"), factor = q("1 dB"), label = "case")],
         ),
     "#;
     for unit in ["V", "dBV"] {
@@ -4568,6 +4610,12 @@ fn plan_accepts_every_cleanly_recorded_run() {
         /// Under `each(...)`, plan refuses naming the written label template
         /// (never expanding it), and run refuses naming the first key.
         PlanTemplateRunKeyed {
+            plan_message: &'static str,
+            run_message: &'static str,
+        },
+        /// The static checker refuses in its words, where it knows the
+        /// labels, and the run in the report's, where it assembles them.
+        PlanAndRunRefuse {
             plan_message: &'static str,
             run_message: &'static str,
         },
@@ -4674,7 +4722,7 @@ fn plan_accepts_every_cleanly_recorded_run() {
             &ports,
         )
         .expect("schema");
-        let static_diags = spec_format::check(&bench, &parsed, &schema);
+        let (static_diags, typed) = spec_format::check_typed(&bench, &parsed, &schema);
         let plan_errs: Vec<String> = if !static_diags.is_empty() {
             static_diags
                 .into_iter()
@@ -4802,6 +4850,13 @@ fn plan_accepts_every_cleanly_recorded_run() {
                     unsimulated: &[],
                     shard: Shard::WHOLE,
                     defers_layout: false,
+                    typing: Some(Typing {
+                        bench: &bench,
+                        bench_file: "test.bench",
+                        pool: pool.clone(),
+                        types: &types,
+                        typed: &typed,
+                    }),
                 },
                 &no_stages(),
             );
@@ -4881,6 +4936,10 @@ fn plan_accepts_every_cleanly_recorded_run() {
                     }
                 }
                 Outcome::PlanTemplateRunKeyed {
+                    plan_message,
+                    run_message,
+                }
+                | Outcome::PlanAndRunRefuse {
                     plan_message,
                     run_message,
                 } => {
@@ -5029,7 +5088,7 @@ spec(
         "t": test(
             conditions = sweep("mode", q("0 1"), q("1 1")),
             measures = [m := bench().gain],
-            expect = [within(m.levels["a"], target, q("1 V"), label = "g")],
+            expect = [within(m.levels["a"], target, absolute = q("1 V"), label = "g")],
         ),
     },
 )
@@ -5055,7 +5114,7 @@ spec(
         "t": test(
             conditions = sweep("mode", q("0 1"), q("1 1")),
             measures = [m := bench().gain],
-            expect = [within(m.levels["a"], target, q("1 V"), label = "g")],
+            expect = [within(m.levels["a"], target, absolute = q("1 V"), label = "g")],
         ),
     },
 )
@@ -5065,7 +5124,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::RunOnlyRefuses {
-                run_message: "g: a tolerance about a target in mV is in mV, the unit of its differences, not in V",
+                run_message: "test_t/g is recorded in V and in mV: a label's measurements are in one unit at every condition, its limit's",
             },
         },
         Case {
@@ -5101,7 +5160,7 @@ spec(
     tests = {
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(each(q("100 V/V") * to((m.levels / m.levels) / q("1 V/V"), "1")), each(bounds * to((m.levels / m.levels) / q("1 V/V"), "1")), q("1 dB"), label = "g_{}")],
+            expect = [within(each(q("100 V/V") * to((m.levels / m.levels) / q("1 V/V"), "1")), each(bounds * to((m.levels / m.levels) / q("1 V/V"), "1")), factor = q("1 dB"), label = "g_{}")],
         ),
     },
 )
@@ -5111,7 +5170,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::RunOnlyRefuses {
-                run_message: "g_b: a tolerance about a target in V/V is in V/V, the unit of its differences, not in dB",
+                run_message: "g_b: a factor about a target in V/V is a number of at least 1, factor = 1.1, not a value in dB",
             },
         },
         Case {
@@ -5253,7 +5312,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(to(m.gain, "dB") - to(m.gain, "dB"), m.gain, q("100 V/V"), label = "diff")],
+            expect = [within(to(m.gain, "dB") - to(m.gain, "dB"), m.gain, absolute = q("100 V/V"), label = "diff")],
         ),
         "#,
             ),
@@ -5294,7 +5353,7 @@ spec(
         },
         // === 3. Authored dicts, coupling labels, extraction keys & label collisions ===
         Case {
-            name: "each_authored_dict_label_collision_left_to_run",
+            name: "each_authored_dict_label_typed_in_two_units_refused_both",
             spec_src: spec_text(
                 r#"
         "t": test(
@@ -5308,8 +5367,9 @@ spec(
             requirements: vec![],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/voltage_a is recorded in V and in mV: a label's measurements are in one unit at every condition, its limit's",
+            expect: Outcome::PlanAndRunRefuse {
+                plan_message: "voltage_a labels expectations of test t whose limits are typed in V and in mV: a label is recorded in one unit, so state their limits in one, or give each a label of its own",
+                run_message: "test_t/voltage_a is held to limits that the checker types in V and in mV: a label is recorded in one unit, so expectations that share it state their limits in one",
             },
         },
         Case {
@@ -5317,7 +5377,7 @@ spec(
             spec_src: spec_text(
                 r#"
         "t": test(
-            expect = [within(each({"a": q("1 V")}), r().target, q("10 mV"), label = "gain_{}")],
+            expect = [within(each({"a": q("1 V")}), r().target, factor = q("10 mV"), label = "gain_{}")],
         ),
         "#,
             ),
@@ -5325,8 +5385,8 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::PlanTemplateRunKeyed {
-                plan_message: "gain_{}: a tolerance about a target in V is in V, the unit of its differences, not in mV",
-                run_message: "gain_a: a tolerance about a target in V is in V, the unit of its differences, not in mV",
+                plan_message: "gain_{}: a factor about a target in V is a number of at least 1, factor = 1.1, not a value in mV",
+                run_message: "gain_a: a factor about a target in V is a number of at least 1, factor = 1.1, not a value in mV",
             },
         },
         Case {
@@ -5334,7 +5394,7 @@ spec(
             spec_src: spec_text(
                 r#"
         "t": test(
-            expect = [within(each({"b": q("1 V"), "a": q("1 V")}), r().target, q("10 mV"), label = "gain_{}")],
+            expect = [within(each({"b": q("1 V"), "a": q("1 V")}), r().target, factor = q("10 mV"), label = "gain_{}")],
         ),
         "#,
             ),
@@ -5342,8 +5402,8 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::PlanTemplateRunKeyed {
-                plan_message: "gain_{}: a tolerance about a target in V is in V, the unit of its differences, not in mV",
-                run_message: "gain_b: a tolerance about a target in V is in V, the unit of its differences, not in mV",
+                plan_message: "gain_{}: a factor about a target in V is a number of at least 1, factor = 1.1, not a value in mV",
+                run_message: "gain_b: a factor about a target in V is a number of at least 1, factor = 1.1, not a value in mV",
             },
         },
         Case {
@@ -5362,7 +5422,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/c_a is recorded in F and in fF: a label's measurements are in one unit at every condition, its limit's",
+                run_message: "test_t/c_a is held to limits that the checker types in F and in fF: a label is recorded in one unit, so expectations that share it state their limits in one",
             },
         },
         // Label collision with same unit is valid at both plan and run.
@@ -5421,7 +5481,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/lvl_a is recorded in V and in mV: a label's measurements are in one unit at every condition, its limit's",
+                run_message: "test_t/lvl_a is held to limits that the checker types in V and in mV: a label is recorded in one unit, so expectations that share it state their limits in one",
             },
         },
         Case {
@@ -5430,7 +5490,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(each(m.levels), r().target, q("10 mV"), label = "v_{}")],
+            expect = [within(each(m.levels), r().target, factor = q("10 mV"), label = "v_{}")],
         ),
         "#,
             ),
@@ -5438,8 +5498,8 @@ spec(
             threshold_gradient: None,
             extractions: two_keys(),
             expect: Outcome::PlanTemplateRunKeyed {
-                plan_message: "v_{}: a tolerance about a target in V is in V, the unit of its differences, not in mV",
-                run_message: ": a tolerance about a target in V is in V, the unit of its differences, not in mV",
+                plan_message: "v_{}: a factor about a target in V is a number of at least 1, factor = 1.1, not a value in mV",
+                run_message: ": a factor about a target in V is a number of at least 1, factor = 1.1, not a value in mV",
             },
         },
         // Multi-extraction probe: repeated list `m.errors` across len 2 and len 3.
@@ -5472,11 +5532,11 @@ spec(
         ),
         "#,
             ),
-            requirements: vec![("low", 500.0, "mV")],
+            requirements: vec![("low", -6.0, "dBV")],
             threshold_gradient: None,
             extractions: two_keys(),
             expect: Outcome::BothRefuse {
-                message: "err_range: a range's bounds are in one unit, not in V and mV",
+                message: "err_range: a range's bounds are in units of one kind that convert into each other, not in V and dBV",
                 expected_plan_errors: 1,
             },
         },
@@ -5488,7 +5548,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(m.errors[0], m.errors[2], q("1 V"), label = "err2")],
+            expect = [within(m.errors[0], m.errors[2], absolute = q("1 V"), label = "err2")],
         ),
         "#,
             ),
@@ -5499,22 +5559,19 @@ spec(
         },
         // === 4. Multi-unit sweeps ===
         Case {
-            name: "multi_unit_sweep_within_single_refusal_no_spurious_second",
+            name: "multi_unit_sweep_within_recorded_in_its_typed_unit_accepted",
             spec_src: spec_text(
                 r#"
         "t": test(
             conditions = sweep("iin", q("5 uA"), q("1 mA")),
-            expect = [within(q("5 uA"), condition()["iin"], q("1 uA"), label = "current")],
+            expect = [within(q("5 uA"), condition()["iin"], absolute = q("1 uA"), label = "current")],
         ),
         "#,
             ),
             requirements: vec![],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothRefuse {
-                message: "current: a tolerance about a target in mA is in mA, the unit of its differences, not in uA",
-                expected_plan_errors: 1,
-            },
+            expect: Outcome::BothAccept,
         },
         Case {
             name: "sweep_within_tolerance_mismatch",
@@ -5522,7 +5579,7 @@ spec(
                 r#"
         "t": test(
             conditions = sweep("iin", q("1 mA")),
-            expect = [within(q("1 mA"), condition()["iin"], q("10 uA"), label = "current")],
+            expect = [within(q("1 mA"), condition()["iin"], factor = q("10 uA"), label = "current")],
         ),
         "#,
             ),
@@ -5530,12 +5587,12 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "current: a tolerance about a target in mA is in mA, the unit of its differences, not in uA",
+                message: "current: a factor about a target in mA is a number of at least 1, factor = 1.1, not a value in uA",
                 expected_plan_errors: 1,
             },
         },
         Case {
-            name: "multi_unit_sweep_at_least_left_to_run",
+            name: "multi_unit_sweep_at_least_recorded_in_its_typed_unit_accepted",
             spec_src: spec_text(
                 r#"
         "t": test(
@@ -5547,52 +5604,45 @@ spec(
             requirements: vec![],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/current is recorded in mA and in uA: a label's measurements are in one unit at every condition, its limit's",
-            },
+            expect: Outcome::BothAccept,
         },
         Case {
-            name: "multi_unit_sweep_between_refused_single_diagnostic",
+            name: "multi_unit_sweep_between_recorded_in_its_typed_unit_accepted",
             spec_src: spec_text(
                 r#"
         "t": test(
             conditions = sweep("iin", q("5 uA"), q("1 mA")),
-            expect = [between(q("5 uA"), condition()["iin"], q("10 uA"), label = "current")],
+            expect = [between(q("5 uA"), condition()["iin"], q("10 mA"), label = "current")],
         ),
         "#,
             ),
             requirements: vec![],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothRefuse {
-                message: "current: a range's bounds are in one unit, not in mA and uA",
-                expected_plan_errors: 1,
-            },
+            expect: Outcome::BothAccept,
         },
         Case {
-            name: "multi_unit_sweep_within_relative_one_unit_per_label_left_to_run",
+            name: "multi_unit_sweep_relative_band_recorded_in_its_typed_unit_accepted",
             spec_src: spec_text(
                 r#"
         "t": test(
             conditions = sweep("iin", q("5 uA"), q("1 mA")),
-            expect = [within_relative(p().bias_current, condition()["iin"], 0.5, label = "i")],
+            expect = [within(p().bias_current, condition()["iin"], relative = 0.5, label = "i")],
         ),
         "#,
             ),
             requirements: vec![],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/i is recorded in mA and in uA: a label's measurements are in one unit at every condition, its limit's",
-            },
+            expect: Outcome::BothAccept,
         },
         Case {
-            name: "sweep_within_relative_dbm_refused",
+            name: "sweep_relative_band_about_dbm_refused",
             spec_src: spec_text(
                 r#"
         "t": test(
             conditions = sweep("p", q("0 dBm"), q("10 dBm")),
-            expect = [within_relative(q("0 dBm"), condition()["p"], 0.05, label = "pwr")],
+            expect = [within(q("0 dBm"), condition()["p"], relative = 0.05, label = "pwr")],
         ),
         "#,
             ),
@@ -5600,7 +5650,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "pwr: a tolerance relative to a target in dBm means nothing, as 0 dBm is no zero of the quantity: state it in dB, within(target, tolerance)",
+                message: "pwr: a band about a target in dBm is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not relative",
                 expected_plan_errors: 1,
             },
         },
@@ -5711,12 +5761,12 @@ spec(
         },
         // === 6. File-backed requirements, nested to(...), reference levels, process(), at=pvt, sum of products, every ===
         Case {
-            name: "within_relative_file_db_refused",
+            name: "relative_band_about_file_db_refused",
             spec_src: spec_text(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within_relative(m.gain, r().min_dc_gain, 0.05, label = "dc_gain")],
+            expect = [within(m.gain, r().min_dc_gain, relative = 0.05, label = "dc_gain")],
         ),
         "#,
             ),
@@ -5724,12 +5774,12 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "dc_gain: a tolerance relative to a target in dB means nothing, as 0 dB is no zero of the quantity: state it in dB, within(target, tolerance)",
+                message: "dc_gain: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not relative",
                 expected_plan_errors: 1,
             },
         },
         Case {
-            name: "between_file_mv_and_v_refused",
+            name: "between_file_mv_and_v_accepted",
             spec_src: spec_text(
                 r#"
         "t": test(
@@ -5740,34 +5790,28 @@ spec(
             requirements: vec![("low", 100.0, "mV"), ("high", 1.0, "V")],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothRefuse {
-                message: "window: a range's bounds are in one unit, not in mV and V",
-                expected_plan_errors: 1,
-            },
+            expect: Outcome::BothAccept,
         },
         Case {
-            name: "within_file_v_and_mv_tol_refused",
+            name: "within_file_v_and_mv_tol_accepted",
             spec_src: spec_text(
                 r#"
         "t": test(
-            expect = [within(q("1 V"), r().target, q("10 mV"), label = "vref")],
+            expect = [within(q("1 V"), r().target, absolute = q("10 mV"), label = "vref")],
         ),
         "#,
             ),
             requirements: vec![("target", 1.0, "V")],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothRefuse {
-                message: "vref: a tolerance about a target in V is in V, the unit of its differences, not in mV",
-                expected_plan_errors: 1,
-            },
+            expect: Outcome::BothAccept,
         },
         Case {
             name: "within_dbm_target_mw_tolerance_refused",
             spec_src: spec_text(
                 r#"
         "t": test(
-            expect = [within(q("0 dBm"), q("0 dBm"), q("1 mW"), label = "pwr")],
+            expect = [within(q("0 dBm"), q("0 dBm"), factor = q("1 mW"), label = "pwr")],
         ),
         "#,
             ),
@@ -5775,7 +5819,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "pwr: a tolerance about a target in dBm is in dB, the unit of its differences, not in mW",
+                message: "pwr: a factor about a target in dBm is in dB, factor = q(\"0.05 dB\"), not in mW",
                 expected_plan_errors: 1,
             },
         },
@@ -5784,7 +5828,7 @@ spec(
             spec_src: spec_text(
                 r#"
         "t": test(
-            expect = [within(q("0 dBV"), q("0 dBV"), q("1 dBV"), label = "lvl")],
+            expect = [within(q("0 dBV"), q("0 dBV"), factor = q("1 dBV"), label = "lvl")],
         ),
         "#,
             ),
@@ -5792,7 +5836,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "lvl: a tolerance about a target in dBV is in dB, the unit of its differences, not in dBV",
+                message: "lvl: a factor about a target in dBV is in dB, factor = q(\"0.05 dB\"), not in dBV",
                 expected_plan_errors: 1,
             },
         },
@@ -5802,7 +5846,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(m.gain, to(r().min_dc_gain, "dB"), q("1 V/V"), label = "nested")],
+            expect = [within(m.gain, to(r().min_dc_gain, "dB"), factor = q("1 V/V"), label = "nested")],
         ),
         "#,
             ),
@@ -5810,7 +5854,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "nested: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V",
+                message: "nested: a factor about a target in dB is in dB, factor = q(\"0.05 dB\"), not in V/V",
                 expected_plan_errors: 1,
             },
         },
@@ -5820,7 +5864,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().nominal_gain],
-            expect = [within(m.gain, r().min_dc_gain, q("10 V/V"), label = "nom")],
+            expect = [within(m.gain, r().min_dc_gain, absolute = q("10 V/V"), label = "nom")],
         ),
         "#,
             ),
@@ -5828,27 +5872,24 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "nom: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V",
+                message: "nom: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not absolute",
                 expected_plan_errors: 1,
             },
         },
         Case {
-            name: "sum_of_products_multi_unit_sweep_refused",
+            name: "sum_of_products_multi_unit_sweep_accepted",
             spec_src: spec_text(
                 r#"
         "t": test(
             conditions = corners("tt") * sweep("iin", q("5 uA")) + corners("ff") * sweep("iin", q("1 mA")),
-            expect = [within(q("5 uA"), condition()["iin"], q("1 uA"), label = "cur")],
+            expect = [within(q("5 uA"), condition()["iin"], absolute = q("1 uA"), label = "cur")],
         ),
         "#,
             ),
             requirements: vec![],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothRefuse {
-                message: "cur: a tolerance about a target in mA is in mA, the unit of its differences, not in uA",
-                expected_plan_errors: 1,
-            },
+            expect: Outcome::BothAccept,
         },
         Case {
             name: "every_over_result_map_refused",
@@ -5856,7 +5897,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(worst(m.levels), r().target, q("10 mV"), label = "all_v")],
+            expect = [within(worst(m.levels), r().target, factor = q("10 mV"), label = "all_v")],
         ),
         "#,
             ),
@@ -5864,7 +5905,7 @@ spec(
             threshold_gradient: None,
             extractions: two_keys(),
             expect: Outcome::BothRefuse {
-                message: "all_v: a tolerance about a target in V is in V, the unit of its differences, not in mV",
+                message: "all_v: a factor about a target in V is a number of at least 1, factor = 1.1, not a value in mV",
                 expected_plan_errors: 1,
             },
         },
@@ -5874,7 +5915,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(worst(m.levels), r().target, q("2 V"), label = "all_v")],
+            expect = [within(worst(m.levels), r().target, absolute = q("2 V"), label = "all_v")],
         ),
         "#,
             ),
@@ -5888,7 +5929,7 @@ spec(
             spec_src: spec_text(
                 r#"
         "t": test(
-            expect = [within(q("10 V/m"), process().threshold_gradient, q("1 mV/mm"), label = "grad")],
+            expect = [within(q("10 V/m"), process().threshold_gradient, factor = q("1 mV/mm"), label = "grad")],
         ),
         "#,
             ),
@@ -5896,7 +5937,7 @@ spec(
             threshold_gradient: Some((10.0, "V/m")),
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "grad: a tolerance about a target in V/m is in V/m, the unit of its differences, not in mV/mm",
+                message: "grad: a factor about a target in V/m is a number of at least 1, factor = 1.1, not a value in mV/mm",
                 expected_plan_errors: 1,
             },
         },
@@ -5921,7 +5962,7 @@ spec(
     no_steering = "none",
     tests = {{
         "t": test(
-            expect = [within(q("1 Hz"), f{last}, q("1 Hz"), label = "freq")],
+            expect = [within(q("1 Hz"), f{last}, absolute = q("1 Hz"), label = "freq")],
         ),
     }},
 )
@@ -5954,7 +5995,7 @@ spec(
     tests = {{
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(m.gain, f{last}, q("10 V/V"), label = "chain_gain")],
+            expect = [within(m.gain, f{last}, absolute = q("10 V/V"), label = "chain_gain")],
         ),
     }},
 )
@@ -5966,7 +6007,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "chain_gain: a tolerance about a target in dB is in dB, the unit of its differences, not in V/V",
+                message: "chain_gain: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not absolute",
                 expected_plan_errors: 1,
             },
         },
@@ -5989,7 +6030,7 @@ spec(
     tests = {{
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(m.gain, f{last}, q("1 dB"), label = "chain_gain")],
+            expect = [within(m.gain, f{last}, factor = q("1 dB"), label = "chain_gain")],
         ),
     }},
 )
@@ -6051,7 +6092,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "offset: a range's bounds are in one unit, not in dB and mV",
+                message: "offset: a range's bounds are in units of one kind that convert into each other, not in dB and mV",
                 expected_plan_errors: 1,
             },
         },
@@ -6088,7 +6129,7 @@ spec(
     tests = {
         "len": test(
             measures = [m := bench().gain],
-            expect = [within(m.channel_length, m.channel_length, q("5 nm"), label = "len")],
+            expect = [within(m.channel_length, m.channel_length, absolute = q("5 nm"), label = "len")],
         ),
     },
 )
@@ -6100,7 +6141,7 @@ spec(
             expect: Outcome::BothAccept,
         },
         Case {
-            name: "measured_length_um_between_refused",
+            name: "measured_length_um_between_accepted",
             spec_src: r#"spec(
     no_dc_state = "none",
     no_activity = "none",
@@ -6117,10 +6158,7 @@ spec(
             requirements: vec![],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothRefuse {
-                message: "len: a range's bounds are in one unit, not in nm and um",
-                expected_plan_errors: 1,
-            },
+            expect: Outcome::BothAccept,
         },
         // `layout().width` stated in `um` on `BlockUnderTest`: resolved from
         // `BlockUnderTest` via `Scope::named` rather than a fixed `m` unit.
@@ -6136,7 +6174,7 @@ spec(
     no_steering = "none",
     tests = {
         "w": test(
-            expect = [within(q("5 um"), layout().width + (r().span - r().span), q("1 um"), label = "width")],
+            expect = [within(q("5 um"), layout().width + (r().span - r().span), absolute = q("1 um"), label = "width")],
         ),
     },
 )
@@ -6148,14 +6186,14 @@ spec(
             expect: Outcome::BothAccept,
         },
         Case {
-            name: "layout_width_um_m_tolerance_refused",
+            name: "layout_width_um_m_tolerance_accepted",
             spec_src: r#"spec(
     no_dc_state = "none",
     no_activity = "none",
     no_steering = "none",
     tests = {
         "w": test(
-            expect = [within(q("5 um"), layout().width + (r().span - r().span), q("1 m"), label = "width")],
+            expect = [within(q("5 um"), layout().width + (r().span - r().span), absolute = q("1 m"), label = "width")],
         ),
     },
 )
@@ -6164,10 +6202,7 @@ spec(
             requirements: vec![("span", 1.0, "um")],
             threshold_gradient: None,
             extractions: one(),
-            expect: Outcome::BothRefuse {
-                message: "width: a tolerance about a target in um is in um, the unit of its differences, not in m",
-                expected_plan_errors: 1,
-            },
+            expect: Outcome::BothAccept,
         },
     ];
 
@@ -6262,6 +6297,7 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
                 unsimulated: &[],
                 shard: Shard::WHOLE,
                 defers_layout: false,
+                typing: None,
             },
             &no_stages(),
         )
@@ -6269,9 +6305,10 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
         (plan_result, rep)
     };
 
-    // Bare `layout().width` stated in `um`: `between` and `within` in `um`
-    // record cleanly and plan accepts; `m` bounds are refused by both plan
-    // (with `(layout().width is in um)` provenance) and report.
+    // Bare `layout().width` stated in `um`: `between` and `within` in `um`,
+    // or in `m`, which converts, record cleanly and plan accepts; a bound of
+    // another kind and a factor of a length are refused by both plan (with
+    // `(layout().width is in um)` provenance) and report.
     for ok_spec in [
         r#"spec(
     no_dc_state = "none",
@@ -6287,7 +6324,25 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
     no_activity = "none",
     no_steering = "none",
     tests = {
-        "t": test(expect = [within(q("5 um"), layout().width, q("1 um"), label = "w")]),
+        "t": test(expect = [within(q("5 um"), layout().width, absolute = q("1 um"), label = "w")]),
+    },
+)
+"#,
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(expect = [between(q("1 um"), layout().width, q("10 m"), label = "w")]),
+    },
+)
+"#,
+        r#"spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "t": test(expect = [within(q("5 um"), layout().width, absolute = q("1 m"), label = "w")]),
     },
 )
 "#,
@@ -6304,11 +6359,11 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
     no_activity = "none",
     no_steering = "none",
     tests = {
-        "t": test(expect = [between(q("1 um"), layout().width, q("10 m"), label = "w")]),
+        "t": test(expect = [between(q("1 um"), layout().width, q("0 dBV"), label = "w")]),
     },
 )
 "#,
-            "w: a range's bounds are in one unit, not in um and m",
+            "w: a range's bounds are in units of one kind that convert into each other, not in um and dBV",
         ),
         (
             r#"spec(
@@ -6316,11 +6371,11 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
     no_activity = "none",
     no_steering = "none",
     tests = {
-        "t": test(expect = [within(q("5 um"), layout().width, q("1 m"), label = "w")]),
+        "t": test(expect = [within(q("5 um"), layout().width, factor = q("1 m"), label = "w")]),
     },
 )
 "#,
-            "w: a tolerance about a target in um is in um, the unit of its differences, not in m",
+            "w: a factor about a target in um is a number of at least 1, factor = 1.1, not a value in m",
         ),
     ] {
         let (plan_res, rep_res) = run_pair(bad_spec, false);
@@ -6339,8 +6394,9 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
     }
 
     // Bare measured `ledare.Length` (`m.channel_length`): `between` and
-    // `within` in `nm` record cleanly and plan accepts; `um` bounds are refused
-    // by both plan (with `(m.channel_length is in nm)` provenance) and report.
+    // `within` in `nm`, or `um`, which converts, record cleanly and plan
+    // accepts; a factor of a length is refused by both plan (with
+    // `(m.channel_length is in nm)` provenance) and report.
     for ok_spec in [
         r#"spec(
     no_dc_state = "none",
@@ -6361,7 +6417,7 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
     tests = {
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(m.channel_length, m.channel_length, q("5 nm"), label = "len")],
+            expect = [within(m.channel_length, m.channel_length, absolute = q("5 nm"), label = "len")],
         ),
     },
 )
@@ -6385,18 +6441,24 @@ fn plan_and_report_agree_on_measured_length_and_layout_width_um() {
 )
 "#;
     let (plan_res, rep_res) = run_pair(bad_len, true);
+    assert!(plan_res.is_ok(), "expected plan accept, got {plan_res:?}");
+    assert_eq!(rep_res, Ok(vec![]), "expected clean report");
+    let factor_len = bad_len.replace(
+        r#"between(m.channel_length, m.channel_length, q("1 um"), label = "len")"#,
+        r#"within(m.channel_length, m.channel_length, factor = q("1 um"), label = "len")"#,
+    );
+    let (plan_res, rep_res) = run_pair(&factor_len, true);
     let plan_errs = plan_res.expect_err("expected plan refusal");
     assert_eq!(plan_errs.len(), 1, "{plan_errs:?}");
+    let core = "len: a factor about a target in nm is a number of at least 1, factor = 1.1, not a value in um";
     assert!(
-        plan_errs[0].ends_with(
-            "len: a range's bounds are in one unit, not in nm and um (m.channel_length is in nm)"
-        ),
+        plan_errs[0].ends_with(&format!("{core} (m.channel_length is in nm)")),
         "unexpected plan error: {plan_errs:?}"
     );
     let rep_errs = rep_res.expect("report returns errors");
     assert_eq!(rep_errs.len(), 1, "{rep_errs:?}");
     assert!(
-        rep_errs[0].ends_with("len: a range's bounds are in one unit, not in nm and um"),
+        rep_errs[0].ends_with(core),
         "unexpected report error: {rep_errs:?}"
     );
 }
@@ -6502,6 +6564,7 @@ fn derived_values_evaluate_in_order_lazily_once_per_condition_and_through_reduct
             unsimulated: &[],
             shard: Shard::WHOLE,
             defers_layout: false,
+            typing: None,
         },
         &no_stages(),
     )
@@ -6616,6 +6679,7 @@ fn derived_values_evaluate_in_order_lazily_once_per_condition_and_through_reduct
         messages: &msgs,
         block: &blk,
         extracted: &lazy_extracted,
+        units: &crate::evaluation::NO_LIMIT_UNITS,
     };
     let (recorded, counts) =
         eval.test_counting_derived(&lazy_spec.tests[0], 0, &Condition::default(), 1.8);
@@ -6701,6 +6765,7 @@ fn plan_and_report_agree_on_limit_units_through_derived_values() {
                 unsimulated: &[],
                 shard: Shard::WHOLE,
                 defers_layout: false,
+                typing: None,
             },
             &no_stages(),
         )
@@ -6708,9 +6773,9 @@ fn plan_and_report_agree_on_limit_units_through_derived_values() {
         (plan_result, rep)
     };
 
-    // Chained scalar derived value carrying `m.channel_length` (`nm`):
-    // matching `nm` bound accepts in both plan and report; `um` bound refuses
-    // in both plan (with provenance) and report.
+    // Chained scalar derived value carrying `m.channel_length` (`nm`): a
+    // range accepts in both plan and report; a factor of a length refuses in
+    // both plan (with provenance) and report.
     let ok_scalar = r#"spec(
     no_dc_state = "none",
     no_activity = "none",
@@ -6736,7 +6801,7 @@ fn plan_and_report_agree_on_limit_units_through_derived_values() {
         "t": test(
             measures = [m := bench().gain],
             derived = [l0 := m.channel_length, l1 := l0 * 2],
-            expect = [between(m.channel_length, l1, q("1 um"), label = "len")],
+            expect = [within(m.channel_length, l1, factor = q("1 um"), label = "len")],
         ),
     },
 )
@@ -6744,18 +6809,14 @@ fn plan_and_report_agree_on_limit_units_through_derived_values() {
     let (plan_res, rep_res) = run_pair(bad_scalar);
     let plan_errs = plan_res.expect_err("plan should refuse mismatched units through derived");
     assert_eq!(plan_errs.len(), 1, "{plan_errs:?}");
+    let core = "len: a factor about a target in nm is a number of at least 1, factor = 1.1, not a value in um";
     assert!(
-        plan_errs[0].ends_with(
-            "len: a range's bounds are in one unit, not in nm and um (m.channel_length is in nm)"
-        ),
+        plan_errs[0].ends_with(&format!("{core} (m.channel_length is in nm)")),
         "{plan_errs:?}"
     );
     let rep_errs = rep_res.expect("report errors");
     assert_eq!(rep_errs.len(), 1, "{rep_errs:?}");
-    assert!(
-        rep_errs[0].ends_with("len: a range's bounds are in one unit, not in nm and um"),
-        "{rep_errs:?}"
-    );
+    assert!(rep_errs[0].ends_with(core), "{rep_errs:?}");
 
     // A collection-reduction derived value in a `between` bound stays unknown
     // at plan time (never falsely refusing) and evaluates cleanly at report time.
@@ -7893,4 +7954,221 @@ fn a_cached_derived_value_reads_its_records_again_for_each_key_and_bound() {
             "{label}"
         );
     }
+}
+
+/// The report of `tests` from `responses`, of the check's shard `shard`, as
+/// a check writes it of a spec that its checker typed (`check_typed`), each
+/// label recorded in one unit, with the requirements `requirements`.
+fn typed_report(
+    tests: &str,
+    requirements: &[(&str, f64, &str)],
+    responses: &protocol::Responses,
+    shard: Shard,
+) -> SpecReport {
+    use crate::tests::{PARAMETERS, REQUIREMENTS, descriptors};
+    let pool = pool();
+    let bench = bench();
+    let types = [probe(false)];
+    let parsed = spec(tests);
+    let schema = spec_format::Schema::new(
+        descriptors(),
+        PARAMETERS,
+        REQUIREMENTS,
+        "ledare.Condition",
+        types.to_vec(),
+        &["inp", "out", "vdd", "vss"].map(String::from),
+    )
+    .expect("the tests' schema");
+    let (diagnostics, typed) = spec_format::check_typed(&bench, &parsed, &schema);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let mut fields = vec![("load", quantity(&pool, 1e-12, "F"))];
+    for (name, value, unit) in requirements {
+        fields.push((name, quantity(&pool, *value, unit)));
+    }
+    let parameters = message(
+        &pool,
+        PARAMETERS,
+        vec![("bias_current", quantity(&pool, 5.0, "uA"))],
+    );
+    let messages = crate::scope::Messages::decode(
+        pool.clone(),
+        PARAMETERS,
+        &parameters.encode_to_vec(),
+        REQUIREMENTS,
+        &message(&pool, REQUIREMENTS, fields).encode_to_vec(),
+    )
+    .expect("messages");
+    let expected = ExpectedResults::new(&parsed, &bench, &types);
+    let extracted = Extracted::new(pool.clone(), &expected, responses).expect("extractions");
+    report(
+        &Check {
+            spec: &parsed,
+            spec_file: "test.spec",
+            messages: &messages,
+            block: &reported(),
+            plan: &Preparation::default(),
+            extracted: &extracted,
+            unsimulated: &[],
+            shard,
+            defers_layout: false,
+            typing: Some(Typing {
+                bench: &bench,
+                bench_file: "test.bench",
+                pool: pool.clone(),
+                types: &types,
+                typed: &typed,
+            }),
+        },
+        &no_stages(),
+    )
+    .expect("a report")
+}
+
+/// The calls of test `t`'s measure `m` at each of its `conditions`, each of
+/// gain 1, its levels `ref` 0.25 V, `ibias` 0.5 V and `tail` 1 V, but the
+/// level that `dropped` names at its condition.
+fn label_unit_responses(conditions: usize, dropped: &[(usize, &str)]) -> protocol::Responses {
+    let pool = pool();
+    protocol::Responses {
+        responses: (0..conditions)
+            .map(|index| {
+                let drop = dropped
+                    .iter()
+                    .find(|(at, _)| *at == index)
+                    .map(|(_, key)| *key);
+                result_without(&pool, &format!("t/{index}/m/0"), Some(1.0), drop)
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// `measurement`'s unit, the unit that the checker typed its limit in, and
+/// its upper bound.
+fn held_at_most(measurement: &Measurement) -> (&str, &str, f64) {
+    let Some(limit::Kind::AtMost(bound)) = measurement.limit.kind else {
+        panic!("{measurement:?} is held to no upper bound");
+    };
+    (&measurement.unit, &measurement.typed_unit, bound)
+}
+
+#[test]
+fn a_label_whose_limits_differ_within_a_kind_is_recorded_in_their_typed_unit() {
+    // An axis written 500 mV and 1 V: the checker types its reads in its
+    // first written value's unit, mV, in which the label is recorded at
+    // every condition.
+    let swept = r#"
+        "t": test(
+            conditions = sweep("vref", q("500 mV"), q("1 V")),
+            measures = [m := bench().gain],
+            expect = [at_most(m.levels["ref"], condition()["vref"], label = "v")],
+        ),
+    "#;
+    let whole = typed_report(swept, &[], &label_unit_responses(2, &[]), Shard::WHOLE);
+    assert_eq!(whole.errors, Vec::new());
+    let found: Vec<_> = whole.measurements.iter().map(held_at_most).collect();
+    assert_eq!(found, [("mV", "mV", 500.0), ("mV", "mV", 1000.0)]);
+    assert_eq!(whole.measurements[0].value, 250.0);
+    assert_eq!(whole.expectations.len(), 1);
+    // Each shard decides of the whole test, so that each records the one
+    // condition that it runs in mV too, and their merge is the whole run's.
+    let shards: Vec<SpecReport> = (0..2)
+        .map(|index| {
+            typed_report(
+                swept,
+                &[],
+                &label_unit_responses(2, &[]),
+                Shard { index, count: 2 },
+            )
+        })
+        .collect();
+    for shard in &shards {
+        assert_eq!(shard.errors, Vec::new());
+        let found: Vec<_> = shard.measurements.iter().map(held_at_most).collect();
+        assert!(
+            found
+                .iter()
+                .all(|(unit, typed, _)| (*unit, *typed) == ("mV", "mV")),
+            "{found:?}"
+        );
+    }
+    let merged = reading::merges::merge(&shards).expect("merged");
+    assert_eq!(merged[0].errors, Vec::new());
+    assert_eq!(merged[0].expectations.len(), 1);
+}
+
+#[test]
+fn a_label_whose_limits_take_one_unit_is_recorded_in_it_whatever_its_typing() {
+    // A requirement declared in V, which its file states in mV, at every
+    // condition: recorded in mV, as before, typed in V.
+    let found = typed_report(
+        r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [at_most(m.levels["ref"], r().target, label = "v")],
+        ),
+    "#,
+        &[("target", 500.0, "mV")],
+        &label_unit_responses(1, &[]),
+        Shard::WHOLE,
+    );
+    assert_eq!(found.errors, Vec::new());
+    assert_eq!(held_at_most(&found.measurements[0]), ("mV", "V", 500.0));
+}
+
+#[test]
+fn expectations_that_share_a_label_typed_alike_are_recorded_in_their_typed_unit() {
+    // Two requirements declared in V, which their file states in mV and in
+    // V: the label is recorded in V, the checker's, however the file spells
+    // them.
+    let found = typed_report(
+        r#"
+        "t": test(
+            measures = [m := bench().gain],
+            expect = [
+                at_most(m.levels["ref"], r().low, label = "v"),
+                at_most(m.levels["tail"], r().high, label = "v"),
+            ],
+        ),
+    "#,
+        &[("low", 500.0, "mV"), ("high", 2.0, "V")],
+        &label_unit_responses(1, &[]),
+        Shard::WHOLE,
+    );
+    assert_eq!(found.errors, Vec::new());
+    let recorded: Vec<_> = found.measurements.iter().map(held_at_most).collect();
+    assert_eq!(recorded, [("V", "V", 0.5), ("V", "V", 2.0)]);
+    assert_eq!(found.expectations.len(), 1);
+}
+
+#[test]
+fn a_key_that_some_conditions_lack_is_recorded_in_its_labels_unit() {
+    // `ibias` at the condition of 1 V alone, which the label's unit, mV,
+    // records as the other keys' are, as it is read of the whole test.
+    let found = typed_report(
+        r#"
+        "t": test(
+            conditions = sweep("vref", q("500 mV"), q("1 V")),
+            measures = [m := bench().gain],
+            expect = [at_most(each(m.levels), condition()["vref"], label = "v_{}")],
+        ),
+    "#,
+        &[],
+        &label_unit_responses(2, &[(0, "ibias")]),
+        Shard::WHOLE,
+    );
+    assert_eq!(found.errors, Vec::new());
+    let ibias: Vec<_> = found
+        .measurements
+        .iter()
+        .filter(|m| m.label == "v_ibias")
+        .map(held_at_most)
+        .collect();
+    assert_eq!(ibias, [("mV", "mV", 1000.0)]);
+    assert!(
+        found
+            .measurements
+            .iter()
+            .all(|m| m.unit == "mV" && m.typed_unit == "mV")
+    );
 }

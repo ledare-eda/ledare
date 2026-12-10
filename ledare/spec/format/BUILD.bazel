@@ -37,6 +37,7 @@ rust_library(
     name = "format",
     srcs = [
         "axes.rs",
+        "bands.rs",
         "check.rs",
         "diagnostic.rs",
         "elements.rs",
@@ -73,6 +74,7 @@ rust_library(
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/schematic/geometry",
+        "//ledare/spec:bounds_rust",
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@crates//:ruff_python_ast",

@@ -362,7 +362,7 @@ genrule(
     name = "ota_other_limit_spec",
     srcs = ["//blocks/ota:ota.spec"],
     outs = ["ota_other_limit.spec"],
-    cmd = "test \"$$(grep -c '^ *0[.]2,$$' $<)\" = 1 && sed 's/^\\( *\\)0[.]2,$$/\\10.25,/' $< > $@",
+    cmd = "test \"$$(grep -c '^ *relative = 0[.]2,$$' $<)\" = 1 && sed 's/^\\( *relative = \\)0[.]2,$$/\\10.25,/' $< > $@",
 )
 
 ledare_verification(

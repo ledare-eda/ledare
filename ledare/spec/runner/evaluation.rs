@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use buffa::{EnumValue, Enumeration, MessageField};
 use expectations::estimates::{Estimate, Refusal};
 use expectations::gradients::{COUNT, sensitivity};
-use expectations::recording::Expectation as Stated;
+use expectations::recording::{Band, Expectation as Stated};
 use expectations::several::{
     self, Bound, Checked, Each, Every, Expectations, Fault, Offered, PerKey, Stated as Several,
 };
@@ -46,7 +46,7 @@ use quantity_rust_proto::ledare::Quantity;
 use spec_format::axes::{self, TestAxes};
 use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
 use spec_format::model::{
-    AxisNames, Derived, Expectation, Expression, Place, Test, expectation, measure,
+    AxisNames, Derived, Expectation, Expression, Place, Test, Tolerance, expectation, measure,
 };
 use spec_format::{Converted, Formulas, LAYOUT, Read, Statistic, Values};
 
@@ -89,13 +89,62 @@ pub struct Recorded {
 
 /// What a spec's tests read beside their measures' extractions: the spec's
 /// file, as an error names it, its formulas, the block's messages and what
-/// its Python wrote of it.
+/// its Python wrote of it; and the units of each expectation's limit
+/// (`LimitUnits`).
 pub struct Evaluation<'a> {
     pub spec_file: &'a str,
     pub formulas: &'a Formulas,
     pub messages: &'a Messages,
     pub block: &'a BlockUnderTest,
     pub extracted: &'a Extracted,
+    pub units: &'a LimitUnits,
+}
+
+/// The units of an expectation's limit (decisions/specs.md, "A label is
+/// recorded in one unit, ..."): the unit that the checker types it in,
+/// which its measurements record (`Measurement.typed_unit`), and, where its
+/// label's limits are in units that differ within a kind across its test's
+/// conditions and the expectations that state it, that unit, into which
+/// each bound converts before the limit is made, so that the label is
+/// recorded in one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct LimitUnit {
+    pub typed: String,
+    pub into: Option<String>,
+}
+
+/// Each expectation's `LimitUnit`, by its test's name and its position
+/// among the test's expectations; none of a spec that no checker typed,
+/// whose measurements record no typed unit and convert nothing.
+pub type LimitUnits = BTreeMap<(String, usize), LimitUnit>;
+
+/// No expectation's `LimitUnit`.
+pub static NO_LIMIT_UNITS: LimitUnits = BTreeMap::new();
+
+/// `bound` converted into `into` where it is given and the bound's unit
+/// converts into it within its kind, as a label's limits do where they
+/// differ (`LimitUnit.into`); else as it is, and a label recorded in two
+/// units is refused where its measurements are assembled.
+fn converted_into(bound: Quantity, into: Option<&str>) -> Quantity {
+    let (Some(into), Some(value), Some(unit)) = (into, bound.value, bound.unit.as_deref()) else {
+        return bound;
+    };
+    if unit == into || !bounds_within_kind(unit, into) {
+        return bound;
+    }
+    match quantity::convert(value, unit, into) {
+        Ok(value) => Quantity {
+            value: Some(value),
+            unit: Some(into.to_string()),
+            ..Default::default()
+        },
+        Err(_) => bound,
+    }
+}
+
+/// Whether a value in `from` converts into `into` within its kind.
+fn bounds_within_kind(from: &str, into: &str) -> bool {
+    expectations::recording::converts_within_kind(from, into).unwrap_or(false)
 }
 
 /// A quantity of `value`, as a measurement's figure crosses to the
@@ -713,33 +762,26 @@ impl Reading<'_> {
                     .map_err(|refusal| at(refusal.to_string()))?;
             (expectation, record)
         };
+        // A bound of the limit, in its label's unit where that is one.
+        let units = self.limit_unit(stated);
+        let into = units.and_then(|found| found.into.as_deref());
+        let bound = |expression: &Expression| -> Result<Quantity, String> {
+            Ok(converted_into(self.limit(expression)?, into))
+        };
         let made = match &stated.limit {
             Some(expectation::Limit::IsTrue(_)) => {
                 return Err(
                     at("is_true holds conditions, which `condition` records".to_string()).into(),
                 );
             }
-            Some(expectation::Limit::AtLeast(limit)) => expectation.at_least(&self.limit(limit)?),
-            Some(expectation::Limit::AtMost(limit)) => expectation.at_most(&self.limit(limit)?),
+            Some(expectation::Limit::AtLeast(limit)) => expectation.at_least(&bound(limit)?),
+            Some(expectation::Limit::AtMost(limit)) => expectation.at_most(&bound(limit)?),
             Some(expectation::Limit::Between(range)) => {
-                expectation.between(&self.limit(&range.low)?, &self.limit(&range.high)?)
+                expectation.between(&bound(&range.low)?, &bound(&range.high)?)
             }
-            Some(expectation::Limit::Within(tolerance)) => expectation.within(
-                &self.limit(&tolerance.target)?,
-                &self.limit(&tolerance.tolerance)?,
-            ),
-            Some(expectation::Limit::WithinRelative(tolerance)) => {
-                let target = self.limit(&tolerance.target)?;
-                let fraction = match self.figure(&tolerance.tolerance)? {
-                    Figure::Number(fraction) => fraction,
-                    Figure::Quantity(fraction) => {
-                        value_in(&fraction, "1", "a relative tolerance").map_err(&at)?
-                    }
-                    Figure::Estimate(_) => {
-                        return Err(at("a relative tolerance is a number".to_string()).into());
-                    }
-                };
-                expectation.within_relative(&target, fraction)
+            Some(expectation::Limit::Within(tolerance)) => {
+                let (band, by) = band_of(stated, tolerance).map_err(&at)?;
+                expectation.within(&bound(&tolerance.target)?, band, &self.limit(by)?)
             }
             None => return Err(at(format!("{} states no limit", stated.label)).into()),
         }
@@ -749,9 +791,25 @@ impl Reading<'_> {
                 if let Some(record) = collection_reduction {
                     measurement.collection_reduction = MessageField::some(record);
                 }
+                if let Some(found) = units {
+                    measurement.typed_unit = found.typed.clone();
+                }
                 vec![measurement]
             })
             .map_err(|error| at(error.to_string()).into())
+    }
+
+    /// The units of `stated`'s limit, one of this test's expectations
+    /// (`LimitUnits`); none where no checker typed the spec.
+    fn limit_unit(&self, stated: &Expectation) -> Option<&LimitUnit> {
+        let position = self
+            .test
+            .expectations
+            .iter()
+            .position(|found| std::ptr::eq(found, stated))?;
+        self.evaluation
+            .units
+            .get(&(self.test.name.clone(), position))
     }
 
     /// The measurement that `stated`, `is_true(...)`, records: the condition
@@ -865,37 +923,35 @@ impl Reading<'_> {
         let each = Each::new(Some(keys), 0, values).map_err(fault)?;
         let expectations =
             Expectations::new(&each, &stated.label, self.holds(stated)?).map_err(fault)?;
+        let units = self.limit_unit(stated);
         // A bound the same for every key, or each key's own, `each(...)`,
         // of a path across a collection with the value's keys, which the
-        // expectation core holds to them.
-        let bound = |expression: &Expression| -> Result<PerKey<Bound>, String> {
-            if !expression.each {
-                return Ok(PerKey::Same(Bound::Quantity(self.limit(expression)?)));
-            }
-            let (keys, figures) = self.crossing_figures(stated, expression)?;
-            let own = keys
-                .into_iter()
-                .zip(figures)
-                .map(|(key, figure)| {
-                    let quantity = figure.quantity().ok_or_else(|| {
-                        at(format!(
-                            "{key}: a limit is a quantity, not a statistic of samples"
-                        ))
-                    })?;
-                    Ok((key, Bound::Quantity(quantity)))
-                })
-                .collect::<Result<Vec<_>, String>>()?;
-            Ok(PerKey::Own(own))
-        };
-        let fraction_of = |figure: Figure| -> Result<f64, String> {
-            match figure {
-                Figure::Number(fraction) => Ok(fraction),
-                Figure::Quantity(fraction) => {
-                    value_in(&fraction, "1", "a relative tolerance").map_err(&at)
+        // expectation core holds to them; in the label's unit where that is
+        // one, but a band's tolerance (`into`), which the band reads in its
+        // target's.
+        let bound_into =
+            |expression: &Expression, into: Option<&str>| -> Result<PerKey<Bound>, String> {
+                if !expression.each {
+                    let quantity = converted_into(self.limit(expression)?, into);
+                    return Ok(PerKey::Same(Bound::Quantity(quantity)));
                 }
-                Figure::Estimate(_) => Err(at("a relative tolerance is a number".to_string())),
-            }
-        };
+                let (keys, figures) = self.crossing_figures(stated, expression)?;
+                let own = keys
+                    .into_iter()
+                    .zip(figures)
+                    .map(|(key, figure)| {
+                        let quantity = figure.quantity().ok_or_else(|| {
+                            at(format!(
+                                "{key}: a limit is a quantity, not a statistic of samples"
+                            ))
+                        })?;
+                        Ok((key, Bound::Quantity(converted_into(quantity, into))))
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
+                Ok(PerKey::Own(own))
+            };
+        let into = units.and_then(|found| found.into.as_deref());
+        let bound = |expression: &Expression| bound_into(expression, into);
         let made = match &stated.limit {
             Some(expectation::Limit::IsTrue(_)) => {
                 return Err(at(
@@ -909,22 +965,8 @@ impl Reading<'_> {
                 expectations.between(&bound(&range.low)?, &bound(&range.high)?)
             }
             Some(expectation::Limit::Within(tolerance)) => {
-                expectations.within(&bound(&tolerance.target)?, &bound(&tolerance.tolerance)?)
-            }
-            Some(expectation::Limit::WithinRelative(tolerance)) => {
-                let target = bound(&tolerance.target)?;
-                let fraction = if tolerance.tolerance.each {
-                    let (keys, figures) = self.crossing_figures(stated, &tolerance.tolerance)?;
-                    let own = keys
-                        .into_iter()
-                        .zip(figures)
-                        .map(|(key, figure)| Ok((key, fraction_of(figure)?)))
-                        .collect::<Result<Vec<_>, String>>()?;
-                    PerKey::Own(own)
-                } else {
-                    PerKey::Same(fraction_of(self.figure(&tolerance.tolerance)?)?)
-                };
-                expectations.within_relative(&target, &fraction, |found| Ok(*found))
+                let (band, by) = band_of(stated, tolerance).map_err(&at)?;
+                expectations.within(&bound(&tolerance.target)?, band, &bound_into(by, None)?)
             }
             None => return Err(at(format!("{} states no limit", stated.label)).into()),
         }
@@ -935,7 +977,12 @@ impl Reading<'_> {
         let mut recorded = Vec::new();
         for made in &made {
             match made.record() {
-                Ok(measurement) => recorded.push(measurement),
+                Ok(mut measurement) => {
+                    if let Some(found) = units {
+                        measurement.typed_unit = found.typed.clone();
+                    }
+                    recorded.push(measurement);
+                }
                 Err(error) => {
                     return Err(Stopped {
                         recorded,
@@ -2107,6 +2154,16 @@ impl Arithmetic<'_> {
         .map(Figure::Estimate)
         .map_err(|refusal| at(refusal.to_string()))
     }
+}
+
+/// The kind of `stated`'s band, `tolerance`, and its tolerance; or why it
+/// has none, of a model that no file wrote, which the checker refuses.
+fn band_of<'t>(
+    stated: &Expectation,
+    tolerance: &'t Tolerance,
+) -> Result<(Band, &'t Expression), String> {
+    spec_format::band(tolerance)
+        .ok_or_else(|| format!("{} states within's band of no kind", stated.label))
 }
 
 /// What `figure` gives, as the expectation core holds it: a statistic of

@@ -39,7 +39,7 @@ use crate::model::{
     Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
     PiecewiseLinear, PiecewiseLinearPoint, PinRef, Place, PointRow, Points, Pulse, Range, Reason,
     Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
-    argument, axis, element, expectation, formula, label, measure, source, wire_step,
+    argument, axis, element, expectation, formula, label, measure, source, tolerance, wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -2999,24 +2999,47 @@ impl<'t> Reader<'t> {
     }
 
     fn expectation(&mut self, expr: &Py) -> Option<Expectation> {
-        const FORMS: &[&str] = &[
-            "at_least",
-            "at_most",
-            "between",
-            "within",
-            "within_relative",
-            "is_true",
+        const FORMS: &[&str] = &["at_least", "at_most", "between", "within", "is_true"];
+        const KEYWORDS: &[(&str, bool)] = &[("label", true), ("holds", false)];
+        const WITHIN_KEYWORDS: &[(&str, bool)] = &[
+            (names::ABSOLUTE, false),
+            (names::RELATIVE, false),
+            (names::FACTOR, false),
+            ("label", true),
+            ("holds", false),
         ];
         let (call, form) = self.call_of(expr, FORMS, "an expectation")?;
-        let count = match form {
-            "is_true" => 1,
-            "at_least" | "at_most" => 2,
-            _ => 3,
+        let (count, keywords) = match form {
+            "is_true" => (1, KEYWORDS),
+            "at_least" | "at_most" => (2, KEYWORDS),
+            "within" => (2, WITHIN_KEYWORDS),
+            _ => (3, KEYWORDS),
         };
-        let bound = self.bind(
-            call,
-            &entry(count, count, &[("label", true), ("holds", false)]),
-        )?;
+        let bound = self.bind(call, &entry(count, count, keywords))?;
+        // A band's kind, the one keyword of the three that it is given.
+        let band = if form == "within" {
+            let given: Vec<(&str, TextRange, &Py)> = bound
+                .keywords
+                .iter()
+                .copied()
+                .filter(|(name, _, _)| names::BANDS.contains(name))
+                .collect();
+            match given.as_slice() {
+                [] => return self.fail(call.range(), names::WITHIN_TAKES),
+                [one] => Some(*one),
+                [first, second, ..] => {
+                    return self.fail(
+                        second.1,
+                        format!(
+                            "within takes one of absolute, relative and factor, not both {} and {}",
+                            first.0, second.0
+                        ),
+                    );
+                }
+            }
+        } else {
+            None
+        };
         let (label, label_range) = self.string(bound.keyword("label")?, "a label")?;
         let holds = match bound.keyword("holds") {
             Some(holds) => Some(self.reference(holds, "what a limit holds, a guideline's name")?),
@@ -3100,26 +3123,20 @@ impl<'t> Reader<'t> {
                     peak_to_peak = true;
                     path
                 }
-                // A bound of each key's own, of a path across a collection
-                // with the value's keys, `each(point.weights)`.
-                Py::Call(call) if index > 0 && word_of(call) == Some(EACH) => {
-                    let read = &call.arguments;
-                    let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
-                        return self.fail(call.range(), names::EACH_LIMIT);
-                    };
-                    if let Py::Dict(_) = path {
-                        return self.fail(call.range(), names::EACH_LIMIT);
-                    }
-                    let mut bound = self.expression(path, true)?;
-                    bound.each = true;
-                    operands.push(Some(bound));
+                other if index > 0 => {
+                    operands.push(self.limit_operand(other));
                     continue;
                 }
                 other => other,
             };
             operands.push(self.expression(arg, true));
         }
+        let by = band.map(|(name, _, value)| (name, self.limit_operand(value)));
         let operands: Vec<Expression> = operands.into_iter().collect::<Option<_>>()?;
+        let by = match by {
+            Some((name, operand)) => Some((name, operand?)),
+            None => None,
+        };
         let entries = entries?;
         let mut operands = operands.into_iter();
         let value = if entries.is_empty() {
@@ -3138,16 +3155,18 @@ impl<'t> Reader<'t> {
                 ..Default::default()
             })),
             _ => {
-                let tolerance = Tolerance {
-                    target: next().into(),
-                    tolerance: next().into(),
-                    ..Default::default()
+                let (name, operand) = by.expect("a band's kind");
+                let operand = Box::new(operand);
+                let by = match name {
+                    names::ABSOLUTE => tolerance::By::Absolute(operand),
+                    names::RELATIVE => tolerance::By::Relative(operand),
+                    _ => tolerance::By::Factor(operand),
                 };
-                if form == "within" {
-                    expectation::Limit::Within(Box::new(tolerance))
-                } else {
-                    expectation::Limit::WithinRelative(Box::new(tolerance))
-                }
+                expectation::Limit::Within(Box::new(Tolerance {
+                    target: next().into(),
+                    by: Some(by),
+                    ..Default::default()
+                }))
             }
         };
         let found = Expectation {
@@ -3174,6 +3193,28 @@ impl<'t> Reader<'t> {
             return self.fail(label_range, why);
         }
         Some(found)
+    }
+
+    /// An operand of an expectation's limit, a bound, a target or a band's
+    /// tolerance: an expression, or a bound of each key's own, `each(...)`
+    /// of a path across a collection with the value's keys,
+    /// `each(point.weights)`.
+    fn limit_operand(&mut self, arg: &Py) -> Option<Expression> {
+        match arg {
+            Py::Call(call) if word_of(call) == Some(EACH) => {
+                let read = &call.arguments;
+                let ([path], []) = (read.args.as_ref(), read.keywords.as_ref()) else {
+                    return self.fail(call.range(), names::EACH_LIMIT);
+                };
+                if let Py::Dict(_) = path {
+                    return self.fail(call.range(), names::EACH_LIMIT);
+                }
+                let mut bound = self.expression(path, true)?;
+                bound.each = true;
+                Some(bound)
+            }
+            other => self.expression(other, true),
+        }
     }
 
     /// The argument of a reduction, `greatest(...)`, `least(...)` or

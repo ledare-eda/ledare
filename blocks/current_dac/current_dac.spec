@@ -63,14 +63,24 @@ spec(
             * sweep("output_case", q("0 1"), q("1 1"), q("2 1"), q("3 1"), q("4 1")),
             measures = [curve := bench().transfer],
             expect = [
-                within(each(curve.linearity), q("0 LSB"), r().max_systematic_error, label = "{}"),
-                within(curve.gain_error, q("0 1"), r().max_gain_error, label = "gain_error"),
-                within(curve.offset, q("0 LSB"), r().max_offset, label = "offset"),
+                within(
+                    each(curve.linearity),
+                    q("0 LSB"),
+                    absolute = r().max_systematic_error,
+                    label = "{}",
+                ),
+                within(
+                    curve.gain_error,
+                    q("0 1"),
+                    absolute = r().max_gain_error,
+                    label = "gain_error",
+                ),
+                within(curve.offset, q("0 LSB"), absolute = r().max_offset, label = "offset"),
                 at_most(worst(curve.current_budget), r().max_current, label = "current_budget"),
-                within_relative(
+                within(
                     each(curve.current_budget),
                     9 * p().reference_current,
-                    0.1,
+                    relative = 0.1,
                     label = "current_code{}",
                     doc = """
                         Each code's current is within a tenth of nine reference currents, the
@@ -92,14 +102,24 @@ spec(
             conditions = pvt * sweep("output_case", q("5 1")),
             measures = [curve := bench().receiver_transfer],
             expect = [
-                within(each(curve.linearity), q("0 LSB"), r().max_systematic_error, label = "{}"),
-                within(curve.gain_error, q("0 1"), r().max_gain_error, label = "gain_error"),
-                within(curve.offset, q("0 LSB"), r().max_offset, label = "offset"),
+                within(
+                    each(curve.linearity),
+                    q("0 LSB"),
+                    absolute = r().max_systematic_error,
+                    label = "{}",
+                ),
+                within(
+                    curve.gain_error,
+                    q("0 1"),
+                    absolute = r().max_gain_error,
+                    label = "gain_error",
+                ),
+                within(curve.offset, q("0 LSB"), absolute = r().max_offset, label = "offset"),
                 at_most(worst(curve.current_budget), r().max_current, label = "current_budget"),
-                within_relative(
+                within(
                     each(curve.current_budget),
                     9 * p().reference_current,
-                    0.1,
+                    relative = 0.1,
                     label = "current_code{}",
                 ),
                 at_most(each(curve.input_voltage), highest_input, label = "input_voltage_code{}"),

@@ -269,6 +269,35 @@ fn a_label_in_two_units_is_its_error_once_through_merges() {
 }
 
 #[test]
+fn a_label_typed_in_two_units_by_its_shards_is_refused_as_a_whole_run_refuses_it() {
+    // Each shard holds one of two expectations that share a label, each
+    // typed in its own unit though recorded in one: each shard passes it,
+    // and their merge refuses it, as a whole run's summary would.
+    let typed = |corner: &str, unit: &str| Measurement {
+        typed_unit: unit.to_owned(),
+        ..gain(corner, 1.0, None)
+    };
+    let shards = [
+        shard(vec![typed("ss", "dB")]),
+        shard(vec![typed("ff", "V/V")]),
+    ];
+    assert!(shards.iter().all(|s| s.errors.is_empty()));
+    let merged = merged_one(&shards);
+    assert!(merged.expectations.is_empty());
+    let errors: Vec<&str> = merged.errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        errors,
+        [
+            "test_gain/gain is held to limits that the checker types in V/V and in dB: a label is \
+          recorded in one unit, so expectations that share it state their limits in one"
+        ]
+    );
+    let mut whole = shard(vec![typed("ss", "dB"), typed("ff", "V/V")]);
+    summarize(&mut whole).unwrap();
+    assert_eq!(whole.errors, merged.errors);
+}
+
+#[test]
 fn a_label_of_two_kinds_that_each_shard_refused_is_its_error_once_with_its_label() {
     // Each shard holds a gain at a condition and a group's under one label,
     // and refuses it; their merge says it once, of that label.

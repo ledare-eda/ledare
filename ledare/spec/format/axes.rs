@@ -347,15 +347,12 @@ pub fn bounds(found: &Expectation) -> Vec<&Expression> {
             .into_iter()
             .flatten()
             .collect(),
-        Some(
-            expectation::Limit::Within(tolerance) | expectation::Limit::WithinRelative(tolerance),
-        ) => [
-            tolerance.target.as_option(),
-            tolerance.tolerance.as_option(),
-        ]
-        .into_iter()
-        .flatten()
-        .collect(),
+        Some(expectation::Limit::Within(tolerance)) => tolerance
+            .target
+            .as_option()
+            .into_iter()
+            .chain(crate::band(tolerance).map(|(_, by)| by))
+            .collect(),
         Some(expectation::Limit::IsTrue(_)) | None => Vec::new(),
     }
 }

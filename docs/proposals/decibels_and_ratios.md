@@ -5,9 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: decibels, ratios and tolerances that mean one thing
 
-Status: proposed on 2026-12-10, from a design discussion with the lead. Nothing
-is built. It replaces the guard on a difference of levels that #305 drafted and
-#389 built, both closed unmerged.
+Status: proposed on 2026-12-10, from a design discussion with the lead. Step 1,
+`within` with `absolute`, `relative` and `factor` and a label recorded in one
+unit, is built. It replaces the guard on a difference of levels that #305
+drafted and #389 built, both closed unmerged.
 
 A spec is where a user has to trust Ledare most: a check that means something
 other than what its writer believes can pass a design that fails on silicon.

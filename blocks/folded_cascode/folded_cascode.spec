@@ -84,10 +84,10 @@ spec(
             conditions = pvt,
             measures = [op := bench().operating_point, offset := bench().offset],
             expect = [
-                within_relative(
+                within(
                     op.currents["VDD"],
                     p().bias_current * (2 * p().sink_ratio + 4),
-                    0.2,
+                    relative = 0.2,
                     label = "supply_current",
                     doc = """
                         The sinks, and three bias branches besides the bias current's own, copies of
@@ -102,7 +102,7 @@ spec(
                 within(
                     offset.offset,
                     q("0 V"),
-                    r().max_systematic_offset_per_full_scale * full_scale,
+                    absolute = r().max_systematic_offset_per_full_scale * full_scale,
                     label = "systematic_offset",
                 ),
             ],

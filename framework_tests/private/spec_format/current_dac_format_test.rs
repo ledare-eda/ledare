@@ -167,7 +167,7 @@ fn every_codes_current_is_one_measurement() {
     assert_eq!(
         refused,
         [
-            "current_dac.spec:69:79: current_budget{}: worst(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\""
+            "current_dac.spec:79:79: current_budget{}: worst(...)'s expectation is one measurement, which records the key of the figure nearest failing beside its label: a label without {}, as \"current_budget\""
         ]
     );
 }
@@ -181,7 +181,7 @@ fn the_spread_reads_across_each_samples_map() {
     assert_eq!(
         refused,
         [
-            "current_dac.spec:122:31: curves.linearity is a map of quantities, of which an expression reads one, as curves.linearity[\"VDD\"], or, as an expectation's value, every one, each(curves.linearity) or worst(curves.linearity)"
+            "current_dac.spec:142:31: curves.linearity is a map of quantities, of which an expression reads one, as curves.linearity[\"VDD\"], or, as an expectation's value, every one, each(curves.linearity) or worst(curves.linearity)"
         ]
     );
 }
@@ -205,14 +205,14 @@ fn the_transitions_points_rows_match_their_columns() {
     assert_eq!(
         ragged,
         [
-            "current_dac.spec:168:21: row 4 of points(\"transition\", ...) has 1 value, and it has 2 columns (before and after): give one value per column"
+            "current_dac.spec:188:21: row 4 of points(\"transition\", ...) has 1 value, and it has 2 columns (before and after): give one value per column"
         ]
     );
     let wrong_dim = spec_with("[q(\"4 1\"), q(\"3 1\")]", "[q(\"4 1\"), q(\"3 V\")]");
     assert_eq!(
         wrong_dim,
         [
-            "current_dac.spec:168:32: column after of points(\"transition\", ...) has values in 1 and in V, of two dimensions: a column's values are of one dimension"
+            "current_dac.spec:188:32: column after of points(\"transition\", ...) has values in 1 and in V, of two dimensions: a column's values are of one dimension"
         ]
     );
 }

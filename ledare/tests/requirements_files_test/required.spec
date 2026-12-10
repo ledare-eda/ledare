@@ -8,7 +8,7 @@ spec(
         "level": test(
             measures = [driven := bench().level],
             expect = [
-                within(driven.voltages["a"], r().level, q("1e-9 V"), label = "level"),
+                within(driven.voltages["a"], r().level, absolute = q("1e-9 V"), label = "level"),
                 at_most(driven.voltages["a"], r().max_level, label = "max_level"),
             ],
             doc = """

@@ -808,6 +808,7 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         messages: &loaded_spec.messages,
         block: &loaded_spec.block,
         extracted: &extracted_map,
+        units: &spec_runner::evaluation::NO_LIMIT_UNITS,
     };
     let mut report = SpecReport {
         netlist: EnumValue::from(Netlist::SCHEMATIC),

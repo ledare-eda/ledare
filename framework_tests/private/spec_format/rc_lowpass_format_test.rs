@@ -145,18 +145,18 @@ fn the_gain_in_v_per_v_is_held_in_db() {
             "rc_lowpass.spec:28:21: passband_gain's value is in V/V and its target in dBm, two dimensions: hold a figure to a limit of its own dimension"
         ]
     );
-    // Its tolerance is in its target's differences' unit, as the run holds
-    // it: about 0 V/V, in V/V.
+    // Its band is a factor in dB, which a target in dB or a level takes, as
+    // the run holds it: about a target in V/V, a factor is a number.
     assert_eq!(
-        spec_with("q(\"0 dB\")", "q(\"0 V/V\")"),
+        spec_with("q(\"0 dB\")", "q(\"1 V/V\")"),
         [
-            "rc_lowpass.spec:29:21: passband_gain: a tolerance about a target in V/V is in V/V, the unit of its differences, not in dB"
+            "rc_lowpass.spec:29:30: passband_gain: a factor about a target in V/V is a number of at least 1, factor = 1.1, not a value in dB"
         ]
     );
     assert_eq!(
         spec_with("q(\"0.05 dB\")", "q(\"0.05 Hz\")"),
         [
-            "rc_lowpass.spec:29:21: passband_gain's tolerance is a difference of its value's, in V/V, and this is in Hz"
+            "rc_lowpass.spec:29:30: passband_gain: a factor about a target in dB is in dB, factor = q(\"0.05 dB\"), not in Hz"
         ]
     );
 }

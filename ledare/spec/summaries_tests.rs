@@ -343,3 +343,40 @@ fn a_refusal_names_its_label_and_its_one_expectation_held_at_groups() {
         [("span".to_owned(), None)]
     );
 }
+
+/// A measurement of `label` in `unit`, whose limit the checker typed in
+/// `typed`.
+fn typed(label: &str, unit: &str, typed: &str) -> Measurement {
+    Measurement {
+        typed_unit: typed.to_owned(),
+        ..in_unit(label, unit, true)
+    }
+}
+
+#[test]
+fn a_label_held_to_limits_typed_in_two_units_is_refused() {
+    // Typed in two units, however their values are recorded, as of a key
+    // of each(...) that names another expectation's label.
+    let mut report = SpecReport {
+        measurements: vec![
+            typed("v", "V", "V"),
+            typed("v", "V", "mV"),
+            typed("w", "mV", "V"),
+            typed("w", "mV", "V"),
+            // One that records no typed unit is compared by its unit alone.
+            typed("x", "V", "V"),
+            typed("x", "V", ""),
+        ],
+        ..Default::default()
+    };
+    summarize(&mut report).unwrap();
+    assert_eq!(labels(&report), [("t", "w"), ("t", "x")]);
+    let errors: Vec<&str> = report.errors.iter().map(|e| e.message.as_str()).collect();
+    assert_eq!(
+        errors,
+        [
+            "t/v is held to limits that the checker types in V and in mV: a label is recorded in \
+          one unit, so expectations that share it state their limits in one"
+        ]
+    );
+}

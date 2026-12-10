@@ -36,14 +36,26 @@ fn a_limit_of_each_kind() {
 }
 
 #[test]
-fn a_range_is_its_target_less_and_plus_its_tolerance() {
-    assert_eq!(range_of(&made(within(1.0, 0.25))), (0.75, 1.25));
+fn a_band_is_its_target_less_and_plus_its_tolerance() {
+    assert_eq!(range_of(&made(absolute(1.0, 0.25))), (0.75, 1.25));
     // 0.1 + 0.2 rounds as Python's does.
-    assert_eq!(range_of(&made(within(0.1, 0.2))), (0.1 - 0.2, 0.1 + 0.2));
+    assert_eq!(range_of(&made(absolute(0.1, 0.2))), (0.1 - 0.2, 0.1 + 0.2));
     // A relative tolerance is of the target's size: -2 within 10 %.
-    let (low, high) = range_of(&made(within_relative(-2.0, 0.1)));
+    let (low, high) = range_of(&made(relative(-2.0, 0.1)));
     let tolerance = 2.0 * 0.1;
     assert_eq!((low, high), (-2.0 - tolerance, -2.0 + tolerance));
+}
+
+#[test]
+fn a_factors_band_is_its_target_over_and_times_it() {
+    // About 100, a factor of 1.1 accepts 90.91 to 110, and a fraction of
+    // 0.1 accepts 90 to 110: two contracts.
+    assert_eq!(
+        range_of(&made(factor(100.0, 1.1))),
+        (100.0 / 1.1, 100.0 * 1.1)
+    );
+    assert_eq!(range_of(&made(relative(100.0, 0.1))), (90.0, 110.0));
+    assert_eq!(range_of(&made(factor(2.0, 1.0))), (2.0, 2.0));
 }
 
 #[test]
@@ -54,11 +66,37 @@ fn an_empty_range_is_refused_in_pythons_words() {
         (between(f64::NAN, 1.0), "empty range [nan, 1.0]"),
         (between(0.0, f64::NAN), "empty range [0.0, nan]"),
         (between(f64::INFINITY, -1e16), "empty range [inf, -1e+16]"),
-        (within(1.0, -0.5), "empty range [1.5, 0.5]"),
-        (within_relative(4.0, -0.25), "empty range [5.0, 3.0]"),
+        (absolute(1.0, -0.5), "empty range [1.5, 0.5]"),
+        (relative(4.0, -0.25), "empty range [5.0, 3.0]"),
     ] {
         assert_eq!(made.unwrap_err().to_string(), words);
     }
+}
+
+#[test]
+fn a_band_with_an_infinite_edge_is_refused() {
+    for (made, words) in [
+        (
+            absolute(f64::INFINITY, 1.0),
+            "a band from inf to inf has an infinite edge",
+        ),
+        (
+            absolute(1.0, f64::INFINITY),
+            "a band from -inf to inf has an infinite edge",
+        ),
+        (
+            absolute(-f64::MAX, f64::MAX),
+            "a band from -inf to 0.0 has an infinite edge",
+        ),
+        (
+            factor(f64::MAX, 2.0),
+            "a band from 8.988465674311579e+307 to inf has an infinite edge",
+        ),
+    ] {
+        assert_eq!(made.unwrap_err().to_string(), words);
+    }
+    // A range that a range's bounds state may still be open.
+    assert!(between(f64::NEG_INFINITY, 1.0).is_ok());
 }
 
 #[test]

@@ -36,7 +36,7 @@ spec(
                 within(
                     to(mean(currents.currents["VA"]) / nominal.currents["VA"], "A/A"),
                     q("1 A/A"),
-                    q("0.02 A/A"),
+                    absolute = q("0.02 A/A"),
                     label = "mean",
                 ),
             ],

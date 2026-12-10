@@ -673,9 +673,8 @@ message Expectation {
     Expression at_least = 4;
     Expression at_most = 5;
     Range between = 6;
+    // A band about a target, of the kind that its keyword says.
     Tolerance within = 7;
-    // The tolerance a fraction of the target.
-    Tolerance within_relative = 8;
     // The value's condition held true, a bool of a measure's result, or
     // every one of a path across a collection,
     // `is_true(worst(cycles.cycles.decided), label = ...)`, as the Python's
@@ -736,6 +735,7 @@ message Expectation {
   // its value an expression as an expectation's value is, by their keys in
   // their written order.
   repeated Binding entries = 12;
+  reserved 8;
 }
 
 message Range {
@@ -743,7 +743,20 @@ message Range {
   Expression high = 2;
 }
 
+// `within(value, target, <keyword> = ...)`: a band about `target` of the
+// kind that exactly one keyword states (docs/bench_format.md).
 message Tolerance {
   Expression target = 1;
-  Expression tolerance = 2;
+  oneof by {
+    // The target less to the target plus this, in any unit of the target's
+    // differences: `absolute = q("5 mV")`.
+    Expression absolute = 2;
+    // The target less to the target plus this fraction of its magnitude, a
+    // number: `relative = 0.02`.
+    Expression relative = 3;
+    // The target over this to the target times this: a number of at least
+    // 1 about a linear target, `factor = 1.1`, or a tolerance in dB about a
+    // target in dB or a level, `factor = q("0.05 dB")`.
+    Expression factor = 4;
+  }
 }

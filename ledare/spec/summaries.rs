@@ -84,16 +84,21 @@ fn named(unit: &str) -> &str {
     if unit.is_empty() { "no unit" } else { unit }
 }
 
-/// Each expectation whose `measurements` are in more than one unit, or are
-/// quantities at some conditions and numbers at others, or are of a test's
-/// conditions and of groups of them alike, with why that fails it, in the
-/// order in which they first name it: a label's measurements are in one
-/// unit at every condition, its limit's, all quantities or none, and of one
-/// kind, so that its worst and the tables compare them alike and a reader
-/// counts them as conditions or as groups. Units are compared as recorded,
-/// "" and any other apart. A label of two kinds is one that the checker
+/// Each expectation whose `measurements` are held to limits that the
+/// checker types in more than one unit (`Measurement.typed_unit`), or are
+/// in more than one unit, or are quantities at some conditions and numbers
+/// at others, or are of a test's conditions and of groups of them alike,
+/// with why that fails it, in the order in which they first name it: a
+/// label's measurements are typed in one unit and recorded in one, all
+/// quantities or none, and of one kind, so that its worst and the tables
+/// compare them alike and a reader counts them as conditions or as groups.
+/// Units are compared as recorded, "" and any other apart, and a
+/// measurement that records no typed unit is compared by its unit alone.
+/// A label typed in two units, or of two kinds, is one that the checker
 /// can't see before a run, of `each(...)` over keys that only the
-/// measurements know (proposals/done/spec_reductions.md, step 5).
+/// measurements know (proposals/done/spec_reductions.md, step 5), and so is
+/// a label recorded in two units whose limits' units the run alone gives
+/// (decisions/specs.md, "A label is recorded in one unit, ...").
 pub fn unit_problems(measurements: &[Measurement]) -> Vec<(Key<'_>, String)> {
     let mut found = Vec::new();
     for ((test, label), measured) in by_label(measurements) {
@@ -106,7 +111,28 @@ pub fn unit_problems(measurements: &[Measurement]) -> Vec<(Key<'_>, String)> {
             }
         }
         units.sort_unstable();
-        if let [first @ .., last] = units.as_slice()
+        // The units that the checker typed their limits in, of those that
+        // record one, sorted alike.
+        let mut typed: Vec<&str> = Vec::new();
+        for m in &measured {
+            if !m.typed_unit.is_empty() && !typed.contains(&m.typed_unit.as_str()) {
+                typed.push(&m.typed_unit);
+            }
+        }
+        typed.sort_unstable();
+        if let [first @ .., last] = typed.as_slice()
+            && !first.is_empty()
+        {
+            found.push((
+                (test, label),
+                format!(
+                    "{test}/{label} is held to limits that the checker types in {} and in {last}: \
+                     a label is recorded in one unit, so expectations that share it state their \
+                     limits in one",
+                    first.join(", ")
+                ),
+            ));
+        } else if let [first @ .., last] = units.as_slice()
             && !first.is_empty()
         {
             let earlier: Vec<&str> = first.iter().copied().map(named).collect();

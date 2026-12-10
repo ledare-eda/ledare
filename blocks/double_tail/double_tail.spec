@@ -243,7 +243,7 @@ spec(
                 within(
                     offset.offset,
                     q("0 V"),
-                    r().max_systematic_offset,
+                    absolute = r().max_systematic_offset,
                     label = "systematic_offset",
                 ),
             ],

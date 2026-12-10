@@ -865,8 +865,9 @@ fn limit_role(kind: &str, role: &str) -> &'static str {
         (_, "low") => "low",
         (_, "high") => "high",
         (_, "target") => "target",
-        (_, "tolerance") => "tolerance",
-        (_, "fraction") => "fraction of the target",
+        (_, "absolute") => "tolerance",
+        (_, "relative") => "fraction of the target",
+        (_, "factor") => "factor",
         _ => "limit",
     }
 }

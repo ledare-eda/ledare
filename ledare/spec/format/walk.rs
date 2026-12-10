@@ -324,10 +324,11 @@ impl Walk<'_> {
                         self.field(&mut range.low);
                         self.field(&mut range.high);
                     }
-                    Some(expectation::Limit::Within(tolerance))
-                    | Some(expectation::Limit::WithinRelative(tolerance)) => {
+                    Some(expectation::Limit::Within(tolerance)) => {
                         self.field(&mut tolerance.target);
-                        self.field(&mut tolerance.tolerance);
+                        if let Some(by) = crate::band_mut(tolerance) {
+                            self.expression(by);
+                        }
                     }
                     Some(expectation::Limit::IsTrue(_)) | None => {}
                 }
