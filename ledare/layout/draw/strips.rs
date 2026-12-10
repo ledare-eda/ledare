@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The strips of a layout of several frames (proposals/frame_fill.md, step
+//! The strips of a layout of several frames (proposals/done/frame_fill.md, step
 //! 2): the drawn box cut across into a strip for each frame, which the
 //! block's fill mirrors about its frame's own axes (cell.proto's `FillStrip`,
 //! `Cell.strips`; ledare/toolbox/fill/mirrored.rs's `strips_filled`). The
@@ -277,7 +277,7 @@ fn settled(
 /// rows finally put it. Refused, in the statement's words: a row that
 /// places no subcell alone, a subcell whose own drawing recorded no
 /// height, saying why, and one that the row turns a quarter, which lays
-/// its axis across (proposals/frame_fill.md, step 7).
+/// its axis across (proposals/done/frame_fill.md, step 7).
 fn subcells(axis: &AxisHeight, drawing: &Drawing) -> Result<Vec<Source>, String> {
     let mut found = Vec::new();
     for row in &axis.cells {

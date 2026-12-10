@@ -5,8 +5,9 @@
     A subcell with top and bottom pins of mirror-image nets (`outp` at top, `outn` at bottom on m3)
     placed in a `mirror_y` parent frame, where two columns `op_c` and `on_c` land flush on those
     pins of the same row of cells and are paired by `mirror_y(columns = {op_c: on_c})`
-    (proposals/frame_fill.md, step 19). Because the top and bottom pins stand at disjoint heights,
-    the paired columns do not face each other and pass DRC, LVS and the symmetry test on both PDKs.
+    (proposals/done/frame_fill.md, step 19). Because the top and bottom pins stand at disjoint
+    heights, the paired columns do not face each other and pass DRC, LVS and the symmetry test on
+    both PDKs.
 """
 
 

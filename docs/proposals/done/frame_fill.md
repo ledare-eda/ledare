@@ -5,58 +5,68 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: each frame's fill mirrored about its own axes
 
-Status: proposed on 2026-12-06, from a downstream project's bug report on its
-comparator's charge pump, and its open points decided by the user on that day
-([The user's decisions](#the-users-decisions)). Figures are of main `3733461ca`
-and of the reports cited. Built so far across these pull requests:
+Status: done on 2026-12-10. Steps 1 to 23 are built and merged on main, step 17
+dropped, and the durable decisions are recorded in `docs/internal/decisions/`
+(layout_library.md, routing.md, rows.md, signoff.md, specs.md, blocks.md and
+netlists_and_simulation.md) and in `ledare/toolbox/ngspice/docs/decisions.md`.
+The point left to discuss, a loop closed inside a block, gets a proposal of its
+own (the user's decision 33). The switch model's simplification, which step 23
+allows, is left for later (the user's decision 34). The downstream charge pump
+is expected to drop its three fill violations when it moves its Ledare pin,
+which is unverified until it does. The sections below keep the proposal's text
+as written before and during the work, its citations of the code as they stood
+then.
 
-- **#260:** the proposal.
+Built across these pull requests, in step order:
 
-- **#271 (step 1):** the fill reads strips: `Cell.strips` (cell.proto's
-  `FillStrip`) beside `Cell.top_to_bottom`, refused together; each strip's
-  mirrored parts filled about its own axes, left to right, with a last run
-  beside them (ledare/toolbox/fill/mirrored.rs's `strips_filled`); each strip
-  run's frame kept by pruning; and the count's comparison with every strip's
-  mirror top to bottom dropped, naming the frames (`FillMirrored.frames`,
-  `MirroredFill.frames`). No layout writes the list yet.
+- **#260 (`64d584f41`):** the proposal.
 
-- **#277 (step 2):** the drawing writes each frame's strip. Stick's expansion
-  says what each frame asks of its fill (`Expanded.frame_fills`), and a script's
-  frame states `top_to_bottom = True` with its `axis`. The drawing program
-  writes `Cell.strips` for every layout of several frames: each seam where a
-  frame mirrored left to right keeps its strip as wide on each side of its axis
-  as the gaps allow (draw_rows/strip_edges.rs), and each axis height from the
-  placed rows and the lowering, refused where nothing establishes it. The Python
-  `Cell` and the cell fingerprint carry the strips. The fixtures in
+- **#271 (step 1, `2d3e33d7c`):** the fill reads strips: `Cell.strips`
+  (cell.proto's `FillStrip`) beside `Cell.top_to_bottom`, refused together; each
+  strip's mirrored parts filled about its own axes, left to right, with a last
+  run beside them (ledare/toolbox/fill/mirrored.rs's `strips_filled`); each
+  strip run's frame kept by pruning; and the count's comparison with every
+  strip's mirror top to bottom dropped, naming the frames
+  (`FillMirrored.frames`, `MirroredFill.frames`). No layout wrote the list until
+  step 2.
+
+- **#277 (step 2, `4a60c1b08`):** the drawing writes each frame's strip. Stick's
+  expansion says what each frame asks of its fill (`Expanded.frame_fills`), and
+  a script's frame states `top_to_bottom = True` with its `axis`. The drawing
+  program writes `Cell.strips` for every layout of several frames: each seam
+  where a frame mirrored left to right keeps its strip as wide on each side of
+  its axis as the gaps allow (draw_rows/strip_edges.rs), and each axis height
+  from the placed rows and the lowering, refused where nothing establishes it.
+  The Python `Cell` and the cell fingerprint carry the strips. The fixtures in
   ledare/tests/frame_fill_test pass on both PDKs. The Miller OTA's and
   `beside`'s fill changed; every layout of one frame fills as before, to the
   byte. Built without the `c1, tie, c2` fixture with equal gaps (step 2 below).
 
-- **#274 (step 3):** Stick's `capacitor_units`: the word in the front end, the
-  expansion, the formatter and `stick_edit`; its feet taken by a wire of a track
-  in the channel on the legs' side, each by a stub to a via beyond the row's
-  bound that an order of its own holds, as is every other via on that wire whose
-  stack reaches the plates' metal; two rows' facing feet sharing one via where
-  nothing written parts them; every wire's column in brackets held against the
-  joins written outside its brackets, which a diagram drew on the wrong side
-  before; the feet's rule moved to the graph
+- **#274 (step 3, `daaa9e8dd`):** Stick's `capacitor_units`: the word in the
+  front end, the expansion, the formatter and `stick_edit`; its feet taken by a
+  wire of a track in the channel on the legs' side, each by a stub to a via
+  beyond the row's bound that an order of its own holds, as is every other via
+  on that wire whose stack reaches the plates' metal; two rows' facing feet
+  sharing one via where nothing written parts them; every wire's column in
+  brackets held against the joins written outside its brackets, which a diagram
+  drew on the wrong side before; the feet's rule moved to the graph
   (ledare/layout/routing/unit_feet.rs), which holds a script and a diagram
   alike; rows of units as row images and in the centroid guard;
   procedural_comparisons_test holding diagrams of `pair_single` and `two_bit` to
   their scripts; and fixtures of diagrams of rows of units through DRC, LVS and
   symmetry on both PDKs.
 
-- **#269 (step 4's block, before layout):** `fd_ota`'s schematic, requirements,
-  spec and sizing on both PDKs, without a layout.
+- **#269 (step 4's block, before layout, `a54ae604f`):** `fd_ota`'s schematic,
+  requirements, spec and sizing on both PDKs, without a layout.
 
-- **#282:** `fd_ota`'s slewing activity steps the stage from its reset, as its
-  use does; a sky130A input overshoot of 1.03 of Ledare's estimate of |V_GB|
-  remains a known violation at the highest supply, with two ways to clear it in
-  the block's README.
+- **#282 (`7e53d1a7e`):** `fd_ota`'s slewing activity steps the stage from its
+  reset, as its use does; a sky130A input overshoot of 1.03 of Ledare's estimate
+  of |V_GB| remains a known violation at the highest supply, with two ways to
+  clear it in the block's README.
 
-- **step 4a (draft PR `#396` stacked on `#370`, top-to-bottom
-  `fd_ota_top_to_bottom`):** `blocks/fd_ota/fd_ota_top_to_bottom.stk` draws
-  eight frames side by side aligned at one shared horizontal axis with
+- **#396 (step 4a, `6ee5699d2`), top to bottom, `fd_ota_top_to_bottom`:**
+  `blocks/fd_ota/fd_ota_top_to_bottom.stk` draws eight frames side by side
+  aligned at one shared horizontal axis with
   `align_axes(ground_b, input, loads, output, resistors, cmfb, cmfb_loads, compensation)`
   (step 11): `bias` unmirrored directly in the parent frame with `ground_b` on
   the axis (`M10` `dummies = 1` on `sky130A`, R3), beside seven `mirror_y`-only
@@ -87,11 +97,10 @@ and of the reports cited. Built so far across these pull requests:
   `36.93 / 36.23 ns`, `phase_margin` `61.91°`), and `sky130A`'s post-layout spec
   passes all 31/31 expectations (`Spec: OK`,
   `"after layout, 25 of 225 conditions"`, `phase_margin` `60.96°` idle /
-  `60.90°` swing, `common_mode_settling` `48.28 / 47.48 ns`) measured locally
-  with step 22's ngspice patch (PR `#372`) applied (dependent on PR `#372`
-  landing).
+  `60.90°` swing, `common_mode_settling` `48.28 / 47.48 ns`) with step 22's
+  ngspice patch (#372), which landed before it.
 
-- **step 4b (draft PR #370, left-to-right `fd_ota`):**
+- **#370 (step 4b, `d7337c242`), left to right, `fd_ota`:**
   `blocks/fd_ota/fd_ota.stk` draws the five frames side by side with one subcell
   per frame (`bias_cell`, `input_stage`, `output_stage`, `compensation_stage`,
   `cmfb_stage`), `bias` unmirrored (R3), each symmetric frame mirrored about its
@@ -109,8 +118,8 @@ and of the reports cited. Built so far across these pull requests:
   its placed subcell), `max_area`, and `fd_ota_layout_golden.txtpb`
   (`11,806.9 µm²` sky130A, `15,010.6 µm²` gf180mcuD after step 14 `#351`, MP.9
   plates, and the post-layout fix) pass. Initial `sky130A` post-layout testing
-  under `#372` found two layout-induced failures — `phase_margin` `49.65 deg`
-  from `633.1 Ω` of compensation-path wiring resistance (`M1`/`M2`
+  with step 22's patch found two layout-induced failures — `phase_margin`
+  `49.65 deg` from `633.1 Ω` of compensation-path wiring resistance (`M1`/`M2`
   drain→`RZ`→`CC`→`M6` drain) and `output_range` (`1.3016 V` mean, `45.37 mV`
   3σ) from `SA`/`SB` LOD skew between `M16` (16f) vs `M13` (8f) and `M3`/`M4`
   (dummies) vs `M10` (no dummies) driving the CMFB pair to an 82/18 % split —
@@ -123,39 +132,39 @@ and of the reports cited. Built so far across these pull requests:
   original frame order (`rz_length = 2.5 µm`), whose tied-terminal Miller-path
   wiring resistance (`M1` drain → `RZa` → `CCa` → `M6a` drain) was `289.5 Ω`
   lower (`340.6` vs `630.1 Ω`), bringing step 4a's reordered layout to 31/31
-  passing with `60.90°` worst phase margin under PR `#372`). Pre-layout specs
-  pass all 30 checked expectations on both PDKs (`area` runs only after layout);
+  passing with `60.90°` worst phase margin). Pre-layout specs pass all 30
+  checked expectations on both PDKs (`area` runs only after layout);
   `gf180mcuD`'s full 225-condition post-layout spec passes all 31/31
   expectations (`outp_at_output_low_3sigma` improved `45.72 → 40.51 mV`), and
   `sky130A`'s post-layout spec passes all 31/31 expectations (`Spec: OK`,
-  `"after layout, 25 of 225 conditions"`) measured locally with step 22's
-  ngspice patch (PR `#372`) applied (dependent on PR `#372` landing); PR `#370`
-  stays a draft until PR `#372` merges.
+  `"after layout, 25 of 225 conditions"`) with step 22's ngspice patch (#372),
+  which landed before it.
 
-- **#301 (step 5):** diagnosability of frames side by side. (a) The drawing
-  gives each lowering request its diagram's frames and items (lowering.proto's
-  `Parts`, draw/drawing_parts.rs). A conflict's narrowing drops them whole, by
-  plain solves within 32 trials a level and half of its budget, before rows, and
-  names those that it kept (`Conflict.parts`). A narrowing that stops says its
-  rows by them, not its first 30. Its solves get a fifth of the work limit asked
-  for, 10 at a build's. On `a_three_frames.stk` it now ends with 8 rows where it
-  stopped at 199,510. (b) A strap that lands on a rail's end beyond which the
-  rail lists a column that the strap doesn't: the front end refuses it where
-  nothing can part them (the column at or above the strap's layer, the strap on
-  another rail too, the rail of its PDK's height), and elsewhere the lowering's
-  failure that names them says what to write. Both say to move the join to the
-  strap. No layout moved.
+- **#301 (step 5, `438f69081`):** diagnosability of frames side by side. (a) The
+  drawing gives each lowering request its diagram's frames and items
+  (lowering.proto's `Parts`, draw/drawing_parts.rs). A conflict's narrowing
+  drops them whole, by plain solves within 32 trials a level and half of its
+  budget, before rows, and names those that it kept (`Conflict.parts`). A
+  narrowing that stops says its rows by them, not its first 30. Its solves get a
+  fifth of the work limit asked for, 10 at a build's. On `a_three_frames.stk` it
+  now ends with 8 rows where it stopped at 199,510. (b) A strap that lands on a
+  rail's end beyond which the rail lists a column that the strap doesn't: the
+  front end refuses it where nothing can part them (the column at or above the
+  strap's layer, the strap on another rail too, the rail of its PDK's height),
+  and elsewhere the lowering's failure that names them says what to write. Both
+  say to move the join to the strap. No layout moved.
 
-- **#298 (step 6):** subcells hold rows of capacitor units: a diagram's subcell
-  may draw some of a capacitor's units, its part counting its share and the
-  pairs that it pictures as a script's does; the front end's refusal is gone.
-  `diagram_paired` and `diagram_paired_through` in ledare/tests/
-  paired_tiles_test pass DRC, LVS and the symmetry test on both PDKs.
+- **#298 (step 6, `0e95915f8`):** subcells hold rows of capacitor units: a
+  diagram's subcell may draw some of a capacitor's units, its part counting its
+  share and the pairs that it pictures as a script's does; the front end's
+  refusal is gone. `diagram_paired` and `diagram_paired_through` in
+  ledare/tests/ paired_tiles_test pass DRC, LVS and the symmetry test on both
+  PDKs.
 
-- **#302 (step 7):** frames side by side place rows of cells, and so subcells: a
-  frame's facing reads its rows of cells' cells' shapes by the rules that cells
-  side by side and a row of cells stacked with others keep, one implementation
-  shared with the rows' placement (layout/rows/cell_rules.rs), an
+- **#302 (step 7, `ca3ce26c5`):** frames side by side place rows of cells, and
+  so subcells: a frame's facing reads its rows of cells' cells' shapes by the
+  rules that cells side by side and a row of cells stacked with others keep, one
+  implementation shared with the rows' placement (layout/rows/cell_rules.rs), an
   `exclude_fill`'s members in one frame, and its boxes over two rows as a band
   across; the lowering moves each frame's cells and faces them alike; a frame of
   rows of cells aligns at a tap row or its top or bottom; a meet across frames
@@ -164,10 +173,10 @@ and of the reports cited. Built so far across these pull requests:
   The fixtures `cells_pairs` and `cells_axis` pass on both PDKs; no layout
   golden moved.
 
-- **#306 (step 8):** resistor rows as top-to-bottom images with required
-  `tap = "down" | "up"` (no default) across Stick, procedural scripts, the rows
-  crate, and Python's `passives.resistors`. Drawing `tap = "up"` reflects the
-  canonical `tap = "down"` geometry across y = 0 while keeping
+- **#306 (step 8, `a9a6620b1`):** resistor rows as top-to-bottom images with
+  required `tap = "down" | "up"` (no default) across Stick, procedural scripts,
+  the rows crate, and Python's `passives.resistors`. Drawing `tap = "up"`
+  reflects the canonical `tap = "down"` geometry across y = 0 while keeping
   `flipped`/`turned` terminal ends unchanged; paired resistor rows draw from
   their partner's image (`passives::resistors_as_image` and
   `resistor_image_partners`) so off-midpoint contact arrays (including 1,005 nm
@@ -179,17 +188,17 @@ and of the reports cited. Built so far across these pull requests:
   pass DRC, LVS, matching, symmetry and `strips_test` on both PDKs (plus
   `half_turn_odd_width` at 1,005 nm on `gf180mcuD`).
 
-- **#325 (step 9):** subcells mirrored top to bottom: `Part.top_to_bottom`
-  (strictly the subcell's own fill/axis declaration, never inherited from
-  callees and conferring no pair credit by itself), `Part.top_to_bottom_devices`
-  (strictly verified whole-owned horizontal `mirror_y` paired devices — never
-  `half_turn`, never non-subcell instance rows — from checked whole-frame
-  `mirror_y` passive rows and placed-geometry-checked transistor rows in Stick,
-  and placement-checked `mirror_y` passive row `images` in scripts, composed
-  device-by-device across lone 0°/180° callees), and
-  `Part.left_to_right_devices` (owned pairs where every own occurrence mirrors
-  across vertical `|` and every callee drawing either member stands alone,
-  turned 0°/180°, with `axis` and both members in its own
+- **#325 (step 9, `74ad0aeaa`):** subcells mirrored top to bottom:
+  `Part.top_to_bottom` (strictly the subcell's own fill/axis declaration, never
+  inherited from callees and conferring no pair credit by itself),
+  `Part.top_to_bottom_devices` (strictly verified whole-owned horizontal
+  `mirror_y` paired devices — never `half_turn`, never non-subcell instance rows
+  — from checked whole-frame `mirror_y` passive rows and placed-geometry-checked
+  transistor rows in Stick, and placement-checked `mirror_y` passive row
+  `images` in scripts, composed device-by-device across lone 0°/180° callees),
+  and `Part.left_to_right_devices` (owned pairs where every own occurrence
+  mirrors across vertical `|` and every callee drawing either member stands
+  alone, turned 0°/180°, with `axis` and both members in its own
   `left_to_right_devices`) keep vertical and horizontal pair evidence apart with
   no empty-list fallback; `stick/expansion/declarations.rs::images` emits
   transistor `RowImage { a, b, across: false }` in `DeclaredFrame.images` solely
@@ -230,27 +239,28 @@ and of the reports cited. Built so far across these pull requests:
   symmetry (zero waivers) and `strips_test` on both PDKs, and `refusals_test`
   covers all eight probe refusals on both PDKs; no block layout golden moved.
 
-- **#310 (step 10):** `mirror_y(columns = {a: b})` in Stick's front end and
-  expansion to pair two distinct columns at one x while unwritten columns stay
-  their own images, with `{c: c}` refusal, effective bound/order/transitive
-  checks, `unordered_alike` for distinct pairs, `over_parts`, unpaired-column
-  hints, matched top/bottom boundary pairs for distinct paired columns, free-`y`
-  `about = track` anchoring, and emitted-graph x-equality checking
-  (`check_x_equalities`). Fixtures in ledare/tests/mirror_y_columns_test pass
-  DRC, LVS, matching, symmetry, and `columns_test` on both PDKs.
+- **#310 (step 10, `a58076515`):** `mirror_y(columns = {a: b})` in Stick's front
+  end and expansion to pair two distinct columns at one x while unwritten
+  columns stay their own images, with `{c: c}` refusal, effective
+  bound/order/transitive checks, `unordered_alike` for distinct pairs,
+  `over_parts`, unpaired-column hints, matched top/bottom boundary pairs for
+  distinct paired columns, free-`y` `about = track` anchoring, and emitted-graph
+  x-equality checking (`check_x_equalities`). Fixtures in
+  ledare/tests/mirror_y_columns_test pass DRC, LVS, matching, symmetry, and
+  `columns_test` on both PDKs.
 
-- **#327 (step 11):** aligning frames side by side at their horizontal axes via
-  `AlignLink`, Stick's `align_axes(...)` (decision 18), single-row placement
-  anchors (rail, subcell's recorded `Geometry.twice_axis_y`, or self-image
-  passive row; decision 19), and procedural `place_rows(..., align = (...))`
-  (decision 20). Fixtures in `ledare/tests/frame_fill_test`
-  (`different_net_rails`, `self_image_cap_axis`, `subcells_axes_bottom`,
-  `subcells_axes_rail`, `subcells_aligned_script`) and step 11 refusals pass on
-  both PDKs.
+- **#327 (step 11, `499e2a14b`):** aligning frames side by side at their
+  horizontal axes via `AlignLink`, Stick's `align_axes(...)` (decision 18),
+  single-row placement anchors (rail, subcell's recorded
+  `Geometry.twice_axis_y`, or self-image passive row; decision 19), and
+  procedural `place_rows(..., align = (...))` (decision 20). Fixtures in
+  `ledare/tests/frame_fill_test` (`different_net_rails`, `self_image_cap_axis`,
+  `subcells_axes_bottom`, `subcells_axes_rail`, `subcells_aligned_script`) and
+  step 11 refusals pass on both PDKs.
 
-- **#329 (step 12):** sign-off's `butted_taps` partitions the cell's own fingers
-  (including flattened subcells) within each finger's drawing scope by that
-  drawing's recorded transistor rows (`own_transistor_rows` in
+- **#329 (step 12, `c17ef0acf`):** sign-off's `butted_taps` partitions the
+  cell's own fingers (including flattened subcells) within each finger's drawing
+  scope by that drawing's recorded transistor rows (`own_transistor_rows` in
   `ledare/signoff/cells/cells.rs`), filtering planned fingers by device and
   direction before spatial candidate generation, resolving overlapping `active`
   boxes within a scope by row plan, and recording unresolved ambiguity (with
@@ -263,29 +273,31 @@ and of the reports cited. Built so far across these pull requests:
   the finding's owner, eliminating the cross-frame false positive on `fd_ota`'s
   `M14` and holding interior frames' row ends.
 
-- **#331 (step 13):** frame span and orders for columns whose landings are all
-  in other frames in Stick's front end (`checks.rs`, `shield.rs`, `symmetry.rs`)
-  and expansion (`orders.rs`). A column declared in frame `f` with no own-frame
-  landings and at least one foreign landing falls back to full-frame span
-  `(-1, lines[f].len())` in `f` regardless of `to` wherever heights remain
-  unresolved, while authored vertical relations (`above`, frame band/track
-  order, and horizontal wire/strap run membership) rule out proven disjoint
-  column and band pairs and two such columns landing solely in one shared
-  foreign frame `lf` compare in `lf`; explicit `left_of` checks bound relations
-  and run membership across all frames including foreign via endpoints (backed
-  by expansion's emitted-graph conflict check); `most_gap` stays on proven
-  `span_in_frame` spans; `shield` evaluates a foreign-only signal column landing
-  solely in one neighbouring frame `lf` across `lf`'s heights (using proven
-  `span_in_frame(..., lf)` for candidate shields while still checking any
-  in-between metal whose height can't be ruled out); and `ColumnMetal` carries
-  height spans on runs, joins, and pins so `Bound::Columns`, `Bound::End`, and
-  `withins` emit for multi-frame drops, single-`to` foreign-only columns, and
-  single-station foreign-only columns. Covered by front-end, expansion, and
-  dual-PDK drawn lowering tests (`foreign_column_orders.stk`,
-  `foreign_column_probes.stk`, `foreign_column_drop.stk`, `expansion_e5.rs`),
-  with zero block layout goldens moved.
+- **#331 (step 13, `5d8a45b12`):** frame span and orders for columns whose
+  landings are all in other frames in Stick's front end (`checks.rs`,
+  `shield.rs`, `symmetry.rs`) and expansion (`orders.rs`). A column declared in
+  frame `f` with no own-frame landings and at least one foreign landing falls
+  back to full-frame span `(-1, lines[f].len())` in `f` regardless of `to`
+  wherever heights remain unresolved, while authored vertical relations
+  (`above`, frame band/track order, and horizontal wire/strap run membership)
+  rule out proven disjoint column and band pairs and two such columns landing
+  solely in one shared foreign frame `lf` compare in `lf`; explicit `left_of`
+  checks bound relations and run membership across all frames including foreign
+  via endpoints (backed by expansion's emitted-graph conflict check); `most_gap`
+  stays on proven `span_in_frame` spans; `shield` evaluates a foreign-only
+  signal column landing solely in one neighbouring frame `lf` across `lf`'s
+  heights (using proven `span_in_frame(..., lf)` for candidate shields while
+  still checking any in-between metal whose height can't be ruled out); and
+  `ColumnMetal` carries height spans on runs, joins, and pins so
+  `Bound::Columns`, `Bound::End`, and `withins` emit for multi-frame drops,
+  single-`to` foreign-only columns, and single-station foreign-only columns.
+  Covered by front-end, expansion, and dual-PDK drawn lowering tests
+  (`foreign_column_orders.stk`, `foreign_column_probes.stk`,
+  `foreign_column_drop.stk`, `expansion_e5.rs`), with zero block layout goldens
+  moved.
 
-- **#351 (step 14):** native access lanes (`lane_metal`, `lane_bounds`) take
+- **#351 (step 14, `f18893637`):** native access lanes (`lane_metal`,
+  `lane_bounds`) take
   `tech.drawn_space(&terminal.layer, None, LeastRows::default())` instead of the
   graph-wide maximum segment space (removing `default_space` from `Lanes` /
   `OwnedLanes`, Candidate A), and layerless-object orders in `order_gap` and
@@ -302,7 +314,7 @@ and of the reports cited. Built so far across these pull requests:
   goldens, baselines, and docs (`docs/lowering.md`, `routing.md`, `blocks.md`,
   `netlists_and_simulation.md`).
 
-- **#332 (step 15):** ngspice's KLU interface
+- **#332 (step 15, `ecf7a6f23`):** ngspice's KLU interface
   (`third_party/ngspice/klu_refactor_rgrowth.patch`) checks `klu_rgrowth` after
   `klu_refactor` and `SMPreorder` outside active `klu_refine` real DC solves,
   factors anew with `klu_factor` while keeping the prior `Numeric` object until
@@ -321,25 +333,40 @@ and of the reports cited. Built so far across these pull requests:
   reproducer `third_party/ngspice/klu_refactor_rgrowth_repro.cir`) and recorded
   in `ledare/toolbox/ngspice/docs/decisions.md`.
 
-- **#353 (step 18):** fewer conditions or samples after layout than before. A
-  `.spec` test's
+- **#354 (step 16, `d46cbbefe`):** sky130A's extracted netlists. The extraction
+  prunes weak parallel fill-in paths at 0.1 % (`extresist prune 1e-3`, in
+  ledare/toolbox/extraction/extract.rs) and sets sky130A's well taps at 0 mΩ/sq
+  (`third_party/pdk/sky130_magic_extraction.patch`), keeping transistor
+  diffusion at 1 mΩ/sq, as zeroing it too moved the node on which Magic lumps
+  the StrongARM's `tail` coupling, and with it the block's offset (step 21's
+  cause). `fd_ota`'s sky130A extraction fell from 18,301 to 6,228 resistors and
+  from 5,933 to 2,027 nodes, its largest resistor from 551 GΩ to 788 kΩ. Across
+  all 173 block symmetry and post-layout tests on both PDKs no pass or fail
+  changed and no symmetry mismatch appeared, and summed elapsed action time fell
+  38.9 % on sky130A. Recorded in
+  [decisions/signoff.md](../../internal/decisions/signoff.md#extraction).
+
+- **Step 17, dropped:** a per-test transient solver, dropped after step 16's
+  measurements (the user's decision 22); see Not chosen.
+
+- **#353 (step 18, `cf51a1f25`):** fewer conditions or samples after layout than
+  before. A `.spec` test's
   `after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")`
   runs a strict subset of its pre-layout conditions, or fewer Monte Carlo
   samples, in the post-layout spec, validated on both checks and recorded in
   `SpecReport.postlayout_subsets`. The sign-off table keeps `Spec` rated `OK`
   with a post-layout subset clause after its rating, and the report, table and
-  views state the coverage left out. Step 17 (a per-test transient solver) was
-  dropped after step 16's measurements; see Not chosen.
+  views state the coverage left out.
 
-- **#347 (step 19):** cell-pin height overlap for paired `mirror_y` columns.
-  `ledare/layout/stick/expansion/orders.rs`'s `facing_on` compares columns that
-  meet only at pins of one `Def::Cells` row by their placed pin y-ranges
-  (extending runs from `made.chain` endpoints, including cross-frame columns,
-  across flush `Pin` stations, `Via.at`, `Via.on`, and gap vias directly between
-  two pins of that row), so columns landing on disjoint top and bottom pins of
-  the same row of cells no longer emit a conflicting `left_of(a, b)` under
-  `mirror_y(columns = {a: b})`, while overlapping, touching, crossed,
-  same-direction, and passing-through runs remain refused.
+- **#347 (step 19, `fc4454f4f`):** cell-pin height overlap for paired `mirror_y`
+  columns. `ledare/layout/stick/expansion/orders.rs`'s `facing_on` compares
+  columns that meet only at pins of one `Def::Cells` row by their placed pin
+  y-ranges (extending runs from `made.chain` endpoints, including cross-frame
+  columns, across flush `Pin` stations, `Via.at`, `Via.on`, and gap vias
+  directly between two pins of that row), so columns landing on disjoint top and
+  bottom pins of the same row of cells no longer emit a conflicting
+  `left_of(a, b)` under `mirror_y(columns = {a: b})`, while overlapping,
+  touching, crossed, same-direction, and passing-through runs remain refused.
   `ledare/layout/stick/frontend/checks.rs` agrees by deferring pairs whose
   line-index overlap meets only at bracketed `Def::Cells` pin landings (without
   passing strictly through that row) to expansion while keeping `Bound::Columns`
@@ -350,10 +377,10 @@ and of the reports cited. Built so far across these pull requests:
   matching, symmetry, and `columns_test` on both PDKs; no existing block layout
   golden moved.
 
-- **step 20:** KLU's escalation steps skip the marginal `0.1` tolerance
-  (`tol_ladder` narrowed from `{0.1, 0.5, 1.0}` to `{0.5, 1.0}`, keeping
-  `KLU_RGROWTH_FACTOR_TARGET = 1e-2`). Eliminates the marginal `tol = 0.1`
-  Newton stalls on `fd_ota`'s smaller `sky130A` extracted netlists
+- **#355 (step 20, `6ba3544a4`):** KLU's escalation steps skip the marginal
+  `0.1` tolerance (`tol_ladder` narrowed from `{0.1, 0.5, 1.0}` to `{0.5, 1.0}`,
+  keeping `KLU_RGROWTH_FACTOR_TARGET = 1e-2`). Eliminates the marginal
+  `tol = 0.1` Newton stalls on `fd_ota`'s smaller `sky130A` extracted netlists
   (`prune1e-3_tap0` solves all four corners in 45.4–49.1 s at exact SPARSE
   iteration counts `9,045`–`9,087` with 0 rejected timepoints and `<= 4.98e-8 V`
   vs SPARSE, down from 66–184 s and a >900 s timeout on `fs_hl`, taking 4
@@ -371,8 +398,22 @@ and of the reports cited. Built so far across these pull requests:
   Regressed by `//third_party/ngspice:klu_refactor_rgrowth_test` and recorded in
   `ledare/toolbox/ngspice/docs/decisions.md`.
 
-- **step 22:** ngspice defers B-source parse-tree arithmetic range errors
-  (`E_PARMVAL` in `PTeval` / `ASRCload`,
+- **#363 (step 21, `69940a00b`):** a net's coupling capacitance lumped on one
+  node. The extraction moves single-attachment inter-net and floating-fill
+  coupling on port-less multi-node resistive nets from Magic's one attachment
+  node to the net's electrical 1-median, weighted by device terminals and
+  splitting near-ties within 1 % equally
+  (ledare/toolbox/extraction/coupling_center.rs), conserving each net pair's
+  capacitance; ported nets stay lumped. `named.rs` breaks near-tied largest
+  capacitances by node name, and the symmetry report, the sign-off table and its
+  view add a non-gating `Coupling placement` note across mirrored terminals.
+  Every centred `tail` bus now sits at 0–0.011 Ω, and across the symmetry,
+  post-layout and framework suites no pass or fail changed and no new symmetry
+  mismatch appeared. Recorded in
+  [decisions/signoff.md](../../internal/decisions/signoff.md#extraction).
+
+- **#372 (step 22, `b66c0cfa3`):** ngspice defers B-source parse-tree arithmetic
+  range errors (`E_PARMVAL` in `PTeval` / `ASRCload`,
   `third_party/ngspice/ifeval_discarded_errors.patch`) inside retryable Newton
   solves (`NIiter`, `CKTop`, `DCtran` timepoint retry loop, `DCtrCurv` and
   `EVTop` continuation + fallback), discarding buffered errors whenever any
@@ -394,11 +435,12 @@ and of the reports cited. Built so far across these pull requests:
   reproducer `third_party/ngspice/ifeval_discarded_errors_repro.cir`) and
   recorded in `ledare/toolbox/ngspice/docs/decisions.md`.
 
-- **step 23:** KLU's block triangular form matches a circuit matrix's columns as
-  an MNA preorder does, by a structural heuristic, before it searches any
-  augmenting path (`third_party/ngspice/klu_btf_mna_matching.patch`), with the
-  circuit matrix unchanged. On `fd_ota`, the spread of KLU's non-zeros across 7
-  card orderings falls from 1.48–1.67 times to 1.02, no ordering escalates to
+- **#390 (step 23, `c5199f7d2`):** KLU's block triangular form matches a circuit
+  matrix's columns as an MNA preorder does, by a structural heuristic, before it
+  searches any augmenting path
+  (`third_party/ngspice/klu_btf_mna_matching.patch`), with the circuit matrix
+  unchanged. On `fd_ota`, the spread of KLU's non-zeros across 7 card orderings
+  falls from 1.48–1.67 times to 1.02, no ordering escalates to
   `Common->tol = 0.5`, and four 225 ns transients take 0.64 of the CPU on
   `gf180mcuD` and 0.21 on `sky130A`; 94 of 102 sampled decks of every block stay
   bit-identical (`fd_ota`'s within `5.7e-9 V`), and 115 of 121 spec reports
@@ -406,7 +448,15 @@ and of the reports cited. Built so far across these pull requests:
   own tie-breaking was measured on those decks, not shown for every circuit.
   Regressed by `//third_party/ngspice:klu_btf_mna_matching_test` (with
   reproducer `third_party/ngspice/klu_btf_mna_matching_repro.cir`) and recorded
-  in `ledare/toolbox/ngspice/docs/decisions.md`.
+  in `ledare/toolbox/ngspice/docs/decisions.md`. Its first version, a zero
+  diagonal on every node equation, was reworked into this matching (the user's
+  decision 32), and #383, which tightened step 21's tie tolerance instead, was
+  closed (the user's decision 31).
+
+Proposed on 2026-12-06, from a downstream project's bug report on its
+comparator's charge pump, and its open points decided by the user on that day
+([The user's decisions](#the-users-decisions)). Figures are of main `3733461ca`
+and of the reports cited.
 
 A block's fill follows its symmetry where the symmetry is stated: a frame of a
 layout of frames side by side gets fill mirrored about its own axes, left to
@@ -421,7 +471,7 @@ and Stick gains `capacitor_units` so that both of its layouts are diagrams.
 A block's symmetry statements speak of their frame, but its fill has one mirror
 for the whole cell. The fill is mirrored left to right about x = 0, which is the
 first frame's axis, and top to bottom only in a layout of one frame
-([layout.md](../layout.md#fill)). So in a layout of several frames:
+([layout.md](../../layout.md#fill)). So in a layout of several frames:
 
 - **A left-right pair in any frame but the first gets fill that ignores its
   axis.** stick_format.md says so: "The block keeps one axis, its first frame's,
@@ -460,8 +510,8 @@ that the whole drawing is its own image top to bottom, which only a statement of
 the whole layout could make, and no statement in a frame among several speaks of
 the whole layout. Stick kept the rule when it took over from pictures
 (`b10995d33`). The capacitor pairs proposal accepted it as a stated limit
-([Several frames](done/capacitor_pairs.md#several-frames)). Then #82 narrowed
-the flag to a request for mirrored fill, with no claim about the drawing and no
+([Several frames](capacitor_pairs.md#several-frames)). Then #82 narrowed the
+flag to a request for mirrored fill, with no claim about the drawing and no
 check of it, which removed the reason for the limit. The rule stayed.
 
 ## Where the code stands
@@ -963,9 +1013,9 @@ it, but the diagram's rows and tracks are fixed in its text.
       `mirror_y`-only subcells, `mirror_y(columns = {...})`, and `align_axes`
       were needed to cut the layout cleanly across one shared horizontal axis.
       With steps 8–12, 14, 18, 19, and 21 on `main`,
-      `blocks/fd_ota/fd_ota_top_to_bottom.stk` (draft PR `#396` stacked on
-      `#370`) draws eight frames side by side (`bias` unmirrored directly on
-      `ground_b` beside seven `mirror_y`-only subcells with no `|`, aligned via
+      `blocks/fd_ota/fd_ota_top_to_bottom.stk` (#396) draws eight frames side by
+      side (`bias` unmirrored directly on `ground_b` beside seven
+      `mirror_y`-only subcells with no `|`, aligned via
       `align_axes(ground_b, input, loads, output, resistors, cmfb, cmfb_loads, compensation)`,
       with opposite resistor taps, `mirror_y(columns = {...})` differential
       columns including flush `m3` pin straps for `xa`/`xb` on `input_c`,
@@ -980,8 +1030,8 @@ it, but the diagram's rows and tracks are fixed in its text.
       expectations); `sky130A` applies decision 25's 25-condition `after_layout`
       subset on `slewing` and `common_mode_loop` and passes all 31/31
       expectations (`phase_margin` `60.96°` idle / `60.90°` swing,
-      `common_mode_settling` `48.28 / 47.48 ns`) measured locally with step 22's
-      ngspice patch (PR `#372`) applied (dependent on PR `#372` landing).
+      `common_mode_settling` `48.28 / 47.48 ns`) with step 22's ngspice patch
+      (#372).
     - **4b, left to right, exceeded the lowering's limits drawn flat.** Each of
       its five frames lowers alone, but two together exhaust the decide pass's
       budget, and the full diagram left thousands of choices open, mostly tracks
@@ -997,10 +1047,10 @@ it, but the diagram's rows and tracks are fixed in its text.
       (notes/fd_ota_lowering/README.md on branch `t3/fd-ota-left-to-right-wip`).
       So both layouts are drawn with a subcell per frame once step 7 lands. With
       steps 7, 12, 14, 18, and 21 on `main`, the five-subcell left-to-right
-      diagram (`blocks/fd_ota/fd_ota.stk`, draft PR #370) lowers and passes
-      pre-layout specs (all 30 checked expectations on both PDKs; `area` runs
-      only after layout; `sky130A` worst pre-layout phase margin `61.45°`), DRC,
-      LVS, matching (with `10 × 30.4 µm` MP.9 plates on gf180mcuD), symmetry (0
+      diagram (`blocks/fd_ota/fd_ota.stk`, #370) lowers and passes pre-layout
+      specs (all 30 checked expectations on both PDKs; `area` runs only after
+      layout; `sky130A` worst pre-layout phase margin `61.45°`), DRC, LVS,
+      matching (with `10 × 30.4 µm` MP.9 plates on gf180mcuD), symmetry (0
       mismatches, 0 fill-caused exceptions), sign-off, `fd_ota_strips_test`, and
       its layout golden on both PDKs (`11,806.9 µm²` on sky130A, `15,010.6 µm²`
       on gf180mcuD, after splitting `M16` into two rows matching `M13 | M14` — 8
@@ -1011,12 +1061,11 @@ it, but the diagram's rows and tracks are fixed in its text.
       layout in its original frame order (`rz_length = 2.5 µm`), whose
       tied-terminal Miller-path wiring resistance (`M1` drain → `RZa` → `CCa` →
       `M6a` drain) was `289.5 Ω` lower (`340.6` vs `630.1 Ω`) and whose
-      reordered layout at `2.7 µm` passes 31/31 with `60.90°` worst phase margin
-      under PR `#372`). `gf180mcuD` passes its full 225-condition post-layout
-      spec (all 31/31 expectations); `sky130A` applies decision 25's
-      25-condition `after_layout` subset on `slewing` and `common_mode_loop` and
-      passes all 31/31 expectations measured locally with step 22's ngspice
-      patch (PR `#372`) applied (dependent on PR `#372` landing).
+      reordered layout at `2.7 µm` passes 31/31 with `60.90°` worst phase
+      margin). `gf180mcuD` passes its full 225-condition post-layout spec (all
+      31/31 expectations); `sky130A` applies decision 25's 25-condition
+      `after_layout` subset on `slewing` and `common_mode_loop` and passes all
+      31/31 expectations with step 22's ngspice patch (#372).
 
 05. **Diagnosability of frames side by side.** Two problems that step 4b met,
     reproduced on branch `t3/fd-ota-left-to-right-wip` (its
@@ -1823,7 +1872,7 @@ it, but the diagram's rows and tracks are fixed in its text.
 
     - **Relation to `composition.md`'s decision 6 ("One axis across frames").**
       This step is separate from `composition.md`'s decision 6
-      ([Symmetry within and across frames](done/composition.md#symmetry-within-and-across-frames)).
+      ([Symmetry within and across frames](composition.md#symmetry-within-and-across-frames)).
       Decision 6 is about left-to-right (`mirror_x`) symmetry of two distinct
       frames placed as mirror images of each other about a third frame's
       vertical `x` axis (`place_frames(..., mirrored=("left", "right"))`), with
@@ -2082,25 +2131,25 @@ it, but the diagram's rows and tracks are fixed in its text.
           gap by one grid step (`tech.grid()` nm) so both axes share grid
           parity.
     - **Documentation.**
-      - [stick_format.md](../stick_format.md#subcells) ("Subcells",
-        [The layout and its frames](../stick_format.md#the-layout-and-its-frames),
-        and [Other statements](../stick_format.md#other-statements)): document
-        `align_axes(*items)` and explain how to cut a block mirrored top to
-        bottom — one subcell per frame, side by side, each mirrored top to
-        bottom, aligned at their shared horizontal axis with `align_axes`, with
-        any unmirrored frame placed by `align = "top" | "bottom"` (or its rail
-        in `align_axes`), and cross-reference step 10's
+      - [stick_format.md](../../stick_format.md#subcells) ("Subcells",
+        [The layout and its frames](../../stick_format.md#the-layout-and-its-frames),
+        and [Other statements](../../stick_format.md#other-statements)):
+        document `align_axes(*items)` and explain how to cut a block mirrored
+        top to bottom — one subcell per frame, side by side, each mirrored top
+        to bottom, aligned at their shared horizontal axis with `align_axes`,
+        with any unmirrored frame placed by `align = "top" | "bottom"` (or its
+        rail in `align_axes`), and cross-reference step 10's
         `mirror_y(columns = {a: b})` for pairing differential columns in the gap
         between frames.
-      - [layout.md](../layout.md#subcells) ("Subcells" and
-        [Frames side by side](../layout.md#frames-side-by-side)): replace step
-        7's statement that a frame holding only cells aligns only at a tap row
-        or its top/bottom, and explain cutting a top-to-bottom mirrored block
-        into subcells side by side aligned at their axes.
-      - [procedural_layouts.md](../procedural_layouts.md#the-rows) ("The rows"
-        and [Subcells](../procedural_layouts.md#subcells)): document that
-        `place_rows(..., align = (...))` accepts single-subcell `cells` rows and
-        self-image passive rows beside rails.
+      - [layout.md](../../layout.md#subcells) ("Subcells" and
+        [Frames side by side](../../layout.md#frames-side-by-side)): replace
+        step 7's statement that a frame holding only cells aligns only at a tap
+        row or its top/bottom, and explain cutting a top-to-bottom mirrored
+        block into subcells side by side aligned at their axes.
+      - [procedural_layouts.md](../../procedural_layouts.md#the-rows) ("The
+        rows" and [Subcells](../../procedural_layouts.md#subcells)): document
+        that `place_rows(..., align = (...))` accepts single-subcell `cells`
+        rows and self-image passive rows beside rails.
     - **Fixtures** (in `ledare/tests/frame_fill_test` or a sibling package, on
       both `sky130A` and `gf180mcuD`, checked through DRC, LVS, the symmetry
       test, and the fill strips' check; no fixture today covers a cut of a block
@@ -2494,7 +2543,7 @@ it, but the diagram's rows and tracks are fixed in its text.
         exact Schur complement (pruning `< 1e-21 F` pairs when endpoints are
         covered). `ledare/toolbox/extraction/small_resistors.rs` then contracts
         any edge under `1 mΩ` that Magic left behind, refusing pin-to-pin merges
-        ([decisions/signoff.md](../internal/decisions/signoff.md#extraction)).
+        ([decisions/signoff.md](../../internal/decisions/signoff.md#extraction)).
 
     - **Options for shrinking extracted netlists safely.** Each option below is
       evaluated on `fd_ota` (`0092d404`: `4,983` nodes, `6,625` equations,
@@ -2537,7 +2586,7 @@ it, but the diagram's rows and tracks are fixed in its text.
         `minres 1000`.* Raising `minres` to `1 Ω` shorts `755` real `met1`
         resistors (`0.1–1 Ω`), causing `15.3%` (`16 Ω`) DC error on `vss` and
         risking Magic's port-merge bug;
-        [decisions/signoff.md](../internal/decisions/signoff.md#extraction)
+        [decisions/signoff.md](../../internal/decisions/signoff.md#extraction)
         already rejected it. Contracting only `< 5 mΩ` (`< 10 mΩ` and `< 100 mΩ`
         are virtually identical since only `8` resistors lie in `10–100 mΩ`)
         removes only the artificial `1 mΩ/sq` tap resistance (`0.316%` /
@@ -2550,9 +2599,9 @@ it, but the diagram's rows and tracks are fixed in its text.
         before `ResEliminateNodes` runs, avoiding post-hoc shorting if Magic's
         zero-ohm path passes port-preservation and `extraction_rules_test`.
       - *D. Re-enabling Magic's `extresist prune` (`1e-4`–`1e-2`).*
-        [decisions/signoff.md](../internal/decisions/signoff.md#extraction) set
-        `extresist prune 0` to keep the Magic 8.3.703 upgrade separate from a
-        new accuracy policy, not because a small prune tolerance failed
+        [decisions/signoff.md](../../internal/decisions/signoff.md#extraction)
+        set `extresist prune 0` to keep the Magic 8.3.703 upgrade separate from
+        a new accuracy policy, not because a small prune tolerance failed
         qualification. Post-hoc on `0092d404`, Magic's unmodified
         `ResEliminateNodes + resPruneResistors` loop removes only `14%` because
         it enforces `newcount <= d` before pruning new fill-ins and caps
@@ -2590,7 +2639,7 @@ it, but the diagram's rows and tracks are fixed in its text.
         (`extresist ignore vss vdd`) removes `74.6%` of resistors and `3,661`
         nodes, leaving `ibias` untouched (`2,483` R), but conflicts directly
         with
-        [decisions/signoff.md](../internal/decisions/signoff.md#the-symmetry-test):
+        [decisions/signoff.md](../../internal/decisions/signoff.md#the-symmetry-test):
         `fd_ota` has `29.7–64.5 Ω` pin-to-source/drain on `vss` and
         `65.3–81.7 Ω` on `vdd` (`180 µA` per second-stage driver and `~540 µA`
         total bias current, producing tens of millivolts of real IR drop), and
@@ -2619,7 +2668,7 @@ it, but the diagram's rows and tracks are fixed in its text.
          transfer, deterministic ordering)* in `ledare/toolbox/extraction/`
          beside `small_resistors.rs` and `floating.rs` (or in `ResSimple.c`),
          and record the qualified approximation policy in
-         [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
+         [decisions/signoff.md](../../internal/decisions/signoff.md#extraction).
       3. *Reject:* omitting `vss`/`vdd` resistance (`F`), raising `minres` to
          `1 Ω` (`C1`), degree-2 series merging (`A`, zero effect), `1%` pruning
          (`E3`, breaks symmetry margins), and unguarded absolute-threshold
@@ -2927,7 +2976,7 @@ it, but the diagram's rows and tracks are fixed in its text.
         | `ota_fast` (`sky130A`) | 470.0 s | 340.3 s | +129.7 s | 1.38× |
 
       Adopted and recorded in
-      [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
+      [decisions/signoff.md](../../internal/decisions/signoff.md#extraction).
 
 <!-- Step 17 (per-test transient_solver) was dropped after step 16's
      measurements — see Not chosen. -->
@@ -3744,7 +3793,7 @@ it, but the diagram's rows and tracks are fixed in its text.
           pin lumping (`0.03–2.51 Ω` on `vdd`, `vss`, `clkb`, `inn`) remains
           visibly surfaced in the report, table, and sign-off view. Adopted and
           recorded in
-          [decisions/signoff.md](../internal/decisions/signoff.md#extraction).
+          [decisions/signoff.md](../../internal/decisions/signoff.md#extraction).
 
 22. **An arithmetic error in a discarded iterate.** Step 4b's `fd_ota` `sky130A`
     post-layout pool failed on 50 of its first 71 decks in Ledare's solver
@@ -3985,8 +4034,8 @@ moves its Ledare pin. That is unverified until it does.
 - signoff.md, "A layout whose top cell's fill is mirrored across its drawn box's
   middle row ...": the count's comparison, and the frames that
   fill_mirrored.proto and the line name.
-- The docs: layout.md's [Fill](../layout.md#fill) and its paragraph on pairs in
-  frames side by side, which keeps `exclude_fill` for GF180MCU's merged
+- The docs: layout.md's [Fill](../../layout.md#fill) and its paragraph on pairs
+  in frames side by side, which keeps `exclude_fill` for GF180MCU's merged
   exclusions but no longer for the fill's symmetry, and its rows of capacitor
   units; stick_format.md's symmetry statements, its subcells' axis, its passive
   rows, halves, wires and channels, what the order binds, and `exclude_fill`;
@@ -4091,7 +4140,7 @@ moves its Ledare pin. That is unverified until it does.
   `fd_ota`'s post-layout evidence and the threshold and tolerance-ladder
   measurements.
 - `signoff.md`, `specs.md`, `blocks.md` and
-  [bench_format.md](../bench_format.md) (step 18): qualifies `signoff.md`'s
+  [bench_format.md](../../bench_format.md) (step 18): qualifies `signoff.md`'s
   "Post-layout specs run the same spec on the extracted netlist" so a test may
   declare
   `after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")` for
@@ -4102,7 +4151,7 @@ moves its Ledare pin. That is unverified until it does.
   omitted coverage while keeping `Spec` rated `OK` with a `Resting` clause
   (`POSTLAYOUT_SUBSET`) and the block finished; leaves `miller_ota`'s full
   225-condition decision unchanged and records the `over`/`per` preservation
-  rule for [spec_reductions.md](done/spec_reductions.md).
+  rule for [spec_reductions.md](spec_reductions.md).
 - routing.md, Stick symmetry and column facing (step 19): `expansion/orders.rs`
   (`facing_on`) compares columns that meet only at pins of one `Def::Cells` row
   by their placed pin y-ranges (extended along each run's vertical direction),
@@ -4323,16 +4372,38 @@ Of 2026-12-09:
     netlister writes, KLU without BTF, or a card order that Ledare writes; and
     park tightening step 21's tie tolerance (PR #383).
 
+Of 2026-12-10:
+
+31. **#383 is closed.** It tightened step 21's coupling-centre tie tolerance to
+    0.1 %. Step 23 fixes KLU's ordering instead, without moving capacitance, so
+    the tie tolerance stays at 1 %.
+32. **Step 23 was reworked.** Its first version added a zero diagonal to every
+    node equation. The user rejected it after a conceptual review: it mutated
+    the matrix, so that `gshunt` and gmin stepping reached nodes that only
+    sources touch, a `.nodeset` or `.ic` on one took effect where KLU refused
+    it, and an inductor's terminal and branch matched their zero diagonals; and
+    a floating VCVS was a counterexample that kept the card-order lottery. The
+    MNA-aware matching of BTF that merged replaced it.
+33. **A loop closed inside a block gets a proposal of its own**, PR #402
+    (`docs/proposals/loops_inside_blocks.md`, not on main when this proposal
+    closed), which measures it by Tian's method, with the break named as a
+    device terminal.
+34. **The switch model's simplification is recorded, not made.** The switch's
+    control's resistor and source stand first in their module as a mitigation of
+    KLU's maximum matching in card order, which step 23's MNA-aware matching
+    (`klu_btf_mna_matching.patch`) now removes. So the placement could be
+    simplified later, and the control's cards perhaps returned to the step-2
+    VCVS card, measured on more than Linux, as the original failures depended on
+    the machine's arithmetic (`ledare/toolbox/ngspice/docs/decisions.md`, the
+    switch's entry, and [Left for later](#left-for-later)).
+
 ## Open, to discuss
 
-- **A loop closed inside a block.** `LoopGain` reads a fixture's net and source,
-  so it can't measure `fd_ota`'s CMFB loop, which closes through its `cm` net.
-  Driving the reference misreads it (43.6 dB and 68.0° on gf180mcuD against 78.6
-  dB and 72.4° broken by hand at the CMFB pair's gate), so the block's spec
-  stands in a common-mode settling requirement. A measurement that breaks the
-  loop inside the block (Middlebrook's voltage injection, or Tian's method,
-  which is exact where a gate draws current at crossover) was discussed, not
-  decided.
+Nothing is open. A loop closed inside a block, such as `fd_ota`'s CMFB loop,
+which `LoopGain` can't measure, gets a proposal of its own, PR #402
+(`docs/proposals/loops_inside_blocks.md`), by Tian's method, with the break
+named as a device terminal (the user's decision 33). The other point once listed
+here, an arithmetic error in a discarded iterate, became step 22.
 
 ## Not chosen
 
@@ -4522,8 +4593,8 @@ Of 2026-12-09:
   sharing a top-level condition formula to avoid repetition.
 - **Silent post-layout subsets without `why` or omitted-count reporting (step
   18).** Violates Ledare's explicitness rule (`decisions.md`,
-  [spec_reductions.md](done/spec_reductions.md)) and lets a 25-condition
-  post-layout pass masquerade as a 225-condition pass.
+  [spec_reductions.md](spec_reductions.md)) and lets a 25-condition post-layout
+  pass masquerade as a 225-condition pass.
 - **Flat `postlayout_*` keywords, `subset(...)` on `conditions`, or per-measure
   `monte_carlo(..., after_layout = N)` (options 18-S2, 18-S3).** Flat keywords
   repeat the `postlayout_` prefix across coupled arguments; `subset(...)` splits
@@ -4573,7 +4644,7 @@ Of 2026-12-09:
 
 - `within` bands and `half_turn` statements marking their bands' fill.
 - One vertical axis across frames (composition.md's decision 6,
-  [Symmetry within and across frames](done/composition.md#symmetry-within-and-across-frames)):
+  [Symmetry within and across frames](composition.md#symmetry-within-and-across-frames)):
   two frames placed as mirror images left to right about a third frame's
   vertical axis would mirror their strips about it (separate from step 11's
   shared horizontal axis).
@@ -4613,3 +4684,14 @@ Of 2026-12-09:
   pin-lumping asymmetry on ported nets (`vdd`, `vss`, `clkb`, `inn`, etc.)
   without regressing `fd_ota` KLU fill-in, and calibrating pass/fail gating for
   the coupling-placement symmetry diagnostic (step 21).
+- A simpler switch model (the user's decision 34). The switch's control's
+  resistor and source stand first in their module, and its control is a resistor
+  and a VCCS rather than the step-2 VCVS, to mitigate KLU's maximum matching
+  taking columns in card order, whose augmenting paths ran through the control
+  into the circuit (`ledare/toolbox/ngspice/docs/decisions.md`, "A switch is a
+  behavioural current source of its law, ...", its bullet "The control's
+  resistor and source first in their module"). Step 23's MNA-aware matching
+  (`klu_btf_mna_matching.patch`) removes that cause, so the placement could be
+  simplified, and the control's cards perhaps returned to the step-2 VCVS card,
+  measured on more than Linux, since the original failures depended on the
+  machine's arithmetic.

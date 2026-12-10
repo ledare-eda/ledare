@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Nested top-to-bottom capacitor-pair subcell wrapper (proposals/frame_fill.md,
+"""Nested top-to-bottom capacitor-pair subcell wrapper (proposals/done/frame_fill.md,
 step 9): `caps` calls `top_to_bottom()` before `place_rows([c1, c2], images =
 [("c1", "c2")])`, `wrapper` wraps `caps` and explicitly declares
 `top_to_bottom(axis = "inner")` before `place_rows([cells("inner", caps)])` so

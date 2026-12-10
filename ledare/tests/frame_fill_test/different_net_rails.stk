@@ -6,7 +6,7 @@
     left, vdd on the right) and different frame heights, aligned at their horizontal axes by
     `align_axes(left, right)` with no inter-frame rail strap, carrying mirrored differential outputs
     (`outn` / `outp`) across the gap through paired columns (`mirror_y(columns = {outn_col:
-    outp_col})`) (proposals/frame_fill.md, steps 10 and 11).
+    outp_col})`) (proposals/done/frame_fill.md, steps 10 and 11).
 """
 
 layout(

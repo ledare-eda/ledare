@@ -2707,8 +2707,8 @@ zeroing `*ndiff` flipped `strongarm`'s `tail` root across its `4.38 Ω` bus and
 shifted systematic offset by `+0.54 mV`, whereas zeroing taps alone keeps `tail`
 and all `strongarm` offsets bit-identical while retaining 100 % of `fd_ota`'s
 and the other 15 `sky130A` blocks' shrinkage). Qualified across all `173` block
-`symmetry` and `postlayout` tests on both PDKs (`fd_ota` has no layout on `main`
-yet and its `sky130A` post-layout awaits step 15's KLU ladder fix),
+`symmetry` and `postlayout` tests on both PDKs (`fd_ota` had no layout on `main`
+then; its layouts landed with steps 4a and 4b of proposals/done/frame_fill.md),
 `extresist prune 1e-3` plus taps at `0` shrinks active `sky130A` blocks by
 `37–77 %` in resistors (`fd_ota` `18,301 -> 6,228` R, `5,933 -> 2,027` nodes,
 max `551 GΩ -> 788 kΩ`, `0` `≥ 1 MΩ`), moves exact matched terminal-pair DC
@@ -2831,8 +2831,9 @@ On a port-less multi-node resistive net (such as a differential pair's `tail`),
 Magic's `extresist` still lumps all inter-net coupling and floating-fill
 coupling onto one arbitrary `capsnode` (the subnode of largest float32
 `rn_area`, breaking ties in tile order), which can bias a symmetric net onto one
-branch and flip sign under unrelated extraction tweaks (proposals/frame_fill.md,
-step 21). `ledare/toolbox/extraction/coupling_center.rs` runs after
+branch and flip sign under unrelated extraction tweaks
+(proposals/done/frame_fill.md, step 21).
+`ledare/toolbox/extraction/coupling_center.rs` runs after
 `small_resistors::fold` (so every remaining resistor is `>= 1 mΩ`) and before
 `floating::eliminate` (so floating-fill couplings are centred before Schur
 elimination turns them into substrate and inter-net terms): for any port-less
@@ -3868,8 +3869,8 @@ and worst port differences, and the sign-off table and view expose the
 diagnostic on its own `Coupling placement` line (`Family::COUPLING_PLACEMENT`,
 rated `Rating::NOTE`, excluded from pass/fail counts, unlisted when empty) with
 interactive layout places so asymmetric lumping stays visible on both port-less
-nets and off-axis ports (proposals/frame_fill.md, step 21). *Rejected:* gating
-on coupling placement immediately (ports stay lumped for now and carry
+nets and off-axis ports (proposals/done/frame_fill.md, step 21). *Rejected:*
+gating on coupling placement immediately (ports stay lumped for now and carry
 `0.03–2.5 Ω` off-axis pin differences, and port-less residuals on Magic's
 asymmetrically simplified buses such as `folded_cascode` `bpc` and `double_tail`
 `tail1` need calibration before setting a hard limit).

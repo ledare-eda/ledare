@@ -7,7 +7,7 @@ SPDX-License-Identifier: Apache-2.0
 
 Status: proposed on 2026-12-07 (decided on 2026-12-08) against `main`, following
 [shared_via_any_offset.md](done/shared_via_any_offset.md) (PR #320,
-`280275b08`), [frame_fill.md](frame_fill.md), the exact 128-bit bound
+`280275b08`), [frame_fill.md](done/frame_fill.md), the exact 128-bit bound
 propagation landed in PR #312 (`bfad44e52`), and the `cpsat.cc` exact
 simplification landed in PR #330 (`2acd0bf36`). Design choices are recorded in
 [Decided](#decided); with PR #320 and PR #330 on `main`, Step 0 is ready to
@@ -51,8 +51,8 @@ through a **declarative construction catalogue**:
 
 The history of [shared_via_any_offset.md](done/shared_via_any_offset.md) (PRs
 #206, #247, #254, #266, #270, #272, and PR #320) and
-[frame_fill.md](frame_fill.md) (Step 5b) shows the same structural failure mode
-repeating across features:
+[frame_fill.md](done/frame_fill.md) (Step 5b) shows the same structural failure
+mode repeating across features:
 
 1. **Expansion guesses geometry before geometry exists.** Every rule added for
    two rows' joins on one wire approximated the lowering's rules from PDK
@@ -719,10 +719,10 @@ Three sets of measurements informed this proposal:
    - Exact gating (`sum(z) == b_active`) eliminated the 3×–11× tie-break
      inflation seen when inactive neighbor-order binaries were left
      unconstrained.
-3. **Multi-frame scaling lesson ([frame_fill.md](frame_fill.md), Step 4b):**
-   lowering five frames of `fd_ota` flat stalled on thousands of cross-frame
-   `open_orders` choices, showing why symmetry-orbit coarse envelope gating and
-   hierarchical subcells (`frame_fill.md`, Steps 6–7) are essential.
+3. **Multi-frame scaling lesson ([frame_fill.md](done/frame_fill.md), Step
+   4b):** lowering five frames of `fd_ota` flat stalled on thousands of
+   cross-frame `open_orders` choices, showing why symmetry-orbit coarse envelope
+   gating and hierarchical subcells (`frame_fill.md`, Steps 6–7) are essential.
 
 ## What it deletes, and what stays
 

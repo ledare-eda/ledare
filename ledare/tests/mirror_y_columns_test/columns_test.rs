@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Drawn two-PDK test for `mirror_y(columns = {a: b})` (docs/proposals/
-//! frame_fill.md, step 7):
+//! Drawn two-PDK test for `mirror_y(columns = {a: b})`
+//! (docs/proposals/done/frame_fill.md, step 7):
 //!
 //! - `paired` pairs `op_c` and `on_c` in `mirror_y(nets = schematic(),
 //!   columns = {op_c: on_c})` without `most_gap`, holding `outp` and `outn`
@@ -12,7 +12,7 @@
 //!   spacing, placing `outp` strictly right of `outn` and producing symmetry
 //!   mismatches on both PDKs;
 //! - `flush_cell_pins` pairs two columns landing flush on top and bottom pins
-//!   of one subcell row (`docs/proposals/frame_fill.md`, step 19), holding
+//!   of one subcell row (`docs/proposals/done/frame_fill.md`, step 19), holding
 //!   `outp` and `outn` at one x and passing symmetry with zero mismatches on
 //!   both PDKs.
 

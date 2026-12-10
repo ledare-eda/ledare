@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Where a layout of several frames' strips meet (proposals/frame_fill.md,
+//! Where a layout of several frames' strips meet (proposals/done/frame_fill.md,
 //! "Each frame's strip"; decisions/layout_library.md, "The drawing program
 //! writes a layout of several frames' strips, ..."). Each seam stands in the
 //! gap between two neighbouring frames' envelopes, never inside a frame's

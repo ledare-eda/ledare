@@ -330,7 +330,7 @@ fn images_in(
 /// without `top_to_bottom = True`, one that names a row of the frame that
 /// is no rail, and `top_to_bottom = True` with neither `axis` nor `images`,
 /// as nothing would establish the height and none is guessed (the user's
-/// decision 6 of proposals/frame_fill.md).
+/// decision 6 of proposals/done/frame_fill.md).
 fn axis_in(
     call: &Call,
     given: (Option<Value>, Option<Value>),

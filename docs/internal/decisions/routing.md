@@ -1933,15 +1933,15 @@ off-midpoint contact arrays (such as 1,005 nm wide `gf180mcuD` resistors turned
 shapes together with their resistor `body` layer and same resistor cell, with
 counts, sizes, multipliers and turns matching (the user's decision of
 2026-12-02, proposals/done/capacitor_pairs.md, "The placement's mirror check",
-and proposals/frame_fill.md, step 8, where the exact image, marker and all, was
-rejected: a pair would write the other side and a half turn for no difference in
-any conductor). The nets are the rows' pairs' check's. A quarter turn stands the
-cuts above or below and the marker on a vertical edge, and swaps the width and
-the length that Magic reads, which the cell records and LVS and the extraction
-answer (layout_library.md, "A cell records each MIM capacitor and resistor that
-it turns a quarter, ..."). Stick's `capacitors` and a procedural layout's take
-`turned` as `rows/declarations.rs` defines it, which each front end checks with
-the rows' crate (`check_turned_capacitors`): `turned_rc_drawn`
+and proposals/done/frame_fill.md, step 8, where the exact image, marker and all,
+was rejected: a pair would write the other side and a half turn for no
+difference in any conductor). The nets are the rows' pairs' check's. A quarter
+turn stands the cuts above or below and the marker on a vertical edge, and swaps
+the width and the length that Magic reads, which the cell records and LVS and
+the extraction answer (layout_library.md, "A cell records each MIM capacitor and
+resistor that it turns a quarter, ..."). Stick's `capacitors` and a procedural
+layout's take `turned` as `rows/declarations.rs` defines it, which each front
+end checks with the rows' crate (`check_turned_capacitors`): `turned_rc_drawn`
 (ledare/tests/turned_passives_test), drawn by a diagram, and `turned_rc_script`,
 by a script, each hold a row turned 90 through DRC, LVS and post-layout
 simulation on both PDKs. The middle of its top plates' span stands at x = 0, on
@@ -3529,7 +3529,7 @@ clear. `frame_cases.py`'s three cases, three frames each, aligned at their tops
 and at their bottoms, and PAIRS pass DRC and LVS on both PDKs, at the gaps that
 the lowering derives and at the pinned ones that proposals/done/composition.md's
 step 5 stated. A frame may hold rows of cells, and so subcells, placed as one
-frame's rows are, about its own axis (proposals/frame_fill.md, step 7): the
+frame's rows are, about its own axis (proposals/done/frame_fill.md, step 7): the
 frames' facing reads a row of cells' cells' shapes, every one at every depth on
 the layout's nets, as the row's own stacking and `beside_cells` read them
 (`stacking::Cells`), each owned by its row of cells, so that it moves with the
@@ -3565,50 +3565,51 @@ holds (placed.proto's `Frame.cells`, `fill_markers`, `bridges`), so that the
 lowering keeps what the placement and its replay keep; the lowering's request
 adds the cells' shapes to their frame's shapes (draw/lowering_request.rs). A
 frame of rows of cells aligns at a single-subcell row of cells whose subcell
-records a settled horizontal axis (not quarter-turned; proposals/frame_fill.md,
-step 11), at a tap row that it holds, a substrate tie spanning its cells, or at
-its top or bottom: a row of cells has no rail of its own. A meet joins two rows
-of one frame, placed with that frame's rows; one whose rows stand in two frames
-is refused, as are cells abutting across frames, which nothing states: each
-frame stands as far from the ones before it as the rules between their shapes
-ask, and an instance is placed once across the frames. *Rejected:* another name
-than proposals/done/composition.md's `frame` for the declaration, which its
-section 1 left open: `stack`, `column` and `group` were the rows engine's or are
-a picture's already, and `frame` clashed with no name that `layout.py` exported,
-as `capacitor` did in step 4, only with the rows engine's `frames.py`, whose
-frames were the same idea, stacks side by side, and which step 9 deleted; one
-frame through `place_frames` (it is `place_rows`); a default alignment; the gaps
-between frames as the rows engine's `Corridor` lanes, counted before the routing
-(the picture states what stands in a gap); alignment by the frames' drawn
-extents, routing included, as `Beside` aligned them (the routing comes after
-placement); named rows aligned at their envelopes (a resistor row's holds the
-implant, not the rail) or rows without a rail or single-row horizontal axis
-(nothing to align on — multi-subcell rows, unmirrored transistor rows, and
-paired passive rows without a middle rail or subcell; see "Frames side by side
-align at their horizontal (`mirror_y`) axes through one single-row anchor per
-frame: ..."), or the names in any order (each names one frame's row, left to
-right, as the gaps do); a rail drawn taller to meet another's middle
-(`rail_widths`, a number for one PDK's implant); frames apart by their
-envelopes' clearance alone (they would stand apart by their widest rows' wells
-wherever any of their rows face); refusing a frame that holds a row of cells, as
-before step 7 of proposals/frame_fill.md (a large layout of frames side by side
-couldn't be cut into subcells, each frame lowered apart with its own fill); a
-row of cells' cells' boxes in place of their shapes (a cell's empty margin would
-hold the frames apart); a spacing rule of the frames' own for cells' shapes (a
-second implementation of what the placement keeps between cells and rows);
-`spacing.clearance`'s rules alone between a cell's shape and another frame's
-(they read a wide metal by each rectangle's width and miss what the decks ask
-beyond the descriptor's figures, which the seam's table holds); `beside_cells`
-and the stacking called as they stand, for a frame's clearance (they give how
-far, not which pairs, and the lowering, which holds each pair apart at the
-heights that it solves, depends on the facing's crate alone); a row of cells'
-shapes merged per layer before they are measured to cost (the user's decision
-14); the cells' waiver of two markers of one group across frames, with or
-without its check of the box, and a box over two rows held by one of them
-(layout_library.md, "Frames side by side keep each `exclude_fill`'s members in
-one frame, ..."); every layer of the two frames present in the seam's table (on
-gf180mcuD a resistor's marker in another row 100 um away held a pair of poly
-shapes 600 nm apart rather than 300 nm, which a pinned gap would inherit).
+records a settled horizontal axis (not quarter-turned;
+proposals/done/frame_fill.md, step 11), at a tap row that it holds, a substrate
+tie spanning its cells, or at its top or bottom: a row of cells has no rail of
+its own. A meet joins two rows of one frame, placed with that frame's rows; one
+whose rows stand in two frames is refused, as are cells abutting across frames,
+which nothing states: each frame stands as far from the ones before it as the
+rules between their shapes ask, and an instance is placed once across the
+frames. *Rejected:* another name than proposals/done/composition.md's `frame`
+for the declaration, which its section 1 left open: `stack`, `column` and
+`group` were the rows engine's or are a picture's already, and `frame` clashed
+with no name that `layout.py` exported, as `capacitor` did in step 4, only with
+the rows engine's `frames.py`, whose frames were the same idea, stacks side by
+side, and which step 9 deleted; one frame through `place_frames` (it is
+`place_rows`); a default alignment; the gaps between frames as the rows engine's
+`Corridor` lanes, counted before the routing (the picture states what stands in
+a gap); alignment by the frames' drawn extents, routing included, as `Beside`
+aligned them (the routing comes after placement); named rows aligned at their
+envelopes (a resistor row's holds the implant, not the rail) or rows without a
+rail or single-row horizontal axis (nothing to align on — multi-subcell rows,
+unmirrored transistor rows, and paired passive rows without a middle rail or
+subcell; see "Frames side by side align at their horizontal (`mirror_y`) axes
+through one single-row anchor per frame: ..."), or the names in any order (each
+names one frame's row, left to right, as the gaps do); a rail drawn taller to
+meet another's middle (`rail_widths`, a number for one PDK's implant); frames
+apart by their envelopes' clearance alone (they would stand apart by their
+widest rows' wells wherever any of their rows face); refusing a frame that holds
+a row of cells, as before step 7 of proposals/done/frame_fill.md (a large layout
+of frames side by side couldn't be cut into subcells, each frame lowered apart
+with its own fill); a row of cells' cells' boxes in place of their shapes (a
+cell's empty margin would hold the frames apart); a spacing rule of the frames'
+own for cells' shapes (a second implementation of what the placement keeps
+between cells and rows); `spacing.clearance`'s rules alone between a cell's
+shape and another frame's (they read a wide metal by each rectangle's width and
+miss what the decks ask beyond the descriptor's figures, which the seam's table
+holds); `beside_cells` and the stacking called as they stand, for a frame's
+clearance (they give how far, not which pairs, and the lowering, which holds
+each pair apart at the heights that it solves, depends on the facing's crate
+alone); a row of cells' shapes merged per layer before they are measured to cost
+(the user's decision 14); the cells' waiver of two markers of one group across
+frames, with or without its check of the box, and a box over two rows held by
+one of them (layout_library.md, "Frames side by side keep each `exclude_fill`'s
+members in one frame, ..."); every layer of the two frames present in the seam's
+table (on gf180mcuD a resistor's marker in another row 100 um away held a pair
+of poly shapes 600 nm apart rather than 300 nm, which a pinned gap would
+inherit).
 
 **A gap between native rows is pinned, or at least a value, which the lowering
 widens to the room that the routing needs, holding it equal to its images under
@@ -3813,9 +3814,9 @@ sky130A. The n+ and p+ rule, which no rule spaces, set no frame's place in
 `frame_cases.py`'s frames or in the Miller OTA's, the only block of the 59 with
 frames, on either PDK; that measures nothing of an implant's spacing to its own
 kind. A frame's rows of cells' cells' shapes are among the pairs, every one at
-every depth (proposals/frame_fill.md, step 7), which the step measured on the
-DAC comparator's cells in frames side by side, unrouted, before merging any per
-layer: the StrongARM beside the CDAC's two arrays, 1305 and 5760 shapes on
+every depth (proposals/done/frame_fill.md, step 7), which the step measured on
+the DAC comparator's cells in frames side by side, unrouted, before merging any
+per layer: the StrongARM beside the CDAC's two arrays, 1305 and 5760 shapes on
 gf180mcuD, 1256 and 4442 on sky130A, gave 30 pairs, of which 18 choices of two
 options, and 3, none a choice, the cells' rules adding 10 and 3 to those of the
 rules between any two shapes; and the two arrays in two frames facing each
@@ -4171,23 +4172,23 @@ double, as a narrowing's limit is positive (Sol's review of #301: multiplied
 first, 1e308 gave infinity, which left the narrowing the work limit, and 5e-324
 gave 0, which the native narrowing refuses). At 10 whatever was asked,
 `fd_ota`'s three frames stopped at the same 199,510 rows at a build's limits and
-at `stick_pin`'s (proposals/frame_fill.md, step 5), where a designer had raised
-the limits to learn more. A designer who raises them accepts a longer search,
-and its memory, which the projection above puts at up to about 0.9 GB a unit of
-a search that descends without conflicts; a build's stays at 10. A narrowing
-that a solve's limit stops returns the rows that it has so far, saying that it
-stopped, as it did at 10, and the solve's infeasibility stands. A trace whose
-limits don't hold the narrowing's, written before it, replays its narrowings at
-its own work limit, as they ran, so that a tool's trace at raised limits replays
-exactly, and one that holds it replays at it. A level that meets the work limit
-takes about 15 s of wall-clock time at 0.3 s a unit, as the sampler's hard level
-took on a lightly loaded machine, and about 2 minutes at a load of 40 on 18
-cores, where the preamp's first level took 2.5 s a unit. A metric that spends
-the budget takes about 1 minute at the first rate and about 9 at the second,
-where 110 took about 5. The contradictions measured failed well within that: the
-mirror bank's same metal kept off its gates at its proof in 5.7 s of the
-lowering's CPU, at the limits of then, 10, 100,000 and 110, and the lowering's
-test cases that narrow a conflict in seconds each.
+at `stick_pin`'s (proposals/done/frame_fill.md, step 5), where a designer had
+raised the limits to learn more. A designer who raises them accepts a longer
+search, and its memory, which the projection above puts at up to about 0.9 GB a
+unit of a search that descends without conflicts; a build's stays at 10. A
+narrowing that a solve's limit stops returns the rows that it has so far, saying
+that it stopped, as it did at 10, and the solve's infeasibility stands. A trace
+whose limits don't hold the narrowing's, written before it, replays its
+narrowings at its own work limit, as they ran, so that a tool's trace at raised
+limits replays exactly, and one that holds it replays at it. A level that meets
+the work limit takes about 15 s of wall-clock time at 0.3 s a unit, as the
+sampler's hard level took on a lightly loaded machine, and about 2 minutes at a
+load of 40 on 18 cores, where the preamp's first level took 2.5 s a unit. A
+metric that spends the budget takes about 1 minute at the first rate and about 9
+at the second, where 110 took about 5. The contradictions measured failed well
+within that: the mirror bank's same metal kept off its gates at its proof in 5.7
+s of the lowering's CPU, at the limits of then, 10, 100,000 and 110, and the
+lowering's test cases that narrow a conflict in seconds each.
 
 The limits are one value, `Limits` (metric.rs), which the program `lower` takes
 from its flags, `--work-limit`, `--conflict-limit`, `--budget` and `--workers`,
@@ -5397,20 +5398,20 @@ folded cascode's draw, 79 % of the variables or more moved in every pass).
 the rest still can't hold, before it drops rows; and a narrowing that stops says
 its rows by them, the frames and the items that it kept, each needed where its
 level ended, else those that most of its rows are of, in place of its first
-rows.** `fd_ota`'s left-to-right draft (proposals/frame_fill.md, step 5) failed
-with three of its frames as "these 199510 of its 203830 can't all hold, but not
-all of them may be needed", then the first 30 rows in their order, all of the
-first frame's first column's via pads, which bore on nothing, and 5,250 lines of
-places; at `stick_pin`'s raised limits it said the same, as the narrowing's
-solves kept 10 units. A bisection by hand found the two frames whose rows can't
-hold together, and the expansion's words then said why. So the drawing program
-gives each first request its drawing's parts (lowering.proto's `Parts`,
-draw/drawing_parts.rs): a diagram's frames where it has several, and its items,
-the track or the column that holds a node, as a work limit's open pairs are
-grouped, and a segment that one of them holds at both ends, a placed row's
-object's band (`Origin.row`), with its offset `$row.<band>`, or the entry that
-makes a name, by its text range, a segment whose ends no one holder holds among
-them, so that a strap's piece to a column of a frame is the strap's, of no
+rows.** `fd_ota`'s left-to-right draft (proposals/done/frame_fill.md, step 5)
+failed with three of its frames as "these 199510 of its 203830 can't all hold,
+but not all of them may be needed", then the first 30 rows in their order, all
+of the first frame's first column's via pads, which bore on nothing, and 5,250
+lines of places; at `stick_pin`'s raised limits it said the same, as the
+narrowing's solves kept 10 units. A bisection by hand found the two frames whose
+rows can't hold together, and the expansion's words then said why. So the
+drawing program gives each first request its drawing's parts (lowering.proto's
+`Parts`, draw/drawing_parts.rs): a diagram's frames where it has several, and
+its items, the track or the column that holds a node, as a work limit's open
+pairs are grouped, and a segment that one of them holds at both ends, a placed
+row's object's band (`Origin.row`), with its offset `$row.<band>`, or the entry
+that makes a name, by its text range, a segment whose ends no one holder holds
+among them, so that a strap's piece to a column of a frame is the strap's, of no
 frame, not that column's (Sol's review of #301, where rows of a strap between
 frames were counted in the right frame's column, and a trial of that frame
 dropped them); a frame's members are its items' and its offset `$frame.<name>`.
@@ -6675,7 +6676,7 @@ computed once across the layered item's selected footprints.
 an unscoped order (`order.is_empty()`) between two layerless objects
 (`(None, None)`), which occurs only for direct `lower` API clients and never for
 stick diagrams or completed orders. Before step 14 of
-[frame_fill.md](../../proposals/frame_fill.md), both `Lanes` and
+[frame_fill.md](../../proposals/done/frame_fill.md), both `Lanes` and
 layerless-object orders reused `OrderSpaces.default_space` — the maximum
 `drawn_space` over every segment in the graph — coupling `m1` (or `m3`) native
 access lanes and `m1`–`m4` orders against rails or layerless objects to
@@ -9107,66 +9108,67 @@ frame among several is its frame's image and no more: nothing but the frames'
 rails' alignment puts its axis at another frame's height, and the wires between
 the frames are the symmetry test's to judge (the user's decision of 2026-12-02,
 proposals/done/capacitor_pairs.md, "Several frames"). Its frame's fill follows
-it (proposals/frame_fill.md): in a layout of several frames, each frame's strip
-of the drawn box is mirrored about its own frame's axes (layout_library.md, "The
-drawing program writes a layout of several frames' strips, ..."), so a pair
-pictured about its frame's vertical axis (across a row's `|` or in a subcell
-with a vertical axis) gets its frame's fill mirrored left to right — whereas a
-top-to-bottom pair of resistor or capacitor rows alone establishes only the
-frame's horizontal axis height under a whole-frame `mirror_y`; a `mirror_x`
-without `within` asks for its frame's fill mirrored so though the frame holds no
-pair of devices, as it states the frame's wiring mirrored; and a `mirror_y`
-without `within` asks for it mirrored top to bottom about the height that its
-correspondence, its own rows of a capacitor, of capacitor units or of resistors'
-images and a rail that it makes its own image establish, which the expansion
-carries to the drawing by name (`Expanded.frame_fills`), and which the drawing
-refuses where none does or they disagree. `resolve` refuses a free end without
-an image, as it has no place of its own, and lists the other points that no
-statement gives one in its `Variant`, which `stick_check` prints. It lists as
-well each free end that the statements pair only with free ends, which places
-neither, so that its length is the lowering's choice, not the diagram's (the
-current lowering draws it toward its image: a stub where the image lies behind
-it, and out toward it, as a crossing's ends that a `half_turn` pairs reach
-toward one another up to the opposing vias, where it lies ahead). A block's test
-in `framework_tests` pins each diagram's list, merged across its variants, in a
-file of its own, `framework_tests/private/stick/<block>_unpaired.commented.txt`,
-so that a new asymmetry fails a test and one block's port changes one file. A
-statement that compares points but pairs none, which would hold nothing, is
-refused at its place, with why: by `resolve` where the text gives none of its
-points an image, as a `half_turn` over a lone track whose joins all reach the
-row on one side has none (a half turn turns up into down); and by the expansion
-where the front end pairs its points but the rows place no point of the partner
-net at a mirror place, so that its correspondence comes out empty, as a
-`half_turn` that swaps two nets over two channels whose contacts, as placed,
-mirror onto the same net's (the front end compares sets by net, without places),
-unless something else of it shows: a cell's pin without an image that it lists
-(`Expanded.unpaired`), from its sets or from a `pass_through`, a point that is
-its own image, or a `mirror_y` without `within`, which asks for its frame's fill
-mirrored top to bottom, in a layout of one frame (`Cell.top_to_bottom`) or of
-several (its frame's strip): in any frame, as such a statement speaks of its
-whole frame (one with `within` beside one that marks the fill marks nothing
-itself, and is refused); in a layout of several frames the drawing then refuses
-the frame where nothing establishes its axis height. A statement that compares
-no point, as a variant's `when` may leave it, is accepted. So, alike, a column
-that does nothing: one that no wire, rail or strap lists (`over` only places a
-column, and a pin of a row of cells joins one through the wire or strap that
-lists it) is drawn only from edge to edge, and only with a `pin`, as a net that
-the cell passes through, whose net its export names ("The lowering takes the net
-of a graph's component from its terminals, or, where it has none, from its
-exports"); without one it is floating metal, and the front end refuses it at its
-place, in each variant where it holds, naming what would join it, a pin where
-its net is a port of the cell (a subcell's pin of a net that crosses no cut is
-refused), or dropping it. *Rejected:* leaving that column to the lowering, which
-refused it only by its graph's points, without the text's place (its "exactly
-one named net"), after the expansion; making it a pin by default (a column that
-the author forgot to list would become a pin that no parent asked for); a
-mirrored half generated from the other by a statement, which saves lines but not
-reading (above), and makes a diagram no easier to write than tools that edit it
-whole; listing a statement that pairs none rather than refusing it (it was
-listed only while the low-offset OTA had two such `half_turn`s; a statement that
-holds nothing tells a reader of a symmetry that the drawing doesn't keep, and
-the expansion, which skipped an empty correspondence in silence, left one that
-the front end pairs unlisted, as the low-offset OTA's and the mirror bank's
+it (proposals/done/frame_fill.md): in a layout of several frames, each frame's
+strip of the drawn box is mirrored about its own frame's axes
+(layout_library.md, "The drawing program writes a layout of several frames'
+strips, ..."), so a pair pictured about its frame's vertical axis (across a
+row's `|` or in a subcell with a vertical axis) gets its frame's fill mirrored
+left to right — whereas a top-to-bottom pair of resistor or capacitor rows alone
+establishes only the frame's horizontal axis height under a whole-frame
+`mirror_y`; a `mirror_x` without `within` asks for its frame's fill mirrored so
+though the frame holds no pair of devices, as it states the frame's wiring
+mirrored; and a `mirror_y` without `within` asks for it mirrored top to bottom
+about the height that its correspondence, its own rows of a capacitor, of
+capacitor units or of resistors' images and a rail that it makes its own image
+establish, which the expansion carries to the drawing by name
+(`Expanded.frame_fills`), and which the drawing refuses where none does or they
+disagree. `resolve` refuses a free end without an image, as it has no place of
+its own, and lists the other points that no statement gives one in its
+`Variant`, which `stick_check` prints. It lists as well each free end that the
+statements pair only with free ends, which places neither, so that its length is
+the lowering's choice, not the diagram's (the current lowering draws it toward
+its image: a stub where the image lies behind it, and out toward it, as a
+crossing's ends that a `half_turn` pairs reach toward one another up to the
+opposing vias, where it lies ahead). A block's test in `framework_tests` pins
+each diagram's list, merged across its variants, in a file of its own,
+`framework_tests/private/stick/<block>_unpaired.commented.txt`, so that a new
+asymmetry fails a test and one block's port changes one file. A statement that
+compares points but pairs none, which would hold nothing, is refused at its
+place, with why: by `resolve` where the text gives none of its points an image,
+as a `half_turn` over a lone track whose joins all reach the row on one side has
+none (a half turn turns up into down); and by the expansion where the front end
+pairs its points but the rows place no point of the partner net at a mirror
+place, so that its correspondence comes out empty, as a `half_turn` that swaps
+two nets over two channels whose contacts, as placed, mirror onto the same net's
+(the front end compares sets by net, without places), unless something else of
+it shows: a cell's pin without an image that it lists (`Expanded.unpaired`),
+from its sets or from a `pass_through`, a point that is its own image, or a
+`mirror_y` without `within`, which asks for its frame's fill mirrored top to
+bottom, in a layout of one frame (`Cell.top_to_bottom`) or of several (its
+frame's strip): in any frame, as such a statement speaks of its whole frame (one
+with `within` beside one that marks the fill marks nothing itself, and is
+refused); in a layout of several frames the drawing then refuses the frame where
+nothing establishes its axis height. A statement that compares no point, as a
+variant's `when` may leave it, is accepted. So, alike, a column that does
+nothing: one that no wire, rail or strap lists (`over` only places a column, and
+a pin of a row of cells joins one through the wire or strap that lists it) is
+drawn only from edge to edge, and only with a `pin`, as a net that the cell
+passes through, whose net its export names ("The lowering takes the net of a
+graph's component from its terminals, or, where it has none, from its exports");
+without one it is floating metal, and the front end refuses it at its place, in
+each variant where it holds, naming what would join it, a pin where its net is a
+port of the cell (a subcell's pin of a net that crosses no cut is refused), or
+dropping it. *Rejected:* leaving that column to the lowering, which refused it
+only by its graph's points, without the text's place (its "exactly one named
+net"), after the expansion; making it a pin by default (a column that the author
+forgot to list would become a pin that no parent asked for); a mirrored half
+generated from the other by a statement, which saves lines but not reading
+(above), and makes a diagram no easier to write than tools that edit it whole;
+listing a statement that pairs none rather than refusing it (it was listed only
+while the low-offset OTA had two such `half_turn`s; a statement that holds
+nothing tells a reader of a symmetry that the drawing doesn't keep, and the
+expansion, which skipped an empty correspondence in silence, left one that the
+front end pairs unlisted, as the low-offset OTA's and the mirror bank's
 net-swapped `half_turn`s); the expansion refusing every empty correspondence
 (the cells' pins without an image that a statement lists already show it, as the
 expansion lists them rather than refusing them, and a whole frame's `mirror_y`
@@ -9300,7 +9302,7 @@ order checks against the frame's effective `mirror_y` equalities,
 are such columns) suggests `columns = {a: b}`. Procedural layouts (`.stk.star`)
 need nothing, as `image(..., kind = "mirror_y")` and
 `correspondence(..., kind = "mirror_y")` already emit the same
-`Transform::MIRROR_Y` correspondence (proposals/frame_fill.md, step 10).
+`Transform::MIRROR_Y` correspondence (proposals/done/frame_fill.md, step 10).
 *Rejected:* keeping the status quo with one `most_gap(a, b, 0)` per pair (cost
 five to seven statements in downstream blocks, does not mirror y or join via
 mirror groups and open-order symmetries, and leaves every column point listed
@@ -9769,7 +9771,7 @@ function that a row of cells places, ...", under Procedural layouts).
   rail-only `top_to_bottom` callee beside unmirrored transistors, a wrapper
   borrowing an unpaired vertical axis (`M5 | M5`) beside unmirrored transistors,
   nor a subcell combining `M0 | M0` with a top-to-bottom-only pair conflates
-  vertical and horizontal credit (proposals/frame_fill.md, step 9).
+  vertical and horizontal credit (proposals/done/frame_fill.md, step 9).
 - **Its level** is its depth in the call tree, 1 where the block's own layout
   calls it, which the variant's levels and the file's agree on, as each subcell
   is called once. The block bounds it, `ledare_block(subcell_depth = ...)`, as
@@ -9832,8 +9834,8 @@ function that a row of cells places, ...", under Procedural layouts).
   or through its callees (while partial-unit pairs require `Part.axis` and
   `Part.pictured`), which `cuts::Tree::rules` checks per pair and the rows'
   placement reads from its part where its placer places it (`check_pairs_for`,
-  `instances::Subcell`, proposals/frame_fill.md, step 9); no `pins_at`; in any
-  diagram's row, no quarter turn of a subcell that draws a pair of the
+  `instances::Subcell`, proposals/done/frame_fill.md, step 9); no `pins_at`; in
+  any diagram's row, no quarter turn of a subcell that draws a pair of the
   schematic's, itself or through its callees, as its part owns what they own,
   for good, by its own reason, as the turn would lay its vertical axis across
   the row's or its horizontal axis upright, where the block's pairs and its fill
@@ -9860,7 +9862,7 @@ function that a row of cells places, ...", under Procedural layouts).
   count it draws whole. Stick's front end counts a diagram's parts as the host's
   plan counts a script's, each occupied place of a row of units one unit, and
   names the pairs that each pictures alike (frontend/parts.rs, `subtree_units`
-  and `pictured`; proposals/frame_fill.md, step 6, the user's decision 12
+  and `pictured`; proposals/done/frame_fill.md, step 6, the user's decision 12
   there), which procedural_comparisons_test holds byte for byte to the script of
   the same tiles; the summary that it gives the crate `cuts` carries each
   diagram's rows of units, their count, turn and place, and the block's
@@ -10668,8 +10670,8 @@ pins of the same row of cells are not ordered apart, while overlapping,
 touching, crossed, same-direction, or passing-through runs still take their
 order and `check_explicit_left_of_conflicts` refuses any deferred explicit
 `left_of` statement contradicting emitted bound orders at the authored statement
-even without `mirror_y` (proposals/frame_fill.md, step 19). A `left_of` or an
-`above` orders, on each of its layers, every join of each thing with metal on
+even without `mirror_y` (proposals/done/frame_fill.md, step 19). A `left_of` or
+an `above` orders, on each of its layers, every join of each thing with metal on
 the layer, an interior one's too, and its piece there nearest the other, with
 its pads; where it names the same items as a bound order, its own keeps, with
 its label and provenance, as it holds the pads too. A `left_of` between a column
@@ -10704,11 +10706,11 @@ stand at any height of `f` that the diagram's vertical relations do not rule out
 — whether it is a drop column spanning two neighbouring frames with no `to`, a
 single-`to` column (such as `to = "bottom"` landing on a neighbour frame's
 rail), or a single-station column landing once in another frame. Before step 13
-of proposals/frame_fill.md, `checks.rs::Index::new` collected only landings in
-`f`, leaving `index.span` empty for no-`to` foreign-only columns and collapsing
-single-`to` ones to `(-1, -1)` or `(len, len)`, which silently dropped every
-`Bound::End`, `Bound::Columns`, `clear`, and `left_of` relation; likewise
-`orders.rs::column_metal` dropped foreign joins and gave single-`to`
+of proposals/done/frame_fill.md, `checks.rs::Index::new` collected only landings
+in `f`, leaving `index.span` empty for no-`to` foreign-only columns and
+collapsing single-`to` ones to `(-1, -1)` or `(len, len)`, which silently
+dropped every `Bound::End`, `Bound::Columns`, `clear`, and `left_of` relation;
+likewise `orders.rs::column_metal` dropped foreign joins and gave single-`to`
 foreign-only runs a degenerate edge span. Giving every foreign-only column
 (`Index::foreign_only_frame`) the full-frame fallback span
 `(-1, lines[f].len())` on its own layer in `f` binds it against bands of `f`
@@ -11484,29 +11486,30 @@ the strap's other landings, and the column's landing and the strap's metal, are
 shapes of one net that the routing doesn't join on their layers, which the
 lowering's proof holds apart as it holds two nets ("The lowering fills the gap
 between two shapes of one net that its proof takes as one conductor, ...").
-`fd_ota`'s left-to-right draft met it (proposals/frame_fill.md, step 5): two
-frames' bottom rails joined by `strap("vss", ground_b, ground_o, layer = "m2")`,
-`ground_o` taken on to `vss_ol`, on m2, in the gap. Of two frames the drawing
-said that `ground_o/left_end-vss_ol` and the strap's landing on `ground_b`
-lacked a separation that no order could give, naming both shapes but not why
-they met or what to write; of three frames or more it showed only as a conflict
-whose narrowing stopped at its work limit. The front end refuses it at the strap
-where three things hold, which the text alone gives: the column's metal is the
-strap's layer or above it, so that its landing has metal on the strap's layer on
-the strap's line, which the strap's metal would meet, unjoined, wherever it
-stood between the strap's landings; the strap lands on another rail too, past
-whose end the landing must then stand, so that the rail's metal 1, taken on as
-tall as the rail ("A tap row's rail taken on beyond its row is a wire that
-continues it, ..."), runs through that rail's end; and the rail is of its PDK's
-height, one row of contacts and no `width` of its own, whose pins stand at one
-height, so that nothing on its line stands above or below another (sky130A's
-pins of such a rail stand 85 nm above its row's offset, the least and the most
-alike). A minimal form, two frames' rails so joined on m2 and the right one
-taken on to a column on m2, failed in the lowering so on both PDKs, "no order
-can keep them apart", when the refusal was set aside. Elsewhere the lowering may
-part them: Sol's review of #301 drew two frames 10 µm apart whose rails a strap
-on m3 joins, the right one taken on to a column on m2, below the strap, which
-main lowered and the first form of this refusal refused; it is the stick case
+`fd_ota`'s left-to-right draft met it (proposals/done/frame_fill.md, step 5):
+two frames' bottom rails joined by
+`strap("vss", ground_b, ground_o, layer = "m2")`, `ground_o` taken on to
+`vss_ol`, on m2, in the gap. Of two frames the drawing said that
+`ground_o/left_end-vss_ol` and the strap's landing on `ground_b` lacked a
+separation that no order could give, naming both shapes but not why they met or
+what to write; of three frames or more it showed only as a conflict whose
+narrowing stopped at its work limit. The front end refuses it at the strap where
+three things hold, which the text alone gives: the column's metal is the strap's
+layer or above it, so that its landing has metal on the strap's layer on the
+strap's line, which the strap's metal would meet, unjoined, wherever it stood
+between the strap's landings; the strap lands on another rail too, past whose
+end the landing must then stand, so that the rail's metal 1, taken on as tall as
+the rail ("A tap row's rail taken on beyond its row is a wire that continues it,
+..."), runs through that rail's end; and the rail is of its PDK's height, one
+row of contacts and no `width` of its own, whose pins stand at one height, so
+that nothing on its line stands above or below another (sky130A's pins of such a
+rail stand 85 nm above its row's offset, the least and the most alike). A
+minimal form, two frames' rails so joined on m2 and the right one taken on to a
+column on m2, failed in the lowering so on both PDKs, "no order can keep them
+apart", when the refusal was set aside. Elsewhere the lowering may part them:
+Sol's review of #301 drew two frames 10 µm apart whose rails a strap on m3
+joins, the right one taken on to a column on m2, below the strap, which main
+lowered and the first form of this refusal refused; it is the stick case
 `landings_strap_over`, through DRC and LVS on both PDKs. So there the expansion
 records the strap's landing over the rail taken on (`Expanded.run_on`): the
 rail's side, its metal taken on beyond that end, by its pieces' prefix, and the
@@ -14105,9 +14108,9 @@ the rows' declaration is the format's, and a diagram writes fixed rows of units
 with the same word, its trigger, the first block with a fixed array of units
 drawn from a diagram, met by `fd_ota`'s layout drawn left to right, its
 compensation pair one row of units with an axis in a frame among several
-(proposals/frame_fill.md, "Stick's `capacitor_units`", and the user's decision 4
-there: a missing word is a reason to make a diagram say the case, not to make
-the layout a script). A diagram's row,
+(proposals/done/frame_fill.md, "Stick's `capacitor_units`", and the user's
+decision 4 there: a missing word is a reason to make a diagram say the case, not
+to make the layout a script). A diagram's row,
 `capacitor_units(pattern, *, legs, turned = ...)`, takes the script's pattern
 unchanged, by the rows' crate's `unit_places`, `legs` written, as a row's `sd`
 is, and `turned` as a passive row's; `contacts(units, net)` names its pads, the
@@ -14160,17 +14163,17 @@ row's other side, beyond another band or in another frame, and a strap, a rail
 or a column's `over` that takes them. A subcell's rows of units are drawn,
 joined and ordered as the block's own are, and may draw some of a capacitor's
 units, its part counting its share ("A subcell's part is a cut of its block's
-circuit, ...", its bullet "A capacitor drawn in part"; proposals/frame_fill.md,
-step 6). A `mirror_y`, or a `half_turn` without `about`, pairs two rows of units
-whose legs leave opposite ways as row images (`DeclaredFrame.images`,
-expansion/declarations.rs), refusing one that it makes its own image, two whose
-legs leave one way and a row of units paired with a row of another kind
-(frontend/symmetry.rs, `unit_images`), and, in a subcell, refuses two rows of
-units made images without a whole-frame `mirror_y` (without `within`) on its one
-frame (`subcell_capacitor_pairs`), as it refuses two rows of a capacitor or of
-resistors there, and as a script's subcell refuses `images` without
-`top_to_bottom(...)` called before single-frame `place_rows(...)`
-(proposals/frame_fill.md, step 9); a `half_turn` with `about` pairs points
+circuit, ...", its bullet "A capacitor drawn in part";
+proposals/done/frame_fill.md, step 6). A `mirror_y`, or a `half_turn` without
+`about`, pairs two rows of units whose legs leave opposite ways as row images
+(`DeclaredFrame.images`, expansion/declarations.rs), refusing one that it makes
+its own image, two whose legs leave one way and a row of units paired with a row
+of another kind (frontend/symmetry.rs, `unit_images`), and, in a subcell,
+refuses two rows of units made images without a whole-frame `mirror_y` (without
+`within`) on its one frame (`subcell_capacitor_pairs`), as it refuses two rows
+of a capacitor or of resistors there, and as a script's subcell refuses `images`
+without `top_to_bottom(...)` called before single-frame `place_rows(...)`
+(proposals/done/frame_fill.md, step 9); a `half_turn` with `about` pairs points
 alone; the row keeps its axis (`CapacitorUnits.right`), which the rows' pairs'
 check credits, and which gives a subcell of one frame its axis, as a row of
 transistors' `|` does; and Stick's centroid guard counts each occupied place of
@@ -14292,9 +14295,9 @@ single-frame `place_rows(rows, gaps = ..., align = ..., images = ...)` take
 normalized upper-first (`a <= b`) by the rows' places in the frame
 (procedural/frames.rs, `images_in`, and procedural/rows.rs;
 proposals/done/capacitor_pairs.md, step 2, open question 1; and
-proposals/frame_fill.md, step 8). The host checks every entry at the call (in
-both plan and draw modes): `images` on `place_rows` of frames is refused (each
-frame states its own); bad shape, non-string values or an unknown kind
+proposals/done/frame_fill.md, step 8). The host checks every entry at the call
+(in both plan and draw modes): `images` on `place_rows` of frames is refused
+(each frame states its own); bad shape, non-string values or an unknown kind
 (`"mirror_x"` included: a row of units or of resistors uses `|` for a vertical
 axis) is refused; an unknown row name, rows of different kinds, or rows that
 aren't rows of a capacitor, of capacitor units or of resistors are refused; for
@@ -14308,9 +14311,9 @@ before `Mode::Plan` stops so `plan.rs::cut_of` reads both `top_to_bottom` and
 single-frame `images`), and refused otherwise — multi-frame subcells or
 single-frame subcells without `top_to_bottom(...)` before `place_rows(...)` —
 matching Stick's `subcell_capacitor_pairs` (rows.md, "A row's axis mirrors the
-schematic's pairs."; proposals/frame_fill.md, step 9). Each pair is held as two
-rows that are images of each other as drawn, about their own midline: `images`
-carries only what the rows' placement and pairs check read
+schematic's pairs."; proposals/done/frame_fill.md, step 9). Each pair is held as
+two rows that are images of each other as drawn, about their own midline:
+`images` carries only what the rows' placement and pairs check read
 (`DeclaredFrame.images`), places no row, holds no gap equal, and states nothing
 of a frame-wide axis, wires, or cell fill. Where rows either side of a rail must
 stand at equal distances the script states `alike`, its wires' symmetry with
@@ -14341,20 +14344,20 @@ that a subcell's script states the height that its cell records.** A script's
 correspondence belongs to no frame (graph.proto's `Correspondence` has none),
 and its wiring may cross a seam, so the host can't tell which statement speaks
 of which frame, as Stick's expansion tells a diagram's; the frame names its
-source, as a script names its pins (proposals/frame_fill.md, "A frame's axis
-height"). `axis` names a row of the frame that is a rail, a tap row, checked at
-the call, or a correspondence, which the routing makes after `place_rows` and
-the checks after the run hold to a `mirror_y` that the script made
-(procedural/frames.rs, `axis_in` and `check`), or a row of cells of the frame
-that places one subcell alone, not turned a quarter, which lays the subcell's
-axis across, checked at the call too (`axis_row`), whose cell records its height
-(layout_library.md, "A subcell whose layout is its own image top to bottom
-records the height about which, ..."). A script of one frame's
+source, as a script names its pins (proposals/done/frame_fill.md, "A frame's
+axis height"). `axis` names a row of the frame that is a rail, a tap row,
+checked at the call, or a correspondence, which the routing makes after
+`place_rows` and the checks after the run hold to a `mirror_y` that the script
+made (procedural/frames.rs, `axis_in` and `check`), or a row of cells of the
+frame that places one subcell alone, not turned a quarter, which lays the
+subcell's axis across, checked at the call too (`axis_row`), whose cell records
+its height (layout_library.md, "A subcell whose layout is its own image top to
+bottom records the height about which, ..."). A script of one frame's
 `top_to_bottom(axis = ...)` names the same three, held to the rows once the
 script has run, which the host writes as `Expanded.top_to_bottom_axes`; both
 `top_to_bottom_axes` and `frame_fills` (`procedural/recorder.rs`,
-proposals/frame_fill.md, step 9) always populate `AxisHeight.images` from the
-frame's `images` *alongside* any explicit `axis` (or alone when `axis` is
+proposals/done/frame_fill.md, step 9) always populate `AxisHeight.images` from
+the frame's `images` *alongside* any explicit `axis` (or alone when `axis` is
 omitted), so a script subcell or frame naming an explicit `axis` that disagrees
 with its paired passive rows' midpoints is refused before writing a height
 rather than suppressing `images`; with neither `axis` nor `images`, a subcell's

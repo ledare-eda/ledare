@@ -540,7 +540,7 @@ message Test {
 
 // What a test narrows after layout (on an EXTRACTED netlist):
 // `after_layout = after_layout(conditions = ..., samples = ...,
-// pdks = [...], why = "...")` (proposals/frame_fill.md, step 18).
+// pdks = [...], why = "...")` (proposals/done/frame_fill.md, step 18).
 message AfterLayout {
   Place place = 1;
   // A strict non-empty subset of the test's conditions, when written; unset

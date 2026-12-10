@@ -2421,8 +2421,8 @@ passive row of each frame, whose boxes crossed the gap, which `finish` refused
 for their overlap and the rows' placement now refuses at the script's
 `place_rows`, before it places a row. No layout or other fixture holds one, or
 one group's cells in two rows of a frame beside another frame: frames side by
-side placed no row of cells before step 7 of proposals/frame_fill.md, and its
-fixtures state no `exclude_fill`. What it doesn't hold: the box over a
+side placed no row of cells before step 7 of proposals/done/frame_fill.md, and
+its fixtures state no `exclude_fill`. What it doesn't hold: the box over a
 statement's passive rows in one frame, which frames side by side didn't hold
 before step 7 either, `finish` measures. *Rejected:* the cells' waiver across
 frames with its check of the box, run where the placement stands a frame (step 7
@@ -3761,7 +3761,7 @@ their mirrors left to right kept (`Plan::left_to_right`), its placed children's
 plans as they are, and names the frames (`FillMirrored.frames`; signoff.md, "A
 layout whose top cell's fill is mirrored across its drawn box's middle row
 ..."). The drawing program writes the list ("The drawing program writes a layout
-of several frames' strips, ..." below); step 1 of proposals/frame_fill.md,
+of several frames' strips, ..." below); step 1 of proposals/done/frame_fill.md,
 before it did, kept every block's and fixture's filled GDS the same when the
 fill came to read the list (toolbox/fill/mirrored_tests.rs, fill_tests.rs,
 pruned_tests.rs, fill_generators_test.rs and fill_pattern_test.rs hold it on
@@ -3904,10 +3904,10 @@ on in turn), or a script of one frame whose `top_to_bottom(axis = ...)` names
 one or whose `top_to_bottom()` pairs passive rows with single-frame `mirror_y`
 `images` (`procedural/recorder.rs::top_to_bottom_axes`, which includes only
 `!across` `images` — never `half_turn` — alongside any explicit `axis` so both
-are checked; proposals/frame_fill.md, step 9), has the expansion or the host
-write the statement and its sources (`Expanded.top_to_bottom_axes`, of a layout
-of one frame alone, which the expansion's text leaves out, as nothing of a
-block's own drawing reads them), and its own drawing writes the height, twice
+are checked; proposals/done/frame_fill.md, step 9), has the expansion or the
+host write the statement and its sources (`Expanded.top_to_bottom_axes`, of a
+layout of one frame alone, which the expansion's text leaves out, as nothing of
+a block's own drawing reads them), and its own drawing writes the height, twice
 over, in its own coordinates (`Geometry.twice_axis_y`), refuses at the
 statement's place before writing a height where its sources actively disagree on
 distinct heights (`Unsettled.disagree`), or, where they give no source, records

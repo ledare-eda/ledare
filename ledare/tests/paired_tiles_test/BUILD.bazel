@@ -22,7 +22,7 @@ package(
 # drawings that the rows refuse, drawn by the build's programs in
 # refusals_test. The same two drawn from stick diagrams, whose subcells hold
 # the rows of units (`diagram_paired`, `diagram_paired_through`;
-# proposals/frame_fill.md, step 6), on both PDKs, which Stick's
+# proposals/done/frame_fill.md, step 6), on both PDKs, which Stick's
 # procedural_comparisons_test holds to the script on gf180mcuD.
 
 # The script and the diagrams that Stick's procedural_comparisons_test holds

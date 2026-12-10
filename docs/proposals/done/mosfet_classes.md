@@ -74,9 +74,9 @@ landed steps since this one was written. Two changed the design and two its
 citations: the rows now draw a series node without a contact, at a length that
 has a 6 V figure ([uncontacted_stacks.md](uncontacted_stacks.md)), so a marker
 gives that length too; frames side by side now hold rows of cells
-([frame_fill.md](../frame_fill.md)), whose shapes `facing` holds by the seam
-table, so a row under a band counts the band among the layers that it draws; and
-the PDK packages and the block under test in Rust are closed.
+([frame_fill.md](frame_fill.md)), whose shapes `facing` holds by the seam table,
+so a row under a band counts the band among the layers that it draws; and the
+PDK packages and the block under test in Rust are closed.
 
 Revised the same day after independent reviews, whose findings shaped the
 design:
@@ -1541,15 +1541,15 @@ The ledger and the inventory:
   stress estimate may surprise in step 5. They are independent of the drawing
   and can be found earlier with a schematic-only spec.
 - **The code under step 3 moves.** Between this proposal's writing and its
-  second reading two days later, [frame_fill.md](../frame_fill.md)'s steps
-  changed `facing`, native placement, the placed frame's record and the
-  lowering's guard, and [uncontacted_stacks.md](uncontacted_stacks.md) gave the
-  rows a figure with a 6 V column. Each step here is read against main as it
-  then stands, and the lookup takes in whatever `facing` then reads. The
-  inventory names a new reader of a figure that a marker changes. A new figure
-  of the descriptor's whose rule has a 6 V column, as that one was, is no test's
-  to find: that reading finds it, and failing it the decks on step 4's fixtures
-  do. A step of another proposal that changes those files should land before or
+  second reading two days later, [frame_fill.md](frame_fill.md)'s steps changed
+  `facing`, native placement, the placed frame's record and the lowering's
+  guard, and [uncontacted_stacks.md](uncontacted_stacks.md) gave the rows a
+  figure with a 6 V column. Each step here is read against main as it then
+  stands, and the lookup takes in whatever `facing` then reads. The inventory
+  names a new reader of a figure that a marker changes. A new figure of the
+  descriptor's whose rule has a 6 V column, as that one was, is no test's to
+  find: that reading finds it, and failing it the decks on step 4's fixtures do.
+  A step of another proposal that changes those files should land before or
   after a step here, not across one.
 
 ## The user's decisions

@@ -60,7 +60,7 @@ message Part {
   // top-to-bottom fill / axis height: in a diagram, a whole-frame `mirror_y`
   // (without `within`); in a script, `top_to_bottom(...)` called before
   // single-frame `place_rows(...)` with an explicit axis source (`axis = ...`
-  // or passive row `images`) (proposals/frame_fill.md, step 9). Never
+  // or passive row `images`) (proposals/done/frame_fill.md, step 9). Never
   // inherited from a callee, and carries no credit for pairs by itself: a
   // parent frame relying on this subcell as its `axis` requires this flag (or
   // a recorded `Geometry.twice_axis_y`), while pair credits live in

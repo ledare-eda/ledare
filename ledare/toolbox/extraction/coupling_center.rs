@@ -3,8 +3,9 @@
 
 //! Coupling capacitances on port-less multi-node resistive nets moved from
 //! Magic's single arbitrary attachment node (`capsnode`) to the net's
-//! electrical centre (proposals/frame_fill.md, step 21; decisions/signoff.md,
-//! "Each net keeps the capacitance Magic extracts for it, ...").
+//! electrical centre (proposals/done/frame_fill.md, step 21;
+//! decisions/signoff.md, "Each net keeps the capacitance Magic extracts for it,
+//! ...").
 //!
 //! When Magic's `extresist` splits a net into a resistor network, it moves the
 //! net's substrate capacitance across its subnodes, but leaves all inter-net

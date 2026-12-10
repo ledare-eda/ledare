@@ -44,7 +44,7 @@ message Declarations {
   // nothing else joins, ...").
   reserved 6;
   reserved "uncontacted";
-  // Alignment links between frames side by side (proposals/frame_fill.md,
+  // Alignment links between frames side by side (proposals/done/frame_fill.md,
   // step 11), used where a layout mixes axis alignment with an edge or rail
   // straps across frames: one link for each frame k from 1 to n - 1 to another
   // frame `reference`, forming a spanning tree rooted at frame 0. When

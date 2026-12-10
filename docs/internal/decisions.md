@@ -492,7 +492,9 @@ checks schematic and extracted circuits, but the check before layout reads none
 of the block's layout and leaves the tests that need the drawn layout, its
 area's and its gradients', to the check after layout, Unchecked before it, and
 Unchecked of a target without a layout, which has a circuit-only sign-off in
-place of its layout's checks. A spec bounds power, and area once the block has a
+place of its layout's checks. A test may run a subset of its conditions, or
+fewer Monte Carlo samples, after layout, which it states with its reason and
+every report and table shows. A spec bounds power, and area once the block has a
 layout, with limits independent of the sizes being explored.
 [Requirements](decisions/specs.md#requirements),
 [costs](decisions/specs.md#area-power-and-delay) and
@@ -633,23 +635,28 @@ of it, so an edit of a subcell that changes neither reruns none of them.
 `m5`, where the block's fill gives way to its metal.** The PDK's own generator,
 configured on the PDK's fill tool (`PdkInfo.fill`, `FillConfig`; fill policy
 stays in the descriptor), fills each block's cell; its extraction reads the fill
-as floating metal, and every check and post-layout spec includes it. Marks over
-the box keep a parent's fill and a chip's off it. A placed block's fill gives
-way to the metal that its placers draw over it on the metals that blocks route
-on, in a fill cell of the placement's own, which the top's fill cell places, and
-the extraction refuses a fill square that touches its conductor; the parent's
-sign-off table lists the squares that each placement gave up. `finish` refuses a
-parent's shape over a block's fill on the other layers that the PDK fills,
-diffusion, poly and sky130A's li. Where the PDK's rules cap the top plate over
-one merged bottom plate (gf180mcuD's MIMTM.11; sky130A has none), `finish`
-merges the bottom plate's metal of the whole layout, its placed blocks' with it,
-as the deck does, and refuses a piece whose top plate passes the cap, naming the
-blocks that it joins. The lowering reads a row of cells' cells' own shapes on
-`m1` to `m5` as objects of their own, with their spaces, of their own net the
-decks' space alone, and holds no routing off a cell's fill; a row's own tracks
-may complete over it. No block leaves a layer open: every block has its fill and
-its marks on every layer that the PDK fills, and a block states nothing for its
-parents. [Details](decisions/layout_library.md#composition);
+as floating metal, and every check and post-layout spec includes it. Where the
+block declares mirror images, its fill is mirrored about its axes; in a layout
+of several frames, each frame's strip about its own, left to right where its
+rows mirror a pair or its statements state its wiring mirrored, and top to
+bottom where its statements turn the whole frame over, about a height that they
+establish. Marks over the box keep a parent's fill and a chip's off it. A placed
+block's fill gives way to the metal that its placers draw over it on the metals
+that blocks route on, in a fill cell of the placement's own, which the top's
+fill cell places, and the extraction refuses a fill square that touches its
+conductor; the parent's sign-off table lists the squares that each placement
+gave up. `finish` refuses a parent's shape over a block's fill on the other
+layers that the PDK fills, diffusion, poly and sky130A's li. Where the PDK's
+rules cap the top plate over one merged bottom plate (gf180mcuD's MIMTM.11;
+sky130A has none), `finish` merges the bottom plate's metal of the whole layout,
+its placed blocks' with it, as the deck does, and refuses a piece whose top
+plate passes the cap, naming the blocks that it joins. The lowering reads a row
+of cells' cells' own shapes on `m1` to `m5` as objects of their own, with their
+spaces, of their own net the decks' space alone, and holds no routing off a
+cell's fill; a row's own tracks may complete over it. No block leaves a layer
+open: every block has its fill and its marks on every layer that the PDK fills,
+and a block states nothing for its parents.
+[Details](decisions/layout_library.md#composition);
 [the plates'](decisions/layout_library.md#resistors-capacitors-and-diodes);
 [the lowering's](decisions/routing.md#the-lowering);
 [the extraction's](decisions/signoff.md#extraction).

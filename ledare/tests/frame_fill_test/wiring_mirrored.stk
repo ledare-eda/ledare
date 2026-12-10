@@ -7,7 +7,7 @@
     tail column on the axis, which the pair's tail wire reaches across from the first frame, and its
     bias wire out to a pin at each side. So the tail's strip of the fill is mirrored left to right
     about its own axis though its rows mirror no pair, in a module whose pair passes the fill's gate
-    (the user's decision 7 of proposals/frame_fill.md).
+    (the user's decision 7 of proposals/done/frame_fill.md).
 """
 
 layout(

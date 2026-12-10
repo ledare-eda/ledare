@@ -880,7 +880,7 @@ impl<S: Clone> Tree<S> {
         // owns what they own, is refused for good, as the turn would lay its
         // vertical axis across the row's or its horizontal axis upright
         // (proposals/done/stick_hierarchy.md, "Symmetry across a cut";
-        // proposals/frame_fill.md, step 9).
+        // proposals/done/frame_fill.md, step 9).
         let calls = drawings
             .iter()
             .flat_map(|drawing| &drawing.calls)

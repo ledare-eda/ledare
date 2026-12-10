@@ -79,14 +79,15 @@ message Expanded {
   // fill, frames left to right, each frame once: which the drawing program
   // reads, with the rows' pairs, the placed rows and what the lowering drew,
   // to write the cell's strips (`Cell.strips`; draw/strips.rs;
-  // proposals/frame_fill.md). None of a layout of one frame.
+  // proposals/done/frame_fill.md). None of a layout of one frame.
   repeated FrameFill frame_fills = 15;
   // Of a layout of one frame that asks for its fill mirrored top to bottom
   // (`top_to_bottom`), each statement that asks it, in the order of the text,
   // with what establishes the height about which, as `FrameFill.top_to_bottom`
   // holds a frame's among several: a subcell's own drawing records that height
   // in its cell (`Cell.twice_axis_y`), on which a frame of its placer's may rely
-  // (proposals/frame_fill.md, step 7). None of a layout of several frames.
+  // (proposals/done/frame_fill.md, step 7). None of a layout of several
+  // frames.
   repeated AxisHeight top_to_bottom_axes = 17;
   // The layers that the cell left open for what placed it, which the
   // caller stated as a statement that went (decisions/layout_library.md,
@@ -193,8 +194,8 @@ message FrameFill {
   // Whether its statements state its wiring mirrored left to right about its
   // axis, a diagram's `mirror_x` without `within`, which asks for its strip's
   // fill mirrored so though it holds no pair of the schematic's (the user's
-  // decision 7 of proposals/frame_fill.md). A pair that the rows' pairs check
-  // finds mirrored about its axis asks the same, which the drawing finds.
+  // decision 7 of proposals/done/frame_fill.md). A pair that the rows' pairs
+  // check finds mirrored about its axis asks the same, which the drawing finds.
   bool left_to_right = 2;
   // Each of its statements that asks for its strip's fill mirrored top to
   // bottom, in the order of the text, with what establishes its axis height:
@@ -205,8 +206,8 @@ message FrameFill {
 
 // A statement that asks for its frame's fill mirrored top to bottom, and the
 // sources of its axis height, which the drawing reads where the rows finally
-// stand and the lowering drew, and holds to one height (proposals/frame_fill.md,
-// "A frame's axis height").
+// stand and the lowering drew, and holds to one height
+// (proposals/done/frame_fill.md, "A frame's axis height").
 message AxisHeight {
   // The statement in the diagram's or the script's words, which a refusal
   // names: a diagram's statement's text after its frame's name, as its
@@ -231,7 +232,7 @@ message AxisHeight {
   // rows, each placing a subcell that is its own image top to bottom: the
   // height that the subcell's cell records (`Cell.twice_axis_y`), where the
   // row places it, which a quarter turn lays across (a diagram's `mirror_y`'s
-  // `axis`, a script's frame's `axis`; proposals/frame_fill.md, step 7).
+  // `axis`, a script's frame's `axis`; proposals/done/frame_fill.md, step 7).
   repeated string cells = 7;
 }
 

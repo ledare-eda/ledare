@@ -359,7 +359,7 @@ pub(crate) struct FrameStated {
 }
 
 /// What a frame that states `top_to_bottom = True` takes its axis height
-/// from (proposals/frame_fill.md, "A frame's axis height"): a rail of the
+/// from (proposals/done/frame_fill.md, "A frame's axis height"): a rail of the
 /// frame that `axis` names; a correspondence that `axis` names, a
 /// `mirror_y`, which the checks after the run hold the script to, as the
 /// routing makes it after the frame; a row of cells that `axis` names,

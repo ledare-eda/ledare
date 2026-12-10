@@ -297,7 +297,7 @@ _FIXTURE_COMPARISONS = [
     "gates_facing_mirrored",
 ]
 
-# The cases of rows of capacitor units (proposals/frame_fill.md, step 3):
+# The cases of rows of capacitor units (proposals/done/frame_fill.md, step 3):
 # each diagram of //ledare/tests/capacitor_units_test held to the script that
 # draws the same rows there, on that script's fixture's circuit, nets'
 # images and parameters, on each PDK: the rows, what the graphs join, the

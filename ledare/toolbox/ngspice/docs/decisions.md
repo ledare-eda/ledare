@@ -489,6 +489,20 @@ simulator") and of this change's regression:
     direct reading exactly and holds `vcvs` and `conductance` to complete within
     5 % of that count across platforms). The deck compiler keeps the `R`+`G`
     control-first form unchanged so existing compiled decks do not churn.
+
+  - *Later note (`klu_btf_mna_matching.patch`, entry "KLU's block triangular
+    form matches a circuit matrix's columns as an MNA preorder does, ..."
+    below):* the placement mitigates KLU's maximum matching taking the columns
+    in card order (*The mechanism*, above), whose augmenting paths ran from the
+    control into the circuit. Step 23 of
+    [frame_fill.md](../../../../docs/proposals/done/frame_fill.md#left-for-later)
+    matches a source's branch with its terminal, and every other column that has
+    a diagonal with its diagonal, before it searches any augmenting path, which
+    removes that cause. So the placement could be simplified later, and the
+    control's cards perhaps returned to the step-2 card's VCVS, once measured on
+    more than Linux x86-64, as the original failures moved with the machine's
+    arithmetic (the arm64 Mac's fused multiplies and adds, above). The user
+    decided on 2026-12-10 to record this and change no card now.
 - **The control's node, resistor and source named with a `#`,**
   `<name>#control`, `R<name>#control` and `G<name>#control` (`switch_control`),
   which no net or device of a circuit holds (`names::is_net_name`, `is_name`),
@@ -2112,11 +2126,18 @@ subset of `switched_capacitor_step` transients that previously stopped at
 `sky130A` sample with `max|ΔV| = 2.58e-11 V` and `lunz = 414`–`419` unchanged).
 
 *Limits:* changing the simulator binary reruns every simulation on the merge
-train. On `fd_ota` `sky130A`, `tol = 0.5` expands LU fill-in to ~1.1 M non-zeros
-and a full 225 ns transient takes ~425 s (~5.3× SPARSE's 80 s, ~106 CPU-hours
-across 900 decks), which is a separate performance concern. `klu_rgrowth` skips
-1×1 singleton blocks (already caught by `op_soundness.patch`'s non-finite check
-in `NIconvTest`), and complex `SMPcLUfac` (AC/noise) is not checked.
+train. On `fd_ota` `sky130A`, `tol = 0.5` expanded LU fill-in to ~1.1 M
+non-zeros and a full 225 ns transient took ~425 s (~5.3× SPARSE's 80 s, ~106
+CPU-hours across 900 decks) on the unpruned extraction, a performance concern
+that steps 16, 18, 20 and 23 of the frame fill proposal met: extraction's
+pruning (signoff.md, "Extraction prunes weak parallel fill-in paths at 0.1 %
+..."), a post-layout subset of `fd_ota`'s transients on `sky130A` (specs.md, "A
+test may narrow its post-layout conditions or Monte Carlo sample count ..."),
+the ladder without `0.1` (above), and the matching of the entry before this one,
+after which four full `sky130A` transients took 53.2 s where they had taken
+248.9 s. `klu_rgrowth` skips 1×1 singleton blocks (already caught by
+`op_soundness.patch`'s non-finite check in `NIconvTest`), and complex
+`SMPcLUfac` (AC/noise) is not checked.
 
 *Rejected:* re-factoring at stock `pivrel = 1e-3` alone (keeps the bad diagonal
 pivots on both `fd_ota` PDKs); keeping `0.1` in `{0.1, 0.5, 1.0}` with

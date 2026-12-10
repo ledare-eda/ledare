@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Refusal fixture (proposals/frame_fill.md, step 9): a wrapper subcell `core`
+"""Refusal fixture (proposals/done/frame_fill.md, step 9): a wrapper subcell `core`
 places a callee `tie` that draws an unpaired `M5 | M5` (`Part.axis = True`,
 `left_to_right_devices = []`) beside its own unmirrored `M1 / M2` row.
 Inheriting `Part.axis = True` without mirroring `M1` and `M2` must be refused

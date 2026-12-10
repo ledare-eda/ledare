@@ -16,7 +16,7 @@ package(
 )
 
 # Ledare's fixtures of each frame's fill mirrored about its own axes in a
-# layout of several frames (docs/proposals/frame_fill.md, steps 2, 7 and 9,
+# layout of several frames (docs/proposals/done/frame_fill.md, steps 2, 7 and 9,
 # frames that place subcells among them): the
 # drawing cuts the drawn box into a strip for each frame (`Cell.strips`),
 # mirrored left to right where the frame's rows mirror a pair or a whole
