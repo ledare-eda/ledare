@@ -5256,28 +5256,28 @@ rows or by an alternative that its own geometry ruled out.** `room_of` and
 (`site_decide::built`) with `Given.room`, the offsets that the room's solve
 frees (`least_gaps::room_free`), freed in `D_uncond` and in every alternative's
 model before anything is assembled (`site_locals::room_freed`). The build stops
-after `choose_cuts_guarded`, with no span in the solve and no bounds of the
-statements on the gaps, but with the rules between frames side by side's shapes
-(`row_places::frames_kept_apart`), which hold whatever the statements are. The
-room's solve, `least_gaps::least_room`, is then `lowest_room`'s tail on those
-constraints: it holds the gaps, links, span and `alike` sets, and minimizes the
-span, the width and the ties, with every site's binary and every admitted way of
-every via's cuts open. So the room is the least over every construction and cut
-mode at once, and an alternative that needs two cuts, or a construction that the
-tie-break wouldn't take, counts at its own size. `room_of` asks where
-`least_gaps::site_room_asked` holds: the plain `across_rows`, a `$row.*` term, a
-`$frame.*` term of frames side by side, or a row of source
-`conflicts::SITE_GEOMETRY`, which `site_decide` gives the binary row of an
-alternative that its own geometry ruled out (`DeadKind::Geometry`). That way a
-conflict of the sites' binaries alone still asks for room, and a statement's or
-the graph's exclusion asks for none. *Rejected:* the plain room's build, every
-via at one cut and the sites' tie-break winner fixed (it misses a smaller
-construction, and a two-cut alternative's real size); freeing the gaps after the
-build (`Constraints::freed` replays only what `added` holds, so every row of a
-site's own would be lost, and derived exclusions made with a row pinned would
-stay); one room per alternative, compared after (a solve per combination of
-sites); `across_rows` alone (a conflict of binaries and offsets names no
-coordinate's axis).
+after `choose_cuts_guarded`, with no span in the solve and no row-gap bounds of
+the statements (`stated_gaps`), while keeping the frames' stated least gaps, the
+rules between frames side by side's shapes, and the rows' stepped latch-up
+limits (`row_places::room_rules`). The room's solve, `least_gaps::least_room`,
+is then `lowest_room`'s tail on those constraints: it holds the gaps, links,
+span and `alike` sets, and minimizes the span, the width and the ties, with
+every site's binary and every admitted way of every via's cuts open. So the room
+is the least over every construction and cut mode at once, and an alternative
+that needs two cuts, or a construction that the tie-break wouldn't take, counts
+at its own size. `room_of` asks where `least_gaps::site_room_asked` holds: the
+plain `across_rows`, a `$row.*` term, a `$frame.*` term of frames side by side,
+or a row of source `conflicts::SITE_GEOMETRY`, which `site_decide` gives the
+binary row of an alternative that its own geometry ruled out
+(`DeadKind::Geometry`). That way a conflict of the sites' binaries alone still
+asks for room, and a statement's or the graph's exclusion asks for none.
+*Rejected:* the plain room's build, every via at one cut and the sites'
+tie-break winner fixed (it misses a smaller construction, and a two-cut
+alternative's real size); freeing the gaps after the build (`Constraints::freed`
+replays only what `added` holds, so every row of a site's own would be lost, and
+derived exclusions made with a row pinned would stay); one room per alternative,
+compared after (a solve per combination of sites); `across_rows` alone (a
+conflict of binaries and offsets names no coordinate's axis).
 
 **A conflict of a graph of sites says why each alternative of the one site that
 it implicates fails, and otherwise names the sites that it implicates.**

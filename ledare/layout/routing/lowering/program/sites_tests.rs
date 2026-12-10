@@ -4840,5 +4840,119 @@ mod open_sites {
         assert!(found.framed, "{found:?}");
         let between: Vec<(i64, i64)> = found.frames.iter().map(|g| (g.placed, g.least)).collect();
         assert_eq!(between, [(1395, 1400)], "{found:?}");
+
+        // Raising the authored frame minimum past the native n-well spacing
+        // (`AtLeast(1600)`) raises the open-site room to 1600 nm too.
+        m.placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default()
+            .frame_gaps[0]
+            .gap = Some(placed::__buffa::oneof::gap::Gap::AtLeast(1600));
+        let found = match needed_room(
+            &request_testing::request(&m),
+            Limits::DEFAULT,
+            &mut Untraced,
+        ) {
+            Ok(Lowered::Room(room)) => *room,
+            found => panic!("a room with authored minimum: {found:?}"),
+        };
+        let between: Vec<(i64, i64)> = found.frames.iter().map(|g| (g.placed, g.least)).collect();
+        assert_eq!(between, [(1395, 1600)], "{found:?}");
+    }
+
+    #[test]
+    fn a_room_of_sites_keeps_stepped_latch_up_limits() {
+        // Two 200 nm rows placed with an 800 nm gap (offset difference 1000 nm),
+        // gap free, and a stepped latch-up limit whose first step is empty
+        // (800 <= diff <= 700) and whose second step requires 1100 <= diff <= 1400:
+        // the legal minimum gap is 1100 - 200 = 900 nm (not the placed 800 nm).
+        let mut rows = placed::Rows::default();
+        rows.rows.push(placed::Row {
+            name: "upper".into(),
+            offset: 1000,
+            envelope: MessageField::some(request_testing::rect(0, 1000, 1000, 1200)),
+            ..Default::default()
+        });
+        rows.rows.push(placed::Row {
+            name: "lower".into(),
+            offset: 0,
+            envelope: MessageField::some(request_testing::rect(0, 0, 1000, 200)),
+            ..Default::default()
+        });
+        rows.least = vec![200];
+        rows.stated = vec![placed::Gap {
+            gap: Some(placed::__buffa::oneof::gap::Gap::AtLeast(0)),
+            ..Default::default()
+        }];
+        let step = |most: i64, least: i64| placed::StepReach {
+            limit: most,
+            reach: MessageField::some(placed::Reach {
+                lower: "lower".into(),
+                upper: "upper".into(),
+                most,
+                reason: "tap reach".into(),
+                ..Default::default()
+            }),
+            apart: vec![placed::Apart {
+                lower: "lower".into(),
+                upper: "upper".into(),
+                least,
+                reason: "well space".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        rows.stepped.push(placed::Stepped {
+            row: "upper".into(),
+            steps: vec![step(700, 800), step(1400, 1100)],
+            ..Default::default()
+        });
+        let mut m = request_testing::frames_request(rows);
+        m.rules = MessageField::some(request_testing::descriptor("gf180mcuD"));
+        pin(&mut m, "p0", "t", "m3", (-20400, 1600, -19600, 2400));
+        pin(&mut m, "p1", "t", "m3", (-20400, -2400, -19600, -1600));
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "w".into(),
+            alternatives: vec![graph::Alternative {
+                name: "only".into(),
+                segments: vec![seg("w.only", "m3", "p0", "p1", Direction::DOWN)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let req = request_testing::request(&m);
+        let Ok(Lowered::Room(room)) = needed_room(&req, Limits::DEFAULT, &mut Untraced) else {
+            panic!("needed_room holding stepped latch-up limits");
+        };
+        let gaps: Vec<(i64, i64)> = room
+            .gaps
+            .as_ref()
+            .expect("row gaps")
+            .iter()
+            .map(|g| (g.placed, g.least))
+            .collect();
+        assert_eq!(gaps, [(800, 900)], "{room:?}");
+
+        // With the gap pinned at 800 nm, first fails (neither step holds at
+        // offset difference 1000 nm) and room_of still widens to 900 nm.
+        m.placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default()
+            .stated[0]
+            .gap = Some(placed::__buffa::oneof::gap::Gap::Nm(800));
+        let pinned = failed(&request_testing::request(&m));
+        let Ok(Lowered::Room(room)) = room_of(&pinned, Limits::DEFAULT, &mut Untraced) else {
+            panic!("room_of holding stepped latch-up limits");
+        };
+        let gaps: Vec<(i64, i64)> = room
+            .gaps
+            .as_ref()
+            .expect("row gaps")
+            .iter()
+            .map(|g| (g.placed, g.least))
+            .collect();
+        assert_eq!(gaps, [(800, 900)], "{room:?}");
     }
 }

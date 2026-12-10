@@ -93,11 +93,11 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
   `Constraints.added` and drops what `add_row` and `transient` gave. The build
   stops after `choose_cuts_guarded`, with every site's choice and every admitted
   way of every via's cuts open. It states neither the rows' span in the solve
-  (`rows_in_solve`) nor the statements' bounds on the gaps
-  (`row_places::later`), which the room's solve holds its own way. It does state
-  the rules between frames side by side's shapes
-  (`row_places::frames_kept_apart`, `frames_apart` with no gap pinned), such as
-  their n-wells' space, which hold whatever the statements are.
+  (`rows_in_solve`) nor the statements' row-gap bounds (`stated_gaps`), which
+  the room's solve holds its own way. It does state the frames' stated least
+  gaps (`between_frames`, with no gap pinned), the rules between frames side by
+  side's shapes (`frames_apart`, such as their n-wells' space), and the rows'
+  stepped latch-up limits (`stepped_limits`) via `row_places::room_rules`.
 - **The solve:** `least_gaps::least_room`, the tail of `lowest_room`, on those
   constraints. `room_of` solves once with the pinned gaps held where the layout
   lets some gaps widen (`Constraints::duplicate` of the build) and keeps that

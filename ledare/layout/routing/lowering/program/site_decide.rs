@@ -1362,12 +1362,12 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             &found.pad_sets.kind_pads,
         )?
     };
-    // A room's build states no bound of the statements' on the gaps, which
-    // its solve holds as the plain room's does (`least_gaps::least_room`),
-    // but the rules between frames side by side, which hold whatever the
-    // statements are (`row_places::frames_kept_apart`).
+    // A room's build states no row-gap pins or floors of the statements',
+    // which its solve holds as the plain room's does (`least_gaps::least_room`),
+    // but keeps the frames' stated least gaps, the rules between frames side by
+    // side, and the rows' latch-up steps (`row_places::room_rules`).
     if room {
-        row_places::frames_kept_apart(&mut found.constraints, tech, placed, big)?;
+        row_places::room_rules(&mut found.constraints, tech, placed, big)?;
     } else {
         row_places::later(
             &mut found.constraints,
