@@ -65,6 +65,23 @@ ledare_verification(
 # the phase margin, and where the chip runs for its lifetime. Its supply
 # current, its inputs' and outputs' levels and its common mode's
 # tolerance are its own (requirements/<pdk>.txtpb).
+_SAR_ADC_VALUES = {
+    process: json.encode({
+        "converter_bits": SAR_ADC[process]["converter_bits"],
+        "feedback_capacitance": SAR_ADC[process]["stage_feedback_capacitance"],
+        "highest_output_per_supply": SAR_ADC[process]["stage_highest_output_per_supply"],
+        "lifetime": SAR_ADC[process]["lifetime"],
+        "load": SAR_ADC[process]["stage_load"],
+        "lowest_output_per_supply": SAR_ADC[process]["stage_lowest_output_per_supply"],
+        "max_offset_3sigma_per_full_scale": SAR_ADC[process]["stage_offset_3sigma_per_full_scale"],
+        "max_settling_time": SAR_ADC[process]["stage_settling_time"],
+        "max_systematic_offset_per_full_scale": SAR_ADC[process]["stage_systematic_offset_per_full_scale"],
+        "min_phase_margin": SAR_ADC[process]["stage_phase_margin"],
+        "sampling_capacitance": SAR_ADC[process]["stage_sampling_capacitance"],
+    })
+    for process in _PARAMETERS_FILES
+}
+
 ledare_values(
     name = "values_fd_ota_requirements",
     files = {
@@ -73,22 +90,19 @@ ledare_values(
     },
     kind = "requirements",
     message = "blocks.fd_ota.FdOtaRequirements",
-    values = {
-        process: json.encode({
-            "converter_bits": SAR_ADC[process]["converter_bits"],
-            "feedback_capacitance": SAR_ADC[process]["stage_feedback_capacitance"],
-            "highest_output_per_supply": SAR_ADC[process]["stage_highest_output_per_supply"],
-            "lifetime": SAR_ADC[process]["lifetime"],
-            "load": SAR_ADC[process]["stage_load"],
-            "lowest_output_per_supply": SAR_ADC[process]["stage_lowest_output_per_supply"],
-            "max_offset_3sigma_per_full_scale": SAR_ADC[process]["stage_offset_3sigma_per_full_scale"],
-            "max_settling_time": SAR_ADC[process]["stage_settling_time"],
-            "max_systematic_offset_per_full_scale": SAR_ADC[process]["stage_systematic_offset_per_full_scale"],
-            "min_phase_margin": SAR_ADC[process]["stage_phase_margin"],
-            "sampling_capacitance": SAR_ADC[process]["stage_sampling_capacitance"],
-        })
-        for process in _PARAMETERS_FILES
+    values = _SAR_ADC_VALUES,
+    deps = [":fd_ota_proto"],
+)
+
+ledare_values(
+    name = "values_fd_ota_top_to_bottom_requirements",
+    files = {
+        "gf180mcuD": "requirements/fd_ota_top_to_bottom/gf180mcuD.txtpb",
+        "sky130A": "requirements/fd_ota_top_to_bottom/sky130A.txtpb",
     },
+    kind = "requirements",
+    message = "blocks.fd_ota.FdOtaRequirements",
+    values = _SAR_ADC_VALUES,
     deps = [":fd_ota_proto"],
 )
 
@@ -118,10 +132,45 @@ ledare_block(
     ],
 )
 
+# Top-to-bottom framed subcell layout (`fd_ota_top_to_bottom.stk`): frames
+# side by side aligned at one shared horizontal axis (`align_axes`), with the
+# bias frame unmirrored and each symmetric frame holding one `mirror_y`-only
+# subcell (no `|`) whose fill strip is mirrored top to bottom about that axis.
+ledare_block(
+    name = "fd_ota_top_to_bottom",
+    srcs = [],
+    exceptions = "fd_ota_top_to_bottom_exceptions.txtpb",
+    golden_spdx = "//tools/lint:apache_2_golden_spdx",
+    layout = "fd_ota_top_to_bottom.stk",
+    layout_golden = "fd_ota_top_to_bottom_layout_golden.txtpb",
+    parameters_files = _PARAMETERS_FILES,
+    parameters_message = "blocks.fd_ota.FdOtaParameters",
+    pdks = PDKS,
+    requirements_files = {
+        process: ":values_fd_ota_top_to_bottom_requirements_" + process
+        for process in _PARAMETERS_FILES
+    },
+    schematic = "fd_ota.schi",
+    verification = ":fd_ota_verification",
+    deps = [
+        ":fd_ota_py_pb2",
+        "//ledare/quantity",
+    ],
+)
+
 [
     filegroup(
         name = "fd_ota_%s_cells_for_framework_tests" % pdk,
         srcs = [":fd_ota_%s_cells.binpb" % pdk],
+        visibility = ["//framework_tests/private:__pkg__"],
+    )
+    for pdk in _PARAMETERS_FILES
+]
+
+[
+    filegroup(
+        name = "fd_ota_top_to_bottom_%s_cells_for_framework_tests" % pdk,
+        srcs = [":fd_ota_top_to_bottom_%s_cells.binpb" % pdk],
         visibility = ["//framework_tests/private:__pkg__"],
     )
     for pdk in _PARAMETERS_FILES

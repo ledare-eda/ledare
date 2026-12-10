@@ -54,6 +54,43 @@ and of the reports cited. Built so far across these pull requests:
   remains a known violation at the highest supply, with two ways to clear it in
   the block's README.
 
+- **step 4a (draft PR `#396` stacked on `#370`, top-to-bottom
+  `fd_ota_top_to_bottom`):** `blocks/fd_ota/fd_ota_top_to_bottom.stk` draws
+  eight frames side by side aligned at one shared horizontal axis with
+  `align_axes(ground_b, input, loads, output, resistors, cmfb, cmfb_loads, compensation)`
+  (step 11): `bias` unmirrored directly in the parent frame with `ground_b` on
+  the axis (`M10` `dummies = 1` on `sky130A`, R3), beside seven `mirror_y`-only
+  subcells with no `|` (step 9) — `input_stage` (`M5`/`M16` with `dummies = 1`
+  per half + 2D `M1/M2` quad), `loads_stage` (2D `M3/M4` quad), `output_stage`
+  (`M6a/M6b` + `M7a/M7b`), `resistors_stage` (`RCa/RCb`, `RZa/RZb` with opposite
+  `tap = "up"`/`"down"`, step 8), `cmfb_stage` (`M15` + 2D `M11/M12` quad),
+  `cmfb_loads_stage` (`M13`/`M14` with `dummies = 2` in one well matching
+  `M16`'s `SA`/`SB`), and `compensation_stage` (`CCa`/`CCb` `capacitors` rows
+  above/below `tie_cc`, `10 × 30.4 µm` MP.9 plates with `exclude_fill` on
+  gf180mcuD) — using `mirror_y(columns = {...})` (step 10) for all differential
+  subcell and gap columns (including flush `m3` pin straps for `xa`/`xb` on
+  `input_c`, step 19; R2, R4). Placing `cmfb`/`cmfb_loads` beside `resistors`
+  and `compensation` at the far right (shortening `t_cm_u` to the
+  `resistors`–`cmfb` gap and taking `t_cmfb_u` off `compensation`, with local
+  `t_vss_sh`/`t_vdd_sh` supply shields from `bias` through `output`, outermost
+  `t_xa`/`t_xb`, and mirrored `t_cm_l`/`t_cmfb_l` stubs) resolved `sky130A`
+  post-layout CMFB settling (`58.03 → 48.28 ns`), and sharing
+  `rz_length = 2.7 µm` resolved the `[sf, ll, 125 °C, 1.95 V]` phase margin
+  (`59.42° → 60.90°`). On both PDKs, pre-layout specs (all 30 checked
+  expectations; `area` runs only after layout), DRC (0 rule violations), LVS,
+  matching, symmetry (0 parasitic mismatches, 0 fill-caused exceptions),
+  sign-off, `fd_ota_top_to_bottom_strips_test` (all seven mirrored strips
+  sharing one `twice_axis_y` tied to their placed subcells, no `axis_x`),
+  `max_area`, and `fd_ota_top_to_bottom_layout_golden.txtpb` (`14,106.1 µm²`
+  sky130A, `21,764.5 µm²` gf180mcuD) pass. `gf180mcuD`'s full 225-condition
+  post-layout spec passes all 31/31 expectations (`common_mode_settling`
+  `36.93 / 36.23 ns`, `phase_margin` `61.91°`), and `sky130A`'s post-layout spec
+  passes all 31/31 expectations (`Spec: OK`,
+  `"after layout, 25 of 225 conditions"`, `phase_margin` `60.96°` idle /
+  `60.90°` swing, `common_mode_settling` `48.28 / 47.48 ns`) measured locally
+  with step 22's ngspice patch (PR `#372`) applied (dependent on PR `#372`
+  landing).
+
 - **step 4b (draft PR #370, left-to-right `fd_ota`):**
   `blocks/fd_ota/fd_ota.stk` draws the five frames side by side with one subcell
   per frame (`bias_cell`, `input_stage`, `output_stage`, `compensation_stage`,
@@ -86,7 +123,7 @@ and of the reports cited. Built so far across these pull requests:
   original frame order (`rz_length = 2.5 µm`), whose tied-terminal Miller-path
   wiring resistance (`M1` drain → `RZa` → `CCa` → `M6a` drain) was `289.5 Ω`
   lower (`340.6` vs `630.1 Ω`), bringing step 4a's reordered layout to 31/31
-  passing with `60.88°` worst phase margin under PR `#372`). Pre-layout specs
+  passing with `60.90°` worst phase margin under PR `#372`). Pre-layout specs
   pass all 30 checked expectations on both PDKs (`area` runs only after layout);
   `gf180mcuD`'s full 225-condition post-layout spec passes all 31/31
   expectations (`outp_at_output_low_3sigma` improved `45.72 → 40.51 mV`), and
@@ -907,14 +944,30 @@ it, but the diagram's rows and tracks are fixed in its text.
 04. **The block.** `fd_ota` with both layouts, passing with no known violation
     that the fill causes. Each layout met a gap of Ledare's:
 
-    - **4a, top to bottom, was held.** Rows of resistors can't be top-to-bottom
-      images, as each draws its tap on one side. A paired resistor must then
-      stand in a row with an axis, and a row with an axis anywhere turns on the
-      pairs check for every transistor row, which counts a `mirror_y`'s
-      transistor rows as no pair (layout/rows/inputs.rs, `check_pairs_for`).
-      Probes of both resistor arrangements were refused on both PDKs. Resistor
-      rows as top-to-bottom images, which step 8 draws, unblock it; 4a is drawn
-      with a subcell per frame too, as its frames also stand side by side.
+    - **4a, top to bottom, was held until steps 8–11 landed.** Rows of resistors
+      couldn't be top-to-bottom images while each drew its tap on one side, and
+      `mirror_y`-only subcells, `mirror_y(columns = {...})`, and `align_axes`
+      were needed to cut the layout cleanly across one shared horizontal axis.
+      With steps 8–12, 14, 18, 19, and 21 on `main`,
+      `blocks/fd_ota/fd_ota_top_to_bottom.stk` (draft PR `#396` stacked on
+      `#370`) draws eight frames side by side (`bias` unmirrored directly on
+      `ground_b` beside seven `mirror_y`-only subcells with no `|`, aligned via
+      `align_axes(ground_b, input, loads, output, resistors, cmfb, cmfb_loads, compensation)`,
+      with opposite resistor taps, `mirror_y(columns = {...})` differential
+      columns including flush `m3` pin straps for `xa`/`xb` on `input_c`,
+      `SA`/`SB` dummy matching on `M10`/`M16`/`M13`/`M14`, shortened
+      `resistors`–`cmfb` routing with local `bias`–`output` supply shields) and
+      passes pre-layout specs (all 30 checked expectations on both PDKs; `area`
+      runs only after layout), DRC, LVS, matching (with `10 × 30.4 µm` MP.9
+      plates on gf180mcuD), symmetry (0 mismatches, 0 fill-caused exceptions),
+      sign-off, `fd_ota_top_to_bottom_strips_test`, and its layout golden on
+      both PDKs (`14,106.1 µm²` on sky130A, `21,764.5 µm²` on gf180mcuD).
+      `gf180mcuD` passes its full 225-condition post-layout spec (all 31/31
+      expectations); `sky130A` applies decision 25's 25-condition `after_layout`
+      subset on `slewing` and `common_mode_loop` and passes all 31/31
+      expectations (`phase_margin` `60.96°` idle / `60.90°` swing,
+      `common_mode_settling` `48.28 / 47.48 ns`) measured locally with step 22's
+      ngspice patch (PR `#372`) applied (dependent on PR `#372` landing).
     - **4b, left to right, exceeded the lowering's limits drawn flat.** Each of
       its five frames lowers alone, but two together exhaust the decide pass's
       budget, and the full diagram left thousands of choices open, mostly tracks
@@ -944,7 +997,7 @@ it, but the diagram's rows and tracks are fixed in its text.
       layout in its original frame order (`rz_length = 2.5 µm`), whose
       tied-terminal Miller-path wiring resistance (`M1` drain → `RZa` → `CCa` →
       `M6a` drain) was `289.5 Ω` lower (`340.6` vs `630.1 Ω`) and whose
-      reordered layout at `2.7 µm` passes 31/31 with `60.88°` worst phase margin
+      reordered layout at `2.7 µm` passes 31/31 with `60.90°` worst phase margin
       under PR `#372`). `gf180mcuD` passes its full 225-condition post-layout
       spec (all 31/31 expectations); `sky130A` applies decision 25's
       25-condition `after_layout` subset on `slewing` and `common_mode_loop` and

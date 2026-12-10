@@ -1,0 +1,105 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+# proto-file: ledare/exceptions.proto
+# proto-message: ledare.Exceptions
+
+# Accepted check shortfalls and guideline declines for the top-to-bottom layout
+# of the fully differential Miller OTA (`fd_ota_top_to_bottom`).
+
+target: "fd_ota_top_to_bottom"
+
+# What its voltages check finds on sky130A: the summing nodes' kick below vss
+# at the lifetime's highest supply.
+known_violation {
+  check: "voltages"
+  pdk: "sky130A"
+  why: "Each amplifying phase from the reset, which the slewing activity steps as the stage does, kicks a summing node, inp or inn, below vss through the sampling and feedback capacitors before the loop answers: at the lifetime's highest supply, 1.949 V, to 0.056 V below it at worst (sf, passives hh), and past Ledare's rough estimate of sky130A's |V_GB| for up to 3.09 ns of each 100 ns period, which puts the input pair's gate 2.005 V from its n-well on vdd, 1.03 of the estimate (V_GS's 1.95 V held to the body; SkyWater publishes none), while its |V_GS| stays at most 1.29 V; at 1.8 and 1.62 V it stays within. Where the stage idles the pair's gates already stand 1.852 V from vdd at that supply, so any kick more than 0.6 mV below vss passes the estimate. The excursion is the stage's, not the bench's: only a plate transition of 6 ns or slower keeps it within. Which way to settle it is for the block's design (README.md, \"The summing nodes' excursion\")."
+  item { name: "inn: overshoot" at_most: 1.04 }
+  item { name: "inp: overshoot" at_most: 1.04 }
+}
+
+# The Miller capacitors CCa and CCb stand above and below a substrate tie in
+# two `capacitors` rows (`c_a` above `tie_cc` above `c_b`), without
+# interdigitation or a four-sided ring of dummy capacitors.
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "each Miller capacitor is one 10 x 30.4 um MIM unit in its own row (`c_a` above `tie_cc` above `c_b`) mirrored top to bottom about `tie_cc`, so two single units cannot interdigitate"
+  item { name: "CCa/CCb: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "gf180mcuD"
+  why: "end_dummies requires an identical aligned plate on all four cardinal "
+       "sides of every MIM plate within 2.4 um; Ledare has no layout-only "
+       "capacitor dummy, so satisfying it takes six tied schematic dummy "
+       "capacitors (2 left, 2 right, 1 above, 1 below) of 30.4 x 10.0 um at "
+       "32.8 x 12.4 um pitch, growing the drawn 235.2 x 92.4 um (21,722 um^2) "
+       "layout by +65.6 um (+28 %) in width to about 27,780 um^2 (+28 %, past "
+       "max_area's 27,153 um^2) and placing dummy plates within 2.4 um across "
+       "CCa/CCb's top/bottom straps to outp/outn and RZa/RZb"
+  item { name: "CCa/CCb: end_dummies" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "the Miller capacitors stand as two `capacitors` rows above and below "
+       "the axis tie (`c_a` above `tie_cc` above `c_b`), keeping each half's "
+       "shared bottom plate on its own side of the axis without crossing the "
+       "opposite half's plates"
+  item { name: "CCa/CCb: interdigitation" }
+}
+
+known_violation {
+  check: "matching"
+  pdk: "sky130A"
+  why: "end_dummies requires an identical aligned plate on all four cardinal "
+       "sides of every MIM plate within 1.48 um (so all six live plates lack "
+       "outer top/bottom edges and the outer four lack outer side neighbours); "
+       "Ledare has no layout-only capacitor dummy, so satisfying it takes ten "
+       "tied schematic dummy capacitors (2 left, 2 right, 3 above, 3 below) of "
+       "16.4 x 10.5 um at 17.88 x 11.98 um pitch, growing the drawn "
+       "295.9 x 47.5 um (14,065 um^2) layout by +35.8 um (+12 %) in width and "
+       "+24.0 um in compensation_stage height (+22 % cell height to ~58 um) to "
+       "about 19,200 um^2 (+37 %, past max_area's 17,581 um^2) and placing "
+       "dummy plates within 1.48 um across the live plates' top/bottom straps "
+       "to outp/outn and RZa/RZb"
+  item { name: "CCa/CCb: end_dummies" }
+}
+
+# The input pair (M1, M2) and the CMFB pair (M11, M12), whose sources, off
+# their bodies, stand further from their tap rows than adjacent rows stack,
+# because the pairs' gate tracks stand between each transistor row and its
+# tap row (GF180MCU's 14.3.4 item 3).
+guideline_decline {
+  check: "source_tap_distance"
+  pdk: "gf180mcuD"
+  why: "each row of M1/M2 and of M11/M12 turns its sources and drains to the channel between its two rows, and its gates to its well or substrate tap row, with its differential gate track between the transistor row and its tap row so the opposite input's metal does not run over the matched pair's gates (no unrelated conductors); GF180MCU's latch-up tap distance (LU.3 and LU.4, DF.13 and DF.14) still holds every point of their diffusion, which tap_distance checks"
+  item { name: "M1" }
+  item { name: "M2" }
+  item { name: "M11" }
+  item { name: "M12" }
+}
+
+# The bias diode M10 and each half of the split CMFB tail M15 are single-finger
+# NMOS rows on gf180mcuD (load.fingers = 1). Their rows (`nmos_b`, `tail_cu`,
+# `tail_cl`) are drawn with `butted = True`, so their left (source) ends on vss
+# already butt vss taps, while the right ends flagged by the butted_taps report
+# are their drain-side diffusion ends (`nbias` / `ct`), where no vss tap can
+# abut (GF180MCU LU.8 and 14.3.4 item 3).
+guideline_decline {
+  check: "butted_taps"
+  pdk: "gf180mcuD"
+  why: "M10 in `bias` (`nmos_b`) and both halves of the split CMFB tail M15 "
+       "(`tail_cu`, `tail_cl`) in `cmfb` are single-finger rows on gf180mcuD "
+       "(load.fingers = 1, 4 um by 1 um); `butted = True` butts a vss tap to "
+       "each row's left (source) end, while the right ends reported by "
+       "butted_taps are their drain-side diffusion ends (`nbias` on M10, `ct` "
+       "on M15), which cannot abut a vss tap; the adjacent substrate tap rows "
+       "hold their tap distance and tap contact area"
+  item { name: "M10" }
+  item { name: "M15" }
+}
