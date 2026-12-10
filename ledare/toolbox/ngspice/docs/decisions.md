@@ -1770,12 +1770,146 @@ hold: at 5 of the block's 15 conditions what KLU left was within the check's
 balance) or by `metered_transient` (`period` alone makes what it would refuse,
 so it would guard a state that the period's type leaves out).
 
+**KLU's block triangular form matches a circuit matrix's columns as an MNA
+preorder does, by a structural heuristic, before it searches any augmenting
+path, so that on the decks measured the order of a netlist's cards moves KLU's
+ordering no more than AMD's own tie-breaking does
+(`third_party/ngspice/klu_btf_mna_matching.patch`), by the user's decision of
+2026-12-10 (frame fill proposal, step 23).** KLU orders a matrix by a block
+triangular form (BTF) and AMD. BTF's maximum transversal matched columns in
+equation order, each to the first free row of its column, and searched an
+augmenting path depth first for a column that found none. A voltage source's
+branch equation, a controlled voltage source's, and a node that only sources and
+inductors touch have no diagonal entry: on `fd_ota`'s switched-capacitor bench,
+five such nodes (`cm`, `diff`, `half`, `kickin`, `step`) took other sources'
+branch rows, and those sources' branch columns found augmenting paths of 55 to
+576 equations through the extracted supply and signal meshes, which matched 663
+sky130A columns to a neighbour's row instead of their own diagonals. KLU then
+pivoted on off-diagonal conductances (`klu_rgrowth` about `1e-6`) and the next
+entry's patch factored anew at `Common->tol = 0.5`, three to four times the
+non-zeros that AMD's ordering estimated. The paths follow the equations'
+numbering, which follows the cards' order, so the non-zeros were a lottery:
+shuffling the cards alone swung them 1.48–1.50 times on `gf180mcuD` and
+1.40–1.67 times on `sky130A` across 7 orderings, and one layout's 1.72× slowdown
+in step 21 was mostly that.
+
+The patch matches first, in `btf_maxtrans`, as SPARSE's `spMNA_Preorder` does
+for its own pivoting, by a heuristic that reads the pattern alone: each
+zero-diagonal column with a free twin, a row `t` with entries at both `(t, c)`
+and `(c, t)`, as a 2-cycle (usually a source's branch and its terminal, through
+their ±1 incidences), the columns with exactly one free twin first, cascading
+from a grounded source to a floating one stacked on it; then each other free
+column with a diagonal entry with its diagonal; and only then augmenting paths,
+for the columns still free, which may move a column matched so far to another
+row (a current-feedback circuit needs it to), so the matching stays maximum when
+the search runs to completion. It takes time and memory linear in the matrix's
+entries. The entries that it examines for twins count toward BTF's work, and so
+toward a caller's `maxwork`, while its diagonal matches, like BTF's own cheap
+matches, don't; a pre-match that spends the limit stops pairing twins and
+reports it as BTF's search does (KLU's default sets no limit). It doesn't know
+which equations are branches, so a reverse entry can make other pairs look like
+twins (a CCCS feeding a VCVS's current into the VCVS's control pin, or a
+lossless transmission line's two branch equations, which it pairs with each
+other), and where a column has more than one free twin, which it takes can still
+follow the card order: its stability under card order is what was measured on
+the decks below, not a property of every circuit. It adds and changes no matrix
+entry, so every equation is the one that ngspice solved, `gshunt`, gmin
+stepping, `.nodeset` and `.ic` act as in stock KLU, and only the matching, the
+blocks, AMD's ordering, the pivots and their rounding can move. Under
+`set ngdebug`, `SMPpreOrder` states how many columns the transversal put off
+their diagonal, how many of those are outside a swap, which the test holds at 0,
+and BTF's work, or, where the matching is incomplete, only the structural rank
+and the work.
+
+- *`fd_ota`* (main of 2026-12-09 with PR #370's left-to-right layout; child CPU,
+  one process, the unpatched binary interleaved in both orders): on `gf180mcuD`,
+  7 orderings of 2 decks hold 14.3k–14.5k non-zeros (1.018×) against
+  25.7k–38.7k, none escalating where all did, and 4 full 225 ns transients take
+  8.6 s against 13.3 s (0.64×); on `sky130A`, 7 orderings of 2 decks hold
+  77.5k–79.4k (1.019×) against 229k–382k, none escalating where all did, and 4
+  full transients take 53.2 s against 248.9 s (0.21×; factor time 21 s against
+  206 s). SPARSE held 9.4k and 49.4k on step 21's decks. Results move by up to
+  `5.7e-9 V`, 0.001 of ngspice's tolerance (`reltol = 1e-3`, `vntol = 1 µV`).
+- *Other decks*: of 102 sampled post-layout decks of every block (1–4 a pool),
+  94 are bit-identical, and the 8 that move are `fd_ota`'s. Of the step 15 and
+  step 20 pivot-growth decks, all 10 `strongarm_four_tracks` `sky130A`
+  post-layout decks are bit-identical, and 12 pre-layout `fd_ota`
+  `switched_capacitor_step` decks move by up to `6.1e-10 V`, two `sky130A`
+  escalations to `0.5` gone. Across the 102 decks, pivot-growth trips fall from
+  11 decks (8 escalating, all `fd_ota`) to 3 (none escalating). Of every block's
+  121 spec reports, before and after layout, 115 are byte-identical, and the 6
+  that move (`fd_ota` before layout, and `ota_low_offset`'s four gradient
+  reports) move by at most 3e-8 of a limit, no pass or fail changed. Healthy
+  decks keep their non-zeros in every card ordering (0.8–3.2 % apart across 7,
+  AMD's own tie-breaking) and their CPU within noise.
+- *Its test*, `//third_party/ngspice:klu_btf_mna_matching_test`, fails without
+  the patch: it requires every transient to complete and holds the transversal's
+  columns outside swaps at 0. On an irregular RC mesh with `fd_ota`'s
+  source-only nodes, in its own and eight shuffled card orders, 20 columns are
+  off their diagonal (its ten sources' swaps) and KLU's non-zeros stay within 2
+  % (1,041–1,045; without the patch 17 to 57 columns outside swaps and
+  1,220–1,679 non-zeros, six orderings escalating). On a floating VCVS stacked
+  on a grounded source, whose control pin a 20 by 20 mesh reaches from its other
+  terminal, numbering either terminal first gives the same non-zeros across
+  shuffles (without the patch, numbering `a` first took 8,183–21,044 against
+  7,244–7,926, and 384 columns outside swaps). A `.nodeset` and `gshunt` on a
+  node that only a source touches act as in stock KLU. A reference source in
+  parallel with a VCVS whose current a CCCS feeds back solves, which it can only
+  where augmenting paths move columns that the pre-match matched (with the
+  pre-match's columns locked it is singular). A rank-deficient deck states its
+  structural rank. Eight times an array of floating current probes, each a
+  branch with two twins, takes at most 10 times BTF's work, a count of the
+  entries examined that other processes' load doesn't move, where the analysis
+  time it first measured did: 8.0 times with the patch; the patch's first,
+  quadratic pre-match, which rescanned every remaining candidate for each pair
+  it accepted, counted alike, took 63.9 times, and 1.12 s of user CPU on a
+  20,000-cell array against 0.19 s without the patch, where the patch now takes
+  0.20 s. And `btf_maxtrans` at work limits that no deck can set
+  (`klu_btf_mna_matching_unit_test.c`) reports a limit that the pre-match spent
+  (the pre-match's previous version, which matched on past the limit, failed
+  it).
+
+*Rejected:* giving every node equation a diagonal entry in `CKTsetup` (PR #390's
+first version: it fixed `fd_ota`, bit-identically to this patch on its 20 decks,
+but it rested on the claim that a transversal of a matrix whose nodes all have
+diagonals only swaps sources with their terminals, which the floating VCVS above
+disproves, as every node of it already has a diagonal and the search still ran
+through the mesh; and it mutated the matrix, so that `gshunt` and the diagonal
+gmin of gmin stepping reached nodes that only sources touch, a `.nodeset` or
+`.ic` on such a node took effect where KLU refused it, and at DC an inductor's
+terminal and branch matched their zero diagonals rather than their ±1 twins); a
+0 F capacitor that Ledare's netlister writes on each node without a diagonal
+(the same matrix as that version, with the same flaw, and Ledare would encode
+which of ngspice's elements stamp a diagonal); KLU without BTF
+(`Common->btf = 0`, a one-line patch with the same `fd_ota` gains, 14.5k–14.8k
+and 77.8k–79.7k non-zeros at 0.64× and 0.22× the CPU, and no trips on the step
+15 and step 20 decks, but every KLU deck moves, 3 of the 102 bit-identical, up
+to `8.5e-6 V`, with up to 30 % more non-zeros on small healthy decks); a
+canonical or fill-friendly card order that Ledare writes (stable by
+construction, but the transversal's paths stayed a draw: a sorted order happened
+to keep them short, and reverse Cuthill–McKee lengthened one to 1,402 equations,
+47.7k and 284k–299k non-zeros, every ordering escalating); COLAMD (205k–238k
+non-zeros on a `sky130A` `fd_ota` matrix against AMD's 75k); analysing twice and
+keeping the smaller estimate (the defect is numeric: BTF's estimate of 103k hid
+a 391k factor); AMD's dense-row and aggressive-absorption settings (not tried:
+AMD's own spread across orderings is 1–3 %, and the transversal is the cause);
+and tightening step 21's coupling-centre tie tolerance (frame fill, PR #383,
+which moves capacitance's placement and leaves the lottery). *Limits:* it is a
+heuristic on the pattern, so twins can be pairs other than a source's branch and
+its terminal, and card order can still choose among a column's twins; a
+zero-diagonal column left without a free twin still gets an augmenting path,
+which the statement under `ngdebug` counts; where a caller sets `maxwork`, the
+pre-match's work can use up the limit and leave columns that `maxtrans` alone
+would have matched, though BTF then reports the limit reached; SPARSE and
+CIDER's matrices are unchanged; not reported upstream.
+
 **ngspice's KLU interface checks reciprocal pivot growth after each
 refactorization outside an active `klu_refine` DC solve and factors anew with
 fresh pivoting where pivots grow
 (`third_party/ngspice/klu_refactor_rgrowth.patch`).** The metered-transient
-entry above kept this patch open should an ordinary compiled deck show KLU pivot
-growth. On 2026-12-08 `blocks/fd_ota`'s left-to-right post-layout specs
+entry ("An activity's metered transient solves on SPARSE, ...") kept this patch
+open should an ordinary compiled deck show KLU pivot growth. On 2026-12-08
+`blocks/fd_ota`'s left-to-right post-layout specs
 (`//blocks/fd_ota:fd_ota_{gf180mcuD,sky130A}_postlayout` on WIP branch
 `origin/t3/fd-ota-left-to-right` at `4601befdd`, 900 compiled transients per PDK
 with `tran 5e-11 2.25e-07 0 5e-11` and

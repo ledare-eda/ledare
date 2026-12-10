@@ -456,6 +456,26 @@ cc_binary(
     ],
 )
 
+# Direct unit test binary for klu_btf_mna_matching.patch's work limit, run by
+# //third_party/ngspice:klu_btf_mna_matching_test: btf_maxtrans at a caller's
+# maxwork, which no deck can set.
+cc_binary(
+    name = "klu_btf_mna_matching_unit_test",
+    testonly = True,
+    srcs = ["@ledare//third_party/ngspice:klu_btf_mna_matching_unit_test.c"],
+    copts = COPTS,
+    local_defines = [
+        "HAVE_CONFIG_H",
+        "SIMULATOR",
+    ],
+    visibility = ["@ledare//third_party/ngspice:__pkg__"],
+    deps = [
+        ":executable_files",
+        ":headers",
+        ":libngspice",
+    ],
+)
+
 cc_binary(
     name = "klu_refactor_rgrowth_unit_test_ld64",
     testonly = True,
