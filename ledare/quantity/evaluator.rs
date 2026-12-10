@@ -53,8 +53,10 @@
 //! and `power_ratio(g)` give the ratio, in `1`, of a value in `dB`. A ratio
 //! of 0 is -inf dB, which a comparison takes: a conversion to dB gives it,
 //! a name of a value in dB, as a derived value, holds it, and of the
-//! operations only `amplitude_ratio` and `power_ratio` take it, whose ratio
-//! it is. A negative ratio has no level.
+//! operations only those that order, `min` and `max`, and `amplitude_ratio`
+//! and `power_ratio`, whose ratio it is, take it, in an evaluation that
+//! carries what isn't finite too (`is_zero_ratio`, `zero_ratio_refusal`).
+//! A negative ratio has no level.
 //!
 //! A power's exponent is a number; a dimensioned base's exponent is a
 //! constant, numbers, dimensionless quantities and arithmetic of them, read
@@ -1008,7 +1010,9 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             Function::Log10 | Function::Ln | Function::Exp => {
                 let arg = args.remove(0);
                 let Some(convert) = converts(&arg.unit, "1") else {
-                    let hint = if ratio(&arg.unit) {
+                    // A ratio's logarithm is its level; its exponential is
+                    // nothing that a conversion gives.
+                    let hint = if function != Function::Exp && ratio(&arg.unit) {
                         format!(
                             ": a ratio's logarithm is its level, in {}, which amplitude_db(x) or \
                              power_db(x) states, of amplitudes or of powers",
@@ -1452,9 +1456,15 @@ fn value<L: Clone + fmt::Display>(
             convert.apply(g).expect("a level converts to a ratio")
         }
         Step::Call { function, args } => {
+            // `min` and `max` only order their arguments, -inf dB too.
+            let ordering = matches!(function, Function::Min | Function::Max);
             let mut xs = Vec::with_capacity(args.len());
             for (arg, convert) in args {
-                xs.push(converted(arg, *convert, values, allow_nonfinite)?);
+                xs.push(if ordering {
+                    ordered(arg, *convert, values, allow_nonfinite, &node.unit)?
+                } else {
+                    converted(arg, *convert, values, allow_nonfinite)?
+                });
             }
             match function {
                 Function::Log10 | Function::Ln => {
@@ -1503,37 +1513,60 @@ fn value<L: Clone + fmt::Display>(
     Ok(result)
 }
 
+/// Whether `value` is -inf dB, the level of a ratio of 0, which a comparison
+/// and an ordering take as it stands and no other operation takes as an
+/// operand (the module's documentation): so that one that a reduction or an
+/// estimate's arithmetic reads is refused as the evaluator refuses it.
+pub fn is_zero_ratio(value: &Value) -> bool {
+    value.value == f64::NEG_INFINITY
+        && crate::check_unit(&value.unit).is_ok()
+        && class(&value.unit) == Class::Difference
+}
+
+/// Why an operation refuses -inf `unit`, a ratio of 0's level, as an
+/// operand, `what` saying which: as the evaluator, a reduction and an
+/// estimate's arithmetic say it.
+pub fn zero_ratio_refusal(unit: &str, what: &str) -> String {
+    format!(
+        "can't compute with -inf {unit} ({what}), the level of a ratio of 0: a comparison or \
+         an ordering, as min, max, greatest and least, takes it as it stands, and no other \
+         operation does"
+    )
+}
+
 /// Whether `node` may give -inf dB, the level of a ratio of 0, which a
-/// comparison takes: a conversion to dB, and a name of a value in dB, as a
-/// derived value that holds one.
+/// comparison takes: a conversion to dB, a name of a value in dB, as a
+/// derived value that holds one, and `min` and `max` of values in dB.
 fn zero_ratio<L>(node: &Checked<L>) -> bool {
     match &node.step {
         Step::Call {
             function: Function::ToDecibels(_),
             ..
         } => true,
-        Step::Name(_) => class(&node.unit) == Class::Difference,
+        Step::Name(_)
+        | Step::Call {
+            function: Function::Min | Function::Max,
+            ..
+        } => class(&node.unit) == Class::Difference,
         _ => false,
     }
 }
 
 /// `node`'s value as an operation's operand: refused where it is -inf dB,
-/// which a comparison takes as it stands and no operation does, but
-/// `amplitude_ratio` and `power_ratio`, whose ratio it is.
+/// which a comparison and an ordering take as it stands and no other
+/// operation does, but `amplitude_ratio` and `power_ratio`, whose ratio it
+/// is; of an evaluation that carries what isn't finite, too, so that no sum
+/// or difference with it passes a limit that a value of none would fail.
 fn operand_value<L: Clone + fmt::Display>(
     node: &Checked<L>,
     values: &impl Values,
     allow_nonfinite: bool,
 ) -> Result<f64, Error<L>> {
     let value = value(node, values, allow_nonfinite)?;
-    if !allow_nonfinite && value == f64::NEG_INFINITY {
+    if value == f64::NEG_INFINITY && class(&node.unit) == Class::Difference {
         return Err(Error {
             at: node.at.clone(),
-            message: format!(
-                "can't compute with -inf {} (at {}), the level of a ratio of 0: a comparison \
-                 takes it as it stands, and no operation does",
-                node.unit, node.at
-            ),
+            message: zero_ratio_refusal(&node.unit, &format!("at {}", node.at)),
         });
     }
     Ok(value)
@@ -1549,13 +1582,42 @@ fn converted<L: Clone + fmt::Display>(
     let value = operand_value(node, values, allow_nonfinite)?;
     match convert.apply(value) {
         Some(converted) if allow_nonfinite || converted.is_finite() => Ok(converted),
-        _ => Err(Error {
-            at: node.at.clone(),
-            message: format!(
-                "{value} {} has no finite level: a level is of a positive magnitude",
-                node.unit
-            ),
-        }),
+        _ => Err(no_finite_level(node, value)),
+    }
+}
+
+/// `node`'s value converted by `convert` into `unit`, as `min` and `max`,
+/// which only order their arguments, take it: -inf dB too, which every
+/// conversion keeps in its place.
+fn ordered<L: Clone + fmt::Display>(
+    node: &Checked<L>,
+    convert: Conversion,
+    values: &impl Values,
+    allow_nonfinite: bool,
+    unit: &str,
+) -> Result<f64, Error<L>> {
+    let value = value(node, values, allow_nonfinite)?;
+    match convert.apply(value) {
+        Some(converted)
+            if allow_nonfinite
+                || converted.is_finite()
+                || (converted == f64::NEG_INFINITY && class(unit) == Class::Difference) =>
+        {
+            Ok(converted)
+        }
+        _ => Err(no_finite_level(node, value)),
+    }
+}
+
+/// Why `node`'s value, `value`, has no level in the unit that its operator
+/// converts it to.
+fn no_finite_level<L: Clone + fmt::Display>(node: &Checked<L>, value: f64) -> Error<L> {
+    Error {
+        at: node.at.clone(),
+        message: format!(
+            "{value} {} has no finite level: a level is of a positive magnitude",
+            node.unit
+        ),
     }
 }
 

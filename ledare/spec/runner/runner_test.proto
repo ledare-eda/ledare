@@ -69,6 +69,9 @@ message TestRequirements {
   // `-30 dBW`, and which the checker types in dBm.
   ledare.Quantity power_0 = 19 [(ledare.dimension) = "dBm"];
   ledare.Quantity power_1 = 20 [(ledare.dimension) = "dBm"];
+  // A gain's least, a field of dB, as the OTA's `min_dc_gain` is, which the
+  // checker types in dB as the run reads it.
+  ledare.Quantity min_gain_db = 21 [(ledare.dimension) = "dB"];
 }
 
 message LoadGroup {

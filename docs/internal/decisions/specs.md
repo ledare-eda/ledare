@@ -755,12 +755,21 @@ quantity in `dB` is a difference of levels.** The kinds are the crate's (`kind`,
   evaluation gives: a conversion to dB gives it and a name of a value in dB
   holds it, as a derived value, so that it reaches a comparison as it stands and
   a response of no gain fails its check and stops no test, as when the
-  expectation converted the gain into its limit's unit. No operation takes it as
-  an operand, but `amplitude_ratio` and `power_ratio`, whose ratio of it is 0:
-  each refuses it at its place, "can't compute with -inf dB", until the
-  proposal's step 4 composes it as the zero that it is. A band about it is
-  refused as one with an infinite edge ("A band about a target states its kind
-  by one keyword of `within`, ...").
+  expectation converted the gain into its limit's unit. What only orders takes
+  it as it stands, a comparison, `min` and `max`, and a reduction's `greatest`
+  and `least`, as do `amplitude_ratio` and `power_ratio`, whose ratio of it is
+  0\. Every other operation refuses it at its place, "can't compute with -inf
+  dB", until the proposal's step 4 composes it as the zero that it is: the
+  evaluator's operators in either evaluation, the one that carries what isn't
+  finite for a reduction's members too (`is_zero_ratio`, `zero_ratio_refusal`),
+  a collection's `sum` and `peak_to_peak` and a reduction over conditions'
+  `peak_to_peak` of a member that holds it, and an estimate's arithmetic of an
+  operand that is it. So no reduction or statistic passes a limit by it: a
+  member that subtracted a dead reference's level would be +inf, which
+  `greatest` would pick; a sum of members with it -inf, under any most; and a
+  spread shifted by it +inf in its bounds too. A band about it is refused as one
+  with an infinite edge ("A band about a target states its kind by one keyword
+  of `within`, ...").
 
 *Rejected:* a quantity in `dB` as a level, which takes no scale (no gain could
 then be halved, nor a number of decibels made one); a flag on each value saying
@@ -771,12 +780,14 @@ conversions name the choice and give `dB`); a conversion that reads its
 argument's unit, `power_db` refusing `V/V` (`V/V` is to be a spelling of `1`, as
 the proposal's "Not proposed" says); -inf dB composed by IEEE arithmetic in step
 2 (a gain over a dead reference's, `amplitude_db(out) - amplitude_db(ref)`,
-would be +inf, over any floor, and a quotient by it 0); every value that isn't
-finite let through (+inf and NaN would pass or fail as their comparisons fell);
-a float exponent of a dimensioned value (its unit needs an exact one, and
-`V^0.5` isn't a unit); products and quotients reduced to a named unit (`A*ohm`
-to `V`: a choice that an expectation makes, converting to its limit's unit); `1`
-kept in a product (`1*V` is `V`, spelled longer).
+would be +inf, over any floor, and a quotient by it 0); -inf dB carried where an
+evaluation carries what isn't finite (a reduction's member of it would set its
+group's figure); every value that isn't finite let through (+inf and NaN would
+pass or fail as their comparisons fell); a float exponent of a dimensioned value
+(its unit needs an exact one, and `V^0.5` isn't a unit); products and quotients
+reduced to a named unit (`A*ohm` to `V`: a choice that an expectation makes,
+converting to its limit's unit); `1` kept in a product (`1*V` is `V`, spelled
+longer).
 
 ## Expectations
 

@@ -1220,9 +1220,12 @@ within(amplitude_db(response.gain), q("0 dB"), factor = q("0.05 dB"), label = "p
   gain or a band about 0 dB, and stops no test. A negative ratio has no level
   and is refused; `amplitude_db(abs(x))` is its magnitude's.
 - −∞ dB reaches a comparison as it stands, or through a derived value that holds
-  it. No operation takes it, except `amplitude_ratio` and `power_ratio`, whose
-  ratio of it is 0, and a band about it is refused, as its edges would be
-  infinite.
+  it. What only orders takes it too, `min`, `max`, `greatest` and `least`, and
+  so do `amplitude_ratio` and `power_ratio`, whose ratio of it is 0. Every other
+  operation refuses it, in a reduction's members and a statistic's arithmetic
+  too, as `sum` and `peak_to_peak` do of a member that holds it: a difference
+  with a dead reference's level would otherwise be +∞, which `greatest` would
+  pick. A band about it is refused, as its edges would be infinite.
 
 ### Bands
 

@@ -532,6 +532,13 @@ fn each_function() {
         &[],
         &["exp takes a number"],
     );
+    // A ratio's exponential is no level, so exp names no conversion.
+    let errors = refused(&call("exp", vec![q(2.0, "V/V")]), &[]);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors[0].contains("exp takes a number") && !errors[0].contains("amplitude_db"),
+        "{errors:?}"
+    );
     refused_saying(
         &call("min", vec![q(1.0, "V"), q(1.0, "A")]),
         &[],
@@ -1064,9 +1071,12 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
             .contains("has no power")
     );
     // A conversion carries a figure that is no number, as every function
-    // does here, and a ratio of 0's -inf dB through arithmetic, as `to`
-    // does; a negative ratio stays refused.
+    // does here, and gives a ratio of 0's -inf dB, which an ordering takes
+    // and no other operation does, here too: a reduction's member that
+    // subtracted a dead reference's level would be +inf, over any floor. A
+    // negative ratio stays refused.
     let level = |unit: &str| call("amplitude_db", vec![x(unit)]);
+    let zero = [("g", 0.0, "V/V")];
     assert!(
         eval_nf(&level("g"), &[("g", f64::NAN, "V/V")])
             .unwrap()
@@ -1074,7 +1084,36 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
             .is_nan()
     );
     assert_eq!(
-        eval_nf(&sub(level("g"), q(3.0, "dB")), &[("g", 0.0, "V/V")])
+        eval_nf(&level("g"), &zero).unwrap().value,
+        f64::NEG_INFINITY
+    );
+    for expr in [
+        sub(q(3.0, "dB"), level("g")),
+        sub(level("g"), q(3.0, "dB")),
+        neg(level("g")),
+        call("abs", vec![level("g")]),
+    ] {
+        let error = eval_nf(&expr, &zero).unwrap_err().message;
+        assert!(
+            error.contains("can't compute with -inf dB (at 1:1), the level of a ratio of 0"),
+            "{error}"
+        );
+    }
+    assert_eq!(
+        eval_nf(&call("min", vec![level("g"), q(3.0, "dB")]), &zero)
+            .unwrap()
+            .value,
+        f64::NEG_INFINITY
+    );
+    assert_eq!(
+        eval_nf(&call("max", vec![level("g"), q(3.0, "dB")]), &zero)
+            .unwrap()
+            .value,
+        3.0
+    );
+    // What isn't finite of another unit still carries.
+    assert_eq!(
+        eval_nf(&sub(x("v"), q(1.0, "V")), &[("v", f64::NEG_INFINITY, "V")])
             .unwrap()
             .value,
         f64::NEG_INFINITY
@@ -1231,7 +1270,25 @@ fn a_ratio_of_zero_is_minus_infinity_db_which_compares_and_takes_no_operation() 
         let ratio = eval(&call("amplitude_ratio", vec![of]), &names);
         assert_eq!(ratio, Value::new(0.0, "1"));
     }
-    // No operation takes it, so that none turns it into a figure that
+    // An ordering takes it as it stands, of values in dB, and of a ratio
+    // in V/V, whose 0 it is.
+    assert_eq!(
+        eval(&call("min", vec![level(), q(3.0, "dB")]), &names),
+        Value::new(f64::NEG_INFINITY, "dB")
+    );
+    assert_eq!(
+        eval(&call("max", vec![x("d"), q(3.0, "dB")]), &names),
+        Value::new(3.0, "dB")
+    );
+    assert_eq!(
+        eval(&call("min", vec![q(3.0, "dB"), q(0.0, "V/V")]), &[]),
+        Value::new(f64::NEG_INFINITY, "dB")
+    );
+    assert_eq!(
+        eval(&call("max", vec![q(2.0, "V/V"), level()]), &names),
+        Value::new(2.0, "V/V")
+    );
+    // No other operation takes it, so that none turns it into a figure that
     // passes: a dead reference's level subtracted would be +inf.
     for expr in [
         sub(q(3.0, "dB"), level()),
@@ -1239,7 +1296,7 @@ fn a_ratio_of_zero_is_minus_infinity_db_which_compares_and_takes_no_operation() 
         neg(level()),
         mul(n(2.0), level()),
         div(q(3.0, "dB"), x("d")),
-        call("max", vec![level(), q(3.0, "dB")]),
+        sub(call("max", vec![level(), x("d")]), q(3.0, "dB")),
         call("abs", vec![x("d")]),
         Expr::to(HERE, level(), "V/V"),
     ] {
