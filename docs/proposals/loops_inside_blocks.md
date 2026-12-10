@@ -69,18 +69,21 @@ On 2026-12-10:
 
 ## The loop gain at a break
 
-The derivation below is this proposal's own, from the break's two-port; no
-external code is used. It follows the method of Tian, Visvanathan, Hantgan and
-Kundert, "Striving for small-signal stability", IEEE Circuits and Devices
-Magazine 17(1), 2001. The paper wasn't read for this proposal, so step 3
-compares this formula with the paper's before the type lands
-([open question 6](#open-questions)).
+The method is the loop-based two-port algorithm of Tian, Visvanathan, Hantgan
+and Kundert, "Striving for small-signal stability", IEEE Circuits and Devices
+Magazine 17(1), January 2001, pp. 31–41
+(<https://kenkundert.com/docs/cd2001-01.pdf>). The derivation below is this
+proposal's own, in the two-port terms that a simulator's results give, and
+[below](#in-the-papers-terms) it is held to the paper's equations; no external
+code is used.
 
 **The probe.** The device's terminal moves onto a node of its own, x, the
 device's side of the break. The net it was on, y, is the net's side. A voltage
 source V from y to x (x positive) carries a current i from x through it to y,
-which is ngspice's `i(V)`. A current source I drives current into x. At the
-operating point both are 0, so the operating point is the circuit's own.
+which is ngspice's `i(V)`. A current source I drives current into x. Both are 0
+at DC. Where the edit only splits a node, as before layout and by a cut after
+it, the operating point is therefore the circuit's own.
+[After layout](#after-layout) has an edit where it isn't.
 
 **The rest of the circuit,** linear about its operating point, takes from the
 probe the currents j into x and y:
@@ -91,7 +94,8 @@ j_y = y21 v_x + y22 v_y          j_y = i            v_x − v_y = V
 ```
 
 **Two runs** measure v_x and i, the voltage run with V = 1 and I = 0, and the
-current run with V = 0 and I = 1:
+current run with V = 0 and I = 1. In both runs every other source's AC value is
+0 ([below](#before-layout)):
 
 ```text
 v_V = (y12 + y22) / Δ            i_V = (y12 y21 − y11 y22) / Δ
@@ -108,30 +112,102 @@ T = S / (1 − S)                       = (y12 + y21) / (y11 + y22)
 
 T is the transmission through the rest of the circuit from one side of the break
 to the other, both ways round, over the admittances that the two sides present
-to it:
+to it.
 
-- **1 + T = Δ / (y11 + y22),** which is 0 exactly where the closed loop's
-  determinant is: the closed loop's poles are where T = −1, whatever the
-  impedances.
-- **It has no direction.** Swapping the sides swaps y11 with y22 and y12 with
-  y21, which leaves T as it is. A drain, where the signal leaves the device,
-  breaks as a gate does, where it enters.
+#### In the paper's terms
+
+The paper's Fig. 7 has its v_inj in series in the wire and its i_inj from ground
+into the e side. It reads v_e on that side and i_f on the other. Its e side is
+x, v_e is v_x, and i_f is −i. Its two runs (Eqs. 22 and 23) give A = −i_I, B =
+−i_V, C = v_I and D = v_V, and its Eq. 30,
+
+```text
+T = [2 (AD − BC) − A + D] / [2 (BC − AD) + A − D + 1],
+```
+
+is S / (1 − S) term for term. The paper calls it the true return ratio, (k1 +
+k3) / (Ye + Yf) (Eq. 20). It is the sum of two parts (Eqs. 31 and 32): the
+normal return ratio, y21 / (y11 + y22), the forward transmission alone, which
+Middlebrook's null double injection measures; and the reverse return ratio, y12
+/ (y11 + y22).
+
+#### What T is, and what it isn't
+
+- **Exact at its break.** It assumes three things:
+
+  - the circuit is linear about one operating point, the same in both runs and
+    the circuit's own;
+  - the rest of the circuit is a well-posed two-port at the break, with y11 +
+    y22 ≠ 0;
+  - nothing but the probe excites it.
+
+  Given these, it holds for any impedances on either side and counts reverse
+  transmission.
+
+- **A reduced characteristic ratio, not every pole.** 1 + T = Δ / (y11 + y22):
+  the closed loop's determinant over a reference that the broken circuit gives.
+
+  - Its zeros are closed-loop natural frequencies. But a mode that the break
+    doesn't see, or one that cancels between Δ and the reference, isn't among
+    them.
+  - A zero of the reference, a mode of the broken circuit, is a pole of T.
+
+  So T judges the loops through its break with every other loop closed. It
+  doesn't by itself show every pole of the closed circuit.
+
+- **The critical wire.** The paper's algorithm "applies definitely to a
+  single-loop feedback network and a multiloop feedback network in which a
+  critical wire can be located to break all return loops" (p. 36). Broken there,
+  the rest has no feedback, so its reference has no unstable modes, and T's
+  Nyquist reading judges the whole network. fd_ota has no such wire:
+
+  - before layout, a second loop through `nbias` passes M11's gate and not M16's
+    ([below](#what-it-reads-of-fd_ota));
+  - after layout, the supply's wiring couples more.
+
+  There, a break's margin is the margin of the loops through it, and the
+  stability of the others is judged otherwise, as fd_ota's kick test judges the
+  circuit's settling as a whole.
+
+- **No direction.** Swapping the sides swaps y11 with y22 and y12 with y21,
+  which leaves T as it is. A drain, where the signal leaves the device, breaks
+  as a gate does, where it enters.
+
 - **At a terminal that draws no current,** y11 = y12 = 0, and T = y21 / y22 =
-  −v_y / v_x of the voltage run alone, Middlebrook's single injection. At a
-  gate, the two agree at DC and part as the gate's admittance y11 grows against
-  y22. On fd_ota at crossover |y11 / y22| is 0.12 on gf180mcuD and 0.35 on
-  sky130A, and Middlebrook's T is 0.9 dB and 2.4 dB low there, its phase 4.8°
-  and 10.0° ahead.
-- **Reverse transmission counts as loop transmission.** Middlebrook's double
-  injection, 1 / (1 + T) = 1 / (1 + T_v) + 1 / (1 + T_i), gives (y21 − y12) /
-  (y11 + y22 + 2 y12) instead. It subtracts y12 as reciprocal coupling, which
-  gives it a direction. At fd_ota's gates |y12 / y21| ≤ 4.4e-5 at crossover and
-  the two agree to 0.01°. At a drain, where the forward transmission is y12,
-  double injection reads −6 dB.
+  −v_y / v_x of the voltage run alone, Middlebrook's single injection. At a gate
+  the two agree at DC, and part as the gate's admittance y11 grows against y22.
+  On fd_ota at crossover |y11 / y22| is 0.12 on gf180mcuD and 0.35 on sky130A.
+  Middlebrook's T is 0.9 dB and 2.4 dB low there, and its phase 4.8° and 10.0°
+  ahead.
 
-The arithmetic is short. A test can solve the four admittances from the two runs
-and hold S's formula to (y12 + y21) / (y11 + y22): in the probes below the two
-agree to every digit printed.
+- **Reverse transmission counts.** The normal return ratio alone ignores y12,
+  which gives the break a direction:
+
+  - at fd_ota's gates |y12 / y21| ≤ 4.4e-5 at crossover, and it agrees with T to
+    0.01°;
+  - at a drain the forward transmission is y12, and |y21 / y12| is below 1e-7
+    there, so the normal ratio reads nothing.
+
+#### Holding the arithmetic to a known answer
+
+**A circuit of known two-port.** An ideal loop across a break:
+
+- a conductance and a capacitance from each side to ground, and 0.5 pF across
+  the break;
+- a forward path through an internal node with a pole of its own;
+- a reverse transconductance of 50 µS from the net's side to the device's.
+
+The reverse transmission is 0.35 of the forward at crossover, and up to 1.25 of
+it over the sweep. Reduced to the break, the circuit's own nodal matrix gives
+its four admittances. The two runs match them to 6e-16, and T to 1.3e-14,
+relative: 36.42 dB, 1.156 MHz, 60.66°. The paper's Eq. 30 on its A, B, C and D
+gives the same, and its Eqs. 31 and 32 sum to it. Two readings miss it: the
+normal return ratio reads 80.68°, and Middlebrook's single injection 108.7°.
+Step 1 makes this circuit its test.
+
+**Four breaks of one loop** are a consistency check
+([below](#what-it-reads-of-fd_ota)). A circuit of one loop reads the same at
+every break, which fd_ota with its bias nets held still does.
 
 ### What it reads of fd_ota
 
@@ -154,22 +230,21 @@ them (`gain.py`'s `figures`).
   low and the phase margin 6.5° high on gf180mcuD, and 15 % low and 17.3° high
   on sky130A. At M16's gate it reads 9.0° and 7.7° high. At a drain it reads
   nothing: −138 dB at M11's and −120 dB at M16's at DC on gf180mcuD.
-- **Tian's method at a second break.** Three breaks agree to every digit
-  printed. M11's gate reads 5.0° lower on gf180mcuD and 0.8° lower on sky130A.
-  That difference is a second loop through M11's gate and not through the
-  others: from M11's source, the CMFB tail `ct`, through M15's capacitance to
-  its gate on `nbias`, the bias of the first stage's loads, and so back to the
-  outputs. M15 is the only device between `ct` and `nbias`. Held still at AC by
-  a 1 F capacitor to `vss`, which leaves the operating point as it is, `nbias`
-  takes that loop away. Then M11's gate and M16's gate agree to 0.01° (57.9° and
-  48.4°). With `ibias` held too, all four breaks agree to 0.01° (63.6° and
-  48.6°), where Middlebrook's still reads 70.7° and 73.7° at the two gates on
-  gf180mcuD.
+- **Tian's method at a second break,** a consistency check. Three breaks agree
+  to every digit printed. M11's gate reads 5.0° lower on gf180mcuD and 0.8°
+  lower on sky130A. That difference is a second loop through M11's gate and not
+  through the others: from M11's source, the CMFB tail `ct`, through M15's
+  capacitance to its gate on `nbias`, the bias of the first stage's loads, and
+  so back to the outputs. M15 is the only device between `ct` and `nbias`. Held
+  still at AC by a 1 F capacitor to `vss`, which leaves the operating point as
+  it is, `nbias` takes that loop away. Then M11's gate and M16's gate agree to
+  0.01° (57.9° and 48.4°). With `ibias` held too, all four breaks agree to 0.01°
+  (63.6° and 48.6°), where Middlebrook's still reads 70.7° and 73.7° at the two
+  gates on gf180mcuD.
 
-So the method is exact at its break, and a break is a choice. T at a break is
-the loop gain through that terminal with every other loop closed. A circuit of
-one loop reads the same at every break. A circuit of several reads each break's
-own, and every break's 1 + T has the same zeros.
+So a break is a choice. T at a break is the loop gain through that terminal with
+every other loop closed. A circuit of one loop reads the same at every break. A
+circuit of several reads each break's own.
 
 | After layout, gf180mcuD | DC, crossover, phase margin |
 | -- | -- |
@@ -179,8 +254,8 @@ own, and every break's 1 + T has the same zeros.
 | Tian's method at M11's gate, mesh cut | 78.8 dB, 40.8 MHz, 50.00° |
 | Tian's method at M16's gate, fingers collapsed | 76.0 dB, 37.4 MHz, 56.30° |
 | Tian's method at M16's gate, mesh cut | 76.0 dB, 37.4 MHz, 56.19° |
-| Tian's method at M11's drain, fingers collapsed | −520 at 1 Hz; 37.8 MHz, 56.2° |
-| Tian's method at M16's drain, fingers collapsed | −340 at 1 Hz; 37.6 MHz, 56.0° |
+| Tian's method at M11's drain, fingers collapsed | T = −520 at 1 Hz; 37.8 MHz; no margin |
+| Tian's method at M16's drain, fingers collapsed | T = −340 at 1 Hz; 37.6 MHz; no margin |
 
 The post-layout deck's M11 is two extracted cards, `X7` and `X102`, whose gates
 sit on two nodes of `cm`'s wiring, `cm.t3` and `cm.t2`, 78 Ω apart and 185 Ω and
@@ -192,22 +267,33 @@ moves the net's own node's end of the resistors into the fingers' part of the
 wiring onto the break's node, which keeps every parasitic
 ([below](#after-layout)).
 
-- **What collapsing costs.** 0.02° at M11's gate and 0.11° at M16's.
+- **What collapsing costs.** At a gate, which draws no DC current, collapsing
+  leaves the operating point as it is. It moves the margin by 0.02° at M11's
+  gate and 0.11° at M16's, two gates on one deck. At a drain it carries the
+  fingers' DC current past their wiring: collapsing M16's drains moves
+  `tail.t1`'s operating point by 0.77 mV, so a collapsed drain's T isn't the
+  circuit's own. No cut exists at M11's drain ([below](#after-layout)).
+
 - **The loop loses 14° after layout** at M11's gate, 64.2° to 50.0°, which the
   `common_mode_loop` test's kick passes. Middlebrook's injection reads 55.3° on
   the same deck.
-- **Layout adds a loop.** After layout the breaks no longer agree at DC, and
-  M11's and M16's drains read T negative at 1 Hz, positive feedback, their phase
-  starting at −180°. A direct run, M11's drains held still, confirmed what the
-  two runs' admittances gave: −0.86 mS on `cmfb`'s side at 1 Hz. Shorting the
-  resistance of `vdd`'s wiring alone (1 mΩ in place of each of its 232
-  resistors) takes it away. Then M16's gate, M11's drain and M16's drain agree
-  again (79.5 dB, 55.9° to 56.0°), and M11's gate reads 49.8°, as the pattern
-  before layout. So the supply's wiring closes a loop that the schematic doesn't
-  have. Which devices close it wasn't traced.
+
+- **A coupling through the supply's wiring.** After layout, M11's drain, its
+  fingers collapsed, reads T = −520 at 1 Hz, where its gate reads +8700. Its
+  phase starts at −180°.
+
+  - A direct run, M11's drains held still, confirms the two runs' admittances:
+    Re(y11 + y22) is −0.86 mS at 1 Hz.
+  - With 1 F across each of the 232 resistors of `vdd`'s wiring, the operating
+    point doesn't change. T then reads +9090 − 2100j, and Re(y11 + y22) is +0.21
+    mS.
+  - Re(y12 + y21) stays positive throughout, 0.45 S and 2.09 S.
+
+  That points to a coupling through the supply's wiring at low frequency, which
+  the schematic doesn't have. Which devices close it wasn't traced.
 
 **Not measured:** any corner but tt, 27 °C and the nominal supply; sky130A after
-layout; a Monte Carlo sample; and the formula against the paper's.
+layout; a Monte Carlo sample.
 
 **To repeat them:**
 
@@ -216,7 +302,7 @@ layout; a Monte Carlo sample; and the formula against the paper's.
    `--remote_download_outputs=all`, as the session requests are no top-level
    output. Take the request whose deck includes the `typical` sections and
    `.temp 27.0`. Set the sources' DC values to its nominal point's `alter`
-   lines, and `VVAC`'s AC to 0.
+   lines, and `VVAC`'s AC to 0 in both runs.
 2. **Break the loop.** Move the terminal to a node `bx` of its own, and bring
    the net out of the subcircuit as a port. Add `VINJ bx by DC 0 AC 1` and
    `IINJ 0 bx DC 0 AC 0`, then swap the two AC values.
@@ -253,18 +339,28 @@ T) of a response, or Tian's T of a break, by whether a field is set.
   test, by its path, its instance's name, its device's and its terminal's,
   `DUT.M11.g`, a new message of roles.proto. A new kind of role is a new
   message, by the decision on roles (decisions/specs.md, "A type's roles are the
-  fields of its parameters message whose types are ..."). The checker holds its
-  first part to the fixture's block under test, as it holds a probe's. The
-  runner's planning resolves the rest against the block, as it resolves a probe
-  (ledare/sim/compile/probed.rs). It refuses, before any type runs, a device
-  that the block lacks, a device that isn't a MOSFET, and a terminal other than
-  `d`, `g` or `s`.
+  fields of its parameters message whose types are ...").
 
+  - **Its lookup is its own, not a probe's.** A probe's path may name a dotted
+    net, as the drawing parser names an unlabelled net after a terminal, `M1.d`.
+    The probe walk takes a module's net of the name before an instance's
+    (ledare/sim/compile/probed.rs), so `DUT.M1.d` may be a net. A terminal's
+    path names no net: its walk follows the schematic's instances while the next
+    part names one (`DUT`, then `X1`), takes the next part as a device of that
+    module and the last as its terminal, and refuses anything else.
+  - **The same identity after layout.** The walk finds a schematic identity, the
+    instance path and the device, `X1/M3`. That is the flattened name of the
+    device that an extracted block's places give each finger (`Place.device`),
+    so the same lookup gives the fingers after layout ([below](#after-layout)).
+  - **Its checks.** The checker holds its first part to the fixture's block
+    under test, as it holds a probe's. The runner's planning resolves the rest
+    against the block's schematic. Before any type runs, it refuses a device
+    that the block lacks, a device that isn't a MOSFET, and a terminal other
+    than `d`, `g` or `s`.
   - **A MOSFET's alone,** as no use needs another: a CMFB pair's, an error
     amplifier's or a mirror's gate. After layout a body is a well that many
     devices share, and a resistor's or a capacitor's extracted card has no place
     of its own ([below](#after-layout)).
-  - **A device of a child block** is `DUT.X1.M3.g`, as a probe's path walks.
 
 - **What it plans:** two simulations, each the AC analysis that its parameters
   state with a break at the terminal: one with a volt of AC in series, one with
@@ -279,13 +375,23 @@ T) of a response, or Tian's T of a break, by whether a field is set.
 
   - `dc_gain`, T's magnitude at the analysis's lowest frequency;
   - `unity_gain_frequency`, where it falls to 1;
-  - `phase_margin`, 180° plus its phase there, unwrapped from the lowest
-    frequency.
+  - `phase_margin`, 180° plus its phase there, unwrapped from a reference that
+    the sweep establishes.
 
-  A T whose real part at the lowest frequency is negative is positive feedback
-  at DC, as M11's drain reads after layout. Its phase starts at ±180° and gives
-  no margin. The call fails with an error that names the break and its T, rather
-  than reporting a phase margin of a reference it doesn't have.
+  **The phase reference is established, not assumed.** The type takes T's phase
+  at the sweep's lowest frequency as its reference only where T there is real
+  and positive. Its tolerance for that is a constant that its docs state: a few
+  degrees, where fd_ota's T at 1 Hz is at −0.01°. Otherwise the margin is
+  unavailable:
+
+  - T negative there is positive feedback at DC, as M11's collapsed drain reads
+    after layout;
+  - T not yet real there is a sweep that starts above the loop's dominant pole,
+    whose ordinary phase lag can also put T's real part below 0.
+
+  An unavailable margin leaves `phase_margin` unset. An expectation that reads
+  it records that as its error, as LoopGain's unset figures are recorded, and
+  the type's figure says why.
 
 - **What it shows:** LoopGain's Bode figure (`gain.py`'s `_bode`), its caption
   naming the break.
@@ -294,16 +400,22 @@ T) of a response, or Tian's T of a break, by whether a field is set.
 a terminal, a phrase designers use. Its words are open
 ([question 2](#open-questions)).
 
-**In Rust.** Measurement types are Python today (`ledare_measurement` builds a
-Python program), and the user's preference is Rust for new production code. The
-protocol needs no Python: a type is a program that reads `Requests` and writes
-`Responses` (protocol.proto), and the runner checks every result it reads
-(decisions/specs.md, "A measurement type is a program of its own, ..."). The
-Rust pieces it needs exist: the protocol's and the figure's protos
-(`//ledare/spec/runner:protocol_rust_proto`, `:figure_rust_proto`) and the
-reader of a result's plots (`waveforms_read`,
-ledare/spec/measurements/plots.rs). What's missing is a Rust counterpart of
-`program.serve`:
+**In Rust.** The user's preference is Rust for new production code.
+
+- **What builds Python today** is the public macro: `ledare_measurement` builds
+  a type's program from a Python module.
+- **The runner needs no change for Rust.** It calls a type's program by the
+  protocol: it reads `Requests` and writes `Responses` (protocol.proto), and the
+  runner checks every result it reads, whatever wrote it (decisions/specs.md, "A
+  measurement type is a program of its own, ..."). A Rust executable that speaks
+  the protocol and gives a `LedareMeasurementInfo` would serve.
+- **The Rust pieces it needs exist:** the protocol's and the figure's protos
+  (`//ledare/spec/runner:protocol_rust_proto`, `:figure_rust_proto`) and the
+  reader of a result's plots (`waveforms_read`,
+  ledare/spec/measurements/plots.rs).
+
+What's missing is a Rust counterpart of `program.serve`, and a macro to build
+it:
 
 - the plan, extract and show calls, and `--describe`'s `Description`;
 - the result's check against its fields' dimensions;
@@ -339,6 +451,22 @@ schematic module, an instance's netlist:
 - the bindings name the two nets and the source's current as the break's, never
   as the fixture's, and the runner decodes them into `AnalysisResult.broken`.
 
+**Only the probe excites the circuit.** In both runs the compile program sets
+the AC value of every other independent source of the fixture to 0, keeping its
+DC value and every termination, as the paper's algorithm deactivates the
+network's inputs first.
+
+- **Why it's needed.** A fixture made for other measurements drives AC that the
+  break's instance doesn't know of: fd_ota's follower drives `VAC` at 1 V AC
+  (fd_ota.bench). Left on in both runs, it moves the reading. After layout on
+  gf180mcuD, M11's gate reads 65.2 dB at DC in place of 78.8 dB; the crossover
+  and the margin are as they were. Before layout the symmetric circuit keeps the
+  differential drive off `cm`, so nothing moves.
+- **Its test (step 1)** is a fixture that drives AC into the loop itself: the
+  OTA's `in_use` follower (blocks/ota/ota.bench), whose `VIN` drives `inp` at 1
+  V AC, broken at M2's gate on `inn`. Its T must be the same as with `VIN`'s AC
+  zeroed by hand.
+
 **One device, one node.** A schematic device is one card, its fingers `nf` and
 its units `m`. The break takes all of them behind its node: on gf180mcuD M16's
 four copies are one card of `m=4`, and on sky130A, whose fingers the netlister
@@ -361,53 +489,68 @@ same netlist at 0 V and 0 A, so their operating points are the same.
 fixture carries, by module (`Annotated` of compile.proto):
 
 - its fingers' places (`Places`), each extracted card's name (`Place.instance`,
-  `X7`) with the schematic MOSFET it is a finger of (`Place.device`, `M11`).
-  `places::extracted` (ledare/spec/dut/places/places.rs) finds them from the
-  channel's point that the extraction writes of each card, and checks each card
-  against the drawn finger's device on its nets (decisions/signoff.md, "An
-  extracted netlist says where each transistor is.");
+  `X7`) with the schematic MOSFET it is a finger of, by its flattened name
+  (`Place.device`, `M11`, or `X1/M3` in a child);
 - its source schematic (`Annotated.schematic`), whose nets name each terminal's
   net;
 - and node names that say their net: `net_names::net` reads `cmfb` of `cmfb.t1`.
 
-The extraction needs to keep nothing more. Every post-layout spec check finds
-the places already, in its `Places` case.
+**Where the finger ownership comes from.** The places are made when the
+block-under-test program prepares the extracted block
+(`//ledare/spec/dut:block_under_test`). Its `places::extracted`
+(ledare/spec/dut/places/places.rs) matches the channel's point that the
+extraction writes of each card to a finger of the drawn cell, and checks the
+card against the drawn finger's device on its nets (decisions/signoff.md, "An
+extracted netlist says where each transistor is."). The extraction needs to keep
+nothing more.
 
-**The edit on cards.** Of a module of cards, the compile program takes the cards
-whose place is the named device, dummies not among them, and moves each one's
-terminal onto the break's node:
+**The edit on cards.** The compile program takes the cards whose place is the
+named device, dummies not among them. Of each it finds the terminal:
 
 - **a gate** is the card's gate;
 - **a drain or a source** is the card's terminal on the schematic terminal's
   net, as extraction may swap a finger's drain and source. M11's `X102` has
-  `cmfb` on its source;
-- **the net's side** is the net's own node, `cm`, the node that a probe of the
-  net reads.
+  `cmfb` on its source.
 
-This is the collapse of the table above. It drops the wiring between the
-fingers' terminals, which on fd_ota is 0.02° and 0.11°. The cut keeps every
-parasitic: it moves the net's own node's end of each resistor into a part of the
-wiring that holds the device's terminals and no other device's. It needs a node
-that separates them from the rest. The net's own node does at fd_ota's two
-gates. None does at M11's drain, whose diffusion two off dummies share on the
-same nodes. Which one B builds is [open question 4](#open-questions).
+How the edit then breaks them is B's accuracy choice
+([below](#bs-accuracy-choice)): a cut that leaves the circuit as it is, or a
+collapse that approximates it.
 
-**What can fail.** A device that the schematic lacks is refused at planning,
-before and after layout alike. After layout every schematic MOSFET has its
-fingers, or the check's `Places` case records the extraction's error and the
-break's call fails with it. A card of a passive has no place, so a break at one
-is refused, before layout too, as one rule.
+**What can fail.**
+
+- **A device that the schematic lacks** is refused at planning, before and after
+  layout alike.
+- **A missing or ambiguous finger mapping** fails the break's call with the
+  `Places` case's error, which the check records already: a card without a
+  channel point, two cards in one channel, a card in no channel, or a card of
+  other nets than its channel's device.
+- **A passive's card** has no place, so a break at one is refused, before layout
+  too, as one rule.
 
 ## The open choice: A or B
 
 ### A: before layout first, after layout later
 
-**The API** is the one above. Before layout it works, in a spec's check before
-layout and in a sweep. After layout, the compile program refuses a break of a
-module of cards, naming the step that lifts it. So the check after layout of a
-test that measures a BrokenLoopGain fails. A block with a layout can't hold one
-in its spec until B, and fd_ota's spec stays as it is. A sweep, which checks
-before layout, can measure the loop for fd_ota's sizing.
+**The API** is the one above, before layout. After layout, the compile program
+refuses a break of a module of cards, naming the step that lifts it. So the
+check after layout of a test that measures a BrokenLoopGain fails, and a block
+with a layout can't hold one in its spec until B. fd_ota's spec stays as it is.
+
+**How a writer gets the measurement under A.**
+
+- **Not through fd_ota's own targets.** A sweep of fd_ota with
+  `ledare_sweep(layout = False)` checks its variants by fd_ota's spec, which
+  under A can't hold the test.
+- **Not through `after_layout(...)`.** It narrows a test's conditions or samples
+  to a non-empty strict subset after layout, so it can't leave a test out.
+- **The route is a target of its own without a layout:** a `ledare_block` in
+  fd_ota's package, say `fd_ota_cmfb`.
+  - It shares fd_ota's schematic and its parameters and requirements files, as
+    `ota_low_offset` shares the OTA's schematic (blocks/ota/BUILD.bazel).
+  - It has a bench and a spec of its own, holding the loop test.
+  - It is checked before layout alone, and swept with `layout = False`.
+  - Nothing uses it. At B its test moves into fd_ota's spec, and the target
+    goes.
 
 A variant, A′, would have the check after layout leave such a test out,
 Unchecked, as the check before layout leaves an area test. That is a new state:
@@ -424,8 +567,8 @@ would build that machinery for one step.
 - **Before layout:** the spec report's figures, the verification view's Bode
   figure, and the Spec line of the sign-off and qualification tables, as for any
   test.
-- **After layout:** under A, the check's error, so in practice no such test in a
-  finished block's spec. Under A′, the test Unchecked, with its reason.
+- **After layout:** nothing under A, as only the separate target without a
+  layout holds the test. Under A′, the test Unchecked, with its reason.
 
 **Pros.**
 
@@ -439,6 +582,7 @@ would build that machinery for one step.
 - fd_ota, which is finished, can't adopt it until B, or under A′ only with a
   check that skips its loop after layout. That is where the loop lost 14° on
   gf180mcuD.
+- A second target in fd_ota's package to declare, and to remove at B.
 - The API is shaped without the extracted case. Its per-finger drain and source,
   its dummies and its added loops are where B could still move it.
 - Two rounds of docs and decisions. A′'s state is thrown away at B.
@@ -446,10 +590,46 @@ would build that machinery for one step.
 ### B: before and after layout from the start
 
 **The API** is the one above, alike before and after layout. A test that
-measures a BrokenLoopGain is checked by both, and `after_layout(...)` narrows
-its conditions or its samples as for any AC test. The same spec checks the
-schematic and the extracted circuit, as decisions.md's "What a use requires of a
-block is data, ..." holds.
+measures a BrokenLoopGain is checked by both. The existing subset API applies:
+`after_layout(...)` narrows its conditions or its samples as for any AC test.
+The same spec checks the schematic and the extracted circuit, as decisions.md's
+"What a use requires of a block is data, ..." holds.
+
+#### B's accuracy choice
+
+The probe joins its two sides at 0 V and 0 A. So an edit that only splits a node
+leaves the circuit, its operating point and its parasitics as they are, and T is
+exact at the break. An extracted device's fingers sit on several nodes of the
+net's wiring, and B builds one of two edits:
+
+1. **A cut, or a refusal.** The edit splits the net's wiring at a node that
+   separates the device's terminals from every other device's: the resistors
+   from that node into the device's part move that end onto the break's node.
+   - It keeps every parasitic, and the circuit rejoined is the circuit.
+   - Where no node separates them, the break is refused, naming the terminal and
+     the devices that share its nodes. That covers a drain or a source whose
+     diffusion a dummy or another device shares.
+   - On fd_ota the net's own node separates both gates: 50.00° at M11's gate and
+     56.19° at M16's. Nothing separates M11's drain, whose diffusion two off
+     dummies share on the same nodes.
+2. **A collapse, offered as an approximation and reported.** Every finger's
+   terminal moves onto the break's node, the net's side at the net's own node,
+   the one that a probe of the net reads.
+   - It always applies.
+   - It bypasses the wiring between the fingers' terminals and the net's node,
+     even with the probe at 0 V and 0 A.
+   - At a gate, which draws no DC current, the operating point stays, and on
+     fd_ota the margin moved 0.02° at M11's gate and 0.11° at M16's. Those are
+     two gates on one deck.
+   - At a drain or a source the collapse carries the fingers' DC current past
+     their wiring. Collapsing M16's drains moves `tail.t1`'s operating point by
+     0.77 mV.
+   - The report records which edit was made, and the docs call it an
+     approximation.
+
+Under either, a missing or ambiguous finger mapping fails the call
+([above](#after-layout)). Which one B builds is
+[open question 4](#open-questions).
 
 **What a block writer sees.**
 
@@ -457,9 +637,13 @@ block is data, ..." holds.
   extracted cases are the type's.
 - **Before and after layout:** the figures in both reports, and the verification
   view's figure of each.
-- **What can differ after layout:** a break that layout's wiring sends through
-  another loop reads it. As above, fd_ota's drains turn to positive feedback
-  after layout, which the type refuses. Its gates still read negative feedback.
+- **What can differ after layout:** a break that layout's wiring couples to
+  another loop reads it. As above, fd_ota's collapsed drains turn to positive
+  feedback at DC after layout, where the type gives no margin. Its gates still
+  read negative feedback.
+- **Under the cut,** a refusal at a terminal whose nodes another device shares,
+  naming them. **Under the collapse,** the word that its figure is an
+  approximation.
 
 **Pros.**
 
@@ -470,11 +654,11 @@ block is data, ..." holds.
 
 **Cons.**
 
-- A larger first change. The cards edit, its tests on an extracted fixture, and
-  the collapse or the cut to settle first.
-- A drain's or a source's break after layout depends on extraction's swaps and
-  dummies, and a gate is the robust choice. The docs say so, and they say that a
-  break is a choice.
+- A larger first change: the cards edit, its tests on an extracted fixture, and
+  its accuracy choice to settle first.
+- After layout a drain or a source is refused under the cut wherever a dummy
+  shares its diffusion, and is approximate under the collapse. A gate is the
+  robust choice, and the docs say so.
 
 ## fd_ota's spec
 
@@ -540,32 +724,45 @@ Read on main at 6ee5699d2.
 The work lands as changes for review in an order that keeps every test passing.
 
 1. **The role and the break before layout.**
-   - `ledare.Terminal` in roles.proto; the checker's recognition of it; the
-     runner's resolution and refusals, a walk beside the probe's
-     (ledare/sim/compile/terminal.rs).
+   - `ledare.Terminal` in roles.proto, and the checker's recognition of it.
+   - The terminal's own walk (ledare/sim/compile/terminal.rs), the runner's
+     resolution and its refusals. Its tests include a dotted net spelled as a
+     terminal's path, `DUT.M1.d` beside a net named `M1.d`, which the walk reads
+     as M1's drain, and a device of a nested instance, `DUT.X1.M3.g`.
    - `Simulation.broken` and `AnalysisResult.broken`.
-   - The compile program's edit of a schematic module, its saves and bindings,
-     and the runner's decoding.
-   - Its tests are an ideal testbench of one loop, a transconductor into an RC
-     with a capacitive gate and a coupling capacitor across the break, where T
-     is known in closed form and the same at three breaks; and the refusals.
+   - The compile program's edit of a schematic module, the other sources' AC
+     values zeroed, the saves and bindings, and the runner's decoding.
+   - Its tests:
+     - the bilateral circuit [above](#holding-the-arithmetic-to-a-known-answer),
+       its T held to its nodal matrix's;
+     - the OTA's `in_use` follower broken at M2's gate, its T held to the same
+       with `VIN`'s AC zeroed by hand;
+     - and the refusals.
    - Under A, the compile program refuses a module of cards here.
 2. **The Rust harness,** if the type is Rust ([question 3](#open-questions)).
    The program's calls, `--describe`, the result check, the Bazel form and its
    dependency allowlist, and `gain.py`'s figures ported and held to Python's.
 3. **BrokenLoopGain.**
-   - Its plan, extraction and show; the refusal of positive feedback at DC.
+   - Its plan, extraction and show.
+   - Its established phase reference, and the margin unavailable without one,
+     tested on a sweep that starts above a loop's dominant pole.
    - Its row in measurement_types.md's library and its role in bench_format.md.
    - A test on fd_ota's follower before layout that holds M11's gate, M16's gate
      and the drains to the table above.
-   - The formula compared with the paper's.
+   - Under A, the target without a layout, `fd_ota_cmfb`, with its bench and
+     spec ([above](#a-before-layout-first-after-layout-later)).
 4. **After layout** (B, or A's second stage).
-   - The edit on cards through the places: per finger, a drain's or source's
-     terminal found by its net; passives and bodies refused.
-   - Its tests on an extracted fixture: fd_ota's gf180mcuD, whose collapse holds
-     within 0.1° of the cut, and a refusal of a device without places.
+   - The edit on cards through the places, by
+     [B's accuracy choice](#bs-accuracy-choice): per finger, a drain's or
+     source's terminal found by its net; passives and bodies refused.
+   - Its tests on fd_ota's gf180mcuD extraction, and a refusal of a device whose
+     fingers' mapping is missing:
+     - under the cut, M11's and M16's gates to the table above, and M11's drain
+       refused;
+     - under the collapse, the report's word that it is approximate.
 5. **fd_ota.** The bench's instance, the test, the requirement, the kick test's
-   doc and the README ([above](#fd_otas-spec)). Under A, after step 4.
+   doc and the README ([above](#fd_otas-spec)). Under A, after step 4, and
+   `fd_ota_cmfb` goes.
 
 ## What it changes of the decisions
 
@@ -581,9 +778,9 @@ words:
 - "A measurement type is a program of its own, ..." and "A type's modules are
   block code, which its purity test holds, ...": a type in Rust, and what holds
   its purity (2, if Rust).
-- A new entry for BrokenLoopGain: Tian's method, the formula, the refusal, the
-  break's choice, and the rejected alternatives under
-  [Not proposed](#not-proposed) (3).
+- A new entry for BrokenLoopGain: Tian's method, the formula in the paper's
+  terms, what T judges and doesn't, the phase reference, the break's choice, and
+  the rejected alternatives under [Not proposed](#not-proposed) (3).
 
 In
 [decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
@@ -616,41 +813,39 @@ for a break too (4).
    ReturnRatio is avoided: Bode's return ratio is of a controlled source, the
    device-based quantity, and this is the loop-based one.
 
-3. **The type's language.**
+3. **The type's language.** The runner calls any program that speaks the
+   protocol, so neither choice changes it; the public macro is what builds
+   Python today.
 
-   - **Rust,** with the harness first (step 2): the user's preference for new
-     production code, and a harness that a later port of LoopGain and
-     OpenLoopResponse reuses.
-   - **Python now,** about 60 lines on gain.py and the existing API, ported
+   - **Rust,** with a Rust `program.serve` and a macro form for it first (step
+     2): the user's preference for new production code, and a harness that a
+     later port of LoopGain and OpenLoopResponse reuses.
+   - **Python now,** about 60 lines on gain.py and the existing macro, ported
      later with the two.
 
    The circuit edit is Rust either way, in the compile program.
 
-4. **After layout: collapse or cut** (B, or A's step 4).
+4. **B's accuracy choice** (B, or A's step 4), [above](#bs-accuracy-choice).
 
-   - **The collapse** always applies and drops the wiring between the device's
-     terminals: 0.02° and 0.11° on fd_ota.
-   - **The cut** keeps every parasitic and applies where a node separates the
-     device's terminals from the others. It doesn't apply at a drain that
-     dummies share.
+   - **The cut, or a refusal,** keeps T exact at the break and refuses a
+     terminal whose nodes another device shares, as M11's drain's.
+   - **The collapse, reported,** always applies. It is an approximation, which
+     at a gate moved fd_ota's margin by 0.02° and 0.11°, and at a drain moves
+     the operating point (0.77 mV at M16's).
 
-   The collapse is simpler and is what step 4 builds unless the user picks the
-   cut, with or without the collapse where no cut exists.
+   Either serves fd_ota's break, M11's gate, whose net's own node separates its
+   fingers.
 
 5. **fd_ota's common-mode phase margin:** its value, or a resize to meet the
    stage's 60°.
 
-6. **The formula against Tian's paper.** This proposal derives its formula and
-   checks it numerically: the same T at four breaks of one loop, and the same as
-   the two-port's (y12 + y21) / (y11 + y22). It didn't read the paper. Step 3
-   compares them. Should they differ, the user's decision is the paper's method,
-   and this section changes.
-
 ## Not proposed
 
 - **LoopGain with `broken_at`:** [above](#the-type).
-- **Middlebrook's double injection.** It uses the same two runs, gives the break
-  a direction, and reads −6 dB at a drain. At a gate it agrees with Tian's.
+- **The normal return ratio alone,** the paper's Eq. 31, which Middlebrook's
+  null double injection measures. It ignores reverse transmission and gives the
+  break a direction. It reads nothing at a drain, and 80.7° where the bilateral
+  circuit above has 60.7°. At fd_ota's gates it agrees with T.
 - **The loop gain as an analysis of the simulator,** as a stability analysis of
   a commercial simulator does, the solver combining the two runs. That moves a
   measurement's arithmetic out of its type, where Ledare keeps it, into the
