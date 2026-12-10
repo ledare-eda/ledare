@@ -2090,17 +2090,17 @@ one thing of one kind of fixture).
 loop broken there: the framework's T by Tian's method, of which the type reads
 LoopGain's figures, `GainFigures`, its phase margin only where the sweep
 establishes the phase that it is read from, T real and positive within 5 degrees
-at the sweep's lowest frequency.** Its fixture is any that holds the block at an
-operating point where a loop passes through the terminal that `broken_at`, a
-`ledare.Terminal`, names, `DUT/M11.g`, as fd_ota's common-mode loop passes
-through no net of its fixture, which LoopGain can't read
-(proposals/loops_inside_blocks.md, the user's decisions 1, 5, 6 and 8 of
-2026-12-10). The type plans one AC analysis that breaks the loop there
-(`Simulation.broken`) and reads T of its result (`Result.broken`). The framework
-moves the terminal onto a node of its own, runs the analysis with a series
-voltage and then a shunt current injected there, every other source's AC value
-0, and combines the two runs into T = S / (1 - S), S = v_V + i_I + 2 (i_V v_I -
-v_V i_I), which is (y12 + y21) / (y11 + y22) of the rest of the circuit's
+at the sweep's lowest frequency, and where |T| falls through 1 once.** Its
+fixture is any that holds the block at an operating point where a loop passes
+through the terminal that `broken_at`, a `ledare.Terminal`, names, `DUT/M11.g`,
+as fd_ota's common-mode loop passes through no net of its fixture, which
+LoopGain can't read (proposals/loops_inside_blocks.md, the user's decisions 1,
+5, 6 and 8 of 2026-12-10). The type plans one AC analysis that breaks the loop
+there (`Simulation.broken`) and reads T of its result (`Result.broken`). The
+framework moves the terminal onto a node of its own, runs the analysis with a
+series voltage and then a shunt current injected there, every other source's AC
+value 0, and combines the two runs into T = S / (1 - S), S = v_V + i_I + 2 (i_V
+v_I - v_V i_I), which is (y12 + y21) / (y11 + y22) of the rest of the circuit's
 admittances at the break
 ([netlists and simulation](netlists_and_simulation.md#the-simulator), "A break
 moves a device's terminal onto a node of its own, ..."). In the paper's terms
@@ -2125,11 +2125,22 @@ ratio y21 / (y11 + y22) and the reverse one y12 / (y11 + y22).
   `REFERENCE_TOLERANCE_DEGREES`, 5 degrees, where fd_ota's T at 1 Hz is 0.01
   degrees from real and a dominant pole lags it so far at 0.087 of its
   frequency. Otherwise it leaves `phase_margin` unset, which an expectation that
-  reads it records as its error, and its figure's caption says why: T negative
-  there is positive feedback at DC, as M11's collapsed drain reads after layout;
-  T further from real is a sweep that starts above the loop's dominant pole,
-  whose lag can put T's real part below 0 too. Its DC gain and its crossing are
-  read either way.
+  reads it records as its error, and its figure's caption gives T's phase there
+  and asks for a lower start. It names no cause, as one point can't tell a sweep
+  that starts too high from a loop whose feedback is positive at DC, as M11's
+  collapsed drain reads after layout. Its DC gain and its crossing are read
+  either way.
+- **The sweep's start is the bench's precondition.** It starts well below the
+  loop's dominant pole, which the docs state (measurement_types.md, "Ledare's
+  library"). The check sees T's principal phase at one frequency and can't tell
+  0 degrees from -360 degrees: a loop of three poles and a right-half-plane
+  zero, swept from above its poles, passed it in review and read +182.3 degrees
+  where a sweep from below them reads -177.7 degrees.
+- **One fall through 1.** Where |T| falls through 1 more than once within the
+  sweep, as a loop with peaking at high frequency may, each fall has a margin of
+  its own: a loop in review read +90 degrees at its first and -116 degrees at
+  its second. The type leaves `phase_margin` unset there and its caption names
+  each fall. `unity_gain_frequency` stays the first fall's, as LoopGain's is.
 - **Its figure** is LoopGain's Bode figure (gain.py's `broken_loop_figure`, by
   `_bode`), its caption naming the break and why a figure is missing; it places
   the crossing where the margin is unset, which LoopGain's figures never are.
@@ -2142,7 +2153,12 @@ ratio y21 / (y11 + y22) and the reverse one y12 / (y11 + y22).
   57.0 dB, 95.4 MHz and 59.1 degrees. Its figures are held to those found apart
   from gain.py of the same simulation's T, and a sweep that starts above the
   pole and the loop with its feedback positive each leave the margin unset.
-  fd_ota's checks are its spec's (the proposal's step 4).
+  Loops of known form, given to its program as the framework gives T, hold the
+  rest: two falls through 1, a margin past -180 degrees that only an unwrapped
+  phase reads, and a sweep from a tenth of a pole. A spec of the same loop,
+  `//framework_tests/public_api:looped_follower`, runs it through the runner's
+  planning, the simulation and the report. fd_ota's checks are its spec's (the
+  proposal's step 4).
 
 *Rejected:* LoopGain with `broken_at` ("A measurement type measures one thing of
 one kind of fixture; ...", above); the names `LoopGainAt` with `terminal`, which
@@ -2152,21 +2168,25 @@ of a controlled source, the device-based quantity (the user's decision 6:
 BrokenLoopGain, with `broken_at`, a phrase that designers use); the phase
 reference assumed at the sweep's lowest frequency, as LoopGain's is (a margin
 read of a sweep that starts above two poles is 360 degrees off, and one of
-positive feedback at DC judges no stable loop); a tolerance as a parameter (a
-loop's T below its dominant pole is real to far better than 5 degrees, and a
-sweep that starts too high is the bench's to move); the type running two
-simulations and combining them in Python (the user's decision 8: it would
-coordinate two runs and pair their results, and the arithmetic that has to be
-exact is tested once, in Rust, beside the break); the normal return ratio alone,
-Middlebrook's null double injection (it ignores y12, gives the break a direction
-and reads nothing at a drain); Middlebrook's single voltage injection (inexact
-where the device's side draws current, as a gate's capacitance does at
-crossover; the user's decision 1); the raw per-run vectors in the result (no
-type needs them); the device-based return ratio of a MOSFET's transconductance
-(it needs the model's internals, and differs from the loop-based value where the
-device has several controlled sources, as a MOSFET has); breaking a passive's
-terminal or a body (a passive's extracted card has no place, and a body is a
-well that many devices share after layout).
+positive feedback at DC judges no stable loop); the cause named from T at the
+start, positive feedback at DC where T is near negative and a late start
+otherwise (one point tells neither: a one-pole loop swept from a tenth of its
+pole was said to start above it); the first fall's margin where |T| falls
+through 1 again (an expectation passes on it where a later fall fails); a
+tolerance as a parameter (a loop's T below its dominant pole is real to far
+better than 5 degrees, and a sweep that starts too high is the bench's to move);
+the type running two simulations and combining them in Python (the user's
+decision 8: it would coordinate two runs and pair their results, and the
+arithmetic that has to be exact is tested once, in Rust, beside the break); the
+normal return ratio alone, Middlebrook's null double injection (it ignores y12,
+gives the break a direction and reads nothing at a drain); Middlebrook's single
+voltage injection (inexact where the device's side draws current, as a gate's
+capacitance does at crossover; the user's decision 1); the raw per-run vectors
+in the result (no type needs them); the device-based return ratio of a MOSFET's
+transconductance (it needs the model's internals, and differs from the
+loop-based value where the device has several controlled sources, as a MOSFET
+has); breaking a passive's terminal or a body (a passive's extracted card has no
+place, and a body is a well that many devices share after layout).
 
 **A measurement type shows the figure that it judges, as an optional `show`
 given what `extract` was and the result that it gave (figure.proto,

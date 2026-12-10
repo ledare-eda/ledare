@@ -14,9 +14,16 @@ Of the two runs it gives the loop gain at the break, T, by Tian's method
 (decisions/netlists_and_simulation.md, "A break moves a device's terminal
 onto a node of its own, ..."). Of T the type reads LoopGain's figures
 (gain.py), but it reads the phase margin only where the sweep establishes
-the reference that the margin's phase is read from (`unreferenced`). A loop
-that passes through a net and a source of the fixture, a follower in unity
-feedback, is LoopGain's (loop_gain.py).
+the reference that the margin's phase is read from (`unreferenced`), and
+where |T| falls through 1 once (`ambiguous`). A loop that passes through a
+net and a source of the fixture, a follower in unity feedback, is
+LoopGain's (loop_gain.py).
+
+The sweep must start well below the loop's dominant pole, where T of a loop
+of negative feedback is real and positive. The type sees T's phase at that
+one frequency, its principal value, so it can't tell 0 degrees from -360
+degrees: a sweep that starts above two poles and a right-half-plane zero,
+say, may pass its check and read a margin 360 degrees off.
 """
 
 from __future__ import annotations
@@ -27,7 +34,7 @@ from dataclasses import replace
 import numpy as np
 import numpy.typing as npt
 
-from ledare.spec.measurements import program
+from ledare.spec.measurements import analysis, program
 from ledare.spec.measurements.figure import Figure
 from ledare.spec.measurements.library import gain
 from ledare.spec.measurements.library.broken_loop_gain_pb2 import (
@@ -40,16 +47,15 @@ from ledare.spec.measurements.measurement_type import Fixture, Results, Simulati
 # T real and positive there, for that phase to be the reference that the
 # phase margin is unwrapped from. fd_ota's T at 1 Hz stands 0.01 degrees from
 # it. A loop's dominant pole lags it this far at tan(5 degrees), 0.087, of the
-# pole's frequency, so a sweep that starts at a twelfth of it or lower reads
-# the margin.
+# pole's frequency, so a sweep that starts at a twelfth of it or lower passes.
 REFERENCE_TOLERANCE_DEGREES = 5.0
 
 
 class BrokenLoopGain:
     """The loop gain T at a terminal inside the block under test, the loop
-    broken there: at the lowest frequency, where it falls to 1, and the
-    phase margin there, read only where T is real and positive at the
-    lowest frequency."""
+    broken there: at the lowest frequency, where it first falls to 1, and
+    the phase margin there, read only where T is real and positive at the
+    lowest frequency and falls through 1 once."""
 
     parameters = BrokenLoopGainParameters
     result = GainFigures
@@ -71,7 +77,7 @@ class BrokenLoopGain:
     ) -> GainFigures:
         frequency, loop = _loop(results)
         found = gain.figures(frequency, loop)
-        if unreferenced(frequency, loop) is not None:
+        if _unread(frequency, loop):
             found.ClearField("phase_margin")
         return found
 
@@ -96,11 +102,10 @@ def unreferenced(
     frequency: npt.NDArray[np.float64], loop: npt.NDArray[np.complex128]
 ) -> str | None:
     """Why T's phase at the sweep's lowest frequency is no reference for a
-    phase margin, a sentence's end; None where it is, T there real and
-    positive within `REFERENCE_TOLERANCE_DEGREES`. T negative there is
-    positive feedback at DC; T not yet real there is a sweep that starts
-    above the loop's dominant pole, whose ordinary phase lag can put T's
-    real part below 0 too."""
+    phase margin, a sentence's end, its phase there and what to do; None
+    where it is, T there real and positive within
+    `REFERENCE_TOLERANCE_DEGREES`. One point says nothing of why: a sweep
+    that starts too high, or a loop whose feedback is positive at DC."""
     first = complex(loop[0])
     hz = float(frequency[0])
     if not (math.isfinite(first.real) and math.isfinite(first.imag)) or first == 0:
@@ -111,16 +116,40 @@ def unreferenced(
     degrees = math.degrees(math.atan2(first.imag, first.real))
     if abs(degrees) <= REFERENCE_TOLERANCE_DEGREES:
         return None
-    if abs(degrees) >= 180 - REFERENCE_TOLERANCE_DEGREES:
-        return (
-            f"T is negative at the sweep's lowest frequency, {hz:g} Hz, "
-            "positive feedback at DC"
-        )
     return (
-        f"T's phase at the sweep's lowest frequency, {hz:g} Hz, is {degrees:.1f}°, "
-        f"not within {REFERENCE_TOLERANCE_DEGREES:g}° of 0°, so the sweep starts "
-        "above the loop's dominant pole"
+        f"T at the sweep's lowest frequency, {hz:g} Hz, isn't real and positive, "
+        f"its phase there {degrees:.1f}°, more than "
+        f"{REFERENCE_TOLERANCE_DEGREES:g}° from 0°; start the sweep lower, well "
+        "below the loop's dominant pole"
     )
+
+
+def ambiguous(
+    frequency: npt.NDArray[np.float64], loop: npt.NDArray[np.complex128]
+) -> str | None:
+    """Why the phase margin at T's first fall through 1 doesn't judge the
+    loop, a sentence's end: where |T| falls through 1 more than once within
+    the sweep, as a loop with peaking at high frequency does, each fall has
+    a margin of its own, and the first's may pass where a later one's
+    fails. None where it falls through 1 once or never. Each fall is found
+    as `gain.unity_gain` finds the first."""
+    falls = analysis.crossings(np.log10(frequency), analysis.db(loop), 0.0, "falling")
+    if len(falls) < 2:
+        return None
+    at = ", ".join(f"{10**fall:.4g} Hz" for fall in falls)
+    return (
+        f"|T| falls through 1 {len(falls)} times within the sweep, at {at}, "
+        "so which fall's margin judges the loop is ambiguous"
+    )
+
+
+def _unread(
+    frequency: npt.NDArray[np.float64], loop: npt.NDArray[np.complex128]
+) -> list[str]:
+    """Why the type reads no phase margin of T, each a sentence's end; none
+    where it reads one, or where only T's fall through 1 is missing."""
+    found = [unreferenced(frequency, loop), ambiguous(frequency, loop)]
+    return [why for why in found if why is not None]
 
 
 def _missing(
@@ -132,9 +161,9 @@ def _missing(
     one."""
     if result.HasField("phase_margin"):
         return None
-    why = unreferenced(frequency, loop)
-    if why is not None:
-        return f"phase_margin is unset: {why}."
+    why = _unread(frequency, loop)
+    if why:
+        return f"phase_margin is unset: {'; and '.join(why)}."
     return "T doesn't fall to 1 within the sweep, so phase_margin is unset."
 
 

@@ -22,8 +22,9 @@ message BrokenLoopGainParameters {
   // source inside the block under test, by its path, `DUT/M11.g`.
   ledare.Terminal broken_at = 1;
   // The AC analysis: from `start` to `stop`, `per_decade` points a decade.
-  // It starts below the loop's dominant pole, where T is real and positive,
-  // which its phase margin is read from.
+  // It starts well below the loop's dominant pole, where T is real and
+  // positive, which its phase margin is read from: the type checks T's phase
+  // there within 5 degrees, and can't tell 0 degrees from -360 degrees.
   ledare.Quantity start = 2 [(ledare.dimension) = "Hz"];
   ledare.Quantity stop = 3 [(ledare.dimension) = "Hz"];
   int32 per_decade = 4;

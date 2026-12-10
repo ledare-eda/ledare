@@ -242,7 +242,7 @@ block under test, where it breaks the loop.
 | AmplifierOffset | v(inp) − v(held), of a fixture whose feedback holds `held` | `offset` V |
 | OpenLoopResponse | The gain from the AC source to the output, of a fixture whose loop is open at the analysed frequencies | `GainFigures` |
 | LoopGain | The loop gain T / (1 − T), of a fixture in unity feedback whose response is T | `GainFigures` |
-| BrokenLoopGain | The loop gain T at a MOSFET's terminal inside the block under test, `broken_at`, the loop broken there, of any fixture whose loop passes through it, by Tian's method of two injections there; its phase margin only where T is real and positive within 5° at the sweep's start | `GainFigures` |
+| BrokenLoopGain | The loop gain T at a MOSFET's terminal inside the block under test, `broken_at`, the loop broken there, of any fixture whose loop passes through it, by Tian's method of two injections there; its phase margin only where T is real and positive within 5° at the sweep's start, which must be well below the loop's dominant pole, and \|T\| falls through 1 once | `GainFigures` |
 | LowPassResponse | The gain from the AC source to the output at the analysis's start, and where it has fallen 3 dB from there, of a fixture that drives a low-pass circuit from one AC source | `gain` V/V, `bandwidth` Hz |
 | EnergyPerCycle | The energy that a window of a transient takes from a supply: the charge that a voltage source drives into the circuit from `start` to `end`, times the supply's voltage, `supply`; of a fixture whose sources drive a cycle | `energy` J |
 | SwitchedCapacitorStep | A switched-capacitor stage's output as the type steps its sampling capacitor's plate down by `swing` and up again a phase of two settling times later: each step's settling within `tolerance` and its slew rate; of the stage in its amplifying phase | `settling_rising`, `settling_falling` s, `slew_rising`, `slew_falling` V/s, `low`, `high` V, `time`, `output` |
@@ -259,16 +259,28 @@ block under test, where it breaks the loop.
 BrokenLoopGain plans one AC analysis, from `start` to `stop`, that breaks the
 loop at `broken_at` ([A break](#a-type)), and reads LoopGain's figures of T:
 `dc_gain`, |T| at the sweep's lowest frequency; `unity_gain_frequency`, where
-|T| falls to 1; and `phase_margin`, 180° plus T's phase there, unwrapped from
-the lowest frequency. That phase is the reference only where T there is real and
-positive within 5° (`REFERENCE_TOLERANCE_DEGREES`), as a loop's T is below its
-dominant pole. Otherwise `phase_margin` is unset, which an expectation that
-reads it records as its error, and the figure's caption says why: T negative
-there is positive feedback at DC, and T further from real is a sweep that starts
-above the loop's dominant pole. Start the sweep below that pole, a twelfth of
-its frequency or lower. T at a break is the loop gain through that terminal with
-every other loop closed: a circuit of one loop reads the same at every break,
-and a circuit of several reads each break's own.
+|T| first falls to 1; and `phase_margin`, 180° plus T's phase there, unwrapped
+from the lowest frequency. It leaves `phase_margin` unset, which an expectation
+that reads it records as its error, in two cases, and the figure's caption says
+which:
+
+- **No reference.** T's phase at the lowest frequency is the reference only
+  where T there is real and positive within 5° (`REFERENCE_TOLERANCE_DEGREES`).
+  Otherwise the caption gives that phase and asks for a lower start. One point
+  doesn't say why: a sweep that starts too high, or a loop whose feedback is
+  positive at DC.
+- **Several falls.** Where |T| falls through 1 more than once, as a loop with
+  peaking at high frequency may, each fall has a margin of its own, and the
+  first's may pass where a later one's fails. The caption names each fall.
+
+The sweep must start well below the loop's dominant pole, where T of a loop of
+negative feedback is real and positive: a twelfth of the pole's frequency or
+lower passes the 5° check. The type sees only T's principal phase at that one
+frequency, so it can't tell 0° from −360°: a sweep that starts above two poles
+and a right-half-plane zero, say, may pass the check and read a margin 360° off.
+T at a break is the loop gain through that terminal with every other loop
+closed: a circuit of one loop reads the same at every break, and a circuit of
+several reads each break's own.
 
 EnergyPerCycle plans the transient that its parameters state, `step`, `stop` and
 `max_step`, and reads its source's charge over a window within it, refusing one

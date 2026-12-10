@@ -22,6 +22,12 @@ operating points, and their figures with them.
 With EA's inputs swapped, the loop's feedback is positive, and T is
 negative at DC, as it is at a drain that the supply's wiring couples to after
 layout (proposals/loops_inside_blocks.md, "What it reads of fd_ota").
+
+And T of loops of known form, given to the type's program as the framework
+gives T (`_answered`): a loop whose peaking takes |T| back above 1, so that
+it falls through 1 twice, at +87 and -63 degrees of margin; a loop of three
+poles whose phase passes -180 degrees before it crosses, which only an
+unwrapped phase reads; and a loop of one pole swept from a tenth of it.
 """
 
 from __future__ import annotations
@@ -38,6 +44,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import Quantity, value_in
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out, supply
+from ledare.spec.measurements import harness, protocol_pb2
 from ledare.spec.measurements.figure_pb2 import Figure, Side
 from ledare.spec.measurements.framework.measured import library_program
 from ledare.spec.measurements.library.broken_loop_gain import (
@@ -49,7 +56,7 @@ from ledare.spec.measurements.library.broken_loop_gain_pb2 import (
 )
 from ledare.spec.measurements.library.gain_pb2 import GainFigures
 from ledare.spec.measurements.library.loop_gain_pb2 import LoopGainParameters
-from ledare.spec.measurements.protocol import unpack
+from ledare.spec.measurements.protocol import pack, unpack
 from ledare.spec.measurements.roles_pb2 import Net, Source, Terminal
 from ledare.spec.measurements.testing import testing
 
@@ -272,7 +279,8 @@ class BrokenLoopGainTest(unittest.TestCase):
     def test_a_sweep_above_the_dominant_pole_reads_no_phase_margin(self) -> None:
         """Started at 10 MHz, some 60 times the pole at RP and CP, the sweep
         finds T some 89 degrees from real: its DC gain and its crossing are
-        read, and its phase margin isn't, which its figure says why."""
+        read, and its phase margin isn't, which its figure says, giving T's
+        phase at the start."""
         start_hz = 10e6
         found, shown, frequency, loop = _executed(_broken(start_hz=start_hz), _loop())
         degrees = math.degrees(float(np.angle(loop[0])))
@@ -292,16 +300,18 @@ class BrokenLoopGainTest(unittest.TestCase):
         )
         self.assertEqual(len(shown.panels[1].markers), 0)
         self.assertIn(
-            f"phase_margin is unset: T's phase at the sweep's lowest frequency, "
-            f"1e+07 Hz, is {degrees:.1f}°, not within 5° of 0°, so the sweep "
-            "starts above the loop's dominant pole.",
+            "phase_margin is unset: T at the sweep's lowest frequency, 1e+07 Hz, "
+            f"isn't real and positive, its phase there {degrees:.1f}°, more than "
+            "5° from 0°; start the sweep lower, well below the loop's dominant "
+            "pole.",
             shown.caption,
         )
 
     def test_positive_feedback_at_dc_reads_no_phase_margin(self) -> None:
         """Of the loop whose feedback is positive, T is negative at 1 Hz:
         its DC gain and its crossing are read, and its phase margin isn't,
-        which its figure says why."""
+        which its figure says, giving T's phase at the start, of which one
+        point says nothing of why."""
         found, shown, frequency, loop = _executed(_broken(), _loop(positive=True))
         self.assertLess(float(loop[0].real), -1)
         self.assertGreater(abs(math.degrees(float(np.angle(loop[0])))), 180 - 0.01)
@@ -313,19 +323,21 @@ class BrokenLoopGainTest(unittest.TestCase):
             value_in(found.unity_gain_frequency, "Hz") / crossing, 1.0, places=12
         )
         self.assertFalse(found.HasField("phase_margin"))
+        degrees = math.degrees(math.atan2(loop[0].imag, loop[0].real))
         self.assertIn(
-            "phase_margin is unset: T is negative at the sweep's lowest "
-            "frequency, 1 Hz, positive feedback at DC.",
+            "phase_margin is unset: T at the sweep's lowest frequency, 1 Hz, "
+            f"isn't real and positive, its phase there {degrees:.1f}°",
             shown.caption,
         )
+        self.assertNotIn("positive feedback", shown.caption)
 
     def test_the_reference_is_t_real_and_positive_within_its_tolerance(
         self,
     ) -> None:
         """T's phase at the lowest frequency is the reference within the
-        tolerance either way of 0 degrees; past it, T is negative within it
-        of 180 degrees, and otherwise not yet real; and T of no phase is
-        none."""
+        tolerance either way of 0 degrees; past it, the reason gives the
+        phase and asks for a lower start, whether T is negative there or
+        not yet real; and T of no phase is none."""
         frequency = np.array([2.0])
         within = math.radians(REFERENCE_TOLERANCE_DEGREES) * (1 - 1e-9)
         past = math.radians(REFERENCE_TOLERANCE_DEGREES) * (1 + 1e-9)
@@ -334,17 +346,21 @@ class BrokenLoopGainTest(unittest.TestCase):
                 self.assertIsNone(
                     unreferenced(frequency, np.array([100 * np.exp(1j * phase)]))
                 )
-        for phase in (past, -past, math.pi / 2, math.pi - past):
+        for phase, shown in (
+            (past, "5.0"),
+            (-past, "-5.0"),
+            (math.pi / 2, "90.0"),
+            (math.pi - past, "175.0"),
+            (math.pi, "180.0"),
+            (-math.pi + within, "-175.0"),
+        ):
             with self.subTest(phase=phase):
                 why = unreferenced(frequency, np.array([100 * np.exp(1j * phase)]))
-                assert why is not None
-                self.assertIn("so the sweep starts above the loop's dominant pole", why)
-        for phase in (math.pi, math.pi - within, -math.pi + within):
-            with self.subTest(phase=phase):
-                why = unreferenced(frequency, np.array([100 * np.exp(1j * phase)]))
-                assert why is not None
-                self.assertIn(
-                    "T is negative at the sweep's lowest frequency, 2 Hz", why
+                self.assertEqual(
+                    why,
+                    "T at the sweep's lowest frequency, 2 Hz, isn't real and "
+                    f"positive, its phase there {shown}°, more than 5° from 0°; "
+                    "start the sweep lower, well below the loop's dominant pole",
                 )
         for value in (0j, complex(math.nan, 0.0), complex(math.inf, 0.0)):
             with self.subTest(value=value):
@@ -360,6 +376,126 @@ class BrokenLoopGainTest(unittest.TestCase):
         descriptor = GainFigures.DESCRIPTOR
         assert descriptor is not None
         self.assertEqual(placed, {field.name for field in descriptor.fields})
+
+
+def _answered(
+    frequency: npt.NDArray[np.float64], loop: npt.NDArray[np.complex128]
+) -> tuple[GainFigures, Figure]:
+    """The figures and the figure that the type's program gives of `loop`,
+    T at each of `frequency`, given as the framework gives it: a result that
+    names its sweep's plot and carries T by its values."""
+    analysed = testing.analysis_result(ground="gnd", sweep=frequency, kind="ac")
+    analysed.broken.real.extend(np.real(loop).tolist())
+    analysed.broken.imaginary.extend(np.imag(loop).tolist())
+    simulations = [protocol_pb2.SimulationResult(analyses=[analysed])]
+    path = harness.program(library_program("broken_loop_gain"))
+
+    def answer(request: protocol_pb2.Request) -> protocol_pb2.Response:
+        request.id = "instance"
+        request.parameters.CopyFrom(pack(_broken(start_hz=float(frequency[0]))))
+        request.fixture = "fixture"
+        (response,) = harness.run(
+            path,
+            protocol_pb2.Requests(
+                views={"fixture": protocol_pb2.FixtureView(nets=["gnd"], ground="gnd")},
+                requests=[request],
+            ),
+            results=testing.results_directories().results,
+        ).responses
+        return response
+
+    extracted = answer(
+        protocol_pb2.Request(extract=protocol_pb2.Extract(results=simulations))
+    )
+    assert extracted.WhichOneof("outcome") == "result", extracted
+    shown = answer(
+        protocol_pb2.Request(
+            show=protocol_pb2.Show(results=simulations, result=extracted.result)
+        )
+    )
+    assert shown.WhichOneof("outcome") == "figure", shown
+    return unpack(extracted.result, GainFigures), shown.figure
+
+
+def _poles(
+    frequency: npt.NDArray[np.float64], gain: float, *poles: float
+) -> npt.NDArray[np.complex128]:
+    """`gain` over a pole at each of `poles`, in hertz, at `frequency`."""
+    found = np.full(len(frequency), gain, dtype=np.complex128)
+    for pole in poles:
+        found /= 1 + 1j * frequency / pole
+    return found
+
+
+class KnownLoopsTest(unittest.TestCase):
+    def test_several_falls_through_1_read_no_phase_margin(self) -> None:
+        """1000 over a pole at 1 kHz, peaking tenfold at 3 MHz, falls
+        through 1 at 1.1 MHz, with 87 degrees of margin, rises above it
+        towards the peak, and falls again at 3.3 MHz, with -63 degrees: its
+        unity-gain frequency is the first fall's, as LoopGain's is, and no
+        margin is read, which its figure says, naming both falls."""
+        frequency = np.logspace(0, 9, 9 * 50 + 1)
+        ratio = frequency / 3e6
+        loop = _poles(frequency, 1000.0, 1e3) / (1 - ratio**2 + 1j * 0.1 * ratio)
+        found, shown = _answered(frequency, loop)
+        crossing, _ = _crossed(frequency, loop)
+        self.assertAlmostEqual(
+            value_in(found.unity_gain_frequency, "Hz") / crossing, 1.0, places=12
+        )
+        self.assertFalse(found.HasField("phase_margin"))
+        magnitude = 20 * np.log10(np.abs(loop))
+        falls = np.nonzero((magnitude[:-1] > 0) & (magnitude[1:] <= 0))[0]
+        self.assertEqual(len(falls), 2)
+        self.assertIn(
+            "phase_margin is unset: |T| falls through 1 2 times within the "
+            f"sweep, at {crossing:.4g} Hz, ",
+            shown.caption,
+        )
+        self.assertIn(
+            "so which fall's margin judges the loop is ambiguous.", shown.caption
+        )
+        self.assertEqual(
+            [(f.field, f.panel, f.axis) for f in shown.fields],
+            [("dc_gain", 0, Side.Y), ("unity_gain_frequency", 0, Side.X)],
+        )
+
+    def test_a_margin_past_minus_180_degrees_is_read_unwrapped(self) -> None:
+        """1000 over poles at 1 kHz, 100 kHz and 200 kHz passes -180
+        degrees before it falls through 1, near 243 kHz: its margin is
+        -27.84 degrees, 180 degrees less the poles' lags there, which a
+        phase read of its principal values would put at +332 degrees. 100
+        points a decade find it within 0.0023 degrees and the crossing
+        within 2e-5."""
+        poles = (1e3, 1e5, 2e5)
+        frequency = np.logspace(0, 9, 9 * 100 + 1)
+        found, _ = _answered(frequency, _poles(frequency, 1000.0, *poles))
+        low, high = 5.0, 6.0
+        for _ in range(100):
+            middle = (low + high) / 2
+            above = abs(_poles(np.array([10**middle]), 1000.0, *poles)[0]) > 1
+            low, high = (middle, high) if above else (low, middle)
+        crossing = 10**low
+        margin = 180 - sum(math.degrees(math.atan(crossing / pole)) for pole in poles)
+        self.assertLess(margin, -27)
+        self.assertAlmostEqual(
+            value_in(found.unity_gain_frequency, "Hz") / crossing, 1.0, places=4
+        )
+        self.assertAlmostEqual(value_in(found.phase_margin, "deg"), margin, delta=0.01)
+
+    def test_a_sweep_from_a_tenth_of_the_pole_says_its_phase(self) -> None:
+        """1000 over a pole at 1 kHz, swept from 100 Hz, lags 5.7 degrees
+        there, past the tolerance: no margin is read, and its figure gives
+        that phase and asks for a lower start."""
+        frequency = np.logspace(2, 9, 7 * 20 + 1)
+        found, shown = _answered(frequency, _poles(frequency, 1000.0, 1e3))
+        self.assertTrue(found.HasField("unity_gain_frequency"))
+        self.assertFalse(found.HasField("phase_margin"))
+        self.assertIn(
+            "phase_margin is unset: T at the sweep's lowest frequency, 100 Hz, "
+            "isn't real and positive, its phase there -5.7°, more than 5° from "
+            "0°; start the sweep lower, well below the loop's dominant pole.",
+            shown.caption,
+        )
 
 
 if __name__ == "__main__":

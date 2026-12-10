@@ -492,7 +492,14 @@ T) of a response, or Tian's T of a break, by whether a field is set.
 
   An unavailable margin leaves `phase_margin` unset. An expectation that reads
   it records that as its error, as LoopGain's unset figures are recorded, and
-  the type's figure says why.
+  the type's figure says why. As built, after review:
+
+  - the figure gives T's phase at the start and asks for a lower start, naming
+    neither cause, which one point can't tell apart;
+  - the sweep's start well below the dominant pole is a precondition that the
+    docs state, as one point's phase can't tell 0° from −360°;
+  - where |T| falls through 1 more than once, each fall has a margin of its own,
+    so the margin is unset there too, and the figure names each fall.
 
 - **What it shows:** LoopGain's Bode figure (`gain.py`'s `broken_loop_figure`,
   by the `_bode` that `loop_figure` draws), its caption naming the break and,
@@ -815,7 +822,8 @@ No spec uses the type before step 4.
      `Simulation.broken` and `Result.broken`, which reads T of the result and
      compares it bit for bit.
    - Its established phase reference, and the margin unavailable without one, 5°
-     either way of real and positive.
+     either way of real and positive, or where |T| falls through 1 more than
+     once.
    - Its row in measurement_types.md's library and its role in bench_format.md.
    - Its tests (library/broken_loop_gain_test.py) are on a stable specimen, a
      loop of the library's own across the gate of an NMOS of gf180mcuD's, not on
@@ -829,6 +837,13 @@ No spec uses the type before step 4.
        simulation's T.
      - A sweep that starts above the loop's dominant pole, and the loop with its
        feedback positive, each leave the margin unset, the figure saying why.
+     - Loops of known form, given to the type's program as the framework gives
+       T: two falls through 1, a margin past −180° that only an unwrapped phase
+       reads, and a sweep from a tenth of a pole.
+     - A spec of the same loop (framework_tests/public_api, `looped_follower`)
+       runs the type through the runner's planning, the simulation and the
+       report, its expectations on the crossover and the margin held to the
+       loop's.
    - Run by hand on fd_ota's gf180mcuD follower, at tt, 27 °C and the nominal
      supply, on step 1's 49ae1f4bd: 78.50 dB, 43.88 MHz, 64.13° at M11's gate
      and 78.50 dB, 40.38 MHz, 69.14° at M16's gate, at 20 points a decade. The

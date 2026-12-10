@@ -1,0 +1,65 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+closed = fixture(
+    ground = "vss",
+    elements = {
+        "DUT": dut(at = (56, 10)),
+        "VDD": vsource(condition().vdd, at = (4, 4)),
+        "VIN": vsource(q("1 V"), ac = q("1 V"), at = (4, 18), doc = "The loop's input, at 1 V."),
+        "EA": vcvs(q("1000 V/V"), at = (14, 18), doc = "1000 times inp less out, onto a."),
+        "RP": resistor(q("1e6 ohm"), at = (24, 18)),
+        "CP": capacitor(
+            q("1 pF"),
+            at = (34, 24),
+            doc = "With RP, the loop's dominant pole, 159 kHz.",
+        ),
+        "EB": vcvs(q("1 V/V"), at = (44, 18), doc = "b onto g, the gate's net, ideally."),
+        "RL": resistor(q("10e3 ohm"), at = (70, 18)),
+        "CL": capacitor(q("1 pF"), at = (80, 18), doc = "With RL and M1, the loop's second pole."),
+    },
+    labels = [
+        label("vdd", at = "VDD.p"),
+        label("vdd", at = "DUT.vdd"),
+        label("inp", at = "VIN.p"),
+        label("inp", at = "EA.cp"),
+        label("a", at = "EA.p"),
+        label("a", at = "RP.a"),
+        label("b", at = "RP.b"),
+        label("b", at = "CP.a"),
+        label("b", at = "EB.cp"),
+        label("g", at = "EB.p"),
+        label("g", at = "DUT.g"),
+        label("out", at = "DUT.out"),
+        label("out", at = "EA.cn"),
+        label("out", at = "RL.a"),
+        label("out", at = "CL.a"),
+        label("vss", at = "VDD.n"),
+        label("vss", at = "VIN.n"),
+        label("vss", at = "EA.n"),
+        label("vss", at = "CP.b"),
+        label("vss", at = "EB.n"),
+        label("vss", at = "EB.cn"),
+        label("vss", at = "DUT.vss"),
+        label("vss", at = "RL.b"),
+        label("vss", at = "CL.b"),
+    ],
+    doc = """
+        The follower in a loop through its gate: EA amplifies inp less out onto a, RP and CP
+        low-pass a onto b, and EB drives b onto g ideally, so that the loop gain at M1's gate is
+        LoopGain's of the same loop.
+    """,
+)
+
+bench(
+    measurements = {
+        "loop": broken_loop_gain(
+            closed,
+            broken_at = "DUT/M1.g",
+            start = q("1 Hz"),
+            stop = q("10e9 Hz"),
+            per_decade = 20,
+            doc = "The loop gain at M1's gate, the loop broken there.",
+        ),
+    },
+)

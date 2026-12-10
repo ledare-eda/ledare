@@ -160,6 +160,7 @@ ledare_measurement(
     result = ":gain_proto",
     deps = [
         ":gain",
+        "//ledare/spec/measurements:analysis",
         "@pypi//numpy",
     ],
 )
@@ -567,7 +568,8 @@ py_test(
 # BrokenLoopGain run as its program on a loop of ideal elements across the
 # gate of an NMOS of gf180mcuD's, simulated with its models, beside LoopGain
 # on the same fixture: six instances, each a program run of a plan, a
-# simulation, an extraction and a show; a plan, and six refused.
+# simulation, an extraction and a show; a plan, and six refused; and three
+# loops of known form given to its program as the framework gives T.
 py_test(
     name = "broken_loop_gain_test",
     size = "small",
@@ -591,6 +593,8 @@ py_test(
         "//ledare/schematic:parts",
         "//ledare/spec/measurements",
         "//ledare/spec/measurements:figure_py_pb2",
+        "//ledare/spec/measurements:harness_library",
+        "//ledare/spec/measurements:protocol_py_pb2",
         "//ledare/spec/measurements:roles_py_pb2",
         "//ledare/spec/measurements/framework:measured",
         "//ledare/spec/measurements/testing",
