@@ -16,7 +16,7 @@ use spec_runner::compile;
 use stages_testing::{Plot, Pool, Session, ac, simulation, simulations, tran};
 use waveforms_read::Waveforms;
 
-use super::{Files, Reading, rows_of};
+use super::{Files, Reading, rows_of, unbuilt};
 use crate::calls::Call;
 use crate::pool::Stored;
 use crate::terms::{Axis, Term, Window};
@@ -237,4 +237,19 @@ fn a_plots_table_is_its_axis_and_its_columns_within_the_window() {
     let names: Vec<&str> = ac.vectors().iter().map(|v| v.name.as_str()).collect();
     assert_eq!(names, ["frequency", "v(out)"]);
     assert_eq!(ac.points(), 4);
+}
+
+#[test]
+fn the_tables_refuse_a_query_of_the_bias_point_until_step_6() {
+    let look = spec_format::read_look(
+        "look(queries = {\"q\": query(test = \"decisions\", columns = [v(\"DUT/tail\")], keep_bias_point = True)})\n",
+    )
+    .expect("the look reads");
+    let faults: Vec<String> = unbuilt(&look).into_iter().map(|(_, why)| why).collect();
+    assert_eq!(
+        faults,
+        [
+            "query q: keep_bias_point has no tables yet (proposals/looks.md, step 6): read the analyses' plots"
+        ]
+    );
 }

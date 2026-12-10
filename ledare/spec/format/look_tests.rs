@@ -657,6 +657,18 @@ fn a_query_reads_names_that_the_spec_and_the_bench_have() {
 
 #[test]
 fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
+    // Its ground, a net of it, is 0 V by definition, and no simulation
+    // binds it, so no table could export it (as v("b") of the scheduled
+    // resistor's fixture, ledare/tests/scheduling_test).
+    assert_eq!(
+        one(
+            "query(test = \"response\", columns = [v(\"vss\")])",
+            SPEC_ONLY
+        ),
+        [
+            "look:3:50: v(\"vss\") reads fixture buffer's ground, which is 0 V by definition, and which no simulation saves: read another net"
+        ]
+    );
     refused_listing(
         &one(
             "query(test = \"response\", columns = [v(\"mid\")])",

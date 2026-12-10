@@ -243,6 +243,30 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
 }
 
 #[test]
+fn a_first_round_holds_nothing_of_a_query_of_the_bias_point() {
+    // The StrongARM's decisions at ss and 125 degC, as the review found it:
+    // a transient that probes no DUT/tail, whose operating point the query
+    // reads, by a rule of its own (step 6), which the tables refuse until
+    // then.
+    let tran = analysis(analysis::Kind::Tran(Default::default()));
+    let unsaved = round_of(vec![tran], &[]);
+    assert!(
+        held_of(
+            "columns = [v(\"DUT/tail\")], keep_bias_point = True",
+            &unsaved,
+            None
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        held_of("columns = [v(\"DUT/tail\")]", &unsaved, None),
+        [
+            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates can save it (proposals/looks.md, step 9)"
+        ]
+    );
+}
+
+#[test]
 fn the_plans_listing_gives_each_calls_id_conditions_and_first_stage() {
     let spec = read_spec(SPEC).expect("the spec reads");
     let formulas = Formulas::of(&spec.formulas, "spec").expect("its formulas");

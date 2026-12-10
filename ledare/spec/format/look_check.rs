@@ -535,8 +535,9 @@ impl Checker<'_> {
 
     /// That `term`, a column's bare term of `word`, `written` as the look
     /// writes it, at `place`, is of `fixture`, whose plots a query reads: a
-    /// net's voltage, `v`, of a net of it, and a voltage source's current,
-    /// `i`, of a voltage source of it.
+    /// net's voltage, `v`, of a net of it but its ground, which is 0 V by
+    /// definition and which no simulation binds, and a voltage source's
+    /// current, `i`, of a voltage source of it.
     fn term(
         &mut self,
         word: &str,
@@ -553,6 +554,16 @@ impl Checker<'_> {
         if word == VOLTAGE {
             // Of a fixture whose geometry didn't resolve, the bench's check
             // says why.
+            if term == facts.ground {
+                self.error(
+                    file,
+                    place,
+                    format!(
+                        "{written} reads fixture {fixture}'s ground, which is 0 V by definition, and which no simulation saves: read another net"
+                    ),
+                );
+                return;
+            }
             let Some(nets) = &facts.nets else {
                 return;
             };

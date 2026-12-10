@@ -156,6 +156,11 @@ pub fn tables(
     let mut figures = Vec::new();
     let mut plotted = Vec::new();
     for asked in chosen {
+        // What `unbuilt` refuses has no rows to read of an analysis's plot:
+        // a query of the bias point or of the simulations' names.
+        if asked.query.keep_bias_point || !asked.query.named.is_empty() {
+            continue;
+        }
         let Some(stored) = stored else {
             faults.push((
                 At::of(&asked.query.place),

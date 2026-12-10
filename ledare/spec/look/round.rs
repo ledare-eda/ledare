@@ -64,6 +64,7 @@ impl<'r> Round<'r> {
 /// call's simulation doesn't save, columns of calls that run noise alone,
 /// and a window of another axis than a call's analysis's, each at its
 /// query; a query's window at a call's condition as `window` gives it.
+/// Of a query of the bias point, none, as it reads no analysis's plot.
 pub fn held(
     chosen: &[Chosen],
     round: &Round,
@@ -72,6 +73,13 @@ pub fn held(
     let mut faults = Vec::new();
     for asked in chosen {
         let query = asked.query;
+        // A query of the bias point reads the operating point that every
+        // simulation keeps, which holds more nets than an analysis's plot,
+        // by a rule of its own (proposals/looks.md, step 6), and the tables
+        // refuse it until then: the round's analyses don't hold it.
+        if query.keep_bias_point {
+            continue;
+        }
         let place = At::of(&query.place);
         let mut said = BTreeSet::new();
         let mut fault = |key: String, why: String| {

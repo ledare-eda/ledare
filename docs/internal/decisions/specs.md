@@ -5772,30 +5772,31 @@ query reads a test or simulates; each name, a test or an activity of the spec, a
 test's measure by its label, a bench's instance; each axis of a `where` or a
 `conditions` of a value that it has, expanded through the look's formulas; each
 column's bare term of each fixture whose plots its query reads, a net's voltage
-of a net, a source's current of a voltage source, a path inside the block of the
-fixture's element of the block under test, and a terminal's current of an
-activity's query alone, which the test's pool and a pool of the look's own don't
-save yet; and a window's two bounds of one axis's unit, s or Hz. The look's
-program then holds each test's query, with a `where` or without one, to the
-tests that the pool that it reads runs, the spec pool before layout or, of a
-look after layout, the pool after layout, as the pool's target gives the runner
-them (`spec_runner::plan::checked` on the tests that the pool's
-`RunnerPoolInfo.tests` name, the runner's `--test`): a query of a test that a
-sweep's variant's `tests` don't name, of one that measures a simulation that the
-block's `unsimulated` leaves out, or, before layout, of one that needs the drawn
-layout, which the pool before layout leaves out (`defers_layout`), is refused,
-the last naming `postlayout = True` where the block has a layout, whose check
-after layout runs it. It matches each test's query's `where` against the test's
-conditions as the runner resolves them (`conditions::resolve`), from the spec
-and the PDK's conditions, its sign-off voltage limits among them, whose cap on a
-supply can drop or merge conditions, and of a look after layout against those
-that its check after layout runs, a subset where the test's `after_layout`
-narrows them, by the runner's own selection
-(`spec_runner::plan::effective_test`, whose indices into the full list a call's
-id keeps): a `where` that names an axis that the test's conditions don't state
-is refused, so that a test of no conditions, of one call at the nominal
-condition, refuses any, and each condition of each branch of a `where`, a
-product that its sum adds, a formula that adds products distributed over the
+of a net but the fixture's ground, which is 0 V by definition and which no
+simulation binds (proposals/looks.md, step 4), a source's current of a voltage
+source, a path inside the block of the fixture's element of the block under
+test, and a terminal's current of an activity's query alone, which the test's
+pool and a pool of the look's own don't save yet; and a window's two bounds of
+one axis's unit, s or Hz. The look's program then holds each test's query, with
+a `where` or without one, to the tests that the pool that it reads runs, the
+spec pool before layout or, of a look after layout, the pool after layout, as
+the pool's target gives the runner them (`spec_runner::plan::checked` on the
+tests that the pool's `RunnerPoolInfo.tests` name, the runner's `--test`): a
+query of a test that a sweep's variant's `tests` don't name, of one that
+measures a simulation that the block's `unsimulated` leaves out, or, before
+layout, of one that needs the drawn layout, which the pool before layout leaves
+out (`defers_layout`), is refused, the last naming `postlayout = True` where the
+block has a layout, whose check after layout runs it. It matches each test's
+query's `where` against the test's conditions as the runner resolves them
+(`conditions::resolve`), from the spec and the PDK's conditions, its sign-off
+voltage limits among them, whose cap on a supply can drop or merge conditions,
+and of a look after layout against those that its check after layout runs, a
+subset where the test's `after_layout` narrows them, by the runner's own
+selection (`spec_runner::plan::effective_test`, whose indices into the full list
+a call's id keeps): a `where` that names an axis that the test's conditions
+don't state is refused, so that a test of no conditions, of one call at the
+nominal condition, refuses any, and each condition of each branch of a `where`,
+a product that its sum adds, a formula that adds products distributed over the
 product's other factors, agrees with a call that the pool runs on each axis that
 the branch names, a value of the block's own axis in either's unit, so that
 `corners("ss") + temperatures(125)` chooses each call at ss and each at 125
@@ -5844,32 +5845,35 @@ block that a column reads, among its type's probes; that a query that states
 columns has calls that run more than noise; and that its window, evaluated at
 the call's condition, is of the axis of each transient or AC analysis that it
 runs (round.rs); and of each query, that each of its `seeds` is a sample of a
-population of its calls. What the round doesn't show the tables hold when they
-are written, each by the query's name: a test that the check before layout
-leaves to the check after it, as the StrongARM's `gradient`, which the round
-doesn't plan, a term or a window of what a search plans after its first stage,
-and a query of a variant whose round would draw. `<name>_plan`, `manual`, lists
-each test's query's calls of the first round of the pool that it reads, after
-layout the extracted pool's, each with its id, its condition as written and as
-simulated, its seed and its first stage's simulations, their analyses and
-probes, and solves nothing. *Rejected:* typing the whole bench at a query's
-conditions (a query's conditions needn't sweep what its measures don't read); a
-lowered spec of each query as a test of no expectations, checked as a spec (a
-test of no expectations is refused, and stays a spec's refusal); `where` matched
-against what a call simulated at (an instance's `at` would hide a test's own
-condition); a `where` matched on every axis that any of its branches names (a
-branch of a corner alone would be held to the nominal temperature, at which a
-test of -40 and 125 degC has no call); `where` matched against each of a test's
-conditions after layout (a condition that its `after_layout` leaves out is one
-that the pool after layout never ran); a query of any test of the spec (a
-sweep's variant's pool plans the tests that its sweep names alone, and a pool
-before layout leaves out a test that needs the drawn layout, so that a look of
-another would read calls that its pool never ran); the spliced block under test
-(a look of a variant whose child is extracted would draw the child's layout);
-every path that the schematic lacks refused (a look after layout couldn't read a
-piece of an extracted wire, which only the extracted netlist has); the check in
-the runner's program (every spec pool's planning runs it, so an edit of a look's
-check would run each again).
+population of its calls. Of a query of the bias point, `keep_bias_point = True`,
+it holds none of the analyses' rules, as such a query reads the operating point
+that every simulation keeps, which holds more nets by a rule of its own (step
+6), and which the tables refuse by the query's name until then. What the round
+doesn't show the tables hold when they are written, each by the query's name: a
+test that the check before layout leaves to the check after it, as the
+StrongARM's `gradient`, which the round doesn't plan, a term or a window of what
+a search plans after its first stage, and a query of a variant whose round would
+draw. `<name>_plan`, `manual`, lists each test's query's calls of the first
+round of the pool that it reads, after layout the extracted pool's, each with
+its id, its condition as written and as simulated, its seed and its first
+stage's simulations, their analyses and probes, and solves nothing. *Rejected:*
+typing the whole bench at a query's conditions (a query's conditions needn't
+sweep what its measures don't read); a lowered spec of each query as a test of
+no expectations, checked as a spec (a test of no expectations is refused, and
+stays a spec's refusal); `where` matched against what a call simulated at (an
+instance's `at` would hide a test's own condition); a `where` matched on every
+axis that any of its branches names (a branch of a corner alone would be held to
+the nominal temperature, at which a test of -40 and 125 degC has no call);
+`where` matched against each of a test's conditions after layout (a condition
+that its `after_layout` leaves out is one that the pool after layout never ran);
+a query of any test of the spec (a sweep's variant's pool plans the tests that
+its sweep names alone, and a pool before layout leaves out a test that needs the
+drawn layout, so that a look of another would read calls that its pool never
+ran); the spliced block under test (a look of a variant whose child is extracted
+would draw the child's layout); every path that the schematic lacks refused (a
+look after layout couldn't read a piece of an extracted wire, which only the
+extracted netlist has); the check in the runner's program (every spec pool's
+planning runs it, so an edit of a look's check would run each again).
 
 **A look's tables are a directory of Arrow IPC files, `<name>`, a `manual`
 target of `ledare_look`, which the look's program writes (`look tables`) of the
