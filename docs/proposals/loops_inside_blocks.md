@@ -665,7 +665,12 @@ is one.
     splits that node itself.
 
 - **When it refuses.** Where no such cut exists, the break's call fails, and the
-  refusal suggests breaking at a gate instead. That happens in two ways:
+  refusal names what to break instead: the device's other terminals that a cut
+  separates, off the block's supplies, or, where none has one, a terminal of
+  another device on the loop. A gate alone is no answer: in review, 20 of 105
+  gates sampled of the repository's extractions had no cut, mirrors' and bias
+  nets' whose fingers interleave with another device's. That happens in two
+  ways:
 
   - the fingers reach the rest of the net by more than one path, and the refusal
     names the parallel paths;
@@ -706,7 +711,7 @@ device, by its places, which is why it avoids that failure.
   lacks or of no MOSFET's card, a card that two places name, and a finger whose
   terminal isn't on the device's net.
 - **No exact cut,** as above: the refusal names the parallel paths or the shared
-  nodes, and suggests a gate.
+  nodes, and what to break instead.
 - **A passive's card** has no place, so a break at one is refused, before layout
   too, as one rule.
 
@@ -857,9 +862,10 @@ No spec uses the type before step 4.
 3. **After layout.** Built on 2026-12-10.
    - The edit on cards through the places, by [the cut](#the-cut): per finger, a
      drain's or source's terminal found by its net; the cut nearest the
-     terminal; its refusals; passives and bodies refused, suggesting a gate. The
-     cut is the framework's (ledare/sim/compile/cut.rs): the runner's planning
-     finds it too, so that a refusal is the call's error before any type runs.
+     terminal; its refusals, each where no cut is naming what to break instead;
+     passives and bodies refused, suggesting a gate. The cut is the framework's
+     (ledare/sim/compile/cut.rs): the runner's planning finds it too, so that a
+     refusal is the call's error before any type runs.
    - Its tests:
      - a module of cards built in the test, a small mesh whose nearest cut is
        known, and its refusals: fingers that reach the net by two paths, naming

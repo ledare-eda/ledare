@@ -37,7 +37,7 @@ use circuit_rust_proto::ledare::{Module, Package, device, module};
 use compile_rust_proto::ledare::sim::{Ac, Analysis, Fixture, Simulation, analysis};
 use protocol_rust_proto::ledare::measurements::AnalysisResult;
 use sim_compile_cut::{Cut, Refusal, cut};
-use sim_compile_terminal::{GATE, Pin};
+use sim_compile_terminal::Pin;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use waveforms_read::{Values, Waveforms};
 
@@ -169,8 +169,13 @@ fn fd_ota(arguments: &BTreeMap<String, Vec<String>>) {
         );
     }
     match cut(module, schematic, Some(&places), "M11", Pin::Drain) {
-        Err(Refusal::Shared { what, nodes }) => {
-            assert_eq!(what, "M11's drain");
+        Err(Refusal::Shared {
+            device,
+            pin,
+            nodes,
+            instead,
+        }) => {
+            assert_eq!((device.as_str(), pin), ("M11", Pin::Drain));
             assert!(!nodes.is_empty());
             for (node, others) in &nodes {
                 assert!(on(node, "cmfb"), "{node}");
@@ -183,14 +188,24 @@ fn fd_ota(arguments: &BTreeMap<String, Vec<String>>) {
                     .any(|other| other.ends_with(", a dummy's, which no place names")),
                 "{nodes:?}"
             );
-            println!("fd_ota gf180mcuD: M11's drain refused, its nodes shared: {nodes:?}");
+            // It names M11's gate, which a cut separates, in its place.
+            assert!(
+                instead
+                    .iter()
+                    .any(|other| other.pin == Pin::Gate && on(&other.node, "cm")),
+                "{instead:?}"
+            );
+            println!(
+                "fd_ota gf180mcuD: M11's drain refused, its nodes shared: {nodes:?}; instead: \
+                 {instead:?}"
+            );
         }
         other => panic!("M11's drain: {other:?}"),
     }
     let refused = sim_compile::adapt::broken(&extracted, "DUT/M11.d").expect_err("M11's drain");
     assert!(
         refused.starts_with("terminal 'DUT/M11.d': M11's drain doesn't break after layout")
-            && refused.ends_with(GATE),
+            && refused.contains("break instead at M11's gate, whose net a cut splits at cm"),
         "{refused}"
     );
 }

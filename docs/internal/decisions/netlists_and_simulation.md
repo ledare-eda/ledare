@@ -481,14 +481,14 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
   named apart from the block's nodes and cards, ignoring case, and the cut's
   node is a port where it isn't one, carried up the path as before layout. A
   port on a finger's node is no device, so the cut splits that node. It refuses,
-  each refusal naming what it found and suggesting a gate, as Tian's method
-  needs a critical wire, here at the scale of one net:
+  each refusal naming what it found:
 
-  - a finger's mapping missing or ambiguous: a block without places, a device
-    that no place names, a place of a card that the block lacks or of no
-    MOSFET's card of four terminals, a card that two places name, and a finger
-    whose gate is on another net, or whose drain and source are both or neither
-    on the terminal's net;
+  - a finger's mapping missing or ambiguous, naming the place (`Place.device` or
+    `Place.instance`) and the finger: a block without places, a device that no
+    place names, a place of a card that the block lacks or of no MOSFET's card
+    of four terminals, a card that two places name, and a finger whose gate is
+    on another net, or whose drain and source are both or neither on the
+    terminal's net;
   - another terminal on a finger's node, a dummy's, another device's or the
     device's own other terminal, as a dummy shares a finger's diffusion, naming
     each such node and what is on it;
@@ -498,10 +498,20 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
     theorem);
   - fingers whose terminals reach nothing else of their net.
 
-  A passive's terminal and a body are refused by the walk, before layout and
-  after it, suggesting a gate too. `spec_runner plan` finds the cut of the
-  fixture's annotations, so that a refusal is the call's error before any type
-  runs, and the compile program finds it again where it edits the block's cards.
+  Where no cut is, the last three, the refusal names what to break instead: the
+  device's other terminals that a cut separates, but those on a port of the
+  block's of a supply or ground, as the loop through the device passes them;
+  where none has one, it says that the break needs a terminal of another device
+  on the loop, whose fingers meet their net at one node, as Tian's method needs
+  a critical wire, here at the scale of one net. A gate is no general answer: of
+  105 gates of 14 extractions of the repository's blocks, sampled in review
+  (2026-12-10), 20 had no cut, mirrors' and bias nets' whose fingers interleave
+  with another device's (the OTA's M5 and M6, fd_ota's M3 and M4), each with two
+  paths that share no node in its resistors alone; so the refusal of a mapping
+  suggests no terminal, and the walk's refusal of a passive's terminal or a body
+  alone suggests a gate. `spec_runner plan` finds the cut of the fixture's
+  annotations, so that a refusal is the call's error before any type runs, and
+  the compile program finds it again where it edits the block's cards.
 
 - **One deck runs both injections**, its analysis twice, the probe's AC values
   set by `alter` before each run
@@ -539,17 +549,17 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
   `//framework_tests/private:broken_after_layout_test` holds, on fd_ota's
   gf180mcuD extraction, a cut at M11's gate, of `cm`, and at M16's, of `cmfb`,
   every finger's gate on its device's side, and M11's drain refused, naming the
-  dummies on its fingers' nodes (X13 and X31 on 2026-12-10). It holds none of
-  fd_ota's figures, as fd_ota's sizes change apart from it. On the OTA's
-  `in_use` follower of the extracted OTA, on both PDKs, it holds a cut at M2's
-  gate, of `inn`; the follower broken there and rejoined, the probe at 0 V and 0
-  A, as the extracted follower, its operating point within 4.4e-16 V, its
-  sources' currents within 8.6e-15 of each and its response at `out` within
-  6.1e-12, of a matrix of one more row; and its T positive and real at 1 Hz
-  (2026-12-10). By hand, fd_ota's post-layout follower, its outputs idle, at tt,
-  27 °C and the nominal supply, reads 78.79 dB, 40.76 MHz and 50.00° at M11's
-  gate, and 76.00 dB, 37.41 MHz and 56.19° at M16's, the proposal's figures of
-  its cut by hand (2026-12-10).
+  dummies on its fingers' nodes (X13 and X31 on 2026-12-10) and M11's gate in
+  its place, which a cut separates at `cm`. It holds none of fd_ota's figures,
+  as fd_ota's sizes change apart from it. On the OTA's `in_use` follower of the
+  extracted OTA, on both PDKs, it holds a cut at M2's gate, of `inn`; the
+  follower broken there and rejoined, the probe at 0 V and 0 A, as the extracted
+  follower, its operating point within 4.4e-16 V, its sources' currents within
+  8.6e-15 of each and its response at `out` within 6.1e-12, of a matrix of one
+  more row; and its T positive and real at 1 Hz (2026-12-10). By hand, fd_ota's
+  post-layout follower, its outputs idle, at tt, 27 °C and the nominal supply,
+  reads 78.79 dB, 40.76 MHz and 50.00° at M11's gate, and 76.00 dB, 37.41 MHz
+  and 56.19° at M16's, the proposal's figures of its cut by hand (2026-12-10).
 
 *Rejected:* the probe walk for a terminal (it reads `DUT/M1.d` as the net
 `M1.d`); a terminal's path written with dots, `DUT.M11.g`, as the proposal first

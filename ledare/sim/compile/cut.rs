@@ -32,27 +32,34 @@
 //!   is normally where the device's strap meets the net, so the strap's
 //!   resistance is on the device's side; where every finger sits on one node,
 //!   it is that node itself.
-//! - **Its refusals:** a finger's mapping missing or ambiguous; another
-//!   device's terminal on the node of a finger's, as a dummy shares a finger's
-//!   diffusion, naming them; the fingers reaching the rest of the net by two
-//!   paths of its wiring that share no node, naming them; and the fingers'
-//!   terminals reaching nothing else of their net. Each suggests a gate
-//!   (`sim_compile_terminal::GATE`): a break needs one wire that carries the
-//!   loop, Tian's critical wire at the scale of one net.
+//! - **Its refusals:** a finger's mapping missing or ambiguous, naming the
+//!   place and the finger; another device's terminal on the node of a
+//!   finger's, as a dummy shares a finger's diffusion, naming them; the
+//!   fingers reaching the rest of the net by two paths of its wiring that
+//!   share no node, naming them; and the fingers' terminals reaching nothing
+//!   else of their net. Where no cut is, a refusal names what to break
+//!   instead: the device's other terminals that a cut separates, off the
+//!   block's supplies, as the loop through the device passes them; or, where
+//!   none is, a terminal of another device on the loop. A break needs one
+//!   node or wire that carries the loop, Tian's critical wire at the scale of
+//!   one net, and a gate is no better where the gate's own net has none, as
+//!   at a mirror whose fingers interleave with another's.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::fmt;
 
 use circuit_rust_proto::ledare::cards::{Card, card};
-use circuit_rust_proto::ledare::{Cards, Module, Package, module};
+use circuit_rust_proto::ledare::{Cards, Module, Package, module, port};
 use ledare_literals::quoted;
-use sim_compile_terminal::{GATE, Pin};
+use sim_compile_terminal::Pin;
 
 /// Where a break after layout splits its net: the node that it splits, the
 /// terminals that move off it onto the break's node, and the device's side
 /// of the wiring.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cut {
+    /// The terminal's net, as the flat schematic names it (`cm`, `XX1.mid`).
+    pub net: String,
     /// The node that the cut splits, the net's side of the break, which
     /// keeps its name and every terminal on it but those that move.
     pub node: String,
@@ -67,29 +74,84 @@ pub struct Cut {
     pub device_side: Vec<String>,
 }
 
-/// Why a break after layout finds no cut, as its refusal names it.
+/// Another terminal of the device that a refusal suggests in its place: its
+/// pin, and the node of its net that a cut splits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Instead {
+    pub pin: Pin,
+    pub node: String,
+}
+
+/// Why a break after layout finds no cut, as its refusal names it. Each
+/// refusal where no cut is names the device and the pin broken, and the
+/// device's other terminals that a cut separates, off the block's supplies
+/// (`instead`), none where there are none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    /// A finger's mapping missing or ambiguous: its words.
+    /// A finger's mapping missing or ambiguous: its words, which name the
+    /// place and the finger.
     Mapping(String),
     /// Another terminal than the fingers' own on the node of a finger's
-    /// terminal, as a dummy shares a finger's diffusion: the terminal broken
-    /// (`M11's drain`), and each such node, by name, with what is on it.
+    /// terminal, as a dummy shares a finger's diffusion: each such node, by
+    /// name, with what is on it.
     Shared {
-        what: String,
+        device: String,
+        pin: Pin,
         nodes: Vec<(String, Vec<String>)>,
+        instead: Vec<Instead>,
     },
     /// The fingers reach the rest of the net by paths of its wiring that
-    /// share no node, which no one node separates: the terminal broken, its
-    /// net, and two of the paths, each in words.
+    /// share no node, which no one node separates: the net, and two of the
+    /// paths, each in words.
     Parallel {
-        what: String,
+        device: String,
+        pin: Pin,
         net: String,
         paths: Vec<String>,
+        instead: Vec<Instead>,
     },
     /// The fingers' terminals reach no other terminal of their net through
-    /// its wiring: the terminal broken and its net.
-    Unreached { what: String, net: String },
+    /// its wiring: the net.
+    Unreached {
+        device: String,
+        pin: Pin,
+        net: String,
+        instead: Vec<Instead>,
+    },
+}
+
+/// What a refusal of `device` where no cut is suggests: the device's
+/// terminals of `instead`, which the loop through the device passes and a
+/// cut separates; or, where there are none, another device's terminal.
+fn instead_words(device: &str, instead: &[Instead]) -> String {
+    if instead.is_empty() {
+        return format!(
+            "no other terminal of {device}'s off the block's supplies has a cut either, so the \
+             break needs a terminal of another device on the loop, whose fingers meet the rest \
+             of their net at one node, as a break needs one node or wire that carries the loop, \
+             Tian's critical wire at the scale of one net"
+        );
+    }
+    let each: Vec<String> = instead
+        .iter()
+        .map(|other| {
+            format!(
+                "{device}'s {}, whose net a cut splits at {}",
+                other.pin.word(),
+                other.node
+            )
+        })
+        .collect();
+    let (is, its) = if each.len() == 1 {
+        ("it is", "its")
+    } else {
+        ("each is", "each one's")
+    };
+    format!(
+        "break instead at {}: {is} on the loop through {device}, and {its} fingers meet the \
+         rest of their net at that one node",
+        each.join(", or at ")
+    )
 }
 
 /// The most items that a refusal lists of one place, the rest counted.
@@ -116,30 +178,53 @@ impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Refusal::Mapping(words) => f.write_str(words),
-            Refusal::Shared { what, nodes } => {
+            Refusal::Shared {
+                device,
+                pin,
+                nodes,
+                instead,
+            } => {
                 let each: Vec<String> = nodes
                     .iter()
                     .map(|(node, on)| format!("on {node}, {}", listed(on)))
                     .collect();
                 write!(
                     f,
-                    "{what} doesn't break after layout: another terminal is on a node of its \
-                     fingers', as a dummy shares a finger's diffusion, so that no node or wire of \
-                     the net's wiring separates the fingers from it: {}; {GATE}",
-                    each.join("; ")
+                    "{device}'s {} doesn't break after layout: another terminal is on a node of \
+                     its fingers', as a dummy shares a finger's diffusion, so that no node or \
+                     wire of the net's wiring separates the fingers from it: {}; {}",
+                    pin.word(),
+                    each.join("; "),
+                    instead_words(device, instead)
                 )
             }
-            Refusal::Parallel { what, net, paths } => write!(
+            Refusal::Parallel {
+                device,
+                pin,
+                net,
+                paths,
+                instead,
+            } => write!(
                 f,
-                "{what} doesn't break after layout: its fingers reach the rest of {net} by \
-                 paths of its wiring that share no node, so that no one node or wire separates \
-                 them: {}; {GATE}",
-                paths.join("; and ")
+                "{device}'s {} doesn't break after layout: its fingers reach the rest of {net} \
+                 by paths of its wiring that share no node, so that no one node or wire of \
+                 {net} carries the loop: {}; {}",
+                pin.word(),
+                paths.join("; and "),
+                instead_words(device, instead)
             ),
-            Refusal::Unreached { what, net } => write!(
+            Refusal::Unreached {
+                device,
+                pin,
+                net,
+                instead,
+            } => write!(
                 f,
-                "{what} doesn't break after layout: its fingers' terminals reach no other \
-                 terminal of {net} through its wiring, so that no loop passes them"
+                "{device}'s {} doesn't break after layout: its fingers' terminals reach no \
+                 other terminal of {net} through its wiring, which joins them to nothing else of \
+                 their net, so that no loop passes them; {}",
+                pin.word(),
+                instead_words(device, instead)
             ),
         }
     }
@@ -283,7 +368,9 @@ impl Wiring<'_> {
 /// cards extracted from a layout of `schematic`, whose fingers `places`
 /// name, each a card's name and the schematic device that it is a finger
 /// of (`Place.instance` and `Place.device`), none where the block has no
-/// places; or why there is none.
+/// places; or why there is none. Where no cut is, the refusal names the
+/// device's other terminals that a cut separates ([`Instead`]), but those
+/// on a port of the block's of a supply or ground, which carry no loop.
 pub fn cut(
     module: &Module,
     schematic: &Package,
@@ -291,7 +378,50 @@ pub fn cut(
     device: &str,
     pin: Pin,
 ) -> Result<Cut, Refusal> {
-    let what = format!("{device}'s {}", pin.word());
+    let mut refused = match search(module, schematic, places, device, pin) {
+        Ok(found) => return Ok(found),
+        Err(refused) => refused,
+    };
+    if let Refusal::Shared { instead, .. }
+    | Refusal::Parallel { instead, .. }
+    | Refusal::Unreached { instead, .. } = &mut refused
+    {
+        let supplies: BTreeSet<&str> = schematic
+            .modules
+            .iter()
+            .filter(|found| found.name == schematic.top)
+            .flat_map(|top| &top.ports)
+            .filter(|found| {
+                matches!(
+                    found.role.as_known(),
+                    Some(port::Role::SUPPLY | port::Role::GROUND)
+                )
+            })
+            .map(|found| found.name.as_str())
+            .collect();
+        *instead = Pin::ALL
+            .into_iter()
+            .filter(|other| *other != pin)
+            .filter_map(|other| {
+                let found = search(module, schematic, places, device, other).ok()?;
+                (!supplies.contains(found.net.as_str())).then_some(Instead {
+                    pin: other,
+                    node: found.node,
+                })
+            })
+            .collect();
+    }
+    Err(refused)
+}
+
+/// The cut of [`cut`], or why there is none, of no suggestion.
+fn search(
+    module: &Module,
+    schematic: &Package,
+    places: Option<&[(&str, &str)]>,
+    device: &str,
+    pin: Pin,
+) -> Result<Cut, Refusal> {
     let mapping = |words: String| Refusal::Mapping(words);
     let Some(module::Body::Cards(cards)) = &module.body else {
         return Err(mapping(format!(
@@ -302,8 +432,9 @@ pub fn cut(
     let cards: &[Card] = &cards.cards;
     let Some(places) = places else {
         return Err(mapping(format!(
-            "{}, a block extracted from its layout, carries no places of its fingers, by which \
-             a break after layout finds the cards that are {device}'s fingers",
+            "{}, a block extracted from its layout, carries no places of its fingers \
+             (`Annotated.places`), by which a break after layout finds the cards that are \
+             {device}'s fingers",
             module.name
         )));
     };
@@ -351,19 +482,21 @@ pub fn cut(
         if of != device || !seen_cards.insert(card_name) {
             continue;
         }
+        // Each refusal names the place, `Place.instance` of the finger.
+        let place = format!("the place of {device}'s finger {card_name}");
         let ofs = &of_card[card_name];
         if ofs.len() > 1 {
             return Err(mapping(format!(
-                "{} places name {card_name}, as a finger of {}, so which device it is a finger \
-                 of isn't known",
+                "{} places of {} name {card_name} (`Place.instance`), as a finger of {}, so \
+                 which device it is a finger of isn't known",
                 ofs.len(),
+                module.name,
                 listed(&ofs.iter().map(|of| (*of).to_string()).collect::<Vec<_>>())
             )));
         }
         let Some(&at) = at_card.get(card_name) else {
             return Err(mapping(format!(
-                "a place names {card_name} as a finger of {device}, and {} has no card \
-                 {card_name}",
+                "{place} (`Place.instance`) names a card that {} lacks",
                 module.name
             )));
         };
@@ -371,8 +504,7 @@ pub fn cut(
             Some(card::Element::Device(found)) if found.nets.len() == 4 => &found.nets,
             _ => {
                 return Err(mapping(format!(
-                    "a place names {card_name} as a finger of {device}, and {card_name} isn't \
-                     a MOSFET's card of four terminals"
+                    "{place} (`Place.instance`) names no MOSFET's card of four terminals"
                 )));
             }
         };
@@ -382,8 +514,8 @@ pub fn cut(
                 let node = &nets[pin.position()];
                 if net_of(node) != net {
                     return Err(mapping(format!(
-                        "{card_name}, a finger of {device}, has its gate on {node}, a node of \
-                         {}, where {device}'s gate is on {net}",
+                        "{place} names a card whose gate is on {node}, a node of {}, where \
+                         {device}'s gate is on {net}",
                         net_of(node)
                     )));
                 }
@@ -398,15 +530,15 @@ pub fn cut(
                     [position] => *position,
                     [] => {
                         return Err(mapping(format!(
-                            "{card_name}, a finger of {device}, has neither its drain nor its \
-                             source on {net}, where {device}'s {} is",
+                            "{place} names a card with neither its drain nor its source on \
+                             {net}, where {device}'s {} is",
                             pin.word()
                         )));
                     }
                     _ => {
                         return Err(mapping(format!(
-                            "{card_name}, a finger of {device}, has both its drain and its \
-                             source on {net}, so which of them is {device}'s {} isn't known",
+                            "{place} names a card with both its drain and its source on {net}, \
+                             so which of them is {device}'s {} isn't known",
                             pin.word()
                         )));
                     }
@@ -417,8 +549,8 @@ pub fn cut(
     }
     if fingers.is_empty() {
         return Err(mapping(format!(
-            "no place of {}, a block extracted from its layout, names a card that is a finger \
-             of {device}",
+            "no place of {}, a block extracted from its layout, names a card as a finger of \
+             {device} (`Place.device`), so the break finds none of its fingers",
             module.name
         )));
     }
@@ -518,8 +650,10 @@ pub fn cut(
         .collect();
     if !shared.is_empty() {
         return Err(Refusal::Shared {
-            what,
+            device: device.to_string(),
+            pin,
             nodes: shared,
+            instead: Vec::new(),
         });
     }
 
@@ -538,7 +672,12 @@ pub fn cut(
         }
     }
     if !(0..count).any(|at| reached[at] && wiring.holds_other(at)) {
-        return Err(Refusal::Unreached { what, net });
+        return Err(Refusal::Unreached {
+            device: device.to_string(),
+            pin,
+            net,
+            instead: Vec::new(),
+        });
     }
 
     // The cut nearest the terminal: the fewest nodes on its device's side,
@@ -557,9 +696,11 @@ pub fn cut(
     }
     let Some((node, side)) = best else {
         return Err(Refusal::Parallel {
+            device: device.to_string(),
+            pin,
             paths: parallel(&wiring, &named),
-            what,
             net,
+            instead: Vec::new(),
         });
     };
     let on_side: BTreeSet<usize> = side.iter().copied().collect();
@@ -580,6 +721,7 @@ pub fn cut(
     moved.dedup();
     Ok(Cut {
         node: wiring.names[node].to_string(),
+        net,
         moved,
         device_side: side
             .iter()

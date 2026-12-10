@@ -2115,8 +2115,8 @@ fn a_break_after_layout_refuses_without_its_fingers_places() {
         crate::adapt::broken(&fixture, "DUT/M1.g"),
         Err(
             "terminal 'DUT/M1.g': amp_0123456789ab, a block extracted from its layout, carries \
-             no places of its fingers, by which a break after layout finds the cards that are \
-             M1's fingers"
+             no places of its fingers (`Annotated.places`), by which a break after layout finds \
+             the cards that are M1's fingers"
                 .to_string()
         )
     );

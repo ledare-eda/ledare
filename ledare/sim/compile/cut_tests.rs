@@ -3,11 +3,11 @@
 
 use circuit_rust_proto::ledare::cards::{Card, Device as CardDevice, Ideal, card};
 use circuit_rust_proto::ledare::{
-    Cards, Device, Module, Mosfet, Netlist, Package, Port, device, module,
+    Cards, Device, Module, Mosfet, Netlist, Package, Port, device, module, port,
 };
-use sim_compile_terminal::{GATE, Pin};
+use sim_compile_terminal::Pin;
 
-use super::{Cut, Refusal, apply, cut};
+use super::{Cut, Instead, Refusal, apply, cut};
 
 fn mosfet(name: &str, d: &str, g: &str, s: &str) -> Device {
     Device {
@@ -24,11 +24,17 @@ fn mosfet(name: &str, d: &str, g: &str, s: &str) -> Device {
     }
 }
 
+/// The ports of `names`, `vss` the ground.
 fn ports(names: &[&str]) -> Vec<Port> {
     names
         .iter()
         .map(|name| Port {
             name: (*name).to_string(),
+            role: if *name == "vss" {
+                port::Role::GROUND.into()
+            } else {
+                port::Role::SIGNAL.into()
+            },
             ..Default::default()
         })
         .collect()
@@ -36,7 +42,7 @@ fn ports(names: &[&str]) -> Vec<Port> {
 
 /// The schematic: `block`, whose M1 and M2 have their gates on its port `g`,
 /// M1 its drain on its port `d1`, M2 on `d2`, and both their sources on
-/// `vss`.
+/// `vss`, its ground.
 fn schematic() -> Package {
     Package {
         modules: vec![Module {
@@ -155,6 +161,7 @@ fn the_cut_nearest_the_gate_is_where_its_strap_meets_the_net() {
     assert_eq!(
         cut_of(cards.clone(), Some(&PLACES), "M1", Pin::Gate),
         Ok(Cut {
+            net: "g".to_string(),
             node: "g.n1".to_string(),
             moved: vec![(at(&cards, "R1"), 1), (at(&cards, "R2"), 1)],
             device_side: vec!["g.t1".to_string(), "g.t2".to_string()],
@@ -167,6 +174,7 @@ fn the_cut_nearest_the_gate_is_where_its_strap_meets_the_net() {
     assert_eq!(
         cut_of(bypassed.clone(), Some(&PLACES), "M1", Pin::Gate),
         Ok(Cut {
+            net: "g".to_string(),
             node: "g.n2".to_string(),
             moved: vec![(at(&bypassed, "R3"), 1), (at(&bypassed, "R8"), 1)],
             device_side: ["g.n1", "g.t1", "g.t2"].map(String::from).to_vec(),
@@ -179,6 +187,7 @@ fn the_cut_nearest_the_gate_is_where_its_strap_meets_the_net() {
     assert_eq!(
         cut_of(coupled.clone(), Some(&PLACES), "M1", Pin::Gate),
         Ok(Cut {
+            net: "g".to_string(),
             node: "g".to_string(),
             moved: vec![(at(&coupled, "R4"), 1), (at(&coupled, "C3"), 1)],
             device_side: ["g.n1", "g.n2", "g.t1", "g.t2"].map(String::from).to_vec(),
@@ -188,6 +197,7 @@ fn the_cut_nearest_the_gate_is_where_its_strap_meets_the_net() {
     assert_eq!(
         cut_of(mesh(), Some(&PLACES), "M2", Pin::Gate),
         Ok(Cut {
+            net: "g".to_string(),
             node: "g.t5".to_string(),
             moved: vec![(at(&cards, "X3"), 1)],
             device_side: Vec::new(),
@@ -202,6 +212,7 @@ fn a_drain_is_the_card_s_terminal_on_its_net_either_way_round() {
     assert_eq!(
         cut_of(cards.clone(), Some(&PLACES), "M1", Pin::Drain),
         Ok(Cut {
+            net: "d1".to_string(),
             node: "d1".to_string(),
             moved: vec![(at(&cards, "R6"), 1), (at(&cards, "R7"), 0)],
             device_side: vec!["d1.t1".to_string(), "d1.t2".to_string()],
@@ -247,7 +258,8 @@ fn the_cut_rejoined_is_the_extraction() {
 #[test]
 fn refuses_fingers_that_reach_the_net_by_two_paths() {
     // X1's gate reaches the port by R1, and X2's M2's gate by R2, which no
-    // one node separates; R9 joins the fingers' gates.
+    // one node separates; R9 joins the fingers' gates. Their drains are on
+    // d1 alone, which a cut splits, and their sources on the ground.
     let cards = vec![
         finger("X1", ["d1", "g.t1", "vss", "vss"]),
         finger("X2", ["d1", "g.t2", "vss", "vss"]),
@@ -260,23 +272,28 @@ fn refuses_fingers_that_reach_the_net_by_two_paths() {
     assert_eq!(
         refused,
         Refusal::Parallel {
-            what: "M1's gate".to_string(),
+            device: "M1".to_string(),
+            pin: Pin::Gate,
             net: "g".to_string(),
             paths: vec![
                 "from X1's gate on g.t1, by R1 to g, which holds the block's port g".to_string(),
                 "from X2's gate on g.t2, by R2 to g.t5, which holds X3's gate, a finger of M2"
                     .to_string(),
             ],
+            instead: vec![Instead {
+                pin: Pin::Drain,
+                node: "d1".to_string(),
+            }],
         }
     );
     assert_eq!(
         refused.to_string(),
-        format!(
-            "M1's gate doesn't break after layout: its fingers reach the rest of g by paths of \
-             its wiring that share no node, so that no one node or wire separates them: from \
-             X1's gate on g.t1, by R1 to g, which holds the block's port g; and from X2's gate \
-             on g.t2, by R2 to g.t5, which holds X3's gate, a finger of M2; {GATE}"
-        )
+        "M1's gate doesn't break after layout: its fingers reach the rest of g by paths of its \
+         wiring that share no node, so that no one node or wire of g carries the loop: from \
+         X1's gate on g.t1, by R1 to g, which holds the block's port g; and from X2's gate on \
+         g.t2, by R2 to g.t5, which holds X3's gate, a finger of M2; break instead at M1's \
+         drain, whose net a cut splits at d1: it is on the loop through M1, and its fingers \
+         meet the rest of their net at that one node"
     );
 }
 
@@ -290,35 +307,53 @@ fn refuses_a_node_that_another_device_shares() {
     assert_eq!(
         refused,
         Refusal::Shared {
-            what: "M1's drain".to_string(),
+            device: "M1".to_string(),
+            pin: Pin::Drain,
             nodes: vec![(
                 "d1.t1".to_string(),
                 vec!["X9's source, a dummy's, which no place names".to_string()]
             )],
+            instead: vec![Instead {
+                pin: Pin::Gate,
+                node: "g.n1".to_string(),
+            }],
         }
     );
     assert_eq!(
         refused.to_string(),
-        format!(
-            "M1's drain doesn't break after layout: another terminal is on a node of its \
-             fingers', as a dummy shares a finger's diffusion, so that no node or wire of the \
-             net's wiring separates the fingers from it: on d1.t1, X9's source, a dummy's, which \
-             no place names; {GATE}"
-        )
+        "M1's drain doesn't break after layout: another terminal is on a node of its fingers', \
+         as a dummy shares a finger's diffusion, so that no node or wire of the net's wiring \
+         separates the fingers from it: on d1.t1, X9's source, a dummy's, which no place \
+         names; break instead at M1's gate, whose net a cut splits at g.n1: it is on the loop \
+         through M1, and its fingers meet the rest of their net at that one node"
     );
     // A finger's own other terminal on its gate's node, as a diode's, is
-    // another terminal too.
+    // another terminal too. Its drain, on its gate's net, isn't the
+    // schematic's drain's, and its source is on the ground: no terminal of
+    // M1's has a cut, so the refusal says another device's is needed.
     let mut diode = mesh();
     diode[0] = finger("X1", ["g.t1", "g.t1", "vss", "vss"]);
+    let refused = cut_of(diode, Some(&PLACES), "M1", Pin::Gate).unwrap_err();
     assert_eq!(
-        cut_of(diode, Some(&PLACES), "M1", Pin::Gate),
-        Err(Refusal::Shared {
-            what: "M1's gate".to_string(),
+        refused,
+        Refusal::Shared {
+            device: "M1".to_string(),
+            pin: Pin::Gate,
             nodes: vec![(
                 "g.t1".to_string(),
                 vec!["X1's drain, a finger of M1".to_string()]
             )],
-        })
+            instead: Vec::new(),
+        }
+    );
+    assert!(
+        refused.to_string().ends_with(
+            "on g.t1, X1's drain, a finger of M1; no other terminal of M1's off the block's \
+             supplies has a cut either, so the break needs a terminal of another device on the \
+             loop, whose fingers meet the rest of their net at one node, as a break needs one \
+             node or wire that carries the loop, Tian's critical wire at the scale of one net"
+        ),
+        "{refused}"
     );
 }
 
@@ -335,32 +370,36 @@ fn refuses_a_finger_mapping_missing_or_ambiguous() {
     };
     assert_eq!(
         refused(mesh(), None),
-        "block_extracted, a block extracted from its layout, carries no places of its fingers, \
-         by which a break after layout finds the cards that are M1's fingers"
+        "block_extracted, a block extracted from its layout, carries no places of its fingers \
+         (`Annotated.places`), by which a break after layout finds the cards that are M1's \
+         fingers"
     );
     assert_eq!(
         refused(mesh(), Some(&[("X3", "M2")])),
-        "no place of block_extracted, a block extracted from its layout, names a card that is \
-         a finger of M1"
+        "no place of block_extracted, a block extracted from its layout, names a card as a \
+         finger of M1 (`Place.device`), so the break finds none of its fingers"
     );
     assert_eq!(
         refused(mesh(), Some(&[("X1", "M1"), ("X7", "M1")])),
-        "a place names X7 as a finger of M1, and block_extracted has no card X7"
+        "the place of M1's finger X7 (`Place.instance`) names a card that block_extracted \
+         lacks"
     );
     assert_eq!(
         refused(mesh(), Some(&[("X1", "M1"), ("X1", "M2")])),
-        "2 places name X1, as a finger of M1 and M2, so which device it is a finger of isn't \
-         known"
+        "2 places of block_extracted name X1 (`Place.instance`), as a finger of M1 and M2, so \
+         which device it is a finger of isn't known"
     );
     assert_eq!(
         refused(mesh(), Some(&[("R1", "M1")])),
-        "a place names R1 as a finger of M1, and R1 isn't a MOSFET's card of four terminals"
+        "the place of M1's finger R1 (`Place.instance`) names no MOSFET's card of four \
+         terminals"
     );
     let mut elsewhere = mesh();
     elsewhere[1] = finger("X2", ["vss", "d2", "d1.t2", "vss"]);
     assert_eq!(
         refused(elsewhere, Some(&PLACES)),
-        "X2, a finger of M1, has its gate on d2, a node of d2, where M1's gate is on g"
+        "the place of M1's finger X2 names a card whose gate is on d2, a node of d2, where \
+         M1's gate is on g"
     );
     let drain = |cards: Vec<Card>| match cut_of(cards, Some(&PLACES), "M1", Pin::Drain) {
         Err(Refusal::Mapping(words)) => words,
@@ -370,14 +409,15 @@ fn refuses_a_finger_mapping_missing_or_ambiguous() {
     neither[1] = finger("X2", ["vss", "g.t2", "vss", "vss"]);
     assert_eq!(
         drain(neither),
-        "X2, a finger of M1, has neither its drain nor its source on d1, where M1's drain is"
+        "the place of M1's finger X2 names a card with neither its drain nor its source on d1, \
+         where M1's drain is"
     );
     let mut both = mesh();
     both[1] = finger("X2", ["d1.t2", "g.t2", "d1.t2", "vss"]);
     assert_eq!(
         drain(both),
-        "X2, a finger of M1, has both its drain and its source on d1, so which of them is \
-         M1's drain isn't known"
+        "the place of M1's finger X2 names a card with both its drain and its source on d1, so \
+         which of them is M1's drain isn't known"
     );
 }
 
@@ -393,6 +433,8 @@ fn refuses_fingers_that_reach_nothing_else_of_their_net() {
     assert_eq!(
         refused.to_string(),
         "M1's gate doesn't break after layout: its fingers' terminals reach no other terminal \
-         of g through its wiring, so that no loop passes them"
+         of g through its wiring, which joins them to nothing else of their net, so that no \
+         loop passes them; break instead at M1's drain, whose net a cut splits at d1: it is on \
+         the loop through M1, and its fingers meet the rest of their net at that one node"
     );
 }

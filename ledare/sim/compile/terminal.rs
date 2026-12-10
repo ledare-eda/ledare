@@ -125,10 +125,12 @@ pub struct Extracted {
 /// A MOSFET's body, as circuit.proto's `Mosfet` names its net.
 const BODY: &str = "b";
 
-/// What a refusal of a break suggests in its place: a gate, which a break
-/// after layout separates from its net at one node or wire wherever its
-/// fingers meet the net at one point, as Tian's method needs one wire that
-/// carries the loop, its critical wire at the scale of one net.
+/// What the refusal of a passive's terminal or a body suggests in its
+/// place: a gate, which a break after layout separates from its net at one
+/// node or wire wherever its fingers meet the net at one point, as Tian's
+/// method needs one wire that carries the loop, its critical wire at the
+/// scale of one net. A refusal of a cut after layout suggests terminals of
+/// its own (cut.rs).
 pub const GATE: &str = "break at a MOSFET's gate instead, whose fingers no other device shares: \
      a break needs one node or one wire that carries the loop, as Tian's method needs a \
      critical wire, here at the scale of one net";
