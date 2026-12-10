@@ -96,8 +96,11 @@ impl From<tech::Error> for Error {
 /// those the pins of the rails that stand upright (`Rows::rails`); the
 /// segments that meet each point, by its alias; the pins
 /// whose native metal meets its layer's area, each with its layer; the
-/// spacings for `finish`; the spaces that they ask; and the block's
-/// `no_end_pads` statements, which release the room of the end pads.
+/// spacings for `finish`; the spaces that they ask; the block's
+/// `no_end_pads` statements, which release the room of the end pads; and
+/// the accesses that a site's alternative owns (`site_accesses`), none of
+/// a plain graph's, which the reading leaves to the site's assembly to
+/// name (`proofs::native_joints`).
 pub struct Read<'a> {
     pub request: &'a Request,
     pub tech: &'a Tech,
@@ -128,6 +131,7 @@ pub struct Read<'a> {
     pub kept: Vec<Spaced>,
     pub spaced: Asked,
     pub no_end_pads: Vec<Relaxation>,
+    pub site_accesses: BTreeSet<String>,
 }
 
 impl Read<'_> {
@@ -332,6 +336,7 @@ pub fn read<'a>(
         kept,
         spaced,
         no_end_pads,
+        site_accesses: BTreeSet::new(),
     })
 }
 

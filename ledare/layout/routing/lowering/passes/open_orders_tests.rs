@@ -1181,8 +1181,15 @@ fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none
             &Shape::new("m1", Rect::new(-200, -200, 200, 200), "n"),
             BTreeSet::from(["w".into()]),
         );
-        let joints =
-            proofs::native_joints(&tech, &graph, &terminals, &[run, pad.clone()], &base).unwrap();
+        let joints = proofs::native_joints(
+            &tech,
+            &graph,
+            &terminals,
+            &[run, pad.clone()],
+            &base,
+            &BTreeSet::new(),
+        )
+        .unwrap();
         let native = [Footprint {
             joins: joints[1].clone(),
             ..placing::fixed(owner, &base[1])

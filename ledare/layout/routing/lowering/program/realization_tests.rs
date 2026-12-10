@@ -136,6 +136,20 @@ impl Case {
         }
     }
 
+    /// Its shapes' joints as the proof reads them (`proofs::native_joints`),
+    /// of `footprints`, the routing's own.
+    fn joined(&mut self, footprints: &[Footprint]) {
+        self.joints = proofs::native_joints(
+            &self.tech,
+            &self.graph,
+            &self.terminals,
+            footprints,
+            &self.base_shapes,
+            &BTreeSet::new(),
+        )
+        .expect("the joints");
+    }
+
     fn given(&self) -> Given<'_> {
         Given {
             request: &self.request,
@@ -216,6 +230,7 @@ fn an_accesss_join_to_its_bar_is_no_narrower_than_m1() {
         case.caps
             .insert("land".into(), vec![Shape::new("m1", PAD, NET)]);
         case.base_shapes = vec![Shape::new("m1", BAR, NET)];
+        case.joined(&[]);
         let mut footprints = Vec::new();
         native_joins(&case.given(), &mut footprints).expect("the joins");
         if across < width {
@@ -510,7 +525,9 @@ fn an_accesss_join_down_to_its_bar_needs_a_gap() {
     // An access down from p on the bar to its landing, whose pad's top
     // stands a grid step under m1's space below the bar, abuts it, or
     // stands the space below it, over its left end by m1's width: only the
-    // first is filled, its fill a recorded value.
+    // first is filled, its fill a recorded value, joining the bar's joints,
+    // its pin p and the landing of the access from it, as it touches the
+    // bar.
     let t = tech();
     let (width, space, grid) = (
         t.width("m1").unwrap(),
@@ -537,6 +554,7 @@ fn an_accesss_join_down_to_its_bar_needs_a_gap() {
         case.caps
             .insert("land".into(), vec![Shape::new("m1", PAD, NET)]);
         case.base_shapes = vec![Shape::new("m1", BAR, NET)];
+        case.joined(&[]);
         let mut footprints = Vec::new();
         native_joins(&case.given(), &mut footprints).expect("the joins");
         found.push((gap, fills_text(&footprints, &points)));
@@ -546,13 +564,81 @@ fn an_accesss_join_down_to_its_bar_needs_a_gap() {
             225,
             &[
                 "$native_join:acc | $zero-1000 land.y+130 $zero-770 $zero+0 | -1000 -225 -770 0 | \
-               joins= of=land",
+               joins=land,p of=land",
             ],
         ),
         (0, &[]),
         (230, &[]),
     ];
     assert_eq!(found, answers(expected));
+}
+
+#[test]
+fn an_accesss_join_to_its_bar_joins_what_stands_at_the_bars_pins() {
+    // A diode's strap of n, its run from the bar's pin p to a joint j and
+    // its leg from q, on other metal of n, up to j, the leg's top beside
+    // the fill that joins the bar to the pad of an access from p, closer
+    // than m1's space: the fill touches the bar, so it joins what the
+    // bar's joints do (`proofs::native_joints`), j among them, and the
+    // proof takes it and the leg as one conductor, which it joined or
+    // kept apart from neither before (the qualification's cramped
+    // neighbour, gf180mcuD 1125-1160 nm).
+    let t = tech();
+    let (width, space, grid) = (
+        t.width("m1").unwrap(),
+        t.space("m1", None).unwrap(),
+        t.grid(),
+    );
+    let graph = Graph {
+        nodes: vec![
+            pin_node("p"),
+            pin_node("q"),
+            request_testing::junction("j", "m1", false),
+            via_node("land", "m1", "m2"),
+        ],
+        accesses: vec![access()],
+        ..Default::default()
+    };
+    // The pad about x = -500, a grid step under m1's space above the bar.
+    let right = -500 + PAD.x1;
+    let points = landing(right, space - grid);
+    let mut case = Case::new(graph, points.clone());
+    case.terminals.insert("p".into(), pin_shape(width));
+    let sd = Rect::new(right + 100, -1600, right + 100 + width, -700);
+    case.terminals.insert("q".into(), Shape::new("m1", sd, NET));
+    case.caps
+        .insert("land".into(), vec![Shape::new("m1", PAD, NET)]);
+    case.base_shapes = vec![Shape::new("m1", BAR, NET), Shape::new("m1", sd, NET)];
+    let fixed = |owner: &str, r: Rect, joins: &[&str]| Footprint {
+        joins: joins.iter().map(|j| j.to_string()).collect(),
+        layer: "m1".into(),
+        ..fixed_box(owner, NET, (r.x0, r.y0, r.x1, r.y1))
+    };
+    // The leg, 100 nm right of the pad and the fill, up to the fill's top.
+    let leg = fixed(
+        "leg",
+        Rect::new(
+            right + 100,
+            sd.y1,
+            right + 100 + width,
+            BAR.y1 + space - grid,
+        ),
+        &["q", "j"],
+    );
+    let run = fixed(
+        "run",
+        Rect::new(-width / 2, 100, right + 100 + width, 330),
+        &["p", "j"],
+    );
+    let mut footprints = vec![pad("land", "m1", PAD), leg.clone(), run];
+    case.joined(&footprints);
+    let one = filled(&case.given(), &mut footprints).expect("the fills");
+    let fill = footprints
+        .iter()
+        .find(|f| f.owner == "$native_join:acc")
+        .expect("the access's join to its bar");
+    assert!(fill.joins.contains("j"), "{:?}", fill.joins);
+    assert!(one.is_one(fill, &leg, &case.continued));
 }
 
 #[test]
@@ -946,6 +1032,7 @@ fn an_accesss_window_that_its_bar_no_longer_covers_is_refused() {
         case.caps
             .insert("land".into(), vec![Shape::new("m1", PAD, NET)]);
         case.base_shapes = vec![Shape::new("m1", bar, NET)];
+        case.joined(&[]);
         let mut footprints = Vec::new();
         assert_eq!(
             refusal(native_joins(&case.given(), &mut footprints)),
@@ -1120,6 +1207,7 @@ fn only_the_native_piece_joined_to_the_run_gets_a_notch_fill() {
             &case.terminals,
             &footprints,
             &case.base_shapes,
+            &BTreeSet::new(),
         )
         .unwrap();
         filled(&case.given(), &mut footprints).unwrap();
@@ -1167,6 +1255,7 @@ fn an_access_draws_a_join_within_its_pin_bar_and_landing_windows() {
         &case.terminals,
         &footprints,
         &case.base_shapes,
+        &BTreeSet::new(),
     )
     .unwrap();
     filled(&case.given(), &mut footprints).unwrap();

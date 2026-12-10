@@ -4717,28 +4717,32 @@ the net's metal, routed or drawn before, covers it already, or that extent is
 under the layer's least width, where a fill would trade the notch for a width
 violation; the native fills (below, and "A native row's bound stands for the
 row's own layers") take their own cases first, each held to the width alike, and
-the matched vias' joins too ("A matched device's first vias, ..."). A fill's
-edges are its two shapes', a shape drawn before the routing's where it stands,
-it joins what they join, and the proof holds it apart from what it doesn't take
-as one with it, so that the solve makes room for it: a lack of its proof names
-the routing's objects whose shapes it joins (`Footprint.of`), as a native fill's
-names its pad's. A fill isn't paired with other shapes in turn, so it may leave
-a gap of its own, which the proof lacks (below). Two shapes that the proof
-doesn't take as one aren't filled: it holds them the layer's space apart, so
-they stand no nearer, and a fill would join on the layer what the routing joins
-elsewhere, a connection that the construction doesn't state, as a fill beside an
-access's landing alone may (above). Two via pads side by side on one straight
-run are such shapes, as the lowering joins the pads at a run's points to the run
-(graph_footprints.rs's `joins`): their gap is filled where the run's wire is
-less tall than they are, and a wire as tall covers it. A fill, as every
-realization after the solve, is a function of the solved geometry alone, never
-of the order in which code makes shapes or of a name, so it takes no part in the
-tie-break ("The lowering's objective is lexicographic: ..."): `joined_gaps`,
-among pairs as near, and `native_ends`, of two nested candidates, each order
-their candidates by the fill's own rectangle, its lowest x0, then y0, x1 and y1,
-before they choose or leave out any, which is the same fill wherever it is the
-same rectangle, as they once took the earlier in a list of footprints, the
-owners' names, and the one taken first. The Python lowering's cache of the
+the matched vias' joins too ("A matched device's first vias, ..."). The fill
+between an access's pad and its bar (`realization::native_joins`) joins what the
+pad joins and the bar's joints, as it touches both: joining the pad's alone, it
+stood beside a diode's strap from the bar's pin neither joined to it nor kept
+apart (the construction qualification's cramped neighbour, gf180mcuD 1125-1160
+nm). A fill's edges are its two shapes', a shape drawn before the routing's
+where it stands, it joins what they join, and the proof holds it apart from what
+it doesn't take as one with it, so that the solve makes room for it: a lack of
+its proof names the routing's objects whose shapes it joins (`Footprint.of`), as
+a native fill's names its pad's. A fill isn't paired with other shapes in turn,
+so it may leave a gap of its own, which the proof lacks (below). Two shapes that
+the proof doesn't take as one aren't filled: it holds them the layer's space
+apart, so they stand no nearer, and a fill would join on the layer what the
+routing joins elsewhere, a connection that the construction doesn't state, as a
+fill beside an access's landing alone may (above). Two via pads side by side on
+one straight run are such shapes, as the lowering joins the pads at a run's
+points to the run (graph_footprints.rs's `joins`): their gap is filled where the
+run's wire is less tall than they are, and a wire as tall covers it. A fill, as
+every realization after the solve, is a function of the solved geometry alone,
+never of the order in which code makes shapes or of a name, so it takes no part
+in the tie-break ("The lowering's objective is lexicographic: ..."):
+`joined_gaps`, among pairs as near, and `native_ends`, of two nested candidates,
+each order their candidates by the fill's own rectangle, its lowest x0, then y0,
+x1 and y1, before they choose or leave out any, which is the same fill wherever
+it is the same rectangle, as they once took the earlier in a list of footprints,
+the owners' names, and the one taken first. The Python lowering's cache of the
 footprints as drawn held each footprint that it kept: keyed by identity alone, a
 fill or a cut made and dropped left its shape to the next made where it stood,
 and a Miller OTA size variant drew otherwise as the lowering's code was split
@@ -5221,32 +5225,65 @@ plus `site_nets` coverage), builds one unconditional base model `D_uncond`
 (`assembly::site_decide`), and assembles each symmetry orbit's alternative once
 (`site_locals`, O(orbits × alternatives) total) against `D_uncond`. Each live
 alternative contributes LP-visible private difference edges
-(`b - a - units * g >= 0`), private coordinate bounds (`lo * g <= v <= hi * g`),
-and wirelength/extent deltas, plus guarded keep-off (`keep_off_guarded`,
-covering both MP.10's 1% budget and shared `Shares` balances), guarded open
-orders and cross-orbit cut-array Rules 1 and 2 (`site_orders`, with base-via
-`$room.*`/`$pad.*` override reconciliation and `Constraints::relax_edges` run
-before keep-off and open-order discovery), and joint cut choices
-(`via_rows::choose_cuts_guarded`, including an O(|comp|) linear encoding for
-same-`base_choices` multi-orbit coupled groups). The one CP-SAT solve ranks
-`sum_S preference_tier(alt_S)` strictly below all existing objective levels and
-projects the winning `Decision` directly onto
-`sites::materialized(..., complete = true)` (with `canonicalize_merged_runs`)
-and into either `Lowered::Decision` or the unchanged `draw_pass` with no second
-decide solve. Plain graphs without `Graph.sites` never enter `sites_first`. See
-[site_lowering.md](../site_lowering.md) for the full internal API contract and
-explicit scope boundaries (per-orbit `room_targets`, linear `covered_equally`
-summation, co-active coupled `line_axis` fallback, eliminated base rooms, and
-the 256-state heterogeneous bound). *Rejected:* running black-box
-`assembly::lower` across O(M² × A²) pairs of orbits (scales poorly on multi-site
-blocks and repeats full assembly hundreds of times); deduplicating constraints
-by `#`-wildcarded string `form()` matching (fragile across row wording changes);
-solving CP-SAT a second time on the materialized plain graph (doubles solve time
-on site-bearing blocks); pure `OnlyEnforceIf` on private edges, inactive
-pinning, and `$site_length` without unconditional LP bounds (leaves CP-SAT's LP
-relaxation unbounded across sites and causes exponential branching on 10+
-sites); enumerating a Cartesian product over all orbits in collector-track
-coupled cut groups (blows up exponentially on 15–20 finger rows).
+(`b - a - units * g >= 0`), private coordinate bounds (`lo * g <= v <= hi * g`,
+a side that the alternative's own model doesn't bound held at `reach`, past
+every coordinate of the solve: `placing::big` past the farthest edge from the
+origin of what it draws on, `site_decide::reach_of`), and wirelength/extent
+deltas, plus guarded keep-off (`keep_off_guarded`, covering both MP.10's 1%
+budget and shared `Shares` balances), guarded open orders and cross-orbit
+cut-array Rules 1 and 2 (`site_orders`, with base-via `$room.*`/`$pad.*`
+override reconciliation and `Constraints::relax_edges` run before keep-off and
+open-order discovery), and joint cut choices (`via_rows::choose_cuts_guarded`,
+including an O(|comp|) linear encoding for same-`base_choices` multi-orbit
+coupled groups). The one CP-SAT solve ranks `sum_S preference_tier(alt_S)`
+strictly below all existing objective levels and projects the winning `Decision`
+directly onto `sites::materialized(..., complete = true)` (with
+`canonicalize_merged_runs`) and into either `Lowered::Decision` or the unchanged
+`draw_pass` with no second decide solve. Plain graphs without `Graph.sites`
+never enter `sites_first`. See [site_lowering.md](../site_lowering.md) for the
+full internal API contract and explicit scope boundaries (per-orbit
+`room_targets`, linear `covered_equally` summation, co-active coupled
+`line_axis` fallback, eliminated base rooms, and the 256-state heterogeneous
+bound). *Rejected:* running black-box `assembly::lower` across O(M² × A²) pairs
+of orbits (scales poorly on multi-site blocks and repeats full assembly hundreds
+of times); deduplicating constraints by `#`-wildcarded string `form()` matching
+(fragile across row wording changes); solving CP-SAT a second time on the
+materialized plain graph (doubles solve time on site-bearing blocks); pure
+`OnlyEnforceIf` on private edges, inactive pinning, and `$site_length` without
+unconditional LP bounds (leaves CP-SAT's LP relaxation unbounded across sites
+and causes exponential branching on 10+ sites); an enforced `v == 0` alone for a
+coordinate that the alternative's model bounds on one side only, such as a via's
+height on a track between rows whose gap is free (CP-SAT's relaxation drops a
+row of one variable under a literal, and with the objective's first level a lone
+binary its search walked the coordinate's domain a value at a time to the decide
+pass's work limit, the construction qualification's `two_x` dead zones);
+enumerating a Cartesian product over all orbits in collector-track coupled cut
+groups (blows up exponentially on 15–20 finger rows).
+
+**A site's access joins its landing to no other pin's native metal by the net
+alone, so the decide pass keeps the access's pad apart from the strap of another
+pin of its net.** Of a plain graph, an access's landing joins every piece of its
+pin's net on its pin's layer (`proofs::native_joints`; "The lowering fills the
+gap between two shapes of one net ..."). An access of a site's alternative
+(`Read.site_accesses`, which `site_locals::local` names of the alternative's
+own) joins its own pin's piece and the pieces of its net that hold no pin, but
+not a piece that holds another pin and not its own: of rows' straps facing each
+other across a channel, `two_vias`' escape from the upper strap isn't one
+conductor with the lower strap, so open-order discovery keeps its pad that
+strap's space apart, or rules the alternative out where nothing can, and another
+draws. The plain graph that the choice makes reads its landings as a plain
+graph's: its draw pass, and a drawing request's, draw the decide pass's point
+with the decide pass's orders, which keep the pad apart from the strap, so the
+proof, which takes them as one conductor there, finds no notch between them
+(sites_tests.rs's `dead_zones`). *Rejected:* narrowing every access's landing
+(it would change what every plain graph, each block's routing among them, proves
+and fills, which the dead zone, a site's, doesn't ask); leaving a site's landing
+joined to the other strap (the proof then took the pad and that strap as one
+conductor and no order kept them apart: the construction qualification's
+`two_vias` at sky130A 400-410 nm and gf180mcuD 520-525 nm put the pad corner to
+corner with the strap, or across a notch narrower than m1's width, which no fill
+closes, and the proof lacked it); filling or merging the pad into the strap (a
+corner or a sliver under m1's width has no legal fill).
 
 **A room of a graph of sites keeps its sites and their cuts open, is built with
 the room's offsets free from the start, and is asked by a conflict across the

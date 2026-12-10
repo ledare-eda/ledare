@@ -4390,6 +4390,7 @@ pub fn assembled<'a, 'r, S: Solver + Clone>(
         &read.terminals,
         &footprints,
         &read.base_shapes,
+        &read.site_accesses,
     )?;
     let object_joints = proofs::object_joints(
         &read.graph,

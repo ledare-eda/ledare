@@ -1213,10 +1213,16 @@ fn larger_pad_position(
             "x",
         );
         let terminals = small_ordered([(String::from("a"), terminal)]);
-        fixed.joins =
-            proofs::native_joints(&tech, &graph, &terminals, &fps, std::slice::from_ref(&base))
-                .unwrap()
-                .remove(0);
+        fixed.joins = proofs::native_joints(
+            &tech,
+            &graph,
+            &terminals,
+            &fps,
+            std::slice::from_ref(&base),
+            &BTreeSet::new(),
+        )
+        .unwrap()
+        .remove(0);
     }
     let mut cs = Constraints::new(5, &[("v.y", 0)], metric::Native);
     let (low, high) = if let Some(old) = &old_cuts {
