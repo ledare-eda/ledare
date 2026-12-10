@@ -295,7 +295,9 @@ else
   fail "//explore:widths_table wrote no record at $record"
 fi
 
-# Everything that the module declares: the block, the sweep's reports.
+# Everything that the module declares: the block and the sweep's check, which
+# plans its variants' first round; the sweep's reports are `manual`, which the
+# build of `//explore:widths` above built by its name.
 if bazel_in_module build "$@" //...; then
   echo "ok   //... built"
 else

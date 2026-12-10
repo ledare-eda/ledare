@@ -17,7 +17,7 @@ load("//ledare/lint:pdk_names.bzl", "BLOCK_CODE")
 load("//ledare/schematic/procedural:script.bzl", "FINISH", "GENERATOR_FILE_ATTRS", "SCHEMATIC_KINDS", "generator_file_action", "generator_identity_action", "schematic_kind", "schematic_problems", "schematic_stem", "script_circuit_actions")
 load("//ledare/signoff/table:table.bzl", "signoff_table_binary", "signoff_table_consistency_test")
 load("//ledare/spec:report.bzl", "spec_report")
-load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "listed_pool", "pool_files", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "result_directories", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
+load("//ledare/spec:simulation.bzl", "DEFAULT_STAGES", "RunnerPoolInfo", "SYMMETRY_ATTRS", "SYMMETRY_STAGES", "SimulationsInfo", "answered_calls", "channel_pool", "drawn_or_circuit", "electromigration_pool", "file_arguments", "first_round_name", "listed_pool", "pool_files", "pool_reading_files", "pool_readings_arguments", "resolved_readings_action", "result_directories", "signoff_block_files", "signoff_pdk_files", "simulation_schedule", "spec_pool", "symmetry_inputs", "symmetry_pool")
 load("//ledare/sweep:sweep_parts.bzl", _sweep_child = "sweep_child", _sweep_entry_name = "sweep_entry_name", _sweep_parts = "sweep_parts", _sweep_targets = "sweep_targets")
 load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
@@ -4619,7 +4619,7 @@ _layout_reference = rule(
     },
 )
 
-def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extraction = None, lvs = None, test_tags = [], stages = DEFAULT_STAGES, tests = [], layout_manual = False, base_block_under_test_files = None, child_block_under_test_files = None):
+def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extraction = None, lvs = None, test_tags = [], stages = DEFAULT_STAGES, tests = [], undrawable = False, base_block_under_test_files = None, child_block_under_test_files = None):
     """A check of `block` against its spec on `pdk`: its reports and its tests.
 
     Its simulations and its reports come from the block's LedareBlockInfo at
@@ -4661,8 +4661,8 @@ def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extractio
         rounds are declared by (`spec_pool`).
       tests: The tests that it plans and reports alone, `test_<name>`, or
         none of a check of every test (`spec_simulations`' `tests`).
-      layout_manual: Whether the variant's layout cannot be drawn by design
-        (`_block_checks`' `layout_manual`), tagging its post-layout spec
+      undrawable: Whether the variant's layout cannot be drawn by design
+        (`_block_checks`' `undrawable`), tagging its post-layout spec
         pool `no-pool-gate` beside `manual` so `pool_gate` skips it; refused
         before layout.
       base_block_under_test_files: For a layoutless variant carrying
@@ -4681,8 +4681,8 @@ def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extractio
     # before layout (`rules_for_tests.spec_check_report`).
     if layout and not extraction:
         fail("%s: a block's spec check before layout reads none of its layout, so it takes no `layout` (%s) without `extraction` (decisions/specs.md, \"A spec check before layout reads none of the block's layout, ...\")" % (name, layout))
-    if layout_manual and not extraction:
-        fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
+    if undrawable and not extraction:
+        fail("%s: undrawable tags only a post-layout spec check's pool, not a check before layout" % name)
     report = _spec_check_report(
         name,
         block,
@@ -4694,7 +4694,7 @@ def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extractio
         test_tags = test_tags,
         stages = stages,
         tests = tests,
-        layout_manual = layout_manual,
+        undrawable = undrawable,
         circuit = circuit,
         base_block_under_test_files = base_block_under_test_files,
         child_block_under_test_files = child_block_under_test_files,
@@ -4723,7 +4723,7 @@ def _spec_check(name, block, pdk, shard_count, circuit, layout = None, extractio
     )
     return report
 
-def _spec_check_report(name, block, pdk, shard_count, layout = None, extraction = None, lvs = None, test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = None, dut_deps = [], layout_manual = False, circuit = None, base_block_under_test_files = None, child_block_under_test_files = None):
+def _spec_check_report(name, block, pdk, shard_count, layout = None, extraction = None, lvs = None, test_tags = [], stages = DEFAULT_STAGES, tests = [], dut_module = None, dut_deps = [], undrawable = False, circuit = None, base_block_under_test_files = None, child_block_under_test_files = None):
     """A spec check's simulations and reports, without the spec test.
 
     With the reports, their own test, `<name>_report_text_test`, which holds
@@ -4745,8 +4745,8 @@ def _spec_check_report(name, block, pdk, shard_count, layout = None, extraction 
     judges the tests that need them, which a block's own check before layout
     leaves to the check after layout (`spec_cells`).
     """
-    if layout_manual and not extraction:
-        fail("%s: layout_manual tags only a post-layout spec check's pool, not a check before layout" % name)
+    if undrawable and not extraction:
+        fail("%s: undrawable tags only a post-layout spec check's pool, not a check before layout" % name)
     if not circuit:
         fail("%s: a spec check requires `circuit`" % name)
 
@@ -4785,7 +4785,7 @@ def _spec_check_report(name, block, pdk, shard_count, layout = None, extraction 
         layout = layout,
         extraction = extraction,
         lvs = lvs,
-        tags = ["manual", "no-pool-gate"] if layout_manual else ["manual"],
+        tags = ["manual", "no-pool-gate"] if undrawable else ["manual"],
         visibility = _package_default(),
         **pool_kwargs
     )
@@ -6340,14 +6340,14 @@ def _ledare_variant_impl(
         estimates = None,
         stages_argument = "",
         tests = None,
-        layout_manual = False,
+        undrawable = False,
         manual_all = False,
         manual_tests = False,
         **kwargs):
     # A macro that inherits attributes takes the others as `kwargs`, of
     # which `_sweep_variant` has none (it states every one of
     # `ledare_variant`'s). `sweep`, `estimates`, `stages_argument`, `tests`,
-    # `layout_manual`, `manual_all`, and `manual_tests` are private macros' alone.
+    # `undrawable`, `manual_all`, and `manual_tests` are private macros' alone.
     if kwargs:
         fail("%s: no variant takes %s" % (name, ", ".join(sorted(kwargs))))
 
@@ -6661,7 +6661,8 @@ def _ledare_variant_impl(
         # none, which its `_block` holds to its block's (`_stated_stages`).
         stages = simulation_stages or DEFAULT_STAGES,
         tests = tests or [],
-        layout_manual = bool(layout_manual),
+        swept = bool(sweep),
+        undrawable = bool(undrawable),
         base = block,
         children = children,
         child_forms = forms,
@@ -6983,14 +6984,6 @@ whose tests are tagged `manual`; it declares no suite of a check.""",
             doc = "The sweep's own declines and overrides of Ledare's estimates over its block's (`_sweep_estimates`), which the variant inherits, or None.",
             configurable = False,
         ),
-        "layout_manual": attr.bool(
-            doc = """Whether every target of the variant that reads its drawn
-layout is `manual`, as its tests are, so that no wildcard builds it: of a
-test's sweep whose variant's layout can't be drawn (`rules_for_tests.sweep`'s
-`layout_manual`; `_block_checks`' `layout_manual`). False of every
-`ledare_sweep`'s.""",
-            configurable = False,
-        ),
         "stages_argument": attr.string(
             doc = """How the sweep states the number of the variant's block's
 stages, with `%d` for it, which the variant's analysis names where the count
@@ -7007,6 +7000,15 @@ is wrong (`_stated_stages`): `simulation_stages = %d` of the swept block's,
             doc = """The tests of its block's spec that its spec checks plan and
 report alone, each as a report names it, `test_<name>`, or none for every
 test: the sweep's `tests`, of a variant of the swept block.""",
+            configurable = False,
+        ),
+        "undrawable": attr.bool(
+            doc = """Whether the variant's layout can't be drawn, so that the
+simulation pools that read it carry `no-pool-gate`, which `pool_gate` skips:
+of a test's sweep (`rules_for_tests.sweep`'s `undrawable`; `_block_checks`'
+`undrawable`). False of every `ledare_sweep`'s. Every sweep's variant's targets
+that draw its layout or read its reports are `manual` whatever it says
+(`_block_checks`' `swept`).""",
             configurable = False,
         ),
     },
@@ -7392,6 +7394,31 @@ _sweep_entry_test = rule(
     },
 )
 
+def _sweep_check_impl(ctx):
+    files = depset(transitive = [found[DefaultInfo].files for found in ctx.attr.rounds])
+    run = ctx.actions.declare_file(ctx.label.name + ".sh")
+    ctx.actions.write(run, "\n".join([
+        "#!/bin/sh",
+        "echo '%s: built the first planning round of the spec pool before layout of each of its variants (%d): their parameters and netlists, not their layouts, their pools after layout, nor what a search plans later'" % (ctx.label, len(ctx.attr.rounds)),
+        "",
+    ]), is_executable = True)
+    return [DefaultInfo(executable = run, runfiles = ctx.runfiles(transitive_files = files))]
+
+# A sweep's check, `<sweep>_check`, the one test of a sweep's that isn't
+# `manual`, so that `bazel test //...` holds a sweep that is kept beside its
+# block: it passes where the first planning round of each variant's spec pool
+# before layout built, `<sweep>_<variant>_<pdk>_simulations_plan_0`
+# (`first_round_name`), with the sweep's `tests`, which builds the variant's
+# parameters and netlist, needs no layout and solves nothing
+# (decisions/blocks.md, "A sweep's targets are `testonly`, ...").
+_sweep_check_test = rule(
+    implementation = _sweep_check_impl,
+    test = True,
+    attrs = {
+        "rounds": attr.label_list(mandatory = True),
+    },
+)
+
 # A sweep's entry of a key of the PDK's list, `<sweep>_<variant>+<key>_entry`
 # (`sweep_entry_name`): a test whose default outputs are its file,
 # `<name>.txtpb` (`SweepKey`), which says the key's status on the variant from
@@ -7766,7 +7793,7 @@ def _ledare_sweep_impl(
         own_stand_ins = None,
         checks = None,
         placements = None,
-        layout_manual = None,
+        undrawable = None,
         **kwargs):
     # A macro that inherits attributes takes the others as `kwargs`, of
     # which `_sweep_with_stand_ins` has none.
@@ -7894,7 +7921,7 @@ def _ledare_sweep_impl(
             inherit_estimates = True,
             layout = layout,
             layout_golden = None,
-            layout_manual = bool(layout_manual),
+            undrawable = bool(undrawable),
             parameters_files = {pdk: ":%s_%s" % (values, pdk)},
             processes = [],
             requirements_files = {},
@@ -8101,6 +8128,22 @@ def _ledare_sweep_impl(
             visibility = _private(),
         )
 
+    # Its one test that no wildcard skips: the first planning round of each
+    # variant's spec pool before layout on its PDK, with its `tests`, which
+    # draws nothing and solves nothing (`_sweep_check_test`). Every other
+    # target that draws a variant's layout or reads its reports is `manual`
+    # (`_block_checks`' `swept`).
+    _sweep_check_test(
+        name = name + "_check",
+        size = "small",
+        testonly = True,
+        rounds = [
+            ":" + first_round_name("%s_%s_%s_simulations" % (name, variant, pdk))
+            for variant in variants
+        ],
+        visibility = visibility,
+    )
+
     # The suite of the entries, which Bazel expands into one top-level target
     # of each report, for `bazel build` as for `bazel test`.
     native.test_suite(
@@ -8222,8 +8265,11 @@ Creates, every target named `name` or `name_...`:
   LedareBlockInfo carries the sweep's label, so that it is a child of no
   other sweep's variant and no variant's block, which every rule that
   builds a block on another refuses, naming the variant and the sweep; its
-  tests are tagged `manual`, so that no wildcard runs them, and it declares
-  no suite of a check.
+  tests are tagged `manual`, so that no wildcard runs them, and so are its
+  targets that draw its layout or read its reports, its layout's build
+  targets, its LVS and extraction, and its tables' binaries, which have no
+  launchers, so that no wildcard builds them; and it declares no suite of a
+  check.
 * `name_<variant>_child_<field>-`, for a variant that changes the fields of
   a child that `children` names, a variant of that child at them, from
   `name_values_<variant>_child_<field>-`, which the variant places in that
@@ -8270,10 +8316,19 @@ Creates, every target named `name` or `name_...`:
   report's failure is its own check's, in its column, the variant's other
   columns standing; the failure of one of a variant's own targets is the
   variant's error, once. It depends on no block's or PDK's provider.
+* `name_check`, the sweep's one test that isn't `manual`: it passes where the
+  first planning round of each variant's spec pool before layout on `pdk`
+  built, with `tests`, which builds the variant's parameters and netlist,
+  needs no layout and solves nothing. It doesn't prove a variant's layout,
+  its pool after layout, or what a search plans in a later round.
 
-Its targets are manual: `bazel build` and `bazel test` of a wildcard build
-the variants' layouts and checks' actions that aren't, and run none of their
-tests.""",
+Its other targets that draw or simulate are manual: `bazel build` and `bazel
+test` of a wildcard of rules, `//...` or `:all`, draw no variant's layout and
+simulate nothing of it, and select no test of the sweep's but `name_check`. A
+wildcard of every target, `:*` or `//...:*`, selects the files that rules
+generate too, a variant's GDS, LVS report and extraction among them, and so
+builds them. Building the sweep by its name builds every report, as its suite
+names its entries.""",
     implementation = _ledare_sweep_impl,
     attrs = {
         "block": attr.label(
@@ -8395,17 +8450,6 @@ alone; every attribute of `ledare_sweep`'s stated.""",
             doc = "The checks that it makes entries of, of the sweep's (`_sweep_reports`), as a test's sweep makes some alone; all where empty.",
             configurable = False,
         ),
-        "layout_manual": attr.bool(
-            doc = """Whether every target of its variants that reads their
-drawn layout is `manual`, as their tests are: their layouts' build targets and
-their tables' binaries, which then have no launchers, so that no wildcard
-builds them, nor `//ledare/tables:render`. Of a test's sweep whose variant's
-layout can't be drawn, whose spec check before layout, which reads none of the
-layout, the test holds to build and pass all the same (decisions/specs.md, "A
-spec check before layout reads none of the block's layout, ..."); a
-`ledare_sweep`'s targets build under a wildcard, as docs/sweeps.md says.""",
-            configurable = False,
-        ),
         "own_stand_ins": attr.string_keyed_label_dict(
             doc = "Dict from a variant to a target that its manifest lists as one of the variant's own.",
             configurable = False,
@@ -8422,6 +8466,17 @@ declares a sweep's rules directly.""",
         ),
         "stand_ins": attr.string_keyed_label_dict(
             doc = "Dict from \"<variant>|<check>\" to a target whose report stands in for the variant's.",
+            configurable = False,
+        ),
+        "undrawable": attr.bool(
+            doc = """Whether its variants' layouts can't be drawn, so that the
+simulation pools that read them carry `no-pool-gate`, which `pool_gate` skips,
+while their spec pools before layout stay listed. Of a test's sweep whose
+variant's layout can't be drawn, whose spec check before layout, which reads
+none of the layout, the test holds to build and pass all the same
+(decisions/specs.md, "A spec check before layout reads none of the block's
+layout, ..."). Whatever it says, its variants' targets that draw their layouts
+or read their reports are `manual`, as every sweep's are.""",
             configurable = False,
         ),
     },
@@ -8581,8 +8636,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
       testonly: True where its targets are `testonly`, a sweep's variant's
         (`_block_checks`), or None for the package's default.
       manual: Whether its build targets that a wildcard would build are
-        `manual` too, of a test's sweep's variant whose layout can't be
-        drawn (`_block_checks`' `layout_manual`).
+        `manual` too, of a sweep's variant (`_block_checks`' `swept`).
     """
 
     # What its build targets that a wildcard would build are tagged.
@@ -9769,7 +9823,7 @@ def _estimate_reasons(ctx, info, pdks, reader, path = None):
             files.append(found)
     return struct(args = args, files = files)
 
-def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False, base_baselines = None, child_baselines = None, visibility = None):
+def _layout_checks(name, block, pdk, test_tags = [], undrawable = False, base_baselines = None, child_baselines = None, visibility = None):
     """The sign-off, symmetry and matching checks of a layout, and the pool's.
 
     The pool's checks are the electromigration check and those that read
@@ -9795,8 +9849,8 @@ def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False, base
       pdk: The process, one of the block's.
       test_tags: What its tests are tagged beside their checks' tags
         (`_block_checks`).
-      layout_manual: Whether the variant's layout cannot be drawn by design
-        (`_block_checks`' `layout_manual`), tagging its layout-reading
+      undrawable: Whether the variant's layout cannot be drawn by design
+        (`_block_checks`' `undrawable`), tagging its layout-reading
         simulation pools `no-pool-gate` beside `manual` so `pool_gate`
         skips them.
       base_baselines: For a variant, its base block's
@@ -9816,7 +9870,7 @@ def _layout_checks(name, block, pdk, test_tags = [], layout_manual = False, base
     layout = ":" + name + "_layout"
     extraction = ":" + name + "_extraction"
     readings = name + "_electromigration_readings"
-    pool_tags = ["manual", "no-pool-gate"] if layout_manual else ["manual"]
+    pool_tags = ["manual", "no-pool-gate"] if undrawable else ["manual"]
 
     # The block's sign-off reports on the PDK: a run of each tool that the
     # PDK's list names, DRC's two actions, the sign-off program's of the
@@ -10698,7 +10752,8 @@ def _block_checks(
         testonly = None,
         stages = DEFAULT_STAGES,
         tests = [],
-        layout_manual = False,
+        swept = False,
+        undrawable = False,
         base = None,
         children = {},
         child_forms = {}):
@@ -10779,15 +10834,18 @@ def _block_checks(
       tests: The tests that its spec checks plan and report alone,
         `test_<name>`, or none for every test: a sweep's variant's, whose
         sweep states its `tests`; with `manual`.
-      layout_manual: Whether every target that reads its drawn layout is
-        `manual`, as its tests are, its layout's build targets and its
-        tables' binaries, which then have no launcher, so that no wildcard
-        builds them, and whether the simulation pools that read its drawn
-        layout carry `no-pool-gate` beside `manual` so `pool_gate` skips
+      swept: Whether it is a sweep's variant, whose every target that draws
+        its layout or reads its reports is `manual`, as its tests are: its
+        layout's build targets, its LVS and extraction, and its tables'
+        binaries, which then have no launcher, so that no wildcard builds
+        them, nor `//ledare/tables:render` (decisions/blocks.md, "A sweep's
+        targets are `testonly`, ..."); with `manual`.
+      undrawable: Whether the simulation pools that read its drawn layout
+        carry `no-pool-gate` beside `manual`, so that `pool_gate` skips
         them while leaving its spec pool before layout listed: of a test's
         sweep's variant whose layout can't be drawn (`rules_for_tests.sweep`'s
-        `layout_manual`), whose spec check before layout a test holds to
-        build and pass all the same; with `manual` and `layout`.
+        `undrawable`), whose spec check before layout a test holds to build
+        and pass all the same; with `swept` and `layout`.
       base: For a variant, the Label of its base block (`ledare_variant`'s
         `block`), from whose `<base>_block_under_test_files` its
         `name_block_under_test_files` inherits the block's children's providers;
@@ -10801,8 +10859,10 @@ def _block_checks(
 
     # What its tests are tagged beside each one's check's tag.
     test_tags = ["manual"] if manual else []
-    if layout_manual and not (manual and layout):
-        fail("%s: only a test's sweep's variant that draws its layout tags the layout's targets manual" % name)
+    if swept and not manual:
+        fail("%s: a sweep's variant's tests are manual" % name)
+    if undrawable and not (swept and layout):
+        fail("%s: only a test's sweep's variant that draws its layout states that it can't be drawn" % name)
     if not manual:
         _check_suites(name)
     if tests and not manual:
@@ -11199,14 +11259,14 @@ def _block_checks(
             unsimulated = sorted(unsimulated),
             test_tags = test_tags,
             testonly = testonly,
-            manual = layout_manual,
+            manual = swept,
         )
         _layout_checks(
             name = name + "_" + pdk,
             block = block,
             pdk = pdk,
             test_tags = test_tags,
-            layout_manual = layout_manual,
+            undrawable = undrawable,
             base_baselines = pdk_base_baselines,
             child_baselines = pdk_child_baselines,
             visibility = cells_visibility,
@@ -11247,7 +11307,7 @@ def _block_checks(
                 test_tags = test_tags,
                 stages = stages,
                 tests = tests,
-                layout_manual = layout_manual,
+                undrawable = undrawable,
             ))
             signoff_reports[pdk + "|postlayout"] = reports[-1]
 
@@ -11378,11 +11438,11 @@ def _block_checks(
     # The datasheet of its spec's reports, for every block and variant with
     # a spec.
     if spec:
-        _qualification_table(name, block, reports, layout_manual = layout_manual)
+        _qualification_table(name, block, reports, manual = swept)
 
     # What a foundry's sign-off asks of the block, check by check, on each
     # process, for every block and variant.
-    _signoff_table(name, block, signoff_reports, test_tags, child_baselines = child_baselines_by_pdk, layout_manual = layout_manual)
+    _signoff_table(name, block, signoff_reports, test_tags, child_baselines = child_baselines_by_pdk, manual = swept)
 
     # The sign-off view's data and view per PDK (`name_<pdk>_signoff_data`,
     # `name_<pdk>_signoff_view`, manual).
@@ -11425,7 +11485,7 @@ _qualification_arguments = rule(
     },
 )
 
-def _qualification_table(name, block, reports, layout_manual = False):
+def _qualification_table(name, block, reports, manual = False):
     """The binary that renders a block's qualification table, and its launcher.
 
     The binary, `name_qualification_table`, prints the datasheet of the
@@ -11446,9 +11506,9 @@ def _qualification_table(name, block, reports, layout_manual = False):
       block: The block's `name` (`name_library` for an unfinished block),
         which returns its LedareBlockInfo.
       reports: The labels of the block's checks' reports.
-      layout_manual: Whether the binary is `manual` and has no launcher, as
-        `_signoff_table`'s, of a test's sweep's variant whose layout can't
-        be drawn, whose report after layout the table reads.
+      manual: Whether the binary is `manual` and has no launcher, as
+        `_signoff_table`'s, of a sweep's variant (`_block_checks`' `swept`),
+        as the table holds its reports in its runfiles.
     """
     package = native.package_name()
     binary = name + "_qualification_table"
@@ -11470,10 +11530,10 @@ def _qualification_table(name, block, reports, layout_manual = False):
         args = [target, reasons] + ["$(rlocationpaths %s)" % report for report in reports],
         data = [":" + arguments] + reports,
         deps = [Label("//ledare/spec:qualification")],
-        tags = ["manual"] if layout_manual else [],
+        tags = ["manual"] if manual else [],
         visibility = _package_default(),
     )
-    if layout_manual:
+    if manual:
         return
     ledare_table(
         name = binary + "_launcher",
@@ -11843,7 +11903,7 @@ _signoff_table_arguments = rule(
     },
 )
 
-def _signoff_table(name, block, reports, test_tags = [], child_baselines = {}, layout_manual = False):
+def _signoff_table(name, block, reports, test_tags = [], child_baselines = {}, manual = False):
     """The binary that renders a block's sign-off table, its launcher and its test.
 
     The binary, `name_signoff_table`, prints the sign-off table of the
@@ -11875,11 +11935,11 @@ def _signoff_table(name, block, reports, test_tags = [], child_baselines = {}, l
       reports: Every check's report, by "<pdk>|<check>".
       test_tags: What the test is tagged (`_block_checks`).
       child_baselines: Dict from PDK name to `:<name>_<pdk>_child_baselines`.
-      layout_manual: Whether the binary is `manual` and has no launcher, of
-        a test's sweep's variant whose layout can't be drawn
-        (`_block_checks`' `layout_manual`), as the table reads its layout's
-        reports, so that no wildcard builds it, nor `//ledare/tables:render`,
-        which finds launchers by their tag, manual or not.
+      manual: Whether the binary is `manual` and has no launcher, of a
+        sweep's variant (`_block_checks`' `swept`), as the table holds its
+        reports in its runfiles, so that no wildcard builds it, nor
+        `//ledare/tables:render`, which finds launchers by their tag, manual
+        or not.
     """
     package = native.package_name()
     binary = name + "_signoff_table"
@@ -11898,10 +11958,10 @@ def _signoff_table(name, block, reports, test_tags = [], child_baselines = {}, l
         testonly = True,
         arguments = ":" + binary + "_arguments",
         target = target,
-        tags = ["manual"] if layout_manual else [],
+        tags = ["manual"] if manual else [],
         visibility = _package_default(),
     )
-    if not layout_manual:
+    if not manual:
         ledare_table(
             name = binary + "_launcher",
             testonly = True,

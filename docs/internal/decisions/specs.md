@@ -7746,37 +7746,37 @@ they don't copy. A spec check is a build action that writes its report whether
 or not the block meets its spec, and its test only reads it
 (netlists_and_simulation.md, "A spec check is a build action per shard, ...").
 `name_qualification_table` renders the datasheet of the block's reports on every
-process, before layout and after it, and its launcher writes it for
-`//ledare/tables:render` (signoff.md, "Ledare renders every block's and
-variant's sign-off table, ..."); both depend on the reports' targets, and
-nothing renders a table from a report in `bazel-testlogs` or `bazel-bin`. So no
-check runs twice: its test, the table and whatever else reads a report, such as
-a tool that compares designs by their margins, read the one that the check wrote
-(../decisions.md, "Specs record values, limits and margins at declared
-conditions"). And a stale report can't be read: whatever needs a report fails to
-build when its check or its simulations do, where `bazel-testlogs` kept the last
-report that passed, of the layout before, and a table was refreshed from one
-before its simulations' failure was seen (commit 64b0fff25). Rendering retains
-failures, confidence bounds and missing verification: a table names a check's
-failures as its report does, a listed post-layout shortfall too, as it fails
-(signoff.md, "A post-layout shortfall is listed by expectation, ..."). The
-overview's measured areas, the cells' bounding boxes in the committed layout
-goldens, render without drawing (`//blocks:area_table`, which `//blocks:tables`
-renders with the blocks' other tables); its budgets, power figures and their
-reasons remain authored, and a test holds the overview's rows to the blocks
-whose areas render, in their order (`//blocks:area_table_goldens_test`). That no
-table, nor the measured areas, is in the source tree is signoff.md's "Ledare
-renders every block's and variant's sign-off table, ...", with its reasons and
-what it rejects; so every block and variant with a spec has a qualification
-table, as one that no one renders costs nothing. *Rejected:* copying current
-measurements into several tables (they drift); a block's opt-in to a table
-(`qualification_table`, which named its file in the source tree); a writer that
-recomputes the reports (each check would run twice, the spec test's and its
-own); refusing a report whose LVS report's `gds_sha256` isn't the layout's that
-builds now (it catches only post-layout reports, of a changed layout, and needs
-a reader of reports to know the layout); reading reports from `bazel-testlogs`,
-as the datasheet did (it keeps what an earlier build left, and Bazel can't give
-a test's outputs to another target).
+process, before layout and after it, and its launcher, which a sweep's variant
+has none of, writes it for `//ledare/tables:render` (signoff.md, "Ledare renders
+every block's and variant's sign-off table, ..."); both depend on the reports'
+targets, and nothing renders a table from a report in `bazel-testlogs` or
+`bazel-bin`. So no check runs twice: its test, the table and whatever else reads
+a report, such as a tool that compares designs by their margins, read the one
+that the check wrote (../decisions.md, "Specs record values, limits and margins
+at declared conditions"). And a stale report can't be read: whatever needs a
+report fails to build when its check or its simulations do, where
+`bazel-testlogs` kept the last report that passed, of the layout before, and a
+table was refreshed from one before its simulations' failure was seen (commit
+64b0fff25). Rendering retains failures, confidence bounds and missing
+verification: a table names a check's failures as its report does, a listed
+post-layout shortfall too, as it fails (signoff.md, "A post-layout shortfall is
+listed by expectation, ..."). The overview's measured areas, the cells' bounding
+boxes in the committed layout goldens, render without drawing
+(`//blocks:area_table`, which `//blocks:tables` renders with the blocks' other
+tables); its budgets, power figures and their reasons remain authored, and a
+test holds the overview's rows to the blocks whose areas render, in their order
+(`//blocks:area_table_goldens_test`). That no table, nor the measured areas, is
+in the source tree is signoff.md's "Ledare renders every block's and variant's
+sign-off table, ...", with its reasons and what it rejects; so every block and
+variant with a spec has a qualification table, as one that no one renders costs
+nothing. *Rejected:* copying current measurements into several tables (they
+drift); a block's opt-in to a table (`qualification_table`, which named its file
+in the source tree); a writer that recomputes the reports (each check would run
+twice, the spec test's and its own); refusing a report whose LVS report's
+`gds_sha256` isn't the layout's that builds now (it catches only post-layout
+reports, of a changed layout, and needs a reader of reports to know the layout);
+reading reports from `bazel-testlogs`, as the datasheet did (it keeps what an
+earlier build left, and Bazel can't give a test's outputs to another target).
 [Usage](../../writing_a_block.md#qualification-tables).
 
 **A change that moves some figures of a record or a README that a sweep or a
@@ -7817,46 +7817,50 @@ of a block's parameters with the spec's tests at all their conditions, before
 and after layout, with DRC, LVS and the sign-off checks (next entry); a sweep
 without layout, of a block with one or without, draws none ("A sweep of Bazel
 targets without layout, ...", below). Each report is its variant's check's,
-named, its block, PDK, module and netlist, before its records. Exploring the
-StrongARM by hand showed why each part matters: five hand-picked conditions
-missed the real worst one, so a change predicted to reach 1.28 ns reached 1.34
-ns (with the extraction of the time); and without LVS, an extraction can look
-right and be wrong (signoff.md, "Post-layout results need a layout that passes
-LVS"). Its variants' Monte Carlo samples deal Ledare's estimates, as the block's
-checks' do, with the block's declines and overrides, which they inherit
-(`inherit_estimates`), and the sweep's own over them, which an exceptions file
-of its own states, each with a reason, to measure what an estimate costs the
-block or how it fares at another figure, and its legend and record say whose
-each is (decided by the user: proposals/done/estimates.md, decision 2, and the
-proposal's step 1): nothing that it finds reaches the block without the block's
-exceptions file's decline or override and its reason, which review reads, and a
-variant copied from it meets the block's own in its tests. A sweep's entries of
-the sign-off project each key's run's report from the variant's sign-off reports
-target (`<variant>_<pdk>_signoff_reports`), with a status entry (which is no
-report) for a key the PDK doesn't list or lists as unimplemented, and a reader
-that depends on no `PdkInfo` ("A sweep's entries of the sign-off are one for
-each key ...", below). Under `--keep_going`, each failure's scope follows what
-failed: a failing run action, or a fault that the sign-off rule finds in one
-check (`LedareSignoffFault`, in place of `fail()`), fails that run's keys'
-entries alone (both keys of a run that answers two, such as `drc` and
-`antenna`), leaving the variant's other reports intact; a failure of a
-prerequisite, such as a simulation pool's planning or solving or an input of a
-pool, fails every check that reads it; a failure in the variant's exceptions
-extraction fails its sign-off whole (and where no report of the variant built,
-its status and parameters entries being no reports, the reader records one
-failure of the whole variant); and an analysis failure of `ledare_pdk` or one of
-a PDK's tool targets fails every report on the PDK, while the reader still
-builds and renders the table with each failed sign-off key named by itself
-(`entry of <key>`). `framework_tests/private/sweeps/attribution/check.sh` holds
-all five cases on a real `--keep_going` build. A variant's values merge over the
-block's parameters, after the fields that it clears, so a sweep states only what
-changes; every variant keeps the block's requirements (see "What a use requires
-of a block is data"). A variant that changes a child's fields places a variant
-of the child that the sweep makes (`children`), so that no cell is undeclared
-(blocks.md, "A variant may put its own children and verification in place of its
-block's, ..."). Bazel caches and schedules the variants' checks, as many at once
-as `--jobs` allows, one CPU each, and a solver session is keyed by its request,
-so that a variant simulates only the sessions that no variant, block or build
+named, its block, PDK, module and netlist, before its records. A sweep is built
+by its name: nothing of it that a wildcard of rules, `//...` or `:all`, reaches
+draws or simulates, but its check, which builds the first planning round of each
+variant's spec pool before layout (blocks.md, "A sweep's targets are `testonly`,
+..."). Exploring the StrongARM by hand showed why each part matters: five
+hand-picked conditions missed the real worst one, so a change predicted to reach
+1.28 ns reached 1.34 ns (with the extraction of the time); and without LVS, an
+extraction can look right and be wrong (signoff.md, "Post-layout results need a
+layout that passes LVS"). Its variants' Monte Carlo samples deal Ledare's
+estimates, as the block's checks' do, with the block's declines and overrides,
+which they inherit (`inherit_estimates`), and the sweep's own over them, which
+an exceptions file of its own states, each with a reason, to measure what an
+estimate costs the block or how it fares at another figure, and its legend and
+record say whose each is (decided by the user: proposals/done/estimates.md,
+decision 2, and the proposal's step 1): nothing that it finds reaches the block
+without the block's exceptions file's decline or override and its reason, which
+review reads, and a variant copied from it meets the block's own in its tests. A
+sweep's entries of the sign-off project each key's run's report from the
+variant's sign-off reports target (`<variant>_<pdk>_signoff_reports`), with a
+status entry (which is no report) for a key the PDK doesn't list or lists as
+unimplemented, and a reader that depends on no `PdkInfo` ("A sweep's entries of
+the sign-off are one for each key ...", below). Under `--keep_going`, each
+failure's scope follows what failed: a failing run action, or a fault that the
+sign-off rule finds in one check (`LedareSignoffFault`, in place of `fail()`),
+fails that run's keys' entries alone (both keys of a run that answers two, such
+as `drc` and `antenna`), leaving the variant's other reports intact; a failure
+of a prerequisite, such as a simulation pool's planning or solving or an input
+of a pool, fails every check that reads it; a failure in the variant's
+exceptions extraction fails its sign-off whole (and where no report of the
+variant built, its status and parameters entries being no reports, the reader
+records one failure of the whole variant); and an analysis failure of
+`ledare_pdk` or one of a PDK's tool targets fails every report on the PDK, while
+the reader still builds and renders the table with each failed sign-off key
+named by itself (`entry of <key>`).
+`framework_tests/private/sweeps/attribution/check.sh` holds all five cases on a
+real `--keep_going` build. A variant's values merge over the block's parameters,
+after the fields that it clears, so a sweep states only what changes; every
+variant keeps the block's requirements (see "What a use requires of a block is
+data"). A variant that changes a child's fields places a variant of the child
+that the sweep makes (`children`), so that no cell is undeclared (blocks.md, "A
+variant may put its own children and verification in place of its block's,
+..."). Bazel caches and schedules the variants' checks, as many at once as
+`--jobs` allows, one CPU each, and a solver session is keyed by its request, so
+that a variant simulates only the sessions that no variant, block or build
 simulated before (netlists_and_simulation.md, "A solver session is keyed by its
 request, ..."). A variant's layout is held to the electromigration limits as the
 block's test holds it, and its `em` column counts the nets' layers over their

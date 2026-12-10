@@ -92,7 +92,11 @@ What belongs here, for any block:
   its verification, a generated spec and schematic, a variant's parameters and
   values, and a sweep's output file named by its own label; that each sweep
   declares the targets and outputs whose names its variants' are checked
-  against; and that no wildcard runs their tests; and in
+  against; that each sweep's `<sweep>_check` is the only one of its tests that a
+  wildcard selects directly, though a suite that isn't `manual` may name
+  another, as `private/sweeps/children`'s `stages_children` names a variant's
+  children test, and that no target of a sweep's that a wildcard of rules
+  reaches draws or simulates (`wildcard.bzl`); and in
   [`private/sweeps/children/`](private/sweeps/children/BUILD.bazel), the buffer
   whose variant widens its second stage, a child's field, of which the sweep
   makes a variant that the buffer's variant places, so that its children test

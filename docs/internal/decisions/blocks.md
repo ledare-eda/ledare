@@ -1233,9 +1233,11 @@ without their own suites).
 **A sweep's targets are `testonly`, which Bazel refuses to every target that
 isn't, and a sweep's variant is placed only by its own sweep's variants, checked
 on its provider where one sweep's target builds on another's; `ledare_sweep`
-alone makes a variant a sweep's (the lead's decision 4 on
-proposals/done/bazel_sweeps.md; its step 0; the user's decision of 2026-12-03 on
-the check of step 1's first part).** `ledare_sweep`, which
+alone makes a variant a sweep's; and nothing of a sweep's that a wildcard of
+rules reaches draws a layout or simulates, but its check, which plans its
+variants' first round (the lead's decision 4 on proposals/done/bazel_sweeps.md;
+its step 0; the user's decision of 2026-12-03 on the check of step 1's first
+part; proposals/looks.md, step 14).** `ledare_sweep`, which
 ledare/sweep/sweep.bzl gives any package, makes each of its variants through
 `_sweep_variant`, a private symbolic macro of ledare.bzl that shares
 `ledare_variant`'s implementation, whose `name` is `_sweep_block`, `_block` with
@@ -1278,32 +1280,64 @@ sweep's own verification, which may be `testonly` as the sweep's targets are; no
 target that isn't `testonly` depends on either, so nothing kept builds on a
 sweep's variant. A sweep's tests are tagged `manual`, so that no wildcard runs
 them, and its variants declare no suite of a check ("Generated checks have a tag
-per check ...", above); its other targets build under a wildcard, as
-docs/sweeps.md says. A test's sweep (`rules_for_tests.sweep`) alone may tag
-every target of its variants that reads their drawn layout `manual` too
-(`layout_manual`): the layout's build targets, its LVS and extraction, and the
-tables' binaries, which then have no launchers, as `//ledare/tables:render`
-finds launchers by their tag, manual or not; so a fixture whose layout can't be
+per check ...", above); and so is every target of its variants that draws a
+layout or reads a report (`_block_checks`' `swept`): the layout's build targets,
+its LVS and extraction, and the tables' binaries, which then have no launchers,
+as `//ledare/tables:render` finds launchers by their tag, manual or not, and
+selects `//...` by default. So nothing of a sweep's that `bazel build //...`
+reaches draws or simulates, nor a build of any wildcard of rules, `:all` too; a
+wildcard of every target, `:*` or `//...:*`, selects the files that rules
+generate as well, the `manual` ones' among them, a variant's GDS, LVS report and
+extraction (`_layout_targets`), and so builds them, which no tag prevents. A
+sweep that a block's README or a decision cites may be kept beside the block,
+with a comment that says what question it answers (docs/sweeps.md, "Keeping a
+sweep"), at the cost of its check, `<sweep>_check`, its one test that isn't
+`manual`: it builds the first planning round of each variant's spec pool before
+layout on the sweep's PDK (`first_round_name`), with the sweep's `tests`, which
+builds the variant's parameters and netlist, needs no layout and solves nothing,
+so that a change of the block that a kept sweep no longer builds or plans
+against fails `bazel test //...`. It doesn't prove a variant's layout, its pool
+after layout or what a search plans in a later round; building the sweep by its
+name does, as its suite names its entries, unchanged.
+framework_tests/private/sweeps holds both of a sweep with a layout and of one
+without (`sweep_tests_manual_test`): every test of the sweep's but its check
+`manual`, and its targets that aren't reaching no action of a layout and none of
+a solve, `LedareSimulate`. A test's sweep (`rules_for_tests.sweep`) whose
+variant's layout can't be drawn says so (`undrawable`), which tags the pools
+that read the layout `no-pool-gate`, so that `pool_gate` skips them, a tag that
+the gate refuses outside //ledare/tests/; so a fixture whose layout can't be
 drawn, `ledare/tests/layout_size_test`'s `gapped_pinned`, has every target that
 `_block_checks` declares, and its check before layout's test holds it, while
-`bazel build //...` draws none of it. *Rejected:* every sweep's variant's
-targets that read its layout `manual` (a sweep's reports build under a wildcard,
-as its docs promise users); the fixture's check wired by hand beside no layout
-(it held nothing of `_block_checks`, which could give the check before layout
-the layout again unseen); `target_compatible_with` on the layout (its
-incompatibility reaches every target that depends on it, so a regression that
-gave the check before layout the layout would skip its tests silently rather
-than fail them). Membership can't be forged: the public `ledare_variant` has no
-`sweep`, which Bazel refuses when the file loads; `_sweep_variant` and
-`_sweep_block` are private to ledare.bzl, and `rules_for_tests.block`, `_block`,
-has no `sweep`; LedareBlockInfo's file loads from `//ledare/...` alone; two
-sweeps of one label are two targets of one name; and a sweep of the same name in
-another package or module has another label. A rule of a project's can still
-drop the provider, forwarding a variant's code alone, which is then no child and
-no variant's block, and `testonly` as the variant is. A sweep's variant may set
-and clear any field of its block's parameters, wherever its package is (decision
-4; the proposal's step 1): its values' writer and its parameters' merge are
-rules of ledare.bzl's own, private, with `sweep`, `_sweep_values` and
+`bazel build //...` draws none of it. *Rejected:* a sweep's reports built under
+a wildcard, as docs/sweeps.md promised users until proposals/looks.md, step 14,
+withdrew it with the lead's agreement: a package that held a sweep drew each
+variant and ran its checks on every `bazel build //...`, through the tables'
+binaries and launchers, which hold every report in their runfiles, so a sweep
+worth keeping beside its block couldn't be, and `//ledare/tables:render`
+rendered every sweep's variants' tables; the test's switch, `layout_manual`, set
+for every sweep, which tagged the layout's pools `no-pool-gate` too, which
+`pool_gate` refuses outside //ledare/tests/ (it is `undrawable` now, which says
+that alone); a sweep's variants' launchers kept and tagged `manual` (the
+renderer finds them, manual or not, so its default `//...` still built every
+sweep's reports); a later planning round, or the pool, as the check (a later
+round reads what an earlier stage solved); no check at all (a change of the
+block that broke a kept sweep would show only where the sweep was built by its
+name); the fixture's check wired by hand beside no layout (it held nothing of
+`_block_checks`, which could give the check before layout the layout again
+unseen); `target_compatible_with` on the layout (its incompatibility reaches
+every target that depends on it, so a regression that gave the check before
+layout the layout would skip its tests silently rather than fail them).
+Membership can't be forged: the public `ledare_variant` has no `sweep`, which
+Bazel refuses when the file loads; `_sweep_variant` and `_sweep_block` are
+private to ledare.bzl, and `rules_for_tests.block`, `_block`, has no `sweep`;
+LedareBlockInfo's file loads from `//ledare/...` alone; two sweeps of one label
+are two targets of one name; and a sweep of the same name in another package or
+module has another label. A rule of a project's can still drop the provider,
+forwarding a variant's code alone, which is then no child and no variant's
+block, and `testonly` as the variant is. A sweep's variant may set and clear any
+field of its block's parameters, wherever its package is (decision 4; the
+proposal's step 1): its values' writer and its parameters' merge are rules of
+ledare.bzl's own, private, with `sweep`, `_sweep_values` and
 `_sweep_parameters`, which share `ledare_values`' and `_block_parameters`'
 implementations and run without `--exposed-by`; the values' rule's
 implementation is in values_rule.bzl, which only Ledare's packages load, as

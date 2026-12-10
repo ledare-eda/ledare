@@ -171,13 +171,14 @@ ledare_block(
 # resizing broke, and of a procedural layout that didn't draw yet, whose
 # schematics' spec checks failed with their layouts; decisions/specs.md, "A
 # spec check before layout reads none of the block's layout, ..."). Every
-# target that reads its layout is `manual` (`layout_manual`), as its tests
-# are, so that no wildcard builds the layout that can't be drawn.
+# target that reads its layout is `manual`, as every sweep's variant's is, so
+# that no wildcard builds the layout that can't be drawn; `undrawable` keeps
+# its pools that read the layout out of `pool_gate`.
 rules_for_tests.sweep(
     name = "gapped_pinned",
     block = ":gapped",
-    layout_manual = True,
     pdk = "gf180mcuD",
+    undrawable = True,
     variants = {"zero_gap": json.encode({"gap": {"nm": 0}})},
 )
 
@@ -251,7 +252,7 @@ no_layout_actions_test(
     ],
 )
 
-# `layout_manual` tags the variant's drawn-layout simulation pools
+# `undrawable` tags the variant's drawn-layout simulation pools
 # `no-pool-gate` so `pool_gate` skips them, while leaving its spec pool before
 # layout (and pools of ordinary blocks) untagged and listed.
 [
