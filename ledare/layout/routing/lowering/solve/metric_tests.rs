@@ -1721,6 +1721,7 @@ fn a_conflict_whose_text_cant_be_written_is_refused_where_its_error_is_made() {
         off_grid: false,
         chooses: false,
         parts: Vec::new(),
+        sites: None,
     };
     let past = conflicts::past_float();
     assert_eq!(

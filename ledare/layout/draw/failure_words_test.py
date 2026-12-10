@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -40,6 +41,7 @@ from ledare.layout.routing.lowering.failures import (
     Unseparated,
 )
 from ledare.layout.routing.lowering.metric import (
+    AlternativeConflict,
     BoxDependent,
     Conflict,
     ConstraintError,
@@ -48,6 +50,7 @@ from ledare.layout.routing.lowering.metric import (
     Room,
     Row,
     RowGap,
+    SiteConflict,
     Unanchored,
     UnspecifiedGeometry,
     WorkLimit,
@@ -619,6 +622,58 @@ class FailureWordsTest(unittest.TestCase):
         # or a listed one's, which the cases of
         # `test_two_joins_apart_are_said_of_a_separation_between_them` hold.
         self.assertGreater(met.get("apart", 0), 0, met)
+
+    def test_a_conflict_of_sites_is_written_alike(self) -> None:
+        # A conflict with why each alternative of its site fails, or with
+        # the sites that it joins, said after its rows, plain and located,
+        # each alternative's conflict located as the conflict's rows are.
+        seeded = _Seeded(random.Random(11))
+        drawn = diagram.Diagram(self.path, Path("d"), ("sky130A",), "//b:b")
+        met = 0
+        for _ in range(80):
+            joint = seeded.conflict()
+            branch = seeded.conflict()
+            for sites in (
+                SiteConflict(
+                    "s",
+                    ("s", "t"),
+                    (
+                        AlternativeConflict("aligned", "its windows don't overlap"),
+                        AlternativeConflict("two_vias", conflict=branch),
+                    ),
+                ),
+                SiteConflict("", ("s", "t", "u")),
+            ):
+                try:
+                    message = messages.failure_of(
+                        ConstraintError(None, replace(joint, sites=sites))
+                    )
+                except (LayoutError, TypeError):
+                    continue
+                data = message.SerializeToString()
+                try:
+                    python = messages.error_of_message(message)
+                except ValueError as refused:
+                    with self.assertRaises(ValueError) as found:
+                        rust.text(data)
+                    self.assertEqual(str(found.exception), str(refused))
+                    continue
+                self.assertEqual(rust.text(data), str(python), str(python))
+                expected = _outcome(
+                    lambda p=python: str(diagram.located(p, drawn, self.expanded))
+                )
+                located = tuple(
+                    rust.located(
+                        data,
+                        self.expanded.SerializeToString(),
+                        TEXT,
+                        drawn.name,
+                        drawn.writer,
+                    )
+                )
+                self.assertEqual(located, expected, expected)
+                met += 1
+        self.assertGreater(met, 40)
 
     def test_two_joins_apart_are_said_of_a_separation_between_them(self) -> None:
         # Said, alike, after a separation that the proof lacks between one

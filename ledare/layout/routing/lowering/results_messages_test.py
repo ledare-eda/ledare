@@ -64,6 +64,7 @@ from ledare.layout.routing.lowering.failures import (
     Unseparated,
 )
 from ledare.layout.routing.lowering.metric import (
+    AlternativeConflict,
     BoxDependent,
     Conflict,
     ConstraintError,
@@ -73,6 +74,7 @@ from ledare.layout.routing.lowering.metric import (
     Room,
     Row,
     RowGap,
+    SiteConflict,
     Unanchored,
     UnspecifiedGeometry,
     WorkLimit,
@@ -389,6 +391,49 @@ class ResultsMessagesTest(unittest.TestCase):
             ("the metric solve's budget ran out", True, True),
         )
         self.assertEqual([r.unit for r in message.rows], ["cuts", "cuts"])
+
+    def test_a_conflicts_sites_go_both_ways(self) -> None:
+        # Of one site, each alternative ruled out or of its own conflict;
+        # of several, their names alone.
+        for sites in (
+            SiteConflict(
+                "s",
+                ("s", "t"),
+                (
+                    AlternativeConflict("aligned", "its windows don't overlap"),
+                    AlternativeConflict("two_vias", conflict=_conflict(None)),
+                ),
+            ),
+            SiteConflict("", ("s", "t")),
+        ):
+            with self.subTest(site=sites.site):
+                conflict = replace(_conflict(), sites=sites)
+                self.assert_both_ways(conflict, messages.conflict_of_message)
+                self.assert_both_ways(
+                    Room(None, conflict=conflict), messages.room_of_message
+                )
+        self.assertFalse(messages.message_of(_conflict()).HasField("sites"))
+        # An alternative neither ruled out nor of a conflict, or both, is
+        # refused.
+        both = messages.message_of(
+            replace(
+                _conflict(),
+                sites=SiteConflict(
+                    "s", ("s",), (AlternativeConflict("a", "why", _conflict()),)
+                ),
+            )
+        )
+        neither = lowering_pb2.Conflict()
+        neither.CopyFrom(both)
+        neither.sites.alternatives[0].excluded = ""
+        neither.sites.alternatives[0].ClearField("conflict")
+        for wrong in (both, neither):
+            with self.assertRaisesRegex(
+                ValueError,
+                r"^conflict\.sites\.alternatives\[0\]: 'a', either ruled out with why "
+                r"or of a conflict, one of the two$",
+            ):
+                messages.conflict_of_message(wrong)
 
     def test_a_certificates_factor_past_64_bits_goes_both_ways(self) -> None:
         # x0 at least 0, each next at least twice the last, and the last

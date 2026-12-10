@@ -33,7 +33,7 @@ use graph_rust_proto::ledare::routing::{Graph, Node};
 use metric::{Row, Solver};
 use open_orders::{Offered, Opening, offered_pairs};
 use placing::{Expr, Footprint, PieceWidths, Wide};
-use reading::Read;
+use reading::{Read, RowsHeld};
 use request::Request;
 use results::{Clusters, CutChoice, LandingBound, way};
 use shapes::Shape;
@@ -61,6 +61,24 @@ pub struct Given<'a> {
     pub targets: &'a Ordered<String, BTreeSet<String>>,
     pub alike: &'a [Vec<usize>],
     pub tech: &'a Tech,
+    /// Where a room's build asks for it (`Room`), the rows' and frames'
+    /// offsets that the room's solve frees beyond those that the decide
+    /// pass frees (`least_gaps::room_free`); None of the decide pass.
+    pub room: Option<&'a [String]>,
+}
+
+/// `held`, with every variable of `free` that it holds pinned freed too
+/// (`room_freed`): a room's build frees the offsets that its solve frees
+/// before it assembles anything (`Given.room`), so that every row of
+/// `D_uncond`'s and of each alternative's, and each derived exclusion, is
+/// stated with them free, as no row of the solve's own can be freed after
+/// it is made (`Constraints::freed` replays only what it was given).
+pub(crate) fn room_freed(held: &mut RowsHeld<'_>, free: Option<&[String]>) {
+    for v in free.into_iter().flatten() {
+        if held.rows_at.get(v.as_str()).is_some() && !held.free_rows.contains(v) {
+            held.free_rows.push(v.clone());
+        }
+    }
 }
 
 /// A near pair of an alternative's own (`NearLocal`), whose pad or shape is
@@ -607,11 +625,12 @@ pub(crate) fn local<S: Solver + Clone>(
     };
     let mut every: Vec<CutChoice> = given.every.to_vec();
     every.extend(choices.iter().map(CutChoice::every_way));
-    let held_rows = match reading::rows_held(&request, &read.graph, given.pins, &read.objects, true)
-    {
-        Ok(held) => held,
-        Err(e) => return classify(Error::from(e)),
-    };
+    let mut held_rows =
+        match reading::rows_held(&request, &read.graph, given.pins, &read.objects, true) {
+            Ok(held) => held,
+            Err(e) => return classify(Error::from(e)),
+        };
+    room_freed(&mut held_rows, given.room);
     // Pass `completing = false` so `Stated::Ordered` touching this orbit is
     // stated directly into `asm.constraints` (using `graph_rows::graph_orders`)
     // rather than deferred to completion and suppressed by `offered_pairs`.

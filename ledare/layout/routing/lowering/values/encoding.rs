@@ -24,7 +24,7 @@ use std::sync::OnceLock;
 use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::{NamedCut as NamedCutMessage, Rect as RectMessage};
 use circuit_rust_proto::ledare::port;
-use conflicts::{Conflict, DIGITS, Held, Row};
+use conflicts::{Conflict, DIGITS, Held, Row, SiteConflict};
 use failures::{
     By, ConstraintFailure, CornerKind, Failure, InvalidKind, Lacking, Lead, OpenChoices,
     RefusedKind, Unproven,
@@ -301,6 +301,35 @@ pub fn conflict_message(conflict: &Conflict) -> Result<lowering::Conflict, Strin
                 ..Default::default()
             })
             .collect(),
+        sites: match &conflict.sites {
+            Some(sites) => MessageField::some(site_conflict_message(sites)?),
+            None => MessageField::none(),
+        },
+        ..Default::default()
+    })
+}
+
+/// The sites that a conflict implicates as their message, each
+/// alternative's conflict as `conflict_message` writes it.
+fn site_conflict_message(sites: &SiteConflict) -> Result<lowering::SiteConflict, String> {
+    Ok(lowering::SiteConflict {
+        site: sites.site.clone(),
+        sites: sites.sites.clone(),
+        alternatives: sites
+            .alternatives
+            .iter()
+            .map(|a| {
+                Ok(lowering::AlternativeConflict {
+                    alternative: a.alternative.clone(),
+                    excluded: a.excluded.clone(),
+                    conflict: match &a.conflict {
+                        Some(c) => MessageField::some(conflict_message(c)?),
+                        None => MessageField::none(),
+                    },
+                    ..Default::default()
+                })
+            })
+            .collect::<Result<Vec<_>, String>>()?,
         ..Default::default()
     })
 }

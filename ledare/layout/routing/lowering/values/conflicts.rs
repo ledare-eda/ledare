@@ -28,6 +28,26 @@ pub const CHOICE: &str = "$choice.";
 /// alternatives ([`Row::enforcement`]).
 pub const SITE: &str = "$site.";
 
+/// The source of a site's row that rules out one of its alternatives
+/// because its own geometry contradicted itself before the joint solve
+/// (`SITE_GEOMETRY`; site_locals.rs's `DeadKind::Geometry`): a row
+/// `$site.<site>.<k> == 0`, which a room's request reads as touching the
+/// rows' gaps, as more room may let the alternative draw
+/// (decisions/routing.md, "A room of a graph of sites keeps its sites and
+/// their cuts open, ..."). No graph object's name starts with `$`.
+pub const SITE_GEOMETRY: &str = "$site geometry";
+
+/// The site whose alternative's binary `variable` is (`site_of`):
+/// `$site.<site>.<k>`, `k` an alternative's place in ASCII digits; None for
+/// any other variable, the binaries of the sites' own (`$site.$...`)
+/// among them, as no site's name starts with `$`.
+pub fn site_of(variable: &str) -> Option<&str> {
+    let rest = variable.strip_prefix(SITE)?;
+    let (site, k) = rest.rsplit_once('.')?;
+    let numbered = !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit());
+    (numbered && !site.is_empty() && !site.starts_with('$')).then_some(site)
+}
+
 /// How many rows a conflict's text shows where the narrowing stopped
 /// (`_SHOWN`).
 pub const SHOWN: usize = 30;
@@ -50,8 +70,12 @@ pub fn option_number(name: &str) -> Option<&str> {
 }
 
 /// `variable` split into its point and its axis, "x", "y" or "" for none
-/// (`point_of`).
+/// (`point_of`): a site's alternative's binary is its site's, with no axis
+/// (`site_of`), so that its rows are of the parts that list the site.
 pub fn point_of(variable: &str) -> (&str, &'static str) {
+    if let Some(site) = site_of(variable) {
+        return (site, "");
+    }
     if variable.starts_with('$') && !variable.starts_with(CENTRE) {
         return (variable, "");
     }
@@ -236,6 +260,33 @@ pub struct Conflict {
     pub off_grid: bool,
     pub chooses: bool,
     pub parts: Vec<KeptParts>,
+    /// The sites whose alternatives its rows rule out together, and why each
+    /// alternative of one of them fails, where the lowering tried each
+    /// (`SiteConflict`); None where no site's row is among them.
+    pub sites: Option<Box<SiteConflict>>,
+}
+
+/// The sites of a graph that a conflict implicates (lowering.proto's
+/// `SiteConflict`; proposals/lowering_construction_choices.md, §4): of one
+/// site (`site`), each of its alternatives and why it fails alone; else, of
+/// several that interact, or one whose alternatives the lowering couldn't
+/// tell apart within its budget, their names alone, `site` empty and no
+/// alternative.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SiteConflict {
+    pub site: String,
+    pub sites: Vec<String>,
+    pub alternatives: Vec<AlternativeConflict>,
+}
+
+/// Why one alternative of a site fails (lowering.proto's
+/// `AlternativeConflict`): ruled out before the joint solve, with why
+/// (`excluded`), or the conflict of the rows that hold where it is taken.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AlternativeConflict {
+    pub alternative: String,
+    pub excluded: String,
+    pub conflict: Option<Conflict>,
 }
 
 impl Conflict {
@@ -276,6 +327,24 @@ impl Conflict {
     /// says, or a factor of more than `DIGITS` digits, which its row's line
     /// says, its magnitude at least 10^`DIGITS`.
     pub fn unwritable(&self) -> Option<String> {
+        self.own_unwritable().or_else(|| {
+            self.branches()
+                .find_map(|(_, conflict)| conflict.unwritable())
+        })
+    }
+
+    /// Each alternative's conflict that its sites hold, with the
+    /// alternative's name, in their order (`branches`).
+    pub fn branches(&self) -> impl Iterator<Item = (&str, &Conflict)> {
+        self.sites.iter().flat_map(|s| {
+            s.alternatives
+                .iter()
+                .filter_map(|a| a.conflict.as_ref().map(|c| (a.alternative.as_str(), c)))
+        })
+    }
+
+    /// `unwritable` of its own rows and factors, not its alternatives'.
+    fn own_unwritable(&self) -> Option<String> {
         let factors = self.factors.as_ref()?;
         if !self.stopped.is_empty() || self.chooses || self.off_grid {
             return None;

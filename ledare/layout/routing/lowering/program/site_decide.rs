@@ -44,6 +44,7 @@ use via_rows::{
     CoupledGroup, Guards, OptionRows, Pick, choose_cuts_guarded, merge_coupled_component,
 };
 
+use crate::site_diagnosis::{Tried, diagnosed};
 pub use crate::site_locals::Given;
 use crate::site_locals::{DeadKind, Local, NearLocal, Uncond, local, own_landings};
 use crate::site_orders::{
@@ -585,12 +586,48 @@ fn clusters_with(clusters: &mut Clusters, more: &Clusters) {
 /// The decide pass of a graph of sites (`decided`; module docs): what it
 /// decided, of the graph that its choice of alternatives makes. Refused as
 /// the decide pass refuses its graph; a conflict of its rows, the sites'
-/// among them, where no choice of alternatives holds.
+/// among them, where no choice of alternatives holds, with why each
+/// alternative of the one site that it implicates fails alone
+/// (`site_diagnosis::diagnosed`).
 pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projected, Error> {
+    match made(given, solver)? {
+        Made::Projected(projected) => Ok(*projected),
+        Made::Built(_) => unreachable!("a decide pass that isn't a room's build solves"),
+    }
+}
+
+/// The constraints of a room of a graph of sites (`built`;
+/// decisions/routing.md, "A room of a graph of sites keeps its sites and
+/// their cuts open, ..."): the decide pass's model, every row of the
+/// solve's own among them, built as `decided` builds it with the room's
+/// rows and frames free from the start (`Given.room`), so that every
+/// derived exclusion is made with them free; every site's choice and every
+/// admitted way of every via's cuts open; but without the bounds that
+/// statements give the gaps and the rows' span in the solve, which the
+/// room's solve holds its own way (`least_gaps::least_room`), and no solve.
+pub fn built<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Constraints<S>, Error> {
+    match made(given, solver)? {
+        Made::Built(constraints) => Ok(*constraints),
+        Made::Projected(_) => unreachable!("a room's build solves nothing"),
+    }
+}
+
+/// What `made` gives: what the decide pass decided, or a room's
+/// constraints (`Given.room`).
+enum Made<S: Solver + Clone> {
+    Projected(Box<Projected>),
+    Built(Box<Constraints<S>>),
+}
+
+/// `decided`, or with `Given.room`, `built`.
+fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Error> {
     let tech = given.tech;
+    let room = given.room.is_some();
     // D_uncond: the graph without sites, assembled once.
     let mut read = reading::read(given.base, given.graph, given.pins, given.objects, tech)?;
-    let held_rows = reading::rows_held(given.base, &read.graph, given.pins, &read.objects, true)?;
+    let mut held_rows =
+        reading::rows_held(given.base, &read.graph, given.pins, &read.objects, true)?;
+    crate::site_locals::room_freed(&mut held_rows, given.room);
     let mut found = assembled(
         &mut read,
         &held_rows,
@@ -675,7 +712,13 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
                 ),
                 &[l.choice[0].0.clone()],
                 "",
-                "",
+                // A geometric exclusion asks a room's request for room
+                // (`least_gaps::site_room_asked`); a structural one doesn't.
+                if dead.kind == DeadKind::Geometry {
+                    conflicts::SITE_GEOMETRY
+                } else {
+                    ""
+                },
             )?),
             None => local_rows(c, &mut frozen, &uncond, l, &private[n], n)?,
         }
@@ -1135,7 +1178,17 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
     let mut shapes: Vec<Shape> = read.base_shapes.clone();
     shapes.extend(read.terminals.iter().map(|(_, s)| s.clone()));
     let big = placing::big(&shapes);
-    let in_solve = row_places::rows_in_solve(&mut found.constraints, placed, &held_rows.row_names)?;
+    // A room's build holds the rows' span its own way (`least_gaps`).
+    let in_solve = if room {
+        row_places::InSolve {
+            spans: Vec::new(),
+            between: Vec::new(),
+            ties: Vec::new(),
+            own: Vec::new(),
+        }
+    } else {
+        row_places::rows_in_solve(&mut found.constraints, placed, &held_rows.row_names)?
+    };
     let discovery = Discovery {
         kept: kept.kept.clone(),
         big,
@@ -1309,14 +1362,22 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
             &found.pad_sets.kind_pads,
         )?
     };
-    row_places::later(
-        &mut found.constraints,
-        tech,
-        placed,
-        &held_rows.row_names,
-        big,
-        false,
-    )?;
+    // A room's build states no row-gap pins or floors of the statements',
+    // which its solve holds as the plain room's does (`least_gaps::least_room`),
+    // but keeps the frames' stated least gaps, the rules between frames side by
+    // side, and the rows' latch-up steps (`row_places::room_rules`).
+    if room {
+        row_places::room_rules(&mut found.constraints, tech, placed, big)?;
+    } else {
+        row_places::later(
+            &mut found.constraints,
+            tech,
+            placed,
+            &held_rows.row_names,
+            big,
+            false,
+        )?;
+    }
     let (_, read_bounds) = crate::bounds_by_option(&mut found)?;
     if crate::stating_sides(read) {
         let held = crate::held_sides(read, &mut found, &base, &orders.clustered, &[])?;
@@ -1409,7 +1470,12 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
     ties.extend(ordering.ties.iter().cloned());
     ties.extend(kept.binaries.iter().cloned());
     decision.ties = ties;
-    let solved = solve(
+    if room {
+        // Every site's choice and every admitted way of every via's cuts
+        // open, as `choose_cuts_guarded` leaves them.
+        return Ok(Made::Built(Box::new(found.constraints)));
+    }
+    let solved = match solve(
         &mut found.constraints,
         &choices,
         &decision,
@@ -1417,7 +1483,26 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
         &orders,
         &held_rows,
         &kept.kept.crossed,
-    )?;
+    ) {
+        Ok(solved) => solved,
+        Err(error) => {
+            let tried: Vec<Tried<'_>> = locals
+                .iter()
+                .map(|l| Tried {
+                    orbit: l.orbit,
+                    alternative: &l.choice[0].1,
+                    excluded: l.dead.as_ref().map(|d| d.why.as_str()),
+                })
+                .collect();
+            return Err(diagnosed(
+                error,
+                &found.constraints,
+                given.sites,
+                &tried,
+                &solver,
+            )?);
+        }
+    };
     let (mut decided, point) = solved;
     decided.found = orders.found.clone();
     // Each site's alternative.
@@ -1655,14 +1740,14 @@ pub fn decided<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Projec
         kept_point.insert(name.clone(), *value);
     }
     decided.point = kept_point;
-    Ok(Projected {
+    Ok(Made::Projected(Box::new(Projected {
         site_choices,
         decided: Box::new(decided),
         choices: kept_choices,
         coupled: active_coupled,
         targets,
         stated,
-    })
+    })))
 }
 
 /// Replace constituent base and private cut choices with their combined
@@ -1889,11 +1974,12 @@ fn combo_base_option_rows<S: Solver + Clone>(
         Ok(r) => r,
         Err(e) => return non_fatal(Error::from(e)),
     };
-    let held_rows = match reading::rows_held(&request, &read.graph, given.pins, &read.objects, true)
-    {
-        Ok(h) => h,
-        Err(e) => return non_fatal(Error::from(e)),
-    };
+    let mut held_rows =
+        match reading::rows_held(&request, &read.graph, given.pins, &read.objects, true) {
+            Ok(h) => h,
+            Err(e) => return non_fatal(Error::from(e)),
+        };
+    crate::site_locals::room_freed(&mut held_rows, given.room);
     let asm = match assembled(
         &mut read,
         &held_rows,

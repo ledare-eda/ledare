@@ -129,6 +129,7 @@ fn a_conflicts_excess_and_the_rows_that_its_text_shows() {
         off_grid: false,
         chooses: false,
         parts: Vec::new(),
+        sites: None,
     };
     // Each lower bound where its factor is positive, and each upper, or 0
     // for none, where it isn't.
@@ -161,6 +162,7 @@ fn a_conflict_whose_text_cant_be_written_says_why() {
         off_grid: false,
         chooses: false,
         parts: Vec::new(),
+        sites: None,
     };
     let excess = "a conflict's factors add up to an excess past a float's range in um, in \
                   which its text says it";
@@ -227,6 +229,7 @@ fn a_choices_binary_that_the_text_reads_without_its_number_is_found() {
         off_grid: false,
         chooses: true,
         parts: Vec::new(),
+        sites: None,
     };
     let unread = Row::new(
         &[("p.x", 1), ("$choice.v.x", 1), ("$choice.v.y", 1)],
@@ -306,4 +309,62 @@ fn a_row_is_of_the_parts_that_list_its_literals_binary() {
         members[0].of_row(&row.with_enforcement("$site.s.a", false)),
         [0, 1]
     );
+}
+
+#[test]
+fn a_sites_binary_is_its_sites_point_and_an_alternatives_conflict_is_read_as_its_own() {
+    // A site's binary is of the parts that list the site; the sites' own
+    // binaries and other variables of the lowering's own are none's.
+    assert_eq!(point_of("$site.s.0"), ("s", ""));
+    assert_eq!(point_of("$site.top.left.11"), ("top.left", ""));
+    assert_eq!(point_of("$site.$both.0"), ("$site.$both.0", ""));
+    assert_eq!(point_of("$site.s.x"), ("$site.s.x", ""));
+    let parts = Parts {
+        levels: vec![vec![
+            Part {
+                name: "frame".into(),
+                members: vec!["s".into()],
+            },
+            Part {
+                name: "other".into(),
+                members: vec!["t".into()],
+            },
+        ]],
+    };
+    let members = parts.members();
+    let enforced = Row::new(&[("a.x", 1)], 0, None, "r").with_enforcement("$site.s.1", false);
+    assert_eq!(members[0].of_row(&enforced), [0]);
+    // An alternative's conflict that its text can't write is the whole's.
+    let past = past_float();
+    let unwritable = Conflict {
+        rows: vec![Row::new(&[("a", 1)], 1, None, "r")],
+        grid: 1,
+        factors: Some(vec![past]),
+        of: 1,
+        stopped: String::new(),
+        off_grid: false,
+        chooses: false,
+        parts: Vec::new(),
+        sites: None,
+    };
+    let fine = Conflict {
+        factors: None,
+        ..unwritable.clone()
+    };
+    assert!(unwritable.unwritable().is_some());
+    assert!(fine.unwritable().is_none());
+    let whole = Conflict {
+        sites: Some(Box::new(SiteConflict {
+            site: "s".into(),
+            sites: vec!["s".into()],
+            alternatives: vec![AlternativeConflict {
+                alternative: "a".into(),
+                excluded: String::new(),
+                conflict: Some(unwritable.clone()),
+            }],
+        })),
+        ..fine
+    };
+    assert_eq!(whole.unwritable(), unwritable.unwritable());
+    assert_eq!(whole.branches().map(|(a, _)| a).collect::<Vec<_>>(), ["a"]);
 }

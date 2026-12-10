@@ -814,6 +814,28 @@ fn frames_later<S: Solver + Clone>(
     stepped_limits(constraints, placed, big)
 }
 
+/// The rules of `placed` that a room of a graph of sites keeps beside the
+/// gaps that its own solve holds (`room_rules`, site_decide.rs's `built`,
+/// `least_gaps::least_room`): for frames side by side, each stated gap's
+/// least between their envelopes (`between_frames`, with no gap pinned) and
+/// the rules between their shapes (`frames_apart`); and the rows' latch-up
+/// steps (`stepped_limits`). None where the solve decides no row's offset.
+pub fn room_rules<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    tech: &Tech,
+    placed: Option<&Rows>,
+    big: i128,
+) -> Result<(), Error> {
+    let Some(placed) = placed else {
+        return Ok(());
+    };
+    if !placed.frames.is_empty() {
+        between_frames(constraints, placed)?;
+        frames_apart(constraints, tech, placed, big, &Ordered::new())?;
+    }
+    stepped_limits(constraints, placed, big)
+}
+
 /// Each gap between the frames at least its stated least, between their
 /// envelopes; and of the gaps that the layout pins, by the later frame's
 /// place, the least distance between the frames' offsets that the stated

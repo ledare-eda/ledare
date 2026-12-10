@@ -24,7 +24,7 @@
 //! (`room_describe`), why it couldn't be found, or, where finding it met a
 //! work limit, the limit's words in place of all.
 
-use conflicts::{Conflict, Held, Row, option_number, point_of};
+use conflicts::{Conflict, Held, Row, SiteConflict, option_number, point_of};
 use expansion_rust_proto::ledare::stick::{Expanded, Origin, RunOnUnder};
 use failures::{
     By, ConstraintFailure, Corner, CornerKind, Failure, ItemKind, Lacking, Lead, OpenChoices,
@@ -565,11 +565,17 @@ fn describe_kept(
     };
     let kept = kept.filter(|_| !conflict.stopped.is_empty());
     let shown = conflict.shown();
+    let sites = conflict
+        .sites
+        .as_ref()
+        .map(|sites| site_lines(sites, locate))
+        .unwrap_or_default();
     if let Some(kept) = kept
         && n > shown
     {
         let mut lines = vec![format!("{lead}: {head}.")];
         lines.extend(kept.iter().cloned());
+        lines.extend(sites);
         return lines.join("\n");
     }
     let mut lines = vec![format!("{lead}: {head}:")];
@@ -593,7 +599,47 @@ fn describe_kept(
         lines.push(format!("  and {} more", n - shown));
     }
     lines.extend(kept.into_iter().flatten().cloned());
+    lines.extend(sites);
     lines.join("\n")
+}
+
+/// What a conflict's text says of the construction sites that it
+/// implicates, after its rows (metric.py's `SiteConflict.lines`;
+/// proposals/lowering_construction_choices.md, §4): of one site whose
+/// alternatives the lowering tried alone, each alternative and why it
+/// fails, ruled out before the solve or by its own conflict's rows, said
+/// as a conflict is; else the sites whose alternatives its rows rule out
+/// together.
+fn site_lines(sites: &SiteConflict, locate: Locate<'_>) -> Vec<String> {
+    if sites.alternatives.is_empty() {
+        let which = if sites.sites.len() == 1 {
+            "site"
+        } else {
+            "sites"
+        };
+        return vec![format!(
+            "They rule out the alternatives of {which} {} together.",
+            listed(&sites.sites, "and")
+        )];
+    }
+    let mut lines = vec![format!(
+        "Site {} can't take any of its alternatives alone:",
+        sites.site
+    )];
+    for a in &sites.alternatives {
+        match &a.conflict {
+            None => lines.push(format!(
+                "  {}: ruled out before the solve: {}",
+                a.alternative, a.excluded
+            )),
+            Some(conflict) => lines.push(format!(
+                "  {}: {}",
+                a.alternative,
+                describe(conflict, locate, "its constraints").replace('\n', "\n  ")
+            )),
+        }
+    }
+    lines
 }
 
 /// The most items that a stopped conflict's words list by the rows that

@@ -3563,3 +3563,139 @@ fn reversed_renaming_avoids_dangling_site_reference_aliases() {
     let bad_seg = &seen_graph.sites[0].alternatives[0].segments[0];
     assert_eq!(bad_seg.start, "n000001");
 }
+
+#[test]
+fn rename_reversed_renames_an_open_site_rooms_request_and_passes_its_sites_conflict_through() {
+    // A room's request of a graph of sites: its request's site, slot and
+    // alternatives' items renamed as a first request's are, and its
+    // conflict, of the failure's names, with the sites that it implicates
+    // and each alternative's own conflict, passed through as round 1 gave
+    // it; and a failure whose conflict holds them passed back unchanged.
+    use graph_rust_proto::ledare::routing::{Alternative, Site, SlotBinding};
+    use lowering_rust_proto::ledare::lowering::{
+        AlternativeConflict, Conflict, ConflictRow, Failure, SiteConflict, Term,
+    };
+    let dir = temp_dir("rename_open_site_room");
+    let record_dir = dir.join("recorded");
+    let via = |name: &str| Node {
+        kind: Some(node::Kind::Via(Box::new(Via {
+            name: name.into(),
+            bottom: "m1".into(),
+            top: "m2".into(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let graph = Graph {
+        nodes: vec![via("v_a")],
+        sites: vec![Site {
+            name: "s".into(),
+            slots: vec!["s.via".into()],
+            alternatives: vec![Alternative {
+                name: "one".into(),
+                nodes: vec![via("s.one.v")],
+                bindings: vec![SlotBinding {
+                    slot: "s.via".into(),
+                    node: "s.one.v".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let names = renaming::reversed_names(&graph, &[]);
+    let rn = |old: &str| names[old].clone();
+    let first_req = Request {
+        graph: MessageField::some(graph),
+        ..Default::default()
+    };
+    let row = |reason: &str| ConflictRow {
+        terms: vec![Term {
+            variable: format!("$site.{}.0", rn("s")),
+            coefficient: 1,
+            ..Default::default()
+        }],
+        reason: reason.into(),
+        names: vec![rn("s")],
+        ..Default::default()
+    };
+    let branch = Conflict {
+        rows: vec![row("its own")],
+        grid: 5,
+        of: 1,
+        chooses: true,
+        ..Default::default()
+    };
+    let conflict = Conflict {
+        rows: vec![row("joint")],
+        grid: 5,
+        of: 1,
+        chooses: true,
+        sites: MessageField::some(SiteConflict {
+            site: rn("s"),
+            sites: vec![rn("s")],
+            alternatives: vec![AlternativeConflict {
+                alternative: "one".into(),
+                conflict: MessageField::some(branch),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let seen_path = dir.join("room.seen.binpb");
+    let reply_path = dir.join("room.reply.binpb");
+    let failure = LoweringResult {
+        result: Some(result::Result::Failure(Box::new(Failure {
+            failure: Some(failure::Failure::Conflict(Box::new(
+                lowering_rust_proto::ledare::lowering::ConstraintFailure {
+                    conflict: MessageField::some(conflict.clone()),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }))),
+        limits: MessageField::some(default_limits()),
+        ..Default::default()
+    };
+    std::fs::write(&reply_path, failure.encode_to_vec()).unwrap();
+    let lower = write_reply_lower(&dir, "room.sh", &seen_path, &reply_path);
+    let out = run_proxy(
+        &[
+            format!("--real-lower={}", lower.display()),
+            format!("--record-dir={}", record_dir.display()),
+            "--rename=reversed".to_string(),
+            "--".to_string(),
+            "-".to_string(),
+            "-".to_string(),
+        ],
+        &LoweringRequest {
+            request: Some(lowering_request::Request::Room(Box::new(RoomRequest {
+                request: MessageField::some(first_req),
+                conflict: MessageField::some(conflict.clone()),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        }
+        .encode_to_vec(),
+    );
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let seen = LoweringRequest::decode_from_slice(&std::fs::read(&seen_path).unwrap()).unwrap();
+    let Some(lowering_request::Request::Room(room)) = seen.request else {
+        panic!("a room's request");
+    };
+    let site = &room.request.as_option().unwrap().graph.sites[0];
+    assert_eq!(site.name, rn("s"));
+    assert_eq!(site.slots, [rn("s.via")]);
+    assert_eq!(site.alternatives[0].name, "one");
+    assert_eq!(site.alternatives[0].bindings[0].node, rn("s.one.v"));
+    assert_eq!(room.conflict.as_option().unwrap(), &conflict);
+    assert_eq!(out.stdout, failure.encode_to_vec());
+}

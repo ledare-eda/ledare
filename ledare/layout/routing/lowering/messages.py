@@ -95,6 +95,7 @@ from ledare.layout.routing.lowering.message_parts import (
 from ledare.layout.routing.lowering.metric import (
     CHOICE,
     DIGITS,
+    AlternativeConflict,
     Axis,
     BoxDependent,
     Conflict,
@@ -105,6 +106,7 @@ from ledare.layout.routing.lowering.metric import (
     Room,
     Row,
     RowGap,
+    SiteConflict,
     Unanchored,
     UnspecifiedGeometry,
     WorkLimit,
@@ -865,6 +867,20 @@ def _conflict_message(conflict: Conflict) -> lowering_pb2.Conflict:
             factors=[_factor_text(f, i) for i, f in enumerate(conflict.factors)]
         )
         present(message.factors, factors)
+    if conflict.sites is not None:
+        present(message.sites, _site_conflict_message(conflict.sites))
+    return message
+
+
+def _site_conflict_message(sites: SiteConflict) -> lowering_pb2.SiteConflict:
+    message = lowering_pb2.SiteConflict(site=sites.site, sites=sites.sites)
+    for a in sites.alternatives:
+        alternative = lowering_pb2.AlternativeConflict(
+            alternative=a.alternative, excluded=a.excluded
+        )
+        if a.conflict is not None:
+            present(alternative.conflict, _conflict_message(a.conflict))
+        message.alternatives.append(alternative)
     return message
 
 
@@ -893,6 +909,9 @@ def _conflict_of(message: lowering_pb2.Conflict, field: str) -> Conflict:
             raise ValueError(
                 f"{field}.factors: {len(factors)} for {len(rows)} rows, one each"
             )
+    sites = None
+    if message.HasField("sites"):
+        sites = _site_conflict_of(message.sites, f"{field}.sites")
     return Conflict(
         rows,
         message.grid,
@@ -901,7 +920,28 @@ def _conflict_of(message: lowering_pb2.Conflict, field: str) -> Conflict:
         message.stopped,
         message.off_grid,
         message.chooses,
+        sites,
     )
+
+
+def _site_conflict_of(message: lowering_pb2.SiteConflict, field: str) -> SiteConflict:
+    """The sites that a conflict implicates: refused where an alternative
+    is neither ruled out nor of a conflict, or is both."""
+    alternatives = []
+    for i, a in enumerate(message.alternatives):
+        at = f"{field}.alternatives[{i}]"
+        conflict = (
+            _conflict_of(a.conflict, f"{at}.conflict")
+            if a.HasField("conflict")
+            else None
+        )
+        if (not a.excluded) == (conflict is None):
+            raise ValueError(
+                f"{at}: {a.alternative!r}, either ruled out with why or of a "
+                "conflict, one of the two"
+            )
+        alternatives.append(AlternativeConflict(a.alternative, a.excluded, conflict))
+    return SiteConflict(message.site, tuple(message.sites), tuple(alternatives))
 
 
 def _integer(text: str, field: str) -> int:
@@ -1420,6 +1460,16 @@ def _constraint_error_of(
 
 
 def _check_text(conflict: Conflict, field: str) -> None:
+    """`_check_own_text` of ``conflict``, then of each of its sites'
+    alternatives' conflicts."""
+    _check_own_text(conflict, field)
+    if conflict.sites is not None:
+        for i, a in enumerate(conflict.sites.alternatives):
+            if a.conflict is not None:
+                _check_text(a.conflict, f"{field}.sites.alternatives[{i}].conflict")
+
+
+def _check_own_text(conflict: Conflict, field: str) -> None:
     """Refuse ``conflict`` where the text that describes it can't be
     written (`Conflict.describe`), in the order that the text reads it:
     where the excess that its factors add up to, which its head says, is

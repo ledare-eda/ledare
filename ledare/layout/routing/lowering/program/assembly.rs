@@ -2782,6 +2782,7 @@ enum Outcome {
 }
 
 pub mod site_decide;
+pub mod site_diagnosis;
 mod site_locals;
 mod site_orders;
 mod site_symmetry;
