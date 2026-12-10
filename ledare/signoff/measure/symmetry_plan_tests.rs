@@ -219,10 +219,7 @@ fn requests_are_deduplicated_and_comparisons_are_unchanged() {
             ..Default::default()
         })
         .collect();
-    let bound = expectations::statistics::sigma(&samples, None)
-        .unwrap()
-        .0
-        .lower;
+    let bound = expectations::statistics::sigma(&samples).unwrap().0.lower;
     assert_eq!(reduced.sigmas, vec![((unit.encode_to_vec(), 5e-6), bound)]);
     // The report's comparison of the groups at that calibration.
     let mut readings = SymmetryReadings {

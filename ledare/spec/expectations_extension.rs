@@ -227,39 +227,30 @@ mod _expectations {
     }
 
     /// `samples`, `ledare.Quantity`'s bytes, as numbers in one unit, and
-    /// that unit: `unit`, or their normative unit, of the statistic named
-    /// `statistic` (`statistics::samples`).
+    /// that unit, their normative unit, of the statistic named `statistic`
+    /// (`statistics::samples`).
     #[pyfunction]
     fn samples(
         samples: Vec<Bound<'_, PyBytes>>,
-        unit: Option<&str>,
         statistic: &str,
         error: &Bound<'_, PyType>,
     ) -> PyResult<(Vec<f64>, String)> {
-        statistics::samples(&quantities(&samples)?, unit, statistic)
+        statistics::samples(&quantities(&samples)?, statistic)
             .map_err(|refusal| undefined(error, refusal))
     }
 
     /// The standard deviation of `samples`, `ledare.Quantity`'s bytes, in
-    /// `unit` or their normative unit, with its bounds (`statistics::sigma`).
+    /// their normative unit, with its bounds (`statistics::sigma`).
     #[pyfunction]
-    fn sigma(
-        samples: Vec<Bound<'_, PyBytes>>,
-        unit: Option<&str>,
-        error: &Bound<'_, PyType>,
-    ) -> PyResult<Estimate> {
-        Estimate::of(error, statistics::sigma(&quantities(&samples)?, unit))
+    fn sigma(samples: Vec<Bound<'_, PyBytes>>, error: &Bound<'_, PyType>) -> PyResult<Estimate> {
+        Estimate::of(error, statistics::sigma(&quantities(&samples)?))
     }
 
-    /// The mean of `samples`, `ledare.Quantity`'s bytes, in `unit` or their
-    /// normative unit, with its bounds (`statistics::mean`).
+    /// The mean of `samples`, `ledare.Quantity`'s bytes, in their normative
+    /// unit, with its bounds (`statistics::mean`).
     #[pyfunction]
-    fn mean(
-        samples: Vec<Bound<'_, PyBytes>>,
-        unit: Option<&str>,
-        error: &Bound<'_, PyType>,
-    ) -> PyResult<Estimate> {
-        Estimate::of(error, statistics::mean(&quantities(&samples)?, unit))
+    fn mean(samples: Vec<Bound<'_, PyBytes>>, error: &Bound<'_, PyType>) -> PyResult<Estimate> {
+        Estimate::of(error, statistics::mean(&quantities(&samples)?))
     }
 
     /// The quantiles of `degrees` degrees of freedom that the crate holds,

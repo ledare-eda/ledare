@@ -145,15 +145,16 @@ fn a_literal_formula_reads_as_its_literal_where_the_evaluator_tells_them_apart()
             "temp - q(\"20 degC\")",
             "q(\"40 degC\") - q(\"20 degC\")",
         ),
+        // A level composes with a gain by ratio, and two differ by one.
         (
             "level = q(\"10 dBm\")",
-            "level + q(\"3 dB\")",
-            "q(\"10 dBm\") + q(\"3 dB\")",
+            "level * q(\"3 dB\")",
+            "q(\"10 dBm\") * q(\"3 dB\")",
         ),
         (
             "level = q(\"10 dBm\")",
-            "level - q(\"7 dBm\")",
-            "q(\"10 dBm\") - q(\"7 dBm\")",
+            "level / q(\"7 dBm\")",
+            "q(\"10 dBm\") / q(\"7 dBm\")",
         ),
         (
             "t = condition().temperature",

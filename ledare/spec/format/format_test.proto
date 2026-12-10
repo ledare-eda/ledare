@@ -70,6 +70,10 @@ message TestRequirements {
   // whole, `codes = r().codes`.
   repeated int32 codes = 9;
   repeated double fractions = 10;
+  // A gain's least in dB, which a spec holds a gain to through a
+  // conversion, and a power's most as a level.
+  ledare.Quantity min_gain_db = 11 [(ledare.dimension) = "dB"];
+  ledare.Quantity max_power = 12 [(ledare.dimension) = "dBm"];
 }
 
 // Lists of the PDK's descriptor's kind, read as `pdk()` reads them: a

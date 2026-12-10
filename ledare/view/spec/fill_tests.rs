@@ -13,7 +13,7 @@ fn a_limit_of_requirements_alone_is_its_value_and_the_names_that_it_reads() {
     let view = made();
     let gain = &view.tests[0].expectations[0];
     assert_eq!(gain.kind, "at_least");
-    assert_eq!(gain.value, "gain.gain");
+    assert_eq!(gain.value, "amplitude_db(gain.gain)");
     assert_eq!(gain.measures, vec!["gain".to_string()]);
     let limit = gain.limits[0].evaluated.as_option();
     assert_eq!(shown(limit), "30 dB");
@@ -705,7 +705,7 @@ spec(
             conditions = grid,
             measures = [gain := bench().gain],
             expect = [
-                at_least(gain.gain, r().min_gain, label = "gain"),
+                at_least(amplitude_db(gain.gain), r().min_gain, label = "gain"),
             ],
         ),
     },
@@ -1066,7 +1066,7 @@ spec(
                 ],
             ),
             measures = [gain := bench().gain],
-            expect = [at_least(gain.gain, r().min_gain, label = "gain")],
+            expect = [at_least(amplitude_db(gain.gain), r().min_gain, label = "gain")],
         ),
     },
 )
@@ -1168,7 +1168,7 @@ spec(
                 at_least(shifted, bound, label = "shifted"),
                 at_most(max_low, q("1 V"), label = "max_low"),
                 at_least(
-                    each({"closed": shifted, "open": open_v}),
+                    each({"closed": amplitude_db(shifted), "open": amplitude_db(open_v)}),
                     r().min_gain,
                     label = "{}_gain",
                 ),

@@ -102,7 +102,7 @@ fn the_limits_that_specs_compute() {
         "1",
     );
     is(
-        eval("20 * log10(0.5 / (accuracy * beta)) * q(\"1 dB\")", &names),
+        eval("amplitude_db(0.5 / (accuracy * beta))", &names),
         gain,
         "dB",
     );
@@ -142,7 +142,13 @@ fn each_construct() {
         "V",
     );
     is(eval("sqrt(q(\"4 V^2\"))", &[]), 2.0, "V");
-    is(eval("abs(-q(\"3 dB\"))", &[]), 3.0, "dB");
+    is(eval("abs(-q(\"3 V\"))", &[]), 3.0, "V");
+    is(
+        eval("q(\"10 dB\") * q(\"20 dB\") / q(\"3 dB\")", &[]),
+        27.0,
+        "dB",
+    );
+    is(eval("q(\"-20 dBV\") * q(\"20 dB\")", &[]), 0.0, "dBV");
     is(eval("q(\"3 V\") ** 0", &[]), 1.0, "1");
 }
 
@@ -320,8 +326,18 @@ fn the_checks_errors_point_into_the_text() {
     assert_eq!(
         mistyped("2 * q(\"10 dBm\")", &[]),
         [
-            "1:1: can't multiply 1 (at 1:1) by dBm (at 1:5): a level takes no scale, as 2 times \
-             10 dBm isn't 20 dBm: shift it by a difference in dB, or scale its value in W"
+            "1:1: can't multiply 1 (at 1:1) by dBm (at 1:5): a number never scales a level, as \
+             2 times 10 dBm isn't 20 dBm: shift it by a gain in dB, level * gain, or scale its \
+             value in W, to(x, \"W\")"
+        ]
+    );
+    assert_eq!(
+        mistyped("0.9 * r.min_dc_gain", &[("r.min_dc_gain", 45.0, "dB")]),
+        [
+            "1:1: can't multiply 1 (at 1:1) by dB (at 1:7): a number never scales a value in dB, \
+             as 0.9 * x could mean 0.9 of its dB, 90 % of its amplitude or 90 % of its power: \
+             write x ** 0.9 for 0.9 of its dB, or amplitude_db(0.9 * amplitude_ratio(x)) or \
+             power_db(0.9 * power_ratio(x)) for 90 % of its amplitude or of its power"
         ]
     );
     let errors = mistyped("q(\"4 V\") ** 0.333", &[]);
@@ -402,8 +418,8 @@ fn to_states_a_value_in_a_unit() {
     let names = [("budget", 0.000161, "V"), ("gradient", 10.0, "V/m")];
     let length = eval("to(budget / gradient, \"m\")", &names);
     assert_eq!((length.value, length.unit.as_str()), (0.000161 / 10.0, "m"));
-    let gain = eval("to(q(\"100 V/V\"), \"dB\")", &[]);
-    assert_eq!((gain.value, gain.unit.as_str()), (40.0, "dB"));
+    let power = eval("to(q(\"100 mW\"), \"dBm\")", &[]);
+    assert_eq!((power.value, power.unit.as_str()), (20.0, "dBm"));
     assert_eq!(
         refused("to(x, \"Vx\")"),
         [

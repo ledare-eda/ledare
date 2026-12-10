@@ -38,9 +38,9 @@
 //!   dimensioned value's exponent; and every formula read somewhere;
 //! - each axis of the block's own, `sweep("iin", q("5e-6 A"), ...)`: its
 //!   values quantities written in place, every unit of every sweep of its
-//!   name in the spec of one dimension and one kind with every other, and
-//!   none a level of a ratio alone, `dB`, of no dimension to type a read
-//!   in; every expression that reads it, `condition()["iin"]`, through
+//!   name in the spec of one dimension and one kind with every other, of
+//!   `dB` too, which is of a dimension of its own; every expression that
+//!   reads it, `condition()["iin"]`, through
 //!   formulas too, typed at each of its units, and of its other axes', and
 //!   at each case of each table and each entry of each dict by key that it
 //!   reads, at most `MOST_UNIT_CHOICES`
@@ -699,9 +699,6 @@ enum Swept {
     /// pairwise, so that a read typed in one means what it does in the
     /// other; `check` types it in each.
     Typed(Vec<Stated>),
-    /// Its units, levels of a ratio alone, as `dB`, which don't say whether
-    /// it is of `V/V` or `W/W`: no dimension to type a read in.
-    Ambiguous(Vec<String>),
     /// Its sweeps' units are of two dimensions or kinds, which a diagnostic
     /// at a sweep says.
     Faulty,
@@ -718,9 +715,9 @@ enum Unlike {
 /// dimension where a value converts from one to the other, and of one kind
 /// where they are both linear, both levels, both slopes or both absolute
 /// temperatures (`quantity::kind`): a read typed in one is so typed in the
-/// other, where `dB` and `W/W`, of one dimension, aren't, as `dB` times `W`
-/// means nothing. Each two are compared, not each with the first: `dB`, of
-/// the dimension of both `V/V` and `W/W`, joins no two of them.
+/// other, where `dBm` and `W`, of one dimension, aren't, as `dBm` times a
+/// gain in dB is a level and `W` times one nothing. Each two are compared,
+/// not each with the first.
 fn unlike(other: &str, unit: &str) -> Option<Unlike> {
     if other == unit {
         return None;
@@ -1196,13 +1193,30 @@ fn at(place: &crate::model::Place) -> Option<At> {
 
 /// Whether an expression in `unit` may stand where a bench's value of
 /// `dimension` does, a type's parameter, an element's value or a fixture's
-/// parameter: where it converts to it, of any kind, or where `dimension` is
-/// `any`. The loader holds a file's quantity to its field's kind too
-/// (`quantity::of_dimension`); what a bench's expression may convert of a
-/// value in dB or a level is what its arithmetic says, which these checks
-/// leave to it.
+/// parameter: where it converts to it, or where `dimension` is `any`. So a
+/// level stands for a value of its linear unit, converted as a comparison
+/// converts it, `q("-10 dBm")` for a parameter in `W`, and a value in dB for
+/// none of a linear unit's, as dB converts to none: `q("20 dB")` for a
+/// parameter in `V/V` is refused, and `amplitude_ratio(q("20 dB"))` states
+/// the ratio. The loader holds a file's quantity to its field's kind too
+/// (`quantity::of_dimension`).
 fn converts(unit: &str, dimension: &str) -> bool {
     dimension == quantity::ANY || quantity::same_dimension(unit, dimension) == Ok(true)
+}
+
+/// Why an expression in `unit` doesn't stand where a value of `dimension`
+/// does (`converts`): of a value in dB for a ratio's, what states it as one.
+fn no_dimension(what: &str, dimension: &str, unit: &str) -> String {
+    let hint = if quantity::unspecified_ratio_level(unit) == Ok(true)
+        && bounds::logarithmic_compound(unit) == Ok(false)
+        && quantity::is_ratio(dimension) == Ok(true)
+    {
+        ": a value in dB converts to no linear unit, and amplitude_ratio(x) or power_ratio(x) \
+         states it as a ratio, of amplitudes or of powers"
+    } else {
+        ""
+    };
+    format!("{what} is of dimension {dimension}, and this is in {unit}{hint}")
 }
 
 impl<'s> Checker<'s> {
@@ -1387,14 +1401,19 @@ impl Checker<'_> {
         // A dimensioned value's exponent is read exactly, as the fraction
         // that its written numbers make; a formula's value, which isn't a
         // literal, the evaluator reads as a double, refusing it there in
-        // words that don't say why. A dimensionless value's exponent is
-        // evaluated, written or named alike.
+        // words that don't say why. A dimensionless value's exponent, and a
+        // value in dB's, whose unit no exponent changes, is evaluated,
+        // written or named alike.
         if resolved {
             let trees = std::iter::once(&converted.tree)
                 .chain(converted.statistics.iter().map(|read| &read.argument));
             for (base, location) in trees.flat_map(|tree| exponent_reads(tree, &formulas)) {
-                let dimensioned = check_units(base, &units)
-                    .is_ok_and(|checked| quantity::convert(1.0, checked.unit(), "1").is_err());
+                let dimensioned = check_units(base, &units).is_ok_and(|checked| {
+                    let unit = checked.unit();
+                    quantity::convert(1.0, unit, "1").is_err()
+                        && !(quantity::unspecified_ratio_level(unit) == Ok(true)
+                            && bounds::logarithmic_compound(unit) == Ok(false))
+                });
                 if dimensioned {
                     self.error(
                         file,
@@ -1595,7 +1614,17 @@ impl Checker<'_> {
                 );
                 None
             }
-            valued => valued,
+            // A sum or a peak-to-peak of values in dB, of levels or of a
+            // compound unit with a logarithmic part, which compose by ratio
+            // or take no arithmetic (`bounds::reduction_unit`).
+            Some(valued) => match bounds::reduction_unit(word, &valued.unit) {
+                Ok(()) => Some(valued),
+                Err(why) => {
+                    self.error(file, At::of(&expression.place), why.to_string());
+                    None
+                }
+            },
+            None => None,
         };
         self.crossable.set(false);
         let crossings = std::mem::take(&mut *self.crossings.borrow_mut());
@@ -1910,7 +1939,7 @@ impl Checker<'_> {
             self.error(
                 file,
                 at(&expression.place),
-                format!("{what} is of dimension {dimension}, and this is in {unit}"),
+                no_dimension(what, dimension, &unit),
             );
             return None;
         }
@@ -2122,12 +2151,6 @@ impl Checker<'_> {
                     }],
                     ..Named::figure(unit.clone(), false)
                 });
-            }
-            Some(Swept::Ambiguous(units)) => {
-                return Err(Some(format!(
-                    "{read} reads an axis swept in {} alone, a level of a ratio, which doesn't say whether it is of V/V or of W/W, so a read of it has no dimension to be typed in: state its values in V/V or in W/W, as q(\"1 V/V\")",
-                    listed(units)
-                )));
             }
             Some(Swept::Faulty) => return Err(None),
             None => {}
@@ -2797,10 +2820,17 @@ impl Checker<'_> {
             Ok(_) => {}
         }
         let unit = checked.unit().to_string();
-        // Every spec statistic calls the core with `unit = None`, so samples
-        // whose exact unit has no normative unit (such as `dB`, `dB/Hz`, or
-        // `g^34`) are refused at run time (`ledare/spec/runner/evaluation.rs`);
-        // refuse them here only when the samples' unit is exact statically.
+        // Samples in dB, levels or a compound unit with a logarithmic part,
+        // which no statistic or sensitivity takes: the kind is the typing's,
+        // whatever unit a file states, so this is refused before a run,
+        // which the run and the core refuse alike (`bounds::statistic_unit`).
+        if let Err(why) = bounds::statistic_unit(statistic.name, &unit) {
+            self.error(file, read.at, why.to_string());
+            return None;
+        }
+        // Samples whose exact unit has no normative unit (as `g^34`) are
+        // refused at run time (`ledare/spec/runner/evaluation.rs`); refuse
+        // them here only when the samples' unit is exact statically.
         if expression_exact(&read.argument, &named_fixed) && quantity::normative(&unit).is_err() {
             self.error(
                 file,
@@ -4622,8 +4652,6 @@ impl Checker<'_> {
                     // Its sweep's or column's diagnostic says why, so that no
                     // read of it is refused besides.
                     Swept::Faulty
-                } else if quantity::unspecified_ratio_level(&units[0].0).unwrap_or(false) {
-                    Swept::Ambiguous(units.into_iter().map(|(unit, _)| unit).collect())
                 } else {
                     Swept::Typed(units)
                 };
@@ -5066,11 +5094,16 @@ impl Checker<'_> {
                     && !quantity::same_dimension(value, &bound.unit).unwrap_or(false)
                 {
                     let unit = &bound.unit;
+                    // A value in dB and a linear one, which no comparison
+                    // relates, say what converts them.
+                    let why = bounds::decibels_apart(value, unit).unwrap_or_else(|| {
+                        "hold a figure to a limit of its own dimension".to_string()
+                    });
                     checker.error(
                         file,
                         at(&limit.place),
                         format!(
-                            "{label}'s value is in {value} and its {what} in {unit}, two dimensions: hold a figure to a limit of its own dimension"
+                            "{label}'s value is in {value} and its {what} in {unit}, two dimensions: {why}"
                         ),
                     );
                     return None;
@@ -5500,6 +5533,12 @@ impl Checker<'_> {
             }
         }
         let valued = valued?;
+        // A peak-to-peak of values in dB, of levels or of a compound unit
+        // with a logarithmic part (`bounds::reduction_unit`).
+        if let Err(why) = bounds::reduction_unit(word, &valued.unit) {
+            self.error(file, At::of(&expression.place).or(place), why.to_string());
+            return None;
+        }
         // Where the conditions don't expand, a diagnostic says why.
         let axes = axes?;
         if !axes.partial.is_empty() {
@@ -6416,65 +6455,15 @@ fn expression_exact(expr: &Expr<Location>, named_fixed: &BTreeMap<Vec<String>, b
     }
 }
 
-/// Derives the converting amplitude- and power-ratio linear units for an
-/// unspecified ratio level (`dB`, `dB/Hz`, `dB/Hz^(1/2)`, `dB/kHz`, ...),
-/// keeping any density denominator. Every returned unit converts from `unit`
-/// and has a normative unit.
-fn ratio_level_linear_units(unit: &str) -> Vec<String> {
-    if quantity::unspecified_ratio_level(unit) != Ok(true) {
-        return Vec::new();
-    }
-    let mut result = Vec::new();
-    for denom in [None, Some("Hz"), Some("Hz^(1/2)")] {
-        for base in ["V/V", "W/W"] {
-            let candidate = match denom {
-                None => base.to_string(),
-                Some(per) => match quantity::quotient(base, per) {
-                    Ok(q) => q,
-                    Err(_) => continue,
-                },
-            };
-            if quantity::same_dimension(unit, &candidate) == Ok(true)
-                && quantity::normative(&candidate).is_ok()
-            {
-                result.push(candidate);
-            }
-        }
-    }
-    result
-}
-
 /// Diagnostic wording when a `.spec` statistic (`sigma`, `mean`,
 /// `threshold_sensitivity`, or `current_factor_sensitivity`) reads samples in
-/// units with no normative unit (such as `dB`, `dB/Hz`, `dB/Hz^(1/2)`, or
-/// `g^34`). Shared between static checking and `ledare/spec/runner/evaluation.rs`,
-/// recommending only converting `.spec` forms (whereas `ledare/spec/statistics.rs`
-/// keeps its `unit=` guidance for direct core API callers).
+/// units with no normative unit, as `g^34`, whose normative spelling passes
+/// the unit grammar's bounds; samples in dB, levels and compound units with
+/// a logarithmic part are refused before, in words of their own
+/// (`bounds::statistic_unit`). Shared between static checking and
+/// `ledare/spec/runner/evaluation.rs`.
 pub fn no_normative_unit(statistic: &str, units: &[&str]) -> String {
     let shown = units.join(", ");
-    if !units.is_empty()
-        && units
-            .iter()
-            .all(|u| quantity::unspecified_ratio_level(u) == Ok(true))
-    {
-        let mut candidates = ratio_level_linear_units(units[0]);
-        candidates.retain(|candidate| {
-            units
-                .iter()
-                .all(|u| quantity::same_dimension(u, candidate).unwrap_or(false))
-        });
-        if !candidates.is_empty() {
-            let forms: Vec<String> = candidates
-                .iter()
-                .map(|c| format!("{statistic}(to(..., {}))", crate::print::quote(c)))
-                .collect();
-            return format!(
-                "{statistic}: samples in {shown} establish no normative unit; state them in their linear unit, {}",
-                forms.join(" or ")
-            );
-        }
-        return format!("{statistic}: samples in {shown} establish no normative unit");
-    }
     if !units.is_empty()
         && units.iter().all(|u| {
             quantity::check_unit(u).is_ok()

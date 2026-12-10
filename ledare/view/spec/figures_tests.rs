@@ -144,10 +144,9 @@ fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stand
     // bare has it, 30 dB.
     let spec = |value: &str| -> &'static str {
         let text = crate::testing::SPEC.replace(
-            "at_least(gain.gain, r().min_gain",
+            "at_least(amplitude_db(gain.gain), r().min_gain",
             &format!("at_least({value}, r().min_gain"),
         );
-        assert_ne!(text, crate::testing::SPEC);
         Box::leak(text.into_boxed_str())
     };
     let limits = |at: f64| {
@@ -184,7 +183,7 @@ fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stand
     assert!(power.contains("\"bf\":[\"gain\",\"gain\"]"), "{power}");
     assert!(power.contains(&limits(60.0)), "{power}");
     // Of any other expression of the field, none.
-    let (other, line) = page("abs(gain.gain)");
+    let (other, line) = page("amplitude_db(abs(gain.gain))");
     assert_eq!(line.converted_from, "");
     assert!(!other.contains("\"bf\":[\"gain\",\"gain\"]"), "{other}");
 }

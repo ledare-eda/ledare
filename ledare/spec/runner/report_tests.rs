@@ -664,6 +664,36 @@ fn each_and_worst_read_across_a_collection_by_its_keys_in_its_order() {
 }
 
 #[test]
+fn a_peak_to_peak_or_a_sum_of_levels_is_refused_where_the_run_reduces_it() {
+    // The run refuses what the checker does, in its words, where it reduces
+    // a collection, as levels compose by ratio.
+    for (expectation, words) in [
+        (
+            r#"at_most(peak_to_peak(to(gain.tracks.voltages["tail"], "dBV")), q("20 dB"), label = "dbv_pp"),"#,
+            "peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB",
+        ),
+        (
+            r#"at_most(sum(to(gain.tracks.voltages["tail"], "dBV")), q("20 dBV"), label = "dbv_sum"),"#,
+            "sum(...) adds, and levels, as in dBV, have no sum: their values add in V, sum(to(x, \"V\"))",
+        ),
+    ] {
+        let found = simple_report(
+            &TESTS.replace(
+                r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+                expectation,
+            ),
+            &extracted(&pool(), &gains()),
+        );
+        assert!(!found.errors.is_empty(), "{expectation}");
+        assert!(
+            found.errors.iter().all(|e| e.message.ends_with(words)),
+            "{:?}",
+            found.errors
+        );
+    }
+}
+
+#[test]
 fn greatest_least_and_peak_to_peak_evaluate_collections_and_record_members() {
     let pool = pool();
     let coupling_block = |entries: &[(&str, f64)]| BlockUnderTest {
@@ -733,8 +763,6 @@ fn greatest_least_and_peak_to_peak_evaluate_collections_and_record_members() {
                 r#"at_most(peak_to_peak(gain.fractions), q("1 1"), label = "frac_pp"),"#,
                 "\n",
                 r#"at_most(peak_to_peak(ln(gain.fractions)), q("2 1"), label = "num_pp"),"#,
-                "\n",
-                r#"at_most(peak_to_peak(to(gain.tracks.voltages["tail"], "dBV")), q("20 dB"), label = "dbv_pp"),"#,
                 "\n",
                 r#"at_most(greatest(to(gain.tracks.voltages["tail"], "dBV")), q("30 dBV"), label = "dbv_hi"),"#,
                 "\n",
@@ -860,26 +888,7 @@ fn greatest_least_and_peak_to_peak_evaluate_collections_and_record_members() {
             None
         ))
     );
-    // Levels (dBV): peak_to_peak is in dB with no_relative_margin; greatest keeps dBV.
-    let dbv_pp = first_of("dbv_pp");
-    let expected_db = 20.0 * (9.0_f64).log10() - 20.0 * (3.0_f64).log10();
-    assert!(
-        (dbv_pp.value - expected_db).abs() < 1e-12,
-        "{}",
-        dbv_pp.value
-    );
-    assert_eq!(dbv_pp.unit, "dB");
-    assert!(dbv_pp.no_relative_margin);
-    assert_eq!(
-        dbv_pp.collection_reduction.as_option(),
-        Some(&reduction(
-            ReductionKind::PEAK_TO_PEAK,
-            2,
-            Some("b"),
-            Some("a"),
-            None
-        ))
-    );
+    // Levels (dBV): greatest keeps dBV, which only orders them.
     let dbv_hi = first_of("dbv_hi");
     assert!((dbv_hi.value - 20.0 * (9.0_f64).log10()).abs() < 1e-12);
     assert_eq!(dbv_hi.unit, "dBV");
@@ -1119,8 +1128,8 @@ fn greatest_least_and_peak_to_peak_evaluate_collections_and_record_members() {
     );
 
     // 8. Keyed dict with mixed units (mV and V; dBm and dBW) converts into the
-    // first member's unit before comparing and takes difference_unit for
-    // peak_to_peak.
+    // first member's unit before comparing, a level's composed with a gain in
+    // dB by ratio, and takes difference_unit for a linear peak_to_peak.
     let two = coupling_block(&[("a", 1.0), ("b", 1.0)]);
     let r_mixed = coupling_report(
         "swings = {\"a\": q(\"500 mV\"), \"b\": q(\"1 V\")}\n\n",
@@ -1143,7 +1152,7 @@ fn greatest_least_and_peak_to_peak_evaluate_collections_and_record_members() {
         "powers = {{\"a\": q(\"0 dBm\"), \"b\": q(\"-27 dBW\")}}\n\n{}",
         crate::tests::spec_text(&TESTS.replace(
             r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
-            r#"at_most(peak_to_peak(powers + to(gain.tracks.voltages["tail"] / q("1 V") - gain.tracks.voltages["tail"] / q("1 V") + q("1 V/V"), "dB")), q("5 dB"), label = "p"),"#,
+            r#"at_most(greatest(powers * amplitude_db(gain.tracks.voltages["tail"] / gain.tracks.voltages["tail"])), q("5 dBm"), label = "p"),"#,
         ))
     );
     let r_mixed_levels = report_of(
@@ -1156,22 +1165,22 @@ fn greatest_least_and_peak_to_peak_evaluate_collections_and_record_members() {
     )
     .expect("a report");
     assert_eq!(r_mixed_levels.errors, Vec::new());
-    // -27 dBW = +3 dBm; spread is 3 dB.
+    // -27 dBW = +3 dBm, the greatest, times a gain of 0 dB.
     let mixed_p = r_mixed_levels
         .measurements
         .iter()
         .find(|m| m.label == "p")
         .expect("p");
     assert!((mixed_p.value - 3.0).abs() < 1e-12);
-    assert_eq!(mixed_p.unit, "dB");
+    assert_eq!(mixed_p.unit, "dBm");
     assert!(mixed_p.no_relative_margin);
     assert_eq!(
         mixed_p.collection_reduction.as_option(),
         Some(&reduction(
-            ReductionKind::PEAK_TO_PEAK,
+            ReductionKind::GREATEST,
             2,
             Some("b"),
-            Some("a"),
+            None,
             None
         ))
     );
@@ -1253,7 +1262,7 @@ fn every_keeps_all_members_in_a_reports_shard_including_statistics() {
             .into_iter()
             .map(|g| q(g * scale, "V"))
             .collect();
-        let est = sigma(&xs, None).unwrap().scaled(3.0).unwrap().0;
+        let est = sigma(&xs).unwrap().scaled(3.0).unwrap().0;
         let member = &spread_m.every.members[idx];
         assert_eq!(member.value.to_bits(), est.upper.to_bits());
         assert_eq!(
@@ -1282,7 +1291,7 @@ fn every_keeps_all_members_in_a_reports_shard_including_statistics() {
             .into_iter()
             .map(|g| q(g * scale, "V"))
             .collect();
-        let est = mean(&xs, None)
+        let est = mean(&xs)
             .unwrap()
             .minus(&q(2.0, "V"))
             .unwrap()
@@ -1927,7 +1936,7 @@ fn each_reads_across_a_populations_figures_key_by_key() {
             let samples: Vec<Quantity> = (0..3)
                 .map(|sample| q(gains[&format!("mismatch/0/gains/{sample}")] * scale, "V"))
                 .collect();
-            let spread = sigma(&samples, None).expect("a sigma");
+            let spread = sigma(&samples).expect("a sigma");
             recorded_at_most(
                 &format!("{key}_3sigma"),
                 Given::Statistic(spread.scaled(3.0).expect("scaled").0),
@@ -2033,7 +2042,7 @@ fn a_populations_statistics_are_the_expectation_cores() {
     let gains = gains();
     let found = simple_report(TESTS, &extracted(&pool, &gains));
     let samples_of = sampled(&gains, "mismatch/0/gains", 3);
-    let spread: Estimate = sigma(&samples_of, None).expect("a sigma");
+    let spread: Estimate = sigma(&samples_of).expect("a sigma");
     let limit = q(1.0, "V/V");
     let statistic = |estimate: Estimate| Given::Statistic(estimate.0);
     let expected = [
@@ -2045,7 +2054,7 @@ fn a_populations_statistics_are_the_expectation_cores() {
         recorded_at_most(
             "mean",
             statistic(
-                mean(&samples_of, None)
+                mean(&samples_of)
                     .expect("a mean")
                     .minus(&q(5.0, "V/V"))
                     .expect("less")
@@ -2075,7 +2084,7 @@ fn a_populations_statistics_are_the_expectation_cores() {
     // The gradients' worst, in the unit of the gains' differences over
     // the gradient's.
     let cases = sampled(&gains, "slopes/0/gains", 16);
-    let (numbers, stated) = samples(&cases, None, "gradient_sensitivities").expect("numbers");
+    let (numbers, stated) = samples(&cases, "gradient_sensitivities").expect("numbers");
     let per = sensitivity(&numbers.try_into().expect("sixteen"), &stated)
         .expect("a sensitivity")
         .threshold;
@@ -2118,9 +2127,9 @@ fn a_refused_call_fails_its_condition_before_any_expectation() {
 fn a_response_of_no_gain_fails_its_check_in_db_and_stops_nothing() {
     // A gain of 0 V/V is -inf dB: held to a least gain, to a band about
     // 0 dB and, through a derived value, to a limit that converts a number,
-    // it fails each, and every expectation after it records too. A gain
-    // converted is recorded as the core records the gain in V/V held to a
-    // limit in dB, at no gain too.
+    // it fails each, and every expectation after it records too. Composed
+    // as the 0 that it is, times a gain or to a power, it is -inf still, and
+    // fails alike.
     let tests = r#"
         "response": test(
             conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
@@ -2128,9 +2137,10 @@ fn a_response_of_no_gain_fails_its_check_in_db_and_stops_nothing() {
             derived = [level := amplitude_db(gain.gain)],
             expect = [
                 at_least(amplitude_db(gain.gain), q("6 dB"), label = "gain"),
-                at_least(gain.gain, q("6 dB"), label = "converted"),
+                at_least(amplitude_db(gain.gain) * q("20 dB"), q("6 dB"), label = "cascade"),
                 within(amplitude_db(gain.gain), q("0 dB"), factor = q("0.05 dB"), label = "passband"),
                 at_least(level, amplitude_db(2), label = "level"),
+                at_least(level ** 2, q("6 dB"), label = "squared"),
                 at_most(power_db(gain.gain), q("80 dB"), label = "leak"),
             ],
         ),
@@ -2150,15 +2160,10 @@ fn a_response_of_no_gain_fails_its_check_in_db_and_stops_nothing() {
             .filter(|m| m.label == label)
             .collect()
     };
-    for label in ["gain", "converted", "passband", "level", "leak"] {
+    for label in ["gain", "cascade", "passband", "level", "squared", "leak"] {
         assert_eq!(of(label).len(), 4, "{label}");
     }
-    for (converted, today) in of("gain").into_iter().zip(of("converted")) {
-        let mut today = today.clone();
-        today.label = "gain".to_string();
-        assert_eq!(*converted, today);
-    }
-    for label in ["gain", "passband", "level"] {
+    for label in ["gain", "cascade", "passband", "level", "squared"] {
         let none = of(label)[0];
         assert_eq!(
             (none.value, none.unit.as_str(), none.passed),
@@ -2190,22 +2195,21 @@ fn errors_saying<'r>(report: &'r SpecReport, words: &str) -> Vec<&'r str> {
         .collect()
 }
 
-const ZERO_RATIO: &str = "can't compute with -inf dB";
-
 #[test]
-fn a_dead_references_level_takes_no_arithmetic_in_a_reduction_over_conditions() {
-    // At tt's capped supply the reference has no gain: its level, -inf dB,
-    // subtracted would make that member +inf, which `greatest` would pick,
-    // passing however far each other member falls short. The member gives
-    // no value, so its group errs; ss's group is held as ever, and an
-    // ordering of the dead level, `least`, takes it as it stands.
+fn a_gain_over_a_dead_references_level_stops_in_a_reduction_over_conditions() {
+    // At tt's capped supply the reference has no gain: a gain over its
+    // level, -inf dB, is a division by 0, where their dB subtracted would
+    // make that member +inf, which `greatest` would pick, passing however
+    // far each other member falls short. The member gives no value, so its
+    // group errs; ss's group is held as ever, and an ordering of the dead
+    // level, `least`, takes it as it stands.
     let tests = r#"
         "response": test(
             conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
             measures = [out := bench().gain, ref := bench().gain],
             expect = [
                 at_most(least(amplitude_db(ref.gain), over = "supply", per = "corner"), q("0 dB"), label = "quietest"),
-                at_least(greatest(amplitude_db(out.gain) - amplitude_db(ref.gain), over = "supply", per = "corner"), q("6 dB"), label = "isolation"),
+                at_least(greatest(amplitude_db(out.gain) / amplitude_db(ref.gain), over = "supply", per = "corner"), q("6 dB"), label = "isolation"),
             ],
         ),
 "#;
@@ -2219,8 +2223,9 @@ fn a_dead_references_level_takes_no_arithmetic_in_a_reduction_over_conditions() 
             ]
         })
         .collect();
+    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
     let found = simple_report(tests, &extracted(&pool, &gains));
-    let refused = errors_saying(&found, ZERO_RATIO);
+    let refused = errors_saying(&found, "a division by 0");
     assert_eq!(refused.len(), 1, "{:?}", found.errors);
     assert!(
         refused[0].contains("greatest(...) over supply"),
@@ -2237,44 +2242,23 @@ fn a_dead_references_level_takes_no_arithmetic_in_a_reduction_over_conditions() 
 }
 
 #[test]
-fn a_zero_ratio_member_takes_no_sum_and_no_spread_of_a_collection() {
+fn a_zero_ratio_member_is_the_least_of_a_collection() {
     // The errors less 1 V, over 1 V: ratios of 0, 1 and 2, of which the
-    // first is -inf dB. Their sum would be -inf, under any most, and their
-    // spread +inf, over any least; the least of them takes it.
-    let level = r#"amplitude_db((gain.errors - q("1 V")) / q("1 V"))"#;
-    let tests = format!(
-        r#"
+    // first is -inf dB, which the least of them takes as it stands.
+    let tests = r#"
         "least": test(
             measures = [gain := bench().gain],
-            expect = [at_most(least({level}), q("0 dB"), label = "least")],
+            expect = [at_most(least(amplitude_db((gain.errors - q("1 V")) / q("1 V"))), q("0 dB"), label = "least")],
         ),
-        "total": test(
-            measures = [gain := bench().gain],
-            expect = [at_most(sum({level}), q("100 dB"), label = "total")],
-        ),
-        "spread": test(
-            measures = [gain := bench().gain],
-            expect = [at_least(peak_to_peak({level}), q("6 dB"), label = "spread")],
-        ),
-"#
-    );
+"#;
     let pool = pool();
-    let gains: BTreeMap<String, f64> = ["least", "total", "spread"]
-        .into_iter()
-        .map(|test| (format!("{test}/0/gain/0"), 1.0))
-        .collect();
-    let found = simple_report(&tests, &extracted(&pool, &gains));
+    let gains: BTreeMap<String, f64> = [("least/0/gain/0".to_string(), 1.0)].into();
+    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    assert_eq!(found.errors, Vec::new());
     let least = labelled(&found, "least");
     assert_eq!(least.len(), 1);
     assert_eq!((least[0].value, least[0].passed), (f64::NEG_INFINITY, true));
-    assert!(labelled(&found, "total").is_empty());
-    assert!(labelled(&found, "spread").is_empty());
-    let refused = errors_saying(&found, ZERO_RATIO);
-    assert_eq!(refused.len(), 2, "{:?}", found.errors);
-    for word in ["sum", "peak_to_peak"] {
-        let said = format!("{word}(...)'s figure of 0");
-        assert!(refused.iter().any(|r| r.contains(&said)), "{refused:?}");
-    }
 }
 
 /// The static checker's diagnostics of the runner tests' spec of `tests`,
@@ -2297,44 +2281,43 @@ fn checker_diagnostics(tests: &str) -> Vec<String> {
 }
 
 #[test]
-fn an_estimate_takes_no_shift_by_a_dead_references_level() {
-    // A spread of voltages over 1 V, stated in dB, less a reference's
-    // level, which the checker takes: of a reference of no gain, the shift
-    // would move the estimate and both its bounds to +inf.
+fn a_gain_over_a_dead_references_stops_instead_of_passing() {
+    // A gain in dB over a reference's of no gain, -inf dB, is a division by
+    // 0, refused as a linear one is, where their dB subtracted would be
+    // +inf, over any floor: the test stops at that condition and records
+    // the others, where the reference has a gain.
     let tests = r#"
-        "mismatch": test(
-            measures = [samples := monte_carlo(bench().gain, samples = 3), ref := bench().gain],
+        "response": test(
+            conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
+            measures = [gain := bench().gain],
             expect = [
-                at_most(
-                    to(sigma(samples.levels["tail"]) / q("1 V"), "dB") - amplitude_db(ref.gain),
-                    q("1 dB"),
-                    label = "spread",
-                ),
+                at_least(amplitude_db(q("10 V/V")) / amplitude_db(gain.gain), q("6 dB"), label = "over_reference"),
             ],
         ),
 "#;
     assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
     let pool = pool();
-    let with_reference = |reference: f64| {
-        let mut gains: BTreeMap<String, f64> = [4.5, 5.25, 6.0]
-            .into_iter()
-            .enumerate()
-            .map(|(sample, gain)| (format!("mismatch/0/samples/{sample}"), gain))
-            .collect();
-        gains.insert("mismatch/0/ref/0".to_string(), reference);
-        simple_report(tests, &extracted(&pool, &gains))
+    let gains: BTreeMap<String, f64> = [0.0, 1.0, 2.0, 1000.0]
+        .into_iter()
+        .enumerate()
+        .map(|(index, gain)| (format!("response/{index}/gain/0"), gain))
+        .collect();
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    let [error] = found.errors.as_slice() else {
+        panic!("one error: {:?}", found.errors);
     };
-    let live = with_reference(2.0);
-    assert_eq!(live.errors, Vec::new());
-    let [spread] = labelled(&live, "spread")[..] else {
-        panic!("one spread: {:?}", live.measurements);
-    };
-    assert_eq!(spread.unit, "dB");
-    assert!(spread.value.is_finite(), "{}", spread.value);
-    let dead = with_reference(0.0);
-    assert!(labelled(&dead, "spread").is_empty());
-    let refused = errors_saying(&dead, ZERO_RATIO);
-    assert_eq!(refused.len(), 1, "{:?}", dead.errors);
+    assert!(
+        error.message.contains("a division by 0"),
+        "{}",
+        error.message
+    );
+    let recorded: Vec<&Measurement> = found
+        .measurements
+        .iter()
+        .filter(|m| m.label == "over_reference")
+        .collect();
+    assert!(recorded.iter().all(|m| m.value.is_finite()), "{recorded:?}");
+    assert!(!recorded.iter().any(|m| m.value == f64::INFINITY));
 }
 
 #[test]
@@ -2393,15 +2376,15 @@ fn a_reduction_of_each_sample_orders_a_gain_of_none_at_one_point() {
 
 #[test]
 fn an_inverse_conversion_gives_no_infinity_of_a_finite_level_in_a_reduction() {
-    // 7000 dB above a gain's level is a ratio past the doubles' range,
-    // which the reduction's members would carry as +inf, over any least.
+    // A gain 7000 dB up is a ratio past the doubles' range, which the
+    // reduction's members would carry as +inf, over any least.
     let tests = r#"
         "response": test(
             conditions = supplies(1.0, 1.2),
             measures = [gain := bench().gain],
             expect = [
                 at_least(
-                    greatest(amplitude_ratio(amplitude_db(gain.gain) + q("7000 dB")), over = "supply"),
+                    greatest(amplitude_ratio(amplitude_db(gain.gain) * q("7000 dB")), over = "supply"),
                     q("1 1"),
                     label = "huge",
                 ),
@@ -3159,8 +3142,8 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
         .iter()
         .map(|g| q(g.value.expect("a value") / 10.0, "1"))
         .collect();
-    let s = sigma(&gain, None).expect("a sigma");
-    let m = mean(&fraction, None).expect("a mean");
+    let s = sigma(&gain).expect("a sigma");
+    let m = mean(&fraction).expect("a mean");
     let refused = |found: Result<Estimate, expectations::estimates::Refusal>| {
         found.expect_err("refused").to_string()
     };
@@ -3660,7 +3643,7 @@ fn a_statistic_reads_an_expression_of_each_samples_figures() {
         let mut spread = found.measurements[0].clone();
         spread.test.clear();
         spread.condition = MessageField::none();
-        let estimate = sigma(&samples, None)
+        let estimate = sigma(&samples)
             .expect("a sigma")
             .scaled(3.0)
             .expect("scaled");
@@ -3951,14 +3934,14 @@ fn extractions_are_held_to_their_declared_result_type_and_fields_stated_units() 
              return it in \"V/V\", or state [(ledare.dimension) = \"mV/V\"] on the field",
         ),
         (
-            "level in stated linear field",
+            "ratio in dB in stated linear field",
             packed(
                 "check/0/gain/0",
                 RESULT,
                 vec![("gain", quantity(&pool, 20.0, "dB"))],
             ),
-            "check/0/gain/0: gain (probe): gain is in \"dB\", a level, where its field states \
-             \"V/V\": return it in \"V/V\", and let the spec state its limit in \"dB\"",
+            "check/0/gain/0: gain (probe): gain: \"dB\" is no unit of dimension \"V/V\": a field of \
+             \"V/V\" takes linear units, and \"dB\" is a ratio in dB",
         ),
         (
             "map of quantities mismatch",
@@ -4157,7 +4140,7 @@ fn extractions_are_held_to_their_declared_result_type_and_fields_stated_units() 
 }
 
 #[test]
-fn spec_statistics_of_db_samples_use_spec_writable_guidance() {
+fn spec_statistics_of_db_samples_or_levels_are_refused_in_the_checkers_words() {
     let pool = pool();
     let mut responses = protocol::Responses::default();
     for sample in 0..3 {
@@ -4174,222 +4157,100 @@ fn spec_statistics_of_db_samples_use_spec_writable_guidance() {
             Some(100.0 + case as f64),
         ));
     }
-
-    // All four `.spec` statistics refuse `dB` samples at run time in
-    // `spec_format::no_normative_unit`'s exact wording.
-    for (test_name, measure, stat, limit) in [
-        (
-            "mc",
-            "monte_carlo(bench().gain, samples = 3)",
-            "sigma",
-            "q(\"1 dB\")",
-        ),
-        (
-            "mc",
-            "monte_carlo(bench().gain, samples = 3)",
-            "mean",
-            "q(\"40 dB\")",
-        ),
-        (
-            "grad",
-            "gradients(bench().gain)",
-            "threshold_sensitivity",
-            "q(\"1 dB/(V/m)\")",
-        ),
-        (
-            "grad",
-            "gradients(bench().gain)",
-            "current_factor_sensitivity",
-            "q(\"1 dB/(%/mm)\")",
-        ),
-    ] {
-        let found = simple_report(
+    let report = |test_name: &str, measure: &str, expectation: &str| {
+        simple_report(
             &format!(
                 r#"
                 "{test_name}": test(
                     measures = [gains := {measure}],
-                    expect = [at_most({stat}(to(gains.gain, "dB")), {limit}, label = "s")],
+                    expect = [{expectation}],
                 ),
                 "#
             ),
             &responses,
+        )
+    };
+    let mc = "monte_carlo(bench().gain, samples = 3)";
+    let grad = "gradients(bench().gain)";
+    // All four statistics refuse samples in dB and levels at run time in
+    // the checker's and the core's words (`bounds::statistic_unit`).
+    for (test_name, measure, stat, sample, unit) in [
+        ("mc", mc, "sigma", "amplitude_db(gains.gain)", "dB"),
+        ("mc", mc, "mean", "amplitude_db(gains.gain)", "dB"),
+        (
+            "grad",
+            grad,
+            "threshold_sensitivity",
+            "amplitude_db(gains.gain)",
+            "dB",
+        ),
+        (
+            "grad",
+            grad,
+            "current_factor_sensitivity",
+            "amplitude_db(gains.gain)",
+            "dB",
+        ),
+        (
+            "mc",
+            mc,
+            "mean",
+            "to(gains.fraction * q(\"1 mW\"), \"dBm\")",
+            "dBm",
+        ),
+        (
+            "mc",
+            mc,
+            "sigma",
+            "to(gains.fraction * q(\"1 mW\"), \"dBm\")",
+            "dBm",
+        ),
+    ] {
+        let found = report(
+            test_name,
+            measure,
+            &format!("at_most({stat}({sample}), q(\"1 {unit}\"), label = \"s\")"),
         );
-        assert!(found.measurements.is_empty(), "{stat}");
-        assert_eq!(found.errors.len(), 1, "{stat}: {:?}", found.errors);
-        let expected = spec_format::no_normative_unit(stat, &["dB"]);
+        assert!(found.measurements.is_empty(), "{stat} ({unit})");
+        assert_eq!(found.errors.len(), 1, "{stat} ({unit}): {:?}", found.errors);
+        let expected = bounds::statistic_unit(stat, unit).unwrap_err().to_string();
         assert!(
             found.errors[0].message.ends_with(&expected),
-            "{stat}: got {:?}, want suffix {:?}",
+            "{stat} ({unit}): got {:?}, want suffix {:?}",
             found.errors[0].message,
             expected
         );
     }
-
-    // Every form recommended by `no_normative_unit` (`V/V` and `W/W` for each
-    // statistic) runs and records cleanly.
-    for (test_name, measure, stat, unit, limit) in [
+    // What the refusals name runs and records cleanly: the statistic of the
+    // ratios, and the mean of the powers in W, which a limit in dBm holds,
+    // as a level meets a linear value of its dimension in a comparison.
+    for (test_name, measure, expectation) in [
         (
             "mc",
-            "monte_carlo(bench().gain, samples = 3)",
-            "sigma",
-            "V/V",
-            "q(\"100 V/V\")",
-        ),
-        (
-            "mc",
-            "monte_carlo(bench().gain, samples = 3)",
-            "sigma",
-            "W/W",
-            "q(\"100 W/W\")",
-        ),
-        (
-            "mc",
-            "monte_carlo(bench().gain, samples = 3)",
-            "mean",
-            "V/V",
-            "q(\"1000 V/V\")",
-        ),
-        (
-            "mc",
-            "monte_carlo(bench().gain, samples = 3)",
-            "mean",
-            "W/W",
-            "q(\"1000 W/W\")",
+            mc,
+            "at_most(sigma(amplitude_ratio(amplitude_db(gains.gain))), q(\"100 1\"), label = \"s\")",
         ),
         (
             "grad",
-            "gradients(bench().gain)",
-            "threshold_sensitivity",
-            "V/V",
-            "q(\"1e6 (V/V)/(V/m)\")",
+            grad,
+            "at_most(threshold_sensitivity(amplitude_ratio(amplitude_db(gains.gain))), q(\"1e6 1/(V/m)\"), label = \"s\")",
         ),
         (
-            "grad",
-            "gradients(bench().gain)",
-            "threshold_sensitivity",
-            "W/W",
-            "q(\"1e6 (W/W)/(V/m)\")",
-        ),
-        (
-            "grad",
-            "gradients(bench().gain)",
-            "current_factor_sensitivity",
-            "V/V",
-            "q(\"1e6 (V/V)/(%/mm)\")",
-        ),
-        (
-            "grad",
-            "gradients(bench().gain)",
-            "current_factor_sensitivity",
-            "W/W",
-            "q(\"1e6 (W/W)/(%/mm)\")",
+            "mc",
+            mc,
+            "at_most(mean(to(to(gains.fraction * q(\"1 mW\"), \"dBm\"), \"W\")), q(\"30 dBm\"), label = \"s\")",
         ),
     ] {
-        let found = simple_report(
-            &format!(
-                r#"
-                "{test_name}": test(
-                    measures = [gains := {measure}],
-                    expect = [at_most({stat}(to(to(gains.gain, "dB"), "{unit}")), {limit}, label = "s")],
-                ),
-                "#
-            ),
-            &responses,
-        );
-        assert!(
-            found.errors.is_empty(),
-            "{stat} ({unit}): {:?}",
-            found.errors
-        );
-        assert_eq!(found.measurements.len(), 1, "{stat} ({unit})");
+        let found = report(test_name, measure, expectation);
+        assert!(found.errors.is_empty(), "{expectation}: {:?}", found.errors);
+        assert_eq!(found.measurements.len(), 1, "{expectation}");
     }
-
-    // `dB/Hz`, `dB/Hz^(1/2)`, and `g^34` at run time: the refusal wording
-    // matches `spec_format::no_normative_unit` and every suggested form for
-    // `dB/Hz` and `dB/Hz^(1/2)` runs and records cleanly.
-    for (unit_label, expr_body, suggested_units) in [
-        (
-            "dB/Hz",
-            "to(gains.gain / q(\"1 Hz\"), \"dB/Hz\")",
-            vec!["(V/V)/Hz", "(W/W)/Hz"],
-        ),
-        (
-            "dB/Hz^(1/2)",
-            "to(gains.gain / sqrt(q(\"1 Hz\")), \"dB/Hz^(1/2)\")",
-            vec!["(V/V)/Hz^(1/2)", "(W/W)/Hz^(1/2)"],
-        ),
-    ] {
-        for (test_name, measure, stat, per) in [
-            (
-                "mc",
-                "monte_carlo(bench().gain, samples = 3)",
-                "sigma",
-                None,
-            ),
-            ("mc", "monte_carlo(bench().gain, samples = 3)", "mean", None),
-            (
-                "grad",
-                "gradients(bench().gain)",
-                "threshold_sensitivity",
-                Some("V/m"),
-            ),
-            (
-                "grad",
-                "gradients(bench().gain)",
-                "current_factor_sensitivity",
-                Some("%/mm"),
-            ),
-        ] {
-            let refused = simple_report(
-                &format!(
-                    r#"
-                    "{test_name}": test(
-                        measures = [gains := {measure}],
-                        expect = [at_most({stat}({expr_body}), q("1 {unit_label}"), label = "s")],
-                    ),
-                    "#
-                ),
-                &responses,
-            );
-            assert!(refused.measurements.is_empty(), "{stat} ({unit_label})");
-            assert_eq!(
-                refused.errors.len(),
-                1,
-                "{stat} ({unit_label}): {:?}",
-                refused.errors
-            );
-            let expected = spec_format::no_normative_unit(stat, &[unit_label]);
-            assert!(
-                refused.errors[0].message.ends_with(&expected),
-                "{stat} ({unit_label}): got {:?}, want suffix {:?}",
-                refused.errors[0].message,
-                expected
-            );
-            for unit in &suggested_units {
-                let limit_unit = match per {
-                    None => (*unit).to_string(),
-                    Some(grad) => quantity::quotient(unit, grad).expect("limit unit"),
-                };
-                let ok = simple_report(
-                    &format!(
-                        r#"
-                        "{test_name}": test(
-                            measures = [gains := {measure}],
-                            expect = [at_most({stat}(to({expr_body}, "{unit}")), q("1e6 {limit_unit}"), label = "s")],
-                        ),
-                        "#
-                    ),
-                    &responses,
-                );
-                assert!(
-                    ok.errors.is_empty(),
-                    "{stat} ({unit_label} -> {unit}): {:?}",
-                    ok.errors
-                );
-                assert_eq!(ok.measurements.len(), 1, "{stat} ({unit_label} -> {unit})");
-            }
-        }
-    }
+    let power = report(
+        "mc",
+        mc,
+        "at_most(mean(to(to(gains.fraction * q(\"1 mW\"), \"dBm\"), \"W\")), q(\"30 dBm\"), label = \"s\")",
+    );
+    assert_eq!(power.measurements[0].unit, "dBm");
 
     // `g^34` at run time: states that its normative spelling exceeds the unit
     // grammar's bounds, with no respelling suggestion.
@@ -4505,54 +4366,65 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     }
     let empty = protocol::Responses::default();
 
-    // A slope per % times a field of no dimension is what the checker types
-    // it as, whichever of 1 and % its file writes, as a figure of no
-    // dimension reads in its field's declared unit (`scope::declared`).
-    // Times a field declared `%`, it is a difference in dB, whose samples'
-    // mean the checker leaves to the run, as the field's unit isn't exact,
-    // and the run refuses, as samples in dB have no normative unit.
-    let slope_pct_spec = r#"
+    // A slope per % times a field of no dimension takes no arithmetic, so
+    // that no file's spelling chooses what it computes, whether the field
+    // is declared % or 1 and whichever of them its file writes: the checker
+    // refuses it, and the run, which a model that no checker took reaches,
+    // refuses it too, in the evaluator's words.
+    let no_arithmetic = "dB/% is a compound unit with a logarithmic part, which takes no arithmetic: compare it, or hold it to a limit or a range in its unit";
+    for field in ["fraction_pct", "fraction_one"] {
+        let slope_spec = format!(
+            r#"
         "mc": test(
             measures = [samples := monte_carlo(bench().gain, samples = 3)],
-            expect = [at_most(mean(samples.slope * r().fraction_pct), q("10 dB/%") * r().fraction_pct, label = "s")],
+            expect = [at_most(mean(samples.slope * r().{field}), q("10 dB/%"), label = "s")],
         ),
-    "#;
-    for written in [(1.0, "%"), (0.01, "1")] {
-        let (diags, rep) = run_with(
-            "",
-            slope_pct_spec,
-            vec![("fraction_pct", quantity(&pool, written.0, written.1))],
-            &mc_responses,
+    "#
         );
-        assert!(diags.is_empty(), "expected checker accept, got {diags:?}");
-        assert!(rep.measurements.is_empty(), "{written:?}");
-        assert_eq!(rep.errors.len(), 1, "{written:?}: {:?}", rep.errors);
+        for written in [(1.0, "%"), (0.01, "1")] {
+            let (diags, rep) = run_with(
+                "",
+                &slope_spec,
+                vec![(field, quantity(&pool, written.0, written.1))],
+                &mc_responses,
+            );
+            assert_eq!(diags.len(), 1, "{field} {written:?}: {diags:?}");
+            assert!(
+                diags[0].contains(no_arithmetic),
+                "{field} {written:?}: {diags:?}"
+            );
+            assert!(rep.measurements.is_empty(), "{field} {written:?}");
+            assert_eq!(rep.errors.len(), 1, "{field} {written:?}: {:?}", rep.errors);
+            assert!(
+                rep.errors[0].message.contains(no_arithmetic),
+                "{field} {written:?}: {:?}",
+                rep.errors[0].message
+            );
+        }
+    }
+    // An axis that a spec authors, which no field declares, may write the
+    // fraction in % or in 1: the slope times it would be 1 dB of 0.1 % and a
+    // slope still of 0.001 in 1. Both spellings are refused alike, by the
+    // checker and by the run.
+    for written in [r#"q("0.1 %")"#, r#"q("0.001 1")"#] {
+        let tests = format!(
+            r#"
+        "check": test(
+            conditions = sweep("fraction", {written}),
+            expect = [at_most(q("10 dB/%") * condition()["fraction"], q("2 dB"), label = "s")],
+        ),
+    "#
+        );
+        let (diags, rep) = run_with("", &tests, Vec::new(), &empty);
+        assert_eq!(diags.len(), 1, "{written}: {diags:?}");
+        assert!(diags[0].contains(no_arithmetic), "{written}: {diags:?}");
+        assert!(rep.measurements.is_empty(), "{written}");
+        assert_eq!(rep.errors.len(), 1, "{written}: {:?}", rep.errors);
         assert!(
-            rep.errors[0]
-                .message
-                .ends_with(&spec_format::no_normative_unit("mean", &["dB"])),
-            "{written:?}: {:?}",
+            rep.errors[0].message.contains(no_arithmetic),
+            "{written}: {:?}",
             rep.errors[0].message
         );
-    }
-    // Times a field declared `1`, it is a slope in dB/%, which records.
-    let slope_one_spec = r#"
-        "mc": test(
-            measures = [samples := monte_carlo(bench().gain, samples = 3)],
-            expect = [at_most(mean(samples.slope * r().fraction_one), q("10 dB/%") * r().fraction_one, label = "s")],
-        ),
-    "#;
-    for written in [(1.0, "1"), (100.0, "%")] {
-        let (diags, rep) = run_with(
-            "",
-            slope_one_spec,
-            vec![("fraction_one", quantity(&pool, written.0, written.1))],
-            &mc_responses,
-        );
-        assert!(diags.is_empty(), "{diags:?}");
-        assert!(rep.errors.is_empty(), "{written:?}: {:?}", rep.errors);
-        assert_eq!(rep.measurements.len(), 1);
-        assert_eq!(rep.measurements[0].unit, "dB/%");
     }
 
     // A compound unit with a logarithmic part takes no band, as a value or
@@ -4564,44 +4436,33 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
             "{named} in {unit} takes no within, as a unit with a logarithmic part over another names no tolerance: state the ends of its range, between(value, low, high)"
         )
     };
-    let density_value = r#"
-        "check": test(
-            expect = [within(q("1 dB/Hz"), r().density_goal, absolute = q("1 dB"), label = "d")],
+    for (expectation, words) in [
+        (
+            r#"within(q("1 dB/Hz"), q("2 dB/Hz"), absolute = q("1 dB"), label = "d")"#,
+            no_band("d: a value", "dB/Hz"),
         ),
-    "#;
-    let (diags, rep) = run_with(
-        "",
-        density_value,
-        vec![("density_goal", quantity(&pool, 1.0, "(V/V)/Hz"))],
-        &empty,
-    );
-    assert_eq!(diags, [no_band("d: a value", "dB/Hz")]);
-    assert!(rep.measurements.is_empty());
-    assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
-    assert!(
-        rep.errors[0]
-            .message
-            .ends_with(&no_band("d: a value", "dB/Hz")),
-        "{:?}",
-        rep.errors[0].message
-    );
-    // A target so written alike.
-    let density_target = r#"
-        "check": test(
-            expect = [within(q("1 (V/V)/Hz"), q("1 dB/Hz"), factor = q("1 dB"), label = "d")],
+        (
+            r#"within(q("1 W/Hz"), q("0 dBm/Hz"), factor = q("1 dB"), label = "d")"#,
+            no_band("d: a target", "dBm/Hz"),
         ),
-    "#;
-    let (diags, rep) = run_with("", density_target, Vec::new(), &empty);
-    assert_eq!(diags, [no_band("d: a target", "dB/Hz")]);
-    assert!(rep.measurements.is_empty());
-    assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
-    assert!(
-        rep.errors[0]
-            .message
-            .ends_with(&no_band("d: a target", "dB/Hz")),
-        "{:?}",
-        rep.errors[0].message
-    );
+    ] {
+        let tests = format!(
+            r#"
+        "check": test(
+            expect = [{expectation}],
+        ),
+    "#
+        );
+        let (diags, rep) = run_with("", &tests, Vec::new(), &empty);
+        assert_eq!(diags, std::slice::from_ref(&words));
+        assert!(rep.measurements.is_empty());
+        assert_eq!(rep.errors.len(), 1, "{:?}", rep.errors);
+        assert!(
+            rep.errors[0].message.ends_with(&words),
+            "{:?}",
+            rep.errors[0].message
+        );
+    }
     // Its range, which `between` states, it takes.
     let density_range = r#"
         "check": test(
@@ -4613,12 +4474,10 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     assert!(rep.errors.is_empty(), "{:?}", rep.errors);
     assert_eq!(rep.measurements.len(), 1);
 
-    // Round 2 finding 1: `max_offset` declared `V`, given `2 dBV`, a
-    // synthetic runner input, which the fixture's decoded message carries and
-    // the loader refuses in a file, as a field of `V` takes no level:
-    // `within(q("1 V"), q("0 dBV"), factor = r().max_offset - q("1 V"))` checks (as on
-    // `origin/main`) and records when given `2 dBV` (the run evaluates
-    // `2 dBV - 1 V` to `2 dB`), and fails at run time when given `1 V`.
+    // Round 2 finding 1: `max_offset` declared `V`: `within(q("1 V"),
+    // q("0 dBV"), factor = r().max_offset - q("1 V"))` checks, its tolerance
+    // unfixed, as on `origin/main`, and fails at run time: a factor about a
+    // level is in dB, and a difference of volts is none.
     let var_diff_spec = r#"
         "check": test(
             expect = [within(q("1 V"), q("0 dBV"), factor = r().max_offset - q("1 V"), label = "v")],
@@ -4627,27 +4486,16 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     let (diags, rep) = run_with(
         "",
         var_diff_spec,
-        vec![("max_offset", quantity(&pool, 2.0, "dBV"))],
-        &empty,
-    );
-    assert!(diags.is_empty(), "var_diff dBV: {diags:?}");
-    assert!(rep.errors.is_empty(), "var_diff dBV: {:?}", rep.errors);
-    assert_eq!(rep.measurements.len(), 1);
-    assert_eq!(rep.measurements[0].unit, "dBV");
-    let (diags, rep) = run_with(
-        "",
-        var_diff_spec,
         vec![("max_offset", quantity(&pool, 1.0, "V"))],
         &empty,
     );
-    assert!(diags.is_empty(), "var_diff V: {diags:?}");
+    assert!(diags.is_empty(), "var_diff: {diags:?}");
     assert!(rep.measurements.is_empty());
-    assert_eq!(rep.errors.len(), 1, "var_diff V: {:?}", rep.errors);
+    assert_eq!(rep.errors.len(), 1, "var_diff: {:?}", rep.errors);
 
-    // Round 2 finding 2: with formula `x = r().max_offset` (declared `V`,
-    // given `2 dBV`, synthetic as above), `within(q("1 V"), x, factor = q("5 dBV") - (q("2 dBV") - (x - x)))`
-    // checks (as on `origin/main`) and records (the run evaluates `x - x` to
-    // `0 dB`, `2 dBV - 0 dB` to `2 dBV`, and `5 dBV - 2 dBV` to `3 dB`).
+    // Round 2 finding 2: with formula `x = r().max_offset` (declared `V`),
+    // `q("2 dBV") - (x - x)`, a level less a linear value, is refused, by the
+    // checker and by the run alike.
     let nested_sub_spec = r#"
         "check": test(
             expect = [within(q("1 V"), x, factor = q("5 dBV") - (q("2 dBV") - (x - x)), label = "v")],
@@ -4656,13 +4504,16 @@ fn static_checker_and_runner_agree_on_unfixed_units_and_bounds() {
     let (diags, rep) = run_with(
         "x = r().max_offset\n\n",
         nested_sub_spec,
-        vec![("max_offset", quantity(&pool, 2.0, "dBV"))],
+        vec![("max_offset", quantity(&pool, 1.0, "V"))],
         &empty,
     );
-    assert!(diags.is_empty(), "nested_sub: {diags:?}");
-    assert!(rep.errors.is_empty(), "nested_sub: {:?}", rep.errors);
-    assert_eq!(rep.measurements.len(), 1);
-    assert_eq!(rep.measurements[0].unit, "dBV");
+    assert_eq!(diags.len(), 1, "nested_sub: {diags:?}");
+    assert!(
+        diags[0].contains("a level composes with a gain in dB alone"),
+        "nested_sub: {diags:?}"
+    );
+    assert!(rep.measurements.is_empty());
+    assert_eq!(rep.errors.len(), 1, "nested_sub: {:?}", rep.errors);
 
     // Round 2 finding 3: `long_mass` declared `g^34` + 45 `*1` factors (94
     // chars), supplied `g^34`: `r().long_mass * q("1 g^2") * p().length` checks
@@ -5371,53 +5222,6 @@ fn plan_accepts_every_cleanly_recorded_run() {
 
     let cases = vec![
         // === 1. Tables & keyed dicts (from #305 + Round 1 & Round 2 probes) ===
-        Case {
-            name: "table_mixed_file_db_and_linear_held_to_vv_limit",
-            spec_src: r#"
-target = {0: r().min_dc_gain, 1: q("10 V/V")}[condition()["mode"]]
-spec(
-    no_dc_state = "none",
-    no_activity = "none",
-    no_steering = "none",
-    tests = {
-        "t": test(
-            conditions = sweep("mode", q("0 1"), q("1 1")),
-            expect = [at_least(target, q("1 V/V"), label = "g")],
-        ),
-    },
-)
-"#
-            .to_string(),
-            requirements: vec![("min_dc_gain", 45.0, "dB")],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothAccept,
-        },
-        Case {
-            name: "table_mixed_file_db_and_linear_as_limit_left_to_run",
-            spec_src: r#"
-target = {0: r().min_dc_gain, 1: q("10 V/V")}[condition()["mode"]]
-spec(
-    no_dc_state = "none",
-    no_activity = "none",
-    no_steering = "none",
-    tests = {
-        "t": test(
-            conditions = sweep("mode", q("0 1"), q("1 1")),
-            measures = [m := bench().gain],
-            expect = [at_least(m.gain, target, label = "g")],
-        ),
-    },
-)
-"#
-            .to_string(),
-            requirements: vec![("min_dc_gain", 45.0, "dB")],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::RunOnlyRefuses {
-                run_message: "test_t/g is recorded in V/V and in dB: a label's measurements are in one unit at every condition, its limit's",
-            },
-        },
         // Round 2 probe: table whose cases have file-backed units, all matching
         // `within`'s tolerance; run records cleanly -> plan accepts (and a
         // formula over that table also accepts).
@@ -5473,52 +5277,6 @@ spec(
             expect: Outcome::BothAccept,
         },
         Case {
-            name: "keyed_dict_mixed_file_db_and_linear_per_key_accepted",
-            spec_src: r#"
-bounds = {"a": r().min_dc_gain, "b": q("10 V/V")}
-spec(
-    no_dc_state = "none",
-    no_activity = "none",
-    no_steering = "none",
-    tests = {
-        "t": test(
-            measures = [m := bench().gain],
-            expect = [at_least(each(q("100 V/V") * to((m.levels / m.levels) / q("1 V/V"), "1")), each(bounds * to((m.levels / m.levels) / q("1 V/V"), "1")), label = "g_{}")],
-        ),
-    },
-)
-"#
-            .to_string(),
-            requirements: vec![("min_dc_gain", 45.0, "dB")],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothAccept,
-        },
-        Case {
-            name: "keyed_dict_mixed_file_db_and_linear_within_left_to_run",
-            spec_src: r#"
-bounds = {"a": r().min_dc_gain, "b": q("10 V/V")}
-spec(
-    no_dc_state = "none",
-    no_activity = "none",
-    no_steering = "none",
-    tests = {
-        "t": test(
-            measures = [m := bench().gain],
-            expect = [within(each(q("100 V/V") * to((m.levels / m.levels) / q("1 V/V"), "1")), each(bounds * to((m.levels / m.levels) / q("1 V/V"), "1")), factor = q("1 dB"), label = "g_{}")],
-        ),
-    },
-)
-"#
-            .to_string(),
-            requirements: vec![("min_dc_gain", 45.0, "dB")],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::RunOnlyRefuses {
-                run_message: "g_b: a factor about a target in V/V is a number of at least 1, factor = 1.1, not a value in dB",
-            },
-        },
-        Case {
             name: "keyed_dict_distinct_linear_units_per_key_accepted",
             spec_src: r#"
 bounds = {"a": r().low, "b": r().high}
@@ -5564,25 +5322,11 @@ spec(
         },
         // === 2. Mixed min/max and differences of levels (incl. multi-extraction) ===
         Case {
-            name: "max_mixed_selects_gain_accepted",
-            spec_src: spec_text(
-                r#"
-        "t": test(
-            expect = [at_least(max(q("40 dB"), q("0 dB") - q("0 dB")), q("10 V/V"), label = "gain")],
-        ),
-        "#,
-            ),
-            requirements: vec![],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothAccept,
-        },
-        Case {
             name: "min_mixed_held_in_db_accepted",
             spec_src: spec_text(
                 r#"
         "t": test(
-            expect = [at_most(min(q("40 dB"), q("0 dB") - q("0 dB")), q("1 dB"), label = "gain")],
+            expect = [at_most(min(q("40 dB"), q("0 dB") / q("0 dB")), q("1 dB"), label = "gain")],
         ),
         "#,
             ),
@@ -5591,30 +5335,17 @@ spec(
             extractions: one(),
             expect: Outcome::BothAccept,
         },
-        Case {
-            name: "min_mixed_selects_difference_accepted",
-            spec_src: spec_text(
-                r#"
-        "t": test(
-            expect = [at_least(min(q("40 dB"), q("0 dB") - q("0 dB")), q("10 V/V"), label = "gain")],
-        ),
-        "#,
-            ),
-            requirements: vec![],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothAccept,
-        },
-        // Multi-extraction probe: `min` over extracted `to(m.gain, "dB")` and
-        // `q("20 dB") - q("5 dB")`, run with both gain = 100 V/V (40 dB, min
-        // picks the subtraction) and gain = 2 V/V (6.02 dB, min picks the level).
+        // Multi-extraction probe: `min` over extracted `amplitude_db(m.gain)`
+        // and `q("20 dB") / q("5 dB")`, run with both gain = 100 V/V (40 dB,
+        // min picks the quotient) and gain = 2 V/V (6.02 dB, min picks the
+        // gain).
         Case {
             name: "min_mixed_extracted_two_values_accepted",
             spec_src: spec_text(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [at_least(min(to(m.gain, "dB"), q("20 dB") - q("5 dB")), q("1 V/V"), label = "gain")],
+            expect = [at_least(min(amplitude_db(m.gain), q("20 dB") / q("5 dB")), q("1 dB"), label = "gain")],
         ),
         "#,
             ),
@@ -5624,74 +5355,15 @@ spec(
             expect: Outcome::BothAccept,
         },
         Case {
-            name: "max_all_differences_held_in_vv_accepted",
-            spec_src: spec_text(
-                r#"
-        "t": test(
-            expect = [at_most(max(q("10 dBV") - q("5 dBV"), q("20 dBV") - q("10 dBV")), q("10 V/V"), label = "diff")],
-        ),
-        "#,
-            ),
-            requirements: vec![],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothAccept,
-        },
-        Case {
             name: "max_all_differences_held_in_db_accepted",
             spec_src: spec_text(
                 r#"
         "t": test(
-            expect = [at_most(max(q("10 dBV") - q("5 dBV"), q("20 dBV") - q("10 dBV")), q("20 dB"), label = "diff")],
+            expect = [at_most(max(q("10 dBV") / q("5 dBV"), q("20 dBV") / q("10 dBV")), q("20 dB"), label = "diff")],
         ),
         "#,
             ),
             requirements: vec![],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothAccept,
-        },
-        Case {
-            name: "difference_of_levels_within_vv_accepted",
-            spec_src: spec_text(
-                r#"
-        "t": test(
-            measures = [m := bench().gain],
-            expect = [within(to(m.gain, "dB") - to(m.gain, "dB"), m.gain, absolute = q("100 V/V"), label = "diff")],
-        ),
-        "#,
-            ),
-            requirements: vec![],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothAccept,
-        },
-        Case {
-            name: "difference_of_levels_file_vv_at_most_accepted",
-            spec_src: spec_text(
-                r#"
-        "t": test(
-            measures = [m := bench().gain],
-            expect = [at_most(to(m.gain, "dB") - to(m.gain, "dB"), r().min_dc_gain, label = "diff")],
-        ),
-        "#,
-            ),
-            requirements: vec![("min_dc_gain", 100.0, "V/V")],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothAccept,
-        },
-        Case {
-            name: "difference_of_levels_file_db_accepted",
-            spec_src: spec_text(
-                r#"
-        "t": test(
-            measures = [m := bench().gain],
-            expect = [at_most(to(m.gain, "dB") - to(m.gain, "dB"), r().min_dc_gain, label = "diff")],
-        ),
-        "#,
-            ),
-            requirements: vec![("min_dc_gain", 45.0, "dB")],
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothAccept,
@@ -6027,7 +5699,7 @@ spec(
                 r#"
         "t": test(
             measures = [gains := monte_carlo(bench().gain, samples = 3)],
-            expect = [at_most(sigma(to(gains.gain, "dB")), q("1 dB"), label = "s")],
+            expect = [at_most(sigma(amplitude_db(gains.gain)), q("1 dB"), label = "s")],
         ),
         "#,
             ),
@@ -6035,7 +5707,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))",
+                message: "sigma(...) is the standard deviation, and samples in dB are ratios written as their logarithms, which compose by ratio: geometric_sigma(x) is the spread of their dB, and sigma(amplitude_ratio(x)) or sigma(power_ratio(x)) the spread of their ratios",
                 expected_plan_errors: 1,
             },
         },
@@ -6045,7 +5717,7 @@ spec(
                 r#"
         "t": test(
             measures = [gains := monte_carlo(bench().gain, samples = 3)],
-            expect = [at_least(mean(to(gains.gain, "dB")), q("1 dB"), label = "s")],
+            expect = [at_least(mean(amplitude_db(gains.gain)), q("1 dB"), label = "s")],
         ),
         "#,
             ),
@@ -6053,7 +5725,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "mean: samples in dB establish no normative unit; state them in their linear unit, mean(to(..., \"V/V\")) or mean(to(..., \"W/W\"))",
+                message: "mean(...) is the arithmetic mean, and samples in dB are ratios written as their logarithms, which compose by ratio: geometric_mean(x) is the mean of their dB, and mean(amplitude_ratio(x)) or mean(power_ratio(x)) the mean of their ratios",
                 expected_plan_errors: 1,
             },
         },
@@ -6063,7 +5735,7 @@ spec(
                 r#"
         "t": test(
             measures = [gains := gradients(bench().gain)],
-            expect = [at_most(threshold_sensitivity(to(gains.gain, "dB")), q("1 dB/(V/m)"), label = "s")],
+            expect = [at_most(threshold_sensitivity(amplitude_db(gains.gain)), q("1 dB/(V/m)"), label = "s")],
         ),
         "#,
             ),
@@ -6071,7 +5743,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "threshold_sensitivity: samples in dB establish no normative unit; state them in their linear unit, threshold_sensitivity(to(..., \"V/V\")) or threshold_sensitivity(to(..., \"W/W\"))",
+                message: "threshold_sensitivity(...) of samples in dB would be in a compound unit with a logarithmic part, which no arithmetic makes: take it of their ratios, threshold_sensitivity(amplitude_ratio(x)) or threshold_sensitivity(power_ratio(x))",
                 expected_plan_errors: 1,
             },
         },
@@ -6081,7 +5753,7 @@ spec(
                 r#"
         "t": test(
             measures = [gains := gradients(bench().gain)],
-            expect = [at_most(current_factor_sensitivity(to(gains.gain, "dB")), q("1 dB/(%/mm)"), label = "s")],
+            expect = [at_most(current_factor_sensitivity(amplitude_db(gains.gain)), q("1 dB/(%/mm)"), label = "s")],
         ),
         "#,
             ),
@@ -6089,41 +5761,9 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "current_factor_sensitivity: samples in dB establish no normative unit; state them in their linear unit, current_factor_sensitivity(to(..., \"V/V\")) or current_factor_sensitivity(to(..., \"W/W\"))",
+                message: "current_factor_sensitivity(...) of samples in dB would be in a compound unit with a logarithmic part, which no arithmetic makes: take it of their ratios, current_factor_sensitivity(amplitude_ratio(x)) or current_factor_sensitivity(power_ratio(x))",
                 expected_plan_errors: 1,
             },
-        },
-        Case {
-            name: "sigma_file_db_at_most_left_to_run",
-            spec_src: spec_text(
-                r#"
-        "t": test(
-            measures = [gains := monte_carlo(bench().gain, samples = 3)],
-            expect = [at_most(sigma(r().min_dc_gain * (gains.fraction / gains.fraction)), q("10 V/V"), label = "s")],
-        ),
-        "#,
-            ),
-            requirements: vec![("min_dc_gain", 45.0, "dB")],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::RunOnlyRefuses {
-                run_message: "sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))",
-            },
-        },
-        Case {
-            name: "sigma_recommended_linear_vv_accepted",
-            spec_src: spec_text(
-                r#"
-        "t": test(
-            measures = [gains := monte_carlo(bench().gain, samples = 3)],
-            expect = [at_most(sigma(to(r().min_dc_gain * gains.fraction, "V/V")), q("10 V/V"), label = "s")],
-        ),
-        "#,
-            ),
-            requirements: vec![("min_dc_gain", 45.0, "dB")],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothAccept,
         },
         // === 6. File-backed requirements, nested to(...), reference levels, process(), at=pvt, sum of products, every ===
         Case {
@@ -6132,7 +5772,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(m.gain, r().min_dc_gain, relative = 0.05, label = "dc_gain")],
+            expect = [within(amplitude_db(m.gain), r().min_dc_gain, relative = 0.05, label = "dc_gain")],
         ),
         "#,
             ),
@@ -6212,11 +5852,11 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(m.gain, to(r().min_dc_gain, "dB"), factor = q("1 V/V"), label = "nested")],
+            expect = [within(amplitude_db(m.gain), to(r().min_dc_gain, "dB"), factor = q("1 V/V"), label = "nested")],
         ),
         "#,
             ),
-            requirements: vec![("min_dc_gain", 100.0, "V/V")],
+            requirements: vec![("min_dc_gain", 40.0, "dB")],
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
@@ -6230,7 +5870,7 @@ spec(
                 r#"
         "t": test(
             measures = [m := bench().nominal_gain],
-            expect = [within(m.gain, r().min_dc_gain, absolute = q("10 V/V"), label = "nom")],
+            expect = [within(amplitude_db(m.gain), r().min_dc_gain, absolute = q("10 V/V"), label = "nom")],
         ),
         "#,
             ),
@@ -6348,9 +5988,9 @@ spec(
             name: "deep_formula_chain_file_db_tolerance_refused",
             spec_src: {
                 let chain_len = 3000usize;
-                let mut src = String::from("f0 = r().min_dc_gain * 1\n");
+                let mut src = String::from("f0 = r().min_dc_gain ** 1\n");
                 for i in 1..chain_len {
-                    src.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+                    src.push_str(&format!("f{i} = f{} ** 1\n", i - 1));
                 }
                 let last = chain_len - 1;
                 src.push_str(&format!(
@@ -6361,7 +6001,7 @@ spec(
     tests = {{
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(m.gain, f{last}, absolute = q("10 V/V"), label = "chain_gain")],
+            expect = [within(amplitude_db(m.gain), f{last}, absolute = q("10 V/V"), label = "chain_gain")],
         ),
     }},
 )
@@ -6383,9 +6023,9 @@ spec(
             name: "deep_formula_chain_file_db_tolerance_accepted_neighbour",
             spec_src: {
                 let chain_len = 3000usize;
-                let mut src = String::from("f0 = r().min_dc_gain * 1\n");
+                let mut src = String::from("f0 = r().min_dc_gain ** 1\n");
                 for i in 1..chain_len {
-                    src.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+                    src.push_str(&format!("f{i} = f{} ** 1\n", i - 1));
                 }
                 let last = chain_len - 1;
                 src.push_str(&format!(
@@ -6396,7 +6036,7 @@ spec(
     tests = {{
         "t": test(
             measures = [m := bench().gain],
-            expect = [within(m.gain, f{last}, factor = q("1 dB"), label = "chain_gain")],
+            expect = [within(amplitude_db(m.gain), f{last}, factor = q("1 dB"), label = "chain_gain")],
         ),
     }},
 )
@@ -6408,59 +6048,6 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothAccept,
-        },
-        // Formula subtracting a literal alias from a file-supplied reference
-        // level (`dBV`) records in `dB`: same-unit `dB` range accepted, while
-        // `dB`/`mV` range is refused at both plan and run.
-        Case {
-            name: "formula_subtract_file_dbv_same_unit_range_accepted",
-            spec_src: r#"reference = q("0.001 V")
-alias = reference
-low = r().target - alias
-high = r().target - q("0.0005 V")
-
-spec(
-    no_dc_state = "none",
-    no_activity = "none",
-    no_steering = "none",
-    tests = {
-        "units": test(
-            expect = [between(low, low, high, label = "offset")],
-        ),
-    },
-)
-"#
-            .to_string(),
-            requirements: vec![("target", -40.0, "dBV")],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothAccept,
-        },
-        Case {
-            name: "formula_subtract_file_dbv_mv_range_refused",
-            spec_src: r#"reference = q("0.001 V")
-alias = reference
-low = r().target - alias
-
-spec(
-    no_dc_state = "none",
-    no_activity = "none",
-    no_steering = "none",
-    tests = {
-        "units": test(
-            expect = [between(low, low, q("1 mV"), label = "offset")],
-        ),
-    },
-)
-"#
-            .to_string(),
-            requirements: vec![("target", -40.0, "dBV")],
-            threshold_gradient: None,
-            extractions: one(),
-            expect: Outcome::BothRefuse {
-                message: "offset: a range's bounds are in units of one kind that convert into each other, not in dB and mV",
-                expected_plan_errors: 1,
-            },
         },
         // Measured `ledare.Length` figure (stored in `um` inside `Length`, read
         // in `nm` by the runner): accepted in `nm` bounds and refused in `um`
@@ -6572,10 +6159,14 @@ spec(
         },
     ];
 
+    // #305's cases and the extra probes, but the fourteen that mixed a
+    // value in dB with a linear one, or a level with a linear value in a
+    // sum, which share no comparison or arithmetic now (decibels and ratios,
+    // step 4).
     assert_eq!(
         cases.len(),
-        62,
-        "expected all 41 #305 cases plus 21 extra probes"
+        48,
+        "expected the cases of #305 and the extra probes that still state their units"
     );
     for case in &cases {
         run_case(case);
@@ -6988,7 +6579,7 @@ fn derived_values_evaluate_in_order_lazily_once_per_condition_and_through_reduct
 
     // Monte Carlo derived matches direct `3 * sigma([4.5, 5.25, 6.0])` and
     // `sigma([4.5/5, 5.25/5, 6.0/5])`.
-    let raw_sigma = sigma(&[q(4.5, "V/V"), q(5.25, "V/V"), q(6.0, "V/V")], None)
+    let raw_sigma = sigma(&[q(4.5, "V/V"), q(5.25, "V/V"), q(6.0, "V/V")])
         .expect("sigma")
         .scaled(3.0)
         .expect("scaled");
@@ -8060,7 +7651,7 @@ fn a_statistic_of_a_reduction_of_each_sample_pairs_the_samples_by_their_numbers(
     let means = labelled(&found, "spread_mean");
     assert_eq!((three.len(), means.len()), (2, 2));
     for (at, spread) in spreads.iter().enumerate() {
-        let estimate = sigma(&in_gain(spread), None)
+        let estimate = sigma(&in_gain(spread))
             .and_then(|found| found.scaled(3.0))
             .expect("a sigma");
         let want = recorded_at_most("spread_3sigma", Given::Statistic(estimate.0), q(2.0, "V/V"));
@@ -8070,7 +7661,7 @@ fn a_statistic_of_a_reduction_of_each_sample_pairs_the_samples_by_their_numbers(
         );
         assert_eq!(three[at].sampled, want.sampled);
         assert_eq!(three[at].sampled.samples, 3);
-        let estimate = mean(&in_gain(spread), None).expect("a mean");
+        let estimate = mean(&in_gain(spread)).expect("a mean");
         let want = recorded_at_most("spread_mean", Given::Statistic(estimate.0), q(1.0, "V/V"));
         assert_eq!(
             (means[at].value, means[at].sampled.clone()),
@@ -8600,18 +8191,19 @@ fn a_tables_levels_that_a_file_states_in_dbm_and_dbw_are_recorded_in_their_field
 
 #[test]
 fn a_slopes_product_with_a_field_of_no_dimension_is_the_same_whatever_its_file_writes() {
-    // A slope per % times a field declared `%` is a difference in dB, as the
-    // checker types it, whether the file writes the field as 0.1 % or as
-    // 0.001, read alone and through a table by mode: a figure of no
-    // dimension reads in its field's declared unit (`scope::declared`), so
-    // the product cancels the slope's % alike, and a factor in dB holds it.
-    let formulas = "by_mode = {0: q(\"10 dB/%\") * r().fraction_pct, 1: q(\"10 dB/%\") * r().fraction_pct}[condition()[\"mode\"]]\n\n";
+    // A slope per % times a field declared `%` is a voltage, as the checker
+    // types it, whether the file writes the field as 0.1 % or as 0.001, read
+    // alone and through a table by mode: a figure of no dimension reads in
+    // its field's declared unit (`scope::declared`), so the product cancels
+    // the slope's % alike, and converts to mV, where a slope per % times a
+    // number wouldn't. (A slope in dB/% takes no arithmetic.)
+    let formulas = "by_mode = {0: q(\"10 mV/%\") * r().fraction_pct, 1: q(\"10 mV/%\") * r().fraction_pct}[condition()[\"mode\"]]\n\n";
     let test = |target: &str| {
         format!(
             r#"
         "t": test(
             conditions = sweep("mode", q("0 1"), q("1 1")),
-            expect = [within(q("1 dB"), {target}, factor = q("0.5 dB"), label = "power")],
+            expect = [within(q("1 mV"), to({target}, "mV"), absolute = q("0.5 mV"), label = "power")],
         ),
     "#
         )
@@ -8619,7 +8211,7 @@ fn a_slopes_product_with_a_field_of_no_dimension_is_the_same_whatever_its_file_w
     let empty = protocol::Responses::default();
     for (formulas, target) in [
         (formulas, "by_mode"),
-        ("", r#"q("10 dB/%") * r().fraction_pct"#),
+        ("", r#"q("10 mV/%") * r().fraction_pct"#),
     ] {
         let tests = test(target);
         let reports: Vec<SpecReport> = [(0.1, "%"), (0.001, "1")]
@@ -8639,7 +8231,7 @@ fn a_slopes_product_with_a_field_of_no_dimension_is_the_same_whatever_its_file_w
             assert_eq!(report.measurements.len(), 2, "{target}, {written}");
             for measurement in &report.measurements {
                 assert_eq!(
-                    measurement.unit, "dB",
+                    measurement.unit, "mV",
                     "{target}, {written}: {measurement:?}"
                 );
                 assert!(measurement.passed, "{target}, {written}: {measurement:?}");

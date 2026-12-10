@@ -125,7 +125,7 @@ struct PlannedGroups<'p> {
 fn group_cells(
     grouped: &[&Measurement],
     unit: &str,
-    ratio: &str,
+    ratio: MarginRatio,
     conditions: &[proto::Condition],
     planned: &PlannedGroups,
 ) -> Vec<(usize, proto::GroupCell)> {
@@ -796,7 +796,7 @@ fn in_unit<'u>(value: f64, from: &'u str, to: &'u str) -> (f64, &'u str) {
 /// A cell of a line of different quantities (`Line.mixed`): its value and
 /// limit in its own unit, written with it, and no place on a strip or in
 /// the ranking.
-fn own_cell(measurement: &Measurement, index: u32, ratio: &str) -> proto::Cell {
+fn own_cell(measurement: &Measurement, index: u32, ratio: MarginRatio) -> proto::Cell {
     let mut cell = cell_of(measurement, index, &measurement.unit, ratio);
     cell.text = with_unit(cell.text.clone(), &measurement.unit);
     cell.low = None;
@@ -1061,14 +1061,23 @@ pub(crate) fn align_stated(
     align(tests, &mut after.lines, &before.lines);
 }
 
+/// The ratio that a margin in dB of a line stands for: its decibels a
+/// decade, 20 of an amplitude's, 10 of a power's, and whether the line's
+/// unit or its conversion says which (`stated`), so that the page writes
+/// the ratio as a percentage beside other lines' (`ratio_of`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct MarginRatio {
+    pub(crate) multiplier: f64,
+    pub(crate) stated: bool,
+}
+
 /// How near failing a measurement is, on one scale across the lines, and
-/// whether it is of a margin in decibels: the report's relative margin;
-/// where the report records none and the margin is a difference of levels,
-/// in dB, the ratio that the margin stands for less 1, as the quantities'
-/// library converts a level of the ratio `ratio` (20 log10 of an
-/// amplitude's, as V/V, 10 log10 of a power's, as W/W); else none, and the
-/// line ranks after those that have one.
-pub(crate) fn tightness(measurement: &Measurement, ratio: &str) -> Option<(f64, bool)> {
+/// whether the page writes it as a percentage of a margin in decibels: the
+/// report's relative margin; where the report records none and the margin
+/// is in dB, the ratio that it stands for less 1, by `ratio`'s decibels a
+/// decade, written where `ratio` is stated; else none, and the line ranks
+/// after those that have one.
+pub(crate) fn tightness(measurement: &Measurement, ratio: MarginRatio) -> Option<(f64, bool)> {
     if !measurement.no_relative_margin {
         let relative = measurement.relative_margin;
         return relative.is_finite().then_some((relative, false));
@@ -1076,25 +1085,65 @@ pub(crate) fn tightness(measurement: &Measurement, ratio: &str) -> Option<(f64, 
     if difference_unit(&measurement.unit) != "dB" {
         return None;
     }
-    let found = quantity::convert(measurement.margin, "dB", ratio).ok()? - 1.0;
-    found.is_finite().then_some((found, true))
+    let found = 10f64.powf(measurement.margin / ratio.multiplier) - 1.0;
+    found.is_finite().then_some((found, ratio.stated))
 }
 
-/// The ratio whose level a line's values in `unit` are, of which a margin
-/// in dB is the level: of a level against a stated reference, its power's
-/// or its amplitude's, W/W or V/V; of dB, `dimension`, its field's where
-/// the line judges one bare, else V/V, an amplitude's.
-pub(crate) fn ratio_of(unit: &str, dimension: Option<&str>) -> String {
-    if unit != "dB" {
-        for (reference, ratio) in [("W", "W/W"), ("V", "V/V")] {
-            if quantity::convert(1.0, unit, reference).is_ok() {
-                return ratio.to_string();
-            }
-        }
+/// The ratio that a margin in dB of a line in `unit` stands for: of a
+/// level against a reference, alone or of a density, as `dBm` or `dBm/Hz`,
+/// its linear unit's, by its power degree, a power's of `W` and of `W/Hz`,
+/// an amplitude's of `V`; of dB, the one that the line's conversion of its
+/// field names, `amplitude_db` an amplitude's and `power_db` a power's;
+/// else an amplitude's, which ranks the line and isn't written, as dB alone
+/// doesn't say which.
+pub(crate) fn ratio_of(
+    unit: &str,
+    conversion: Option<crate::results_html::Decibels>,
+) -> MarginRatio {
+    let referenced =
+        quantity::kind(unit) == Ok("level") && quantity::unspecified_ratio_level(unit) == Ok(false);
+    let degree = referenced
+        .then(|| quantity::normative(unit).ok())
+        .flatten()
+        .and_then(|linear| quantity::power_degree(&linear).ok());
+    match (degree, conversion) {
+        (Some(degree), _) if degree == quantity::Rational::HALF => MarginRatio {
+            multiplier: 20.0,
+            stated: true,
+        },
+        (Some(degree), _) if degree == quantity::Rational::ONE => MarginRatio {
+            multiplier: 10.0,
+            stated: true,
+        },
+        (_, Some(conversion)) => MarginRatio {
+            multiplier: conversion.multiplier(),
+            stated: true,
+        },
+        _ => MarginRatio {
+            multiplier: 20.0,
+            stated: false,
+        },
     }
-    match dimension {
-        Some(dimension) if quantity::convert(0.0, "dB", dimension).is_ok() => dimension.to_string(),
-        _ => "V/V".to_string(),
+}
+
+/// The ratio that a margin in dB of a spread by ratio stands for, as its
+/// members say it (`spread_ratio`): a power's of `W/W`, an amplitude's of
+/// `V/V`, each written; of members that say neither, an amplitude's, which
+/// ranks the line and isn't written, as a margin in plain dB's.
+pub(crate) fn spread_margin(said: Option<&str>) -> MarginRatio {
+    match said {
+        Some("W/W") => MarginRatio {
+            multiplier: 10.0,
+            stated: true,
+        },
+        Some(_) => MarginRatio {
+            multiplier: 20.0,
+            stated: true,
+        },
+        None => MarginRatio {
+            multiplier: 20.0,
+            stated: false,
+        },
     }
 }
 
@@ -1661,7 +1710,7 @@ pub fn decibel_percent(tightness: f64) -> String {
     format!("≈ {:+.1}%", tightness * 100.0)
 }
 
-fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: &str) -> proto::Cell {
+fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: MarginRatio) -> proto::Cell {
     let value = converted(measurement.value, &measurement.unit, unit);
     let limit = measurement
         .limit
@@ -2235,17 +2284,13 @@ impl Filler<'_> {
                 let decibels = expectation_of(test, found)
                     .and_then(|e| crate::results_html::judged_decibels(&e));
                 // Of a spread by ratio, the ratio that its members say, or
-                // none, of which the page writes no percentage.
+                // none, of which the page writes no percentage; of any other
+                // line, its level's or its conversion's.
                 let spread = expectation.and_then(|e| spread_ratio(spec_test, e, &grouped));
-                let ratio = ratio_of(
-                    &unit,
-                    match spread {
-                        Some(said) => said,
-                        None => decibels
-                            .map(crate::results_html::Decibels::ratio)
-                            .or(judged_unit.as_deref()),
-                    },
-                );
+                let ratio = match spread {
+                    Some(said) => spread_margin(said),
+                    None => ratio_of(&unit, decibels),
+                };
                 let converted_from = match decibels {
                     Some(_) => judged_unit.clone().unwrap_or_default(),
                     None => String::new(),
@@ -2307,9 +2352,9 @@ impl Filler<'_> {
                     };
                     let condition = u32::try_from(i).unwrap_or(u32::MAX);
                     let mut cell = if mixed {
-                        own_cell(of[first], condition, &ratio)
+                        own_cell(of[first], condition, ratio)
                     } else {
-                        cell_of(of[first], condition, &unit, &ratio)
+                        cell_of(of[first], condition, &unit, ratio)
                     };
                     // Of several, each; of a line of different quantities,
                     // its one too, with its own limit and verdict.
@@ -2386,7 +2431,7 @@ impl Filler<'_> {
                     let placed = group_cells(
                         &grouped,
                         &unit,
-                        &ratio,
+                        ratio,
                         conditions,
                         &PlannedGroups {
                             owners: owned.clone(),

@@ -3,9 +3,10 @@
 
 //! Statistics of Monte Carlo samples (decisions/specs.md, "Monte Carlo
 //! statistics"): samples, quantities, as numbers in one unit, their normative
-//! unit unless the spec names one (`samples`, `normative`), and their standard
-//! deviation and mean, each with its one-sided bounds at the confidence
-//! (`sigma`, `mean`), as spec.py computed them with numpy and scipy, to the
+//! unit (`samples`, `normative`), none in dB, a level or a compound unit
+//! with a logarithmic part, and their standard deviation and mean, each with
+//! its one-sided bounds at the confidence (`sigma`, `mean`), as spec.py
+//! computed them with numpy and scipy, to the
 //! bit: numpy's sum, pairwise in blocks of eight within its default buffers
 //! of 8192 values (`sum`), `np.std`'s two passes, IEEE's square root, which
 //! Python's `math.sqrt` and numpy's take, and scipy's quantiles, which the
@@ -55,11 +56,11 @@ pub fn deviation(values: &[f64]) -> f64 {
 }
 
 /// The normative unit of samples in `units`, which those whose units have
-/// one establish, whatever their order: `mean([100 V/V, 40 dB])` and
-/// `mean([40 dB, 100 V/V])` are both of V/V. Refused, as a QuantityError,
-/// where none has one, as samples in dB alone don't say whether they are of
-/// V/V or W/W, or where they disagree, as V and A do: the statistic, named
-/// `statistic`, names its unit then.
+/// one establish, whatever their order: `mean([1 V, 500 mV])` and
+/// `mean([500 mV, 1 V])` are both of V. Refused, as a QuantityError, where
+/// none has one, as a unit whose normative spelling passes the grammar's
+/// bounds, or where they disagree, as V and A do, for the statistic named
+/// `statistic`.
 pub fn normative(units: &[&str], statistic: &str) -> Result<String, Refusal> {
     let mut established: Vec<String> = Vec::new();
     for unit in units {
@@ -87,32 +88,31 @@ pub fn normative(units: &[&str], statistic: &str) -> Result<String, Refusal> {
             established.join(" or ")
         )
     };
-    Err(Refusal::Quantity(format!(
-        "{statistic}: {why}; name the unit that the statistic is of, {statistic}(..., \
-         unit=\"dB\") for one of levels"
-    )))
+    Err(Refusal::Quantity(format!("{statistic}: {why}")))
 }
 
-/// `samples`, quantities, as numbers in one unit, and that unit: `unit`, or
-/// else their normative unit (`normative`), the same for every unit of
-/// their dimension, of the statistic named `statistic`. Refused for a sample
-/// that lacks its value or its unit or doesn't convert, the first in order,
-/// and for fewer than two, as numpy's shape of them says.
-pub fn samples(
-    samples: &[Quantity],
-    unit: Option<&str>,
-    statistic: &str,
-) -> Result<(Vec<f64>, String), Refusal> {
-    let stated = match unit {
-        Some(unit) => unit.to_string(),
-        None if samples.is_empty() => String::new(),
-        None => {
-            let units: Vec<&str> = samples
-                .iter()
-                .map(|sample| sample.unit.as_deref().unwrap_or(""))
-                .collect();
-            normative(&units, statistic)?
+/// `samples`, quantities, as numbers in one unit, and that unit, their
+/// normative unit (`normative`), the same for every unit of their
+/// dimension, of the statistic named `statistic`. Refused for a sample in
+/// dB, a level or a compound unit with a logarithmic part, which the
+/// statistic takes none of (`bounds::statistic_unit`), for a sample that
+/// lacks its value or its unit or doesn't convert, the first in order, and
+/// for fewer than two, as numpy's shape of them says.
+pub fn samples(samples: &[Quantity], statistic: &str) -> Result<(Vec<f64>, String), Refusal> {
+    let units: Vec<&str> = samples
+        .iter()
+        .map(|sample| sample.unit.as_deref().unwrap_or(""))
+        .collect();
+    for unit in &units {
+        if quantity::check_unit(unit).is_ok() {
+            bounds::statistic_unit(statistic, unit)
+                .map_err(|refused| Refusal::Value(refused.to_string()))?;
         }
+    }
+    let stated = if samples.is_empty() {
+        String::new()
+    } else {
+        normative(&units, statistic)?
     };
     let values = samples
         .iter()
@@ -142,12 +142,12 @@ fn quantiles_of(n: usize, statistic: &str) -> Result<quantiles::Quantile, Refusa
 /// The standard deviation of the population that `samples`, quantities,
 /// sample (ddof 1), with its bounds from the chi-square distribution of
 /// n - 1 degrees of freedom: exact for a normal population, as mismatch is
-/// to first order. It is of their values in `unit`, or their normative unit
+/// to first order. It is of their values in their normative unit
 /// (`samples`), and in that unit's differences (`difference_unit`), a spread
-/// and a difference: a spread of gains in V/V is in V/V, one of their levels,
-/// in dB, a difference of dB, and one of temperatures in degC is in K.
-pub fn sigma(samples: &[Quantity], unit: Option<&str>) -> Result<Estimate, Refusal> {
-    let (values, stated) = self::samples(samples, unit, "sigma")?;
+/// and a difference: a spread of gains in V/V is in V/V, and one of
+/// temperatures in degC is in K.
+pub fn sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
+    let (values, stated) = self::samples(samples, "sigma")?;
     let n = values.len();
     let s = deviation(&values);
     let quantiles = quantiles_of(n, "sigma")?;
@@ -167,12 +167,10 @@ pub fn sigma(samples: &[Quantity], unit: Option<&str>) -> Result<Estimate, Refus
 
 /// The mean of the population that `samples`, quantities, sample, with its
 /// bounds from Student's t distribution of n - 1 degrees of freedom, the
-/// mean plus or minus t s / sqrt(n). It is of their values in `unit`, or
-/// their normative unit (`samples`), and in that unit: the mean of levels
-/// isn't the level of their mean, so a mean of gains is of V/V, unless the
-/// spec asks for the mean of their levels.
-pub fn mean(samples: &[Quantity], unit: Option<&str>) -> Result<Estimate, Refusal> {
-    let (values, stated) = self::samples(samples, unit, "mean")?;
+/// mean plus or minus t s / sqrt(n). It is of their values in their
+/// normative unit (`samples`), and in that unit.
+pub fn mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
+    let (values, stated) = self::samples(samples, "mean")?;
     let n = values.len();
     let m = sum(&values) / n as f64;
     let quantiles = quantiles_of(n, "mean")?;

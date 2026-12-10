@@ -45,10 +45,8 @@ fn refused(result: Result<Estimate, Refusal>) -> Refusal {
 }
 
 #[test]
-fn its_kind_is_its_units_or_a_difference_of_levels() {
+fn its_kind_is_its_units() {
     assert_eq!(estimate(1.0, 0.8, 1.3, "V").kind(), Ok("linear"));
-    assert_eq!(estimate(1.0, 0.8, 1.3, "dB").kind(), Ok("level"));
-    assert_eq!(spread(1.0, 0.8, 1.3, "dB").kind(), Ok("difference"));
     assert_eq!(estimate(1.0, 0.8, 1.3, "degC").kind(), Ok("absolute"));
     assert_eq!(estimate(1.0, 0.8, 1.3, "").kind(), Ok(""));
     assert!(matches!(
@@ -87,16 +85,32 @@ fn a_spread_scaled_by_a_negative_number_is_negated() {
     assert!(!estimate(1.0, 0.8, 1.3, "V").scaled(-2.0).unwrap().0.negated);
 }
 
+/// No statistic is in dB, a level or a compound unit with a logarithmic
+/// part (`bounds::statistic_unit`), so an estimate made by hand in one takes
+/// no arithmetic.
 #[test]
-fn a_level_or_an_absolute_temperature_takes_no_scale() {
-    assert_eq!(
-        refused(estimate(40.0, 38.0, 42.0, "dB").scaled(2.0)),
-        Refusal::Value(
-            "an estimate in dB, a level, takes no scale: take it of a difference, the estimate \
-             less a quantity in dB"
-                .to_string()
-        )
-    );
+fn an_estimate_in_db_or_of_a_level_takes_no_arithmetic() {
+    for unit in ["dB", "dBm", "dB/K", "dBm/Hz"] {
+        let words = format!(
+            "an estimate in {unit}, which composes by ratio or takes no arithmetic, is no \
+             statistic's: no statistic is in dB, a level or a compound unit with a logarithmic \
+             part"
+        );
+        for result in [
+            estimate(40.0, 38.0, 42.0, unit).scaled(2.0),
+            spread(1.0, 0.8, 1.3, unit).scaled(3.0),
+            estimate(40.0, 38.0, 42.0, unit).absolute(),
+            estimate(40.0, 38.0, 42.0, unit).divided(&quantity(2.0, "dB")),
+            estimate(40.0, 38.0, 42.0, unit).plus(&quantity(3.0, "dB")),
+            estimate(40.0, 38.0, 42.0, unit).minus(&quantity(30.0, unit)),
+        ] {
+            assert_eq!(refused(result), Refusal::Value(words.clone()));
+        }
+    }
+}
+
+#[test]
+fn an_absolute_temperature_takes_no_scale() {
     assert_eq!(
         refused(estimate(25.0, 24.0, 26.0, "degC").absolute()),
         Refusal::Value(
@@ -105,8 +119,6 @@ fn a_level_or_an_absolute_temperature_takes_no_scale() {
                 .to_string()
         )
     );
-    // A spread of levels is a difference, which scales.
-    assert!(spread(1.0, 0.8, 1.3, "dB").scaled(3.0).is_ok());
 }
 
 #[test]
@@ -126,11 +138,6 @@ fn a_division_by_a_quantity_is_an_estimate_of_a_number() {
         .divided(&quantity(2e-3, "mA"))
         .unwrap();
     assert_eq!(per.0.estimate, 1.0 / 2e-3);
-    // A difference of levels by a difference in dB.
-    let levels = spread(1.0, 0.8, 1.3, "dB")
-        .divided(&quantity(2.0, "dB"))
-        .unwrap();
-    assert_eq!(levels.0.estimate, 0.5);
     // A negative divisor negates a spread.
     assert!(
         spread(1.0, 0.8, 1.3, "V")
@@ -152,20 +159,12 @@ fn a_division_that_means_nothing_is_refused() {
                 .to_string()
         )
     );
-    assert_eq!(
-        refused(spread(1.0, 0.8, 1.3, "dB").divided(&quantity(10.0, "dBm"))),
-        Refusal::Value(
-            "an estimate that is a difference, in dB, divides by a difference of its unit, not \
-             by a value in dBm"
-                .to_string()
-        )
-    );
-    for (unit, by) in [("dB", "V"), ("V", "dBm"), ("degC", "K"), ("dB/K", "V")] {
+    for (unit, by) in [("V", "dBm"), ("V/V", "dB"), ("degC", "K")] {
         assert_eq!(
             refused(estimate(1.0, 0.8, 1.3, unit).divided(&quantity(2.0, by))),
             Refusal::Value(format!(
                 "an estimate in {unit} has no ratio to a quantity in {by}: only a linear value \
-                 divides by a linear one, and a difference by a difference of its unit"
+                 divides by a linear one"
             ))
         );
     }
@@ -194,8 +193,19 @@ fn a_unit_is_stated_of_an_estimate_of_a_number() {
     let spread = spread(1.0, 0.8, 1.3, "V")
         .divided(&quantity(1.0, "V"))
         .unwrap();
-    let decibels = spread.stated("dB").unwrap();
-    assert!(decibels.0.difference);
+    let volts = spread.stated("V").unwrap();
+    assert!(volts.0.difference);
+    // An estimate of a number is linear, which no unit in dB, of a level or
+    // with a logarithmic part states.
+    for unit in ["dB", "dBm", "dB/K"] {
+        assert_eq!(
+            refused(spread.stated(unit)),
+            Refusal::Value(format!(
+                "an estimate of a number is linear, and {unit}, which composes by ratio or takes \
+                 no arithmetic, states none: state it in a linear unit, as \"1\" or \"%\""
+            ))
+        );
+    }
     assert_eq!(
         refused(spread.stated("degC")),
         Refusal::Value("a spread is a difference, whose unit is K, not degC: state it in K".into())
@@ -235,12 +245,7 @@ fn a_shift_is_by_a_difference_of_its_unit() {
 }
 
 #[test]
-fn a_level_less_a_value_of_its_unit_is_a_difference() {
-    let level = estimate(40.0, 38.0, 42.0, "dB")
-        .minus(&quantity(30.0, "dB"))
-        .unwrap();
-    assert_eq!((level.0.unit.as_str(), level.0.difference), ("dB", true));
-    assert_eq!(level.0.estimate, 10.0);
+fn an_absolute_temperature_less_a_value_of_its_unit_is_a_difference() {
     let below = estimate(25.0, 24.0, 26.0, "degC")
         .minus(&quantity(20.0, "degC"))
         .unwrap();
@@ -250,10 +255,10 @@ fn a_level_less_a_value_of_its_unit_is_a_difference() {
 #[test]
 fn a_shift_that_means_nothing_is_refused() {
     assert_eq!(
-        refused(spread(1.0, 0.8, 1.3, "dB").plus(&quantity(100.0, "V/V"))),
+        refused(spread(1.0, 0.8, 1.3, "V/V").plus(&quantity(3.0, "dB"))),
         Refusal::Value(
-            "an estimate in dB, a difference, shifts by a difference of its unit, in dB, not by \
-             a value in V/V"
+            "an estimate in V/V, a difference, shifts by a difference of its unit, in V/V, not by \
+             a value in dB"
                 .to_string()
         )
     );

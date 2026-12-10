@@ -198,3 +198,133 @@ fn a_compound_logarithmic_unit_is_a_slope_or_a_density() {
         assert!(!logarithmic_compound(unit).unwrap(), "{unit}");
     }
 }
+
+/// No `mean`, `sigma` or sensitivity of samples in dB, of levels or of a
+/// compound unit with a logarithmic part, each refusal saying what to
+/// write; linear samples, and absolute temperatures, they take.
+#[test]
+fn a_statistic_takes_no_samples_in_db_or_of_levels() {
+    for unit in ["V", "V/V", "1", "%", "degC", "A/A"] {
+        for statistic in ["mean", "sigma", "threshold_sensitivity"] {
+            statistic_unit(statistic, unit).unwrap_or_else(|e| panic!("{statistic} {unit}: {e}"));
+        }
+    }
+    assert_eq!(
+        refused(statistic_unit("mean", "dB")),
+        "mean(...) is the arithmetic mean, and samples in dB are ratios written as their \
+         logarithms, which compose by ratio: geometric_mean(x) is the mean of their dB, and \
+         mean(amplitude_ratio(x)) or mean(power_ratio(x)) the mean of their ratios"
+    );
+    assert_eq!(
+        refused(statistic_unit("sigma", "dB")),
+        "sigma(...) is the standard deviation, and samples in dB are ratios written as their \
+         logarithms, which compose by ratio: geometric_sigma(x) is the spread of their dB, and \
+         sigma(amplitude_ratio(x)) or sigma(power_ratio(x)) the spread of their ratios"
+    );
+    assert_eq!(
+        refused(statistic_unit("mean", "dBm")),
+        "mean(...) is the arithmetic mean, and samples in dBm are levels, which compose by \
+         ratio: mean(to(x, \"W\")) is the mean of their values in W, and geometric_mean(x) the \
+         mean of their figures in dBm"
+    );
+    assert_eq!(
+        refused(statistic_unit("sigma", "dBV")),
+        "sigma(...) is the standard deviation, and samples in dBV are levels, which compose by \
+         ratio: sigma(to(x, \"V\")) is the spread of their values in V, and geometric_sigma(x) \
+         the spread of their figures in dBV"
+    );
+    assert_eq!(
+        refused(statistic_unit("threshold_sensitivity", "dB")),
+        "threshold_sensitivity(...) of samples in dB would be in a compound unit with a \
+         logarithmic part, which no arithmetic makes: take it of their ratios, \
+         threshold_sensitivity(amplitude_ratio(x)) or threshold_sensitivity(power_ratio(x))"
+    );
+    assert_eq!(
+        refused(statistic_unit("current_factor_sensitivity", "dBm")),
+        "current_factor_sensitivity(...) of samples in dBm, levels, would be in a compound unit \
+         with a logarithmic part, which no arithmetic makes: take it of their values in W, \
+         current_factor_sensitivity(to(x, \"W\"))"
+    );
+    for unit in ["dB/K", "dBm/Hz", "dB/Hz", "dB/%"] {
+        assert_eq!(
+            refused(statistic_unit("sigma", unit)),
+            format!(
+                "sigma(...) takes no samples in {unit}, a compound unit with a logarithmic part, \
+                 as no statistic or sensitivity does"
+            )
+        );
+    }
+}
+
+/// No `sum` or `peak_to_peak` of values in dB, of levels or of a compound
+/// unit with a logarithmic part, each refusal saying what composes them;
+/// `greatest` and `least`, which only order, take each.
+#[test]
+fn a_sum_or_a_peak_to_peak_takes_no_values_in_db_or_levels() {
+    for unit in ["dB", "dBm", "dB/K", "dBm/Hz", "V", "degC"] {
+        for word in ["greatest", "least"] {
+            reduction_unit(word, unit).unwrap();
+        }
+    }
+    for word in ["sum", "peak_to_peak"] {
+        for unit in ["V", "V/V", "1", "K"] {
+            reduction_unit(word, unit).unwrap();
+        }
+    }
+    assert_eq!(
+        refused(reduction_unit("peak_to_peak", "dB")),
+        "peak_to_peak(...) is the greatest less the least, and values in dB compose by ratio: \
+         greatest_to_least_ratio(...) is the greatest over the least, in dB"
+    );
+    assert_eq!(
+        refused(reduction_unit("peak_to_peak", "dBm")),
+        "peak_to_peak(...) is the greatest less the least, and levels, as in dBm, compose by \
+         ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB"
+    );
+    assert_eq!(
+        refused(reduction_unit("sum", "dB")),
+        "sum(...) adds, and values in dB compose by ratio: write their product, a * b, which \
+         adds their dB"
+    );
+    assert_eq!(
+        refused(reduction_unit("sum", "dBm")),
+        "sum(...) adds, and levels, as in dBm, have no sum: their values add in W, \
+         sum(to(x, \"W\"))"
+    );
+    assert_eq!(
+        refused(reduction_unit("sum", "dB/K")),
+        "sum(...) takes no values in dB/K, a compound unit with a logarithmic part, which takes \
+         no arithmetic: greatest(...) and least(...), which only order, take them"
+    );
+}
+
+/// A value in dB and a ratio's linear value, or a bare number, share no
+/// comparison: what converts them, as a spec writes it.
+#[test]
+fn a_value_in_db_and_a_linear_value_say_what_converts_them() {
+    let both = "a value in dB and a linear value aren't compared: amplitude_db(x) or power_db(x) \
+                states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as \
+                a ratio, of amplitudes or of powers";
+    for (value, bound) in [("V/V", "dB"), ("dB", "V/V"), ("%", "dB"), ("dB", "A/A")] {
+        assert_eq!(
+            decibels_apart(value, bound).as_deref(),
+            Some(both),
+            "{value} {bound}"
+        );
+    }
+    assert_eq!(
+        decibels_apart("dB", "1").as_deref(),
+        Some(
+            "a bare number is linear, which a value in dB isn't compared with: state the limit \
+             in dB, as q(\"60 dB\")"
+        )
+    );
+    for (value, bound) in [
+        ("V", "dB"),
+        ("dB", "V"),
+        ("W", "dBm"),
+        ("dB/Hz", "(V/V)/Hz"),
+    ] {
+        assert_eq!(decibels_apart(value, bound), None, "{value} {bound}");
+    }
+}

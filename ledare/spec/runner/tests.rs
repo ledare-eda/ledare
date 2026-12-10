@@ -3737,11 +3737,10 @@ fn plan_refuses_eligible_limit_unit_mismatches_and_accepts_neighbours() {
 
     let msgs_empty = make_messages(&[]);
     let msgs_db = make_messages(&[("min_dc_gain", 45.0, "dB")]);
-    let msgs_vv = make_messages(&[("min_dc_gain", 100.0, "V/V")]);
     let msgs_between_bad = make_messages(&[("low", 100.0, "mV"), ("high", 0.0, "dBV")]);
     let msgs_between_ok = make_messages(&[("low", 100.0, "mV"), ("high", 1.0, "V")]);
     let msgs_target_v = make_messages(&[("target", 1.0, "V")]);
-    let msgs_tol_db = make_messages(&[("gain_tol", 1.0, "dB")]);
+    let msgs_tol_db = make_messages(&[("min_gain_db", 1.0, "dB")]);
     let msgs_tol_vv = make_messages(&[("gain_tol", 5.0, "V/V")]);
 
     // 1. File in dB about which a band is a factor, not absolute.
@@ -3749,7 +3748,7 @@ fn plan_refuses_eligible_limit_unit_mismatches_and_accepts_neighbours() {
         r#"
         "t": test(
             measures = [gain := bench().gain],
-            expect = [within(gain.gain, r().min_dc_gain, absolute = q("10 V/V"), label = "dc_gain")],
+            expect = [within(amplitude_db(gain.gain), r().min_dc_gain, absolute = q("10 V/V"), label = "dc_gain")],
         ),
         "#,
     );
@@ -3763,7 +3762,6 @@ fn plan_refuses_eligible_limit_unit_mismatches_and_accepts_neighbours() {
     );
     let file_db_tol_ok = file_db_tol.replace(r#"absolute = q("10 V/V")"#, r#"factor = q("1 dB")"#);
     assert!(plan_with(&file_db_tol_ok, &msgs_db, &base_block, &[], false).is_ok());
-    assert!(plan_with(&file_db_tol, &msgs_vv, &base_block, &[], false).is_ok());
 
     // 2. `between` bounds of two kinds from a file; of one kind, in two
     //    units, they convert.
@@ -3790,7 +3788,7 @@ fn plan_refuses_eligible_limit_unit_mismatches_and_accepts_neighbours() {
         r#"
         "t": test(
             measures = [gain := bench().gain],
-            expect = [within(gain.gain, r().min_dc_gain, relative = 0.05, label = "gain_rel")],
+            expect = [within(amplitude_db(gain.gain), r().min_dc_gain, relative = 0.05, label = "gain_rel")],
         ),
         "#,
     );
@@ -3802,7 +3800,6 @@ fn plan_refuses_eligible_limit_unit_mismatches_and_accepts_neighbours() {
             "gain_rel: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not relative (r().min_dc_gain is in dB)"
         )]
     );
-    assert!(plan_with(&relative_db, &msgs_vv, &base_block, &[], false).is_ok());
 
     // 3b. A slope per % times a field declared `%` is a difference in dB, a
     //     factor's target, whichever of % and 1 its file writes, as the
@@ -3884,7 +3881,7 @@ spec(
         "t": test(
             conditions = pvt,
             measures = [nominal := bench().nominal_gain],
-            expect = [within(nominal.gain, r().min_dc_gain, absolute = q("10 V/V"), label = "nom_gain")],
+            expect = [within(amplitude_db(nominal.gain), r().min_dc_gain, absolute = q("10 V/V"), label = "nom_gain")],
         ),
     },
 )
@@ -3898,7 +3895,6 @@ spec(
             "nom_gain: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not absolute (r().min_dc_gain is in dB)"
         )]
     );
-    assert!(plan_with(at_pvt_spec, &msgs_vv, &base_block, &[], false).is_ok());
 
     // 7. Sum of products of conditions.
     let sum_of_products = spec_text(
@@ -3925,7 +3921,7 @@ spec(
 
     // 8. Formula over a file field (and literal alias substituted in place).
     let formula_spec = r#"
-target_gain = r().min_dc_gain + q("0 dB")
+target_gain = r().min_dc_gain * q("0 dB")
 spec(
     no_dc_state = "none",
     no_activity = "none",
@@ -3933,7 +3929,7 @@ spec(
     tests = {
         "t": test(
             measures = [gain := bench().gain],
-            expect = [within(gain.gain, target_gain, absolute = q("10 V/V"), label = "fgain")],
+            expect = [within(amplitude_db(gain.gain), target_gain, absolute = q("10 V/V"), label = "fgain")],
         ),
     },
 )
@@ -3972,24 +3968,37 @@ spec(
         )]
     );
 
-    // 9. Measured scalar bound (`gain.gain` declared in `V/V`).
-    let measured_bound_file = spec_text(
-        r#"
+    // 9. Measured scalar bound (`gain.gain` declared in `V/V`), its
+    //    tolerance a file's field of dB or of V/V.
+    let measured_bound = |tolerance: &str| {
+        spec_text(&format!(
+            r#"
         "t": test(
             measures = [gain := bench().gain],
-            expect = [within(gain.gain, gain.gain, absolute = r().gain_tol, label = "mbound")],
+            expect = [within(gain.gain, gain.gain, absolute = r().{tolerance}, label = "mbound")],
         ),
-        "#,
-    );
+        "#
+        ))
+    };
+    let measured_bound_file = measured_bound("min_gain_db");
     assert_eq!(
         plan_with(&measured_bound_file, &msgs_tol_db, &base_block, &[], false).unwrap_err(),
         [placed_err(
             &measured_bound_file,
             "mbound",
-            "mbound: a tolerance in dB bounds a ratio, a factor about a target in dB or a level, not an absolute band about a target in V/V: hold the value and its target in dB, not the tolerance in V/V (gain.gain is in V/V and r().gain_tol is in dB)"
+            "mbound: a tolerance in dB bounds a ratio, a factor about a target in dB or a level, not an absolute band about a target in V/V: hold the value and its target in dB, not the tolerance in V/V (gain.gain is in V/V and r().min_gain_db is in dB)"
         )]
     );
-    assert!(plan_with(&measured_bound_file, &msgs_tol_vv, &base_block, &[], false).is_ok());
+    assert!(
+        plan_with(
+            &measured_bound("gain_tol"),
+            &msgs_tol_vv,
+            &base_block,
+            &[],
+            false
+        )
+        .is_ok()
+    );
 
     // 10. `each`, `worst`, and `sum` value wrappers with scalar eligible limits.
     // Under `each(...)`, the plan refusal names the written label template.
@@ -4082,12 +4091,12 @@ spec(
         "area_bad": test(
             expect = [
                 at_most(layout().area, q("1 m^2"), label = "area"),
-                within(q("1 V/V"), r().min_dc_gain, absolute = q("10 V/V"), label = "deferred_bad"),
+                within(q("0 dB"), r().min_dc_gain, absolute = q("10 V/V"), label = "deferred_bad"),
             ],
         ),
         "grad_bad": test(
             measures = [gains := gradients(bench().gain)],
-            expect = [within(q("1 V/V"), r().min_dc_gain, absolute = q("10 V/V"), label = "grad_bad")],
+            expect = [within(q("0 dB"), r().min_dc_gain, absolute = q("10 V/V"), label = "grad_bad")],
         ),
         "#,
     );
@@ -4112,8 +4121,8 @@ spec(
     // 12. Unset file field, `Held::Table`, `Held::Keyed`, and crossing bounds
     //     are `Unknown`, never a plan error.
     let unknown_bounds = r#"
-tbl = {0: r().min_dc_gain, 1: q("10 V/V")}[condition()["mode"]]
-derived = tbl + q("0 dB")
+tbl = {0: r().min_dc_gain, 1: q("10 dB")}[condition()["mode"]]
+derived = tbl * q("0 dB")
 keyed = {"a": r().target, "b": q("1 V")}
 spec(
     no_dc_state = "none",
@@ -4124,10 +4133,10 @@ spec(
             conditions = sweep("mode", q("0 1"), q("1 1")),
             measures = [gain := bench().gain],
             expect = [
-                within(gain.gain, tbl, absolute = q("10 V/V"), label = "from_table"),
-                within(gain.gain, derived, absolute = q("10 V/V"), label = "from_table_chain"),
+                within(amplitude_db(gain.gain), tbl, factor = q("1 dB"), label = "from_table"),
+                within(amplitude_db(gain.gain), derived, factor = q("1 dB"), label = "from_table_chain"),
                 within(each(gain.levels), each(keyed), absolute = q("10 mV"), label = "from_keyed_{}"),
-                within(gain.gain, r().min_dc_gain, absolute = q("10 V/V"), label = "unset_field"),
+                within(amplitude_db(gain.gain), r().min_dc_gain, factor = q("1 dB"), label = "unset_field"),
             ],
         ),
     },
@@ -4168,15 +4177,15 @@ spec(
     tests = {{
         "t": test(
             measures = [gain := bench().gain],
-            expect = [within(gain.gain, f{last}, absolute = q("10 V/V"), label = "chain_gain")],
+            expect = [within(amplitude_db(gain.gain), f{last}, absolute = q("10 V/V"), label = "chain_gain")],
         ),
     }},
 )
 "#
     );
-    let mut db_chain_root = String::from("f0 = r().min_dc_gain * 1\n");
+    let mut db_chain_root = String::from("f0 = r().min_dc_gain ** 1\n");
     for i in 1..chain_len {
-        db_chain_root.push_str(&format!("f{i} = f{} * 1\n", i - 1));
+        db_chain_root.push_str(&format!("f{i} = f{} ** 1\n", i - 1));
     }
     db_chain_root.push_str(&chain_spec_tail);
     let db_chain_root_ok =
@@ -4186,7 +4195,10 @@ spec(
     for i in 1..(chain_len - 1) {
         db_chain_tip.push_str(&format!("f{i} = f{} * 1\n", i - 1));
     }
-    db_chain_tip.push_str(&format!("f{last} = r().min_dc_gain * f{}\n", chain_len - 2));
+    db_chain_tip.push_str(&format!(
+        "f{last} = r().min_dc_gain ** f{}\n",
+        chain_len - 2
+    ));
     db_chain_tip.push_str(&chain_spec_tail);
     let db_chain_tip_ok =
         db_chain_tip.replace(r#"absolute = q("10 V/V")"#, r#"factor = q("1 dB")"#);
@@ -4296,9 +4308,7 @@ spec(
     );
 
     // 15. A relative band with an eligible scalar target and a crossing
-    //     fraction (`each(...)`) is still decided at plan time; and a formula
-    //     subtracting a literal alias from a file-supplied `dBV` level carries
-    //     `(r().target is in dBV)` provenance when paired with an `mV` bound.
+    //     fraction (`each(...)`) is still decided at plan time.
     let msgs_target_dbv = make_messages(&[("target", -40.0, "dBV")]);
     let crossing_fraction_rel = spec_text(
         r#"
@@ -4334,30 +4344,6 @@ spec(
             false
         )
         .is_ok()
-    );
-
-    let dbv_subtract_bad = r#"reference = q("0.001 V")
-alias = reference
-low = r().target - alias
-
-spec(
-    no_dc_state = "none",
-    no_activity = "none",
-    no_steering = "none",
-    tests = {
-        "units": test(
-            expect = [between(low, low, q("1 mV"), label = "offset")],
-        ),
-    },
-)
-"#;
-    assert_eq!(
-        plan_with(dbv_subtract_bad, &msgs_target_dbv, &base_block, &[], false).unwrap_err(),
-        [placed_err(
-            dbv_subtract_bad,
-            "offset",
-            "offset: a range's bounds are in units of one kind that convert into each other, not in dB and mV (r().target is in dBV)",
-        )]
     );
 }
 

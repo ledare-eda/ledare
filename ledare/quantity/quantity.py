@@ -9,10 +9,11 @@ this module imports; this module walks messages and names their fields.
 
 A unit is an expression of the registry's units (registry.txtpb): "V",
 "A/V", "V/Hz^(1/2)", "dBm". Two units are of the same dimension where a value
-converts from one to the other: "V/V" and "dB", not "V/V" and "1", nor "degC"
-and "K". A field's dimension states its kind too, linear, "dB", a level or a
-compound with a logarithmic part, and takes units of that kind alone: a field
-of "V/V" takes "mV/V" and not "dB"."""
+converts from one to the other: "dBm" and "W", not "V/V" and "1", nor "V/V"
+and "dB", which doesn't say whether its ratio is of amplitudes or of powers,
+nor "degC" and "K". A field's dimension states its kind too, linear, "dB", a
+level or a compound with a logarithmic part, and takes units of that kind
+alone: a field of "V/V" takes "mV/V" and not "dB"."""
 
 from __future__ import annotations
 
@@ -68,6 +69,19 @@ def value_in(quantity: Quantity, unit: str) -> float:
         if not quantity.HasField(name):
             raise QuantityError(f"a quantity without its {name}")
     return convert(quantity.value, quantity.unit, unit)
+
+
+def plotted_in(quantity: Quantity, unit: str) -> float:
+    """The value of `quantity` where a figure on an axis in `unit` draws
+    it: converted as `value_in` converts it, and a ratio, as a gain in V/V,
+    onto an axis in dB at its own unit's power degree, 20 log10 of V/V and
+    10 log10 of W/W, as a measurement type's plot of a gain in dB, which the
+    type computes itself, draws it. Only figures draw so: a spec's value in
+    dB and a linear value share no conversion."""
+    for name in ("value", "unit"):
+        if not quantity.HasField(name):
+            raise QuantityError(f"a quantity without its {name}")
+    return _call(_quantity.plotted, quantity.value, quantity.unit, unit)
 
 
 def same_dimension(a: str, b: str) -> bool:

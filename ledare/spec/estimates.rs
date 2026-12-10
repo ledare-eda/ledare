@@ -6,9 +6,11 @@
 //! unit, ..."): its estimate and its one-sided bounds, scaled by a number,
 //! shifted by a quantity or a number, divided by either, stated in a unit, and
 //! its absolute value, each as spec.py's `Estimate` computed it, in its order
-//! and its words. What each means depends on the estimate's kind, a
-//! difference of levels or its unit's (`quantity::kind`), never on a
-//! spelling. spec.py's `Estimate`, a frozen dataclass of the same fields,
+//! and its words. What each means depends on its unit's kind
+//! (`quantity::kind`), linear or an absolute temperature, never on a
+//! spelling; no statistic is in dB, a level or a compound unit with a
+//! logarithmic part (`bounds::statistic_unit`), and an estimate in one takes
+//! no arithmetic. spec.py's `Estimate`, a frozen dataclass of the same fields,
 //! makes one of its fields for each operation and takes the result's fields
 //! back (layout_library.md, "A value type's data may be in both languages,
 //! ...", its logic here alone), and the statistics make them (`statistics`).
@@ -76,38 +78,38 @@ fn unit_of(quantity: &Quantity) -> &str {
 pub struct Estimate(pub Statistic);
 
 impl Estimate {
-    /// What kind of value it is: "difference" of a difference of levels, as
-    /// a spread in dB is; else its unit's kind (`quantity::kind`), "level",
-    /// "absolute" (degC), "slope" or "linear", a spread in V or K among the
-    /// last, as a difference in a linear unit is a value of it; "" of a
-    /// number, an estimate divided by a quantity.
+    /// What kind of value it is, its unit's kind (`quantity::kind`),
+    /// "absolute" (degC) or "linear", a spread in V or K among the last, as
+    /// a difference in a linear unit is a value of it; "" of a number, an
+    /// estimate divided by a quantity. Refused of an estimate in dB, a level
+    /// or a compound unit with a logarithmic part, which no statistic is
+    /// (`bounds::statistic_unit`), so that one made by hand takes no
+    /// arithmetic.
     pub fn kind(&self) -> Result<&'static str, Refusal> {
         if self.0.unit.is_empty() {
             return Ok("");
         }
         let kind = quantity::kind(&self.0.unit)?;
-        Ok(if self.0.difference && kind == "level" {
-            "difference"
-        } else {
-            kind
-        })
+        if matches!(kind, "level" | "slope") {
+            return Err(Refusal::Value(format!(
+                "an estimate in {}, which composes by ratio or takes no arithmetic, is no \
+                 statistic's: no statistic is in dB, a level or a compound unit with a \
+                 logarithmic part",
+                self.0.unit
+            )));
+        }
+        Ok(kind)
     }
 
-    /// Refused where it is a level or an absolute temperature, not a
-    /// difference, which `what`, a scale or an absolute value, means nothing
-    /// of: 2 times 40 dB isn't 80 dB, nor 2 times 25 degC 50 degC.
+    /// Refused where it is an absolute temperature, not a difference, which
+    /// `what`, a scale or an absolute value, means nothing of: 2 times 25
+    /// degC isn't 50 degC.
     fn takes(&self, what: &str) -> Result<(), Refusal> {
-        let kind = self.kind()?;
-        if kind == "level" || kind == "absolute" {
+        if self.kind()? == "absolute" {
             let unit = &self.0.unit;
-            let what_it_is = if kind == "level" {
-                "a level"
-            } else {
-                "an absolute temperature"
-            };
             return Err(Refusal::Value(format!(
-                "an estimate in {unit}, {what_it_is}, takes no {what}: take it of a difference, \
-                 the estimate less a quantity in {unit}"
+                "an estimate in {unit}, an absolute temperature, takes no {what}: take it of a \
+                 difference, the estimate less a quantity in {unit}"
             )));
         }
         Ok(())
@@ -139,12 +141,11 @@ impl Estimate {
     /// number, of no unit, which the spec states (`stated`). Defined where
     /// it means something: an estimate in a linear unit by a linear
     /// quantity, of its dimension (their ratio, the quantity in its unit) or
-    /// of another (in the estimate's unit over the quantity's), and a
-    /// difference of levels by a difference in dB, their ratio; a level, a
-    /// slope or an absolute temperature divides by nothing, nor anything by
-    /// a level, as a spread in dB by 10 dBm. A divisor of zero is refused as
-    /// Python's `1 / 0.0` is. (A divisor that is a number, spec.py divides
-    /// by as Python does, and scales by its reciprocal.)
+    /// of another (in the estimate's unit over the quantity's); an absolute
+    /// temperature divides by nothing, nor anything by a level or a value in
+    /// dB. A divisor of zero is refused as Python's `1 / 0.0` is. (A divisor
+    /// that is a number, spec.py divides by as Python does, and scales by its
+    /// reciprocal.)
     pub fn divided(&self, divisor: &Quantity) -> Result<Estimate, Refusal> {
         let unit = &self.0.unit;
         let divisor_unit = unit_of(divisor);
@@ -155,19 +156,10 @@ impl Estimate {
                  divide by a quantity in {divisor_unit}"
             )));
         }
-        let by = if self.kind()? == "difference" {
-            if !self.of_differences(divisor)? {
-                return Err(Refusal::Value(format!(
-                    "an estimate that is a difference, in {unit}, divides by a difference of its \
-                     unit, not by a value in {divisor_unit}"
-                )));
-            }
-            quantity::value_in(divisor, unit)?
-        } else if self.kind()? != "linear" || quantity::kind(divisor_unit)? != "linear" {
+        let by = if self.kind()? != "linear" || quantity::kind(divisor_unit)? != "linear" {
             return Err(Refusal::Value(format!(
                 "an estimate in {unit} has no ratio to a quantity in {divisor_unit}: only a \
-                 linear value divides by a linear one, and a difference by a difference of its \
-                 unit"
+                 linear value divides by a linear one"
             )));
         } else if quantity::same_dimension(divisor_unit, unit)? {
             quantity::value_in(divisor, unit)?
@@ -187,8 +179,10 @@ impl Estimate {
     /// it computes it, as it makes a computed limit a quantity by hand: a
     /// spread, so divided, is a difference, stated in the unit of its
     /// differences and recorded as one (`difference`), so that one stated in
-    /// degC or dBm is refused, as its unit is K or dB. Refused for an
-    /// estimate that has a unit, which a unit stated by hand would replace.
+    /// degC is refused, as its unit is K. Refused for an estimate that has a
+    /// unit, which a unit stated by hand would replace, and for a unit in dB,
+    /// a level or a compound unit with a logarithmic part, as an estimate of
+    /// a number is linear, which none of them states.
     pub fn stated(&self, unit: &str) -> Result<Estimate, Refusal> {
         if !self.0.unit.is_empty() {
             return Err(Refusal::Value(format!(
@@ -198,7 +192,12 @@ impl Estimate {
                 ledare_literals::quoted(unit)
             )));
         }
-        quantity::check_unit(unit)?;
+        if matches!(quantity::kind(unit)?, "level" | "slope") {
+            return Err(Refusal::Value(format!(
+                "an estimate of a number is linear, and {unit}, which composes by ratio or takes \
+                 no arithmetic, states none: state it in a linear unit, as \"1\" or \"%\""
+            )));
+        }
         let mut stated = self.0.clone();
         stated.unit = unit.to_string();
         if !self.0.spread {
@@ -227,27 +226,22 @@ impl Estimate {
         moved
     }
 
-    /// Whether `offset` is a difference of its unit: in the unit of its
-    /// differences (`difference_unit`), dB of a level, or of that unit's
-    /// kind and dimension otherwise, K or mK of degC, mV of V; never an
-    /// absolute temperature nor a level of another reference.
+    /// Whether `offset` is a difference of its unit: in a unit of the
+    /// unit of its differences' kind and dimension (`difference_unit`), K or
+    /// mK of degC, mV of V; never an absolute temperature nor a level.
     fn of_differences(&self, offset: &Quantity) -> Result<bool, Refusal> {
         let difference = quantity::difference_unit(&self.0.unit)?;
         let unit = unit_of(offset);
-        if quantity::kind(&difference)? == "level" {
-            return Ok(unit == difference);
-        }
         Ok(quantity::kind(unit)? == quantity::kind(&difference)?
             && quantity::same_dimension(unit, &difference)?)
     }
 
     /// Shifted by `offset` times `sign`: by a difference of its unit,
-    /// keeping its unit; or, of a level or an absolute temperature, less a
-    /// value of its unit, a difference, in the unit of its differences, as
-    /// `mean(levels) - 40 dB` and `mean(temperatures) - target` are. A
-    /// difference shifts by a difference alone. Anything else has no
-    /// meaning, as a spread in dB plus a gain in V/V, or a temperature plus
-    /// a temperature, and is refused.
+    /// keeping its unit; or, of an absolute temperature, less a value of its
+    /// unit, a difference, in the unit of its differences, as
+    /// `mean(temperatures) - target` is. Anything else has no meaning, as a
+    /// spread in V plus a gain in V/V, or a temperature plus a temperature,
+    /// and is refused.
     fn shift(&self, offset: &Quantity, sign: f64) -> Result<Estimate, Refusal> {
         let unit = &self.0.unit;
         if unit.is_empty() {
@@ -257,12 +251,10 @@ impl Estimate {
                     .to_string(),
             ));
         }
+        let kind = self.kind()?;
         let difference = quantity::difference_unit(unit)?;
         let offset_unit = unit_of(offset);
-        if sign < 0.0
-            && matches!(self.kind()?, "level" | "absolute")
-            && quantity::same_dimension(offset_unit, unit)?
-        {
+        if sign < 0.0 && kind == "absolute" && quantity::same_dimension(offset_unit, unit)? {
             let by = quantity::value_in(offset, unit)?;
             return Ok(self.moved(-by, difference, true));
         }
@@ -275,7 +267,7 @@ impl Estimate {
         } else {
             ""
         };
-        let or_less = if matches!(self.kind()?, "level" | "absolute") {
+        let or_less = if kind == "absolute" {
             format!(", or less a value in {unit}")
         } else {
             String::new()

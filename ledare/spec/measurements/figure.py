@@ -25,7 +25,7 @@ import numpy.typing as npt
 from google.protobuf.descriptor import Descriptor, FieldDescriptor
 from google.protobuf.message import Message
 
-from ledare.quantity.quantity import Quantity, value_in
+from ledare.quantity.quantity import Quantity, plotted_in
 from ledare.spec.measurements.figure_pb2 import (
     Axis,
     Curve,
@@ -952,7 +952,7 @@ def check(figure: Figure, result: Message, kind: str) -> None:
         values = _placed_values(result, found.field, resolved, kind)
         for value in values:
             try:
-                value_in(value, unit)
+                plotted_in(value, unit)
             except ValueError as error:
                 raise ValueError(
                     f"{kind}'s figure places {found.field} on an axis in {unit}: "
@@ -1019,7 +1019,7 @@ def check(figure: Figure, result: Message, kind: str) -> None:
             named = f"{m.field!r}[{key!r}]" if key is not None else f"{m.field!r}"
             if m.HasField("value"):
                 try:
-                    expected = value_in(target, m.unit)
+                    expected = plotted_in(target, m.unit)
                 except ValueError as error:
                     raise ValueError(
                         f"{kind}'s figure gives {m.field} in {m.unit!r}: {error}"
@@ -1042,7 +1042,7 @@ def check(figure: Figure, result: Message, kind: str) -> None:
                 )
             for axis_side, axis_unit in places:
                 coord = m.x if axis_side == Side.X else m.y
-                expected = value_in(target, axis_unit)
+                expected = plotted_in(target, axis_unit)
                 if not math.isclose(
                     coord,
                     expected,

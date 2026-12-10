@@ -54,6 +54,21 @@ and #389 built, both closed unmerged.
   step 4. The eight block specs that hold a gain and the four framework tests'
   copies of the low-pass convert through them: their reports are the same to the
   byte, and nothing re-simulates.
+- **Step 4, decibels and linear values never mix unasked**: the quantity crate's
+  conversion takes dB to and from no linear unit, so that the evaluator's
+  `to()`, the checker's comparisons, collections and bench values, the runner
+  and the core refuse a mix at one place; the evaluator composes values in dB
+  and levels by ratio alone, a level by its three operations, and no arithmetic
+  of a compound logarithmic unit; −∞ composes as zero. `mean`, `sigma` and the
+  sensitivities refuse samples in dB and levels, `sum` and `peak_to_peak` values
+  in dB and levels, in one wording that the checker, the runner and the core
+  share (`bounds`); the Python statistics lose `unit`, and the core's guard on a
+  spread of levels goes. The view ranks a margin in dB by a level's power degree
+  or a conversion's name, and an axis swept in dB is read in dB. A figure still
+  draws a type's gain on its own axis in dB, at its unit's power degree
+  (`quantity::plotted`), which no spec reaches. Every report that builds, 743 of
+  the 744 (the other is a layout meant not to draw), is the same to the byte,
+  and no simulation's deck changes.
 - **Step 6, `greatest_to_least_ratio`**: the spread by ratio beside
   `peak_to_peak` in the format's model, the reader, the printer, the checker,
   the runner, the report's records (`ReductionKind.GREATEST_TO_LEAST_RATIO`) and

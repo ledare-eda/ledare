@@ -460,8 +460,15 @@ class RequestTest(unittest.TestCase):
         for given, words in (
             (
                 quantity_test_pb2.Measured(min_gain=Quantity(value=40.0, unit="dB")),
-                '_GivesComplex: min_gain is in "dB", a level, where its field states '
-                '"V/V": return it in "V/V", and let the spec state its limit in "dB"',
+                '_GivesComplex: min_gain: "dB" is no unit of dimension "V/V": a field '
+                'of "V/V" takes linear units, and "dB" is a ratio in dB',
+            ),
+            (
+                quantity_test_pb2.Measured(
+                    voltages={"out": Quantity(value=0.0, unit="dBV")}
+                ),
+                "_GivesComplex: voltages['out'] is in \"dBV\", a level, where its field "
+                'states "V": return it in "V", and let the spec state its limit in "dBV"',
             ),
             (
                 quantity_test_pb2.Measured(currents=[Quantity(value=1e-6, unit="uA")]),

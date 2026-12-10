@@ -9,12 +9,15 @@
 //! A dimension is a product of base dimensions and of ratios, each to a
 //! rational power. A quotient of two units of one dimension, as `V/V` or
 //! `mV/V`, is a ratio of that dimension, which doesn't cancel to `1`: `V/V`,
-//! `A/A` and `1` are three dimensions, and a ratio keeps its power degree, so
-//! that `dB` of `V/V` is 20 log10 and of `W/W` 10 log10. A ratio is keyed by
-//! its dimension divided by the dimension's greatest common exponent, which
-//! becomes the ratio's power: `V^2/V^2` is `(V/V)^2`, a dimension apart from
-//! `V/V` and from `W/W`, as no conversion of the three kinds turns one into
-//! the other.
+//! `A/A` and `1` are three dimensions, and a ratio keeps its power degree. A
+//! ratio is keyed by its dimension divided by the dimension's greatest
+//! common exponent, which becomes the ratio's power: `V^2/V^2` is
+//! `(V/V)^2`, a dimension apart from `V/V` and from `W/W`, as no conversion
+//! of the three kinds turns one into the other. The level of a ratio, `dB`,
+//! converts to no linear unit, as it doesn't say whether the ratio is of
+//! amplitudes or of powers: a conversion that names which,
+//! `Conversion::ratio_to_level` and `level_to_ratio`, takes it to and from
+//! one.
 //!
 //! A factor keeps its power of ten apart, exactly, and a conversion scales a
 //! value by a power of ten on its shortest decimal, by adding to the
@@ -667,9 +670,9 @@ impl Conversion {
     /// `%`) or of ratios alone (`V/V`, `mV/V`, `F/F`), to its level in the
     /// level of a ratio, `dB`, at `multiplier` decibels a decade, which its
     /// caller chooses whatever the ratio's own power degree, as
-    /// `amplitude_db` (20) and `power_db` (10) do: scaled as `plan` scales a
-    /// ratio to `dB`, so that `amplitude_db` of a gain in `V/V` is the figure
-    /// that `V/V` converts to. None of any other unit.
+    /// `amplitude_db` (20) and `power_db` (10) do: the ratio scaled to `1`,
+    /// then its logarithm, as `plan` converts a linear value to a level. None
+    /// of any other unit.
     pub fn ratio_to_level(from: &Unit, multiplier: f64) -> Option<Conversion> {
         let Kind::Linear(linear) = &from.kind else {
             return None;
@@ -731,32 +734,22 @@ impl Conversion {
 
 impl Level {
     /// Decibels per decade of a linear unit of `dimension` in this level,
-    /// or why it has none.
+    /// or why it has none: a level against a reference converts to and from
+    /// its linear unit, and the level of a ratio, `dB`, alone or of a
+    /// density, to none, as it doesn't say whether the ratio is of
+    /// amplitudes or of powers (decisions/specs.md, "Arithmetic on
+    /// quantities follows its operands' kinds, ...").
     fn multiplier_for(&self, dimension: &Dimension, registry: &Registry) -> Result<f64, String> {
         match &self.of {
             Some(of) if of == dimension => Ok(self
                 .multiplier
                 .expect("a level of a dimension has a multiplier")),
             Some(_) => Err("it is a level of another dimension".to_string()),
-            None => {
-                let ratio = dimension
-                    .times(&self.per, Rational::ONE)
-                    .ok_or(PAST_RANGE)?;
-                if !ratio.is_ratio() {
-                    return Err(format!(
-                        "{} is a level of a ratio of a unit to itself, as V/V or W/W",
-                        registry.ratio_level
-                    ));
-                }
-                let degree = dimension.degree(registry);
-                multiplier(degree).ok_or_else(|| {
-                    format!(
-                        "the ratio's power degree is {}, and a level is of a unit of degree \
-                         1/2 or 1",
-                        degree.map_or("past range".to_string(), |d| d.to_string())
-                    )
-                })
-            }
+            None => Err(format!(
+                "{} is the level of a ratio, which doesn't say whether the ratio is of \
+                 amplitudes or of powers, and converts to no linear unit",
+                registry.ratio_level
+            )),
         }
     }
 }
@@ -819,8 +812,8 @@ pub fn plan(from: &Unit, to: &Unit, registry: &Registry) -> Result<Conversion, E
                 Ok(Conversion::Identity)
             }
             (None, None) if a.per == b.per => Err(refused(&format!(
-                "a density of {} converts to another denominator only through its linear unit, \
-                 which says its power degree",
+                "a density of {} converts to no other unit, as the level of a ratio doesn't say \
+                 whether the ratio is of amplitudes or of powers",
                 registry.ratio_level
             ))),
             _ => Err(refused("they are levels of different dimensions")),
@@ -833,6 +826,40 @@ pub fn plan(from: &Unit, to: &Unit, registry: &Registry) -> Result<Conversion, E
              the same dimension",
         )),
     }
+}
+
+/// How a figure draws a value of `from` on an axis in `to` where `plan`
+/// converts none: a ratio's value, of a unit of ratios alone, as `V/V` or
+/// `W/W`, onto an axis in the level of a ratio, `dB`, or back, at the
+/// ratio's own power degree, 20 log10 of `V/V` and 10 log10 of `W/W`, as a
+/// measurement type's plot of a gain in dB, which the type computes itself,
+/// draws it. Only a figure draws so (`crate::plotted`); a spec's value in
+/// dB and a linear value share no conversion.
+pub fn plotted(from: &Unit, to: &Unit, registry: &Registry) -> Option<Conversion> {
+    let ratio_level = |kind: &Kind| matches!(kind, Kind::Level(level) if level.of.is_none() && level.per.is_none());
+    let of_ratio = |kind: &Kind| match kind {
+        Kind::Linear(linear) if linear.dimension.is_ratio() => Some(linear.clone()),
+        _ => None,
+    };
+    if let Some(linear) = of_ratio(&from.kind)
+        && ratio_level(&to.kind)
+    {
+        let multiplier = multiplier(linear.dimension.degree(registry))?;
+        return Some(Conversion::ToLevel(
+            Scaling::between(linear.factor, Factor::ONE)?,
+            multiplier,
+        ));
+    }
+    if let Some(linear) = of_ratio(&to.kind)
+        && ratio_level(&from.kind)
+    {
+        let multiplier = multiplier(linear.dimension.degree(registry))?;
+        return Some(Conversion::FromLevel(
+            Scaling::between(Factor::ONE, linear.factor)?,
+            multiplier,
+        ));
+    }
+    None
 }
 
 fn scale(scaling: Scaling) -> Conversion {

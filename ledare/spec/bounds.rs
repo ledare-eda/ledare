@@ -8,7 +8,12 @@
 //! refuse alike and in one wording: a range's upper bound converts into its
 //! lower bound's unit within its kind; a band is of a kind that its target
 //! takes, its tolerance in a unit that the band takes about it; and a value
-//! or a target of a compound unit with a logarithmic part takes no band.
+//! or a target of a compound unit with a logarithmic part takes no band. And
+//! what a statistic and a reduction of several values take of their kind,
+//! which the checker, the runner and the core refuse alike too: no `mean`,
+//! `sigma`, sensitivity, `sum` or `peak_to_peak` of values in dB, of levels
+//! or of a compound unit with a logarithmic part (`statistic_unit`,
+//! `reduction_unit`).
 
 use std::fmt;
 
@@ -248,6 +253,146 @@ pub fn band_units(
         Some(by) => band_tolerance_unit(label, band, target_unit, by),
         None => Ok(()),
     }
+}
+
+/// What converts between a value in `value_unit` and a limit's bound in
+/// `bound_unit`, which no comparison relates, where one is a value in dB and
+/// the other a ratio's linear value or a number, as a spec writes it; None of
+/// any other pair. A value in dB and a linear value share no comparison, as
+/// dB doesn't say whether its ratio is of amplitudes or of powers.
+pub fn decibels_apart(value_unit: &str, bound_unit: &str) -> Option<String> {
+    let decibels = |unit: &str| {
+        quantity::unspecified_ratio_level(unit) == Ok(true)
+            && logarithmic_compound(unit) == Ok(false)
+    };
+    let ratio = |unit: &str| quantity::is_ratio(unit) == Ok(true);
+    if decibels(value_unit) && quantity::convert(1.0, bound_unit, "1").is_ok() {
+        return Some(format!(
+            "a bare number is linear, which a value in {value_unit} isn't compared with: state \
+             the limit in {value_unit}, as q(\"60 {value_unit}\")"
+        ));
+    }
+    if (decibels(bound_unit) && ratio(value_unit)) || (decibels(value_unit) && ratio(bound_unit)) {
+        return Some(
+            "a value in dB and a linear value aren't compared: amplitude_db(x) or power_db(x) \
+             states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a \
+             ratio, of amplitudes or of powers"
+                .to_string(),
+        );
+    }
+    None
+}
+
+/// What a value in `unit` is, of the kinds that a statistic and a
+/// reduction tell apart: a ratio in dB, a level against a reference and its
+/// linear unit, a compound unit with a logarithmic part, or none of them.
+enum Logarithmic {
+    Decibels,
+    Level(String),
+    Compound,
+}
+
+fn logarithmic(unit: &str) -> Result<Option<Logarithmic>, quantity::Error> {
+    if logarithmic_compound(unit)? {
+        return Ok(Some(Logarithmic::Compound));
+    }
+    if quantity::kind(unit)? != "level" {
+        return Ok(None);
+    }
+    if quantity::unspecified_ratio_level(unit)? {
+        return Ok(Some(Logarithmic::Decibels));
+    }
+    Ok(Some(Logarithmic::Level(quantity::normative(unit)?)))
+}
+
+/// Refuses a statistic of samples, `statistic`, `mean`, `sigma` or a
+/// sensitivity to a gradient, of samples in `unit` where it is a value in
+/// dB, a level or a compound unit with a logarithmic part: `mean` and
+/// `sigma` are the arithmetic mean and the standard deviation, which a
+/// value that composes by ratio takes none of, and a sensitivity of one
+/// would be in a compound unit with a logarithmic part, which no arithmetic
+/// makes (decisions/specs.md, "A statistic is of quantities, ..."). Each
+/// refusal says what to write; the checker, the runner and the core refuse
+/// alike.
+pub fn statistic_unit(statistic: &str, unit: &str) -> Result<(), Refused> {
+    let Some(kind) = logarithmic(unit)? else {
+        return Ok(());
+    };
+    let why = match (statistic, kind) {
+        (_, Logarithmic::Compound) => format!(
+            "{statistic}(...) takes no samples in {unit}, a compound unit with a logarithmic \
+             part, as no statistic or sensitivity does"
+        ),
+        ("mean", Logarithmic::Decibels) => format!(
+            "mean(...) is the arithmetic mean, and samples in {unit} are ratios written as their \
+             logarithms, which compose by ratio: geometric_mean(x) is the mean of their {unit}, \
+             and mean(amplitude_ratio(x)) or mean(power_ratio(x)) the mean of their ratios"
+        ),
+        ("sigma", Logarithmic::Decibels) => format!(
+            "sigma(...) is the standard deviation, and samples in {unit} are ratios written as \
+             their logarithms, which compose by ratio: geometric_sigma(x) is the spread of their \
+             {unit}, and sigma(amplitude_ratio(x)) or sigma(power_ratio(x)) the spread of their \
+             ratios"
+        ),
+        (_, Logarithmic::Decibels) => format!(
+            "{statistic}(...) of samples in {unit} would be in a compound unit with a logarithmic \
+             part, which no arithmetic makes: take it of their ratios, \
+             {statistic}(amplitude_ratio(x)) or {statistic}(power_ratio(x))"
+        ),
+        ("mean", Logarithmic::Level(linear)) => format!(
+            "mean(...) is the arithmetic mean, and samples in {unit} are levels, which compose \
+             by ratio: mean(to(x, \"{linear}\")) is the mean of their values in {linear}, and \
+             geometric_mean(x) the mean of their figures in {unit}"
+        ),
+        ("sigma", Logarithmic::Level(linear)) => format!(
+            "sigma(...) is the standard deviation, and samples in {unit} are levels, which \
+             compose by ratio: sigma(to(x, \"{linear}\")) is the spread of their values in \
+             {linear}, and geometric_sigma(x) the spread of their figures in {unit}"
+        ),
+        (_, Logarithmic::Level(linear)) => format!(
+            "{statistic}(...) of samples in {unit}, levels, would be in a compound unit with a \
+             logarithmic part, which no arithmetic makes: take it of their values in {linear}, \
+             {statistic}(to(x, \"{linear}\"))"
+        ),
+    };
+    Err(Refused::Rule(why))
+}
+
+/// Refuses a reduction of several values, `word`, of values in `unit`:
+/// `sum` and `peak_to_peak` compute a sum and a difference, which a value
+/// in dB, a level and a compound unit with a logarithmic part take none of;
+/// `greatest` and `least`, which only order, take each. Each refusal says
+/// what composes them instead; the checker and the runner refuse alike.
+pub fn reduction_unit(word: &str, unit: &str) -> Result<(), Refused> {
+    if !matches!(word, "sum" | "peak_to_peak") {
+        return Ok(());
+    }
+    let Some(kind) = logarithmic(unit)? else {
+        return Ok(());
+    };
+    let why = match (word, kind) {
+        (_, Logarithmic::Compound) => format!(
+            "{word}(...) takes no values in {unit}, a compound unit with a logarithmic part, \
+             which takes no arithmetic: greatest(...) and least(...), which only order, take them"
+        ),
+        ("peak_to_peak", Logarithmic::Decibels) => format!(
+            "peak_to_peak(...) is the greatest less the least, and values in {unit} compose by \
+             ratio: greatest_to_least_ratio(...) is the greatest over the least, in {unit}"
+        ),
+        ("peak_to_peak", Logarithmic::Level(_)) => format!(
+            "peak_to_peak(...) is the greatest less the least, and levels, as in {unit}, compose \
+             by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB"
+        ),
+        (_, Logarithmic::Decibels) => format!(
+            "sum(...) adds, and values in {unit} compose by ratio: write their product, a * b, \
+             which adds their {unit}"
+        ),
+        (_, Logarithmic::Level(linear)) => format!(
+            "sum(...) adds, and levels, as in {unit}, have no sum: their values add in {linear}, \
+             sum(to(x, \"{linear}\"))"
+        ),
+    };
+    Err(Refused::Rule(why))
 }
 
 #[cfg(test)]

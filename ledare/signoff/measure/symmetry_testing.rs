@@ -487,10 +487,7 @@ pub fn lower(values: &[f64], unit: &str) -> f64 {
             ..Default::default()
         })
         .collect();
-    expectations::statistics::sigma(&samples, None)
-        .unwrap()
-        .0
-        .lower
+    expectations::statistics::sigma(&samples).unwrap().0.lower
 }
 
 /// The analysis of an operating point's plot of `vectors`, each its label

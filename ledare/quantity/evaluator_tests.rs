@@ -225,58 +225,293 @@ fn an_addition_converts_its_right_operand_into_its_left_ones_unit() {
             "a subtraction's",
         ],
     );
-    // A gain in V/V and one in dB are of one dimension, but one is linear.
+    // A value in dB and a linear value share no arithmetic, and a refusal
+    // names the conversions where the linear value is a ratio.
+    for expr in [
+        add(q(100.0, "V/V"), q(3.0, "dB")),
+        sub(q(3.0, "dB"), q(100.0, "V/V")),
+        mul(q(100.0, "V/V"), q(3.0, "dB")),
+        div(q(3.0, "dB"), q(2.0, "F/F")),
+    ] {
+        refused_saying(
+            &expr,
+            &[],
+            &[
+                "a value in dB and a linear value share no arithmetic",
+                "amplitude_db(x) or power_db(x) states a ratio in dB",
+                "amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio",
+            ],
+        );
+    }
     refused_saying(
-        &add(q(100.0, "V/V"), q(3.0, "dB")),
+        &add(q(1.0, "V"), q(3.0, "dB")),
         &[],
-        &["V/V is linear and dB a level"],
+        &["a value in dB and a linear value share no arithmetic: a value in dB composes"],
     );
 }
 
+/// A value in dB is a ratio written as its logarithm, which composes by
+/// ratio alone: `*` adds the dB, `/` subtracts them, and `** n` multiplies
+/// them by n (decisions/specs.md, "Arithmetic on quantities follows its
+/// operands' kinds, ...").
 #[test]
-fn levels_shift_by_differences_and_differ_by_one() {
-    // dBm - dBm is a difference, in dB.
-    is(eval(&sub(q(10.0, "dBm"), q(3.0, "dBm")), &[]), 7.0, "dB");
-    // Of another unit of the dimension, converted to the level.
-    is(eval(&sub(q(10.0, "dBm"), q(1.0, "mW")), &[]), 10.0, "dB");
-    is(eval(&sub(q(10.0, "dBm"), q(0.0, "dBW")), &[]), -20.0, "dB");
-    // A level shifts by a difference.
-    is(eval(&add(q(10.0, "dBm"), q(3.0, "dB")), &[]), 13.0, "dBm");
-    is(eval(&sub(q(10.0, "dBm"), q(3.0, "dB")), &[]), 7.0, "dBm");
+fn a_value_in_db_composes_by_ratio() {
+    // Two stages in cascade, and 3 dB under a requirement.
+    is(eval(&mul(q(10.0, "dB"), q(20.0, "dB")), &[]), 30.0, "dB");
+    is(eval(&div(q(45.0, "dB"), q(3.0, "dB")), &[]), 42.0, "dB");
+    is(eval(&pow(q(6.0, "dB"), n(2.0)), &[]), 12.0, "dB");
+    // 0.9 of its dB, and its square root half of them.
+    is(eval(&pow(x("g"), n(0.9)), &[("g", 45.0, "dB")]), 40.5, "dB");
+    is(eval(&call("sqrt", vec![q(6.0, "dB")]), &[]), 3.0, "dB");
+    is(eval(&pow(q(6.0, "dB"), q(50.0, "%")), &[]), 3.0, "dB");
+    // Its exponent is any number, a name's too, as its unit is dB whatever
+    // the exponent.
     is(
-        eval(&add(q(-150.0, "dBm/Hz"), q(3.0, "dB")), &[]),
-        -147.0,
-        "dBm/Hz",
+        eval(&pow(x("g"), x("k")), &[("g", 6.0, "dB"), ("k", 3.0, "1")]),
+        18.0,
+        "dB",
     );
-    // Differences add.
-    is(eval(&add(q(40.0, "dB"), q(6.0, "dB")), &[]), 46.0, "dB");
-    is(eval(&sub(q(40.0, "dB"), q(6.0, "dB")), &[]), 34.0, "dB");
+    // Its inverse, and a negative literal, which is a value.
+    is(eval(&div(q(0.0, "dB"), q(6.0, "dB")), &[]), -6.0, "dB");
+    is(eval(&neg(q(3.0, "dB")), &[]), -3.0, "dB");
+    // No difference's arithmetic, each refusal saying what composes it.
+    let names = [("g", 6.0, "dB"), ("h", 3.0, "dB")];
+    refused_saying(
+        &add(x("g"), x("h")),
+        &names,
+        &[
+            "can't add dB (at 1:1) to dB (at 1:1)",
+            "values in dB compose by ratio: write a * b, which adds their dB",
+        ],
+    );
+    refused_saying(
+        &sub(x("g"), x("h")),
+        &names,
+        &["write a / b, which subtracts their dB"],
+    );
+    refused_saying(
+        &neg(x("g")),
+        &names,
+        &[
+            "can't negate dB (at 1:1)",
+            "the inverse ratio, of its dB negated, is q(\"0 dB\") / x",
+        ],
+    );
+    refused_saying(
+        &call("abs", vec![x("g")]),
+        &names,
+        &["can't take abs of dB", "max(x, q(\"0 dB\") / x)"],
+    );
+    // A number never scales it: 0.9 * x has three readings.
+    for expr in [
+        mul(n(0.9), x("g")),
+        mul(x("g"), n(2.0)),
+        mul(q(90.0, "%"), x("g")),
+        div(x("g"), n(2.0)),
+    ] {
+        refused_saying(
+            &expr,
+            &names,
+            &[
+                "a number never scales a value in dB",
+                "write x ** 0.9 for 0.9 of its dB",
+                "amplitude_db(0.9 * amplitude_ratio(x))",
+                "power_db(0.9 * power_ratio(x))",
+            ],
+        );
+    }
+    refused_saying(
+        &div(n(1.0), x("g")),
+        &names,
+        &["a number over a value in dB is nothing", "q(\"0 dB\") / x"],
+    );
+    // No arithmetic makes a compound unit with a logarithmic part: a gain in
+    // dB over a temperature or a frequency.
+    for by in ["K", "Hz", "s", "Hz^(1/2)"] {
+        refused_saying(
+            &div(x("g"), q(100.0, by)),
+            &names,
+            &[&format!(
+                "dB over {by} would be a compound unit with a logarithmic part, a slope or a \
+                 density, which no arithmetic makes"
+            )],
+        );
+    }
+    refused_saying(
+        &call("exp", vec![x("g")]),
+        &names,
+        &[
+            "a value in dB is a ratio's logarithm already",
+            "amplitude_ratio(x)",
+        ],
+    );
+}
+
+/// The confirmed bug: a requirement's field in dB, scaled by a number, has
+/// three readings, so it is refused when the spec is checked, as the
+/// field's dimension says that it is in dB (proposals/decibels_and_ratios.md,
+/// "Worked examples").
+#[test]
+fn a_number_scaling_a_requirement_in_db_is_refused() {
+    let names = [("requirements.min_dc_gain", 45.0, "dB")];
+    refused_saying(
+        &mul(n(0.9), x("requirements.min_dc_gain")),
+        &names,
+        &["a number never scales a value in dB"],
+    );
+    // Its two readings, each written.
+    is(
+        eval(&pow(x("requirements.min_dc_gain"), n(0.9)), &names),
+        40.5,
+        "dB",
+    );
+    let ninety_percent = call(
+        "amplitude_db",
+        vec![mul(
+            n(0.9),
+            call("amplitude_ratio", vec![x("requirements.min_dc_gain")]),
+        )],
+    );
+    is(
+        eval(&ninety_percent, &names),
+        45.0 + 20.0 * 0.9f64.log10(),
+        "dB",
+    );
+}
+
+/// A level takes three operations, `level * gain` and `level / gain`, each
+/// a level, and `level / level`, a gain in dB; two of one dimension against
+/// different references convert into the first's unit first.
+#[test]
+fn a_level_takes_a_gain_and_differs_from_a_level_by_one() {
+    is(eval(&mul(q(-20.0, "dBV"), q(20.0, "dB")), &[]), 0.0, "dBV");
+    // A product is one product, either way round.
+    is(eval(&mul(q(20.0, "dB"), q(-20.0, "dBV")), &[]), 0.0, "dBV");
+    is(eval(&div(q(10.0, "dBm"), q(3.0, "dB")), &[]), 7.0, "dBm");
+    is(eval(&div(q(-6.0, "dBm"), q(-36.0, "dBm")), &[]), 30.0, "dB");
+    // dBW converted into dBm before they compose.
+    is(eval(&div(q(10.0, "dBm"), q(0.0, "dBW")), &[]), -20.0, "dB");
+    is(eval(&div(q(0.0, "dBW"), q(10.0, "dBm")), &[]), 20.0, "dB");
     // A negative literal is a value.
     is(eval(&neg(q(10.0, "dBm")), &[]), -10.0, "dBm");
+    // Nothing else, each refusal saying what composes it.
     refused_saying(
-        &add(q(10.0, "dBm"), q(3.0, "dBm")),
+        &add(q(10.0, "dBm"), q(3.0, "dB")),
         &[],
-        &["two levels have no sum", "add in W"],
-    );
-    refused_saying(
-        &add(q(10.0, "dBm"), q(1.0, "mW")),
-        &[],
-        &["a level shifts by a difference in dB, not by a linear value"],
+        &["a level composes with a gain by ratio: write level * gain"],
     );
     refused_saying(
         &add(q(3.0, "dB"), q(10.0, "dBm")),
         &[],
-        &["write it first, dBm + dB"],
+        &["write level * gain"],
     );
     refused_saying(
-        &sub(q(10.0, "dBm"), q(10.0, "dBV")),
+        &sub(q(10.0, "dBm"), q(3.0, "dB")),
         &[],
-        &["a level shifts by a difference in dB"],
+        &["write level / gain"],
     );
     refused_saying(
-        &sub(q(3.0, "dB"), q(10.0, "dBm")),
+        &sub(q(10.0, "dBm"), q(3.0, "dBm")),
         &[],
-        &["a difference of levels, in dB, adds to a difference of levels"],
+        &["how two levels differ is their ratio, a gain in dB: write a / b"],
+    );
+    refused_saying(
+        &add(q(10.0, "dBm"), q(3.0, "dBm")),
+        &[],
+        &["two levels have no sum", "to(a, \"W\") + to(b, \"W\")"],
+    );
+    refused_saying(
+        &mul(q(10.0, "dBm"), q(3.0, "dBm")),
+        &[],
+        &[
+            "a product of two levels is nothing",
+            "to(a, \"W\") * to(b, \"W\")",
+        ],
+    );
+    refused_saying(
+        &pow(q(0.0, "dBm"), n(2.0)),
+        &[],
+        &["a level has none", "-60 dBW", "to(x, \"W\") ** n"],
+    );
+    refused_saying(
+        &div(q(3.0, "dB"), q(10.0, "dBm")),
+        &[],
+        &[
+            "a value in dB over a level is nothing",
+            "level / gain is a level",
+        ],
+    );
+    refused_saying(
+        &div(q(10.0, "dBm"), q(10.0, "dBV")),
+        &[],
+        &["levels of different dimensions"],
+    );
+    refused_saying(
+        &sub(q(10.0, "dBm"), q(1.0, "mW")),
+        &[],
+        &[
+            "a level composes with a gain in dB alone",
+            "meets a linear value of its dimension in a comparison and in to()",
+            "to(x, \"W\")",
+        ],
+    );
+}
+
+/// A compound unit with a logarithmic part takes no arithmetic; `min` and
+/// `max`, which only order, and `to()` take it.
+#[test]
+fn a_compound_logarithmic_unit_takes_no_arithmetic() {
+    let names = [
+        ("s", 0.02, "dB/K"),
+        ("d", -150.0, "dBm/Hz"),
+        ("r", -3.0, "dB/Hz"),
+    ];
+    for (name, unit) in [("s", "dB/K"), ("d", "dBm/Hz"), ("r", "dB/Hz")] {
+        let words =
+            format!("{unit} is a compound unit with a logarithmic part, which takes no arithmetic");
+        for expr in [
+            add(x(name), x(name)),
+            sub(x(name), x(name)),
+            mul(n(2.0), x(name)),
+            mul(x(name), q(100.0, "K")),
+            mul(x(name), q(3.0, "dB")),
+            div(x(name), q(3.0, "dB")),
+            div(x(name), n(2.0)),
+            neg(x(name)),
+            call("abs", vec![x(name)]),
+            pow(x(name), n(2.0)),
+        ] {
+            refused_saying(&expr, &names, &[&words]);
+        }
+    }
+    // A negative literal is a value, and min and max order.
+    is(eval(&neg(q(0.002, "dB/K")), &[]), -0.002, "dB/K");
+    is(
+        eval(&call("max", vec![x("s"), q(1.0, "dB/mK")]), &names),
+        1000.0,
+        "dB/K",
+    );
+    is(
+        eval(&call("min", vec![x("d"), q(1e-20, "W/Hz")]), &names),
+        -170.0,
+        "dBm/Hz",
+    );
+    // One against a reference converts to and from its linear unit; one
+    // of a ratio converts to none.
+    is(
+        eval(&Expr::to(HERE, q(-140.0, "dBm/Hz"), "W/Hz"), &[]),
+        1e-17,
+        "W/Hz",
+    );
+    refused_saying(
+        &Expr::to(HERE, x("r"), "(V/V)/Hz"),
+        &names,
+        &["can't state dB/Hz (at 1:1) in (V/V)/Hz"],
+    );
+    refused_saying(
+        &Expr::to(HERE, x("r"), "dB/kHz"),
+        &names,
+        &["converts to no other unit"],
     );
 }
 
@@ -323,9 +558,17 @@ fn a_level_or_an_absolute_temperature_takes_no_scale_and_no_product() {
     refused_saying(
         &mul(n(2.0), x("p")),
         &names,
-        &["a level takes no scale", "scale its value in W"],
+        &[
+            "a number never scales a level",
+            "level * gain",
+            "scale its value in W, to(x, \"W\")",
+        ],
     );
-    refused_saying(&div(x("p"), n(2.0)), &names, &["a level takes no scale"]);
+    refused_saying(
+        &div(x("p"), n(2.0)),
+        &names,
+        &["a number never scales a level"],
+    );
     refused_saying(
         &mul(x("t"), n(2.0)),
         &names,
@@ -334,12 +577,12 @@ fn a_level_or_an_absolute_temperature_takes_no_scale_and_no_product() {
     refused_saying(
         &mul(x("p"), q(1.0, "s")),
         &names,
-        &["a level stands in no product or quotient"],
+        &["a level composes with a gain in dB alone, level * gain or level / gain"],
     );
     refused_saying(
         &div(q(1.0, "J"), x("p")),
         &names,
-        &["a level stands in no product or quotient"],
+        &["a level composes with a gain in dB alone"],
     );
     refused_saying(
         &mul(x("t"), q(1.0, "K")),
@@ -359,58 +602,6 @@ fn a_level_or_an_absolute_temperature_takes_no_scale_and_no_product() {
         &["an absolute temperature has no absolute value", "in K"],
     );
     refused_saying(&pow(x("p"), n(2.0)), &names, &["a level has none"]);
-}
-
-#[test]
-fn a_difference_of_levels_scales_and_makes_slopes() {
-    is(eval(&mul(n(2.0), q(3.0, "dB")), &[]), 6.0, "dB");
-    is(eval(&mul(q(3.0, "dB"), q(50.0, "%")), &[]), 1.5, "dB");
-    is(eval(&neg(q(3.0, "dB")), &[]), -3.0, "dB");
-    is(eval(&call("abs", vec![q(-3.0, "dB")]), &[]), 3.0, "dB");
-    // Over a difference of its unit, a number; over a linear unit, a slope.
-    is(eval(&div(q(6.0, "dB"), q(3.0, "dB")), &[]), 2.0, "1");
-    let drift = div(
-        sub(q(40.0, "dB"), q(38.0, "dB")),
-        sub(q(125.0, "degC"), q(25.0, "degC")),
-    );
-    is(eval(&drift, &[]), 0.02, "dB/K");
-    // A slope times its denominator's dimension is a difference.
-    is(eval(&mul(q(0.02, "dB/K"), q(100.0, "K")), &[]), 2.0, "dB");
-    is(
-        eval(&mul(q(100.0, "K"), q(0.02, "dB/mK")), &[]),
-        2000.0,
-        "dB",
-    );
-    is(
-        eval(&mul(q(0.02, "dB/K"), q(2.0, "s")), &[]),
-        0.04,
-        "dB/(K/s)",
-    );
-    is(
-        eval(&add(q(1.0, "dB/K"), q(1.0, "dB/mK")), &[]),
-        1001.0,
-        "dB/K",
-    );
-    refused_saying(
-        &mul(q(3.0, "dB"), q(1.0, "V")),
-        &[],
-        &["a difference of levels, in dB, scales by a number alone"],
-    );
-    refused_saying(
-        &div(q(1.0, "V"), q(3.0, "dB")),
-        &[],
-        &["only a difference of levels divides by one, in dB, into a number"],
-    );
-    refused_saying(
-        &div(q(1.0, "dB"), q(1.0, "dB/K")),
-        &[],
-        &["nothing divides by a slope"],
-    );
-    refused_saying(
-        &mul(q(1.0, "dB/K"), q(1.0, "dB/K")),
-        &[],
-        &["two slopes have no product"],
-    );
 }
 
 #[test]
@@ -503,8 +694,8 @@ fn each_function() {
         "dBm",
     );
     is(
-        eval(&call("min", vec![q(40.0, "dB"), q(10.0, "V/V")]), &[]),
-        20.0,
+        eval(&call("min", vec![q(40.0, "dB"), q(6.0, "dB")]), &[]),
+        6.0,
         "dB",
     );
     is(
@@ -592,18 +783,21 @@ fn domain_errors_name_where_they_are() {
         "{error}"
     );
     // A value that a level can't hold: -1 mW in dBm.
-    let error = failed(&sub(q(10.0, "dBm"), at(4, 2, q(-1.0, "mW"))), &[]);
-    assert!(
-        error.starts_with("4:2: -1 mW has no finite level"),
-        "{error}"
-    );
     let error = failed(
-        &call("max", vec![q(0.0, "dBm"), at(5, 3, q(0.0, "mW"))]),
+        &call("max", vec![q(0.0, "dBm"), at(4, 2, q(-1.0, "mW"))]),
         &[],
     );
     assert!(
-        error.starts_with("5:3: 0 mW has no finite level"),
+        error.starts_with("4:2: -1 mW has no level: a level is of a magnitude"),
         "{error}"
+    );
+    let error = failed(&Expr::to(HERE, at(5, 3, q(-1.0, "mW")), "dBm"), &[]);
+    assert!(error.starts_with("5:3: -1 mW has no level"), "{error}");
+    // 0 mW is a level of no magnitude, -inf, which orders as the least.
+    is(
+        eval(&call("max", vec![q(0.0, "dBm"), q(0.0, "mW")]), &[]),
+        0.0,
+        "dBm",
     );
 }
 
@@ -678,7 +872,7 @@ fn a_scope_value_converts_to_the_unit_that_its_name_was_checked_in() {
     assert!(error.contains("no value is named vdd here"), "{error}");
     // A name checked as a level whose value is linear converts to it.
     let units = BTreeMap::from([("p".to_string(), "dBm".to_string())]);
-    let checked = check(&add(x("p"), q(3.0, "dB")), &units).unwrap();
+    let checked = check(&mul(x("p"), q(3.0, "dB")), &units).unwrap();
     let values = BTreeMap::from([("p".to_string(), Value::new(1.0, "mW"))]);
     is(evaluate(&checked, &values).unwrap(), 3.0, "dBm");
     let values = BTreeMap::from([("p".to_string(), Value::new(-1.0, "mW"))]);
@@ -805,7 +999,8 @@ fn the_limits_that_specs_compute() {
     let joules = crate::convert(energy.value, &energy.unit, "J").unwrap();
     assert!((joules - 3.24e-12).abs() < 1e-24, "{joules}");
     // The OTAs' least gain, 20 log10 of 1/(2 accuracy beta), a number of
-    // decibels; times 1 dB, a gain in dB.
+    // decibels, which no number makes a gain in dB: a number never scales
+    // one.
     let accuracy = ("accuracy", 1.0 / 512.0, "1");
     let beta = ("beta", 0.5, "1");
     let decibels = mul(
@@ -814,18 +1009,15 @@ fn the_limits_that_specs_compute() {
     );
     let gain = 20.0 * 512f64.log10();
     is(eval(&decibels, &[accuracy, beta]), gain, "1");
-    is(
-        eval(&mul(decibels, q(1.0, "dB")), &[accuracy, beta]),
-        gain,
-        "dB",
+    refused_saying(
+        &mul(decibels, q(1.0, "dB")),
+        &[accuracy, beta],
+        &["a number never scales a value in dB"],
     );
-    // As the amplifiers' specs write it, the ratio's level of amplitudes:
-    // the figure, to the bit, that the ratio in V/V converts to.
+    // As the amplifiers' specs write it, the ratio's level of amplitudes.
     let ratio = div(n(0.5), mul(x("accuracy"), x("beta")));
-    let converted = Expr::to(HERE, mul(q(1.0, "V/V"), ratio.clone()), "dB");
     let least = eval(&call("amplitude_db", vec![ratio]), &[accuracy, beta]);
-    is(least.clone(), gain, "dB");
-    assert_eq!(least, eval(&converted, &[accuracy, beta]));
+    is(least, gain, "dB");
     // The OTAs' least unity-gain frequency.
     let unity = div(
         call("ln", vec![div(n(1.0), x("accuracy"))]),
@@ -867,36 +1059,26 @@ fn a_power_of_a_temperature_difference_stays_a_difference() {
 }
 
 #[test]
-fn a_difference_of_levels_over_a_frequency_is_refused() {
+fn a_value_in_db_over_a_unit_is_refused() {
     refused_saying(
         &div(at(1, 1, q(6.0, "dB")), at(1, 10, q(2.0, "Hz"))),
         &[],
         &[
             "can't divide dB (at 1:1) by Hz (at 1:10)",
-            "dB/Hz would read as a density",
+            "dB over Hz would be a compound unit with a logarithmic part",
         ],
     );
+    // A drift of a gain over temperature, as its dB less its dB over a
+    // temperature's difference, is refused at its subtraction.
+    let drift = div(
+        sub(q(40.0, "dB"), q(38.0, "dB")),
+        sub(q(125.0, "degC"), q(25.0, "degC")),
+    );
+    refused_saying(&drift, &[], &["write a / b, which subtracts their dB"]);
     refused_saying(
-        &div(q(6.0, "dB"), q(2.0, "Hz^(1/2)")),
+        &div(div(q(40.0, "dB"), q(38.0, "dB")), q(100.0, "K")),
         &[],
-        &["would read as a density"],
-    );
-    refused_saying(
-        &div(q(6.0, "dB"), div(n(1.0), q(2.0, "s"))),
-        &[],
-        &["would read as a density"],
-    );
-    // Over any other unit, a slope, which its denominator turns back.
-    is(eval(&div(q(6.0, "dB"), q(2.0, "s")), &[]), 3.0, "dB/s");
-    is(
-        eval(&mul(div(q(6.0, "dB"), q(2.0, "K")), q(2.0, "K")), &[]),
-        6.0,
-        "dB",
-    );
-    is(
-        eval(&mul(q(2.0, "s"), div(q(6.0, "dB"), q(2.0, "s"))), &[]),
-        6.0,
-        "dB",
+        &["dB over K would be a compound unit with a logarithmic part"],
     );
 }
 
@@ -918,9 +1100,10 @@ fn a_constant_exponent_in_a_unit_of_no_dimension_is_exact() {
 #[test]
 fn min_and_max_take_arguments_of_one_dimension_pairwise() {
     for args in [
-        vec![q(3.0, "dB"), q(2.0, "V/V"), q(2.0, "W/W")],
-        vec![q(2.0, "V/V"), q(2.0, "W/W"), q(3.0, "dB")],
-        vec![q(2.0, "W/W"), q(3.0, "dB"), q(2.0, "V/V")],
+        vec![q(3.0, "dB"), q(2.0, "V/V")],
+        vec![q(2.0, "V/V"), q(3.0, "dB")],
+        vec![q(2.0, "V/V"), q(2.0, "W/W")],
+        vec![q(3.0, "dB"), q(-10.0, "dBm")],
     ] {
         let errors = refused(&call("min", args), &[]);
         assert_eq!(errors.len(), 1, "{errors:?}");
@@ -929,10 +1112,16 @@ fn min_and_max_take_arguments_of_one_dimension_pairwise() {
             "{errors:?}"
         );
     }
+    // A level and a linear value of its dimension, in the first's unit.
     is(
-        eval(&call("min", vec![q(3.0, "dB"), q(2.0, "V/V")]), &[]),
-        3.0,
-        "dB",
+        eval(&call("min", vec![q(2.0, "mW"), q(0.0, "dBm")]), &[]),
+        1.0,
+        "mW",
+    );
+    is(
+        eval(&call("max", vec![q(0.0, "dBm"), q(-30.0, "dBW")]), &[]),
+        0.0,
+        "dBm",
     );
 }
 
@@ -979,9 +1168,24 @@ fn to_states_a_value_in_a_unit_of_its_dimension() {
     // V/(V/m) to m is a factor of exactly 1: the same double.
     assert_eq!(length.value, 0.000161 / 10.0);
     is(eval(&to(q(1.5, "V"), "mV"), &[]), 1500.0, "mV");
-    // A ratio to its level, and a level to its linear unit, as convert does.
-    is(eval(&to(q(100.0, "V/V"), "dB"), &[]), 40.0, "dB");
+    // A level to its linear unit and back, as convert does; and a ratio to
+    // no level, nor a value in dB to a ratio, which a conversion that names
+    // amplitudes or powers states.
     is(eval(&to(q(20.0, "dBm"), "mW"), &[]), 100.0, "mW");
+    is(eval(&to(q(100.0, "mW"), "dBm"), &[]), 20.0, "dBm");
+    refused_saying(
+        &to(q(100.0, "V/V"), "dB"),
+        &[],
+        &[
+            "can't state V/V (at 1:1) in dB",
+            "amplitude_db(x) or power_db(x) states a ratio in dB",
+        ],
+    );
+    refused_saying(
+        &to(q(40.0, "dB"), "V/V"),
+        &[],
+        &["amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio"],
+    );
     refused_saying(
         &to(q(1.0, "V"), "A"),
         &[],
@@ -994,7 +1198,12 @@ fn to_states_a_value_in_a_unit_of_its_dimension() {
         &[],
         &["can't add V"],
     );
-    assert!(failed(&to(q(-1.0, "V/V"), "dB"), &[]).contains("has no finite level"));
+    assert!(failed(&to(q(-1.0, "mW"), "dBm"), &[]).contains("has no level"));
+    // 0 is a level of no magnitude, -inf.
+    assert_eq!(
+        eval(&to(q(0.0, "mW"), "dBm"), &[]),
+        Value::new(f64::NEG_INFINITY, "dBm")
+    );
 }
 
 #[test]
@@ -1048,7 +1257,7 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
             .is_nan()
     );
     assert_eq!(
-        eval_nf(&to(q(0.0, "V/V"), "dB"), &[]).unwrap().value,
+        eval_nf(&to(q(0.0, "mW"), "dBm"), &[]).unwrap().value,
         f64::NEG_INFINITY
     );
     // Domain errors stay refused.
@@ -1059,10 +1268,19 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
             .contains("can't divide by")
     );
     assert!(
-        eval_nf(&to(q(-1.0, "V/V"), "dB"), &[])
+        eval_nf(&to(q(-1.0, "mW"), "dBm"), &[])
             .unwrap_err()
             .message
-            .contains("has no finite level")
+            .contains("has no level")
+    );
+    assert!(
+        eval_nf(
+            &div(q(3.0, "dB"), call("amplitude_db", vec![x("g")])),
+            &[("g", 0.0, "V/V")]
+        )
+        .unwrap_err()
+        .message
+        .contains("a division by 0")
     );
     assert!(
         eval_nf(&pow(q(-1.0, "1"), n(0.5)), &[])
@@ -1071,10 +1289,8 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
             .contains("has no power")
     );
     // A conversion carries a figure that is no number, as every function
-    // does here, and gives a ratio of 0's -inf dB, which an ordering takes
-    // and no other operation does, here too: a reduction's member that
-    // subtracted a dead reference's level would be +inf, over any floor. A
-    // negative ratio stays refused.
+    // does here, and gives a ratio of 0's -inf dB. A negative ratio stays
+    // refused.
     let level = |unit: &str| call("amplitude_db", vec![x(unit)]);
     let zero = [("g", 0.0, "V/V")];
     assert!(
@@ -1087,18 +1303,13 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
         eval_nf(&level("g"), &zero).unwrap().value,
         f64::NEG_INFINITY
     );
-    for expr in [
-        sub(q(3.0, "dB"), level("g")),
-        sub(level("g"), q(3.0, "dB")),
-        neg(level("g")),
-        call("abs", vec![level("g")]),
-    ] {
-        let error = eval_nf(&expr, &zero).unwrap_err().message;
-        assert!(
-            error.contains("can't compute with -inf dB (at 1:1), the level of a ratio of 0"),
-            "{error}"
-        );
-    }
+    // It composes as the 0 that it is here too, and orders as the least.
+    assert_eq!(
+        eval_nf(&div(level("g"), q(3.0, "dB")), &zero)
+            .unwrap()
+            .value,
+        f64::NEG_INFINITY
+    );
     assert_eq!(
         eval_nf(&call("min", vec![level("g"), q(3.0, "dB")]), &zero)
             .unwrap()
@@ -1111,6 +1322,13 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
             .value,
         3.0
     );
+    // A quotient by it is a division by 0 here too, so that a reduction's
+    // member over a dead reference's level is refused, where their dB
+    // subtracted would be +inf, over any floor.
+    let error = eval_nf(&div(q(3.0, "dB"), level("g")), &zero)
+        .unwrap_err()
+        .message;
+    assert!(error.contains("a division by 0"), "{error}");
     // An inverse conversion gives no infinity of a finite value here
     // either, where -inf dB still gives 0.
     for function in ["amplitude_ratio", "power_ratio"] {
@@ -1162,29 +1380,31 @@ fn a_ratio_converts_to_its_level_in_db_and_back() {
     is(db("amplitude_ratio", q(40.0, "dB")), 100.0, "1");
     is(db("power_ratio", q(20.0, "dB")), 100.0, "1");
     is(db("amplitude_ratio", q(-6.0, "dB")), 10f64.powf(-0.3), "1");
-    // To the bit, the figure that the ratio's unit converts to, and back.
+    // To the bit, the figure that a level against a reference of 1 converts
+    // its magnitude to, as a gain held to a limit in dB was before a spec
+    // converted it, and back.
     for gain in [1.0, 2.0, 0.37, 513.0, 1234.5678, 1e-300, 7e300] {
         let of = |function: &str, unit: &str| {
             eval(&call(function, vec![x("g")]), &[("g", gain, unit)]).value
         };
         assert_eq!(
             of("amplitude_db", "V/V"),
-            crate::convert(gain, "V/V", "dB").unwrap()
+            crate::convert(gain, "V", "dBV").unwrap()
         );
         assert_eq!(
             of("power_db", "W/W"),
-            crate::convert(gain, "W/W", "dB").unwrap()
+            crate::convert(gain, "W", "dBW").unwrap()
         );
         assert_eq!(
             of("amplitude_db", "mV/V"),
-            crate::convert(gain, "mV/V", "dB").unwrap()
+            crate::convert(gain, "mV", "dBV").unwrap()
         );
-        let decibels = crate::convert(gain, "V/V", "dB").unwrap();
+        let decibels = crate::convert(gain, "V", "dBV").unwrap();
         let back = eval(
             &call("amplitude_ratio", vec![x("d")]),
             &[("d", decibels, "dB")],
         );
-        assert_eq!(back.value, crate::convert(decibels, "dB", "V/V").unwrap());
+        assert_eq!(back.value, crate::convert(decibels, "dBV", "V").unwrap());
         assert_eq!(back.unit, "1");
     }
 }
@@ -1267,9 +1487,16 @@ fn a_conversion_refuses_what_it_doesnt_convert_naming_what_does() {
     );
 }
 
+/// -inf dB, a ratio of 0's level, and a level of no magnitude compare, and
+/// compose as the 0 that they are (decisions/specs.md, "Arithmetic on
+/// quantities follows its operands' kinds, ...").
 #[test]
-fn a_ratio_of_zero_is_minus_infinity_db_which_compares_and_takes_no_operation() {
-    let names = [("g", 0.0, "V/V"), ("d", f64::NEG_INFINITY, "dB")];
+fn a_ratio_of_zero_is_minus_infinity_db_which_composes_as_zero() {
+    let names = [
+        ("g", 0.0, "V/V"),
+        ("d", f64::NEG_INFINITY, "dB"),
+        ("p", f64::NEG_INFINITY, "dBm"),
+    ];
     let level = || call("amplitude_db", vec![x("g")]);
     let zero = eval(&level(), &names);
     assert_eq!(zero, Value::new(f64::NEG_INFINITY, "dB"));
@@ -1277,50 +1504,81 @@ fn a_ratio_of_zero_is_minus_infinity_db_which_compares_and_takes_no_operation() 
         eval(&call("power_db", vec![q(-0.0, "1")]), &[]).value,
         f64::NEG_INFINITY
     );
-    // A name of a value in dB holds one, as a derived value does, and its
-    // ratio is 0.
+    // A name of a value in dB or of a level holds one, as a derived value
+    // does, and its ratio is 0, its magnitude 0 W.
     assert_eq!(eval(&x("d"), &names).value, f64::NEG_INFINITY);
     for of in [level(), x("d")] {
         let ratio = eval(&call("amplitude_ratio", vec![of]), &names);
         assert_eq!(ratio, Value::new(0.0, "1"));
     }
-    // An ordering takes it as it stands, of values in dB, and of a ratio
-    // in V/V, whose 0 it is.
     assert_eq!(
-        eval(&call("min", vec![level(), q(3.0, "dB")]), &names),
-        Value::new(f64::NEG_INFINITY, "dB")
+        eval(&Expr::to(HERE, x("p"), "mW"), &names),
+        Value::new(0.0, "mW")
     );
-    assert_eq!(
-        eval(&call("max", vec![x("d"), q(3.0, "dB")]), &names),
-        Value::new(3.0, "dB")
+    // Times or over a finite value, or to a positive power, -inf still;
+    // and it orders as the least.
+    for (expr, unit) in [
+        (mul(level(), q(3.0, "dB")), "dB"),
+        (mul(q(3.0, "dB"), x("d")), "dB"),
+        (mul(x("d"), x("d")), "dB"),
+        (div(level(), q(3.0, "dB")), "dB"),
+        (pow(level(), n(2.0)), "dB"),
+        (pow(x("d"), n(0.5)), "dB"),
+        (call("sqrt", vec![x("d")]), "dB"),
+        (call("min", vec![level(), q(3.0, "dB")]), "dB"),
+        (mul(x("p"), q(20.0, "dB")), "dBm"),
+        (mul(level(), q(-10.0, "dBm")), "dBm"),
+        (div(x("p"), q(20.0, "dB")), "dBm"),
+        (div(x("p"), q(-10.0, "dBm")), "dB"),
+        (Expr::to(HERE, x("p"), "dBW"), "dBW"),
+        (Expr::to(HERE, q(0.0, "W"), "dBm"), "dBm"),
+    ] {
+        assert_eq!(
+            eval(&expr, &names),
+            Value::new(f64::NEG_INFINITY, unit),
+            "{expr:?}"
+        );
+    }
+    is(
+        eval(&call("max", vec![level(), q(3.0, "dB")]), &names),
+        3.0,
+        "dB",
     );
-    assert_eq!(
-        eval(&call("min", vec![q(3.0, "dB"), q(0.0, "V/V")]), &[]),
-        Value::new(f64::NEG_INFINITY, "dB")
+    // A quotient by one is a division by 0, so that a gain over a dead
+    // reference's stops, where their dB subtracted would be +inf, over any
+    // floor.
+    let error = failed(
+        &div(
+            call("amplitude_db", vec![x("out")]),
+            at(1, 30, call("amplitude_db", vec![x("ref")])),
+        ),
+        &[("out", 10.0, "V/V"), ("ref", 0.0, "V/V")],
     );
-    assert_eq!(
-        eval(&call("max", vec![q(2.0, "V/V"), level()]), &names),
-        Value::new(2.0, "V/V")
+    assert!(
+        error.contains(
+            "can't divide by dB (at 1:30), which is -inf dB, the level of 0: a division by 0"
+        ),
+        "{error}"
     );
-    // No other operation takes it, so that none turns it into a figure that
-    // passes: a dead reference's level subtracted would be +inf.
     for expr in [
-        sub(q(3.0, "dB"), level()),
-        sub(x("d"), q(3.0, "dB")),
-        neg(level()),
-        mul(n(2.0), level()),
         div(q(3.0, "dB"), x("d")),
-        sub(call("max", vec![level(), x("d")]), q(3.0, "dB")),
-        call("abs", vec![x("d")]),
-        Expr::to(HERE, level(), "V/V"),
+        div(x("d"), x("d")),
+        div(q(-10.0, "dBm"), x("p")),
+        div(q(-10.0, "dBm"), Expr::to(HERE, q(0.0, "W"), "dBm")),
+        div(x("p"), mul(x("d"), q(3.0, "dB"))),
     ] {
         let error = failed(&expr, &names);
+        assert!(error.contains("a division by 0"), "{expr:?}: {error}");
+    }
+    // To a power of 0 or less, none.
+    for exponent in [0.0, -1.0, -0.5] {
+        let error = failed(&pow(x("d"), n(exponent)), &names);
         assert!(
-            error.contains("can't compute with -inf dB (at 1:1), the level of a ratio of 0"),
+            error.contains("which has no power") && error.contains("0 to a power of 0 or less"),
             "{error}"
         );
     }
-    // Nothing else that isn't finite is given: +inf dB, -inf of another
+    // Nothing else that isn't finite is given: +inf dB, -inf of a linear
     // unit, nor a ratio past the doubles' range.
     let error = failed(&x("d"), &[("d", f64::INFINITY, "dB")]);
     assert!(error.contains("isn't finite"), "{error}");

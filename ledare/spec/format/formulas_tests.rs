@@ -995,19 +995,19 @@ fn a_table_chooses_its_case_by_an_axis_of_the_blocks_own() {
         );
     }
     // Each two cases of one dimension and one kind, as an axis's units, not
-    // each against the first: dB is of the dimension of V/V and of W/W,
-    // which aren't of one, and a level's arithmetic isn't a linear value's.
+    // each against the first: dB is of no linear unit's dimension, and a
+    // level's arithmetic isn't a linear value's.
     assert_eq!(
         diagnostics(
             BENCH,
             &tabled(
-                "{0: q(\"1 dB\"), 1: q(\"2 V/V\"), 2: q(\"2 W/W\")}[condition()[\"case\"]]",
+                "{0: q(\"1 dBm\"), 1: q(\"2 W\"), 2: q(\"2 dB\")}[condition()[\"case\"]]",
                 "q(\"0 1\"), q(\"1 1\"), q(\"2 1\")"
             )
         ),
         [
-            "spec:1:27: limit's cases are of one kind, as each use is typed in one unit: its case 0 is in dB, a level, and its case 1 in V/V, linear, of one dimension, whose arithmetic differs: state every case in dB, or every one in V/V",
-            "spec:1:42: limit's cases are of one dimension, as each use reads one: its case 1 is in V/V and its case 2 in W/W",
+            "spec:1:28: limit's cases are of one kind, as each use is typed in one unit: its case 0 is in dBm, a level, and its case 1 in W, linear, of one dimension, whose arithmetic differs: state every case in dBm, or every one in W",
+            "spec:1:41: limit's cases are of one dimension, as each use reads one: its case 0 is in dBm and its case 2 in dB",
         ]
     );
     // A bench's table, which an instance reads, held to each test that

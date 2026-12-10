@@ -293,6 +293,7 @@ rust_library(
         "//ledare/sim/compile:cut",
         "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/compile:terminal",
+        "//ledare/spec:bounds_rust",
         "//ledare/spec:expectations_rust",
         "//ledare/spec:holds_rust_proto",
         "//ledare/spec:measurement_rust_proto",

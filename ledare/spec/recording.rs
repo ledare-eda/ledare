@@ -326,24 +326,19 @@ impl Expectation {
     }
 
     /// `limit`, in `unit`, and the values converted into it, where they are
-    /// compared and recorded: refused for a value of another dimension, and
-    /// for a difference of levels held in another unit than its own, which
-    /// would read it as a level.
+    /// compared and recorded: refused for a value of another dimension, as a
+    /// value in dB is of a linear unit's (`bounds::decibels_apart`).
     fn made(&self, limit: Limit, unit: String) -> Result<Made, Refusal> {
         let mut values = Vec::with_capacity(self.values.len());
         for (key, value) in &self.values {
             let named = self.named(key);
             if !quantity::same_dimension(value.unit(), &unit).map_err(Refusal::unit)? {
+                let hint = bounds::decibels_apart(value.unit(), &unit)
+                    .map_or(String::new(), |why| format!(": {why}"));
                 return Err(Refusal::Quantity(format!(
-                    "{named}: a value in {} is held to a limit in {unit}, of another dimension",
+                    "{named}: a value in {} is held to a limit in {unit}, of another \
+                     dimension{hint}",
                     value.unit()
-                )));
-            }
-            if value.is_difference_of_levels().map_err(Refusal::unit)? && value.unit() != unit {
-                let own = value.unit();
-                return Err(Refusal::Quantity(format!(
-                    "{named}: a difference of levels, in {own}, as a spread of them is, is held \
-                     to a limit in {own}, not in {unit}, which would read it as a level"
                 )));
             }
             let held = value

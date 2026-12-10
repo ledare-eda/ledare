@@ -64,30 +64,30 @@ fn a_quantity_is_converted_into_its_limits_unit() {
         converted(&value, "V", None),
         Held::Number(quantity::convert(0.5, "mV", "V").unwrap())
     );
-    let gain = Value::Quantity {
+    let power = Value::Quantity {
         value: -1.0,
-        unit: "V/V".to_string(),
+        unit: "mW".to_string(),
     };
     assert_eq!(
-        gain.converted("dB", None).unwrap_err().to_string(),
-        "-1 V/V has no level in dB: a level is of a magnitude"
+        power.converted("dBm", None).unwrap_err().to_string(),
+        "-1 mW has no level in dBm: a level is of a magnitude"
     );
 }
 
 #[test]
 fn a_statistic_converts_the_bounds_that_its_limit_checks() {
-    // The mean of 1 and 100 V/V is at most 363 V/V at 95 %, so at most
-    // 60 dB, though its lower bound, -262 V/V, has no level.
-    let mean = Value::Statistic(statistic(50.5, -262.0, 363.0, "V/V"));
-    let in_db = |figure: f64| quantity::convert(figure, "V/V", "dB").unwrap();
-    let Held::Statistic(at_most) = converted(&mean, "dB", Some(&limits::at_most(60.0))) else {
+    // The mean of 1 and 100 mW is at most 363 mW at 95 %, so at most
+    // 30 dBm, though its lower bound, -262 mW, has no level.
+    let mean = Value::Statistic(statistic(50.5, -262.0, 363.0, "mW"));
+    let in_dbm = |figure: f64| quantity::convert(figure, "mW", "dBm").unwrap();
+    let Held::Statistic(at_most) = converted(&mean, "dBm", Some(&limits::at_most(30.0))) else {
         panic!("a statistic stays one");
     };
     assert_eq!(
         (at_most.estimate, at_most.lower, at_most.upper),
-        (in_db(50.5), f64::NEG_INFINITY, in_db(363.0))
+        (in_dbm(50.5), f64::NEG_INFINITY, in_dbm(363.0))
     );
-    assert_eq!(at_most.unit, "dB");
+    assert_eq!(at_most.unit, "dBm");
     assert_eq!(at_most.samples, 2);
     // A limit that checks the lower bound, or no limit, converts it.
     for limit in [
@@ -95,57 +95,28 @@ fn a_statistic_converts_the_bounds_that_its_limit_checks() {
         Some(limits::absolute(30.0, 1.0).unwrap()),
         None,
     ] {
-        let refused = mean.converted("dB", limit.as_ref()).unwrap_err();
+        let refused = mean.converted("dBm", limit.as_ref()).unwrap_err();
         assert!(
-            refused.to_string().starts_with("-262 V/V has no level"),
+            refused.to_string().starts_with("-262 mW has no level"),
             "{refused}"
         );
     }
     // A bound that converts is converted, the one that the limit doesn't
     // check too.
-    let positive = Value::Statistic(statistic(2.0, 1.0, 3.0, "V/V"));
-    let Held::Statistic(both) = converted(&positive, "dB", Some(&limits::at_least(0.0))) else {
+    let positive = Value::Statistic(statistic(2.0, 1.0, 3.0, "mW"));
+    let Held::Statistic(both) = converted(&positive, "dBm", Some(&limits::at_least(0.0))) else {
         panic!("a statistic stays one");
     };
-    assert_eq!((both.lower, both.upper), (in_db(1.0), in_db(3.0)));
+    assert_eq!((both.lower, both.upper), (in_dbm(1.0), in_dbm(3.0)));
     // The estimate is converted first, and refused first.
-    let below = Value::Statistic(statistic(-1.0, 1.0, 3.0, "V/V"));
+    let below = Value::Statistic(statistic(-1.0, 1.0, 3.0, "mW"));
     assert!(
         below
-            .converted("dB", Some(&limits::at_most(0.0)))
+            .converted("dBm", Some(&limits::at_most(0.0)))
             .unwrap_err()
             .to_string()
-            .starts_with("-1 V/V")
+            .starts_with("-1 mW")
     );
-}
-
-#[test]
-fn a_spread_in_db_is_a_difference_of_levels() {
-    let spread = Statistic {
-        difference: true,
-        ..statistic(1.0, 0.8, 1.3, "dB")
-    };
-    assert_eq!(
-        Value::Statistic(spread.clone()).is_difference_of_levels(),
-        Ok(true)
-    );
-    // A mean of levels is a level, not a difference.
-    let mean = statistic(40.0, 39.0, 41.0, "dB");
-    assert_eq!(Value::Statistic(mean).is_difference_of_levels(), Ok(false));
-    // A spread in a linear unit is a value of it.
-    let linear = Statistic {
-        difference: true,
-        ..statistic(1.0, 0.8, 1.3, "V")
-    };
-    assert_eq!(
-        Value::Statistic(linear).is_difference_of_levels(),
-        Ok(false)
-    );
-    let gain = Value::Quantity {
-        value: 40.0,
-        unit: "dB".to_string(),
-    };
-    assert_eq!(gain.is_difference_of_levels(), Ok(false));
 }
 
 #[test]

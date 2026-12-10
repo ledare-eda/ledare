@@ -716,9 +716,9 @@ class Estimate:
         middle = abs(mean(offsets))
 
     `unit` is the unit of its figures, its samples being quantities
-    (decisions/specs.md, "Monte Carlo statistics"): their normative unit,
-    or the one that the statistic names, for a mean, and that unit's
-    differences (`difference_unit`) for a spread, a standard deviation.
+    (decisions/specs.md, "Monte Carlo statistics"): their normative unit
+    for a mean, and that unit's differences (`difference_unit`) for a
+    spread, a standard deviation.
     It scales by a number, shifts by a quantity, and takes its absolute
     value as the statistic does, its bounds with it, keeping its unit;
     divided by a quantity, as by a target, it is an estimate of a number,
@@ -727,12 +727,10 @@ class Estimate:
     What each means depends on its kind, never on a spelling
     (decisions/specs.md, "A statistic of quantities is of their values in
     one unit, ..."): it shifts by a difference of its unit, keeping its
-    unit; a level or an absolute temperature less a value of its unit is a
-    difference, `mean(levels) - 40 dB` in dB, `mean(temperatures) - target`
-    in K; a difference of levels shifts by a difference alone, never by a
-    gain in V/V. A level or an absolute temperature, as a mean in dB, dBm
-    or degC is, takes no scale nor absolute value, which mean nothing of
-    it.
+    unit; an absolute temperature less a value of its unit is a difference,
+    `mean(temperatures) - target` in K, and takes no scale nor absolute
+    value, which mean nothing of it. No statistic is in dB or a level, and
+    an estimate made in one takes no arithmetic.
 
     `spread` says whether it is a spread of the samples, a standard
     deviation (`sigma`), scaled or its absolute value, which a shift, as a
@@ -743,9 +741,7 @@ class Estimate:
     spread is not negative by construction, so its sign is structural,
     this, never read from its value, which a spread that rounds to zero
     would leave in doubt. `difference` says whether it is a difference of
-    values in `unit`, a spread or a statistic less a value of its unit, so
-    that one in dB, a difference of levels, is held to a limit in dB
-    alone, never converted as a level.
+    values in `unit`, a spread or a statistic less a value of its unit.
 
     Its arithmetic is the expectation core's (ledare/spec/estimates.rs),
     which raises `QuantityError` of a unit: each operation makes the core's
@@ -810,10 +806,8 @@ class Estimate:
         `(3 * sigma(ratios) / target).stated("1")`. Defined where it means
         something: an estimate in a linear unit by a linear quantity, of its
         dimension (their ratio, the quantity in its unit) or of another (in
-        the estimate's unit over the quantity's), and a difference of
-        levels by a difference in dB, their ratio; a level, a slope or an
-        absolute temperature divides by nothing, nor anything by a level,
-        as a spread in dB by 10 dBm."""
+        the estimate's unit over the quantity's); an absolute temperature
+        divides by nothing, nor anything by a level or a value in dB."""
         if not isinstance(divisor, Quantity):
             return self * (1 / divisor)
         return self._made(self._held().divided(divisor.SerializeToString()))
@@ -827,16 +821,16 @@ class Estimate:
         estimate divided by a quantity, `(3 * sigma(ratios) /
         target).stated("1")`. A spread, a standard deviation, so divided
         is a difference, so it is stated in the unit of its differences
-        and recorded as one (`difference`): a spread stated in dB stays a
-        difference of dB, held to a limit in dB alone, and one in degC or
-        dBm raises, as its unit is K or dB. Raises for an estimate that
-        has a unit, which a unit stated by hand would replace."""
+        and recorded as one (`difference`): one in degC raises, as its unit
+        is K. Raises for an estimate that has a unit, which a unit stated by
+        hand would replace, and for a unit in dB or a level, as an estimate
+        of a number is linear."""
         return self._made(self._held().stated(unit))
 
     def __add__(self, offset: float | Quantity) -> Estimate:
-        """Shifted by a difference of its unit, keeping its unit; or, of a
-        level or an absolute temperature, less a value of its unit, a
-        difference; or, an estimate of a number, by a number."""
+        """Shifted by a difference of its unit, keeping its unit; or, of an
+        absolute temperature, less a value of its unit, a difference; or, an
+        estimate of a number, by a number."""
         if isinstance(offset, Quantity):
             return self._made(self._held().plus(offset.SerializeToString()))
         return self._made(self._held().plus_number(offset))
@@ -907,50 +901,36 @@ def _quantities(values: Iterable[Quantity], statistic: str) -> list[bytes]:
     return [cast(Quantity, value).SerializeToString() for value in listed]
 
 
-def _samples(
-    values: Iterable[Quantity], unit: str | None, statistic: str
-) -> tuple[list[float], str]:
-    """`values`, quantities, as numbers in one unit, and that unit: `unit`,
-    or else their normative unit, which those whose units have one
-    establish, whatever their order, the same for every unit of their
-    dimension (ledare/spec/statistics.rs, `samples`). Raises for a value
-    that isn't a quantity, as a number, whose unit nothing would state."""
-    return _expectations.samples(
-        _quantities(values, statistic), unit, statistic, QuantityError
-    )
-
-
-def sigma(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
+def sigma(values: Iterable[Quantity]) -> Estimate:
     """The standard deviation of the population that `values`, Monte Carlo
     samples, sample (ddof 1), with its bounds from the chi-square
     distribution of n - 1 degrees of freedom: exact for a normal
     population, as mismatch is to first order.
 
     The samples are quantities, and it is of their values in one unit,
-    their normative unit (`normative`), or `unit` where the spec names one,
-    and in that unit's differences (`difference_unit`): a spread of gains
-    in V/V is in V/V, `sigma(gains, unit="dB")` the spread of their levels,
-    in dB, and a spread of temperatures in degC is in K. A sample that is
-    a number raises, as nothing would state its unit. The expectation core
-    computes it (ledare/spec/statistics.rs), as numpy and scipy did, of at
-    most 10,000 samples, of whose degrees it holds scipy's quantiles."""
-    held = _expectations.sigma(_quantities(values, "sigma"), unit, QuantityError)
+    their normative unit (`normative`), and in that unit's differences
+    (`difference_unit`): a spread of gains in V/V is in V/V, and a spread of
+    temperatures in degC is in K. A sample in dB or a level raises, as the
+    standard deviation is a difference's spread and they compose by ratio,
+    and so does a number, as nothing would state its unit. The expectation
+    core computes it (ledare/spec/statistics.rs), as numpy and scipy did, of
+    at most 10,000 samples, of whose degrees it holds scipy's quantiles."""
+    held = _expectations.sigma(_quantities(values, "sigma"), QuantityError)
     return _estimate_of(held)
 
 
-def mean(values: Iterable[Quantity], unit: str | None = None) -> Estimate:
+def mean(values: Iterable[Quantity]) -> Estimate:
     """The mean of the population that `values`, Monte Carlo samples,
     sample, with its bounds from Student's t distribution of n - 1 degrees
     of freedom, the mean plus or minus t s / sqrt(n).
 
     The samples are quantities, and it is of their values in one unit,
-    their normative unit (`normative`), or `unit` where the spec names one,
-    and in that unit: the mean of levels isn't the level of their mean, so
-    a mean of gains is of V/V, unless the spec asks for the mean of their
-    levels, `mean(gains, unit="dB")`. A sample that is a number raises, as
-    nothing would state its unit. The expectation core computes it
-    (ledare/spec/statistics.rs), as `sigma`."""
-    held = _expectations.mean(_quantities(values, "mean"), unit, QuantityError)
+    their normative unit (`normative`), and in that unit. A sample in dB or
+    a level raises, as the arithmetic mean is a difference's and they
+    compose by ratio, and so does a number, as nothing would state its
+    unit. The expectation core computes it (ledare/spec/statistics.rs), as
+    `sigma`."""
+    held = _expectations.mean(_quantities(values, "mean"), QuantityError)
     return _estimate_of(held)
 
 
