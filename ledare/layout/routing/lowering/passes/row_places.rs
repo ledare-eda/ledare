@@ -814,6 +814,25 @@ fn frames_later<S: Solver + Clone>(
     stepped_limits(constraints, placed, big)
 }
 
+/// The rules between frames side by side's shapes (`frames_kept_apart`,
+/// `frames_apart`), with no gap pinned, as a room of a graph of sites holds
+/// them beside the gaps that its own solve holds
+/// (site_decide.rs's `built`, `least_gaps::least_room`): none where the
+/// solve decides no row's offset or no frames stand side by side.
+pub fn frames_kept_apart<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    tech: &Tech,
+    placed: Option<&Rows>,
+    big: i128,
+) -> Result<(), Error> {
+    match placed {
+        Some(placed) if !placed.frames.is_empty() => {
+            frames_apart(constraints, tech, placed, big, &Ordered::new())
+        }
+        _ => Ok(()),
+    }
+}
+
 /// Each gap between the frames at least its stated least, between their
 /// envelopes; and of the gaps that the layout pins, by the later frame's
 /// place, the least distance between the frames' offsets that the stated

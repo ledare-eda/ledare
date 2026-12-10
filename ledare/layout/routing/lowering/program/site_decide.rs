@@ -1363,8 +1363,12 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         )?
     };
     // A room's build states no bound of the statements' on the gaps, which
-    // its solve holds as the plain room's does (`least_gaps::least_room`).
-    if !room {
+    // its solve holds as the plain room's does (`least_gaps::least_room`),
+    // but the rules between frames side by side, which hold whatever the
+    // statements are (`row_places::frames_kept_apart`).
+    if room {
+        row_places::frames_kept_apart(&mut found.constraints, tech, placed, big)?;
+    } else {
         row_places::later(
             &mut found.constraints,
             tech,

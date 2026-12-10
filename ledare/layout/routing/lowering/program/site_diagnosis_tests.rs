@@ -129,3 +129,62 @@ fn a_sites_binaries_are_its_point_and_its_own_binaries_none() {
     ));
     assert!(!names_own(&row(&[("$site.t.0", 1)], 0, None, "r"), &own));
 }
+
+#[test]
+fn a_slice_keeps_a_row_only_where_the_narrowing_kept_every_part_of_it() {
+    // Part a kept and b dropped: a row of a alone and a row of no part
+    // stay; a row of a and b goes, as the native narrowing drops a row with
+    // any of its parts; a row of the diagnosed site stays whatever its parts.
+    let parts = conflicts::Parts {
+        levels: vec![vec![
+            conflicts::Part {
+                name: "a".into(),
+                members: vec!["ia".into()],
+            },
+            conflicts::Part {
+                name: "b".into(),
+                members: vec!["ib".into(), "s".into()],
+            },
+        ]],
+    };
+    let named = |reason: &str, names: &[&str]| Row {
+        names: names.iter().map(|n| n.to_string()).collect(),
+        ..row(&[("x", 1)], 0, None, reason)
+    };
+    let rows = vec![
+        named("of a", &["ia"]),
+        named("of a and b", &["ia", "ib"]),
+        named("of b", &["ib"]),
+        named("of none", &[]),
+        row(&[("$site.s.0", 1)], 0, None, "of the site"),
+    ];
+    let conflict = Conflict {
+        rows: Vec::new(),
+        grid: 5,
+        factors: None,
+        of: 5,
+        stopped: String::new(),
+        off_grid: false,
+        chooses: true,
+        parts: vec![conflicts::KeptParts {
+            kept: vec!["a".into()],
+            needed: true,
+        }],
+        sites: None,
+    };
+    let mut untraced = traces::Untraced;
+    let solver = traces::Recorder::limited(metric::Native, metric::Limits::DEFAULT, &mut untraced)
+        .parted(&parts);
+    let own: HashSet<&str> = HashSet::from(["s"]);
+    let kept: Vec<String> = slice(&rows, &conflict, &own, &solver)
+        .into_iter()
+        .map(|r| r.reason)
+        .collect();
+    assert_eq!(kept, ["of a", "of none", "of the site"]);
+    // Where the narrowing narrowed by no part, every row.
+    let unparted = Conflict {
+        parts: Vec::new(),
+        ..conflict
+    };
+    assert_eq!(slice(&rows, &unparted, &own, &solver).len(), rows.len());
+}

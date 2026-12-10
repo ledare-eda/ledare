@@ -93,8 +93,11 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
   `Constraints.added` and drops what `add_row` and `transient` gave. The build
   stops after `choose_cuts_guarded`, with every site's choice and every admitted
   way of every via's cuts open. It states neither the rows' span in the solve
-  (`rows_in_solve`) nor `row_places::later`'s bounds on the gaps, which the
-  room's solve holds its own way.
+  (`rows_in_solve`) nor the statements' bounds on the gaps
+  (`row_places::later`), which the room's solve holds its own way. It does state
+  the rules between frames side by side's shapes
+  (`row_places::frames_kept_apart`, `frames_apart` with no gap pinned), such as
+  their n-wells' space, which hold whatever the statements are.
 - **The solve:** `least_gaps::least_room`, the tail of `lowest_room`, on those
   constraints. `room_of` solves once with the pinned gaps held where the layout
   lets some gaps widen (`Constraints::duplicate` of the build) and keeps that
@@ -120,24 +123,29 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
   site's), so `Members::of_row` puts every row with a site's binary among its
   terms or as its enforcement literal in the parts that list the site.
   `passes::sited_parts` adds each site, with its alternatives' items, to every
-  part that holds an item that its alternatives name or one of its slots.
+  part that holds an item that its alternatives name (a segment's end, an
+  access's pin or envelope, a via's `at` or `on`, a copper group's member or a
+  cover's owner or edge) or one of its slots.
 - **No site implicated:** the conflict is unchanged.
 - **Several orbits implicated:** the conflict gets a `SiteConflict` that lists
   their sites, with no alternatives tried.
 - **One orbit implicated:** each of its alternatives is tried in turn. An
   alternative ruled out before the solve reports why. Any other is tried on a
-  slice of the joint rows: every row of the orbit's sites, plus every row that
-  the parts' narrowing kept (all rows where it narrowed by none). The orbit's
-  binaries are resolved there (`site_diagnosis::taken`, images included): a row
-  whose literal is false is dropped, one whose literal is true is held always,
-  and the binaries' terms move into the bounds. A row left with no term whose
-  bounds exclude 0 is that alternative's one-row conflict, so the solver never
-  sees an empty row. The rest is solved and narrowed under a share of the
-  narrowing's work limit (`Limits.narrow / live alternatives`), which the branch
-  metric carries in as its budget's spent part, so its trace keeps the request's
-  limits. A branch core that no resolved row changed and that names none of the
-  orbit's sites is reported alone. A branch that holds, or whose share runs out,
-  reports the joint conflict with its site named.
+  slice of the joint rows: every row of the orbit's sites, plus every row whose
+  parts at each level that the narrowing reached were all kept, as the native
+  narrowing drops a row with any of its parts (all rows where it narrowed by
+  none). The orbit's binaries are resolved there (`site_diagnosis::taken`,
+  images included): a row whose literal is false is dropped, one whose literal
+  is true is held always, and the binaries' terms move into the bounds. A row
+  left with no term whose bounds exclude 0 is that alternative's one-row
+  conflict, so the solver never sees an empty row. The rest is solved and
+  narrowed under a share of the narrowing's work limit
+  (`Limits.narrow / live alternatives`), which the branch metric carries in as
+  its budget's spent part, so its trace keeps the request's limits. A branch
+  core that no resolved row changed and that names none of the orbit's sites is
+  reported alone. A branch that holds, whose share runs out, or whose narrowing
+  stops before each of its rows is shown needed (`Conflict.stopped`) reports the
+  joint conflict with its site named.
 - **Records:** `Conflict.sites` (lowering.proto's `SiteConflict` and
   `AlternativeConflict`; metric.py's records of the same names) goes both ways
   through the Rust and Python codecs. `Conflict::unwritable` and `check_text`

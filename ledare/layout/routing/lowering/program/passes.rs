@@ -449,8 +449,9 @@ fn site_base(request: &Request, checked: &sites::Sites<'_>) -> Result<Request, S
 }
 
 /// `parts` with each construction site of `graph` a member of every part
-/// that holds an item that the site's alternatives name or one of its
-/// slots, together with each alternative's own items (`sited_parts`;
+/// that holds an item that the site's alternatives name (a segment's end,
+/// an access's pin or envelope, a via's `at` or `on`, a copper group's
+/// member or a cover's owner or edge) or one of its slots, together with each alternative's own items (`sited_parts`;
 /// proposals/lowering_construction_choices.md, §4): so that a site's rows,
 /// by its binaries (`conflicts::point_of`) or by its items, are of the parts
 /// of what it joins, which a conflict's narrowing keeps or drops whole, and
@@ -471,6 +472,18 @@ fn sited_parts(parts: &conflicts::Parts, graph: &Graph) -> conflicts::Parts {
             }
             for x in &a.accesses {
                 named.insert(&x.pin);
+                named.extend(x.envelope.iter().map(String::as_str));
+            }
+            for g in &a.copper_groups {
+                named.extend(g.members.iter().map(String::as_str));
+                for c in &g.covers {
+                    named.insert(&c.owner);
+                    for edge in [&c.left, &c.right, &c.bottom, &c.top] {
+                        if let Some(edge) = edge.as_option() {
+                            named.insert(&edge.member);
+                        }
+                    }
+                }
             }
             for n in &a.nodes {
                 if let Some(Kind::Via(v)) = &n.kind {

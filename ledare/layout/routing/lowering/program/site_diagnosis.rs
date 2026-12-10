@@ -240,9 +240,11 @@ fn names_own(row: &Row, own: &HashSet<&str>) -> bool {
 
 /// The rows of `rows` that an orbit's alternatives are tried on (`slice`):
 /// each that names one of the orbit's sites `own` (`names_own`), and each
-/// other that the parts' narrowing of `conflict` kept, of no part of a
-/// level that it reached or of a part that it kept there
-/// (`Members::of_row`); every row where it narrowed by no part.
+/// other that the parts' narrowing of `conflict` kept: at each level that
+/// it reached, of no part or of parts that it kept there, every one of them
+/// (`Members::of_row`), as the native narrowing drops a row with any part
+/// of it that it drops (cpsat.cc's `Narrow`); every row where it narrowed
+/// by no part.
 fn slice<S: Solver>(
     rows: &[Row],
     conflict: &Conflict,
@@ -263,10 +265,8 @@ fn slice<S: Solver>(
             names_own(row, own)
                 || kept.iter().enumerate().all(|(level, kept)| {
                     let of = members[level].of_row(row);
-                    of.is_empty()
-                        || of
-                            .iter()
-                            .any(|&p| kept.contains(parts.levels[level][p].name.as_str()))
+                    of.iter()
+                        .all(|&p| kept.contains(parts.levels[level][p].name.as_str()))
                 })
         })
         .cloned()
@@ -427,10 +427,12 @@ fn narrowed<S: Solver + Clone>(
         None,
     ) {
         Ok(_) => Ok(None),
+        // A narrowing that its share stopped found no conflict of the
+        // alternative's own, each of its rows needed: its share ran out.
         Err(metric::Error::Constraint {
             conflict: Some(conflict),
             ..
-        }) => Ok(Some(*conflict)),
+        }) if conflict.stopped.is_empty() => Ok(Some(*conflict)),
         Err(metric::Error::Fault(text)) => Err(Error::Metric(metric::Error::Fault(text))),
         Err(_) => Ok(None),
     }

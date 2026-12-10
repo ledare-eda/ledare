@@ -4406,11 +4406,21 @@ mod open_sites {
     /// model of `rows` beside its one-hot row; what the diagnosis of a
     /// conflict of the one-hot row alone gives.
     fn diagnosed_of(rows: &[conflicts::Row]) -> conflicts::Conflict {
+        diagnosed_by(rows, Vec::new(), &Native)
+    }
+
+    /// `diagnosed_of`, the joint conflict's narrowing having kept `kept` of
+    /// `solver`'s parts, `solver` each alternative's.
+    fn diagnosed_by<S: metric::Solver + Clone>(
+        rows: &[conflicts::Row],
+        kept: Vec<conflicts::KeptParts>,
+        solver: &S,
+    ) -> conflicts::Conflict {
         let mut m = empty("sky130A");
         tied(&mut m, 0);
         let req = request_testing::request(&m);
         let checked = sites::checked(&req.graph).expect("checked");
-        let mut c = constraints::Constraints::new(5, &[], Native);
+        let mut c = constraints::Constraints::new(5, &[], solver.clone());
         let one_hot = conflicts::Row {
             names: vec!["w".into()],
             ..conflicts::Row::new(
@@ -4436,14 +4446,13 @@ mod open_sites {
                 excluded: None,
             },
         ];
-        let found = assembly::site_diagnosis::diagnosed(
-            error_of(conflict_of(vec![one_hot])),
-            &c,
-            &checked,
-            &tried,
-            &Native,
-        )
-        .expect("no fault");
+        let joint = conflicts::Conflict {
+            parts: kept,
+            ..conflict_of(vec![one_hot])
+        };
+        let found =
+            assembly::site_diagnosis::diagnosed(error_of(joint), &c, &checked, &tried, solver)
+                .expect("no fault");
         let assembly::Error::Constraint {
             error:
                 metric::Error::Constraint {
@@ -4561,5 +4570,275 @@ mod open_sites {
                 assert_eq!(*second, imaged(first, transform), "{transform:?}");
             }
         }
+    }
+
+    /// Rows of `y` that no alternative of `w` holds, each where it is taken.
+    fn neither_holds() -> Vec<conflicts::Row> {
+        vec![
+            at_least("y", 2, "y at least 2 where w takes first")
+                .with_enforcement("$site.w.0", false),
+            at_least("y", 2, "y at least 2 where w takes second")
+                .with_enforcement("$site.w.1", false),
+            at_most("y", 1, "y at most 1"),
+        ]
+    }
+
+    #[test]
+    fn an_alternatives_slice_holds_no_row_of_a_part_that_the_narrowing_dropped() {
+        // Part a's x at most 0, and x at least 1 of parts a and b alike:
+        // the joint narrowing kept a and dropped b, so, as the native
+        // narrowing drops a row with any of its parts, the slice that each
+        // alternative is tried on holds no x at least 1, and each
+        // alternative fails by its own rows, never by x's.
+        let parts = conflicts::Parts {
+            levels: vec![vec![
+                conflicts::Part {
+                    name: "a".into(),
+                    members: vec!["ia".into()],
+                },
+                conflicts::Part {
+                    name: "b".into(),
+                    members: vec!["ib".into()],
+                },
+            ]],
+        };
+        let named = |row: conflicts::Row, names: &[&str]| conflicts::Row {
+            names: names.iter().map(|n| n.to_string()).collect(),
+            ..row
+        };
+        let mut rows = neither_holds();
+        rows.push(named(at_most("x", 0, "x at most 0"), &["ia"]));
+        rows.push(named(at_least("x", 1, "x at least 1"), &["ia", "ib"]));
+        let mut untraced = Untraced;
+        let solver =
+            traces::Recorder::limited(Native, Limits::DEFAULT, &mut untraced).parted(&parts);
+        let found = diagnosed_by(
+            &rows,
+            vec![conflicts::KeptParts {
+                kept: vec!["a".into()],
+                needed: true,
+            }],
+            &solver,
+        );
+        let sites = found.sites.as_ref().expect("each alternative said");
+        assert_eq!(sites.site, "w", "{found:?}");
+        for a in &sites.alternatives {
+            let conflict = a.conflict.as_ref().expect("its conflict");
+            assert!(
+                conflict.rows.iter().all(|r| !r.reason.starts_with("x ")),
+                "{}: {conflict:?}",
+                a.alternative
+            );
+        }
+    }
+
+    /// The native solver, whose every narrowing stops at the budget with no
+    /// row found needed.
+    #[derive(Clone, Copy, Debug, Default)]
+    struct Stopping;
+
+    impl metric::Solver for Stopping {
+        fn minimize(
+            &mut self,
+            rows: &cpsat::Rows<'_>,
+            objective: &cpsat::Objective<'_>,
+            hint: &[i64],
+            budget: f64,
+            limits: cpsat::SolveLimits,
+        ) -> Result<cpsat::Solution, cpsat::Fault> {
+            Native.minimize(rows, objective, hint, budget, limits)
+        }
+
+        fn solve(
+            &mut self,
+            rows: &cpsat::Rows<'_>,
+            levels: &cpsat::Levels<'_>,
+            budget: f64,
+            limits: cpsat::SolveLimits,
+        ) -> Result<cpsat::Solved, cpsat::Fault> {
+            Native.solve(rows, levels, budget, limits)
+        }
+
+        fn narrow(
+            &mut self,
+            _rows: &cpsat::Rows<'_>,
+            _budget: f64,
+            _limits: cpsat::SolveLimits,
+        ) -> Result<cpsat::Conflict, cpsat::Fault> {
+            Ok(cpsat::Conflict {
+                outcome: cpsat::Outcome::Budget,
+                rows: Vec::new(),
+                kept: Vec::new(),
+                needed: Vec::new(),
+                work: 0.0,
+                conflicts: 0,
+                solves: 1,
+            })
+        }
+    }
+
+    #[test]
+    fn an_alternative_whose_narrowing_stops_leaves_the_joint_conflict_naming_its_site() {
+        // Each alternative's rows can't hold, but its narrowing stops at its
+        // share of the budget before it shows its rows needed: no
+        // alternative's conflict is said, the joint conflict names the site.
+        let found = diagnosed_by(&neither_holds(), Vec::new(), &Stopping);
+        let sites = found.sites.as_ref().expect("the site");
+        assert_eq!(
+            (sites.site.as_str(), &sites.sites[..]),
+            ("", &["w".to_string()][..])
+        );
+        assert!(sites.alternatives.is_empty(), "{found:?}");
+        // With the native solver, each is said.
+        let said = diagnosed_of(&neither_holds());
+        assert_eq!(said.sites.as_ref().expect("the site").alternatives.len(), 2);
+    }
+
+    #[test]
+    fn a_site_joins_the_parts_that_its_copper_groups_and_accesses_envelopes_name() {
+        // An alternative that names a base item only as a copper group's
+        // member, a cover's owner or edge, or an access's envelope joins that
+        // item's part, with its own items; a part of none of them, not.
+        let edge = |member: &str| {
+            MessageField::some(graph::CoverEdge {
+                member: member.into(),
+                ..Default::default()
+            })
+        };
+        let graph = graph::Graph {
+            sites: vec![graph::Site {
+                name: "s".into(),
+                alternatives: vec![graph::Alternative {
+                    name: "only".into(),
+                    accesses: vec![graph::NativeAccess {
+                        name: "s.x".into(),
+                        envelope: vec!["fence".into()],
+                        ..Default::default()
+                    }],
+                    copper_groups: vec![graph::CopperGroup {
+                        name: "s.g".into(),
+                        members: vec!["rail".into()],
+                        covers: vec![graph::CoverRect {
+                            owner: "corner".into(),
+                            left: edge("post"),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let part = |name: &str| conflicts::Part {
+            name: name.into(),
+            members: vec![name.into()],
+        };
+        let parts = conflicts::Parts {
+            levels: vec![
+                ["fence", "rail", "corner", "post", "elsewhere"]
+                    .map(part)
+                    .to_vec(),
+            ],
+        };
+        let sited = sited_parts(&parts, &graph);
+        for p in &sited.levels[0] {
+            let joined = p.members.iter().any(|m| m == "s");
+            assert_eq!(joined, p.name != "elsewhere", "{}: {:?}", p.name, p.members);
+            if joined {
+                assert!(
+                    p.members.contains(&"s.g".to_string())
+                        && p.members.contains(&"s.x".to_string()),
+                    "{p:?}"
+                );
+            }
+        }
+    }
+
+    /// Frames f0 and f1 side by side, each of one row and an n-well 1000 nm
+    /// square that the row's edges hold, `gap` apart, the gap free, aligned
+    /// at their bottoms.
+    fn nwell_frames(gap: i64) -> placed::Rows {
+        use placed::__buffa::oneof::align::Align;
+        use placed::__buffa::oneof::gap::Gap;
+        let mut rows = placed::Rows::default();
+        for (k, (frame, row, x)) in [("f0", "r0", 0), ("f1", "r1", 1000 + gap)]
+            .into_iter()
+            .enumerate()
+        {
+            let envelope = request_testing::rect(x, 0, x + 1000, 1000);
+            let well = shape("nwell", "", (x, 0, x + 1000, 1000));
+            rows.rows.push(placed::Row {
+                name: row.into(),
+                frame: frame.into(),
+                envelope: MessageField::some(envelope.clone()),
+                ..Default::default()
+            });
+            rows.frames.push(placed::Frame {
+                name: frame.into(),
+                rows: vec![row.into()],
+                offset: x,
+                envelope: MessageField::some(envelope.clone()),
+                extent: MessageField::some(envelope),
+                shapes: vec![well.clone()],
+                ..Default::default()
+            });
+            let at = |above: i64| {
+                MessageField::some(placed::Edge {
+                    row: row.into(),
+                    above,
+                    ..Default::default()
+                })
+            };
+            rows.edges.push(placed::Edges {
+                shape: i32::try_from(k).expect("a few shapes"),
+                bottom: at(0),
+                top: at(1000),
+                ..Default::default()
+            });
+            rows.shapes.push(well);
+        }
+        rows.frame_gaps.push(placed::Gap {
+            gap: Some(Gap::AtLeast(0)),
+            ..Default::default()
+        });
+        rows.align = MessageField::some(placed::Align {
+            align: Some(Align::Side(placed::align::Side::BOTTOM.into())),
+            ..Default::default()
+        });
+        rows
+    }
+
+    #[test]
+    fn a_room_of_sites_keeps_the_rules_between_frames_side_by_side() {
+        // Two frames' n-wells 1395 nm apart, their gap free, and a site of
+        // one alternative that has nothing to do with them: the room keeps
+        // the n-wells' 1400 nm space, which the rules between frames ask
+        // whatever the statements are.
+        let mut m = request_testing::frames_request(nwell_frames(1395));
+        m.rules = MessageField::some(request_testing::descriptor("gf180mcuD"));
+        pin(&mut m, "p0", "t", "m3", (-20400, 1600, -19600, 2400));
+        pin(&mut m, "p1", "t", "m3", (-20400, -2400, -19600, -1600));
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "w".into(),
+            alternatives: vec![graph::Alternative {
+                name: "only".into(),
+                segments: vec![seg("w.only", "m3", "p0", "p1", Direction::DOWN)],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let found = match needed_room(
+            &request_testing::request(&m),
+            Limits::DEFAULT,
+            &mut Untraced,
+        ) {
+            Ok(Lowered::Room(room)) => *room,
+            found => panic!("a room: {found:?}"),
+        };
+        assert!(found.framed, "{found:?}");
+        let between: Vec<(i64, i64)> = found.frames.iter().map(|g| (g.placed, g.least)).collect();
+        assert_eq!(between, [(1395, 1400)], "{found:?}");
     }
 }
