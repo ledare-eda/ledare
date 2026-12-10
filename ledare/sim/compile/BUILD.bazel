@@ -108,6 +108,36 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# The cut at which a break after layout splits its net in an extracted block
+# (cut.rs): the runner's planning refuses a break without one before any type
+# runs, and the deck compiler moves the terminals that it gives.
+rust_library(
+    name = "cut",
+    srcs = [
+        "cut.rs",
+        "cut_tests.rs",
+    ],
+    crate_name = "sim_compile_cut",
+    edition = RUST_EDITION,
+    deps = [
+        ":terminal",
+        "//ledare:literals_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:net_names_rust",
+    ],
+)
+
+# Small: about 0.1 s (2026-12-10).
+rust_test(
+    name = "cut_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":cut",
+    edition = RUST_EDITION,
+)
+
 # Tian's combination of a break's two runs into the loop gain at it
 # (broken.rs), which the runner's decoder, and so the framework's decode
 # extension, link, so that a type's program and an in-process caller read

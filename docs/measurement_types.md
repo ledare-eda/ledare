@@ -155,6 +155,16 @@ block under test, where it breaks the loop.
   combines the two runs by Tian's method. The analysis's `Result.broken` is the
   loop gain at the break, T, a complex array over `Result.x`'s frequencies, and
   the result has no net's, source's or probe's values. BrokenLoopGain reads it.
+  After layout, the terminal is every finger of the device that the extracted
+  block's places name, and the framework splits its net at the one node of its
+  wiring, nearest the fingers, that separates them from every other terminal on
+  the net, so that with the probe at 0 V and 0 A the circuit is the extracted
+  one; the strap between the fingers and that node is on the device's side.
+  Where no such node is, the call fails before any type runs, naming why and
+  what to break instead: another terminal shares a finger's node, as a dummy
+  shares a drain's diffusion, or the fingers reach the net by separate paths, as
+  a mirror's gates interleaved with another device's do. A gate, which no dummy
+  shares, is the likeliest to break.
 
 - **Drives** are how one fixture serves simulations of other stimuli. A
   comparator's scan drives its inputs' sources with the scan's differences:

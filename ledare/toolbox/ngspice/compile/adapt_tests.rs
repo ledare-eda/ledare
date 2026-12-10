@@ -10,10 +10,11 @@ use std::path::PathBuf;
 
 use buffa::{EnumValue, Message, MessageField};
 use circuit::canonical;
+use circuit_rust_proto::ledare::cards::{Card, Device as CardDevice, Ideal, card};
 use circuit_rust_proto::ledare::{
-    CurrentSource, Device, IdealResistor, Instance, Module, Netlist, Package, PiecewiseLinear,
-    Port, Pulse, SourceValue, Switch, VoltageSource, device, module, piecewise_linear, port,
-    source_value,
+    Cards, CurrentSource, Device, IdealResistor, Instance, Module, Netlist, Package,
+    PiecewiseLinear, Port, Pulse, SourceValue, Switch, VoltageSource, device, module,
+    piecewise_linear, port, source_value,
 };
 use compile_rust_proto::ledare::sim as compile;
 use pdk_rust_proto::ledare::Pdk;
@@ -1921,7 +1922,10 @@ fn a_break_refuses_what_it_cant_break() {
     let fixture = extract_fixture(&amplifier_bench()).expect("the fixture");
     for (path, expected) in [
         ("DUT/M9.g", "amp_0123456789ab has no device 'M9'"),
-        ("DUT/M1.b", "'b' isn't a terminal at which a loop breaks"),
+        (
+            "DUT/M1.b",
+            "'b', a body, isn't a terminal at which a loop breaks",
+        ),
         (
             "DUT/X1.g",
             "'X1' is an instance of amp_0123456789ab, not a device",
@@ -1931,8 +1935,39 @@ fn a_break_refuses_what_it_cant_break() {
         let refused = crate::adapt::broken(&fixture, path).expect_err(path);
         assert!(refused.contains(expected), "{path}: {refused}");
     }
-    // A module of cards, an extracted block: the break after layout is
-    // step 3.
+}
+
+/// An X card of the cell `nfet` on `nets`, drain, gate, source and body.
+fn finger_card(name: &str, nets: [&str; 4]) -> Card {
+    Card {
+        name: name.to_string(),
+        element: Some(card::Element::Device(Box::new(CardDevice {
+            cell: "nfet".to_string(),
+            nets: nets.map(String::from).to_vec(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn resistor_card(name: &str, a: &str, b: &str) -> Card {
+    Card {
+        name: name.to_string(),
+        element: Some(card::Element::Resistor(Box::new(Ideal {
+            nets: vec![a.to_string(), b.to_string()],
+            value: "10".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The amplifier's bench with its block extracted from a layout, a module
+/// of cards of its ports, its schematic's annotated: M1's fingers X1 and X2,
+/// whose gates R1 and R2 strap to `inp.n1` and R3 joins to `inp`, X2's drain
+/// and source swapped; X1's M3 a finger X3, its gate on `mid.t3`, and X2's
+/// X4, its gate on `mid`; and the places that name them, where `placed`.
+fn extracted_bench(placed: bool) -> compile::Fixture {
     let mut extracted = amplifier_bench();
     let package = extracted.testbench.as_option_mut().expect("a testbench");
     let schematic = Package {
@@ -1950,18 +1985,145 @@ fn a_break_refuses_what_it_cant_break() {
         .iter_mut()
         .find(|m| m.name == "amp_0123456789ab")
         .expect("the block");
-    amp.body = Some(module::Body::Cards(Box::default()));
-    extracted.annotated[0].schematic = MessageField::some(schematic);
-    let fixture = extract_fixture(&extracted).expect("the fixture");
+    amp.body = Some(module::Body::Cards(Box::new(Cards {
+        cards: vec![
+            finger_card("X1", ["mid.t1", "inp.t1", "vss", "vss"]),
+            finger_card("X2", ["vss", "inp.t2", "mid.t2", "vss"]),
+            finger_card("X3", ["XX1.out", "mid.t3", "vss", "vss"]),
+            finger_card("X4", ["XX2.out", "mid", "vss", "vss"]),
+            resistor_card("R1", "inp.t1", "inp.n1"),
+            resistor_card("R2", "inp.t2", "inp.n1"),
+            resistor_card("R3", "inp.n1", "inp"),
+            resistor_card("R4", "mid.t1", "mid"),
+            resistor_card("R5", "mid.t2", "mid"),
+            resistor_card("R6", "mid.t3", "mid"),
+        ],
+        ..Default::default()
+    })));
+    let annotated = &mut extracted.annotated[0];
+    annotated.schematic = MessageField::some(schematic);
+    annotated.places = if placed {
+        MessageField::some(compile::Places {
+            places: [("X1", "M1"), ("X2", "M1"), ("X3", "X1/M3"), ("X4", "X2/M3")]
+                .map(|(instance, device)| compile::Place {
+                    instance: instance.to_string(),
+                    ..place_proto(device, "nmos", qty(0.0, "m"), qty(0.0, "m"))
+                })
+                .to_vec(),
+            ..Default::default()
+        })
+    } else {
+        MessageField::none()
+    };
+    extracted
+}
+
+/// The nets of the card `name` of `module`, a module of cards.
+fn card_nets(module: &Module, name: &str) -> Vec<String> {
+    let Some(module::Body::Cards(cards)) = &module.body else {
+        panic!("{} has no cards", module.name);
+    };
+    let found = cards
+        .cards
+        .iter()
+        .find(|found| found.name == name)
+        .unwrap_or_else(|| panic!("{} has no card {name}", module.name));
+    match &found.element {
+        Some(card::Element::Device(device)) => device.nets.clone(),
+        Some(card::Element::Resistor(ideal) | card::Element::Capacitor(ideal)) => {
+            ideal.nets.clone()
+        }
+        None => Vec::new(),
+    }
+}
+
+#[test]
+fn a_break_after_layout_splits_the_net_at_its_cut() {
+    let fixture = extract_fixture(&extracted_bench(true)).expect("the fixture");
+    let (found, probe) = crate::adapt::broken(&fixture, "DUT/M1.g").expect("broken");
+    let package = &found.testbench;
+    // The cut nearest M1's gates is inp.n1, where their strap meets the
+    // net: R1's and R2's ends there move onto the break's node, inp.n1 the
+    // net's side, a port of the block's copy that the testbench joins.
+    assert_eq!(
+        (probe.node.as_str(), probe.net.as_str()),
+        ("M1_g", "inp.n1")
+    );
+    assert_eq!(probe.added, ["M1_g", "inp.n1"]);
+    let top = module_of(package, &package.top);
+    let dut = instance_in(top, "DUT");
+    assert!(dut.module.starts_with("amp_") && dut.module != "amp_0123456789ab");
+    assert_eq!(connection(dut, "M1_g"), "M1_g");
+    assert_eq!(connection(dut, "inp.n1"), "inp.n1");
+    let Some(device::Kind::VoltageSource(series)) = &device_of(top, "broken_series").kind else {
+        panic!("a voltage source");
+    };
+    assert_eq!((series.p.as_str(), series.n.as_str()), ("M1_g", "inp.n1"));
+    let amp = module_of(package, &dut.module);
+    assert_eq!(
+        amp.ports
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>(),
+        ["inp", "out", "vdd", "vss", "M1_g", "inp.n1"]
+    );
+    assert_eq!(card_nets(amp, "R1"), ["inp.t1", "M1_g"]);
+    assert_eq!(card_nets(amp, "R2"), ["inp.t2", "M1_g"]);
+    // Every finger and every other card as the extraction wrote it.
+    assert_eq!(card_nets(amp, "X1"), ["mid.t1", "inp.t1", "vss", "vss"]);
+    assert_eq!(card_nets(amp, "R3"), ["inp.n1", "inp"]);
+    // The block's places and schematic move to its copy.
+    assert_eq!(
+        found
+            .places
+            .iter()
+            .map(|(m, _)| m.as_str())
+            .collect::<Vec<_>>(),
+        [dut.module.as_str()]
+    );
+    assert!(found.schematics.contains_key(&dut.module));
+
+    // A device of a child in the schematic is a finger of its flat path's,
+    // X1/M3, alone on its node: the cut splits that node, its gate moving.
+    let (found, probe) = crate::adapt::broken(&fixture, "DUT/X1/M3.g").expect("broken");
+    let package = &found.testbench;
+    let top = module_of(package, &package.top);
+    let amp = module_of(package, &instance_in(top, "DUT").module);
+    assert_eq!(
+        (probe.node.as_str(), probe.net.as_str()),
+        ("M3_g", "mid.t3")
+    );
+    assert_eq!(card_nets(amp, "X3"), ["XX1.out", "M3_g", "vss", "vss"]);
+    assert_eq!(card_nets(amp, "R6"), ["mid.t3", "mid"]);
+
+    // X2's drain is its source's place, which the extraction swapped; the
+    // cut of M1's drains is mid, which X4's gate holds.
+    let (found, probe) = crate::adapt::broken(&fixture, "DUT/M1.d").expect("broken");
+    let package = &found.testbench;
+    let top = module_of(package, &package.top);
+    let amp = module_of(package, &instance_in(top, "DUT").module);
+    assert_eq!((probe.node.as_str(), probe.net.as_str()), ("M1_d", "mid"));
+    assert_eq!(card_nets(amp, "R4"), ["mid.t1", "M1_d"]);
+    assert_eq!(card_nets(amp, "R5"), ["mid.t2", "M1_d"]);
+    assert_eq!(card_nets(amp, "X4"), ["XX2.out", "mid", "vss", "vss"]);
+}
+
+#[test]
+fn a_break_after_layout_refuses_without_its_fingers_places() {
+    let fixture = extract_fixture(&extracted_bench(false)).expect("the fixture");
     assert_eq!(
         crate::adapt::broken(&fixture, "DUT/M1.g"),
         Err(
-            "terminal 'DUT/M1.g': 'amp_0123456789ab' is a block extracted from its layout, \
-             where a loop doesn't break yet: the break after layout is step 3 of \
-             proposals/loops_inside_blocks.md"
+            "terminal 'DUT/M1.g': amp_0123456789ab, a block extracted from its layout, carries \
+             no places of its fingers, by which a break after layout finds the cards that are \
+             M1's fingers"
                 .to_string()
         )
     );
+    // A passive's terminal, by the schematic's device, as before layout.
+    let fixture = extract_fixture(&extracted_bench(true)).expect("the fixture");
+    let refused = crate::adapt::broken(&fixture, "DUT/M1.b").expect_err("a body");
+    assert!(refused.contains("'b', a body,"), "{refused}");
 }
 
 /// The amplifier's bench with a source in its child's module, as a nested

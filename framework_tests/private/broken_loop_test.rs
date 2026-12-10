@@ -17,115 +17,20 @@
 //! Its arguments: `--pdk=<name>` with each PDK's files as
 //! `--<file>=<name>=<path>`, and `--first=<name>=<path>`, the OTA's pool's
 //! first round's requests and compile inputs on it (`pool_first_requests`),
-//! each a runfiles path.
+//! each a runfiles path (broken_testing.rs).
 
-use std::collections::BTreeMap;
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+mod broken_testing;
 
 use buffa::EnumValue;
-use buffa::{Inline, Message, MessageField};
+use buffa::MessageField;
 use circuit::canonical;
 use circuit_rust_proto::ledare::{
     Connection, Instance, Module, Netlist, Package, Port, device, module,
 };
 use compile_rust_proto::ledare::sim::{Analysis, Fixture, Simulation, analysis};
-use index_rust_proto::ledare::sim::Compiled;
-use protocol_rust_proto::ledare::measurements::CompileInputs;
-use quantity_rust_proto::ledare::Quantity;
-use request_rust_proto::ledare::toolbox::ngspice::{SessionRequest, output};
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
-use spec_decode::lookup::Lookup;
-use spec_decode::stages::{Stages, decoded};
 
-/// The arguments, each `--<key>=<value>`, by their keys, in their order;
-/// an argument of no key, as `$(rlocationpaths)` gives a filegroup's files
-/// after its first, is another value of the key before it, of its PDK.
-fn arguments() -> BTreeMap<String, Vec<String>> {
-    let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    let mut last: Option<(String, String)> = None;
-    for argument in std::env::args().skip(1) {
-        match argument
-            .strip_prefix("--")
-            .and_then(|rest| rest.split_once('='))
-        {
-            Some((key, value)) => {
-                let pdk = value.split_once('=').map_or("", |(pdk, _)| pdk);
-                last = Some((key.to_string(), pdk.to_string()));
-                found
-                    .entry(key.to_string())
-                    .or_default()
-                    .push(value.to_string());
-            }
-            None => {
-                let (key, pdk) = last.clone().expect("a key before a value");
-                found
-                    .entry(key)
-                    .or_default()
-                    .push(format!("{pdk}={argument}"));
-            }
-        }
-    }
-    found
-}
-
-fn runfile(path: &str) -> PathBuf {
-    let runfiles = runfiles::Runfiles::create().expect("runfiles");
-    runfiles::rlocation!(runfiles, path).unwrap_or_else(|| panic!("no runfile {path}"))
-}
-
-/// The file of `key` of `pdk` among the arguments, `--<key>=<pdk>=<path>`.
-fn of(arguments: &BTreeMap<String, Vec<String>>, key: &str, pdk: &str) -> PathBuf {
-    let value = arguments
-        .get(key)
-        .into_iter()
-        .flatten()
-        .find_map(|value| value.strip_prefix(&format!("{pdk}=")))
-        .unwrap_or_else(|| panic!("no --{key} of {pdk}"));
-    runfile(value)
-}
-
-fn hertz(value: f64) -> MessageField<Quantity, Inline<Quantity>> {
-    MessageField::some(Quantity {
-        value: Some(value),
-        unit: Some("Hz".to_string()),
-        ..Default::default()
-    })
-}
-
-/// The OTA's `in_use` fixture of `pdk`'s pool, which its `loop`, a
-/// LoopGain, measures on alone, and a nominal condition of a call on it, of
-/// its pool's first round's compile inputs of that type.
-fn in_use(arguments: &BTreeMap<String, Vec<String>>, pdk: &str) -> (Fixture, StageSimulation) {
-    for path in arguments.get("first").into_iter().flatten() {
-        let Some(path) = path.strip_prefix(&format!("{pdk}=")) else {
-            continue;
-        };
-        if !path.ends_with("/loop_gain_compile_inputs.binpb") {
-            continue;
-        }
-        let bytes = fs::read(runfile(path)).expect("compile inputs");
-        let inputs = build_decode::decode::<CompileInputs>(&bytes).expect("compile inputs");
-        assert_eq!(inputs.fixtures.len(), 1, "{pdk}: the loop's fixtures");
-        for call in &inputs.calls {
-            let condition = call.condition.as_option().expect("a condition");
-            if condition.sample != 0 {
-                continue;
-            }
-            let fixture = inputs.fixtures[&call.fixture].clone();
-            let planned = StageSimulation {
-                invocation: String::new(),
-                position: 0,
-                fixture: 0,
-                condition: MessageField::some(condition.clone()),
-                ..Default::default()
-            };
-            return (fixture, planned);
-        }
-    }
-    panic!("no call on the in_use fixture of {pdk}");
-}
+use broken_testing::{arguments, compiled_and_solved, directory, hertz, in_use, loop_gain};
 
 /// `fixture` with `VIN`'s AC magnitude `ac`; panics where it hasn't the
 /// source, or its AC magnitude isn't `was`.
@@ -223,143 +128,11 @@ fn nested(fixture: &Fixture, ac: f64, phase: f64) -> Fixture {
     found
 }
 
-/// Compiles and solves `simulations` on `pdk` in `root`, as a pool's stage
-/// does, and returns its stages, read as the runner reads them, and its
-/// sessions' requests.
-fn compiled_and_solved(
-    arguments: &BTreeMap<String, Vec<String>>,
-    pdk: &str,
-    simulations: &StageSimulations,
-    root: &Path,
-) -> (Stages, Compiled, Vec<SessionRequest>) {
-    let file = |key: &str| of(arguments, key, pdk);
-    let simulations_path = root.join("simulations_0.binpb");
-    let compiled_path = root.join("compiled_0.binpb");
-    fs::write(&simulations_path, simulations.encode_to_vec()).expect("simulations");
-    let mut compile = Command::new(runfile(&arguments["compile"][0]));
-    compile
-        .arg(format!("--descriptor={}", file("descriptor").display()))
-        .arg(format!("--simulation={}", file("simulation").display()))
-        .arg(format!(
-            "--spice-card-format={}",
-            file("spice-card-format").display()
-        ))
-        .arg(format!("--cell-devices={}", file("cell-devices").display()))
-        .arg(format!("--facts={}", file("facts").display()));
-    for value in arguments.get("estimate").into_iter().flatten() {
-        if let Some(path) = value.strip_prefix(&format!("{pdk}=")) {
-            compile.arg(format!("--estimate={}", runfile(path).display()));
-        }
-    }
-    let requests = root.join("ordinary_requests_0");
-    compile
-        .arg(format!("--simulations={}", simulations_path.display()))
-        .arg("--stage=0")
-        .arg(format!("--compiled={}", compiled_path.display()))
-        .arg(format!(
-            "--next-state={}",
-            root.join("state_0.binpb").display()
-        ))
-        .arg(format!("--requests=ordinary={}", requests.display()))
-        .arg(format!(
-            "--requests=mismatch={}",
-            root.join("mismatch_requests_0").display()
-        ))
-        .arg(format!("--plots={}", root.join("plots_0").display()));
-    let compiled = compile.output().expect("ngspice_compile runs");
-    assert!(
-        compiled.status.success(),
-        "{pdk}: ngspice_compile: {}",
-        String::from_utf8_lossy(&compiled.stderr)
-    );
-    let results = root.join("ordinary_results_0");
-    fs::create_dir_all(&results).expect("results");
-    fs::create_dir_all(root.join("mismatch_results_0")).expect("results");
-    let mut sessions = Vec::new();
-    let mut entries: Vec<PathBuf> = fs::read_dir(&requests)
-        .expect("requests")
-        .map(|entry| entry.expect("an entry").path())
-        .collect();
-    entries.sort();
-    for path in entries {
-        let session = path
-            .file_stem()
-            .expect("a name")
-            .to_string_lossy()
-            .to_string();
-        let request = build_decode::decode::<SessionRequest>(&fs::read(&path).expect("a request"))
-            .expect("a request");
-        let directory = results.join(&session);
-        fs::create_dir_all(&directory).expect("a session's directory");
-        let plots: Vec<String> = request
-            .outputs
-            .iter()
-            .filter(|found| found.kind.as_known() == Some(output::Kind::PLOT))
-            .map(|found| format!("--plot={}", directory.join(&found.result).display()))
-            .collect();
-        let solved = Command::new(runfile(&arguments["kernel"][0]))
-            .arg(format!("--request={}", path.display()))
-            .arg(format!(
-                "--output={}",
-                directory.join(spec_decode::results::SESSION).display()
-            ))
-            .args(&plots)
-            .arg(format!("--model-root={}", file("models").display()))
-            .arg("--timeout-s=120")
-            .output()
-            .expect("the kernel runs");
-        assert!(
-            solved.status.success(),
-            "{pdk}: kernel: {}",
-            String::from_utf8_lossy(&solved.stderr)
-        );
-        sessions.push(request);
-    }
-    let index = build_decode::decode::<Compiled>(&fs::read(&compiled_path).expect("the index"))
-        .expect("the index");
-    // SAFETY: the test's own directories, which nothing modifies while it
-    // reads them.
-    let stages = unsafe {
-        Stages::read(
-            &[compiled_path],
-            &[simulations_path],
-            vec![
-                ("ordinary".to_string(), results),
-                ("mismatch".to_string(), root.join("mismatch_results_0")),
-            ],
-        )
-    }
-    .expect("the stages");
-    (stages, index, sessions)
-}
-
-/// The loop gain at the break of simulation `position`, its real and
-/// imaginary parts, as the runner decodes it.
-fn loop_gain(stages: &Stages, position: u32) -> (Vec<f64>, Vec<f64>) {
-    let simulated = stages.simulated(0, position).expect("simulated");
-    let session = stages
-        .session(simulated.member, false)
-        .expect("its session");
-    let lookup =
-        Lookup::for_fixture(simulated.fixture, &simulated.simulation.probes).expect("a lookup");
-    let result = decoded(&simulated, &session, &lookup).expect("decoded");
-    let [analysis] = result.analyses.as_slice() else {
-        panic!("one analysis");
-    };
-    assert!(analysis.voltages.is_empty() && analysis.currents.is_empty());
-    let broken = analysis.broken.as_option().expect("T");
-    assert_eq!(
-        broken.real.len() as u64,
-        analysis.plot.as_option().expect("a plot").points
-    );
-    (broken.real.clone(), broken.imaginary.clone())
-}
-
 /// The follower broken at M2's gate reads as with VIN's AC zeroed by hand.
 fn main() {
     let arguments = arguments();
     for pdk in &arguments["pdk"] {
-        let (as_is, planned) = in_use(&arguments, pdk);
+        let (as_is, planned) = in_use(&arguments, "first", pdk);
         let zeroed = with_vin_ac(&as_is, 1.0, 0.0);
         let driven = nested(&as_is, 1.0, 30.0);
         let driven_zeroed = nested(&as_is, 0.0, 0.0);
@@ -395,12 +168,7 @@ fn main() {
             .to_vec(),
             ..Default::default()
         };
-        let root = std::env::var_os("TEST_TMPDIR")
-            .map(PathBuf::from)
-            .unwrap_or_else(std::env::temp_dir)
-            .join(format!("broken_loop_{pdk}"));
-        let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(&root).expect("a directory");
+        let root = directory(&format!("broken_loop_{pdk}"));
         let (stages, index, sessions) = compiled_and_solved(&arguments, pdk, &simulations, &root);
 
         // One deck runs both injections, VIN's AC zeroed in it, of each

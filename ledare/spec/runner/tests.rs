@@ -11,9 +11,9 @@ use buffa::{Message, MessageField};
 use buffa_descriptor::DescriptorPool;
 use buffa_descriptor::reflect::{DynamicMessage, MapKey, MapValue, ReflectMessage, Value as Field};
 use circuit_rust_proto::ledare::{
-    Connection, Device, IdealResistor, Instance, Module, Mosfet, Netlist, Package, PiecewiseLinear,
-    Port, Pulse, SourceValue, Switch, Vccs, Vcvs, device, module, piecewise_linear, port,
-    source_value,
+    Cards, Connection, Device, IdealResistor, Instance, Module, Mosfet, Netlist, Package,
+    PiecewiseLinear, Port, Pulse, SourceValue, Switch, Vccs, Vcvs, cards, device, module,
+    piecewise_linear, port, source_value,
 };
 use pdk_rust_proto::ledare::{
     DescriptorSignoff, DeviceClass, MosfetVoltages, Pdk, TerminalVoltages, VoltageFigure,
@@ -3334,7 +3334,10 @@ fn plan_resolves_terminals_by_their_own_walk_and_refuses_bad_ones() {
             "DUT/R1.a",
             "'R1' of amp_0123456789ab, of kind ideal_resistor, isn't a MOSFET",
         ),
-        ("DUT/M1.b", "'b' isn't a terminal at which a loop breaks"),
+        (
+            "DUT/M1.b",
+            "'b', a body, isn't a terminal at which a loop breaks",
+        ),
         ("DUT/X1/M1.g", "amp_0123456789ab has no instance 'X1'"),
     ] {
         let errors = planned_terminal(&block, terminal);
@@ -3347,16 +3350,57 @@ fn plan_resolves_terminals_by_their_own_walk_and_refuses_bad_ones() {
     }
 }
 
+/// A card of the block extracted: a finger of the cell `nfet` on `nets`,
+/// drain, gate, source and body, or a resistor between two nodes.
+fn extracted_card(name: &str, nets: &[&str]) -> cards::Card {
+    let nets: Vec<String> = nets.iter().map(|net| (*net).to_string()).collect();
+    cards::Card {
+        name: name.to_string(),
+        element: Some(if name.starts_with('R') {
+            cards::card::Element::Resistor(Box::new(cards::Ideal {
+                nets,
+                value: "10".to_string(),
+                ..Default::default()
+            }))
+        } else {
+            cards::card::Element::Device(Box::new(cards::Device {
+                cell: "nfet".to_string(),
+                nets,
+                ..Default::default()
+            }))
+        }),
+        ..Default::default()
+    }
+}
+
 #[test]
 fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
     // The block extracted from its layout, a module of cards, whose
-    // schematic names its devices: the break after layout comes later, and
-    // is the compile program's to refuse until then.
-    let schematic = block_with_mosfet().dut.as_option().expect("a DUT").clone();
+    // schematic names its devices: M1's finger X1, its gate on `inp.t1`,
+    // which R1 joins to the port `inp`, and its drain on `out`. The
+    // schematic of a block with a layout holds no ideal element, and so
+    // not the tests' block's ideal resistor.
+    let mut schematic = block_with_mosfet().dut.as_option().expect("a DUT").clone();
+    let Some(module::Body::Netlist(netlist)) = &mut schematic
+        .testbench
+        .as_option_mut()
+        .expect("package")
+        .modules[0]
+        .body
+    else {
+        panic!("expected netlist");
+    };
+    netlist.devices.retain(|device| device.name == "M1");
     let mut extracted = block_with_mosfet();
     let fixture = extracted.dut.as_option_mut().expect("a DUT");
     let amp = &mut fixture.testbench.as_option_mut().expect("package").modules[0];
-    amp.body = Some(module::Body::Cards(Box::default()));
+    amp.body = Some(module::Body::Cards(Box::new(Cards {
+        cards: vec![
+            extracted_card("X1", &["out", "inp.t1", "vss", "vss"]),
+            extracted_card("R1", &["inp.t1", "inp"]),
+        ],
+        ..Default::default()
+    })));
     assert!(
         planned_terminal(&extracted, "DUT/M1.g")
             .iter()
@@ -3364,14 +3408,57 @@ fn plan_resolves_a_terminal_of_an_extracted_block_through_its_schematic() {
     );
     extracted.dut.as_option_mut().expect("a DUT").annotated[0].schematic =
         schematic.testbench.clone();
-    assert_eq!(
-        planned_terminal(&extracted, "DUT/M1.g"),
-        Vec::<String>::new()
-    );
     assert!(
         planned_terminal(&extracted, "DUT/M9.g")
             .iter()
             .any(|why| why.contains("amp_0123456789ab has no device 'M9'"))
+    );
+    // Without the places of its fingers, the break finds no cut, and the
+    // call's error says why, before any type runs.
+    assert!(planned_terminal(&extracted, "DUT/M1.g").iter().any(|why| {
+        why.starts_with(
+            "broken/0/m/0: terminal 'DUT/M1.g': amp_0123456789ab, a block \
+                             extracted from its layout, carries no places of its fingers",
+        )
+    }),);
+    extracted.dut.as_option_mut().expect("a DUT").annotated[0].places =
+        MessageField::some(compile::Places {
+            places: vec![compile::Place {
+                device: "M1".to_string(),
+                instance: "X1".to_string(),
+                polarity: "nmos".to_string(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+    assert_eq!(
+        planned_terminal(&extracted, "DUT/M1.g"),
+        Vec::<String>::new()
+    );
+    // Its drain shares `out`, the port's node: a port is no device, and the
+    // cut splits that node.
+    assert_eq!(
+        planned_terminal(&extracted, "DUT/M1.d"),
+        Vec::<String>::new()
+    );
+    // Another card on its gate's node is refused, naming it: of a cell that
+    // the schematic's M1, of none, isn't, so not read as a dummy's.
+    let fixture = extracted.dut.as_option_mut().expect("a DUT");
+    let amp = &mut fixture.testbench.as_option_mut().expect("package").modules[0];
+    let Some(module::Body::Cards(cards)) = &mut amp.body else {
+        panic!("cards");
+    };
+    cards
+        .cards
+        .push(extracted_card("X2", &["inp.t1", "vss", "vss", "vss"]));
+    assert!(
+        planned_terminal(&extracted, "DUT/M1.g").iter().any(|why| {
+            why.starts_with(
+                "broken/0/m/0: terminal 'DUT/M1.g': M1's gate doesn't break after layout",
+            ) && why.contains("on inp.t1, terminal 1 of X2, a nfet;")
+        }),
+        "{:?}",
+        planned_terminal(&extracted, "DUT/M1.g")
     );
 }
 

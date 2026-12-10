@@ -737,7 +737,10 @@ parameters by keyword, each a field of its parameters message:
   instances' inside it joined by a slash, then the device's name and the
   terminal's, `d`, `g` or `s`, joined by a dot (`DUT/X1/M3.g`), which the runner
   finds in the block's schematic and refuses before any type runs where the
-  block has no such MOSFET; every role is bound;
+  block has no such MOSFET, and after layout where no one node of its net
+  separates its fingers from the rest of the net
+  ([measurement_types.md](measurement_types.md#a-type), "A break"); every role
+  is bound;
 - a quantity is an expression of its field's dimension, a repeated one a list of
   them, `samples = [r().max_settling_time]`, or of a repeated requirement's
   elements, `plates = [r().plates[0], r().plates[1]]`, or a list of quantities

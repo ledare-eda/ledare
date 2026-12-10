@@ -8,7 +8,7 @@ use circuit_rust_proto::ledare::{
     module,
 };
 
-use super::{Pin, Terminal, terminal};
+use super::{Extracted, GATE, Pin, Terminal, terminal};
 
 fn mosfet(name: &str, d: &str, g: &str, s: &str) -> Device {
     Device {
@@ -173,21 +173,42 @@ fn refuses_a_device_that_the_block_lacks() {
     }
 }
 
+/// What the refusal of a passive's terminal says, of the path `path`, its
+/// device's name `device` and its module `module`.
+fn not_a_mosfet(path: &str, device: &str, module: &str) -> String {
+    format!(
+        "terminal '{path}': '{device}' of {module}, of kind ideal_resistor, isn't a MOSFET: a \
+         loop breaks at a MOSFET's drain, gate or source, before layout and after it, where a \
+         passive's extracted card has no place that names it; {GATE}"
+    )
+}
+
+/// What the refusal of a body says, of the path `path`.
+fn a_body(path: &str) -> String {
+    format!(
+        "terminal '{path}': 'b', a body, isn't a terminal at which a loop breaks: after layout a \
+         body is a well that many devices share, which no one node or wire of its net separates \
+         from theirs; {GATE}"
+    )
+}
+
 #[test]
 fn refuses_a_device_that_isnt_a_mosfet() {
     assert_eq!(
         walked(&testbench(), "DUT/R2.a"),
-        Err(
-            "terminal 'DUT/R2.a': 'R2' of block, of kind ideal_resistor, isn't a MOSFET: a \
-             loop breaks at a MOSFET's drain, gate or source"
-                .to_string()
-        )
+        Err(not_a_mosfet("DUT/R2.a", "R2", "block"))
     );
 }
 
 #[test]
+fn refuses_a_body_suggesting_a_gate() {
+    assert_eq!(walked(&testbench(), "DUT/M1.b"), Err(a_body("DUT/M1.b")));
+    assert!(GATE.starts_with("break at a MOSFET's gate instead"));
+}
+
+#[test]
 fn refuses_a_terminal_other_than_a_drain_a_gate_or_a_source() {
-    for pin in ["b", "x", "D", "", "d.x"] {
+    for pin in ["x", "D", "", "d.x"] {
         let path = format!("DUT/M1.{pin}");
         assert_eq!(
             walked(&testbench(), &path),
@@ -248,8 +269,36 @@ fn walks_an_extracted_block_by_its_schematic() {
             device: "M3".to_string(),
             pin: Pin::Gate,
             net: "in".to_string(),
-            extracted: Some("block".to_string()),
+            extracted: Some(Extracted {
+                module: "block".to_string(),
+                reached: 1,
+                device: "X1/M3".to_string(),
+            }),
         })
+    );
+    assert_eq!(
+        terminal(&package, "DUT/M1.d", &schematics)
+            .unwrap()
+            .extracted,
+        Some(Extracted {
+            module: "block".to_string(),
+            reached: 1,
+            device: "M1".to_string(),
+        })
+    );
+    // A passive's terminal and a body are refused after layout as before
+    // it, by the schematic's device.
+    assert_eq!(
+        terminal(&package, "DUT/R2.a", &schematics),
+        Err(not_a_mosfet("DUT/R2.a", "R2", "block"))
+    );
+    assert_eq!(
+        terminal(&package, "DUT/X1/R1.a", &schematics),
+        Err(not_a_mosfet("DUT/X1/R1.a", "R1", "child"))
+    );
+    assert_eq!(
+        terminal(&package, "DUT/X1/M3.b", &schematics),
+        Err(a_body("DUT/X1/M3.b"))
     );
     assert_eq!(
         terminal(&package, "DUT/M1.g", &HashMap::new()),

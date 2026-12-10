@@ -932,6 +932,88 @@ fn quieted(
     Ok(renamed)
 }
 
+/// The base of a module's name that its copies are named by, its name
+/// without its last `_` and what follows it, `<base>_<module_hash[:12]>`.
+fn base_of(name: &str) -> String {
+    name.rsplit_once('_')
+        .map_or(name, |(prefix, _)| prefix)
+        .to_string()
+}
+
+/// Pushes `module`, the copy of `old`, a module on the path of the terminal
+/// `path`, edited for its break, into `package`, with ports of its own of
+/// the break's node `node` and of its net `net`, where the net isn't one
+/// already, named by its content, `<base>_<module_hash[:12]>`; and gives its
+/// name. Refuses a name that a module of the testbench has.
+fn copied(
+    package: &mut Package,
+    mut module: Module,
+    old: &str,
+    node: &str,
+    net: &str,
+    path: &str,
+) -> Result<String, String> {
+    module.ports.push(break_port(node));
+    if !module.ports.iter().any(|port| port.name == net) {
+        module.ports.push(break_port(net));
+    }
+    let pending = format!("{old}_broken_pending");
+    module.name = pending.clone();
+    package.modules.push(module);
+    let hash = canonical::module_hash(package, &pending).map_err(|e| e.to_string())?;
+    let copy = format!("{}_{}", base_of(old), &hash[..12]);
+    if package.modules.iter().any(|module| module.name == copy) {
+        return Err(format!(
+            "terminal {}: the copy of {} would be {}, a module of the testbench",
+            quoted(path),
+            quoted(old),
+            quoted(&copy)
+        ));
+    }
+    package
+        .modules
+        .last_mut()
+        .expect("the copy just pushed")
+        .name = copy.clone();
+    Ok(copy)
+}
+
+/// The cut at which the break of `pin` of the device of `extracted`, the
+/// terminal `path` inside a block extracted from its layout, splits its net
+/// in the block's cards, of the fingers that the block's places name
+/// (`sim_compile_cut::cut`); or its refusal.
+fn cut_of(
+    fixture: &ExtractedFixture,
+    path: &str,
+    extracted: &sim_compile_terminal::Extracted,
+    pin: sim_compile_terminal::Pin,
+) -> Result<sim_compile_cut::Cut, String> {
+    let module = fixture
+        .testbench
+        .modules
+        .iter()
+        .find(|module| module.name == extracted.module)
+        .ok_or_else(|| format!("the testbench has no module {}", quoted(&extracted.module)))?;
+    let schematic = fixture.schematics.get(&extracted.module).ok_or_else(|| {
+        format!(
+            "terminal {}: {} has no schematic",
+            quoted(path),
+            extracted.module
+        )
+    })?;
+    let places: Option<Vec<(&str, &str)>> = fixture
+        .places
+        .iter()
+        .find(|(name, _)| *name == extracted.module)
+        .map(|(_, own)| {
+            own.iter()
+                .map(|place| (place.instance.as_str(), place.device.as_str()))
+                .collect()
+        });
+    sim_compile_cut::cut(module, schematic, places.as_deref(), &extracted.device, pin)
+        .map_err(|refusal| format!("terminal {}: {refusal}", quoted(path)))
+}
+
 /// Returns `fixture` broken at the terminal `path`, a MOSFET's drain, gate
 /// or source inside an instance of its testbench, as a `ledare.Terminal`
 /// names one (`DUT/M11.g`), and the probe at the break
@@ -940,6 +1022,13 @@ fn quieted(
 ///
 /// - the terminal moves onto a node of its own, named apart from every net
 ///   of its module, ignoring case;
+/// - inside a block extracted from its layout, a module of cards, the
+///   terminal is every finger's that the block's places name, and its net
+///   splits at the cut nearest it ([`sim_compile_cut::cut`]): the fingers'
+///   side of the cut's node moves onto the node of its own, every other
+///   node and card of the block keeping its name, and the cut's node is the
+///   net's side, so that the circuit rejoined at 0 V and 0 A is the
+///   extracted circuit exactly;
 /// - each module on the path, the device's and each instance's that holds
 ///   it, gains two ports, the node and the net, where the net isn't one
 ///   already, the instance's own connection serving then; each is a copy,
@@ -957,17 +1046,19 @@ fn quieted(
 /// - its top module is named by its content, as [`driven`] names it.
 ///
 /// Refuses a path that the terminal walk refuses, and a terminal inside a
-/// block extracted from its layout, which a break doesn't reach yet.
+/// block extracted from its layout where no cut is, as the cut refuses it.
 pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixture, Probe), String> {
     let found = sim_compile_terminal::terminal(&fixture.testbench, path, &fixture.schematics)?;
-    if let Some(extracted) = &found.extracted {
-        return Err(format!(
-            "terminal {}: {} is a block extracted from its layout, where a loop doesn't break \
-             yet: the break after layout is step 3 of proposals/loops_inside_blocks.md",
-            quoted(path),
-            quoted(extracted)
-        ));
-    }
+    // Inside a block extracted from its layout, the cut that splits the
+    // terminal's net there, and how many of the path's instances reach the
+    // block; of a schematic's device, every one of them.
+    let (cut, reached) = match &found.extracted {
+        None => (None, found.inside.len()),
+        Some(extracted) => (
+            Some(cut_of(fixture, path, extracted, found.pin)?),
+            extracted.reached,
+        ),
+    };
     let mut package = fixture.testbench.clone();
     let top = package.top.clone();
     let position = |package: &Package, name: &str| {
@@ -977,18 +1068,13 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
             .position(|module| module.name == name)
             .ok_or_else(|| format!("the testbench has no module {}", quoted(name)))
     };
-    let base = |name: &str| {
-        name.rsplit_once('_')
-            .map_or(name, |(prefix, _)| prefix)
-            .to_string()
-    };
     // Only the probe excites the circuit: every source that the testbench
     // reaches has its AC value 0 in the copy.
-    let mut renamed = quieted(&mut package, &base)?;
+    let mut renamed = quieted(&mut package, &base_of)?;
     // The modules of the path, the testbench's and each instance's, outermost
-    // first.
+    // first, to the extracted block where the path enters one.
     let mut chain: Vec<String> = vec![top.clone()];
-    for name in &found.inside {
+    for name in &found.inside[..reached] {
         let at = position(&package, chain.last().expect("the path starts at the top"))?;
         let netlist = path_netlist(&mut package.modules[at], path)?;
         let instance = netlist
@@ -999,7 +1085,7 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
         chain.push(instance.module.clone());
     }
     let node_name = format!("{}_{}", found.device, found.pin.name());
-    let depth = found.inside.len();
+    let depth = reached;
     // From the device's module up, each module's copy, and the ports of the
     // module below that carry the node and the net.
     let mut below: Option<(String, String, String)> = None;
@@ -1007,6 +1093,26 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
     for level in (0..=depth).rev() {
         let at = position(&package, &chain[level])?;
         let mut module = package.modules[at].clone();
+        // An extracted block's net splits at its cut: the device's side
+        // moves onto the node, a port of its own, and the cut's node, the
+        // net's side, is the net that the probe joins it to.
+        if let (Some(cut), Some(module::Body::Cards(cards))) = (&cut, &mut module.body) {
+            let node = {
+                let mut names = spice_writer::Names::new(
+                    circuit_cards::nodes(&package.modules[at], cards)
+                        .iter()
+                        .map(String::as_str)
+                        .chain(cards.cards.iter().map(|card| card.name.as_str())),
+                );
+                names.alloc(&node_name)
+            };
+            sim_compile_cut::apply(cards, cut, &node);
+            let old = chain[level].clone();
+            let copy = copied(&mut package, module, &old, &node, &cut.node, path)?;
+            renamed.push((old, copy.clone()));
+            below = Some((copy, node, cut.node.clone()));
+            continue;
+        }
         let netlist = path_netlist(&mut module, path)?;
         // A net that the break adds to the testbench is one that every deck
         // saves, so it is named apart from the words that ngspice's `save`
@@ -1077,29 +1183,8 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
             probe = Some((node, net, added));
             break;
         }
-        module.ports.push(break_port(&node));
-        if !module.ports.iter().any(|port| port.name == net) {
-            module.ports.push(break_port(&net));
-        }
         let old = chain[level].clone();
-        let pending = format!("{old}_broken_pending");
-        module.name = pending.clone();
-        package.modules.push(module);
-        let hash = canonical::module_hash(&package, &pending).map_err(|e| e.to_string())?;
-        let copy = format!("{}_{}", base(&old), &hash[..12]);
-        if package.modules.iter().any(|module| module.name == copy) {
-            return Err(format!(
-                "terminal {}: the copy of {} would be {}, a module of the testbench",
-                quoted(path),
-                quoted(&old),
-                quoted(&copy)
-            ));
-        }
-        package
-            .modules
-            .last_mut()
-            .expect("the copy just pushed")
-            .name = copy.clone();
+        let copy = copied(&mut package, module, &old, &node, &net, path)?;
         renamed.push((old, copy.clone()));
         below = Some((copy, node, net));
     }
@@ -1150,7 +1235,7 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
     // The testbench named by its content, and what no instance reaches
     // any more gone.
     let hash = canonical::module_hash(&package, &top).map_err(|e| e.to_string())?;
-    let new_top = format!("{}_{}", base(&top), &hash[..12]);
+    let new_top = format!("{}_{}", base_of(&top), &hash[..12]);
     package.modules[at].name = new_top.clone();
     package.top = new_top.clone();
     renamed.push((top, new_top.clone()));

@@ -3215,18 +3215,23 @@ every extraction that a post-layout check makes is checked: on both PDKs for the
 blocks that have parameters for both, and on gf180mcuD only for the folded
 cascode and the preamplifier. It takes under a second: the folded cascode's
 whole post-layout spec check, which reads the cells that its layout action drew
-and finds its 178 fingers on gf180mcuD, took 1.1 s, and most blocks' less.
-*Rejected:* the places in a file of their own beside the netlist (one more
-output of the extraction, input of every post-layout test and sweep, which would
-have to be tied to the netlist as the LVS report is); matching the devices to
-the drawn cell in the extraction's action, which reads the layout action's cells
-and circuit already (the places would be that file, and the spec check reads the
-cells anyway, for the layout's size, and finds the places in under a second);
-Magic's points as the places (a corner of the channel, half a finger's width
-from its centre, whichever way the gate runs); the order of the netlist's
-devices (it is neither the `.ext` file's nor the `.res.ext` file's); LVS's
-netlists (netgen merges parallel fingers into one device, and the netlist
-extracted for it has no places either).
+and finds its 178 fingers on gf180mcuD, took 1.1 s, and most blocks' less. A
+break after layout reads the places too: a place names a finger's card and its
+schematic device, so the runner's planning and the compile program find a
+device's fingers by them, and split its net at the cut
+([netlists and simulation](netlists_and_simulation.md#the-simulator), "A break
+moves a device's terminal onto a node of its own, ..."). *Rejected:* the places
+in a file of their own beside the netlist (one more output of the extraction,
+input of every post-layout test and sweep, which would have to be tied to the
+netlist as the LVS report is); matching the devices to the drawn cell in the
+extraction's action, which reads the layout action's cells and circuit already
+(the places would be that file, and the spec check reads the cells anyway, for
+the layout's size, and finds the places in under a second); Magic's points as
+the places (a corner of the channel, half a finger's width from its centre,
+whichever way the gate runs); the order of the netlist's devices (it is neither
+the `.ext` file's nor the `.res.ext` file's); LVS's netlists (netgen merges
+parallel fingers into one device, and the netlist extracted for it has no places
+either).
 
 **An extracted block keeps the schematic's port order in both its module and its
 SPICE subcircuit interface.** LVS matches the ports by name; Magic's order is
