@@ -6,8 +6,8 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: measuring a loop closed inside a block
 
 Status: proposed on 2026-12-10. Nothing is built. It comes from the item that
-[frame_fill.md](frame_fill.md) left open, "A loop closed inside a block", and
-records the user's decisions of that day: the method, Tian's; the break, a
+[frame_fill.md](done/frame_fill.md) left open, "A loop closed inside a block",
+and records the user's decisions of that day: the method, Tian's; the break, a
 device's terminal; and a proposal of its own. One choice is the user's to make,
 [A or B](#the-open-choice-a-or-b): before layout first, or before and after
 layout from the start.
