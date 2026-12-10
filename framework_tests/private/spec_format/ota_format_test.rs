@@ -263,7 +263,8 @@ fn wrong_variants_are_refused_at_their_places() {
             Bench,
             "\"CL\": capacitor(r().load, at = (36, 18)),\n        \"LF\"",
             "\"CL\": capacitor(r().min_dc_gain, at = (36, 18)),\n        \"LF\"",
-            &["ota.bench:13:25: CL's capacitance is of dimension F, and this is in V/V"],
+            // The requirement's field is of dB, which the checker types it in.
+            &["ota.bench:13:25: CL's capacitance is of dimension F, and this is in dB"],
         ),
         (
             Bench,

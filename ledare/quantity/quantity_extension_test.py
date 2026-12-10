@@ -35,7 +35,9 @@ class QuantityExtensionTest(unittest.TestCase):
         self.assertEqual(_quantity.any_dimension(), "any")
         self.assertIsNone(_quantity.check_unit("Hz^(1/2)"))
         self.assertIsNone(_quantity.check_dimension("V/V"))
-        self.assertIsNone(_quantity.of_dimension("dB", "V/V"))
+        self.assertIsNone(_quantity.check_dimension("dBm"))
+        self.assertIsNone(_quantity.of_dimension("mV/V", "V/V"))
+        self.assertIsNone(_quantity.of_dimension("dBW", "dBm"))
 
     def test_errors_are_value_errors_in_the_crates_words(self) -> None:
         with self.assertRaisesRegex(
@@ -46,10 +48,12 @@ class QuantityExtensionTest(unittest.TestCase):
             _quantity.convert(-1.0, "V/V", "dB")
         with self.assertRaisesRegex(ValueError, r'^unit "V/A/s": at column 4'):
             _quantity.check_unit("V/A/s")
-        with self.assertRaisesRegex(ValueError, "is a level"):
-            _quantity.check_dimension("dBm")
+        with self.assertRaisesRegex(ValueError, r'^unit "volt": '):
+            _quantity.check_dimension("volt")
         with self.assertRaisesRegex(ValueError, "no unit of dimension"):
             _quantity.of_dimension("1", "V/V")
+        with self.assertRaisesRegex(ValueError, "takes linear units"):
+            _quantity.of_dimension("dB", "V/V")
         with self.assertRaisesRegex(ValueError, "no normative unit"):
             _quantity.normative("dB")
 

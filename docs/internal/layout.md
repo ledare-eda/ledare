@@ -138,12 +138,14 @@ framework-level layout baselines:
    only its readers load, ..."); and the matching invariant's figures in
    `<pdk>_matching.txtpb` (`ledare_matching_config`). Programs load the
    descriptor compiled, `<pdk>.binpb` (`:<pdk>_descriptor_binpb` in
-   `pdks/<pdk>/`), and each tool its configuration compiled, so a file that
-   doesn't parse fails at its compile, naming the line. Its layout rules are
-   whole nanometers (`*_nm`), and its other figures quantities in the units that
-   its sources state them, `nominal_supply { value: 1.8 unit: "V" }`,
-   `density { value: 2.0 unit: "fF/um^2" }`, each of the dimension that its
-   field states, which `//ledare/pdk:pdk_files_test` checks
+   `pdks/<pdk>/`, a `ledare_pdk_descriptor`, which writes it once each of its
+   quantities is of its field's kind and dimension), and each tool its
+   configuration compiled, so a file that doesn't parse fails at its compile,
+   naming the line. Its layout rules are whole nanometers (`*_nm`), and its
+   other figures quantities in the units that its sources state them,
+   `nominal_supply { value: 1.8 unit: "V" }`,
+   `density { value: 2.0 unit: "fF/um^2" }`, each of the kind and dimension that
+   its field states, which `//ledare/pdk:pdk_files_test` checks
    ([decisions/pdks_and_tools.md](decisions/pdks_and_tools.md), "A PDK's figures
    are quantities, ..."). A PDK that recommends wider than least metal where
    room allows, as GF180MCU's 5.3 item 2 does, gives Ledare's reading of it in

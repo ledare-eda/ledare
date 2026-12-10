@@ -547,9 +547,11 @@ follower = fixture(
   reads one element of them: the list or the map whole, or a range of a list, is
   refused; a type's repeated quantity or number parameter alone takes a list
   whole, `plates = r().plates` ([below](#measurements)). The checker types the
-  element in its field's dimension, an exact length as a quantity of length
-  ([below](#a-spec)) and a number's in `1`, and the run refuses a position that
-  the file's list lacks, or a key that its map lacks.
+  element in its field's dimension, which states its kind too, so that
+  `r().min_dc_gain`, of a field of `dB`, is a value in dB, as every file must
+  state it, an exact length as a quantity of length ([below](#a-spec)) and a
+  number's in `1`, and the run refuses a position that the file's list lacks, or
+  a key that its map lacks.
 
 - A fixture may take parameters of its own, each labelled with its name and
   stating its dimension, which its values read by name,

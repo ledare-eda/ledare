@@ -35,7 +35,12 @@ load(":signoff_test.bzl", "LedareSignoffArgumentsInfo", "signoff_arguments", "si
 load(":single_cpu.bzl", "SINGLE_CPU_ENV", "single_cpu_action")
 load(":values.bzl", "LedareValuesInfo")
 load(":values_rule.bzl", "VALUES_ATTRS", "values_impl")
-load(":verification.bzl", "LedareVerificationInfo", _ledare_verification = "ledare_verification")
+load(
+    ":verification.bzl",
+    "LedareVerificationInfo",
+    _ledare_process_gradients = "ledare_process_gradients",
+    _ledare_verification = "ledare_verification",
+)
 
 visibility("public")
 
@@ -52,6 +57,10 @@ ledare_pdk_render = _ledare_pdk_render
 # A block's bench and the spec that its measurements are held to, a target
 # that its `verification` names (ledare/verification.bzl).
 ledare_verification = _ledare_verification
+
+# Process gradients compiled and checked for readers outside a verification,
+# as a bench's own tool (ledare/verification.bzl).
+ledare_process_gradients = _ledare_process_gradients
 
 # The module of a spec of data's class, whose reference names its file
 # (ledare/spec/data_spec.py, `MODULE`).

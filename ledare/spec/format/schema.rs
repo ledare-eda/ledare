@@ -108,7 +108,9 @@ impl MeasurementType {
             let pool = DescriptorPool::new(described.descriptors.clone())
                 .map_err(|error| wrong(&format!("its descriptors don't link: {error}")))?;
             if let Some(root) = pool.message_index(&described.result) {
-                check_result_no_extension_ranges(&pool, root).map_err(|why| wrong(&why))?;
+                check_result_no_extension_ranges(&pool, root)
+                    .and_then(|()| check_result_dimensions(&pool, root))
+                    .map_err(|why| wrong(&why))?;
             }
         }
         Ok(described)
@@ -146,6 +148,52 @@ pub fn check_result_no_extension_ranges(
                 } => pending.push(child),
                 _ => {}
             }
+        }
+    }
+    Ok(())
+}
+
+/// Refuses a measurement type's result message if a Quantity field of it, or
+/// of any message reachable through its fields (singular, repeated, or map
+/// values), states no dimension or a level, alone or of a density
+/// (`quantity::check_result_dimension`): a type gives a figure in its linear
+/// unit, which a spec holds to a limit in the level. Where a type's
+/// description is read, so that such a type plans and simulates nothing; its
+/// extraction holds each result again (figures.rs), a replayed one's too.
+pub fn check_result_dimensions(pool: &DescriptorPool, root: MessageIndex) -> Result<(), String> {
+    let mut visited = BTreeSet::new();
+    let mut pending = vec![root];
+    while let Some(index) = pending.pop() {
+        if !visited.insert(index) {
+            continue;
+        }
+        let descriptor = pool.message(index);
+        for field in descriptor.fields() {
+            let child = match field.kind() {
+                FieldKind::Singular(SingularKind::Message(child))
+                | FieldKind::List(SingularKind::Message(child))
+                | FieldKind::Map {
+                    value: SingularKind::Message(child),
+                    ..
+                } => child,
+                _ => continue,
+            };
+            if pool.message(child).full_name() != QUANTITY {
+                pending.push(child);
+                continue;
+            }
+            let full_name = format!("{}.{}", descriptor.full_name(), field.name());
+            let Some(dimension) = field
+                .options()
+                .and_then(|options| options.extension(&DIMENSION))
+            else {
+                return Err(format!(
+                    "{full_name}: a Quantity field states its dimension, [(ledare.dimension) = \
+                     \"V/V\"], or \"any\""
+                ));
+            };
+            quantity::check_result_dimension(&dimension)
+                .map_err(|error| format!("{full_name}: {error}"))?;
         }
     }
     Ok(())
@@ -284,6 +332,7 @@ impl Schema {
                 .message_index(&by_name[name].result)
                 .expect("checked above");
             check_result_no_extension_ranges(&pool, result_idx)
+                .and_then(|()| check_result_dimensions(&pool, result_idx))
                 .map_err(|why| format!("{name}: {why}"))?;
         }
         if ports.is_empty() {

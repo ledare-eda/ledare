@@ -46,11 +46,10 @@ message OtaRequirements {
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "F"
   ];
-  // The least open-loop DC gain, driving the load, a voltage gain, which
-  // a use states in dB.
+  // The least open-loop DC gain, driving the load, a voltage gain in dB.
   ledare.Quantity min_dc_gain = 2 [
     features.field_presence = LEGACY_REQUIRED,
-    (ledare.dimension) = "V/V"
+    (ledare.dimension) = "dB"
   ];
   // The least unity-gain frequency and phase margin of the follower's own
   // loop, with `inn` joined to `out`, driving the load.
@@ -119,11 +118,10 @@ message OtaLowOffsetRequirements {
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "F"
   ];
-  // The least open-loop DC gain, driving the load, a voltage gain, which
-  // a use states in dB.
+  // The least open-loop DC gain, driving the load, a voltage gain in dB.
   ledare.Quantity min_dc_gain = 2 [
     features.field_presence = LEGACY_REQUIRED,
-    (ledare.dimension) = "V/V"
+    (ledare.dimension) = "dB"
   ];
   // The least unity-gain frequency and phase margin of the follower's own
   // loop, with `inn` joined to `out`, driving the load.

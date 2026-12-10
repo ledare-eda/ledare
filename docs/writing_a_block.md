@@ -149,15 +149,20 @@ max_area { value: 30.5e-12 unit: "m^2" }
   is.
 
 - Every figure is a `ledare.Quantity`, a value and its unit, whose field states
-  its dimension (`(ledare.dimension) = "F"`); a fraction is in `1`, and a
-  signal's gain in `V/V`, which a file may state in `dB`. A file states each in
-  the unit most common for it, `{ value: 10 unit: "fF" }` as well as
-  `{ value: 10e-15 unit: "F" }`; the loader refuses a quantity without its value
-  or its unit, or of another dimension than its field's, and a spec reads it in
-  the unit that it names, `value_in(required.load, "F")`
-  (`ledare/quantity/quantity.py`). Its report states a figure in the unit of the
-  limit that the requirement states. A count that configures a block, as a
-  converter's bits, stays an integer.
+  its dimension and its kind (`(ledare.dimension) = "F"`): a linear unit, as
+  `"F"`, `"1"` for a fraction or `"V/V"` for a signal's gain; `"dB"` for a gain
+  that the use states in decibels, as the OTA's `min_dc_gain`; a level, as
+  `"dBm"`; or a compound with a logarithmic part, as `"dB/K"`. A field takes
+  units of its kind alone: one of `"V/V"` takes `mV/V` and not `dB`, one of
+  `"dB"` takes `dB` alone, and one of `"dBm"` takes `dBW` and not `mW`. Within
+  its kind a file states each in the unit most common for it,
+  `{ value: 10 unit: "fF" }` as well as `{ value: 10e-15 unit: "F" }`; the
+  loader refuses a quantity without its value or its unit, or of another
+  dimension or kind than its field's, wherever a file, a variant, a sweep or a
+  BUILD file states it, and a spec reads it in the unit that it names,
+  `value_in(required.load, "F")` (`ledare/quantity/quantity.py`). Its report
+  states a figure in the unit of the limit that the requirement states. A count
+  that configures a block, as a converter's bits, stays an integer.
 
 - A budget that one use gives several blocks is a constant of a `.bzl` file,
   which each block's BUILD file loads, so that each number is written once: the

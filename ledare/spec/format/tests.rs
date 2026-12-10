@@ -5503,6 +5503,119 @@ fn a_types_result_may_not_declare_an_extension_range() {
 }
 
 #[test]
+fn a_types_result_states_no_level() {
+    // A field of a requirement's may state a level; one of a type's result
+    // may not, so that a type that would give one is refused where its
+    // description is read, before it plans, as a result's extension range
+    // is: by `from_description` and `Schema::new`, of the result's own field
+    // and of a nested message's.
+    use buffa::UnknownFieldData::{LengthDelimited, Varint};
+    use buffa::{ExtensionSet, MessageField};
+    use buffa_descriptor::generated::descriptor::FieldOptions;
+    use quantity_rust_proto::ledare::DIMENSION;
+
+    let text = |text: &str| LengthDelimited(text.as_bytes().to_vec());
+    let encoded_role = |r: &TypeRole| {
+        LengthDelimited(description(vec![
+            (1, text(&r.field)),
+            (2, text(&r.reference)),
+            (3, Varint(u64::from(r.repeated))),
+        ]))
+    };
+    let base = &types()[4]; // `settling`: SettlingParameters / SettlingResult reaching Track
+    let stated = |message_name: &str, field_name: &str, dimension: &str| -> FileDescriptorSet {
+        let mut set = base.descriptors.clone();
+        let mut found = false;
+        for file in &mut set.file {
+            for message in &mut file.message_type {
+                if message.name.as_deref() != Some(message_name) {
+                    continue;
+                }
+                for field in &mut message.field {
+                    if field.name.as_deref() == Some(field_name) {
+                        let mut options = FieldOptions::default();
+                        options.set_extension(&DIMENSION, dimension.to_string());
+                        field.options = MessageField::some(options);
+                        found = true;
+                    }
+                }
+            }
+        }
+        assert!(
+            found,
+            "{message_name}.{field_name} not found in descriptors"
+        );
+        set
+    };
+    let description_for = |fds: &FileDescriptorSet| {
+        let mut fields = vec![
+            (1, text("Settling")),
+            (2, text(&base.parameters)),
+            (3, text(&base.result)),
+            (4, LengthDelimited(fds.encode_to_vec())),
+            (6, Varint(1)),
+        ];
+        for r in &base.roles {
+            fields.push((7, encoded_role(r)));
+        }
+        description(fields)
+    };
+    let make_schema = |fds: FileDescriptorSet, measurement: MeasurementType| {
+        Schema::new(
+            fds,
+            "ledare.format_test.TestParameters",
+            "ledare.format_test.TestRequirements",
+            "ledare.Condition",
+            vec![measurement],
+            &ports(),
+        )
+    };
+    for (message, field, dimension, refusal) in [
+        (
+            "SettlingResult",
+            "kick",
+            "dBV",
+            "ledare.format_test.SettlingResult.kick: dimension \"dBV\" is a level, and a \
+             measurement type gives a figure in its linear unit: state its linear unit's, as \
+             \"V/V\" for dB or \"W\" for dBm",
+        ),
+        (
+            "SettlingResult",
+            "levels",
+            "dBV",
+            "ledare.format_test.SettlingResult.levels: dimension \"dBV\" is a level",
+        ),
+        (
+            "Track",
+            "error",
+            "dB",
+            "ledare.format_test.Track.error: dimension \"dB\" is a level",
+        ),
+    ] {
+        let fds = stated(message, field, dimension);
+        let err = MeasurementType::from_description(&base.name, &description_for(&fds))
+            .expect_err("a result's level refused");
+        assert!(
+            err.starts_with(&format!("settling's description: {refusal}")),
+            "{message}.{field}: {err}"
+        );
+        let mut measurement = base.clone();
+        measurement.descriptors = fds.clone();
+        let err = make_schema(fds, measurement)
+            .err()
+            .expect("Schema::new refuses a result's level");
+        assert!(
+            err.starts_with(&format!("settling: {refusal}")),
+            "{message}.{field}: {err}"
+        );
+    }
+    // A slope stays a figure that a type may give, as before.
+    let slope = stated("SettlingResult", "kick", "dB/K");
+    MeasurementType::from_description(&base.name, &description_for(&slope))
+        .expect("a result's slope accepted");
+}
+
+#[test]
 fn every_fixture_use_gives_each_parameter_once() {
     // As a proto, which no reader read: the typical DC state's fixture and
     // an activity's, each given its parameter twice.

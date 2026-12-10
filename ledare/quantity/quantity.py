@@ -10,7 +10,9 @@ this module imports; this module walks messages and names their fields.
 A unit is an expression of the registry's units (registry.txtpb): "V",
 "A/V", "V/Hz^(1/2)", "dBm". Two units are of the same dimension where a value
 converts from one to the other: "V/V" and "dB", not "V/V" and "1", nor "degC"
-and "K"."""
+and "K". A field's dimension states its kind too, linear, "dB", a level or a
+compound with a logarithmic part, and takes units of that kind alone: a field
+of "V/V" takes "mV/V" and not "dB"."""
 
 from __future__ import annotations
 
@@ -135,8 +137,8 @@ def quotient(a: str, b: str) -> str:
 
 def check_dimension(dimension: str) -> None:
     """Raises QuantityError unless `dimension` is one that a Quantity field
-    may state as its `(ledare.dimension)`: a unit that is no level, or
-    "any"."""
+    may state as its `(ledare.dimension)`: a unit that the registry reads,
+    of any kind ("V/V", "dB", "dBm", "dB/K"), or "any"."""
     _call(_quantity.check_dimension, dimension)
 
 
@@ -144,9 +146,9 @@ def check(message: Message, source: str) -> None:
     """Raises QuantityError, naming `source` and the fields, unless each
     quantity that `message` holds, in its nested messages, repeated fields,
     maps and the extensions that it sets too, has both its value and its
-    unit, and a unit of its field's dimension (`(ledare.dimension)`), or any
-    unit where that is "any". A Quantity field that states no dimension, or
-    a level as one, is an error of its message's type."""
+    unit, and a unit of its field's kind and dimension (`(ledare.dimension)`),
+    or any unit where that is "any". A Quantity field that states no
+    dimension is an error of its message's type."""
     _raise(source, _problems(message, "", whole=False, exact=False))
 
 
@@ -156,18 +158,30 @@ def check_result(message: Message, source: str) -> None:
     nested messages, repeated fields and maps, has both its value and its
     unit, and that unit is the exact unit string that its field's
     `(ledare.dimension)` states, or any valid unit where that is "any". A
-    Quantity field that states no dimension, or a level as one, is an error
-    of its message's type. A result has no extensions, which its type's
-    program refuses before calling this (program.py's
-    `_check_result_schema`); the walk that this shares with `check` would
-    hold the extensions that a message sets alike."""
+    Quantity field that states no dimension, or a level as one, as a type
+    gives a ratio in its linear unit, is an error of its message's type. A
+    result has no extensions, which its type's program refuses before
+    calling this (program.py's `_check_result_schema`); the walk that this
+    shares with `check` would hold the extensions that a message sets
+    alike."""
     _raise(source, _problems(message, "", whole=False, exact=True))
+
+
+def result_dimension(field: FieldDescriptor) -> str:
+    """The dimension that `field`, a Quantity field of a measurement type's
+    result or of a message that the result reaches, states. Raises
+    QuantityError where it states none, one that the registry doesn't read,
+    or a level, alone or of a density, as a type gives a figure in its
+    linear unit (`check_result_dimension`), so that a type's description
+    refuses such a result before anything plans."""
+    return _dimension(field, exact=True)
 
 
 def check_quantity(value: Quantity, dimension: str, source: str) -> None:
     """Raises QuantityError, naming `source`, unless `value` has both its
-    value and its unit, and a unit of `dimension`, or any unit where that
-    is "any", as `check` holds each quantity of a message."""
+    value and its unit, and a unit of `dimension`'s kind and dimension, or
+    any unit where that is "any", as `check` holds each quantity of a
+    message."""
     found = list(_quantity_problems(value, dimension, source, whole=False, exact=False))
     if found:
         raise QuantityError("; ".join(found))
@@ -209,8 +223,9 @@ def _is_quantity(message: Descriptor | None) -> bool:
     return message is not None and message == quantity_pb2.Quantity.DESCRIPTOR
 
 
-def _dimension(field: FieldDescriptor) -> str:
-    """The dimension that the Quantity field `field` states."""
+def _dimension(field: FieldDescriptor, exact: bool = False) -> str:
+    """The dimension that the Quantity field `field` states; with `exact`,
+    a measurement type's result's, which is no level."""
     options = field.GetOptions()
     if not options.HasExtension(quantity_pb2.dimension):
         raise QuantityError(
@@ -218,8 +233,9 @@ def _dimension(field: FieldDescriptor) -> str:
             '[(ledare.dimension) = "V/V"], or "any"'
         )
     dimension = options.Extensions[quantity_pb2.dimension]
+    check = _quantity.check_result_dimension if exact else _quantity.check_dimension
     try:
-        _quantity.check_dimension(dimension)
+        check(dimension)
     except ValueError as error:
         raise QuantityError(f"{field.full_name}: {error}") from None
     return dimension
@@ -254,7 +270,7 @@ def _problems(message: Message, path: str, whole: bool, exact: bool) -> Iterator
             if entry is None:
                 continue
             quantities = _is_quantity(entry)
-            dimension = _dimension(field) if quantities else ""
+            dimension = _dimension(field, exact) if quantities else ""
             for key, item in sorted(value.items()):
                 at = f"{where}[{key!r}]"
                 if quantities:
@@ -270,7 +286,7 @@ def _problems(message: Message, path: str, whole: bool, exact: bool) -> Iterator
         else:
             items = [(where, value)] if message.HasField(field.name) else []
         if _is_quantity(nested):
-            dimension = _dimension(field)
+            dimension = _dimension(field, exact)
             for at, item in items:
                 yield from _quantity_problems(item, dimension, at, whole, exact)
         else:
@@ -379,18 +395,30 @@ def _quantity_problems(
     try:
         _quantity.of_dimension(quantity.unit, dimension)
     except ValueError as error:
-        yield f"{where}: {error}"
-        return
-    if exact and dimension != ANY and quantity.unit != dimension:
-        if _quantity.kind(quantity.unit) == "level":
+        if exact and _a_level_of(quantity.unit, dimension):
             yield (
                 f'{where} is in "{quantity.unit}", a level, where its field states '
                 f'"{dimension}": return it in "{dimension}", and let the spec state '
                 f'its limit in "{quantity.unit}"'
             )
         else:
-            yield (
-                f'{where} is in "{quantity.unit}", where its field states '
-                f'"{dimension}": return it in "{dimension}", or state '
-                f'[(ledare.dimension) = "{quantity.unit}"] on the field'
-            )
+            yield f"{where}: {error}"
+        return
+    if exact and dimension != ANY and quantity.unit != dimension:
+        yield (
+            f'{where} is in "{quantity.unit}", where its field states '
+            f'"{dimension}": return it in "{dimension}", or state '
+            f'[(ledare.dimension) = "{quantity.unit}"] on the field'
+        )
+
+
+def _a_level_of(unit: str, dimension: str) -> bool:
+    """Whether `unit` is a level of `dimension`'s values, which a field of
+    `dimension` doesn't take: a type's figure given as the level of its
+    field's unit."""
+    try:
+        return _quantity.kind(unit) == "level" and _quantity.same_dimension(
+            unit, dimension
+        )
+    except ValueError:
+        return False

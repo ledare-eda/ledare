@@ -18,25 +18,28 @@ import "google/protobuf/descriptor.proto";
 
 extend google.protobuf.FieldOptions {
   // The dimension of the quantities that a `ledare.Quantity` field holds,
-  // stated as a unit of it that is no level: "V/V" for a gain, which then
-  // takes "V/V" and "dB", "F" for a load, "dB/K" for a gain's drift.
-  // "any" where it differs from record to record. quantity.py's `check`
-  // refuses a quantity of another dimension, and a Quantity field without
-  // the option.
+  // and their kind, stated as a unit of them: a linear unit, "V/V" for a
+  // gain, which then takes "V/V" and "mV/V" and not "dB", "F" for a load;
+  // "dB" for a gain stated in decibels, which takes "dB" alone; a level,
+  // "dBm" for a power, which takes "dBm" and "dBW" and not "W"; or a
+  // compound with a logarithmic part, "dB/K" for a gain's drift. "any" where
+  // it differs from record to record. quantity.py's `check`, and the loader
+  // wherever it reads a file, refuse a quantity of another dimension or of
+  // another kind, and a Quantity field without the option.
   //
   // On a measurement type's result message, this also states the exact unit
-  // string that the type returns for the field (never a level for a field that
-  // states a dimension; "any" keeps any valid unit, levels included). Neither
-  // a result message nor any message reachable through its fields may declare
-  // an extension range. `program.py` (`describe` and `_checked`, on `extract`
-  // and `show`), description/schema loading (`spec_format`), and the runner's
-  // shared extraction boundary (`ledare/spec/runner/figures.rs`, used by
-  // `spec_runner report`, `ledare/view/spec/figure_requests.rs`, and
-  // `ledare/view/spec/results.rs`, covering custom producers and replayed
-  // `--extracted` files) enforce this contract, so the spec checker types a
+  // string that the type returns for the field, which is no level, alone or
+  // of a density, as a type gives a figure in its linear unit ("any" keeps any
+  // valid unit, levels included). Neither a result message nor any message
+  // reachable through its fields may declare an extension range. `program.py`
+  // (`describe` and `_checked`, on `extract` and `show`), description/schema
+  // loading (`spec_format`), and the runner's shared extraction boundary
+  // (`ledare/spec/runner/figures.rs`, used by `spec_runner report`,
+  // `ledare/view/spec/figure_requests.rs`, and `ledare/view/spec/results.rs`,
+  // covering custom producers and replayed `--extracted` files) enforce this
+  // contract (`quantity::check_result_dimension`), so the spec checker types a
   // measure's quantity figures in their exact units. Fields of requirements,
-  // parameters and PDK files keep their extensions and the dimension rule
-  // above.
+  // parameters and PDK files keep their extensions and the rule above.
   string dimension = 50003;
 }
 

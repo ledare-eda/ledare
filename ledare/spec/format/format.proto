@@ -186,7 +186,9 @@ message Fixture {
 message FixtureParameter {
   string name = 1;
   Place place = 2;
-  // A unit of its dimension that is no level, as a field's `(ledare.dimension)`.
+  // A unit of its dimension that is no level, alone or of a density, as an
+  // element's value is linear (`names::dimension_refusal`), where a field's
+  // `(ledare.dimension)` may state one.
   string dimension = 3;
 }
 

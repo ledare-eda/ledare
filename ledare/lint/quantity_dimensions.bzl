@@ -26,13 +26,13 @@ dimension fails as one that doesn't.
 
 load("@protobuf//bazel/common:proto_info.bzl", "ProtoInfo")
 
-# The fields that may state no dimension, or a level as one, by their
-# proto_library's package and name: quantity_test.proto's, which show that
-# quantity.py's checks refuse such a field.
+# The fields that may state no dimension, or one that the registry doesn't
+# read, by their proto_library's package and name: quantity_test.proto's,
+# which show that quantity.py's checks refuse such a field.
 _EXEMPT = {
     ("ledare/quantity", "quantity_test_proto"): [
         "ledare.quantity_test.Undeclared.load",
-        "ledare.quantity_test.LevelDimension.power",
+        "ledare.quantity_test.UnreadDimension.power",
     ],
 }
 

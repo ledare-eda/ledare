@@ -1091,24 +1091,37 @@ other actions should read that instead").** `//tools/proto:binary_proto`
 (tools/proto/binary_proto.bzl) parses `<pdk>.txtpb` and `<pdk>_signoff.txtpb`
 (and `<pdk>_cell_devices.txtpb`, `<pdk>_estimates.txtpb`,
 `<pdk>_extraction.txtpb`, `<pdk>_lvs.txtpb`, and `<pdk>_fill.txtpb`) with
-protobuf's own C++ text-format parser and writes `<pdk>.binpb` and
-`<pdk>_signoff.binpb`, deterministically, with no Python on the build path,
-which `pdk.load`, `signoff.load` and the models' action read, so that no
-program's runfiles hold the textprotos. An edit of a comment writes the same
-bytes, so that no action that reads them runs again: in a build of every
-sign-off table, one in gf180mcuD.txtpb reran 1,054 actions, 0.98 h of action
-time, every layout, planning, DRC, LVS, extraction and check of the PDK, and one
-in gf180mcuD_signoff.txtpb 149, every sign-off, matching, resistor current and
-high-voltage wells' report (the poly checks' have read it since), where each now
-reruns its compile alone (commit 333a32fbf). A file that doesn't parse fails at
-its compile, naming the textproto, the line and the column, including a
-sign-off-only hazard placed in the descriptor (`DescriptorSignoff` has no field
-for it); PDK-specific semantic checks — quantity units and dimensions,
-conditionally required figures (`high_voltage_wells.limits.above`), and a
-descriptor hazard misplaced in `<pdk>_signoff.txtpb` — live in
-`//ledare/pdk:pdk_files_test`, which reads the compiled `.binpb` files, and an
-error that names a PDK's file names its textproto, which a human edits. Each
-`binary_proto` action passes only its own `proto_library`'s transitive
+protobuf's own C++ text-format parser, deterministically, with no Python on the
+build path, and writes `<pdk>_signoff.binpb` and the other files; the
+descriptor's public `<pdk>.binpb` is `ledare_pdk_descriptor`'s (ledare/pdk.bzl),
+which has `binary_proto`'s compile write a path of its own and the check of the
+descriptor's quantities' kinds and dimensions write `<pdk>.binpb` from it, the
+same bytes (below). `pdk.load`, `signoff.load` and the models' action read the
+binary files, so that no program's runfiles hold the textprotos. An edit of a
+comment writes the same bytes, so that no action that reads them runs again: in
+a build of every sign-off table, one in gf180mcuD.txtpb reran 1,054 actions,
+0.98 h of action time, every layout, planning, DRC, LVS, extraction and check of
+the PDK, and one in gf180mcuD_signoff.txtpb 149, every sign-off, matching,
+resistor current and high-voltage wells' report (the poly checks' have read it
+since), where each now reruns its compile alone (commit 333a32fbf). A file that
+doesn't parse fails at its compile, naming the textproto, the line and the
+column, including a sign-off-only hazard placed in the descriptor
+(`DescriptorSignoff` has no field for it); PDK-specific semantic checks —
+quantity units and dimensions of every compiled file, conditionally required
+figures (`high_voltage_wells.limits.above`), and a descriptor hazard misplaced
+in `<pdk>_signoff.txtpb` — live in `//ledare/pdk:pdk_files_test`, which reads
+the compiled `.binpb` files, and an error that names a PDK's file names its
+textproto, which a human edits. The descriptor's quantities alone are checked on
+the build path too, each of its field's kind and dimension, since a spec reads
+them by name, `pdk()` (specs.md, "Every Quantity field of every proto states its
+dimension and its kind, ..."): `ledare_pdk_descriptor`, the target that every
+reader of a PDK package's descriptor names, compiles the textproto to a path of
+its own and has `//ledare/params:check_quantities` (in Rust) write the public
+`<pdk>.binpb`, the compiled bytes unchanged, once each quantity passes, so that
+no reader, `ledare_pdk`, the pool answers or the models' and sign-off
+configurations, reads one that it refused, and the descriptor's path and bytes
+are as before; the test still holds them with the other files'. Each compile of
+a descriptor or a sign-off file passes only its own `proto_library`'s transitive
 descriptor sets (`pdk_proto` alone for descriptors), so that an edit of
 signoff.proto reruns no descriptor's compile. The descriptor and sign-off
 textprotos are private to their PDK's package, `pdks/<pdk>`
@@ -1156,42 +1169,51 @@ guessed from the cell's (GF's MOSFETs' `m0` is no guess, and a resistor's
 elements are the PDK's choice).
 
 **A PDK's figures are quantities, each in the unit that its file states and of
-the dimension that its field states, which `//ledare/pdk:pdk_files_test` checks
-on its compiled descriptor, sign-off file, cell-devices file and estimates; its
-layout rules stay whole nanometers, and a number of no unit, or a setting of the
-netlists, stays a double** (units step 3, proposals/done/units.md). A figure is
-a `ledare.Quantity`, `nominal_supply { value: 1.8 unit: "V" }`, wherever
-pdk.proto, signoff.proto, high_voltage_well_rule.proto and estimate_part.proto
-state a figure, and a field's name doesn't give its unit, which the quantity
-states: a class's supply, a resistor class's sheet and end resistances (`ohm/sq`
-and `ohm`), a MIM's `density` (`F/m^2`, stated in `fF/um^2`), the models'
-temperature and their diffusion's `diffusion_sheet_resistance` (`ohm/sq`, as a
-sheet resistance is per square, decisions/specs.md, "A square, `sq`, is the
-ratio of two lengths, ..."), a mismatch's `coefficient` and `pair_coefficient`
-(`%*um`; GF's `par_r`, `0.021 um`, as GF writes it, is 2.1 % µm), each voltage
-figure's `at_most`, each electromigration column's temperature, its limits (the
-next entry) and its resistances `typical`, `high` and `low` (Ω, of a square or
-of a cut alike, which one field states of either), a resistor's and poly's
-current `at_most` (`A/m`, stated in `mA/um`), the narrow poly's `drop` (mV), the
-hot carriers' `per_square` (nA), the MOS capacitors' `at_most` (`um^2`), the
-high-voltage wells' `above`, and a stress estimate's `kvth0` (`V*m`), `ku0`,
-`wkvth0`, `wku0` and `reference` (m). Each file states each figure in the unit
-that it stated it in, and each reader reads it through `value_in` in the unit
-that it read before, which is then exactly the stated double, so no figure,
-layout or report moved but where a report holds the PDK's message itself (the
-high-voltage wells' report holds the rule). A figure that a source doesn't give,
-as SKY130's bidirectional limits, is unset, where it was 0.
-`//ledare/pdk:pdk_files_test` calls `quantity.py`'s `check` on every compiled
-PDK binary proto (and holds conditionally required figures and misplaced
-descriptor hazards), so that a figure without its value or its unit, or in a
-unit of another dimension, fails the PDK test suite, naming the textproto and
-the field's path, while keeping the compile itself on C++
-`//tools/proto:binary_proto` with no Python on the build path; the PDK's files
-are no block's parameters, which parameters.py checks where they are read
-(specs.md, "parameters.py calls the loader's checks ..."). What stays a number:
-the layout rules in whole nanometers (`*_nm`), which layout code reads exactly,
-as the proposal's "What stays out" keeps lengths; the numbers of no unit,
-ratios, fractions, multiples and counts (`supply_scale`, `at_most_squares`,
+the kind and dimension that its field states, which
+`//ledare/pdk:pdk_files_test` checks on its compiled descriptor, sign-off file,
+cell-devices file and estimates, and the check that writes its compiled
+descriptor, on the build path; its layout rules stay whole nanometers, and a
+number of no unit, or a setting of the netlists, stays a double** (units step 3,
+proposals/done/units.md). A figure is a `ledare.Quantity`,
+`nominal_supply { value: 1.8 unit: "V" }`, wherever pdk.proto, signoff.proto,
+high_voltage_well_rule.proto and estimate_part.proto state a figure, and a
+field's name doesn't give its unit, which the quantity states: a class's supply,
+a resistor class's sheet and end resistances (`ohm/sq` and `ohm`), a MIM's
+`density` (`F/m^2`, stated in `fF/um^2`), the models' temperature and their
+diffusion's `diffusion_sheet_resistance` (`ohm/sq`, as a sheet resistance is per
+square, decisions/specs.md, "A square, `sq`, is the ratio of two lengths, ..."),
+a mismatch's `coefficient` and `pair_coefficient` (`%*um`; GF's `par_r`,
+`0.021 um`, as GF writes it, is 2.1 % µm), each voltage figure's `at_most`, each
+electromigration column's temperature, its limits (the next entry) and its
+resistances `typical`, `high` and `low` (Ω, of a square or of a cut alike, which
+one field states of either), a resistor's and poly's current `at_most` (`A/m`,
+stated in `mA/um`), the narrow poly's `drop` (mV), the hot carriers'
+`per_square` (nA), the MOS capacitors' `at_most` (`um^2`), the high-voltage
+wells' `above`, and a stress estimate's `kvth0` (`V*m`), `ku0`, `wkvth0`, `wku0`
+and `reference` (m). Each file states each figure in the unit that it stated it
+in, and each reader reads it through `value_in` in the unit that it read before,
+which is then exactly the stated double, so no figure, layout or report moved
+but where a report holds the PDK's message itself (the high-voltage wells'
+report holds the rule). A figure that a source doesn't give, as SKY130's
+bidirectional limits, is unset, where it was 0. `//ledare/pdk:pdk_files_test`
+calls `quantity.py`'s `check` on every compiled PDK binary proto (and holds
+conditionally required figures and misplaced descriptor hazards), so that a
+figure without its value or its unit, or in a unit of another dimension or kind,
+fails the PDK test suite, naming the textproto and the field's path, while
+keeping the compile itself on C++ `//tools/proto:binary_proto` with no Python on
+the build path; the PDK's files are no block's parameters, which parameters.py
+checks where they are read (specs.md, "parameters.py calls the loader's checks
+..."). The descriptor, whose figures a spec reads by name, is also checked where
+the build compiles it: `ledare_pdk_descriptor` compiles it to a path of its own,
+and `LedareCheckQuantities`, in Rust, writes the public `<pdk>.binpb` from it,
+the same bytes at the same path, once each quantity is of its field's kind and
+dimension, so that every reader of the descriptor reads only a checked one and
+none reruns; `ledare_pdk` checks one that no such target did, for its own
+readers. The sign-off file, cell-devices file and estimates, which their tools
+read in units that the tools name, stay with the test. What stays a number: the
+layout rules in whole nanometers (`*_nm`), which layout code reads exactly, as
+the proposal's "What stays out" keeps lengths; the numbers of no unit, ratios,
+fractions, multiples and counts (`supply_scale`, `at_most_squares`,
 `least_multiple`, `least_width_multiple`, `contact_ratio`, `max_aspect_ratio`);
 and `Simulation.length_unit_m`, the netlists' unit of length, 1 or 1e-6, a
 setting of their format that every netlister and copy of the models scales a
@@ -1201,10 +1223,15 @@ would check each file at each load); the check in the readers' `value_in` alone
 (a figure that nothing reads would pass, and one read late would fail late);
 keeping a Python textproto compiler solely to run `quantity.check` during
 compilation (puts Python back on the build path of every target reading a PDK
-binary proto); every figure restated in its normative unit (the files would no
-longer read as their sources state them); `length_unit_m` a quantity of `m`
-(every reader would read it in meters again, and a file could state the format's
-setting in µm, which would read as another format).
+binary proto; the descriptor's build-path check is Rust, beside the compile);
+every figure restated in its normative unit (the files would no longer read as
+their sources state them); `length_unit_m` a quantity of `m` (every reader would
+read it in meters again, and a file could state the format's setting in µm,
+which would read as another format); the descriptor's check a validation action,
+as its name's is (a reader would run beside it, `--norun_validations` or a
+reader in the exec configuration would skip it, and the targets that read the
+descriptor's own target, the pool answers and the models' and sign-off
+configurations, would carry none).
 
 **A current limit's figures are of the dimension of its layer's kind, a current
 per length of a conductor's width, `mA/um`, a current of a cut layer's, `mA`, so

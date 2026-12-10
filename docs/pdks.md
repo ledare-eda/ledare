@@ -633,10 +633,25 @@ extraction and LVS, the PDK's cards' facts:
 | `pdk_fill` | `@ledare//ledare/toolbox/fill:defs.bzl` | `fill` (`ledare_layout_tool`) | Wraps Ledare's fill and mirrored-fill executables, KLayout, and Magic, with the tool's configuration, `config` |
 | `drc_tool` | `@ledare//ledare/toolbox/drc:defs.bzl` | `drc` (`ledare_check_tool`) | Wraps the PDK-independent DRC runner and Ledare's report adapter, with `decks` (`drc_config`, read by the runner) and `judge` (the PDK's `ledare.DrcJudgeConfig`, read only by the judge and the tables) |
 
+Declare a PDK's descriptor with `ledare_pdk_descriptor`, from
+`@ledare//ledare:pdk.bzl`, and name that target wherever a descriptor is read:
+it writes `out` once each of the descriptor's quantities is of its field's kind
+and dimension, so that every reader of the target, `ledare_pdk`, the pool
+answers (`ledare_pool_answers`), the sign-off tool's configuration
+(`signoff_tool`) and the rest, reads the checked descriptor alone; a descriptor
+of another kind, `nominal_supply` in `dBV` for a field of `V`, fails the build.
+`ledare_pdk` takes a `.txtpb` or a raw `.binpb` too, which it checks itself for
+its own readers alone: a `.txtpb` into `<name>.binpb`, and a raw `.binpb`, as a
+downstream `binary_proto` writes it, into a path of its own,
+`_<name>/descriptor.binpb`, its bytes unchanged, so that its producer's file and
+the checked one never meet. A target that reads that raw `.binpb` directly, as a
+pool answers' or a sign-off tool's that names it, reads it unchecked, so declare
+the descriptor with `ledare_pdk_descriptor` instead.
+
 Example declaration in a PDK package:
 
 ```starlark
-load("@ledare//ledare:pdk.bzl", "ledare_pdk")
+load("@ledare//ledare:pdk.bzl", "ledare_pdk", "ledare_pdk_descriptor")
 load("@ledare//ledare/toolbox/extraction:defs.bzl", "magic_extraction")
 load("@ledare//ledare/toolbox/fill:defs.bzl", "pdk_fill")
 load("@ledare//ledare/toolbox/lvs:defs.bzl", "netgen_lvs")
@@ -703,6 +718,15 @@ pdk_fill(
         "@my_pdk//:PDK_ROOT",
         "@my_pdk//:fill_scripts",
     ],
+)
+
+# The descriptor, compiled and checked: every reader of this target, the
+# `ledare_pdk` below as the pool answers and the sign-off tool, reads
+# `my_pdk.binpb` once each quantity is of its field's kind and dimension.
+ledare_pdk_descriptor(
+    name = "my_pdk_descriptor_binpb",
+    src = "my_pdk.txtpb",
+    out = "my_pdk.binpb",
 )
 
 ledare_pdk(

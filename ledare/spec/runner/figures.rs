@@ -178,7 +178,7 @@ impl DimensionCache {
                     "{full_name}: a Quantity field states its dimension, [(ledare.dimension) = \"V/V\"], or \"any\""
                 ));
             };
-            if let Err(error) = quantity::check_dimension(&dimension) {
+            if let Err(error) = quantity::check_result_dimension(&dimension) {
                 return Err(format!("{full_name}: {error}"));
             }
             Ok(dimension)
@@ -312,27 +312,32 @@ fn check_quantity(
         }
         return;
     }
-    // `dimension` has already passed `quantity::check_dimension`, so plain
-    // string equality guarantees the unit is valid and of that dimension.
+    // `dimension` has already passed `quantity::check_result_dimension`, so
+    // plain string equality guarantees the unit is valid and of that
+    // dimension.
     if unit == dimension {
         return;
     }
     let where_path = path.format();
     if let Err(error) = quantity::of_dimension(unit, dimension) {
-        problems.push(format!("{where_path}: {error}"));
+        // A level of the field's linear unit, which the field's kind
+        // doesn't take, as a type's figure given in dB.
+        let level_of = matches!(quantity::kind(unit), Ok("level"))
+            && quantity::same_dimension(unit, dimension) == Ok(true);
+        if level_of {
+            problems.push(format!(
+                "{where_path} is in \"{unit}\", a level, where its field states \"{dimension}\": \
+                 return it in \"{dimension}\", and let the spec state its limit in \"{unit}\""
+            ));
+        } else {
+            problems.push(format!("{where_path}: {error}"));
+        }
         return;
     }
-    if matches!(quantity::kind(unit), Ok("level")) {
-        problems.push(format!(
-            "{where_path} is in \"{unit}\", a level, where its field states \"{dimension}\": \
-             return it in \"{dimension}\", and let the spec state its limit in \"{unit}\""
-        ));
-    } else {
-        problems.push(format!(
-            "{where_path} is in \"{unit}\", where its field states \"{dimension}\": \
-             return it in \"{dimension}\", or state [(ledare.dimension) = \"{unit}\"] on the field"
-        ));
-    }
+    problems.push(format!(
+        "{where_path} is in \"{unit}\", where its field states \"{dimension}\": \
+         return it in \"{dimension}\", or state [(ledare.dimension) = \"{unit}\"] on the field"
+    ));
 }
 
 struct Validator<'a> {

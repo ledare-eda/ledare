@@ -255,12 +255,12 @@ fn v_per_v_and_w_per_w() {
     assert!(same_dimension("V/V", "mV/V").unwrap());
     assert!(same_dimension("dB", "V/V").unwrap());
     assert!(same_dimension("dB", "W/W").unwrap());
-    // A field of dimension V/V takes V/V and dB, not 1 or A/A; one of
-    // dimension 1 takes 1, % and ppm, and no dB.
-    for unit in ["V/V", "mV/V", "dB"] {
+    // A field of dimension V/V takes V/V and mV/V, not dB, 1 or A/A; one
+    // of dimension 1 takes 1, % and ppm, and no dB.
+    for unit in ["V/V", "mV/V"] {
         of_dimension(unit, "V/V").unwrap_or_else(|e| panic!("{e}"));
     }
-    for unit in ["1", "A/A", "V^2/V^2", "W/W", "%", "dBV"] {
+    for unit in ["dB", "1", "A/A", "V^2/V^2", "W/W", "%", "dBV"] {
         assert!(of_dimension(unit, "V/V").is_err(), "{unit}");
     }
     for unit in ["1", "%", "ppm"] {
@@ -367,26 +367,82 @@ fn the_refusals() {
 }
 
 #[test]
-fn a_dimension_is_stated_by_a_unit_that_is_no_level() {
-    check_dimension("any").unwrap();
-    check_dimension("V/V").unwrap();
-    check_dimension("dB/K").unwrap();
-    check_dimension("degC").unwrap();
-    assert!(
-        check_dimension("dBm")
-            .unwrap_err()
-            .to_string()
-            .contains("is a level")
-    );
-    assert!(check_dimension("dB").is_err());
+fn a_dimension_states_its_kind() {
+    for dimension in [
+        "any", "V/V", "dB", "dBm", "dB/K", "dBm/Hz", "dB/Hz", "degC", "1",
+    ] {
+        check_dimension(dimension).unwrap_or_else(|e| panic!("{dimension}: {e}"));
+    }
     assert!(check_dimension("Volt").is_err());
     of_dimension("dBm", "any").unwrap();
     of_dimension("degC", "any").unwrap();
     assert!(of_dimension("volt", "any").is_err());
-    assert!(of_dimension("W", "dBm").is_err());
     of_dimension("degC", "degC").unwrap();
     assert!(of_dimension("K", "degC").is_err());
     of_dimension("mK", "K").unwrap();
+}
+
+#[test]
+fn a_field_takes_units_of_its_kind_alone() {
+    let takes = |dimension: &str, units: &[&str]| {
+        for unit in units {
+            of_dimension(unit, dimension).unwrap_or_else(|e| panic!("{unit} in {dimension}: {e}"));
+        }
+    };
+    let refuses = |dimension: &str, units: &[&str]| {
+        for unit in units {
+            assert!(
+                of_dimension(unit, dimension).is_err(),
+                "{unit} in {dimension}"
+            );
+        }
+    };
+    // Within its kind a file chooses the unit.
+    takes("V", &["V", "mV"]);
+    takes("V/V", &["V/V", "mV/V"]);
+    takes("dB", &["dB"]);
+    takes("dBm", &["dBm", "dBW"]);
+    takes("dBV", &["dBV", "dBu"]);
+    takes("dB/K", &["dB/K", "dB/mK", "dB/degC", "dBm/K"]);
+    takes("dBm/Hz", &["dBm/Hz", "dBW/Hz", "dBm/kHz"]);
+    takes("dB/Hz", &["dB/Hz"]);
+    // A unit of another kind is refused, though it converts.
+    refuses("V/V", &["dB"]);
+    refuses("W/W", &["dB"]);
+    refuses("V", &["dBV", "dBu"]);
+    refuses("W", &["dBm", "dBW"]);
+    refuses("dB", &["V/V", "W/W", "1", "dBm", "dB/Hz", "dB/K"]);
+    refuses("dBm", &["W", "mW", "dB", "dBV", "dBm/Hz"]);
+    refuses("dB/K", &["(V/V)/K", "1/K", "dB"]);
+    refuses("dBm/Hz", &["W/Hz", "dBm", "dB/Hz"]);
+    refuses("dB/Hz", &["(V/V)/Hz", "dB", "dBm/Hz"]);
+    assert_eq!(
+        of_dimension("dB", "V/V").unwrap_err().to_string(),
+        "\"dB\" is no unit of dimension \"V/V\": a field of \"V/V\" takes linear units, and \
+         \"dB\" is a ratio in dB"
+    );
+    assert_eq!(
+        of_dimension("V/V", "dB").unwrap_err().to_string(),
+        "\"V/V\" is no unit of dimension \"dB\": a field of \"dB\" takes dB alone, and \"V/V\" \
+         is a linear unit"
+    );
+    assert_eq!(
+        of_dimension("mW", "dBm").unwrap_err().to_string(),
+        "\"mW\" is no unit of dimension \"dBm\": a field of \"dBm\" takes levels, and \"mW\" is \
+         a linear unit"
+    );
+    assert_eq!(
+        of_dimension("1/K", "dB/K").unwrap_err().to_string(),
+        "\"1/K\" is no unit of dimension \"dB/K\": a field of \"dB/K\" takes compound units with \
+         a logarithmic part, and \"1/K\" is a linear unit"
+    );
+    // Of one kind, the conversion's own reason.
+    assert!(
+        of_dimension("dBV", "dBm")
+            .unwrap_err()
+            .to_string()
+            .contains("levels of different dimensions")
+    );
 }
 
 #[test]

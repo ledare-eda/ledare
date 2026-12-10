@@ -43,15 +43,22 @@ mod _quantity {
         raised(quantity::same_dimension(a, b))
     }
 
-    /// Raises unless `dimension` states a field's dimension: `any`, or a
-    /// unit that is no level.
+    /// Raises unless `dimension` states a field's dimension and its kind:
+    /// `any`, or a unit that the registry reads.
     #[pyfunction]
     fn check_dimension(dimension: &str) -> PyResult<()> {
         raised(quantity::check_dimension(dimension))
     }
 
+    /// Raises unless `dimension` may be stated by a field of a measurement
+    /// type's result: as `check_dimension`, but no level.
+    #[pyfunction]
+    fn check_result_dimension(dimension: &str) -> PyResult<()> {
+        raised(quantity::check_result_dimension(dimension))
+    }
+
     /// Raises unless a quantity in `unit` may stand in a field of
-    /// `dimension`.
+    /// `dimension`: a unit of the field's kind that converts to it.
     #[pyfunction]
     fn of_dimension(unit: &str, dimension: &str) -> PyResult<()> {
         raised(quantity::of_dimension(unit, dimension))

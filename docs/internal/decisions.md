@@ -326,11 +326,12 @@ kind and no `_`, which the compiler names.
 ## Specs and simulation
 
 **Every figure that a spec compares or a block is given is a `ledare.Quantity`,
-a value and its unit, whose field states its dimension
-(`[(ledare.dimension) = "F"]`), and code reads it through `value_in` in the unit
-that it names.** A new proto field of a figure, anywhere in Ledare, is one: an
-aspect fails the build on a `Quantity` field without its dimension, the loader
-refuses a quantity of another dimension, and expectations take nothing else, a
+a value and its unit, whose field states its dimension and its kind
+(`[(ledare.dimension) = "F"]`, `"dB"`, `"dBm"`), and code reads it through
+`value_in` in the unit that it names.** A new proto field of a figure, anywhere
+in Ledare, is one: an aspect fails the build on a `Quantity` field without its
+dimension, the loader refuses a quantity of another dimension or of another
+kind, `dB` for a field of `V/V`, and expectations take nothing else, a
 functional check aside. On a measurement type's result message,
 `(ledare.dimension)` also states the exact unit string the type returns, and
 neither the result message nor any message reachable through its fields may

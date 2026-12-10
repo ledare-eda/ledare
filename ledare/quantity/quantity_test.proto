@@ -32,6 +32,17 @@ message Requirements {
   extensions 100 to 199;
 }
 
+// A field of each kind that a dimension states, each of which takes units
+// of its kind alone: linear, dB, a level, and compounds with a logarithmic
+// part, a density and a slope.
+message Kinds {
+  ledare.Quantity gain = 1 [(ledare.dimension) = "V/V"];
+  ledare.Quantity loss = 2 [(ledare.dimension) = "dB"];
+  ledare.Quantity power = 3 [(ledare.dimension) = "dBm"];
+  ledare.Quantity noise = 4 [(ledare.dimension) = "dBm/Hz"];
+  ledare.Quantity drift = 5 [(ledare.dimension) = "dB/K"];
+}
+
 // Quantities in extensions, which a message's descriptor doesn't list.
 extend Requirements {
   ledare.Quantity capacitance = 100 [(ledare.dimension) = "F"];
@@ -43,9 +54,15 @@ message Undeclared {
   ledare.Quantity load = 1;
 }
 
-// A field whose dimension is a level, which the check refuses: a dimension
-// is stated by a unit that is no level.
-message LevelDimension {
+// A field whose dimension is no unit that the registry reads, which the
+// check refuses.
+message UnreadDimension {
+  ledare.Quantity power = 1 [(ledare.dimension) = "milliwatt"];
+}
+
+// A measurement type's result whose field states a level, which a result's
+// check refuses: a type gives a figure in its linear unit.
+message LevelResult {
   ledare.Quantity power = 1 [(ledare.dimension) = "dBm"];
 }
 

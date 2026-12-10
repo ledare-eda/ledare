@@ -561,15 +561,20 @@ pub fn test_refusal(name: &str) -> Option<String> {
 }
 
 /// Why `dimension` can't be a fixture's parameter's, if it can't: one that
-/// its elements' values are checked in, so not `any`, and no level.
+/// its elements' values are checked in, so not `any`, and no level, alone
+/// or of a density, as an element's value is in a linear unit.
 pub fn dimension_refusal(dimension: &str) -> Option<String> {
     let why = if dimension == quantity::ANY {
         "a fixture's parameter states its dimension, which its elements' values are checked in"
             .to_string()
     } else {
         match quantity::check_dimension(dimension) {
-            Ok(()) => return None,
             Err(error) => error.to_string(),
+            Ok(()) if quantity::kind(dimension) == Ok("level") => format!(
+                "dimension {q_dimension} is a level: state its linear unit's, as \"V/V\" for dB or \"W\" for dBm",
+                q_dimension = crate::print::quote(dimension)
+            ),
+            Ok(()) => return None,
         }
     };
     Some(format!(
