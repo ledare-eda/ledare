@@ -50,16 +50,16 @@ build --nobuild_runfile_links
 test --test_output=errors
 
 # Key each simulation session by its request, so that a session that one pool
-# simulated is a cache hit for every other pool, stage, block, sweep and branch
-# that asks for it, in the local cache and a remote one: path mapping, for
-# Ledare's solver actions (`LedareSimulate`) alone. A pool of a look's own then
-# shares the sessions that its block's check simulated. Without these lines, a
-# session is keyed by its pool and its stage, correct, and simulated again in
-# each.
+# simulated is answered from a disk or remote cache for every other pool, stage,
+# block, sweep and branch that asks for it: path mapping, for Ledare's solver
+# actions (`LedareSimulate`) alone. A pool of a look's own then shares, through
+# that cache, the sessions that its block's check simulated; README.md says how
+# to configure a disk cache. Without these lines, a session is keyed by its pool
+# and its stage, correct, and simulated again in each.
 #
-# What they cost: they act on the whole build. The first maps every action that
-# supports path mapping, which changes the bytes of every Rust binary that
-# rules_rust builds once; the second keeps every other action unmapped, this
+# What they cost: they act on the whole build. The first alone would map every
+# action that supports path mapping, and change the bytes of every Rust binary
+# that rules_rust builds; the second keeps every other action unmapped, this
 # project's own too, unless their mnemonics are added to its exception, as
 # `^(?!(LedareSimulate|MyMnemonic)$).*$`. So the keys of every Rust, C++
 # autoconf and Clippy action change once, whose outputs stay the same, so that a
