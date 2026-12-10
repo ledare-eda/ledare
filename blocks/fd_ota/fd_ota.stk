@@ -1,0 +1,1096 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: Apache-2.0
+
+"""
+    Left-to-right layout of the fully differential Miller OTA: five frames side by side, one subcell
+    per frame (bias, input, output, compensation and common-mode sense, CMFB amplifier), aligned at
+    their top edges. The bias frame holds no pair and states no symmetry, keeping the generator's
+    own fill; each of the other four frames holds a subcell mirrored left to right about its own
+    axis (`|`), so its strip of the fill is mirrored about that axis. Each symmetric stage exports
+    its self-symmetric supplies and biases on its axis (or as symmetric rail pins) and its
+    differential pairs at matched offsets straddling its axis, joined in dedicated shielded channels
+    above and below the subcells.
+"""
+
+gf180 = pdk() == "gf180mcuD"
+above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
+units = (
+    "CCa | CCb"
+    if p().cc_multiplier == 1
+    else "CCa CCa | CCb CCb" if p().cc_multiplier == 2 else "CCa CCa CCa | CCb CCb CCb"
+)
+x_pin_gap = 2600
+out_pin_gap = 4000
+
+
+def bias_cell():
+    """Bias mirrors M8, M9 and M10; no pair and no symmetry."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vdd_p := column("vdd", to = "top", pin = "top"),
+                    vss_p := column("vss", layer = "m4", to = "bottom", pin = "bottom"),
+                    left_end(top_b, pmos_b, well_b, substrate_b, nmos_b, ground_b),
+                    ibias_p := column("ibias", to = "top", pin = "top"),
+                    nbias_p := column(
+                        "nbias",
+                        unordered = [well_b, substrate_b, nmos_b],
+                        to = "bottom",
+                        pin = "bottom",
+                    ),
+                    right_end(top_b, pmos_b, well_b, substrate_b, nmos_b, ground_b),
+                ],
+                rows = [
+                    top_b := rail("vdd", contacts(pmos_b, "vdd"), vdd_p, contact_rows = 2),
+                    t_drains_b := track(
+                        wire("ibias", [contacts(pmos_b, "ibias"), ibias_p]),
+                        wire("nbias", [contacts(pmos_b, "nbias"), nbias_p]),
+                    ),
+                    pmos_b := row("M8 M9", sd = "up", butted = gf180),
+                    t_ib_g := track(wire("ibias", ibias_p, gate(pmos_b, "ibias"))),
+                    well_b := rail("vdd", vdd_p),
+                    substrate_b := rail("vss", vss_p),
+                    t_nb_g := track(wire("nbias", gate(nmos_b, "nbias"), nbias_p)),
+                    nmos_b := row("M10", sd = "down", dummies = 0 if gf180 else 1, butted = gf180),
+                    t_nb_d := track(wire("nbias", contacts(nmos_b, "nbias"), nbias_p)),
+                    ground_b := rail("vss", contacts(nmos_b, "vss"), vss_p),
+                ],
+            ),
+        ],
+    )
+
+
+def input_stage():
+    """First stage: split tail M5/M16, cross-coupled input quad M1/M2, and load quad M3/M4."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    nb_l := column("nbias"),
+                    vss_l := column("vss"),
+                    vdd_l := column("vdd"),
+                    left_end(
+                        top_i,
+                        tail5,
+                        mid_tail,
+                        tail16_1,
+                        mid_tail16,
+                        tail16_2,
+                        well_tail,
+                        well_i,
+                        substrate_i,
+                        mid_i,
+                        ground_i,
+                    ),
+                    tail_l := column(
+                        "tail",
+                        unordered = [tail5, mid_tail, tail16_1, mid_tail16, tail16_2, well_tail],
+                    ),
+                    inn_l := column(
+                        "inn",
+                        unordered = [
+                            top_i,
+                            tail5,
+                            mid_tail,
+                            tail16_1,
+                            mid_tail16,
+                            tail16_2,
+                            well_tail,
+                        ],
+                        to = "top",
+                        pin = "top",
+                    ),
+                    inp_l := column(
+                        "inp",
+                        unordered = [
+                            top_i,
+                            tail5,
+                            mid_tail,
+                            tail16_1,
+                            mid_tail16,
+                            tail16_2,
+                            well_tail,
+                        ],
+                    ),
+                    xa_l := column("xa", unordered = [well_i, substrate_i, mid_i, ground_i]),
+                    xb_l := column("xb", unordered = [well_i, substrate_i, mid_i]),
+                    left_end(quad1, quad2, load1, load2),
+                    inn_step := column("inn", layer = "m2"),
+                    xa_step := column("xa", layer = "m2"),
+                    xa_p := column("xa", to = "bottom", pin = "bottom"),
+                    vdd_p := column("vdd"),
+                    cmfb_p := column("cmfb"),
+                    ib_p := column(
+                        "ibias",
+                        layer = "m4",
+                        width = 400 if gf180 else 1200,
+                        to = "top",
+                        pin = "top",
+                    ),
+                    vss_p := column("vss", layer = "m4", to = "bottom", pin = "bottom"),
+                    xb_p := column("xb", to = "bottom", pin = "bottom"),
+                    xb_step := column("xb", layer = "m2"),
+                    inp_step := column("inp", layer = "m2"),
+                    right_end(quad1, quad2, load1, load2),
+                    xa_r := column("xa", unordered = [well_i, substrate_i, mid_i]),
+                    xb_r := column("xb", unordered = [well_i, substrate_i, mid_i, ground_i]),
+                    inn_r := column(
+                        "inn",
+                        unordered = [
+                            top_i,
+                            tail5,
+                            mid_tail,
+                            tail16_1,
+                            mid_tail16,
+                            tail16_2,
+                            well_tail,
+                        ],
+                    ),
+                    inp_r := column(
+                        "inp",
+                        unordered = [
+                            top_i,
+                            tail5,
+                            mid_tail,
+                            tail16_1,
+                            mid_tail16,
+                            tail16_2,
+                            well_tail,
+                        ],
+                        to = "top",
+                        pin = "top",
+                    ),
+                    tail_r := column(
+                        "tail",
+                        unordered = [tail5, mid_tail, tail16_1, mid_tail16, tail16_2, well_tail],
+                    ),
+                    right_end(
+                        top_i,
+                        tail5,
+                        mid_tail,
+                        tail16_1,
+                        mid_tail16,
+                        tail16_2,
+                        well_tail,
+                        well_i,
+                        substrate_i,
+                        mid_i,
+                        ground_i,
+                    ),
+                    vdd_r := column("vdd"),
+                    vss_r := column("vss"),
+                    nb_r := column("nbias"),
+                ],
+                rows = [
+                    t_vdd_top := track(
+                        wire(
+                            "vdd",
+                            via(vdd_l, cuts = "two_y" if gf180 else None),
+                            vdd_p,
+                            via(vdd_r, cuts = "two_y" if gf180 else None),
+                            to = ["left", "right"],
+                            pin = True,
+                        ),
+                    ),
+                    t3 := track(wire("inn", inn_l, end()), wire("inp", inp_step, inp_r)),
+                    t_inp_inn := track(wire("inp", inp_l, inp_step), wire("inn", end(), inn_r)),
+                    t_inp_inn_2 := track(wire("inp", inp_l, end()), wire("inn", inn_step, inn_r)),
+                    t0 := track(wire("inn", inn_l, inn_step), wire("inp", end(), inp_r)),
+                    top_i := rail("vdd", contacts(tail5, "vdd"), vdd_l, vdd_p, vdd_r),
+                    t_tail5 := track(wire("tail", tail_l, contacts(tail5, "tail"), tail_r)),
+                    tail5 := row("M5 | M5", sd = "up", butted = gf180),
+                    t_ib5 := track(wire("ibias", [gate(tail5, "ibias"), ib_p])),
+                    mid_tail := rail("vdd", vdd_l, vdd_r),
+                    t_cmfb16_1 := track(
+                        wire(
+                            "cmfb",
+                            [gate(tail16_1, "cmfb"), cmfb_p],
+                            to = ["left", "right"],
+                            pin = True,
+                        ),
+                    ),
+                    tail16_1 := row("M16 | M16", sd = "down", butted = gf180),
+                    t_tail16_1 := track(wire("tail", tail_l, contacts(tail16_1, "tail"), tail_r)),
+                    mid_tail16 := rail(
+                        "vdd",
+                        contacts(tail16_1, "vdd"),
+                        contacts(tail16_2, "vdd"),
+                        vdd_l,
+                        vdd_r,
+                    ),
+                    t_tail16_2 := track(wire("tail", tail_l, contacts(tail16_2, "tail"), tail_r)),
+                    tail16_2 := row("M16 | M16", sd = "up", butted = gf180),
+                    t_cmfb16_2 := track(wire("cmfb", [gate(tail16_2, "cmfb"), cmfb_p])),
+                    well_tail := rail("vdd", gate(quad1, "vdd"), vdd_l, vdd_r),
+                    t_g1_far := track(
+                        wire("inp", inp_l, gate(left(quad1), "inp")),
+                        wire("inn", gate(right(quad1), "inn"), inn_r),
+                    ),
+                    t_g1_near := track(
+                        wire("inn", inn_l, gate(left(quad1), "inn")),
+                        wire("inp", gate(right(quad1), "inp"), inp_r),
+                    ),
+                    quad1 := row("M1 M2 | M1 M2", sd = "down", dummies = 1),
+                    t_x1_outer := track(
+                        wire("xa", xa_l, contacts(left(quad1), "xa")),
+                        wire("xb", contacts(right(quad1), "xb"), xb_r),
+                    ),
+                    t_x1_inner := track(
+                        wire("xb", xb_l, contacts(left(quad1), "xb")),
+                        wire("xa", contacts(right(quad1), "xa"), xa_r),
+                    ),
+                    t_tail_pair := track(
+                        wire(
+                            "tail",
+                            tail_l,
+                            contacts(quad1, "tail"),
+                            contacts(quad2, "tail"),
+                            tail_r,
+                        ),
+                    ),
+                    t_x2_inner := track(
+                        wire("xa", xa_l, contacts(left(quad2), "xa")),
+                        wire("xb", contacts(right(quad2), "xb"), xb_r),
+                    ),
+                    t_x2_outer := track(
+                        wire("xb", xb_l, contacts(left(quad2), "xb")),
+                        wire("xa", contacts(right(quad2), "xa"), xa_r),
+                    ),
+                    quad2 := row("M2 M1 | M2 M1", sd = "up", dummies = 1),
+                    t_g2_near := track(
+                        wire("inp", inp_l, gate(left(quad2), "inp")),
+                        wire("inn", gate(right(quad2), "inn"), inn_r),
+                    ),
+                    t_g2_far := track(
+                        wire("inn", inn_l, gate(left(quad2), "inn")),
+                        wire("inp", gate(right(quad2), "inp"), inp_r),
+                    ),
+                    well_i := rail("vdd", gate(quad2, "vdd"), vdd_l, vdd_r),
+                    x3 := track(wire("xa", xa_l, end()), wire("xb", xb_step, xb_r)),
+                    x2 := track(wire("xb", xb_l, xb_step), wire("xa", end(), xa_r)),
+                    x1 := track(wire("xb", xb_l, end()), wire("xa", xa_step, xa_r)),
+                    x0 := track(wire("xa", xa_l, xa_step), wire("xb", end(), xb_r)),
+                    substrate_i := rail("vss", contacts(load1, "vss"), vss_l, vss_r),
+                    t_x_load1 := track(
+                        wire("xa", xa_l, contacts(load1, "xa")),
+                        wire("xb", contacts(load1, "xb"), xb_r),
+                    ),
+                    load1 := row("M3 | M4", sd = "up", dummies = 1, butted = gf180),
+                    t_nb1 := track(wire("nbias", nb_l, gate(load1, "nbias"), nb_r)),
+                    mid_i := rail("vss", contacts(load2, "vss"), vss_l, vss_r),
+                    t_x_load2 := track(
+                        wire("xb", xb_l, contacts(load2, "xb")),
+                        wire("xa", contacts(load2, "xa"), xa_r),
+                    ),
+                    load2 := row("M4 | M3", sd = "up", dummies = 1, butted = gf180),
+                    t_nb2 := track(
+                        wire(
+                            "nbias",
+                            nb_l,
+                            gate(load2, "nbias"),
+                            nb_r,
+                            to = ["left", "right"],
+                            pin = True,
+                        ),
+                    ),
+                    ground_i := rail("vss", vss_l, vss_p, vss_r),
+                    t_x_out := track(wire("xa", xa_l, xa_p), wire("xb", xb_p, xb_r)),
+                ],
+                symmetry = [
+                    mirror_x(
+                        nets = {"inn": "inp"},
+                        columns = {
+                            vdd_l: vdd_r,
+                            inn_l: inp_r,
+                            inp_l: inn_r,
+                            inn_step: inp_step,
+                            vdd_p: vdd_p,
+                            ib_p: ib_p,
+                        },
+                        within = [t3, t3],
+                    ),
+                    mirror_x(
+                        nets = {"inn": "inp"},
+                        columns = {
+                            vdd_l: vdd_r,
+                            inn_l: inp_r,
+                            inp_l: inn_r,
+                            inn_step: inp_step,
+                            vdd_p: vdd_p,
+                            ib_p: ib_p,
+                        },
+                        within = [t0, t0],
+                    ),
+                    mirror_x(
+                        nets = schematic(),
+                        columns = {
+                            nb_l: nb_r,
+                            vss_l: vss_r,
+                            vdd_l: vdd_r,
+                            tail_l: tail_r,
+                            inn_l: inp_r,
+                            inp_l: inn_r,
+                            xa_l: xb_r,
+                            xb_l: xa_r,
+                            inn_step: inp_step,
+                            xa_step: xb_step,
+                            xa_p: xb_p,
+                            vdd_p: vdd_p,
+                            cmfb_p: cmfb_p,
+                            ib_p: ib_p,
+                            vss_p: vss_p,
+                        },
+                    ),
+                    half_turn(
+                        nets = {"inn": "inp"},
+                        columns = {
+                            vdd_l: vdd_r,
+                            inn_l: inp_r,
+                            inp_l: inn_r,
+                            inn_step: inp_step,
+                            vdd_p: vdd_p,
+                            ib_p: ib_p,
+                        },
+                        within = [t3, t0],
+                    ),
+                    mirror_x(
+                        nets = schematic(),
+                        columns = {xa_l: xb_r, xb_l: xa_r, xa_step: xb_step},
+                        within = [x3, x3],
+                    ),
+                    mirror_x(
+                        nets = schematic(),
+                        columns = {xa_l: xb_r, xb_l: xa_r, xa_step: xb_step},
+                        within = [x0, x0],
+                    ),
+                    half_turn(
+                        nets = schematic(),
+                        columns = {xa_l: xb_r, xb_l: xa_r, xa_step: xb_step},
+                        within = [x3, x0],
+                    ),
+                ],
+            ),
+        ],
+        statements = [
+            clear(quad1, quad2),
+            clear(load1, load2),
+            same_metal(["M1", "M2"], coverage = "equal"),
+            same_metal(["M3", "M4"], coverage = "equal"),
+            most_gap(xa_p, xb_p, x_pin_gap),
+            width(["vdd"], 1600 if gf180 else 600, layers = ["m2"]),
+        ],
+    )
+
+
+def output_stage():
+    """Second stage: PMOS sources M7a/M7b and NMOS drivers M6a/M6b about its own axis."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vss_l := column("vss"),
+                    vdd_l := column("vdd"),
+                    outp_o := column("outp", width = 600 if gf180 else None),
+                    left_end(
+                        top_o,
+                        src1,
+                        mid_src12,
+                        src2,
+                        mid_o,
+                        mid_o2,
+                        src3,
+                        mid_src34,
+                        src4,
+                        well_o,
+                        substrate_o,
+                        drv1,
+                        mid_drv,
+                        drv2,
+                        ground_o,
+                    ),
+                    outp_p := column("outp", to = "top", pin = "top"),
+                    xa_p := column("xa", to = "bottom", pin = "bottom"),
+                    vdd_p := column(
+                        "vdd",
+                        width = 1200 if gf180 else None,
+                        to = "top",
+                        pin = "top",
+                    ),
+                    ib_mid := column(
+                        "ibias",
+                        layer = "m4",
+                        width = 400 if gf180 else 1200,
+                        to = "top",
+                        pin = "top",
+                    ),
+                    vss_p := column(
+                        "vss",
+                        layer = "m4",
+                        width = 1200 if gf180 else None,
+                        to = "bottom",
+                        pin = "bottom",
+                    ),
+                    xb_p := column("xb", to = "bottom", pin = "bottom"),
+                    outn_p := column("outn", to = "top", pin = "top"),
+                    right_end(
+                        top_o,
+                        src1,
+                        mid_src12,
+                        src2,
+                        mid_o,
+                        mid_o2,
+                        src3,
+                        mid_src34,
+                        src4,
+                        well_o,
+                        substrate_o,
+                        drv1,
+                        mid_drv,
+                        drv2,
+                        ground_o,
+                    ),
+                    outn_o := column("outn", width = 600 if gf180 else None),
+                    vdd_r := column("vdd"),
+                    vss_r := column("vss"),
+                ],
+                rows = [
+                    t_vdd_top := track(wire("vdd", vdd_l, vdd_p, vdd_r)),
+                    t_out_top := track(wire("outp", outp_o, outp_p), wire("outn", outn_p, outn_o)),
+                    top_o := rail(
+                        "vdd",
+                        contacts(src1, "vdd"),
+                        vdd_l,
+                        vdd_p,
+                        vdd_r,
+                        contact_rows = 2,
+                        width = 1200 if gf180 else None,
+                    ),
+                    t_out1 := track(
+                        wire("outp", outp_o, contacts(left(src1), "outp")),
+                        wire("outn", contacts(right(src1), "outn"), outn_o),
+                    ),
+                    src1 := row("M7a | M7b", sd = "up", butted = gf180),
+                    t_ib1 := track(wire("ibias", [gate(src1, "ibias"), ib_mid])),
+                    mid_src12 := rail("vdd", vdd_l, vdd_r),
+                    t_ib2 := track(wire("ibias", [gate(src2, "ibias"), ib_mid])),
+                    src2 := row("M7a | M7b", sd = "down", butted = gf180),
+                    t_out2 := track(
+                        wire("outp", outp_o, contacts(left(src2), "outp")),
+                        wire("outn", contacts(right(src2), "outn"), outn_o),
+                    ),
+                    mid_o := rail("vdd", contacts(src2, "vdd"), vdd_l, vdd_r),
+                    mid_o2 := rail("vdd", contacts(src3, "vdd"), vdd_l, vdd_r),
+                    t_out3 := track(
+                        wire("outp", outp_o, contacts(left(src3), "outp")),
+                        wire("outn", contacts(right(src3), "outn"), outn_o),
+                    ),
+                    src3 := row("M7a | M7b", sd = "up", butted = gf180),
+                    t_ib3 := track(wire("ibias", [gate(src3, "ibias"), ib_mid])),
+                    mid_src34 := rail("vdd", vdd_l, vdd_r),
+                    t_ib4 := track(wire("ibias", [gate(src4, "ibias"), ib_mid])),
+                    src4 := row("M7a | M7b", sd = "down", butted = gf180),
+                    t_out4 := track(
+                        wire("outp", outp_o, contacts(left(src4), "outp")),
+                        wire("outn", contacts(right(src4), "outn"), outn_o),
+                    ),
+                    well_o := rail("vdd", contacts(src4, "vdd"), vdd_l, vdd_r, contact_rows = 2),
+                    substrate_o := rail("vss", contacts(drv1, "vss"), vss_l, vss_r),
+                    t_out5 := track(
+                        wire("outp", outp_o, contacts(left(drv1), "outp")),
+                        wire("outn", contacts(right(drv1), "outn"), outn_o),
+                    ),
+                    drv1 := row("M6a | M6b", sd = "up", butted = gf180),
+                    t_x_o1 := track(
+                        wire("xa", gate(left(drv1), "xa"), xa_p),
+                        wire("xb", xb_p, gate(right(drv1), "xb")),
+                    ),
+                    mid_drv := rail("vss", vss_l, vss_p, vss_r),
+                    t_x_o2 := track(
+                        wire("xa", gate(left(drv2), "xa"), xa_p),
+                        wire("xb", xb_p, gate(right(drv2), "xb")),
+                    ),
+                    drv2 := row("M6a | M6b", sd = "down", butted = gf180),
+                    t_out6 := track(
+                        wire("outp", outp_o, contacts(left(drv2), "outp")),
+                        wire("outn", contacts(right(drv2), "outn"), outn_o),
+                    ),
+                    ground_o := rail(
+                        "vss",
+                        contacts(drv2, "vss"),
+                        vss_l,
+                        vss_p,
+                        vss_r,
+                        width = 1200 if gf180 else None,
+                    ),
+                ],
+                symmetry = [
+                    mirror_x(
+                        nets = schematic(),
+                        columns = {
+                            vss_l: vss_r,
+                            vdd_l: vdd_r,
+                            outp_o: outn_o,
+                            outp_p: outn_p,
+                            xa_p: xb_p,
+                            vdd_p: vdd_p,
+                            ib_mid: ib_mid,
+                            vss_p: vss_p,
+                        },
+                    ),
+                ],
+            ),
+        ],
+        statements = [
+            most_gap(xa_p, xb_p, x_pin_gap),
+            most_gap(outp_p, outn_p, out_pin_gap),
+        ],
+    )
+
+
+def compensation_stage():
+    """Miller capacitors CCa/CCb, nulling resistors RZa/RZb, and sense resistors RCa/RCb."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vss_l := column("vss"),
+                    outp_l := column("outp"),
+                    na_l := column("na"),
+                    xa_l := column("xa"),
+                    left_end(cc, rz, rz_body, rc, ground_cc),
+                    outp_p := column("outp", to = "top", pin = "top"),
+                    xa_p := column("xa", to = "bottom", pin = "bottom"),
+                    cm_mid := column("cm"),
+                    vss_p := column("vss", layer = "m4", to = "bottom", pin = "bottom"),
+                    xb_p := column("xb", to = "bottom", pin = "bottom"),
+                    outn_p := column("outn", to = "top", pin = "top"),
+                    right_end(cc, rz, rz_body, rc, ground_cc),
+                    xb_r := column("xb"),
+                    nb_r := column("nb"),
+                    outn_r := column("outn"),
+                    vss_r := column("vss"),
+                ],
+                rows = [
+                    t_out_top := track(wire("outp", outp_l, outp_p), wire("outn", outn_p, outn_r)),
+                    t_vss_top := track(wire("vss", vss_l, vss_r, layer = above_plate)),
+                    cc := capacitor_units(
+                        units,
+                        legs = "down",
+                        turned = {"CCa": 90, "CCb": 270},
+                        when = gf180,
+                    ),
+                    cc := capacitor_units(units, legs = "down", when = not gf180),
+                    feet := track(
+                        wire("outp", outp_l, contacts(cc, "outp"), layer = above_plate),
+                        wire("outn", contacts(cc, "outn"), outn_r, layer = above_plate),
+                    ),
+                    rz := resistors(
+                        "RZa | RZb",
+                        rz_body := rail("vss", vss_l, vss_r),
+                        tap = "down",
+                        turned = {"RZa": 180, "RZb": 180},
+                    ),
+                    t_cm_pin := track(wire("cm", cm_mid, to = ["left", "right"], pin = True)),
+                    rc := resistors(
+                        "RCa | RCb",
+                        ground_cc := rail("vss", vss_l, vss_p, vss_r),
+                        tap = "down",
+                        turned = {"RCa": 180, "RCb": 180},
+                        when = gf180,
+                    ),
+                    rc := resistors(
+                        "RCa | RCb",
+                        ground_cc := rail("vss", vss_l, vss_p, vss_r),
+                        tap = "down",
+                        turned = {"RCa": 90, "RCb": 270},
+                        when = not gf180,
+                    ),
+                    t_x_out := track(wire("xa", xa_l, xa_p), wire("xb", xb_p, xb_r)),
+                ],
+                straps = [
+                    strap("na", na_l, contacts(cc, "na"), layer = above_plate),
+                    strap("nb", contacts(cc, "nb"), nb_r, layer = above_plate),
+                    strap("na", na_l, contacts(rz, "na"), layer = "m2"),
+                    strap("nb", contacts(rz, "nb"), nb_r, layer = "m2"),
+                    strap("xa", xa_l, contacts(rz, "xa"), layer = "m2"),
+                    strap("xb", contacts(rz, "xb"), xb_r, layer = "m2"),
+                    strap("outp", outp_l, contacts(rc, "outp"), layer = "m2"),
+                    strap("outn", contacts(rc, "outn"), outn_r, layer = "m2"),
+                    strap("cm", [contacts(rc, "cm"), cm_mid], layer = "m2"),
+                ],
+                symmetry = [
+                    mirror_x(
+                        nets = schematic(),
+                        columns = {
+                            vss_l: vss_r,
+                            outp_l: outn_r,
+                            na_l: nb_r,
+                            xa_l: xb_r,
+                            outp_p: outn_p,
+                            xa_p: xb_p,
+                            cm_mid: cm_mid,
+                            vss_p: vss_p,
+                        },
+                    ),
+                ],
+            ),
+        ],
+        statements = [
+            exclude_fill(
+                cc,
+                why = "the pair's units' fill exclusions, merged across the row (DE.4)",
+                when = gf180,
+            ),
+            require(
+                p().cc_multiplier <= 3,
+                why = "the compensation's row writes at most three units of each capacitor",
+            ),
+            most_gap(xa_p, xb_p, x_pin_gap),
+            most_gap(outp_p, outn_p, out_pin_gap),
+        ],
+    )
+
+
+def cmfb_stage():
+    """CMFB amplifier: diode loads M13/M14, common-centroid pair M11/M12, and tail M15."""
+    return layout(
+        frames = [
+            frame(
+                columns = [
+                    vss_cl := column("vss"),
+                    vdd_cl := column("vdd"),
+                    ct_l := column("ct"),
+                    cm_l := column("cm", to = "bottom", pin = "bottom"),
+                    vcm_l := column("vcm"),
+                    cmfb_l := column("cmfb", to = "top", pin = "top"),
+                    cmr_l := column("cmr"),
+                    left_end(
+                        top_c,
+                        loads_c,
+                        well_c,
+                        mid_c1,
+                        pair_c1,
+                        pair_c2,
+                        mid_c2,
+                        tail_c,
+                        ground_c,
+                    ),
+                    cmfb_step := column("cmfb", layer = "m2"),
+                    cm_step := column("cm", layer = "m2"),
+                    vdd_p := column("vdd", to = "top", pin = "top"),
+                    vss_p := column("vss", layer = "m4", to = "bottom", pin = "bottom"),
+                    vcm_step := column("vcm", layer = "m2"),
+                    cmr_step := column("cmr", layer = "m2"),
+                    right_end(
+                        top_c,
+                        loads_c,
+                        well_c,
+                        mid_c1,
+                        pair_c1,
+                        pair_c2,
+                        mid_c2,
+                        tail_c,
+                        ground_c,
+                    ),
+                    cmfb_r := column("cmfb"),
+                    cmr_r := column("cmr"),
+                    cm_r := column("cm"),
+                    vcm_r := column("vcm", to = "bottom", pin = "bottom"),
+                    ct_r := column("ct"),
+                    vdd_cr := column("vdd"),
+                    vss_cr := column("vss"),
+                ],
+                rows = [
+                    top_c := rail("vdd", contacts(loads_c, "vdd"), vdd_cl, vdd_p, vdd_cr),
+                    loads_c := row("M13 | M14", sd = "up", butted = gf180),
+                    t_lg := track(
+                        wire("cmfb", cmfb_l, gate(left(loads_c), "cmfb")),
+                        wire("cmr", gate(right(loads_c), "cmr"), cmr_r),
+                    ),
+                    well_c := rail("vdd", vdd_cl, vdd_cr),
+                    g3 := track(wire("cm", cm_l, end()), wire("vcm", vcm_step, vcm_r)),
+                    g2 := track(wire("vcm", vcm_l, vcm_step), wire("cm", end(), cm_r)),
+                    g1 := track(wire("vcm", vcm_l, end()), wire("cm", cm_step, cm_r)),
+                    g0 := track(wire("cm", cm_l, cm_step), wire("vcm", end(), vcm_r)),
+                    mid_c1 := rail("vss", gate(pair_c1, "vss"), vss_cl, vss_cr),
+                    t_g1 := track(
+                        wire("cm", cm_l, gate(left(pair_c1), "cm")),
+                        wire("vcm", gate(right(pair_c1), "vcm"), vcm_r),
+                    ),
+                    pair_c1 := row("M11 | M12", sd = "down", dummies = 1),
+                    t_dr1 := track(
+                        wire("cmfb", cmfb_l, contacts(left(pair_c1), "cmfb")),
+                        wire("cmr", contacts(right(pair_c1), "cmr"), cmr_r),
+                    ),
+                    d3 := track(wire("cmfb", cmfb_l, end()), wire("cmr", cmr_step, cmr_r)),
+                    d2 := track(wire("cmr", cmr_l, cmr_step), wire("cmfb", end(), cmfb_r)),
+                    d1 := track(wire("cmr", cmr_l, end()), wire("cmfb", cmfb_step, cmfb_r)),
+                    d0 := track(wire("cmfb", cmfb_l, cmfb_step), wire("cmr", end(), cmr_r)),
+                    t_ct := track(
+                        wire("ct", ct_l, contacts(pair_c1, "ct"), contacts(pair_c2, "ct"), ct_r),
+                    ),
+                    t_dr2 := track(
+                        wire("cmr", cmr_l, contacts(left(pair_c2), "cmr")),
+                        wire("cmfb", contacts(right(pair_c2), "cmfb"), cmfb_r),
+                    ),
+                    pair_c2 := row("M12 | M11", sd = "up", dummies = 1),
+                    t_g2 := track(
+                        wire("vcm", vcm_l, gate(left(pair_c2), "vcm")),
+                        wire("cm", gate(right(pair_c2), "cm"), cm_r),
+                    ),
+                    mid_c2 := rail("vss", gate(pair_c2, "vss"), vss_cl, vss_cr),
+                    t_g15 := track(
+                        wire("nbias", gate(tail_c, "nbias"), to = ["left", "right"], pin = True),
+                    ),
+                    tail_c := row("M15 | M15", sd = "down", butted = gf180),
+                    t_ct2 := track(wire("ct", ct_l, contacts(tail_c, "ct"), ct_r)),
+                    ground_c := rail("vss", contacts(tail_c, "vss"), vss_cl, vss_p, vss_cr),
+                ],
+                straps = [
+                    strap("cmfb", contacts(loads_c, "cmfb"), gate(loads_c, "cmfb")),
+                    strap("cmr", contacts(loads_c, "cmr"), gate(loads_c, "cmr")),
+                ],
+                symmetry = [
+                    mirror_x(
+                        nets = {"cmfb": "cmr", "cm": "vcm"},
+                        columns = {
+                            vss_cl: vss_cr,
+                            vdd_cl: vdd_cr,
+                            ct_l: ct_r,
+                            cm_l: vcm_r,
+                            vcm_l: cm_r,
+                            cmfb_l: cmr_r,
+                            cmr_l: cmfb_r,
+                            cmfb_step: cmr_step,
+                            cm_step: vcm_step,
+                            vdd_p: vdd_p,
+                            vss_p: vss_p,
+                        },
+                    ),
+                    mirror_x(
+                        nets = {"cmfb": "cmr"},
+                        columns = {cmfb_l: cmr_r, cmr_l: cmfb_r, cmfb_step: cmr_step},
+                        within = [d3, d3],
+                    ),
+                    mirror_x(
+                        nets = {"cmfb": "cmr"},
+                        columns = {cmfb_l: cmr_r, cmr_l: cmfb_r, cmfb_step: cmr_step},
+                        within = [d0, d0],
+                    ),
+                    half_turn(
+                        nets = {"cmfb": "cmr"},
+                        columns = {cmfb_l: cmr_r, cmr_l: cmfb_r, cmfb_step: cmr_step},
+                        within = [d3, d0],
+                    ),
+                    mirror_x(
+                        nets = {"cm": "vcm"},
+                        columns = {cm_l: vcm_r, vcm_l: cm_r, cm_step: vcm_step},
+                        within = [g3, g3],
+                    ),
+                    mirror_x(
+                        nets = {"cm": "vcm"},
+                        columns = {cm_l: vcm_r, vcm_l: cm_r, cm_step: vcm_step},
+                        within = [g0, g0],
+                    ),
+                    half_turn(
+                        nets = {"cm": "vcm"},
+                        columns = {cm_l: vcm_r, vcm_l: cm_r, cm_step: vcm_step},
+                        within = [g3, g0],
+                    ),
+                ],
+            ),
+        ],
+        statements = [
+            clear(pair_c1, pair_c2),
+            same_metal(["M11", "M12"], coverage = "equal"),
+        ],
+    )
+
+
+layout(
+    frames = [
+        bias := frame(
+            columns = [
+                vdd_pin := column("vdd", width = 1600 if gf180 else None, to = "top", pin = "top"),
+                vss_pin := column(
+                    "vss",
+                    layer = "m4",
+                    width = 1600 if gf180 else None,
+                    to = "bottom",
+                    pin = "bottom",
+                ),
+                left_end(bias_c),
+                vdd_b := column("vdd"),
+                vss_b := column("vss", layer = "m4"),
+                ibias_b := column("ibias", to = "top", pin = "top"),
+                nbias_b := column("nbias"),
+                right_end(bias_c),
+            ],
+            rows = [
+                t_ibias := track(
+                    wire("ibias", ibias_b, ib_i_t := via(ib_i_c), ib_o_t := via(ib_o_c)),
+                ),
+                t_sh_o2 := track(wire("vdd", vdd_pin, vdd_il, vdd_ir, vdd_cm_c)),
+                t_outn := track(
+                    wire("outn", outn_o_t := via(outn_o_c), outn_cc_t := via(outn_cc_c)),
+                ),
+                t_outp := track(
+                    wire("outp", outp_o_t := via(outp_o_c), outp_cc_t := via(outp_cc_c)),
+                ),
+                t_sh_o1 := track(wire("vdd", vdd_pin, vdd_o_c, vdd_cm_c)),
+                t_vdd := track(
+                    wire(
+                        "vdd",
+                        vdd_pin,
+                        vdd_b,
+                        vdd_il_t := via(vdd_il),
+                        vdd_ir_t := via(vdd_ir),
+                        vdd_o_t := via(vdd_o_c),
+                        vdd_cm_t := via(vdd_cm_c),
+                    ),
+                ),
+                t_cmfb := track(
+                    wire("cmfb", cmfb_i_t := via(cmfb_ir), cmfb_cm_t := via(cmfb_cm_c)),
+                ),
+                bias_c := cells(bias_cell()),
+            ],
+            straps = [
+                strap("vss", [contacts(bias_c, "vss"), vss_b_p := via(vss_b)], layer = "m4"),
+                strap("vdd", [contacts(bias_c, "vdd"), vdd_b], layer = "m3"),
+                strap("ibias", [contacts(bias_c, "ibias"), ibias_b], layer = "m3"),
+                strap(
+                    "nbias",
+                    [contacts(bias_c, "nbias"), nbias_b_p := via(nbias_b)],
+                    layer = "m3",
+                ),
+            ],
+        ),
+        input := frame(
+            columns = [
+                nb_il := column("nbias"),
+                vdd_il := column("vdd"),
+                left_end(input_c),
+                inn_i_c := column("inn", to = "top", pin = "top"),
+                xa_i_c := column("xa"),
+                ib_i_c := column("ibias", layer = "m5"),
+                vss_i_c := column("vss", layer = "m4"),
+                xb_i_c := column("xb"),
+                inp_i_c := column("inp", to = "top", pin = "top"),
+                right_end(input_c),
+                vdd_ir := column("vdd"),
+                cmfb_ir := column("cmfb"),
+            ],
+            rows = [
+                input_c := cells(
+                    input_stage(),
+                    above = [
+                        t_vdd_in := track(
+                            wire(
+                                "vdd",
+                                vdd_il_p := via(vdd_il),
+                                contacts(input_c, "vdd"),
+                                vdd_ir_p := via(vdd_ir),
+                                layer = "m2",
+                            ),
+                        ),
+                        t_cmfb_in := track(
+                            wire(
+                                "cmfb",
+                                contacts(input_c, "cmfb"),
+                                cmfb_ir_p := via(cmfb_ir),
+                                layer = "m2",
+                            ),
+                        ),
+                        t_nb_in := track(
+                            wire("nbias", nb_il, contacts(input_c, "nbias"), layer = "m2"),
+                        ),
+                    ],
+                ),
+                t_vss := track(
+                    wire(
+                        "vss",
+                        vss_pin,
+                        vss_b_t := via(vss_b),
+                        vss_i_c,
+                        vss_o_t := via(vss_o_c),
+                        vss_cc_t := via(vss_cc_c),
+                        vss_cm_t := via(vss_cm_c),
+                    ),
+                ),
+                t_cm := track(wire("cm", cm_ccr_t := via(cm_ccr), cm_cm_t := via(cm_cm_c))),
+                t_nbias := track(
+                    wire("nbias", nbias_b_t := via(nbias_b), nb_il, nb_cl_t := via(nb_cl)),
+                ),
+                t_sh_x1 := track(wire("vss", vss_pin, vss_o_c, vss_cm_c)),
+                t_xa := track(wire("xa", xa_i_c, xa_o_t := via(xa_o_c), xa_cc_t := via(xa_cc_c))),
+                t_xb := track(wire("xb", xb_i_c, xb_o_t := via(xb_o_c), xb_cc_t := via(xb_cc_c))),
+                t_sh_x2 := track(wire("vss", vss_pin, vss_o_c, vss_cm_c)),
+            ],
+            straps = [
+                strap("inn", [contacts(input_c, "inn"), inn_i_c], layer = "m3"),
+                strap("xa", [contacts(input_c, "xa"), xa_i_c], layer = "m3"),
+                strap(
+                    "ibias",
+                    [contacts(input_c, "ibias", cuts = "two_y"), ib_i_p := via(ib_i_c)],
+                    layer = "m5",
+                ),
+                strap("vss", [contacts(input_c, "vss"), vss_i_c], layer = "m4"),
+                strap("xb", [contacts(input_c, "xb"), xb_i_c], layer = "m3"),
+                strap("inp", [contacts(input_c, "inp"), inp_i_c], layer = "m3"),
+            ],
+        ),
+        output := frame(
+            columns = [
+                left_end(output_c),
+                outp_o_c := column("outp"),
+                xa_o_c := column("xa"),
+                vdd_o_c := column("vdd", width = 1200 if gf180 else None),
+                ib_o_c := column("ibias", layer = "m5"),
+                vss_o_c := column("vss", layer = "m4", width = 1200 if gf180 else None),
+                xb_o_c := column("xb"),
+                outn_o_c := column("outn"),
+                right_end(output_c),
+            ],
+            rows = [
+                output_c := cells(output_stage()),
+            ],
+            straps = [
+                strap(
+                    "outp",
+                    [contacts(output_c, "outp"), outp_o_p := via(outp_o_c)],
+                    layer = "m3",
+                ),
+                strap("xa", [contacts(output_c, "xa"), xa_o_p := via(xa_o_c)], layer = "m3"),
+                strap("vdd", [contacts(output_c, "vdd"), vdd_o_p := via(vdd_o_c)], layer = "m3"),
+                strap(
+                    "ibias",
+                    [contacts(output_c, "ibias", cuts = "two_y"), ib_o_p := via(ib_o_c)],
+                    layer = "m5",
+                ),
+                strap("vss", [contacts(output_c, "vss"), vss_o_p := via(vss_o_c)], layer = "m4"),
+                strap("xb", [contacts(output_c, "xb"), xb_o_p := via(xb_o_c)], layer = "m3"),
+                strap(
+                    "outn",
+                    [contacts(output_c, "outn"), outn_o_p := via(outn_o_c)],
+                    layer = "m3",
+                ),
+            ],
+        ),
+        compensation := frame(
+            columns = [
+                left_end(comp_c),
+                outp_cc_c := column("outp", to = "top", pin = "top"),
+                xa_cc_c := column("xa"),
+                vss_cc_c := column("vss", layer = "m4"),
+                xb_cc_c := column("xb"),
+                outn_cc_c := column("outn", to = "top", pin = "top"),
+                right_end(comp_c),
+            ],
+            rows = [
+                comp_c := cells(
+                    compensation_stage(),
+                    above = [
+                        t_cm_comp := track(
+                            wire(
+                                "cm",
+                                contacts(comp_c, "cm"),
+                                cm_ccr_p := via(cm_ccr),
+                                layer = "m2",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+            straps = [
+                strap(
+                    "outp",
+                    [contacts(comp_c, "outp"), outp_cc_p := via(outp_cc_c)],
+                    layer = "m3",
+                ),
+                strap("xa", [contacts(comp_c, "xa"), xa_cc_p := via(xa_cc_c)], layer = "m3"),
+                strap("vss", [contacts(comp_c, "vss"), vss_cc_p := via(vss_cc_c)], layer = "m4"),
+                strap("xb", [contacts(comp_c, "xb"), xb_cc_p := via(xb_cc_c)], layer = "m3"),
+                strap(
+                    "outn",
+                    [contacts(comp_c, "outn"), outn_cc_p := via(outn_cc_c)],
+                    layer = "m3",
+                ),
+            ],
+        ),
+        cmfb := frame(
+            columns = [
+                cm_ccr := column("cm"),
+                nb_cl := column("nbias"),
+                left_end(cmfb_c),
+                cm_cm_c := column("cm"),
+                cmfb_cm_c := column("cmfb"),
+                vdd_cm_c := column("vdd"),
+                vss_cm_c := column("vss", layer = "m4"),
+                vcm_cm_c := column("vcm", to = "bottom", pin = "bottom"),
+                right_end(cmfb_c),
+            ],
+            rows = [
+                cmfb_c := cells(
+                    cmfb_stage(),
+                    above = [
+                        t_nb_cmfb := track(
+                            wire(
+                                "nbias",
+                                nb_cl_p := via(nb_cl),
+                                contacts(cmfb_c, "nbias"),
+                                layer = "m2",
+                            ),
+                        ),
+                    ],
+                ),
+            ],
+            straps = [
+                strap("cm", [contacts(cmfb_c, "cm"), cm_cm_p := via(cm_cm_c)], layer = "m3"),
+                strap(
+                    "cmfb",
+                    [contacts(cmfb_c, "cmfb"), cmfb_cm_p := via(cmfb_cm_c)],
+                    layer = "m3",
+                ),
+                strap("vdd", [contacts(cmfb_c, "vdd"), vdd_cm_p := via(vdd_cm_c)], layer = "m3"),
+                strap("vss", [contacts(cmfb_c, "vss"), vss_cm_p := via(vss_cm_c)], layer = "m4"),
+                strap("vcm", [contacts(cmfb_c, "vcm"), vcm_cm_c], layer = "m3"),
+            ],
+        ),
+    ],
+    align = "top",
+    statements = [
+        width(["vdd", "vss"], 1600 if gf180 else 600, layers = ["m2"]),
+        least_gap(bias, input, 6000),
+        least_gap(input, output, 6000),
+        least_gap(output, compensation, 7000),
+        least_gap(compensation, cmfb, 12000),
+        most_gap(inp_i_c, cmfb_ir, 7000),
+        most_gap(cm_ccr, nb_cl, 1300),
+        most_gap(nb_cl, cm_cm_c, 3600),
+        above(vdd_il_t, vdd_il_p),
+        above(vdd_ir_t, vdd_ir_p),
+        above(ib_i_t, ib_i_p),
+        above(cmfb_i_t, cmfb_ir_p),
+        above(ib_o_t, ib_o_p),
+        above(vdd_o_t, vdd_o_p),
+        above(outp_o_t, outp_o_p),
+        above(outn_o_t, outn_o_p),
+        above(outp_cc_t, outp_cc_p),
+        above(outn_cc_t, outn_cc_p),
+        above(vdd_cm_t, vdd_cm_p),
+        above(cmfb_cm_t, cmfb_cm_p),
+        above(vss_b_p, vss_b_t),
+        above(nbias_b_p, nbias_b_t),
+        above(vss_o_p, vss_o_t),
+        above(xa_o_p, xa_o_t),
+        above(xb_o_p, xb_o_t),
+        above(vss_cc_p, vss_cc_t),
+        above(xa_cc_p, xa_cc_t),
+        above(xb_cc_p, xb_cc_t),
+        above(cm_ccr_p, cm_ccr_t),
+        above(vss_cm_p, vss_cm_t),
+        above(cm_cm_p, cm_cm_t),
+        above(nb_cl_p, nb_cl_t),
+    ],
+)

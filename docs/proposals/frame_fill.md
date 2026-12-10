@@ -54,6 +54,47 @@ and of the reports cited. Built so far across these pull requests:
   remains a known violation at the highest supply, with two ways to clear it in
   the block's README.
 
+- **step 4b (draft PR #370, left-to-right `fd_ota`):**
+  `blocks/fd_ota/fd_ota.stk` draws the five frames side by side with one subcell
+  per frame (`bias_cell`, `input_stage`, `output_stage`, `compensation_stage`,
+  `cmfb_stage`), `bias` unmirrored (R3), each symmetric frame mirrored about its
+  own vertical axis with `CCa`/`CCb` as a mirrored `capacitor_units` row (R1),
+  inter-frame routing verified by symmetry (R4), both step-13 workarounds
+  (`left_of(cm_ccr, nb_cl)` and `left_of(vss_pin, vss_b)`) and 13 redundant
+  same-frame `above(...)` orders removed, and `gf180mcuD`'s Miller capacitors
+  sized at `10 × 30.4 µm` to meet MP.9 with no `non_minimum_size` decline.
+  `blocks/fd_ota/fd_ota.spec` applies decision 25's 25-condition `after_layout`
+  subset to `slewing` and `common_mode_loop` on `sky130A` while keeping all 225
+  conditions on `gf180mcuD`. On both PDKs, pre-layout specs, DRC (0 rule
+  violations), LVS, matching, symmetry (0 parasitic mismatches, 0 fill-caused
+  exceptions), sign-off (with all source-on-body rows butted on gf180mcuD except
+  1-finger `M10`'s drain end), `fd_ota_strips_test` (tying each strip's axis to
+  its placed subcell), `max_area`, and `fd_ota_layout_golden.txtpb`
+  (`11,806.9 µm²` sky130A, `15,010.6 µm²` gf180mcuD after step 14 `#351`, MP.9
+  plates, and the post-layout fix) pass. Initial `sky130A` post-layout testing
+  under `#372` found two layout-induced failures — `phase_margin` `49.65 deg`
+  from `633.1 Ω` of compensation-path wiring resistance (`M1`/`M2`
+  drain→`RZ`→`CC`→`M6` drain) and `output_range` (`1.3016 V` mean, `45.37 mV`
+  3σ) from `SA`/`SB` LOD skew between `M16` (16f) vs `M13` (8f) and `M3`/`M4`
+  (dummies) vs `M10` (no dummies) driving the CMFB pair to an 82/18 % split —
+  resolved by splitting `M16` into two rows matching `M13 | M14` (8 fingers per
+  row on `sky130A`, 4 per row on `gf180mcuD`), adding `dummies = 1` on `M10`
+  (`sky130A`), and setting `rz_multiplier = 4`, `rz_length = 2.7 µm` on
+  `sky130A` (keeping all 30 pre-layout expectations passing on both PDKs —
+  `sky130A` worst pre-layout phase margin `61.45°` — while balancing
+  `ff/hl/-40 °C` and `sf/ll/125 °C` against the top-to-bottom layout in its
+  original frame order (`rz_length = 2.5 µm`), whose tied-terminal Miller-path
+  wiring resistance (`M1` drain → `RZa` → `CCa` → `M6a` drain) was `289.5 Ω`
+  lower (`340.6` vs `630.1 Ω`), bringing step 4a's reordered layout to 31/31
+  passing with `60.88°` worst phase margin under PR `#372`). Pre-layout specs
+  pass all 30 checked expectations on both PDKs (`area` runs only after layout);
+  `gf180mcuD`'s full 225-condition post-layout spec passes all 31/31
+  expectations (`outp_at_output_low_3sigma` improved `45.72 → 40.51 mV`), and
+  `sky130A`'s post-layout spec passes all 31/31 expectations (`Spec: OK`,
+  `"after layout, 25 of 225 conditions"`) measured locally with step 22's
+  ngspice patch (PR `#372`) applied (dependent on PR `#372` landing); PR `#370`
+  stays a draft until PR `#372` merges.
+
 - **#301 (step 5):** diagnosability of frames side by side. (a) The drawing
   gives each lowering request its diagram's frames and items (lowering.proto's
   `Parts`, draw/drawing_parts.rs). A conflict's narrowing drops them whole, by
@@ -887,7 +928,28 @@ it, but the diagram's rows and tracks are fixed in its text.
       together leave about 990 open orders, against about 600 for the pairs that
       lower, and every three frames together fail on both PDKs
       (notes/fd_ota_lowering/README.md on branch `t3/fd-ota-left-to-right-wip`).
-      So both layouts are drawn with a subcell per frame once step 7 lands.
+      So both layouts are drawn with a subcell per frame once step 7 lands. With
+      steps 7, 12, 14, 18, and 21 on `main`, the five-subcell left-to-right
+      diagram (`blocks/fd_ota/fd_ota.stk`, draft PR #370) lowers and passes
+      pre-layout specs (all 30 checked expectations on both PDKs; `area` runs
+      only after layout; `sky130A` worst pre-layout phase margin `61.45°`), DRC,
+      LVS, matching (with `10 × 30.4 µm` MP.9 plates on gf180mcuD), symmetry (0
+      mismatches, 0 fill-caused exceptions), sign-off, `fd_ota_strips_test`, and
+      its layout golden on both PDKs (`11,806.9 µm²` on sky130A, `15,010.6 µm²`
+      on gf180mcuD, after splitting `M16` into two rows matching `M13 | M14` — 8
+      fingers per row on sky130A, 4 per row on gf180mcuD — adding `dummies = 1`
+      on `M10` on sky130A, and setting `rz_multiplier = 4`, `rz_length = 2.7 µm`
+      on sky130A to resolve post-layout `SA`/`SB` mirror skew and balance
+      `ff/hl/-40 °C` against `sf/ll/125 °C` for both 4b and the top-to-bottom
+      layout in its original frame order (`rz_length = 2.5 µm`), whose
+      tied-terminal Miller-path wiring resistance (`M1` drain → `RZa` → `CCa` →
+      `M6a` drain) was `289.5 Ω` lower (`340.6` vs `630.1 Ω`) and whose
+      reordered layout at `2.7 µm` passes 31/31 with `60.88°` worst phase margin
+      under PR `#372`). `gf180mcuD` passes its full 225-condition post-layout
+      spec (all 31/31 expectations); `sky130A` applies decision 25's
+      25-condition `after_layout` subset on `slewing` and `common_mode_loop` and
+      passes all 31/31 expectations measured locally with step 22's ngspice
+      patch (PR `#372`) applied (dependent on PR `#372` landing).
 
 05. **Diagnosability of frames side by side.** Two problems that step 4b met,
     reproduced on branch `t3/fd-ota-left-to-right-wip` (its

@@ -2,6 +2,13 @@
 # SPDX-License-Identifier: Apache-2.0
 
 pvt = corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1)
+postlayout_transient = (
+    corners("tt") * temperatures(27) * supplies(1.0) * passive_corners("tt")
+    + corners("ss", "fs") * temperatures(-40, 125) * supplies(0.9)
+    * passive_corners("hh", "hl", "lh")
+    + corners("ff", "sf") * temperatures(-40, 125) * supplies(1.1)
+    * passive_corners("ll", "hl", "lh")
+)
 full_scale = (r().highest_output_per_supply - r().lowest_output_per_supply) * condition().vdd
 output_low = -full_scale / 2
 output_high = full_scale / 2
@@ -197,6 +204,16 @@ spec(
         "slewing": test(
             conditions = pvt * passive_corners(),
             measures = [up := bench().step_up, down := bench().step_down],
+            after_layout = after_layout(
+                conditions = postlayout_transient,
+                pdks = ["sky130A"],
+                why = """
+                    On sky130A's extracted netlist, full 225-condition transients exceed the
+                    post-layout budget. Post-layout checks nominal plus skewed extreme PVT and
+                    passive corners (including hl/lh for nulling-zero shifts) while
+                    frequency_response and output_swing check all 225 conditions in AC after layout.
+                """,
+            ),
             expect = [
                 at_least(
                     each({"up": up.slew_rising, "down": down.slew_rising}),
@@ -244,6 +261,16 @@ spec(
         "common_mode_loop": test(
             conditions = pvt * passive_corners(),
             measures = [down := bench().kick_down, up := bench().kick_up],
+            after_layout = after_layout(
+                conditions = postlayout_transient,
+                pdks = ["sky130A"],
+                why = """
+                    On sky130A's extracted netlist, full 225-condition transients exceed the
+                    post-layout budget. Post-layout checks nominal plus skewed extreme PVT and
+                    passive corners (including hl/lh for nulling-zero shifts) while
+                    frequency_response and output_swing check all 225 conditions in AC after layout.
+                """,
+            ),
             expect = [
                 at_most(
                     each({"down": down.settling_rising, "up": up.settling_rising}),
@@ -304,6 +331,10 @@ spec(
                 Input-referred offset from device mismatch, over 50 Monte Carlo samples at the
                 nominal condition, with the outputs where they idle.
             """,
+        ),
+        "area": test(
+            expect = [at_most(layout().area, r().max_area, label = "area")],
+            doc = "The layout's area.",
         ),
     },
 )

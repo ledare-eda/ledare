@@ -184,4 +184,9 @@ message FdOtaRequirements {
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "V"
   ];
+  // The most area of the cell that the layout generator draws.
+  ledare.Quantity max_area = 16 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "m^2"
+  ];
 }

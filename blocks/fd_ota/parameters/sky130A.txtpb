@@ -17,11 +17,14 @@ input {
   fingers: 16
 }
 # The NMOS unit: 20 uA in M10, three units of it in each load, two in the
-# CMFB amplifier's tail. 1 um long, as the Miller OTA's mirror.
+# CMFB amplifier's tail. 1 um long, as the Miller OTA's mirror. Four fingers
+# of 2 um, so that each load's twelve fall six to a place of the loads'
+# quad, an even number: each place then ends on vss at both ends, and the
+# row's dummies reach every finger (README.md, "Layout").
 load {
   w { um: 8 }
   l { um: 1 }
-  fingers: 2
+  fingers: 4
 }
 # The PMOS unit of the 20 uA bias diode, and its copies at the same current
 # density: 32 um at 1 um. Twice the Miller OTA's W/L, so that the tail M5
@@ -74,11 +77,17 @@ cmfb_load {
 cc_width { um: 16.4 }
 cc_length { um: 10.5 }
 cc_multiplier: 3
-# About 1.2 kohm a side, three strips of 2.5 um: the wider driver's
-# transconductance takes a smaller resistor for its zero (README.md,
-# "Sizing").
-rz_length { um: 2.5 }
-rz_multiplier: 3
+# About 0.93 kohm a side, four parallel strips of 2.7 um: the wider driver's
+# transconductance takes a smaller resistor for its zero, and four 2.7 um
+# strips balance the two worst post-layout phase-margin corners — ff/hl/-40 C
+# (over-damped by high RZ plus wiring R) and sf/ll/125 C (under-damped by low
+# RZ) — across both the left-to-right layout and the top-to-bottom layout
+# (whose tied-terminal Miller-path wiring resistance from M1 drain through RZa
+# and CCa to M6a drain is about 290 ohm lower in its original frame order,
+# 340.6 vs 630.1 ohm, and 300 ohm lower after frame reorder; README.md,
+# "Sizing" and "Post-layout diagnosis and fix (sky130A)").
+rz_length { um: 2.7 }
+rz_multiplier: 4
 # About 50 kohm a side, one strip of 45 um (387 ohm/sq, plus 610 ohm of
 # heads): it loads each output for the differential signal, so it stands
 # well above the second stage's output resistance, and with the CMFB pair's
