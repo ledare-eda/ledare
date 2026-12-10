@@ -3585,6 +3585,9 @@ impl Checker<'_> {
         let parameters = schema.message(&measurement.parameters);
         let mut bindings = BTreeMap::new();
         for argument in &instance.arguments {
+            // The argument's file, the look's where the look writes it,
+            // which its every diagnostic stands in.
+            let file = self.argument_file(&argument.name);
             let Some(field) = parameters.field_by_name(&argument.name) else {
                 self.error(
                     file,
@@ -3598,7 +3601,6 @@ impl Checker<'_> {
                 continue;
             };
             let name = &argument.name;
-            let file = self.argument_file(name);
             let value_at = argument_at(argument);
             let fixture_name = &instance.fixture.fixture.name;
             match (field_type(pool, field), &argument.value) {

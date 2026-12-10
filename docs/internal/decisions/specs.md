@@ -5504,7 +5504,11 @@ alone or as `monte_carlo(..., samples = n)`; no gradients' cases, which the
 drawn layout's fingers shift. `testbench(...)` in `altered(...)` names no
 fixture, as it replaces the parameters of the instance's own; an instance
 written whole is written as a bench writes one, its doc too, which an instance
-copied from the bench keeps, and is of no type named as `simulate`'s words,
+copied from the bench keeps, but names its fixture as a look reads the bench's,
+`logic_transfer(bench().transfer, ...)`, and inside `testbench(...)` too,
+`testbench(bench().transfer, ...)`: the bench's own spelling,
+`logic_transfer(transfer, ...)`, is refused in a look, where the fixture's name
+is bound in the bench alone; and it is of no type named as `simulate`'s words,
 `altered`, `bench`, `gradients` and `monte_carlo`, which a file reads as
 themselves. Two measures known by one name are refused, as each names its calls.
 `seeds` are samples' numbers, from 1, each once, one or more; `named`,
@@ -5557,22 +5561,32 @@ each fixture whose plots its query reads, a net's voltage of a net, a source's
 current of a voltage source, a path inside the block of the fixture's element of
 the block under test, and a terminal's current of an activity's query alone,
 which the test's pool and a pool of the look's own don't save yet; and a
-window's two bounds of one axis's unit, s or Hz. The look's program then matches
-each test's query's `where` against the test's conditions as the runner resolves
-them (`conditions::resolve`), from the spec and the PDK's conditions, its
-sign-off voltage limits among them, whose cap on a supply can drop or merge
-conditions, and of a look after layout against those that its check after layout
-runs, a subset where the test's `after_layout` narrows them, by the runner's own
-selection (`spec_runner::plan::effective_test`, whose indices into the full list
-a call's id keeps): a `where` that names an axis that the test's conditions
-don't state is refused, so that a test of no conditions, of one call at the
-nominal condition, refuses any, and each condition of a `where` agrees with a
-call that the pool runs on each axis that it names, a value of the block's own
-axis in either's unit; and it walks each path inside the block on the block's
-source schematic, a net's by the walk of a probe's path (`sim_names::probed`)
-and a terminal's by its instances, its device and the device's terminal. It
-reads the block under test of the block's spec pool before layout as it is
-before its children's forms are spliced into it
+window's two bounds of one axis's unit, s or Hz. The look's program then holds
+each test's query, with a `where` or without one, to the tests that the pool
+that it reads runs, the spec pool before layout or, of a look after layout, the
+pool after layout, as the pool's target gives the runner them
+(`spec_runner::plan::checked` on the tests that the pool's
+`RunnerPoolInfo.tests` name, the runner's `--test`): a query of a test that a
+sweep's variant's `tests` don't name, of one that measures a simulation that the
+block's `unsimulated` leaves out, or, before layout, of one that needs the drawn
+layout, which the pool before layout leaves out (`defers_layout`), is refused,
+the last naming `postlayout = True` where the block has a layout, whose check
+after layout runs it. It matches each test's query's `where` against the test's
+conditions as the runner resolves them (`conditions::resolve`), from the spec
+and the PDK's conditions, its sign-off voltage limits among them, whose cap on a
+supply can drop or merge conditions, and of a look after layout against those
+that its check after layout runs, a subset where the test's `after_layout`
+narrows them, by the runner's own selection
+(`spec_runner::plan::effective_test`, whose indices into the full list a call's
+id keeps): a `where` that names an axis that the test's conditions don't state
+is refused, so that a test of no conditions, of one call at the nominal
+condition, refuses any, and each condition of a `where` agrees with a call that
+the pool runs on each axis that it names, a value of the block's own axis in
+either's unit; and it walks each path inside the block on the block's source
+schematic, a net's by the walk of a probe's path (`sim_names::probed`) and a
+terminal's by its instances, its device and the device's terminal. It reads the
+block under test of the block's spec pool before layout as it is before its
+children's forms are spliced into it
 (`RunnerPoolInfo.unspliced_block_under_test`), so that it draws nothing: the
 spliced one would draw each child whose form is extracted, its layout, its
 extraction and its LVS, which a test holds no file that the check reads to be
@@ -5609,8 +5623,11 @@ test of no expectations is refused, and stays a spec's refusal); `where` matched
 against what a call simulated at (an instance's `at` would hide a test's own
 condition); `where` matched against each of a test's conditions after layout (a
 condition that its `after_layout` leaves out is one that the pool after layout
-never ran); the spliced block under test (a look of a variant whose child is
-extracted would draw the child's layout); every path that the schematic lacks
+never ran); a query of any test of the spec (a sweep's variant's pool plans the
+tests that its sweep names alone, and a pool before layout leaves out a test
+that needs the drawn layout, so that a look of another would read calls that its
+pool never ran); the spliced block under test (a look of a variant whose child
+is extracted would draw the child's layout); every path that the schematic lacks
 refused (a look after layout couldn't read a piece of an extracted wire, which
 only the extracted netlist has); the check in the runner's program (every spec
 pool's planning runs it, so an edit of a look's check would run each again).

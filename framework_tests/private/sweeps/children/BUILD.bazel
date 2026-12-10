@@ -3,8 +3,10 @@
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
+load("//ledare/spec/look:look.bzl", "ledare_look")
 load("//ledare/sweep:sweep.bzl", "ledare_sweep")
 load("//ledare/sweep:sweep_targets_test.bzl", "sweep_targets_test")
+load("//ledare/tests/look_test:look_test.bzl", "look_selects_tests_test")
 load("//LICENSES:lint.bzl", "license_check")
 
 # A sweep of a real parent, the buffer, whose variant changes a child's
@@ -74,6 +76,29 @@ ledare_sweep(
             "wp": {"um": 7.5},
         }}),
     },
+)
+
+# A look of the buffer at its own parameters (proposals/looks.md, step 3), of
+# its static levels' test, which the sweep's tests name alone: its check lets
+# a query read those tests alone that the variant's spec pool plans, so that
+# a query of the delay's test is refused, and that pool leaves out the tests
+# that need the drawn layout, which no check of the variant, which draws
+# none, runs.
+ledare_look(
+    name = "circuit_base_look",
+    src = "circuit_base.look",
+    block = ":circuit_base",
+    pdk = "sky130A",
+    reads = ["spec"],
+)
+
+look_selects_tests_test(
+    name = "circuit_base_look_selects_tests_test",
+    selection = [
+        "--test=test_static_levels",
+        "--defer-layout",
+    ],
+    target_under_test = ":circuit_base_look_check",
 )
 
 # Its record and its table. Small: it reads the build's outputs.

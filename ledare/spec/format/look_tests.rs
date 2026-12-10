@@ -428,6 +428,30 @@ fn a_measure_that_a_query_simulates_is_of_its_forms() {
     };
     assert_eq!(written.doc, "Its input.");
     assert_eq!(one(own, PLANS), Vec::<String>::new());
+    // It names its fixture as a look reads the bench's, bench().buffer,
+    // inside testbench(...) too; the bench's own spelling, which binds the
+    // fixture's name in the bench alone, is refused.
+    assert_eq!(
+        one(
+            "query(simulate = [own := operating_point(testbench(bench().biased, level = q(\"0.5 V\")), voltages = [\"out\"])])",
+            PLANS
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [own := operating_point(buffer, voltages = [\"inp\"])])",
+            PLANS
+        ),
+        ["look:3:55: a look reads a fixture of its bench as bench().buffer"]
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [own := operating_point(testbench(biased, level = q(\"0.5 V\")), voltages = [\"out\"])])",
+            PLANS
+        ),
+        ["look:3:65: a look reads a fixture of its bench as bench().biased"]
+    );
 }
 
 #[test]
@@ -841,6 +865,18 @@ fn a_query_that_simulates_types_what_its_measures_reach_of_the_bench() {
             PLANS
         ),
         ["look:3:69: span is of dimension V, and this is in s"]
+    );
+    // A parameter that the instance's type lacks is refused in the look,
+    // where the look writes it, and not in the bench, which writes the
+    // instance.
+    assert_eq!(
+        one(
+            "query(simulate = [low := altered(bench().swing, spanz = q(\"1 V\"))])",
+            PLANS
+        ),
+        [
+            "look:3:62: amplifier_swing has no parameter spanz: its parameters are source, output, span, step and falling"
+        ]
     );
     assert_eq!(
         one(

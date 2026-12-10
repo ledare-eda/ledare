@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The look's program's checks of what reads the block under test: a test's
-//! query's `where`, matched against the test's conditions as the runner
-//! resolves them on a PDK, and the paths inside the block that a look's
-//! columns read, walked on its schematic.
+//! query, against the tests that the pool that it reads runs, and its
+//! `where`, matched against the test's conditions as the runner resolves
+//! them on a PDK; and the paths inside the block that a look's columns
+//! read, walked on its schematic.
 
 use circuit_rust_proto::ledare::{
     Device, Instance, Module, Mosfet, Netlist, Package, Port, device, module,
@@ -13,7 +14,7 @@ use pdk_rust_proto::ledare::{DeviceClass, Pdk};
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::{Formulas, Inside, read_look, read_spec};
 
-use crate::{Fault, chosen, walked};
+use crate::{Fault, Pool, chosen, walked};
 
 /// A schematic of a stage whose top places an instance, `X1`, of a module
 /// of its own: each its nets, its ports and a MOSFET.
@@ -187,6 +188,11 @@ spec(
             ),
             expect = [at_least(condition().vdd, q("0 V"), label = "vdd")],
         ),
+        "area": test(expect = [at_most(layout().area, q("100 um^2"), label = "area")]),
+        "offset": test(
+            measures = [offsets := monte_carlo(bench().offset, samples = 5)],
+            expect = [at_most(sigma(offsets.offset), q("1 mV"), label = "offset")],
+        ),
     },
 )
 "#;
@@ -198,15 +204,30 @@ fn chosen_of(test: &str, written: &str) -> Vec<String> {
 }
 
 /// The faults of each query of a test, `test`, at `where`, a look's, after
-/// layout where `extracted`.
+/// layout where `extracted`, of a pool that runs each test.
 fn chosen_after(test: &str, written: &str, extracted: bool) -> Vec<String> {
+    chosen_in(test, Some(written), extracted, &Pool::default())
+}
+
+/// The faults of a query of a test, `test`, at `where` where it is given,
+/// a look's, after layout where `extracted`, that reads `pool`.
+fn chosen_in(test: &str, written: Option<&str>, extracted: bool, pool: &Pool) -> Vec<String> {
     let spec = read_spec(SPEC).expect("the spec reads");
     let formulas = Formulas::of(&spec.formulas, "spec").expect("its formulas");
+    let at = written.map_or(String::new(), |written| format!(", where = {written}"));
     let look = read_look(&format!(
-        "look(queries = {{\"q\": query(test = \"{test}\", where = {written})}})\n"
+        "look(queries = {{\"q\": query(test = \"{test}\"{at})}})\n"
     ))
     .expect("the look reads");
-    messages(chosen(&look, &spec, &formulas, "spec", &pdk(), extracted))
+    messages(chosen(
+        &look,
+        &spec,
+        &formulas,
+        "spec",
+        &pdk(),
+        extracted,
+        pool,
+    ))
 }
 
 #[test]
@@ -275,5 +296,91 @@ fn a_tests_query_after_layout_chooses_among_the_calls_that_its_check_after_layou
     assert_eq!(
         chosen_after("corners", "corners(\"ss\") * temperatures(125)", true),
         Vec::<String>::new()
+    );
+}
+
+#[test]
+fn a_tests_query_reads_a_test_that_its_pool_runs() {
+    let every = Pool::default();
+    for test in ["corners", "area", "offset"] {
+        assert_eq!(chosen_in(test, None, false, &every), Vec::<String>::new());
+    }
+    // A pool whose target's tests name some alone, a sweep's variant's,
+    // plans those alone, so that a query of another is refused, with a where
+    // or without one.
+    let some = Pool {
+        tests: vec!["test_plain".to_string(), "test_swept".to_string()],
+        ..Pool::default()
+    };
+    assert_eq!(chosen_in("plain", None, false, &some), Vec::<String>::new());
+    let unplanned = [
+        "query q reads test corners, which the block's pool doesn't plan: its target's tests name plain and swept alone",
+    ];
+    assert_eq!(chosen_in("corners", None, false, &some), unplanned);
+    assert_eq!(
+        chosen_in("corners", Some("corners(\"ss\")"), false, &some),
+        unplanned
+    );
+    // Before layout, a block's pool leaves a test that needs the drawn
+    // layout to its check after layout, where the block has one, and to no
+    // check, where it has none.
+    let before = Pool {
+        defers_layout: true,
+        layout: true,
+        ..Pool::default()
+    };
+    assert_eq!(
+        chosen_in("area", None, false, &before),
+        [
+            "query q reads test area, which the block's pool before layout leaves to its check after layout, as it reads the drawn cell's size, layout().area or layout().width: read it after layout, with postlayout = True"
+        ]
+    );
+    assert_eq!(
+        chosen_in("corners", None, false, &before),
+        Vec::<String>::new()
+    );
+    let layoutless = Pool {
+        defers_layout: true,
+        ..Pool::default()
+    };
+    assert_eq!(
+        chosen_in("area", None, false, &layoutless),
+        [
+            "query q reads test area, which no check of the block runs, as it reads the drawn cell's size, layout().area or layout().width, and it has no layout to draw"
+        ]
+    );
+    // A test that measures a simulation that the block's unsimulated leaves
+    // out no check runs.
+    let unsimulated = Pool {
+        unsimulated: vec!["monte_carlo".to_string()],
+        ..Pool::default()
+    };
+    assert_eq!(
+        chosen_in("offset", None, false, &unsimulated),
+        [
+            "query q reads test offset, which the block's checks don't run, as it measures monte_carlo, which the block's unsimulated leaves out"
+        ]
+    );
+    // A selection that the runner refuses the check refuses too.
+    let unknown = Pool {
+        tests: vec!["test_nothing".to_string()],
+        ..Pool::default()
+    };
+    assert_eq!(
+        chosen_in("plain", None, false, &unknown),
+        [
+            "the block's pool names tests that its spec lacks, test_nothing: its tests are test_corners, test_plain, test_swept, test_narrowed, test_area, test_offset"
+        ]
+    );
+    let leaves_none = Pool {
+        tests: vec!["test_plain".to_string()],
+        unsimulated: vec!["monte_carlo".to_string()],
+        ..Pool::default()
+    };
+    assert_eq!(
+        chosen_in("plain", None, false, &leaves_none),
+        [
+            "unsimulated names monte_carlo, but the spec has no test that measures monte_carlo(bench().<instance>, samples = n): remove it"
+        ]
     );
 }

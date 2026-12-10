@@ -10,16 +10,20 @@
 //! look check --look=PATH --bench=PATH --spec=PATH --descriptors=PATH
 //!     --parameters-type=NAME --requirements-type=NAME --block=PATH
 //!     [--type=NAME=PATH ...] [--reads=spec] [--reads=electromigration]
-//!     [--plans] [--postlayout] [--spliced] --out=PATH
+//!     [--plans] [--postlayout] [--spliced] [--test=test_<name> ...]
+//!     [--unsimulated=<kind> ...] [--defer-layout] [--layout] --out=PATH
 //! ```
 //!
 //! It checks the look against the bench, the spec and the block under test
 //! of the block's spec pool before layout, before its children's forms are
 //! spliced into it, which `--spliced` says its pool does, its target
-//! stating its sources by `--reads`, `--plans` and `--postlayout`, and
-//! writes `--out`, a line that says so and each path that it leaves to the
-//! look's tables, where it checks; else each diagnostic to stderr, and
-//! exits 1.
+//! stating its sources by `--reads`, `--plans` and `--postlayout`, and its
+//! queries of tests reading the pool that its target names, which runs the
+//! tests that `--test`, `--unsimulated` and `--defer-layout` select, as
+//! they select the runner's, where `--layout` says that the block has a
+//! layout (`spec_look::Pool`); and writes `--out`, a line that says so and
+//! each path that it leaves to the look's tables, where it checks; else
+//! each diagnostic to stderr, and exits 1.
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -28,7 +32,7 @@ use buffa::Message;
 use spec_fixtures::load::{Block, Text};
 use spec_format::{MeasurementType, Sources};
 
-const USAGE: &str = "usage: look check --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--spliced] --out=PATH";
+const USAGE: &str = "usage: look check --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--spliced] [--test=test_<name> ...] [--unsimulated=<kind> ...] [--defer-layout] [--layout] --out=PATH";
 
 /// A command's flags, each `--<name>=<value>` or a switch `--<name>`.
 struct Flags {
@@ -129,6 +133,19 @@ fn sources(flags: &Flags) -> Result<Sources, String> {
     Ok(sources)
 }
 
+/// The pool that the look's queries of tests read, as its target gives the
+/// runner its tests: `--test`, `--unsimulated` and `--defer-layout`, and
+/// `--layout` of a block with a layout.
+fn pool(flags: &Flags) -> spec_look::Pool {
+    let owned = |flag: &str| flags.all(flag).into_iter().map(str::to_string).collect();
+    spec_look::Pool {
+        tests: owned("--test"),
+        unsimulated: owned("--unsimulated"),
+        defers_layout: flags.switch("--defer-layout"),
+        layout: flags.switch("--layout"),
+    }
+}
+
 fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
     let flags = Flags::parse(
@@ -143,9 +160,17 @@ fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
             "--block",
             "--type",
             "--reads",
+            "--test",
+            "--unsimulated",
             "--out",
         ],
-        &["--plans", "--postlayout", "--spliced"],
+        &[
+            "--plans",
+            "--postlayout",
+            "--spliced",
+            "--defer-layout",
+            "--layout",
+        ],
     )
     .map_err(one)?;
     let (look_file, bench_file, spec_file) = (
@@ -182,6 +207,7 @@ fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
         block,
         sources(&flags).map_err(one)?,
         flags.switch("--spliced"),
+        &pool(&flags),
     )?;
     let mut written =
         format!("{look_file}: checked against its block's bench, spec and schematic\n");

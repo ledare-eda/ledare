@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "levels": query(
+            test = "static_levels",
+            where = corners("ss"),
+            columns = [v("out")],
+            doc = "The buffer's transfer curve at ss, which its spec pool before layout simulated.",
+        ),
+    },
+)

@@ -14,6 +14,11 @@
 //! (`spec_format::check_look`); then what the format's crate can't check of
 //! it, which reads the block under test:
 //!
+//! - each query of a test, against the tests that the pool that it reads
+//!   runs, as its target gives the runner them: those that its `tests`
+//!   name, but those that its block's `unsimulated` leaves out and, of a
+//!   pool before layout of a block with a layout, those that need the drawn
+//!   layout, which its check after layout runs (`Pool`, `left_out`);
 //! - each query of a test's `where`, matched against the test's conditions
 //!   as the runner resolves them, from the spec and the PDK's conditions, its
 //!   sign-off voltage limits among them, whose cap on a supply can drop
@@ -44,11 +49,11 @@ use pdk_rust_proto::ledare::Pdk;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Text, loaded};
 use spec_format::axes::TestAxes;
-use spec_format::model::{Look, Spec, query};
+use spec_format::model::{Look, Spec, measure, query};
 use spec_format::{
     At, Diagnostic, File, Formulas, Inside, Sources, VOLTAGE, check_look, read_look,
 };
-use spec_runner::plan::effective_test;
+use spec_runner::plan::{checked, effective_test};
 
 #[cfg(test)]
 mod tests;
@@ -57,12 +62,31 @@ mod tests;
 /// look's text.
 pub type Fault = (Option<At>, String);
 
+/// What the pool that a look's queries of tests read, the block's spec
+/// pool before layout or, of a look after layout, its pool after layout,
+/// runs of its spec's tests, as its target gives the runner them
+/// (ledare/spec/simulation.bzl): those that its `tests` name, each as a
+/// report names it, `test_<name>`, or every one where it names none (the
+/// runner's `--test`); but those that measure a simulation that the
+/// block's `unsimulated` leaves out (`--unsimulated`), and, where it
+/// `defers_layout`, a pool before layout, those that need the drawn
+/// layout (`--defer-layout`), which the block's check after layout runs
+/// where it has a `layout`, and none where it has none.
+#[derive(Clone, Debug, Default)]
+pub struct Pool {
+    pub tests: Vec<String>,
+    pub unsimulated: Vec<String>,
+    pub defers_layout: bool,
+    pub layout: bool,
+}
+
 /// Checks `look`, a look's text, against `bench` and `spec`, its block's,
 /// and `block`, what the block's spec check reads of it before its
 /// children's forms are spliced into it, where `spliced` says that its pool
-/// splices them, its target stating `sources`: each path that the check
-/// leaves to the look's tables, as a reader sees it in the look's text; or
-/// every diagnostic, each as a reader sees it in its file.
+/// splices them, its target stating `sources`, and its queries of tests
+/// reading `pool`: each path that the check leaves to the look's tables, as
+/// a reader sees it in the look's text; or every diagnostic, each as a
+/// reader sees it in its file.
 pub fn check(
     look: Text,
     bench: Text,
@@ -70,6 +94,7 @@ pub fn check(
     block: Block,
     sources: Sources,
     spliced: bool,
+    pool: &Pool,
 ) -> Result<Vec<String>, Vec<String>> {
     let loaded = loaded(bench, spec, block)?;
     let render = |diagnostics: &[Diagnostic]| -> Vec<String> {
@@ -102,6 +127,7 @@ pub fn check(
         &loaded.spec_file,
         pdk,
         sources.postlayout,
+        pool,
     );
     let schematic = loaded
         .block
@@ -143,16 +169,18 @@ pub fn check(
     Err(render(&placed(faults)))
 }
 
-/// Each fault of `look`'s queries of a test's `where`, against `spec`'s
-/// tests' conditions as the runner resolves them on `pdk`, each test's
-/// expanded through the spec's formulas, `formulas`, of `spec_file`, and of
-/// those the ones that its pool runs, after layout where `extracted`, a
-/// subset where the test's `after_layout` narrows them (`effective_test`,
-/// whose indices into the full list a call's id keeps): an axis that where
-/// names and the test's conditions don't state, or a condition of where's
-/// that agrees with no call that the pool runs. A where is matched against
-/// the test's own conditions, as the spec writes them, and not against what
-/// a call simulated at, which an instance's `at` changes.
+/// Each fault of `look`'s queries of a test: a test that `pool`, which they
+/// read, doesn't run (`left_out`), whatever their `where`; and of a
+/// `where`, against `spec`'s tests' conditions as the runner resolves them
+/// on `pdk`, each test's expanded through the spec's formulas, `formulas`,
+/// of `spec_file`, and of those the ones that its pool runs, after layout
+/// where `extracted`, a subset where the test's `after_layout` narrows them
+/// (`effective_test`, whose indices into the full list a call's id keeps):
+/// an axis that where names and the test's conditions don't state, or a
+/// condition of where's that agrees with no call that the pool runs. A
+/// where is matched against the test's own conditions, as the spec writes
+/// them, and not against what a call simulated at, which an instance's `at`
+/// changes.
 pub fn chosen(
     look: &Look,
     spec: &Spec,
@@ -160,18 +188,40 @@ pub fn chosen(
     spec_file: &str,
     pdk: &Pdk,
     extracted: bool,
+    pool: &Pool,
 ) -> Vec<Fault> {
     let (own, _) = Formulas::new(&look.formulas);
     let mut faults = Vec::new();
+    let asks_tests = look
+        .queries
+        .iter()
+        .any(|asked| matches!(asked.source, Some(query::Source::Test(_))));
+    // What the pool leaves out, of a look that reads a test alone, as the
+    // runner refuses a selection that it can't run whatever its looks.
+    let left = if asks_tests {
+        match left_out(spec, pool) {
+            Ok(left) => left,
+            Err(why) => return vec![(None, why)],
+        }
+    } else {
+        HashMap::new()
+    };
     for asked in &look.queries {
         let Some(query::Source::Test(named)) = &asked.source else {
             continue;
         };
-        let Some(written) = asked.r#where.as_option() else {
-            continue;
-        };
         // A test that the spec lacks the format's check refuses.
         let Some(test) = spec.tests.iter().find(|found| found.name == named.name) else {
+            continue;
+        };
+        if let Some(why) = left.get(&test.name) {
+            faults.push((
+                At::of(&named.place),
+                format!("query {} reads test {}, {why}", asked.name, test.name),
+            ));
+            continue;
+        }
+        let Some(written) = asked.r#where.as_option() else {
             continue;
         };
         let place = written.axes.first().and_then(|axis| At::of(&axis.place));
@@ -261,6 +311,86 @@ pub fn chosen(
         }
     }
     faults
+}
+
+/// Of `spec`'s tests, by name, why `pool` runs none of each that it leaves
+/// out, as a fault of a query of it ends: one that its tests don't name;
+/// one that measures a simulation that its unsimulated leaves out; one that
+/// needs the drawn layout, which a pool before layout leaves to the block's
+/// check after layout, of a block with a layout (`spec_runner::plan::checked`,
+/// on the tests that the pool's tests name, as the runner selects them); or
+/// why the runner refuses the pool's selection.
+fn left_out(spec: &Spec, pool: &Pool) -> Result<HashMap<String, String>, String> {
+    let known: Vec<String> = spec
+        .tests
+        .iter()
+        .map(|test| format!("test_{}", test.name))
+        .collect();
+    let unknown: Vec<&str> = pool
+        .tests
+        .iter()
+        .filter(|name| !known.contains(name))
+        .map(String::as_str)
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!(
+            "the block's pool names tests that its spec lacks, {}: its tests are {}",
+            unknown.join(", "),
+            known.join(", ")
+        ));
+    }
+    let named = |name: &str| pool.tests.is_empty() || pool.tests.contains(&format!("test_{name}"));
+    let mut selected = spec.clone();
+    selected.tests.retain(|test| named(&test.name));
+    let tests = checked(&selected, &pool.unsimulated, pool.defers_layout)?;
+    let planned: Vec<&str> = selected
+        .tests
+        .iter()
+        .map(|test| test.name.as_str())
+        .collect();
+    let mut left = HashMap::new();
+    for test in &spec.tests {
+        let name = test.name.as_str();
+        let why = if !named(name) {
+            format!(
+                "which the block's pool doesn't plan: its target's tests name {} alone",
+                listed(&planned)
+            )
+        } else if let Some((_, why)) = tests
+            .left_to_layout
+            .iter()
+            .find(|(found, _)| found.name == name)
+        {
+            if pool.layout {
+                format!(
+                    "which the block's pool before layout leaves to its check after layout, as {why}: read it after layout, with postlayout = True"
+                )
+            } else {
+                format!("which no check of the block runs, as {why}, and it has no layout to draw")
+            }
+        } else if !tests.run.iter().any(|found| found.name == name) {
+            let mut kinds: Vec<&str> = test
+                .measures
+                .iter()
+                .filter_map(|found| match found.population {
+                    Some(measure::Population::MonteCarlo(_)) => Some("monte_carlo"),
+                    Some(measure::Population::Gradients(_)) => Some("gradients"),
+                    None => None,
+                })
+                .filter(|kind| pool.unsimulated.iter().any(|left| left == kind))
+                .collect();
+            kinds.sort_unstable();
+            kinds.dedup();
+            format!(
+                "which the block's checks don't run, as it measures {}, which the block's unsimulated leaves out",
+                listed(&kinds)
+            )
+        } else {
+            continue;
+        };
+        left.insert(test.name.clone(), why);
+    }
+    Ok(left)
 }
 
 /// Whether `call`, a test's condition, agrees with `choice`, a condition of

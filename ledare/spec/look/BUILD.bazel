@@ -17,9 +17,10 @@ package(
 
 # The crate `spec_look`: a look checked against its block's bench, spec,
 # block under test and schematic, through the format's crate, the runner's
-# loading and conditions modules and its plan's effective conditions of a
-# test after layout (`effective_test`). It links the runner's crate, which
-# no pool's planning links back, so that an edit of it runs no pool again.
+# loading and conditions modules, its plan's selection of the tests that a
+# pool runs (`checked`) and its effective conditions of a test after layout
+# (`effective_test`). It links the runner's crate, which no pool's planning
+# links back, so that an edit of it runs no pool again.
 rust_library(
     name = "look_rust",
     srcs = [
@@ -56,9 +57,10 @@ rust_binary(
     ],
 )
 
-# The crate's tests: a test's query's where against its test's conditions
-# as the runner resolves them, and the paths inside a block walked on its
-# schematic. Small: well under a second.
+# The crate's tests: a test's query against the tests that its pool runs,
+# its where against its test's conditions as the runner resolves them, and
+# the paths inside a block walked on its schematic. Small: well under a
+# second.
 rust_test(
     name = "look_test",
     size = "small",

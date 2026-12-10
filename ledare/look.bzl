@@ -53,6 +53,15 @@ def _look_check_impl(ctx):
     # only the spliced netlist has the check leaves to the tables' action,
     # which reads the pool (`--spliced`).
     block = ctx.attr.spec_pool[RunnerPoolInfo].unspliced_block_under_test
+
+    # The pool that the look's queries of tests read, after layout its pool
+    # after layout, else the spec pool before layout, whose tests the check
+    # selects as the runner selects them: those that its target's tests name,
+    # but those that the block's unsimulated leaves out and, before layout,
+    # those that need the drawn layout, which a block with a layout leaves to
+    # its check after layout.
+    tested = ctx.attr.postlayout_pool if ctx.attr.postlayout and ctx.attr.postlayout_pool else ctx.attr.spec_pool
+    pool = tested[RunnerPoolInfo]
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
     single_cpu_action(
         ctx,
@@ -75,6 +84,12 @@ def _look_check_impl(ctx):
         ] + (["--plans"] if ctx.attr.plans else []) + (["--postlayout"] if ctx.attr.postlayout else []) + (
             ["--spliced"] if getattr(info, "carries_forms", False) else []
         ) + [
+            "--test=" + test
+            for test in pool.tests
+        ] + [
+            "--unsimulated=" + kind
+            for kind in sorted(info.unsimulated)
+        ] + (["--defer-layout"] if pool.defers_layout else []) + (["--layout"] if info.layout else []) + [
             "--out=" + out.path,
         ],
         inputs = [ctx.file.src, data.bench, data.spec, data.descriptors, block] + [found.description for found in data.types],
@@ -100,8 +115,11 @@ def _look_check_impl(ctx):
 # it is before its children's forms are spliced into it. What it doesn't
 # prove, the tables' action holds (proposals/looks.md, step 4): a path inside
 # the block that only an extracted netlist has, the post-layout pool's or the
-# spliced children's, which it reports as left there. Small: one action of the
-# look's program, which the test's script only reads.
+# spliced children's, which it reports as left there. Of the spec's tests, it
+# lets a query read those alone that the pool that it reads runs, as its
+# RunnerPoolInfo's `tests` and `defers_layout` and the block's `unsimulated`
+# select them. Small: one action of the look's program, which the test's
+# script only reads.
 _look_check_test = rule(
     implementation = _look_check_impl,
     test = True,

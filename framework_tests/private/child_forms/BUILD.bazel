@@ -31,7 +31,7 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verificati
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare/spec/look:look.bzl", "ledare_look")
 load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
-load("//ledare/tests/look_test:look_test.bzl", "look_draws_nothing_test", "look_reaches_test", "look_reads_unspliced_test")
+load("//ledare/tests/look_test:look_test.bzl", "look_draws_nothing_test", "look_reaches_test", "look_reads_unspliced_test", "look_selects_tests_test")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(":pool_inspect.bzl", "pool_inspection")
@@ -154,6 +154,34 @@ look_reads_unspliced_test(
     target_under_test = ":buffer_parent_extracted_look_check",
 )
 
+# Its pool before layout leaves out the tests that need the drawn layout,
+# which no check of the variant, which draws none, runs.
+look_selects_tests_test(
+    name = "buffer_parent_extracted_look_selects_tests_test",
+    selection = ["--defer-layout"],
+    target_under_test = ":buffer_parent_extracted_look_check",
+)
+
+# A look before layout of the buffer, which its child is, of its static
+# levels' test: the buffer's pool before layout leaves out the tests that
+# need its drawn layout, its area's, to its check after layout.
+ledare_look(
+    name = "buffer_levels_look",
+    src = "buffer_levels.look",
+    block = "//blocks/buffer",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+
+look_selects_tests_test(
+    name = "buffer_levels_look_selects_tests_test",
+    selection = [
+        "--defer-layout",
+        "--layout",
+    ],
+    target_under_test = ":buffer_levels_look_check",
+)
+
 # A look after layout of the buffer, which its child is, of a query that
 # simulates alone: its target names the buffer's pool after layout, as the
 # look's own pool would read its extracted netlist, which a block without a
@@ -165,6 +193,14 @@ ledare_look(
     pdk = "gf180mcuD",
     plans = True,
     postlayout = True,
+)
+
+# Its queries of tests would read the buffer's pool after layout, which
+# runs each of its tests.
+look_selects_tests_test(
+    name = "buffer_simulated_look_selects_tests_test",
+    selection = ["--layout"],
+    target_under_test = ":buffer_simulated_look_check",
 )
 
 look_reaches_test(

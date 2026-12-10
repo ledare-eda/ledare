@@ -5,8 +5,10 @@
 package of its own reaches a block's pool that is private to the block's
 package, through the label that `ledare_look`, defined in //ledare, derives;
 that its action reads the block under test before its children's forms are
-spliced into it; and that no file that it reads, at any depth, is made by a
-layout's, its extraction's, its LVS's or a splice's action."""
+spliced into it; that no file that it reads, at any depth, is made by a
+layout's, its extraction's, its LVS's or a splice's action; and that its
+action selects the spec's tests as the runner of the pool that its queries
+of tests read selects them."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:internal.bzl", "INTERNAL")
@@ -246,4 +248,34 @@ look_reads_unspliced_test = analysistest.make(
         "checked": attr.label(aspects = [_blocks_aspect], mandatory = True),
         "made_of": attr.string_list(),
     },
+)
+
+# The look's program's arguments that select the spec's tests that the pool
+# that a look's queries of tests read runs, as its runner's do, and the one
+# that says that the block has a layout (ledare/spec/look/main.rs).
+_SELECTION = ["--test=", "--unsimulated=", "--defer-layout", "--layout"]
+
+def _selects_tests_impl(ctx):
+    env = analysistest.begin(ctx)
+    checks = [action for action in analysistest.target_actions(env) if action.mnemonic == "LedareLookCheck"]
+    asserts.equals(env, 1, len(checks), "the look's check's actions")
+    if checks:
+        selection = [
+            argument
+            for argument in checks[0].argv
+            if [prefix for prefix in _SELECTION if argument == prefix or (prefix.endswith("=") and argument.startswith(prefix))]
+        ]
+        asserts.equals(env, ctx.attr.selection, selection, "the arguments of the check's action that select the spec's tests")
+    return analysistest.end(env)
+
+# Tests that a look's `<name>_check`, the target under test, gives its
+# program `selection`, in order, of the arguments that select the spec's
+# tests: the `--test` of each that the pool that its queries of tests read
+# plans alone, a sweep's variant's, `--unsimulated` of each simulation that
+# the block's checks leave out, `--defer-layout` of a pool before layout,
+# whose runner leaves out the tests that need the drawn layout, and
+# `--layout` of a block with a layout, whose check after layout runs them.
+look_selects_tests_test = analysistest.make(
+    _selects_tests_impl,
+    attrs = {"selection": attr.string_list()},
 )
