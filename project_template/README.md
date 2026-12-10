@@ -27,7 +27,11 @@ specified by the project and Ledare. Pinning these dependencies in
 If your project already has a copy of the template's `.bazelrc`, update
 `--macos_minimum_os` and `--host_macos_minimum_os` in its `build:macos` settings
 to `15.0` or higher. These settings apply when Bazel builds KLayout as a target
-or as a build tool.
+or as a build tool. Also set its two lines of path mapping,
+`--experimental_output_paths=strip` and `--modify_execution_info`, as the
+template's `.bazelrc` sets them, unless your project runs its actions with
+`--spawn_strategy=local`; the comment beside them there says what they share and
+what they cost.
 
 ### Configure Bazel caching (optional)
 

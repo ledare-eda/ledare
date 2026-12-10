@@ -735,11 +735,12 @@ colon marks where the path ends.
 ## Path mapping in the project template
 
 Two lines of a project's `.bazelrc` key a solver session by its request alone,
-so that a session that one pool simulated is a cache hit for every other.
-[project_template/.bazelrc](../../project_template/.bazelrc) carries them
-commented out. Without them a pool of a look's own simulates again every session
-that its block's check simulated, and so does a sweep's variant. This proposal
-sets them in the template. A trace of a test or an activity doesn't need them.
+so that a session that one pool simulated is answered from a disk or remote
+cache for every other.
+[project_template/.bazelrc](../../project_template/.bazelrc) carried them
+commented out, and sets them since step 2. Without them a pool of a look's own
+simulates again every session that its block's check simulated, and so does a
+sweep's variant. A trace of a test or an activity doesn't need them.
 
 The cost is what the template's comment states: the lines act on the whole
 build, they change the keys of every Rust, C++ autoconf and Clippy action once,
