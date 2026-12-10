@@ -271,7 +271,11 @@ fn each_file_that_a_deck_writes_is_its_commands() {
         let output = |name: String| format!("{OUTPUT}/{prefix}{name}");
         for seed in [0u32, 1, 12, 40] {
             for index in [0usize, 4, 10] {
-                for path in [output(plot(seed, index)), output(noise_plot(seed, index))] {
+                for path in [
+                    output(plot(seed, index)),
+                    output(noise_plot(seed, index)),
+                    output(shunt_plot(seed, index)),
+                ] {
                     assert!(is_output(&path, File::Plot), "{path:?}");
                     assert!(!is_output(&path, File::Point), "{path:?}");
                 }
@@ -293,6 +297,9 @@ fn each_file_that_a_deck_writes_is_its_commands() {
         format!("{OUTPUT}/../escape.raw"),
         format!("{OUTPUT}/one.raw"),
         format!("{OUTPUT}/3_4_noise_noise.raw"),
+        format!("{OUTPUT}/3_4_shunt_shunt.raw"),
+        format!("{OUTPUT}/3_4_noise_shunt.raw"),
+        format!("{OUTPUT}/3_shunt.raw"),
         format!("{OUTPUT}/m_3_0.raw"),
         format!("{OUTPUT}/03_0.raw"),
         "/dev/stderr".to_string(),
@@ -338,6 +345,8 @@ fn each_control_line_that_a_formatter_writes_is_recognized() {
         for name in NAMES {
             lines.push(alter(&source(VOLTAGE, name), *value));
             lines.push(alter(&source(CURRENT, name), *value));
+            lines.push(alter_ac(&source(VOLTAGE, name), *value));
+            lines.push(alter_ac(&source(CURRENT, name), *value));
         }
     }
     let mut vectors: Vec<String> = Vec::new();
@@ -380,6 +389,7 @@ fn each_control_line_that_a_formatter_writes_is_recognized() {
         for seed in [0u32, 12] {
             lines.push(write_plot(&output(plot(seed, 3))));
             lines.push(write_plot(&output(noise_plot(seed, 3))));
+            lines.push(write_plot(&output(shunt_plot(seed, 3))));
             lines.push(set_point(&output(point(seed))));
             lines.push(set_listed(&output(listing(seed))));
             for negated in [false, true] {
@@ -443,6 +453,11 @@ fn a_control_line_that_no_formatter_writes_is_refused() {
         "alter VVIN dc = 1e-3",
         "alter VVIN dc=1.0",
         "alter V.xdut.vvin dc = 1.0",
+        "alter VVIN acmag = 1e-3",
+        "alter VVIN acmag=1.0",
+        "alter VVIN ac = 1.0",
+        "alter VVIN acphase = 0.0",
+        "alter RR1 acmag = 1.0",
         "dc VVIN 0.0 1.8",
         "dc VVIN 0 1.8 0.01",
         "dc RR1 0.0 1.8 0.01",

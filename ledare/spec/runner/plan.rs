@@ -586,8 +586,16 @@ impl Planner<'_> {
             .as_option()
             .map(|package| package.top.clone())
             .ok_or("a fixture without its testbench")?;
-        let (parameters, call_probes) =
-            parameters(check, instance, measurement, fixture, &bench_scope)?;
+        let Bound {
+            parameters,
+            probes: call_probes,
+            terminals,
+        } = parameters(check, instance, measurement, fixture, &bench_scope)?;
+        // A terminal's own walk, before any type runs, through the
+        // schematic of an extracted block (ledare/sim/compile/terminal.rs).
+        for terminal in &terminals {
+            resolved_terminal(&testbench, terminal)?;
+        }
         if let Some(held) = self
             .planned
             .get(&measurement.name)
@@ -652,23 +660,52 @@ impl Planner<'_> {
     }
 }
 
+/// An instance's parameters as [`parameters`] binds them: its message, and
+/// the paths that its `ledare.Probe` and its `ledare.Terminal` roles bind,
+/// each in argument order.
+struct Bound {
+    parameters: protocol::Packed,
+    probes: Vec<String>,
+    terminals: Vec<String>,
+}
+
+/// The terminal `path` that a `ledare.Terminal` role binds, found in
+/// `fixture`'s testbench by the terminal walk, an extracted block's devices
+/// through its source schematic (`Annotated.schematic`); or why it names
+/// none, which is the call's error, before any type runs.
+fn resolved_terminal(fixture: &compile::Fixture, path: &str) -> Result<(), String> {
+    let package = fixture
+        .testbench
+        .as_option()
+        .ok_or("a fixture without its testbench")?;
+    sim_compile_terminal::terminal_with(package, path, |module| {
+        fixture
+            .annotated
+            .iter()
+            .find(|annotated| annotated.module == module)
+            .and_then(|annotated| annotated.schematic.as_option())
+    })?;
+    Ok(())
+}
+
 /// `instance`'s parameters, a message of `measurement`'s parameters
 /// type, each argument evaluated in `scope` and each role bound to what
 /// its argument names of `fixture`, together with every bound `ledare.Probe`
-/// path in argument order.
+/// and `ledare.Terminal` path in argument order.
 fn parameters(
     check: &Check,
     instance: &Instance,
     measurement: &MeasurementType,
     fixture: &Fixture,
     scope: &Scope,
-) -> Result<(protocol::Packed, Vec<String>), String> {
+) -> Result<Bound, String> {
     let file = check.bench_file;
     let pool = &check.pool;
     let mut message = DynamicMessage::new_by_name(pool.clone(), &measurement.parameters)
         .ok_or_else(|| format!("the descriptors have no {}", measurement.parameters))?;
     let descriptor = pool.message(message.message_index());
     let mut probes = Vec::new();
+    let mut terminals = Vec::new();
     for given in &instance.arguments {
         let name = &given.name;
         let field = descriptor
@@ -678,8 +715,10 @@ fn parameters(
             (FieldType::Role { role, repeated }, Some(argument::Value::Reference(one)))
                 if !repeated =>
             {
-                if role.binds == Binds::Probe {
-                    probes.push(one.name.clone());
+                match role.binds {
+                    Binds::Probe => probes.push(one.name.clone()),
+                    Binds::Terminal => terminals.push(one.name.clone()),
+                    Binds::Net | Binds::Element(_) => {}
                 }
                 bound(check, fixture, role.binds, role.message, name, &one.name)?
             }
@@ -688,8 +727,10 @@ fn parameters(
             {
                 let mut roles = Vec::new();
                 for one in &many.names {
-                    if role.binds == Binds::Probe {
-                        probes.push(one.name.clone());
+                    match role.binds {
+                        Binds::Probe => probes.push(one.name.clone()),
+                        Binds::Terminal => terminals.push(one.name.clone()),
+                        Binds::Net | Binds::Element(_) => {}
                     }
                     roles.push(bound(
                         check,
@@ -766,14 +807,15 @@ fn parameters(
             .try_set(field, value)
             .map_err(|error| format!("{name}: {error}"))?;
     }
-    Ok((
-        protocol::Packed {
+    Ok(Bound {
+        parameters: protocol::Packed {
             type_name: measurement.parameters.clone(),
             payload: message.encode_to_vec(),
             ..Default::default()
         },
         probes,
-    ))
+        terminals,
+    })
 }
 
 /// A role's message, of the full name `message`, binding `name`, what

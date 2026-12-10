@@ -101,6 +101,11 @@ message SwingParameters {
   bool falling = 5;
 }
 
+// A loop broken at a terminal of the block under test.
+message BreakParameters {
+  ledare.Terminal broken_at = 1;
+}
+
 message SwingResult {
   repeated double output = 1;
   ledare.Quantity high = 2 [(ledare.dimension) = "V"];

@@ -268,6 +268,10 @@ pub enum Binds {
     /// element's name, any instances' inside it and the net's, joined by a
     /// slash, `DUT/tail`.
     Probe,
+    /// A terminal of a device inside the block under test, by its path, the
+    /// block's element's name and its instances', joined by a slash, and the
+    /// device's and the terminal's, joined by a dot, `DUT/M11.g`.
+    Terminal,
 }
 
 /// A role: the message whose full name marks a field of a type's parameters
@@ -291,6 +295,9 @@ impl Role {
             Binds::Probe => {
                 "a net inside the block under test, by its path, as DUT/tail".to_string()
             }
+            Binds::Terminal => "a MOSFET's drain, gate or source inside the block under test, \
+                 by its path, as DUT/M11.g"
+                .to_string(),
         }
     }
 }
@@ -311,6 +318,10 @@ pub const ROLES: &[Role] = &[
     Role {
         message: "ledare.Probe",
         binds: Binds::Probe,
+    },
+    Role {
+        message: "ledare.Terminal",
+        binds: Binds::Terminal,
     },
 ];
 

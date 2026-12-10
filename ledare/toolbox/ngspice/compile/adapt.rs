@@ -15,13 +15,17 @@ use crate::process::Process;
 use buffa::{EnumValue, MessageField};
 use circuit::canonical;
 use circuit::devices::Kind as DeviceKind;
-use circuit_rust_proto::ledare::{Module, Package, SourceValue, device, module};
+use circuit_rust_proto::ledare::{
+    Connection, CurrentSource, Device, Module, Netlist, Package, Port, SourceValue, VoltageSource,
+    device, module, port,
+};
 use compile_rust_proto::ledare::sim as compile;
 use ledare_literals::quoted;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::gradient::{Gradient, Place};
 use crate::mismatch::{Estimated, Unit};
+use crate::spice_writer;
 
 /// The typical passive corner at which a condition naming none
 /// simulates.
@@ -781,6 +785,371 @@ pub fn driven(fixture: &ExtractedFixture, drives: &[Drive]) -> Result<ExtractedF
     })
 }
 
+/// The probe that a break adds to its testbench ([`broken`]), by the names
+/// that it gives them there: the node of the device's side and the net of
+/// the net's side, nets of the testbench's own module; the series voltage
+/// source from the node to the net, whose current is ngspice's `i(V)` from
+/// the node through it to the net; and the shunt current source from ground
+/// into the node; and the testbench's own nets that the break adds, the
+/// node and, where the terminal's net reaches the testbench through no port
+/// of the block's, the net.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Probe {
+    pub node: String,
+    pub net: String,
+    pub series: String,
+    pub shunt: String,
+    pub added: Vec<String>,
+}
+
+/// The AC magnitude of the probe's series source in the netlist, of its
+/// first run, the series voltage injection's, which the deck alters for
+/// each run (deck.rs).
+pub const SERIES_VOLTS: f64 = 1.0;
+
+/// A port of a module that a break adds, which carries the node or the net
+/// up the path, joined at its parent as a signal.
+fn break_port(name: &str) -> Port {
+    Port {
+        name: name.to_string(),
+        direction: EnumValue::from(port::Direction::INOUT),
+        role: EnumValue::from(port::Role::SIGNAL),
+        ..Default::default()
+    }
+}
+
+/// The netlist of `module`, of the path of the terminal `path`.
+fn path_netlist<'a>(module: &'a mut Module, path: &str) -> Result<&'a mut Netlist, String> {
+    match &mut module.body {
+        Some(module::Body::Netlist(netlist)) => Ok(netlist),
+        Some(module::Body::Cards(_)) | None => Err(format!(
+            "terminal {}: {} has no netlist",
+            quoted(path),
+            module.name
+        )),
+    }
+}
+
+/// The independent source's value of `device`, if it is one, matching every
+/// kind.
+fn independent_value(device: &Device) -> Option<&SourceValue> {
+    match &device.kind {
+        Some(device::Kind::VoltageSource(source)) => source.value.as_option(),
+        Some(device::Kind::CurrentSource(source)) => source.value.as_option(),
+        Some(
+            device::Kind::Mosfet(_)
+            | device::Kind::PdkResistor(_)
+            | device::Kind::PdkCapacitor(_)
+            | device::Kind::PdkDiode(_)
+            | device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => None,
+    }
+}
+
+/// The independent source's value of `device`, if it is one and has one,
+/// matching every kind.
+fn source_value_mut(device: &mut Device) -> Option<&mut SourceValue> {
+    match &mut device.kind {
+        Some(device::Kind::VoltageSource(source)) => source.value.as_option_mut(),
+        Some(device::Kind::CurrentSource(source)) => source.value.as_option_mut(),
+        Some(
+            device::Kind::Mosfet(_)
+            | device::Kind::PdkResistor(_)
+            | device::Kind::PdkCapacitor(_)
+            | device::Kind::PdkDiode(_)
+            | device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => None,
+    }
+}
+
+/// Returns `fixture` broken at the terminal `path`, a MOSFET's drain, gate
+/// or source inside an instance of its testbench, as a `ledare.Terminal`
+/// names one (`DUT/M11.g`), and the probe at the break
+/// (decisions/netlists_and_simulation.md, "A break moves a device's terminal
+/// onto a node of its own, ..."):
+///
+/// - the terminal moves onto a node of its own, named apart from every net
+///   of its module, ignoring case;
+/// - each module on the path, the device's and each instance's that holds
+///   it, gains two ports, the node and the net, where the net isn't one
+///   already, the instance's own connection serving then; each is a copy,
+///   named `<base>_<module_hash[:12]>`, so that no other instance of it
+///   shares the edit, and a module that no instance reaches any more goes,
+///   with what the fixture carries of it, its places moving to its copy;
+/// - the testbench gains the probe between the two ([`Probe`]), each source
+///   0 at DC, the series one of [`SERIES_VOLTS`] AC and the shunt one of
+///   none, and every other source of it keeps its DC value and its
+///   waveform, its AC value 0, so that only the probe excites the circuit;
+/// - its top module is named by its content, as [`driven`] names it.
+///
+/// Refuses a path that the terminal walk refuses, a terminal inside a block
+/// extracted from its layout, which a break doesn't reach yet, and a
+/// source with an AC value below the testbench's own module, whose value it
+/// can't zero.
+pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixture, Probe), String> {
+    let found = sim_compile_terminal::terminal(&fixture.testbench, path, &fixture.schematics)?;
+    if let Some(extracted) = &found.extracted {
+        return Err(format!(
+            "terminal {}: {} is a block extracted from its layout, where a loop doesn't break \
+             yet: the break after layout is step 3 of proposals/loops_inside_blocks.md",
+            quoted(path),
+            quoted(extracted)
+        ));
+    }
+    let mut package = fixture.testbench.clone();
+    let top = package.top.clone();
+    let position = |package: &Package, name: &str| {
+        package
+            .modules
+            .iter()
+            .position(|module| module.name == name)
+            .ok_or_else(|| format!("the testbench has no module {}", quoted(name)))
+    };
+    // The modules of the path, the testbench's and each instance's, outermost
+    // first.
+    let mut chain: Vec<String> = vec![top.clone()];
+    for name in &found.inside {
+        let at = position(&package, chain.last().expect("the path starts at the top"))?;
+        let netlist = path_netlist(&mut package.modules[at], path)?;
+        let instance = netlist
+            .instances
+            .iter()
+            .find(|instance| instance.name == *name)
+            .ok_or_else(|| format!("terminal {}: no instance {}", quoted(path), quoted(name)))?;
+        chain.push(instance.module.clone());
+    }
+    let reached = canonical::closure(&package, &top).map_err(|e| e.to_string())?;
+    for module in reached.modules.iter().filter(|module| module.name != top) {
+        if let Some(module::Body::Netlist(netlist)) = &module.body
+            && let Some(device) = netlist.devices.iter().find(|device| {
+                independent_value(device).is_some_and(|value| value.ac_magnitude != 0.0)
+            })
+        {
+            return Err(format!(
+                "a simulation that breaks a loop at {} zeroes every other source's AC value, \
+                 and {}, below the testbench's own module, has {}, whose value it can't zero",
+                quoted(path),
+                module.name,
+                quoted(&device.name)
+            ));
+        }
+    }
+    let base = |name: &str| {
+        name.rsplit_once('_')
+            .map_or(name, |(prefix, _)| prefix)
+            .to_string()
+    };
+    let node_name = format!("{}_{}", found.device, found.pin.name());
+    let depth = found.inside.len();
+    // From the device's module up, each module's copy, and the ports of the
+    // module below that carry the node and the net.
+    let mut renamed: Vec<(String, String)> = Vec::new();
+    let mut below: Option<(String, String, String)> = None;
+    let mut probe: Option<(String, String, Vec<String>)> = None;
+    for level in (0..=depth).rev() {
+        let at = position(&package, &chain[level])?;
+        let mut module = package.modules[at].clone();
+        let netlist = path_netlist(&mut module, path)?;
+        let mut nets = spice_writer::Names::new(netlist.nets.iter().map(String::as_str));
+        let node = nets.alloc(&node_name);
+        netlist.nets.push(node.clone());
+        let mut added = vec![node.clone()];
+        let net = match &below {
+            None => {
+                let device = netlist
+                    .devices
+                    .iter_mut()
+                    .find(|device| device.name == found.device)
+                    .ok_or_else(|| format!("terminal {}: no device", quoted(path)))?;
+                let Some(device::Kind::Mosfet(mosfet)) = &mut device.kind else {
+                    return Err(format!("terminal {}: no MOSFET", quoted(path)));
+                };
+                found.pin.set(mosfet, &node);
+                found.net.clone()
+            }
+            Some((child, node_port, net_port)) => {
+                let name = &found.inside[level];
+                let instance = netlist
+                    .instances
+                    .iter_mut()
+                    .find(|instance| instance.name == *name)
+                    .ok_or_else(|| format!("terminal {}: no instance", quoted(path)))?;
+                instance.module = child.clone();
+                instance.connections.push(Connection {
+                    port: node_port.clone(),
+                    net: node.clone(),
+                    ..Default::default()
+                });
+                match instance
+                    .connections
+                    .iter()
+                    .find(|connection| connection.port == *net_port)
+                {
+                    Some(connection) => connection.net.clone(),
+                    None => {
+                        let net = nets.alloc(net_port);
+                        instance.connections.push(Connection {
+                            port: net_port.clone(),
+                            net: net.clone(),
+                            ..Default::default()
+                        });
+                        netlist.nets.push(net.clone());
+                        added.push(net.clone());
+                        net
+                    }
+                }
+            }
+        };
+        if level == 0 {
+            package.modules[at] = module;
+            probe = Some((node, net, added));
+            break;
+        }
+        module.ports.push(break_port(&node));
+        if !module.ports.iter().any(|port| port.name == net) {
+            module.ports.push(break_port(&net));
+        }
+        let old = chain[level].clone();
+        let pending = format!("{old}_broken_pending");
+        module.name = pending.clone();
+        package.modules.push(module);
+        let hash = canonical::module_hash(&package, &pending).map_err(|e| e.to_string())?;
+        let copy = format!("{}_{}", base(&old), &hash[..12]);
+        if package.modules.iter().any(|module| module.name == copy) {
+            return Err(format!(
+                "terminal {}: the copy of {} would be {}, a module of the testbench",
+                quoted(path),
+                quoted(&old),
+                quoted(&copy)
+            ));
+        }
+        package
+            .modules
+            .last_mut()
+            .expect("the copy just pushed")
+            .name = copy.clone();
+        renamed.push((old, copy.clone()));
+        below = Some((copy, node, net));
+    }
+    let (node, net, added) = probe.expect("the walk reaches the testbench");
+
+    // The probe in the testbench, every other source's AC value zeroed.
+    let at = position(&package, &top)?;
+    let ground = package.modules[at]
+        .ports
+        .iter()
+        .find(|port| port.role.as_known() == Some(port::Role::GROUND))
+        .map(|port| port.name.clone())
+        .ok_or_else(|| format!("testbench {top} has no GROUND port"))?;
+    let netlist = path_netlist(&mut package.modules[at], path)?;
+    for device in &mut netlist.devices {
+        if let Some(value) = source_value_mut(device) {
+            value.ac_magnitude = 0.0;
+            value.ac_phase_degrees = 0.0;
+        }
+    }
+    let mut names = spice_writer::Names::new(
+        netlist
+            .instances
+            .iter()
+            .map(|instance| instance.name.as_str())
+            .chain(netlist.devices.iter().map(|device| device.name.as_str())),
+    );
+    let series = names.alloc("broken_series");
+    let shunt = names.alloc("broken_shunt");
+    netlist.devices.push(Device {
+        name: series.clone(),
+        kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
+            p: node.clone(),
+            n: net.clone(),
+            value: MessageField::some(SourceValue {
+                ac_magnitude: SERIES_VOLTS,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    netlist.devices.push(Device {
+        name: shunt.clone(),
+        kind: Some(device::Kind::CurrentSource(Box::new(CurrentSource {
+            p: ground,
+            n: node.clone(),
+            value: MessageField::some(SourceValue::default()),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+
+    // The testbench named by its content, and what no instance reaches
+    // any more gone.
+    let hash = canonical::module_hash(&package, &top).map_err(|e| e.to_string())?;
+    let new_top = format!("{}_{}", base(&top), &hash[..12]);
+    package.modules[at].name = new_top.clone();
+    package.top = new_top.clone();
+    renamed.push((top, new_top.clone()));
+    let package = canonical::closure(&package, &new_top).map_err(|e| e.to_string())?;
+    let package = canonical::canonicalize(&package).map_err(|e| e.to_string())?;
+    let kept: HashSet<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
+
+    let mut places: Vec<(String, Vec<Place>)> = Vec::with_capacity(fixture.places.len());
+    for (name, own) in &fixture.places {
+        if kept.contains(name.as_str()) {
+            places.push((name.clone(), own.clone()));
+        }
+        if let Some((_, copy)) = renamed.iter().find(|(old, _)| old == name) {
+            places.push((copy.clone(), own.clone()));
+        }
+    }
+    fn moved<T: Clone>(
+        found: &HashMap<String, T>,
+        renamed: &[(String, String)],
+        kept: &HashSet<&str>,
+    ) -> HashMap<String, T> {
+        let mut out: HashMap<String, T> = found
+            .iter()
+            .filter(|(name, _)| kept.contains(name.as_str()))
+            .map(|(name, value)| (name.clone(), value.clone()))
+            .collect();
+        for (old, copy) in renamed {
+            if let Some(value) = found.get(old) {
+                out.insert(copy.clone(), value.clone());
+            }
+        }
+        out
+    }
+    let probe = Probe {
+        node,
+        net,
+        series,
+        shunt,
+        added,
+    };
+    Ok((
+        ExtractedFixture {
+            places,
+            units: moved(&fixture.units, &renamed, &kept),
+            stress_scales: moved(&fixture.stress_scales, &renamed, &kept),
+            schematics: moved(&fixture.schematics, &renamed, &kept),
+            testbench: package,
+            schematics_below_top: None,
+        },
+        probe,
+    ))
+}
+
 /// Transient integration method (`ledare.sim.Tran.Method`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IntegrationMethod {
@@ -859,6 +1228,9 @@ pub struct Simulation {
     /// Whether the deck saves every BSIM4 device's currents too
     /// (`Simulation.device_currents`, for the hot carrier check's channels).
     pub device_currents: bool,
+    /// The terminal at which it breaks a loop (`Simulation.broken`), as a
+    /// `ledare.Terminal` names one; none where it breaks none.
+    pub broken: Option<String>,
 }
 
 /// Whether `name` is a source of the top module's that a deck measures
@@ -1042,6 +1414,52 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
             value: found.value.as_option().cloned().unwrap_or_default(),
         })
         .collect();
+    let broken = match message.broken.as_slice() {
+        [] => None,
+        [terminal] => {
+            // Its one analysis runs twice at the break, an AC one, whose
+            // result is the loop gain there, and no other vector.
+            if !matches!(analyses.as_slice(), [Analysis::Ac { .. }]) {
+                return Err(format!(
+                    "a simulation that breaks a loop at {} runs one AC analysis, which it runs \
+                     twice at the break, and this one plans {} analyses of other kinds",
+                    quoted(terminal),
+                    analyses.len()
+                ));
+            }
+            if !message.probes.is_empty() {
+                return Err(format!(
+                    "a simulation that breaks a loop at {} saves no probe, as its result is the \
+                     loop gain at the break alone, and this one saves {}",
+                    quoted(terminal),
+                    message
+                        .probes
+                        .iter()
+                        .map(|probe| quoted(probe))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ));
+            }
+            if !message.kept.is_empty() {
+                return Err(format!(
+                    "a simulation that breaks a loop at {} keeps no device's quantity",
+                    quoted(terminal)
+                ));
+            }
+            Some(terminal.clone())
+        }
+        several => {
+            return Err(format!(
+                "a simulation breaks a loop at one terminal at most, as T of several breaks at \
+                 once isn't defined, and this one breaks {}",
+                several
+                    .iter()
+                    .map(|terminal| quoted(terminal))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+    };
     Ok(Simulation {
         analyses,
         probes: message.probes.clone(),
@@ -1050,5 +1468,6 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
         // `savecurrents_bsim4` (deck.rs, `DEVICE_CURRENTS_OPTION`), which the
         // batch compile program resolves into each simulation's bindings.
         device_currents: !message.kept.is_empty(),
+        broken,
     })
 }

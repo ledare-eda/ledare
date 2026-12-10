@@ -28,8 +28,8 @@ use lowered_rust_proto::ledare::toolbox::ngspice::{
 use sha2::{Digest as _, Sha256};
 
 use crate::adapt::{
-    Analysis, Condition, ExtractedFixture, MatrixSolver, Simulation, SimulatorConfig,
-    TYPICAL_PASSIVE_CORNER, device_kind_label, driven,
+    Analysis, Condition, ExtractedFixture, MatrixSolver, Probe, SERIES_VOLTS, Simulation,
+    SimulatorConfig, TYPICAL_PASSIVE_CORNER, broken, device_kind_label, driven,
 };
 use crate::body::Body;
 use crate::gradient::Place;
@@ -995,6 +995,65 @@ fn readback_for(
     }
 }
 
+/// One run of an analysis in a deck: the lines that set the probe's AC
+/// values before it, none of a simulation that breaks no loop, and its
+/// plot's file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    pub alters: Vec<String>,
+    pub plot: String,
+}
+
+/// The cards of a break's probe's two sources in `top`, the testbench's
+/// own module, as the netlister names them: its series voltage source's
+/// and its shunt current source's.
+fn probe_cards(top: &Module, probe: &Probe) -> Result<(String, String), String> {
+    let card = |name: &str| -> Result<String, String> {
+        let device = match &top.body {
+            Some(module::Body::Netlist(netlist)) => {
+                netlist.devices.iter().find(|device| device.name == name)
+            }
+            Some(module::Body::Cards(_)) | None => None,
+        }
+        .ok_or_else(|| format!("{} has no source {} of its break", top.name, quoted(name)))?;
+        spice_writer::spice_name(device, None)
+    };
+    Ok((card(&probe.series)?, card(&probe.shunt)?))
+}
+
+/// The runs of analysis `index` of `seed`: one, of its plot
+/// (`deck_words::plot`), but at a break, whose `cards` are its series and
+/// shunt sources' ([`probe_cards`]), two, each setting both sources' AC
+/// magnitudes first, so that a run reads the same whatever ran before it in
+/// its session: the series run's, its series source at [`SERIES_VOLTS`] and its
+/// shunt source at 0, of its plot, and then the shunt run's, its series
+/// source at 0 and its shunt source at 1 A, of its shunt plot
+/// (`deck_words::shunt_plot`).
+pub fn runs(cards: Option<&(String, String)>, seed: u32, index: usize) -> Vec<Run> {
+    match cards {
+        Some((series, shunt)) => vec![
+            Run {
+                alters: vec![
+                    deck_words::alter_ac(series, SERIES_VOLTS),
+                    deck_words::alter_ac(shunt, 0.0),
+                ],
+                plot: deck_words::plot(seed, index),
+            },
+            Run {
+                alters: vec![
+                    deck_words::alter_ac(series, 0.0),
+                    deck_words::alter_ac(shunt, 1.0),
+                ],
+                plot: deck_words::shunt_plot(seed, index),
+            },
+        ],
+        None => vec![Run {
+            alters: Vec::new(),
+            plot: deck_words::plot(seed, index),
+        }],
+    }
+}
+
 /// Output of deck emission.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EmittedDeck {
@@ -1014,13 +1073,16 @@ pub struct EmittedDeck {
 /// includes. With `device_currents`, the deck saves every BSIM4
 /// device's currents too, its option the line before the control section, as
 /// `channels.py`'s `channel_deck` edited it; [`lowered`] refuses such a deck
-/// whose analyses share a session.
+/// whose analyses share a session. With `probe`, the probe of a fixture
+/// broken at a terminal ([`broken`]), it runs each analysis twice
+/// ([`runs`]).
 #[allow(clippy::too_many_arguments)]
 pub fn emit_deck(
     fixture: &ExtractedFixture,
     sim: &SimulatorConfig,
     analyses: &[Analysis],
     probes: &[String],
+    probe: Option<&Probe>,
     device_currents: bool,
     directory: &str,
     root: &str,
@@ -1244,6 +1306,10 @@ pub fn emit_deck(
     };
     let mut read_outputs: Vec<Output> = Vec::new();
     let mut captured_outputs: Vec<Output> = Vec::new();
+    let probe_cards = match probe {
+        Some(probe) => Some(probe_cards(orig_top, probe)?),
+        None => None,
+    };
     let base_source_cmds = if is_shared {
         Some(source_commands(orig_top, &sources(orig_top))?)
     } else {
@@ -1269,16 +1335,20 @@ pub fn emit_deck(
             }
         }
         for (index, analysis) in analyses.iter().enumerate() {
-            lines.push(deck_words::DESTROY_ALL.to_string());
-            let mut command = analysis.command_under(&startup_lines);
-            if sim.gradient.is_some() && matches!(analysis, Analysis::Op | Analysis::Dc { .. }) {
-                command = converged(&command)?;
+            for run in runs(probe_cards.as_ref(), seed, index) {
+                lines.push(deck_words::DESTROY_ALL.to_string());
+                lines.extend(run.alters);
+                let mut command = analysis.command_under(&startup_lines);
+                if sim.gradient.is_some() && matches!(analysis, Analysis::Op | Analysis::Dc { .. })
+                {
+                    command = converged(&command)?;
+                }
+                lines.push(command);
+                lines.extend(plotted(
+                    deck_words::write_plot(&join_posix(directory, &run.plot)),
+                    plain,
+                ));
             }
-            lines.push(command);
-            lines.extend(plotted(
-                deck_words::write_plot(&join_posix(directory, &deck_words::plot(seed, index))),
-                plain,
-            ));
             if matches!(analysis, Analysis::Noise { .. }) {
                 let totals = deck_words::noise_plot(seed, index);
                 lines.push(deck_words::NEXT_PLOT.to_string());
@@ -1425,13 +1495,16 @@ fn contains_soacheck_ignorecase(line: &str) -> bool {
 /// [`SessionRequest`] and its metadata,
 /// saving every BSIM4 device's currents too with `device_currents`, which
 /// refuses analyses that share a session (as `channels.py`'s
-/// `ChannelSimulation.lowered` did).
+/// `ChannelSimulation.lowered` did), and with `probe`, of a fixture broken
+/// at a terminal, running each analysis twice ([`runs`]), the second run's
+/// plot after the first's among its outputs.
 #[allow(clippy::too_many_arguments)]
 pub fn lowered(
     fixture: &ExtractedFixture,
     sim: &SimulatorConfig,
     analyses: &[Analysis],
     probes: &[String],
+    probe: Option<&Probe>,
     device_currents: bool,
     pdk: Option<&Process>,
     read_back: Option<readback::Source>,
@@ -1462,6 +1535,7 @@ pub fn lowered(
         sim,
         analyses,
         probes,
+        probe,
         device_currents,
         OUTPUT_PLACEHOLDER,
         MODELS_PLACEHOLDER,
@@ -1488,6 +1562,14 @@ pub fn lowered(
                 text: false,
                 ..Default::default()
             });
+            if probe.is_some() {
+                outputs.push(Output {
+                    name: deck_words::shunt_plot(seed, index),
+                    plot_prefix: analysis.plot_prefix().to_string(),
+                    text: false,
+                    ..Default::default()
+                });
+            }
         }
     }
     outputs.extend(deck.captured);
@@ -1564,11 +1646,19 @@ pub fn compile_simulation(
     }
     let sim_cfg = condition.simulator_config(pdk)?;
     let driven_fixture = driven(fixture, &simulation.drives)?;
+    let (driven_fixture, probe) = match &simulation.broken {
+        Some(terminal) => {
+            let (found, probe) = broken(&driven_fixture, terminal)?;
+            (found, Some(probe))
+        }
+        None => (driven_fixture, None),
+    };
     let lowered = lowered(
         &driven_fixture,
         &sim_cfg,
         &simulation.analyses,
         &simulation.probes,
+        probe.as_ref(),
         simulation.device_currents,
         Some(pdk),
         read_back,

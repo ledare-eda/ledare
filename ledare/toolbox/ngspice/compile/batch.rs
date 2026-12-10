@@ -446,6 +446,8 @@ pub fn compile_stage(
         seed: u32,
         seeds: Vec<u32>,
         analyses: Vec<Analysis>,
+        /// Whether it breaks a loop, its analysis run twice.
+        broken: bool,
         request: LegacyBuffaRequest,
         shared: usize,
         seams: Vec<usize>,
@@ -501,6 +503,15 @@ pub fn compile_stage(
             // quantity or non-MOSFET is reported directly rather than masked.
             let sim_cfg = condition.simulator_config(&process)?;
             let driven_fixture = adapt::driven(fixture, &simulation.drives)?;
+            // A break edits the driven fixture's copy, its probe in the
+            // testbench (adapt.rs, `broken`).
+            let (driven_fixture, probe) = match &simulation.broken {
+                Some(terminal) => {
+                    let (found, probe) = adapt::broken(&driven_fixture, terminal)?;
+                    (found, Some(probe))
+                }
+                None => (driven_fixture, None),
+            };
             validate_kept(&driven_fixture, kept, &process)?;
 
             let mut seeds = sim_cfg.seeds()?;
@@ -512,6 +523,7 @@ pub fn compile_stage(
                 &sim_cfg,
                 &simulation.analyses,
                 &simulation.probes,
+                probe.as_ref(),
                 simulation.device_currents,
                 Some(&process),
                 Some(readback::Source::Shown),
@@ -553,6 +565,7 @@ pub fn compile_stage(
             let sim_bindings = build_bindings(
                 &driven_fixture,
                 &simulation,
+                probe.as_ref(),
                 kept,
                 sim_cfg.gradient.as_ref(),
                 deck_model,
@@ -575,6 +588,7 @@ pub fn compile_stage(
                     seed: condition.sample,
                     seeds,
                     analyses: simulation.analyses,
+                    broken: probe.is_some(),
                     request: lowered.request,
                     shared: lowered.shared,
                     seams: lowered.seams,
@@ -935,7 +949,7 @@ pub fn compile_stage(
         let loc = &located_all[&mk];
         let bindings_pos = item.bindings;
 
-        let outputs = outputs_for_simulation(loc, item.seed, &item.analyses);
+        let outputs = outputs_for_simulation(loc, item.seed, &item.analyses, item.broken);
         simulations.push(Located {
             member: member_pos,
             seed: item.seed,
@@ -1369,7 +1383,12 @@ fn member_from_located(loc: &LocatedMember) -> Member {
     }
 }
 
-fn outputs_for_simulation(loc: &LocatedMember, seed: u32, analyses: &[Analysis]) -> Outputs {
+fn outputs_for_simulation(
+    loc: &LocatedMember,
+    seed: u32,
+    analyses: &[Analysis],
+    broken: bool,
+) -> Outputs {
     let shared_set: BTreeSet<&str> = loc.shared_outputs.iter().map(String::as_str).collect();
     let prefix_for = |raw_name: &str| -> String {
         if loc.session_size == 1 || shared_set.contains(raw_name) {
@@ -1381,10 +1400,17 @@ fn outputs_for_simulation(loc: &LocatedMember, seed: u32, analyses: &[Analysis])
 
     let mut analysis_files = Vec::with_capacity(analyses.len());
     let mut noise_total_files = Vec::with_capacity(analyses.len());
+    // A break's simulation runs its one analysis twice, its second run's
+    // plot its shunt one's (deck.rs, `runs`).
+    let mut shunt = String::new();
     for (index, analysis) in analyses.iter().enumerate() {
         let raw = format!("{seed}_{index}.raw");
         let prefix = prefix_for(&raw);
         analysis_files.push(format!("{prefix}{seed}_{index}.arrow"));
+        if broken {
+            let shunt_raw = format!("{seed}_{index}_shunt.raw");
+            shunt = format!("{}{seed}_{index}_shunt.arrow", prefix_for(&shunt_raw));
+        }
         if matches!(analysis, Analysis::Noise { .. }) {
             let noise_raw = format!("{seed}_{index}_noise.raw");
             let noise_prefix = prefix_for(&noise_raw);
@@ -1405,6 +1431,7 @@ fn outputs_for_simulation(loc: &LocatedMember, seed: u32, analyses: &[Analysis])
         noise_totals: noise_total_files,
         capture,
         devices,
+        shunt,
         ..Default::default()
     }
 }

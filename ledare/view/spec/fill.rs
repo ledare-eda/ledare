@@ -1607,6 +1607,7 @@ impl Filler<'_> {
                     Some(spec_format::Binds::Net) => "net",
                     Some(spec_format::Binds::Element(_)) => "source",
                     Some(spec_format::Binds::Probe) => "probe",
+                    Some(spec_format::Binds::Terminal) => "terminal",
                     None => "net",
                 };
                 let names = match &given.value {

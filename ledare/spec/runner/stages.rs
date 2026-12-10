@@ -11,8 +11,9 @@
 //! session's directory and result are read once ([`Session`]); its analyses'
 //! plots are named, and each series its vector's position there, by the labels
 //! of its bindings, Ledare's names of its vectors, holding no value
-//! ([`decoded`]); and its read-backs' records give what they found of what its
-//! netlist states ([`read_back`]).
+//! ([`decoded`]), but the loop gain at a break, which it computes of the
+//! values of the break's two runs ([`decode_broken`]); and its read-backs'
+//! records give what they found of what its netlist states ([`read_back`]).
 //!
 //! A plot is read through a map of its file (`waveforms_read`), which is
 //! sound only where nothing modifies or truncates the file while anything
@@ -28,8 +29,9 @@ use buffa::{Message, MessageField};
 use index_rust_proto::ledare::sim::{Bindings, Compiled, Located, Member};
 use result_rust_proto::ledare::sim::{Devices, Record};
 use session_buffa_proto::ledare::sim::SessionResult;
+use sim_compile_broken::{Parts, loop_gains};
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations, TakenEstimate};
-use waveforms_read::{Waveforms, private_copy};
+use waveforms_read::{Values, Waveforms, private_copy};
 
 use crate::compile;
 use crate::lookup::Lookup;
@@ -653,6 +655,108 @@ pub fn decode_analysis(
     })
 }
 
+/// The values of the vector labelled `label` of `plot`, a complex plot's,
+/// its real and imaginary parts, of the run `run`; or why the plot hasn't
+/// one.
+fn complex_values(plot: &Waveforms, label: &str, run: &str) -> Result<Parts, Unread> {
+    let Some(index) = plot.last(label) else {
+        let known: Vec<&str> = plot.vectors().iter().map(|v| v.name.as_str()).collect();
+        return Err(Unread::Data(format!(
+            "the {run} run's plot has no vector {} (it has: {})",
+            ledare_literals::quoted(label),
+            known.join(", ")
+        )));
+    };
+    let read = |error: waveforms_read::ReadError| {
+        if error.is_machine() {
+            Unread::Io(error.0)
+        } else {
+            Unread::Data(format!("the {run} run's plot: {}", error.0))
+        }
+    };
+    match plot.vector(index).map_err(read)? {
+        Values::Complex { real, imaginary } => Ok(Parts {
+            real: real.to_vec(),
+            imaginary: imaginary.to_vec(),
+        }),
+        Values::Real(_) => Err(Unread::Data(format!(
+            "the {run} run's plot holds {} as a real vector, where an AC analysis's is complex",
+            ledare_literals::quoted(label)
+        ))),
+    }
+}
+
+/// Decodes the AC analysis of `simulated`, a simulation that breaks a loop
+/// (`Simulation.broken`), of its two runs' plots, `series`, its first's, and
+/// `shunt`, its second's: the loop gain at its break, T, by Tian's
+/// combination (ledare/sim/compile/broken.rs) of each run's voltage of the
+/// break's node and current of its series source, as its bindings name them
+/// (`Bindings.broken`), carried by its values, its sweep the series run's,
+/// named of `place`, its plot, and no other series. Of the data, a plot of
+/// another role, of other points than the other's or without one of the
+/// vectors; of the machine, a read that fails.
+pub fn decode_broken(
+    simulated: &Simulated,
+    series: &Waveforms,
+    shunt: &Waveforms,
+    lookup: &Lookup,
+    place: protocol::Plot,
+) -> Result<protocol::AnalysisResult, Unread> {
+    let data = |why: String| Unread::Data(why);
+    for (run, plot) in [("series", series), ("shunt", shunt)] {
+        if plot.plot() != "ac" {
+            return Err(data(format!(
+                "the {run} run's plot of a break is a plot of {}",
+                ledare_literals::quoted(plot.plot())
+            )));
+        }
+    }
+    if shunt.points() != series.points() {
+        return Err(data(format!(
+            "the shunt run's plot of a break has {} points, and the series run's {}",
+            shunt.points(),
+            series.points()
+        )));
+    }
+    let probe = simulated.bindings.broken.as_option().ok_or_else(|| {
+        data("a simulation that breaks a loop, whose break its bindings don't name".to_string())
+    })?;
+    let node = probe
+        .node
+        .as_option()
+        .ok_or_else(|| data("a break's bindings without its node".to_string()))?;
+    let source = probe
+        .source
+        .as_option()
+        .ok_or_else(|| data("a break's bindings without its series source".to_string()))?;
+    let voltage = label("voltage", &node.path).map_err(data)?;
+    let current = label("current", &source.path).map_err(data)?;
+    let found = loop_gains(
+        &complex_values(series, &voltage, "series")?,
+        &complex_values(series, &current, "series")?,
+        &complex_values(shunt, &voltage, "shunt")?,
+        &complex_values(shunt, &current, "shunt")?,
+    )
+    .map_err(data)?;
+    let Some(first) = series.vectors().first() else {
+        return Err(data(
+            "the series run's plot of a break has no vectors".to_string(),
+        ));
+    };
+    let sweep = named(series.last(&first.name).unwrap_or(0)).map_err(data)?;
+    Ok(protocol::AnalysisResult {
+        sweep: MessageField::some(sweep),
+        ground: lookup.ground.clone(),
+        plot: MessageField::some(place),
+        broken: MessageField::some(protocol::Computed {
+            real: found.real,
+            imaginary: found.imaginary,
+            ..Default::default()
+        }),
+        ..Default::default()
+    })
+}
+
 /// Each analysis's plot of `simulated`, of its session `session`, its file
 /// as its index names it, in its analyses' order: refused where its
 /// analyses and its plots don't pair, or a plot is missing or of no bytes;
@@ -706,7 +810,9 @@ pub fn plots<T>(
 /// names ([`decode_analysis`]): naming its plot, the set of its member's
 /// models, its session's directory's name, the plot's file's name there, as
 /// its index names it, and its points, and each series its vector's
-/// position there, reading no value. A type's program finds the plot in the
+/// position there, reading no value but, of a simulation that breaks a
+/// loop, its two runs' node voltage and series current, of which it carries
+/// the loop gain ([`decode_broken`]). A type's program finds the plot in the
 /// first of its set's results' directories that holds the session, so that
 /// its caller gives it the directories that the runner read, in their
 /// order (ledare/spec/simulation.bzl, `answered_calls`). What it refuses it
@@ -734,6 +840,32 @@ pub fn decoded_reading(
     mut read: impl FnMut(&protocol::AnalysisResult, &Waveforms) -> Result<(), Unread>,
 ) -> Result<protocol::SimulationResult, Unread> {
     let labels = Labels::of(simulated).map_err(Unread::Data)?;
+    // A simulation that breaks a loop runs its one AC analysis twice, the
+    // second run's plot its index's `shunt`.
+    let shunt: Option<&str> = match simulated.simulation.broken.as_slice() {
+        [] => None,
+        [_] => Some(
+            simulated
+                .located
+                .outputs
+                .as_option()
+                .map(|outputs| outputs.shunt.as_str())
+                .filter(|file| !file.is_empty())
+                .ok_or_else(|| {
+                    Unread::Data(
+                        "a simulation that breaks a loop, of which its index names no shunt \
+                         run's plot"
+                            .to_string(),
+                    )
+                })?,
+        ),
+        several => {
+            return Err(Unread::Data(format!(
+                "a simulation that breaks a loop at {} terminals, where one breaks at one",
+                several.len()
+            )));
+        }
+    };
     let analyses = plots(simulated, session, |index, role, file, plot| {
         let place = protocol::Plot {
             set: simulated.member.set.clone(),
@@ -742,8 +874,28 @@ pub fn decoded_reading(
             points: plot.points() as u64,
             ..Default::default()
         };
-        let named =
-            decode_analysis(index, role, &plot, lookup, &labels, place).map_err(Unread::Data)?;
+        let named = match shunt {
+            None => {
+                decode_analysis(index, role, &plot, lookup, &labels, place).map_err(Unread::Data)?
+            }
+            Some(shunt) => {
+                let second = match session.plot(shunt)? {
+                    Some(Opened::Plot(found)) => found,
+                    Some(Opened::Empty) => {
+                        return Err(Unread::Data(format!(
+                            "the shunt run of analysis {index} ({role}) isn't one plot"
+                        )));
+                    }
+                    None => {
+                        return Err(Unread::Data(format!(
+                            "{} has no output {shunt}",
+                            session.name()
+                        )));
+                    }
+                };
+                decode_broken(simulated, &plot, &second, lookup, place)?
+            }
+        };
         read(&named, &plot)?;
         Ok(named)
     })?;

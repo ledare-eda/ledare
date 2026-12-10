@@ -830,10 +830,17 @@ line while it holds 1,000 names or fewer, and otherwise splits it into lines of
 40, as the capture's (`analysis_saves` in
 ledare/toolbox/ngspice/compile/deck.rs;
 ledare/spec/measurements/framework/decks_ngspice_test.py simulates a list of
-1,201). *Rejected:* lines of 40 for every list (would change the bytes, and
-rerun the simulations, of every deck whose analyses save 41 to 1,000 vectors,
-which ngspice already took on one line). What a deck keeps of the rest of the
-circuit is its operating point, once (next entry).
+1,201). A simulation that breaks a loop saves the same: its probe is the
+testbench's, the node of the device's side brought up to it by ports and the
+series source between that node and the net, so that the testbench's nets and
+voltage sources that every deck saves hold each run's voltage of the node and
+current of the source, which the index binds as the break's, never as the
+fixture's (`Bindings.broken`; netlists_and_simulation.md, "A break moves a
+device's terminal onto a node of its own, ..."). *Rejected:* lines of 40 for
+every list (would change the bytes, and rerun the simulations, of every deck
+whose analyses save 41 to 1,000 vectors, which ngspice already took on one
+line). What a deck keeps of the rest of the circuit is its operating point, once
+(next entry).
 
 **A deck saves no net of a name that ngspice's `save` reads as a word of its
 own, `all`, `allv`, `alli`, `nosub` or `nointernals` in any case: the deck
@@ -2910,11 +2917,13 @@ order or bucketing them by their digests, is how to lift it. Later changes keep
 the rule that makes a request's results its own: an operating point's or AC
 analysis's deck's own lines set every piece of the solver's state that they
 touch, its sources and each analysis's options, and only its testbench's own
-independent sources' DC values leave its netlist; a value or an option that they
-leave set, or a netlist that differs in anything else, would make a request's
-figures depend on what shares its session. *Rejected:* a corner's supplies alone
-(the conditions would have to reach the merging, and the current DAC's codes at
-a corner, most of the gain, would simulate apart); operating points alone (the
+independent sources' DC values, and a break's probe's AC magnitudes, which each
+of its runs sets ("A simulation that breaks a loop runs its AC analysis twice in
+its deck, ..."), leave its netlist; a value or an option that they leave set, or
+a netlist that differs in anything else, would make a request's figures depend
+on what shares its session. *Rejected:* a corner's supplies alone (the
+conditions would have to reach the merging, and the current DAC's codes at a
+corner, most of the gain, would simulate apart); operating points alone (the
 folded cascode's operating points and AC analyses, 135 sessions in 15, would
 simulate apart); Monte Carlo samples apart (a measurement of each figure would
 load the models and read the circuit again for each, and a transfer's points
@@ -2991,6 +3000,48 @@ framework's deck compiler an exception of the dependency test); a compile action
 per call (thousands of actions more, and a merge still); the framework compiling
 Ledare's simulations (the simulator's deck in Ledare's code); one batch of every
 stage (a later stage's simulations come of the earlier stages' results).
+
+**A simulation that breaks a loop runs its AC analysis twice in its deck, each
+run setting its probe's AC magnitudes by `alter` before it: first the series
+voltage injection, then the shunt current injection.** A break's simulation is
+one simulation, one deck and one session member
+(proposals/loops_inside_blocks.md, the user's decision 8 of 2026-12-10), whose
+fixture the deck compiler has broken at its terminal, its probe in the testbench
+and every other source's AC value 0 (adapt.rs, `broken`;
+netlists_and_simulation.md, "A break moves a device's terminal onto a node of
+its own, ..."). The netlist writes the probe's series source at 1 V AC and its
+shunt source at none; before the first run the deck sets the series source's AC
+magnitude to 1 and the shunt source's to 0, and before the second the series
+source's to 0 and the shunt source's to 1 A, each
+`alter <source> acmag = <value>` (`deck_words::alter_ac`, deck.rs's `runs`), so
+that each run reads the same whatever ran before it in its session: requests of
+one structure share a session, and a break's member, whose netlist holds its
+probe, shares one with other breaks of the same structure alone, each setting
+both magnitudes itself. Both runs solve one netlist at 0 V and 0 A in one
+session, so their operating points are the same, the circuit's own. The first
+run writes `<seed>_<index>.raw`, which the index names as the analysis's plot,
+and the second `<seed>_<index>_shunt.raw` (`deck_words::shunt_plot`), which the
+index names as its `Outputs.shunt`; a Monte Carlo sample's seeds each run both.
+The runner's decoder reads both and computes the loop gain there
+(ledare/sim/compile/broken.rs). That ngspice 47's `alter` of an AC magnitude
+within one deck reads as the netlist's was measured before the change: the
+bilateral loop of the proposal, its two runs in one deck by `alter`, gave the
+two decks' runs of the proposal's hand runs to every one of the 16 digits that
+ngspice writes; `alter` sets the magnitude of a source written with no AC value
+too; and a third run, the first's magnitudes set again after the second, read as
+the first to the digit; and broken_e2e_test holds the deck that the compiler
+writes, on the pinned ngspice, to the loop's nodal matrix to 6.2e-15 relative
+(2026-12-10). The kernel runs the line, a recognizer of the deck's words beside
+its formatter, so that adding it reran every solver action once, as the kernel's
+closure is in every solver action's key; no deck that an earlier simulation
+compiled changed. *Rejected:* two decks, one a run, as the proposal's hand runs
+used (two members, whose results the runner would pair, and two loadings of the
+models); the magnitudes as parameters set by `alterparam` and `mc_source` (it
+reads the circuit again, and a deck's parameters are the dealt mismatch's);
+`alter` of the run's own source alone, leaving the other as the run before left
+it (a run would read what ran before it in its session); the two runs combined
+in the deck's control language (the arithmetic would be ngspice script, tested
+through a deck).
 
 **A stage's index is how every reader finds a simulation's results: its member
 in a session, its seed, its files and Ledare's labels of what its readers bind;

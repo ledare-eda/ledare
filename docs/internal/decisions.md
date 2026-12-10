@@ -210,21 +210,23 @@ solver writes it a batch of points at a time and a reader maps it and reads the
 columns that it needs, copying none, where a protobuf is decoded whole, and
 other tools read it, where a format of Ledare's own would be its alone; a
 request of a type's calls names each analysis's plot and holds none of its
-values, whoever makes it, and a caller in the type's own process holds the
-vectors that it reads in memory, behind the plots' reader, never in a message.
-Nothing else of Ledare's is an Arrow file. Block parameters and requirements use
-protobuf editions, so that a field can be required or have a default, where
-proto3 reads an unset number as 0; the framework's own protos stay proto3. A
-PDK's files reach programs compiled to binary, private to their package, and a
-block's parameters and requirements merged, so that an edit that changes no
-value, as a comment's, reruns that action alone. A block's stick diagram,
-`<block>.stk`, isn't protobuf: people and agents read and write it, as a text in
-Python's expression syntax; nor is a schematic script, `<block>.schi.star`, or a
-procedural layout, `<block>.stk.star`, Starlark that its host evaluates, nor a
-drawn schematic's file, `<block>.schi`, in Python's syntax, which its front end
-reads. [Details](decisions/blocks.md#all-blocks), "Ledare's own data formats are
-protobuf, ..." and "Block parameters and requirements use protobuf editions,
-..."; [compiled](decisions/pdks_and_tools.md#pdks);
+values, whoever makes it, but the loop gain at a break, which the framework
+computes of two plots and no plot holds, and a caller in the type's own process
+holds the vectors that it reads in memory, behind the plots' reader, never in a
+message. Nothing else of Ledare's is an Arrow file. Block parameters and
+requirements use protobuf editions, so that a field can be required or have a
+default, where proto3 reads an unset number as 0; the framework's own protos
+stay proto3. A PDK's files reach programs compiled to binary, private to their
+package, and a block's parameters and requirements merged, so that an edit that
+changes no value, as a comment's, reruns that action alone. A block's stick
+diagram, `<block>.stk`, isn't protobuf: people and agents read and write it, as
+a text in Python's expression syntax; nor is a schematic script,
+`<block>.schi.star`, or a procedural layout, `<block>.stk.star`, Starlark that
+its host evaluates, nor a drawn schematic's file, `<block>.schi`, in Python's
+syntax, which its front end reads. [Details](decisions/blocks.md#all-blocks),
+"Ledare's own data formats are protobuf, ..." and "Block parameters and
+requirements use protobuf editions, ...";
+[compiled](decisions/pdks_and_tools.md#pdks);
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [plots](decisions/netlists_and_simulation.md#the-simulator), "A simulated series
 is an Arrow IPC file, ..." (version 2, carrying Ledare's escaped vector labels

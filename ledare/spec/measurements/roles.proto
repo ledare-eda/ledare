@@ -8,9 +8,9 @@
 // measurement type's roles are fields of its parameters message, ..."):
 // `ledare.Net inp = 1;` is a role that an instance binds to a net of its
 // fixture. The format's type checker recognizes a role field by its
-// message's full name, `ledare.Net`, `ledare.Source` or `ledare.Probe`,
-// without importing this file, so a name here and its meaning stay as they
-// are; a new kind of role is a new message.
+// message's full name, `ledare.Net`, `ledare.Source`, `ledare.Probe` or
+// `ledare.Terminal`, without importing this file, so a name here and its
+// meaning stay as they are; a new kind of role is a new message.
 
 syntax = "proto3";
 
@@ -38,5 +38,16 @@ message Source {
 // test, which a type saves as a probe and gives by its path inside the
 // instance, `tail` and `X1/mid`.
 message Probe {
+  string name = 1;
+}
+
+// A terminal of a device inside an instance of the fixture's testbench, by
+// its path there: the instances that hold the device, joined by a slash, and
+// the terminal as a pin is written, the device's name and the terminal's
+// joined by a dot, `DUT/M11.g` and `DUT/X1/M3.g`, as the terminal walk takes
+// it, never a net (ledare/sim/compile/terminal.rs): a drain, gate or source,
+// `d`, `g` or `s`, of a MOSFET of the block under test, at which a simulation
+// breaks a loop (`ledare.sim.Simulation.broken`).
+message Terminal {
   string name = 1;
 }

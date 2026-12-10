@@ -1,0 +1,262 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+use std::collections::HashMap;
+
+use circuit_rust_proto::ledare::{
+    Connection, Device, IdealResistor, Instance, Module, Mosfet, Netlist, Package, Port, device,
+    module,
+};
+
+use super::{Pin, Terminal, terminal};
+
+fn mosfet(name: &str, d: &str, g: &str, s: &str) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn resistor(name: &str, a: &str, b: &str) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::IdealResistor(Box::new(IdealResistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            ohms: 1e3,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn instance(name: &str, module: &str, connections: &[(&str, &str)]) -> Instance {
+    Instance {
+        name: name.to_string(),
+        module: module.to_string(),
+        connections: connections
+            .iter()
+            .map(|(port, net)| Connection {
+                port: (*port).to_string(),
+                net: (*net).to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+fn netlist_module(
+    name: &str,
+    ports: &[&str],
+    nets: &[&str],
+    instances: Vec<Instance>,
+    devices: Vec<Device>,
+) -> Module {
+    Module {
+        name: name.to_string(),
+        ports: ports
+            .iter()
+            .map(|port| Port {
+                name: (*port).to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: nets.iter().map(|net| (*net).to_string()).collect(),
+            instances,
+            devices,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// A testbench whose block under test, `DUT`, holds M1 with its drain on
+/// `x` beside a net named `M1.d`, as the drawing parser names an unlabelled
+/// net after a terminal, which a probe names as `DUT/M1.d`, and a child
+/// `X1`, whose M3's gate is on `in`.
+fn testbench() -> Package {
+    let child = netlist_module(
+        "child",
+        &["in", "vss"],
+        &["in", "out", "vss"],
+        Vec::new(),
+        vec![
+            mosfet("M3", "out", "in", "vss"),
+            resistor("R1", "out", "vss"),
+        ],
+    );
+    let block = netlist_module(
+        "block",
+        &["a", "vss"],
+        &["M1.d", "a", "vss", "x"],
+        vec![instance("X1", "child", &[("in", "a"), ("vss", "vss")])],
+        vec![mosfet("M1", "x", "a", "vss"), resistor("R2", "M1.d", "x")],
+    );
+    let top = netlist_module(
+        "bench",
+        &["vss"],
+        &["a", "vss"],
+        vec![instance("DUT", "block", &[("a", "a"), ("vss", "vss")])],
+        vec![resistor("RT", "a", "vss")],
+    );
+    Package {
+        modules: vec![block, child, top],
+        top: "bench".to_string(),
+        ..Default::default()
+    }
+}
+
+fn walked(package: &Package, path: &str) -> Result<Terminal, String> {
+    terminal(package, path, &HashMap::new())
+}
+
+/// What a refusal says a terminal's path is.
+const FORM: &str = "a terminal's path is the instances that hold its device, joined by a slash, and the device's name and the terminal's, joined by a dot, as DUT/M1.g or DUT/X1/M3.g";
+
+#[test]
+fn a_dotted_net_spelled_as_a_path_is_never_read_as_one() {
+    // DUT has a net `M1.d`, which a probe names as `DUT/M1.d`; a terminal's
+    // walk reads M1's drain, on `x`.
+    assert_eq!(
+        walked(&testbench(), "DUT/M1.d"),
+        Ok(Terminal {
+            inside: vec!["DUT".to_string()],
+            device: "M1".to_string(),
+            pin: Pin::Drain,
+            net: "x".to_string(),
+            extracted: None,
+        })
+    );
+}
+
+#[test]
+fn a_device_of_a_nested_instance() {
+    assert_eq!(
+        walked(&testbench(), "DUT/X1/M3.g"),
+        Ok(Terminal {
+            inside: vec!["DUT".to_string(), "X1".to_string()],
+            device: "M3".to_string(),
+            pin: Pin::Gate,
+            net: "in".to_string(),
+            extracted: None,
+        })
+    );
+    assert_eq!(walked(&testbench(), "DUT/X1/M3.s").unwrap().net, "vss");
+}
+
+#[test]
+fn refuses_a_device_that_the_block_lacks() {
+    for (path, is) in [
+        ("DUT/M9.g", "block has no device 'M9'"),
+        ("DUT/X1.g", "'X1' is an instance of block, not a device"),
+        ("DUT/X2/M3.g", "block has no instance 'X2'"),
+        ("DUT/M1/M3.g", "'M1' is a device of block"),
+        ("DUT/M1", "'M1' names no device's terminal"),
+        ("DUT/X1/", "'' names no device's terminal"),
+    ] {
+        assert_eq!(
+            walked(&testbench(), path),
+            Err(format!(
+                "terminal {}: {is}; {FORM}",
+                ledare_literals::quoted(path)
+            )),
+        );
+    }
+}
+
+#[test]
+fn refuses_a_device_that_isnt_a_mosfet() {
+    assert_eq!(
+        walked(&testbench(), "DUT/R2.a"),
+        Err(
+            "terminal 'DUT/R2.a': 'R2' of block, of kind ideal_resistor, isn't a MOSFET: a \
+             loop breaks at a MOSFET's drain, gate or source"
+                .to_string()
+        )
+    );
+}
+
+#[test]
+fn refuses_a_terminal_other_than_a_drain_a_gate_or_a_source() {
+    for pin in ["b", "x", "D", "", "d.x"] {
+        let path = format!("DUT/M1.{pin}");
+        assert_eq!(
+            walked(&testbench(), &path),
+            Err(format!(
+                "terminal {}: {} isn't a terminal at which a loop breaks: a MOSFET's drain, \
+                 gate or source, d, g or s",
+                ledare_literals::quoted(&path),
+                ledare_literals::quoted(pin)
+            )),
+        );
+    }
+}
+
+#[test]
+fn refuses_a_path_outside_an_instance() {
+    // The dotted form among them, which holds no slash.
+    for path in ["RT.a", "M1", "", "DUT.M1.g"] {
+        assert_eq!(
+            walked(&testbench(), path),
+            Err(format!(
+                "terminal {} isn't inside an instance of the testbench: {FORM}",
+                ledare_literals::quoted(path)
+            )),
+        );
+    }
+}
+
+/// The testbench with its block extracted: a module of cards, whose
+/// schematic is the block's.
+fn extracted() -> (Package, HashMap<String, Package>) {
+    let mut package = testbench();
+    let schematic = Package {
+        modules: package
+            .modules
+            .iter()
+            .filter(|module| module.name != "bench")
+            .cloned()
+            .collect(),
+        top: "block".to_string(),
+        ..Default::default()
+    };
+    let block = package
+        .modules
+        .iter_mut()
+        .find(|module| module.name == "block")
+        .unwrap();
+    block.body = Some(module::Body::Cards(Box::default()));
+    (package, HashMap::from([("block".to_string(), schematic)]))
+}
+
+#[test]
+fn walks_an_extracted_block_by_its_schematic() {
+    let (package, schematics) = extracted();
+    assert_eq!(
+        terminal(&package, "DUT/X1/M3.g", &schematics),
+        Ok(Terminal {
+            inside: vec!["DUT".to_string(), "X1".to_string()],
+            device: "M3".to_string(),
+            pin: Pin::Gate,
+            net: "in".to_string(),
+            extracted: Some("block".to_string()),
+        })
+    );
+    assert_eq!(
+        terminal(&package, "DUT/M1.g", &HashMap::new()),
+        Err(
+            "terminal 'DUT/M1.g': DUT is a module of cards without its schematic, whose devices \
+             no path names"
+                .to_string()
+        )
+    );
+}

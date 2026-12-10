@@ -5,9 +5,10 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: measuring a loop closed inside a block
 
-Status: proposed on 2026-12-10. Nothing is built. It comes from the item that
-[frame_fill.md](done/frame_fill.md) left open, "A loop closed inside a block",
-and records the user's decisions of that day:
+Status: proposed on 2026-12-10. Step 1, the role, the break before layout and T
+in the runner, is built ([below](#steps)); steps 2 to 4 are not. It comes from
+the item that [frame_fill.md](done/frame_fill.md) left open, "A loop closed
+inside a block", and records the user's decisions of that day:
 
 - the method, Tian's;
 - the break, a device's terminal;
@@ -414,7 +415,7 @@ T) of a response, or Tian's T of a break, by whether a field is set.
 ```python
 "cmfb_loop": broken_loop_gain(
     testbench(follower, output_level = q("0 V"), feedback = q("1 V/V")),
-    broken_at = "DUT.M11.g",
+    broken_at = "DUT/M11.g",
     start = q("1 Hz"),
     stop = q("10e9 Hz"),
     per_decade = 20,
@@ -427,17 +428,22 @@ T) of a response, or Tian's T of a break, by whether a field is set.
 
 - **The role, `ledare.Terminal`:** a terminal of a device inside the block under
   test, by its path, its instance's name, its device's and its terminal's,
-  `DUT.M11.g`, a new message of roles.proto. A new kind of role is a new
+  `DUT/M11.g`, a new message of roles.proto. A new kind of role is a new
   message, by the decision on roles (decisions/specs.md, "A type's roles are the
-  fields of its parameters message whose types are ...").
+  fields of its parameters message whose types are ..."). The path is written as
+  a device's terminal is in a path since probes' paths took a slash
+  ([looks.md](looks.md#a-probes-path-is-written-with-a-slash), and its
+  `i("DUT/M1.d")`): the instances joined by a slash and the terminal as a pin is
+  written, `DUT/X1/M3.g`. This proposal first wrote it with dots, `DUT.M11.g`,
+  before that change landed.
 
   - **Its lookup is its own, not a probe's.** A probe's path may name a dotted
-    net, as the drawing parser names an unlabelled net after a terminal, `M1.d`.
-    The probe walk takes a module's net of the name before an instance's
-    (ledare/sim/compile/probed.rs), so `DUT.M1.d` may be a net. A terminal's
-    path names no net: its walk follows the schematic's instances while the next
-    part names one (`DUT`, then `X1`), takes the next part as a device of that
-    module and the last as its terminal, and refuses anything else.
+    net, as the drawing parser names an unlabelled net after a terminal, `M1.d`:
+    the probe `DUT/M1.d` is that net (ledare/sim/compile/probed.rs). A
+    terminal's path names no net: its walk follows the schematic's instances
+    (`DUT`, then `X1`), takes the device that the last part names of that module
+    and the terminal of the device, and refuses anything else, so that the
+    terminal `DUT/M1.d` is M1's drain.
   - **The same identity after layout.** The walk finds a schematic identity, the
     instance path and the device, `X1/M3`. That is the flattened name of the
     device that an extracted block's places give each finger (`Place.device`),
@@ -552,7 +558,13 @@ that runs the simulation's AC analysis twice at the break:
 
 Every other source's AC is 0 in both. Both runs solve one netlist at 0 V and 0
 A, in one session, so their operating points are the same. The scratch runs
-above used two decks; one deck's `alter` of an AC magnitude wasn't tried.
+above used two decks. Step 1 found that one deck's `alter` of an AC magnitude
+works in the pinned ngspice: `alter <source> acmag = <value>` before each run,
+both sources' magnitudes set each time, gave the bilateral circuit's two decks'
+runs to every digit that ngspice writes, so the deck uses it (the ngspice
+decisions, "A simulation that breaks a loop runs its AC analysis twice in its
+deck, ..."). The kernel runs no line that the deck's words don't recognize, so
+the new line changed the kernel, and every solver action reran once.
 
 **The runner computes T,** in Rust, beside the cut. Its decoding reads both
 runs' device-side voltage and series current, and computes T = S / (1 − S) by
@@ -569,8 +581,13 @@ place of the raw voltage and current.
   form of a result, ..."). T is computed, not a vector of ngspice's plot. So
   either the result carries T's values, the one computed series that a result
   holds, which revises that decision; or the runner writes T into a plot of its
-  own, which the result names as it names the solver's. Step 1 settles which,
-  and records the revision.
+  own, which the result names as it names the solver's. Step 1 chose the first
+  and revised the decision: T is an AC analysis's series, some 3 KB of 201
+  points, which no file holds, where the decision's reasons, a request's 2 GiB
+  and a second copy of a plot, are of the plots' own vectors; a plot of the
+  runner's own would be one that no solver wrote, in a results directory of the
+  runner's actions, which every type's program and view would be given, and a
+  vector of no plot in the in-process callers' reader of memory.
 - **Its tests are Rust's,** of the framework's T directly:
   - the bilateral circuit ([above](#holding-the-arithmetic-to-a-known-answer)),
     held to its nodal matrix;
@@ -766,12 +783,12 @@ Read on main at 6ee5699d2.
 The work lands as changes for review in an order that keeps every test passing.
 No spec uses the type before step 4.
 
-1. **The role, the break before layout, and T.**
+1. **The role, the break before layout, and T.** Built on 2026-12-10.
    - `ledare.Terminal` in roles.proto, and the checker's recognition of it.
    - The terminal's own walk (ledare/sim/compile/terminal.rs), the runner's
      resolution and its refusals. Its tests include a dotted net spelled as a
-     terminal's path, `DUT.M1.d` beside a net named `M1.d`, which the walk reads
-     as M1's drain, and a device of a nested instance, `DUT.X1.M3.g`.
+     terminal's path, `DUT/M1.d` beside a net named `M1.d`, which the walk reads
+     as M1's drain, and a device of a nested instance, `DUT/X1/M3.g`.
    - `Simulation.broken` and `AnalysisResult.broken`, T(f), and T's home in the
      result ([above](#before-layout)).
    - The compile program's edit of a schematic module, in Rust: one deck that

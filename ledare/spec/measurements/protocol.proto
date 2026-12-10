@@ -189,7 +189,8 @@ message SimulationResult {
 // (measurement_type.py's `PlotReader`). There is no other form: a spec
 // check's extractions, a search's advances, a spec view's show calls, the
 // test facade, its hand-built results and the framework's in-process
-// callers give results so alike.
+// callers give results so alike. The one series that no plot holds, the
+// loop gain at a simulation's break (`broken`), it carries by its values.
 message AnalysisResult {
   // The swept variable: time, frequency or the swept source's value; one
   // point of an operating point. Of a complex plot, its vector is complex
@@ -215,6 +216,22 @@ message AnalysisResult {
   // them, the sweep among them. Required: `Result` refuses a result that
   // names none.
   Plot plot = 8;
+  // Of the AC analysis of a simulation that breaks a loop
+  // (`ledare.sim.Simulation.broken`), the loop gain at its break, T, by
+  // Tian's method, at each of `sweep`'s frequencies, which the framework
+  // computes of the deck's two runs (ledare/sim/compile/broken.rs): its
+  // values, as no plot holds them. Such a result names the first run's plot
+  // for its sweep and holds no net's, source's or probe's series. Unset of
+  // any other analysis.
+  Computed broken = 9;
+}
+
+// A complex series that the framework computes of a simulation's plots,
+// rather than one that a plot holds: its value at each of its analysis's
+// points, as many real parts as imaginary ones, one a point.
+message Computed {
+  repeated double real = 1;
+  repeated double imaginary = 2;
 }
 
 // An analysis's plot, the Arrow file that the solve program wrote of it in

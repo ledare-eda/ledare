@@ -4335,6 +4335,95 @@ _VIEWED_POOLS = {
     for name, pool in _VIEWED_POOLS.items()
 ]
 
+# The OTA's pools' first rounds, whose `in_use` follower the break's test
+# below breaks at M2's gate.
+[
+    pool_first_requests(
+        name = "ota_first_" + pdk,
+        testonly = True,
+        pool = "//blocks/ota:ota_%s_simulations" % pdk,
+    )
+    for pdk in _PDKS
+]
+
+# Each PDK's files that the ngspice simulator's two programs read, by the
+# argument that names each (broken_loop_test.rs).
+_SIMULATOR_FILES = {
+    "cell-devices": "//pdks/{pdk}:{pdk}_cell_devices_binpb",
+    "descriptor": "//pdks/{pdk}:{pdk}_descriptor_binpb",
+    "facts": "//pdks/{pdk}:ngspice_facts",
+    "models": "//pdks/{pdk}:{pdk}_models",
+    "simulation": "//pdks/{pdk}:{pdk}_simulation_binpb",
+    "spice-card-format": "//pdks/{pdk}:{pdk}_spice_card_format_binpb",
+}
+
+_SIMULATOR_ESTIMATES = {
+    "gf180mcuD": [
+        "//pdks/gf180mcuD:gf180mcuD_estimated_diffusion_stress_coefficients_binpb",
+        "//pdks/gf180mcuD:gf180mcuD_estimated_resistor_mismatch_read_binpb",
+    ],
+    "sky130A": [],
+}
+
+# The loop gain at a break of a real block's fixture, end to end: the OTA's
+# `in_use` follower, whose VIN drives inp at 1 V AC, broken at M2's gate,
+# compiled by `ngspice_compile`, solved by the kernel on each PDK's models
+# and decoded by the runner's decoder, reads as the follower with VIN's AC
+# zeroed by hand, to the bit (proposals/loops_inside_blocks.md, "Before
+# layout"). Small: about 3 s on both PDKs (2026-12-10).
+rust_test(
+    name = "broken_loop_test",
+    size = "small",
+    srcs = ["broken_loop_test.rs"],
+    args = [
+        "--compile=$(rlocationpath //ledare/toolbox/ngspice/compile:ngspice_compile)",
+        "--kernel=$(rlocationpath //ledare/toolbox/ngspice/solver:kernel)",
+    ] + ["--pdk=" + pdk for pdk in _PDKS] + [
+        "--%s=%s=$(rlocationpath %s)" % (
+            key,
+            pdk,
+            label.format(pdk = pdk),
+        )
+        for pdk in _PDKS
+        for key, label in _SIMULATOR_FILES.items()
+    ] + [
+        "--estimate=%s=$(rlocationpath %s)" % (pdk, estimate)
+        for pdk in _PDKS
+        for estimate in _SIMULATOR_ESTIMATES[pdk]
+    ] + [
+        "--first=%s=$(rlocationpaths :ota_first_%s)" % (pdk, pdk)
+        for pdk in _PDKS
+    ],
+    data = [
+        "//ledare/toolbox/ngspice/compile:ngspice_compile",
+        "//ledare/toolbox/ngspice/solver:kernel",
+        "//third_party/ngspice",
+    ] + [
+        label.format(pdk = pdk)
+        for pdk in _PDKS
+        for label in _SIMULATOR_FILES.values()
+    ] + [
+        estimate
+        for pdk in _PDKS
+        for estimate in _SIMULATOR_ESTIMATES[pdk]
+    ] + [":ota_first_" + pdk for pdk in _PDKS],
+    edition = RUST_EDITION,
+    use_libtest_harness = False,
+    deps = [
+        "//ledare:build_decode_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/spec/runner:decode",
+        "//ledare/spec/runner:protocol_rust_proto",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "@crates//:buffa",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The views of nine real pools' first rounds, and the probe walk on their
 # fixtures and on dac_comparator's generated extractions, held to what
 # ledare/sim/simulator.py's walk answered on main, recorded there before step
