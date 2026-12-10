@@ -151,7 +151,7 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
   ```
 
   `drive(source, dc, ac=..., transient=...)` builds a `circuit_pb2.SourceValue`
-  directly (with the same DC, AC, pulse, sine and PWL semantics as
+  directly (with the same DC, AC, pulse, sine and piecewise linear semantics as
   `parts.vsource`), of the source that a `ledare.Source` role binds or of an
   element by its name. The drives cross the protocol in the plan message, and
   the PDK's compile program compiles each simulation from a copy of the fixture

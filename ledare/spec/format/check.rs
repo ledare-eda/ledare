@@ -3329,21 +3329,26 @@ impl Checker<'_> {
                     );
                 }
             }
-            Some(source::Transient::Pwl(pwl)) => {
-                for (k, (time, value)) in transient::pwl_points(pwl).into_iter().enumerate() {
+            Some(source::Transient::PiecewiseLinear(waveform)) => {
+                for (k, (time, value)) in transient::piecewise_linear_points(waveform)
+                    .into_iter()
+                    .enumerate()
+                {
                     self.of_dimension(
                         file,
                         time,
                         scope,
                         "s",
-                        &format!("{name}'s pwl's time of point {k}, a time,"),
+                        &format!("{name}'s piecewise linear waveform's time of point {k}, a time,"),
                     );
                     self.of_dimension(
                         file,
                         value,
                         scope,
                         dimension,
-                        &format!("{name}'s pwl's value of point {k}, of {what},"),
+                        &format!(
+                            "{name}'s piecewise linear waveform's value of point {k}, of {what},"
+                        ),
                     );
                 }
             }

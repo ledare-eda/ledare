@@ -585,8 +585,8 @@ pub fn format_element_value(element: &Element) -> String {
                         canonical_expression(pulsed)
                     );
                 }
-                Some(source::Transient::Pwl(pwl)) => {
-                    let _ = write!(text, ", pwl({} pts)", pwl.points.len());
+                Some(source::Transient::PiecewiseLinear(waveform)) => {
+                    let _ = write!(text, ", piecewise_linear({} pts)", waveform.points.len());
                 }
                 None => {}
             }

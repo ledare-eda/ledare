@@ -96,7 +96,7 @@ stepped = fixture(
         "VDD": vsource(condition().vdd, at = (4, 6)),
         "VA": vsource(
             q("0 V"),
-            transient = pwl(
+            transient = piecewise_linear(
                 [
                     (q("0 s"), q("0 V")),
                     (q("2.5e-9 s"), q("0 V")),

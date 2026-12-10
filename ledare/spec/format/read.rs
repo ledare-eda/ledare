@@ -36,10 +36,10 @@ use crate::model::{
     Activity, AfterLayout, Argument, Axis, AxisNames, Bench, Binding, Case, ConditionOverride,
     Conditions, Controlled, DcState, Derived, Driver, Dut, Element, Expectation, Expression,
     Expressions, Fixture, FixtureParameter, FixtureUse, Flag, Formula, Gradients, GridPoint,
-    Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive, PinRef, Place,
-    PointRow, Points, Pulse, Pwl, PwlPoint, Range, Reason, Reference, References, Source, Spec,
-    Sweep, Switch, Table, Test, Tolerance, Wire, WireStep, argument, axis, element, expectation,
-    formula, label, measure, source, wire_step,
+    Instance, Keyed, Label, LabelSide, Measure, MonteCarlo, Names, Numbers, Passive,
+    PiecewiseLinear, PiecewiseLinearPoint, PinRef, Place, PointRow, Points, Pulse, Range, Reason,
+    Reference, References, Source, Spec, Sweep, Switch, Table, Test, Tolerance, Wire, WireStep,
+    argument, axis, element, expectation, formula, label, measure, source, wire_step,
 };
 use crate::names::{self, Key};
 use crate::print;
@@ -1665,7 +1665,7 @@ impl<'t> Reader<'t> {
 
     /// A source's waveform in a transient, `pulse(initial, pulsed, delay =
     /// ..., rise = ..., fall = ..., width = ..., period = ...)` or
-    /// `pwl([(time, value), ...])` (transient.rs).
+    /// `piecewise_linear([(time, value), ...])` (transient.rs).
     fn transient(&mut self, expr: &Py) -> Option<source::Transient> {
         const PULSE: Signature = signature(
             2,
@@ -1679,8 +1679,8 @@ impl<'t> Reader<'t> {
             ],
         );
         let (call, word) = self.call_of(expr, transient::TRANSIENTS, "a source's transient")?;
-        if word == transient::PWL {
-            return self.pwl(call);
+        if word == transient::PIECEWISE_LINEAR {
+            return self.piecewise_linear(call);
         }
         let bound = self.bind(call, &PULSE)?;
         let mut read = |expr: &Py| self.expression(expr, false);
@@ -1700,23 +1700,23 @@ impl<'t> Reader<'t> {
         })))
     }
 
-    /// A piecewise linear waveform, `pwl([(time, value), ...])`: its one
+    /// A piecewise linear waveform, `piecewise_linear([(time, value), ...])`: its one
     /// argument a list of one point or more, each a pair in parentheses of
     /// two expressions, its time and its value.
-    fn pwl(&mut self, call: &ExprCall) -> Option<source::Transient> {
-        const PWL: Signature = signature(1, 1, &[]);
+    fn piecewise_linear(&mut self, call: &ExprCall) -> Option<source::Transient> {
+        const PIECEWISE_LINEAR: Signature = signature(1, 1, &[]);
         const FORM: &str = "a list of (time, value) pairs, as [(q(\"0 s\"), q(\"0 V\")), (q(\"1 ns\"), q(\"1 V\"))]";
-        let bound = self.bind(call, &PWL)?;
+        let bound = self.bind(call, &PIECEWISE_LINEAR)?;
         let Py::List(list) = bound.positional[0] else {
             return self.fail(
                 bound.positional[0].range(),
-                format!("a pwl's points are {FORM}"),
+                format!("a piecewise linear waveform's points are {FORM}"),
             );
         };
         if list.elts.is_empty() {
             return self.fail(
                 list.range,
-                format!("a pwl has a point at least: its points are {FORM}"),
+                format!("a piecewise linear waveform has a point at least: its points are {FORM}"),
             );
         }
         let mut points = Vec::new();
@@ -1728,7 +1728,7 @@ impl<'t> Reader<'t> {
                     self.error(
                         other.range(),
                         format!(
-                            "each of a pwl's points is a (time, value) pair: its points are {FORM}"
+                            "each of a piecewise linear waveform's points is a (time, value) pair: its points are {FORM}"
                         ),
                     );
                     ok = false;
@@ -1738,7 +1738,7 @@ impl<'t> Reader<'t> {
             let time = self.expression(&pair.elts[0], false);
             let value = self.expression(&pair.elts[1], false);
             match (time, value) {
-                (Some(time), Some(value)) => points.push(PwlPoint {
+                (Some(time), Some(value)) => points.push(PiecewiseLinearPoint {
                     time: time.into(),
                     value: value.into(),
                     ..Default::default()
@@ -1749,10 +1749,12 @@ impl<'t> Reader<'t> {
         if !ok {
             return None;
         }
-        Some(source::Transient::Pwl(Box::new(Pwl {
-            points,
-            ..Default::default()
-        })))
+        Some(source::Transient::PiecewiseLinear(Box::new(
+            PiecewiseLinear {
+                points,
+                ..Default::default()
+            },
+        )))
     }
 
     fn passive(&mut self, bound: &Bound) -> Option<Passive> {

@@ -240,14 +240,23 @@ pub fn built(
                     // As parts.py makes a list of (time, value) points one,
                     // each point in order; its times as validate.py holds
                     // them, which `problems` checks of the module.
-                    Some(source::Transient::Pwl(pwl)) => {
+                    Some(source::Transient::PiecewiseLinear(waveform)) => {
                         let mut points = Vec::new();
-                        for (k, (time, level)) in
-                            spec_format::pwl_points(pwl).into_iter().enumerate()
+                        for (k, (time, level)) in spec_format::piecewise_linear_points(waveform)
+                            .into_iter()
+                            .enumerate()
                         {
                             points.push(piecewise_linear::Point {
-                                time_s: value(time, "s", &format!("pwl's time of point {k}"))?,
-                                value: value(level, unit, &format!("pwl's value of point {k}"))?,
+                                time_s: value(
+                                    time,
+                                    "s",
+                                    &format!("piecewise linear waveform's time of point {k}"),
+                                )?,
+                                value: value(
+                                    level,
+                                    unit,
+                                    &format!("piecewise linear waveform's value of point {k}"),
+                                )?,
                                 ..Default::default()
                             });
                         }

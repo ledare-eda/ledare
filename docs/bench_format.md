@@ -650,10 +650,10 @@ choice where the run needs no more:
 ### A source's waveform
 
 A source's value in a transient analysis is its fixture's, as its DC value is:
-`transient = pulse(...)` or `transient = pwl([...])` after its `ac`, as
-parts.py's `vsource` states one, of its `pulse` or of (time, value) points. The
-power switch's gate rises to the supply at 1 ns and falls at 11 ns, each edge
-100 ps, its bench's formulas naming the times:
+`transient = pulse(...)` or `transient = piecewise_linear([...])` after its
+`ac`, as parts.py's `vsource` states one, of its `pulse` or of (time, value)
+points. The power switch's gate rises to the supply at 1 ns and falls at 11 ns,
+each edge 100 ps, its bench's formulas naming the times:
 
 ```python
 "VSLEEP": vsource(
@@ -691,15 +691,15 @@ power switch's gate rises to the supply at 1 ns and falls at 11 ns, each edge
   replaces, and its doc says so. Their slewing activities step the plate with a
   pulse, the fixture's, as an activity has no type.
 
-- `pwl([(time, value), ...])`: each point's value at its time, linear between
-  them and the last's after it, as SPICE's PWL, a list of one point or more,
-  each a pair in parentheses, its time in s and its value of its source's
-  dimension:
+- `piecewise_linear([(time, value), ...])`: each point's value at its time,
+  linear between them and the last's after it, as SPICE's PWL, a list of one
+  point or more, each a pair in parentheses, its time in s and its value of its
+  source's dimension:
 
   ```python
   "VINP": vsource(
       common_mode + difference / 2,
-      transient = pwl(
+      transient = piecewise_linear(
           [
               (q("0 s"), common_mode + difference / 2),
               (change, common_mode + difference / 2),

@@ -315,11 +315,11 @@ message Driver {
 message Source {
   Expression dc = 1;
   Expression ac = 2;
-  // `transient = pulse(...)` or `transient = pwl([...])`; unset, its DC
+  // `transient = pulse(...)` or `transient = piecewise_linear([...])`; unset, its DC
   // value throughout.
   oneof transient {
     Pulse pulse = 3;
-    Pwl pwl = 5;
+    PiecewiseLinear piecewise_linear = 5;
   }
   Expression ac_phase = 4;
 }
@@ -339,18 +339,18 @@ message Pulse {
   Expression period = 7;
 }
 
-// A piecewise linear waveform, `pwl([(time, value), ...])`, as SPICE's PWL
-// and parts.py's (time, value) points state one: each point's value at its
-// time, linear between them, and the last's after it; its values in its
-// source's unit, V or A, and its times in s. Its times, as they evaluate,
-// are none missing and in order, as validate.py holds a PiecewiseLinear's,
-// which the runner checks where it builds the fixture.
-message Pwl {
-  repeated PwlPoint points = 1;
+// A piecewise linear waveform, `piecewise_linear([(time, value), ...])`, as
+// SPICE's PWL and parts.py's (time, value) points state one: each point's
+// value at its time, linear between them, and the last's after it; its values
+// in its source's unit, V or A, and its times in s. Its times, as they
+// evaluate, are none missing and in order, as validate.py holds circuit.proto's
+// PiecewiseLinear's, which the runner checks where it builds the fixture.
+message PiecewiseLinear {
+  repeated PiecewiseLinearPoint points = 1;
 }
 
 // A point of a piecewise linear waveform: `(time, value)`.
-message PwlPoint {
+message PiecewiseLinearPoint {
   Expression time = 1;
   Expression value = 2;
 }

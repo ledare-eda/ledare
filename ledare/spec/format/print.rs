@@ -1323,10 +1323,10 @@ fn source_keywords(source: &Source) -> Keywords {
                 })
                 .done(),
         ),
-        source::Transient::Pwl(pwl) => call(
-            transient::PWL,
+        source::Transient::PiecewiseLinear(waveform) => call(
+            transient::PIECEWISE_LINEAR,
             vec![list(
-                transient::pwl_points(pwl)
+                transient::piecewise_linear_points(waveform)
                     .into_iter()
                     .map(|(time, value)| P::Tuple(vec![expression(time), expression(value)]))
                     .collect(),
