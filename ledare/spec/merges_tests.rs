@@ -305,6 +305,38 @@ fn shards_that_record_a_label_in_two_units_of_its_typed_kind_merge_as_a_whole_ru
 }
 
 #[test]
+fn a_merge_of_summaries_alone_keeps_each_worsts_verdict_through_a_conversion() {
+    // Two shards of summaries alone, as tables' fixtures are: one's worst
+    // fails a band from about 1e-322 mV, which in V rounds to 0, and the
+    // other's passes in V, both typed in V. The merge converts the first's
+    // worst into V, keeps its failure, and counts it.
+    let failing = Measurement {
+        unit: "mV".to_owned(),
+        typed_unit: "V".to_owned(),
+        value: 0.0,
+        limit: MessageField::some(expectations::limits::between(1e-322, 1e-278).unwrap()),
+        passed: false,
+        ..gain("ss", -1e-322, Some(-1e-322 / 1e-278))
+    };
+    let passing = Measurement {
+        unit: "V".to_owned(),
+        typed_unit: "V".to_owned(),
+        value: 1.0,
+        limit: MessageField::some(expectations::limits::at_most(2.0)),
+        ..gain("ff", 1.0, Some(0.5))
+    };
+    let merged = merged_one(&[alone(vec![failing]), alone(vec![passing])]);
+    assert_eq!(merged.errors, Vec::new());
+    let summary = &merged.expectations[0];
+    assert_eq!(
+        (summary.passed, summary.evaluations, summary.failures),
+        (false, 2, 1)
+    );
+    assert_eq!(summary.worst.unit, "V");
+    assert!(!summary.worst.passed);
+}
+
+#[test]
 fn a_label_typed_in_two_units_by_its_shards_is_refused_as_a_whole_run_refuses_it() {
     // Each shard holds one of two expectations that share a label, each
     // typed in its own unit though recorded in one: each shard passes it,

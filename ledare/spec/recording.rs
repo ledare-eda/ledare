@@ -428,7 +428,7 @@ impl Made {
             )));
         }
         let figures: Vec<_> = self.values.iter().map(|(_, held)| held.figure()).collect();
-        let found = limits::measure(&figures, limit)
+        let found = limits::measure_in(&figures, limit, normative_one(&self.unit))
             .ok_or_else(|| Error("no figures to measure".to_string()))?;
         let (key, chosen) = &self.values[found.index];
         let mut sampled = MessageField::none();
@@ -500,6 +500,21 @@ impl Made {
         }
         Ok(measurement)
     }
+}
+
+/// One of `unit`'s dimension's normative unit, in `unit`, 1000 of `mV`, by
+/// which a limit of no size is relative (`limits::margins_in`); 1 of a unit
+/// that has no normative unit, as `dB`, and of no unit, whose relative
+/// margins are the figures' own.
+pub fn normative_one(unit: &str) -> f64 {
+    if unit.is_empty() {
+        return 1.0;
+    }
+    quantity::normative(unit)
+        .and_then(|normative| quantity::convert(1.0, &normative, unit))
+        .ok()
+        .filter(|one| one.is_finite() && *one > 0.0)
+        .unwrap_or(1.0)
 }
 
 /// `label`, and of several values (`worst`) the key of the one meant:

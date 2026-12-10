@@ -903,3 +903,24 @@ fn a_functional_check_records_one_or_zero_against_at_least_one() {
         "no figures to measure"
     );
 }
+
+#[test]
+fn a_limit_of_no_size_is_relative_to_its_dimensions_normative_unit() {
+    // 1 mV against at most 0 V, beside 1.125 V against at most 1 V, under
+    // one label: the first's relative margin is -0.001 whether its bound is
+    // written in V or in mV, so that the second stays the label's worst.
+    let at_zero = |unit: &str, value: f64| recorded(of("v", value, unit).at_most(&q(0.0, unit)));
+    let volts = at_zero("V", 0.001);
+    let millivolts = at_zero("mV", 1.0);
+    assert_eq!(volts.relative_margin, -0.001);
+    assert_eq!(millivolts.relative_margin, -0.001);
+    assert_eq!(millivolts.margin, -1.0);
+    let over = recorded(of("v", 1.125, "V").at_most(&q(1.0, "V")));
+    assert_eq!(over.relative_margin, -0.125);
+    assert!(over.relative_margin < millivolts.relative_margin);
+    // A range of one value alike, and a number's own, which has no prefix.
+    let range = recorded(of("v", 1.0, "mV").between(&q(0.0, "mV"), &q(0.0, "mV")));
+    assert_eq!(range.relative_margin, -0.001);
+    let percent = recorded(of("e", 1.0, "%").at_most(&q(0.0, "%")));
+    assert_eq!(percent.relative_margin, -0.01);
+}

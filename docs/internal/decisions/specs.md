@@ -1166,31 +1166,37 @@ passes through the conversion (`summaries::label_units` and `into_unit`, in
 `summarize`), and so does a merge, of all its shards' records and summaries'
 worsts before it combines them (`merges::merge`), so that a merge records what a
 whole run does however its shards came: a record's value, its limit's bounds,
-its statistic's estimate and every member's figures convert, and its margins and
-verdict are made again of them as the core makes them (`limits::margins`). A
-label whose records agree keeps their unit, as before, so a requirement stated
-in `mV` for a field of `V` records in `mV`; a shard alone records a label as its
-own records give it, and so does a key of `each(...)` that some conditions lack
-where its records take one. Two expectations may share a label where the checker
-types their limits in one unit, and are refused where it doesn't, however a file
-spells them: the checker refuses them where it knows the labels, by its first
-typing alone, as a retyping at an axis's other written units checks the
-expressions and their bounds and not the unit that the run records; where only a
-run's results show that two share one, as a key of `each(...)` that a
-measurement names beside a label written out, the report does, as each record
-carries its typed unit (`reports.unit_problems`). Records of two kinds, as `V/V`
-and `dB`, are refused, as they were. *Rejected:* a decision of the whole test
-before anything simulates, which the report action took from planning's
-resolution of each limit's unit at every condition (planning reads no table's
-case and no keyed dict's entry, so that a table's file spelling still decided,
-and only the run shows a key of `each(...)` that names another expectation's
-label, so that it needed the conversion where records are assembled beside it:
-two mechanisms, where this one covers both); always the checker's unit (every
-report of a requirement stated in `mV` for a field of `V` would move to `V`);
-two expectations of one label refused by their run's units alone (a file's
-spelling would decide whether a report is accepted); the label typed by every
-retyping of an axis (a label that limits of one typing share would be refused at
-a typing that the run never records).
+its statistic's estimate and every member's figures convert, and its margin as
+the difference that it is; its verdict and its relative margin are its
+expectation's, as a conversion is how a record is shown and never what it
+judged, so that a value within a rounding of an edge in one unit keeps the
+verdict that its expectation gave it, and the label's counts and worst stay its
+records'. A label whose records agree keeps their unit, as before, so a
+requirement stated in `mV` for a field of `V` records in `mV`; a shard alone
+records a label as its own records give it, and so does a key of `each(...)`
+that some conditions lack where its records take one, even after a whole merge,
+so that the recorded unit can differ from what a decision of the whole test
+would record, as proposals/decibels_and_ratios.md's "What a report keeps" has
+it, while no verdict and no report's acceptance does. Two expectations may share
+a label where the checker types their limits in one unit, and are refused where
+it doesn't, however a file spells them: the checker refuses them where it knows
+the labels, by its first typing alone, as a retyping at an axis's other written
+units checks the expressions and their bounds and not the unit that the run
+records; where only a run's results show that two share one, as a key of
+`each(...)` that a measurement names beside a label written out, the report
+does, as each record carries its typed unit (`reports.unit_problems`). Records
+of two kinds, as `V/V` and `dB`, are refused, as they were. *Rejected:* a
+decision of the whole test before anything simulates, which the report action
+took from planning's resolution of each limit's unit at every condition
+(planning reads no table's case and no keyed dict's entry, so that a table's
+file spelling still decided, and only the run shows a key of `each(...)` that
+names another expectation's label, so that it needed the conversion where
+records are assembled beside it: two mechanisms, where this one covers both);
+always the checker's unit (every report of a requirement stated in `mV` for a
+field of `V` would move to `V`); two expectations of one label refused by their
+run's units alone (a file's spelling would decide whether a report is accepted);
+the label typed by every retyping of an axis (a label that limits of one typing
+share would be refused at a typing that the run never records).
 
 **A measurement type returns each figure of its result as a quantity in the
 exact unit string by which the figure's field states its dimension
@@ -1370,46 +1376,50 @@ bound of -inf dB, where the difference would be NaN; of a statistic held to a
 range, the bound checked is the one whose margin, so scored, is nearer failing,
 an infinite end too. A range with one infinite end is relative to its finite
 end, as the one-sided limit that it is, where half its infinite width would make
-every relative margin a zero. A relative margin is a ratio to the limit, which
-of a level or of degC is a ratio to a reference, 0 dBm or 0 °C, not to none of
-the quantity, so it is recorded of V, uA, %, LSB and slopes, and not of levels
-or degC: such a measurement is marked `no_relative_margin`, explicitly, as an
-unset relative margin is one of 0, which proto3 doesn't write, so that every
-report kept its bytes. Readers read the mark, never a missing field
-(`reports.relative_margin`). A label any of whose measurements is marked is
-ranked by margin, which is in its one unit, and the spec test prints its worst's
-margin in the unit of its limit's differences, "margin +3.2 dB". One order ranks
-every label's measurements, a summary's and a merge's: a margin that isn't a
-number before any, -inf too, then one that failed before any that passed, as a
-failing -0 and a passing +0 tie, then the least (ledare/spec/order.rs); no
-report that a check wrote before held a failing measurement ranked behind a
-passing one, so that none changes. A merge's summary is that of all its shards'
-measurements (`reading.merge`), as a shard's worst, ranked by relative margin
-alone, needn't be the label's where another shard's measurement has none; every
-report that a check writes holds its measurements. Of shards that hold only
-their summaries, as tables' fixtures do, each shard's counts are combined, and
-the worst is the least of theirs where they rank alike, which is exact, as a
-label's measurements are all quantities or none (`reports.unit_problems`), so
-all marked or none; where they don't, the merge raises rather than guess. A
-shard whose measurements of a label are fewer than its summary counts, as of a
-report merged from one without them, counts by its summary. Every summary, a
-run's, a shard's or a merge's, passes through the one check of a label's units
-(`reports.unit_problems`): a label held to limits that the checker types in two
-units, or recorded in two units, or as quantities and numbers, has no summary
-but its test's error, once, so that a merge of a sweep's report, or of shards
-that each record one unit, shows the error, not a pass ("A label is recorded in
-one unit, ..."). *Rejected:* a relative margin of a level or of degC (it would
-change with the reference: a margin of 3 dB is the same at 40 dB and at 3 dB,
-and 10 K the same at 0 °C and at 125 °C); `relative_margin` with presence
-(`optional`), which proposals/done/units.md proposed (a number's relative margin
-of 0, which no report wrote, would read as none recorded, and a level's margin
-of 0 as a relative margin of 0: the mode would be inferred from a missing
-field); a relative margin of 0 written as such (every report would gain a line
-for each margin of 0, as of each functional check that passes); a merge of the
-shards' worsts alone (the one of least margin may be in a shard whose worst was
-ranked by relative margin); NaN ranked as -inf (a gain of 0 against a finite
-bound in dB, -inf, would tie with one that failed to measure, and the first
-would be recorded).
+every relative margin a zero. A limit of no size, a bound of 0 or a range of one
+value, is relative to one of its dimension's normative unit in its own unit,
+1000 of `mV` (`limits::margins_in`, `recording::normative_one`), where it was
+relative to 1 in its unit, so that `at_most` of 1 mV against 0 V and against 0
+mV score alike and a prefix reorders no label's worst. A relative margin is a
+ratio to the limit, which of a level or of degC is a ratio to a reference, 0 dBm
+or 0 °C, not to none of the quantity, so it is recorded of V, uA, %, LSB and
+slopes, and not of levels or degC: such a measurement is marked
+`no_relative_margin`, explicitly, as an unset relative margin is one of 0, which
+proto3 doesn't write, so that every report kept its bytes. Readers read the
+mark, never a missing field (`reports.relative_margin`). A label any of whose
+measurements is marked is ranked by margin, which is in its one unit, and the
+spec test prints its worst's margin in the unit of its limit's differences,
+"margin +3.2 dB". One order ranks every label's measurements, a summary's and a
+merge's: a margin that isn't a number before any, -inf too, then one that failed
+before any that passed, as a failing -0 and a passing +0 tie, then the least
+(ledare/spec/order.rs); no report that a check wrote before held a failing
+measurement ranked behind a passing one, so that none changes. A merge's summary
+is that of all its shards' measurements (`reading.merge`), as a shard's worst,
+ranked by relative margin alone, needn't be the label's where another shard's
+measurement has none; every report that a check writes holds its measurements.
+Of shards that hold only their summaries, as tables' fixtures do, each shard's
+counts are combined, and the worst is the least of theirs where they rank alike,
+which is exact, as a label's measurements are all quantities or none
+(`reports.unit_problems`), so all marked or none; where they don't, the merge
+raises rather than guess. A shard whose measurements of a label are fewer than
+its summary counts, as of a report merged from one without them, counts by its
+summary. Every summary, a run's, a shard's or a merge's, passes through the one
+check of a label's units (`reports.unit_problems`): a label held to limits that
+the checker types in two units, or recorded in two units, or as quantities and
+numbers, has no summary but its test's error, once, so that a merge of a sweep's
+report, or of shards that each record one unit, shows the error, not a pass ("A
+label is recorded in one unit, ..."). *Rejected:* a relative margin of a level
+or of degC (it would change with the reference: a margin of 3 dB is the same at
+40 dB and at 3 dB, and 10 K the same at 0 °C and at 125 °C); `relative_margin`
+with presence (`optional`), which proposals/done/units.md proposed (a number's
+relative margin of 0, which no report wrote, would read as none recorded, and a
+level's margin of 0 as a relative margin of 0: the mode would be inferred from a
+missing field); a relative margin of 0 written as such (every report would gain
+a line for each margin of 0, as of each functional check that passes); a merge
+of the shards' worsts alone (the one of least margin may be in a shard whose
+worst was ranked by relative margin); NaN ranked as -inf (a gain of 0 against a
+finite bound in dB, -inf, would tie with one that failed to measure, and the
+first would be recorded).
 
 **A test names the passive corners at which it measures, as it names its MOSFET
 corners; one that names none measures with typical resistors and capacitors.**

@@ -34,8 +34,10 @@ and #389 built, both closed unmerged.
   Unlike [What a report keeps](#what-a-report-keeps), the unit isn't decided of
   the whole test before anything simulates: a shard alone, and a key of
   `each(...)` that some conditions lack, keep their records' unit where they
-  take one, which changes no merged report and no verdict, and planning, which
-  reads no table's case, decides nothing. No record of a checked-in block
+  take one, even after a whole merge, as does a label whose surviving records a
+  requirement's prefix leaves in one unit, so that the recorded unit can differ
+  from the whole-test rule's; no verdict and no report's acceptance does, as a
+  conversion keeps each record's verdict. No record of a checked-in block
   changes but for its typed unit, and nothing re-simulates.
 
 A spec is where a user has to trust Ledare most: a check that means something

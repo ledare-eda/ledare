@@ -1232,7 +1232,8 @@ label's records, and again where a check's shards merge, so that a merge records
 what a whole run does; a shard alone records a label as its own records give it.
 Each measurement records the unit that the checker typed its limit in
 (`Measurement.typed_unit`). A key of `each(...)` that some conditions lack keeps
-its records' unit where they take one.
+its records' unit where they take one. A conversion changes how a record is
+shown, never its verdict: each keeps the verdict that its expectation gave it.
 
 Two expectations may share a label where the checker types their limits in one
 unit, and are refused where it doesn't, however a file spells them. The checker

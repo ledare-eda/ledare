@@ -106,8 +106,9 @@ pub struct Margins {
     /// same infinity.
     pub margin: f64,
     /// The margin over the limit's size: its bound's, a range's half width,
-    /// or of a range with one infinite end its finite end's; over 1 where
-    /// that is 0.
+    /// or of a range with one infinite end its finite end's; where that is
+    /// 0, over one of its dimension's normative unit (`margins_in`), so that
+    /// a ranking of margins survives a change of prefix.
     pub relative: f64,
 }
 
@@ -129,10 +130,11 @@ fn above(value: f64, bound: f64) -> f64 {
     value - bound
 }
 
-/// `size`, or 1 where it is 0, as Python's `size or 1.0` gives it: a
-/// size that isn't a number stays one.
-fn or_one(size: f64) -> f64 {
-    if size == 0.0 { 1.0 } else { size }
+/// `size`, or `one` where it is 0, as Python's `size or 1.0` gave it of a
+/// limit in its dimension's normative unit: a size that isn't a number
+/// stays one.
+fn or_one(size: f64, one: f64) -> f64 {
+    if size == 0.0 { one } else { size }
 }
 
 /// The bounds of a range, or of a limit whose kind is unset, which Python
@@ -144,21 +146,32 @@ fn range(limit: &Limit) -> (f64, f64) {
     }
 }
 
-/// `value`'s margins at `limit`.
+/// `value`'s margins at `limit`, of a limit in its dimension's normative
+/// unit (`margins_in`).
 pub fn margins(value: f64, limit: &Limit) -> Margins {
+    margins_in(value, limit, 1.0)
+}
+
+/// `value`'s margins at `limit`, in a unit in which one of its dimension's
+/// normative unit is `one`, 1000 in mV: a limit of no size, a bound of 0 or
+/// a range of one value, is relative to that one, so that its relative
+/// margin, and the label's worst that it ranks, are the same whatever the
+/// prefix that its limit is written in (decisions/specs.md, "A margin is the
+/// signed distance from the value to the bound that applies, ...").
+pub fn margins_in(value: f64, limit: &Limit, one: f64) -> Margins {
     match limit.kind {
         Some(Kind::AtLeast(bound)) => {
             let margin = above(value, bound);
             Margins {
                 margin,
-                relative: margin / or_one(bound.abs()),
+                relative: margin / or_one(bound.abs(), one),
             }
         }
         Some(Kind::AtMost(bound)) => {
             let margin = above(bound, value);
             Margins {
                 margin,
-                relative: margin / or_one(bound.abs()),
+                relative: margin / or_one(bound.abs(), one),
             }
         }
         _ => {
@@ -177,7 +190,7 @@ pub fn margins(value: f64, limit: &Limit) -> Margins {
             };
             Margins {
                 margin,
-                relative: margin / or_one(size),
+                relative: margin / or_one(size, one),
             }
         }
     }
@@ -234,10 +247,17 @@ pub struct Measured {
     pub margins: Margins,
 }
 
-/// Of `figures`, every one of which `limit` holds, the one nearest failing
+/// Of `figures`, every one of which `limit` holds, in its dimension's
+/// normative unit (`measure_in`), the one nearest failing
 /// (`order::nearer_failing`): the one of least margin, a margin that isn't
 /// a number before any, the first of those that tie; None of none.
 pub fn measure(figures: &[Figure], limit: &Limit) -> Option<Measured> {
+    measure_in(figures, limit, 1.0)
+}
+
+/// As `measure`, of a limit in a unit in which one of its dimension's
+/// normative unit is `one` (`margins_in`).
+pub fn measure_in(figures: &[Figure], limit: &Limit, one: f64) -> Option<Measured> {
     let found: Vec<f64> = figures
         .iter()
         .map(|figure| margins(figure.checked(limit), limit).margin)
@@ -247,7 +267,7 @@ pub fn measure(figures: &[Figure], limit: &Limit) -> Option<Measured> {
     Some(Measured {
         index,
         value,
-        margins: margins(value, limit),
+        margins: margins_in(value, limit, one),
     })
 }
 

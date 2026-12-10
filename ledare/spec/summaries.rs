@@ -99,10 +99,12 @@ pub fn label_units<'m>(
 
 /// `measurement`, recorded in its unit, as it is recorded in `into`, a unit
 /// of its kind: its value, its limit's bounds, its statistic's estimate and
-/// every member's figures converted, its margins and its verdict made again
-/// of them as the expectation core makes them (`limits::margins`), so that
-/// a record converted where its label is assembled is the one that its
-/// expectation would have made of a limit in `into`, but for rounding.
+/// every member's figures converted, and its margin converted as the
+/// difference that it is; its verdict and its relative margin kept as its
+/// expectation evaluated them, as a conversion is how a record is shown and
+/// never what it judged, and a relative margin is of its dimension's
+/// normative unit where its limit has no size (`limits::margins_in`), so
+/// that the label's counts and its worst stay its records'.
 pub fn into_unit(measurement: &mut Measurement, into: &str) -> Result<(), Error> {
     use measurement_rust_proto::ledare::limit::Kind;
     let from = measurement.unit.clone();
@@ -110,9 +112,16 @@ pub fn into_unit(measurement: &mut Measurement, into: &str) -> Result<(), Error>
         return Ok(());
     }
     let named = format!("{}/{}", measurement.test, measurement.label);
+    let failed = |error: quantity::Error| Error(format!("{named}: {error}"));
     let convert = |value: f64| -> Result<f64, Error> {
-        quantity::convert(value, &from, into).map_err(|error| Error(format!("{named}: {error}")))
+        quantity::convert(value, &from, into).map_err(failed)
     };
+    let (differences, into_differences) = (
+        quantity::difference_unit(&from).map_err(failed)?,
+        quantity::difference_unit(into).map_err(failed)?,
+    );
+    measurement.margin =
+        quantity::convert(measurement.margin, &differences, &into_differences).map_err(failed)?;
     measurement.value = convert(measurement.value)?;
     if let Some(limit) = measurement.limit.as_option_mut() {
         match &mut limit.kind {
@@ -134,12 +143,6 @@ pub fn into_unit(measurement: &mut Measurement, into: &str) -> Result<(), Error>
                 *estimate = convert(*estimate)?;
             }
         }
-    }
-    let margins = expectations::limits::margins(measurement.value, &measurement.limit);
-    measurement.margin = margins.margin;
-    measurement.passed = margins.passed();
-    if !measurement.no_relative_margin {
-        measurement.relative_margin = margins.relative;
     }
     measurement.unit = into.to_owned();
     Ok(())
