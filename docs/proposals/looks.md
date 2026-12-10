@@ -995,27 +995,31 @@ format and the runner, and one file of it is in `ledare/`: the macro's.
   `ledare/quantity/evaluator.rs`), and it stays as it is. `v`, `i`, `phase`,
   `real` and `imag` are admitted by a mode of an expression's conversion that a
   look's columns and formulas alone set, in its conversion of calls and in
-  `holds_own`, as a statistic is admitted by one that a spec's expectations
-  alone set (`ledare/spec/format/expression.rs`). There `v` and `i` take a
-  string and name a vector; they aren't functions. The reader's tests hold each
-  of a look's words refused in a spec and in a bench.
+  `holds_own`, as a statistic is admitted by one that a spec's tests' own
+  expressions alone set (`ledare/spec/format/expression.rs`). There `v` and `i`
+  take a string and name a vector; they aren't functions. The reader's tests
+  hold each of a look's words refused in a spec and in a bench.
 - **A trace of the look's own is planned as a test, once the look is checked as
   a look.** `spec_runner plan`, given a look, reads and checks it as it reads
-  and checks a spec: the format's check of a look against the bench and the
-  block's schema types the bench's expressions at the axes that each trace's
-  conditions sweep, as a spec's check does at its tests' (`check_bench` alone
-  has no swept axes, and the StrongARM's bench reads
-  `condition()["common_mode"]`). It then lowers each trace with `measures` to a
-  test with no expectations, and `altered(...)` and an instance written whole to
-  instances of a bench held in memory, and plans them by the planner's code
-  (`plan`, `plan.rs`). Of a test, that code reads its name, its conditions, its
-  measures and its `after_layout`, and of a measure its instance, found in the
-  bench by name; a test with no expectations passes each check that it makes
-  before it plans. The lowered tests are never read or checked as a spec's, so
-  the reader's and the structure check's refusal of a test with no expectations
-  stays a spec's. The lowered spec's formulas are the look's of values and of
-  conditions, and none of its columns', as `Formulas::of` converts every formula
-  as a spec's.
+  and checks a spec. The format's check of a look types, of each trace, the
+  bench's expressions that its measures reach, through their instances and
+  fixtures, those that `altered(...)` keeps among them, and holds that the
+  trace's conditions sweep each axis that they read. It types no other
+  expression of the bench. A spec's check types the whole bench at the axes that
+  its tests sweep together, which a look can't: a trace of the StrongARM's
+  `bench().offset` at the nominal condition sweeps no `common_mode`, and the
+  bench's `decided_common_mode`, which reads `condition()["common_mode"]`, isn't
+  among what it reaches (`check_bench` has no swept axes at all). It then lowers
+  each trace with `measures` to a test with no expectations, and `altered(...)`
+  and an instance written whole to instances of a bench held in memory, and
+  plans them by the planner's code (`plan`, `plan.rs`). Of a test, that code
+  reads its name, its conditions, its measures and its `after_layout`, and of a
+  measure its instance, found in the bench by name; a test with no expectations
+  passes each check that it makes before it plans. The lowered tests are never
+  read or checked as a spec's, so the reader's and the structure check's refusal
+  of a test with no expectations stays a spec's. The lowered spec's formulas are
+  the look's of values and of conditions, and none of its columns', as
+  `Formulas::of` converts every formula as a spec's.
 - **The look's own pool is the spec pool's rule given a look**, with the same
   rounds, so its outputs are a check's pool's (`SimulationsInfo`,
   `RunnerPoolInfo`), and the tables' action reads it as it reads a spec's pool.
@@ -1046,12 +1050,12 @@ format and the runner, and one file of it is in `ledare/`: the macro's.
   call's result is decoded by the runner's `decode_result`
   (`ledare/spec/runner/figures.rs`), which the view calls too, into a checked
   message. The view's walk of that message (`results.rs`, `flatten`) skips unset
-  fields and writes text, and the runner's walks one path that an expectation
-  names, so a walk of a result's fields by its descriptor is new: each field's
-  path as a spec writes it, its kind, its value, and whether it is set. The view
-  keeps its own formatting over it. Each piece moves to a crate that the view
-  and the look both read, in the step that first needs it (4 and 6), and the
-  view reads it there in the same change.
+  fields and writes text, and the runner's validation walks the descriptor
+  without giving the fields, so what is new is a walk that gives them: each
+  field's path as a spec writes it, its kind, its value, and whether it is set.
+  The view keeps its own formatting over it. Each piece moves to a crate that
+  the view and the look both read, in the step that first needs it (4 and 6),
+  and the view reads it there in the same change.
 - **The macro is defined in package `//ledare`**, in a file beside `ledare.bzl`,
   as Bazel checks a symbolic macro's targets' references from the package that
   defines the macro ([The target](#the-target)), and a block's private pools are
