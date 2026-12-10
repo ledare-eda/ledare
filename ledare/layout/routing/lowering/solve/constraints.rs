@@ -1216,6 +1216,44 @@ impl<S: Solver + Clone> Constraints<S> {
         Ok(())
     }
 
+    /// Its differences alone, with its pins, grid and variables, a model of
+    /// their own that answers bounds (`copy_of_differences`): frozen as
+    /// they stand, whatever rows this one is given later, so that a pass
+    /// that holds rows of the solve's own reads the bounds that hold
+    /// wherever those rows are taken (proposals/lowering_construction
+    /// _choices.md, "Sound pre-solve pruning + exact CP-SAT enforcement").
+    pub fn copy_of_differences(&self) -> Constraints<S> {
+        let pinned: Vec<(&str, i64)> = self.pinned.iter().map(|(n, &v)| (n.as_str(), v)).collect();
+        let mut copy = Constraints::new(self.grid, &pinned, self.solver.clone());
+        copy.variables = self.variables.clone();
+        for e in &self.edges {
+            copy.edge
+                .insert(EdgeKey(e.before.clone(), e.after.clone()), copy.edges.len());
+            copy.edges.push(e.clone());
+        }
+        copy
+    }
+
+    /// `made`, a row of the solve's in grid steps as [`row`] made it,
+    /// held always, or only where its enforcement literal holds
+    /// (`add_row`): a construction site's own row, its one-hot, its images'
+    /// and its guarded rows (proposals/lowering_construction_choices.md,
+    /// "Conditional encoding: ..."), which `settle` keeps, as it keeps any
+    /// row that it isn't given to drop.
+    pub fn add_row(&mut self, made: Row) {
+        for name in made
+            .terms
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .chain(made.enforcement.iter().map(|(n, _)| n.as_str()))
+        {
+            if self.variables.insert(name.into()) {
+                self.potentials = None;
+            }
+        }
+        self.push_sum(made);
+    }
+
     /// `b >= a + distance` where `enforcement` holds (`add_enforced`), as
     /// `add` holds it always: an enforced row (`enforced`), never a
     /// difference.

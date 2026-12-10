@@ -709,6 +709,7 @@ struct WideRow {
     reason: String,
     names: Vec<String>,
     unit: String,
+    enforcement: Option<(String, bool)>,
 }
 
 impl WideRow {
@@ -726,6 +727,16 @@ impl WideRow {
             reason,
             names,
             unit: String::new(),
+            enforcement: None,
+        }
+    }
+
+    /// The row, held only where the binary `guard` is 1 (`guarded`), a
+    /// site's alternative's or two together's.
+    fn guarded(self, guard: Option<&str>) -> WideRow {
+        WideRow {
+            enforcement: guard.map(|g| (g.to_string(), false)),
+            ..self
         }
     }
 }
@@ -767,7 +778,7 @@ fn kept_rows(rows: Vec<WideRow>) -> Result<Vec<Row>, Error> {
             names: row.names,
             unit: row.unit,
             source: String::new(),
-            enforcement: None,
+            enforcement: row.enforcement,
         });
     }
     Ok(kept)
@@ -821,6 +832,114 @@ pub fn kept_off<S: Solver + Clone>(
     crossings: Option<&BTreeSet<Crossing>>,
     tech: &Tech,
 ) -> Result<KeptOff, Error> {
+    let found = kept_off_with(
+        request,
+        graph,
+        constraints,
+        footprints,
+        &mut Guarded::default(),
+        before,
+        crossings,
+        tech,
+    )?;
+    Ok(found.kept)
+}
+
+/// A footprint of a site's alternative's (`GuardedFootprint`;
+/// proposals/lowering_construction_choices.md, "Sound pre-solve pruning +
+/// exact CP-SAT enforcement"), drawn only where `guard`, its alternative's
+/// binary, is 1: its site, by name, and its alternative's own differences
+/// (`context`, its place among `Guarded::probes`), the graph's without
+/// sites with the alternative's, frozen, by which the keep-off proves it
+/// off a gate or across a band as `kept_off` proves a footprint of the
+/// graph's by the differences of the solve.
+pub struct GuardedFootprint<'a> {
+    pub footprint: &'a Footprint,
+    pub guard: &'a str,
+    pub site: &'a str,
+    pub context: usize,
+}
+
+/// The footprints of the sites' alternatives that the keep-off holds off
+/// the gates with the graph's own (`Guarded`): each with its guard, and the
+/// frozen differences of each alternative's own, by its place, which only
+/// answer bounds (`Constraints::between`). None of a graph without sites.
+pub struct Guarded<'a, S: Solver + Clone> {
+    pub footprints: Vec<GuardedFootprint<'a>>,
+    pub probes: &'a mut [Constraints<S>],
+}
+
+impl<S: Solver + Clone> Default for Guarded<'_, S> {
+    fn default() -> Self {
+        Guarded {
+            footprints: Vec::new(),
+            probes: &mut [],
+        }
+    }
+}
+
+/// What the keep-off states of a graph of sites (`GuardedKeptOff`): what
+/// `kept_off` states of the graph's own footprints, each crossing of a
+/// band by a site's footprint with the binary that draws it, which the
+/// decision carries where the solve takes it, and the binaries of the sides
+/// of gates that the sites' footprints take, which the solve's ties break
+/// after the sites' own.
+#[derive(Clone, Debug, Default)]
+pub struct GuardedKeptOff {
+    pub kept: KeptOff,
+    pub crossed: Vec<(String, Crossing)>,
+    pub binaries: Vec<String>,
+}
+
+/// `kept_off` of a graph of sites (`kept_off_guarded`): the graph's own
+/// footprints as `kept_off` keeps them, and each of `guarded`'s, a site's
+/// alternative's, kept off the same gates where its binary is 1, proved
+/// apart or across a band by its alternative's own frozen differences, so
+/// that no gap that a row or a frame leaves free and no coordinate that
+/// another alternative pins makes a side seem open or shut: under a
+/// statement of equal coverage, where those differences fix how it crosses
+/// a band, one more crossing of the statement's, its place held where its
+/// binary is 1, its share of each member's gates counted there alone, in
+/// the one sum of the statement's shares over every crossing, of the
+/// graph's and of every site's (`covered_equally`), so that two sites'
+/// alternatives that each leave the shares unequal may together hold them
+/// equal; else on one side of each gate that it may stand beside, one of
+/// them exactly where its binary is 1 (`sum_side s == b`), and its
+/// alternative ruled out where it can stand beside none.
+#[allow(clippy::too_many_arguments)]
+pub fn kept_off_guarded<S: Solver + Clone>(
+    request: &Request,
+    graph: &Graph,
+    constraints: &mut Constraints<S>,
+    footprints: &[Footprint],
+    guarded: &mut Guarded<'_, S>,
+    before: &Before<'_>,
+    crossings: Option<&BTreeSet<Crossing>>,
+    tech: &Tech,
+) -> Result<GuardedKeptOff, Error> {
+    kept_off_with(
+        request,
+        graph,
+        constraints,
+        footprints,
+        guarded,
+        before,
+        crossings,
+        tech,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn kept_off_with<S: Solver + Clone>(
+    request: &Request,
+    graph: &Graph,
+    constraints: &mut Constraints<S>,
+    footprints: &[Footprint],
+    guarded: &mut Guarded<'_, S>,
+    before: &Before<'_>,
+    crossings: Option<&BTreeSet<Crossing>>,
+    tech: &Tech,
+) -> Result<GuardedKeptOff, Error> {
     let statements = &graph.same_metals;
     waivers_checked(request)?;
     // The matched groups that ask for no unrelated conductors, but those
@@ -832,7 +951,7 @@ pub fn kept_off<S: Solver + Clone>(
     let intent = intent_groups(request);
     let intents: BTreeSet<&str> = intent.groups.iter().map(|(n, _)| n.as_str()).collect();
     if statements.is_empty() && intent.groups.is_empty() {
-        return Ok(KeptOff::default());
+        return Ok(GuardedKeptOff::default());
     }
     let equal: BTreeSet<&str> = statements
         .iter()
@@ -850,7 +969,7 @@ pub fn kept_off<S: Solver + Clone>(
     // leaves out.
     let found = intent_gates(&intent, &own_shapes, &mosfets, before, &placing, &mut gates)?;
     if gates.is_empty() {
-        return Ok(KeptOff::default());
+        return Ok(GuardedKeptOff::default());
     }
     let stated: Vec<Gate> = gates
         .iter()
@@ -861,10 +980,13 @@ pub fn kept_off<S: Solver + Clone>(
         Ok(()) => {}
         // The solve reports the contradiction; nothing can be proven.
         Err(Error::Constraint { .. }) => {
-            return Ok(KeptOff {
-                gates: stated,
-                held: found.held,
-                ..KeptOff::default()
+            return Ok(GuardedKeptOff {
+                kept: KeptOff {
+                    gates: stated,
+                    held: found.held,
+                    ..KeptOff::default()
+                },
+                ..GuardedKeptOff::default()
             });
         }
         Err(error) => return Err(error),
@@ -927,7 +1049,27 @@ pub fn kept_off<S: Solver + Clone>(
         }
         None => (None, None),
     };
-    equal_statements(keeping.constraints, graph, &gates, &crossing, before, big)?;
+    // The sites' alternatives' footprints, each where its binary is 1.
+    let mut sited = Sited::default();
+    for g in guarded.footprints.iter() {
+        if !COVERING.contains(&g.footprint.layer.as_str())
+            && !UNDER_COVERING.contains(&g.footprint.layer.as_str())
+        {
+            continue;
+        }
+        let probe = &mut guarded.probes[g.context];
+        guarded_kept(keeping.constraints, probe, g, &bands, &given, &mut sited)?;
+    }
+    equal_statements(
+        keeping.constraints,
+        graph,
+        &gates,
+        &crossing,
+        &mut sited.crossing,
+        guarded.probes,
+        before,
+        big,
+    )?;
     // Each member's gates under the routing's crossings, with what is drawn
     // over them before it, within MP.10's 1 % of their area.
     budgets(&mut keeping)?;
@@ -937,13 +1079,242 @@ pub fn kept_off<S: Solver + Clone>(
         let rows = kept_rows(covered)?;
         keeping.constraints.transient(rows, &[], &[]);
     }
-    Ok(KeptOff {
-        gates: stated,
-        held: found.held,
-        ruled_out: conflict,
-        unheld,
-        crossed,
+    if !sited.rows.is_empty() {
+        let rows = kept_rows(std::mem::take(&mut sited.rows))?;
+        keeping.constraints.transient(rows, &[], &[]);
+    }
+    Ok(GuardedKeptOff {
+        kept: KeptOff {
+            gates: stated,
+            held: found.held,
+            ruled_out: conflict,
+            unheld,
+            crossed,
+        },
+        crossed: sited.crossed,
+        binaries: sited.binaries,
     })
+}
+
+/// A crossing of a band by a site's alternative's footprint under a
+/// statement of equal coverage (`GuardedCrossing`): the binary that draws
+/// it, its site, its place among the probes and how it crosses.
+struct GuardedCrossing {
+    guard: String,
+    site: String,
+    context: usize,
+    crossed: CrossingShape,
+}
+
+/// What the keep-off states of the sites' footprints as it goes (`Sited`):
+/// the rows, held where their binaries are 1, the crossings by statement,
+/// each crossing with its binary, and the binaries of the sides that they
+/// take.
+#[derive(Default)]
+struct Sited {
+    rows: Vec<WideRow>,
+    crossing: Ordered<String, Vec<GuardedCrossing>>,
+    crossed: Vec<(String, Crossing)>,
+    binaries: Vec<String>,
+}
+
+/// The binaries of the sides of gates that the sites' footprints take, of
+/// the solve's own (`SIDE`): `$site.$keep.<n>.<k>`, which no site's binary
+/// is, as a site's name never starts with `$`.
+const SIDE: &str = "$site.$keep.";
+
+/// `g`, a site's alternative's footprint, kept off the gates of each of
+/// `bands` where its binary is 1 (`guarded_kept`), as `footprint_kept`
+/// keeps the graph's, by its alternative's own frozen differences
+/// (`probe`): nothing where they keep it off the band; under a statement of
+/// equal coverage, where they fix how it crosses the band, a crossing
+/// (`crossing_shape`); else, of each gate that they don't keep it off, the
+/// sides that they leave it, one of which it takes exactly where its binary
+/// is 1, its alternative ruled out where they leave none.
+fn guarded_kept<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    probe: &mut Constraints<S>,
+    g: &GuardedFootprint<'_>,
+    bands: &Ordered<Band, Vec<Gate>>,
+    given: &Given<'_>,
+    sited: &mut Sited,
+) -> Result<(), Error> {
+    let f = g.footprint;
+    let what = format!("{} ({}, {})", f.object(), f.layer, f.net);
+    let names = vec![g.site.to_string(), f.object().to_string()];
+    for (key, whole) in bands.iter() {
+        let statement = whole[0].statement.as_str();
+        let intent = given.intents.contains(statement);
+        let band: Vec<Gate> = whole
+            .iter()
+            .filter(|gate| {
+                if intent {
+                    counts_over_gate(&f.layer, &f.net, Some(entry(given.own, &gate.member)))
+                } else {
+                    COVERING.contains(&f.layer.as_str())
+                }
+            })
+            .cloned()
+            .collect();
+        if band.is_empty() {
+            continue;
+        }
+        let (first, last) = (&band[0].at, &band[band.len() - 1].at);
+        let mut apart = false;
+        for (low, high) in [
+            (&f.x1, &first.x0),
+            (&last.x1, &f.x0),
+            (&f.y1, &first.y0),
+            (&first.y1, &f.y0),
+        ] {
+            if holds(probe, low, high)? {
+                apart = true;
+                break;
+            }
+        }
+        if apart {
+            continue;
+        }
+        let listed = given
+            .crossings
+            .is_none_or(|c| c.contains(&crossing_of(f, key)));
+        if given.equal.contains(statement)
+            && listed
+            && let Some(crosses) = crossing_shape(probe, f, &band)?
+        {
+            sited
+                .crossed
+                .push((g.guard.to_string(), crossing_of(f, key)));
+            if !crosses.spans.is_empty() {
+                sited
+                    .crossing
+                    .setdefault(statement.to_string(), Vec::new)
+                    .push(GuardedCrossing {
+                        guard: g.guard.to_string(),
+                        site: g.site.to_string(),
+                        context: g.context,
+                        crossed: crosses,
+                    });
+            }
+            continue;
+        }
+        for gate in &band {
+            let c = &gate.at;
+            let sides: [(&Expr, &Expr, &str); 4] = [
+                (&f.x1, &c.x0, "left of"),
+                (&c.x1, &f.x0, "right of"),
+                (&f.y1, &c.y0, "below"),
+                (&c.y1, &f.y0, "above"),
+            ];
+            let mut open: Vec<(&Expr, &Expr, &str)> = Vec::new();
+            let mut kept = false;
+            for (low, high, word) in sides {
+                let (a, b, distance) = before(low, high);
+                let (least, most) = probe.between(a, b)?;
+                if least.is_some_and(|l| l >= distance) {
+                    kept = true;
+                    break;
+                }
+                if most.is_none_or(|m| m >= distance) {
+                    open.push((low, high, word));
+                }
+            }
+            if kept {
+                continue;
+            }
+            let named = gate_named(gate);
+            let mut each = names.clone();
+            each.extend(gate.places.iter().cloned());
+            match open.as_slice() {
+                [] => sited.rows.push(WideRow::new(
+                    vec![(g.guard.to_string(), BigInt::one())],
+                    BigInt::zero(),
+                    Some(BigInt::zero()),
+                    format!(
+                        "{statement}: {what} can stand on no side of {named}, where site {}'s \
+                         alternative draws it",
+                        g.site
+                    ),
+                    each,
+                )),
+                [(low, high, word)] => sited.rows.push(
+                    side_row(
+                        constraints,
+                        low,
+                        high,
+                        &format!("{statement}: {what} {word} {named}"),
+                        &each,
+                    )?
+                    .guarded(Some(g.guard)),
+                ),
+                _ => {
+                    let n = sited.binaries.len();
+                    let mut chosen: Vec<(String, BigInt)> = Vec::new();
+                    for (k, (low, high, word)) in open.iter().enumerate() {
+                        let side = format!("{SIDE}{n}.{k}");
+                        sited.rows.push(
+                            side_row(
+                                constraints,
+                                low,
+                                high,
+                                &format!("{statement}: {what} {word} {named}"),
+                                &each,
+                            )?
+                            .guarded(Some(&side)),
+                        );
+                        chosen.push((side, BigInt::one()));
+                    }
+                    sited.binaries.extend(chosen.iter().map(|(b, _)| b.clone()));
+                    chosen.push((g.guard.to_string(), -BigInt::one()));
+                    sited.rows.push(WideRow::new(
+                        chosen,
+                        BigInt::zero(),
+                        Some(BigInt::zero()),
+                        format!(
+                            "{statement}: {what} off {named}, on one of its sides where site {}'s \
+                             alternative draws it",
+                            g.site
+                        ),
+                        each,
+                    ));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `high >= low` as a row of the solve (`side_row`), its variables as the
+/// edges state them, in grid steps, rounded up; a difference that the
+/// pinned variables decide, a row of no terms.
+fn side_row<S: Solver + Clone>(
+    constraints: &Constraints<S>,
+    low: &Expr,
+    high: &Expr,
+    reason: &str,
+    names: &[String],
+) -> Result<WideRow, Error> {
+    let (a, b, distance) = before(low, high);
+    let (a, b, units) = constraints.unpinned(a, b, distance);
+    let terms = if a == b {
+        Vec::new()
+    } else {
+        let mut terms = Vec::new();
+        if b != "$zero" {
+            terms.push((b, BigInt::one()));
+        }
+        if a != "$zero" {
+            terms.push((a, -BigInt::one()));
+        }
+        terms
+    };
+    Ok(WideRow::new(
+        terms,
+        BigInt::from(units),
+        None,
+        reason.to_string(),
+        names.to_vec(),
+    ))
 }
 
 /// What `footprint_kept` reads of `kept_off`'s: the names of the groups
@@ -2395,12 +2766,17 @@ fn clamped<S: Solver + Clone>(
 }
 
 /// `constraints` with each statement of equal coverage held over its
-/// gates, by the shapes that cross them (`covered_equally`).
+/// gates, by the shapes that cross them (`covered_equally`), the graph's
+/// own and the sites' alternatives' (`sited`), each of these by the frozen
+/// differences of its alternative's own (`probes`).
+#[allow(clippy::too_many_arguments)]
 fn equal_statements<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     graph: &Graph,
     gates: &[Gate],
     crossing: &Ordered<String, Vec<CrossingShape>>,
+    sited: &mut Ordered<String, Vec<GuardedCrossing>>,
+    probes: &mut [Constraints<S>],
     before: &Before<'_>,
     big: i128,
 ) -> Result<(), Error> {
@@ -2411,13 +2787,15 @@ fn equal_statements<S: Solver + Clone>(
                 .filter(|g| g.statement == m.name)
                 .cloned()
                 .collect();
-            covered_equally(
+            covered_equally_guarded(
                 constraints,
                 number,
                 &m.name,
                 &m.members,
                 &of,
                 crossing.get(&m.name).map_or(&[], Vec::as_slice),
+                sited.get(&m.name).map_or(&[], Vec::as_slice),
+                probes,
                 before,
                 big,
             )?;
@@ -2492,6 +2870,14 @@ fn covered_area(
 /// determines them. Each shape's area is counted alone: where two shapes
 /// on one conductor overlap over a gate, the lowering's check after the
 /// solve (`check_kept_off`) measures the union, as the matching test does.
+///
+/// A site's alternative's crossing (`sited`) is one more of the
+/// statement's, in the same sum: where its binary is 1 it stands in one of
+/// its places, from where its alternative's own differences let it
+/// (`probes`), and its share of each member's gates counts; where it is 0
+/// it stands in none and counts nothing. So the shares are those of the
+/// alternatives that the solve takes, together, whichever site's.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 fn covered_equally<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
@@ -2500,6 +2886,36 @@ fn covered_equally<S: Solver + Clone>(
     members: &[String],
     gates: &[Gate],
     crossing: &[CrossingShape],
+    before: &Before<'_>,
+    big: i128,
+) -> Result<(), Error> {
+    covered_equally_guarded(
+        constraints,
+        number,
+        name,
+        members,
+        gates,
+        crossing,
+        &[],
+        &mut [],
+        before,
+        big,
+    )
+}
+
+/// `covered_equally` of a graph of sites (`covered_equally_guarded`), with
+/// the sites' alternatives' crossings (`sited`), each by its alternative's
+/// own frozen differences (`probes`).
+#[allow(clippy::too_many_arguments)]
+fn covered_equally_guarded<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    number: usize,
+    name: &str,
+    members: &[String],
+    gates: &[Gate],
+    crossing: &[CrossingShape],
+    sited: &[GuardedCrossing],
+    probes: &mut [Constraints<S>],
     before: &Before<'_>,
     big: i128,
 ) -> Result<(), Error> {
@@ -2547,11 +2963,27 @@ fn covered_equally<S: Solver + Clone>(
     for (k, crossed) in crossing.iter().enumerate() {
         crossing_stated(
             constraints,
+            None,
+            None,
             number,
             name,
             members,
             k,
             crossed,
+            reach,
+            &mut st,
+        )?;
+    }
+    for (j, g) in sited.iter().enumerate() {
+        crossing_stated(
+            constraints,
+            Some(&mut probes[g.context]),
+            Some((&g.guard, &g.site)),
+            number,
+            name,
+            members,
+            crossing.len() + j,
+            &g.crossed,
             reach,
             &mut st,
         )?;
@@ -2587,9 +3019,19 @@ fn covered_equally<S: Solver + Clone>(
 /// member's covered area linear in them. Refused first where it may stand
 /// across a gate's edge off the grid at a place of the solve's
 /// (`crossed_on_grid`).
+///
+/// A site's alternative's crossing (`guard`, its binary and its site) is
+/// bounded by its alternative's own frozen differences (`probe`), which
+/// alone relate its coordinates to the graph's; it stands in one of its
+/// places exactly where its binary is 1, and where it stands from its
+/// frame or row is held only there; what it covers where it stands at its
+/// least counts on its binary rather than among what is covered
+/// wherever the shapes stand.
 #[allow(clippy::too_many_arguments)]
 fn crossing_stated<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
+    probe: Option<&mut Constraints<S>>,
+    guard: Option<(&str, &str)>,
     number: usize,
     name: &str,
     members: &[String],
@@ -2602,7 +3044,7 @@ fn crossing_stated<S: Solver + Clone>(
     let grid = constraints.grid;
     let (at, reference, off0, off1, across) = crossing_axis(f, &crossed.band, crossed.axis);
     let (first, last, points) = crossing_points(
-        constraints,
+        probe.unwrap_or(&mut *constraints),
         &at,
         &reference,
         off0,
@@ -2610,6 +3052,10 @@ fn crossing_stated<S: Solver + Clone>(
         &crossed.spans,
         reach,
     )?;
+    let (binary, site) = match guard {
+        Some((binary, site)) => (Some(binary), Some(site)),
+        None => (None, None),
+    };
     crossed_on_grid(
         constraints,
         name,
@@ -2626,10 +3072,24 @@ fn crossing_stated<S: Solver + Clone>(
     let what = format!("{name}: {} ({}, {})", f.object(), f.layer, f.net);
     let where_ = |point: i128| where_at(point, crossed.axis, &reference);
     for member in members {
-        *st.fixed
-            .get_mut(&(f.layer.clone(), member.clone()))
-            .expect("a conductor's and member's area") += covered(first, member);
+        let least = covered(first, member);
+        match binary {
+            None => {
+                *st.fixed
+                    .get_mut(&(f.layer.clone(), member.clone()))
+                    .expect("a conductor's and member's area") += least;
+            }
+            Some(b) if !least.is_zero() => {
+                *st.moving
+                    .entry((f.layer.clone(), member.clone()))
+                    .or_default()
+                    .setdefault(b.to_string(), BigInt::zero) += least;
+            }
+            Some(_) => {}
+        }
     }
+    let mut owners = vec![f.object().to_string()];
+    owners.extend(site.map(str::to_string));
     let place = Place {
         number,
         k,
@@ -2645,24 +3105,33 @@ fn crossing_stated<S: Solver + Clone>(
         return Ok(());
     }
     let one = |n: &String| (n.clone(), BigInt::one());
+    // In one place, or a site's alternative's exactly where it is drawn.
+    let (mut taken, total) = (inside.iter().map(one).collect::<Vec<_>>(), BigInt::one());
+    let total = match binary {
+        Some(b) => {
+            taken.push((b.to_string(), -BigInt::one()));
+            BigInt::zero()
+        }
+        None => total,
+    };
     if places.len() > 1 {
         // A choice of the solve's of where the shape stands, which its
         // pass's failure at a limit counts among the same metal's places.
         constraints.row_choices.push(Chooses::SameMetal);
         st.rows.push(WideRow::new(
-            inside.iter().map(one).collect(),
-            BigInt::one(),
-            Some(BigInt::one()),
+            taken,
+            total.clone(),
+            Some(total),
             format!("{what}, {across}: in one of the places between where its edges meet theirs"),
-            vec![f.object().to_string()],
+            owners.clone(),
         ));
     } else {
         st.rows.push(WideRow::new(
-            vec![one(&inside[0])],
-            BigInt::one(),
-            Some(BigInt::one()),
+            taken,
+            total.clone(),
+            Some(total),
             format!("{what}, {across}"),
-            vec![f.object().to_string()],
+            owners.clone(),
         ));
     }
     let mut terms: Vec<(String, BigInt)> = vec![
@@ -2691,34 +3160,40 @@ fn crossing_stated<S: Solver + Clone>(
         )
     };
     let (linear, constant) = relative(constraints, &terms, BigInt::from(first), &off_grid)?;
-    st.rows.push(WideRow::new(
-        linear,
-        constant.clone(),
-        Some(constant),
-        format!("{what}, {across}: where it stands, from {}", where_(first)),
-        vec![f.object().to_string()],
-    ));
+    st.rows.push(
+        WideRow::new(
+            linear,
+            constant.clone(),
+            Some(constant),
+            format!("{what}, {across}: where it stands, from {}", where_(first)),
+            owners,
+        )
+        .guarded(binary),
+    );
     st.auxiliary.extend(places.iter().cloned());
     st.auxiliary.extend(inside.iter().cloned());
     // Where the shape stands decides them, but at a point between two
-    // places, where either covers as much.
-    st.determined.push((
-        [&at, &reference]
-            .into_iter()
-            .filter(|n| n.as_str() != "$zero" && !constraints.pinned.contains_key(n.as_str()))
-            .cloned()
-            .collect(),
-        places.iter().chain(&inside).cloned().collect(),
-    ));
-    // So the drawing's check reads them (`Constraints::check`).
-    constraints.placings.push(Placing {
-        at,
-        reference,
-        first,
-        points,
-        inside,
-        past: places,
-    });
+    // places, where either covers as much; a site's, with its binary.
+    let mut by: Vec<String> = [&at, &reference]
+        .into_iter()
+        .filter(|n| n.as_str() != "$zero" && !constraints.pinned.contains_key(n.as_str()))
+        .cloned()
+        .collect();
+    by.extend(binary.map(str::to_string));
+    st.determined
+        .push((by, places.iter().chain(&inside).cloned().collect()));
+    // So the drawing's check reads them (`Constraints::check`); a site's
+    // crossing the draw pass reads of the graph that its choice makes.
+    if binary.is_none() {
+        constraints.placings.push(Placing {
+            at,
+            reference,
+            first,
+            points,
+            inside,
+            past: places,
+        });
+    }
     Ok(())
 }
 

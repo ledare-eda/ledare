@@ -603,12 +603,31 @@ fn row(
 /// of an option that the solve never takes; and each pick that native metal
 /// rules out barred, an UnspecifiedGeometry where every choice of it keeps
 /// its option alone.
+#[cfg(test)]
 fn joint_rows<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     option_rows: &OptionRows,
     out: &Ordered<String, Kept>,
     units_big: i128,
 ) -> Result<Vec<Row>, Error> {
+    joint_rows_guarded(constraints, option_rows, out, units_big, &Guards::default())
+}
+
+/// `joint_rows` of a graph's sites (`joint_rows_guarded`): a pick of a
+/// choice that a site's alternative holds held only where that alternative
+/// is taken, and one that native metal bars of choices of one option each
+/// ruling the alternative out rather than failing.
+fn joint_rows_guarded<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    option_rows: &OptionRows,
+    out: &Ordered<String, Kept>,
+    units_big: i128,
+    guards: &Guards<'_>,
+) -> Result<Vec<Row>, Error> {
+    // The guard of a pick: the first of its choices' that a site's
+    // alternative holds, whose rows hold only where it is 1.
+    let guard_of =
+        |pick: &Pick| -> Option<&str> { pick.iter().find_map(|(name, _)| guards.choice(name)) };
     let deciding = |pick: &Pick| -> Option<Vec<String>> {
         let mut found = Vec::new();
         for (name, k) in pick {
@@ -625,9 +644,13 @@ fn joint_rows<S: Solver + Clone>(
         let Some(found) = deciding(pick) else {
             continue;
         };
+        let guard = guard_of(pick);
         if found.is_empty() {
             for difference in differences {
-                add(constraints, difference)?;
+                match guard {
+                    None => add(constraints, difference)?,
+                    Some(g) => rows.push(guarded_difference(constraints, difference, g)?),
+                }
             }
             continue;
         }
@@ -637,34 +660,96 @@ fn joint_rows<S: Solver + Clone>(
             if a != b {
                 let mut terms = vec![(b, 1), (a, -1)];
                 terms.extend(found.iter().map(|z| (z.clone(), -units_big)));
-                rows.push(row(
-                    terms,
-                    units - n * units_big,
-                    None,
-                    &d.reason,
-                    &d.names,
-                )?);
+                rows.push(guarded(
+                    row(terms, units - n * units_big, None, &d.reason, &d.names)?,
+                    guard,
+                ));
             } else if units > 0 {
                 let terms = found.iter().map(|z| (z.clone(), -1)).collect();
-                rows.push(row(terms, 1 - n, None, &d.reason, &d.names)?);
+                rows.push(guarded(
+                    row(terms, 1 - n, None, &d.reason, &d.names)?,
+                    guard,
+                ));
             }
         }
     }
     for (pick, why) in &option_rows.barred {
+        let guard = guard_of(pick);
         match deciding(pick) {
             Some(found) if found.is_empty() => {
                 let names: Vec<&str> = pick.iter().map(|(n, _)| n.as_str()).collect();
-                return Err(Error::Geometry(format!("{}: {why}", names.join(", "))));
+                let why = format!("{}: {why}", names.join(", "));
+                match guard {
+                    None => return Err(Error::Geometry(why)),
+                    // The site's alternative that holds the pick can't be
+                    // taken.
+                    Some(g) => rows.push(row(vec![(g.to_string(), 1)], 0, Some(0), &why, &[])?),
+                }
             }
             Some(found) => {
                 let n = i128::try_from(found.len()).expect("a count");
                 let terms = found.iter().map(|z| (z.clone(), -1)).collect();
-                rows.push(row(terms, 1 - n, None, why, &[])?);
+                rows.push(guarded(row(terms, 1 - n, None, why, &[])?, guard));
             }
             None => {}
         }
     }
     Ok(rows)
+}
+
+/// `made`, held only where `guard`, a site's alternative's binary, is 1
+/// (`guarded`; proposals/lowering_construction_choices.md, "Conditional
+/// encoding: ..."), or always where there is none.
+fn guarded(made: Row, guard: Option<&str>) -> Row {
+    match guard {
+        Some(g) => made.with_enforcement(g.to_string(), false),
+        None => made,
+    }
+}
+
+/// `d`, `d.after >= d.before + d.distance`, as one row of the solve held
+/// where `guard` is 1 (`guarded_difference`), its variables as the edges
+/// state them and its distance in grid steps; a difference that the
+/// pinned variables decide, a row of no terms, which holds only where the
+/// guard is 0 where it fails.
+fn guarded_difference<S: Solver + Clone>(
+    constraints: &Constraints<S>,
+    d: &Wide,
+    guard: &str,
+) -> Result<Row, Error> {
+    let (a, b, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+    let same = a == b;
+    let terms = if same {
+        Vec::new()
+    } else {
+        vec![(b, 1), (a, -1)]
+    };
+    let lower = if same && units <= 0 { 0 } else { units };
+    Ok(guarded(
+        row(terms, lower, None, &d.reason, &d.names)?,
+        Some(guard),
+    ))
+}
+
+/// The binaries of the sites' alternatives that hold some of the choices
+/// of vias' cuts and of the pads' sides (`Guards`;
+/// proposals/lowering_construction_choices.md, "Simplified `SingleCut` +
+/// `CutChoice`"): a site-owned via's choice by its name, taken exactly
+/// where its alternative is (`sum_k c[v, k] == b[S, alt]`), its rows held
+/// only there; and a near pair, by its place, whose pad or shape is a
+/// site's alternative's, its rows held only where that binary (or the
+/// binary of two alternatives together) is 1. None of a graph without
+/// sites, whose choices are taken always.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Guards<'g> {
+    pub choices: Option<&'g Ordered<String, String>>,
+    pub near: &'g [Option<String>],
+}
+
+impl Guards<'_> {
+    fn choice(&self, name: &str) -> Option<&str> {
+        self.choices.and_then(|c| c.get(name)).map(String::as_str)
+    }
 }
 
 /// The open choices of vias' cuts as the solve decides them: its levels
@@ -737,6 +822,39 @@ pub fn choose_cuts<S: Solver + Clone>(
     near: &[NearPair],
     big: i128,
 ) -> Result<Decision, Error> {
+    choose_cuts_guarded(
+        constraints,
+        graph,
+        choices,
+        option_rows,
+        edges,
+        near,
+        big,
+        &Guards::default(),
+    )
+}
+
+/// `choose_cuts` of a graph's sites (`choose_cuts_guarded`): each choice
+/// that `guards` holds taken exactly where its site's alternative is, one of
+/// its options' binaries 1 there and none elsewhere, every row of its own
+/// held only there (an enforcement literal, not a relaxation by `big`,
+/// which the pins of an alternative's coordinates at 0 where it isn't taken
+/// would outrun), its options' terms of the objective counted there alone,
+/// a choice of one option's on the alternative's binary, and a choice whose
+/// every option native metal rules out ruling the alternative out rather
+/// than failing; and each near pair that `guards` holds, its sides' rows
+/// held only where its binary is 1. With no guards it is `choose_cuts`.
+#[allow(clippy::too_many_arguments)]
+pub fn choose_cuts_guarded<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    graph: &Graph,
+    choices: &[CutChoice],
+    option_rows: &OptionRows,
+    edges: &Ordered<String, Vec<String>>,
+    near: &[NearPair],
+    big: i128,
+    guards: &Guards<'_>,
+) -> Result<Decision, Error> {
     let grid = i128::from(constraints.grid);
     let order: std::collections::HashMap<&str, usize> = graph
         .nodes
@@ -757,9 +875,18 @@ pub fn choose_cuts<S: Solver + Clone>(
         at
     });
     for c in sorted {
-        choice_stated(constraints, c, option_rows, edges, units_big, &mut st)?;
+        let guard = guards.choice(&c.name);
+        choice_stated(
+            constraints,
+            c,
+            option_rows,
+            edges,
+            units_big,
+            guard,
+            &mut st,
+        )?;
     }
-    let joint = joint_rows(constraints, option_rows, &st.out, units_big)?;
+    let joint = joint_rows_guarded(constraints, option_rows, &st.out, units_big, guards)?;
     st.rows.extend(joint);
     let mut group_of: std::collections::HashMap<&str, &CutChoice> =
         std::collections::HashMap::new();
@@ -774,7 +901,13 @@ pub fn choose_cuts<S: Solver + Clone>(
         let c = group_of
             .get(pair.via.as_str())
             .expect("a near pair's choice");
-        near_stated(i, pair, c, units_big, grid, &mut st)?;
+        // A near pair's own guard, else its via's choice's.
+        let guard = guards
+            .near
+            .get(i)
+            .and_then(Option::as_deref)
+            .or_else(|| guards.choice(&c.name));
+        near_stated(i, pair, c, units_big, grid, guard, &mut st)?;
     }
     let ids = if st.rows.is_empty() {
         Vec::new()
@@ -806,33 +939,50 @@ pub fn choose_cuts<S: Solver + Clone>(
 /// objective's terms and ties, and its pads' edges determined by its vias'
 /// points and its binaries; a choice of one option states its differences;
 /// an UnspecifiedGeometry where the geometry rules out every option.
+#[allow(clippy::too_many_arguments)]
 fn choice_stated<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     c: &CutChoice,
     option_rows: &OptionRows,
     edges: &Ordered<String, Vec<String>>,
     units_big: i128,
+    guard: Option<&str>,
     st: &mut Choosing,
 ) -> Result<(), Error> {
     let none = Ordered::new();
     let dropped = option_rows.dropped.get(c.name.as_str()).unwrap_or(&none);
-    let keep: Vec<usize> = (0..c.options.len())
+    let mut keep: Vec<usize> = (0..c.options.len())
         .filter(|k| !dropped.contains_key(k) && !c.left_out.contains(&way(&c.options[*k])))
         .collect();
     if keep.is_empty() {
         // An error, never an option without the bounds that rule it out
         // (decisions/routing.md, "The lowering's objective is
-        // lexicographic: ...").
+        // lexicographic: ..."); a site's alternative that holds the choice
+        // ruled out instead, its rows, held only where it is taken, kept
+        // for the solve to read.
         let whys: Vec<&str> = dropped
             .iter()
             .filter(|(k, _)| !c.left_out.contains(&way(&c.options[**k])))
             .map(|(_, why)| why.as_str())
             .collect();
-        return Err(Error::Geometry(format!(
+        let why = format!(
             "{}: native metal rules out every room for its cuts: {}",
             c.name,
             whys.join("; ")
-        )));
+        );
+        let Some(g) = guard else {
+            return Err(Error::Geometry(why));
+        };
+        let names: Vec<String> = c.members.iter().map(|(v, _)| v.clone()).collect();
+        st.rows
+            .push(row(vec![(g.to_string(), 1)], 0, Some(0), &why, &names)?);
+        keep = (0..c.options.len())
+            .filter(|k| !c.left_out.contains(&way(&c.options[*k])))
+            .take(1)
+            .collect();
+        if keep.is_empty() {
+            keep.push(0);
+        }
     }
     // `by` holds every option of every choice.
     let by = option_rows
@@ -846,7 +996,16 @@ fn choice_stated<S: Solver + Clone>(
     if let [k] = keep.as_slice() {
         let (binary, differences) = options.get(k).expect("the option").clone();
         for difference in &differences {
-            add(constraints, difference)?;
+            match guard {
+                None => add(constraints, difference)?,
+                Some(g) => st
+                    .rows
+                    .push(guarded_difference(constraints, difference, g)?),
+            }
+        }
+        if let Some(g) = guard {
+            // Its option's terms, counted where its alternative is taken.
+            option_terms(c, &[*k], &[g.to_string()], st);
         }
         options.insert(*k, (binary, Vec::new()));
         st.out.insert(c.name.clone(), options);
@@ -858,10 +1017,20 @@ fn choice_stated<S: Solver + Clone>(
         .collect();
     st.binaries.extend(mine.iter().cloned());
     let names: Vec<String> = c.members.iter().map(|(v, _)| v.clone()).collect();
+    // One way of its cuts, or of a site's alternative's via exactly where
+    // the alternative is taken.
+    let mut one: Vec<(String, i128)> = mine.iter().map(|b| (b.clone(), 1)).collect();
+    let total = match guard {
+        Some(g) => {
+            one.push((g.to_string(), -1));
+            0
+        }
+        None => 1,
+    };
     st.rows.push(row(
-        mine.iter().map(|b| (b.clone(), 1)).collect(),
-        1,
-        Some(1),
+        one,
+        total,
+        Some(total),
         &format!("{}: one way of its cuts", c.name),
         &names,
     )?);
@@ -889,14 +1058,15 @@ fn choice_stated<S: Solver + Clone>(
             }
         }
         let (why, of) = said.get(&(a.clone(), b.clone())).expect("its words");
-        st.rows.push(row(terms, 0, None, why, of)?);
+        st.rows.push(guarded(row(terms, 0, None, why, of)?, guard));
     }
     option_terms(c, &keep, &mine, st);
     // The graph's order takes the first option that the terms allow, each
     // later one's binary as low as it can be, from the last.
     st.ties.extend(mine[1..].iter().rev().cloned());
-    st.determined
-        .push((mine[1..].to_vec(), vec![mine[0].clone()]));
+    let mut by = mine[1..].to_vec();
+    by.extend(guard.map(str::to_string));
+    st.determined.push((by, vec![mine[0].clone()]));
     for (v, _) in &c.members {
         if let Some(pads) = edges.get(v.as_str())
             && !pads.is_empty()
@@ -925,6 +1095,7 @@ fn near_stated(
     c: &CutChoice,
     units_big: i128,
     grid: i128,
+    guard: Option<&str>,
     st: &mut Choosing,
 ) -> Result<(), Error> {
     if pair.stated {
@@ -952,17 +1123,20 @@ fn near_stated(
         let d = &pair.sides[open.side];
         let side = format!("$binary.side.{i}.{}", open.side);
         sides.push((open.side, side.clone()));
-        side_rows.push(row(
-            vec![
-                (open.after.clone(), 1),
-                (open.before.clone(), -1),
-                (side, -slack),
-            ],
-            open.units - slack,
-            None,
-            &d.reason,
-            &d.names,
-        )?);
+        side_rows.push(guarded(
+            row(
+                vec![
+                    (open.after.clone(), 1),
+                    (open.before.clone(), -1),
+                    (side, -slack),
+                ],
+                open.units - slack,
+                None,
+                &d.reason,
+                &d.names,
+            )?,
+            guard,
+        ));
     }
     st.rows.extend(side_rows);
     // One side where the way is taken, none where it isn't: none left where
@@ -972,13 +1146,16 @@ fn near_stated(
     if !single {
         terms.extend(taking.iter().map(|b| (b.clone(), -1)));
     }
-    st.rows.push(row(
-        terms,
-        total,
-        Some(total),
-        &pair.why,
-        std::slice::from_ref(&pair.via),
-    )?);
+    st.rows.push(guarded(
+        row(
+            terms,
+            total,
+            Some(total),
+            &pair.why,
+            std::slice::from_ref(&pair.via),
+        )?,
+        guard,
+    ));
     if !sides.is_empty() {
         // Their ties are broken after the gaps' (`assembly::decide`), and
         // the decision carries the side taken (`assembly::sides_decided`).

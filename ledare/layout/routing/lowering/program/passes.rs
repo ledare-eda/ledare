@@ -215,23 +215,13 @@ pub fn first(
     current(request, &request.pins, &objects).map_err(refused)?;
     unreserved(&request.graph, &objects).map_err(refused)?;
     let tech = rules(request)?;
-    if !request.graph.sites.is_empty() {
-        let objects = request.objects.clone().unwrap_or_default();
-        unreserved(&request.graph, &objects).map_err(refused)?;
-        let checked = sites::checked(&request.graph).map_err(refused)?;
-        checked
-            .objects_checked(site_object_names(request, None))
-            .map_err(refused)?;
-        return Err(refused(
-            "construction sites are not yet supported in first requests; joint site lowering \
-             lands in the next step"
-                .into(),
-        ));
-    }
-    let (stated, used) = open_orders::stated_orders(request, &request.graph, &objects);
     let alike = least_gaps::stated_alike(request.placed.native_rows.as_ref(), &request.stated)
         .map_err(refused)?;
     let recorder = Recorder::limited(metric::Native, limits, events).parted(&request.parts);
+    if !request.graph.sites.is_empty() {
+        return sites_first(request, &alike, &tech, &recorder);
+    }
+    let (stated, used) = open_orders::stated_orders(request, &request.graph, &objects);
     recorder.pass(Pass::SingleCut);
     let found = choices_of(
         request,
@@ -285,6 +275,323 @@ pub fn first(
         drawn,
         rows.zip(rows),
     )?)))
+}
+
+/// A first request whose graph has construction sites (`sites_first`;
+/// proposals/lowering_construction_choices.md, §2): validates sites and
+/// object shadowing, runs one unconditional base census (with fallback and
+/// `site_nets` coverage), solves all orbits' alternatives jointly in one
+/// `site_decide::decided` pass, materializes the winning plain graph and
+/// resolved statements, and hands the projected decision directly to
+/// `Lowered::Decision` or `draw_pass` (no second decide solve).
+fn sites_first(
+    request: &Request,
+    alike: &[Vec<usize>],
+    tech: &Tech,
+    recorder: &Recorder<'_>,
+) -> Result<Lowered, Stopped> {
+    let checked = sites::checked(&request.graph).map_err(refused)?;
+    checked
+        .objects_checked(site_object_names(request, None))
+        .map_err(refused)?;
+    let (mut base_raw, base_stated) =
+        sites::materialized(&checked, &request.stated, &[], false).map_err(refused)?;
+    // Drop site-supplied correspondences whose pairs are currently empty only
+    // because unchosen sites remain in `graph.sites` (leaving genuinely empty
+    // non-site correspondences intact so `graph_rows::correspondences` still
+    // refuses them).
+    strip_pending_correspondences(&mut base_raw, &checked);
+    let base = Request {
+        graph: base_raw,
+        stated: base_stated,
+        ..request.clone()
+    };
+    let objects = base.objects.clone().unwrap_or_default();
+    let (base_graph, _) = open_orders::stated_orders(&base, &base.graph, &objects);
+    recorder.pass(Pass::SingleCut);
+    let base_census = census(&base, &base_graph, Some(&checked), alike, tech, recorder)?;
+    let every_base: Vec<CutChoice> = base_census
+        .choices
+        .iter()
+        .map(CutChoice::every_way)
+        .collect();
+    recorder.pass(Pass::Decide);
+    let given = assembly::site_decide::Given {
+        request,
+        sites: &checked,
+        base: &base,
+        graph: &base_graph,
+        pins: &request.pins,
+        objects: request.objects.as_ref(),
+        every: &every_base,
+        targets: &base_census.targets,
+        alike,
+        tech,
+    };
+    let projected = assembly::site_decide::decided(&given, recorder.clone())
+        .map_err(|error| failed(error, Pass::Decide))?;
+    let chosen_pairs: Vec<(String, String)> = projected
+        .site_choices
+        .iter()
+        .map(|(s, a)| (s.clone(), a.clone()))
+        .collect();
+    let (plain_raw, plain_stated) =
+        sites::materialized(&checked, &request.stated, &chosen_pairs, true).map_err(refused)?;
+    let plain = Request {
+        graph: plain_raw,
+        stated: plain_stated,
+        ..request.clone()
+    };
+    let plain_objects = plain.objects.clone().unwrap_or_default();
+    let (plain_graph, used) = open_orders::stated_orders(&plain, &plain.graph, &plain_objects);
+    let mut nodes: Ordered<String, Node> = Ordered::new();
+    for n in &plain_graph.nodes {
+        nodes.insert(proofs::name(n).to_string(), n.clone());
+    }
+    let mut merged_choices = base_census.choices.clone();
+    merged_choices.extend(projected.choices.iter().cloned());
+    let mut merged_targets = base_census.targets.clone();
+    for (v, cuts) in projected.targets.iter() {
+        merged_targets.insert(v.clone(), cuts.clone());
+    }
+    let mut merged_stated = base_census.stated.clone();
+    merged_stated.extend(projected.stated.iter().cloned());
+    let merged = Choices {
+        nodes,
+        targets: merged_targets,
+        stated: merged_stated,
+        choices: merged_choices,
+        found: base_census.found,
+    };
+    let decided = *projected.decided;
+    if decided.gaps.is_some() {
+        let mut out = decision(decided, &merged, recorder.work())?;
+        out.site_choices = projected.site_choices;
+        return Ok(Lowered::Decision(Box::new(out)));
+    }
+    let every: Vec<CutChoice> = merged.choices.iter().map(CutChoice::every_way).collect();
+    let mut chosen_options: Ordered<String, i64> = Ordered::new();
+    for (name, k) in decided.chosen.iter() {
+        chosen_options.insert(name.clone(), i64::try_from(*k).expect("an option's place"));
+    }
+    let decide = DecidePass {
+        request: &plain,
+        graph: &plain_graph,
+        pins: &plain.pins,
+        objects: plain.objects.as_ref(),
+        every: &every,
+        alike,
+        tech,
+        given: false,
+    };
+    recorder.pass(Pass::Draw);
+    let drawn = draw_pass(
+        &plain,
+        &plain_graph,
+        &plain.pins,
+        plain.objects.as_ref(),
+        &chosen_options,
+        &decided.orders,
+        &decided.clusters,
+        &decided.crossings,
+        ruled_out(std::slice::from_ref(&decided.found)),
+        (&decided.bounds, &decided.sides, &decided.point),
+        (&every, &merged.stated),
+        alike,
+        tech,
+        recorder,
+    )
+    .map_err(|error| failed(explained(error, &decide, recorder), Pass::Draw))?;
+    let drawn = Drawn {
+        discovery: merged
+            .discovery()
+            .then(std::slice::from_ref(&decided.found)),
+        decided: Some(decided.levels),
+        decided_points: decided_points(&plain_graph, &decided.point),
+        ..drawn
+    };
+    let drawn = drew_checked(
+        &plain,
+        &plain_graph,
+        &drawn,
+        &merged.nodes,
+        &merged.targets,
+        &merged.stated,
+        tech,
+    )?;
+    let drawn = Drawn {
+        orders_found: used,
+        work: recorder.work(),
+        ..drawn
+    };
+    let rows = plain.placed.native_rows.as_ref();
+    let mut drawn = with_choices(drawn, rows.zip(rows))?;
+    drawn.choices.sites = chosen_pairs;
+    Ok(Lowered::Drawn(Box::new(drawn)))
+}
+
+/// Remove correspondences from a partial materialization (`complete == false`)
+/// whose `pairs` are empty solely because their pairs come from unchosen sites
+/// still present in `graph.sites`.
+fn strip_pending_correspondences(graph: &mut Graph, sites: &sites::Sites<'_>) {
+    if graph.sites.is_empty() {
+        return;
+    }
+    let pending: HashSet<&str> = graph
+        .sites
+        .iter()
+        .flat_map(|s| s.images.iter().map(|i| i.correspondence.as_str()))
+        .chain(
+            sites
+                .graph
+                .correspondences
+                .iter()
+                .filter(|c| {
+                    c.pairs.iter().any(|p| {
+                        sites.slot_site(&p.first).is_some() || sites.slot_site(&p.second).is_some()
+                    })
+                })
+                .map(|c| c.name.as_str()),
+        )
+        .collect();
+    graph
+        .correspondences
+        .retain(|c| !c.pairs.is_empty() || !pending.contains(c.name.as_str()));
+}
+
+/// The single-cut pass of a graph of sites (`census`): runs `choices_of` on
+/// the base graph, falling back to every non-single-net via on a `Constraint`
+/// failure, and augments the targets with any base via on a net touched by a
+/// site alternative (`site_nets`).
+fn census(
+    request: &Request,
+    graph: &Graph,
+    sites: Option<&sites::Sites<'_>>,
+    alike: &[Vec<usize>],
+    tech: &Tech,
+    recorder: &Recorder<'_>,
+) -> Result<Choices, Stopped> {
+    let stopped = |error| failed(error, Pass::SingleCut);
+    let found = match choices_of(
+        request,
+        graph,
+        &request.pins,
+        request.objects.as_ref(),
+        alike,
+        tech,
+        recorder,
+    ) {
+        Ok(found) => Some(found),
+        Err(assembly::Error::Constraint { .. }) => None,
+        Err(error) => return Err(stopped(error)),
+    };
+    let (mut targets, mut stated, first) = match found {
+        Some(found) if sites.is_none() => return Ok(found),
+        Some(found) => {
+            let mut targets = found.targets.clone();
+            for v in &found.stated {
+                if let Some(c) = found
+                    .choices
+                    .iter()
+                    .find(|c| c.members.iter().any(|(m, _)| m == v))
+                {
+                    targets.insert(v.clone(), c.members[0].1.clone());
+                }
+            }
+            (targets, found.stated.clone(), found.found)
+        }
+        None => {
+            let (targets, stated) =
+                assembly::site_decide::fallback_targets(request, graph, tech, None)
+                    .map_err(stopped)?;
+            (targets, stated, Found::of(Pass::SingleCut))
+        }
+    };
+    if let Some(sites) = sites {
+        let nets =
+            assembly::site_decide::site_nets(request, graph, sites, tech).map_err(stopped)?;
+        let known: BTreeSet<String> = targets.iter().map(|(v, _)| v.clone()).collect();
+        let (more, more_stated) =
+            assembly::site_decide::fallback_targets(request, graph, tech, Some((&nets, &known)))
+                .map_err(stopped)?;
+        for (v, cuts) in more.iter() {
+            targets.insert(v.clone(), cuts.clone());
+        }
+        stated.extend(more_stated);
+    }
+    let mut nodes: Ordered<String, Node> = Ordered::new();
+    for n in &graph.nodes {
+        nodes.insert(proofs::name(n).to_string(), n.clone());
+    }
+    choices_for(
+        request,
+        graph,
+        nodes,
+        targets,
+        stated,
+        &request.pins,
+        tech,
+        first,
+    )
+    .map_err(stopped)
+}
+
+/// Build `Choices` from `targets` and `stated`, matching `choices_of`'s
+/// mirror/coupled grouping and `one_cut` handling.
+#[allow(clippy::too_many_arguments)]
+fn choices_for(
+    request: &Request,
+    graph: &Graph,
+    nodes: Ordered<String, Node>,
+    targets: Ordered<String, BTreeSet<String>>,
+    stated: BTreeSet<String>,
+    pins: &Ordered<String, Shape>,
+    tech: &Tech,
+    found: Found,
+) -> Result<Choices, assembly::Error> {
+    let names: Vec<String> = targets.iter().map(|(v, _)| v.clone()).collect();
+    let free =
+        via_choices::coupled_groups(graph, &nodes, &via_choices::mirror_groups(graph, &names));
+    let ones: Vec<CutChoice> = stated
+        .iter()
+        .filter_map(|v| {
+            targets
+                .get(v.as_str())
+                .map(|cuts| via_choices::one_cut(v, cuts))
+        })
+        .collect();
+    let mut kept: Ordered<String, BTreeSet<String>> = Ordered::new();
+    for (v, cuts) in targets.iter() {
+        if !stated.contains(v) {
+            kept.insert(v.clone(), cuts.clone());
+        }
+    }
+    let kept_names: Vec<String> = kept.iter().map(|(v, _)| v.clone()).collect();
+    let groups = via_choices::coupled_groups(
+        graph,
+        &nodes,
+        &via_choices::mirror_groups(graph, &kept_names),
+    );
+    let mut choices = via_choices::cut_choices(request, graph, &nodes, &kept, &groups, pins, tech)
+        .map_err(chose)?;
+    choices.extend(ones);
+    for c in &mut choices {
+        let via = &c.members[0].0;
+        c.free = free
+            .get(via.as_str())
+            .unwrap_or_else(|| panic!("via {via} has no free cut group"))
+            .clone();
+        if stated.contains(via) {
+            c.axis = via_choices::free_axis(graph, &nodes, &free, via);
+        }
+    }
+    Ok(Choices {
+        nodes,
+        targets: kept,
+        stated,
+        choices,
+        found,
+    })
 }
 
 /// What a request's decide pass lowers (`DecidePass`): its request, its
@@ -1706,3 +2013,7 @@ fn unreserved(graph: &Graph, objects: &Ordered<String, Object>) -> Result<(), St
 #[cfg(test)]
 #[path = "passes_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "sites_tests.rs"]
+mod sites_tests;

@@ -582,6 +582,7 @@ fn orders_opened<S: Solver + Clone>(
 /// its landing (`by_pick`), each with the variables that its obstacle moves
 /// with (`graph_rows::landing_bounds`), which a decide pass's decision
 /// carries at the options that it took (`decided_bounds`).
+#[derive(Default)]
 struct ReadBounds {
     fixed: Vec<LandingBound>,
     by_pick: Vec<(Pick, Vec<LandingBound>)>,
@@ -2779,6 +2780,11 @@ enum Outcome {
     Drawn(Box<Drawn>),
     Explained(Option<RuledOut>),
 }
+
+pub mod site_decide;
+mod site_locals;
+mod site_orders;
+mod site_symmetry;
 
 #[cfg(test)]
 #[path = "assembly_tests.rs"]

@@ -3066,13 +3066,28 @@ fn windows<S: Solver + Clone>(
     // Every pin is a landing window, shrunk by its selected native
     // footprints. An exported pin needs no routing of its own: its point is
     // in its window, whether the export names it first or among its parts.
-    let exported: BTreeSet<String> = read
+    // Nor does a pin that an unchosen site's alternative reaches during
+    // partial materialization (`sites::materialized(..., false)`).
+    let mut exported: BTreeSet<String> = read
         .graph
         .exports
         .iter()
         .flat_map(|e| std::iter::once(&e.segment).chain(&e.parts))
         .cloned()
         .collect();
+    for alternative in read.graph.sites.iter().flat_map(|s| &s.alternatives) {
+        for s in &alternative.segments {
+            exported.extend([s.start.clone(), s.end.clone()]);
+        }
+        exported.extend(alternative.accesses.iter().map(|a| a.pin.clone()));
+        for n in &alternative.nodes {
+            if let Some(Kind::Via(v)) = &n.kind
+                && let Some(at) = &v.at
+            {
+                exported.insert(at.clone());
+            }
+        }
+    }
     // How far a rail is across its length where a via of a stated width's
     // arrays lands on it, how tall or how wide, as a conflict says, as the
     // rail holds the via's pads.

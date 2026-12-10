@@ -1692,8 +1692,41 @@ pub fn opened_orders<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     given: &Opening<'_>,
 ) -> Result<(Opened, Vec<String>, Candidates, Option<RuledOut>), Error> {
-    let (request, graph, tech) = (given.request, given.graph, given.tech);
+    let (request, graph) = (given.request, given.graph);
     let held = held_orders(request, graph, true);
+    let others: Vec<SpatialOrder> = graph
+        .orders
+        .iter()
+        .filter(|o| !held.iter().any(|h| same_order(h, o)))
+        .cloned()
+        .collect();
+    let (mut forced, mut pairs, run_ends) = candidates_found(constraints, given, &others)?;
+    opened_found(
+        constraints,
+        given,
+        &held,
+        (&mut forced, &mut pairs),
+        &run_ends,
+    )
+}
+
+/// The candidates of `given` (`order_candidates`), the graph's orders
+/// `others` keeping apart those that they name, with each straight run's
+/// last segment by its first's name (`candidates_found`).
+#[allow(clippy::type_complexity)]
+fn candidates_found<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    given: &Opening<'_>,
+    others: &[SpatialOrder],
+) -> Result<
+    (
+        Vec<SpatialOrder>,
+        Vec<Vec<SpatialOrder>>,
+        Ordered<String, Segment>,
+    ),
+    Error,
+> {
+    let (request, graph, tech) = (given.request, given.graph, given.tech);
     let mut sources_of: Ordered<String, String> = Ordered::new();
     for n in &graph.nodes {
         if let Some(Kind::Pin(pin)) = &n.kind {
@@ -1743,12 +1776,6 @@ pub fn opened_orders<S: Solver + Clone>(
             &rail_sides,
         )
     };
-    let others: Vec<SpatialOrder> = graph
-        .orders
-        .iter()
-        .filter(|o| !held.iter().any(|h| same_order(h, o)))
-        .cloned()
-        .collect();
     let relations = |lack: &Lack| order_options(tech, given.joined, lack, request.completion);
     let mut run_ends: Ordered<String, Segment> = Ordered::new();
     for run in given.runs.iter().filter(|r| r.len() > 1) {
@@ -1785,7 +1812,7 @@ pub fn opened_orders<S: Solver + Clone>(
             _ => None,
         })
         .collect();
-    let (mut forced, mut pairs) = order_candidates(
+    let (forced, pairs) = order_candidates(
         constraints,
         given.footprints,
         given.rooms,
@@ -1797,7 +1824,7 @@ pub fn opened_orders<S: Solver + Clone>(
             spaced: given.spaced,
             clustered: given.clustered,
             one: &one,
-            given: &others,
+            given: others,
             relations: &relations,
             run_ends: &run_ends,
             places: given.places,
@@ -1809,6 +1836,18 @@ pub fn opened_orders<S: Solver + Clone>(
             vias: &vias,
         },
     )?;
+    Ok((forced, pairs, run_ends))
+}
+
+/// `opened_orders` past its candidates, `forced` and `pairs`, as found.
+fn opened_found<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    given: &Opening<'_>,
+    held: &[SpatialOrder],
+    (forced, pairs): (&mut Vec<SpatialOrder>, &mut Vec<Vec<SpatialOrder>>),
+    run_ends: &Ordered<String, Segment>,
+) -> Result<(Opened, Vec<String>, Candidates, Option<RuledOut>), Error> {
+    let graph = given.graph;
     let (found_forced, found_pairs) = (forced.clone(), pairs.clone());
     // In the graph's order, by their two items' places.
     let places = given.places;
@@ -1859,8 +1898,8 @@ pub fn opened_orders<S: Solver + Clone>(
     let mut explained: Option<Vec<Ruled>> = None;
     let opened = open_orders_with(
         constraints,
-        &forced,
-        &pairs,
+        forced,
+        pairs,
         &differences,
         given.big,
         !given.dry,
@@ -1874,15 +1913,7 @@ pub fn opened_orders<S: Solver + Clone>(
         } = completed;
         ruled = found;
         explained = rows;
-        held_open(
-            opened,
-            &held,
-            &forced,
-            &pairs,
-            !given.dry,
-            constraints,
-            spaces,
-        )
+        held_open(opened, held, forced, pairs, !given.dry, constraints, spaces)
     })
     .map_err(|error| match error {
         // The room of frames side by side counts the orders that it
@@ -1955,6 +1986,47 @@ pub fn order_options(
             ..o
         })
         .collect())
+}
+
+/// One pair's relations as the completion offers them, each with the
+/// differences that it states (`Offered`), in the order in which the
+/// completion offers them.
+pub type Offered = Vec<(SpatialOrder, Vec<Wide>)>;
+
+/// The pairs that the completion of `given` would offer orders between
+/// (`order_candidates`), each with its relations' differences as an order of
+/// the graph states them (`order_differences`), of those whose objects
+/// `keep` keeps (`offered_pairs`): the pairs of a site's alternative's
+/// shapes, among themselves and with the graph's, which the proof holds
+/// apart and the alternative's own differences, `constraints`, the graph's
+/// without sites with the alternative's, prove apart on none of their sides
+/// (proposals/lowering_construction_choices.md, "Sound pre-solve pruning +
+/// exact CP-SAT enforcement"). The graph's orders, every one, keep apart
+/// those that they name, as a stated order is held whichever side the
+/// completion would offer. A pair of one relation is a list of one.
+pub fn offered_pairs<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    given: &Opening<'_>,
+    keep: &dyn Fn(&str) -> bool,
+) -> Result<Vec<Offered>, Error> {
+    let others = given.graph.orders.clone();
+    let (forced, pairs, _) = candidates_found(constraints, given, &others)?;
+    let mut found = Vec::new();
+    for relations in forced
+        .into_iter()
+        .map(|o| vec![o])
+        .chain(pairs)
+        .filter(|relations| relations[0].items.iter().any(|i| keep(i)))
+    {
+        let mut offered = Vec::new();
+        for o in relations {
+            let label = labelled(&o, 0);
+            let differences = order_differences(given.order_spaces, &o, &label)?;
+            offered.push((o, differences));
+        }
+        found.push(offered);
+    }
+    Ok(found)
 }
 
 /// The layers of an order that keeps apart two shapes on `layer`: that
