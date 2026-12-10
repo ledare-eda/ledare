@@ -24,7 +24,8 @@ structural tests, the joint-enumeration oracle
 (`routing/lowering/program/catalogue_oracle_tests.rs`) and each PDK's
 `construction_qualification_test`
 ([decisions/routing.md](../internal/decisions/routing.md), "A site's writer
-instantiates it from the construction catalogue, ...").
+instantiates it from the construction catalogue, ..."). Step 4a switches Stick's
+expansion to the catalogue ([Step 4a](#step-4a)).
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules
@@ -856,6 +857,43 @@ That run's placements cost about 1 s each, most of it a stand-in script for the
 `lower` program written afresh for each lowering (the cases' `wire_checked`),
 whose first run on macOS took 0.1–0.4 s; the qualification now runs the program
 as the runfiles give it.
+
+## Step 4a
+
+Step 4a (2026-12-10) switches Stick's expansion to the catalogue
+(stick/expansion/opposing.rs;
+[decisions/routing.md](../internal/decisions/routing.md), "Two rows' contacts,
+or two rows' gate straps, that face each other on one wire are joined as the
+construction catalogue offers, ..."): two rows' facing joins that can't share
+one aligned via, each the other's nearest, are a site of
+`opposing_joins_on_track`, or of `opposing_joins_direct` for a wire of the two
+alone, its envelope judged by symmetry orbit, its intents by
+`resistance_critical` and matched groups, and its via slots named by the joins'
+`cuts` and `no_end_pads`; beyond the envelope, or where a correspondence maps a
+pair to a plain join, the family's fallback. `facing.rs`, `reach.rs`, the reach
+rollback of `expand_freeing`, the `.stop` and `.tail` plumbing and
+`Expanded.apart` are gone; `draw_lowering` resolves the drawing's statements'
+slots before `finish` (internal/site_lowering.md, "Slots in the drawing's
+statements"); `stick_pin` leaves a construction's rooms open
+(`Expanded.constructions`); Python's graph and choices carry sites, copper
+groups, overhangs and landings' layers whole.
+
+Two things are left as they were, measured:
+
+- **Aligned pairs share one via unconditionally**, outside the catalogue.
+  Opening every aligned pair of every block as a site moved eight block goldens
+  and failed a size variant of `miller_ota` in the site path's proof (two vias
+  of one rail's net, as cuts of an array), and no block has a facing pair that
+  isn't aligned, so step 4a moves no block golden. The `aligned` alternative
+  stays in the catalogue for a later step that measures a gain.
+- **The uncontacted NAND on gf180mcuD is refused.** Each construction's vias
+  land on the run, so the lowering keeps the room of each one's G13 end pad on
+  both sides (`graph_footprints::leaving` takes a landed via at either landing
+  end, and the escapes' alignment rows that would place it are made after the
+  rooms), and the NAND's two wires of different nets on one track end at facing
+  pairs nearer than those rooms; the expansion's reach kept each via within its
+  run, and drew it. `uncontacted_refusals_test` records the refusal's cause, so
+  that step 4b's lowering fix flips it. The reached layout is no block's.
 
 ## Decided
 

@@ -307,6 +307,7 @@ rust_library(
         "//ledare/layout/routing/lowering/values:failures_rust",
         "//ledare/layout/routing/lowering/values:messages_rust",
         "//ledare/layout/routing/lowering/values:results_rust",
+        "//ledare/layout/routing/lowering/values:sites_rust",
         "//ledare/layout/rows:placed_rust_proto",
         "//ledare/layout/rows:placement_rust_proto",
         "//ledare/layout/rows:rows_inputs_rust",

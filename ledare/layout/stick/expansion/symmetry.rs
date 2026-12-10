@@ -76,7 +76,8 @@ use stick_frontend::variant::{
 };
 use stick_frontend::{DeviceKind, Facts};
 
-use super::{Expander, origin, reach, written};
+use super::opposing::{Link, SiteEnd};
+use super::{Expander, origin, written};
 use crate::contacts::{self, window};
 use crate::gaps;
 use placed::centroids;
@@ -93,15 +94,16 @@ pub(super) struct Made {
 /// made a pin on the contact's own metal, which pairs with nothing; the
 /// contact's window and layer as placed, a cell's pin's its child's; the
 /// contact's name in the placed rows, "" for a point of no contact; and,
-/// of a join of a reach, which of its two joins it is (`reach::Role`), its
-/// node the via that the two share.
+/// of a join of two rows' pair that a construction joins (opposing.rs),
+/// which of its two joins it is, its node the construction's slot of it, or
+/// none of a wire of the two alone.
 #[derive(Clone)]
 pub(super) struct Landed {
     pub node: Option<String>,
     pub window: Rect,
     pub layer: String,
     pub contact: String,
-    pub reach: Option<reach::Role>,
+    pub site: Option<SiteEnd>,
 }
 
 /// What a join made of `contact`, its node `node`, as placed.
@@ -111,7 +113,7 @@ pub(super) fn landed(node: Option<String>, contact: &Contact) -> Landed {
         window: window(contact),
         layer: contacts::layer_of(contact).to_string(),
         contact: contact.name.clone(),
-        reach: None,
+        site: None,
     }
 }
 
@@ -122,7 +124,7 @@ pub(super) fn nowhere(node: String) -> Landed {
         window: Rect::default(),
         layer: String::new(),
         contact: String::new(),
-        reach: None,
+        site: None,
     }
 }
 
@@ -342,8 +344,8 @@ struct Paired {
     /// (expansion.proto's `CellPinPairs`).
     cell_pins: Vec<(String, String)>,
     /// Of each contact that it maps to one at its mirror place, which of a
-    /// reach's joins each is, where either is one ([`reach::unlike`]).
-    links: Vec<(Option<reach::Role>, Option<reach::Role>)>,
+    /// pair's joins each is, where either is one (opposing.rs).
+    links: Vec<(Option<SiteEnd>, Option<SiteEnd>)>,
     /// The first two sets that the front end pairs whose contacts pair
     /// none as placed, if any, which says why a statement that pairs no
     /// node pairs none.
@@ -648,10 +650,6 @@ impl Expander<'_> {
     pub(super) fn correspond(&mut self) {
         let variant = self.variant;
         let several = variant.frames.len() > 1;
-        // The reaches whose images don't reach the same way, and the turns
-        // that the statements make each other's images ([`reach::unlike`]).
-        let mut unlike: BTreeSet<String> = BTreeSet::new();
-        let mut linked: Vec<(String, String)> = Vec::new();
         // Whether a gate join states the cuts of the heads that it lands on.
         let states_heads = written::gate_joins(variant)
             .iter()
@@ -661,6 +659,7 @@ impl Expander<'_> {
                 s: &'a Symmetry,
                 name: String,
                 pairs: Vec<(String, String)>,
+                links: Vec<(Option<SiteEnd>, Option<SiteEnd>)>,
             }
             let mut built: Vec<Built<'_>> = Vec::new();
             let mut mirror_x_pairs: Vec<(String, String)> = Vec::new();
@@ -692,9 +691,6 @@ impl Expander<'_> {
                     links,
                     missed,
                 } = self.pairs(s, centre, &name);
-                let (bad, images) = reach::unlike(&links);
-                unlike.extend(bad);
-                linked.extend(images);
                 // The heads that it pairs, where a join states a head's cuts,
                 // which the drawing step compares (draw/lowering.rs,
                 // `heads_paired`), written before anything below can pass the
@@ -737,8 +733,10 @@ impl Expander<'_> {
                     });
                 }
                 // Refused once every pin that it lists is in, after the
-                // passed pins' ([`Self::refuse_idle`]).
-                if pairs.is_empty() {
+                // passed pins' ([`Self::refuse_idle`]); one that pairs a
+                // pair's join, which a wire of the two alone makes no node
+                // of, pairs it by the constructions' images.
+                if pairs.is_empty() && links.is_empty() {
                     if idle(s) {
                         self.idle
                             .push((name, s.range, placed_pairs_none(s, missed)));
@@ -748,9 +746,20 @@ impl Expander<'_> {
                 if s.kind == SymmetryKind::MirrorX {
                     mirror_x_pairs.extend(pairs.iter().cloned());
                 }
-                built.push(Built { s, name, pairs });
+                built.push(Built {
+                    s,
+                    name,
+                    pairs,
+                    links,
+                });
             }
-            for Built { s, name, mut pairs } in built {
+            for Built {
+                s,
+                name,
+                mut pairs,
+                links,
+            } in built
+            {
                 if s.kind == SymmetryKind::MirrorY
                     && s.judged.free
                     && let Some(about_track) = s.about_track
@@ -823,9 +832,14 @@ impl Expander<'_> {
                 };
                 self.correspondences.push(origin(&name, s.range, what));
                 self.paired.insert(s.range);
+                self.site_links.extend(links.into_iter().map(|(a, b)| Link {
+                    correspondence: name.clone(),
+                    transform,
+                    a,
+                    b,
+                }));
             }
         }
-        self.refuse_unlike(&unlike, &linked);
     }
 
     /// The nodes that `s` pairs, each pair once, in the order of its
@@ -839,17 +853,6 @@ impl Expander<'_> {
     fn pairs(&mut self, s: &Symmetry, centre: Option<i64>, name: &str) -> Paired {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
-        // The tails that end runs past reaching joins at the wires' ends
-        // (run.rs), which pair as their turns do.
-        let tails: BTreeSet<String> = self
-            .graph
-            .nodes
-            .iter()
-            .filter_map(|n| match &n.kind {
-                Some(node::Kind::Junction(j)) if j.name.ends_with(".tail") => Some(j.name.clone()),
-                _ => None,
-            })
-            .collect();
         let mut push = |a: String, b: String| {
             let key = if a <= b {
                 (a.clone(), b.clone())
@@ -881,7 +884,7 @@ impl Expander<'_> {
         // reason (for stacked pins whose vertical centre is unknown at expansion).
         let mut unpaired: Vec<(String, String, Span, &'static str)> = Vec::new();
         let mut missed: Option<Missed> = None;
-        let mut links: Vec<(Option<reach::Role>, Option<reach::Role>)> = Vec::new();
+        let mut links: Vec<(Option<SiteEnd>, Option<SiteEnd>)> = Vec::new();
         for (a, b) in &s.judged.images {
             match (&a.place, &b.place) {
                 (Place::Set(set), Place::Set(other)) => {
@@ -1036,24 +1039,16 @@ impl Expander<'_> {
                         if p.node.is_some() && image.is_none() && lost.is_none() {
                             lost = Some(p);
                         }
-                        // A reach's joins are the via that they share,
-                        // and its reaching join's turn pairs with its
-                        // image's, which reaches as it does, at that
-                        // join's place across and the wire's height, and
-                        // its tail, where the run ends past it, with its
-                        // image's.
+                        // A pair's join and its image, which make the two
+                        // pairs' constructions each other's images, or of a
+                        // pair whose image is a join of none, its fallback
+                        // (opposing.rs).
                         if let Some(q) = image
-                            && (p.reach.is_some() || q.reach.is_some())
+                            && (p.site.is_some() || q.site.is_some())
                         {
-                            links.push((p.reach.clone(), q.reach.clone()));
-                            if let (Some(a), Some(b)) = (&p.reach, &q.reach)
-                                && !a.keeps
-                                && !b.keeps
-                            {
-                                push(a.turn.clone(), b.turn.clone());
-                                if tails.contains(&a.tail) && tails.contains(&b.tail) {
-                                    push(a.tail.clone(), b.tail.clone());
-                                }
+                            let link = (p.site.clone(), q.site.clone());
+                            if !links.contains(&link) {
+                                links.push(link);
                             }
                         }
                         match (&p.node, image) {

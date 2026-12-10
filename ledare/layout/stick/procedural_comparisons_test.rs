@@ -82,10 +82,10 @@
 //! the frames' names. Of a fixture that the expansion refuses, as a matched
 //! group's centroids could move apart, the host's refusals are the
 //! expansion's, in the same words. The cases are the topology that the
-//! host's words write as the expansion does: facing terminals on one
-//! landing (gates_facing.stk), a landing between two vias
+//! host's words write as the expansion does: a landing between two vias
 //! (cells_landing_straddle_wide.stk), a correspondence that pairs nodes
-//! with themselves (gates_facing_mirrored.stk), one that pairs a part of a
+//! with themselves, of facing terminals in brackets with their column on
+//! one landing (gates_facing_mirrored.stk), one that pairs a part of a
 //! row of cells' pins and lists the rest (cells_layers.stk), frames side by
 //! side (frames_mirror_y.stk), and a matched group across frames, refused
 //! where the gap between them is derived (centroids_frames_derived.stk) and
@@ -1983,9 +1983,6 @@ fn compare(case: &str, process: &Process, read: &dyn Fn(&str) -> Vec<u8>, of: Of
             _ => false,
         };
         let shown = match script_name.as_str() {
-            "gates_facing.stk.star" => {
-                graph.accesses.len() == 2 && graph.accesses[0].landing == graph.accesses[1].landing
-            }
             "gates_facing_mirrored.stk.star" => graph
                 .correspondences
                 .iter()

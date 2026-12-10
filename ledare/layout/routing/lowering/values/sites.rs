@@ -1363,7 +1363,7 @@ pub fn materialized(
 /// each that it maps to nothing dropped (`stated_resolved`): a via of a
 /// statement's `at` dropped from it, the statement with it where none is
 /// left, and an order or a side of a dropped item dropped; each `at` once.
-fn stated_resolved(stated: &[Stated], resolve: &dyn Fn(&str) -> Option<String>) -> Vec<Stated> {
+pub fn stated_resolved(stated: &[Stated], resolve: &dyn Fn(&str) -> Option<String>) -> Vec<Stated> {
     let at_of = |at: &[String]| -> Vec<String> {
         let mut found: Vec<String> = Vec::new();
         for v in at {
@@ -1423,6 +1423,29 @@ fn stated_resolved(stated: &[Stated], resolve: &dyn Fn(&str) -> Option<String>) 
         }
     }
     out
+}
+
+/// Each slot of `graph`'s sites that the alternatives `chosen`, by the
+/// sites' names, bind, with the node that the chosen alternative binds to
+/// it (`bound`): what a statement that names the slot names once the choice
+/// is drawn. A slot of a site that `chosen` leaves out, or that its
+/// alternative leaves unbound, is none of them.
+pub fn bound(graph: &Graph, chosen: &[(String, String)]) -> HashMap<String, String> {
+    let mut found = HashMap::new();
+    for (site, alternative) in chosen {
+        let Some(a) = graph
+            .sites
+            .iter()
+            .find(|s| &s.name == site)
+            .and_then(|s| s.alternatives.iter().find(|a| &a.name == alternative))
+        else {
+            continue;
+        };
+        for b in &a.bindings {
+            found.insert(b.slot.clone(), b.node.clone());
+        }
+    }
+    found
 }
 
 /// The graph and statements that the alternatives `chosen` make

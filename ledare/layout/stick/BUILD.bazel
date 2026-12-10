@@ -282,8 +282,9 @@ py_test(
 _COMPARISONS = [path.removesuffix(".stk.star") for path in glob(["procedural_comparisons/*.stk.star"])]
 
 # The expansion's own fixtures that a script writes the topology of, each
-# held to the fixture itself: facing terminals on one landing, a landing
-# between two vias, a correspondence that pairs nodes with themselves, one
+# held to the fixture itself: a landing between two vias, a correspondence
+# that pairs nodes with themselves, facing terminals in brackets with their
+# column on one landing among it, one
 # that pairs a part of a row of cells' pins and lists the rest, frames side
 # by side, and a matched group across frames, refused where the gap
 # between them is derived and taken where it is pinned.
@@ -293,7 +294,6 @@ _FIXTURE_COMPARISONS = [
     "centroids_frames_derived",
     "centroids_frames_pinned",
     "frames_mirror_y",
-    "gates_facing",
     "gates_facing_mirrored",
 ]
 

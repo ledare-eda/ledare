@@ -15,8 +15,14 @@
 //! the solve chose two cuts' room, no statement gives it, and each of its
 //! vias' joins can take its way: a join that the report writes, without a
 //! `cuts` of its own, whose vias are all of rooms that are pinned and chose
-//! one way. A gap is pinned where no statement of the diagram's names its
-//! two bands or frames and a statement can name both.
+//! one way. A room of which a via is a construction's of two rows' joins
+//! that face each other (`Expanded.constructions`) is left open, and so is
+//! every room of its vias' joins: the lowering chooses the construction's
+//! alternative and its vias' cuts together, and a `cuts` on such a join
+//! would name the construction's via slots too, which would change what it
+//! offers (proposals/lowering_construction_choices.md, step 4). A gap is
+//! pinned where no statement of the diagram's names its two bands or frames
+//! and a statement can name both.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -109,6 +115,9 @@ pub enum RoomWhy {
     /// A join of its vias makes vias of another room that is left open, by
     /// the join's slot.
     Shared(usize),
+    /// A via of it is a construction's, whose alternative and cuts the
+    /// lowering chooses together.
+    Construction,
 }
 
 /// A scope's gap statement of the diagram's own, `least_gap` or
@@ -219,6 +228,17 @@ pub fn decided(
     // Of each join's place, the rooms of its vias, open or stated.
     let mut rooms_at: BTreeMap<Range, BTreeSet<usize>> = BTreeMap::new();
     let mut stated_at: BTreeSet<Range> = BTreeSet::new();
+    // A construction's item, by its name's prefix, the construction's and a
+    // dot; and the places of the joins of its rooms' vias.
+    let constructed = |name: &str| {
+        expanded.constructions.iter().any(|c| {
+            name.strip_prefix(c.as_str())
+                .is_some_and(|rest| rest.starts_with('.'))
+        })
+    };
+    let mut construction_joins: BTreeSet<Range> = BTreeSet::new();
+    // Their rooms, listed after the joins, as every other room is.
+    let mut construction_rooms: Vec<Skip> = Vec::new();
     for room in &choices.rooms {
         let taken = room.taken.as_option();
         let stated_room = taken.is_some_and(|t| t.stated);
@@ -233,6 +253,27 @@ pub fn decided(
         if stated_room {
             found.stated_rooms += 1;
             stated_at.extend(places.iter().map(|(range, _)| *range));
+            continue;
+        }
+        let of_construction = room
+            .vias
+            .iter()
+            .filter_map(|v| v.via.as_option())
+            .any(|p| constructed(&p.name))
+            || taken.is_some_and(|t| t.vias.iter().any(|v| constructed(&v.via)));
+        if of_construction {
+            construction_joins.extend(places.iter().map(|(range, _)| *range));
+            construction_rooms.push(Skip::Room {
+                slot: places
+                    .first()
+                    .and_then(|(range, _)| joins.slots.get(range).copied()),
+                what: room
+                    .vias
+                    .first()
+                    .and_then(|v| v.via.as_option())
+                    .map_or_else(String::new, |p| p.what.clone()),
+                why: RoomWhy::Construction,
+            });
             continue;
         }
         let index = open.len();
@@ -251,7 +292,18 @@ pub fn decided(
 
     // Why each join takes no pin of its own, by its place, the rooms aside.
     let mut refused: BTreeMap<Range, String> = BTreeMap::new();
+    for range in &construction_joins {
+        refused.insert(
+            *range,
+            "it makes a via of a construction of two rows' joins that face each other, whose \
+             cuts the lowering chooses with its alternative"
+                .to_string(),
+        );
+    }
     for (range, rooms) in &rooms_at {
+        if refused.contains_key(range) {
+            continue;
+        }
         let written = open[*rooms.iter().next().expect("a room")]
             .joins
             .iter()
@@ -345,6 +397,7 @@ pub fn decided(
             why: why.clone(),
         });
     }
+    found.skipped.extend(construction_rooms);
     for (r, why) in why_open {
         let room = &open[r];
         found.skipped.push(Skip::Room {

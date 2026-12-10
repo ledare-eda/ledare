@@ -16,13 +16,13 @@ another row shares"; fixture_goldens.py's `UNCONTACTED`, uncontacted.py):
   today; a `.` where a `~` would be refused, whose neighbours' ends can't
   face on one net, refused in its own words;
 - two rows' gate straps on one wire, a NAND's, whose row's region without a
-  contact stands its gates off the other row's: on gf180mcuD each pair
-  joins on one via that the other strap reaches, where step 1 found it
-  refused, the PMOS strap keeping it, as the NMOS strap is its wire's end,
-  so that the rows stand as near as with the contact kept; and on sky130A
-  they still align; marked, it draws on both (the words of a pair that
-  keeps its refusal, which offer `.`, are reach_tests.rs's and
-  reaching_tests.rs's);
+  contact stands its gates off the other row's: on sky130A they still align
+  on one via; on gf180mcuD each pair is a construction of the catalogue's
+  (proposals/lowering_construction_choices.md, step 4), which the lowering
+  can't yet draw: a construction's vias land on the track, so the lowering
+  keeps the room of each one's end pad on either side of it, and the two
+  wires' vias face each other on the track nearer than those rooms (the
+  proposal's step 4b); marked, it draws on both;
 - a wire of the block's own layout on a subcell's node: refused by the front
   end, in today's words, where the subcell doesn't export the net; and,
   where it does, by the subcell's own expansion at its join, which says that
@@ -217,38 +217,40 @@ class UncontactedRefusalsTest(unittest.TestCase):
 
     def test_a_nands_gate_straps_join_across_its_moved_gates(self) -> None:
         # x drawn without a contact stands the NMOS row's gates off the PMOS
-        # row's: on gf180mcuD each gate's two straps stand too near for a
-        # via each and too far off for one, which step 1 found refused ("they
-        # overlap by 140 nm"), and which one via joins now, the other strap
-        # reaching it along the track (proposals/done/shared_via_any_offset.md,
-        # step 3 and the follow-up); on sky130A they still share an aligned
-        # via. Where a pair keeps its refusal, it offers `.` (reach_tests.rs
-        # and reaching_tests.rs hold those words).
+        # row's. On sky130A each gate's two straps still share an aligned
+        # via. On gf180mcuD they stand too near across for a via each and
+        # too far off for one ("they overlap by 140 nm"), and each pair is a
+        # construction of the catalogue's, which the lowering chooses among:
+        # it can't yet draw them, as it keeps the room of each landed via's
+        # end pad on both sides, and the two wires' vias, over the PMOS
+        # straps 570 nm apart, need 840 nm with it. The expansion's reach
+        # kept those vias within their runs, and drew them. Recorded here so
+        # that the lowering's fix (the proposal's step 4b) flips it.
         nand = fixture_goldens.Fixture(
             "nand", "uncontacted_nand.stk", uncontacted.nand, CaseParameters()
         )
+        if PDK == "gf180mcuD":
+            with self.assertRaises(diagram_drawer.DrawingRefused) as refused:
+                nand.drawn(PDK)
+            for words in (
+                "t_ab.a/pmos.a.gate.0-nmos.a.gate.0.reach_upper_left.v",
+                "t_ab.b/pmos.b.gate.1-nmos.b.gate.1.reach_upper_right.v",
+                "end pad on m2",
+            ):
+                self.assertIn(words, str(refused.exception))
+            marked = _edited(nand, "nand_marked.stk", ('"MNA MNB"', '"MNA . MNB"'))
+            self.assertTrue(_contacted(marked.drawn(PDK).cell, "x"))
+            return
         drawn = nand.drawn(PDK)
         names = {o.name: o.what for o in drawn.expanded.provenance}
         for gate, index in (("a", 0), ("b", 1)):
             with self.subTest(gate=gate):
                 nmos = f"t_ab.{gate}/nmos.{gate}.gate.{index}"
                 pmos = f"t_ab.{gate}/pmos.{gate}.gate.{index}"
-                if PDK == "gf180mcuD":
-                    # One via over the PMOS row's strap, which the NMOS
-                    # row's escape, the wire's end, reaches from its turn by
-                    # a piece along the track; no via of its own, and the
-                    # run ends past it at a tail.
-                    self.assertIn("reaches along the track", names[f"{pmos}.via"])
-                    self.assertIn(f"{nmos}.turn", names)
-                    self.assertIn(f"{nmos}.piece", names)
-                    self.assertIn(f"{nmos}.tail", names)
-                    self.assertNotIn(f"{nmos}.via", names)
-                else:
-                    # One via that both straps share, aligned.
-                    self.assertIn("that faces it", names[f"{pmos}.via"])
-                    self.assertNotIn(f"{nmos}.via", names)
-                    self.assertNotIn(f"{pmos}.turn", names)
-                    self.assertNotIn(f"{pmos}.piece", names)
+                # One via that both straps share, aligned.
+                self.assertIn("that faces it", names[f"{pmos}.via"])
+                self.assertNotIn(f"{nmos}.via", names)
+                self.assertFalse(drawn.expanded.constructions)
         recorded = [tuple(r.uncontacted) for r in drawn.cell.transistor_rows]
         self.assertEqual(recorded, [(), (0,)])
         self.assertFalse(_contacted(drawn.cell, "x"))
@@ -259,10 +261,8 @@ class UncontactedRefusalsTest(unittest.TestCase):
         drawn = marked.drawn(PDK)
         self.assertTrue(_contacted(drawn.cell, "x"))
         # The two rows stand as near without the contact as with it: each
-        # wire's via stands over its own row's strap, as with the contact, so
-        # that `a`'s and `b`'s wires take no lane more (2,450 nm between the
-        # rows' actives on gf180mcuD, the straps 570 nm apart; with the NMOS
-        # straps keeping the vias they stood 3,105 nm apart).
+        # wire's via stands over both rows' straps, as with the contact, so
+        # that `a`'s and `b`'s wires take no lane more.
         self.assertEqual(gap, _rows_gap(drawn.cell))
 
     def test_a_parent_s_wire_on_a_subcell_s_node(self) -> None:

@@ -148,17 +148,26 @@ class Choices:
     their rooms bring near other shapes, each key once, in the graph's order
     of the pads and the shapes; and the gaps between the native rows, each
     frame's in turn, top to bottom, and between frames side by side, left to
-    right. Its sequences are tuples, whatever it is given."""
+    right; and of each construction site of the graph, its name and the
+    alternative that the lowering chose (results.rs's `Choices.sites`),
+    whose items the names `<site>.<alternative>.` start, which no statement
+    may name. Its sequences are tuples, whatever it is given."""
 
     rooms: tuple[RoomTaken, ...] = ()
     orders: tuple[OrderTaken, ...] = ()
     sides: tuple[SideTaken, ...] = ()
     gaps: tuple[GapTaken, ...] = ()
     frame_gaps: tuple[FrameGapTaken, ...] = ()
+    sites: tuple[tuple[str, str], ...] = ()
 
     def __post_init__(self) -> None:
-        for name in ("rooms", "orders", "sides", "gaps", "frame_gaps"):
+        for name in ("rooms", "orders", "sides", "gaps", "frame_gaps", "sites"):
             object.__setattr__(self, name, tuple(getattr(self, name)))
+
+    def private(self, name: str) -> bool:
+        """Whether ``name`` is an item of a site's chosen alternative's own,
+        which a statement can't name (`sites::materialized`)."""
+        return any(name.startswith(f"{s}.{a}.") for s, a in self.sites)
 
     def ways(self) -> dict[str, str]:
         """The way of each via's cuts that the drawing took, "x", "y" or

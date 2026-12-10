@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What `PdkLayers` reads of each PDK's descriptor against what the rows
-//! and the lowering read of it through `Tech`: the expansion's bound for
-//! two facing joins' vias counts a matched device's pad by the figure that
-//! the lowering draws it by (expansion/facing.rs).
+//! and the lowering read of it through `Tech`, so that a figure that the
+//! expansion reads, as a matched device's pad, is the one that the lowering
+//! draws by.
 
 use std::collections::BTreeSet;
 use std::sync::Arc;

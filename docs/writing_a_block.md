@@ -1120,8 +1120,9 @@ layout(
   column (`a_pin`), a row's contacts of a net (`contacts(pmos, "y")`), its gate
   straps (`gate(pmos, "a")`); brackets hold a column among the contacts
   (`[contacts(pmos, "y"), y_pin]`: `y_pin` lands on the drain). Two rows'
-  contacts, or gate straps, that face each other on one wire share a via, as the
-  inverter's gates do.
+  contacts, or gate straps, that face each other on one wire share a via where
+  they stand aligned, as the inverter's gates do, and else are joined as the
+  lowering chooses (see [Wires and joins](stick_format.md#wires-and-joins)).
 - `columns` are read left to right: `column(net)` is a vertical wire on m3, run
   on to the cell's edges by `to` and made its net's pin by `pin`; `left_end` and
   `right_end` are the rows' ends, which a column stands within or beyond as

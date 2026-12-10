@@ -86,6 +86,19 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
    site's access pad apart from another pin's strap, so the proof's wider joints
    there find nothing left to fill.
 
+## Slots in the drawing's statements
+
+The lowering resolves a statement's slot onto the chosen alternative's node for
+itself (`sites::materialized`). The drawing's statements, which `finish`'s
+checks read, name the slots as stated, so `draw_lowering` resolves them too once
+a request draws (`lowering.rs`, `slots_resolved`): of each statement that names
+a slot of the graph's sites, as a statement of cuts' or a no_end_pads' `at`, or
+an order or a side, each slot becomes the node that the chosen alternative
+(`Drawn.choices.sites`) binds to it (`sites::bound`), a slot that it leaves
+unbound is dropped, and so is a statement left naming none
+(`sites::stated_resolved`), each record keyed again. A graph without sites
+leaves the statements as they are.
+
 ## Rooms of a graph of sites
 
 `passes::room_of` and `passes::needed_room` take site-bearing requests
@@ -248,11 +261,6 @@ and be aware of the following deliberate boundaries:
   (`existing geometry`); the proof judges it after the solve. A site may so
   choose an alternative that crosses one and fail at the proof where another
   alternative would draw. Rows' metal is held by its objects and is kept off.
-- **Slots in the drawing's statements:** The lowering resolves a statement's
-  slot onto the chosen alternative's node for itself; the drawing's `finish`
-  reads the statements as stated, so a caller that names slots in statements of
-  cuts renames them to the chosen nodes before `finish`, as the qualification
-  (`construction_qualification.rs`, `resolved`) does.
 - **Diagnosis of one orbit at a time:** a conflict that implicates several
   orbits only names their sites. Trying combinations of their alternatives would
   multiply, so it doesn't.

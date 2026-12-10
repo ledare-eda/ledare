@@ -666,6 +666,11 @@ fn write(
                         "a join of its vias takes no pin, which the skipped joins list".to_string(),
                     ),
                     RoomWhy::Shared(at) => Why::Join(*at, "also makes vias of a room left open"),
+                    RoomWhy::Construction => Why::Said(
+                        "a via of it is a construction's of two rows' joins that face each \
+                         other, whose alternatives and cuts the lowering chooses together"
+                            .to_string(),
+                    ),
                 },
                 slot.map_or(Placed::Nowhere, Placed::Slot),
             ),

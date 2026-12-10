@@ -118,17 +118,13 @@ message Expanded {
   // the joins' pins in the order of the statements, then the pins passed
   // through, each pin once for each statement.
   repeated UnpairedPin unpaired = 13;
-  // Of each contact or gate strap of the row above and one of the row
-  // below that a wire takes with no column between them, which can't share
-  // one via, as their windows stand, and take a via each, which the
-  // descriptor's least cuts and pads don't rule out, their vias and
-  // escapes, and what to say where the lowering can't keep one of the
-  // upper's apart from one of the lower's below the wire's layer: the
-  // caller says it after such a failure (decisions/routing.md, "Two rows'
-  // contacts, or two rows' gate straps, that face each other on one wire
-  // share one via, ..."). In the order of the runs, then of the row
-  // below's joins.
-  repeated ApartJoins apart = 14;
+  // Of each two rows' joins on one wire that took a via each where their
+  // windows stood too far off for one shared via, what a failure to keep
+  // them apart said, which the lowering's choice among a construction's
+  // alternatives replaced (proposals/lowering_construction_choices.md,
+  // step 4).
+  reserved 14;
+  reserved "apart";
   // Of each strap that lands on a rail's end beyond which the rail's metal 1
   // is taken on to columns that the strap doesn't list, which the front end
   // lets through where the lowering may part what the strap leaves unjoined
@@ -149,6 +145,14 @@ message Expanded {
   // computes it. Used by `draw/cell_cuts.rs` to quote full `single_cuts.at`
   // paths from the parameters' root at any nesting depth.
   string subcell_path = 19;
+  // The names of the constructions of the construction catalogue that the
+  // expansion made of two rows' joins that face each other on one wire, in
+  // the order made: each the name of a site of the graph (`Graph.sites`),
+  // or of the plain fallback that a pair beyond its family's envelope took
+  // in its stead, whose items' names start with it and a dot
+  // (stick/expansion/opposing.rs). Pinning the lowering's choices leaves
+  // their vias' cuts to the lowering (stick/pin/choose.rs).
+  repeated string constructions = 20;
 }
 
 // The pins of rows of cells' cells that one pairing pairs as mirror images,
@@ -241,23 +245,6 @@ message AxisHeight {
 message RowPair {
   string upper = 1;
   string lower = 2;
-}
-
-// Two rows' joins on one wire that take a via each, where their windows
-// stand too far off across for one via that both share.
-message ApartJoins {
-  // The upper join's via and escape, by their names in the graph.
-  repeated string upper = 1;
-  // The lower join's via and escape.
-  repeated string lower = 2;
-  // The layers below the wire's where their vias and escapes stand apart:
-  // the escapes' metal, each cut up to the wire's metal and each metal
-  // between; on the wire's own metal the two vias' pads are its own.
-  repeated string layers = 3;
-  // What a failure to keep one of `upper` apart from one of `lower` on
-  // `layers` says of them, in the diagram's words: their sets, how far
-  // apart they can stand, and what to write instead.
-  string words = 4;
 }
 
 // A pin of a row of cells' cell that a symmetry statement compares and

@@ -1,0 +1,716 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! Two rows' joins that face each other across a wire, joined as the
+//! construction catalogue offers (routing/constructions.rs;
+//! proposals/lowering_construction_choices.md, step 4; decisions/routing.md,
+//! "Two rows' contacts, or two rows' gate straps, that face each other on
+//! one wire are joined as the construction catalogue offers, ...").
+//!
+//! Two that face each other, a contact or gate strap of the row above
+//! escaping down to the wire's track and one of the row below escaping up,
+//! of one kind, on one layer below the wire's and in one group of the wire,
+//! share the upper one's via, unconditionally, where their windows stand
+//! aligned for one via over both ([`aligned`]): the one via fits by the
+//! lowering's own rule of an escape's place. Of the rest, a run pairs two in
+//! no brackets with a column, each the other's nearest across of the other
+//! row's ([`nearest`]); a join that pairs with none takes a via of its own.
+//! The run names no PDK figure to pair them: whether the two join on one via
+//! that the other's escape reaches along the track or on a via each is the
+//! lowering's to choose, by the PDK's own rules.
+//!
+//! Each pair is one construction of a family: `opposing_joins_direct` where
+//! the wire is the two joins alone, with no column, end, edge, pin or width
+//! and no statement that names its vias, so that the whole connection is the
+//! construction's; else `opposing_joins_on_track`, whose vias land on the
+//! wire's run between its nearest stops beyond the two, or a free end of the
+//! run held at the outermost of its joins where it has none there. The run
+//! makes its stops without the two, so its pieces are the same whichever the
+//! lowering chooses.
+//!
+//! Once every statement is written ([`Expander::constructions`]), each pair
+//! becomes a site of the graph (graph.proto's `Site`) where some pair of its
+//! symmetry orbit, the pairs that the statements' correspondences make each
+//! other's images, stands within its family's coarse envelope across, and
+//! else the family's fallback, a plain construction. A pair that a statement
+//! maps to a join of no pair, or that its images can't join alike, takes the
+//! fallback with every pair of its orbit, so symmetry never pairs a site
+//! with a plain via. What a site offers follows from design intent alone:
+//! a contact whose net the block states resistance-critical, or of a row
+//! whose MOSFET on its net is a matched group's member, never reaches by its
+//! escape turned along the track (`Expander::excepted`), and the statements
+//! that name the site's vias, its joins' `cuts` and `no_end_pads`, leave out
+//! the alternatives that bind them otherwise than they ask.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use constructions::{Access, Bindings};
+use constructions_rust_proto::ledare::routing::construction::Intent;
+use expansion_rust_proto::ledare::stick::Origin;
+use graph_rust_proto::ledare::routing::correspondence::Transform;
+use graph_rust_proto::ledare::routing::{self as graph, Pair, node};
+use placed_rust_proto::ledare::rows::Contact;
+use statements_rust_proto::ledare::{Statement, statement, two_cuts};
+use stick_frontend::variant::{Def, Id, Join, Released, StatementKind};
+use stick_frontend::{DeviceKind, PdkLayers, Span};
+
+use super::{Expander, Taken, origin};
+use crate::contacts::{layer_of, window};
+
+/// Of `candidates`, each a lower join's index, an upper one's and how far
+/// apart across their windows' middles stand, the pairs of which each is the
+/// other's one nearest: a join whose nearest two stand alike takes none.
+pub(super) fn nearest(candidates: &[(usize, usize, i64)]) -> Vec<(usize, usize)> {
+    let best = |of: &dyn Fn(&(usize, usize, i64)) -> usize| -> BTreeMap<usize, Option<usize>> {
+        let mut found: BTreeMap<usize, (i64, Option<usize>)> = BTreeMap::new();
+        for c in candidates {
+            let other = if of(c) == c.0 { c.1 } else { c.0 };
+            match found.get_mut(&of(c)) {
+                None => {
+                    found.insert(of(c), (c.2, Some(other)));
+                }
+                Some(seen) if c.2 < seen.0 => *seen = (c.2, Some(other)),
+                Some(seen) if c.2 == seen.0 => seen.1 = None,
+                Some(_) => {}
+            }
+        }
+        found.into_iter().map(|(k, (_, o))| (k, o)).collect()
+    };
+    let lower = best(&|c| c.0);
+    let upper = best(&|c| c.1);
+    let mut pairs: Vec<(usize, usize)> = lower
+        .iter()
+        .filter_map(|(&l, &u)| {
+            let u = u?;
+            (upper.get(&u).copied().flatten() == Some(l)).then_some((l, u))
+        })
+        .collect();
+    pairs.sort_unstable();
+    pairs
+}
+
+/// Whether `lower`'s and `upper`'s windows stand aligned for one via over
+/// both, as the joins that pair in no construction share one (run.rs): each
+/// escape holds the via at its own place across, which the lowering keeps
+/// within its window shrunk by half an escape each side, an escape the
+/// escapes' layer's least width rounded up to twice the grid, so the two
+/// ranges meet; where the descriptor gives no least width of the layer, or
+/// the two are on different layers, where their windows overlap at all.
+pub(super) fn aligned(pdk: &PdkLayers, lower: &Contact, upper: &Contact) -> bool {
+    let (w, v) = (window(lower), window(upper));
+    let overlap = w.x1.min(v.x1) - w.x0.max(v.x0);
+    let layer = layer_of(lower);
+    let escape = pdk.min_widths.get(layer).map(|&width| {
+        let step = 2 * pdk.grid.max(1);
+        (width + step - 1) / step * step
+    });
+    match escape {
+        Some(e) if layer == layer_of(upper) && w.x1 - w.x0 >= e && v.x1 - v.x0 >= e => {
+            let h = e / 2;
+            (w.x0 + h).max(v.x0 + h) <= (w.x1 - h).min(v.x1 - h)
+        }
+        _ => overlap > 0,
+    }
+}
+
+/// One of a pair's two joins: its pin, the place of each join that takes
+/// it, its own first, and its set in the diagram's words.
+#[derive(Clone, Debug)]
+pub(super) struct End {
+    pub pin: String,
+    pub joins: Vec<Span>,
+    pub set: String,
+}
+
+impl End {
+    /// The place of its own join.
+    pub fn range(&self) -> Span {
+        self.joins[0]
+    }
+}
+
+/// A pair of a run's joins, which [`Expander::constructions`] makes a site or
+/// its family's fallback once every statement is written.
+#[derive(Clone, Debug)]
+pub(super) struct Opposing {
+    /// The construction's name, `<wire>/<upper contact>-<lower contact>`,
+    /// which its slots' and items' names start with.
+    pub site: String,
+    /// Its family, `constructions::ON_TRACK` or `constructions::DIRECT`.
+    pub family: &'static str,
+    pub net: String,
+    pub upper: End,
+    pub lower: End,
+    /// The escapes' layer and the wire's.
+    pub escape: String,
+    pub wire: String,
+    /// Of `ON_TRACK`, the run's two nodes that its vias land between.
+    pub track: Option<(String, String)>,
+    /// The upper join's window's middle less the lower one's, as placed, in
+    /// nm.
+    pub offset: i64,
+    /// The escapes' layer's least width and space, in nm, of which the
+    /// family's envelope is a multiple.
+    pub pitch: i64,
+    /// The intents that the design allows of it.
+    pub allowed: Vec<Intent>,
+    /// The accesses of its pins, by the family's pin slots.
+    pub accesses: BTreeMap<String, Access>,
+    /// Its run, in the diagram's words.
+    pub words: String,
+}
+
+/// One of a pair's joins that a symmetry statement maps: its construction
+/// and whether it is the upper join.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct SiteEnd {
+    pub site: String,
+    pub upper: bool,
+}
+
+/// Two points that a correspondence makes each other's images, either a
+/// pair's join ([`SiteEnd`]), the other where it is one.
+#[derive(Clone, Debug)]
+pub(super) struct Link {
+    pub correspondence: String,
+    pub transform: Transform,
+    pub a: Option<SiteEnd>,
+    pub b: Option<SiteEnd>,
+}
+
+/// What the statements ask of one via slot: whether any names it, the cuts
+/// that any states of it, and whether a `no_end_pads` names it.
+#[derive(Default, PartialEq, Eq)]
+struct Asked {
+    named: bool,
+    cuts: Option<(bool, i32)>,
+    no_end_pads: bool,
+}
+
+/// What `statements`, the graph's orders, withins and distances in `named`,
+/// ask of the slot `slot`.
+fn asked(statements: &[Statement], named: &BTreeSet<&str>, slot: &str) -> Asked {
+    let mut found = Asked {
+        named: named.contains(slot),
+        ..Asked::default()
+    };
+    let has = |at: &[String]| at.iter().any(|a| a == slot);
+    for s in statements {
+        match &s.kind {
+            Some(statement::Kind::SingleCuts(c)) if has(&c.at) => {
+                found.named = true;
+                found.cuts = Some((true, 0));
+            }
+            Some(statement::Kind::TwoCuts(t)) if has(&t.at) => {
+                found.named = true;
+                let along = t.along.as_known().unwrap_or(two_cuts::Axis::X) as i32;
+                found.cuts = Some((false, along));
+            }
+            Some(statement::Kind::NoEndPads(r)) if has(&r.at) => {
+                found.named = true;
+                found.no_end_pads = true;
+            }
+            Some(statement::Kind::Ordered(o)) if o.first == slot || o.second == slot => {
+                found.named = true;
+            }
+            Some(statement::Kind::Sided(o)) if o.via == slot || o.other == slot => {
+                found.named = true;
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// Whether `statements` or an order of `graph` name both slots, `a` and
+/// `b`, as two items.
+fn ordered_apart(statements: &[Statement], graph: &graph::Graph, a: &str, b: &str) -> bool {
+    let both = |x: &str, y: &str| (x == a && y == b) || (x == b && y == a);
+    statements.iter().any(|s| match &s.kind {
+        Some(statement::Kind::Ordered(o)) => both(&o.first, &o.second),
+        Some(statement::Kind::Sided(o)) => both(&o.via, &o.other),
+        _ => false,
+    }) || graph
+        .orders
+        .iter()
+        .any(|o| o.items.iter().any(|i| i == a) && o.items.iter().any(|i| i == b))
+}
+
+/// The id of a family's item whose name a construction gives it: an item of
+/// the lower join's is `vl`, `el`, `al` or `jl`, any other the upper one's
+/// or both joins'.
+fn lower_own(id: &str) -> bool {
+    matches!(id, "vl" | "el" | "al" | "jl")
+}
+
+/// What a construction's item `id` is, in the diagram's words.
+fn item_words(id: &str) -> &'static str {
+    match id {
+        "v" => "the via that both joins share",
+        "vu" => "the upper join's via",
+        "vl" => "the lower join's via",
+        "eu" => "the upper join's escape",
+        "el" => "the lower join's escape",
+        "au" => "the upper join's access",
+        "al" => "the lower join's access",
+        "turn" => "the turn of the reaching join's escape",
+        "piece" => "the piece along the track",
+        "group" => "the copper of the joins on the escapes' metal",
+        "w" => "the escapes' metal between the two joins",
+        "ju" => "the turn of the upper join's escape",
+        "jl" => "the turn of the lower join's escape",
+        "bridge" => "the bridge on the wire's layer",
+        _ => "an item",
+    }
+}
+
+impl Expander<'_> {
+    /// Whether `t`, a row's source or drain contact, keeps an escape of its
+    /// own whatever its pair, never one turned along the track to the other
+    /// join's via: where its net is one that the block states
+    /// resistance-critical, or where a MOSFET of its row with a source or a
+    /// drain on its net is a member of one of the block's matched groups
+    /// (decisions/routing.md, "Two rows' contacts, or two rows' gate
+    /// straps, that face each other on one wire are joined as the
+    /// construction catalogue offers, ..."). By those intents, not by
+    /// `Contact.matched`, which follows the enclosure that a
+    /// `no_matched_enclosures` statement clears. The placed rows don't say
+    /// which device a contact is of, so every device of the row that could
+    /// own it is read. Of a band that is no row of transistors, true.
+    pub(super) fn excepted(&self, t: &Taken) -> bool {
+        if self.facts.resistance_critical.contains(&t.net) {
+            return true;
+        }
+        let Def::Row(row) = &self.variant.thing(t.band).def else {
+            return true;
+        };
+        row.pattern.devices().any(|name| {
+            let carries = self.facts.devices.get(name).is_some_and(|d| {
+                d.kind == DeviceKind::Mosfet
+                    && (d.net("d") == Some(t.net.as_str()) || d.net("s") == Some(t.net.as_str()))
+            });
+            carries && self.facts.groups.iter().any(|g| g.members.contains(name))
+        })
+    }
+
+    /// The intents that the design allows of a pair of `upper` and `lower`:
+    /// one via that both share always, and the turn of a join's escape
+    /// along the track to the other's via where it is a gate strap's or a
+    /// contact's that isn't [`excepted`](Expander::excepted).
+    pub(super) fn allowed(&self, upper: &Taken, lower: &Taken) -> Vec<Intent> {
+        let mut allowed = vec![Intent::SHARED_VIA_ALLOWED];
+        if upper.gate || !self.excepted(upper) {
+            allowed.push(Intent::REACH_FROM_UPPER_ALLOWED);
+        }
+        if lower.gate || !self.excepted(lower) {
+            allowed.push(Intent::REACH_FROM_LOWER_ALLOWED);
+        }
+        allowed
+    }
+
+    /// Whether a statement names the via of the join at `range` on the
+    /// wire `wire`: its `cuts`, or a `no_end_pads` whose `at` names it.
+    pub(super) fn names_via(&self, wire: Id, range: Span) -> bool {
+        let cuts = self
+            .variant
+            .wire(wire)
+            .joins
+            .iter()
+            .flat_map(|item| item.joins())
+            .any(|join| match join {
+                Join::Contacts(c) => c.range == range && c.cuts.is_some(),
+                Join::Gate(g) => g.range == range && g.cuts.is_some(),
+                _ => false,
+            });
+        cuts || self.variant.statements.iter().any(|s| match &s.kind {
+            StatementKind::NoEndPads { at, .. } => at
+                .iter()
+                .any(|r| matches!(r, Released::Join { range: r, .. } if *r == range)),
+            _ => false,
+        })
+    }
+
+    /// The escapes' layer's least width and space, in nm, 0 where the
+    /// descriptor gives neither.
+    pub(super) fn pitch(&self, layer: &str) -> i64 {
+        self.pdk.min_widths.get(layer).copied().unwrap_or(0)
+            + self.pdk.min_spaces.get(layer).copied().unwrap_or(0)
+    }
+
+    /// Each pair of the runs made a site of the graph or its family's
+    /// fallback, once `statements`, the layout's, are written (the module's
+    /// documentation): the sites' images under the correspondences that the
+    /// symmetry statements made, and of a fallback of
+    /// `opposing_joins_direct` its nodes' pairs under them, each name with
+    /// its provenance.
+    pub(super) fn constructions(&mut self, statements: &[Statement]) {
+        let opposing = std::mem::take(&mut self.opposing);
+        if opposing.is_empty() {
+            return;
+        }
+        let n = opposing.len();
+        let index: BTreeMap<&str, usize> = opposing
+            .iter()
+            .enumerate()
+            .map(|(i, o)| (o.site.as_str(), i))
+            .collect();
+        // The orbits: the pairs that the links make each other's images.
+        let mut parent: Vec<usize> = (0..n).collect();
+        fn root(parent: &mut [usize], mut i: usize) -> usize {
+            while parent[i] != i {
+                parent[i] = parent[parent[i]];
+                i = parent[i];
+            }
+            i
+        }
+        let mut mismatched = vec![false; n];
+        // Each image once, by its correspondence and its two pairs, the
+        // lesser first, with the transform.
+        let mut images: BTreeMap<(String, usize, usize), Transform> = BTreeMap::new();
+        for link in &self.site_links {
+            let place = |end: &Option<SiteEnd>| {
+                end.as_ref()
+                    .and_then(|e| index.get(e.site.as_str()).map(|&i| (i, e.upper)))
+            };
+            match (place(&link.a), place(&link.b)) {
+                (Some((i, iu)), Some((j, ju))) => {
+                    let (ri, rj) = (root(&mut parent, i), root(&mut parent, j));
+                    parent[ri] = rj;
+                    let swapped = constructions::swaps_rows(link.transform);
+                    if (iu == ju) == swapped || opposing[i].family != opposing[j].family {
+                        mismatched[i] = true;
+                        mismatched[j] = true;
+                    }
+                    images.insert(
+                        (link.correspondence.clone(), i.min(j), i.max(j)),
+                        link.transform,
+                    );
+                }
+                (Some((i, _)), None) | (None, Some((i, _))) => mismatched[i] = true,
+                (None, None) => {}
+            }
+        }
+        // A correspondence gives a pair one image: two are no symmetry that
+        // a site can state.
+        let mut onto: BTreeMap<(String, usize), BTreeSet<usize>> = BTreeMap::new();
+        for (c, i, j) in images.keys() {
+            onto.entry((c.clone(), *i)).or_default().insert(*j);
+            onto.entry((c.clone(), *j)).or_default().insert(*i);
+        }
+        for ((_, i), them) in &onto {
+            if them.len() > 1 {
+                mismatched[*i] = true;
+            }
+        }
+        let roots: Vec<usize> = (0..n).map(|i| root(&mut parent, i)).collect();
+        let mut orbit_mismatched: BTreeSet<usize> = BTreeSet::new();
+        let mut orbit_opens: BTreeSet<usize> = BTreeSet::new();
+        for (i, o) in opposing.iter().enumerate() {
+            if mismatched[i] {
+                orbit_mismatched.insert(roots[i]);
+            }
+            let opens = constructions::family(o.family)
+                .is_ok_and(|f| constructions::opens(f, o.pitch, o.offset));
+            if opens {
+                orbit_opens.insert(roots[i]);
+            }
+        }
+        let open = |i: usize| -> bool {
+            orbit_opens.contains(&roots[i]) && !orbit_mismatched.contains(&roots[i])
+        };
+        // What the statements ask of each pair's via slots, and the intents
+        // that its orbit allows alike: each pair's, and its images' as the
+        // transforms map them, until none changes.
+        let named: BTreeSet<&str> = {
+            let g = &self.graph;
+            g.orders
+                .iter()
+                .flat_map(|o| o.items.iter())
+                .chain(g.withins.iter().map(|w| &w.item))
+                .chain(g.distances.iter().flat_map(|d| [&d.first, &d.second]))
+                .map(String::as_str)
+                .collect()
+        };
+        let mut vias_named = vec![false; n];
+        let mut vias_distinct = vec![false; n];
+        for (i, o) in opposing.iter().enumerate() {
+            if o.family != constructions::ON_TRACK {
+                continue;
+            }
+            let (up, low) = (
+                constructions::slot_name(&o.site, "upper_via"),
+                constructions::slot_name(&o.site, "lower_via"),
+            );
+            let (u, l) = (
+                asked(statements, &named, &up),
+                asked(statements, &named, &low),
+            );
+            vias_named[i] = u.named || l.named;
+            vias_distinct[i] = matches!((u.cuts, l.cuts), (Some(a), Some(b)) if a != b)
+                || u.no_end_pads != l.no_end_pads
+                || ordered_apart(statements, &self.graph, &up, &low);
+        }
+        let mut allowed: Vec<Vec<Intent>> = opposing.iter().map(|o| o.allowed.clone()).collect();
+        loop {
+            let mut changed = false;
+            for (&(_, i, j), &t) in &images {
+                for (a, b) in [(i, j), (j, i)] {
+                    let mapped: Vec<Intent> = allowed[b]
+                        .iter()
+                        .map(|&x| constructions::intent_under(t, x))
+                        .collect();
+                    let before = allowed[a].len();
+                    allowed[a].retain(|x| mapped.contains(x));
+                    changed |= allowed[a].len() != before;
+                    for flags in [&mut vias_named, &mut vias_distinct] {
+                        if flags[b] && !flags[a] {
+                            flags[a] = true;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
+        let mut sites: Vec<Option<graph::Site>> = vec![None; n];
+        // Of each pair that takes its fallback, the alternative that it takes.
+        let mut fallbacks: Vec<Option<String>> = vec![None; n];
+        for (i, o) in opposing.iter().enumerate() {
+            let family = match constructions::family(o.family) {
+                Ok(f) => f,
+                Err(e) => {
+                    self.fail(o.upper.range(), e);
+                    continue;
+                }
+            };
+            let mut slots: Vec<(&str, &str)> = vec![
+                ("upper_pin", &o.upper.pin),
+                ("lower_pin", &o.lower.pin),
+                ("escape", &o.escape),
+                ("wire", &o.wire),
+            ];
+            if let Some((left, right)) = &o.track {
+                slots.extend([
+                    ("track_left", left.as_str()),
+                    ("track_right", right.as_str()),
+                ]);
+            }
+            let mut bindings = Bindings::new(&o.site, &o.net, &slots);
+            bindings.accesses = o.accesses.clone();
+            bindings.allowed = allowed[i].clone();
+            bindings.vias_named = vias_named[i];
+            bindings.vias_distinct = vias_distinct[i];
+            self.constructions_made.push(o.site.clone());
+            if open(i) {
+                match constructions::site(family, &bindings) {
+                    Ok(site) => {
+                        self.site_origins(o, &site);
+                        sites[i] = Some(site);
+                    }
+                    Err(e) => self.fail(o.upper.range(), e),
+                }
+                continue;
+            }
+            let upper_right = o.offset > 0;
+            let items = match constructions::fallback(family, &bindings, upper_right) {
+                Ok(items) => items,
+                Err(e) => {
+                    self.fail(o.upper.range(), e);
+                    continue;
+                }
+            };
+            let named_fallback = family
+                .envelope
+                .as_option()
+                .map(|e| e.fallback_alternative.clone())
+                .unwrap_or_default();
+            let chosen = if upper_right {
+                constructions::mapped(family, Transform::MIRROR_X, &named_fallback)
+                    .map(|m| m.to.clone())
+                    .unwrap_or(named_fallback)
+            } else {
+                named_fallback
+            };
+            self.fallback_origins(o, &chosen, &items);
+            for node in &items.nodes {
+                if let Some(node::Kind::Via(v)) = &node.kind {
+                    self.vias.insert(v.name.clone());
+                }
+            }
+            self.graph.nodes.extend(items.nodes);
+            self.graph.segments.extend(items.segments);
+            self.graph.accesses.extend(items.accesses);
+            self.graph.copper_groups.extend(items.copper_groups);
+            fallbacks[i] = Some(chosen);
+        }
+        for ((c, i, j), t) in images {
+            let o = &opposing[i];
+            let Ok(family) = constructions::family(o.family) else {
+                continue;
+            };
+            if open(i) {
+                let done = if i == j {
+                    match sites[i].as_mut() {
+                        Some(s) => constructions::self_image(family, t, &c, s),
+                        None => continue,
+                    }
+                } else {
+                    let (head, tail) = sites.split_at_mut(j);
+                    match (head[i].as_mut(), tail[0].as_mut()) {
+                        (Some(a), Some(b)) => constructions::images(family, t, &c, a, b),
+                        _ => continue,
+                    }
+                };
+                if let Err(e) = done {
+                    self.fail(o.upper.range(), e);
+                }
+                continue;
+            }
+            // Fallbacks: their nodes paired as the family maps them, where
+            // the correspondence names none of them by a slot.
+            if o.family != constructions::DIRECT {
+                continue;
+            }
+            let (Some(a), Some(b)) = (&fallbacks[i], &fallbacks[j]) else {
+                continue;
+            };
+            let Ok(map) = constructions::mapped(family, t, a) else {
+                continue;
+            };
+            if &map.to != b {
+                continue;
+            }
+            let pairs: Vec<Pair> = map
+                .nodes
+                .iter()
+                .map(|p| Pair {
+                    first: format!("{}.{}", o.site, p.first),
+                    second: format!("{}.{}", opposing[j].site, p.second),
+                    ..Default::default()
+                })
+                .collect();
+            if let Some(correspondence) =
+                self.graph.correspondences.iter_mut().find(|x| x.name == c)
+            {
+                for p in pairs {
+                    if !correspondence
+                        .pairs
+                        .iter()
+                        .any(|q| q.first == p.first && q.second == p.second)
+                    {
+                        correspondence.pairs.push(p);
+                    }
+                }
+            }
+        }
+        self.graph.sites.extend(sites.into_iter().flatten());
+    }
+
+    /// The provenance of `site`, of pair `o`: its name and its slots, and
+    /// each item of each of its alternatives, each at the join whose it is.
+    fn site_origins(&mut self, o: &Opposing, site: &graph::Site) {
+        let what = |words: &str| {
+            format!(
+                "{words} of {}'s construction of one of {} and one of {}",
+                o.words, o.upper.set, o.lower.set
+            )
+        };
+        let mut found: Vec<Origin> = vec![origin(
+            &site.name,
+            o.upper.range(),
+            what("the choice of how the two joins join"),
+        )];
+        for slot in &site.slots {
+            let lower = slot.ends_with(".lower_via");
+            let range = if lower {
+                o.lower.range()
+            } else {
+                o.upper.range()
+            };
+            let words = if lower {
+                "the via that the lower join lands on"
+            } else {
+                "the via that the upper join lands on"
+            };
+            found.push(origin(slot, range, what(words)));
+        }
+        for alternative in &site.alternatives {
+            let prefix = format!("{}.{}.", site.name, alternative.name);
+            let names = alternative
+                .nodes
+                .iter()
+                .map(|n| match &n.kind {
+                    Some(node::Kind::Via(v)) => v.name.as_str(),
+                    Some(node::Kind::Junction(j)) => j.name.as_str(),
+                    Some(node::Kind::Pin(p)) => p.name.as_str(),
+                    Some(node::Kind::Boundary(b)) => b.name.as_str(),
+                    None => "",
+                })
+                .chain(alternative.segments.iter().map(|s| s.name.as_str()))
+                .chain(alternative.accesses.iter().map(|a| a.name.as_str()))
+                .chain(alternative.copper_groups.iter().map(|g| g.name.as_str()));
+            for name in names {
+                let id = name.strip_prefix(&prefix).unwrap_or(name);
+                let range = if lower_own(id) {
+                    o.lower.range()
+                } else {
+                    o.upper.range()
+                };
+                let words = format!(
+                    "{}, if the lowering joins them {}",
+                    item_words(id),
+                    alternative.name
+                );
+                found.push(origin(name, range, what(&words)));
+            }
+        }
+        self.site_provenance.extend(found);
+    }
+
+    /// The provenance of the fallback `chosen` of pair `o`, its `items`.
+    fn fallback_origins(&mut self, o: &Opposing, chosen: &str, items: &constructions::Items) {
+        let site = &o.site;
+        let names = items
+            .nodes
+            .iter()
+            .map(|n| match &n.kind {
+                Some(node::Kind::Via(v)) => v.name.clone(),
+                Some(node::Kind::Junction(j)) => j.name.clone(),
+                Some(node::Kind::Pin(p)) => p.name.clone(),
+                Some(node::Kind::Boundary(b)) => b.name.clone(),
+                None => String::new(),
+            })
+            .chain(items.segments.iter().map(|s| s.name.clone()))
+            .chain(items.accesses.iter().map(|a| a.name.clone()))
+            .chain(items.copper_groups.iter().map(|g| g.name.clone()))
+            .collect::<Vec<_>>();
+        for name in names {
+            let rest = name.strip_prefix(&format!("{site}.")).unwrap_or(&name);
+            let id = match rest {
+                "upper_via" => "vu",
+                "lower_via" => "vl",
+                other => other,
+            };
+            let range = if lower_own(id) {
+                o.lower.range()
+            } else {
+                o.upper.range()
+            };
+            let what = format!(
+                "{} of {}'s construction {chosen} of one of {} and one of {}, as they stand too \
+                 far apart across for another",
+                item_words(id),
+                o.words,
+                o.upper.set,
+                o.lower.set
+            );
+            self.site_provenance.push(origin(&name, range, what));
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "opposing_tests.rs"]
+mod tests;
