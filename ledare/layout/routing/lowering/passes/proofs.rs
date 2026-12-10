@@ -1727,17 +1727,61 @@ fn continuing(
 /// joined in turn); one hop, the joints of each of `footprints` on its
 /// layer that stands at one of those pins, the pin among its joints or an
 /// access's landing from it; and the landing of every access from a pin of
-/// its net on its layer. `footprints` are the routing's own, before any
-/// fill. A shape on a cut layer, or of no net, has none. Each a set, whose
-/// order reaches nothing. Refuses an access from a pin of the routing
-/// whose landing names no node, in the words of the accesses' bounds,
-/// which come after (the crate `graph_rows`' `access_lane`).
+/// its net on its layer, but for an access of `narrowed`, a site's
+/// alternative's own (`Read.site_accesses`), whose landing a piece that
+/// holds a pin of the routing and not the access's own doesn't take, so
+/// that a site's escape from one strap isn't joined, by the net alone, to
+/// the strap across the channel, from which the decide pass keeps it
+/// apart as it does any metal that the proof doesn't join (decisions/
+/// routing.md, "A site's access joins its landing to no other pin's native
+/// metal ..."). A plain graph's are none. `footprints` are the routing's
+/// own, before any fill. A shape on a cut layer, or of no net, has none.
+/// Each a set, whose order reaches nothing. Refuses an access from a pin
+/// of the routing whose landing names no node, in the words of the
+/// accesses' bounds, which come after (the crate `graph_rows`'
+/// `access_lane`).
 pub fn native_joints(
     tech: &Tech,
     graph: &Graph,
     terminals: &Ordered<String, Shape>,
     footprints: &[Footprint],
     base_shapes: &[Shape],
+    narrowed: &BTreeSet<String>,
+) -> Result<Vec<BTreeSet<String>>, Error> {
+    native_joints_impl(
+        tech,
+        graph,
+        terminals,
+        footprints,
+        base_shapes,
+        Some(narrowed),
+    )
+}
+
+/// The physical piece joints of each shape drawn before the routing
+/// (`native_piece_joints`): the pins on its native piece and one-hop routed
+/// footprints at those pins (or at an access's landing from them), without
+/// net-wide access-landing stamps from disconnected bars of the same net.
+/// Used by `realization::native_joins` so a `$native_join` fill inherits its
+/// own bar's physical joints (such as a diode strap from the bar's pin) without
+/// picking up landing IDs belonging to unrelated disconnected bars.
+pub fn native_piece_joints(
+    tech: &Tech,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    footprints: &[Footprint],
+    base_shapes: &[Shape],
+) -> Result<Vec<BTreeSet<String>>, Error> {
+    native_joints_impl(tech, graph, terminals, footprints, base_shapes, None)
+}
+
+fn native_joints_impl(
+    tech: &Tech,
+    graph: &Graph,
+    terminals: &Ordered<String, Shape>,
+    footprints: &[Footprint],
+    base_shapes: &[Shape],
+    narrowed: Option<&BTreeSet<String>>,
 ) -> Result<Vec<BTreeSet<String>>, Error> {
     let alias: HashMap<&str, &str> = graph
         .nodes
@@ -1756,6 +1800,8 @@ pub fn native_joints(
     // that land there; and the landings by the pins' layer and net.
     let mut landing_pins: HashMap<String, BTreeSet<String>> = HashMap::new();
     let mut landings: HashMap<(&str, &str), BTreeSet<String>> = HashMap::new();
+    // Each narrowed access's landing and pin, by the pin's layer and net.
+    let mut own_landings: HashMap<(&str, &str), Vec<(String, String)>> = HashMap::new();
     for access in &graph.accesses {
         let Some(terminal) = terminals.get(access.pin.as_str()) else {
             continue;
@@ -1770,10 +1816,20 @@ pub fn native_joints(
             .entry(alias_of(&access.landing))
             .or_default()
             .insert(access.pin.clone());
-        landings
-            .entry((terminal.layer.as_str(), terminal.net.as_str()))
-            .or_default()
-            .insert(alias_of(&access.landing));
+        if let Some(narrowed) = narrowed {
+            let key = (terminal.layer.as_str(), terminal.net.as_str());
+            if narrowed.contains(&access.name) {
+                own_landings
+                    .entry(key)
+                    .or_default()
+                    .push((alias_of(&access.landing), alias_of(&access.pin)));
+            } else {
+                landings
+                    .entry(key)
+                    .or_default()
+                    .insert(alias_of(&access.landing));
+            }
+        }
     }
     let root = pieces(base_shapes);
     // The shapes of each net on a conductor, by layer and net.
@@ -1847,8 +1903,22 @@ pub fn native_joints(
                 return BTreeSet::new();
             }
             let mut found = joints.get(&root[i]).cloned().unwrap_or_default();
-            if let Some(more) = landings.get(&(s.layer.as_str(), s.net.as_str())) {
-                found.extend(more.iter().cloned());
+            if narrowed.is_some() {
+                let key = (s.layer.as_str(), s.net.as_str());
+                if let Some(more) = landings.get(&key) {
+                    found.extend(more.iter().cloned());
+                }
+                // A narrowed landing, on its pin's piece or a piece of no pin.
+                if let Some(own) = own_landings.get(&key) {
+                    let holds =
+                        |pin: &str| pin_pieces.get(pin).is_some_and(|p| p.contains(&root[i]));
+                    let pinned = pin_pieces.values().any(|p| p.contains(&root[i]));
+                    for (landing, pin) in own {
+                        if !pinned || holds(pin) {
+                            found.insert(landing.clone());
+                        }
+                    }
+                }
             }
             found
         })

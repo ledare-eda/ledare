@@ -613,6 +613,15 @@ pub(crate) fn local<S: Solver + Clone>(
         Ok(read) => read,
         Err(e) => return classify(Error::from(e)),
     };
+    // Its own accesses, whose landings join only their pins' native metal
+    // and metal of no other pin (`proofs::native_joints`).
+    read.site_accesses = read
+        .graph
+        .accesses
+        .iter()
+        .filter(|a| private.contains(&a.name))
+        .map(|a| a.name.clone())
+        .collect();
     let widths_used = widths::used_names(&read.graph, &read.nets, given.tech);
     let PrivateChoices {
         choices,

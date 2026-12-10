@@ -279,14 +279,44 @@ fn terminal_of<'a>(given: &'a Given<'_>, access: &NativeAccess) -> &'a Shape {
 /// `footprints` with the fill between each access's pad and its native bar
 /// appended, where a narrow escape leaves a notch under the layer's space
 /// between them, and they overlap across the lane by the layer's least
-/// width. Refused where the bar, which the accesses' bounds found covering
-/// the access's window, no longer covers it where the single-cut pass moves
-/// the rows, as no metal of its net is left to fill against.
+/// width. The fill joins what the pad joins and the bar's own joints
+/// (`proofs::native_joints`), as it touches both, so that the proof takes
+/// what stands at the bar's pins, such as a strap routed from one, as one
+/// conductor with it. Refused where the bar, which the accesses' bounds
+/// found covering the access's window, no longer covers it where the
+/// single-cut pass moves the rows, as no metal of its net is left to fill
+/// against.
 fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<(), Error> {
+    if given.graph.accesses.is_empty() {
+        return Ok(());
+    }
     let tech = given.tech;
+    assert_eq!(
+        given.base_shapes.len(),
+        given.joints.len(),
+        "a joint of each shape"
+    );
+    // Physical bar piece joints (pins on the bar + one-hop routed footprints
+    // standing on those pins), excluding net-wide landing stamps from unrelated
+    // disconnected bars of the same net.
+    let piece_joints = proofs::native_piece_joints(
+        tech,
+        given.graph,
+        given.terminals,
+        footprints,
+        given.base_shapes,
+    )
+    .map_err(|e| match e {
+        proofs::Error::Layout(s) => Error::Layout(s),
+        proofs::Error::Rules(r) => Error::Rules(r),
+    })?;
+    let mut added: Vec<Footprint> = Vec::new();
     for access in &given.graph.accesses {
         let terminal = terminal_of(given, access);
-        let Some(native) = largest(
+        // The bar, and its physical piece joints: the largest shape of the
+        // terminal's layer and net that holds it, as `largest` picks it, the
+        // first of equal ones.
+        let Some((native, bar_joints)) = largest(
             given
                 .base_shapes
                 .iter()
@@ -296,7 +326,15 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
                         && s.rect.contains(&terminal.rect)
                 })
                 .map(|s| s.rect),
-        ) else {
+        )
+        .map(|bar| {
+            let at = given
+                .base_shapes
+                .iter()
+                .position(|s| s.layer == terminal.layer && s.net == terminal.net && s.rect == bar)
+                .expect("the bar among the shapes");
+            (bar, &piece_joints[at])
+        }) else {
             return Err(Error::Layout(format!(
                 "{}: native access window is not covered by existing same-net metal where the \
                  single-cut pass moves the rows",
@@ -334,8 +372,10 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
             // open, which the proof lacks.
             continue;
         }
-        let joins = joins_at(given, footprints, &terminal.layer, &access.landing);
-        footprints.push(Footprint {
+        let mut joins = joins_at(given, footprints, &terminal.layer, &access.landing);
+        joins.insert(given.alias_of(&access.landing).to_string());
+        joins.extend(bar_joints.iter().cloned());
+        added.push(Footprint {
             owner: format!("$native_join:{}", access.name),
             layer: terminal.layer.clone(),
             net: terminal.net.clone(),
@@ -347,6 +387,7 @@ fn native_joins(given: &Given<'_>, footprints: &mut Vec<Footprint>) -> Result<()
             of: vec![access.landing.clone()],
         });
     }
+    footprints.extend(added);
     Ok(())
 }
 

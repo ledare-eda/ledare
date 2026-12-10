@@ -1606,6 +1606,7 @@ impl Physical {
             &self.terminals,
             original,
             &self.base,
+            &BTreeSet::new(),
         )
         .expect("native conductors");
         let all: Vec<Footprint> = original.iter().chain(fills).cloned().collect();
@@ -1731,6 +1732,7 @@ fn a_pins_native_piece_takes_no_metal_of_another_net_or_layer() {
         &scene.terminals,
         &[],
         &scene.base,
+        &BTreeSet::new(),
     )
     .expect("native conductors");
     // A piece is the shapes of one net on one layer that touch, joined in
@@ -1843,6 +1845,7 @@ fn an_access_landing_joins_every_piece_of_its_pins_net_on_its_layer_and_no_other
         &scene.terminals,
         &[],
         &scene.base,
+        &BTreeSet::new(),
     )
     .expect("native conductors");
     let joined =
@@ -1854,6 +1857,77 @@ fn an_access_landing_joins_every_piece_of_its_pins_net_on_its_layer_and_no_other
             joined(&["land"]),
             joined(&[]),
             joined(&[]),
+        ]
+    );
+}
+
+#[test]
+fn a_sites_access_landing_joins_no_piece_of_another_pin_alone() {
+    use graph_rust_proto::ledare::routing::{NativeAccess, native_access};
+    // Two rows' straps of n facing each other, pieces 0 and 1, holding the
+    // pins p and q, each with an access to a landing of its own, and
+    // piece 2, n's m1 holding no pin. Of a plain graph, each landing joins
+    // every piece of n on m1 (the test above). Of a site's own access
+    // (`narrowed`), its landing joins its own pin's piece and a piece of
+    // no pin, but not the strap that holds another pin, q's, which the
+    // site's escape from p is joined to by nothing but the net: the decide
+    // pass keeps its pad apart from that strap.
+    let mut scene = Physical::new("gf180mcuD");
+    scene.pin("p", Rect::new(100, 100, 300, 300), "n");
+    scene.pin("q", Rect::new(100, 3100, 300, 3300), "n");
+    for (access, pin, landing, side) in [
+        ("from_p", "p", "lp", native_access::Side::UP),
+        ("from_q", "q", "lq", native_access::Side::DOWN),
+    ] {
+        scene.graph.nodes.push(via(landing, "m1", "m2", None, None));
+        scene.graph.accesses.push(NativeAccess {
+            name: access.into(),
+            pin: pin.into(),
+            landing: landing.into(),
+            side: side.into(),
+            ..Default::default()
+        });
+    }
+    scene.base = vec![
+        Shape::new("m1", Rect::new(0, 0, 1000, 400), "n"),
+        Shape::new("m1", Rect::new(0, 3000, 1000, 3400), "n"),
+        Shape::new("m1", Rect::new(3000, 1500, 4000, 1900), "n"),
+    ];
+    let joined =
+        |names: &[&str]| -> BTreeSet<String> { names.iter().map(|n| n.to_string()).collect() };
+    let joints = |narrowed: &[&str]| {
+        native_joints(
+            &scene.tech,
+            &scene.graph,
+            &scene.terminals,
+            &[],
+            &scene.base,
+            &joined(narrowed),
+        )
+        .expect("native conductors")
+    };
+    assert_eq!(
+        joints(&[]),
+        vec![
+            joined(&["lp", "lq", "p"]),
+            joined(&["lp", "lq", "q"]),
+            joined(&["lp", "lq"]),
+        ]
+    );
+    assert_eq!(
+        joints(&["from_p"]),
+        vec![
+            joined(&["lp", "lq", "p"]),
+            joined(&["lq", "q"]),
+            joined(&["lp", "lq"]),
+        ]
+    );
+    assert_eq!(
+        joints(&["from_p", "from_q"]),
+        vec![
+            joined(&["lp", "p"]),
+            joined(&["lq", "q"]),
+            joined(&["lp", "lq"]),
         ]
     );
 }

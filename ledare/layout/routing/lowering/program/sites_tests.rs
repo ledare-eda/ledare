@@ -4956,3 +4956,494 @@ mod open_sites {
         assert_eq!(gaps, [(800, 900)], "{room:?}");
     }
 }
+
+/// The lowering's dead zones that Step 3's qualification found
+/// (proposals/lowering_construction_choices.md, "Step 3's qualification";
+/// the draw crate's `construction_qualification.rs`), each at an offset
+/// that its run failed at: rows' gate straps of g facing each other across
+/// a channel, joined by `opposing_joins_on_track` as the catalogue writes
+/// it, with its accesses.
+mod dead_zones {
+    use super::*;
+
+    /// A PDK's gate strap as the qualification's rows draw it: its m1's
+    /// width and height, the pin's width within it, the channel's height
+    /// between the two rows' straps, and the lower pin's centre's x.
+    struct Strap {
+        width: i64,
+        height: i64,
+        pin: i64,
+        channel: i64,
+        lower: i64,
+    }
+
+    fn strap(pdk: &str) -> Strap {
+        match pdk {
+            "sky130A" => Strap {
+                width: 290,
+                height: 590,
+                pin: 140,
+                channel: 370,
+                lower: 390,
+            },
+            _ => Strap {
+                width: 340,
+                height: 700,
+                pin: 230,
+                channel: 370,
+                lower: 510,
+            },
+        }
+    }
+
+    /// A pin `name` of `of` on m1 at `at` over its native metal, which
+    /// an access lands from.
+    fn native_pin(m: &mut lowering::Request, name: &str, of: &str, at: (i64, i64, i64, i64)) {
+        net(m, of);
+        m.pins.push(placed::Pin {
+            name: name.into(),
+            shape: MessageField::some(shape("m1", of, at)),
+            ..Default::default()
+        });
+        the_graph(m).nodes.push(request_testing::pin(
+            name,
+            name,
+            graph::pin::NativeArea::AUTO,
+        ));
+    }
+
+    /// `site`'s accesses as the catalogue gives them, `<alternative>.au`
+    /// from `upper` down to its via and `<alternative>.al` from `lower` up
+    /// to its: both of `aligned` and `two_vias`, and of a reach the kept
+    /// join's alone.
+    fn accessed(site: &mut graph::Site, upper: &str, lower: &str) {
+        let name = site.name.clone();
+        for a in &mut site.alternatives {
+            let id = |item: &str| format!("{name}.{}.{item}", a.name);
+            let access = |id: String, pin: &str, landing: String, side| graph::NativeAccess {
+                name: id,
+                pin: pin.into(),
+                landing,
+                side: buffa::EnumValue::from(side),
+                ..Default::default()
+            };
+            use graph::native_access::Side;
+            let (au, al) = (id("au"), id("al"));
+            let found = match a.name.as_str() {
+                "aligned" => vec![
+                    access(au, upper, id("v"), Side::DOWN),
+                    access(al, lower, id("v"), Side::UP),
+                ],
+                "two_vias" => vec![
+                    access(au, upper, id("vu"), Side::DOWN),
+                    access(al, lower, id("vl"), Side::UP),
+                ],
+                reach if reach.starts_with("reach_upper_") => {
+                    vec![access(au, upper, id("v"), Side::DOWN)]
+                }
+                _ => vec![access(al, lower, id("v"), Side::UP)],
+            };
+            a.accesses = found;
+        }
+    }
+
+    fn rect_of((x0, y0, x1, y1): (i64, i64, i64, i64)) -> RectMessage {
+        RectMessage {
+            x0,
+            y0,
+            x1,
+            y1,
+            ..Default::default()
+        }
+    }
+
+    /// `pdk`'s two straps of g, each a row's, the upper's pin `u` `offset`
+    /// nm right of the lower's `l` (left where negative), `gap` nm apart
+    /// across the channel, the lower's top at y = -185, the gap between the
+    /// rows free, at least the channel's; the track t on m2 from the cell's
+    /// left edge to a junction, between the rows, the net's port; and the
+    /// site s joining the straps, with its accesses: as the qualification
+    /// places them.
+    fn facing(pdk: &str, offset: i64, gap: i64) -> lowering::Request {
+        use placed::__buffa::oneof::gap::Gap;
+        let s = strap(pdk);
+        let mut m = empty(pdk);
+        let bottom = -s.channel / 2;
+        let rows = m
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default();
+        for (row, low) in [("upper", bottom + gap), ("lower", bottom - s.height)] {
+            rows.rows.push(placed::Row {
+                name: row.into(),
+                offset: low,
+                envelope: MessageField::some(rect_of((-3000, low, 3000, low + s.height))),
+                ..Default::default()
+            });
+            let bound = format!("row.{row}");
+            rows.objects.push(placed::Object {
+                name: bound.clone(),
+                rect: MessageField::some(rect_of((-3000, low, 3000, low + s.height))),
+                row: row.into(),
+                role: placed::object::Role::BOUND.into(),
+                layers: vec!["m1".into()],
+                ..Default::default()
+            });
+            rows.anchors.push(placed::Anchor {
+                name: bound,
+                row: row.into(),
+                ..Default::default()
+            });
+        }
+        rows.least = vec![gap + s.height];
+        rows.stated = vec![placed::Gap {
+            gap: Some(Gap::AtLeast(s.channel)),
+            ..Default::default()
+        }];
+        for (name, row, x, low) in [
+            ("u", "upper", s.lower + offset, bottom + gap),
+            ("l", "lower", s.lower, bottom - s.height),
+        ] {
+            let high = low + s.height;
+            let at = (x - s.width / 2, low, x + s.width / 2, high);
+            let metal = shape("m1", "g", at);
+            native_pin(&mut m, name, "g", (x - s.pin / 2, low, x + s.pin / 2, high));
+            let rows = m
+                .placed
+                .get_or_insert_default()
+                .native_rows
+                .get_or_insert_default();
+            rows.pins.push(m.pins.last().expect("its pin").clone());
+            rows.owners.push(placed::Owner {
+                shape: i32::try_from(rows.shapes.len()).expect("a shape's place"),
+                row: row.into(),
+                ..Default::default()
+            });
+            rows.shapes.push(metal.clone());
+            // Held as a row holds its strap: its support and its metal.
+            for (holder, role) in [
+                (format!("native.{name}"), placed::object::Role::SUPPORT),
+                (format!("metal.{name}"), placed::object::Role::METAL),
+            ] {
+                rows.objects.push(placed::Object {
+                    name: holder.clone(),
+                    rect: MessageField::some(rect_of(at)),
+                    row: row.into(),
+                    role: role.into(),
+                    net: "g".into(),
+                    ..Default::default()
+                });
+                rows.anchors.push(placed::Anchor {
+                    name: holder,
+                    row: row.into(),
+                    ..Default::default()
+                });
+            }
+            rows.anchors.push(placed::Anchor {
+                name: name.into(),
+                row: row.into(),
+                ..Default::default()
+            });
+            m.placed.get_or_insert_default().shapes.push(metal);
+        }
+        let objects = m
+            .placed
+            .get_or_insert_default()
+            .native_rows
+            .get_or_insert_default()
+            .objects
+            .clone();
+        m.objects.get_or_insert_default().objects = objects;
+        the_graph(&mut m).nodes.push(request_testing::boundary(
+            "c",
+            "m2",
+            graph::boundary::Side::LEFT,
+        ));
+        m.placed.get_or_insert_default().extent =
+            MessageField::some(rect_of((-3500, -2000, 3500, 2000 + gap)));
+        junction(&mut m, "t.end", "m2");
+        wire(&mut m, "t", "m2", ("c", "t.end"), Direction::RIGHT);
+        let g = the_graph(&mut m);
+        g.exports.push(graph::Export {
+            net: "g".into(),
+            segment: "t".into(),
+            run: true,
+            ..Default::default()
+        });
+        for items in [["row.upper", "t"], ["t", "row.lower"]] {
+            g.orders.push(graph::SpatialOrder {
+                direction: graph::spatial_order::Direction::TOP_TO_BOTTOM.into(),
+                items: items.iter().map(|n| n.to_string()).collect(),
+                own: true,
+                ..Default::default()
+            });
+        }
+        let mut site = on_track("s", "u", "l", ("c", "t.end"));
+        of_net(&mut site, "g");
+        accessed(&mut site, "u", "l");
+        the_graph(&mut m).sites.push(site);
+        m
+    }
+
+    /// What a first request of `m` gave: a drawing, a decision, or its
+    /// failure's words; no fault.
+    fn outcome(m: &lowering::Request) -> Result<Lowered, String> {
+        match first(&request_testing::request(m), Limits::DEFAULT, &mut Untraced) {
+            Ok(found) => Ok(found),
+            Err(Stopped::Failed(failure)) => {
+                if let Failure::Refused {
+                    kind: RefusedKind::Fault,
+                    text,
+                } = failure.as_ref()
+                {
+                    panic!("a fault: {text}");
+                }
+                Err(format!("{failure:?}"))
+            }
+        }
+    }
+
+    /// The alternative of s that `found` drew, which a drawing is.
+    fn drew(found: &Result<Lowered, String>) -> &str {
+        match found {
+            Ok(Lowered::Drawn(drawn)) => chose(drawn, "s"),
+            other => panic!("a drawing: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_sites_via_keeps_the_space_from_the_other_rows_strap() {
+        // The qualification's dead zone of `two_vias` (sky130A 400-410 nm,
+        // gf180mcuD 520-525 nm, either way across): its via's m1 pad met
+        // the other row's strap, of g but of another pin, corner to corner
+        // or across a notch that no fill could close, as the proof took the
+        // pad and the strap as one conductor by their net and kept no order
+        // between them. A site's landing joins only its own pin's metal
+        // (`proofs::native_joints`), so the decide pass keeps the pad off
+        // that strap: where it can't, the site reaches; 15 nm further on,
+        // two vias draw.
+        for (pdk, near, far) in [("sky130A", 400, 415), ("gf180mcuD", 520, 530)] {
+            for sign in [1, -1] {
+                let channel = strap(pdk).channel;
+                let found = outcome(&facing(pdk, sign * near, channel));
+                assert!(
+                    drew(&found).starts_with("reach_"),
+                    "{pdk} at {}: {found:?}",
+                    sign * near
+                );
+                let found = outcome(&facing(pdk, sign * far, channel));
+                assert_eq!(drew(&found), "two_vias", "{pdk} at {}", sign * far);
+            }
+        }
+    }
+
+    #[test]
+    fn a_decision_that_keeps_a_sites_via_off_the_other_strap_draws_on_its_rows() {
+        // `two_vias` alone where its pads would meet the other row's strap:
+        // the decide pass widens the rows' gap and orders each via's pad
+        // off the strap across the channel. The drawing request draws the
+        // graph that the choice makes, whose proof, of a plain graph, takes
+        // the pad and that strap as one conductor by their net: it draws the
+        // decision's point, the orders held, on the rows at its gap.
+        for (pdk, near) in [("sky130A", 400), ("gf180mcuD", 520)] {
+            let mut m = facing(pdk, near, strap(pdk).channel);
+            the_graph(&mut m).sites[0]
+                .alternatives
+                .retain(|a| a.name == "two_vias");
+            let decision = match outcome(&m) {
+                Ok(Lowered::Decision(decision)) => *decision,
+                found => panic!("{pdk}: a decision: {found:?}"),
+            };
+            let orders: BTreeSet<Vec<&str>> = decision
+                .orders
+                .iter()
+                .map(|o| {
+                    let mut items: Vec<&str> = o.items.iter().map(String::as_str).collect();
+                    items.sort_unstable();
+                    items
+                })
+                .collect();
+            for pair in [["metal.l", "s.two_vias.vu"], ["metal.u", "s.two_vias.vl"]] {
+                assert!(orders.contains(&pair[..]), "{pdk}: {orders:?}");
+            }
+            let placed = request_testing::request(&facing(pdk, near, decision.gaps[0])).placed;
+            let asked = Drawing {
+                first: request_testing::request(&m),
+                decision,
+                native_rows: placed.native_rows.expect("the rows"),
+                shapes: placed.shapes,
+                extent: placed.extent,
+            };
+            match drawing(&asked, Limits::DEFAULT, &mut Untraced) {
+                Ok(Lowered::Drawn(drawn)) => {
+                    assert_eq!(chose(&drawn, "s"), "two_vias", "{pdk}");
+                    assert!(
+                        drawn
+                            .shapes
+                            .iter()
+                            .any(|(owner, _)| owner == "s.two_vias.vu"),
+                        "{pdk}"
+                    );
+                }
+                found => panic!("{pdk}: a drawing: {found:?}"),
+            }
+        }
+    }
+
+    /// The rows of the decide pass's model of `m`'s sites, as a room's
+    /// build of it makes them (`site_room_built`), and its variables.
+    fn model(m: &lowering::Request) -> (Vec<metric::Row>, BTreeSet<String>) {
+        let req = request_testing::request(m);
+        let tech = rules(&req).expect("the rules");
+        let checked = sites::checked(&req.graph).expect("the sites");
+        let alike = least_gaps::stated_alike(req.placed.native_rows.as_ref(), &req.stated)
+            .expect("the rows alike");
+        let free = room_freed(req.placed.native_rows.as_ref()).expect("the gaps");
+        let mut events = Untraced;
+        let recorder = Recorder::limited(metric::Native, Limits::DEFAULT, &mut events);
+        let Ok(Some(built)) = site_room_built(&req, &checked, &free, &alike, &tech, &recorder)
+        else {
+            panic!("a room's build");
+        };
+        (built.sums().to_vec(), built.variables.clone())
+    }
+
+    #[test]
+    fn a_sites_own_coordinates_are_bounded_where_the_relaxation_sees_them() {
+        // The qualification's work limits of `two_x` (sky130A 720-995 nm,
+        // gf180mcuD 1025-1365 nm, one-sided; the cramped neighbour): the
+        // track's height, and so its vias', has no bound above where the
+        // rows' gap is free, so the probe bounded an alternative's own
+        // coordinate on one side alone, and its alternative held it at 0
+        // where not drawn by a row of one variable under its binary, which
+        // CP-SAT's relaxation drops: where the objective's first level was
+        // a lone binary, the search walked the coordinate's domain a value
+        // at a time. Each such coordinate is bounded on both sides by rows
+        // that its binary scales, so 0 where it isn't drawn, which the
+        // relaxation sees (`site_decide::local_rows`).
+        for (pdk, offset) in [("sky130A", 860), ("gf180mcuD", 1025)] {
+            let mut m = facing(pdk, offset, strap(pdk).channel);
+            two_cuts(&mut m, "s.upper_via", CutsAxis::X);
+            let (rows, variables) = model(&m);
+            let own: Vec<&String> = variables
+                .iter()
+                .filter(|v| {
+                    !metric::binary(v) && ["s.", "$pad.s."].iter().any(|p| v.starts_with(p))
+                })
+                .collect();
+            assert!(
+                own.iter().any(|v| v.as_str() == "s.two_vias.vu.y"),
+                "{pdk}: {own:?}"
+            );
+            for v in own {
+                // A row of `v` and the sites' binaries alone, held always,
+                // that bounds it below (`sign` 1) or above (-1).
+                let bounded = |sign: i64| {
+                    rows.iter().any(|r| {
+                        r.enforcement.is_none()
+                            && r.terms
+                                .iter()
+                                .all(|(n, _)| n == v || n.starts_with("$site.s."))
+                            && r.terms
+                                .iter()
+                                .any(|(n, k)| n == v && (*k == sign || r.upper == Some(r.lower)))
+                    })
+                };
+                assert!(bounded(1) && bounded(-1), "{pdk}: {v}");
+                assert!(
+                    !rows.iter().any(|r| r.enforcement.is_some()
+                        && r.terms.len() == 1
+                        && &r.terms[0].0 == v),
+                    "{pdk}: {v} held under a literal alone"
+                );
+            }
+            // And the first request draws two vias, its decide pass well
+            // within its work limit.
+            let Ok(Lowered::Drawn(drawn)) = outcome(&m) else {
+                panic!("{pdk}: a drawing");
+            };
+            assert_eq!(chose(&drawn, "s"), "two_vias", "{pdk}");
+            let decide: f64 = drawn
+                .work
+                .passes
+                .iter()
+                .filter(|p| p.pass == Pass::Decide)
+                .map(|p| p.units)
+                .sum();
+            assert!(decide < 1.0, "{pdk}: {decide}");
+        }
+    }
+
+    #[test]
+    fn a_sites_private_junction_reaches_a_distant_within_object() {
+        // Shapes and terminals lie inside [-1000, 1000], while a placed object
+        // `far` sits at x = [200_000, 201_000] (past `placing::big` of the
+        // initial shapes alone). Site A has an open-right private junction `ja`
+        // linked by cross-orbit Distance(0) to site B's private junction `jb`,
+        // which `Within.points` holds inside `far`. `reach_of` includes placed
+        // objects, so the LP-visible box does not clip `ja` short of `far`.
+        let mut m = empty("gf180mcuD");
+        pin(&mut m, "pa", "a", "m2", (-200, 200, 200, 600));
+        pin(&mut m, "pb", "b", "m2", (-200, -600, 200, -200));
+        drawn(&mut m, "m1", "g", (-1000, -1000, 1000, 1000));
+        m.objects
+            .get_or_insert_default()
+            .objects
+            .push(placed::Object {
+                name: "far".into(),
+                rect: MessageField::some(request_testing::rect(200_000, -1000, 201_000, 1000)),
+                ..Default::default()
+            });
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "sa".into(),
+            slots: vec!["sa.end".into()],
+            alternatives: vec![graph::Alternative {
+                name: "only".into(),
+                nodes: vec![request_testing::junction("sa.ja", "m2", false)],
+                segments: vec![seg("sa.seg", "m2", "pa", "sa.ja", Direction::RIGHT)],
+                bindings: vec![bind("sa.end", "sa.ja")],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "sb".into(),
+            slots: vec!["sb.end".into()],
+            alternatives: vec![graph::Alternative {
+                name: "only".into(),
+                nodes: vec![request_testing::junction("sb.jb", "m2", false)],
+                segments: vec![seg("sb.seg", "m2", "pb", "sb.jb", Direction::RIGHT)],
+                bindings: vec![bind("sb.end", "sb.jb")],
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        the_graph(&mut m).withins.push(graph::Within {
+            name: "sb_in_far".into(),
+            item: "sb.end".into(),
+            object: "far".into(),
+            end: graph::within::End::NEITHER.into(),
+            points: true,
+            ..Default::default()
+        });
+        the_graph(&mut m).distances.push(graph::Distance {
+            name: "link_ab".into(),
+            first: "sa.end".into(),
+            second: "sb.end".into(),
+            most: 0,
+            ..Default::default()
+        });
+        let Ok(Lowered::Drawn(drawn)) = outcome(&m) else {
+            panic!("distant Within.points object must remain feasible");
+        };
+        let sa_seg = drawn
+            .shapes
+            .iter()
+            .find(|(owner, _)| owner == "sa.seg")
+            .expect("sa.seg drawn")
+            .1
+            .rect;
+        assert!(sa_seg.x1 >= 200_000, "{sa_seg:?}");
+    }
+}

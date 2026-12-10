@@ -31,14 +31,29 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
    orbits) and assembles each `(orbit, alternative)` once against `D_uncond` —
    O(orbits × alternatives) total. Local failures are classified as structural
    or geometric (`DeadKind`), while solver limits, internal faults, and PDK
-   `Error::Rules` propagate immediately.
+   `Error::Rules` propagate immediately. The alternative's own accesses
+   (`Read.site_accesses`) land narrower than a plain graph's
+   (`proofs::native_joints`): each joins its own pin's native piece and the
+   pieces of its net that hold no pin, never a piece that holds another pin and
+   not its own, so open-order discovery keeps the access's pad apart from the
+   strap of another pin of its net, such as the other row's strap across a
+   channel.
 4. **Joint single-pass decide (`program/site_decide.rs`):** Merges all live
    alternatives into one CP-SAT solve:
    - Orbit one-hot, orbit-linked equality, and self-mirrored elimination
      (`site_symmetry`).
    - LP-visible private difference edges (`b - a - units * g >= 0`), private
      coordinate bounds (`lo * g <= v <= hi * g`), and wirelength/extent delta
-     bounds (`$site_length`, `$site_extent`).
+     bounds (`$site_length`, `$site_extent`). A side of a private coordinate
+     that the alternative's probe leaves open, such as a via's height on a track
+     between rows whose gap is free, is held at `reach`
+     (`site_decide::reach_of`: `placing::big` plus any stated row/frame gap and
+     latch-up margins, past the farthest edge from the origin of the shapes,
+     terminals, placed objects, and row/frame envelopes, in grid steps), so that
+     `g == 0` still pins the coordinate at 0 and the relaxation sees its bound.
+     An enforced `v == 0` alone, a row of one variable under a literal, is one
+     that CP-SAT's relaxation drops; it is left only where a bound exceeds
+     CP-SAT's `2^62` row-activity guard (`MAX_LP_BOUND`).
    - Authored `width` statements unused by `D_uncond` get a coverage row
      `sum_{g uses w} g >= 1` (or fail immediately if no live alternative uses
      them).
@@ -65,7 +80,11 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
    `sites::materialized(..., complete = true)` — canonicalizing merged collinear
    straight runs (`canonicalize_merged_runs`) — and hands the result to either
    `Lowered::Decision` or the unchanged `draw_pass` (`Constraints::check`) with
-   no second decide solve.
+   no second decide solve. The materialized graph is a plain graph, whose
+   accesses land as any plain graph's do: the draw pass, and a drawing
+   request's, draw the decide pass's point with its orders, which already keep a
+   site's access pad apart from another pin's strap, so the proof's wider joints
+   there find nothing left to fill.
 
 ## Rooms of a graph of sites
 
@@ -215,6 +234,14 @@ on the guarantees above and be aware of the following deliberate boundaries:
   room's build discovers its own orders and crossings, as the decide pass does,
   rather than stating `RoomRequest.orders` and `RoomRequest.crossings` as a
   plain room of frames side by side does.
+- **Narrower landings in the decide pass than in the drawing:** A site's own
+  access joins no other pin's native piece in the decide pass, which keeps its
+  pad apart from that metal, while the plain graph that the choice makes takes
+  the pad and the metal as one conductor by their net. Its draw pass draws the
+  decided point with the decided orders, so the two agree on what is drawn; a
+  caller that lowers a materialized choice as a plain request of its own (the
+  oracle's `lowered_plain`) may draw that pad nearer the other strap than the
+  site lowering would, and can meet the plain proof's notches there.
 - **Diagnosis of one orbit at a time:** a conflict that implicates several
   orbits only names their sites. Trying combinations of their alternatives would
   multiply, so it doesn't.

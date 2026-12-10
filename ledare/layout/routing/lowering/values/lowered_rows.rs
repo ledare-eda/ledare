@@ -615,6 +615,40 @@ impl Rows {
             )),
         }
     }
+
+    /// Sum of positive row/frame gap and latch-up bound magnitudes in nm,
+    /// used to size coordinate reach margins for open-site rooms and solves.
+    pub fn reach_margin(&self) -> i128 {
+        let mut extra = 0i128;
+        let mut add = |nm: i64| {
+            if nm > 0 {
+                extra = extra.saturating_add(i128::from(nm));
+            }
+        };
+        for gap in self.stated.iter().chain(&self.frame_gaps) {
+            let (Gap::AtLeast(nm) | Gap::Pinned(nm)) = *gap;
+            add(nm);
+        }
+        for &nm in &self.least {
+            add(nm);
+        }
+        for apart in self.beyond.iter().chain(&self.marker_bounds) {
+            add(apart.least);
+        }
+        for reach in &self.reaches {
+            add(reach.most);
+        }
+        for stepped in &self.stepped {
+            for step in &stepped.steps {
+                add(step.limit);
+                add(step.reach.most);
+                for apart in &step.apart {
+                    add(apart.least);
+                }
+            }
+        }
+        extra
+    }
 }
 
 #[cfg(test)]
