@@ -356,6 +356,14 @@ fn sites_first(
     }
     let mut merged_stated = base_census.stated.clone();
     merged_stated.extend(projected.stated.iter().cloned());
+    let mut decided = *projected.decided;
+    if !projected.coupled.is_empty() {
+        assembly::site_decide::merge_coupled_choices(
+            &mut merged_choices,
+            &mut decided.chosen,
+            &projected.coupled,
+        );
+    }
     let merged = Choices {
         nodes,
         targets: merged_targets,
@@ -363,7 +371,6 @@ fn sites_first(
         choices: merged_choices,
         found: base_census.found,
     };
-    let decided = *projected.decided;
     if decided.gaps.is_some() {
         let mut out = decision(decided, &merged, recorder.work())?;
         out.site_choices = projected.site_choices;

@@ -1650,3 +1650,954 @@ fn cross_orbit_order_and_distance_between_distinct_sites() {
         oracle(&format!("cross-orbit-order-dist/{pdk}"), &m).expect("a drawing");
     }
 }
+
+#[test]
+fn pinned_order_slack_preserves_separation_at_large_offset() {
+    // Regression for Finding 1: when a site's private escape must separate
+    // from a shape at a large non-zero pinned coordinate (e.g. x = 20_000 nm),
+    // `relaxed` must compute slack in the same unpinned coordinate system as
+    // the emitted row instead of dropping the order with negative slack.
+    for pdk in PDKS {
+        let mut m = empty(pdk);
+        pin(&mut m, "u", "g", "m1", (18_000, 2000, 22_000, 2600));
+        pin(&mut m, "l", "g", "m1", (18_000, -2600, 22_000, -2000));
+        anchor(&mut m, "c", "g", (16_000, 0));
+        anchor(&mut m, "d", "g", (24_000, 0));
+        wire(&mut m, "t", "m2", ("c", "d"), Direction::RIGHT);
+        // Pinned base obstacle of another net right in the middle of the pin
+        // window so the site's m1 escape has open left/right separation options.
+        drawn(&mut m, "m1", "other", (19_800, -1500, 20_200, 1500));
+        let mut site = on_track("s", "u", "l", ("c", "d"));
+        of_net(&mut site, "g");
+        the_graph(&mut m).sites.push(site);
+        oracle(&format!("pinned-offset/{pdk}"), &m).expect("a drawing");
+    }
+}
+
+#[test]
+fn mixed_base_and_private_cut_group_via_access_envelope() {
+    // Regression for Finding 2: a private access whose envelope names both a
+    // base via `bv` and a private via `s.c.v` couples their cut choices when
+    // that alternative is active, while leaving `bv` unconditional when an
+    // uncoupled alternative is chosen.
+    for pdk in PDKS {
+        let make = |coupled_tier: i32, plain_tier: i32, block_coupled: bool| -> lowering::Request {
+            let mut m = empty(pdk);
+            let hw = if pdk == "gf180mcuD" { 115 } else { 70 };
+            pin(&mut m, "pb", "g", "m1", (-hw, 0, hw, 2000));
+            pin(&mut m, "ps", "g", "m1", (2000 - hw, 0, 2000 + hw, 2000));
+            drawn(&mut m, "m1", "g", (-hw, 0, hw, 2000));
+            drawn(&mut m, "m1", "g", (2000 - hw, 0, 2000 + hw, 2000));
+            the_graph(&mut m)
+                .nodes
+                .push(request_testing::via("bv", "m1", "m2", None, None));
+            wire(&mut m, "eb", "m1", ("pb", "bv"), Direction::UP);
+            if block_coupled {
+                // Pin `bv` to two cuts along X while blocking `s.c.v` in X so
+                // `coupled` cannot match X and must yield to `plain`, proving
+                // `bv` stays unconditional and chooses X.
+                two_cuts(&mut m, "bv", CutsAxis::X);
+                let dx = if pdk == "gf180mcuD" { 560 } else { 350 };
+                drawn(
+                    &mut m,
+                    "m1",
+                    "blk",
+                    (2000 - dx - 300, 2200, 2000 - dx, 3600),
+                );
+                drawn(
+                    &mut m,
+                    "m1",
+                    "blk",
+                    (2000 + dx, 2200, 2000 + dx + 300, 3600),
+                );
+            }
+            let coupled_alt = graph::Alternative {
+                name: "coupled".into(),
+                preference_tier: coupled_tier,
+                nodes: vec![request_testing::via("s.c.v", "m1", "m2", None, None)],
+                segments: vec![
+                    seg("s.c.e", "m1", "ps", "s.c.v", Direction::UP),
+                    seg("s.c.t", "m2", "bv", "s.c.v", Direction::RIGHT),
+                ],
+                accesses: vec![graph::NativeAccess {
+                    name: "s.c.acc".into(),
+                    pin: "ps".into(),
+                    landing: "s.c.v".into(),
+                    side: graph::native_access::Side::UP.into(),
+                    envelope: vec!["bv".into(), "s.c.v".into()],
+                    ..Default::default()
+                }],
+                bindings: vec![bind("s.v", "s.c.v")],
+                ..Default::default()
+            };
+            let plain_alt = graph::Alternative {
+                name: "plain".into(),
+                preference_tier: plain_tier,
+                nodes: vec![request_testing::via("s.p.v", "m1", "m2", None, None)],
+                segments: vec![
+                    seg("s.p.e", "m1", "ps", "s.p.v", Direction::UP),
+                    seg("s.p.t", "m2", "bv", "s.p.v", Direction::RIGHT),
+                ],
+                accesses: vec![graph::NativeAccess {
+                    name: "s.p.acc".into(),
+                    pin: "ps".into(),
+                    landing: "s.p.v".into(),
+                    side: graph::native_access::Side::UP.into(),
+                    ..Default::default()
+                }],
+                bindings: vec![bind("s.v", "s.p.v")],
+                ..Default::default()
+            };
+            the_graph(&mut m).sites.push(graph::Site {
+                name: "s".into(),
+                family: "mixed_cut".into(),
+                slots: vec!["s.v".into()],
+                alternatives: vec![coupled_alt, plain_alt],
+                ..Default::default()
+            });
+            m
+        };
+        // Case A: coupled alternative active -> `bv` and `s.c.v` share a cut way.
+        let m_active = make(0, 1, false);
+        let d_active = oracle(&format!("mixed-cut-active/{pdk}"), &m_active)
+            .unwrap_or_else(|| panic!("active draws ({pdk}): {:?}", lowered(&m_active)));
+        assert_eq!(chose(&d_active, "s"), "coupled");
+        assert_eq!(way_at(&d_active, "bv"), way_at(&d_active, "s.c.v"));
+        // Case B: coupled alternative inactive -> `bv` stays unconditional.
+        let m_inactive = make(1, 0, true);
+        let d_inactive = oracle(&format!("mixed-cut-inactive/{pdk}"), &m_inactive)
+            .unwrap_or_else(|| panic!("inactive draws ({pdk}): {:?}", lowered(&m_inactive)));
+        assert_eq!(chose(&d_inactive, "s"), "plain");
+        assert_eq!(way_at(&d_inactive, "bv"), results::Way::X);
+    }
+}
+
+#[test]
+fn private_run_ending_at_base_via_enforces_base_cut_min_area_rows() {
+    // Regression for Finding 3: a private short m1 segment terminating at a
+    // base m1->m2 via `bv` adds per-cut-option minimum-area length rows keyed
+    // only by `bv`. Those rows must survive local extraction and be enforced
+    // under both the alternative's guard and `bv`'s option binary.
+    for pdk in PDKS {
+        let mut m = empty(pdk);
+        pin(&mut m, "p_base", "g", "m1", (-150, 2000, 150, 2600));
+        // Pin `ps` sits close below `bv` so a short vertical m1 segment from
+        // `ps` to `bv` depends on `bv`'s m1 pad size for minimum area.
+        pin(&mut m, "ps", "g", "m1", (-150, -900, 150, -500));
+        anchor(&mut m, "c", "g", (-2000, 0));
+        anchor(&mut m, "d", "g", (2000, 0));
+        wire(&mut m, "t", "m2", ("c", "d"), Direction::RIGHT);
+        the_graph(&mut m).nodes.push(landed("bv", Some(("c", "d"))));
+        wire(&mut m, "eb", "m1", ("p_base", "bv"), Direction::DOWN);
+        let attach = graph::Alternative {
+            name: "attach".into(),
+            preference_tier: 0,
+            segments: vec![seg("s.a.run", "m1", "ps", "bv", Direction::UP)],
+            ..Default::default()
+        };
+        let own_via = graph::Alternative {
+            name: "own_via".into(),
+            preference_tier: 1,
+            nodes: vec![landed("s.o.v", Some(("c", "d")))],
+            segments: vec![seg("s.o.run", "m1", "ps", "s.o.v", Direction::UP)],
+            ..Default::default()
+        };
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "s".into(),
+            family: "base_via_attach".into(),
+            alternatives: vec![attach, own_via],
+            ..Default::default()
+        });
+        oracle(&format!("base-via-min-area/{pdk}"), &m).expect("a drawing");
+    }
+}
+
+#[test]
+fn authored_stated_ordered_and_three_item_graph_order_are_enforced() {
+    // Regression for Finding 4:
+    // (a) `Stated::Ordered` touching a site slot must be emitted (not deferred
+    //     to completion and suppressed by `offered_pairs`).
+    // (b) A 3-item `graph.orders` `[site_A, base, site_B]` must retain both
+    //     `(site_A, base)` and `(base, site_B)` during partial materialization.
+    use statements_rust_proto::ledare::ordered::Relation as OrdRel;
+    for pdk in PDKS {
+        // (a) `Stated::Ordered` forces `s.upper_via` right of base via `bv`,
+        // against wirelength (which pulls `s` toward left anchor `c`).
+        let mut m = empty(pdk);
+        pin(&mut m, "u", "g", "m1", (0, 2000, 3000, 2600));
+        pin(&mut m, "l", "g", "m1", (0, -2600, 3000, -2000));
+        pin(&mut m, "pb", "other", "m1", (1100, -2600, 1400, -2000));
+        anchor(&mut m, "c", "g", (-1000, 0));
+        anchor(&mut m, "d", "g", (4000, 0));
+        wire(&mut m, "t", "m2", ("c", "d"), Direction::RIGHT);
+        anchor(&mut m, "co", "other", (-1000, -1000));
+        anchor(&mut m, "do", "other", (4000, -1000));
+        wire(&mut m, "to", "m2", ("co", "do"), Direction::RIGHT);
+        the_graph(&mut m)
+            .nodes
+            .push(landed("bv", Some(("co", "do"))));
+        wire(&mut m, "eb", "m1", ("pb", "bv"), Direction::UP);
+        let mut site = on_track("s", "u", "l", ("c", "d"));
+        of_net(&mut site, "g");
+        the_graph(&mut m).sites.push(site);
+        m.stated.push(Statement {
+            kind: Some(StatementKind::Ordered(Box::new(
+                statements_rust_proto::ledare::Ordered {
+                    first: "s.upper_via".into(),
+                    second: "bv".into(),
+                    relation: OrdRel::RIGHT_OF.into(),
+                    layers: vec!["m1".into()],
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        let drawn = oracle(&format!("stated-ordered/{pdk}"), &m).expect("a drawing");
+        let sv = bound(&m, &drawn, "s", "s.upper_via");
+        let x_sv = drawn
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == &sv && s.layer == "m1")
+            .map(|(_, s)| s.rect.x0)
+            .min()
+            .expect("site via m1");
+        let x_bv = drawn
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == "bv" && s.layer == "m1")
+            .map(|(_, s)| s.rect.x1)
+            .max()
+            .expect("base via m1");
+        assert!(
+            x_sv > x_bv,
+            "{pdk}: Stated::Ordered must place {sv} ({x_sv}) right of bv ({x_bv})"
+        );
+
+        // (b) 3-item graph.orders `[s1.upper_via, bv, s2.upper_via]` LEFT_TO_RIGHT.
+        let mut m3 = empty(pdk);
+        pin(&mut m3, "u1", "g", "m1", (0, 2000, 3500, 2600));
+        pin(&mut m3, "l1", "g", "m1", (0, -2600, 3500, -2000));
+        pin(&mut m3, "u2", "g", "m1", (0, 2000, 3500, 2600));
+        pin(&mut m3, "l2", "g", "m1", (0, -2600, 3500, -2000));
+        pin(&mut m3, "pb", "other", "m1", (1600, -2600, 1900, -2000));
+        anchor(&mut m3, "c", "g", (-1000, 0));
+        anchor(&mut m3, "d", "g", (5000, 0));
+        wire(&mut m3, "t", "m2", ("c", "d"), Direction::RIGHT);
+        anchor(&mut m3, "co", "other", (-1000, -1000));
+        anchor(&mut m3, "do", "other", (5000, -1000));
+        wire(&mut m3, "to", "m2", ("co", "do"), Direction::RIGHT);
+        the_graph(&mut m3)
+            .nodes
+            .push(landed("bv", Some(("co", "do"))));
+        wire(&mut m3, "eb", "m1", ("pb", "bv"), Direction::UP);
+        for (name, u, l) in [("s1", "u1", "l1"), ("s2", "u2", "l2")] {
+            let mut s = on_track(name, u, l, ("c", "d"));
+            of_net(&mut s, "g");
+            the_graph(&mut m3).sites.push(s);
+        }
+        the_graph(&mut m3).orders.push(graph::SpatialOrder {
+            name: "three_item".into(),
+            direction: graph::spatial_order::Direction::LEFT_TO_RIGHT.into(),
+            items: vec!["s1.upper_via".into(), "bv".into(), "s2.upper_via".into()],
+            layers: vec!["m1".into()],
+            ..Default::default()
+        });
+        let d3 = oracle(&format!("three-item-order/{pdk}"), &m3).expect("a drawing");
+        let sv1 = bound(&m3, &d3, "s1", "s1.upper_via");
+        let sv2 = bound(&m3, &d3, "s2", "s2.upper_via");
+        let x1_max = d3
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == &sv1 && s.layer == "m1")
+            .map(|(_, s)| s.rect.x1)
+            .max()
+            .expect("s1 m1");
+        let xb_min = d3
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == "bv" && s.layer == "m1")
+            .map(|(_, s)| s.rect.x0)
+            .min()
+            .expect("bv m1");
+        let xb_max = d3
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == "bv" && s.layer == "m1")
+            .map(|(_, s)| s.rect.x1)
+            .max()
+            .expect("bv m1");
+        let x2_min = d3
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == &sv2 && s.layer == "m1")
+            .map(|(_, s)| s.rect.x0)
+            .min()
+            .expect("s2 m1");
+        assert!(
+            x1_max < xb_min && xb_max < x2_min,
+            "{pdk}: 3-item order must enforce s1 ({x1_max}) < bv ({xb_min}..{xb_max}) < s2 ({x2_min})"
+        );
+    }
+}
+
+#[test]
+fn cross_orbit_array_spacing_holds_between_independent_sites_on_gf180() {
+    // Regression for Finding 5 on gf180mcuD (via2: array_cuts=4,
+    // array_space_nm=360, array_reach_nm=400, ordinary space_nm=260):
+    // (a) Rule 1: a private 4x4 via2 array (16 cuts, width 2240 nm) in site
+    //     `s1` pulled within 400 nm of a private 2-cut via2 in distinct-orbit
+    //     site `s2` (ordinary m2/m3 spacing leaves 350 nm < 360 nm between
+    //     cuts; only cross-orbit Rule 1 enforces >= 360 nm).
+    {
+        let mut m = empty("gf180mcuD");
+        pin(&mut m, "p1", "n1", "m2", (-4500, -1500, -1500, 1500));
+        pin(&mut m, "p1_hi", "n1", "m3", (-2500, -4500, 2500, -1800));
+        pin(&mut m, "p2", "n2", "m2", (3000, -1500, 6000, 1500));
+        pin(&mut m, "p2_hi", "n2", "m3", (-1000, 1800, 4000, 4500));
+        let w1 = 2240;
+        the_graph(&mut m).widths.push(graph::Width {
+            name: "w1".into(),
+            nets: vec!["n1".into()],
+            nm: w1,
+            layers: vec!["m2".into(), "m3".into()],
+            ..Default::default()
+        });
+        let s1 = graph::Site {
+            name: "s1".into(),
+            family: "array_site".into(),
+            slots: vec!["s1.v".into()],
+            alternatives: vec![
+                graph::Alternative {
+                    name: "wide".into(),
+                    preference_tier: 0,
+                    nodes: vec![request_testing::via("s1.w.v", "m2", "m3", None, None)],
+                    segments: vec![
+                        request_testing::segment(
+                            "s1.w.e1",
+                            "m2",
+                            "p1",
+                            "s1.w.v",
+                            Direction::RIGHT,
+                            w1,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s1.w.e2",
+                            "m3",
+                            "p1_hi",
+                            "s1.w.v",
+                            Direction::UP,
+                            w1,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![bind("s1.v", "s1.w.v")],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "wide_alt".into(),
+                    preference_tier: 1,
+                    nodes: vec![request_testing::via("s1.b.v", "m2", "m3", None, None)],
+                    segments: vec![
+                        request_testing::segment(
+                            "s1.b.e1",
+                            "m2",
+                            "p1",
+                            "s1.b.v",
+                            Direction::RIGHT,
+                            w1,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s1.b.e2",
+                            "m3",
+                            "p1_hi",
+                            "s1.b.v",
+                            Direction::UP,
+                            w1,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![bind("s1.v", "s1.b.v")],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let s2 = graph::Site {
+            name: "s2".into(),
+            family: "near_site".into(),
+            slots: vec!["s2.v".into()],
+            alternatives: vec![
+                graph::Alternative {
+                    name: "near".into(),
+                    preference_tier: 0,
+                    nodes: vec![request_testing::via("s2.a.v", "m2", "m3", None, None)],
+                    segments: vec![
+                        request_testing::segment(
+                            "s2.a.e1",
+                            "m2",
+                            "p2",
+                            "s2.a.v",
+                            Direction::LEFT,
+                            0,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s2.a.e2",
+                            "m3",
+                            "p2_hi",
+                            "s2.a.v",
+                            Direction::DOWN,
+                            0,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![bind("s2.v", "s2.a.v")],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "alt".into(),
+                    preference_tier: 1,
+                    nodes: vec![request_testing::via("s2.b.v", "m2", "m3", None, None)],
+                    segments: vec![
+                        request_testing::segment(
+                            "s2.b.e1",
+                            "m2",
+                            "p2",
+                            "s2.b.v",
+                            Direction::LEFT,
+                            0,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s2.b.e2",
+                            "m3",
+                            "p2_hi",
+                            "s2.b.v",
+                            Direction::DOWN,
+                            0,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![bind("s2.v", "s2.b.v")],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        the_graph(&mut m).sites.push(s1);
+        the_graph(&mut m).sites.push(s2);
+        m.stated.push(Statement {
+            kind: Some(StatementKind::NoEndPads(Box::new(
+                cell_rust_proto::ledare::RelaxationStatement {
+                    nets: vec!["n2".into()],
+                    layers: vec!["m2".into(), "m3".into()],
+                    why: "let cuts approach inside array reach".into(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        m.stated.push(Statement {
+            kind: Some(StatementKind::LeastSpaces(Box::new(
+                cell_rust_proto::ledare::RelaxationStatement {
+                    nets: vec!["n1".into(), "n2".into()],
+                    why: "let m2/m3 spacing sit at 280 nm and via2 array spacing at 360 nm".into(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        the_graph(&mut m).distances.push(graph::Distance {
+            name: "pull_near".into(),
+            first: "s1.v".into(),
+            second: "s2.v".into(),
+            most: 2000,
+            across_y: false,
+            ..Default::default()
+        });
+        let drawn = oracle("cross-orbit-array-rule1/gf180mcuD", &m)
+            .unwrap_or_else(|| panic!("rule1: {:?}", lowered(&m)));
+        let cuts1: Vec<geometry::Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == "s1.w.v" && s.layer == "via2")
+            .map(|(_, s)| s.rect)
+            .collect();
+        let cuts2: Vec<geometry::Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == "s2.a.v" && s.layer == "via2")
+            .map(|(_, s)| s.rect)
+            .collect();
+        assert!(cuts1.len() >= 16, "rule1: s1.w.v cuts = {}", cuts1.len());
+        assert!(!cuts2.is_empty(), "rule1: s2.a.v cuts = {}", cuts2.len());
+        for a in &cuts1 {
+            for b in &cuts2 {
+                let dx = (b.x0 - a.x1).max(a.x0 - b.x1);
+                let dy = (b.y0 - a.y1).max(a.y0 - b.y1);
+                assert!(
+                    dx.max(dy) >= 360,
+                    "rule1: cross-orbit array cuts must keep >= 360 nm, got dx={dx}, dy={dy}"
+                );
+            }
+        }
+    }
+    // (b) Rule 2: two 3x3 blocks (9 cuts each, width 1500 nm, neither an array
+    //     alone) in distinct orbits `s1` and `s2` on one net, joined on m2 and
+    //     m3 through base junctions `join_m2` and `join_m3` so wirelength pulls
+    //     them together with zero m2/m3 spacing; together they reach 18 >= 16
+    //     cuts inside array_reach_nm (400 nm) and must keep >= 360 nm.
+    {
+        let mut m = empty("gf180mcuD");
+        pin(&mut m, "p_m2", "n1", "m2", (-2500, -4500, 2500, -2000));
+        pin(&mut m, "p_m3", "n1", "m3", (-2500, 2000, 2500, 4500));
+        let w = 1500;
+        the_graph(&mut m).widths.push(graph::Width {
+            name: "w1".into(),
+            nets: vec!["n1".into()],
+            nm: w,
+            layers: vec!["m2".into(), "m3".into()],
+            ..Default::default()
+        });
+        the_graph(&mut m)
+            .nodes
+            .push(request_testing::junction("join_m2", "m2", false));
+        the_graph(&mut m)
+            .nodes
+            .push(request_testing::junction("join_m3", "m3", false));
+        the_graph(&mut m).segments.push(request_testing::segment(
+            "feed_m2",
+            "m2",
+            "p_m2",
+            "join_m2",
+            Direction::UP,
+            w,
+            false,
+        ));
+        the_graph(&mut m).segments.push(request_testing::segment(
+            "feed_m3",
+            "m3",
+            "p_m3",
+            "join_m3",
+            Direction::DOWN,
+            w,
+            false,
+        ));
+        let s1 = graph::Site {
+            name: "s1".into(),
+            family: "block1".into(),
+            slots: vec!["s1.v".into()],
+            alternatives: vec![
+                graph::Alternative {
+                    name: "a".into(),
+                    preference_tier: 0,
+                    nodes: vec![request_testing::via("s1.a.v", "m2", "m3", None, None)],
+                    segments: vec![
+                        request_testing::segment(
+                            "s1.a.e1",
+                            "m2",
+                            "join_m2",
+                            "s1.a.v",
+                            Direction::LEFT,
+                            w,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s1.a.e2",
+                            "m3",
+                            "join_m3",
+                            "s1.a.v",
+                            Direction::LEFT,
+                            w,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![bind("s1.v", "s1.a.v")],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "b".into(),
+                    preference_tier: 1,
+                    nodes: vec![request_testing::via("s1.b.v", "m2", "m3", None, None)],
+                    segments: vec![
+                        request_testing::segment(
+                            "s1.b.e1",
+                            "m2",
+                            "join_m2",
+                            "s1.b.v",
+                            Direction::LEFT,
+                            w,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s1.b.e2",
+                            "m3",
+                            "join_m3",
+                            "s1.b.v",
+                            Direction::LEFT,
+                            w,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![bind("s1.v", "s1.b.v")],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let s2 = graph::Site {
+            name: "s2".into(),
+            family: "block2".into(),
+            slots: vec!["s2.v".into()],
+            alternatives: vec![
+                graph::Alternative {
+                    name: "a".into(),
+                    preference_tier: 0,
+                    nodes: vec![request_testing::via("s2.a.v", "m2", "m3", None, None)],
+                    segments: vec![
+                        request_testing::segment(
+                            "s2.a.e1",
+                            "m2",
+                            "join_m2",
+                            "s2.a.v",
+                            Direction::RIGHT,
+                            w,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s2.a.e2",
+                            "m3",
+                            "join_m3",
+                            "s2.a.v",
+                            Direction::RIGHT,
+                            w,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![bind("s2.v", "s2.a.v")],
+                    ..Default::default()
+                },
+                graph::Alternative {
+                    name: "b".into(),
+                    preference_tier: 1,
+                    nodes: vec![request_testing::via("s2.b.v", "m2", "m3", None, None)],
+                    segments: vec![
+                        request_testing::segment(
+                            "s2.b.e1",
+                            "m2",
+                            "join_m2",
+                            "s2.b.v",
+                            Direction::RIGHT,
+                            w,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s2.b.e2",
+                            "m3",
+                            "join_m3",
+                            "s2.b.v",
+                            Direction::RIGHT,
+                            w,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![bind("s2.v", "s2.b.v")],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        the_graph(&mut m).sites.push(s1);
+        the_graph(&mut m).sites.push(s2);
+        let drawn = oracle("cross-orbit-array-rule2/gf180mcuD", &m)
+            .unwrap_or_else(|| panic!("rule2: {:?}", lowered(&m)));
+        let cuts1: Vec<geometry::Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == "s1.a.v" && s.layer == "via2")
+            .map(|(_, s)| s.rect)
+            .collect();
+        let cuts2: Vec<geometry::Rect> = drawn
+            .shapes
+            .iter()
+            .filter(|(o, s)| o == "s2.a.v" && s.layer == "via2")
+            .map(|(_, s)| s.rect)
+            .collect();
+        assert_eq!(cuts1.len(), 9, "rule2: s1.a.v cuts = {}", cuts1.len());
+        assert_eq!(cuts2.len(), 9, "rule2: s2.a.v cuts = {}", cuts2.len());
+        for a in &cuts1 {
+            for b in &cuts2 {
+                let dx = (b.x0 - a.x1).max(a.x0 - b.x1);
+                let dy = (b.y0 - a.y1).max(a.y0 - b.y1);
+                assert!(
+                    dx.max(dy) >= 360,
+                    "rule2: cross-orbit Rule 2 cuts must keep >= 360 nm, got dx={dx}, dy={dy}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn multiple_forced_single_cuts_accumulate_and_stated_single_cuts_are_exempt() {
+    // Regression for Finding 7:
+    // (a) Two forced single-cut choices sharing one alternative guard must
+    //     accumulate cost 2 (not overwrite to 1), so a 1-single-cut alternative
+    //     beats a 2-single-cut alternative even at a higher preference_tier.
+    // (b) Explicitly stated `single_cuts` vias are exempt from `singles` (as
+    //     `levels_at` exempts them), so stating both flips the winner back.
+    for pdk in PDKS {
+        let mut m = empty(pdk);
+        pin(&mut m, "p1", "g", "m1", (-150, 2000, 150, 2600));
+        pin(&mut m, "p2", "g", "m1", (1850, 2000, 2150, 2600));
+        pin(&mut m, "p3", "g", "m1", (5350, 2000, 5650, 2600));
+        // Tight y-window anchors on `c` and `d` so track `t` stays pinned near
+        // y = 0 and is proved clear of the m2 blockers while still pinching
+        // 2-cut Y pads at x = 0 and x = 2000.
+        pin(&mut m, "c.pin", "g", "m3", (-2400, -180, -1600, 180));
+        the_graph(&mut m)
+            .nodes
+            .push(request_testing::via("c", "m2", "m3", Some("c.pin"), None));
+        pin(&mut m, "d.pin", "g", "m3", (6600, -180, 7400, 180));
+        the_graph(&mut m)
+            .nodes
+            .push(request_testing::via("d", "m2", "m3", Some("d.pin"), None));
+        wire(&mut m, "t", "m2", ("c", "d"), Direction::RIGHT);
+        // Native m1/m2 blockers around x=0 and x=2000 sized per PDK so 1 cut
+        // fits cleanly (including GF180 G13 end-pad room) while both 2-cut
+        // orientations (X on m1, Y on m2) are ruled out by native metal;
+        // x=4000 remains wide open for 2 cuts.
+        let (dx, dy) = if pdk == "gf180mcuD" {
+            (600i64, 660i64)
+        } else {
+            (380i64, 380i64)
+        };
+        for cx in [0i64, 2000] {
+            drawn(&mut m, "m1", "blk", (cx - dx - 300, -400, cx - dx, 400));
+            drawn(&mut m, "m1", "blk", (cx + dx, -400, cx + dx + 300, 400));
+            drawn(&mut m, "m2", "blk", (cx - 400, -dy - 300, cx + 400, -dy));
+            drawn(&mut m, "m2", "blk", (cx - 400, dy, cx + 400, dy + 300));
+        }
+        let two_forced = graph::Alternative {
+            name: "two_forced".into(),
+            preference_tier: 0,
+            nodes: vec![
+                landed("s.t.v1", Some(("c", "d"))),
+                landed("s.t.v2", Some(("c", "d"))),
+                landed("s.t.v3", Some(("c", "d"))),
+            ],
+            segments: vec![
+                seg("s.t.e1", "m1", "p1", "s.t.v1", Direction::DOWN),
+                seg("s.t.e2", "m1", "p2", "s.t.v2", Direction::DOWN),
+                seg("s.t.e3", "m1", "p3", "s.t.v3", Direction::DOWN),
+            ],
+            bindings: vec![bind("s.v1", "s.t.v1"), bind("s.v2", "s.t.v2")],
+            ..Default::default()
+        };
+        // `one_forced` uses one pinched via (`p1` at x=0) and bridges `p2`
+        // directly to `p3` at y=2000..2600 (well above the blockers) onto
+        // `p3`'s unblocked via (`v3` at x=4000), costing only 1 forced single
+        // cut despite higher preference_tier and longer m1 wire.
+        let one_forced = graph::Alternative {
+            name: "one_forced".into(),
+            preference_tier: 1,
+            nodes: vec![
+                landed("s.o.v1", Some(("c", "d"))),
+                landed("s.o.v3", Some(("c", "d"))),
+            ],
+            segments: vec![
+                seg("s.o.e1", "m1", "p1", "s.o.v1", Direction::DOWN),
+                seg("s.o.br", "m1", "p2", "p3", Direction::RIGHT),
+                seg("s.o.e3", "m1", "p3", "s.o.v3", Direction::DOWN),
+            ],
+            bindings: vec![bind("s.v1", "s.o.v1"), bind("s.v2", "s.o.v3")],
+            ..Default::default()
+        };
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "s".into(),
+            family: "single_cut_accum".into(),
+            slots: vec!["s.v1".into(), "s.v2".into()],
+            alternatives: vec![two_forced, one_forced],
+            ..Default::default()
+        });
+        let d_unexempt = oracle(&format!("forced-singles-accum/{pdk}"), &m)
+            .unwrap_or_else(|| panic!("accum draws ({pdk}): {:?}", lowered(&m)));
+        assert_eq!(
+            chose(&d_unexempt, "s"),
+            "one_forced",
+            "{pdk}: 1 forced single cut must beat 2 forced single cuts on same guard"
+        );
+        // Now explicitly accept single cuts on `s.v1` and `s.v2`: both singles
+        // of `two_forced` become exempt, so `two_forced` (0 unexempt singles,
+        // shorter wire, lower tier) must win and match the oracle!
+        let mut m_exempt = m.clone();
+        one_cut(&mut m_exempt, "g", "s.v1");
+        one_cut(&mut m_exempt, "g", "s.v2");
+        let d_exempt = oracle(&format!("stated-singles-exempt/{pdk}"), &m_exempt)
+            .unwrap_or_else(|| panic!("exempt draws ({pdk}): {:?}", lowered(&m_exempt)));
+        assert_eq!(
+            chose(&d_exempt, "s"),
+            "two_forced",
+            "{pdk}: explicitly stated single cuts must be exempt as in levels_at"
+        );
+    }
+}
+
+#[test]
+fn private_via_rules_error_propagates_instead_of_ruling_out_alternative() {
+    // Regression for Finding 8: a rules error in `private_choices` (missing
+    // cut rule between valid conductor layers `m3` and `m4`) must propagate as
+    // a fatal error rather than silently excluding `bad` and drawing `good`.
+    let mut m = empty("sky130A");
+    // Drop `via3` from the PDK descriptor's cuts while keeping `m3` and `m4`
+    // as valid conductors so `tech.stack("m3", "m4")` yields `Error::Rules`.
+    m.rules
+        .get_or_insert_default()
+        .layout
+        .get_or_insert_default()
+        .cuts
+        .retain(|c| c.name != "via3");
+    pin(&mut m, "u", "g", "m1", (-150, 2000, 150, 2600));
+    pin(&mut m, "l", "g", "m1", (-150, -2600, 150, -2000));
+    pin(&mut m, "p3", "g", "m3", (1850, 2000, 2150, 2600));
+    pin(&mut m, "p4", "g", "m4", (1850, -2600, 2150, -2000));
+    anchor(&mut m, "c", "g", (-2000, 0));
+    anchor(&mut m, "d", "g", (2000, 0));
+    wire(&mut m, "t", "m2", ("c", "d"), Direction::RIGHT);
+    let mut bad_via = request_testing::via("s.bad.v", "m3", "m4", None, None);
+    if let Some(Kind::Via(v)) = &mut bad_via.kind {
+        v.on = MessageField::none();
+    }
+    let bad_alt = graph::Alternative {
+        name: "bad".into(),
+        nodes: vec![bad_via, landed("s.bad.g", Some(("c", "d")))],
+        segments: vec![
+            seg("s.bad.eu", "m1", "u", "s.bad.g", Direction::DOWN),
+            seg("s.bad.el", "m1", "l", "s.bad.g", Direction::UP),
+            seg("s.bad.e3", "m3", "p3", "s.bad.v", Direction::DOWN),
+            seg("s.bad.e4", "m4", "p4", "s.bad.v", Direction::UP),
+        ],
+        ..Default::default()
+    };
+    let good_alt = graph::Alternative {
+        name: "good".into(),
+        nodes: vec![landed("s.good.v", Some(("c", "d")))],
+        segments: vec![
+            seg("s.good.eu", "m1", "u", "s.good.v", Direction::DOWN),
+            seg("s.good.el", "m1", "l", "s.good.v", Direction::UP),
+        ],
+        ..Default::default()
+    };
+    the_graph(&mut m).sites.push(graph::Site {
+        name: "s".into(),
+        family: "rules_err".into(),
+        alternatives: vec![bad_alt, good_alt],
+        ..Default::default()
+    });
+    let req = request_testing::request(&m);
+    let res = first(&req, Limits::DEFAULT, &mut Untraced);
+    assert!(
+        matches!(res, Err(Stopped::Failed(_))),
+        "missing cut rules error must propagate, not silently fall back to `good`: {res:?}"
+    );
+}
+
+#[test]
+fn copper_group_cover_is_kept_off_matched_gate_under_none_coverage() {
+    // Verify a site alternative whose `CopperGroup` cover sits over a matched
+    // transistor's gate under `SameMetal(..., NONE)` is kept off the gate,
+    // steering the joint solve to the clear alternative and matching the oracle.
+    for pdk in PDKS {
+        let mut m = empty(pdk);
+        pin(&mut m, "u", "g", "m1", (-150, 2000, 150, 2600));
+        pin(&mut m, "l", "g", "m1", (1050, -2600, 1350, -2000));
+        pin(&mut m, "mid", "g", "m1", (1050, -150, 1350, 150));
+        gate(&mut m, "M1", ("d1", "mg", "sm"), (350, -600, 850, 600));
+        gate(&mut m, "M2", ("d2", "mg", "sm"), (5000, -600, 5500, 600));
+        let module = m
+            .circuit
+            .get_or_insert_default()
+            .module
+            .get_or_insert_default();
+        if let Some(module::Body::Netlist(netlist)) = &mut module.body {
+            netlist.intents.push(circuit_rust_proto::ledare::Intent {
+                kind: Some(circuit_rust_proto::ledare::intent::Kind::Match(Box::new(
+                    circuit_rust_proto::ledare::MatchGroup {
+                        members: vec!["M1".into(), "M2".into()],
+                        geometry: vec![
+                            circuit_rust_proto::ledare::match_group::Geometry::EQUAL_METAL_COVERAGE
+                                .into(),
+                        ],
+                        ..Default::default()
+                    },
+                ))),
+                ..Default::default()
+            });
+        }
+        the_graph(&mut m).same_metals.push(graph::SameMetal {
+            name: "keep_clear".into(),
+            members: vec!["M1".into(), "M2".into()],
+            coverage: graph::same_metal::Coverage::NONE.into(),
+            ..Default::default()
+        });
+        // `reach_cover` goes down from `u` to `s.r.ju` at `y = 0` (aligned with
+        // `mid`), then RIGHT through M1's gate (`x = 350..850, y = -600..600`)
+        // to `mid` and down to `l`, with a CopperGroup cover spanning the
+        // corner over M1's gate.
+        let reach_cg = graph::Alternative {
+            name: "reach_cover".into(),
+            preference_tier: 0,
+            nodes: vec![request_testing::junction("s.r.ju", "m1", false)],
+            segments: vec![
+                seg("s.r.eu", "m1", "u", "s.r.ju", Direction::DOWN),
+                seg("s.r.h", "m1", "s.r.ju", "mid", Direction::RIGHT),
+                seg("s.r.el", "m1", "mid", "l", Direction::DOWN),
+            ],
+            copper_groups: vec![graph::CopperGroup {
+                name: "s.r.cg".into(),
+                net: "g".into(),
+                layer: "m1".into(),
+                members: vec!["s.r.eu".into(), "s.r.h".into(), "s.r.el".into()],
+                covers: vec![graph::CoverRect {
+                    owner: "s.r.ju".into(),
+                    left: MessageField::some(edge("s.r.eu", Edge::LEFT)),
+                    bottom: MessageField::some(edge("s.r.h", Edge::BOTTOM)),
+                    right: MessageField::some(edge("s.r.h", Edge::RIGHT)),
+                    top: MessageField::some(edge("s.r.h", Edge::TOP)),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        // `clear_above` crosses horizontally at `y = 1400` (above M1's gate!)
+        // and drops down at `x = 1200` through `mid` to `l`, completely clear
+        // of M1's gate (`x = 350..850`).
+        let clear_above = graph::Alternative {
+            name: "clear_above".into(),
+            preference_tier: 1,
+            nodes: vec![
+                request_testing::junction("s.c.ju", "m1", false),
+                request_testing::junction("s.c.jr", "m1", false),
+            ],
+            segments: vec![
+                seg("s.c.eu", "m1", "u", "s.c.ju", Direction::DOWN),
+                seg("s.c.h", "m1", "s.c.ju", "s.c.jr", Direction::RIGHT),
+                seg("s.c.em", "m1", "s.c.jr", "mid", Direction::DOWN),
+                seg("s.c.el", "m1", "mid", "l", Direction::DOWN),
+            ],
+            ..Default::default()
+        };
+        the_graph(&mut m).sites.push(graph::Site {
+            name: "s".into(),
+            family: "cg_keep_off".into(),
+            alternatives: vec![reach_cg, clear_above],
+            ..Default::default()
+        });
+        let drawn = oracle(&format!("copper-group-keep-off/{pdk}"), &m)
+            .unwrap_or_else(|| panic!("cg keep_off draws ({pdk}): {:?}", lowered(&m)));
+        assert_eq!(chose(&drawn, "s"), "clear_above");
+    }
+}

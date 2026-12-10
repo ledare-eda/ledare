@@ -22,7 +22,7 @@
 //! take it, a restriction of the input (decisions/routing.md, "The
 //! lowering's requests and its results ... are messages ...").
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use constraints::Constraints;
 use devices::primitives;
@@ -640,11 +640,15 @@ fn joint_rows_guarded<S: Solver + Clone>(
         Some(found)
     };
     let mut rows = Vec::new();
-    for (pick, differences) in &option_rows.joint {
+    let emit_joint = |constraints: &mut Constraints<S>,
+                      pick: &Pick,
+                      differences: &[Wide],
+                      guard: Option<&str>,
+                      rows: &mut Vec<Row>|
+     -> Result<(), Error> {
         let Some(found) = deciding(pick) else {
-            continue;
+            return Ok(());
         };
-        let guard = guard_of(pick);
         if found.is_empty() {
             for difference in differences {
                 match guard {
@@ -652,7 +656,7 @@ fn joint_rows_guarded<S: Solver + Clone>(
                     Some(g) => rows.push(guarded_difference(constraints, difference, g)?),
                 }
             }
-            continue;
+            return Ok(());
         }
         let n = i128::try_from(found.len()).expect("a count");
         for d in differences {
@@ -672,27 +676,41 @@ fn joint_rows_guarded<S: Solver + Clone>(
                 ));
             }
         }
+        Ok(())
+    };
+    let emit_barred =
+        |pick: &Pick, why: &str, guard: Option<&str>, rows: &mut Vec<Row>| -> Result<(), Error> {
+            match deciding(pick) {
+                Some(found) if found.is_empty() => {
+                    let names: Vec<&str> = pick.iter().map(|(n, _)| n.as_str()).collect();
+                    let why = format!("{}: {why}", names.join(", "));
+                    match guard {
+                        None => return Err(Error::Geometry(why)),
+                        // The site's alternative that holds the pick can't be
+                        // taken.
+                        Some(g) => rows.push(row(vec![(g.to_string(), 1)], 0, Some(0), &why, &[])?),
+                    }
+                }
+                Some(found) => {
+                    let n = i128::try_from(found.len()).expect("a count");
+                    let terms = found.iter().map(|z| (z.clone(), -1)).collect();
+                    rows.push(guarded(row(terms, 1 - n, None, why, &[])?, guard));
+                }
+                None => {}
+            }
+            Ok(())
+        };
+    for (pick, differences) in &option_rows.joint {
+        emit_joint(constraints, pick, differences, guard_of(pick), &mut rows)?;
+    }
+    for (g, pick, differences) in guards.guarded_joint {
+        emit_joint(constraints, pick, differences, Some(g.as_str()), &mut rows)?;
     }
     for (pick, why) in &option_rows.barred {
-        let guard = guard_of(pick);
-        match deciding(pick) {
-            Some(found) if found.is_empty() => {
-                let names: Vec<&str> = pick.iter().map(|(n, _)| n.as_str()).collect();
-                let why = format!("{}: {why}", names.join(", "));
-                match guard {
-                    None => return Err(Error::Geometry(why)),
-                    // The site's alternative that holds the pick can't be
-                    // taken.
-                    Some(g) => rows.push(row(vec![(g.to_string(), 1)], 0, Some(0), &why, &[])?),
-                }
-            }
-            Some(found) => {
-                let n = i128::try_from(found.len()).expect("a count");
-                let terms = found.iter().map(|z| (z.clone(), -1)).collect();
-                rows.push(guarded(row(terms, 1 - n, None, why, &[])?, guard));
-            }
-            None => {}
-        }
+        emit_barred(pick, why, guard_of(pick), &mut rows)?;
+    }
+    for (g, pick, why) in guards.guarded_barred {
+        emit_barred(pick, why, Some(g.as_str()), &mut rows)?;
     }
     Ok(rows)
 }
@@ -731,6 +749,20 @@ fn guarded_difference<S: Solver + Clone>(
     ))
 }
 
+/// Conditional coupling between a site alternative (`guard`) and one or more
+/// unconditional base cut choices (`base_choices`) that `coupled_groups` or
+/// `mirror_groups` merged when that alternative is materialized (`CoupledGroup`).
+/// Keeps base choices unconditional while enforcing matching cut ways when
+/// `guard == 1` and charging the exact objective delta of `combined` over
+/// `base_choices`.
+#[derive(Clone, Debug)]
+pub struct CoupledGroup {
+    pub guard: String,
+    pub priv_choice: Option<String>,
+    pub base_choices: Vec<String>,
+    pub combined: CutChoice,
+}
+
 /// The binaries of the sites' alternatives that hold some of the choices
 /// of vias' cuts and of the pads' sides (`Guards`;
 /// proposals/lowering_construction_choices.md, "Simplified `SingleCut` +
@@ -744,6 +776,18 @@ fn guarded_difference<S: Solver + Clone>(
 pub struct Guards<'g> {
     pub choices: Option<&'g Ordered<String, String>>,
     pub near: &'g [Option<String>],
+    /// Explicitly accepted single-cut vias (`single_cuts` statements), whose
+    /// connections by one cut `levels_at` does not count into `singles`.
+    pub single: Option<&'g BTreeSet<String>>,
+    /// Guarded option-row additions keyed only by base cut choices:
+    /// `(guard, pick, differences)`.
+    pub guarded_joint: &'g [(String, Pick, Vec<Wide>)],
+    /// Guarded option-row exclusions keyed only by base cut choices:
+    /// `(guard, pick, why)`.
+    pub guarded_barred: &'g [(String, Pick, String)],
+    /// Conditional couplings between a site alternative and unconditional base
+    /// cut choices (`CoupledGroup`).
+    pub coupled: &'g [CoupledGroup],
 }
 
 impl Guards<'_> {
@@ -785,6 +829,39 @@ struct Choosing {
     lines: Ordered<String, i64>,
     preference: Ordered<String, i64>,
     out: Ordered<String, Kept>,
+    guard_pref_free: HashSet<(String, String)>,
+}
+
+/// Add `delta` to `map[name]`, accumulating rather than overwriting when
+/// several fixed single-option choices share an alternative guard binary.
+fn add_term(map: &mut Ordered<String, i64>, name: &str, delta: i64) {
+    if delta == 0 {
+        return;
+    }
+    let next = map.get(name).copied().unwrap_or(0) + delta;
+    map.insert(name.to_string(), next);
+}
+
+/// Drop zero-valued entries from an objective map while preserving insertion
+/// order.
+fn nonzero(map: Ordered<String, i64>) -> Ordered<String, i64> {
+    let mut out = Ordered::new();
+    for (k, v) in map.iter() {
+        if *v != 0 {
+            out.insert(k.clone(), *v);
+        }
+    }
+    out
+}
+
+/// The `free` deduplication key of `c`, matching `levels_at`.
+fn free_key(c: &CutChoice) -> &str {
+    if c.free.is_empty() { &c.name } else { &c.free }
+}
+
+/// Whether every member of `c` is an explicitly accepted single-cut via.
+fn is_single_exempt(c: &CutChoice, single: Option<&BTreeSet<String>>) -> bool {
+    single.is_some_and(|s| !c.members.is_empty() && c.members.iter().all(|(v, _)| s.contains(v)))
 }
 
 /// A node's name (`Node.name`).
@@ -874,6 +951,33 @@ pub fn choose_cuts_guarded<S: Solver + Clone>(
         at.sort();
         at
     });
+    let coupled_priv: HashSet<&str> = guards
+        .coupled
+        .iter()
+        .filter_map(|cg| cg.priv_choice.as_deref())
+        .collect();
+    // Pre-scan choices reduced to one kept option whose `not_preferred` is true
+    // so multi-option choices sharing the same `free` group under the same
+    // guard (or base) do not double-charge `not_preferred`.
+    let none = Ordered::new();
+    let mut forced_free: HashSet<(Option<String>, String)> = HashSet::new();
+    for c in &sorted {
+        if coupled_priv.contains(c.name.as_str()) {
+            continue;
+        }
+        let dropped = option_rows.dropped.get(c.name.as_str()).unwrap_or(&none);
+        let keep: Vec<usize> = (0..c.options.len())
+            .filter(|k| !dropped.contains_key(k) && !c.left_out.contains(&way(&c.options[*k])))
+            .collect();
+        if let [k] = keep.as_slice()
+            && option_levels(c, *k).not_preferred
+        {
+            forced_free.insert((
+                guards.choice(&c.name).map(str::to_string),
+                free_key(c).to_string(),
+            ));
+        }
+    }
     for c in sorted {
         let guard = guards.choice(&c.name);
         choice_stated(
@@ -883,8 +987,14 @@ pub fn choose_cuts_guarded<S: Solver + Clone>(
             edges,
             units_big,
             guard,
+            guards.single,
+            coupled_priv.contains(c.name.as_str()),
+            &forced_free,
             &mut st,
         )?;
+    }
+    if !guards.coupled.is_empty() {
+        coupled_rows(choices, guards, &mut st)?;
     }
     let joint = joint_rows_guarded(constraints, option_rows, &st.out, units_big, guards)?;
     st.rows.extend(joint);
@@ -914,9 +1024,12 @@ pub fn choose_cuts_guarded<S: Solver + Clone>(
     } else {
         constraints.transient(st.rows.clone(), &st.binaries, &st.determined)
     };
+    let singles = nonzero(st.singles);
+    let lines = nonzero(st.lines);
+    let preference = nonzero(st.preference);
     let levels = [
-        ("the fewest single cuts", st.singles),
-        ("the pads' line ends", st.lines),
+        ("the fewest single cuts", singles),
+        ("the pads' line ends", lines),
     ]
     .into_iter()
     .filter(|(_, terms)| !terms.is_empty())
@@ -924,7 +1037,7 @@ pub fn choose_cuts_guarded<S: Solver + Clone>(
     .collect();
     Ok(Decision {
         levels,
-        preference: st.preference,
+        preference,
         ties: st.ties,
         options: st.out,
         rows: st.rows,
@@ -947,6 +1060,9 @@ fn choice_stated<S: Solver + Clone>(
     edges: &Ordered<String, Vec<String>>,
     units_big: i128,
     guard: Option<&str>,
+    single: Option<&BTreeSet<String>>,
+    coupled: bool,
+    forced_free: &HashSet<(Option<String>, String)>,
     st: &mut Choosing,
 ) -> Result<(), Error> {
     let none = Ordered::new();
@@ -1003,9 +1119,11 @@ fn choice_stated<S: Solver + Clone>(
                     .push(guarded_difference(constraints, difference, g)?),
             }
         }
-        if let Some(g) = guard {
+        if let Some(g) = guard
+            && !coupled
+        {
             // Its option's terms, counted where its alternative is taken.
-            option_terms(c, &[*k], &[g.to_string()], st);
+            option_terms(c, &[*k], &[g.to_string()], guard, single, forced_free, st);
         }
         options.insert(*k, (binary, Vec::new()));
         st.out.insert(c.name.clone(), options);
@@ -1060,7 +1178,9 @@ fn choice_stated<S: Solver + Clone>(
         let (why, of) = said.get(&(a.clone(), b.clone())).expect("its words");
         st.rows.push(guarded(row(terms, 0, None, why, of)?, guard));
     }
-    option_terms(c, &keep, &mine, st);
+    if !coupled {
+        option_terms(c, &keep, &mine, guard, single, forced_free, st);
+    }
     // The graph's order takes the first option that the terms allow, each
     // later one's binary as low as it can be, from the last.
     st.ties.extend(mine[1..].iter().rev().cloned());
@@ -1220,23 +1340,265 @@ pub fn option_levels(c: &CutChoice, k: usize) -> OptionLevels {
     }
 }
 
+/// Conditional cut-way coupling and exact objective deltas for mixed
+/// base/private and base-merge cut groups (`coupled_rows`).
+fn coupled_rows(
+    choices: &[CutChoice],
+    guards: &Guards<'_>,
+    st: &mut Choosing,
+) -> Result<(), Error> {
+    #[derive(Clone)]
+    enum WaySlot {
+        Var(String),
+        Always,
+        Guard(String),
+    }
+    let by_name: HashMap<&str, &CutChoice> = choices.iter().map(|c| (c.name.as_str(), c)).collect();
+    let way_slot = |st: &Choosing, choice_name: &str, w: Way| -> Option<WaySlot> {
+        let c = by_name.get(choice_name)?;
+        let options = st.out.get(choice_name)?;
+        let (_, (bin, _)) = options.iter().find(|(k, _)| way(&c.options[**k]) == w)?;
+        if options.len() == 1 {
+            match guards.choice(choice_name) {
+                None => Some(WaySlot::Always),
+                Some(g) => Some(WaySlot::Guard(g.to_string())),
+            }
+        } else {
+            Some(WaySlot::Var(bin.clone()))
+        }
+    };
+    let enforce_le = |a: Option<WaySlot>,
+                      b: Option<WaySlot>,
+                      why: &str,
+                      names: &[String],
+                      st: &mut Choosing|
+     -> Result<(), Error> {
+        match (a, b) {
+            (None, _) | (_, Some(WaySlot::Always)) => Ok(()),
+            (Some(WaySlot::Var(va) | WaySlot::Guard(va)), None) => {
+                st.rows.push(row(vec![(va, 1)], 0, Some(0), why, names)?);
+                Ok(())
+            }
+            (
+                Some(WaySlot::Var(va) | WaySlot::Guard(va)),
+                Some(WaySlot::Var(vb) | WaySlot::Guard(vb)),
+            ) => {
+                if va != vb {
+                    st.rows
+                        .push(row(vec![(vb, 1), (va, -1)], 0, None, why, names)?);
+                }
+                Ok(())
+            }
+            (Some(WaySlot::Always), _) => Ok(()),
+        }
+    };
+    let mut aux_id = 0usize;
+    for cg in guards.coupled {
+        let g = cg.guard.as_str();
+        let names: Vec<String> = cg.combined.members.iter().map(|(v, _)| v.clone()).collect();
+        let why = format!("{}: coupled cuts of site alternative", cg.combined.name);
+        let allowed: BTreeSet<Way> = cg.combined.options.iter().map(|o| way(o)).collect();
+        if let Some(priv_name) = &cg.priv_choice {
+            for base_name in &cg.base_choices {
+                for w in Way::ALL {
+                    let p = way_slot(st, priv_name, w);
+                    let b = way_slot(st, base_name, w);
+                    enforce_le(p, b, &why, &names, st)?;
+                }
+            }
+        } else if let Some(base0) = cg.base_choices.first() {
+            for w in Way::ALL {
+                let s0 = way_slot(st, base0, w);
+                if !allowed.contains(&w) {
+                    match &s0 {
+                        None => {}
+                        Some(WaySlot::Always) => {
+                            st.rows
+                                .push(row(vec![(g.to_string(), 1)], 0, Some(0), &why, &names)?);
+                        }
+                        Some(WaySlot::Var(b0) | WaySlot::Guard(b0)) => {
+                            st.rows.push(guarded(
+                                row(vec![(b0.clone(), 1)], 0, Some(0), &why, &names)?,
+                                Some(g),
+                            ));
+                        }
+                    }
+                    continue;
+                }
+                for base_j in &cg.base_choices[1..] {
+                    let sj = way_slot(st, base_j, w);
+                    match (&s0, &sj) {
+                        (None, None) | (Some(WaySlot::Always), Some(WaySlot::Always)) => {}
+                        (Some(WaySlot::Always), None) | (None, Some(WaySlot::Always)) => {
+                            st.rows
+                                .push(row(vec![(g.to_string(), 1)], 0, Some(0), &why, &names)?);
+                        }
+                        (Some(WaySlot::Var(b) | WaySlot::Guard(b)), None)
+                        | (None, Some(WaySlot::Var(b) | WaySlot::Guard(b))) => {
+                            st.rows.push(guarded(
+                                row(vec![(b.clone(), 1)], 0, Some(0), &why, &names)?,
+                                Some(g),
+                            ));
+                        }
+                        (Some(WaySlot::Var(b) | WaySlot::Guard(b)), Some(WaySlot::Always))
+                        | (Some(WaySlot::Always), Some(WaySlot::Var(b) | WaySlot::Guard(b))) => {
+                            st.rows.push(guarded(
+                                row(vec![(b.clone(), 1)], 1, Some(1), &why, &names)?,
+                                Some(g),
+                            ));
+                        }
+                        (
+                            Some(WaySlot::Var(b0) | WaySlot::Guard(b0)),
+                            Some(WaySlot::Var(bj) | WaySlot::Guard(bj)),
+                        ) => {
+                            if b0 != bj {
+                                st.rows.push(guarded(
+                                    row(
+                                        vec![(b0.clone(), 1), (bj.clone(), -1)],
+                                        0,
+                                        Some(0),
+                                        &why,
+                                        &names,
+                                    )?,
+                                    Some(g),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // Exact objective delta: `levels(combined, w) - levels(base_choices, w)`
+        // active iff `(g == 1 && way == w)`.
+        for (k_c, opt_c) in cg.combined.options.iter().enumerate() {
+            let w = way(opt_c);
+            let comb_lvl = option_levels(&cg.combined, k_c);
+            let comb_singles = if is_single_exempt(&cg.combined, guards.single) {
+                0
+            } else {
+                comb_lvl.singles
+            };
+            let comb_lines = comb_lvl.line_ends.unwrap_or(0);
+            let comb_pref = i64::from(comb_lvl.not_preferred);
+            let mut base_singles = 0i64;
+            let mut base_lines = 0i64;
+            let mut base_pref_keys: BTreeSet<&str> = BTreeSet::new();
+            for base_name in &cg.base_choices {
+                let Some(bc) = by_name.get(base_name.as_str()) else {
+                    continue;
+                };
+                let Some(k_b) = bc.options.iter().position(|o| way(o) == w) else {
+                    continue;
+                };
+                let bl = option_levels(bc, k_b);
+                if !is_single_exempt(bc, guards.single) {
+                    base_singles += bl.singles;
+                }
+                base_lines += bl.line_ends.unwrap_or(0);
+                if bl.not_preferred {
+                    base_pref_keys.insert(free_key(bc));
+                }
+            }
+            let d_singles = comb_singles - base_singles;
+            let d_lines = comb_lines - base_lines;
+            let d_pref = comb_pref - i64::try_from(base_pref_keys.len()).expect("a count");
+            if d_singles == 0 && d_lines == 0 && d_pref == 0 {
+                continue;
+            }
+            let target_bin = if let Some(priv_name) = &cg.priv_choice {
+                match way_slot(st, priv_name, w) {
+                    Some(WaySlot::Var(b) | WaySlot::Guard(b)) => Some(b),
+                    _ => None,
+                }
+            } else if let Some(base0) = cg.base_choices.first() {
+                match way_slot(st, base0, w) {
+                    Some(WaySlot::Always) => Some(g.to_string()),
+                    Some(WaySlot::Var(b0) | WaySlot::Guard(b0)) => {
+                        let z = format!("$binary.coupled.{aux_id}");
+                        aux_id += 1;
+                        st.binaries.push(z.clone());
+                        st.rows.push(row(
+                            vec![(g.to_string(), 1), (z.clone(), -1)],
+                            0,
+                            None,
+                            &why,
+                            &names,
+                        )?);
+                        st.rows.push(row(
+                            vec![(b0.clone(), 1), (z.clone(), -1)],
+                            0,
+                            None,
+                            &why,
+                            &names,
+                        )?);
+                        st.rows.push(row(
+                            vec![(z.clone(), 1), (g.to_string(), -1), (b0.clone(), -1)],
+                            -1,
+                            None,
+                            &why,
+                            &names,
+                        )?);
+                        st.determined
+                            .push((vec![g.to_string(), b0], vec![z.clone()]));
+                        Some(z)
+                    }
+                    None => None,
+                }
+            } else {
+                None
+            };
+            if let Some(bin) = target_bin {
+                add_term(&mut st.singles, &bin, d_singles);
+                add_term(&mut st.lines, &bin, d_lines);
+                add_term(&mut st.preference, &bin, d_pref);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The objective's terms of `c`'s options that the placed geometry leaves
 /// (`keep`, each with its binary), each option's levels (`option_levels`):
 /// the cuts that each keeps single; the cuts of each room of two that
 /// stands across the line that they stand on, each the end of a short line
 /// that asks for an end pad; and each room other than two cuts along the
 /// axis that the group's wires all run along.
-fn option_terms(c: &CutChoice, keep: &[usize], binaries: &[String], st: &mut Choosing) {
+#[allow(clippy::too_many_arguments)]
+fn option_terms(
+    c: &CutChoice,
+    keep: &[usize],
+    binaries: &[String],
+    guard: Option<&str>,
+    single: Option<&BTreeSet<String>>,
+    forced_free: &HashSet<(Option<String>, String)>,
+    st: &mut Choosing,
+) {
+    let count_singles = guard.is_none() || !is_single_exempt(c, single);
+    let fk = free_key(c);
     for (&k, binary) in keep.iter().zip(binaries) {
         let levels = option_levels(c, k);
-        if levels.singles != 0 {
-            st.singles.insert(binary.clone(), levels.singles);
+        if count_singles && levels.singles != 0 {
+            add_term(&mut st.singles, binary, levels.singles);
         }
         if let Some(ends) = levels.line_ends {
-            st.lines.insert(binary.clone(), ends);
+            add_term(&mut st.lines, binary, ends);
         }
         if levels.not_preferred {
-            st.preference.insert(binary.clone(), 1);
+            match guard {
+                None => add_term(&mut st.preference, binary, 1),
+                Some(g) => {
+                    if forced_free.contains(&(None, fk.to_string())) {
+                        continue;
+                    }
+                    if keep.len() == 1 {
+                        if st.guard_pref_free.insert((g.to_string(), fk.to_string())) {
+                            add_term(&mut st.preference, binary, 1);
+                        }
+                    } else if !forced_free.contains(&(Some(g.to_string()), fk.to_string())) {
+                        add_term(&mut st.preference, binary, 1);
+                    }
+                }
+            }
         }
     }
 }

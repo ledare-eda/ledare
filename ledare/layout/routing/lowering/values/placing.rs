@@ -459,6 +459,20 @@ impl PieceWidths {
             .and_then(|owners| owners.get(f.owner.as_str()))
             .map_or(own, |&piece| piece.max(own))
     }
+
+    /// Merge `other`'s per-owner piece widths into `self`, keeping the widest
+    /// width per `(layer, owner)`.
+    pub fn merge(&mut self, other: &PieceWidths) {
+        for (layer, owners) in &other.by_layer {
+            let entry = self.by_layer.entry(layer.clone()).or_default();
+            for (owner, &width) in owners {
+                entry
+                    .entry(owner.clone())
+                    .and_modify(|w| *w = (*w).max(width))
+                    .or_insert(width);
+            }
+        }
+    }
 }
 
 /// The root of `square`, a distance's square in nm², to the nearest whole

@@ -686,6 +686,83 @@ fn array_extent(
     Ok((size + (columns - 1) * pitch, size + (rows - 1) * pitch))
 }
 
+/// The cut layers of `via`'s stack on which its natural pads (without a cut
+/// choice) hold only a single cut (`natural_single_cuts`): a cut layer whose
+/// `widths::arrays` region already fits two or more cuts is omitted so wide
+/// multi-cut vias keep their full array rather than being narrowed to a 2-cut
+/// choice.
+pub fn natural_single_cuts(
+    read: &Read,
+    pins: &Ordered<String, Shape>,
+    via: &Via,
+) -> Result<BTreeSet<String>, Error> {
+    let tech = read.tech;
+    let alias = of(&read.alias, &via.name);
+    let net = of(&read.nets, &via.name);
+    let meeting: &[Segment] = read.incident.get(alias.as_str()).map_or(&[], Vec::as_slice);
+    let continued: BTreeSet<String> = read.continued.iter().map(|(s, _)| s.clone()).collect();
+    let (around_map, _) = cuts::matched_vias(read.request, &read.graph, &read.nodes, pins, tech)?;
+    let around = around_map.get(via.name.as_str());
+    let mut left_out: Vec<String> = Vec::new();
+    for w in read.graph.widths.iter().filter(|w| !w.layers.is_empty()) {
+        if w.nets.iter().any(|n| n == net.as_str()) {
+            left_out = tech
+                .pdk()
+                .layout
+                .metals
+                .iter()
+                .skip(1)
+                .filter(|m| !w.layers.contains(m))
+                .cloned()
+                .collect();
+        }
+    }
+    let regions = widths::arrays(
+        tech,
+        via,
+        meeting,
+        &read.stated,
+        &continued,
+        &read.terminals,
+        &read.rails,
+        &read.tracks,
+        &left_out,
+        around,
+    )?;
+    let conductors = tech.conductors();
+    let mut bottom = via.bottom.clone();
+    let mut single = BTreeSet::new();
+    for idx in tech.stack(&via.bottom, &via.top)? {
+        let cut = &tech.pdk().layout.cuts[idx];
+        let size = i128::from(cut.size_nm);
+        let layers: Vec<&str> = [bottom.as_str(), cut.above.as_str()]
+            .into_iter()
+            .filter(|layer| conductors.contains(layer))
+            .collect();
+        let figures: Option<&[(String, i64)]> = around
+            .and_then(|by| by.iter().find(|(c, _)| *c == cut.name))
+            .map(|(_, figures)| figures.as_slice());
+        let multi = if let Some(region) = regions.get(cut.name.as_str()) {
+            let inset = i128::from(primitives::array_inset(tech, &cut.name, &layers, figures)?);
+            let w = region.x1 - region.x0 - 2 * inset;
+            let h = region.y1 - region.y0 - 2 * inset;
+            if w >= size && h >= size {
+                let (ew, eh) = array_extent(via, cut, w, h)?;
+                ew > size || eh > size
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if !multi {
+            single.insert(cut.name.clone());
+        }
+        bottom = cut.above.clone();
+    }
+    Ok(single)
+}
+
 /// What `pads` gives besides the pads: the access landings that a small
 /// native gate pad sizes, by the pin's layer; the first vias above a
 /// matched device's metal, with how far their first cut's pads enclose it,

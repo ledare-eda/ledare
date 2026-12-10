@@ -145,6 +145,18 @@ pub fn widths(
     }
     for w in &graph.widths {
         if !used.contains(w.name.as_str()) {
+            // Partial materialization leaves unchosen sites in `graph.sites`;
+            // a width whose sized segments live inside those sites is checked
+            // on the complete materialized graph once every site is chosen.
+            if graph.sites.iter().any(|site| {
+                site.alternatives.iter().any(|alt| {
+                    alt.segments
+                        .iter()
+                        .any(|s| straight_runs::stated_width(w, &s.layer, metals).is_some())
+                })
+            }) {
+                continue;
+            }
             let layers = if w.layers.is_empty() {
                 upper_metals(metals)
             } else {
