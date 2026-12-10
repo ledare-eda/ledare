@@ -8,9 +8,8 @@
     rows, which share one via, each with its stub and its order beyond its own row's bound, as two
     feet that stand too near across for a via each and too far off for a piece between two must. The
     channel holds bd's track of the upper row and b0's of the lower row too; each net's column is
-    its pin from edge to edge, right of the rows. C1's units stand in both rows and C0's and CD's in
-    one each, in other shares than C1's, so `exact_gap` pins the channel, as the centroid guard
-    asks.
+    its pin from edge to edge, right of the rows. C0's and CD's units stand in one row each, in
+    unequal shares, so `exact_gap` pins the channel, as the centroid guard asks.
 """
 
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]

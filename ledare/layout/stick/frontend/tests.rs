@@ -400,6 +400,7 @@ layout(
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     for (pdk, side) in [
@@ -481,6 +482,7 @@ fn the_variant_carries_the_pairs_that_the_written_order_binds() {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     let pdk = Pdk::new("gf180mcuD");
@@ -586,6 +588,7 @@ fn the_variant_binds_no_pair_of_a_column_and_a_band_that_it_is_unordered_against
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     let pdk = Pdk::new("gf180mcuD");
@@ -699,6 +702,7 @@ fn pair_facts() -> Facts {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     }
 }
@@ -1395,6 +1399,7 @@ fn a_landing_on_a_cells_pins_holds_only_the_routes_layer() {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     // Its PDK's metals, whatever else a PDK's layers hold.
@@ -1628,6 +1633,7 @@ fn strap_rows_images(p_layer: &str, n_layer: &str) -> Result<(Variant, Images), 
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     facts.pdk.layers = metals.iter().cloned().collect();
@@ -1796,6 +1802,7 @@ fn cells_facts() -> Facts {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     facts.pdk.layers = metals.iter().cloned().collect();
@@ -3717,6 +3724,7 @@ fn tiled_facts(square: bool) -> Facts {
         units: [("C1", 2), ("C2", 2)]
             .map(|(c, n)| (c.to_string(), n))
             .into(),
+        unit_sizes: Default::default(),
         capacitors: ["C1", "C2"]
             .map(|c| {
                 let capacitor = cuts::Capacitor {
@@ -6383,6 +6391,7 @@ fn a_column_whose_landings_are_all_in_other_frames_keeps_its_orders() {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     let pdk = Pdk::new("gf180mcuD");
@@ -6532,6 +6541,7 @@ fn foreign_only_column_keeps_most_gap_and_shield_sound() {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     let pdk = Pdk::new("gf180mcuD");
@@ -6612,6 +6622,7 @@ fn foreign_column_respects_authored_vertical_separation() {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     let build = |extra_stmts: &str, foreign_inside: bool, label_vias: (bool, bool, bool)| {
@@ -6829,6 +6840,7 @@ fn reversed_left_of_on_foreign_vias_is_refused() {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     let build = |stmt: &str, label_nb_t: bool, label_far: bool| {
@@ -6988,6 +7000,7 @@ fn shield_evaluates_shared_foreign_frame_and_catches_in_between_metal() {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     let build = |sh_l_decl: &str,
@@ -7187,6 +7200,7 @@ fn clear_refuses_foreign_column_between_tracks_in_cleared_interval() {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     let run = |src: &str| {
@@ -7362,6 +7376,7 @@ fn shared_cell_pin_reversed_explicit_chain_passes_frontend() {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     let src = "layout(
@@ -7436,6 +7451,7 @@ fn vertical_order_is_lazy_on_single_frame_and_linear_at_1000_tracks() {
         cut: false,
         diode_bodies: Default::default(),
         units: Default::default(),
+        unit_sizes: Default::default(),
         capacitors: Default::default(),
     };
     const N: usize = 1000;

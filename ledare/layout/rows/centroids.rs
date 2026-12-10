@@ -17,10 +17,13 @@
 //! between a frame's rows moves its rows away from its aligned row against
 //! every other frame's, and a gap between frames moves the frames right of
 //! it, where the lowering may widen it or any gap that moves it, as a
-//! pinned one is set again between the frames at their new heights. Two
-//! members whose centroids no gaps could bring together, one's rows all
-//! above the other's in a frame or one's frames all left of the other's,
-//! aren't compared, as the gaps can't move apart what is never together.
+//! pinned one is set again between the frames at their new heights.
+//!
+//! A group of two members of one size, each in a single row of its own, is
+//! not judged: its centroids stand a row's or a frame's distance apart
+//! whatever the gaps, which the matching test reports at every size, and a
+//! gap moves each member as far from the group's centroid as the other,
+//! which changes both members' second moments about it alike.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -50,6 +53,24 @@ pub struct Placement<'a> {
     /// The sets of `adjacent`'s gaps, by their places among them, that move
     /// together, each gap in one set.
     pub together: &'a [Vec<usize>],
+    /// Each device's size, by its name, where its front end knows it.
+    pub sizes: &'a BTreeMap<String, Size>,
+}
+
+/// A device's size, as the guard tells two members of one size: its cell,
+/// one unit's width and length, nm (a MOSFET's finger's, a capacitor's
+/// unit's), and its count of units, fingers times multiplier or a
+/// capacitor's multiplier. Two of one size draw one area.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Size {
+    /// Its cell.
+    pub cell: String,
+    /// One unit's width.
+    pub width: i64,
+    /// One unit's length.
+    pub length: i64,
+    /// Its units.
+    pub units: i64,
 }
 
 /// What a lowering may move between rows or frames.
@@ -93,10 +114,10 @@ pub enum Uncentred {
 /// centroid or equal second moments, in their order, whose centroids the
 /// gaps that the lowering derives on `placement` could move apart; a group
 /// at most once, the gaps between its rows before those between frames.
-/// The shares of two members are compared only where the gaps could bring
-/// their centroids together: not where, in one frame, every row of one
-/// stands above every row of the other, nor where every frame of one stands
-/// left of every frame of the other.
+/// A group of two members of one size, each in a single row of its own, is
+/// none: no gap could bring their centroids together, and a gap changes
+/// both members' second moments about the group's centroid alike, as it
+/// moves each as far from it as the other.
 pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> {
     let Placement {
         names,
@@ -108,6 +129,7 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
         frames_free,
         align,
         together,
+        sizes,
     } = *placement;
     let mut found = Vec::new();
     if !free.iter().chain(frames_free).any(|&f| f) {
@@ -140,34 +162,22 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
         if with.len() < 2 || totals.contains(&0) {
             continue;
         }
-        // Each member's rows, top to bottom, frame by frame.
-        let rows_of: Vec<Vec<usize>> = members
-            .iter()
-            .map(|m| {
-                (0..rows)
-                    .filter(|&r| places[r].get(m).is_some_and(|&n| n > 0))
-                    .collect()
-            })
-            .collect();
-        let frame_of = |r: usize| frame_idx.get(row_frames[r]).copied().unwrap_or(0);
-        // Whether no gaps could bring members `i`'s and `j`'s centroids
-        // together: in one frame, every row of one stands above every row of
-        // the other, as rows don't overlap; or every frame of one stands left
-        // of every frame of the other, as frames don't. Each member has a
-        // row, as none has a total of 0.
-        let apart = |i: usize, j: usize| -> bool {
-            let (a, b) = (&rows_of[i], &rows_of[j]);
-            let frame = row_frames[a[0]];
-            if a.iter().chain(b).all(|&r| row_frames[r] == frame) {
-                return a[a.len() - 1] < b[0] || b[b.len() - 1] < a[0];
-            }
-            let span = |rs: &[usize]| {
-                let frames = rs.iter().map(|&r| frame_of(r));
-                (frames.clone().min(), frames.max())
-            };
-            let ((a0, a1), (b0, b1)) = (span(a), span(b));
-            a1 < b0 || b1 < a0
+        // Two members of one size, each in a single row, two rows as `with`
+        // holds two: no gap brings their centroids together, and a gap
+        // changes their second moments alike.
+        let single = |m: &str| {
+            (0..rows)
+                .filter(|&r| places[r].get(m).is_some_and(|&n| n > 0))
+                .count()
+                == 1
         };
+        if let [a, b] = &members[..]
+            && single(a)
+            && single(b)
+            && sizes.get(a).is_some_and(|size| sizes.get(b) == Some(size))
+        {
+            continue;
+        }
         // Each member's signed vertical displacement when gap `k` widens by 1:
         // rows above `k` in its frame move by +1 relative to rows below it, and
         // where frames stand side by side each linked frame shifts across the
@@ -199,18 +209,16 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
                 })
                 .sum()
         };
-        // Whether the shares, each `moved / total`, of two members that the
-        // gaps could bring together differ.
+        // Whether the members' shares, each `moved / total`, differ.
         let unequal = |moved: &dyn Fn(&str) -> i64| -> bool {
             let shares: Vec<(i64, i64)> = members
                 .iter()
                 .zip(&totals)
                 .map(|(m, &t)| (moved(m), t))
                 .collect();
-            (0..shares.len()).any(|i| {
-                (i + 1..shares.len())
-                    .any(|j| !apart(i, j) && shares[i].0 * shares[j].1 != shares[j].0 * shares[i].1)
-            })
+            shares
+                .windows(2)
+                .any(|w| w[0].0 * w[1].1 != w[1].0 * w[0].1)
         };
         let mut moving: Vec<usize> = together
             .iter()

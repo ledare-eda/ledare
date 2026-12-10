@@ -2520,8 +2520,9 @@ fn a_row_of_cells_counts_its_subcells_units_of_a_group() {
     );
     // The plug's row, of no subcell: as before.
     assert!(expanded_placed_then(text, |_| {}, |_| {}).is_ok());
-    // MA's row of cells wholly above MB's row: their centroids are apart
-    // whatever the gap, so nothing is refused.
+    // MA's row of cells over MB's row, MA and MB of one size: their
+    // centroids are a row apart whatever the gap, which changes their second
+    // moments alike, so nothing is refused.
     let above = (text.replace("                top := row(\"MB\", sd = \"up\"),\n", ""))
         .replace("(top, halves", "(halves");
     let found = expanded_placed_then(&above, |_| {}, calls_half);
@@ -2657,8 +2658,9 @@ fn a_whole_capacitors_row_counts_its_units() {
         )),
         "{found:?}"
     );
-    // C1 and C2, each whole in a row of its own: their centroids are a row
-    // apart whatever the gap, so nothing is refused.
+    // C1 and C2, of one size, each whole in a row of its own: their
+    // centroids are a row apart whatever the gap, which changes their second
+    // moments alike, so nothing is refused.
     let apart = "layout(
     frames = [
         frame(
@@ -2677,6 +2679,20 @@ fn a_whole_capacitors_row_counts_its_units() {
 ";
     let found = expanded_placed_then(apart, grouped(&["C1", "C2"]), |_| {});
     assert!(found.is_ok(), "{found:?}");
+    // C1 over MA, each in a row of its own, of two sizes: refused, as a gap
+    // would part their second moments.
+    let unlike = text.replace("                top := row(\"MA\", sd = \"up\"),\n", "");
+    let unlike = unlike.replace("(top, one", "(one");
+    let found = expanded_placed_then(&unlike, grouped(&["C1", "MA"]), |_| {})
+        .err()
+        .unwrap_or_default();
+    assert!(
+        found.iter().any(|m| m.starts_with(
+            "C1/MA stand in rows `one` to `bottom` in unequal shares, and the lowering derives \
+             the gap one to bottom"
+        )),
+        "{found:?}"
+    );
 }
 
 /// The diagram `text` expanded as [`expanded_on_rows`] expands it, on its

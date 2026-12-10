@@ -9436,31 +9436,30 @@ on GF180MCU put its middle pair 35 nm off the array's middle, which only the
 matching test at that size found. The expansion refuses it, naming the group,
 its rows and the gaps (stick_format.md, "The symmetry statements and their
 listed points"): it sums the members' shares below each gap and its images under
-each statement, which must be equal of each two members that the gaps could
-bring together, taking a statement that pairs points to keep the gaps within its
-lines images, as the mirror bank's full one does, which the lowering holds
-equal, a pinned one among them holding the others as wide as it is placed ("A
-gap between native rows is pinned, ..."). Where frames stand side by side, a gap
-between a frame's rows moves its rows away from its aligned row against every
-other frame's (those below it where its aligned row stands above it, else those
-above it), and a gap between frames moves the frames right of it across where
-the lowering derives it, or any gap that moves it, as the rules set a pinned one
-again at the frames' new heights (a gap between frames before it, or between the
-rows of a frame up to the one after it), so the expansion refuses a group whose
-members stand on its two sides in unequal shares, naming those gaps, which no
-statement pairs (symmetry across frames waits for a block that needs it,
-proposals/done/composition.md, decision 6). Two members that no gaps could bring
-together aren't compared: in one frame, every row of one above every row of the
-other, or every frame of one left of every frame of the other, as a frame's rows
-don't overlap and frames don't, so their centroids are apart whatever the gaps,
-and the matching test reports the common centroid at every size, which the
-block's exceptions file lists. A downstream comparator's input pairs, each
-member in its own body's n-well above and below the axis, pinned all sixteen
-gaps between the wells to pass the check, each width found by a failed lowering
-of four to five minutes, though it held nothing. Each of two such members is
-still compared with the others: the capacitor units test's `two_bit` array,
-whose least bit and dummy stand in a row each and its other bit in both rows, is
-refused for that bit's shares. The check is one implementation
+each statement, which must be equal, taking a statement that pairs points to
+keep the gaps within its lines images, as the mirror bank's full one does, which
+the lowering holds equal, a pinned one among them holding the others as wide as
+it is placed ("A gap between native rows is pinned, ..."). Where frames stand
+side by side, a gap between a frame's rows moves its rows away from its aligned
+row against every other frame's (those below it where its aligned row stands
+above it, else those above it), and a gap between frames moves the frames right
+of it across where the lowering derives it, or any gap that moves it, as the
+rules set a pinned one again at the frames' new heights (a gap between frames
+before it, or between the rows of a frame up to the one after it), so the
+expansion refuses a group whose members stand on its two sides in unequal
+shares, naming those gaps, which no statement pairs (symmetry across frames
+waits for a block that needs it, proposals/done/composition.md, decision 6). A
+group of two members of one size (one cell, one unit's width and length, as many
+units), each in a single row of its own, isn't judged: whatever the gaps, its
+centroids stand a row's or a frame's distance apart, which the matching test
+reports at every size and the block's exceptions file lists, and a gap moves
+each member as far from the group's centroid as the other, which changes both
+members' second moments about it alike, as equal shares do. A downstream
+comparator's input pairs, each member in its own body's n-well above and below
+the axis, pinned all sixteen gaps between the wells to pass the check, each
+width found by a failed lowering of four to five minutes, though it held
+nothing. Each front end gives the guard its devices' sizes from the circuit
+(`Facts.unit_sizes`, the host's `sizes`). The check is one implementation
 (rows/centroids.rs, `placed::centroids`), which the expansion and the procedural
 layouts' host each feed and word: the host after a script's run, the gaps that
 its `alike` statements hold equal moving together, as the images that a
@@ -9516,17 +9515,17 @@ BAAB, keep their centroids together whatever the gaps); exempting a pinned gap
 between frames (the rules set it again where the frames' heights change, and a
 group whose MN2 such a gap moves 1.4 µm towards MN1 passed); taking any
 statement over the group's rows (one that pairs nothing, or about another
-middle, or over rows unlike their images, holds nothing); taking every pair of
-the members as the check takes them, two that no gaps bring together among them
-(it refuses what protects nothing, and a designer pins every gap between them
-from failed lowerings); leaving a group of which two members can't share a
-centroid to the matching test (the others could drift apart unguarded, as the
-matching test reports the widest pair alone); a statement that takes the derived
-gaps of a group (the rows tell such two apart themselves); and comparing two
-members by their shares above each gap, two apart where one's is at least the
-other's at every gap (sound only where each member's places in a row stand at
-one height, which a row of cells' subcells and fingers of different widths don't
-keep).
+middle, or over rows unlike their images, holds nothing); judging such a pair
+(it refuses what holds nothing, and its designer pins every gap between the rows
+from failed lowerings); comparing only the members whose centroids the gaps
+could bring together, so that two whose rows stand one's above the other's in a
+frame, or whose frames one's left of the other's, are never compared (the
+matching test measures each member's second moments about the group's centroid,
+which such a gap parts where the members' weights differ: CU's four units in two
+rows over CV's two in a third, on GF180MCU, passed at 0.0011 % at the gap's
+least and failed at 38.4 % 20 µm wider); and telling two of one size by their
+counts alone (two of other widths or lengths draw other areas, which a gap
+parts).
 
 **A `Document` is only of a text that reads: reading refuses dangling names,
 wrong kinds, formulas that don't type and unused names.** Every function after

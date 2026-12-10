@@ -7,10 +7,10 @@
     below it, whose tracks each take one net's feet, the upper row's b1 and bd, the lower row's b0
     and b1, each foot by a stub to a via beyond its row's bound, right to its net's column, which is
     its pin from edge to edge. Each row's top plates' pads are strapped left to the top plates'
-    column, and the tie's rail is taken on right to vss's, the outermost. C1's units stand in both
-    rows and C0's and CD's in one each, in other shares than C1's, so the centroid guard refuses the
-    channel between the rows where the lowering derives it, and `exact_gap` pins it, as the
-    parameters' `channel` says. procedural_comparisons_test holds it to the script.
+    column, and the tie's rail is taken on right to vss's, the outermost. C0's and CD's units stand
+    in one row each, in unequal shares, so the centroid guard refuses the channel between the rows
+    where the lowering derives it, and `exact_gap` pins it, as the parameters' `channel` says.
+    procedural_comparisons_test holds it to the script.
 """
 
 above_plate = {"gf180mcuD": "m5", "sky130A": "m4"}[pdk()]
