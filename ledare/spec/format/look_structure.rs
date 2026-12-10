@@ -13,7 +13,7 @@ use crate::diagnostic::{Diagnostic, File};
 use crate::model::{Argument, Conditions, Look, Place, Query, query, simulated};
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
-use crate::read::{COMPUTED, bare, named_refusal, simulated_name};
+use crate::read::{COMPUTED, bare, column_name, named_refusal, simulated_name};
 
 /// The words of a query's `simulate`, which a measure written whole names no
 /// type by, as a file reads each as itself.
@@ -90,14 +90,24 @@ impl Structure {
                 self.conditions(place, keyword, found);
             }
         }
+        let mut columns: Vec<String> = Vec::new();
         for column in &asked.columns {
             match column.value.as_option() {
                 None => self.error(place, format!("a column of query {name} has no value")),
-                Some(value) if bare(value).is_none() => {
+                Some(value) => {
                     let at = value.place.as_option().unwrap_or(place);
-                    self.error(at, COMPUTED);
+                    match bare(value) {
+                        None => self.error(at, COMPUTED),
+                        // Named by its vector, once among its query's columns.
+                        Some(term) => {
+                            let named = column_name(&term);
+                            if columns.contains(&named) {
+                                self.error(at, names::twice("columns", &named));
+                            }
+                            columns.push(named);
+                        }
+                    }
                 }
-                Some(_) => {}
             }
         }
         if let Some(window) = asked.window.as_option()
@@ -200,12 +210,13 @@ impl Structure {
                                 "an instance written whole is labelled with the name that its calls are known by, as own := amplifier_offset(...)",
                             );
                         }
-                        if !found.name.is_empty() || !found.doc.is_empty() {
+                        if !found.name.is_empty() {
                             self.error(
                                 at,
-                                "an instance written whole in simulate is named by its label, and takes no doc: unset its name and its doc",
+                                "an instance written whole in simulate is named by its label: unset its name",
                             );
                         }
+                        self.doc(&found.place, &found.doc);
                         self.identifier(&found.r#type.place, &found.r#type.name);
                         if SIMULATE_WORDS.contains(&found.r#type.name.as_str()) {
                             self.error(

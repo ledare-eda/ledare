@@ -393,10 +393,6 @@ fn a_measure_that_a_query_simulates_is_of_its_forms() {
             "look:3:32: an instance written whole is labelled with the name that its calls are known by, as top := an instance written whole",
         ),
         (
-            "own := operating_point(bench().buffer, voltages = [\"inp\"], doc = \"Its input.\")",
-            "look:3:91: a measure of simulate takes no doc: the query's doc says what it asks",
-        ),
-        (
             "low := altered(bench().swing, testbench(bench().biased, level = q(\"0.4 V\")))",
             "look:3:72: testbench(...) in altered(...) replaces parameters of the instance's own fixture, and names none: write their keywords alone",
         ),
@@ -419,6 +415,40 @@ fn a_measure_that_a_query_simulates_is_of_its_forms() {
             "{measure}"
         );
     }
+    // An instance written whole as the bench writes one, its doc too, which
+    // an instance copied from the bench keeps, and which prints back.
+    let own = "query(simulate = [own := operating_point(bench().buffer, voltages = [\"inp\"], doc = \"Its input.\")])";
+    assert_eq!(read_refusals(&of_one(own)), Vec::<String>::new());
+    let read = read_look(&of_one(own)).expect("the look reads");
+    let Some(query::Source::Simulate(planned)) = &read.queries[0].source else {
+        panic!("q simulates");
+    };
+    let Some(simulated::Measure::Written(written)) = &planned.measures[0].measure else {
+        panic!("own is written whole");
+    };
+    assert_eq!(written.doc, "Its input.");
+    assert_eq!(one(own, PLANS), Vec::<String>::new());
+}
+
+#[test]
+fn two_columns_of_one_name_are_refused() {
+    // A bare term is named by its vector, as the format writes it.
+    assert_eq!(
+        read_refusals(&of_one(
+            "query(test = \"response\", columns = [v(\"out\"), i(\"out\"), v( 'out' )])"
+        )),
+        ["look:3:70: columns has v(\"out\") twice"]
+    );
+    let mut model = read_look(&of_one(
+        "query(test = \"response\", columns = [v(\"out\"), v(\"inp\")])",
+    ))
+    .expect("the look reads");
+    model.queries[0].columns[1] = model.queries[0].columns[0].clone();
+    let refusals: Vec<String> = crate::structure::look(&model)
+        .iter()
+        .map(|found| found.message.clone())
+        .collect();
+    assert_eq!(refusals, ["columns has v(\"out\") twice"]);
 }
 
 /// A spec's test whose `expect` reads `value`, and a bench's element whose
@@ -782,6 +812,29 @@ fn a_query_that_simulates_types_what_its_measures_reach_of_the_bench() {
         Vec::<String>::new()
     );
     // What the look writes is typed as the bench's is, in the look.
+    // What the look writes reads the look's formulas, and none of the
+    // bench's, as a look writes a value where the bench names one; what the
+    // bench's instance keeps reads the bench's.
+    assert_eq!(
+        checked(
+            &format!(
+                "span = q(\"0.02 V\")\n\n{}",
+                of_one("query(simulate = [low := altered(bench().swing, span = span)])")
+            ),
+            PLANS
+        )
+        .0,
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [low := altered(bench().centred, testbench(level = middle))])",
+            PLANS
+        ),
+        [
+            "look:3:82: nothing is named middle here: an expression reads the fields of p(), r(), condition() and schematic(), as p().bias_current"
+        ]
+    );
     assert_eq!(
         one(
             "query(simulate = [low := altered(bench().swing, span = q(\"1 s\"))])",

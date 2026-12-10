@@ -28,11 +28,13 @@
 //! - of each query that simulates, the bench as far as its measures reach
 //!   it: their instances, the bench's or written in the look, those that
 //!   `altered(...)` keeps and what it replaces of them, their fixtures and
-//!   the bench's formulas that those read, typed at the axes of the block's
-//!   own that the spec and the query's conditions sweep, and each axis that
-//!   a measure reads held to the query's conditions, which sweep it where
-//!   they read it. No other expression of the bench is typed, as a query's
-//!   conditions needn't sweep what its measures don't read.
+//!   the bench's formulas that what is the bench's of them reads, typed at
+//!   the axes of the block's own that the spec and the query's conditions
+//!   sweep, and each axis that a measure reads held to the query's
+//!   conditions, which sweep it where they read it. What the look writes of
+//!   them reads the look's formulas, and what the bench's keeps the bench's.
+//!   No other expression of the bench is typed, as a query's conditions
+//!   needn't sweep what its measures don't read.
 //!
 //! What needs the block's schematic or the PDK's conditions, a path inside
 //! the block and a test's query's `where`, the look's program checks
@@ -622,9 +624,10 @@ struct Reached {
 /// typed by what its measures reach of `bench`: their instances, the
 /// bench's, altered or written whole, and those instances' fixtures, and the
 /// bench's formulas that what is the bench's of them reads, at the axes of
-/// the block's own that the spec and the query sweep; and each axis that
-/// a measure reads held to the query's conditions, which sweep it where
-/// they read it (proposals/looks.md, "How the code is laid out").
+/// the block's own that the spec and the query sweep, what the look writes
+/// of them reading the look's formulas; and each axis that a measure reads
+/// held to the query's conditions, which sweep it where they read it
+/// (proposals/looks.md, "How the code is laid out").
 fn reached(
     look: &Look,
     asked: &Query,
@@ -723,6 +726,9 @@ fn reached(
     };
     kept.formulas = read_formulas(bench, &kept);
     checker.formulas(File::Bench, &kept.formulas);
+    // What the look writes reads the look's formulas, by the file that its
+    // diagnostics stand in (`Owned`), which the look's own typing types too.
+    checker.formulas(File::Look, &look.formulas);
     let mut facts: BTreeMap<String, FixtureFacts> = BTreeMap::new();
     for fixture in &kept.fixtures {
         let found = checker.fixture(fixture);

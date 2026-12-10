@@ -5503,23 +5503,26 @@ or an instance written whole, each of the last two labelled, and any of them
 alone or as `monte_carlo(..., samples = n)`; no gradients' cases, which the
 drawn layout's fingers shift. `testbench(...)` in `altered(...)` names no
 fixture, as it replaces the parameters of the instance's own; an instance
-written whole takes no doc, as its query's says what it asks, and is of no type
-named as `simulate`'s words, `altered`, `bench`, `gradients` and `monte_carlo`,
-which a file reads as themselves. Two measures known by one name are refused, as
-each names its calls. `seeds` are samples' numbers, from 1, each once, one or
-more; `named`, simulations' names, each once, one or more; `columns = []` reads
-as no columns, which the printer writes as none; `keep_bias_point = False`, as
-none. A column is a bare term until columns are computed (proposals/looks.md,
-step 13), `v("outp")`, `v("DUT/X1/mid")`, `i("VDD")` and, of an activity's
-query, `i("DUT/M1.d")`: a label, an operation and a formula that reads a vector
-are refused in words that say to export the terms and compute in a script.
-*Rejected:* one keyword for choosing and for planning (they are two things, one
-choosing among calls that exist and the other planning calls, which the reading
-test's readers told apart by their words); a query without a source, of the
-target's (a look of several kinds of query, as the proposal's example, would
-then be several files); `analysis`, a word that chose a kind of plot (a query
-exports every kind that its calls' types planned, and the bias point is read
-with `keep_bias_point`).
+written whole is written as a bench writes one, its doc too, which an instance
+copied from the bench keeps, and is of no type named as `simulate`'s words,
+`altered`, `bench`, `gradients` and `monte_carlo`, which a file reads as
+themselves. Two measures known by one name are refused, as each names its calls.
+`seeds` are samples' numbers, from 1, each once, one or more; `named`,
+simulations' names, each once, one or more; `columns = []` reads as no columns,
+which the printer writes as none; `keep_bias_point = False`, as none. A column
+is a bare term until columns are computed (proposals/looks.md, step 13),
+`v("outp")`, `v("DUT/X1/mid")`, `i("VDD")` and, of an activity's query,
+`i("DUT/M1.d")`, each named by its vector, as the format writes it, `v("outp")`,
+so that two columns of one name, which the proposal refuses, are refused by the
+reader and the structure alike; a label, an operation and a formula that reads a
+vector are refused in words that say to export the terms and compute in a
+script. *Rejected:* one keyword for choosing and for planning (they are two
+things, one choosing among calls that exist and the other planning calls, which
+the reading test's readers told apart by their words); a query without a source,
+of the target's (a look of several kinds of query, as the proposal's example,
+would then be several files); `analysis`, a word that chose a kind of plot (a
+query exports every kind that its calls' types planned, and the bias point is
+read with `keep_bias_point`).
 
 **A look's columns and formulas are converted in a mode of their own of an
 expression's conversion (`expression::look_tree`), which alone admits `v` and
@@ -5558,37 +5561,59 @@ window's two bounds of one axis's unit, s or Hz. The look's program then matches
 each test's query's `where` against the test's conditions as the runner resolves
 them (`conditions::resolve`), from the spec and the PDK's conditions, its
 sign-off voltage limits among them, whose cap on a supply can drop or merge
-conditions: a `where` that names an axis that the test's conditions don't state
-is refused, so that a test of no conditions, of one call at the nominal
-condition, refuses any, and each condition of a `where` agrees with a call on
-each axis that it names, a value of the block's own axis in either's unit; and
-it walks each path inside the block on the block's source schematic, a net's by
-the walk of a probe's path (`sim_names::probed`) and a terminal's by its
-instances, its device and the device's terminal. A query that simulates is typed
-by what its measures reach of the bench alone: their instances, the bench's,
-altered or written whole, those instances' fixtures, and the bench's formulas
-that what is the bench's of them reads, through the formulas that those read, at
-the axes of the block's own that the spec's tests and the query sweep, and each
-axis that a measure reads, through its instance and its fixture, held to the
-query's conditions, which sweep it where they read it, refused at the measure.
-What `altered(...)` replaces and an instance written whole are the look's: a
-diagnostic of them stands in the look's file, and they read no formula of the
-bench's, as a look writes a value where the bench names one. A spec's check
-types the whole bench at the axes that its tests sweep together, which a look
-can't: a query of the StrongARM's `bench().offset` at the nominal condition
-sweeps no `common_mode`, which the bench's `decided_common_mode` reads, and
-isn't among what the query reaches. The program loads the files once, through
-the format's crate and the runner's loading and conditions modules
-(`spec_fixtures`), the bench and the spec checked as a check reads them
-(`load::loaded`, which keeps the schema that it checked them against), and is
-apart from `spec_runner`, so that an edit of it runs no pool again. *Rejected:*
-typing the whole bench at a query's conditions (a query's conditions needn't
-sweep what its measures don't read); a lowered spec of each query as a test of
-no expectations, checked as a spec (a test of no expectations is refused, and
-stays a spec's refusal); `where` matched against what a call simulated at (an
-instance's `at` would hide a test's own condition); the check in the runner's
-program (every spec pool's planning runs it, so an edit of a look's check would
-run each again).
+conditions, and of a look after layout against those that its check after layout
+runs, a subset where the test's `after_layout` narrows them, by the runner's own
+selection (`spec_runner::plan::effective_test`, whose indices into the full list
+a call's id keeps): a `where` that names an axis that the test's conditions
+don't state is refused, so that a test of no conditions, of one call at the
+nominal condition, refuses any, and each condition of a `where` agrees with a
+call that the pool runs on each axis that it names, a value of the block's own
+axis in either's unit; and it walks each path inside the block on the block's
+source schematic, a net's by the walk of a probe's path (`sim_names::probed`)
+and a terminal's by its instances, its device and the device's terminal. It
+reads the block under test of the block's spec pool before layout as it is
+before its children's forms are spliced into it
+(`RunnerPoolInfo.unspliced_block_under_test`), so that it draws nothing: the
+spliced one would draw each child whose form is extracted, its layout, its
+extraction and its LVS, which a test holds no file that the check reads to be
+made by, at any depth (framework_tests/private/child_forms). So what only
+another netlist than the schematic has it doesn't prove: a net's path of a
+test's query or of one that simulates, after layout or of a block whose pool
+splices its children's forms, that the schematic lacks, as a piece of an
+extracted wire, `y.t1`, is left to the look's tables, which read the pool's
+netlist (proposals/looks.md, step 4), and the check's output names each; an
+activity's, whose circuit is never extracted, and a terminal's, an activity's
+alone, are refused. A query that simulates is typed by what its measures reach
+of the bench alone: their instances, the bench's, altered or written whole,
+those instances' fixtures, and the bench's formulas that what is the bench's of
+them reads, through the formulas that those read, at the axes of the block's own
+that the spec's tests and the query sweep, and each axis that a measure reads,
+through its instance and its fixture, held to the query's conditions, which
+sweep it where they read it, refused at the measure. What `altered(...)`
+replaces and an instance written whole are the look's: a diagnostic of them
+stands in the look's file, and they read the look's formulas and none of the
+bench's, as a look writes a value where the bench names one, while what the
+bench's instance keeps reads the bench's. A spec's check types the whole bench
+at the axes that its tests sweep together, which a look can't: a query of the
+StrongARM's `bench().offset` at the nominal condition sweeps no `common_mode`,
+which the bench's `decided_common_mode` reads, and isn't among what the query
+reaches. The program loads the files once, through the format's crate and the
+runner's loading and conditions modules (`spec_fixtures`), the bench and the
+spec checked as a check reads them (`load::loaded`, which keeps the schema that
+it checked them against), and a test's effective conditions through the runner's
+plan, and is a program of its own, apart from `spec_runner`'s, so that an edit
+of it runs no pool again. *Rejected:* typing the whole bench at a query's
+conditions (a query's conditions needn't sweep what its measures don't read); a
+lowered spec of each query as a test of no expectations, checked as a spec (a
+test of no expectations is refused, and stays a spec's refusal); `where` matched
+against what a call simulated at (an instance's `at` would hide a test's own
+condition); `where` matched against each of a test's conditions after layout (a
+condition that its `after_layout` leaves out is one that the pool after layout
+never ran); the spliced block under test (a look of a variant whose child is
+extracted would draw the child's layout); every path that the schematic lacks
+refused (a look after layout couldn't read a piece of an extracted wire, which
+only the extracted netlist has); the check in the runner's program (every spec
+pool's planning runs it, so an edit of a look's check would run each again).
 
 ## The runner
 

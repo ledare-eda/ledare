@@ -265,6 +265,7 @@ impl Reader<'_> {
             );
         };
         let mut columns = Vec::new();
+        let mut named: Vec<String> = Vec::new();
         let mut ok = true;
         for item in &list.elts {
             if let Py::Named(named) = item {
@@ -276,11 +277,20 @@ impl Reader<'_> {
                 ok = false;
                 continue;
             };
-            if bare(&value).is_none() {
+            let Some(term) = bare(&value) else {
                 self.error(item.range(), COMPUTED);
                 ok = false;
                 continue;
+            };
+            // A bare term is named by its vector, and two columns of one
+            // name are one.
+            let name = column_name(&term);
+            if named.contains(&name) {
+                self.error(item.range(), names::twice("columns", &name));
+                ok = false;
+                continue;
             }
+            named.push(name);
             columns.push(Column {
                 value: value.into(),
                 ..Default::default()
@@ -531,17 +541,8 @@ impl Reader<'_> {
                 if matches!(&*call.func, Py::Name(_)) && word_of(call) != Some("bench") =>
             {
                 labelled(self, "an instance written whole")?;
-                if let Some(doc) = call.arguments.keywords.iter().find(|keyword| {
-                    keyword
-                        .arg
-                        .as_ref()
-                        .is_some_and(|arg| arg.id.as_str() == names::DOC)
-                }) {
-                    return self.fail(
-                        doc.range,
-                        "a measure of simulate takes no doc: the query's doc says what it asks",
-                    );
-                }
+                // As a bench writes one, its doc too, which an instance copied
+                // from the bench keeps.
                 let instance = self.instance(String::new(), inner.range(), inner)?;
                 simulated::Measure::Written(Box::new(instance))
             }
@@ -662,6 +663,12 @@ pub(crate) fn bare(value: &Expression) -> Option<(&'static str, String)> {
         }
         _ => None,
     }
+}
+
+/// The name that a column of a bare term, `term`, is known by: its vector,
+/// as its canonical text writes it, `v("outp")`.
+pub(crate) fn column_name(term: &(&'static str, String)) -> String {
+    format!("{}({})", term.0, print::quote(&term.1))
 }
 
 /// The name that a measure of a query that simulates is known by: its

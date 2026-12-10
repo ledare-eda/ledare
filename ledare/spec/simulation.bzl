@@ -130,6 +130,11 @@ show calls read.""",
         "tests": """The tests that the pool planned alone, each as a report
 names it, `test_<name>`, which its reports report alone (the runner's
 `--test`), or none of a pool of every test.""",
+        "unspliced_block_under_test": """The File of the block under test
+before its children's forms are spliced into it: of a layoutless variant
+carrying `child_forms`, of its schematic alone, which reads no child's
+extracted netlist and so draws no child's layout; else `block_under_test`.
+A look's check reads it (ledare/look.bzl), so that it draws nothing.""",
     },
 )
 
@@ -1467,7 +1472,9 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
       name: The pool's name, which the outputs' paths take.
 
     Returns:
-      A struct of `block`, the block under test's File, `requests` and
+      A struct of `block`, the block under test's File, `unspliced`, its
+      File before its children's forms are spliced into it, `block` itself
+      but of a variant carrying `child_forms`, `requests` and
       `compile_inputs`, each type's File by its name, and `checked`, the
       mark of a spec that measures nothing, or None.
     """
@@ -1680,7 +1687,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
         mnemonic = "LedareRunnerPlan",
         progress_message = "Planning %{label}",
     )
-    return struct(block = block, requests = requests, compile_inputs = compile_inputs, checked = checked)
+    return struct(block = block, unspliced = raw_block, requests = requests, compile_inputs = compile_inputs, checked = checked)
 
 def _tests_args(ctx):
     """The runner's `--test` of each test that the check plans alone.
@@ -1847,6 +1854,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         pdk_info,
         runner = struct(
             block = block,
+            unspliced = first.unspliced,
             requests = requests,
             compile_inputs = compile_inputs,
             checked = checked,
@@ -1919,6 +1927,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             plans = stage_plans,
             tests = ctx.attr.tests,
             defers_layout = defers_layout(cells),
+            unspliced_block_under_test = first.unspliced,
         ),
     ]
 

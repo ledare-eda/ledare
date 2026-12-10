@@ -53,7 +53,7 @@ use crate::transient::{self, PULSE_TIMES};
 mod look_read;
 
 pub use look_read::read_look;
-pub(crate) use look_read::{COMPUTED, bare, named_refusal, simulated_name};
+pub(crate) use look_read::{COMPUTED, bare, column_name, named_refusal, simulated_name};
 
 /// The largest file that reading takes, in bytes, as it is written, which
 /// bounds the parser's work, and as the format writes it, which bounds the

@@ -10,14 +10,16 @@
 //! look check --look=PATH --bench=PATH --spec=PATH --descriptors=PATH
 //!     --parameters-type=NAME --requirements-type=NAME --block=PATH
 //!     [--type=NAME=PATH ...] [--reads=spec] [--reads=electromigration]
-//!     [--plans] [--postlayout] --out=PATH
+//!     [--plans] [--postlayout] [--spliced] --out=PATH
 //! ```
 //!
 //! It checks the look against the bench, the spec and the block under test
-//! of the block's spec pool before layout, its target stating its sources
-//! by `--reads`, `--plans` and `--postlayout`, and writes `--out`, a line
-//! that says so, where it checks; else each diagnostic to stderr, and exits
-//! 1.
+//! of the block's spec pool before layout, before its children's forms are
+//! spliced into it, which `--spliced` says its pool does, its target
+//! stating its sources by `--reads`, `--plans` and `--postlayout`, and
+//! writes `--out`, a line that says so and each path that it leaves to the
+//! look's tables, where it checks; else each diagnostic to stderr, and
+//! exits 1.
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -26,7 +28,7 @@ use buffa::Message;
 use spec_fixtures::load::{Block, Text};
 use spec_format::{MeasurementType, Sources};
 
-const USAGE: &str = "usage: look check --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] --out=PATH";
+const USAGE: &str = "usage: look check --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--spliced] --out=PATH";
 
 /// A command's flags, each `--<name>=<value>` or a switch `--<name>`.
 struct Flags {
@@ -143,7 +145,7 @@ fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
             "--reads",
             "--out",
         ],
-        &["--plans", "--postlayout"],
+        &["--plans", "--postlayout", "--spliced"],
     )
     .map_err(one)?;
     let (look_file, bench_file, spec_file) = (
@@ -164,7 +166,7 @@ fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
         types: types(&flags).map_err(one)?,
     };
     let out = flags.one("--out").map_err(one)?;
-    spec_look::check(
+    let left = spec_look::check(
         Text {
             path: look_file,
             text: &look_text,
@@ -179,12 +181,17 @@ fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
         },
         block,
         sources(&flags).map_err(one)?,
+        flags.switch("--spliced"),
     )?;
-    std::fs::write(
-        out,
-        format!("{look_file}: checked against its block's bench, spec and schematic\n"),
-    )
-    .map_err(|error| one(format!("{out}: {error}")))
+    let mut written =
+        format!("{look_file}: checked against its block's bench, spec and schematic\n");
+    for note in left {
+        written.push_str(&note);
+        if !note.ends_with('\n') {
+            written.push('\n');
+        }
+    }
+    std::fs::write(out, written).map_err(|error| one(format!("{out}: {error}")))
 }
 
 fn main() -> ExitCode {

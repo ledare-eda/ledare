@@ -46,10 +46,13 @@ def _look_check_impl(ctx):
         fail("%s: %s doesn't list the electromigration check, so the block's pool of activities on it is empty, and a query of an activity reads nothing: remove \"electromigration\" from reads, and the queries of activities" % (ctx.label, pdk))
 
     # The block under test of the block's spec pool before layout, which its
-    # first round writes before it plans: built alone, it plans nothing,
-    # solves nothing and draws nothing, but of a variant whose children's
-    # forms are extracted.
-    block = ctx.attr.spec_pool[RunnerPoolInfo].block_under_test
+    # first round writes before it plans, before its children's forms are
+    # spliced into it, of a variant that carries them: built alone, it plans
+    # nothing, solves nothing and draws nothing, as the spliced one would
+    # draw each child whose form is extracted. A path inside the block that
+    # only the spliced netlist has the check leaves to the tables' action,
+    # which reads the pool (`--spliced`).
+    block = ctx.attr.spec_pool[RunnerPoolInfo].unspliced_block_under_test
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
     single_cpu_action(
         ctx,
@@ -69,7 +72,9 @@ def _look_check_impl(ctx):
         ] + [
             "--reads=" + pool
             for pool in ctx.attr.reads
-        ] + (["--plans"] if ctx.attr.plans else []) + (["--postlayout"] if ctx.attr.postlayout else []) + [
+        ] + (["--plans"] if ctx.attr.plans else []) + (["--postlayout"] if ctx.attr.postlayout else []) + (
+            ["--spliced"] if getattr(info, "carries_forms", False) else []
+        ) + [
             "--out=" + out.path,
         ],
         inputs = [ctx.file.src, data.bench, data.spec, data.descriptors, block] + [found.description for found in data.types],
@@ -91,7 +96,12 @@ def _look_check_impl(ctx):
 # before layout, its PDK's conditions and its schematic, and the sources that
 # the target states (ledare/spec/look). It plans no round and draws nothing:
 # it reads the block's pools that the target names by their providers, at
-# analysis alone, but the block under test of its spec pool before layout.
+# analysis alone, but the block under test of its spec pool before layout as
+# it is before its children's forms are spliced into it. What it doesn't
+# prove, the tables' action holds (proposals/looks.md, step 4): a path inside
+# the block that only an extracted netlist has, the post-layout pool's or the
+# spliced children's, which it reports as left there. Small: one action of the
+# look's program, which the test's script only reads.
 _look_check_test = rule(
     implementation = _look_check_impl,
     test = True,
@@ -106,8 +116,9 @@ _look_check_test = rule(
         "plans": attr.bool(),
         "postlayout": attr.bool(),
         # The block's `<block>_<pdk>_postlayout_simulations`, of a look after
-        # layout of tests, which a block without a layout lacks, so that the
-        # look fails to build, naming it.
+        # layout that reads tests or plans a pool of its own, which the
+        # extracted netlist gives, and which a block without a layout lacks,
+        # so that the look fails to build, naming it.
         "postlayout_pool": attr.label(providers = [RunnerPoolInfo]),
         "reads": attr.string_list(),
         # The block's `<block>_<pdk>_simulations`, whose block under test the
@@ -142,7 +153,7 @@ def _ledare_look_impl(name, visibility, src, block, pdk, reads, plans, simulatio
         plans = plans,
         postlayout = postlayout,
         spec_pool = block.same_package_label(spec_pool_name(checks)),
-        postlayout_pool = block.same_package_label(postlayout_pool_name(checks)) if (postlayout and "spec" in reads) else None,
+        postlayout_pool = block.same_package_label(postlayout_pool_name(checks)) if (postlayout and ("spec" in reads or plans)) else None,
         electromigration_pool = block.same_package_label(electromigration_pool_name(checks)) if "electromigration" in reads else None,
         visibility = visibility,
     )

@@ -153,9 +153,12 @@ passes, it checks from that file's package, which the block's visibility grants
 (ledare/tests/look_test, whose analysis test holds that its look reaches a pool
 that a target of its own can't). Every target of a look's is `testonly`, and
 `<name>_check`, its one test that isn't `manual`, reads of the block's pools
-their providers at analysis and the block under test of its spec pool before
-layout, which plans nothing and draws nothing, but of a variant whose children's
-forms are extracted, whose block under test splices them. *Rejected:* making
+their providers at analysis, its pool after layout's where the look is after
+layout and reads a test or plans a pool of its own, so that a block without a
+layout fails to build it, naming the pool, and of its spec pool before layout
+the block under test as it is before its children's forms are spliced into it,
+which plans nothing and draws nothing (decisions/specs.md, "A look's check holds
+it to the bench and the spec of its block, ..."). *Rejected:* making
 `//ledare:internal` itself `//visibility:public` (would expose every internal
 helper, test fixture and implementation detail, let `third_party/drc/` depend on
 Ledare, and remove `framework_tests/public_api/`'s visibility boundary); keeping

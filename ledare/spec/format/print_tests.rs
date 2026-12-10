@@ -2179,9 +2179,10 @@ impl Maker {
             }
             _ => {
                 let mut written = self.instance(&mut Vec::new(), &["follower".to_string()]);
+                // Named by its label, but now and then, which the
+                // structure refuses; its doc as a bench writes it.
                 if !self.chance(2) {
                     written.name = String::new();
-                    written.doc = String::new();
                 }
                 simulated::Measure::Written(Box::new(written))
             }
@@ -2443,6 +2444,10 @@ impl Maker {
                 // After every other draw of the expectation's, so that
                 // the models before it are as they were.
                 let each = self.chance(10);
+                // Whose label holds each key in its `{}`, once, which a
+                // model without it the structure refuses, so that each(...)
+                // is among the models taken.
+                let label = if each { format!("{label}_{{}}") } else { label };
                 // And after it, a dict written in the file in place of the
                 // value, of figures each under its key.
                 let mut keys = Vec::new();
@@ -2810,23 +2815,30 @@ fn models_made_at_random_print_and_read_back() {
             );
         }
         let look = looks.look();
-        looks_taken += usize::from(holds_look(&look));
+        let look_taken = holds_look(&look);
+        looks_taken += usize::from(look_taken);
         for text in [print_look(&look), as_written(|| print_look(&look))] {
             looks_formatted += usize::from(formats(&text, File::Look));
         }
-        for (name, bytes) in [
-            ("ledare.format.Bench", bench.encode_to_vec()),
-            ("ledare.format.Spec", spec.encode_to_vec()),
-            ("ledare.format.Look", look.encode_to_vec()),
+        // Of the models taken alone, which print and read back, so that
+        // every field of every message round-trips.
+        for (taken, name, bytes) in [
+            (bench_taken, "ledare.format.Bench", bench.encode_to_vec()),
+            (spec_taken, "ledare.format.Spec", spec.encode_to_vec()),
+            (look_taken, "ledare.format.Look", look.encode_to_vec()),
         ] {
+            if !taken {
+                continue;
+            }
             let index = pool.message_index(name).expect("a message of the model");
             let message = DynamicMessage::decode(Arc::clone(&pool), index, &bytes)
                 .expect("the model decodes");
             covered(&message, &mut seen);
         }
     }
-    // Every field of every message of the model was made, so that none
-    // that the printer drops goes unseen.
+    // Every field of every message of the model was made in a model taken,
+    // which printed and read back, so that none that the printer drops goes
+    // unseen.
     let missed: Vec<String> = pool
         .messages()
         .iter()
@@ -2842,10 +2854,10 @@ fn models_made_at_random_print_and_read_back() {
         .collect();
     assert_eq!(missed, Vec::<String>::new(), "fields that no model set");
     // Prose of every kind, which the models taken print in both forms: at
-    // this seed, of 1200 strings, 622 wrap-safe and 49 to 87 of each other
-    // kind; of the models taken, 216 blocks, 73 of paragraphs, and 166
+    // this seed, of 1639 strings, 834 wrap-safe and 79 to 99 of each other
+    // kind; of the models taken, 244 blocks, 84 of paragraphs, and 205
     // wrap-safe strings that fit on their line, and of those that aren't
-    // wrap-safe, each on one line, 156 past it and 226 within it; and 311
+    // wrap-safe, each on one line, 196 past it and 209 within it; and 355
     // texts as written, of untidy blocks, formatted.
     let kinds: Vec<(&str, usize)> = PROSE_KINDS
         .iter()
@@ -2865,7 +2877,7 @@ fn models_made_at_random_print_and_read_back() {
     );
     // Formulas are taken, of values, of conditions and of dicts by key,
     // broken in their parentheses, and refused at the guard's charge that
-    // the parentheses raise: 157, 13, 23 and 14 models, and 16 texts, at
+    // the parentheses raise: 156, 16, 21 and 16 models, and 12 texts, at
     // this seed.
     assert!(
         with_formulas > MODELS / 2
@@ -2876,7 +2888,7 @@ fn models_made_at_random_print_and_read_back() {
         "{with_formulas} models taken with formulas, {with_conditions} of conditions, {with_keyed} of dicts by key, {parenthesized} parenthesized; {charged} texts refused at a formula's charge"
     );
     // Formulas of lists of axes' names, and reductions over conditions, are
-    // taken, which print and read back: 12 and 11 at this seed.
+    // taken, which print and read back: 14 and 13 at this seed.
     assert!(
         with_axes > 5 && over_conditions > 5,
         "{with_axes} models taken with a formula of axes' names, {over_conditions} specs with a reduction over conditions"
@@ -2889,7 +2901,8 @@ fn models_made_at_random_print_and_read_back() {
         "{with_points} specs taken with a points axis"
     );
     // Looks are taken and formatted, and some refused, as of a query of no
-    // source or of a keyword that its source doesn't take.
+    // source or of a keyword that its source doesn't take: 66 of 200 looks
+    // and 150 of 400 texts at this seed.
     assert!(
         (MODELS / 5..MODELS).contains(&looks_taken)
             && (2 * MODELS / 5..2 * MODELS).contains(&looks_formatted),
@@ -2898,7 +2911,8 @@ fn models_made_at_random_print_and_read_back() {
     );
     // Most models are a checker's to take, and most texts read, and some
     // are refused, past the limits, of names that no file can write or
-    // bound twice: 228 of 400 and 508 of 800 at this seed.
+    // bound twice: 230 of 400 and 512 of 800 at this seed, each(...)'s
+    // expectations labelled with their `{}`.
     assert!(
         (MODELS..2 * MODELS).contains(&taken),
         "{taken} of {} models taken",

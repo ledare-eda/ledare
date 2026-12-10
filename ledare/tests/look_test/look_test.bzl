@@ -1,12 +1,17 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""An analysis test of a look's check: that a look in a package of its own
-reaches a block's pool that is private to the block's package, through the
-label that `ledare_look`, defined in //ledare, derives (ledare/look.bzl)."""
+"""Analysis tests of a look's check (ledare/look.bzl): that a look in a
+package of its own reaches a block's pool that is private to the block's
+package, through the label that `ledare_look`, defined in //ledare, derives;
+that its action reads the block under test before its children's forms are
+spliced into it; and that no file that it reads, at any depth, is made by a
+layout's, its extraction's, its LVS's or a splice's action."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 load("//ledare:internal.bzl", "INTERNAL")
+load("//ledare:layout_actions_test.bzl", "LAYOUT_MNEMONICS")
+load("//ledare/spec:simulation.bzl", "RunnerPoolInfo")
 
 visibility(INTERNAL)
 
@@ -44,5 +49,201 @@ look_reaches_test = analysistest.make(
     attrs = {
         "checked": attr.label(aspects = [_pools_aspect], mandatory = True),
         "pools": attr.string_dict(mandatory = True),
+    },
+)
+
+_ProducersInfo = provider(
+    doc = """Of each action of a target and of every target that it depends on,
+through any attribute, its outputs, its mnemonic and its inputs.""",
+    fields = {"actions": "A depset of \"<outputs>\\n<mnemonic>\\n<inputs>\", each list's paths joined by \\t."},
+)
+
+def _producers_aspect_impl(target, ctx):
+    found = [
+        "\n".join([
+            "\t".join([output.path for output in action.outputs.to_list()]),
+            action.mnemonic,
+            "\t".join([given.path for given in action.inputs.to_list()]),
+        ])
+        for action in target.actions
+    ]
+    transitive = []
+    for name in dir(ctx.rule.attr):
+        value = getattr(ctx.rule.attr, name)
+        for dependency in (value if type(value) == "list" else list(value.keys()) + list(value.values()) if type(value) == "dict" else [value]):
+            if type(dependency) == "Target" and _ProducersInfo in dependency:
+                transitive.append(dependency[_ProducersInfo].actions)
+    return [_ProducersInfo(actions = depset(found, transitive = transitive))]
+
+_producers_aspect = aspect(
+    implementation = _producers_aspect_impl,
+    attr_aspects = ["*"],
+)
+
+def _draws_nothing_impl(ctx):
+    env = analysistest.begin(ctx)
+    producers = {}
+    check = None
+    for entry in ctx.attr.checked[_ProducersInfo].actions.to_list():
+        outputs, mnemonic, inputs = entry.split("\n")
+        made = struct(mnemonic = mnemonic, inputs = inputs.split("\t") if inputs else [])
+        if mnemonic == "LedareLookCheck":
+            check = made
+        for output in outputs.split("\t"):
+            producers[output] = made
+    asserts.true(env, check != None, "%s has the look's check's action" % ctx.attr.checked.label)
+    if not check:
+        return analysistest.end(env)
+
+    # Each file that the check's action reads, and each that what makes it
+    # reads, at any depth, by what makes it.
+    seen = {}
+    pending = list(check.inputs)
+    mnemonics = {}
+    drawn = []
+    for _ in range(1000000):
+        if not pending:
+            break
+        path = pending.pop()
+        if path in seen:
+            continue
+        seen[path] = True
+        made = producers.get(path)
+        if not made:
+            continue
+        mnemonics[made.mnemonic] = True
+        if made.mnemonic in LAYOUT_MNEMONICS or made.mnemonic == "LedareSplice":
+            drawn.append("%s, by %s" % (path, made.mnemonic))
+        pending.extend(made.inputs)
+    asserts.equals(env, [], sorted(drawn), "the files that the check reads made by a layout's, its checks' or a splice's action, at any depth")
+    for mnemonic in ctx.attr.expected:
+        asserts.true(env, mnemonic in mnemonics, "what the check reads is made by %s, among %s" % (mnemonic, sorted(mnemonics.keys())))
+    return analysistest.end(env)
+
+# Tests that `checked`, a look's `<name>_check`, reads no file that an action
+# of a layout, of its checks or of a splice of a child's extracted netlist
+# makes, at any depth: of each file that its action reads, what makes it, and
+# of each file that that reads, what makes that, and so on; and that each of
+# `expected`'s mnemonics makes one of them, so that the walk reaches the
+# block under test. A target's attributes reach more than its files do, as a
+# parent's provider names its children's cells, which no action of its
+# reads, so this walks the files.
+look_draws_nothing_test = analysistest.make(
+    _draws_nothing_impl,
+    attrs = {
+        "checked": attr.label(aspects = [_producers_aspect], mandatory = True),
+        "expected": attr.string_list(mandatory = True),
+    },
+)
+
+# The actions that make a block under test, its own and its children's forms
+# spliced into it, as `_runner_first` declares them (ledare/spec/simulation.bzl).
+_BLOCK_MNEMONICS = ["LedareBlockUnderTest", "LedareSplice"]
+
+_BlocksInfo = provider(
+    doc = """What a look's check reads of its block, as an aspect reads it
+through the check's spec pool and each of the pool's rounds.""",
+    fields = {
+        "actions": """Each action of the pool's that makes a block under test, a
+struct of its mnemonic, its outputs' paths and its inputs' owners' labels.""",
+        "check": "The paths of the inputs of the check's action, of the check's target alone.",
+        "spliced": "The path of the pool's block under test, of the check's target alone.",
+        "unspliced": "The path of the pool's block under test before its children's forms are spliced into it.",
+    },
+)
+
+def _blocks_aspect_impl(target, ctx):
+    actions = [
+        struct(
+            mnemonic = action.mnemonic,
+            outputs = [found.path for found in action.outputs.to_list()],
+            owners = [str(found.owner) for found in action.inputs.to_list() if found.owner],
+        )
+        for action in target.actions
+        if action.mnemonic in _BLOCK_MNEMONICS
+    ]
+    for attribute in ["spec_pool", "previous"]:
+        found = getattr(ctx.rule.attr, attribute, None)
+        if found and _BlocksInfo in found:
+            actions.extend(found[_BlocksInfo].actions)
+    check = [
+        found.path
+        for action in target.actions
+        if action.mnemonic == "LedareLookCheck"
+        for found in action.inputs.to_list()
+    ]
+    pool = getattr(ctx.rule.attr, "spec_pool", None)
+    return [_BlocksInfo(
+        actions = actions,
+        check = check,
+        spliced = pool[RunnerPoolInfo].block_under_test.path if pool else None,
+        unspliced = pool[RunnerPoolInfo].unspliced_block_under_test.path if pool else None,
+    )]
+
+_blocks_aspect = aspect(
+    implementation = _blocks_aspect_impl,
+    attr_aspects = ["spec_pool", "previous"],
+)
+
+# What a target of a layout, of its checks or after it is named after its block
+# and its process, as layout_actions_test.bzl's `_LAYOUT_SUFFIXES` names them,
+# and a child's block under test, which only its pool after layout makes.
+_DRAWN = ["_layout", "_gds", "_lvs_report", "_extraction", "_postlayout_simulations", "_block_under_test_files"]
+
+def _drawn(owner):
+    """Whether `owner`, a label's text, is of a target after a layout.
+
+    Args:
+      owner: A label's text.
+
+    Returns:
+      Whether its name ends with one of `_DRAWN`, or with a round of a pool
+      after layout, `_postlayout_simulations_plan_<stage>`.
+    """
+    name = Label(owner).name
+    return [suffix for suffix in _DRAWN if name.endswith(suffix) or (suffix + "_plan_") in name] != []
+
+def _reads_unspliced_impl(ctx):
+    env = analysistest.begin(ctx)
+    found = ctx.attr.checked[_BlocksInfo]
+    producers = {}
+    for action in found.actions:
+        for output in action.outputs:
+            producers[output] = action
+    asserts.true(
+        env,
+        found.spliced != found.unspliced,
+        "the pool of %s splices its children's forms into its block under test" % ctx.attr.checked.label,
+    )
+    asserts.true(env, found.unspliced in found.check, "the check reads the block under test before the splice, %s" % found.unspliced)
+    asserts.false(env, found.spliced in found.check, "the check reads no spliced block under test, %s" % found.spliced)
+    unspliced = producers.get(found.unspliced)
+    asserts.equals(env, "LedareBlockUnderTest", unspliced.mnemonic if unspliced else None, "what makes the block under test that the check reads")
+    if unspliced:
+        drawn = [owner for owner in unspliced.owners if _drawn(owner)]
+        asserts.equals(env, [], drawn, "what the block under test that the check reads is made of after a layout")
+        for owner in [str(Label(given)) for given in ctx.attr.made_of]:
+            asserts.true(env, owner in unspliced.owners, "the block under test that the check reads is made of %s, of its owners %s" % (owner, sorted({found: None for found in unspliced.owners}.keys())))
+    spliced = producers.get(found.spliced)
+    asserts.equals(env, "LedareSplice", spliced.mnemonic if spliced else None, "what makes the spliced block under test")
+    if spliced:
+        asserts.true(
+            env,
+            [owner for owner in spliced.owners if _drawn(owner)] != [],
+            "the spliced block under test, which the check doesn't read, is made of a child's after its layout",
+        )
+    return analysistest.end(env)
+
+# Tests that `checked`, a look's `<name>_check` of a variant that carries
+# `child_forms`, reads its spec pool's block under test before the splice,
+# made by the action of the block under test alone, of no target after a
+# layout and of each of `made_of`'s targets, which a test of no layout's
+# actions holds to reach none at any depth, and not the spliced one, which a
+# child's extracted netlist makes.
+look_reads_unspliced_test = analysistest.make(
+    _reads_unspliced_impl,
+    attrs = {
+        "checked": attr.label(aspects = [_blocks_aspect], mandatory = True),
+        "made_of": attr.string_list(),
     },
 )

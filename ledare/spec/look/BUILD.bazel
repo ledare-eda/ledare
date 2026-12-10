@@ -16,8 +16,10 @@ package(
 )
 
 # The crate `spec_look`: a look checked against its block's bench, spec,
-# block under test and schematic, through the format's crate and the
-# runner's loading and conditions modules.
+# block under test and schematic, through the format's crate, the runner's
+# loading and conditions modules and its plan's effective conditions of a
+# test after layout (`effective_test`). It links the runner's crate, which
+# no pool's planning links back, so that an edit of it runs no pool again.
 rust_library(
     name = "look_rust",
     srcs = [
@@ -34,6 +36,7 @@ rust_library(
         "//ledare/quantity:quantity_rust",
         "//ledare/sim/names",
         "//ledare/spec/format",
+        "//ledare/spec/runner",
         "//ledare/spec/runner:fixtures",
     ],
 )

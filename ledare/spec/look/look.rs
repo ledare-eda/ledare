@@ -17,13 +17,22 @@
 //! - each query of a test's `where`, matched against the test's conditions
 //!   as the runner resolves them, from the spec and the PDK's conditions, its
 //!   sign-off voltage limits among them, whose cap on a supply can drop
-//!   conditions or merge them (`conditions::resolve`): where names no axis
-//!   that the test's conditions don't state, and each of its conditions
-//!   agrees with a call of the test's on each axis that it names (`chosen`);
+//!   conditions or merge them, and of a look after layout as its check after
+//!   layout runs them, a subset where its `after_layout` narrows them
+//!   (`spec_runner::plan::effective_test`): where names no axis that the
+//!   test's conditions don't state, and each of its conditions agrees with a
+//!   call of the test's that the pool runs on each axis that it names
+//!   (`chosen`);
 //! - each path inside the block that a column reads, walked on the block's
 //!   source schematic: a net's by the walk that a probe's path takes
 //!   (`sim_names::probed`), and a device's terminal by its instances, its
-//!   device and the terminal's name (`walked`).
+//!   device and the terminal's name (`walked`). Of a query of a test or one
+//!   that simulates, whose pool reads a netlist that the schematic isn't, an
+//!   extracted one after layout or the block's with its children's forms
+//!   spliced into it, a net's path that the schematic lacks is left to the
+//!   look's tables, which read that netlist (proposals/looks.md, step 4), and
+//!   the check says so; an activity's, whose circuit is never extracted, is
+//!   refused.
 //!
 //! What needs a pool's planning round, a type's probes and the kinds of
 //! analysis that a query's calls run, the steps that plan one check.
@@ -39,6 +48,7 @@ use spec_format::model::{Look, Spec, query};
 use spec_format::{
     At, Diagnostic, File, Formulas, Inside, Sources, VOLTAGE, check_look, read_look,
 };
+use spec_runner::plan::effective_test;
 
 #[cfg(test)]
 mod tests;
@@ -48,16 +58,19 @@ mod tests;
 pub type Fault = (Option<At>, String);
 
 /// Checks `look`, a look's text, against `bench` and `spec`, its block's,
-/// and `block`, what the block's spec check reads of it, its target stating
-/// `sources`: every diagnostic, each as a reader sees it in its file, or
-/// none.
+/// and `block`, what the block's spec check reads of it before its
+/// children's forms are spliced into it, where `spliced` says that its pool
+/// splices them, its target stating `sources`: each path that the check
+/// leaves to the look's tables, as a reader sees it in the look's text; or
+/// every diagnostic, each as a reader sees it in its file.
 pub fn check(
     look: Text,
     bench: Text,
     spec: Text,
     block: Block,
     sources: Sources,
-) -> Result<(), Vec<String>> {
+    spliced: bool,
+) -> Result<Vec<String>, Vec<String>> {
     let loaded = loaded(bench, spec, block)?;
     let render = |diagnostics: &[Diagnostic]| -> Vec<String> {
         diagnostics
@@ -88,6 +101,7 @@ pub fn check(
         &loaded.spec_formulas,
         &loaded.spec_file,
         pdk,
+        sources.postlayout,
     );
     let schematic = loaded
         .block
@@ -101,34 +115,51 @@ pub fn check(
                 .and_then(|dut| dut.testbench.as_option())
         })
         .ok_or_else(|| vec!["the block under test has no schematic".to_string()])?;
-    faults.extend(walked(&found.inside, schematic));
+    // A query whose pool reads another netlist than the schematic, of a
+    // test or one that simulates, after layout or of a block whose
+    // children's forms its pool splices in; never an activity's.
+    let elsewhere = |found: &Inside| {
+        (sources.postlayout || spliced)
+            && read.queries.iter().any(|asked| {
+                asked.name == found.query
+                    && !matches!(asked.source, Some(query::Source::Activity(_)))
+            })
+    };
+    let walk = walked(&found.inside, schematic, &elsewhere);
+    faults.extend(walk.faults);
+    let placed = |faults: Vec<Fault>| -> Vec<Diagnostic> {
+        faults
+            .into_iter()
+            .map(|(at, message)| Diagnostic {
+                file: File::Look,
+                at,
+                message,
+            })
+            .collect()
+    };
     if faults.is_empty() {
-        return Ok(());
+        return Ok(render(&placed(walk.left)));
     }
-    let diagnostics: Vec<Diagnostic> = faults
-        .into_iter()
-        .map(|(at, message)| Diagnostic {
-            file: File::Look,
-            at,
-            message,
-        })
-        .collect();
-    Err(render(&diagnostics))
+    Err(render(&placed(faults)))
 }
 
 /// Each fault of `look`'s queries of a test's `where`, against `spec`'s
 /// tests' conditions as the runner resolves them on `pdk`, each test's
-/// expanded through the spec's formulas, `formulas`, of `spec_file`: an
-/// axis that where names and the test's conditions don't state, or a
-/// condition of where's that agrees with no call of the test's. A where is
-/// matched against the test's own conditions, as the spec writes them, and
-/// not against what a call simulated at, which an instance's `at` changes.
+/// expanded through the spec's formulas, `formulas`, of `spec_file`, and of
+/// those the ones that its pool runs, after layout where `extracted`, a
+/// subset where the test's `after_layout` narrows them (`effective_test`,
+/// whose indices into the full list a call's id keeps): an axis that where
+/// names and the test's conditions don't state, or a condition of where's
+/// that agrees with no call that the pool runs. A where is matched against
+/// the test's own conditions, as the spec writes them, and not against what
+/// a call simulated at, which an instance's `at` changes.
 pub fn chosen(
     look: &Look,
     spec: &Spec,
     formulas: &Formulas,
     spec_file: &str,
     pdk: &Pdk,
+    extracted: bool,
 ) -> Vec<Fault> {
     let (own, _) = Formulas::new(&look.formulas);
     let mut faults = Vec::new();
@@ -147,10 +178,10 @@ pub fn chosen(
         let calls = formulas
             .expanded(&test.conditions, &test.added, spec_file)
             .and_then(|expanded| {
-                let calls = resolve(&expanded, pdk)?;
-                Ok((TestAxes::of(&expanded), calls))
+                let effective = effective_test(test, formulas, spec_file, pdk, extracted)?;
+                Ok((TestAxes::of(&expanded), effective))
             });
-        let (stated, calls) = match calls {
+        let (stated, effective) = match calls {
             Ok(found) => found,
             Err(why) => {
                 faults.push((None, why));
@@ -193,18 +224,40 @@ pub fn chosen(
                 continue;
             }
         };
+        let run: Vec<&Condition> = effective
+            .run_indices
+            .iter()
+            .map(|&index| &effective.full_conditions[index])
+            .collect();
         for choice in &choices {
-            if !calls.iter().any(|call| agrees(call, choice, &named_axes)) {
-                faults.push((
-                    place,
-                    format!(
-                        "query {}'s where chooses {}, at which test {} has no call: a condition of where's that matches no call is refused, so that a look can't come back empty by a misspelling",
-                        asked.name,
-                        shown(choice, &named_axes),
-                        test.name
-                    ),
-                ));
+            if run.iter().any(|call| agrees(call, choice, &named_axes)) {
+                continue;
             }
+            let before = effective
+                .full_conditions
+                .iter()
+                .any(|call| agrees(call, choice, &named_axes));
+            let message = if before {
+                format!(
+                    "query {}'s where chooses {}, at which test {} runs no call after layout: its after_layout narrows its conditions there, to {}",
+                    asked.name,
+                    shown(choice, &named_axes),
+                    test.name,
+                    listed(
+                        &run.iter()
+                            .map(|call| shown(call, &named_axes))
+                            .collect::<Vec<_>>()
+                    )
+                )
+            } else {
+                format!(
+                    "query {}'s where chooses {}, at which test {} has no call: a condition of where's that matches no call is refused, so that a look can't come back empty by a misspelling",
+                    asked.name,
+                    shown(choice, &named_axes),
+                    test.name
+                )
+            };
+            faults.push((place, message));
         }
     }
     faults
@@ -283,13 +336,28 @@ fn listed<S: AsRef<str>>(items: &[S]) -> String {
     }
 }
 
-/// Each fault of `inside`, the paths inside the block that a look's columns
-/// read, on `schematic`, the block's source schematic: a net's voltage, of a
-/// net inside the block, which the walk of a probe's path finds, and a
-/// device's terminal's current, of a device by its path and a terminal of
-/// it.
-pub fn walked(inside: &[Inside], schematic: &Package) -> Vec<Fault> {
-    let mut faults = Vec::new();
+/// The paths inside the block that a look's columns read, walked: those
+/// that the schematic refuses, and those that it lacks and the check leaves
+/// to the look's tables.
+#[derive(Debug, Default)]
+pub struct Walked {
+    pub faults: Vec<Fault>,
+    pub left: Vec<Fault>,
+}
+
+/// `inside`, the paths inside the block that a look's columns read, walked
+/// on `schematic`, the block's source schematic: a net's voltage, of a net
+/// inside the block, which the walk of a probe's path finds, and a device's
+/// terminal's current, of a device by its path and a terminal of it. A
+/// net's path that the schematic lacks, of a query whose pool reads another
+/// netlist, which `elsewhere` says, is left to the look's tables, which read
+/// that netlist; any other that it lacks is refused.
+pub fn walked(
+    inside: &[Inside],
+    schematic: &Package,
+    elsewhere: &dyn Fn(&Inside) -> bool,
+) -> Walked {
+    let mut found_walked = Walked::default();
     for found in inside {
         let walk = if found.word == VOLTAGE {
             let placed = placed(schematic, &found.element);
@@ -297,8 +365,19 @@ pub fn walked(inside: &[Inside], schematic: &Package) -> Vec<Fault> {
         } else {
             terminal(schematic, &found.path)
         };
-        if let Err(why) = walk {
-            faults.push((
+        let Err(why) = walk else {
+            continue;
+        };
+        if found.word == VOLTAGE && elsewhere(found) {
+            found_walked.left.push((
+                found.at,
+                format!(
+                    "{} of query {} isn't of the block's schematic, and is left to the look's tables, which read the netlist that its pool simulates: {why}",
+                    found.term, found.query
+                ),
+            ));
+        } else {
+            found_walked.faults.push((
                 found.at,
                 format!(
                     "{} names nothing of the block's schematic: {why}",
@@ -307,7 +386,7 @@ pub fn walked(inside: &[Inside], schematic: &Package) -> Vec<Fault> {
             ));
         }
     }
-    faults
+    found_walked
 }
 
 /// `schematic`, a block's, placed as `element` in a testbench of it alone,
