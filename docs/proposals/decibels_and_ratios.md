@@ -203,11 +203,15 @@ within(gain, q("100 V/V"), factor = 1.1)                # target / 1.1 to target
 
 About a target of 100, `relative = 0.1` accepts 90 to 110 and `factor = 1.1`
 accepts 90.91 to 110: they are different contracts, and the docs show both. A
-value in dB or a level takes `factor` alone, with a tolerance in dB,
-`factor = q("0.05 dB")`, which is the band that "within 0.05 dB" means. A
-temperature in `degC` takes `absolute` in `K`, as today, and neither `relative`
-nor `factor`, as a ratio of temperatures in `degC` depends on where their zero
-is. A factor is at least 1, or 0 dB, and a linear target of one is positive.
+target in dB or a level takes `factor` alone, with a tolerance in dB,
+`factor = q("0.05 dB")`, which is the band that "within 0.05 dB" means. The
+target's kind decides, as the value is recorded in the target's unit: a level
+about a linear target, `within(power.level, q("1 mW"), relative = 0.1)`,
+converts to `mW` and takes any of the three, and a power in `W` about
+`q("0 dBm")` takes `factor` in dB. A temperature in `degC` takes `absolute` in
+`K`, as today, and neither `relative` nor `factor`, as a ratio of temperatures
+in `degC` depends on where their zero is. A factor is at least 1, or 0 dB, and a
+linear target of one is positive.
 
 A tolerance and a range's bounds are in any units of their kind. `absolute`'s
 tolerance converts into the unit of its target's differences, `q("5 mV")` about
@@ -375,14 +379,20 @@ bound's, and a `within` of any kind is recorded as the range that it accepts,
 which `Limit.between` holds. A margin against a limit in dB stays a difference
 of the two figures in dB.
 
-A label is recorded in one unit, its limit's at its test's first condition.
-Where its limit is in another unit of that kind at another condition, as an axis
-written `500 mV` and `1 V` gives, the value and the bound convert into the
-label's unit. Today the report refuses a label that two conditions record in two
-units. Every shard finds the same unit, as a limit's unit depends on no
-simulation's result. The new records are a statistic's, which says that it is
-geometric, and `greatest_to_least_ratio`'s, a reduction of its own kind beside
-`peak_to_peak`'s.
+A label is recorded in one unit. Where every limit that it is held to is in one
+unit, at every condition of its test and in every expectation that states it,
+that is its unit, as today. Where they differ within a kind, as an axis written
+`500 mV` and `1 V` gives, it is the unit that the checker types the limit in, a
+field's declared unit or the unit of an axis's first written value, and each
+value and bound converts into it. Today the report refuses a label that two
+conditions record in two units. Two expectations that share a label and whose
+limits the checker types in different units are refused when the spec is
+checked: both are the spec's own text, so no file can cause it. A limit's unit
+depends on no simulation's result and is read of the whole test, so every shard
+finds the same unit whatever part it runs, and a key of `each(...)` that some
+conditions lack has its label's unit as the rest do. The new records are a
+statistic's, which says that it is geometric, and `greatest_to_least_ratio`'s, a
+reduction of its own kind beside `peak_to_peak`'s.
 
 The results view shows a margin in dB as a percentage too, and ranks lines by
 it, converting it as the field's ratio (`tightness`,
@@ -485,8 +495,8 @@ gone.
    positional tolerance gone; the 46 calls and the tests' inline fixtures.
    `factor` about a level takes today's tolerance in dB. A tolerance and a
    range's bounds in any units of their kind, converted alike where the checker
-   previews a limit and where the runner records it, and a label in its limit's
-   unit at its test's first condition.
+   previews a limit and where the runner records it, and a label recorded in one
+   unit ([above](#what-a-report-keeps)).
 2. **The four conversions,** added. Until step 5 they take a ratio's unit, as
    `V/V`, as they will a dimensionless quantity's. The eight block specs and the
    four framework tests' convert through them, with the test of a response of no
