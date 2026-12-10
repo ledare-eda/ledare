@@ -87,9 +87,9 @@ ledare_verification(
 )
 
 # Two bits of an array and its dummy LSB, C0 and CD of a unit each and C1 of
-# two, 5 um square: C1 and CD's units over C0 and C1's, so that C0's and
-# CD's stand in one row each, in unequal shares, and the channel between the
-# rows is pinned (two_bit.schi.star).
+# two, 5 um square: C1 and CD's units over C0 and C1's, so that C1 stands in
+# both rows and C0 and CD in one each, in other shares than C1's, and the
+# channel between the rows is pinned (two_bit.schi.star).
 fixture_block(
     name = "two_bit",
     exceptions = "two_bit_exceptions.txtpb",

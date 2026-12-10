@@ -2072,10 +2072,14 @@ impl Expander<'_> {
     /// second moments whose centroids the gaps that the lowering derives on
     /// `rows` could move apart: a gap that widens moves the rows on one
     /// side of it against the others, and the members' centroids by each
-    /// one's share of its places there, apart where the shares differ. Gaps
-    /// that the statements keep each other's images ([`gaps::together`])
-    /// widen together, as the lowering holds them equal, by the shares
-    /// summed, and a pinned one holds its images. Where frames stand side by
+    /// one's share of its places there, apart where the shares differ of
+    /// two members that the gaps could bring together: not two of which,
+    /// in one frame, every row of one stands above every row of the other,
+    /// nor two of which every frame of one stands left of every frame of
+    /// the other. Gaps that the statements keep each other's images
+    /// ([`gaps::together`]) widen together, as the lowering holds them
+    /// equal, by the shares summed, and a pinned one holds its images.
+    /// Where frames stand side by
     /// side, a gap between a frame's rows moves its rows away from its
     /// aligned row against every other frame's, and a gap between frames
     /// moves the frames right of it, where the lowering may widen it or any

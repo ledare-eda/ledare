@@ -9436,47 +9436,58 @@ on GF180MCU put its middle pair 35 nm off the array's middle, which only the
 matching test at that size found. The expansion refuses it, naming the group,
 its rows and the gaps (stick_format.md, "The symmetry statements and their
 listed points"): it sums the members' shares below each gap and its images under
-each statement, which must be equal, taking a statement that pairs points to
-keep the gaps within its lines images, as the mirror bank's full one does, which
-the lowering holds equal, a pinned one among them holding the others as wide as
-it is placed ("A gap between native rows is pinned, ..."). Where frames stand
-side by side, a gap between a frame's rows moves its rows away from its aligned
-row against every other frame's (those below it where its aligned row stands
-above it, else those above it), and a gap between frames moves the frames right
-of it across where the lowering derives it, or any gap that moves it, as the
-rules set a pinned one again at the frames' new heights (a gap between frames
-before it, or between the rows of a frame up to the one after it), so the
-expansion refuses a group whose members stand on its two sides in unequal
-shares, naming those gaps, which no statement pairs (symmetry across frames
-waits for a block that needs it, proposals/done/composition.md, decision 6). The
-check is one implementation (rows/centroids.rs, `placed::centroids`), which the
-expansion and the procedural layouts' host each feed and word: the host after a
-script's run, the gaps that its `alike` statements hold equal moving together,
-as the images that a diagram's statements keep, each refusal at the first
-member's row. A row counts what stands in it
-(proposals/done/parallel_passives.md, step 3a): a row of transistors its
-pattern's places, a row of capacitor units its units, a row of a capacitor its
-units, and a row of cells, of a script or a diagram, each subcell's subtree's
-units of each capacitor, its part's count or every unit of one that it draws
-whole, and fingers of each MOSFET that it draws, fingers times multiplier, as a
-MOSFET stands whole in one drawing and the guard reads each member's share of
-its own count; so where a drawing's subtree holds every unit of a group, a block
-or a subcell that places tiles, a gap between its rows of tiles that the
-lowering derives is refused where the members stand on its two sides in unequal
-shares, as between two rows of units. A subcell whose subtree holds some of a
-group's units and not all, a group of capacitors or of MOSFETs, states every gap
-between its rows and places one frame, refused at a script's `place_rows` or a
-diagram's expansion, naming the group, its count and the free gaps, the two
-front ends finding such a group by one calculation of the shared guard's
-(`placed::centroids::partial`) and each wording it at its own place: its own
-guard can't judge such a gap, which moves its rows and every row beyond it in
-its placer, which it doesn't see, and its placer sees it as one count; a pinned
-gap moves nothing. So a tile is pinned, and so is a subcell that places tiles of
-one member where another's stand outside it, as rows of units in unequal shares
-are pinned already; one whose subtree holds none of a group's units is as
-before. So `current_dac_bits`, whose slices each draw one source of its sources'
-precise group, pins each slice's gaps, and its block's gap from the reference
-row to the slices, at the widths that its lowering solved, its drawing
+each statement, which must be equal of each two members that the gaps could
+bring together, taking a statement that pairs points to keep the gaps within its
+lines images, as the mirror bank's full one does, which the lowering holds
+equal, a pinned one among them holding the others as wide as it is placed ("A
+gap between native rows is pinned, ..."). Where frames stand side by side, a gap
+between a frame's rows moves its rows away from its aligned row against every
+other frame's (those below it where its aligned row stands above it, else those
+above it), and a gap between frames moves the frames right of it across where
+the lowering derives it, or any gap that moves it, as the rules set a pinned one
+again at the frames' new heights (a gap between frames before it, or between the
+rows of a frame up to the one after it), so the expansion refuses a group whose
+members stand on its two sides in unequal shares, naming those gaps, which no
+statement pairs (symmetry across frames waits for a block that needs it,
+proposals/done/composition.md, decision 6). Two members that no gaps could bring
+together aren't compared: in one frame, every row of one above every row of the
+other, or every frame of one left of every frame of the other, as a frame's rows
+don't overlap and frames don't, so their centroids are apart whatever the gaps,
+and the matching test reports the common centroid at every size, which the
+block's exceptions file lists. A downstream comparator's input pairs, each
+member in its own body's n-well above and below the axis, pinned all sixteen
+gaps between the wells to pass the check, each width found by a failed lowering
+of four to five minutes, though it held nothing. Each of two such members is
+still compared with the others: the capacitor units test's `two_bit` array,
+whose least bit and dummy stand in a row each and its other bit in both rows, is
+refused for that bit's shares. The check is one implementation
+(rows/centroids.rs, `placed::centroids`), which the expansion and the procedural
+layouts' host each feed and word: the host after a script's run, the gaps that
+its `alike` statements hold equal moving together, as the images that a
+diagram's statements keep, each refusal at the first member's row. A row counts
+what stands in it (proposals/done/parallel_passives.md, step 3a): a row of
+transistors its pattern's places, a row of capacitor units its units, a row of a
+capacitor its units, and a row of cells, of a script or a diagram, each
+subcell's subtree's units of each capacitor, its part's count or every unit of
+one that it draws whole, and fingers of each MOSFET that it draws, fingers times
+multiplier, as a MOSFET stands whole in one drawing and the guard reads each
+member's share of its own count; so where a drawing's subtree holds every unit
+of a group, a block or a subcell that places tiles, a gap between its rows of
+tiles that the lowering derives is refused where the members stand on its two
+sides in unequal shares, as between two rows of units. A subcell whose subtree
+holds some of a group's units and not all, a group of capacitors or of MOSFETs,
+states every gap between its rows and places one frame, refused at a script's
+`place_rows` or a diagram's expansion, naming the group, its count and the free
+gaps, the two front ends finding such a group by one calculation of the shared
+guard's (`placed::centroids::partial`) and each wording it at its own place: its
+own guard can't judge such a gap, which moves its rows and every row beyond it
+in its placer, which it doesn't see, and its placer sees it as one count; a
+pinned gap moves nothing. So a tile is pinned, and so is a subcell that places
+tiles of one member where another's stand outside it, as rows of units in
+unequal shares are pinned already; one whose subtree holds none of a group's
+units is as before. So `current_dac_bits`, whose slices each draw one source of
+its sources' precise group, pins each slice's gaps, and its block's gap from the
+reference row to the slices, at the widths that its lowering solved, its drawing
 unchanged. A group of resistors is left unguarded, across subcells as in one
 drawing: no row of resistors is counted, by the host's guard or Stick's, so a
 group of resistors in rows on two sides of a derived gap passes in one drawing
@@ -9505,7 +9516,17 @@ BAAB, keep their centroids together whatever the gaps); exempting a pinned gap
 between frames (the rules set it again where the frames' heights change, and a
 group whose MN2 such a gap moves 1.4 µm towards MN1 passed); taking any
 statement over the group's rows (one that pairs nothing, or about another
-middle, or over rows unlike their images, holds nothing).
+middle, or over rows unlike their images, holds nothing); taking every pair of
+the members as the check takes them, two that no gaps bring together among them
+(it refuses what protects nothing, and a designer pins every gap between them
+from failed lowerings); leaving a group of which two members can't share a
+centroid to the matching test (the others could drift apart unguarded, as the
+matching test reports the widest pair alone); a statement that takes the derived
+gaps of a group (the rows tell such two apart themselves); and comparing two
+members by their shares above each gap, two apart where one's is at least the
+other's at every gap (sound only where each member's places in a row stand at
+one height, which a row of cells' subcells and fingers of different widths don't
+keep).
 
 **A `Document` is only of a text that reads: reading refuses dangling names,
 wrong kinds, formulas that don't type and unused names.** Every function after

@@ -12,7 +12,7 @@ def layout():
     """The two frames, side by side, the gap between them pinned."""
     first = frame(
         "first",
-        [rail("power", "vss"), row("a", "MA", sd = "up"), rail("ground", "vss")],
+        [rail("power", "vss"), row("a", "MA MB", sd = "up"), rail("ground", "vss")],
         gaps = [exact_gap("power", "a", 600), exact_gap("a", "ground", 600)],
     )
     second = frame(

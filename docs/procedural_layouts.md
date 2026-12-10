@@ -285,11 +285,15 @@ has run: a group that asks for a common centroid or equal second moments, whose
 members stand on the two sides of a gap that the lowering derives, between rows
 or between frames, in unequal shares, is refused at its first member's row, as
 the gap could move their centroids apart, but where the gaps that `alike` holds
-equal move them back together (Holds). A row counts a row of transistors'
-places, a row of capacitor units' and a row of a capacitor's units, and a row of
-cells' subcells' units of each capacitor and fingers of each MOSFET (Subcells).
-It counts no row of resistors, so it holds no group of resistors, in one layout
-or across subcells. The host's fixture `frames.stk.star` places two:
+equal move them back together (Holds). Two members are compared only where the
+gaps could bring their centroids together: not where every row of one stands
+above every row of the other in a frame, or every frame of one left of every
+frame of the other, as their centroids are apart whatever the gaps, which the
+matching test reports. A row counts a row of transistors' places, a row of
+capacitor units' and a row of a capacitor's units, and a row of cells' subcells'
+units of each capacitor and fingers of each MOSFET (Subcells). It counts no row
+of resistors, so it holds no group of resistors, in one layout or across
+subcells. The host's fixture `frames.stk.star` places two:
 
 ```python
 left = frame("left", [row("pair", "M1 M2", sd = "up"), rail("ground", "vss")])

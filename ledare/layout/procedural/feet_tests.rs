@@ -97,8 +97,9 @@ fn the_rows_taken_hold_each_capacitors_units_and_their_centroids() {
         "{found}"
     );
     // CU and CV, a common centroid, each alike in each row across a gap that
-    // the lowering derives; and each in one row, which is refused there and
-    // taken where the gap is pinned.
+    // the lowering derives; CU in the upper row and CV in both, which is
+    // refused there and taken where the gap is pinned; and each in a row of
+    // its own, whose centroids are apart whatever the gap, taken.
     let alike = "place_rows([capacitor_units(\"upper\", \"CU CV\", legs = \"down\"), \
                  capacitor_units(\"lower\", \"CV CU\", legs = \"down\")])";
     assert!(
@@ -123,19 +124,23 @@ fn the_rows_taken_hold_each_capacitors_units_and_their_centroids() {
         self_found.contains("capacitor_units('CL | CL', name='caps', legs='down')"),
         "{self_found}"
     );
-    let split = "place_rows([capacitor_units(\"upper\", \"CU CU\", legs = \"down\"), \
-                 capacitor_units(\"lower\", \"CV CV\", legs = \"down\")]{gaps})";
-    let found = outcome(&split.replace("{gaps}", ""));
+    let shared = "place_rows([capacitor_units(\"upper\", \"CU CU CV\", legs = \"down\"), \
+                  capacitor_units(\"lower\", \"CV\", legs = \"down\")]{gaps})";
+    let found = outcome(&shared.replace("{gaps}", ""));
     assert!(
         found.contains("CU/CV stand in rows `upper` to `lower` in unequal shares"),
         "{found}"
     );
-    let pinned = split.replace("{gaps}", ", gaps = [exact_gap(\"upper\", \"lower\", 6000)]");
+    let pinned = shared.replace("{gaps}", ", gaps = [exact_gap(\"upper\", \"lower\", 6000)]");
     assert!(
         !outcome(&pinned).contains("unequal shares"),
         "{}",
         outcome(&pinned)
     );
+    let split = "place_rows([capacitor_units(\"upper\", \"CU CU\", legs = \"down\"), \
+                 capacitor_units(\"lower\", \"CV CV\", legs = \"down\")])";
+    let taken = outcome(split);
+    assert!(taken.starts_with("declarations:"), "{taken}");
 }
 
 #[test]

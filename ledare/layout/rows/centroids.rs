@@ -17,7 +17,10 @@
 //! between a frame's rows moves its rows away from its aligned row against
 //! every other frame's, and a gap between frames moves the frames right of
 //! it, where the lowering may widen it or any gap that moves it, as a
-//! pinned one is set again between the frames at their new heights.
+//! pinned one is set again between the frames at their new heights. Two
+//! members whose centroids no gaps could bring together, one's rows all
+//! above the other's in a frame or one's frames all left of the other's,
+//! aren't compared, as the gaps can't move apart what is never together.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -90,6 +93,10 @@ pub enum Uncentred {
 /// centroid or equal second moments, in their order, whose centroids the
 /// gaps that the lowering derives on `placement` could move apart; a group
 /// at most once, the gaps between its rows before those between frames.
+/// The shares of two members are compared only where the gaps could bring
+/// their centroids together: not where, in one frame, every row of one
+/// stands above every row of the other, nor where every frame of one stands
+/// left of every frame of the other.
 pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> {
     let Placement {
         names,
@@ -133,6 +140,34 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
         if with.len() < 2 || totals.contains(&0) {
             continue;
         }
+        // Each member's rows, top to bottom, frame by frame.
+        let rows_of: Vec<Vec<usize>> = members
+            .iter()
+            .map(|m| {
+                (0..rows)
+                    .filter(|&r| places[r].get(m).is_some_and(|&n| n > 0))
+                    .collect()
+            })
+            .collect();
+        let frame_of = |r: usize| frame_idx.get(row_frames[r]).copied().unwrap_or(0);
+        // Whether no gaps could bring members `i`'s and `j`'s centroids
+        // together: in one frame, every row of one stands above every row of
+        // the other, as rows don't overlap; or every frame of one stands left
+        // of every frame of the other, as frames don't. Each member has a
+        // row, as none has a total of 0.
+        let apart = |i: usize, j: usize| -> bool {
+            let (a, b) = (&rows_of[i], &rows_of[j]);
+            let frame = row_frames[a[0]];
+            if a.iter().chain(b).all(|&r| row_frames[r] == frame) {
+                return a[a.len() - 1] < b[0] || b[b.len() - 1] < a[0];
+            }
+            let span = |rs: &[usize]| {
+                let frames = rs.iter().map(|&r| frame_of(r));
+                (frames.clone().min(), frames.max())
+            };
+            let ((a0, a1), (b0, b1)) = (span(a), span(b));
+            a1 < b0 || b1 < a0
+        };
         // Each member's signed vertical displacement when gap `k` widens by 1:
         // rows above `k` in its frame move by +1 relative to rows below it, and
         // where frames stand side by side each linked frame shifts across the
@@ -164,16 +199,18 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
                 })
                 .sum()
         };
-        // Whether the members' shares, each `moved / total`, differ.
+        // Whether the shares, each `moved / total`, of two members that the
+        // gaps could bring together differ.
         let unequal = |moved: &dyn Fn(&str) -> i64| -> bool {
             let shares: Vec<(i64, i64)> = members
                 .iter()
                 .zip(&totals)
                 .map(|(m, &t)| (moved(m), t))
                 .collect();
-            shares
-                .windows(2)
-                .any(|w| w[0].0 * w[1].1 != w[1].0 * w[0].1)
+            (0..shares.len()).any(|i| {
+                (i + 1..shares.len())
+                    .any(|j| !apart(i, j) && shares[i].0 * shares[j].1 != shares[j].0 * shares[i].1)
+            })
         };
         let mut moving: Vec<usize> = together
             .iter()

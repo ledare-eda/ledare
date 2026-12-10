@@ -3625,14 +3625,17 @@ another image wider than a pinned one, and a matched group whose centroids the
 gaps that the lowering derives could move apart, a row of cells counting its
 subcell's MOSFETs' fingers and capacitors' units, its part's count of a
 capacitor that it draws in part, and a row of a capacitor its units, and a row
-of capacitor units its occupied places; and, of a subcell whose part holds some
-of a group of MOSFETs or of capacitors and not all, a gap between its rows that
-the lowering derives, or frames side by side, as its placer can't see what such
-a gap moves (see [Subcells](#subcells)). The lowering holds each pair at mirror
-places, and a point that is its own image on the axis; where the contacts keep
-one off the axis, its conflict says where the axis stands. It holds the gaps
-held equal as wide as each other, and refuses images that can't stand. `finish`
-checks no correspondence. The symmetry test compares the extraction through the
+of capacitor units its occupied places, comparing two members only where the
+gaps could bring their centroids together, not where every row of one stands
+above every row of the other in a frame, or every frame of one left of every
+frame of the other; and, of a subcell whose part holds some of a group of
+MOSFETs or of capacitors and not all, a gap between its rows that the lowering
+derives, or frames side by side, as its placer can't see what such a gap moves
+(see [Subcells](#subcells)). The lowering holds each pair at mirror places, and
+a point that is its own image on the axis; where the contacts keep one off the
+axis, its conflict says where the axis stands. It holds the gaps held equal as
+wide as each other, and refuses images that can't stand. `finish` checks no
+correspondence. The symmetry test compares the extraction through the
 schematic's mirror map, where its `ParasiticSymmetry` asks, and each matched
 group's wiring by the electrical properties that the group asks for; the
 matching test measures the groups' geometry. Neither reads the diagram's

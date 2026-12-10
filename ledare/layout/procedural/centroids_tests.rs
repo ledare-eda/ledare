@@ -38,12 +38,13 @@ fn refusals(text: &str) -> Vec<String> {
     }
 }
 
-/// The pair in two frames, each member over its own ground rail, the
-/// frames aligned at their tops and apart by `between`.
+/// The pair in two frames, M1 and M2 in the left one and M2 alone in the
+/// right one, each row over its own ground rail, the frames aligned at
+/// their tops and apart by `between`.
 fn frames(between: &str) -> String {
     program(&format!(
-        "left = frame(\"left\", [row(\"a\", \"M1\", sd = \"up\"), rail(\"g1\", \"vss\")], gaps = \
-         [exact_gap(\"a\", \"g1\", 600)])\n\
+        "left = frame(\"left\", [row(\"a\", \"M1 M2\", sd = \"up\"), rail(\"g1\", \"vss\")], \
+         gaps = [exact_gap(\"a\", \"g1\", 600)])\n\
          right = frame(\"right\", [row(\"b\", \"M2\", sd = \"up\"), rail(\"g2\", \"vss\")], gaps = \
          [exact_gap(\"b\", \"g2\", 600)])\n\
          place_rows([left, right], gaps = [{between}], align = \"top\")\n"

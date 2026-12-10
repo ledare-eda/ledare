@@ -54,14 +54,15 @@ fn a_derived_gap_between_unequal_shares_of_a_group_moves_its_centroids() {
 
 #[test]
 fn a_derived_gap_between_frames_with_unequal_shares_moves_its_centroids() {
-    // MA in the left frame, MB in the right: the gap between the frames,
-    // derived, moves MB alone; in equal shares on both sides, nothing.
+    // MA in the left frame, MB in both: the gap between the frames,
+    // derived, moves half of MB alone; in equal shares on both sides,
+    // nothing.
     let names = ["a", "b"];
     let frames = ["left", "right"];
     let members = vec!["MA".to_string(), "MB".to_string()];
     let groups: [&[String]; 1] = [&members];
     for (rows, refused) in [
-        (places(&[&[("MA", 1)], &[("MB", 1)]]), true),
+        (places(&[&[("MA", 1), ("MB", 1)], &[("MB", 1)]]), true),
         (
             places(&[&[("MA", 1), ("MB", 1)], &[("MA", 1), ("MB", 1)]]),
             false,
@@ -162,8 +163,9 @@ fn align_links_propagates_gap_motion_through_the_frame_tree() {
     ]);
     let members = vec!["MA".to_string(), "MB".to_string()];
     let groups: [&[String]; 1] = [&members];
-    // MA in f0, MB in f2: widening f1's gap moves MB (with f2) relative to MA (in f0).
-    let skewed = places(&[&[("MA", 1)], &[], &[], &[("MB", 1)]]);
+    // MA in f0, MB in f0 and f2: widening f1's gap moves MB's half in f2
+    // (with f1's top1) relative to MA (in f0).
+    let skewed = places(&[&[("MA", 1), ("MB", 1)], &[], &[], &[("MB", 1)]]);
     let placement = Placement {
         names: &names,
         row_frames: &row_frames,
@@ -235,4 +237,99 @@ fn equal_gaps_straddling_a_middle_aligned_row_keep_symmetric_centroids_level() {
         together: &[vec![0, 1]],
     };
     assert!(uncentred(&placement, &groups).is_empty());
+}
+
+#[test]
+fn members_that_no_gaps_bring_together_are_not_compared() {
+    // One frame of three rows, every gap derived.
+    let names = ["upper", "middle", "lower"];
+    let one = ["", "", ""];
+    let pair = vec!["MA".to_string(), "MB".to_string()];
+    let three = vec!["MA".to_string(), "MB".to_string(), "MC".to_string()];
+    let found = |places: &[BTreeMap<String, i64>], groups: &[&[String]]| {
+        uncentred(
+            &Placement {
+                names: &names,
+                row_frames: &one,
+                places,
+                adjacent: &[(0, 1), (1, 2)],
+                free: &[true, true],
+                frame_names: &[],
+                frames_free: &[],
+                align: None,
+                together: &[vec![0], vec![1]],
+            },
+            groups,
+        )
+    };
+    // MA's row above MB's, a row between them: their centroids are a row
+    // apart whatever the gaps, so nothing is refused.
+    let split = places(&[&[("MA", 2)], &[], &[("MB", 2)]]);
+    assert!(found(&split, &[&pair]).is_empty());
+    // MA in the upper and the lower row, MB in the middle one: the gaps
+    // could bring them together, and move them apart.
+    let around = places(&[&[("MA", 1)], &[("MB", 2)], &[("MA", 1)]]);
+    assert_eq!(
+        found(&around, &[&pair]),
+        [Uncentred::Rows {
+            members: "MA/MB".into(),
+            top: 0,
+            bottom: 2,
+            gaps: vec![0, 1],
+        }]
+    );
+    // MC in MA's row alone, as MA is: MA and MB aren't compared, nor MC
+    // and MB, and MC moves as MA does, so nothing.
+    let beside = places(&[&[("MA", 2), ("MC", 1)], &[], &[("MB", 2)]]);
+    assert!(found(&beside, &[&three]).is_empty());
+    // MC in both of MA's and MB's rows: MA and MB still aren't compared,
+    // but each is with MC, whose rows are neither all above nor all below
+    // theirs, in other shares.
+    let ratioed = places(&[&[("MA", 2), ("MC", 1)], &[], &[("MB", 2), ("MC", 1)]]);
+    assert_eq!(
+        found(&ratioed, &[&three]),
+        [Uncentred::Rows {
+            members: "MA/MB/MC".into(),
+            top: 0,
+            bottom: 2,
+            gaps: vec![0, 1],
+        }]
+    );
+}
+
+#[test]
+fn members_in_frames_one_left_of_the_other_are_not_compared() {
+    // MA in the left frame, MB in the right one, the gap between the frames
+    // and the gap in the left frame derived: the frames keep their centroids
+    // apart across.
+    let names = ["a", "b", "c"];
+    let frames = ["left", "left", "right"];
+    let members = vec!["MA".to_string(), "MB".to_string()];
+    let groups: [&[String]; 1] = [&members];
+    let together = [vec![0]];
+    let placement = |places| Placement {
+        names: &names,
+        row_frames: &frames,
+        places,
+        adjacent: &[(0, 1)],
+        free: &[true],
+        frame_names: &["left", "right"],
+        frames_free: &[true],
+        align: Some(&Align::Top),
+        together: &together,
+    };
+    let apart = places(&[&[("MA", 1)], &[("MA", 1)], &[("MB", 2)]]);
+    assert!(uncentred(&placement(&apart), &groups).is_empty());
+    // MB in a row of the left frame too: compared, and refused for the gap
+    // in the left frame.
+    let shared = places(&[&[("MA", 2)], &[("MB", 1)], &[("MB", 1)]]);
+    assert_eq!(
+        uncentred(&placement(&shared), &groups),
+        [Uncentred::Rows {
+            members: "MA/MB".into(),
+            top: 0,
+            bottom: 2,
+            gaps: vec![0],
+        }]
+    );
 }
