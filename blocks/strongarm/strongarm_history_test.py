@@ -229,7 +229,7 @@ class HistoryTest(unittest.TestCase):
                 # checking that saving them did not change the production
                 # classifications.
                 del parameters.precharged[:]
-                parameters.precharged.extend(Probe(name=f"DUT.{net}") for net in _ROOTS)
+                parameters.precharged.extend(Probe(name=f"DUT/{net}") for net in _ROOTS)
                 captured = self._cycles(requests, parameters, pdk)
                 for index in (1, 4):
                     level = value_in(captured[index].precharge_level, "V")

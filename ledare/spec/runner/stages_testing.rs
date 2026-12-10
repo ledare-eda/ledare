@@ -187,7 +187,7 @@ pub fn bindings(fixture: &compile::Fixture, simulation: &compile::Simulation) ->
         }
     }
     for probe in &simulation.probes {
-        let path: Vec<&str> = probe.split('.').collect();
+        let path: Vec<&str> = probe.split('/').collect();
         found.probes.push(bound(&path, &path));
     }
     for kept in &simulation.kept {

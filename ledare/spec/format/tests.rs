@@ -3268,8 +3268,9 @@ fn a_driver_chains_a_gate_of_several_inputs_through_the_one_that_it_names() {
 
 #[test]
 fn a_probe_binds_a_net_inside_the_block_under_test() {
-    // By its path, the block's element's name and the net's; the net
-    // inside the block the type's program finds, which the checker can't.
+    // By its path, the block's element's name and the net's, joined by a
+    // slash; the net inside the block the type's program finds, which the
+    // checker can't.
     let levels = "operating_point(buffer, voltages = [\"out\"], currents = [\"VDD\", \"VIN\"])";
     let probed = |probes: &str| {
         bench_with(
@@ -3279,7 +3280,7 @@ fn a_probe_binds_a_net_inside_the_block_under_test() {
             ),
         )
     };
-    assert_eq!(probed("[\"DUT.mid\"]"), Vec::<String>::new());
+    assert_eq!(probed("[\"DUT/mid\"]"), Vec::<String>::new());
     // Its voltage is the instance's by its path inside the instance,
     // beside the nets', a net's name that holds a dot whole.
     let level = "within(levels.voltages[\"out\"]";
@@ -3294,31 +3295,43 @@ fn a_probe_binds_a_net_inside_the_block_under_test() {
         diagnostics(&bench, &replaced(SPEC, level, read))
     };
     assert_eq!(
-        with_probe("DUT.mid", "within(levels.voltages[\"mid\"]"),
+        with_probe("DUT/mid", "within(levels.voltages[\"mid\"]"),
         Vec::<String>::new()
     );
     assert_eq!(
-        with_probe("DUT.mid", "within(levels.voltages[\"tail\"]"),
+        with_probe("DUT/mid", "within(levels.voltages[\"tail\"]"),
         ["spec:23:24: levels.voltages has no \"tail\": its instance reads voltages of out and mid"]
     );
     assert_eq!(
-        with_probe("DUT.R1.b", "within(levels.voltages[\"R1.b\"]"),
+        with_probe("DUT/R1.b", "within(levels.voltages[\"R1.b\"]"),
         Vec::<String>::new()
     );
     assert_eq!(
-        with_probe("DUT.R1.b", "within(levels.voltages[\"b\"]"),
+        with_probe("DUT/R1.b", "within(levels.voltages[\"b\"]"),
         ["spec:23:24: levels.voltages has no \"b\": its instance reads voltages of out and R1.b"]
+    );
+    // A path inside an instance of the block is its key whole, `X1/mid`.
+    assert_eq!(
+        with_probe("DUT/X1/mid", "within(levels.voltages[\"X1/mid\"]"),
+        Vec::<String>::new()
+    );
+    // The dotted form is a path of no instance, refused as any other.
+    assert_eq!(
+        probed("[\"DUT.mid\"]"),
+        [
+            "bench:57:100: DUT.mid isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT/tail: its block under test is DUT"
+        ]
     );
     assert_eq!(
         probed("[\"mid\"]"),
         [
-            "bench:57:100: mid isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
+            "bench:57:100: mid isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT/tail: its block under test is DUT"
         ]
     );
     assert_eq!(
         probed("[\"VIN.p\"]"),
         [
-            "bench:57:100: VIN.p isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT.tail: its block under test is DUT"
+            "bench:57:100: VIN.p isn't a net inside buffer's block under test, where probes binds a net inside the block under test, by its path, as DUT/tail: its block under test is DUT"
         ]
     );
 }

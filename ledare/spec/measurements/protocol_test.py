@@ -303,7 +303,7 @@ class SimulationPlanTest(unittest.TestCase):
                 Tran(2e-9, 5e-6, max_step_s=5e-10, method="gear"),
                 Noise("out", "VIN", 10.0, 1e8, 15),
             ),
-            probes=("X1.mid", "X1.X2.tail"),
+            probes=("X1/mid", "X1/X2/tail"),
             drives=(
                 drive("VIN", 0.5, ac=1.0, transient=pulsed),
                 drive("VDD", 1.8, transient=pwl),
@@ -362,7 +362,7 @@ class SimulationPlanTest(unittest.TestCase):
                     )
                 ),
             ],
-            probes=["X1.mid", "X1.X2.tail"],
+            probes=["X1/mid", "X1/X2/tail"],
             drives=[
                 compile_pb2.Drive(
                     source="VIN",

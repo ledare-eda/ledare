@@ -98,15 +98,18 @@ and a LoopGain one in unity feedback, whose response T it makes the loop gain T
 - **Roles** are fields of the parameters whose type is `ledare.Net`, a net of
   the fixture's testbench's own module, `ledare.Source`, an independent voltage
   source there, or `ledare.Probe`, a net inside the block under test by its
-  path, `DUT.tail` (`roles.proto`); a role may be repeated, as OperatingPoint's.
-  The type reads a role through its fixture, `fixture.net(parameters.output)`,
-  `fixture.source(parameters.source)` or `fixture.probe(probe)`, which refuse a
-  name that the fixture doesn't have of the role's kind, and the program refuses
-  an instance whose singular role is unbound before it calls the type. A probe
-  the type saves (`Simulation.probes`), reads where `fixture.probe(probe)` finds
-  it, `result.v(probed.net, inside=probed.inside)`, as the simulator walks to
-  it, and gives by its path inside its instance, `probed.name`, `tail`, beside
-  the nets' figures of its kind. Never name a net by convention.
+  path, `DUT/tail`, its instances and its net joined by a slash, `DUT/X1/mid`,
+  and `DUT/R1.b` of a net whose name holds a dot (`roles.proto`); a role may be
+  repeated, as OperatingPoint's. The type reads a role through its fixture,
+  `fixture.net(parameters.output)`, `fixture.source(parameters.source)` or
+  `fixture.probe(probe)`, which refuse a name that the fixture doesn't have of
+  the role's kind, and the program refuses an instance whose singular role is
+  unbound before it calls the type. A probe the type saves
+  (`Simulation.probes`), reads where `fixture.probe(probe)` finds it,
+  `result.v(probed.net, inside=probed.inside)`, as the simulator walks to it,
+  and gives by its path inside its instance, `probed.name`, `tail` of `DUT/tail`
+  and `X1/mid` of `DUT/X1/mid`, beside the nets' figures of its kind. Never name
+  a net by convention.
 
 - **The fixture** is a view of the testbench (`Fixture`, wrapping
   `protocol.proto`'s `FixtureView`): the testbench's own module's nets
@@ -681,7 +684,7 @@ response = testing.call(
         parameters=protocol.pack(parameters),
         extract=protocol_pb2.Extract(results=sim_results),
     ),
-    probes=("DUT.R1.b",),
+    probes=("DUT/R1.b",),
 )
 ```
 

@@ -172,7 +172,7 @@ pub(crate) fn placed_in(bench: &Package, dut: &Package) -> Result<(Instance, Vec
 }
 
 /// The nets inside the block, each by the path of instances to it in
-/// `bench`, "DUT.X1.mid", which the operating point of `bench` probes so
+/// `bench`, "DUT/X1/mid", which the operating point of `bench` probes so
 /// that `held_devices` reads them, sorted, each once (operating_point.py's
 /// `current_probes`).
 pub fn current_probes(bench: &Package, dut: &Package) -> Result<Vec<String>, Raised> {
@@ -181,7 +181,7 @@ pub fn current_probes(bench: &Package, dut: &Package) -> Result<Vec<String>, Rai
         .iter()
         .flat_map(|f| f.nets.iter())
         .filter(|(_, at)| at.len() > 1)
-        .map(|(_, at)| at.join("."))
+        .map(|(_, at)| at.join("/"))
         .collect();
     Ok(probes.into_iter().collect())
 }

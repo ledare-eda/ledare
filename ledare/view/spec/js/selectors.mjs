@@ -195,8 +195,8 @@ function binds([, kind, names], it) {
   if (kind === "probe")
     return names.some(
       (n) =>
-        (it.kind === "part" && n.split(".")[0] === it.name) ||
-        (it.inner && n.split(".").slice(1).join(".") === it.inner),
+        (it.kind === "part" && n.split("/")[0] === it.name) ||
+        (it.inner && n.split("/").slice(1).join(".") === it.inner),
     );
   return it.kind === "net" && names.includes(it.name);
 }

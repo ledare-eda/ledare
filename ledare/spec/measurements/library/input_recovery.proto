@@ -46,7 +46,7 @@ message InputRecoveryResult {
   // the steps that the type gives (input_recovery.py).
   ledare.Quantity recovery = 1 [(ledare.dimension) = "V"];
   // Each node's least and greatest voltage over the transient, by its name,
-  // a probe's by its path inside its instance, `tail` of `DUT.tail`: no two
+  // a probe's by its path inside its instance, `tail` of `DUT/tail`: no two
   // of one name.
   map<string, ledare.Quantity> least = 2 [(ledare.dimension) = "V"];
   map<string, ledare.Quantity> greatest = 3 [(ledare.dimension) = "V"];

@@ -152,7 +152,7 @@ class InputRecoveryTest(unittest.TestCase):
         """Half the small input; inp from half the large input below the
         common mode to as much above, and the divider's middle half of
         that, within a percent."""
-        parameters = _parameters(nodes=("inp",), probes=("DUT.mid",))
+        parameters = _parameters(nodes=("inp",), probes=("DUT/mid",))
         found = unpack(
             measured("input_recovery", parameters, _resistive(), _PDK),
             InputRecoveryResult,
@@ -176,7 +176,7 @@ class InputRecoveryTest(unittest.TestCase):
         """Three shared-time panels, all result quantities placed (singular
         and both maps), curves matching what `extract` read, and every marker
         on its curve matching `extract` member by member."""
-        parameters = _parameters(nodes=("inp",), probes=("DUT.mid",))
+        parameters = _parameters(nodes=("inp",), probes=("DUT/mid",))
         packed, figure = shown("input_recovery", parameters, _resistive(), _PDK)
         found = unpack(packed, InputRecoveryResult)
 

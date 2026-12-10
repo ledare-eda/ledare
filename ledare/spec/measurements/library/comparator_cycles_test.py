@@ -171,7 +171,7 @@ def _parameters(
         supply=Source(name="VDD"),
         clock=Source(name="VCLK"),
         other_clocks=[Source(name="VCLKB")],
-        precharged=[Probe(name="DUT.mid")],
+        precharged=[Probe(name="DUT/mid")],
         differences=[Quantity(value=d, unit="V") for d in differences],
         commit_fraction=Quantity(value=0.1, unit="1"),
     )
@@ -256,7 +256,7 @@ def _synthetic_fixture() -> Fixture:
         fixture_view(
             fixture_proto(built),
             _PDK,
-            ("DUT.n1", "DUT.n2", "DUT.n3"),
+            ("DUT/n1", "DUT/n2", "DUT/n3"),
         )
     )
 
@@ -872,7 +872,7 @@ class ComparatorCyclesTest(unittest.TestCase):
         `min` in probe order even when a probe is NaN."""
         fixture = _synthetic_fixture()
         measurement = ComparatorCycles()
-        parameters = _synthetic_parameters([1e-3], precharged=["DUT.n1", "DUT.n2"])
+        parameters = _synthetic_parameters([1e-3], precharged=["DUT/n1", "DUT/n2"])
         t = np.array([0.0, 4.8e-9, 5.0e-9, 9.8e-9, 10.0e-9])
         outp = np.full_like(t, _V)
         outn = np.array([_V, _V, _V, 0.0, 0.0])
@@ -935,7 +935,7 @@ class ComparatorCyclesTest(unittest.TestCase):
         edge_middle = 5.0e-9 + _EDGE / 2
 
         # Two probes crossing at 2.4 ns with y = 2.0 V.
-        p2 = _synthetic_parameters([1e-3], precharged=["DUT.n1", "DUT.n2"])
+        p2 = _synthetic_parameters([1e-3], precharged=["DUT/n1", "DUT/n2"])
         res2 = _synthetic_results(
             t,
             {
@@ -960,7 +960,7 @@ class ComparatorCyclesTest(unittest.TestCase):
         # Three probes: n1=[0, 3], n2=[1, 1], n3=[3, 0] on [0, 4.8 ns].
         # Lower envelope has vertices at 1.6 ns (1.0 V) and 3.2 ns (1.0 V), and
         # stays at 1.0 V at 2.4 ns (n1/n3 cross above n2 at 1.5 V, not emitted).
-        p3 = _synthetic_parameters([1e-3], precharged=["DUT.n1", "DUT.n2", "DUT.n3"])
+        p3 = _synthetic_parameters([1e-3], precharged=["DUT/n1", "DUT/n2", "DUT/n3"])
         res3 = _synthetic_results(
             t,
             {

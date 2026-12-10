@@ -93,14 +93,14 @@ bench(
         "op_low": operating_point(
             low_in,
             voltages = ["out"],
-            probes = ["DUT.XBUF.mid", "DUT.n1"],
-            doc = "Operating point with low input, probing `XBUF.mid` and `n1`.",
+            probes = ["DUT/XBUF/mid", "DUT/n1"],
+            doc = "Operating point with low input, probing `XBUF/mid` and `n1`.",
         ),
         "op_high": operating_point(
             high_in,
             voltages = ["out"],
-            probes = ["DUT.XBUF.mid", "DUT.n1"],
-            doc = "Operating point with high input, probing `XBUF.mid` and `n1`.",
+            probes = ["DUT/XBUF/mid", "DUT/n1"],
+            doc = "Operating point with high input, probing `XBUF/mid` and `n1`.",
         ),
         "delay": propagation_delay(
             cycled,

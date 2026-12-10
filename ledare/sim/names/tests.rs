@@ -767,7 +767,7 @@ fn dd1_beside_d1_on_both_pdks_cell_vocabularies() {
     assert_eq!(gf_dut_cards.get("DD1"), Some("D1"));
     assert_eq!(gf_dut_cards.get("XM1"), Some("M1"));
 
-    let gf_probed = probed_with(&gf_pkg, "DUT.DD1.mid", |_| unreachable!()).unwrap();
+    let gf_probed = probed_with(&gf_pkg, "DUT/DD1/mid", |_| unreachable!()).unwrap();
     let gf_card = |module: &str, instance: &str| {
         let table = match module {
             "tb" => &gf_top_cards,
@@ -814,7 +814,7 @@ fn dd1_beside_d1_on_both_pdks_cell_vocabularies() {
     assert_eq!(sky_dut_cards.get("XD1"), Some("D1"));
     assert_eq!(sky_dut_cards.get("XM1"), Some("M1"));
 
-    let sky_probed = probed_with(&sky_pkg, "DUT.DD1.mid", |_| unreachable!()).unwrap();
+    let sky_probed = probed_with(&sky_pkg, "DUT/DD1/mid", |_| unreachable!()).unwrap();
     let sky_card = |module: &str, instance: &str| {
         let table = match module {
             "tb" => &sky_top_cards,
@@ -1140,10 +1140,10 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
         ..Default::default()
     };
 
-    // Both `DUT.X1.mid` and `DUT.XX1.mid` resolve to node `XX1.mid` inside
+    // Both `DUT/X1/mid` and `DUT/XX1.mid` resolve to node `XX1.mid` inside
     // `DUT`, giving the same identity `[DUT, XX1.mid]` (`v(DUT.XX1\.mid)`)
     // while keeping each caller's own `inside` and `net`.
-    let by_schematic_path = probed(&pkg, "DUT.X1.mid").unwrap();
+    let by_schematic_path = probed(&pkg, "DUT/X1/mid").unwrap();
     assert_eq!(by_schematic_path.inside, vec!["DUT", "X1"]);
     assert_eq!(by_schematic_path.net, "mid");
     assert_eq!(
@@ -1167,7 +1167,7 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
         r"v(DUT.XX1\.mid)"
     );
 
-    let by_extracted_node = probed(&pkg, "DUT.XX1.mid").unwrap();
+    let by_extracted_node = probed(&pkg, "DUT/XX1.mid").unwrap();
     assert_eq!(by_extracted_node.inside, vec!["DUT"]);
     assert_eq!(by_extracted_node.net, "XX1.mid");
     assert_eq!(by_extracted_node.steps, by_schematic_path.steps);
@@ -1186,7 +1186,7 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
     );
 
     // Deeper nested extracted node `XX1.XY.tail`.
-    let deeper = probed(&pkg, "DUT.X1.Y.tail").unwrap();
+    let deeper = probed(&pkg, "DUT/X1/Y/tail").unwrap();
     assert_eq!(deeper.inside, vec!["DUT", "X1", "Y"]);
     assert_eq!(deeper.net, "tail");
     assert_eq!(deeper.instances(), vec!["DUT"]);
@@ -1201,16 +1201,16 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
     );
 
     // Top-level net `DUT.mid` is refused as a probe (it is already saved as
-    // `v(DUT\.mid)`).
+    // `v(DUT\.mid)`): a path of a dot alone names a net of the testbench.
     let err = probed(&pkg, "DUT.mid").unwrap_err();
     assert!(err.contains("is not inside an instance"), "{err}");
 
     // Port inside extracted DUT is refused.
-    let err = probed(&pkg, "DUT.y").unwrap_err();
+    let err = probed(&pkg, "DUT/y").unwrap_err();
     assert!(err.contains("'y' is a port of dut_ext"), "{err}");
 
     // Missing net inside extracted DUT is refused.
-    let err = probed(&pkg, "DUT.missing").unwrap_err();
+    let err = probed(&pkg, "DUT/missing").unwrap_err();
     assert!(err.contains("dut_ext has no net 'missing'"), "{err}");
 }
 
@@ -1249,8 +1249,8 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         ..Default::default()
     };
 
-    // Single level: `DUT.mid` -> `[DUT, mid]` -> `v(DUT.mid)`.
-    let p1 = probed_with(&pkg, "DUT.mid", |_| unreachable!()).unwrap();
+    // Single level: `DUT/mid` -> `[DUT, mid]` -> `v(DUT.mid)`.
+    let p1 = probed_with(&pkg, "DUT/mid", |_| unreachable!()).unwrap();
     assert_eq!(p1.inside, vec!["DUT"]);
     assert_eq!(p1.net, "mid");
     assert_eq!(p1.path_with(uncontested_card).unwrap(), vec!["DUT", "mid"]);
@@ -1262,8 +1262,8 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         "v(DUT.mid)"
     );
 
-    // Nested: `DUT.X1.mid` -> `[DUT, X1, mid]` -> `v(DUT.X1.mid)`.
-    let p2 = probed_with(&pkg, "DUT.X1.mid", |_| unreachable!()).unwrap();
+    // Nested: `DUT/X1/mid` -> `[DUT, X1, mid]` -> `v(DUT.X1.mid)`.
+    let p2 = probed_with(&pkg, "DUT/X1/mid", |_| unreachable!()).unwrap();
     assert_eq!(p2.inside, vec!["DUT", "X1"]);
     assert_eq!(p2.net, "mid");
     assert_eq!(
@@ -1278,8 +1278,8 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         "v(DUT.X1.mid)"
     );
 
-    // Dotted schematic net: `DUT.X1.M1.d` -> `[DUT, X1, M1.d]` -> `v(DUT.X1.M1\.d)`.
-    let p3 = probed_with(&pkg, "DUT.X1.M1.d", |_| unreachable!()).unwrap();
+    // Dotted schematic net: `DUT/X1/M1.d` -> `[DUT, X1, M1.d]` -> `v(DUT.X1.M1\.d)`.
+    let p3 = probed_with(&pkg, "DUT/X1/M1.d", |_| unreachable!()).unwrap();
     assert_eq!(p3.inside, vec!["DUT", "X1"]);
     assert_eq!(p3.net, "M1.d");
     assert_eq!(p3.node, "M1.d");
@@ -1291,8 +1291,8 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         r"v(DUT.X1.M1\.d)"
     );
 
-    // Bus net: `DUT.X1.d[3]` -> `[DUT, X1, d[3]]` -> `v(DUT.X1.d\[3\])`.
-    let p4 = probed_with(&pkg, "DUT.X1.d[3]", |_| unreachable!()).unwrap();
+    // Bus net: `DUT/X1/d[3]` -> `[DUT, X1, d[3]]` -> `v(DUT.X1.d\[3\])`.
+    let p4 = probed_with(&pkg, "DUT/X1/d[3]", |_| unreachable!()).unwrap();
     assert_eq!(
         p4.identity_with(Role::Op, uncontested_card)
             .unwrap()
@@ -1301,8 +1301,8 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         r"v(DUT.X1.d\[3\])"
     );
 
-    // A module's own dotted net `X1.mid` takes precedence over descending into
-    // instance `X1` (matching `probed.rs`).
+    // A module's own dotted net `X1.mid` is `DUT/X1.mid`, and instance `X1`'s
+    // net `mid` beside it `DUT/X1/mid` (matching `probed.rs`).
     let shadowed = Package {
         top: "tb".to_string(),
         modules: vec![
@@ -1333,7 +1333,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         ],
         ..Default::default()
     };
-    let p5 = probed_with(&shadowed, "DUT.X1.mid", |_| unreachable!()).unwrap();
+    let p5 = probed_with(&shadowed, "DUT/X1.mid", |_| unreachable!()).unwrap();
     assert_eq!(p5.inside, vec!["DUT"]);
     assert_eq!(p5.net, "X1.mid");
     assert_eq!(
@@ -1347,6 +1347,13 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
             .unwrap(),
         r"v(DUT.X1\.mid)"
     );
+    let p6 = probed_with(&shadowed, "DUT/X1/mid", |_| unreachable!()).unwrap();
+    assert_eq!(p6.inside, vec!["DUT", "X1"]);
+    assert_eq!(p6.net, "mid");
+    assert_eq!(
+        p6.path_with(uncontested_card).unwrap(),
+        vec!["DUT", "X1", "mid"]
+    );
 
     // Refusals match `probed.rs`.
     assert!(
@@ -1355,7 +1362,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
             .contains("is not inside an instance")
     );
     assert!(
-        probed_with(&pkg, "DUT.y", |_| unreachable!())
+        probed_with(&pkg, "DUT/y", |_| unreachable!())
             .unwrap_err()
             .contains("'y' is a port of dut")
     );
@@ -1365,9 +1372,15 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
             .contains("is an instance, not a net")
     );
     assert!(
-        probed_with(&pkg, "NOPE.mid", |_| unreachable!())
+        probed_with(&pkg, "NOPE/mid", |_| unreachable!())
             .unwrap_err()
-            .contains("tb has no instance 'NOPE' or net 'NOPE.mid'")
+            .ends_with("tb has no instance 'NOPE'")
+    );
+    // A dotted path names a net of the testbench, which it hasn't.
+    assert!(
+        probed_with(&pkg, "DUT.mid", |_| unreachable!())
+            .unwrap_err()
+            .contains("tb has no instance 'DUT.mid' or net 'DUT.mid'")
     );
     // A module of no cards has its ports alone.
     assert!(
@@ -1387,7 +1400,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
                 ],
                 ..Default::default()
             },
-            "DUT.mid",
+            "DUT/mid",
         )
         .unwrap_err()
         .contains("ext has no net 'mid'")
@@ -1420,7 +1433,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         ],
         ..Default::default()
     };
-    let bodyless_hit = probed(&bodyless_pkg, "DUT.X1.mid").unwrap();
+    let bodyless_hit = probed(&bodyless_pkg, "DUT/X1/mid").unwrap();
     assert_eq!(bodyless_hit.node, "XX1.mid");
     assert_eq!(
         bodyless_hit
@@ -1431,7 +1444,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         r"v(DUT.XX1\.mid)"
     );
     assert!(
-        probed(&bodyless_pkg, "LEAF.foo")
+        probed(&bodyless_pkg, "LEAF/foo")
             .unwrap_err()
             .contains("prim_leaf has no instance 'foo' or net 'foo'")
     );

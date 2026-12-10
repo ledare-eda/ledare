@@ -58,7 +58,7 @@ def inside(instance: str, name: str) -> str:
     """The name in a flat netlist of net or device `name` of instance
     `instance`: `XX1.mid` for net `mid` of `X1`. It is what ngspice names it
     when it flattens the schematic, where instance X1 is subcircuit XX1, so a
-    probe of `DUT.X1.mid` finds it before and after layout."""
+    probe of `DUT/X1/mid` finds it before and after layout."""
     return f"X{instance}.{name}"
 
 

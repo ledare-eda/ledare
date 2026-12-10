@@ -21,8 +21,8 @@
 //!    `stage1` as `X1` and extracted `stage2` as `X2`, with `XDRIVER` chaining
 //!    4 copies of `stage1`), proving `stage1` clones 5 times while single-placed
 //!    `stage2` keeps its name, all 6 extracted subcircuits get disjoint dealt
-//!    mismatch parameters, schematic net `DUT.mid` and internal cloned-Cards net
-//!    `DUT.X1.a_g` both probe cleanly, DUT operating-point devices join cleanly,
+//!    mismatch parameters, schematic net `DUT/mid` and internal cloned-Cards net
+//!    `DUT/X1/a_g` both probe cleanly, DUT operating-point devices join cleanly,
 //!    and stress read-back passes on `gf180mcuD` (12 instances, 12 fingers).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -790,7 +790,7 @@ fn driver_of_extracted_dut_monte_carlo_both_pdks() {
                 kind: Some(analysis::Kind::Op(Box::default())),
                 ..Default::default()
             }],
-            probes: vec!["XDRIVER.n1".to_string()],
+            probes: vec!["XDRIVER/n1".to_string()],
             ..Default::default()
         };
         let stage_sims = StageSimulations {
@@ -1102,8 +1102,8 @@ fn parallel_extracted_copies_get_independent_draws_both_pdks() {
 /// `buffer` placing extracted `stage1` as `X1` and extracted `stage2` as `X2`,
 /// driven by `XDRIVER` chaining 4 copies of `stage1`. `stage1` is placed 5 times
 /// and cloned per placement; `stage2` is placed once and keeps its original name;
-/// all 6 extracted placements get disjoint mismatch parameters; probes `DUT.mid`
-/// and cloned-Cards internal net `DUT.X1.a_g` resolve; DUT operating-point
+/// all 6 extracted placements get disjoint mismatch parameters; probes `DUT/mid`
+/// and cloned-Cards internal net `DUT/X1/a_g` resolve; DUT operating-point
 /// devices join cleanly; and `gf180mcuD` passes stress read-back (12 FETs).
 #[test]
 fn driver_of_extracted_child_stage_monte_carlo_both_pdks() {
@@ -1220,7 +1220,7 @@ fn driver_of_extracted_child_stage_monte_carlo_both_pdks() {
                 kind: Some(analysis::Kind::Op(Box::default())),
                 ..Default::default()
             }],
-            probes: vec!["DUT.mid".to_string(), "DUT.X1.a_g".to_string()],
+            probes: vec!["DUT/mid".to_string(), "DUT/X1/a_g".to_string()],
             ..Default::default()
         };
         let stage_sims = StageSimulations {

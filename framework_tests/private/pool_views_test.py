@@ -15,10 +15,11 @@ there before step 8 of proposals/done/measurement_api.md deleted it:
   in the calls' parameters, each where the Python walk found it;
 - the walk inside each fixture's instances, and inside dac_comparator's
   generated extraction on both PDKs, placed directly (`DUT`) and below a
-  schematic wrapper (`XWRAP.DUT`): each net inside, by its schematic's
+  schematic wrapper (`XWRAP/DUT`): each net inside, by its schematic's
   names, at each level, where the Python walk found it and by ngspice's
   name of it; and the refusals of a top net, an instance, a port, a missing
-  net and a missing nested instance, in the Python walk's words."""
+  net and a missing nested instance, in the Python walk's words, of paths
+  that a slash joins since proposals/looks.md, step 1."""
 
 from __future__ import annotations
 
@@ -73,10 +74,10 @@ _PARAMETER_MESSAGES = (
 # each: the instances that hold it, and its net there.
 _BOUND: dict[str, dict[str, tuple[tuple[str, ...], str]]] = {
     "buffer": {},
-    "double_tail": {"DUT.fn": (("DUT",), "fn"), "DUT.fp": (("DUT",), "fp")},
+    "double_tail": {"DUT/fn": (("DUT",), "fn"), "DUT/fp": (("DUT",), "fp")},
     "resistor_preamp": {
-        "DUT.ref": (("DUT",), "ref"),
-        "DUT.tail": (("DUT",), "tail"),
+        "DUT/ref": (("DUT",), "ref"),
+        "DUT/tail": (("DUT",), "tail"),
     },
     "strongarm": {},
 }
@@ -93,27 +94,29 @@ _PORT = (
 )
 # Of a module of cards, such as an extraction.
 _NO_NET = "probe '{path}': {module} has no net '{name}'"
-# Of a schematic's module.
+# Of a schematic's module, of a path's last part, and of an instance before
+# it.
 _NO_INSTANCE_OR_NET = (
-    "probe '{path}': {module} has no instance '{first}' or net '{name}'"
+    "probe '{path}': {module} has no instance '{name}' or net '{name}'"
 )
+_NO_INSTANCE = "probe '{path}': {module} has no instance '{first}'"
 
 # Each net inside dac_comparator's extraction that its schematic names, as
 # the Python walk answered of it, placed directly and below a wrapper.
 _DAC_COMPARATOR_NETS = {
     "DUT": {
-        "DUT.XC.M1.d": Probed(("DUT", "XC"), "M1.d", "v(xDUT.XXC.M1.d)"),
-        "DUT.XC.M10.d": Probed(("DUT", "XC"), "M10.d", "v(xDUT.XXC.M10.d)"),
-        "DUT.XC.tail": Probed(("DUT", "XC"), "tail", "v(xDUT.XXC.tail)"),
+        "DUT/XC/M1.d": Probed(("DUT", "XC"), "M1.d", "v(xDUT.XXC.M1.d)"),
+        "DUT/XC/M10.d": Probed(("DUT", "XC"), "M10.d", "v(xDUT.XXC.M10.d)"),
+        "DUT/XC/tail": Probed(("DUT", "XC"), "tail", "v(xDUT.XXC.tail)"),
     },
-    "XWRAP.DUT": {
-        "XWRAP.DUT.XC.M1.d": Probed(
+    "XWRAP/DUT": {
+        "XWRAP/DUT/XC/M1.d": Probed(
             ("XWRAP", "DUT", "XC"), "M1.d", "v(xXWRAP.xDUT.XXC.M1.d)"
         ),
-        "XWRAP.DUT.XC.M10.d": Probed(
+        "XWRAP/DUT/XC/M10.d": Probed(
             ("XWRAP", "DUT", "XC"), "M10.d", "v(xXWRAP.xDUT.XXC.M10.d)"
         ),
-        "XWRAP.DUT.XC.tail": Probed(
+        "XWRAP/DUT/XC/tail": Probed(
             ("XWRAP", "DUT", "XC"), "tail", "v(xXWRAP.xDUT.XXC.tail)"
         ),
     },
@@ -126,12 +129,12 @@ _DAC_COMPARATOR_NETS = {
 _DAC_COMPARATOR_NO_NET = (
     "XC",
     "XP",
-    "XC.no_such_net",
-    "XC.X99.no_such_net",
-    "XC.inp",
-    "XC.M1",
-    "XC.tail.no_such_net",
-    "xc.tail",
+    "XC/no_such_net",
+    "XC/X99/no_such_net",
+    "XC/inp",
+    "XC/M1",
+    "XC/tail/no_such_net",
+    "xc/tail",
 )
 
 
@@ -238,7 +241,7 @@ def _nets_inside(
     for net in module.netlist.nets:
         if net not in ports:
             vector = f"v({'.'.join([*names, net])})"
-            yield ".".join([*inside, net]), Probed(tuple(inside), net, vector)
+            yield "/".join([*inside, net]), Probed(tuple(inside), net, vector)
     for instance in module.netlist.instances:
         yield from _nets_inside(
             modules,
@@ -271,20 +274,21 @@ def _walks(fixture: compile_pb2.Fixture) -> dict[str, Probed | str]:
         )
         walks[instance.name] = _INSTANCE.format(path=instance.name)
         for port in child.ports[:3]:
-            path = f"{instance.name}.{port.name}"
+            path = f"{instance.name}/{port.name}"
             walks[path] = _PORT.format(path=path, name=port.name, module=child.name)
         in_spice = child.WhichOneof("body") == "cards"
         if not in_spice:
             for nested in child.netlist.instances:
-                path = f"{instance.name}.{nested.name}"
+                path = f"{instance.name}/{nested.name}"
                 walks[path] = _INSTANCE.format(path=path)
-        for name in ("no_such_net", "X99.no_such_net"):
-            path = f"{instance.name}.{name}"
+        for name in ("no_such_net", "X99/no_such_net"):
+            path = f"{instance.name}/{name}"
+            first, *rest = name.split("/")
             walks[path] = (
                 _NO_NET.format(path=path, module=child.name, name=name)
                 if in_spice
-                else _NO_INSTANCE_OR_NET.format(
-                    path=path, module=child.name, first=name.split(".")[0], name=name
+                else (_NO_INSTANCE if rest else _NO_INSTANCE_OR_NET).format(
+                    path=path, module=child.name, first=first, name=name
                 )
             )
     return walks
@@ -404,7 +408,8 @@ class PoolViewsTest(unittest.TestCase):
                 )
                 for path in paths:
                     self.assertEqual(
-                        walks[path], Probed(*_BOUND[block][path], f"v(x{path})")
+                        walks[path],
+                        Probed(*_BOUND[block][path], f"v(x{path.replace('/', '.')})"),
                     )
                 self._assert_walks(fixture.testbench, walks, label)
         registered: set[str] = set()
@@ -431,7 +436,7 @@ class PoolViewsTest(unittest.TestCase):
             )
             for wrapped in (False, True):
                 fixture = _dac_comparator(extraction, schematic, wrapped=wrapped)
-                at = "XWRAP.DUT" if wrapped else "DUT"
+                at = "XWRAP/DUT" if wrapped else "DUT"
                 module = fixture.testbench.modules[0].name
                 walks = _walks(fixture)
                 # Its schematic names three nets inside: `walks` holds them
@@ -446,18 +451,18 @@ class PoolViewsTest(unittest.TestCase):
                 )
                 walks.update(
                     {
-                        f"{at}.{name}": _NO_NET.format(
-                            path=f"{at}.{name}", module=module, name=name
+                        f"{at}/{name}": _NO_NET.format(
+                            path=f"{at}/{name}", module=module, name=name
                         )
                         for name in (
                             "no_such_net",
-                            "X99.no_such_net",
+                            "X99/no_such_net",
                             *_DAC_COMPARATOR_NO_NET,
                         )
                     }
                 )
-                walks[f"{at}.topp"] = _PORT.format(
-                    path=f"{at}.topp", name="topp", module=module
+                walks[f"{at}/topp"] = _PORT.format(
+                    path=f"{at}/topp", name="topp", module=module
                 )
                 self._assert_walks(
                     fixture.testbench, walks, f"dac_comparator {pdk_name} {at}"

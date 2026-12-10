@@ -897,7 +897,7 @@ export function curveTab(row, pick) {
 // case: Ledare's label (sim_label's `label`), each component with its `\`,
 // `.`, `(`, `)`, `[` and `]` escaped by a `\` and joined by `.`, with its
 // escapes taken away, so that a probe of a net whose own name holds a `.`,
-// `DUT.mid.tap` of the net `mid.tap`, is found as `v(DUT.mid\.tap)`, which
+// `DUT/mid.tap` of the net `mid.tap`, is found as `v(DUT.mid\.tap)`, which
 // a split of the probe's spelling at its dots would miss. No two vectors
 // of a plot spell alike: the compile program resolves a probe's spelling
 // to one net, and an analysis saves no other net inside an instance.
@@ -908,13 +908,16 @@ function spelledOf(label) {
 // The vectors that a measurement's roles name, as their labels in its plots
 // spell them (`spelledOf`): a net's voltage, `v(out)`; a voltage source's
 // current, `i(VIN)`; a probe's voltage, as the role spells it, its
-// instance and its net, `v(DUT.mid)`.
+// instances and its net joined by a `.` where its path joins them by a `/`,
+// `v(DUT.mid)` of `DUT/mid`.
 function roleVectors(instance) {
   const found = [];
   for (const [, binds, names] of (data.measurements[instance] || {}).roles ||
     []) {
-    for (const name of names)
-      found.push((binds === "source" ? "i(" : "v(") + name + ")");
+    for (const name of names) {
+      const spelled = binds === "probe" ? name.replaceAll("/", ".") : name;
+      found.push((binds === "source" ? "i(" : "v(") + spelled + ")");
+    }
   }
   return found.map((label) => label.toLowerCase());
 }

@@ -574,7 +574,7 @@ class CaptureTest(unittest.TestCase):
                     sorted(point),
                     sorted(["i(vvdd)", "i(vvin)", "v(in)", "v(out)", "v(vdd)", *inner]),
                 )
-                probes = ["DUT.mid", "DUT.X1.n1", "DUT.X2.n1"]
+                probes = ["DUT/mid", "DUT/X1/n1", "DUT/X2/n1"]
                 fixture = fixture_proto(bench)
                 planned = measured.compiled(
                     fixture,
@@ -587,7 +587,7 @@ class CaptureTest(unittest.TestCase):
                     .sessions
                 )
                 for vector, probe in zip(inner, probes, strict=True):
-                    *inside, net = probe.split(".")
+                    *inside, net = probe.split("/")
                     self.assertAlmostEqual(
                         point[vector], probed.scalar_v(net, inside), places=9
                     )

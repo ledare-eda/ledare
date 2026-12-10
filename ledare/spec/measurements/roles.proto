@@ -32,10 +32,11 @@ message Source {
 }
 
 // A net inside an instance of the fixture's testbench, by its path there,
-// the instance's name and the net's, `DUT.tail`, as the probe walk takes
-// it, a net's name before an instance's (ledare/sim/compile/probed.rs): a net of
-// the block under test, which a type saves as a probe and gives by its path
-// inside the instance, `tail`.
+// the instance's name, any instances' inside it and the net's, joined by a
+// slash, `DUT/tail` and `DUT/X1/mid`, as the probe walk takes it, the last
+// part the net (ledare/sim/compile/probed.rs): a net of the block under
+// test, which a type saves as a probe and gives by its path inside the
+// instance, `tail` and `X1/mid`.
 message Probe {
   string name = 1;
 }

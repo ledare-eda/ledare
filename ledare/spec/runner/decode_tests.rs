@@ -188,7 +188,7 @@ fn probes_inside_extracted_block_at_multiple_levels() {
     let package = bench_with_dut("gnd", "top_extracted", vec![extracted_multilevel()]);
 
     assert_eq!(
-        probed(&package, "DUT.mid").expect("level 1"),
+        probed(&package, "DUT/mid").expect("level 1"),
         Probed {
             inside: vec!["DUT".to_string()],
             net: "mid".to_string(),
@@ -196,7 +196,7 @@ fn probes_inside_extracted_block_at_multiple_levels() {
         }
     );
     assert_eq!(
-        probed(&package, "DUT.X1.mid").expect("level 2"),
+        probed(&package, "DUT/X1/mid").expect("level 2"),
         Probed {
             inside: vec!["DUT".to_string(), "X1".to_string()],
             net: "mid".to_string(),
@@ -204,7 +204,7 @@ fn probes_inside_extracted_block_at_multiple_levels() {
         }
     );
     assert_eq!(
-        probed(&package, "DUT.X1.X2.tail").expect("level 3"),
+        probed(&package, "DUT/X1/X2/tail").expect("level 3"),
         Probed {
             inside: vec!["DUT".to_string(), "X1".to_string(), "X2".to_string()],
             net: "tail".to_string(),
@@ -212,7 +212,7 @@ fn probes_inside_extracted_block_at_multiple_levels() {
         }
     );
     assert_eq!(
-        probed(&package, "DUT.X1.R1.b").expect("dotted net at level 2"),
+        probed(&package, "DUT/X1/R1.b").expect("dotted net at level 2"),
         Probed {
             inside: vec!["DUT".to_string(), "X1".to_string()],
             net: "R1.b".to_string(),
@@ -221,19 +221,19 @@ fn probes_inside_extracted_block_at_multiple_levels() {
     );
     // Refusals matching simulator_test.py.
     assert!(
-        probed(&package, "DUT.y")
+        probed(&package, "DUT/y")
             .expect_err("port refused")
             .contains("is a port of top_extracted")
     );
     assert!(
-        probed(&package, "DUT.R0")
+        probed(&package, "DUT/R0")
             .expect_err("element name refused")
             .contains("has no net 'R0'")
     );
     assert!(
-        probed(&package, "DUT.X1.X2.nope")
+        probed(&package, "DUT/X1/X2/nope")
             .expect_err("missing deep net refused")
-            .contains("has no net 'X1.X2.nope'")
+            .contains("has no net 'X1/X2/nope'")
     );
     assert!(
         probed(&package, "out")
@@ -249,11 +249,11 @@ fn probes_inside_extracted_block_at_multiple_levels() {
     // Decode all multi-level probes from a raw plot, deduplicating repeats.
     let fixture = fixture_of(package);
     let probes = vec![
-        "DUT.mid".to_string(),
-        "DUT.X1.mid".to_string(),
-        "DUT.X1.X2.tail".to_string(),
-        "DUT.X1.R1.b".to_string(),
-        "DUT.X1.X2.tail".to_string(),
+        "DUT/mid".to_string(),
+        "DUT/X1/mid".to_string(),
+        "DUT/X1/X2/tail".to_string(),
+        "DUT/X1/R1.b".to_string(),
+        "DUT/X1/X2/tail".to_string(),
     ];
     let mut cache = LookupCache::new();
     let lookup = cache
@@ -319,7 +319,7 @@ fn probes_inside_a_module_of_an_extractions_cards() {
         circuit_cards::of_extraction(&multilevel_extraction()).unwrap(),
     )));
     let fixture = fixture_of(bench_with_dut("gnd", "top_extracted", vec![module]));
-    let probes = ["DUT.mid", "DUT.X1.mid", "DUT.X1.X2.tail", "DUT.X1.R1.b"].map(String::from);
+    let probes = ["DUT/mid", "DUT/X1/mid", "DUT/X1/X2/tail", "DUT/X1/R1.b"].map(String::from);
     let vectors = [
         "v(xDUT.mid)",
         "v(xDUT.XX1.mid)",
@@ -342,9 +342,9 @@ fn probes_inside_a_module_of_an_extractions_cards() {
     let view = fixture_view(&fixture, &probes).expect("view");
     assert_eq!(view.probes.len(), 4);
     assert!(
-        Lookup::for_fixture(&fixture, &["DUT.X1.nope".to_string()])
+        Lookup::for_fixture(&fixture, &["DUT/X1/nope".to_string()])
             .expect_err("missing net refused")
-            .contains("has no net 'X1.nope'")
+            .contains("has no net 'X1/nope'")
     );
     // The fixture's module of the same cards has the same nodes.
     let same = fixture_of(bench_with_dut(
@@ -362,10 +362,10 @@ fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
     let view = fixture_view(
         &fixture,
         &[
-            "DUT.X1.X2.tail".to_string(),
-            "DUT.mid".to_string(),
-            "DUT.X1.R1.b".to_string(),
-            "DUT.mid".to_string(),
+            "DUT/X1/X2/tail".to_string(),
+            "DUT/mid".to_string(),
+            "DUT/X1/R1.b".to_string(),
+            "DUT/mid".to_string(),
         ],
     )
     .expect("fixture view");
@@ -392,9 +392,9 @@ fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
     assert_eq!(
         probes,
         vec![
-            ("DUT.X1.R1.b", vec!["DUT", "X1"], "R1.b"),
-            ("DUT.X1.X2.tail", vec!["DUT", "X1", "X2"], "tail"),
-            ("DUT.mid", vec!["DUT"], "mid"),
+            ("DUT/X1/R1.b", vec!["DUT", "X1"], "R1.b"),
+            ("DUT/X1/X2/tail", vec!["DUT", "X1", "X2"], "tail"),
+            ("DUT/mid", vec!["DUT"], "mid"),
         ]
     );
 
@@ -411,14 +411,14 @@ fn fixture_view_exposes_nets_ground_voltage_sources_and_sorted_probes() {
 #[test]
 fn fixture_view_refuses_invalid_probe_or_missing_ground() {
     let fixture = fixture_of(bench_with_dut("gnd", "halves", vec![schematic_halves()]));
-    let missing = fixture_view(&fixture, &["DUT.nope".to_string()])
+    let missing = fixture_view(&fixture, &["DUT/nope".to_string()])
         .expect_err("missing probe must be refused");
     assert!(
         missing.contains("has no instance 'nope' or net 'nope'"),
         "{missing}"
     );
     let port =
-        fixture_view(&fixture, &["DUT.a".to_string()]).expect_err("port probe must be refused");
+        fixture_view(&fixture, &["DUT/a".to_string()]).expect_err("port probe must be refused");
     assert!(port.contains("'a' is a port of halves"), "{port}");
     let top_net = fixture_view(&fixture, &["out".to_string()])
         .expect_err("top-level net probe must be refused");

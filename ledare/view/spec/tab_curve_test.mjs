@@ -180,13 +180,14 @@ test("a measurement's source names its current by its label, which the tab opens
 });
 
 test("a probe of a net whose name holds a dot is found by Ledare's escaped label, which the tab opens on", async () => {
-  // Its one role a probe of the literal net `mid.tap` inside `DUT`, which
+  // Its one role a probe of the literal net `mid.tap` inside `DUT`,
+  // `DUT/mid.tap`, which
   // the compile program labels `v(DUT.mid\.tap)` after the plot's `v(out)`:
   // the tab opens on the probe's, named by the measurement, not on the
   // plot's first, as a label built of the probe's spelling split at its
   // dots, `v(DUT.mid.tap)`, would have it.
   const probed = JSON.parse(JSON.stringify(CURVES));
-  probed.measurements.gain.roles = [["output", "probe", ["DUT.mid.tap"]]];
+  probed.measurements.gain.roles = [["output", "probe", ["DUT/mid.tap"]]];
   for (const result of Object.values(probed.results))
     for (const call of Object.values(result.cv.calls))
       for (const analysis of call.a)

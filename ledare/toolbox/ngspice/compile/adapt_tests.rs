@@ -1247,7 +1247,7 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
                 ..Default::default()
             },
         ],
-        probes: vec!["X1.mid".to_string()],
+        probes: vec!["X1/mid".to_string()],
         drives: vec![compile::Drive {
             source: "VIN".to_string(),
             value: MessageField::some(SourceValue {
@@ -1311,7 +1311,7 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
         }
         other => panic!("unexpected {other:?}"),
     }
-    assert_eq!(sim.probes, vec!["X1.mid"]);
+    assert_eq!(sim.probes, vec!["X1/mid"]);
     assert_eq!(sim.drives.len(), 1);
     assert_eq!(sim.drives[0].source, "VIN");
     assert_eq!(sim.drives[0].value.dc, 0.5);

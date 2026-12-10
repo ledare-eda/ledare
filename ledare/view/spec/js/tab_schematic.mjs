@@ -82,8 +82,8 @@ function readNets(row) {
       for (const name of names) {
         if (binds === "net")
           for (const port of ports[name] || []) found.add(port.toLowerCase());
-        else if (binds === "probe" && name.indexOf(".") > 0)
-          found.add(name.split(".").slice(1).join(".").toLowerCase());
+        else if (binds === "probe" && name.indexOf("/") > 0)
+          found.add(name.split("/").slice(1).join(".").toLowerCase());
       }
   }
   return found;

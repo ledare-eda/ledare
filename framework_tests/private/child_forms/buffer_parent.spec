@@ -15,7 +15,7 @@ spec(
                     label = "low_input_output_low",
                 ),
                 at_least(
-                    low.voltages["XBUF.mid"],
+                    low.voltages["XBUF/mid"],
                     r().min_high_fraction * condition().vdd,
                     label = "low_input_mid_high",
                 ),
@@ -25,7 +25,7 @@ spec(
                     label = "high_input_output_high",
                 ),
                 at_most(
-                    high.voltages["XBUF.mid"],
+                    high.voltages["XBUF/mid"],
                     r().max_low_fraction * condition().vdd,
                     label = "high_input_mid_low",
                 ),

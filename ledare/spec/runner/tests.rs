@@ -3147,8 +3147,8 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
 
     let bench_with_probes = BENCH.split("measurements = {").next().unwrap().to_string()
         + r#"measurements = {
-        "first": probe(follower, output = "out", probes = ["DUT.tail"]),
-        "second": probe(follower, output = "out", probes = ["DUT.R1.b", "DUT.tail"]),
+        "first": probe(follower, output = "out", probes = ["DUT/tail"]),
+        "second": probe(follower, output = "out", probes = ["DUT/R1.b", "DUT/tail"]),
     },
 )
 "#;
@@ -3199,15 +3199,15 @@ fn plan_resolves_and_merges_probes_into_fixture_views_and_refuses_bad_probes() {
     assert_eq!(
         resolved,
         vec![
-            ("DUT.R1.b", vec!["DUT"], "R1.b"),
-            ("DUT.tail", vec!["DUT"], "tail"),
+            ("DUT/R1.b", vec!["DUT"], "R1.b"),
+            ("DUT/tail", vec!["DUT"], "tail"),
         ]
     );
 
     // Invalid probes (missing net, port of DUT) are refused by `plan` before any type runs.
     for (bad_probe, expected) in [
-        ("DUT.missing", "has no instance 'missing' or net 'missing'"),
-        ("DUT.out", "'out' is a port of amp_0123456789ab"),
+        ("DUT/missing", "has no instance 'missing' or net 'missing'"),
+        ("DUT/out", "'out' is a port of amp_0123456789ab"),
     ] {
         let bad_bench = BENCH.split("measurements = {").next().unwrap().to_string()
             + &format!(

@@ -101,7 +101,7 @@ within 12.5 % of the bias's, the bias nodes between ground and the supply, the
 `resistor_preamp.bench` and `resistor_preamp.spec` are its bench and spec, as
 data ([bench_format.md](../../docs/bench_format.md)), which the runner checks
 the block against: the preamplifier's ([preamp.bench](../preamp/preamp.bench))
-with its bias nodes read through probes, `DUT.tail` and `DUT.ref`, beside ibias:
+with its bias nodes read through probes, `DUT/tail` and `DUT/ref`, beside ibias:
 an OperatingPoint of them, which the bias headroom's test holds each of within
 the supply, `between(each(headroom.voltages), ...)`, and the InputRecovery's
 least and greatest of each over its transient, `each(recovery.least)` and

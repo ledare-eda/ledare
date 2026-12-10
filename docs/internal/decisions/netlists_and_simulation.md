@@ -366,26 +366,43 @@ bench states it); the bounds left to each simulator's compiler (a value that one
 simulator realises and another silently doesn't would make a bench's meaning the
 simulator's).
 
-**Probes walk the circuit.** A probe is the path to a net, `DUT.X1.mid`. It used
-to be split at dots, so a net named after a terminal (`DUT.M1.d`) became
-instance M1's net `d`. The walk, `probed` (ledare/sim/compile/probed.rs, which
-`spec_decode::lookup` re-exports), takes the rest of the path as a net if the
-module has a net of that name, and otherwise follows the next instance; in a
-module of cards, such as an extracted layout, the rest names a node of its flat
-netlist. A probe of a net that doesn't exist is an error, not a missing vector
-later, and so is a probe of a port inside an instance (`DUT.y`): ngspice has no
-node of that name, as the port's node is the parent's net. It is the one walk:
+**Probes walk the circuit.** A probe is the path to a net, its parts joined by a
+slash, `DUT/X1/mid`: the last part is the net, and the parts before it are
+instances (proposals/looks.md, step 1). A net's name may hold a dot and never a
+slash (ledare/circuit/names.rs), so a net named after a terminal is
+`DUT/X1/M1.d`, and an instance's name is an identifier. The path was written
+with dots before, `DUT.X1.mid`, and the walk then tried a net of the whole rest
+of the path before an instance of its first part, at each level, as a path split
+at dots made a net named after a terminal (`DUT.M1.d`) instance M1's net `d`.
+The walk, `probed` (ledare/sim/compile/probed.rs, which `spec_decode::lookup`
+re-exports, and the pool gate's `sim_names::probed`, ledare/sim/names/probe.rs,
+of the same words), follows the instances that the path names to the module that
+holds its net; in a module of cards, such as an extracted layout, the rest of
+the path names the node of its flat netlist inside the cards of its instances,
+`XX1.mid` of `X1/mid`. A probe of a net that doesn't exist is an error, not a
+missing vector later, and so is a probe of a port inside an instance (`DUT/y`):
+ngspice has no node of that name, as the port's node is the parent's net. A
+dotted path has no refusal of its own: it holds no slash, so it names a net of
+the testbench, and the checker refuses it as any path that names no net inside
+the block under test, in words that show the form to write. It is the one walk:
 the deck compiler saves a probe's node by it, the runner decodes results and
 builds each fixture's view (`FixtureView`) by it, and `spec_runner plan`
 resolves each call's bound `ledare.Probe` roles through it and refuses invalid
 probes in its words before any measurement type runs. decode_test holds it to
 the answers of the Python walk that it replaced, recorded before step 8 of
 proposals/done/measurement_api.md deleted it, on schematic, nested, dotted,
-extracted and wrapped probes and each refusal, and
-`//framework_tests/private:pool_views_test` on real blocks' fixtures, their
+extracted and wrapped probes and each refusal, of the paths that a slash joins,
+and `//framework_tests/private:pool_views_test` on real blocks' fixtures, their
 pools' first-round views and dac_comparator's generated extractions, direct and
-wrapped. *Rejected:* forbidding dots in net names (the drawing parser names
-unlabelled nets after a terminal, `M1.d`).
+wrapped. Sign-off's planners write the paths that a DC state's operating point
+probes with a slash too (ledare/signoff/measure/transform.rs, `current_probes`),
+while the names that the metered transform gives a block's inner nets in an
+activity's testbench keep their dots, as they are nets' names there, not paths.
+*Rejected:* forbidding dots in net names (the drawing parser names unlabelled
+nets after a terminal, `M1.d`); the dotted path, whose walk had a module's
+dotted net shadow an instance's net of the same spelling, which the path
+couldn't name; a refusal of the dotted form in words of its own (the format's
+rule for a renamed word, "The format grows by additions, ...").
 
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
 Arrow file of its session's directory, and otherwise by the tests alone, with
@@ -675,7 +692,7 @@ simulations that lower to identical decks share one name table
   inside the innermost subcircuit; empty for a whole-analysis quantity. A net or
   node keeps its name whole as written, and a node inside an external or
   extracted body keeps the body's name whole as one component (`XX1.mid`, so
-  `v(DUT.XX1\.mid)` for both probes `DUT.X1.mid` and `DUT.XX1.mid`; decision
+  `v(DUT.XX1\.mid)` for both probes `DUT/X1/mid` and `DUT/XX1.mid`; decision
   26). A card drops its leading SPICE element letter if what remains is a strict
   Ledare name (`[A-Za-z_][A-Za-z0-9_]*`, no trailing newline) and no other card
   in the same subcircuit (or the top level) claims the same name, ASCII

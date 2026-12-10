@@ -265,7 +265,8 @@ pub enum Binds {
     /// An element of the fixture of this kind.
     Element(ElementKind),
     /// A net inside the block under test, by its path, the block's
-    /// element's name and the net's, `DUT.tail`.
+    /// element's name, any instances' inside it and the net's, joined by a
+    /// slash, `DUT/tail`.
     Probe,
 }
 
@@ -288,7 +289,7 @@ impl Role {
                 format!("{} of the fixture, by its element's name", kind.what())
             }
             Binds::Probe => {
-                "a net inside the block under test, by its path, as DUT.tail".to_string()
+                "a net inside the block under test, by its path, as DUT/tail".to_string()
             }
         }
     }
