@@ -511,7 +511,9 @@ look(
   session where the session's whole request is the same, the members merged into
   it included, which isn't always so
   ([What a look builds](#what-a-look-builds)); `<name>_plan` says of each
-  session whether the check plans one of its digest.
+  first-round session whether the check's first round has one of its digest and
+  set of models. A search's later stages are planned once the first has run, so
+  the plan says nothing of them.
 
 ## A query of an activity
 
@@ -1222,10 +1224,11 @@ decks differ only in their sources' DC values merge into one session
 ([simulations.md](simulations.md#bazel-ownership-and-caching)), so a look that
 plans fewer of them than the check, as one supply of the three that a check's
 test sweeps, gets another request and solves, though each of its simulations is
-one that the check simulated. `<name>_plan` says which of its sessions the check
-plans too. Without path mapping, each of its sessions solves again. A session
-that saves a net inside the block is in no check, as the saved net is in the
-deck: it solves once
+one that the check simulated. `<name>_plan` says which of its first round's
+sessions the check's first round plans too, by digest and set of models, and
+nothing of a search's later stages. Without path mapping, each of its sessions
+solves again. A session that saves a net inside the block is in no check, as the
+saved net is in the deck: it solves once
 ([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)).
 Changing a query's `window`, or its `columns` while the nets that it saves stay
 the same, solves nothing.
