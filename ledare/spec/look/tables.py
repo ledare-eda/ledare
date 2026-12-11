@@ -60,8 +60,10 @@ class Tables:
     # A row for each field of each call's result, as its measurement type
     # extracted it.
     figures: pa.Table
-    # A row for each plot of each call: its stage, its simulation, its
-    # analysis and its role, its seed, its session, its rows and its file;
+    # A row for each plot of each call: its stage, its simulation and the
+    # name that the simulation's type gave it, null where it gave none
+    # (proposals/looks.md, step 10), its analysis and its role, its seed,
+    # its session, its rows and its file;
     # of a query of the bias point, each simulation's capture, of role
     # `capture` and no analysis, and whether its operating point was found,
     # `solved` (`solved`, below).

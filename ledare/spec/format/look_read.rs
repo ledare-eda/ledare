@@ -163,6 +163,9 @@ impl Reader<'_> {
                 ("seeds", "activity") => Some(
                     "seeds keep samples of a Monte Carlo population, and an activity's calls are of none: the electromigration pool simulates each activity once at each condition of the block's use",
                 ),
+                ("named", "activity") => Some(
+                    "named keeps the simulations that a measurement type named, and an activity's simulations have no names: leave it out",
+                ),
                 _ => None,
             };
             if let Some(why) = refusal {

@@ -124,11 +124,8 @@ canonical text keeps:
 | `window = (start, stop)` | The range of a transient's time or an AC analysis's frequency that a plot's table keeps. |
 | `keep_bias_point = True` | The operating point that each simulation kept, in place of its analyses' plots ([The bias point](#the-bias-point)). |
 | `seeds = [17]` | Which samples of each Monte Carlo population are kept: of a test's query exported, of a query that simulates planned. An activity's calls are of none. |
+| `named = ["fine scan"]` | Which simulations' plots are exported, by the names that their measurement types gave them ([Names](#names)). It chooses, and plans nothing. An activity's simulations have none. |
 | `doc = "..."` | The question that the query answers. |
-
-The format also reads `named`, and `<name>_check` checks it; building the tables
-refuses it, naming the query, until it is built
-([Not available yet](#not-available-yet)).
 
 A look's words, `look`, `query`, `v` and `i` among them, are refused in a bench
 and a spec. A spec still refuses a test with no expectations: a question without
@@ -225,6 +222,35 @@ else: a call of no population is kept, and a gradient's cases aren't seeds. A
 seed that no call has is an error. Of a query that simulates, `seeds` choose the
 samples that are planned
 ([A query of the look's own](#a-query-of-the-looks-own)).
+
+### Names
+
+A measurement type may name the simulations that it plans
+([measurement_types.md](measurement_types.md#a-type)): the StrongARM's
+`decision_threshold` names its search's scans `"coarse scan"`, `"fine scan"`,
+`"lower end's scan"` and `"upper end's scan"`, and the current DAC's transfer
+names each operating point by its code, `"code 7"`. `named = ["fine scan"]`
+keeps the plots of the simulations that their types named so, in any kind of
+query, and `plots.arrow`'s `name` column holds each plot's simulation's name, or
+null where its type gave none. A plot without a name is known by its place, its
+`stage` and its `simulation`.
+
+- **It chooses what is exported, and plans nothing.** A call's measure plans
+  every simulation that its type plans, and a query that simulates plans them
+  all as well.
+- **A call keeps its row whatever the names keep of its plots**: its row of
+  `calls.arrow` and its figures stay, and a call of whose simulations the names
+  keep none has no row of `plots.arrow`.
+- **A name that no simulation of the query's calls has is an error**, refused by
+  the name, with the names that their types gave. `<name>_check` holds the names
+  against the first stage's simulations where it plans the first round, and
+  refuses one that none has where no call's type searches. A name that only a
+  later stage of a search may have, as `"fine scan"`, is held when the tables
+  are built ([The check](#the-check)).
+- **With `keep_bias_point = True`**, the names choose which simulations'
+  captures are exported, and their devices.
+- **An activity's simulations have no names**, so a query of an activity takes
+  no `named`.
 
 ## A query of the look's own
 
@@ -503,15 +529,16 @@ Export the terms and compute with numpy
 
 ### Which plots
 
-A query exports every plot that its calls' measurement types planned, each its
-own table: of a transient, an AC analysis, a DC sweep and an operating point.
-`plots.arrow` says of what, by its `role`: `tran`, `ac`, `dc` or `op`. A call is
-often several plots: a search runs several stages, a stage several simulations,
-and a simulation several analyses, and each plot has its row. A noise analysis's
-two plots, its spectrum, `noise`, and its totals, `noise_totals`, are listed
-with no file, as no term names a vector of them. Where a query's calls run more
-than one kind of analysis, its columns and its window are held to every kind;
-narrow the query, usually with `measure`, where they don't fit.
+A query exports every plot that its calls' measurement types planned, or those
+of the simulations that `named` keeps ([Names](#names)), each its own table: of
+a transient, an AC analysis, a DC sweep and an operating point. `plots.arrow`
+says of what, by its `role`: `tran`, `ac`, `dc` or `op`. A call is often several
+plots: a search runs several stages, a stage several simulations, and a
+simulation several analyses, and each plot has its row. A noise analysis's two
+plots, its spectrum, `noise`, and its totals, `noise_totals`, are listed with no
+file, as no term names a vector of them. Where a query's calls run more than one
+kind of analysis, its columns and its window are held to every kind; narrow the
+query, usually with `measure`, where they don't fit.
 
 A query **without columns**, or with `columns = []`, gives its calls and their
 figures, and each plot's row with its rows' count and no file. It is how a look
@@ -632,7 +659,7 @@ block reads them.
 | Target | Builds | Simulates | Tag |
 | -- | -- | -- | -- |
 | `<name>_check` | A test: the file's check, below. | No | none |
-| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their analyses and probes, and of an activity's its stored entry; and of a pool of the look's own, each first-round session, by its digest, with whether it is in the block's check's first round. A search's later stages are listed as planned as it runs. | No. Of an activity's query of a block with a layout, it draws the layout, whose circuit the electromigration pool's first round reads. | `manual` |
+| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their names, analyses and probes, and of an activity's its stored entry; and of a pool of the look's own, each first-round session, by its digest, with whether it is in the block's check's first round. A search's later stages are listed as planned as it runs. | No. Of an activity's query of a block with a layout, it draws the layout, whose circuit the electromigration pool's first round reads. | `manual` |
 | `<name>` | The tables, `bazel-bin/<package>/<name>/`. | The block's spec pool and electromigration pool, where they aren't built, and a pool of the look's own, of whose sessions a cache answers those that a build solved before. | `manual` |
 | `<name>_python` | Runs a Python script on the tables, building them first ([Reading the tables](#reading-the-tables)). | As `<name>` | `manual` |
 
@@ -649,25 +676,26 @@ query sample_17: test offset, the spec's pool of the schematic netlist, 1 call
       simulation 0: tran to 3e-07 s in steps of 1.25e-11 s; probes none
 ```
 
-What a search adds after its first stage, as the StrongARM's `threshold`
-brackets its decision threshold in three stages, is known only once it runs: the
-tables have each stage's plots.
+A simulation that its type named is listed with its name,
+`simulation 0 named "coarse scan": ...`. What a search adds after its first
+stage, as the StrongARM's `threshold` brackets its decision threshold in three
+stages, is known only once it runs: the tables have each stage's plots.
 
 ### The check
 
 `<name>_check` is the one target that isn't `manual`, and it solves and draws
 nothing. It checks the file's structure and formulas; each name, of a test, an
-activity, a measure and a seed; each axis that `where` names, and of a test's
-query that each of its conditions matches a call that the pool runs; each term,
-a net or a source of the fixture or a path that the block's schematic has, of an
-activity's query strictly, as its pool simulates the schematic-level circuit;
-and, against the first planning round of the block's spec pool before layout,
-and of a query that simulates against its own pool's on the schematic, that each
-call's simulations save each term inside the block, and that the window is of
-each transient's or AC analysis's axis; of a query of the bias point, neither,
-as it reads the capture. Of a look that plans a pool, that round runs the pool's
-planning, so that a measure that it can't plan, as a search of too few stages,
-fails the check.
+activity, a measure, a seed and a simulation ([Names](#names)); each axis that
+`where` names, and of a test's query that each of its conditions matches a call
+that the pool runs; each term, a net or a source of the fixture or a path that
+the block's schematic has, of an activity's query strictly, as its pool
+simulates the schematic-level circuit; and, against the first planning round of
+the block's spec pool before layout, and of a query that simulates against its
+own pool's on the schematic, that each call's simulations save each term inside
+the block, and that the window is of each transient's or AC analysis's axis; of
+a query of the bias point, neither, as it reads the capture. Of a look that
+plans a pool, that round runs the pool's planning, so that a measure that it
+can't plan, as a search of too few stages, fails the check.
 
 It plans neither round where the round would draw a layout: of a variant whose
 children's forms are extracted, whose block under test is spliced of a child's
@@ -681,9 +709,10 @@ What it can't prove the tables' action holds when the look is built, each by the
 query's name: an activity's `where`, and a path that its pool doesn't save, as
 it reads nothing of the electromigration pool; a term that a capture doesn't
 hold, a window outside what a plot stored, a term or a window of what a search
-plans after its first stage, the terms and the window of a query after layout of
-a test that the round before layout doesn't plan, as the StrongARM's `gradient`,
-and a path that only the extracted netlist has, a piece of a wire, which
+plans after its first stage, a name that no simulation of the first stage has of
+a query of a search, the terms and the window of a query after layout of a test
+that the round before layout doesn't plan, as the StrongARM's `gradient`, and a
+path that only the extracted netlist has, a piece of a wire, which
 `<name>_check` names as left there.
 
 ## The tables
@@ -739,6 +768,7 @@ waveform that it was read of.
 | `query`, `call` | The call. |
 | `stage` | The stage of the call's search, from 0. |
 | `simulation` | The simulation's place among the call's simulations of that stage. |
+| `name` | The name that the simulation's type gave it, `"fine scan"`, or null where it gave none ([Names](#names)). |
 | `analysis` | The analysis's place among the simulation's, or null of a capture. |
 | `role` | `tran`, `ac`, `dc`, `op`, `noise` or `noise_totals`, or `capture`, the operating point that a simulation kept, of a query of the bias point. |
 | `seed` | The plot's Monte Carlo seed, or null. |
@@ -1048,17 +1078,40 @@ samples it keeps seed 17: one call, `offset/0/offsets/16`, whose `seed` is 17,
 its `offset` in `figures.arrow`, and its transient of 60 cycles, 300 ns and
 25,076 rows, in `plots/0.arrow`.
 
+### One scan of a search
+
+<!-- example: fine_scan.look -->
+
+```python
+look(
+    queries = {
+        "fine_scan": query(
+            test = "systematic_offset",
+            where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), v("inp"), v("inn"), v("outp"), v("outn")],
+            named = ["fine scan"],
+            doc = """
+                The fine scan of the decision threshold's search at ss, 125 degC and a common mode
+                of 0.8 of the supply: the cycles about the coarse scan's bracket.
+            """,
+        ),
+    },
+)
+```
+
+The `systematic_offset` test measures `threshold`, a `decision_threshold`, whose
+search scans the input's difference in three stages: a coarse scan, then a fine
+scan about its bracket, then a scan about each end of the fine scan's. The query
+has one call, `systematic_offset/17/bracket/0`, with its figures, `lower`,
+`upper` and `half_width` among them, and of its four scans the fine scan alone:
+one row of `plots.arrow`, of stage 1 and simulation 0, its `name` `"fine scan"`,
+and its transient, 310 ns and 25,912 rows, in `plots/0.arrow`. `<name>_check`
+plans the first stage, the coarse scan, and leaves the name to the tables, as a
+search's later stages have it.
+
 ## Not available yet
 
-A look's file and its check already read this word. Building the tables refuses
-it, naming the query, until it is built:
-
-- **Choosing plots by their simulations' names**, `named = [...]`, and the name
-  in `plots.arrow`. A type may already name the simulations that it plans
-  ([measurement_types.md](measurement_types.md#a-type)), as the StrongARM's
-  `decision_threshold` does; a look doesn't read the names yet.
-
-And of a query that simulates, the file reads these, and they are refused:
+Of a query that simulates, the file reads these, and they are refused:
 
 - **An instance of the look's own**: `altered(bench().function, ...)`, an
   instance with some parameters replaced, and an instance written whole, which

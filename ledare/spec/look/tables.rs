@@ -29,7 +29,9 @@
 //!   stage, its simulation's place among the call's simulations of that
 //!   stage, its analysis's place among the simulation's and its role, as a
 //!   noise analysis writes two plots, its spectrum, `noise`, and its totals,
-//!   `noise_totals`: its seed, its session's digest, its rows, and its file,
+//!   `noise_totals`: the name that its simulation's type gave it, none where
+//!   it gave none (proposals/looks.md, step 10), its seed, its session's
+//!   digest, its rows, and its file,
 //!   which a noise analysis's plots and the plots of a query without
 //!   columns don't have; and of a capture, whether its operating point was
 //!   found, `solved`, 1 or 0, none of an analysis's plot;
@@ -47,6 +49,13 @@
 //! point that each of its calls' simulations keeps, its capture, in place of
 //! their analyses' plots: a plot of one row with no axis, of role `capture`
 //! (bias.rs).
+//!
+//! A query's `named` keeps the plots, or the captures, of the simulations
+//! that their types named so, of every stage, and chooses nothing else: a
+//! call keeps its row of `calls.arrow` and its figures whatever it keeps of
+//! its plots. A name that no simulation of the query's calls has, in any
+//! stage, is refused by the query's name, as the look's check can't refuse
+//! one that only a search's later stage might have.
 //!
 //! No row is thinned. A window keeps the solver's rows from the last at or
 //! before its start to the first at or after its stop, of a transient's
@@ -81,6 +90,7 @@ use crate::Fault;
 use crate::activities::{ActivityCall, ChosenActivity, Published, published, unpublished};
 use crate::calls::{Call, Chosen, gradient};
 use crate::pool::Stored;
+use crate::round::{kept, refused_names};
 use crate::terms::{Term, Window, terms, unsaved, window};
 use bias::DeviceRow;
 
@@ -211,6 +221,9 @@ struct PlotRow {
     call: String,
     stage: u32,
     simulation: usize,
+    /// The name that its simulation's type gave it; none where it gave
+    /// none.
+    name: Option<String>,
     /// Its analysis's place among the simulation's; none of a capture.
     analysis: Option<usize>,
     role: &'static str,
@@ -260,7 +273,7 @@ pub fn tables(
         .pdk
         .as_option()
         .ok_or_else(|| vec![(None, "the block under test names no PDK".to_string())])?;
-    let mut faults = unbuilt(look);
+    let mut faults = Vec::new();
     let formulas =
         Formulas::of(&look.formulas, given.look_file).map_err(|why| vec![(None, why)])?;
     // The results that each pool's calls declare: the spec's tests', and
@@ -279,11 +292,6 @@ pub fn tables(
     let mut plotted = Vec::new();
     let mut devices = Vec::new();
     for asked in chosen {
-        // What `unbuilt` refuses has no rows to read: a query of the
-        // simulations' names.
-        if !asked.query.named.is_empty() {
-            continue;
-        }
         let (stored, expected) = if asked.own {
             (pools.own.as_ref(), &own_expected)
         } else {
@@ -364,24 +372,6 @@ pub fn tables(
     Ok(())
 }
 
-/// Each fault of a query that asks what isn't built yet: a simulation's
-/// name.
-fn unbuilt(look: &Look) -> Vec<Fault> {
-    let mut faults = Vec::new();
-    for asked in &look.queries {
-        if !asked.named.is_empty() {
-            faults.push((
-                At::of(&asked.place),
-                format!(
-                    "query {}: named keeps the simulations that their types name, and no type names its simulations yet (proposals/looks.md, step 10)",
-                    asked.name
-                ),
-            ));
-        }
-    }
-    faults
-}
-
 /// The rows of a query, `asked`, of a test's or one that simulates, of what
 /// its pool stored, `stored`, the spec's or the look's own, whose calls'
 /// results `expected` declares, its plots' files written into `files`; or
@@ -423,6 +413,10 @@ fn query_rows<'c>(
     let mut devices = Vec::new();
     // Each stored plot's file, by its path and its rows.
     let mut named: HashMap<(PathBuf, usize, usize), String> = HashMap::new();
+    // The names that a query keeps, and those that its calls' types gave
+    // their simulations, of every stage.
+    let keeps: Vec<String> = query.named.iter().map(|found| found.name.clone()).collect();
+    let mut names: Vec<String> = Vec::new();
     for call in &asked.calls {
         let Some(invocation) = stored.invocations.get(&call.id) else {
             return Err(vec![fault(format!("its pool planned no call {}", call.id))]);
@@ -471,7 +465,14 @@ fn query_rows<'c>(
                     .stages
                     .simulated(entry.stage, position)
                     .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
-                every.push((entry.stage, place, simulated));
+                if let Some(name) = simulated.name
+                    && !names.iter().any(|found| found == name)
+                {
+                    names.push(name.to_string());
+                }
+                if kept(&keeps, simulated.name) {
+                    every.push((entry.stage, place, simulated));
+                }
             }
         }
         if query.keep_bias_point {
@@ -497,14 +498,16 @@ fn query_rows<'c>(
             }
             continue;
         }
-        // Columns of calls that run noise alone have no plot to be read of.
-        let noise_alone = every.iter().all(|(_, _, simulated)| {
-            simulated
-                .simulation
-                .analyses
-                .iter()
-                .all(|analysis| role(analysis) == Ok("noise"))
-        });
+        // Columns of calls that run noise alone have no plot to be read of,
+        // of the simulations that the names keep, where they keep any.
+        let noise_alone = !every.is_empty()
+            && every.iter().all(|(_, _, simulated)| {
+                simulated
+                    .simulation
+                    .analyses
+                    .iter()
+                    .all(|analysis| role(analysis) == Ok("noise"))
+            });
         if !columns.is_empty() && noise_alone {
             return Err(vec![fault(format!(
                 "it states columns, and call {} runs noise alone, whose spectra and totals hold no vector that a term names: state no columns, which gives its calls and figures",
@@ -527,6 +530,15 @@ fn query_rows<'c>(
                     .map_err(|why| vec![fault(why)])?,
             );
         }
+    }
+    let missing: Vec<&str> = keeps
+        .iter()
+        .map(String::as_str)
+        .filter(|keep| !names.iter().any(|found| found == keep))
+        .collect();
+    if !missing.is_empty() {
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        return Err(vec![(place, refused_names(name, &missing, &names))]);
     }
     Ok((calls, figures, plots, devices))
 }
@@ -635,6 +647,7 @@ impl Reading<'_> {
                 call: self.call.to_string(),
                 stage: self.stage,
                 simulation: self.place,
+                name: simulated.name.map(str::to_string),
                 analysis: Some(index),
                 role,
                 seed,
@@ -1114,6 +1127,10 @@ fn plots_table(rows: &[PlotRow]) -> Table {
             ),
             Column::new("stage", integers(&|row| Some(i64::from(row.stage)))),
             Column::new("simulation", integers(&|row| Some(row.simulation as i64))),
+            Column::new(
+                "name",
+                Values::Strings(rows.iter().map(|row| row.name.clone()).collect()),
+            ),
             Column::new(
                 "analysis",
                 integers(&|row| row.analysis.map(|analysis| analysis as i64)),

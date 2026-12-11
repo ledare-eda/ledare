@@ -219,6 +219,7 @@ impl Reading<'_> {
             call: self.call.to_string(),
             stage: self.stage,
             simulation: self.place,
+            name: simulated.name.map(str::to_string),
             analysis: None,
             role: CAPTURE,
             seed,

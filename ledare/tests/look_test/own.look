@@ -22,6 +22,25 @@ look(
                 simulation kept, of the same session as warm's.
             """,
         ),
+        "named": query(
+            simulate = [bench().current, bench().named_current],
+            conditions = temperatures(40),
+            columns = [i("VA")],
+            named = ["biased"],
+            doc = """
+                The plot of the simulation that its type named biased, of named_current's call;
+                current's call, whose type names none, keeps its row and its figures, and exports no
+                plot.
+            """,
+        ),
+        "named_sits": query(
+            simulate = [bench().current, bench().named_current],
+            conditions = temperatures(40),
+            columns = [v("a")],
+            keep_bias_point = True,
+            named = ["biased"],
+            doc = "The capture of the simulation named biased alone, and its devices.",
+        ),
         "sample": query(
             simulate = [currents := monte_carlo(bench().current, samples = 12)],
             columns = [i("VA")],

@@ -9,7 +9,9 @@ by its request's digest and set of models, and its tables, each call of the look
 whose session is one that the listing names. Of a population of 12, the
 pool plans the one sample that `seeds` keep, by its place in the
 population. A query of the bias point that simulates reads the capture that
-its pool's session kept, and each device that it lists."""
+its pool's session kept, and each device that it lists. A query's `named`
+keeps the plots, or the captures, of the simulations that their type named
+so (step 10), and each call's row whatever it keeps of its plots."""
 
 import sys
 import unittest
@@ -36,6 +38,12 @@ class OwnPoolTest(unittest.TestCase):
                 "  call warm/0/current/0",
                 "query sits: simulates in the look's own pool of the schematic netlist, 1 call",
                 "  call sits/0/current/0",
+                "query named: simulates in the look's own pool of the schematic netlist, 2 calls",
+                "  call named/0/current/0",
+                "  call named/0/named_current/0",
+                "query named_sits: simulates in the look's own pool of the schematic netlist, 2 calls",
+                "  call named_sits/0/current/0",
+                "  call named_sits/0/named_current/0",
                 # Of the 12 samples, the one that seeds keep alone, by its
                 # place in the population.
                 "query sample: simulates in the look's own pool of the schematic netlist, 1 call",
@@ -54,14 +62,22 @@ class OwnPoolTest(unittest.TestCase):
         sessions = sorted(
             line.split(" ", 4)[4] for line in lines if line.startswith("  session ")
         )
-        # warm and sits are one simulation, so one session, its calls in
-        # the order of the stage's simulations, by their ids.
+        # warm, sits and the named queries' calls are one simulation, so
+        # one session, its calls in the order of the stage's simulations, by
+        # their ids: a type's name is in no request.
         self.assertEqual(
             sessions,
             [
                 "(mismatch), of call sample/0/currents/2: in the block's check's first round too",
-                "(ordinary), of calls sits/0/current/0, warm/0/current/0: in the block's check's first round too",
+                "(ordinary), of calls named/0/current/0, named/0/named_current/0, "
+                "named_sits/0/current/0, named_sits/0/named_current/0, "
+                "sits/0/current/0, warm/0/current/0: in the block's check's first round too",
             ],
+        )
+        # The listing names the simulation that its type named.
+        self.assertIn(
+            '      simulation 0 named "biased": op; probes none',
+            lines[lines.index("  call named/0/named_current/0") :],
         )
 
     def test_each_call_is_of_the_looks_own_pool_and_of_no_test(self) -> None:
@@ -88,6 +104,40 @@ class OwnPoolTest(unittest.TestCase):
                     "null",
                     '"measured"',
                 ),
+                # Each call of a query of names keeps its row, whatever the
+                # names keep of its plots.
+                (
+                    '"named"',
+                    '"named/0/current/0"',
+                    '"look"',
+                    "null",
+                    "null",
+                    '"measured"',
+                ),
+                (
+                    '"named"',
+                    '"named/0/named_current/0"',
+                    '"look"',
+                    "null",
+                    "null",
+                    '"measured"',
+                ),
+                (
+                    '"named_sits"',
+                    '"named_sits/0/current/0"',
+                    '"look"',
+                    "null",
+                    "null",
+                    '"measured"',
+                ),
+                (
+                    '"named_sits"',
+                    '"named_sits/0/named_current/0"',
+                    '"look"',
+                    "null",
+                    "null",
+                    '"measured"',
+                ),
                 (
                     '"sample"',
                     '"sample/0/currents/2"',
@@ -98,7 +148,7 @@ class OwnPoolTest(unittest.TestCase):
                 ),
             ],
         )
-        self.assertEqual([c["temperature"] for c in calls], ["40.0", "40.0", "27.0"])
+        self.assertEqual([c["temperature"] for c in calls], ["40.0"] * 6 + ["27.0"])
         self.assertEqual({c["netlist"] for c in calls}, {'"schematic"'})
 
     def test_each_plot_is_of_the_session_that_the_plan_names(self) -> None:
@@ -120,13 +170,30 @@ class OwnPoolTest(unittest.TestCase):
                     '"plots/1.arrow"',
                     "1",
                 ),
-                ('"sample/0/currents/2"', '"op"', "3", "1", '"plots/2.arrow"', "null"),
+                # Of the named queries, the simulation that its type named
+                # biased alone, of named_current's call: current's call has
+                # no plot and no capture.
+                (
+                    '"named/0/named_current/0"',
+                    '"op"',
+                    "null",
+                    "1",
+                    '"plots/2.arrow"',
+                    "null",
+                ),
+                (
+                    '"named_sits/0/named_current/0"',
+                    '"capture"',
+                    "null",
+                    "1",
+                    '"plots/3.arrow"',
+                    "1",
+                ),
+                ('"sample/0/currents/2"', '"op"', "3", "1", '"plots/4.arrow"', "null"),
             ],
         )
         listed = "\n".join(self.listing())
-        for found, kind in zip(
-            plots, ["ordinary", "ordinary", "mismatch"], strict=True
-        ):
+        for found, kind in zip(plots, ["ordinary"] * 4 + ["mismatch"], strict=True):
             self.assertIn(
                 f"  session {found['session'].strip(chr(34))} ({kind})", listed
             )
@@ -142,7 +209,30 @@ class OwnPoolTest(unittest.TestCase):
         # The source's current into its positive terminal, which the
         # operating point type gives the other sign of.
         self.assertEqual(plot["i(VA)"], [-float(figure["value"])])
-        self.assertEqual(list(DUMPS.plot("plots/2.arrow")), ["i(VA)"])
+        self.assertEqual(list(DUMPS.plot("plots/4.arrow")), ["i(VA)"])
+
+    def test_a_plot_holds_its_simulations_name_where_its_type_gave_one(self) -> None:
+        # The name that the fixture's type gave its simulation, and null of
+        # the library's type, which names none.
+        plots = DUMPS.table("plots.arrow").records()
+        self.assertEqual(
+            [(p["call"], p["stage"], p["simulation"], p["name"]) for p in plots],
+            [
+                ('"warm/0/current/0"', "0", "0", "null"),
+                ('"sits/0/current/0"', "0", "0", "null"),
+                ('"named/0/named_current/0"', "0", "0", '"biased"'),
+                ('"named_sits/0/named_current/0"', "0", "0", '"biased"'),
+                ('"sample/0/currents/2"', "0", "0", "null"),
+            ],
+        )
+        # The named plot is warm's, of the same session, and its call's
+        # figures are there too.
+        self.assertEqual(
+            DUMPS.plot("plots/2.arrow")["i(VA)"], DUMPS.plot("plots/0.arrow")["i(VA)"]
+        )
+        figured = {f["call"] for f in DUMPS.table("figures.arrow").records()}
+        self.assertIn('"named/0/current/0"', figured)
+        self.assertIn('"named/0/named_current/0"', figured)
 
     def test_the_bias_point_of_a_query_that_simulates(self) -> None:
         # The capture that the pool's session kept, of one row, beside the
@@ -165,6 +255,7 @@ class OwnPoolTest(unittest.TestCase):
                     d["unit"],
                 )
                 for d in devices
+                if d["query"] == '"sits"'
             ],
             [
                 ('"sits"', '"sits/0/current/0"', '"DUT/R1"', '"DUT.R1"', '"i"', '"A"'),
@@ -172,6 +263,13 @@ class OwnPoolTest(unittest.TestCase):
                 ('"sits"', '"sits/0/current/0"', '"VA"', '"VA"', '"i"', '"A"'),
             ],
         )
+        # Of the named query of the bias point, the devices of the capture
+        # that the names keep alone.
+        self.assertEqual(
+            {d["call"] for d in devices if d["query"] == '"named_sits"'},
+            {'"named_sits/0/named_current/0"'},
+        )
+        self.assertEqual(DUMPS.plot("plots/3.arrow"), {"v(a)": [1.0]})
 
 
 if __name__ == "__main__":

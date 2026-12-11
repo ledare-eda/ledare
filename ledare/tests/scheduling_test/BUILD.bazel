@@ -8,6 +8,7 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verificati
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare:spec_check_test.bzl", "spec_runner_report_test", "spec_runner_simulations_test")
 load("//ledare/layout:layout.bzl", "block_layout")
+load("//ledare/spec/measurements:measurement.bzl", "ledare_measurement")
 load("//ledare/tables:tables.bzl", "rendered_table_test")
 load("//ledare/tests:pdks.bzl", "PDKS", "PDK_TARGETS")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
@@ -18,10 +19,31 @@ package(
     default_testonly = True,
 )
 
+# A type that names its simulations (proposals/looks.md, step 10): the
+# library's operating point, its one simulation named "biased", of the
+# same request. The bench instantiates it, `named_current`, which no test
+# of the spec measures, so that no check plans it; a look's pool of its own
+# plans it (//ledare/tests/look_test:own), whose session is the one that
+# the block's check plans for its nominal current.
+ledare_measurement(
+    name = "named_operating_point",
+    testonly = True,
+    src = "named_operating_point.py",
+    parameters = "//ledare/spec/measurements/library:operating_point_proto",
+    result = "//ledare/spec/measurements/library:operating_point_proto",
+    deps = ["//ledare/quantity"],
+)
+
+# The bench's types.
+_TYPES = [
+    "//ledare/spec/measurements/library:operating_point",
+    ":named_operating_point",
+]
+
 ledare_verification(
     name = "scheduled_verification",
     bench = "scheduled.bench",
-    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    measurements = _TYPES,
     parameters_message = "ledare.NoParameters",
     requirements_message = "ledare.NoRequirements",
     spec = "scheduled.spec",
@@ -66,7 +88,7 @@ ledare_block(
 ledare_verification(
     name = "staged_verification",
     bench = "scheduled.bench",
-    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    measurements = _TYPES,
     parameters_message = "ledare.NoParameters",
     requirements_message = "ledare.NoRequirements",
     spec = "scheduled.spec",
@@ -111,6 +133,9 @@ _DATA = {
     "--spec": "ledare/tests/scheduling_test/scheduled.spec",
     "--type": "operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
 }
+
+# The fixture's own type's description, which each report reads too.
+_NAMED_TYPE = "--type=named_operating_point=|ledare/tests/scheduling_test/named_operating_point_description.binpb"
 
 # What each report reads of the bench and the spec.
 _FILES = [
@@ -158,6 +183,7 @@ spec_runner_report_test(
         "--simulations=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/simulations_0.binpb",
         "--simulations=ledare/tests/scheduling_test/staged_gf180mcuD_simulations/simulations_1.binpb",
         "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
+        _NAMED_TYPE,
     ],
     target_under_test = ":staged_gf180mcuD_report",
 )
@@ -177,6 +203,7 @@ spec_runner_report_test(
         "--results=ordinary=|ledare/sim/sessions/solve/ordinary_results",
         "--simulations=ledare/tests/scheduling_test/scheduled_gf180mcuD_simulations/simulations_0.binpb",
         "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
+        _NAMED_TYPE,
     ],
     shards = 2,
     target_under_test = ":scheduled_gf180mcuD_report",
@@ -194,7 +221,7 @@ spec_runner_report_test(
 ledare_verification(
     name = "five_verification",
     bench = "scheduled.bench",
-    measurements = ["//ledare/spec/measurements/library:operating_point"],
+    measurements = _TYPES,
     parameters_message = "ledare.NoParameters",
     requirements_message = "ledare.NoRequirements",
     spec = "scheduled.spec",
@@ -388,6 +415,7 @@ spec_runner_report_test(
         "--results=ordinary=|ledare/sim/sessions/solve/ordinary_results",
         "--simulations=ledare/tests/scheduling_test/nominal_gf180mcuD_simulations/simulations_0.binpb",
         "--type=operating_point=|ledare/spec/measurements/library/operating_point_description.binpb",
+        _NAMED_TYPE,
     ],
     target_under_test = ":nominal_gf180mcuD_report",
 )

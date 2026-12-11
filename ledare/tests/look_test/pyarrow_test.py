@@ -2,10 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A look's tables read with PyArrow, through `@ledare//ledare/spec/look:tables`
-(proposals/looks.md, steps 5 and 6): the block and the PDK that they state,
-each table as PyArrow reads it, with its columns' types, a plot's table by
-its file and its columns' units, each plot of a call, and a capture's
-devices."""
+(proposals/looks.md, steps 5, 6 and 10): the block and the PDK that they
+state, each table as PyArrow reads it, with its columns' types, a plot's
+table by its file and its columns' units, each plot of a call and its
+simulation's name, and a capture's devices."""
 
 import sys
 import unittest
@@ -85,6 +85,17 @@ class PyArrowTest(unittest.TestCase):
         self.assertEqual(table.column_names, ["i(VA)"])
         found = tables().plots_of("figures", "keyed_statistic/0/nominal/0")
         self.assertEqual([(row["file"], table) for row, table in found], [(None, None)])
+
+    def test_a_plots_name_is_a_string_and_null_where_its_type_gave_none(self) -> None:
+        # The library's operating point names no simulation, so each plot
+        # is known by its place (proposals/looks.md, step 10); the look's own
+        # pool's tests read a named one (own_test).
+        plots = tables().plots
+        self.assertEqual(plots.schema.field("name").type, pa.string())
+        self.assertEqual(
+            plots.column_names[:5], ["query", "call", "stage", "simulation", "name"]
+        )
+        self.assertEqual(set(plots["name"].to_pylist()), {None})
 
     def test_a_capture_is_a_plot_of_one_row_and_its_devices_have_units(self) -> None:
         [(row, capture)] = tables().plots_of("sits", "keyed_statistic/1/nominal/0")
