@@ -809,7 +809,7 @@ pub const SERIES_VOLTS: f64 = 1.0;
 
 /// A port of a module that a break adds, which carries the node or the net
 /// up the path, joined at its parent as a signal.
-fn break_port(name: &str) -> Port {
+pub(crate) fn break_port(name: &str) -> Port {
     Port {
         name: name.to_string(),
         direction: EnumValue::from(port::Direction::INOUT),
@@ -819,7 +819,10 @@ fn break_port(name: &str) -> Port {
 }
 
 /// The netlist of `module`, of the path of the terminal `path`.
-fn path_netlist<'a>(module: &'a mut Module, path: &str) -> Result<&'a mut Netlist, String> {
+pub(crate) fn path_netlist<'a>(
+    module: &'a mut Module,
+    path: &str,
+) -> Result<&'a mut Netlist, String> {
     match &mut module.body {
         Some(module::Body::Netlist(netlist)) => Ok(netlist),
         Some(module::Body::Cards(_)) | None => Err(format!(
@@ -934,7 +937,7 @@ fn quieted(
 
 /// The base of a module's name that its copies are named by, its name
 /// without its last `_` and what follows it, `<base>_<module_hash[:12]>`.
-fn base_of(name: &str) -> String {
+pub(crate) fn base_of(name: &str) -> String {
     name.rsplit_once('_')
         .map_or(name, |(prefix, _)| prefix)
         .to_string()
@@ -944,7 +947,7 @@ fn base_of(name: &str) -> String {
 /// `path`, edited for its break, into `package`, with ports of its own of
 /// the break's node `node` and of its net `net`, where the net isn't one
 /// already, named by its content, `<base>_<module_hash[:12]>`; and gives its
-/// name. Refuses a name that a module of the testbench has.
+/// name ([`copied_with`]).
 fn copied(
     package: &mut Package,
     mut module: Module,
@@ -957,18 +960,44 @@ fn copied(
     if !module.ports.iter().any(|port| port.name == net) {
         module.ports.push(break_port(net));
     }
+    copied_with(package, module, old, path)
+}
+
+/// Pushes `module`, the copy of `old`, edited for the terminal or the
+/// terminals `path`, its ports as its edit gives them, into `package`, named
+/// by its content, `<base>_<module_hash[:12]>`; and gives its name. A module
+/// of that name of the same content is the copy already, which instances
+/// whose edits are the same share, as a look's meters of the same terminal
+/// in two instances of one module edit it alike; one of other content is
+/// refused.
+pub(crate) fn copied_with(
+    package: &mut Package,
+    mut module: Module,
+    old: &str,
+    path: &str,
+) -> Result<String, String> {
     let pending = format!("{old}_broken_pending");
     module.name = pending.clone();
     package.modules.push(module);
     let hash = canonical::module_hash(package, &pending).map_err(|e| e.to_string())?;
     let copy = format!("{}_{}", base_of(old), &hash[..12]);
-    if package.modules.iter().any(|module| module.name == copy) {
-        return Err(format!(
-            "terminal {}: the copy of {} would be {}, a module of the testbench",
-            quoted(path),
-            quoted(old),
-            quoted(&copy)
-        ));
+    if let Some(existing) = package.modules.iter().find(|module| module.name == copy) {
+        let mut pushed = package
+            .modules
+            .last()
+            .expect("the copy just pushed")
+            .clone();
+        pushed.name = copy.clone();
+        if *existing != pushed {
+            return Err(format!(
+                "terminal {}: the copy of {} would be {}, a module of the testbench",
+                quoted(path),
+                quoted(old),
+                quoted(&copy)
+            ));
+        }
+        package.modules.pop();
+        return Ok(copy);
     }
     package
         .modules
@@ -976,6 +1005,65 @@ fn copied(
         .expect("the copy just pushed")
         .name = copy.clone();
     Ok(copy)
+}
+
+/// `fixture`'s annotations of `package`, its testbench edited and named by
+/// its content, whose modules `renamed` renamed and copied, each old name
+/// with a new one: what the fixture carries of a module, its places among
+/// them, moves to each module that it became, through every rename, that an
+/// instance of `package` reaches.
+pub(crate) fn moved(
+    fixture: &ExtractedFixture,
+    package: Package,
+    renamed: &[(String, String)],
+) -> ExtractedFixture {
+    let kept: HashSet<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
+    let became = |name: &str| -> Vec<String> {
+        let mut found: Vec<String> = vec![name.to_string()];
+        let mut at = 0;
+        while at < found.len() {
+            for (old, new) in renamed {
+                if *old == found[at] && !found.contains(new) {
+                    found.push(new.clone());
+                }
+            }
+            at += 1;
+        }
+        found
+            .into_iter()
+            .filter(|module| kept.contains(module.as_str()))
+            .collect()
+    };
+    let mut places: Vec<(String, Vec<Place>)> = Vec::with_capacity(fixture.places.len());
+    for (name, own) in &fixture.places {
+        for module in became(name) {
+            places.push((module, own.clone()));
+        }
+    }
+    fn moved_map<T: Clone>(
+        found: &HashMap<String, T>,
+        became: &dyn Fn(&str) -> Vec<String>,
+    ) -> HashMap<String, T> {
+        found
+            .iter()
+            .flat_map(|(name, value)| {
+                became(name)
+                    .into_iter()
+                    .map(move |module| (module, value.clone()))
+            })
+            .collect()
+    }
+    let units = moved_map(&fixture.units, &became);
+    let stress_scales = moved_map(&fixture.stress_scales, &became);
+    let schematics = moved_map(&fixture.schematics, &became);
+    ExtractedFixture {
+        places,
+        units,
+        stress_scales,
+        schematics,
+        testbench: package,
+        schematics_below_top: None,
+    }
 }
 
 /// The cut at which the break of `pin` of the device of `extracted`, the
@@ -1241,46 +1329,6 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
     renamed.push((top, new_top.clone()));
     let package = canonical::closure(&package, &new_top).map_err(|e| e.to_string())?;
     let package = canonical::canonicalize(&package).map_err(|e| e.to_string())?;
-    let kept: HashSet<&str> = package.modules.iter().map(|m| m.name.as_str()).collect();
-
-    // What the fixture carries of a module, its places among them, moves to
-    // each module that it became, through every rename, a module quieted
-    // and then copied on the path among them, that an instance reaches.
-    let became = |name: &str| -> Vec<String> {
-        let mut found: Vec<String> = vec![name.to_string()];
-        let mut at = 0;
-        while at < found.len() {
-            for (old, new) in &renamed {
-                if *old == found[at] && !found.contains(new) {
-                    found.push(new.clone());
-                }
-            }
-            at += 1;
-        }
-        found
-            .into_iter()
-            .filter(|module| kept.contains(module.as_str()))
-            .collect()
-    };
-    let mut places: Vec<(String, Vec<Place>)> = Vec::with_capacity(fixture.places.len());
-    for (name, own) in &fixture.places {
-        for module in became(name) {
-            places.push((module, own.clone()));
-        }
-    }
-    fn moved_map<T: Clone>(
-        found: &HashMap<String, T>,
-        became: &dyn Fn(&str) -> Vec<String>,
-    ) -> HashMap<String, T> {
-        found
-            .iter()
-            .flat_map(|(name, value)| {
-                became(name)
-                    .into_iter()
-                    .map(move |module| (module, value.clone()))
-            })
-            .collect()
-    }
     let probe = Probe {
         node,
         net,
@@ -1288,17 +1336,7 @@ pub fn broken(fixture: &ExtractedFixture, path: &str) -> Result<(ExtractedFixtur
         shunt,
         added,
     };
-    Ok((
-        ExtractedFixture {
-            places,
-            units: moved_map(&fixture.units, &became),
-            stress_scales: moved_map(&fixture.stress_scales, &became),
-            schematics: moved_map(&fixture.schematics, &became),
-            testbench: package,
-            schematics_below_top: None,
-        },
-        probe,
-    ))
+    Ok((moved(fixture, package, &renamed), probe))
 }
 
 /// Transient integration method (`ledare.sim.Tran.Method`).
@@ -1379,6 +1417,10 @@ pub struct Simulation {
     /// (`Simulation.saves`), each once and none of `probes`: the deck saves
     /// each after the probes, and the index binds each apart.
     pub saves: Vec<String>,
+    /// The terminals that a look meters (`Simulation.meters`), each once:
+    /// the deck meters each with 0 V sources in its testbench (meters.rs),
+    /// and its transients solve on SPARSE.
+    pub meters: Vec<String>,
     pub drives: Vec<Drive>,
     /// Whether the deck saves every BSIM4 device's currents too
     /// (`Simulation.device_currents`, for the hot carrier check's channels).
@@ -1608,6 +1650,14 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
                     quoted(terminal)
                 ));
             }
+            if !message.meters.is_empty() {
+                return Err(format!(
+                    "a simulation that breaks a loop at {} meters no terminal of a look's, as its \
+                     two runs quiet every other source and its result is the loop gain at the \
+                     break alone",
+                    quoted(terminal)
+                ));
+            }
             Some(terminal.clone())
         }
         several => {
@@ -1640,10 +1690,35 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
             ));
         }
     }
+    // A look's meters, each once, in their order, which the runner sorts.
+    let mut metered = HashSet::new();
+    for terminal in &message.meters {
+        if !metered.insert(terminal.as_str()) {
+            return Err(format!(
+                "a simulation meters {} of a look's twice",
+                quoted(terminal)
+            ));
+        }
+    }
+    // A metered transient solves on SPARSE, as an activity's metered
+    // transient does: a net that joins meters alone is the sum of their
+    // currents, which KLU's pivoting doesn't hold to its tolerance
+    // (ledare/toolbox/ngspice/docs/decisions.md, "An activity's metered
+    // transient solves on SPARSE, ..."). The operating point kept after it
+    // follows its rule (deck.rs, `captured`); every other analysis keeps its
+    // solver.
+    if !message.meters.is_empty() {
+        for analysis in &mut analyses {
+            if let Analysis::Tran { solver, .. } = analysis {
+                *solver = MatrixSolver::Sparse;
+            }
+        }
+    }
     Ok(Simulation {
         analyses,
         probes: message.probes.clone(),
         saves: message.saves.clone(),
+        meters: message.meters.clone(),
         drives,
         // The ngspice simulator saves what a simulation keeps by
         // `savecurrents_bsim4` (deck.rs, `DEVICE_CURRENTS_OPTION`), which the

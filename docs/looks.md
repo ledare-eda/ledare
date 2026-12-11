@@ -26,9 +26,10 @@ A look reads from one of three places:
   ([A query of an activity](#a-query-of-an-activity)).
 - **A pool of the look's own**, `simulate = [...]`, for a question that the spec
   doesn't ask: a condition that no test runs, one sample of a population, a net
-  inside the block that no type saves, or another instance of a measurement. A
-  session whose whole request the block's check simulated too is answered by a
-  cache ([A query of the look's own](#a-query-of-the-looks-own)).
+  inside the block that no type saves, the current into a device's terminal, or
+  another instance of a measurement. A session whose whole request the block's
+  check simulated too is answered by a cache
+  ([A query of the look's own](#a-query-of-the-looks-own)).
 
 A look reads and tables what was simulated. It doesn't measure: whatever reads
 along a waveform's axis, a crossing, a settling time or an integral, is a script
@@ -424,8 +425,95 @@ look(
   left to the tables; one that the extracted netlist lacks fails the build of
   the look's pool, which the tables build.
 
-- **A device's terminal current**, `i("DUT/M1.d")`, isn't saved yet
-  ([Not available yet](#not-available-yet)).
+- **A device's terminal current**, `i("DUT/M1.d")`, is read from meters that the
+  look adds ([A device's terminal current](#a-devices-terminal-current)).
+
+### A device's terminal current
+
+A column of the current into a device's terminal, `i("DUT/M1.d")`, meters the
+terminal:
+
+<!-- example: metered.look -->
+
+```python
+look(
+    queries = {
+        "input": query(
+            simulate = [bench().decisions],
+            conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), i("DUT/M1.d"), i("DUT/M1.g"), i("DUT/M1.s"), v("DUT/tail")],
+            doc = """
+                The currents into M1's drain, gate and source in the decisions at ss, 125 degC and a
+                common mode of 0.8 of the supply, each read from meters of 0 V that the look adds,
+                and the tail, where M1's source sits.
+            """,
+        ),
+    },
+)
+```
+
+- **The path is the device's and the terminal's**: the instances that hold the
+  device, joined by a slash, then the device's name and the terminal's, joined
+  by a dot, `DUT/X1/M3.g`. A look meters a MOSFET's `d`, `g`, `s` and `b`, a PDK
+  resistor's `a`, `b` and `body`, and a PDK capacitor's `a` and `b`; any other
+  device's terminal is refused when the pool plans, as `<name>_check` shows.
+  `v("DUT/M1.d")` stays the net that the schematic names after the pin.
+
+- **A meter is a source of 0 V in the testbench.** The deck moves each pin that
+  makes up the terminal onto a node of its own and joins it to the node that it
+  was on through the source, whose current is the current into the pin. The
+  column is the sum of the terminal's meters' currents, complex in an AC
+  analysis. Its sign is the current into the terminal, as an activity's query
+  reads it: the current into an NMOS's drain is positive while it conducts.
+
+- **Before layout a device is one pin of each terminal**, its fingers and units
+  with it. **After layout a MOSFET's terminal is every finger's** that the
+  extracted block's places name: a gate and a body by their place in the
+  finger's card, a drain and a source by the net that the finger's channel pin
+  is on, as an extraction swaps some fingers' drain and source. The build of the
+  look's pool fails, naming the path and the reason, of a finger that no place
+  names or that two do, of a finger whose pins don't match the device's nets,
+  and of a device whose drain and source share a net, which no finger's pins
+  tell apart.
+
+- **Each of the query's calls' simulations meters it**, in every stage of a
+  search, beside the type's probes, so the type reads what it reads without the
+  meter. The terminals are metered in one order, whatever the columns', so
+  reordering them solves nothing.
+
+- **A metered deck is a session of its own.** It never shares the check's
+  session, and its operating points and AC analyses merge only with those of the
+  same meters. `<name>_plan` lists the meters beside the probes and a look's
+  saves:
+
+  ```text
+        simulation 0: tran to 2e-08 s in steps of 1.25e-11 s; probes none; the look saves DUT/tail; the look meters DUT/M1.d, DUT/M1.g, DUT/M1.s
+  ```
+
+- **A metered transient solves on SPARSE**, and so does the operating point kept
+  after it; its other analyses keep their solver. A net whose every terminal is
+  metered joins meters alone, and the sum of their currents is what KLU, the
+  solver of every other deck, doesn't hold to its tolerance. On an extracted
+  netlist SPARSE is the dearer: the resistor preamplifier's extracted recovery
+  transient, metered at its tail source's 16 fingers, took 2.13 s, where the
+  unmetered one took 1.72 s.
+
+- **A metered query's figures can differ from the check's**, by little: a meter
+  changes the circuit's matrix, and a transient its solver, so its time steps
+  differ. A NAND's delays moved by under 3 fs of 104 ps, and a preamplifier's
+  least and greatest voltages by up to 1.1 µV. The look's `figures.arrow` holds
+  what the type extracted from the look's own pool. A query that saves nets and
+  meters none gives the check's figures to the bit.
+
+- **A probe or a saved net that a meter carries up keeps its name.** A meter
+  carries the node that a pin was on up to the testbench, through ports of the
+  modules on its way: `v("DUT/tail")` above is the tail that M1's source sits
+  on. The type's probe of such a node, and the look's save of it, read it there
+  under their own names.
+
+- **A query of the bias point refuses a terminal's current**: the capture is a
+  plot of its own that no meter reaches. A noise analysis's plots have no table,
+  as of any term ([Which plots](#which-plots)).
 
 ### An instance of the look's own
 
@@ -667,8 +755,10 @@ A column is an expression over the vectors of one plot, evaluated row by row: a
   name may hold a dot and never a slash, so the last part is always the net:
   `v("DUT/M1.d")` is the net that the schematic names after pin `M1.d`, where it
   names one. It is a voltage; a terminal's current, `i("DUT/M1.d")`, is a column
-  of an activity's query alone
-  ([A query of an activity](#a-query-of-an-activity)).
+  of a query that simulates
+  ([A device's terminal current](#a-devices-terminal-current)) and of an
+  activity's query ([A query of an activity](#a-query-of-an-activity)), never of
+  a test's, whose pool meters nothing.
 - **A term is the vector as ngspice saved it.** A source's current is the
   current into its positive terminal, so a supply's is negative while it sources
   ([simulations.md](simulations.md#what-every-simulation-keeps-of-its-operating-point)):
@@ -1483,15 +1573,21 @@ search's later stages have it.
 
 A look doesn't do these yet:
 
-- **A device's terminal current in a test's query or a query that simulates**,
-  which no check saves.
+- **A passive's terminal current after layout.** An extracted block's places
+  name its MOSFETs' fingers and none of its passives' cards, so a meter can't
+  tell which card is whose. Read it before layout.
+- **A device's static channel current**, `sign(vd − vs)·|id|`, without its
+  capacitive currents. `i("DUT/M1.d")` is the whole current into the drain.
+- **A device's terminal current in a test's query**, which no check meters.
+  Query the test's measure with `simulate`.
 
 ## Things to know
 
 - **A look reads what a pool saved and no more**: the fixture's nets and sources
   and the type's probes, of a query that simulates the nets inside the block
-  that its columns read too, which it saves, of an activity what sign-off's
-  metered testbench saved, and of the bias point what the capture kept.
+  that its columns read too, which it saves, and the terminals' currents, which
+  it meters, of an activity what sign-off's metered testbench saved, and of the
+  bias point what the capture kept.
 - **A look plans no analysis of its own**: the measurement type plans each
   analysis, its stimulus, stop and step, from its instance's parameters. A query
   of the look's own can give or alter those parameters, with `altered(...)` or

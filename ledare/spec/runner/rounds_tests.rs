@@ -321,6 +321,108 @@ fn a_calls_saves_stand_beside_its_simulations_probes() {
     );
 }
 
+/// A look's meters, of a call's compile inputs, stand beside each of its
+/// simulations' probes, in every stage, a search's later stage among them
+/// (proposals/looks.md, step 15): each of them, once, in their order, the
+/// planner's, which sorts them; a call of none gathers what its type
+/// planned to the byte; and a type's simulation that states meters of its
+/// own is refused.
+#[test]
+fn a_calls_meters_stand_beside_its_simulations_probes_in_every_stage() {
+    let mut first = first();
+    first
+        .compile_inputs
+        .get_mut("scan")
+        .expect("the scan's inputs")
+        .calls[0]
+        .meters = vec!["DUT/M1.d".to_string(), "DUT/M1.g".to_string()];
+    let round = gathered(
+        None,
+        &first,
+        &types(),
+        &responses(),
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
+    let meters = |found: &[simulations_rust_proto::ledare::sim::StageSimulation]| {
+        found
+            .iter()
+            .map(|simulation| {
+                (
+                    simulation.invocation.clone(),
+                    simulation.simulation.meters.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let owned = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+    assert_eq!(
+        meters(&round.simulations.simulations),
+        [
+            ("t/0/a/0".to_string(), owned(&[])),
+            ("t/0/s/0".to_string(), owned(&["DUT/M1.d", "DUT/M1.g"])),
+            ("t/0/s/0".to_string(), owned(&["DUT/M1.d", "DUT/M1.g"])),
+            ("t/1/a/0".to_string(), owned(&[])),
+        ]
+    );
+    // A call of no meters gathers what its type planned to the byte.
+    let plain = gathered(
+        None,
+        &first_with(&bench_fixture),
+        &types(),
+        &responses(),
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
+    assert_eq!(
+        round.simulations.simulations[0],
+        plain.simulations.simulations[0]
+    );
+    // A search's later stage meters them too.
+    let next = BTreeMap::from([(
+        "t/0/s/0".to_string(),
+        planned(vec![simulation("s3")], Some("test.State2")),
+    )]);
+    let second = gathered(
+        Some(&round.plan),
+        &first,
+        &types(),
+        &next,
+        &BTreeSet::new(),
+        false,
+        1,
+    )
+    .expect("a round");
+    assert_eq!(
+        meters(&second.simulations.simulations),
+        [("t/0/s/0".to_string(), owned(&["DUT/M1.d", "DUT/M1.g"]))]
+    );
+    // A type's simulation meters nothing of a look's.
+    let mut stating = responses();
+    let mut own = simulation("a");
+    own.meters = vec!["DUT/M1.d".to_string()];
+    stating.insert("t/0/a/0".to_string(), planned(vec![own], None));
+    assert_eq!(
+        gathered(
+            None,
+            &first,
+            &types(),
+            &stating,
+            &BTreeSet::new(),
+            false,
+            0
+        )
+        .err(),
+        Some(vec![
+            "t/0/a/0: its type's simulation states meters, which are a look's alone: a type reads what its simulation saves".to_string()
+        ])
+    );
+}
+
 #[test]
 fn the_first_rounds_plan_is_plan_stage_s() {
     let first = first();

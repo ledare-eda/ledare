@@ -395,8 +395,12 @@ that simulates saves each net inside the block ..."): in a look after layout its
 path may name a node that only the extracted netlist has, a piece of a wire such
 as `DUT/opb.t3`, which the walk of the extracted block's cards finds and the
 walk on the schematic, the look's check's, refuses, so the check leaves it to
-the tables; a bench's probe can't, as its paths are read on both netlists.
-decode_test holds it to the answers of the Python walk that it replaced,
+the tables; a bench's probe can't, as its paths are read on both netlists. Of a
+fixture that a look meters (step 15), probes and saves are walked on the fixture
+as it is written, and a node that a meter carries up to the testbench, a port of
+each module on its way, is the testbench's net that it joins, bound under the
+probe's own name ("A look's meter of a device's terminal is a 0 V source ...",
+below). decode_test holds it to the answers of the Python walk that it replaced,
 recorded before step 8 of proposals/done/measurement_api.md deleted it, on
 schematic, nested, dotted, extracted and wrapped probes and each refusal, of the
 paths that a slash joins, and `//framework_tests/private:pool_views_test` on
@@ -438,14 +442,17 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
   well that many devices share after layout, and a passive's extracted card has
   no place. `spec_runner plan` resolves each bound `ledare.Terminal` by it and
   refuses a bad one in its words before any type runs, and the deck compiler
-  finds the terminal that it moves by it.
+  finds the terminal that it moves by it. A look's meter shares the walk, with
+  rules of its own (`metered_with`; the entry below).
 
 - **The edit is the deck compiler's**, on the driven fixture's copy
   (ledare/toolbox/ngspice/compile/adapt.rs, `broken`): the terminal moves onto a
   node named apart from every net of its module, ignoring case; each module on
   the path, the device's and each instance's that holds it, gains the node and,
   where it isn't a port already, the net as ports, a copy named
-  `<base>_<module_hash[:12]>`, so that no other instance of it shares the edit,
+  `<base>_<module_hash[:12]>`, so that no other instance of it shares the edit
+  and an instance whose edit is the same shares the copy (`copied_with`, as a
+  look's meters of one terminal of two instances of a module edit it alike),
   what no instance reaches any more going with what the fixture carries of it,
   its places moving to its copy; and the testbench gains the probe between the
   two, a voltage source from the node to the net and a current source from
@@ -488,8 +495,10 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
   and where every finger sits on one node, that node itself. The break's node is
   named apart from the block's nodes and cards, ignoring case, and the cut's
   node is a port where it isn't one, carried up the path as before layout. A
-  port on a finger's node is no device, so the cut splits that node. It refuses,
-  each refusal naming what it found:
+  port on a finger's node is no device, so the cut splits that node. The mapping
+  of the fingers is the cut's first step (`mapped`), which a look's meter after
+  layout shares (`fingers`; the entry below). It refuses, each refusal naming
+  what it found:
 
   - a finger's mapping missing or ambiguous, naming the place (`Place.device` or
     `Place.instance`) and the finger: a block without places, a device that no
@@ -600,6 +609,138 @@ shares split at the fingers' terminals (exact too, but no wire carries the loop
 there, where a break isn't well defined); the cut found by the compile program
 alone (its refusal would fail the stage's compile action, every call of it,
 where planning makes it the one call's error).
+
+**A look's meter of a device's terminal is a 0 V source in the testbench for
+each pin that makes up the terminal, which the deck compiler adds by the break's
+walk and copies, the terminal's current the sum of the sources' currents; before
+layout a MOSFET's `d`, `g`, `s` or `b`, a PDK resistor's `a`, `b` or `body`, or
+a PDK capacitor's `a` or `b`; after layout a MOSFET's alone, of every finger
+that the extracted block's places name, its drain or source by the net of the
+finger's channel pin, or refused (proposals/looks.md, step 15, "A device's
+terminal current").** A look's query that simulates names the terminals whose
+currents its columns read, `i("DUT/M1.d")`, in the compile contract beside its
+saves, each once, sorted (`Simulation.meters`, compile.proto; specs.md, "A
+look's query that simulates meters each device's terminal ..."), and the ngspice
+simulator's compile program meters them on the driven fixture's copy
+(ledare/toolbox/ngspice/compile/meters.rs, `metered`):
+
+- **The pins.** The terminal is found by the walk that a break's shares
+  (ledare/sim/compile/terminal.rs, `metered_with`), with the meter's rules,
+  which refuse any other kind of device and any other terminal;
+  `spec_runner plan` walks each so before any type runs. A schematic device is
+  one card, its fingers `nf` and its units `m` with it, so one pin of each
+  terminal; under a gradient the netlister's `_f<i>` cards share that pin's
+  node, so that its meter meters their sum, and no look plans a gradient. Inside
+  a block extracted from its layout a MOSFET's terminal is each finger's that
+  the block's places name (`Place`), by the break's mapping of its fingers
+  (ledare/sim/compile/cut.rs, `fingers`): a gate and a body by their position in
+  the card, each required on the device's net, and a drain or a source by net,
+  exactly one of the card's two channel pins on the terminal's net, as an
+  extraction swaps some fingers' drain and source (4 of the StrongARM's M1's 8).
+  A pin's node is matched against the block's schematic's net as flattened to
+  the block (`net_names::net`). It refuses, by the path and the reason, a finger
+  that no place names, that two name, or whose pins don't match so, a drain or a
+  source of a device whose drain and source share a net (the StrongARM's MD7 to
+  MD10), which no finger's pins tell apart, and any passive. The compile program
+  refuses these where it edits the cards, and the stage's compile action fails
+  with the words.
+- **The edit**, as a break's (`broken`, the entry above): each pin moves onto a
+  node of its own, `<device>_<terminal>` named apart from the module's nets or,
+  of a module of cards, its nodes and cards; each module on its path, the one
+  that holds the pin and each that holds an instance on the path, is copied,
+  named by its content, `<base>_<module_hash[:12]>`, gaining the pin's node and,
+  where it isn't a port already, the node that the pin was on as ports, so that
+  no instance off the path shares the edit. Pins on one node share its port,
+  each with a node of its own, and instances whose edits are the same share one
+  copy (adapt.rs, `copied_with`, which refuses a module of the copy's name and
+  other content). A net that a copy's port joins in the module above it is named
+  after the port, a piece's dot made `_`, `mid_t1`, so that no node of the
+  testbench reads as a path through instances. Instances' and devices' names
+  stay as they were, so that a Monte Carlo sample's draws, which mismatch.rs
+  keys by the instance path, the device, the unit and the parameter, are the
+  check's; what the fixture carries of a module moves to each copy of it
+  (`moved`), as a break's.
+- **The sources are the testbench's**, one for each pin,
+  `meter_<device>_<terminal>`, its positive side on the node that the pin was on
+  and its negative side on the pin's node, 0 at DC with no AC, so that its
+  current, ngspice's `i(V)`, is the current into the pin: an extracted block's
+  cards hold no voltage source, and the deck saves a source's current of the
+  testbench's own alone (ledare/toolbox/ngspice/words/names.rs), as it saves
+  each of a fixture's. The nets that the meters add to the testbench are named
+  apart from the words that ngspice's `save` reads as its own, as a break's are.
+  The index binds each terminal to its pins' sources, in their order
+  (`Bindings.meters`), and binds neither the sources nor the nets that they add
+  as the fixture's.
+- **A node that a meter carries up keeps its probes.** Probes and a look's saves
+  are resolved on the fixture as it is written (`Meters::written`), and a node
+  that a meter carries up to the testbench, a port of each module on its way,
+  which the probe walk refuses inside an instance, is the testbench's net of the
+  meter's positive side, which the compiler saves and binds under the probe's or
+  the save's own name (deck.rs, `saved_metered`; bindings.rs, `bound_path`); the
+  capture keeps no node so carried up, and no net inside an instance binds it,
+  as ngspice names it as the testbench's. The resistor preamplifier's `recovery`
+  probes `DUT/tail`, on which `M0.d` sits.
+- **A metered deck is a request of its own**: its meters are in its deck, so it
+  never shares an unmetered session, and its operating points and AC analyses
+  merge under the shared-deck rule (ledare/toolbox/ngspice/merge/lib.rs) only
+  with those of the same meters. A metered transient, and the operating point
+  kept after it, solve on SPARSE, which the compile program sets
+  (`simulation_of`; ngspice decisions, "An activity's metered transient solves
+  on SPARSE, ..."); a metered deck's other analyses keep their solvers. An empty
+  list changes no request: proto3 writes no empty repeated field, and the
+  compile program edits nothing.
+- **Where it is refused**: a simulation that breaks a loop meters nothing
+  (`simulation_of`), as its two runs quiet every other source and its result is
+  the loop gain; a test's pool meters nothing, so a test's query refuses the
+  term; a look's query of the bias point refuses it (specs.md). A meter's vector
+  missing from a plot fails the solve action, whose plot is its request's table
+  exactly, and is never a recorded failure.
+
+Tests: terminal_test and cut_test hold the walk's meter rules and the mapping's
+refusals; meters_tests.rs the edit before and after layout, the shared copies,
+the nodes carried up and the refusals; deck_tests.rs's
+`a_metered_sample_deals_the_checks_draws`, that a metered sample's deck deals
+each draw of the same units the same value at each seed as the deck of no
+meters, on both PDKs; acceptance_e2e_test.rs, compiled and solved on the pinned
+ngspice, that a MOSFET's four terminals', a PDK resistor's three and a PDK
+capacitor's two currents, each the sum of its meters' as the index binds them,
+and the currents into a net that joins meters alone, sum to within 1.4e-16 A of
+zero, of currents up to 7.6e-4 A, at every row of a transient, an AC and a DC
+analysis on both PDKs (2026-12-11), and that a metered deck's noise analysis
+solves, its plots holding no meter and its operating point's each;
+cards_monte_carlo_e2e_test.rs, that an extracted inverter whose NMOS's second
+finger has its drain and source swapped meters the drain at one finger's drain
+and the other's source, whose sum is the current that the supply gives,
+2.1658e-5 A of 2.1658e-5 A on sky130A and 9.2368e-5 of 9.2368e-5 on gf180mcuD,
+its four terminals summing to within 3.4e-21 A, and that the compile action
+refuses a meter of a device whose drain and source share a net and of a passive
+after layout. Of the research that chose it: of the StrongARM's M1's drain at
+1.6 ns, the attributed meters gave +1.54e-4 A, each card's own drain meter with
+the swaps ignored −5.3e-5 A, and the fingers' signed `[id]` +2.51e-4 A.
+*Rejected:* the models' saves (both pinned PDKs wrap a MOSFET in a subcircuit
+cell, and ngspice-47's BSIM4 names no gate, source or bulk current; its drain
+current, `[id]`, is the static channel current, unsigned, without the currents
+that charge the device's capacitances, 25 % from a meter's on the inverter's
+switching edges, 60 % on the StrongARM's input pair during a decision, and a
+constant in an AC analysis; a save of a name that a device hasn't loses every
+vector of its plot; and a resistor's or a capacitor's cell's pin current is a
+sum of its inner elements' in signs that no table records); the meters inside
+the block's subcircuit (an extracted block's cards hold no voltage source, and
+the deck's save grammar reads a source's current at the top level alone); a
+meter of each finger's card's drain position with its swap ignored (−5.3e-5 A
+above, of +1.54e-4); one meter of the terminal's net (it carries every terminal
+on the net, not the device's); a meter of each `_f<i>` card under a gradient (no
+look plans a gradient, and the meter of their shared pin is their sum exactly);
+probes resolved on the metered fixture (a node that a meter carries up is a port
+there, which the probe walk refuses); a passive's terminal after layout (its
+cards are named by the block's units, a record of which cards vary with it for
+mismatch: two parallel passives of a kind take their cards by the order of their
+paths and the cards', which says nothing of which card is whose, and a passive
+written as cards in series would need a mapping of its ends); a meter's own walk
+(two walks of one path would drift, and the break's already resolves a terminal
+through an extracted block's schematic); a copy for each instance whatever its
+edit (two instances of one module metered alike would be two modules of one
+content, which the copy's name, its content's, can't tell apart).
 
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
 Arrow file of its session's directory, and otherwise by the tests alone, with

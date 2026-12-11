@@ -58,6 +58,13 @@
 //! gathered`). A query of the bias point, `keep_bias_point = True`, reads
 //! the operating point that every simulation keeps, which holds the block's
 //! nets, and saves none.
+//!
+//! A query's column that reads the current into a device's terminal inside
+//! the block, `i("DUT/M1.d")`, meters it (`Lowered::meters`, step 15): each
+//! of its calls' simulations, of every stage, meters it with 0 V sources
+//! that the deck compiler adds (`spec_runner::rounds::metering`). The
+//! look's check refuses it of a query of the bias point, whose capture the
+//! meters don't reach.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -65,7 +72,7 @@ use spec_format::columns::{computed, value_formulas, vectors};
 use spec_format::model::{
     Bench, Instance, Look, Measure, Query, Reference, Seeds, Spec, Test, measure, query, simulated,
 };
-use spec_format::{At, Owned, VOLTAGE, altered, look_tree};
+use spec_format::{At, CURRENT, Owned, VOLTAGE, altered, look_tree};
 
 /// A place in a look and what is refused there.
 pub type Refusal = (Option<At>, String);
@@ -86,6 +93,12 @@ pub struct Lowered {
     /// where its type doesn't probe it. Sorted, so that the order of the
     /// columns changes no simulation.
     pub saves: BTreeMap<String, Vec<String>>,
+    /// Of each test whose query's columns read the current into a device's
+    /// terminal inside the block under test of its analyses' plots, by its
+    /// name, those terminals' paths, each once, sorted, `DUT/M1.d`: what
+    /// each of its calls' simulations meters. Sorted, so that the order of
+    /// the columns changes no simulation.
+    pub meters: BTreeMap<String, Vec<String>>,
     /// The instances of a bench held in memory that the tests' measures
     /// read beside the bench's own, each `altered(...)` or written whole, in
     /// the look's order, each named `<query>.<label>`.
@@ -138,6 +151,31 @@ pub fn saved(look: &Look, asked: &Query) -> Vec<String> {
     found.into_iter().collect()
 }
 
+/// The terminals of devices inside the block under test whose currents
+/// `asked`, a query of `look`, reads of its analyses' plots, each once,
+/// sorted, so that the columns' order changes no simulation: each current
+/// of a path, `i("DUT/M1.d")`, that a column reads, itself or through the
+/// column formulas that it reads, a bare term or within an expression; none
+/// of a query of the bias point, whose capture no meter reaches, which the
+/// look's check refuses.
+pub fn metered(look: &Look, asked: &Query) -> Vec<String> {
+    if asked.keep_bias_point {
+        return Vec::new();
+    }
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    for step in computed(look, asked) {
+        let Ok(converted) = look_tree(step.value) else {
+            continue;
+        };
+        for (word, name) in vectors(&converted.tree) {
+            if word == CURRENT && name.contains('/') {
+                found.insert(name);
+            }
+        }
+    }
+    found.into_iter().collect()
+}
+
 /// Each refusal of `seeds`, those of the query named `query`, of the Monte
 /// Carlo populations of the measures that its calls are of, each its count
 /// of samples, `samples`, the measures as `measures` names them for a
@@ -183,7 +221,8 @@ fn measure_name<'m>(planned: &'m spec_format::model::Simulated, instance: &'m st
 
 /// `look`'s queries that state `simulate`, each a test of the spec that
 /// this returns, in their order, beside the look's formulas of values and
-/// of conditions, the seeds that each keeps, the nets that each saves, and
+/// of conditions, the seeds that each keeps, the nets that each saves, the
+/// terminals that each meters, and
 /// the instances held in memory that their measures read, of `bench`, the
 /// block's; or each measure of an instance that the bench lacks, which the
 /// look's check refuses first, and each seed that no population of a
@@ -193,6 +232,7 @@ pub fn lowered(look: &Look, bench: &Bench) -> Result<Lowered, Vec<Refusal>> {
     let mut tests = Vec::new();
     let mut seeds = BTreeMap::new();
     let mut saves = BTreeMap::new();
+    let mut meters = BTreeMap::new();
     let mut instances = Vec::new();
     let mut owned = BTreeMap::new();
     let of_bench = |name: &str| bench.measurements.iter().find(|found| found.name == name);
@@ -213,6 +253,10 @@ pub fn lowered(look: &Look, bench: &Bench) -> Result<Lowered, Vec<Refusal>> {
         let saved = saved(look, asked);
         if !saved.is_empty() {
             saves.insert(asked.name.clone(), saved);
+        }
+        let terminals = metered(look, asked);
+        if !terminals.is_empty() {
+            meters.insert(asked.name.clone(), terminals);
         }
         let mut measures = Vec::new();
         for found in &planned.measures {
@@ -303,6 +347,7 @@ pub fn lowered(look: &Look, bench: &Bench) -> Result<Lowered, Vec<Refusal>> {
         spec,
         seeds,
         saves,
+        meters,
         instances,
         owned,
     })

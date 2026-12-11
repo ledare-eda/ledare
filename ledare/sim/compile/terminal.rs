@@ -18,10 +18,16 @@
 //! schematic's identity of the device, before layout and after it: there,
 //! the device's path in the schematic (`Extracted`), by which the block's
 //! places name its fingers and the cut finds them (cut.rs).
+//!
+//! A look's meter of a device's terminal (proposals/looks.md, "A device's
+//! terminal current") shares the walk (`metered`) with rules of its own: a
+//! MOSFET's `d`, `g`, `s` and `b`, a PDK resistor's `a`, `b` and `body`, and
+//! a PDK capacitor's `a` and `b`, as circuit.proto names their nets, and no
+//! other kind of device.
 
 use std::collections::HashMap;
 
-use circuit_rust_proto::ledare::{Module, Mosfet, Netlist, Package, device, module};
+use circuit_rust_proto::ledare::{Device, Module, Mosfet, Netlist, Package, device, module};
 use ledare_literals::quoted;
 
 /// A terminal that a break may name: a MOSFET's drain, gate or source. A
@@ -180,20 +186,28 @@ fn modules(package: &Package) -> HashMap<&str, &Module> {
         .collect()
 }
 
-/// Walks `package`, a testbench, to the terminal that `path` names, as
-/// `DUT/M11.g` or `DUT/X1/M3.g`, calling `schematic(module)` for the source
-/// schematic of each module of cards that the path enters, an extracted
-/// block's (`Annotated.schematic`), whose top is the module's schematic.
-/// Refuses a path outside an instance, of no slash, one whose last part
-/// isn't a device's name and a terminal's, one whose instances a module
-/// lacks, a device that the module reached lacks or that isn't a MOSFET, a
-/// terminal other than `d`, `g` or `s`, and a module of cards without its
-/// schematic.
-pub fn terminal_with<'a, F>(
-    package: &'a Package,
-    path: &str,
-    schematic: F,
-) -> Result<Terminal, String>
+/// What the walk finds of a path, before a break's rules or a meter's: the
+/// path quoted, the instances that hold the device, the module that they
+/// reach, the device of it, the terminal's name as the path writes it, and
+/// the module of cards that the path enters, where it enters one.
+struct Found<'a> {
+    named: String,
+    inside: Vec<String>,
+    module: String,
+    device: &'a Device,
+    pin: String,
+    extracted: Option<Extracted>,
+}
+
+/// Walks `package`, a testbench, to the device whose terminal `path` names,
+/// as `DUT/M11.g` or `DUT/X1/M3.g`, calling `schematic(module)` for the
+/// source schematic of each module of cards that the path enters, an
+/// extracted block's (`Annotated.schematic`), whose top is the module's
+/// schematic. Refuses a path outside an instance, of no slash, one whose
+/// last part isn't a device's name and a terminal's, one whose instances a
+/// module lacks, a device that the module reached lacks, and a module of
+/// cards without its schematic.
+fn walk_with<'a, F>(package: &'a Package, path: &str, schematic: F) -> Result<Found<'a>, String>
 where
     F: Fn(&str) -> Option<&'a Package>,
 {
@@ -270,31 +284,6 @@ where
         };
         return Err(format!("terminal {named}: {is}; {FORM}"));
     };
-    let Some(device::Kind::Mosfet(mosfet)) = &device.kind else {
-        return Err(format!(
-            "terminal {named}: {} of {}, of kind {}, isn't a MOSFET: a loop breaks at a \
-             MOSFET's drain, gate or source, before layout and after it, where a passive's \
-             extracted card has no place that names it; {GATE}",
-            quoted(device_name),
-            module.name,
-            kind_name(device.kind.as_ref())
-        ));
-    };
-    if pin_name == BODY {
-        return Err(format!(
-            "terminal {named}: {}, a body, isn't a terminal at which a loop breaks: after \
-             layout a body is a well that many devices share, which no one node or wire of its \
-             net separates from theirs; {GATE}",
-            quoted(pin_name)
-        ));
-    }
-    let Some(pin) = Pin::of_name(pin_name) else {
-        return Err(format!(
-            "terminal {named}: {} isn't a terminal at which a loop breaks: a MOSFET's drain, \
-             gate or source, d, g or s",
-            quoted(pin_name)
-        ));
-    };
     let extracted = extracted.map(|(module, reached)| Extracted {
         module,
         device: inside[reached..]
@@ -305,9 +294,68 @@ where
             .join("/"),
         reached,
     });
+    Ok(Found {
+        named,
+        inside,
+        module: module.name.clone(),
+        device,
+        pin: pin_name.to_string(),
+        extracted,
+    })
+}
+
+/// Walks `package`, a testbench, to the terminal that `path` names, as
+/// `DUT/M11.g` or `DUT/X1/M3.g`, calling `schematic(module)` for the source
+/// schematic of each module of cards that the path enters, an extracted
+/// block's (`Annotated.schematic`), whose top is the module's schematic.
+/// Refuses a path outside an instance, of no slash, one whose last part
+/// isn't a device's name and a terminal's, one whose instances a module
+/// lacks, a device that the module reached lacks or that isn't a MOSFET, a
+/// terminal other than `d`, `g` or `s`, and a module of cards without its
+/// schematic.
+pub fn terminal_with<'a, F>(
+    package: &'a Package,
+    path: &str,
+    schematic: F,
+) -> Result<Terminal, String>
+where
+    F: Fn(&str) -> Option<&'a Package>,
+{
+    let Found {
+        named,
+        inside,
+        module,
+        device,
+        pin: pin_name,
+        extracted,
+    } = walk_with(package, path, schematic)?;
+    let Some(device::Kind::Mosfet(mosfet)) = &device.kind else {
+        return Err(format!(
+            "terminal {named}: {} of {module}, of kind {}, isn't a MOSFET: a loop breaks at a \
+             MOSFET's drain, gate or source, before layout and after it, where a passive's \
+             extracted card has no place that names it; {GATE}",
+            quoted(&device.name),
+            kind_name(device.kind.as_ref())
+        ));
+    };
+    if pin_name == BODY {
+        return Err(format!(
+            "terminal {named}: {}, a body, isn't a terminal at which a loop breaks: after \
+             layout a body is a well that many devices share, which no one node or wire of its \
+             net separates from theirs; {GATE}",
+            quoted(&pin_name)
+        ));
+    }
+    let Some(pin) = Pin::of_name(&pin_name) else {
+        return Err(format!(
+            "terminal {named}: {} isn't a terminal at which a loop breaks: a MOSFET's drain, \
+             gate or source, d, g or s",
+            quoted(&pin_name)
+        ));
+    };
     Ok(Terminal {
         inside,
-        device: (*device_name).to_string(),
+        device: device.name.clone(),
         pin,
         net: pin.net(mosfet).to_string(),
         extracted,
@@ -323,6 +371,177 @@ pub fn terminal(
     schematics: &HashMap<String, Package>,
 ) -> Result<Terminal, String> {
     terminal_with(package, path, |module| schematics.get(module))
+}
+
+/// The kind of a device whose terminal a look meters.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MeteredKind {
+    Mosfet,
+    PdkResistor,
+    PdkCapacitor,
+}
+
+impl MeteredKind {
+    /// Its words in a refusal.
+    pub fn word(self) -> &'static str {
+        match self {
+            MeteredKind::Mosfet => "MOSFET",
+            MeteredKind::PdkResistor => "PDK resistor",
+            MeteredKind::PdkCapacitor => "PDK capacitor",
+        }
+    }
+}
+
+/// What a look meters of each kind, as a refusal says it.
+const METERED: &str = "a look meters a MOSFET's d, g, s or b, a PDK resistor's a, b or body, and a \
+     PDK capacitor's a or b";
+
+/// The terminals of `device` that a look meters, each its name as
+/// circuit.proto names its net and the net on it, in circuit.proto's order,
+/// which is the order in which an extracted card lists a MOSFET's nets,
+/// drain, gate, source and body; none of a kind that no look meters, each
+/// kind matched (decisions/schematics.md, "Code that branches on a device's
+/// kind matches every kind, ...").
+pub fn metered_terminals(device: &Device) -> Option<(MeteredKind, Vec<(&'static str, &str)>)> {
+    match &device.kind {
+        Some(device::Kind::Mosfet(mosfet)) => Some((
+            MeteredKind::Mosfet,
+            vec![
+                ("d", mosfet.d.as_str()),
+                ("g", mosfet.g.as_str()),
+                ("s", mosfet.s.as_str()),
+                (BODY, mosfet.b.as_str()),
+            ],
+        )),
+        Some(device::Kind::PdkResistor(resistor)) => Some((
+            MeteredKind::PdkResistor,
+            vec![
+                ("a", resistor.a.as_str()),
+                ("b", resistor.b.as_str()),
+                ("body", resistor.body.as_str()),
+            ],
+        )),
+        Some(device::Kind::PdkCapacitor(capacitor)) => Some((
+            MeteredKind::PdkCapacitor,
+            vec![("a", capacitor.a.as_str()), ("b", capacitor.b.as_str())],
+        )),
+        Some(
+            device::Kind::PdkDiode(_)
+            | device::Kind::IdealResistor(_)
+            | device::Kind::IdealCapacitor(_)
+            | device::Kind::IdealInductor(_)
+            | device::Kind::VoltageSource(_)
+            | device::Kind::CurrentSource(_)
+            | device::Kind::Vcvs(_)
+            | device::Kind::Vccs(_)
+            | device::Kind::Switch(_),
+        )
+        | None => None,
+    }
+}
+
+/// `device` with `net` on its terminal `terminal`, one of
+/// [`metered_terminals`]'s; whether it has that terminal.
+pub fn set_terminal(device: &mut Device, terminal: &str, net: &str) -> bool {
+    let on = match (&mut device.kind, terminal) {
+        (Some(device::Kind::Mosfet(mosfet)), "d") => &mut mosfet.d,
+        (Some(device::Kind::Mosfet(mosfet)), "g") => &mut mosfet.g,
+        (Some(device::Kind::Mosfet(mosfet)), "s") => &mut mosfet.s,
+        (Some(device::Kind::Mosfet(mosfet)), BODY) => &mut mosfet.b,
+        (Some(device::Kind::PdkResistor(resistor)), "a") => &mut resistor.a,
+        (Some(device::Kind::PdkResistor(resistor)), "b") => &mut resistor.b,
+        (Some(device::Kind::PdkResistor(resistor)), "body") => &mut resistor.body,
+        (Some(device::Kind::PdkCapacitor(capacitor)), "a") => &mut capacitor.a,
+        (Some(device::Kind::PdkCapacitor(capacitor)), "b") => &mut capacitor.b,
+        _ => return false,
+    };
+    *on = net.to_string();
+    true
+}
+
+/// A terminal that a look's query meters (proposals/looks.md, "A device's
+/// terminal current"), found by the walk that a break's shares, as
+/// [`Terminal`] is: the instances that hold its device, the device's name
+/// in the innermost one's module, its kind, the terminal's name, its
+/// position among the device's terminals ([`metered_terminals`]) and the
+/// net on it there, and the module of cards that the walk entered.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Metered {
+    pub inside: Vec<String>,
+    pub device: String,
+    pub kind: MeteredKind,
+    pub terminal: &'static str,
+    pub position: usize,
+    pub net: String,
+    pub extracted: Option<Extracted>,
+}
+
+/// Walks `package`, a testbench, to the terminal that `path` names, as a
+/// look's meter names one, `DUT/M1.d` or `DUT/X1/R3.body`, by the walk that
+/// a break's shares ([`terminal_with`]), with the meter's rules: a MOSFET's
+/// `d`, `g`, `s` and `b`, a PDK resistor's `a`, `b` and `body`, and a PDK
+/// capacitor's `a` and `b`. Refuses what the walk refuses, any other kind of
+/// device and any other terminal. What the meter refuses after layout, where
+/// the path enters a module of cards, is the deck compiler's to refuse.
+pub fn metered_with<'a, F>(
+    package: &'a Package,
+    path: &str,
+    schematic: F,
+) -> Result<Metered, String>
+where
+    F: Fn(&str) -> Option<&'a Package>,
+{
+    let Found {
+        named,
+        inside,
+        module,
+        device,
+        pin,
+        extracted,
+    } = walk_with(package, path, schematic)?;
+    let Some((kind, terminals)) = metered_terminals(device) else {
+        return Err(format!(
+            "terminal {named}: {} of {module}, of kind {}, isn't a device whose terminal a look \
+             meters: {METERED}",
+            quoted(&device.name),
+            kind_name(device.kind.as_ref())
+        ));
+    };
+    let Some((position, &(terminal, net))) = terminals
+        .iter()
+        .enumerate()
+        .find(|(_, (name, _))| *name == pin)
+    else {
+        let names: Vec<&str> = terminals.iter().map(|(name, _)| *name).collect();
+        return Err(format!(
+            "terminal {named}: {} isn't a terminal of {}, a {}, that a look meters: its \
+             terminals are {}",
+            quoted(&pin),
+            quoted(&device.name),
+            kind.word(),
+            names.join(", ")
+        ));
+    };
+    Ok(Metered {
+        inside,
+        device: device.name.clone(),
+        kind,
+        terminal,
+        position,
+        net: net.to_string(),
+        extracted,
+    })
+}
+
+/// The terminal that `path` names inside an instance of `package`, a
+/// testbench, as a look's meter names one, through the source schematics
+/// `schematics` of its modules of cards ([`metered_with`]).
+pub fn metered(
+    package: &Package,
+    path: &str,
+    schematics: &HashMap<String, Package>,
+) -> Result<Metered, String> {
+    metered_with(package, path, |module| schematics.get(module))
 }
 
 #[cfg(test)]

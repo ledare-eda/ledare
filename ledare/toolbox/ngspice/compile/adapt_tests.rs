@@ -57,7 +57,7 @@ fn load_descriptor(env_var: &str) -> Pdk {
     Pdk::decode_from_slice(&bytes).expect("decode Pdk")
 }
 
-fn qty(value: f64, unit: &str) -> Quantity {
+pub(crate) fn qty(value: f64, unit: &str) -> Quantity {
     Quantity {
         value: Some(value),
         unit: Some(unit.to_string()),
@@ -76,7 +76,7 @@ fn nominal_condition_proto() -> compile::Condition {
     }
 }
 
-fn vsource_device(name: &str, p: &str, n: &str, dc: f64) -> Device {
+pub(crate) fn vsource_device(name: &str, p: &str, n: &str, dc: f64) -> Device {
     Device {
         name: name.to_string(),
         kind: Some(device::Kind::VoltageSource(Box::new(VoltageSource {
@@ -121,7 +121,7 @@ fn resistor_device(name: &str, a: &str, b: &str, ohms: f64) -> Device {
     }
 }
 
-fn ground_port(name: &str) -> Port {
+pub(crate) fn ground_port(name: &str) -> Port {
     Port {
         name: name.to_string(),
         direction: EnumValue::Known(port::Direction::INOUT),
@@ -159,7 +159,12 @@ fn netlist_module(
     }
 }
 
-fn place_proto(device: &str, polarity: &str, x: Quantity, y: Quantity) -> compile::Place {
+pub(crate) fn place_proto(
+    device: &str,
+    polarity: &str,
+    x: Quantity,
+    y: Quantity,
+) -> compile::Place {
     compile::Place {
         device: device.to_string(),
         polarity: polarity.to_string(),
@@ -1680,7 +1685,7 @@ fn a_dc_sweeps_source_is_a_top_devices_or_one_inside_instances_by_its_flat_name(
 // A break (`broken`) and its simulation (`simulation_of`).
 // ---------------------------------------------------------------------------
 
-fn mosfet_device(name: &str, d: &str, g: &str, s: &str) -> Device {
+pub(crate) fn mosfet_device(name: &str, d: &str, g: &str, s: &str) -> Device {
     Device {
         name: name.to_string(),
         kind: Some(device::Kind::Mosfet(Box::new(
@@ -1698,7 +1703,12 @@ fn mosfet_device(name: &str, d: &str, g: &str, s: &str) -> Device {
 
 /// A module of a netlist of `ports`, `nets`, `devices` and `instances`, of
 /// unset kind.
-fn module_with(name: &str, ports: Vec<Port>, nets: Vec<String>, devices: Vec<Device>) -> Module {
+pub(crate) fn module_with(
+    name: &str,
+    ports: Vec<Port>,
+    nets: Vec<String>,
+    devices: Vec<Device>,
+) -> Module {
     Module {
         name: name.to_string(),
         ports,
@@ -1711,14 +1721,14 @@ fn module_with(name: &str, ports: Vec<Port>, nets: Vec<String>, devices: Vec<Dev
     }
 }
 
-fn plain_port(name: &str) -> Port {
+pub(crate) fn plain_port(name: &str) -> Port {
     Port {
         name: name.to_string(),
         ..Default::default()
     }
 }
 
-fn instance_of(name: &str, module: &str, connections: &[(&str, &str)]) -> Instance {
+pub(crate) fn instance_of(name: &str, module: &str, connections: &[(&str, &str)]) -> Instance {
     Instance {
         name: name.to_string(),
         module: module.to_string(),
@@ -1739,7 +1749,7 @@ fn instance_of(name: &str, module: &str, connections: &[(&str, &str)]) -> Instan
 /// of `stage_0123456789ab`, has M3 with its gate on `mid`; a second
 /// instance of the child, `X2`, which a break of `X1` leaves as it is; the
 /// block's places; and VIN driving `inp` at 1 V AC beside a supply.
-fn amplifier_bench() -> compile::Fixture {
+pub(crate) fn amplifier_bench() -> compile::Fixture {
     let mut stage = module_with(
         "stage_0123456789ab",
         vec![plain_port("a"), plain_port("vss")],
@@ -1810,7 +1820,7 @@ fn amplifier_bench() -> compile::Fixture {
     }
 }
 
-fn module_of<'a>(package: &'a Package, name: &str) -> &'a Module {
+pub(crate) fn module_of<'a>(package: &'a Package, name: &str) -> &'a Module {
     package
         .modules
         .iter()
@@ -1818,14 +1828,14 @@ fn module_of<'a>(package: &'a Package, name: &str) -> &'a Module {
         .unwrap_or_else(|| panic!("no module {name}"))
 }
 
-fn netlist_of(module: &Module) -> &Netlist {
+pub(crate) fn netlist_of(module: &Module) -> &Netlist {
     let Some(module::Body::Netlist(netlist)) = &module.body else {
         panic!("{} has no netlist", module.name);
     };
     netlist
 }
 
-fn device_of<'a>(module: &'a Module, name: &str) -> &'a Device {
+pub(crate) fn device_of<'a>(module: &'a Module, name: &str) -> &'a Device {
     netlist_of(module)
         .devices
         .iter()
@@ -1833,7 +1843,7 @@ fn device_of<'a>(module: &'a Module, name: &str) -> &'a Device {
         .unwrap_or_else(|| panic!("{} has no device {name}", module.name))
 }
 
-fn instance_in<'a>(module: &'a Module, name: &str) -> &'a Instance {
+pub(crate) fn instance_in<'a>(module: &'a Module, name: &str) -> &'a Instance {
     netlist_of(module)
         .instances
         .iter()
@@ -1841,7 +1851,7 @@ fn instance_in<'a>(module: &'a Module, name: &str) -> &'a Instance {
         .unwrap_or_else(|| panic!("{} has no instance {name}", module.name))
 }
 
-fn connection(instance: &Instance, port: &str) -> String {
+pub(crate) fn connection(instance: &Instance, port: &str) -> String {
     instance
         .connections
         .iter()
@@ -1966,7 +1976,7 @@ fn a_break_refuses_what_it_cant_break() {
 }
 
 /// An X card of the cell `nfet` on `nets`, drain, gate, source and body.
-fn finger_card(name: &str, nets: [&str; 4]) -> Card {
+pub(crate) fn finger_card(name: &str, nets: [&str; 4]) -> Card {
     Card {
         name: name.to_string(),
         element: Some(card::Element::Device(Box::new(CardDevice {
@@ -1978,7 +1988,7 @@ fn finger_card(name: &str, nets: [&str; 4]) -> Card {
     }
 }
 
-fn resistor_card(name: &str, a: &str, b: &str) -> Card {
+pub(crate) fn resistor_card(name: &str, a: &str, b: &str) -> Card {
     Card {
         name: name.to_string(),
         element: Some(card::Element::Resistor(Box::new(Ideal {
@@ -1995,7 +2005,7 @@ fn resistor_card(name: &str, a: &str, b: &str) -> Card {
 /// whose gates R1 and R2 strap to `inp.n1` and R3 joins to `inp`, X2's drain
 /// and source swapped; X1's M3 a finger X3, its gate on `mid.t3`, and X2's
 /// X4, its gate on `mid`; and the places that name them, where `placed`.
-fn extracted_bench(placed: bool) -> compile::Fixture {
+pub(crate) fn extracted_bench(placed: bool) -> compile::Fixture {
     let mut extracted = amplifier_bench();
     let package = extracted.testbench.as_option_mut().expect("a testbench");
     let schematic = Package {
@@ -2047,7 +2057,7 @@ fn extracted_bench(placed: bool) -> compile::Fixture {
 }
 
 /// The nets of the card `name` of `module`, a module of cards.
-fn card_nets(module: &Module, name: &str) -> Vec<String> {
+pub(crate) fn card_nets(module: &Module, name: &str) -> Vec<String> {
     let Some(module::Body::Cards(cards)) = &module.body else {
         panic!("{} has no cards", module.name);
     };

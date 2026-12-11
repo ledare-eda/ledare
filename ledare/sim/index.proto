@@ -113,6 +113,21 @@ message Bindings {
   // the runner gives a type's program what it gave it without them
   // (proposals/looks.md, step 9).
   repeated Bound saves = 8;
+  // Of each of its simulation's `meters`, a look's, in order, the 0 V
+  // sources that meter the terminal's pins in its testbench, each bound to
+  // its card, whose currents' sum is the current into the terminal
+  // (proposals/looks.md, step 15). The sources and the nets that the
+  // meters add to the testbench are no source or net of its fixture's, and
+  // none of `sources` or `nets`.
+  repeated Meter meters = 9;
+}
+
+// The meters of one terminal of a device: each source, `name` its name in
+// the testbench and `path` its card's, whose current, as ngspice gives a
+// source's, into its positive side, from the node that the pin was on to the
+// pin's own, is the current into the pin.
+message Meter {
+  repeated Bound sources = 1;
 }
 
 // The probe at a simulation's break, in its testbench, each bound to its

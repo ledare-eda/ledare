@@ -24,6 +24,12 @@
 //!   saves a net that its type doesn't probe, another session, gives the
 //!   type the results of the transient without it, to the bit, on both
 //!   PDKs.
+//! - A look's meters (proposals/looks.md, step 15): a MOSFET's, a PDK
+//!   resistor's and a PDK capacitor's terminals' currents, each the sum of
+//!   its meters' as the index binds them, sum to zero in a transient, an AC
+//!   and a DC analysis on both PDKs, and so do the currents at a net that
+//!   joins meters alone; and a metered deck's noise analysis solves, its
+//!   plots holding no meter, its operating point's each.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -39,12 +45,13 @@ use buffa_descriptor::generated::descriptor::{
     DescriptorProto, FileDescriptorProto, FileDescriptorSet,
 };
 use circuit_rust_proto::ledare::{
-    Cards, Connection, Device, IdealCapacitor, IdealResistor, Instance, Module, Netlist, Package,
-    PdkDiode, PdkResistor, Port, Pulse, SourceValue, VoltageSource, cards, device, module, port,
-    source_value,
+    Cards, Connection, Device, IdealCapacitor, IdealResistor, Instance, Module, Mosfet, Netlist,
+    Package, PdkCapacitor, PdkDiode, PdkResistor, Polarity, Port, Pulse, SourceValue,
+    VoltageSource, cards, device, module, port, source_value,
 };
 use compile_rust_proto::ledare::sim::{
-    Analysis, Annotated, Condition, Fixture, Place, Places, Simulation, Tran, analysis, tran,
+    Ac, Analysis, Annotated, Condition, Dc, Fixture, Noise, Place, Places, Simulation, Tran,
+    analysis, tran,
 };
 use index_rust_proto::ledare::sim::Compiled;
 use pdk_rust_proto::ledare::Pdk;
@@ -115,6 +122,27 @@ impl RealPdk {
         match self {
             RealPdk::Sky130A => "sky130_fd_pr__res_high_po_0p35",
             RealPdk::Gf180McuD => "ppolyf_u_1k",
+        }
+    }
+
+    fn nmos_cell(self) -> &'static str {
+        match self {
+            RealPdk::Sky130A => "sky130_fd_pr__nfet_01v8",
+            RealPdk::Gf180McuD => "nfet_03v3",
+        }
+    }
+
+    fn capacitor_cell(self) -> &'static str {
+        match self {
+            RealPdk::Sky130A => "sky130_fd_pr__cap_mim_m3_1",
+            RealPdk::Gf180McuD => "cap_mim_2f0fF",
+        }
+    }
+
+    fn vdd(self) -> f64 {
+        match self {
+            RealPdk::Sky130A => 1.8,
+            RealPdk::Gf180McuD => 3.3,
         }
     }
 
@@ -1949,6 +1977,462 @@ fn a_looks_save_leaves_a_types_results_the_same_to_the_bit() {
             "{}: {label}",
             pdk.name()
         );
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}
+
+/// A look's meters, as the index binds them (`Bindings.meters`): of each
+/// terminal of `terminals`, the sum of its meters' currents at each row of
+/// each analysis's plot of simulation `position` of stage 0 of `stages`,
+/// each analysis's rows of real parts and imaginary parts, by the terminal.
+type Metered = Vec<BTreeMap<String, (Vec<f64>, Vec<f64>)>>;
+
+fn metered_currents(stages: &Stages, position: u32) -> Metered {
+    let simulated = stages.simulated(0, position).expect("simulated");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("read solved session");
+    let labels = spec_decode::stages::Labels::of(&simulated).expect("labels");
+    let lookup = Lookup::for_fixture(simulated.fixture, &[]).expect("lookup");
+    let mut found: Metered = Vec::new();
+    decoded_reading(&simulated, &session, &lookup, |_, plot| {
+        let mut by_terminal = BTreeMap::new();
+        for terminal in &simulated.simulation.meters {
+            let mut real: Vec<f64> = Vec::new();
+            let mut imaginary: Vec<f64> = Vec::new();
+            for label in labels.meter(terminal).expect("a meter") {
+                let index = plot
+                    .last(label)
+                    .unwrap_or_else(|| panic!("no vector {label}"));
+                let (re, im) = match plot.vector(index).expect("vector values") {
+                    Values::Real(series) => {
+                        let values = series.to_vec();
+                        let zeros = vec![0.0; values.len()];
+                        (values, zeros)
+                    }
+                    Values::Complex { real, imaginary } => (real.to_vec(), imaginary.to_vec()),
+                };
+                if real.is_empty() {
+                    real = re;
+                    imaginary = im;
+                } else {
+                    for (to, from) in real.iter_mut().zip(re) {
+                        *to += from;
+                    }
+                    for (to, from) in imaginary.iter_mut().zip(im) {
+                        *to += from;
+                    }
+                }
+            }
+            by_terminal.insert(terminal.clone(), (real, imaginary));
+        }
+        found.push(by_terminal);
+        Ok(())
+    })
+    .expect("decoded_reading");
+    found
+}
+
+/// The most that `terms`' currents, summed row by row, are from zero, of
+/// both parts, and the largest of any one of them.
+fn summed(currents: &BTreeMap<String, (Vec<f64>, Vec<f64>)>, terms: &[&str]) -> (f64, f64) {
+    let rows = currents[terms[0]].0.len();
+    let mut worst = 0.0_f64;
+    let mut largest = 0.0_f64;
+    for row in 0..rows {
+        let (mut real, mut imaginary) = (0.0, 0.0);
+        for term in terms {
+            let (re, im) = &currents[*term];
+            real += re[row];
+            imaginary += im[row];
+            largest = largest.max(re[row].hypot(im[row]));
+        }
+        worst = worst.max(real.hypot(imaginary));
+    }
+    (worst, largest)
+}
+
+/// A look's meters of every terminal of a MOSFET, a PDK resistor and a PDK
+/// capacitor before layout (proposals/looks.md, step 15): the testbench
+/// drives the MOSFET's gate and supplies its drain through the resistor, the
+/// capacitor from the drain to ground, so that the drain's net joins the
+/// three's meters alone. In a transient of a pulse at the gate, an AC
+/// analysis and a DC sweep of the gate, compiled and solved on the pinned
+/// ngspice and each PDK's models, each device's terminals' currents, each
+/// the sum of its meters' as the index binds them, sum to zero at every row,
+/// and so do the currents into the drain's net.
+#[test]
+fn a_devices_metered_terminals_sum_to_zero_in_each_analysis() {
+    for pdk in RealPdk::BOTH {
+        let vdd = pdk.vdd();
+        let dut = Module {
+            name: "dut_metered".to_string(),
+            kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port_inout("inp", port::Role::SIGNAL),
+                port_inout("vdd", port::Role::SUPPLY),
+                port_inout("vss", port::Role::GROUND),
+            ],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: ["inp", "vdd", "vss", "x"]
+                    .iter()
+                    .map(|net| net.to_string())
+                    .collect(),
+                devices: vec![
+                    Device {
+                        name: "M1".to_string(),
+                        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                            d: "x".to_string(),
+                            g: "inp".to_string(),
+                            s: "vss".to_string(),
+                            b: "vss".to_string(),
+                            polarity: EnumValue::Known(Polarity::NMOS),
+                            device_class: "core".to_string(),
+                            cell: pdk.nmos_cell().to_string(),
+                            finger_width_nm: 1000,
+                            length_nm: 500,
+                            fingers: 2,
+                            multiplier: 1,
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    pdk_resistor_dev(
+                        "R1",
+                        "vdd",
+                        "x",
+                        "vss",
+                        pdk.resistor_cell(),
+                        pdk.resistor_width_nm(),
+                    ),
+                    Device {
+                        name: "C1".to_string(),
+                        kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+                            a: "x".to_string(),
+                            b: "vss".to_string(),
+                            device_class: "mim".to_string(),
+                            cell: pdk.capacitor_cell().to_string(),
+                            width_nm: 5000,
+                            length_nm: 5000,
+                            multiplier: 1,
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let mut source = vsource("VIN", "inp", "gnd", 0.5 * vdd);
+        if let Some(device::Kind::VoltageSource(found)) = &mut source.kind {
+            let value = found.value.get_or_insert_default();
+            value.ac_magnitude = 1.0;
+            value.transient = Some(source_value::Transient::Pulse(Box::new(Pulse {
+                initial: 0.0,
+                pulsed: vdd,
+                delay_s: 1e-9,
+                rise_s: 2e-10,
+                fall_s: 2e-10,
+                width_s: 3e-9,
+                period_s: 1e-8,
+                ..Default::default()
+            })));
+        }
+        let tb = Module {
+            name: "bench_metered_0000".to_string(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            ports: vec![port_inout("gnd", port::Role::GROUND)],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["gnd".to_string(), "inp".to_string(), "vdd".to_string()],
+                devices: vec![source, vsource("VDD", "vdd", "gnd", vdd)],
+                instances: vec![Instance {
+                    name: "DUT".to_string(),
+                    module: "dut_metered".to_string(),
+                    connections: vec![conn("inp", "inp"), conn("vdd", "vdd"), conn("vss", "gnd")],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let fixture = Fixture {
+            testbench: MessageField::some(Package {
+                top: "bench_metered_0000".to_string(),
+                modules: vec![dut, tb],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let mosfet = ["DUT/M1.b", "DUT/M1.d", "DUT/M1.g", "DUT/M1.s"];
+        let resistor = ["DUT/R1.a", "DUT/R1.b", "DUT/R1.body"];
+        let capacitor = ["DUT/C1.a", "DUT/C1.b"];
+        let drain = ["DUT/C1.a", "DUT/M1.d", "DUT/R1.b"];
+        let mut meters: Vec<String> = mosfet
+            .iter()
+            .chain(&resistor)
+            .chain(&capacitor)
+            .map(|path| path.to_string())
+            .collect();
+        meters.sort();
+        let analyses = [
+            analysis::Kind::Tran(Box::new(Tran {
+                step: qty(2e-11, "s"),
+                stop: qty(6e-9, "s"),
+                method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                ..Default::default()
+            })),
+            analysis::Kind::Ac(Box::new(Ac {
+                start: qty(1e3, "Hz"),
+                stop: qty(1e10, "Hz"),
+                points_per_decade: 5,
+                ..Default::default()
+            })),
+            analysis::Kind::Dc(Box::new(Dc {
+                source: "VIN".to_string(),
+                start: qty(0.0, "V"),
+                stop: qty(vdd, "V"),
+                step: qty(0.1, "V"),
+                ..Default::default()
+            })),
+        ];
+        let stage_sims = StageSimulations {
+            fixtures: vec![fixture],
+            simulations: analyses
+                .iter()
+                .enumerate()
+                .map(|(at, kind)| StageSimulation {
+                    invocation: format!("q/{at}/m/0"),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(nominal_condition()),
+                    simulation: MessageField::some(Simulation {
+                        analyses: vec![Analysis {
+                            kind: Some(kind.clone()),
+                            ..Default::default()
+                        }],
+                        meters: meters.clone(),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let tmp = fresh_temp_dir(&format!("meters_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        let stages = solved.stages();
+        // A metered transient solves on SPARSE, and the point kept after
+        // it; the AC analysis and the DC sweep keep KLU.
+        let decks: Vec<&str> = solved.requests["ordinary"]
+            .values()
+            .map(|request| request.deck.as_str())
+            .collect();
+        assert_eq!(
+            decks
+                .iter()
+                .filter(|deck| deck.lines().any(|line| line == "option sparse"))
+                .count(),
+            1,
+            "{}",
+            pdk.name()
+        );
+        for (position, kind) in ["tran", "ac", "dc"].iter().enumerate() {
+            let currents = metered_currents(&stages, position as u32);
+            assert_eq!(currents.len(), 1, "{} {kind}", pdk.name());
+            let currents = &currents[0];
+            assert!(currents[&meters[0]].0.len() > 1, "{} {kind}", pdk.name());
+            for (what, terms) in [
+                ("M1", &mosfet[..]),
+                ("R1", &resistor[..]),
+                ("C1", &capacitor[..]),
+                ("x", &drain[..]),
+            ] {
+                let (worst, largest) = summed(currents, terms);
+                eprintln!(
+                    "{} {kind} {what}: the terminals' currents sum to within {worst:e} A of zero, of up to {largest:e} A",
+                    pdk.name()
+                );
+                // A capacitor carries no current at DC.
+                if (*kind, what) == ("dc", "C1") {
+                    assert!(
+                        largest <= 1e-15,
+                        "{} {kind} {what}: {largest:e} A",
+                        pdk.name()
+                    );
+                } else {
+                    assert!(
+                        largest > 1e-9,
+                        "{} {kind} {what}: {largest:e} A",
+                        pdk.name()
+                    );
+                }
+                assert!(
+                    worst <= 1e-12 * largest.max(1e-6),
+                    "{} {kind} {what}: {worst:e} A of {largest:e} A",
+                    pdk.name()
+                );
+            }
+        }
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}
+
+/// A metered deck's noise analysis (proposals/looks.md, step 15): a
+/// common-source NMOS with an ideal load, metered at its four terminals,
+/// compiled and solved with a noise analysis and an operating point on the
+/// pinned ngspice and each PDK's models, whose meters, sources of 0 V, add no
+/// noise of their own to its totals and none of its spectra: its noise
+/// plots hold the spectra alone, as of any deck, and its operating point's
+/// plot each meter's current, whose four sum to zero.
+#[test]
+fn a_metered_decks_noise_analysis_solves_and_its_operating_point_holds_the_meters() {
+    for pdk in RealPdk::BOTH {
+        let vdd = pdk.vdd();
+        let dut = Module {
+            name: "dut_common_source".to_string(),
+            kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port_inout("inp", port::Role::SIGNAL),
+                port_inout("out", port::Role::SIGNAL),
+                port_inout("vdd", port::Role::SUPPLY),
+                port_inout("vss", port::Role::GROUND),
+            ],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: ["inp", "out", "vdd", "vss"]
+                    .iter()
+                    .map(|net| net.to_string())
+                    .collect(),
+                devices: vec![
+                    Device {
+                        name: "M1".to_string(),
+                        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+                            d: "out".to_string(),
+                            g: "inp".to_string(),
+                            s: "vss".to_string(),
+                            b: "vss".to_string(),
+                            polarity: EnumValue::Known(Polarity::NMOS),
+                            device_class: "core".to_string(),
+                            cell: pdk.nmos_cell().to_string(),
+                            finger_width_nm: 1000,
+                            length_nm: 500,
+                            fingers: 1,
+                            multiplier: 1,
+                            ..Default::default()
+                        }))),
+                        ..Default::default()
+                    },
+                    ideal_res("RL", "vdd", "out", 1e4),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let mut source = vsource("VIN", "inp", "gnd", 0.4 * vdd);
+        if let Some(device::Kind::VoltageSource(found)) = &mut source.kind {
+            found.value.get_or_insert_default().ac_magnitude = 1.0;
+        }
+        let tb = Module {
+            name: "bench_noise_000000".to_string(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            ports: vec![port_inout("gnd", port::Role::GROUND)],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: ["gnd", "inp", "out", "vdd"].map(String::from).to_vec(),
+                devices: vec![source, vsource("VDD", "vdd", "gnd", vdd)],
+                instances: vec![Instance {
+                    name: "DUT".to_string(),
+                    module: "dut_common_source".to_string(),
+                    connections: vec![
+                        conn("inp", "inp"),
+                        conn("out", "out"),
+                        conn("vdd", "vdd"),
+                        conn("vss", "gnd"),
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let meters: Vec<String> = ["DUT/M1.b", "DUT/M1.d", "DUT/M1.g", "DUT/M1.s"]
+            .map(String::from)
+            .to_vec();
+        let stage_sims = StageSimulations {
+            fixtures: vec![Fixture {
+                testbench: MessageField::some(Package {
+                    top: "bench_noise_000000".to_string(),
+                    modules: vec![dut, tb],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            simulations: vec![StageSimulation {
+                invocation: "q/0/m/0".to_string(),
+                position: 0,
+                fixture: 0,
+                condition: MessageField::some(nominal_condition()),
+                simulation: MessageField::some(Simulation {
+                    analyses: vec![
+                        Analysis {
+                            kind: Some(analysis::Kind::Noise(Box::new(Noise {
+                                output: "out".to_string(),
+                                source: "VIN".to_string(),
+                                start: qty(1e3, "Hz"),
+                                stop: qty(1e6, "Hz"),
+                                points_per_decade: 5,
+                                ..Default::default()
+                            }))),
+                            ..Default::default()
+                        },
+                        Analysis {
+                            kind: Some(analysis::Kind::Op(Box::default())),
+                            ..Default::default()
+                        },
+                    ],
+                    meters: meters.clone(),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let tmp = fresh_temp_dir(&format!("metered_noise_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        let stages = solved.stages();
+        let simulated = stages.simulated(0, 0).expect("simulated");
+        let session = stages
+            .session(simulated.member, false)
+            .expect("read solved session");
+        let labels = spec_decode::stages::Labels::of(&simulated).expect("labels");
+        let lookup = Lookup::for_fixture(simulated.fixture, &[]).expect("lookup");
+        let mut roles: Vec<String> = Vec::new();
+        let mut sum = f64::NAN;
+        decoded_reading(&simulated, &session, &lookup, |_, plot| {
+            roles.push(plot.plot().to_string());
+            let names: Vec<&str> = plot.vectors().iter().map(|v| v.name.as_str()).collect();
+            let metered: Vec<usize> = meters
+                .iter()
+                .flat_map(|terminal| labels.meter(terminal).expect("a meter").iter())
+                .filter_map(|label| plot.last(label))
+                .collect();
+            if plot.plot() == "noise" {
+                // The spectra alone, no meter's current.
+                assert!(metered.is_empty(), "{}: {names:?}", pdk.name());
+            } else {
+                assert_eq!(metered.len(), 4, "{}: {names:?}", pdk.name());
+                sum = metered
+                    .iter()
+                    .map(|&index| match plot.vector(index).expect("values") {
+                        Values::Real(series) => series.to_vec()[0],
+                        Values::Complex { .. } => panic!("a complex operating point"),
+                    })
+                    .sum();
+            }
+            Ok(())
+        })
+        .expect("decoded_reading");
+        assert_eq!(roles, ["noise", "op"], "{}", pdk.name());
+        assert!(sum.abs() <= 1e-15, "{}: {sum:e} A", pdk.name());
         let _ = fs::remove_dir_all(&tmp);
     }
 }

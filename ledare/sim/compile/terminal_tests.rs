@@ -4,11 +4,14 @@
 use std::collections::HashMap;
 
 use circuit_rust_proto::ledare::{
-    Connection, Device, IdealResistor, Instance, Module, Mosfet, Netlist, Package, Port, device,
-    module,
+    Connection, Device, IdealResistor, Instance, Module, Mosfet, Netlist, Package, PdkCapacitor,
+    PdkResistor, Port, device, module,
 };
 
-use super::{Extracted, GATE, Pin, Terminal, terminal};
+use super::{
+    Extracted, GATE, Metered, MeteredKind, Pin, Terminal, metered, metered_terminals, set_terminal,
+    terminal,
+};
 
 fn mosfet(name: &str, d: &str, g: &str, s: &str) -> Device {
     Device {
@@ -308,4 +311,148 @@ fn walks_an_extracted_block_by_its_schematic() {
                 .to_string()
         )
     );
+}
+
+// ---------------------------------------------------------------------------
+// A look's meter of a device's terminal (`metered`), by the walk that a
+// break's shares.
+// ---------------------------------------------------------------------------
+
+fn pdk_resistor(name: &str, a: &str, b: &str, body: &str) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+            a: a.to_string(),
+            b: b.to_string(),
+            body: body.to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+fn pdk_capacitor(name: &str, a: &str, b: &str) -> Device {
+    Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::PdkCapacitor(Box::new(PdkCapacitor {
+            a: a.to_string(),
+            b: b.to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    }
+}
+
+/// The testbench with a PDK resistor and a PDK capacitor in its block.
+fn passives() -> Package {
+    let mut package = testbench();
+    let block = package
+        .modules
+        .iter_mut()
+        .find(|module| module.name == "block")
+        .unwrap();
+    let Some(module::Body::Netlist(netlist)) = &mut block.body else {
+        unreachable!("a netlist");
+    };
+    netlist.devices.push(pdk_resistor("R5", "x", "a", "vss"));
+    netlist.devices.push(pdk_capacitor("C1", "x", "vss"));
+    package
+}
+
+fn meter(package: &Package, path: &str) -> Result<Metered, String> {
+    metered(package, path, &HashMap::new())
+}
+
+#[test]
+fn a_meter_names_each_terminal_of_a_mosfet_and_of_a_pdk_passive() {
+    let package = passives();
+    for (path, kind, terminal, position, net) in [
+        ("DUT/M1.d", MeteredKind::Mosfet, "d", 0, "x"),
+        ("DUT/M1.g", MeteredKind::Mosfet, "g", 1, "a"),
+        ("DUT/M1.s", MeteredKind::Mosfet, "s", 2, "vss"),
+        ("DUT/M1.b", MeteredKind::Mosfet, "b", 3, "vss"),
+        ("DUT/R5.a", MeteredKind::PdkResistor, "a", 0, "x"),
+        ("DUT/R5.b", MeteredKind::PdkResistor, "b", 1, "a"),
+        ("DUT/R5.body", MeteredKind::PdkResistor, "body", 2, "vss"),
+        ("DUT/C1.a", MeteredKind::PdkCapacitor, "a", 0, "x"),
+        ("DUT/C1.b", MeteredKind::PdkCapacitor, "b", 1, "vss"),
+    ] {
+        let found = meter(&package, path).expect(path);
+        assert_eq!(
+            (
+                found.kind,
+                found.terminal,
+                found.position,
+                found.net.as_str()
+            ),
+            (kind, terminal, position, net),
+            "{path}"
+        );
+        assert_eq!(found.inside, ["DUT"]);
+        assert_eq!(found.extracted, None);
+    }
+    // A device of a nested instance, as a break's walk finds it.
+    let found = meter(&package, "DUT/X1/M3.b").expect("M3's body");
+    assert_eq!(
+        (found.inside.as_slice(), found.device.as_str()),
+        (["DUT".to_string(), "X1".to_string()].as_slice(), "M3")
+    );
+}
+
+#[test]
+fn a_meter_refuses_another_kind_and_another_terminal() {
+    let package = passives();
+    assert_eq!(
+        meter(&package, "DUT/R2.a"),
+        Err(
+            "terminal 'DUT/R2.a': 'R2' of block, of kind ideal_resistor, isn't a device whose \
+             terminal a look meters: a look meters a MOSFET's d, g, s or b, a PDK resistor's a, b \
+             or body, and a PDK capacitor's a or b"
+                .to_string()
+        )
+    );
+    for (path, word, terminals) in [
+        ("DUT/M1.q", "'M1', a MOSFET", "d, g, s, b"),
+        ("DUT/R5.body.x", "'R5', a PDK resistor", "a, b, body"),
+        ("DUT/C1.body", "'C1', a PDK capacitor", "a, b"),
+    ] {
+        let found = meter(&package, path).expect_err(path);
+        assert!(
+            found.contains(&format!("isn't a terminal of {word}, that a look meters"))
+                && found.ends_with(&format!("its terminals are {terminals}")),
+            "{path}: {found}"
+        );
+    }
+    // What the walk refuses, it refuses of a meter alike.
+    assert_eq!(
+        meter(&package, "DUT/M9.g"),
+        Err(format!(
+            "terminal 'DUT/M9.g': block has no device 'M9'; {FORM}"
+        ))
+    );
+}
+
+#[test]
+fn a_meter_walks_an_extracted_block_by_its_schematic() {
+    let (package, schematics) = extracted();
+    let found = metered(&package, "DUT/M1.b", &schematics).expect("M1's body");
+    assert_eq!(found.position, 3);
+    assert_eq!(
+        found.extracted,
+        Some(Extracted {
+            module: "block".to_string(),
+            reached: 1,
+            device: "M1".to_string(),
+        })
+    );
+}
+
+#[test]
+fn a_terminal_is_set_by_its_name() {
+    let mut found = pdk_resistor("R5", "x", "a", "vss");
+    assert!(set_terminal(&mut found, "body", "R5_body"));
+    assert!(!set_terminal(&mut found, "g", "R5_g"));
+    let (_, terminals) = metered_terminals(&found).expect("a PDK resistor");
+    assert_eq!(terminals, [("a", "x"), ("b", "a"), ("body", "R5_body")]);
+    assert_eq!(metered_terminals(&resistor("R2", "a", "b")), None);
 }

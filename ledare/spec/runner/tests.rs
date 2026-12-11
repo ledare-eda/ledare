@@ -2650,7 +2650,8 @@ fn a_search_needs_its_stages_of_the_schedule() {
 /// instance that the look alters, what it writes reads the look's formulas,
 /// the lowered spec's, and what it keeps the bench's, each at the call's
 /// condition; and each call's compile inputs carry the nets that its test
-/// saves, where a check's carry none.
+/// saves and the terminals that it meters (step 15), where a check's carry
+/// none.
 #[test]
 fn a_looks_instance_reads_its_formulas_and_its_calls_save_its_nets() {
     let types = [probe(false)];
@@ -2763,7 +2764,53 @@ spec(
         errors.iter().any(|why| why.contains("quarter")),
         "{errors:?}"
     );
-    // A check's calls save nothing.
+    // A look's meters (proposals/looks.md, step 15): an ideal resistor's
+    // terminal is refused before any type runs, by the walk that a break's
+    // shares with the meter's rules; a PDK resistor's is planned, each
+    // call's compile inputs carrying it.
+    let metering = Own {
+        meters: BTreeMap::from([("own".to_string(), vec!["DUT/R1.a".to_string()])]),
+        ..own.clone()
+    };
+    let errors = plan_kept(&check, &metering).expect_err("an ideal resistor's terminal");
+    assert!(
+        errors.iter().any(|why| why.contains(
+            "terminal 'DUT/R1.a': 'R1' of amp_0123456789ab, of kind ideal_resistor, isn't a device whose terminal a look meters"
+        )),
+        "{errors:?}"
+    );
+    let mut passive = block.clone();
+    let dut = passive.dut.as_option_mut().expect("a DUT");
+    let amp = &mut dut.testbench.as_option_mut().expect("a package").modules[0];
+    let Some(module::Body::Netlist(found)) = &mut amp.body else {
+        panic!("a netlist");
+    };
+    found.devices[0].kind = Some(device::Kind::PdkResistor(Box::new(
+        circuit_rust_proto::ledare::PdkResistor {
+            a: "inp".to_string(),
+            b: "out".to_string(),
+            body: "vss".to_string(),
+            ..Default::default()
+        },
+    )));
+    let metered = plan_kept(
+        &Check {
+            block: &passive,
+            pool: check.pool.clone(),
+            ..check
+        },
+        &metering,
+    )
+    .expect("plans");
+    let call = &metered["probe"].compile_inputs.calls[0];
+    assert_eq!(
+        (call.saves.as_slice(), call.meters.as_slice()),
+        (
+            ["DUT/tail".to_string()].as_slice(),
+            ["DUT/R1.a".to_string()].as_slice()
+        )
+    );
+    // A check's calls save nothing and meter nothing.
     let checked = plan_kept(
         &check,
         &Own {
@@ -2773,6 +2820,7 @@ spec(
     )
     .expect("plans");
     assert!(checked["probe"].compile_inputs.calls[0].saves.is_empty());
+    assert!(checked["probe"].compile_inputs.calls[0].meters.is_empty());
 }
 
 #[test]

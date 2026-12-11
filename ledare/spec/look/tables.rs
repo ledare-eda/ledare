@@ -108,7 +108,7 @@ use crate::calls::{Call, Chosen, gradient};
 use crate::columns::{COMPUTED_KIND, Columns, Context, Evaluate, given, typed_alone};
 use crate::pool::Stored;
 use crate::round::{kept, refused_names};
-use crate::terms::{Term, Window, unsaved, window};
+use crate::terms::{Labelled, Term, Window, unmetered, unsaved, window};
 use bias::DeviceRow;
 use quantity::evaluator::rows::{Given as Read, Series as Evaluated};
 
@@ -790,7 +790,7 @@ struct Reading<'r> {
     /// Of an activity's call, what the electromigration pool published of
     /// its stored entry, by which its terms inside the block are found
     /// (`activities::published`); none of any other call's, whose terms are
-    /// found by the term alone (`Term::label`).
+    /// found by the term alone (`Term::labels`).
     entry: Option<&'r Entry>,
     stage: u32,
     /// The simulation's place among the call's simulations of its stage.
@@ -1079,18 +1079,51 @@ impl Reading<'_> {
                 read.insert(term.column(), given(series, "V"));
                 continue;
             };
-            let index = plot.last(label).ok_or_else(|| {
-                format!(
-                    "{}'s {role} plot has no vector {label}, which {} reads",
+            let found: Vec<&str> = match label {
+                Labelled::One(one) => vec![one],
+                Labelled::Sum(each) => each.iter().map(String::as_str).collect(),
+            };
+            // Each vector that the term reads, and of a device's terminal
+            // that a look meters, the sum of its pins' meters' currents, in
+            // their order, complex of an AC plot (proposals/looks.md, step
+            // 15). One that the plot lacks fails the tables' build, as a
+            // meter of the deck is saved by every analysis that it runs.
+            let mut summed: Option<(Evaluated, usize)> = None;
+            for label in found {
+                let index = plot.last(label).ok_or_else(|| {
+                    format!(
+                        "{}'s {role} plot has no vector {label}, which {} reads",
+                        self.named(),
+                        term.column()
+                    )
+                })?;
+                let rows = self.rows_of(plot, index, range)?;
+                summed = Some(match summed {
+                    None => (rows, index),
+                    Some((sum, first)) => {
+                        if stored[index].unit != stored[first].unit {
+                            return Err(format!(
+                                "{}'s {role} plot holds {} of {} in {} and {}, which a sum doesn't add",
+                                self.named(),
+                                term.column(),
+                                label,
+                                stored[first].unit,
+                                stored[index].unit
+                            ));
+                        }
+                        (added(sum, rows), first)
+                    }
+                });
+            }
+            let Some((rows, index)) = summed else {
+                return Err(format!(
+                    "{}: {} reads no vector",
                     self.named(),
                     term.column()
-                )
-            })?;
+                ));
+            };
             kinds.insert(term.column(), stored[index].kind.clone());
-            read.insert(
-                term.column(),
-                given(self.rows_of(plot, index, range)?, &stored[index].unit),
-            );
+            read.insert(term.column(), given(rows, &stored[index].unit));
         }
         let computed = self.computed(&read, range.1 - range.0, role, plot.complex())?;
         // A column's name repeats no field of the table, its axis's, which
@@ -1231,22 +1264,24 @@ impl Reading<'_> {
 }
 
 impl<'r> Reading<'r> {
-    /// The label of `term`'s vector in the simulation's plots, of its
+    /// The labels of `term`'s vectors in the simulation's plots, of its
     /// bindings, `labels`: of a term inside the block of an activity's call,
     /// that of what its stored entry publishes of its path, a net of its
     /// metered testbench or a terminal's meter, none of a net on the
     /// testbench's ground, which no vector holds and which is 0 V; of any
-    /// other term, its own (`Term::label`); or why the simulation saves
-    /// none.
-    fn label<'l>(&self, term: &Term, labels: &'l Labels) -> Result<Option<&'l str>, String> {
+    /// other term, its own (`Term::labels`), of a terminal that a look
+    /// meters each of its meters', whose sum it is; or why the simulation
+    /// saves none.
+    fn label<'l>(&self, term: &Term, labels: &'l Labels) -> Result<Option<Labelled<'l>>, String> {
         let Some(entry) = self.entry else {
-            return term.label(labels).map(Some).map_err(|why| {
-                // Of a net inside the block, what the look can do of it,
-                // in any stage, as the check says it of the first.
-                let save = if term.inside() {
-                    format!("; {}", unsaved(self.own))
-                } else {
-                    String::new()
+            return term.labels(labels).map(Some).map_err(|why| {
+                // Of a net inside the block, or a device's terminal, what
+                // the look can do of it, in any stage, as the check says it
+                // of the first.
+                let save = match (term.inside(), term.word == spec_format::CURRENT) {
+                    (true, true) => format!("; {}", unmetered(self.own)),
+                    (true, false) => format!("; {}", unsaved(self.own)),
+                    (false, _) => String::new(),
                 };
                 format!(
                     "{} saves no {}: {why}; its type probes {}{save}",
@@ -1269,8 +1304,32 @@ impl<'r> Reading<'r> {
             labels.source(&term.name)
         };
         found
-            .map(Some)
+            .map(|label| Some(Labelled::One(label)))
             .map_err(|why| format!("{} saves no {}: {why}", self.named(), term.column()))
+    }
+}
+
+/// `sum` and `rows` added row by row, of two real series or two complex
+/// ones, whose parts add apart.
+fn added(sum: Evaluated, rows: Evaluated) -> Evaluated {
+    match (sum, rows) {
+        (Evaluated::Real(mut sum), Evaluated::Real(rows)) => {
+            for (to, from) in sum.iter_mut().zip(rows) {
+                *to += from;
+            }
+            Evaluated::Real(sum)
+        }
+        (sum, rows) => {
+            let (mut real, mut imaginary) = sum.parts();
+            let (more_real, more_imaginary) = rows.parts();
+            for (to, from) in real.iter_mut().zip(more_real) {
+                *to += from;
+            }
+            for (to, from) in imaginary.iter_mut().zip(more_imaginary) {
+                *to += from;
+            }
+            Evaluated::Complex { real, imaginary }
+        }
     }
 }
 

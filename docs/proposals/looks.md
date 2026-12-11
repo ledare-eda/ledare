@@ -1432,7 +1432,20 @@ alone: they read every completed check's figures and waveforms.
     tolerances. Its documentation: the public guide's term in a query that
     simulates, its caching and what isn't available yet; the compile contract's
     comments; and the decisions on a look's saves and a break's walk, which the
-    meters share.
+    meters share. Built on 2026-12-11. Its qualification: the before-layout
+    terminals' and the drain net's currents summed to within 1.4e-16 A of
+    currents up to 7.6e-4 A in a transient, an AC and a DC analysis on both
+    PDKs; the extracted inverter's swapped NMOS's drain, at one finger's drain
+    and the other's source, drew 2.1658e-5 A of the supply's 2.1658e-5 A on
+    sky130A and 9.2368e-5 A of 9.2368e-5 A on gf180mcuD; a NAND's delays moved
+    by 2.1 fs and 0.25 fs of 104 and 116 ps, within the stated 0.1 ps, and the
+    resistor preamp's `recovery` figures, metered at `DUT/M0.d`, by under 2e-14
+    V of the tail's and 1.1 µV at most, within 0.1 mV, after layout by 2.1e-11
+    V; and the preamp's extracted `recovery` transient, metered at M0's 16
+    fingers, took 2.13 s on SPARSE against 1.72 s unmetered on KLU. Where each
+    is recorded: decisions/netlists_and_simulation.md, "A look's meter of a
+    device's terminal is a 0 V source ...", and decisions/specs.md, "A look's
+    query that simulates meters each device's terminal ...".
 
 Steps 1, 2 and 14 don't need a look and can land at any time. Step 15 follows 9,
 whose saves it extends; it is numbered last as the reading test added it. Steps

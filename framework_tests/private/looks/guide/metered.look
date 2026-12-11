@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "input": query(
+            simulate = [bench().decisions],
+            conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), i("DUT/M1.d"), i("DUT/M1.g"), i("DUT/M1.s"), v("DUT/tail")],
+            doc = """
+                The currents into M1's drain, gate and source in the decisions at ss, 125 degC and a
+                common mode of 0.8 of the supply, each read from meters of 0 V that the look adds,
+                and the tail, where M1's source sits.
+            """,
+        ),
+    },
+)

@@ -33,6 +33,8 @@ rust_library(
         "deck_tests.rs",
         "leaves_tests.rs",
         "lib.rs",
+        "meters.rs",
+        "meters_tests.rs",
         "mismatch.rs",
         "mismatch_tests.rs",
         "netlister.rs",
@@ -465,12 +467,15 @@ rust_test(
 # Step 6 acceptance cases 5 (D1/DD1 solve, index, view join, and declined
 # estimate report), 6 (DD1 instance beside D1 diode on gf180mcuD and sky130A
 # through solve, index, and view join), and 11 (real compiled and solved
-# mismatch condition skipped at the view's selection step), and a look's
-# save, which leaves a type's results the same to the bit on both PDKs
-# (proposals/looks.md, step 9), each run through the ngspice simulator's two
-# programs (`ngspice_compile` and `kernel`, on pinned `//third_party/ngspice`
-# and real PDK models). Small (default 60 s timeout); ~3.8 s uncached
-# (2026-12-11).
+# mismatch condition skipped at the view's selection step), a look's save,
+# which leaves a type's results the same to the bit on both PDKs
+# (proposals/looks.md, step 9), and a look's meters of a MOSFET's, a PDK
+# resistor's and a PDK capacitor's terminals, whose currents sum to zero in a
+# transient, an AC and a DC analysis on both PDKs, and a metered deck's noise
+# analysis (step 15), each run through
+# the ngspice simulator's two programs (`ngspice_compile` and `kernel`, on
+# pinned `//third_party/ngspice` and real PDK models). Small (default 60 s
+# timeout); ~6.6 s uncached (2026-12-11).
 rust_test(
     name = "acceptance_e2e_test",
     size = "small",
@@ -572,8 +577,11 @@ rust_test(
 # `driver(dut())`, parallel identical copies, and `driver(dut(), child = "X1")`
 # compiled and solved end to end through `ngspice_compile` and `kernel` on both
 # `sky130A` and `gf180mcuD` mismatch models, verifying independent per-copy
-# draws, operating-point join, and `gf180mcuD` stress read-back. Measured ~9.5 s
-# at `--test-threads=1`; small (60 s timeout).
+# draws, operating-point join, and `gf180mcuD` stress read-back; and a look's
+# meter of an extracted MOSFET whose fingers' drain and source the extraction
+# swapped, summed in the right sign, and the compile action's refusals of a
+# meter after layout (proposals/looks.md, step 15). Measured ~7.9 s at
+# `--test-threads=1` (2026-12-11); small (60 s timeout).
 rust_test(
     name = "cards_monte_carlo_e2e_test",
     size = "small",

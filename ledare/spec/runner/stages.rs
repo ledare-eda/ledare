@@ -529,15 +529,18 @@ fn label(quantity: &str, path: &[String]) -> Result<String, String> {
 /// The labels of what a simulation's readers bind, of its bindings: its
 /// testbench's own nets' voltages and voltage sources' currents, by their
 /// names, its probes' voltages, by each probe as its plan spells it, of its
-/// first binding, and a look's saves' voltages, by each save as the look
-/// spells it, apart from the probes, which a type is given alone
-/// (proposals/looks.md, step 9).
+/// first binding, a look's saves' voltages, by each save as the look spells
+/// it, apart from the probes, which a type is given alone
+/// (proposals/looks.md, step 9), and of each terminal that a look meters,
+/// by its path, its meters' currents, whose sum is the current into it
+/// (step 15).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Labels {
     nets: BTreeMap<String, String>,
     sources: BTreeMap<String, String>,
     probes: BTreeMap<String, String>,
     saves: BTreeMap<String, String>,
+    meters: BTreeMap<String, Vec<String>>,
 }
 
 impl Labels {
@@ -559,6 +562,14 @@ impl Labels {
                 "a simulation of {} saves of a look's, bound as {}",
                 saves.len(),
                 bindings.saves.len()
+            ));
+        }
+        let meters = &simulated.simulation.meters;
+        if bindings.meters.len() != meters.len() {
+            return Err(format!(
+                "a simulation of {} meters of a look's, bound as {}",
+                meters.len(),
+                bindings.meters.len()
             ));
         }
         let mut found = Labels::default();
@@ -593,7 +604,33 @@ impl Labels {
                 .saves
                 .insert(save.clone(), label("voltage", &bound.path)?);
         }
+        for (terminal, bound) in meters.iter().zip(&bindings.meters) {
+            if bound.sources.is_empty() {
+                return Err(format!(
+                    "a simulation's meter of {} binds no source",
+                    ledare_literals::quoted(terminal)
+                ));
+            }
+            let labels = bound
+                .sources
+                .iter()
+                .map(|source| label("current", &source.path))
+                .collect::<Result<Vec<_>, _>>()?;
+            found.meters.insert(terminal.clone(), labels);
+        }
         Ok(found)
+    }
+
+    /// The labels of the currents of the meters of `terminal`, a device's
+    /// terminal that a look meters, as the look spells it, whose sum is the
+    /// current into it; or why the simulation meters none.
+    pub fn meter(&self, terminal: &str) -> Result<&[String], String> {
+        self.meters.get(terminal).map(Vec::as_slice).ok_or_else(|| {
+            format!(
+                "the simulation meters no terminal {} of a look's",
+                ledare_literals::quoted(terminal)
+            )
+        })
     }
 
     /// The label of the voltage of the testbench's own net `net`.

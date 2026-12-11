@@ -286,4 +286,115 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# A meter that carries a probed node up to the testbench (proposals/looks.md,
+# step 15): the resistor preamplifier's `recovery` measure at its nominal
+# condition on sky130A, its one PDK, metered at its tail source's drain, `DUT/M0.d`,
+# which sits on the tail that the measure probes, and the same measure
+# without the meter, in a pool of the look's own alone, whose unmetered
+# session is the block's check's. Its check plans its pool's first round,
+# which solves nothing.
+ledare_look(
+    name = "recovery",
+    src = "recovery.look",
+    block = "//blocks/resistor_preamp",
+    pdk = "sky130A",
+    plans = True,
+)
+
+# The same look after layout, of the preamplifier's extracted netlist: the
+# meter of `DUT/M0.d` is each of M0's fingers' that the extracted block's
+# places name, by the net of its channel pin, and the metered transient
+# solves on SPARSE, which the extracted netlist makes dearer than KLU.
+ledare_look(
+    name = "recovery_extracted",
+    src = "recovery.look",
+    block = "//blocks/resistor_preamp",
+    pdk = "sky130A",
+    plans = True,
+    postlayout = True,
+)
+
+# The metered call's figures, the tail's least and greatest among them, are
+# the unmetered call's within the tolerance that their unit states, its
+# tail's of the column that the meter carries up, and the tail source's
+# drain draws from the tail. `manual`: it solves two transients of the
+# preamplifier, a minute or so where a cache lacks them.
+py_test(
+    name = "recovery_test",
+    size = "small",
+    srcs = ["recovery_test.py"],
+    args = [
+        "$(rlocationpath :recovery)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":recovery",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+# The same holds after layout, M0's drain metered at each of its fingers.
+# `manual`: it draws, extracts and checks the preamplifier's layout where a
+# cache lacks it, and solves two of its extracted transients, about 2 s
+# each, the metered one on SPARSE.
+py_test(
+    name = "recovery_extracted_test",
+    size = "small",
+    srcs = ["recovery_test.py"],
+    args = [
+        "$(rlocationpath :recovery_extracted)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":recovery_extracted",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    main = "recovery_test.py",
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+# A meter in a search's later stages (proposals/looks.md, step 15): the
+# StrongARM's decision threshold at ss, 125 degC and a common mode of 0.8, a
+# search of three stages, metered at M1's drain, in a pool of the look's own
+# of the stages that the search needs. Its check plans the pool's first
+# round, which solves nothing.
+ledare_look(
+    name = "searched",
+    src = "searched.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+    simulation_stages = 3,
+)
+
+# Each stage's transients hold the drain's current. `manual`: it solves the
+# search's transients of the StrongARM, each a tenth of a second or so.
+py_test(
+    name = "searched_test",
+    size = "small",
+    srcs = ["searched_test.py"],
+    args = [
+        "$(rlocationpath :searched)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":searched",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 license_check(name = "license_query")
