@@ -22,6 +22,7 @@ optran 1 1 1 0 0 0
 save v(vdd) v(y1) i(VVDD)
 destroy all
 option reltol=1e-3
+option trtol=1
 option method=trap
 tran 1e-09 1e-08
 write @LEDARE_OUTPUT@/0_0.raw all
