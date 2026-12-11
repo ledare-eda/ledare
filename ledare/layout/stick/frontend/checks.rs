@@ -2735,7 +2735,6 @@ impl<'a> Checker<'a> {
                             ),
                         );
                     }
-                    self.run_on_under(strap, *rail, end);
                 }
                 let items = strap
                     .joins
@@ -3807,124 +3806,6 @@ impl<'a> Checker<'a> {
                 self.name(line),
                 self.name(band),
                 self.name(line)
-            ),
-        );
-    }
-
-    /// Refuses `strap`, which lands on `rail`'s `end`, where the rail's
-    /// metal 1 is taken on beyond that end to a column that the rail lists
-    /// and the strap doesn't, only where the text establishes that nothing
-    /// can part what of one net the strap leaves unjoined there
-    /// (stick_format.md, "Straps"; decisions/routing.md, "A strap that lands
-    /// on a rail's end, where the rail's metal 1 is taken on beyond that end
-    /// to a column that the strap doesn't list, ..."): the column's metal
-    /// is the strap's layer or above it, so that its landing has metal on
-    /// the strap's layer on the strap's line, which the strap's metal would
-    /// meet, unjoined, wherever it stands between the strap's landings; the
-    /// strap lands on another rail too, beyond which it must then stand, so
-    /// that the rail's metal 1, taken on as tall as the rail, runs through
-    /// that rail's end; and the rail is of its PDK's own height, a row of
-    /// contacts and no width of its own, whose pins stand at one height, so
-    /// that nothing on its line stands above or below another. Anywhere else
-    /// the lowering may part them, and the drawing's words of a failure that
-    /// names them say what to write (the expansion's `RunOnUnder`). Each
-    /// column beyond that end as `columns` places it, as the expansion takes
-    /// the rail on to it (stations.rs, `beyond`), named in the order of
-    /// `columns`, which is the order in which the strap would list them.
-    /// The words say to move the join from the rail to the strap, not to
-    /// add it: a column that both list joins two lines of two frames, whose
-    /// heights the text doesn't relate, which the expansion refuses until
-    /// an `above` orders its two joins.
-    fn run_on_under(&mut self, strap: &Strap, rail: Id, end: Half) {
-        let v = self.v;
-        let Def::Rail(def) = &v.thing(rail).def else {
-            return;
-        };
-        let Some(&(left, right)) = self.ix.ends.get(&rail) else {
-            return;
-        };
-        let other_rail = strap.joins.iter().flat_map(Item::joins).any(
-            |join| matches!(join, StrapJoin::Rail(Landing { rail: other, .. }) if *other != rail),
-        );
-        if !other_rail || def.width.is_some() || def.contact_rows != 1 {
-            return;
-        }
-        let Some(strap_level) = Index::level(self.facts, &strap.layer) else {
-            return;
-        };
-        let listed: BTreeSet<Id> = strap
-            .joins
-            .iter()
-            .flat_map(Item::joins)
-            .filter_map(|join| match join {
-                StrapJoin::Via(via) => Some(v.via(*via).column),
-                _ => None,
-            })
-            .collect();
-        let mut unlisted: Vec<(X, Id)> = def
-            .joins
-            .iter()
-            .filter_map(|join| match join {
-                RailJoin::Via(via) => Some(v.via(*via).column),
-                _ => None,
-            })
-            .filter(|column| !listed.contains(column))
-            .filter(|&column| {
-                Index::level(self.facts, &v.column(column).layer)
-                    .is_some_and(|level| level >= strap_level)
-            })
-            .filter_map(|column| {
-                let at = *self.ix.column.get(&column)?;
-                let beyond = match end {
-                    Half::Left => at < left,
-                    Half::Right => at > right,
-                };
-                beyond.then_some((at, column))
-            })
-            .collect();
-        if unlisted.is_empty() {
-            return;
-        }
-        unlisted.sort();
-        unlisted.dedup();
-        let ids: Vec<Id> = unlisted.iter().map(|&(_, c)| c).collect();
-        // As the strap would list them: each by its label, which every
-        // column that a rail lists has, and the rail by its own.
-        let written: Vec<String> = ids
-            .iter()
-            .chain(std::iter::once(&rail))
-            .map(|&id| self.label(id))
-            .collect();
-        let (side, written) = match end {
-            Half::Left => ("left", format!("..., {}", written.join(", "))),
-            Half::Right => {
-                let (rail_label, columns) = written.split_last().expect("the rail's label");
-                (
-                    "right",
-                    format!("{rail_label}, {}, ...", columns.join(", ")),
-                )
-            }
-        };
-        let (them, landings, columns) = if ids.len() == 1 {
-            ("it", "landing", self.name(ids[0]))
-        } else {
-            ("them", "landings", self.names(&ids))
-        };
-        let rail = self.name(rail);
-        self.fail(
-            strap.range,
-            format!(
-                "this strap lands on {rail}'s {side} end, where {rail}'s metal 1 runs on beyond \
-                 that end to {columns}, which the strap doesn't join: the {landings} of \
-                 {columns} would have metal on the strap's layer, {layer}, on its line, which \
-                 its metal would meet, so that {they} would stand past the strap's other \
-                 rail's end, and {rail}'s metal 1 would run through it, of one net but joined \
-                 only through the strap, which no order parts: list {columns} among the \
-                 strap's joins rather than {rail}'s, `strap({net:?}, {written})`, or don't take \
-                 {rail} on to {them}",
-                layer = strap.layer,
-                they = if ids.len() == 1 { "it" } else { "they" },
-                net = strap.net,
             ),
         );
     }

@@ -126,14 +126,13 @@ message Expanded {
   reserved 14;
   reserved "apart";
   // Of each strap that lands on a rail's end beyond which the rail's metal 1
-  // is taken on to columns that the strap doesn't list, which the front end
-  // lets through where the lowering may part what the strap leaves unjoined
-  // there, the names on each side and what to write: the caller says it
-  // after a failure that names one of each (decisions/routing.md, "A strap
-  // that lands on a rail's end, where the rail's metal 1 is taken on beyond
-  // that end to a column that the strap doesn't list, ..."). In the order of
-  // the straps, then of their landings.
-  repeated RunOnUnder run_on = 16;
+  // is taken on to columns that the strap doesn't list, the names on each
+  // side and what to write, which a failure that named one of each said,
+  // and which the lowering's choice of the construction catalogue's
+  // `rail_end_strap_join` replaced (proposals/lowering_construction_
+  // choices.md, step 5, family 4).
+  reserved 16;
+  reserved "run_on";
   // The pins of rows of cells' cells that each pairing pairs as mirror
   // images, in the order of the pairings (`CellPinPairs`); the lowering
   // reads none of it, and the drawing step compares the placed cells' stated
@@ -147,10 +146,11 @@ message Expanded {
   string subcell_path = 19;
   // The names of the constructions of the construction catalogue that the
   // expansion made of two rows' joins that face each other on one wire, in
-  // the order made: each the name of a site of the graph (`Graph.sites`),
-  // or of the plain fallback that a pair beyond its family's envelope took
-  // in its stead, whose items' names start with it and a dot
-  // (stick/expansion/opposing.rs).
+  // the order made, and then of the straps' landings on rails' ends over
+  // the rails' metal taken on: each the name of a site of the graph
+  // (`Graph.sites`), or of the plain fallback that a pair beyond its
+  // family's envelope took in its stead, whose items' names start with it
+  // and a dot (stick/expansion/opposing.rs, rail_end.rs).
   repeated string constructions = 20;
 }
 
@@ -168,25 +168,6 @@ message CellPinPairs {
   // that pairs no node, the statement's.
   string name = 1;
   repeated ledare.routing.Pair pins = 2;
-}
-
-// A strap's landing on a rail's end beyond which the rail is taken on to
-// columns that the strap doesn't list (`Expanded.run_on`).
-message RunOnUnder {
-  // The rail's side: its metal taken on beyond that end, by the prefix of
-  // its pieces' names in the graph, and the columns' landings on it, by
-  // their stations' names.
-  repeated string rail_prefixes = 1;
-  repeated string rail_names = 4;
-  // The strap's side: its own pieces and landings and each other rail's
-  // that it lands on, by the prefixes of their names in the graph and the
-  // placed rows, and the columns that it joins, by their stations' names
-  // on its line.
-  repeated string strap_prefixes = 2;
-  repeated string strap_names = 5;
-  // What a failure that names one of each says of them, in the diagram's
-  // words: what the strap leaves unjoined, and what to write instead.
-  string words = 3;
 }
 
 // What a frame among several asks of its fill (`Expanded.frame_fills`).

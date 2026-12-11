@@ -1522,3 +1522,212 @@ families {
     }
   }
 }
+
+# A strap that lands on a rail's end, where the rail's metal 1 is taken on
+# beyond that end to a column that the strap doesn't list, standing between
+# the landing (`$strap_left` or `$strap_right`) and the strap's next join
+# on its line: the strap's run between the two and the column's join there,
+# whose node, `$station`, a junction on `$column`, the column's own
+# segments end at. Of one net, the column joins the rail's metal taken on
+# from `$rail_end`, as the text writes it, or the strap's run, where the
+# two would otherwise stand unjoined on one line. No pins: the site lies
+# along the line, and its writer opens it wherever the text so takes a
+# rail on under a strap's run (decisions/routing.md, "A strap that lands on
+# a rail's end, where the rail's metal 1 is taken on beyond that end to a
+# column that the strap doesn't list, ..."), and offers the one way of
+# `separate_left` and `separate_right` that its column stands of the
+# rail's end, and the one of the `on_strap` alternatives that its layers
+# make.
+families {
+  name: "rail_end_strap_join"
+  slots {
+    tracks: [ "strap_left", "strap_right" ]
+    layers: [ "rail", "column", "strap" ]
+    vias: [ "station_via" ]
+    nodes: [ "rail_end", "station" ]
+  }
+  # The column on the rail's metal taken on from the rail's end, which
+  # stands right of it, through its via up from the rail's layer at its
+  # station, and the strap's run straight, as the text writes them.
+  alternatives {
+    name: "separate_left"
+    preference_tier: 0
+    vias { id: "v" bottom: "$rail" top: "$column" at: "$station" }
+    segments {
+      id: "strap"
+      layer: "$strap"
+      start: "$strap_left"
+      end: "$strap_right"
+      direction: RIGHT
+    }
+    segments {
+      id: "run"
+      layer: "$rail"
+      start: "$rail_end"
+      end: "v"
+      direction: LEFT
+      continues: true
+    }
+    bindings { slot: "station_via" node: "v" }
+  }
+  # As `separate_left`, the rail's end left of the column.
+  alternatives {
+    name: "separate_right"
+    preference_tier: 0
+    vias { id: "v" bottom: "$rail" top: "$column" at: "$station" }
+    segments {
+      id: "strap"
+      layer: "$strap"
+      start: "$strap_left"
+      end: "$strap_right"
+      direction: RIGHT
+    }
+    segments {
+      id: "run"
+      layer: "$rail"
+      start: "$rail_end"
+      end: "v"
+      direction: RIGHT
+      continues: true
+    }
+    bindings { slot: "station_via" node: "v" }
+  }
+  # The column on the strap's own layer, whose run passes through its
+  # station: no via, and no metal of the rail's taken on.
+  alternatives {
+    name: "on_strap"
+    preference_tier: 1
+    segments {
+      id: "left"
+      layer: "$strap"
+      start: "$strap_left"
+      end: "$station"
+      direction: RIGHT
+    }
+    segments {
+      id: "right"
+      layer: "$strap"
+      start: "$station"
+      end: "$strap_right"
+      direction: RIGHT
+    }
+  }
+  # The column below the strap's layer, by a via up to it at its station,
+  # which the strap's run passes through.
+  alternatives {
+    name: "on_strap_from_below"
+    preference_tier: 1
+    vias { id: "u" bottom: "$column" top: "$strap" at: "$station" }
+    segments {
+      id: "left"
+      layer: "$strap"
+      start: "$strap_left"
+      end: "u"
+      direction: RIGHT
+    }
+    segments {
+      id: "right"
+      layer: "$strap"
+      start: "u"
+      end: "$strap_right"
+      direction: RIGHT
+    }
+    bindings { slot: "station_via" node: "u" }
+  }
+  # The column above the strap's layer, by a via down to it.
+  alternatives {
+    name: "on_strap_from_above"
+    preference_tier: 1
+    vias { id: "u" bottom: "$strap" top: "$column" at: "$station" }
+    segments {
+      id: "left"
+      layer: "$strap"
+      start: "$strap_left"
+      end: "u"
+      direction: RIGHT
+    }
+    segments {
+      id: "right"
+      layer: "$strap"
+      start: "u"
+      end: "$strap_right"
+      direction: RIGHT
+    }
+    bindings { slot: "station_via" node: "u" }
+  }
+  # A mirror across x takes the rail's end to the column's other side.
+  symmetries {
+    transform: MIRROR_X
+    maps {
+      from: "separate_left"
+      to: "separate_right"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "separate_right"
+      to: "separate_left"
+      nodes { first: "v" second: "v" }
+    }
+    maps { from: "on_strap" to: "on_strap" }
+    maps {
+      from: "on_strap_from_below"
+      to: "on_strap_from_below"
+      nodes { first: "u" second: "u" }
+    }
+    maps {
+      from: "on_strap_from_above"
+      to: "on_strap_from_above"
+      nodes { first: "u" second: "u" }
+    }
+  }
+  # A mirror across y keeps every alternative, along its one line.
+  symmetries {
+    transform: MIRROR_Y
+    maps {
+      from: "separate_left"
+      to: "separate_left"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "separate_right"
+      to: "separate_right"
+      nodes { first: "v" second: "v" }
+    }
+    maps { from: "on_strap" to: "on_strap" }
+    maps {
+      from: "on_strap_from_below"
+      to: "on_strap_from_below"
+      nodes { first: "u" second: "u" }
+    }
+    maps {
+      from: "on_strap_from_above"
+      to: "on_strap_from_above"
+      nodes { first: "u" second: "u" }
+    }
+  }
+  # A half turn, as a mirror across x.
+  symmetries {
+    transform: HALF_TURN
+    maps {
+      from: "separate_left"
+      to: "separate_right"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "separate_right"
+      to: "separate_left"
+      nodes { first: "v" second: "v" }
+    }
+    maps { from: "on_strap" to: "on_strap" }
+    maps {
+      from: "on_strap_from_below"
+      to: "on_strap_from_below"
+      nodes { first: "u" second: "u" }
+    }
+    maps {
+      from: "on_strap_from_above"
+      to: "on_strap_from_above"
+      nodes { first: "u" second: "u" }
+    }
+  }
+}

@@ -5370,27 +5370,40 @@ the envelope: the alternative named for an upper pin left of the lower one, its
 `MIRROR_X` image for the other way, a via bound to one slot named as the slot.
 `opposing_joins_direct`'s bridges carry no `NativeAccess`: an access holds its
 landing in its lane, where the lowering lets no wire stand past its end, and the
-bridges need their overhang for the least area of a short run. The joint-
-enumeration oracle (program/catalogue_oracle_tests.rs) sits in the lowering's
-last directory, and each PDK's `construction_qualification_test` (the drawing's
-lowering cases, construction_qualification_test.bzl) lowers through the
-production `lower` program, one request per placement, because the drawing may
-run the lowering's program but link none of its crates (directories.bzl), as the
-runfiles give it, its requests unrecorded. The qualification resolves the sites'
-slots in the drawing's statements of cuts before `finish`, as the drawing of a
-graph of sites must once Stick emits them (step 4); it counts as answered, not
-as a dead zone, a clean conflict where conflicting cuts leave two vias that
-don't fit, before any offset draws, and one that names a neighbour's wire whose
-escape or via stands in a join's own lane; every other failure is a dead zone.
-*Rejected:* PDK thresholds or selection formulas in the catalogue or in
-`pdks/<pdk>/<pdk>.txtpb` (the drift that the catalogue removes); hand-written
-sites in the oracle (they test the oracle, not the catalogue); widening the
-lowering's crates' visibility to the drawing for an in-process qualification
-(breaks the directory order for a test's speed); the cases' `wire_checked`
-stand-in for each of the qualification's lowerings (a script written afresh for
-each, whose first run on macOS took 0.1–0.4 s, five to eight times the lowering;
-the other cases hold the requests to their encoding); one fallback per
-orientation in the catalogue (the `MIRROR_X` table already says it).
+bridges need their overhang for the least area of a short run. A family along
+one line, `rail_end_strap_join`, has no pins and no envelope, as its writer
+opens it wherever its own rule finds one: its node slots, which a segment may
+end at and a via stand at (`ConstructionVia.at`), and its via slots stay
+themselves under every transform, and `validate_family` holds each alternative
+to join its track's two ends and each node slot that it names to another slot.
+Its writer binds what the symbols can't say: the widths of a layer slot's
+segments, the alternatives that the placement leaves out (which side of a rail's
+end, which of two layers is the lower) and nodes that are the alternatives' own,
+a rail's end's pin; `chained` instantiates it once for each of several columns
+along the line as one site, and `chained_images` states its images instance by
+instance ("A strap that lands on a rail's end, where the rail's metal 1 is taken
+on beyond that end to a column that the strap doesn't list, standing under the
+strap's run, ..."). The joint- enumeration oracle
+(program/catalogue_oracle_tests.rs) sits in the lowering's last directory, and
+each PDK's `construction_qualification_test` (the drawing's lowering cases,
+construction_qualification_test.bzl) lowers through the production `lower`
+program, one request per placement, because the drawing may run the lowering's
+program but link none of its crates (directories.bzl), as the runfiles give it,
+its requests unrecorded. The qualification resolves the sites' slots in the
+drawing's statements of cuts before `finish`, as the drawing of a graph of sites
+must once Stick emits them (step 4); it counts as answered, not as a dead zone,
+a clean conflict where conflicting cuts leave two vias that don't fit, before
+any offset draws, and one that names a neighbour's wire whose escape or via
+stands in a join's own lane; every other failure is a dead zone. *Rejected:* PDK
+thresholds or selection formulas in the catalogue or in `pdks/<pdk>/<pdk>.txtpb`
+(the drift that the catalogue removes); hand-written sites in the oracle (they
+test the oracle, not the catalogue); widening the lowering's crates' visibility
+to the drawing for an in-process qualification (breaks the directory order for a
+test's speed); the cases' `wire_checked` stand-in for each of the
+qualification's lowerings (a script written afresh for each, whose first run on
+macOS took 0.1–0.4 s, five to eight times the lowering; the other cases hold the
+requests to their encoding); one fallback per orientation in the catalogue (the
+`MIRROR_X` table already says it).
 
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for
@@ -11610,74 +11623,106 @@ stands on the grid, meets an end that a pad's offset leaves off it);
 stick_format.md's rule loosened.
 
 **A strap that lands on a rail's end, where the rail's metal 1 is taken on
-beyond that end to a column that the strap doesn't list, is refused by the front
-end only where the text establishes that nothing can part what of one net it
-leaves unjoined there, and elsewhere drawn, the drawing's words of a failure
-that names a shape of each side saying what to write.** The rail's metal taken
-on beyond the end where a strap lands runs on the strap's line toward its other
-joins. The landing's pad and that metal are one conductor ("A strap's landing at
-its rail's end is held there by the IR's own relation, ..."), but that metal and
-the strap's other landings, and the column's landing and the strap's metal, are
-shapes of one net that the routing doesn't join on their layers, which the
-lowering's proof holds apart as it holds two nets ("The lowering fills the gap
-between two shapes of one net that its proof takes as one conductor, ...").
-`fd_ota`'s left-to-right draft met it (proposals/done/frame_fill.md, step 5):
-two frames' bottom rails joined by
+beyond that end to a column that the strap doesn't list, standing under the
+strap's run, is a site of the construction catalogue's `rail_end_strap_join`:
+the column on the rail's metal as the text writes it, or on the strap's run, as
+the lowering chooses.** The rail's metal taken on beyond the end where a strap
+lands runs on the strap's line toward its other joins. The landing's pad and
+that metal are one conductor ("A strap's landing at its rail's end is held there
+by the IR's own relation, ..."), but that metal and the strap's other landings,
+and the column's landing and the strap's metal, are shapes of one net that the
+text's pieces don't join on their layers, which the lowering's proof holds apart
+as it holds two nets ("The lowering fills the gap between two shapes of one net
+that its proof takes as one conductor, ..."). `fd_ota`'s left-to-right draft met
+it (proposals/done/frame_fill.md, step 5): two frames' bottom rails joined by
 `strap("vss", ground_b, ground_o, layer = "m2")`, `ground_o` taken on to
-`vss_ol`, on m2, in the gap. Of two frames the drawing said that
-`ground_o/left_end-vss_ol` and the strap's landing on `ground_b` lacked a
-separation that no order could give, naming both shapes but not why they met or
-what to write; of three frames or more it showed only as a conflict whose
-narrowing stopped at its work limit. The front end refuses it at the strap where
-three things hold, which the text alone gives: the column's metal is the strap's
-layer or above it, so that its landing has metal on the strap's layer on the
-strap's line, which the strap's metal would meet, unjoined, wherever it stood
-between the strap's landings; the strap lands on another rail too, past whose
-end the landing must then stand, so that the rail's metal 1, taken on as tall as
-the rail ("A tap row's rail taken on beyond its row is a wire that continues it,
-..."), runs through that rail's end; and the rail is of its PDK's height, one
-row of contacts and no `width` of its own, whose pins stand at one height, so
-that nothing on its line stands above or below another (sky130A's pins of such a
-rail stand 85 nm above its row's offset, the least and the most alike). A
-minimal form, two frames' rails so joined on m2 and the right one taken on to a
-column on m2, failed in the lowering so on both PDKs, "no order can keep them
-apart", when the refusal was set aside. Elsewhere the lowering may part them:
-Sol's review of #301 drew two frames 10 µm apart whose rails a strap on m3
-joins, the right one taken on to a column on m2, below the strap, which main
-lowered and the first form of this refusal refused; it is the stick case
-`landings_strap_over`, through DRC and LVS on both PDKs. So there the expansion
-records the strap's landing over the rail taken on (`Expanded.run_on`): the
-rail's side, its metal taken on beyond that end, by its pieces' prefix, and the
-columns' landings, by their stations' names, and the strap's, its own pieces and
-landings and each other rail's that it lands on, by prefixes, and the stations
-of the columns that it joins on its line, by name, and what to write; and the
-drawing says it after a failure that names a shape of each side, an unproven
-separation where one of its pairs is of the two sides, one each, or a conflict
-whose rows name both. Sol's re-review of #301 lowered one rail `g` taken on to
-`v` on m2, a strap on m3 from `g` to another column `u` on m2, and
-`most_gap(u, v, 400)`: the proof lacked `v@g` apart from `u`'s station on the
-strap, `u@strap.vss.u-g`, which the strap's prefix doesn't begin, so the words
-were missing, where the stations by name now find it (at 500 nm it lowers). The
-words, of the refusal and the failure alike, move the join rather than add it: a
-column that both the rail and the strap list joins two lines of two frames,
-whose heights the text doesn't relate, which the expansion refuses until an
-`above` orders the two joins; with the column listed by the strap alone, the
-minimal form lowered on sky130A, where it failed as `fd_ota`'s draft did. No
-block's diagram has such a strap, and the blocks' layouts are unchanged.
-*Rejected:* the routing joining them, the strap landing on each column that it
-passes over or the rail's metal joined on m1 to the strap's other landing (a
-join that the text doesn't write, against "Everything in a stick diagram is
-written out, ...", and a diagram that draws today would draw another cell); the
-refusal wherever the rail is taken on under the strap, as this decision first
-had it (it refused the reviewer's diagram, which draws); the refusal by the
-layers alone, without the other rail and the rail's own height (a strap on one
-rail, or a rail tall enough to stand a landing beside the strap's metal, may be
-parted); the refusal in the expansion (`stick_check` would pass it); words from
-the proof's lack alone, as the drawing gave them (the proof sees two shapes, not
-a strap's landing and a rail taken on past it, which only the text holds); the
-decide pass keeping the two apart (it does, as the orders' completion relates
-them as two nets: where it fails, the contradiction is the geometry's, not a
-missing order).
+`vss_ol`, on m2, in the gap, which no order could part. Both ways join one net:
+the text writes which line and which net a column joins, and how the column
+lands on that net's metal there is the lowering's choice among constructions
+that the catalogue writes, as it is of two rows' joins that face each other
+("Two rows' contacts, or two rows' gate straps, that face each other on one wire
+are joined as the construction catalogue offers, ...";
+proposals/lowering_construction_choices.md, step 5, family 4). The alternatives,
+each instantiated for the site by the expansion (stick/expansion/rail_end.rs):
+`separate_left` or `separate_right`, tier 0, the text's own pieces, the strap's
+run straight and the column's via up from the rail's metal taken on from the
+rail's end, `continues` as before, on the side where the column stands; and on
+the strap, tier 1, the strap's run through the column's station, `on_strap`
+where the column is on the strap's layer, else `on_strap_from_below` or
+`on_strap_from_above`, a via between the two at the station, the rail's metal
+taken on no farther. The expansion offers the one side and the one way of the
+layers that the placement makes (`Bindings.left_out` in
+routing/constructions.rs), which the catalogue's symbols can't say. The column's
+station is a junction on the column's layer, which the column's segments, orders
+and correspondences keep naming, and each via of an alternative's stands at it
+(`Via.at`); the rail's end's pin, which only the metal taken on from it lands on
+and which a lowering refuses where nothing joins it, is the separate
+alternatives' own (`Bindings.own_nodes`). Several columns beyond one end are one
+site, one instance of the family's for each column, one after another along the
+line (`constructions::chained`): the rail's metal taken on to each from the via
+of the one nearer the rail's end, the strap's run of two meeting at a junction
+of the site's between them (`<site>.between.<k>`), so that the lowering takes
+the rail's metal or the strap for all of them alike, as the strap's run is one.
+A statement that asks a via of a column's join, its `cuts`,
+`no_end_pads(at = ...)` or a stated side, and an order of a station on another
+layer than its column's, of the pads of the via at it, name that via's slot
+(`<station>.station_via`), which `on_strap` binds none of, so that it isn't
+offered there. An order of the strap's piece, which leaves the graph, names a
+node of its run, which is straight: across y the landing's via, on the run's
+line; along x the run's end that faces the order's other items, as an order of a
+track below the rail, `above(t, g)`, names the strap's piece in
+`landings_strap_over`. Under a correspondence that pairs a site's columns'
+stations, each column of the one onto one of the other's, the two sites are each
+other's images instance by instance (`constructions::chained_images`), the
+rails' ends' pins paired in the separate alternatives'; where it maps a column
+onto one that no site holds, or not each onto each, neither opens. Elsewhere the
+text's pieces stay plain, as before: where the strap's next join is in brackets
+with the landing, a column stands beyond it or the strap lists it too, the rail
+runs on to the cell's edge at that end (`to`), the columns are not all of one
+side of the strap's layer, or anything but its pieces and the orders above names
+the rail's metal taken on, the strap's piece, the rail's end's pin or a
+station's via (an export, a within, a distance, a copper group, an access); the
+lowering then parts them or fails as it would. The lowering's single-cut census
+of the graph without its sites may find a station that only a site anchors,
+which it takes as it takes a conflict there, falling back to every via's cuts
+(program/passes.rs, `census_of`). `fd_ota`'s draft draws now on both PDKs, its
+columns on m2 on the m2 straps and on m3 by a via down to them, clean by DRC and
+LVS (stick/cases' `run_on`, draw/lowering_cases' `rail_end_joins_test`);
+`landings_strap_over`, two frames 10 µm apart whose rails a strap on m3 joins,
+keeps the text's pieces on gf180mcuD byte for byte, and on sky130A takes the
+column on the strap, as the m1 taken on from the rail's end to the column there
+is wire that the objective counts before the tier (with `separate_left` alone it
+draws as before byte for byte, 2026-12-11); and Sol's review of #301, one rail
+taken on to `v` under a strap on m3 from another column `u`, draws on both. No
+block's diagram has such a strap, and the blocks' layouts are unchanged. The
+front end's refusal of such a strap, the expansion's record of what each side
+names and what to write (`Expanded.run_on`, `RunOnUnder`), and the drawing's
+words after a failure that named one of each (`run_on_notes`) are retired:
+expansion.proto reserves `Expanded`'s field 16 and its name, `run_on`.
+*Rejected:* the front end's refusal where the text establishes that nothing can
+part the two, and words after a lowering's failure elsewhere, as this decision
+had it (it refused `fd_ota`'s draft, which the strap joins, and the words moved
+the join in the text, which a choice of the lowering's makes needless; where
+neither construction fits, the decide pass's failure names each alternative's
+reason); the strap always landing on each column that it passes over (a diagram
+that drew would draw another cell, and where the column stands at the rail's end
+the rail's own metal joins it with no via; Per chose the catalogue's choice,
+Option A, on 2026-12-11); the rail's metal joined on m1 to the strap's other
+landing (another construction, which no diagram needs yet); a site of each
+column alone (the strap's run, which passes through every column that takes it,
+would be cut by several sites' choices, and a column on the strap beside one on
+the rail's metal is one more wire on one line); a family of each number of
+columns (the catalogue's slots are fixed, and one family's instances chain); the
+column's lowest segment in the site (the orders and correspondences that name it
+would name an alternative's private item); the station a slot that each
+alternative binds (a correspondence that names it leaves out an alternative that
+binds none, `on_strap`'s, which has no via there); the site's via landing on the
+strap's piece, the piece kept plain (a via stands at a junction or lands on a
+track, not both, and a column on the strap's own layer has no via); the order
+that names the strap's piece refusing the site (`landings_strap_over`'s track
+orders it, so its strap couldn't open where it may); the tier ranked above the
+wire length (the tiers rank below every other term of the decide pass's
+objective: "A graph's sites are chosen in the decide pass's one solve, ...").
 
 **A landing's pad on a rail is the rail's metal, so a column lands anywhere
 along a rail, and on the metal that takes the rail on beyond its row, ordered

@@ -25,7 +25,7 @@
 //! work limit, the limit's words in place of all.
 
 use conflicts::{Conflict, Held, Row, SiteConflict, option_number, point_of};
-use expansion_rust_proto::ledare::stick::{Expanded, Origin, RunOnUnder};
+use expansion_rust_proto::ledare::stick::{Expanded, Origin};
 use failures::{
     By, ConstraintFailure, Corner, CornerKind, Failure, ItemKind, Lacking, Lead, OpenChoices,
     OpenPair, OrderKinds, Unfilled, Unproven,
@@ -2013,61 +2013,6 @@ fn lacks_notes(error: &Unproven, locate: &dyn Fn(&str) -> String) -> Vec<String>
     vec![lines.join("\n")]
 }
 
-/// What the expansion says of each strap that lands on a rail's end beyond
-/// which the rail is taken on to columns that the strap doesn't list
-/// (`Expanded.run_on`), where the failure names a shape of each side, the
-/// rail's metal taken on or a column's landing on it and the strap's own, a
-/// column's station on it or another rail's that it lands on: an unproven
-/// separation where one of its pairs, the one that it lacks or another that
-/// it lists, is of the two sides, one each; a conflict where its rows name
-/// the routing objects or points of both. A name is a side's where it is one
-/// of its names or begins with one of its prefixes. Each once, in the
-/// expansion's order (decisions/routing.md, "A strap that lands on a rail's
-/// end, where the rail's metal 1 is taken on beyond that end to a column
-/// that the strap doesn't list, ...").
-fn run_on_notes(failure: &Failure, expanded: &Expanded) -> Vec<String> {
-    let of = |names: &[String], prefixes: &[String], name: &str| {
-        names.iter().any(|n| n == name) || prefixes.iter().any(|p| name.starts_with(p.as_str()))
-    };
-    let rail =
-        |record: &RunOnUnder, name: &str| of(&record.rail_names, &record.rail_prefixes, name);
-    let strap =
-        |record: &RunOnUnder, name: &str| of(&record.strap_names, &record.strap_prefixes, name);
-    let meets: Box<dyn Fn(&RunOnUnder) -> bool + '_> = match failure {
-        Failure::Unproven(error) => {
-            let mut pairs: Vec<(&str, &str)> = vec![owners(&error.lacking)];
-            pairs.extend(
-                error
-                    .lacks
-                    .iter()
-                    .map(|lack| (lack.first.as_str(), lack.second.as_str())),
-            );
-            Box::new(move |record: &RunOnUnder| {
-                pairs.iter().any(|&(a, b)| {
-                    (rail(record, a) && strap(record, b)) || (rail(record, b) && strap(record, a))
-                })
-            })
-        }
-        Failure::Constraint(error) => {
-            let mut named: Vec<&str> = Vec::new();
-            for row in error.conflict.iter().flat_map(|c| &c.rows) {
-                named.extend(row.names.iter().map(String::as_str));
-                named.extend(row.terms.iter().map(|(n, _)| point_of(n).0));
-            }
-            Box::new(move |record: &RunOnUnder| {
-                named.iter().any(|n| rail(record, n)) && named.iter().any(|n| strap(record, n))
-            })
-        }
-        _ => return Vec::new(),
-    };
-    expanded
-        .run_on
-        .iter()
-        .filter(|record| meets(record))
-        .map(|record| record.words.clone())
-        .collect()
-}
-
 /// The names of the failure's records that `found` places, each once, in
 /// the order first named (`_named`).
 fn named(
@@ -2700,7 +2645,6 @@ pub fn located_with(
             // Located, its notes kept before the places.
             let mut parts = vec![constraint(error, Some(&locate), &[], kept.as_deref())];
             parts.extend(error.notes.iter().cloned());
-            parts.extend(run_on_notes(failure, expanded));
             parts.push(where_);
             joined(parts)
         }
@@ -2711,7 +2655,6 @@ pub fn located_with(
             let lacks = lacks_notes(error, &locate);
             let mut parts = vec![unproven(error, Some(&locate))];
             parts.extend(lacks);
-            parts.extend(run_on_notes(failure, expanded));
             parts.push(where_);
             joined(parts)
         }

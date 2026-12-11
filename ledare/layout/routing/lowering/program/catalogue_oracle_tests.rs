@@ -22,7 +22,9 @@ use std::collections::BTreeMap;
 use buffa::MessageField;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use circuit_rust_proto::ledare::{module, port};
-use constructions::{Access, Bindings, DIRECT, FEET_ON_TRACK, ON_TRACK, STEPPED_VIA_STACK};
+use constructions::{
+    Access, Bindings, DIRECT, FEET_ON_TRACK, ON_TRACK, RAIL_END, STEPPED_VIA_STACK,
+};
 use failures::{Failure, RefusedKind};
 use graph_rust_proto::ledare::routing as graph;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
@@ -1706,5 +1708,70 @@ fn feet_branching_benchmark() {
                 );
             }
         }
+    }
+}
+
+/// A strap on m3 from a column's via `c`, at x = -4000, to its landing `L`
+/// on a tap row's rail of vss, from -1000 to 1000 across, and a column `v`
+/// on m2 beyond the rail's left end, at -2500, up from its station `v@g` to
+/// `vt`: the catalogue's rail's end's family instantiated as the site `s`,
+/// `v` on the rail's metal taken on from its end's pin `e`, or on the strap
+/// by a via up from m2.
+fn rail_end_site(pdk: &str) -> lowering::Request {
+    let mut m = empty(pdk);
+    net(&mut m, "vss");
+    request_testing::rail_rows(&mut m, -170, 170);
+    anchor(&mut m, "c", "vss", (-4000, 0));
+    anchor(&mut m, "vt", "vss", (-2500, 3000));
+    let end = request_testing::pin("e", "tap.rail", graph::pin::NativeArea::OFF);
+    let g = the_graph(&mut m);
+    g.nodes.extend([
+        request_testing::pin("r", "tap.rail", graph::pin::NativeArea::OFF),
+        request_testing::via("L", "m1", "m3", Some("r"), None),
+        request_testing::junction("v@g", "m2", false),
+    ]);
+    wire(&mut m, "v", "m2", ("v@g", "vt"), Direction::UP);
+    let family = constructions::family(RAIL_END).expect("the family");
+    let mut b = Bindings::new(
+        "v@g",
+        "vss",
+        &[
+            ("strap_left", "c"),
+            ("strap_right", "L"),
+            ("rail_end", "e"),
+            ("station", "v@g"),
+            ("rail", "m1"),
+            ("column", "m2"),
+            ("strap", "m3"),
+        ],
+    );
+    b.left_out = ["separate_right", "on_strap", "on_strap_from_above"]
+        .map(String::from)
+        .into();
+    b.own_nodes.insert("rail_end".into(), end);
+    let site = constructions::chained(family, "s", &[("v".into(), b)]).expect("a site");
+    the_graph(&mut m).sites.push(site);
+    m
+}
+
+#[test]
+fn a_rails_end_site_draws_its_column_on_the_rails_metal_or_on_the_strap() {
+    for pdk in PDKS {
+        // Nothing between: either draws, and the joint solve takes the best.
+        let m = rail_end_site(pdk);
+        let drawn = oracle(&format!("rail end/{pdk}"), &m).expect("a drawing");
+        assert!(
+            ["separate_left", "on_strap_from_below"].contains(&chose(&drawn, "s")),
+            "{pdk}"
+        );
+        // Another net's m1 wire up between the rail's end and the column,
+        // which the rail's metal taken on would cross: the column on the
+        // strap.
+        let mut m = rail_end_site(pdk);
+        pin(&mut m, "w0", "other", "m1", (-1950, -2400, -1550, -2000));
+        pin(&mut m, "w1", "other", "m1", (-1950, 2000, -1550, 2400));
+        wire(&mut m, "w", "m1", ("w0", "w1"), Direction::UP);
+        let drawn = oracle(&format!("rail end crossed/{pdk}"), &m).expect("a drawing");
+        assert_eq!(chose(&drawn, "s"), "on_strap_from_below", "{pdk}");
     }
 }

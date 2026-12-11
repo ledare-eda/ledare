@@ -1148,6 +1148,35 @@ rust_test(
     ],
 )
 
+# A strap that lands on a rail's end beyond which the rail is taken on to
+# columns that the strap doesn't list, which Stick's expansion makes a site
+# of the catalogue's `rail_end_strap_join` (rail_end_joins_tests.rs;
+# proposals/lowering_construction_choices.md, step 5, family 4), placed on
+# real rows, expanded, lowered through production `draw_lowering`, finished
+# and checked by DRC on each PDK: `fd_ota`'s draft of three frames with its
+# columns on m2 and on m3, two frames whose rails a strap on m3 joins 10 um
+# apart and near, and Sol's rail under a strap from another column, free and
+# within 700 nm. Medium: 12 cases, each placed, expanded, lowered, finished
+# and checked by DRC, 21 s alone (2026-12-11), four times which is past
+# small's 60 s.
+rust_test(
+    name = "rail_end_joins_test",
+    size = "medium",
+    srcs = ["rail_end_joins_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "rail_end_joins_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA + _DRC_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV | _DRC_ENV,
+    deps = _OPPOSING_DEPS + [
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+    ],
+)
+
 # Each case lowered by the drawing's own lowering and applied, held to what
 # its Python test held of the pads, to the refusal's words whole and to no
 # order found stated, and the drawn cell checked by the DRC package's

@@ -885,12 +885,10 @@ py_test(
 
 # DRC and LVS of the landings' cases, on each PDK, their symmetry
 # statements' points each with its image, and their names reversed, as the
-# pictures' landings_check_test holds the pictures. Medium: alone, the five
-# cases' draws, DRC, LVS, check and lowerings took 19.1 s on gf180mcuD and
-# 13.1 s on sky130A at a 1-minute load near 50 on 32 cores (2026-11-21),
-# which didn't fall below 12; by the decision's rule for a run alone, up to
-# 38 s in a run of many, four times which, 153 s, is past small's 60 s. The
-# two PDKs' tests share the slower's size.
+# pictures' landings_check_test holds the pictures. Medium: the seven cases'
+# draws, DRC, LVS, check and lowerings took 60.5 s on gf180mcuD and 58.8 s on
+# sky130A in a run at four jobs (2026-12-11), four times which, 242 s,
+# medium's 300 s holds. The two PDKs' tests share the slower's size.
 [
     py_test(
         name = "landings_check_test_" + pdk,

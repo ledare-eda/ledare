@@ -13,8 +13,8 @@
 //
 // A construction names its own items by ids, plain names unique among its
 // nodes, segments, accesses and copper groups, and the family's slots by
-// `$` and the slot's name (`$upper_pin`): a pin, a track's end or a layer
-// that the writer binds when it instantiates the family.
+// `$` and the slot's name (`$upper_pin`): a pin, a track's end, a node or a
+// layer that the writer binds when it instantiates the family.
 
 syntax = "proto3";
 
@@ -27,7 +27,8 @@ message ConstructionCatalogue {
 }
 
 // One family of constructions of a piece of routing: of two rows' joins
-// (two pin slots, upper then lower) or of one join (one pin slot).
+// (two pin slots, upper then lower), of one join (one pin slot), or along
+// one line (no pin slot).
 message ConstructionFamily {
   // Nonempty, unique among the catalogue's families: a site's `family`.
   string name = 1;
@@ -40,19 +41,33 @@ message ConstructionFamily {
 }
 
 // The family's slots, each a plain name unique among all of them: the
-// graph's pins, track ends and layers that the writer binds, and the
+// graph's pins, track ends, nodes and layers that the writer binds, and the
 // public via slots, which the site's alternatives bind to a node of their
 // own and the rest of the graph and the statements may name. Of a family
 // of two joins, the pins are the upper one's then the lower one's and the
 // via slots the two joins', in that order, which a transform that
 // exchanges the rows exchanges; of a family of one join, its one pin and
 // its via slots the levels of its stack, lowest first, which no transform
-// exchanges.
+// exchanges; of a family along one line, no pins, and its via and node
+// slots each itself under every transform.
 message ConstructionSlots {
+  // Two, upper then lower, which a transform that exchanges the rows
+  // exchanges; one, of a family of one join; or none, of a family along
+  // one line.
   repeated string pins = 1;
+  // Two, left then right, which a transform that exchanges the sides
+  // exchanges, or none.
   repeated string tracks = 2;
   repeated string layers = 3;
+  // Of a family of two pins, two, the upper join's then the lower one's,
+  // exchanged with the pins, or none; of a family of one pin, two, its
+  // stack's levels, lowest first, or none; of a family of none, any
+  // number, each itself under every transform.
   repeated string vias = 4;
+  // The graph's nodes, of any kind, that a segment may end at and a via
+  // stand at, each itself under every transform: of a family along one
+  // line, the line's other nodes (`rail_end_strap_join`).
+  repeated string nodes = 5;
 }
 
 // Where a writer opens a site of the family: for a two-join family, only where
@@ -68,7 +83,8 @@ message ConstructionSlots {
 // a `pitch_multiple` distance cutoff; `axis` and `pitch_multiple` remain valid
 // envelope fields for direct callers, and `fallback_alternative` names the
 // plain fallback for a pin above its track (its image under MIRROR_Y when the
-// pin stands below).
+// pin stands below). A family of no pins has no envelope: its writer opens a
+// site wherever its own rule finds one.
 message ConstructionEnvelope {
   enum Axis {
     AXIS_UNSPECIFIED = 0;
@@ -121,12 +137,15 @@ message Construction {
 }
 
 // A via from `bottom` to `top`, layer slots, landed on a track where `on`
-// is set (graph.proto's `Via.on`).
+// is set (graph.proto's `Via.on`), or standing at a pin or node slot where
+// `at` is (graph.proto's `Via.at`), never both.
 message ConstructionVia {
   string id = 1;
   string bottom = 2;
   string top = 3;
   ConstructionLanding on = 4;
+  // A pin or node slot, reached by `bottom` or `top`; empty for none.
+  string at = 5;
 }
 
 // The track that a via lands on: two track slots and the layer slot of
@@ -143,8 +162,8 @@ message ConstructionJunction {
   string layer = 2;
 }
 
-// A straight segment on a layer slot between two nodes, each a pin slot or
-// a node of the construction's own.
+// A straight segment on a layer slot between two nodes, each a pin, track
+// or node slot or a node of the construction's own.
 message ConstructionSegment {
   string id = 1;
   string layer = 2;
@@ -153,6 +172,10 @@ message ConstructionSegment {
   Segment.Direction direction = 5;
   bool start_overhang = 6;
   bool end_overhang = 7;
+  // Whether it continues a rail (graph.proto's `Segment.continues`): from
+  // a slot's pin of the rail, or from the end of another that continues
+  // it, past a via there.
+  bool continues = 8;
 }
 
 // A native access of a pin slot's pin to a via of the construction's own

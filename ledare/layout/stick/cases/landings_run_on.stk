@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(n1, g1),
+                right_end(n1, g1),
+            ],
+            rows = [
+                n1 := row("M0", sd = "down"),
+                g1 := rail("vss", contacts(n1, "vss"), pin = True),
+            ],
+            straps = [
+                strap("a", contacts(n1, "a"), gate(n1, "a"), pin = True),
+            ],
+        ),
+        frame(
+            columns = [
+                u := column("vss", layer = "m2", to = "top"),
+                v := column("vss", layer = "m2", to = "top"),
+                left_end(n2, g2),
+                right_end(n2, g2),
+                w := column("vss", layer = "m2", to = "top"),
+            ],
+            rows = [
+                n2 := row("M1 M2", sd = "down"),
+                g2 := rail("vss", contacts(n2, "vss"), u, v, w),
+            ],
+            straps = [
+                strap("b", contacts(n2, "b"), gate(n2, "b"), pin = True),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(n3, g3),
+                right_end(n3, g3),
+            ],
+            rows = [
+                n3 := row("M3", sd = "down"),
+                g3 := rail("vss", contacts(n3, "vss")),
+            ],
+            straps = [
+                strap("c", contacts(n3, "c"), gate(n3, "c"), pin = True),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", g1, g2, layer = "m2"),
+        strap("vss", g2, g3, layer = "m2"),
+    ],
+)

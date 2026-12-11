@@ -27,6 +27,10 @@ fn stack() -> &'static ConstructionFamily {
     family(STEPPED_VIA_STACK).expect("the stepped via stack's family")
 }
 
+fn rail_end() -> &'static ConstructionFamily {
+    family(RAIL_END).expect("the rail end's family")
+}
+
 fn names(family: &ConstructionFamily) -> Vec<&str> {
     family
         .alternatives
@@ -106,6 +110,145 @@ fn the_shipped_catalogue_reads_and_holds() {
         ),
         (6, "two_vias")
     );
+    // The rail's end: the text's own joins first, then the column on the
+    // strap, by its layers.
+    assert_eq!(
+        names(rail_end()),
+        [
+            "separate_left",
+            "separate_right",
+            "on_strap",
+            "on_strap_from_below",
+            "on_strap_from_above"
+        ]
+    );
+    for (n, t) in [
+        ("separate_left", 0),
+        ("separate_right", 0),
+        ("on_strap", 1),
+        ("on_strap_from_below", 1),
+        ("on_strap_from_above", 1),
+    ] {
+        assert_eq!(tier(rail_end(), n), t, "{n}");
+    }
+    assert!(!rail_end().envelope.is_set());
+}
+
+#[test]
+fn a_family_along_a_line_is_refused_where_it_is_malformed() {
+    refused_with(
+        RAIL_END,
+        |f| {
+            f.envelope.get_or_insert_default().pitch_multiple = 1;
+        },
+        "states an envelope, where a family of no pins",
+    );
+    refused_with(
+        RAIL_END,
+        |f| f.slots.get_or_insert_default().nodes.clear(),
+        "neither pin nor node slots",
+    );
+    // A pin makes it a family of one join, whose via slots are its stack's
+    // two levels, not the line's one.
+    refused_with(
+        RAIL_END,
+        |f| f.slots.get_or_insert_default().pins.push("lone".into()),
+        "1 via slots",
+    );
+    refused_with(
+        RAIL_END,
+        |f| alt(f, "separate_left").vias[0].at = "$strap_left".into(),
+        "which is neither a pin slot nor a node slot",
+    );
+    refused_with(
+        RAIL_END,
+        |f| {
+            let v = &mut alt(f, "separate_left").vias[0];
+            v.on = MessageField::some(
+                constructions_rust_proto::ledare::routing::ConstructionLanding {
+                    first: "$strap_left".into(),
+                    second: "$strap_right".into(),
+                    layer: "$column".into(),
+                    ..Default::default()
+                },
+            );
+        },
+        "both lands on a track and stands at",
+    );
+    // The strap's run left in two.
+    refused_with(
+        RAIL_END,
+        |f| alt(f, "on_strap").segments.retain(|s| s.id != "right"),
+        "leave '$strap_right' apart from '$strap_left'",
+    );
+    // The column left on a loop of its own, joined to no other slot.
+    refused_with(
+        RAIL_END,
+        |f| {
+            let a = alt(f, "on_strap");
+            a.segments.clear();
+            let segment = |id: &str, start: &str, end: &str, d: Direction| ConstructionSegment {
+                id: id.into(),
+                layer: "$strap".into(),
+                start: start.into(),
+                end: end.into(),
+                direction: EnumValue::from(d),
+                ..Default::default()
+            };
+            a.segments.extend([
+                segment("strap", "$strap_left", "$strap_right", Direction::RIGHT),
+                segment("a", "$station", "j", Direction::UP),
+                segment("b", "j", "k", Direction::RIGHT),
+                segment("c", "k", "$station", Direction::DOWN),
+            ]);
+            for id in ["j", "k"] {
+                a.junctions.push(
+                    constructions_rust_proto::ledare::routing::ConstructionJunction {
+                        id: id.into(),
+                        layer: "$strap".into(),
+                        ..Default::default()
+                    },
+                );
+            }
+        },
+        "join '$station' to no other slot",
+    );
+    // A via of its own that joins nothing.
+    refused_with(
+        RAIL_END,
+        |f| {
+            let a = alt(f, "on_strap_from_below");
+            a.vias[0].at = String::new();
+            a.segments.clear();
+            a.segments.push(ConstructionSegment {
+                id: "strap".into(),
+                layer: "$strap".into(),
+                start: "$strap_left".into(),
+                end: "$strap_right".into(),
+                direction: EnumValue::from(Direction::RIGHT),
+                ..Default::default()
+            });
+            a.segments.push(ConstructionSegment {
+                id: "stub".into(),
+                layer: "$column".into(),
+                start: "$station".into(),
+                end: "$rail_end".into(),
+                direction: EnumValue::from(Direction::RIGHT),
+                ..Default::default()
+            });
+        },
+        "ends no segment",
+    );
+    // An image that continues no rail where its alternative does.
+    refused_with(
+        RAIL_END,
+        |f| {
+            for s in &mut alt(f, "separate_right").segments {
+                s.continues = false;
+            }
+        },
+        "has no image from",
+    );
 }
 
 /// `edit` applied to a copy of the family `name`, and its refusal, which
@@ -152,8 +295,8 @@ fn malformed_alternatives_are_refused() {
     );
     refused_with(
         ON_TRACK,
-        |f| alt(f, "aligned").segments[0].end = "$track_left".into(),
-        "which is neither a pin slot nor a node of its own",
+        |f| alt(f, "aligned").segments[0].end = "$escape".into(),
+        "which is neither a pin, track or node slot nor a node of its own",
     );
     refused_with(
         ON_TRACK,
@@ -379,7 +522,7 @@ fn malformed_symmetries_are_refused() {
 
 #[test]
 fn every_symmetry_is_its_own_inverse_node_for_node() {
-    for f in [on_track(), direct(), feet(), stack()] {
+    for f in [on_track(), direct(), feet(), stack(), rail_end()] {
         for t in TRANSFORMS {
             for a in &f.alternatives {
                 let there = mapped(f, t, &a.name).expect("a map");
@@ -433,6 +576,71 @@ fn every_symmetry_is_its_own_inverse_node_for_node() {
         to(direct(), Transform::HALF_TURN, "bridged_left"),
         "bridged_left"
     );
+    // A rail's end's site keeps its side under a mirror across y and takes
+    // it to the other under a mirror across x or a half turn.
+    for t in [Transform::MIRROR_X, Transform::HALF_TURN] {
+        assert_eq!(to(rail_end(), t, "separate_left"), "separate_right");
+    }
+    assert_eq!(
+        to(rail_end(), Transform::MIRROR_Y, "separate_left"),
+        "separate_left"
+    );
+    for t in TRANSFORMS {
+        for n in ["on_strap", "on_strap_from_below", "on_strap_from_above"] {
+            assert_eq!(to(rail_end(), t, n), n);
+        }
+    }
+}
+
+/// The points of a rail's end's site's slots, along the line y = 0: the
+/// strap's run from x = 0 to 100, the column's station at 40 and the
+/// rail's end right of it at 60, or, `left`, at 20, left of it.
+fn line_points(left: bool) -> HashMap<String, P> {
+    let end = if left { 20 } else { 60 };
+    [
+        ("$strap_left", 0),
+        ("$strap_right", 100),
+        ("$station", 40),
+        ("$rail_end", end),
+    ]
+    .into_iter()
+    .map(|(n, x)| (n.to_string(), (x, 0)))
+    .collect()
+}
+
+#[test]
+fn a_rail_ends_alternatives_and_their_images_hold_the_lines_points() {
+    let f = rail_end();
+    for a in &f.alternatives {
+        // Each via at its station, the rail's end as its run goes.
+        let left = a.name == "separate_right";
+        let mut points = line_points(left);
+        for v in &a.vias {
+            points.insert(v.id.clone(), points[&v.at]);
+        }
+        assert!(holds(a, &points), "{}", a.name);
+        for t in TRANSFORMS {
+            let map = mapped(f, t, &a.name).expect("a map");
+            let b = alternative(f, &map.to).expect("the image");
+            let mut image: HashMap<String, P> = HashMap::new();
+            for (slot, p) in &points {
+                let Some(name) = slot.strip_prefix('$') else {
+                    continue;
+                };
+                image.insert(format!("${}", slot_under(f, t, name)), moved(t, *p));
+            }
+            for pair in &map.nodes {
+                image.insert(pair.second.clone(), moved(t, points[&pair.first]));
+            }
+            // A line along y = 0 stays on it.
+            assert!(
+                holds(b, &image),
+                "{} {t:?} onto {}: {image:?}",
+                a.name,
+                b.name
+            );
+        }
+    }
 }
 
 /// A point.
@@ -698,6 +906,254 @@ fn direct_bindings(site: &str) -> Bindings {
             ("wire", "m2"),
         ],
     )
+}
+
+/// A rail's end's bindings of the instance `station`, its strap's run from
+/// `left` to `right` on m3 of 600 nm, its column on m2 from `end`.
+fn rail_bindings(station: &str, left: &str, right: &str, end: &str) -> Bindings {
+    let mut b = Bindings::new(
+        station,
+        "vss",
+        &[
+            ("strap_left", left),
+            ("strap_right", right),
+            ("rail_end", end),
+            ("station", station),
+            ("rail", "m1"),
+            ("column", "m2"),
+            ("strap", "m3"),
+        ],
+    );
+    b.widths.insert("strap".into(), 600);
+    b.left_out = ["separate_right", "on_strap", "on_strap_from_above"]
+        .map(String::from)
+        .into();
+    b
+}
+
+#[test]
+fn a_chained_site_takes_each_column_one_after_another() {
+    // Two columns, `u@g` left of `v@g`, beyond `g`'s left end, under the
+    // strap's run from `s/a` to `s/g`, split at `s.between.0`.
+    let instances = [
+        (
+            "u".to_string(),
+            rail_bindings(
+                "u@g",
+                "s/a",
+                "s.between.0",
+                &chained_item_name("s", "separate_left", "v", "v"),
+            ),
+        ),
+        (
+            "v".to_string(),
+            rail_bindings("v@g", "s.between.0", "s/g", "g.left_end"),
+        ),
+    ];
+    let site = chained(rail_end(), "s", &instances).expect("a site");
+    assert_eq!(site.family, RAIL_END);
+    assert_eq!(
+        alternatives(&site),
+        ["separate_left", "on_strap_from_below"]
+    );
+    assert_eq!(site.slots, ["u@g.station_via", "v@g.station_via"]);
+    let separate = &site.alternatives[0];
+    let ends: Vec<(&str, &str, &str, i64, bool)> = separate
+        .segments
+        .iter()
+        .map(|x| {
+            (
+                x.name.as_str(),
+                x.start.as_str(),
+                x.end.as_str(),
+                x.width,
+                x.continues,
+            )
+        })
+        .collect();
+    assert_eq!(
+        ends,
+        [
+            ("s.separate_left.u.strap", "s/a", "s.between.0", 600, false),
+            (
+                "s.separate_left.u.run",
+                "s.separate_left.v.v",
+                "s.separate_left.u.v",
+                0,
+                true
+            ),
+            ("s.separate_left.v.strap", "s.between.0", "s/g", 600, false),
+            (
+                "s.separate_left.v.run",
+                "g.left_end",
+                "s.separate_left.v.v",
+                0,
+                true
+            ),
+        ]
+    );
+    let places: Vec<(&str, Option<&str>)> = separate
+        .nodes
+        .iter()
+        .map(|n| match &n.kind {
+            Some(Kind::Via(v)) => (v.name.as_str(), v.at.as_deref()),
+            _ => panic!("a via"),
+        })
+        .collect();
+    assert_eq!(
+        places,
+        [
+            ("s.separate_left.u.v", Some("u@g")),
+            ("s.separate_left.v.v", Some("v@g"))
+        ]
+    );
+    let bound: Vec<(&str, &str)> = separate
+        .bindings
+        .iter()
+        .map(|b| (b.slot.as_str(), b.node.as_str()))
+        .collect();
+    assert_eq!(
+        bound,
+        [
+            ("u@g.station_via", "s.separate_left.u.v"),
+            ("v@g.station_via", "s.separate_left.v.v")
+        ]
+    );
+    // On the strap, the run passes through each column's via up from it.
+    let on = &site.alternatives[1];
+    let run: Vec<(&str, &str)> = on
+        .segments
+        .iter()
+        .map(|x| (x.start.as_str(), x.end.as_str()))
+        .collect();
+    assert_eq!(
+        run,
+        [
+            ("s/a", "s.on_strap_from_below.u.u"),
+            ("s.on_strap_from_below.u.u", "s.between.0"),
+            ("s.between.0", "s.on_strap_from_below.v.u"),
+            ("s.on_strap_from_below.v.u", "s/g"),
+        ]
+    );
+    // An alternative that one instance leaves out is no site's.
+    let mut fewer = instances.clone();
+    fewer[1].1.left_out.insert("on_strap_from_below".into());
+    let site = chained(rail_end(), "s", &fewer).expect("a site");
+    assert_eq!(alternatives(&site), ["separate_left"]);
+    fewer[1].1.left_out.insert("separate_left".into());
+    assert!(
+        chained(rail_end(), "s", &fewer)
+            .expect_err("none")
+            .contains("that every instance offers")
+    );
+    // A statement that needs the station's via leaves out the column on the
+    // strap's own layer, which has none.
+    let mut flush = rail_bindings("v@g", "s/a", "s/g", "g.left_end");
+    flush.left_out = [
+        "separate_right",
+        "on_strap_from_below",
+        "on_strap_from_above",
+    ]
+    .map(String::from)
+    .into();
+    let site = chained(rail_end(), "s", &[("v".into(), flush.clone())]).expect("a site");
+    assert_eq!(alternatives(&site), ["separate_left", "on_strap"]);
+    flush.vias_named = true;
+    let site = chained(rail_end(), "s", &[("v".into(), flush)]).expect("a site");
+    assert_eq!(alternatives(&site), ["separate_left"]);
+    // The rail's end's pin the own of the alternatives that take the rail's
+    // metal on from it alone.
+    let mut owning = instances.clone();
+    owning[1].1.own_nodes.insert(
+        "rail_end".into(),
+        graph::Node {
+            kind: Some(Kind::Pin(Box::new(graph::Pin {
+                name: "g.left_end".into(),
+                source: "g.rail".into(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    );
+    let site = chained(rail_end(), "s", &owning).expect("a site");
+    let pins = |a: &graph::Alternative| -> Vec<String> {
+        a.nodes
+            .iter()
+            .filter_map(|n| match &n.kind {
+                Some(Kind::Pin(p)) => Some(p.name.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(pins(&site.alternatives[0]), ["g.left_end"]);
+    assert!(pins(&site.alternatives[1]).is_empty());
+}
+
+#[test]
+fn chained_sites_state_each_others_images_instance_by_instance() {
+    let left = |site: &str| {
+        let mut b = rail_bindings(&format!("v@{site}"), "x", "y", "e");
+        b.site = format!("v@{site}");
+        b
+    };
+    let mut a = chained(rail_end(), "a", &[("v".into(), left("a"))]).expect("a");
+    let mut right = left("b");
+    right.left_out = ["separate_left", "on_strap", "on_strap_from_above"]
+        .map(String::from)
+        .into();
+    let mut b = chained(rail_end(), "b", &[("w".into(), right)]).expect("b");
+    let keys = [("v".to_string(), "w".to_string())];
+    chained_images(
+        rail_end(),
+        Transform::MIRROR_X,
+        "c",
+        &mut a,
+        Some(&mut b),
+        &keys,
+    )
+    .expect("images");
+    let (there, back) = (&a.images[0], &b.images[0]);
+    assert!(inverse(there, back));
+    assert!(inverse(back, there));
+    let separate = &there.alternatives[0];
+    assert_eq!(
+        (separate.alternative.as_str(), separate.image.as_str()),
+        ("separate_left", "separate_right")
+    );
+    assert_eq!(
+        (
+            separate.nodes[0].first.as_str(),
+            separate.nodes[0].second.as_str()
+        ),
+        ("a.separate_left.v.v", "b.separate_right.w.v")
+    );
+    // A mirror across y maps a site onto itself, each column onto its own.
+    let mut own = chained(rail_end(), "a", &[("v".into(), left("a"))]).expect("a");
+    chained_images(
+        rail_end(),
+        Transform::MIRROR_Y,
+        "m",
+        &mut own,
+        None,
+        &[("v".into(), "v".into())],
+    )
+    .expect("its own image");
+    assert!(inverse(&own.images[0], &own.images[0]));
+    // A mirror across x can't map a site onto one of the same side.
+    let mut c = chained(rail_end(), "c", &[("v".into(), left("c"))]).expect("c");
+    let mut d = chained(rail_end(), "d", &[("v".into(), left("d"))]).expect("d");
+    assert!(
+        chained_images(
+            rail_end(),
+            Transform::MIRROR_X,
+            "c",
+            &mut c,
+            Some(&mut d),
+            &[("v".into(), "v".into())],
+        )
+        .expect_err("unoffered")
+        .contains("doesn't offer")
+    );
 }
 
 fn alternatives(s: &graph::Site) -> Vec<&str> {

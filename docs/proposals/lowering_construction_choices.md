@@ -130,6 +130,7 @@ separates today's local-routing rules cleanly into three buckets:
   [Step 5, family 3](#step-5-family-3).
 - **`expansion/joins.rs` (`RunOnUnder`):** carries another `Expanded` note when
   a rail's metal 1 runs past a strap's landing without a same-layer join.
+  Retired by [Step 5, family 4](#step-5-family-4).
 
 ### 2. Lowering primitives hardcoded to one pattern (targets for generalization)
 
@@ -1120,6 +1121,65 @@ whose vias fit nearer, a via each throughout. No block's expansion or layout
 golden moved (`//blocks/cdac/...`, Stick's suites and `units_feet_cases_test`
 among them), as no block's facing feet stand within the envelope apart or partly
 overlapping.
+
+## Step 5, family 4
+
+Step 5's fourth family (2026-12-11) is the rail-end / strap join,
+`rail_end_strap_join`, which Per chose as Option A
+([decisions/routing.md](../internal/decisions/routing.md), "A strap that lands
+on a rail's end, where the rail's metal 1 is taken on beyond that end to a
+column that the strap doesn't list, standing under the strap's run, is a site of
+the construction catalogue's `rail_end_strap_join`, ..."). Its alternatives are
+the text's own pieces, `separate_left` or `separate_right` at tier 0, and the
+column on the strap's run at tier 1: `on_strap` on the strap's own layer, or
+`on_strap_from_below` or `on_strap_from_above` by a via at the column's station.
+The catalogue gains what a family along one line needs, which the two-pin
+families don't: no pin slots, node slots that a segment may end at and a via
+stand at (`ConstructionVia.at`), segments that continue a rail
+(`ConstructionSegment.continues`), no envelope, and a writer's bindings of
+widths, alternatives left out by the placement and nodes that are the
+alternatives' own (routing/constructions.rs, `Bindings`). Several columns beyond
+one end are one chained site (`chained`, `chained_images`). Stick's expansion
+opens the site after the statements are written (stick/expansion/rail_end.rs).
+The front end's refusal, `Expanded.run_on` and `RunOnUnder`, and the drawing's
+`run_on_notes` are gone. The lowering's single-cut census of the graph without
+its sites now falls back where a node that only a site anchors leaves it
+unanchored, as it does on a conflict.
+
+`fd_ota`'s draft, three frames whose rails two straps on m2 join end to end, the
+middle one's taken on to columns beyond each end, which the front end refused,
+draws with its columns on the straps on both PDKs: on m2 on the m2 straps, on m3
+by a via down to them (`rail_end_joins_test`), and the stick case
+`landings_run_on`, its columns on m2, passes DRC and LVS. `landings_strap_over`
+opens its site through its track's order of the strap's piece, which now names
+the landing's via. It keeps the text's pieces on gf180mcuD byte for byte. On
+sky130A the lowering takes the column on the strap at 10 µm, as the rail's m1 to
+the column is wire that the objective counts before the tier, which moves its
+golden; with `separate_left` alone it draws as before, byte for byte. Sol's rail
+under a strap from another column draws on both PDKs. No block's layout golden
+moves, as no block has such a strap.
+
+One gap is open. `derived_gaps_test` draws each case again with its gaps pinned
+and every open choice of its drawing stated. Stating `landings_strap_over`'s
+open orders, which name its base items alone (a site's own items take no
+statement), makes the draw pass refuse it on both PDKs, with `separate_left` and
+with `on_strap_from_below`. Stating the rooms alone draws. The decide pass's
+model of each alternative states the stated orders that touch it directly
+(`site_locals`, `completing = false`). By those rows it proves the site's via
+apart on m2 from the landing on `ground`, so it offers no order of the pair, or
+takes none where one holds (`site_orders::offered_held`). The draw pass holds
+the decision's orders alone, finds the pair near and lacks its separation.
+Probes on 2026-12-11 found each of these insufficient alone:
+
+- taking the holding relations draws gf180mcuD, but sky130A's pair is never
+  offered;
+- accepting a near pair that the decided point keeps apart moves the refusal to
+  the proof.
+
+A redraw that held the drawing's orders would also need its open orders of a
+site's via named by the via's slot, which the pins don't do yet
+(routing/pins.py, `pinning`). The fix is the lowering's and the pins', a change
+of its own.
 
 ## Step 5, family 5a
 
