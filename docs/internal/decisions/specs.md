@@ -864,22 +864,24 @@ with linear values alone, converts by a scale alone, as `mV` to `V`, takes a
 whole power written as a number, and gives a real one of `abs`, its magnitude,
 and of three words that a look's columns alone call, `phase`, in degrees within
 -180 and 180, `real` and `imag` (`PARTS`, which `FUNCTIONS` doesn't list), each
-of which takes a real value as a complex one of no imaginary part; every other
-function refuses it, `sqrt` before it is lowered to a power, saying to take
-`abs(x)`. A row out of an operation's domain is what IEEE arithmetic gives it,
-as numpy gives it, where `evaluate` refuses the value; the row walk fails only
-where its scope lacks a name or gives one of another length, of another kind or
-of a unit that doesn't convert. `evaluate` refuses a complex name, which no
-spec's scope gives, so that a spec's evaluation, whose scopes say no name is
-complex and whose trees hold no word of `PARTS`, checks and gives what it did,
-to the bit: the crate's tests and every spec's pass unchanged. *Rejected:* a
-second evaluator of a look's own (two typings of one arithmetic); complex values
-in `evaluate` (every spec's evaluation would carry a part that none has);
-`phase`, `real` and `imag` in `FUNCTIONS` (a spec would read them); a refusal of
-a real argument to them (numpy's `angle`, `real` and `imag` take one, and a
-column of an operating point is real); an unwrapped phase (it reads along the
-axis, which no column does); a refusal of a whole column at its first row out of
-a domain (a transient from rest has `0 / 0` at its first row).
+of which takes a real linear value as a complex one of no imaginary part and
+refuses a value in dB, a level, a compound unit with a logarithmic part and a
+temperature in `degC`, which have no parts; every other function refuses it,
+`sqrt` before it is lowered to a power, saying to take `abs(x)`. A row out of an
+operation's domain is what IEEE arithmetic gives it, as numpy gives it, where
+`evaluate` refuses the value; the row walk fails only where its scope lacks a
+name or gives one of another length, of another kind or of a unit that doesn't
+convert. `evaluate` refuses a complex name, which no spec's scope gives, so that
+a spec's evaluation, whose scopes say no name is complex and whose trees hold no
+word of `PARTS`, checks and gives what it did, to the bit: the crate's tests and
+every spec's pass unchanged. *Rejected:* a second evaluator of a look's own (two
+typings of one arithmetic); complex values in `evaluate` (every spec's
+evaluation would carry a part that none has); `phase`, `real` and `imag` in
+`FUNCTIONS` (a spec would read them); a refusal of a real linear argument to
+them (numpy's `angle`, `real` and `imag` take one, and a column of an operating
+point is real); an unwrapped phase (it reads along the axis, which no column
+does); a refusal of a whole column at its first row out of a domain (a transient
+from rest has `0 / 0` at its first row).
 
 ## Expectations
 
@@ -6056,21 +6058,25 @@ a call that the round doesn't plan, or shows none of the names of, to the
 tables, which read what the names keep; and the check and the tables evaluate a
 window where a plot that the names keep is a transient's or an AC analysis's,
 whose axis it is of, as a call that the names keep no plot of may have no value
-of what its columns or its window read (steps 10 and 13). An activity's column
-is of its stored entry's transient, whose rows are real, at the condition that
-the entry simulated, and the conditions that share the entry share its table
-where their columns read the same values (activity_rows.rs). A column formula
-reads the formulas above it, of values and of columns alike, a column every
-formula, and a label that a formula names is refused, and so is one that a
-plot's axis's name is, `time`, `frequency` or `sweep`
-(`spec_format::columns::AXES`), which the tables hold of each plot's own axis
-too. Calls of one query that read one stored plot in one range of rows name one
-file where their columns read the same values alike at every row, which the
-tables key the file by, so that a column of a call's condition,
-`v("a") / condition().vdd`, has a table of each supply of one session that two
-supplies share. The lowered spec of a pool of the look's own takes the look's
-formulas but its columns' (`spec_format::columns::value_formulas`; step 8),
-which its planning reads none of. A row out of an operation's domain is what
+of what its columns or its window read (steps 10 and 13); the tables evaluate no
+window of an activity's query of the bias point either, as a capture has no
+axis. An activity's column is of its stored entry's transient, whose rows are
+real, at the condition that the entry simulated, and the conditions that share
+the entry share its table where their columns read the same values
+(activity_rows.rs). The check reads nothing of the electromigration pool, whose
+use's conditions are its outputs, so the tables refuse, by the query's name, an
+activity's column or window that has no value at a call's condition, as they
+refuse its `where` (step 7). A column formula reads the formulas above it, of
+values and of columns alike, a column every formula, and a label that a formula
+names is refused, and so is one that a plot's axis's name is, `time`,
+`frequency` or `sweep` (`spec_format::columns::AXES`), which the tables hold of
+each plot's own axis too. Calls of one query that read one stored plot in one
+range of rows name one file where their columns read the same values alike at
+every row, which the tables key the file by, so that a column of a call's
+condition, `v("a") / condition().vdd`, has a table of each supply of one session
+that two supplies share. The lowered spec of a pool of the look's own takes the
+look's formulas but its columns' (`spec_format::columns::value_formulas`; step
+8), which its planning reads none of. A row out of an operation's domain is what
 IEEE arithmetic gives it, as numpy gives it. A look's formula, column and window
 read none of what a spec's expectations and formulas alone read, `process()`,
 `pdk()` and `layout()`, of the block that a check reads and a look's tables read
@@ -6447,32 +6453,33 @@ query's columns, each of the capture's one value, in the format of a simulated
 plot; a query without columns lists each capture with no file and gives its
 calls, their figures and `devices.arrow`, as a query of the analyses gives its
 calls and figures. A window keeps a capture whole, as it keeps an operating
-point's plot. The capture holds the voltages that the deck's analyses save of
-connected nodes, the currents that they save of sources, and the voltage of each
-net inside the block under test that the deck could name, before layout every
-one but those whose path is too long for ngspice, after layout the schematic's
-nets that resolve to a node; so a term is found as the pool binds it, by the
-bindings of the testbench's own nets and sources and of the schematic's nets
-(`Bindings.nets`, `sources` and `part_nets`, a probe's `probes` where none of
-those names it), and needs no save: a term inside the block that no type probes
-is read here where an analysis's plot would refuse it. Of an activity's query, a
-term inside the block is found by what its stored entry publishes of its path,
-through the same bindings, as of its plot, and its devices are named by their
-cards, `METERED<k>`, as its metered testbench places the block's devices flat
-and no binding joins them to the schematic (proposals/looks.md, step 7). A term
-that no binding names, or that one names and the capture's plot hasn't, is
-refused at its call, its simulation and its stage, by the term, as the look's
-check plans no round that shows the capture and can't prove it. A row of
-`devices.arrow` holds its query, its call, its stage, its simulation's place,
-its seed, the device, its card and its piece, its class, the quantity, its
-value, none where the listing gives none, and its unit: the device by its
-schematic path inside the block under test, `DUT/M1` or `DUT/X1/MN`, the
-fixture's element of the block first, where the simulation's bindings join its
-card to one (`Bindings.parts`), after layout as the layout's places and units
-name it, and by its card's path otherwise, `VA` or `DUT.X9`, as the view names
-an unjoined card; its card and its piece stay, as several cards may be of one
-schematic device, its fingers. The session's result holds no unit, so each
-quantity that a listing can hold has one unit in one place,
+point's plot, and isn't evaluated of it, of a test's query, of one that
+simulates or of an activity's (step 13). The capture holds the voltages that the
+deck's analyses save of connected nodes, the currents that they save of sources,
+and the voltage of each net inside the block under test that the deck could
+name, before layout every one but those whose path is too long for ngspice,
+after layout the schematic's nets that resolve to a node; so a term is found as
+the pool binds it, by the bindings of the testbench's own nets and sources and
+of the schematic's nets (`Bindings.nets`, `sources` and `part_nets`, a probe's
+`probes` where none of those names it), and needs no save: a term inside the
+block that no type probes is read here where an analysis's plot would refuse it.
+Of an activity's query, a term inside the block is found by what its stored
+entry publishes of its path, through the same bindings, as of its plot, and its
+devices are named by their cards, `METERED<k>`, as its metered testbench places
+the block's devices flat and no binding joins them to the schematic
+(proposals/looks.md, step 7). A term that no binding names, or that one names
+and the capture's plot hasn't, is refused at its call, its simulation and its
+stage, by the term, as the look's check plans no round that shows the capture
+and can't prove it. A row of `devices.arrow` holds its query, its call, its
+stage, its simulation's place, its seed, the device, its card and its piece, its
+class, the quantity, its value, none where the listing gives none, and its unit:
+the device by its schematic path inside the block under test, `DUT/M1` or
+`DUT/X1/MN`, the fixture's element of the block first, where the simulation's
+bindings join its card to one (`Bindings.parts`), after layout as the layout's
+places and units name it, and by its card's path otherwise, `VA` or `DUT.X9`, as
+the view names an unjoined card; its card and its piece stay, as several cards
+may be of one schematic device, its fingers. The session's result holds no unit,
+so each quantity that a listing can hold has one unit in one place,
 `sim_capture::LISTED` (ledare/sim/capture.rs), which a test holds to the ngspice
 simulator's listed words (`deck_words::LISTED`), and a quantity that it lacks
 has none. The join is the verification view's, moved below it into the crate

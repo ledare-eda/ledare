@@ -98,8 +98,15 @@ pub(super) fn rows<'c>(
             ))]);
         };
         calls.push(CallRow::of_activity(name, call));
-        let window = window(query, &call.written, loaded, formulas, given.look_file, pdk)
-            .map_err(|why| vec![fault(format!("at call {}, {why}", call.id))])?;
+        // A capture has no axis, so a query of the bias point is exported
+        // whole and its window isn't evaluated, as a test's query's isn't
+        // (proposals/looks.md, step 13).
+        let window = if query.keep_bias_point {
+            None
+        } else {
+            window(query, &call.written, loaded, formulas, given.look_file, pdk)
+                .map_err(|why| vec![fault(format!("at call {}, {why}", call.id))])?
+        };
         for history in &invocation.history {
             for (place, &position) in history.simulations.iter().enumerate() {
                 let simulated = stored

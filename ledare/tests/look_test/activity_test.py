@@ -10,8 +10,9 @@ conditions that differ only in their passive corner one plot; its transient
 stored from two of its greatest steps before its last period, in its own
 time; a net inside the block and the currents into the terminals on it, the
 current into a terminal in ngspice's sign; the operating point that a
-stored entry's session kept, its devices by their cards; and columns
-computed of a stored entry's transient and of its capture (step 13)."""
+stored entry's session kept, its devices by their cards; columns
+computed of a stored entry's transient and of its capture; and a window of
+its capture, which isn't evaluated (step 13)."""
 
 import sys
 import unittest
@@ -204,6 +205,19 @@ class ActivityTest(unittest.TestCase):
         self.assertEqual(list(capture), ["v(out)", "v(DUT/mid)", "above"])
         self.assertEqual(
             capture["above"], [capture["v(out)"][0] - capture["v(DUT/mid)"][0]]
+        )
+
+    def test_a_window_of_the_bias_point_isnt_evaluated(self) -> None:
+        # Its window stops before it starts, and the capture's one row is
+        # exported whole (proposals/looks.md, step 13).
+        (row,) = plots_of("sits_windowed")
+        self.assertEqual(
+            (row["call"], row["role"], row["rows"], row["solved"]),
+            ('"cycling_b/1"', '"capture"', "1", "1"),
+        )
+        capture = DUMPS.plot(row["file"].strip('"'))
+        self.assertEqual(
+            capture["v(DUT/mid)"], DUMPS.plot("plots/2.arrow")["v(DUT/mid)"]
         )
 
     def test_a_query_without_where_has_every_condition_of_the_use(self) -> None:

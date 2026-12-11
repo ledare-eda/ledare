@@ -660,7 +660,8 @@ look(
 - **Four words take a complex value and give a real one**: `abs(x)`, its
   magnitude, as numpy's `abs` and the gain types compute it; `phase(x)`, its
   phase in degrees, within −180 and 180; `real(x)` and `imag(x)`, its parts. Of
-  a real value, `phase` is 0 or 180, `real` the value and `imag` 0.
+  a real linear value, `phase` is 0 or 180, `real` the value and `imag` 0. A
+  value in dB, a level or a temperature in °C has no parts, and is refused.
 - **Every other function refuses a complex value**: `min`, `max`, `exp`, `ln`,
   `log10`, `sqrt`, the conversions of decibels, and `to(...)` but by a scale, as
   `mV` to `V`. Take `abs(x)` first.
@@ -787,7 +788,8 @@ look(
   value ([Computed columns](#computed-columns)), and NaN where the operating
   point wasn't found.
 - **Without columns**, a query of the bias point gives its calls, their figures
-  and `devices.arrow`, and no plot's table. A window keeps a capture whole.
+  and `devices.arrow`, and no plot's table. A window keeps a capture whole and
+  isn't evaluated.
 - **A query that simulates reads it too**, of its own pool's sessions
   ([A query of the look's own](#a-query-of-the-looks-own)):
   `simulate = [bench().decisions]` at a condition that no test runs, with
@@ -880,15 +882,15 @@ the block that a simulation doesn't save, and a window of another axis, fail the
 build of the tables, `<name>`, each naming its query.
 
 What it can't prove the tables' action holds when the look is built, each by the
-query's name: an activity's `where`, and a path that its pool doesn't save, as
-it reads nothing of the electromigration pool; a term that a capture doesn't
-hold, a window outside what a plot stored, a term or a window of what a search
-plans after its first stage, a name that no simulation of the first stage has of
-a query of a search or of a query whose calls the first round doesn't all plan,
-the terms and the window of a query after layout of a test that the round before
-layout doesn't plan, as the StrongARM's `gradient`, and a path that only the
-extracted netlist has, a piece of a wire, which `<name>_check` names as left
-there.
+query's name: an activity's `where`, a path that its pool doesn't save, and what
+its columns and its window read at its calls' conditions, as it reads nothing of
+the electromigration pool; a term that a capture doesn't hold, a window outside
+what a plot stored, a term or a window of what a search plans after its first
+stage, a name that no simulation of the first stage has of a query of a search
+or of a query whose calls the first round doesn't all plan, the terms and the
+window of a query after layout of a test that the round before layout doesn't
+plan, as the StrongARM's `gradient`, and a path that only the extracted netlist
+has, a piece of a wire, which `<name>_check` names as left there.
 
 ## The tables
 

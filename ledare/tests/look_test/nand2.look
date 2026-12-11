@@ -51,5 +51,17 @@ look(
             keep_bias_point = True,
             doc = "A column computed of the operating point that the stored entry's session kept.",
         ),
+        "sits_windowed": query(
+            activity = "cycling_b",
+            where = corners("tt") * passive_corners("tt") * supplies(1.0),
+            columns = [v("DUT/mid")],
+            window = (q("13 ns"), q("12 ns")),
+            keep_bias_point = True,
+            doc = """
+                The operating point with a window, which a capture's one row has no axis for: the
+                tables export the capture whole and don't evaluate the window, so this one, which
+                stops before it starts, isn't refused.
+            """,
+        ),
     },
 )

@@ -217,9 +217,9 @@ py_test(
 # stored entry and one plot; the fixture's nets and source, the net inside
 # the block between its NMOS in series, `mid`, and the currents into their
 # terminals on it; a window in the transient's own time; the operating
-# point that a stored entry's session kept; and columns computed of a
-# stored entry's transient and of its capture (proposals/looks.md, step
-# 13).
+# point that a stored entry's session kept; columns computed of a stored
+# entry's transient and of its capture; and a window of its capture, which
+# isn't evaluated (proposals/looks.md, step 13).
 ledare_look(
     name = "nand2",
     src = "nand2.look",
