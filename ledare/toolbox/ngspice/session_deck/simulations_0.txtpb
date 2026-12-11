@@ -1,0 +1,96 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# proto-file: ledare/sim/simulations.proto
+# proto-message: ledare.sim.StageSimulations
+
+# A pool's stage of an RC filter of its own, at gf180mcuD's typical corner and
+# 27 degC: a transient of a step, named, and an AC sweep, unnamed, which
+# simulate in two sessions, as a transient merges with nothing
+# (session_deck_test.py).
+fixtures {
+  testbench {
+    top: "rc"
+    modules {
+      name: "rc"
+      kind: TESTBENCH
+      ports { name: "gnd" direction: INOUT role: GROUND }
+      netlist {
+        nets: "gnd"
+        nets: "in"
+        nets: "out"
+        devices {
+          name: "VIN"
+          voltage_source {
+            p: "in"
+            n: "gnd"
+            value {
+              dc: 0.0
+              ac_magnitude: 1.0
+              pulse {
+                initial: 0.0
+                pulsed: 1.0
+                delay_s: 1e-9
+                rise_s: 1e-10
+                fall_s: 1e-10
+                width_s: 1e-6
+                period_s: 2e-6
+              }
+            }
+          }
+        }
+        devices {
+          name: "R1"
+          ideal_resistor { a: "in" b: "out" ohms: 1000 }
+        }
+        devices {
+          name: "C1"
+          ideal_capacitor { a: "out" b: "gnd" farads: 1e-12 }
+        }
+      }
+    }
+  }
+}
+simulations {
+  invocation: "rc"
+  position: 0
+  fixture: 0
+  condition {
+    corner: "tt"
+    passive_corner: "tt"
+    temperature { value: 27 unit: "degC" }
+    supply_scale { value: 1 unit: "1" }
+    supply_class: "core"
+  }
+  simulation {
+    analyses {
+      tran {
+        step { value: 1e-10 unit: "s" }
+        stop { value: 1e-8 unit: "s" }
+        method: TRAPEZOIDAL
+      }
+    }
+  }
+  name: "a step"
+}
+simulations {
+  invocation: "rc"
+  position: 1
+  fixture: 0
+  condition {
+    corner: "tt"
+    passive_corner: "tt"
+    temperature { value: 27 unit: "degC" }
+    supply_scale { value: 1 unit: "1" }
+    supply_class: "core"
+  }
+  simulation {
+    analyses {
+      ac {
+        start { value: 1e3 unit: "Hz" }
+        stop { value: 1e10 unit: "Hz" }
+        points_per_decade: 5
+      }
+    }
+  }
+}

@@ -34,7 +34,11 @@ A look reads from one of three places:
 A look reads and tables what was simulated. It doesn't measure: whatever reads
 along a waveform's axis, a crossing, a settling time or an integral, is a script
 on the table ([Reading the tables](#reading-the-tables)) or a measurement type
-([measurement_types.md](measurement_types.md)).
+([measurement_types.md](measurement_types.md)). It doesn't run a session again
+either: to perturb a session's deck, its options, its netlist or its analyses,
+run the deck by hand
+([simulations.md](simulations.md#running-a-sessions-deck-by-hand)), from the
+digest in the look's `session` column.
 
 ## Quick start
 
@@ -1378,7 +1382,9 @@ A test's query reads the block's spec pool, which the block's spec check builds:
   log's tail, and its plots hold what ngspice stored
   ([The tables](#the-tables)). Its check's report fails at the call's condition.
   Any other failure of a simulation, as a deadline, still fails the pool's
-  build, and so the look's.
+  build, and so the look's. To run the aborted analysis again, or from time 0,
+  run its session's deck by hand
+  ([simulations.md](simulations.md#running-a-sessions-deck-by-hand)).
 
 ## Keeping a look
 
@@ -1603,7 +1609,9 @@ A look doesn't do these yet:
   analysis, its stimulus, stop and step, from its instance's parameters. A query
   of the look's own can give or alter those parameters, with `altered(...)` or
   an instance written whole, and no look can write an analysis that its type
-  doesn't plan.
+  doesn't plan. A deck run by hand can
+  ([simulations.md](simulations.md#running-a-sessions-deck-by-hand)), as a means
+  of finding a cause and no evidence for a spec.
 - **A look of the extracted netlist builds the block's layout, LVS and
   extraction** where they aren't built, as its pool does.
 - **A one-off question costs a file, a target and a build.** Keep it in a

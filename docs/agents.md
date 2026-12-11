@@ -24,6 +24,7 @@ guides that apply to your task:
 | Write a custom measurement type | [measurement_types.md](measurement_types.md) |
 | Understand simulation pools, populations, operating points, and caching | [simulations.md](simulations.md) |
 | Read a block's simulated waveforms and figures as tables with a look (`.look`) | [looks.md](looks.md) |
+| Run a session's deck by hand, edited, to find why a simulation fails, aborts or surprises | [Running a session's deck by hand](simulations.md#running-a-sessions-deck-by-hand) |
 | Write or edit a stick diagram (`.stk`) | [stick_format.md](stick_format.md) |
 | Write or edit a procedural layout (`.stk.star`) | [procedural_layouts.md](procedural_layouts.md) |
 | Understand rows, pins, passives, layout checks, failures, and goldens | [layout.md](layout.md) |
@@ -112,6 +113,8 @@ guides that apply to your task:
   `@ledare//ledare/view/tabs:tab_view`, `@ledare//ledare/view/layout:gds_view`,
   `@ledare//ledare/view/layout:layout_view`, `@ledare//pdks/<pdk>:render`,
   `@ledare//ledare/view/layout:layout_view_png`,
-  `@ledare//ledare/view/spec:bench_view`), and the Python library that reads a
-  look's tables (`@ledare//ledare/spec/look:tables`) are publicly visible to
-  downstream Bazel modules.
+  `@ledare//ledare/view/spec:bench_view`,
+  `@ledare//pdks/<pdk>:ngspice_session_deck`,
+  `@ledare//ledare/toolbox/ngspice/session_deck:python`), and the Python library
+  that reads a look's tables (`@ledare//ledare/spec/look:tables`) are publicly
+  visible to downstream Bazel modules.

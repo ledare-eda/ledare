@@ -5,6 +5,7 @@
 
 load("//ledare:pdk.bzl", "ledare_simulator")
 load("//ledare/toolbox/ngspice/facts:facts.bzl", "ngspice_simulator_facts")
+load("//ledare/toolbox/ngspice/session_deck:defs.bzl", "ngspice_session_deck")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 
 visibility("public")
@@ -25,9 +26,12 @@ def ngspice_simulator(
     Beside it, `<name>_facts`, what Ledare's planning reads of the
     simulator (`ledare.SimulatorFacts`, ledare/pdk/simulator_facts.proto),
     which an action writes of `config`, so that each fact is stated once,
-    in the configuration, and which the simulator takes as its `facts`; and,
-    of a configuration given as a textproto, `<name>_simulation_binpb`, its
-    compiled binary.
+    in the configuration, and which the simulator takes as its `facts`;
+    `<name>_session_deck`, the program that lists the PDK's sessions on
+    disk, writes one's deck with the PDK's models and runs it by hand
+    (docs/simulations.md, "Running a session's deck by hand"), whose
+    runfiles hold the sets of models; and, of a configuration given as a
+    textproto, `<name>_simulation_binpb`, its compiled binary.
 
     Its compile program's own files are its configuration (`--simulation`)
     and the PDK's cards' facts (`--spice-card-format`), the simulator's own
@@ -61,7 +65,8 @@ def ngspice_simulator(
         //ledare/toolbox/ngspice/compile:ngspice_compile.
       solve: The solve program, the solver kernel.
       **kwargs: Passed to `ledare_simulator`; its `visibility`, `testonly`
-        and `tags` to `<name>_facts` and `<name>_simulation_binpb` too.
+        and `tags` to `<name>_facts`, `<name>_session_deck` and
+        `<name>_simulation_binpb` too.
     """
     shared = {
         "tags": kwargs.get("tags"),
@@ -71,6 +76,18 @@ def ngspice_simulator(
     ngspice_simulator_facts(
         name = name + "_facts",
         config = config,
+        **shared
+    )
+
+    # In the simulator's order of its sets, as `model_sets` below.
+    # buildifier: disable=unsorted-dict-items
+    ngspice_session_deck(
+        name = name + "_session_deck",
+        simulator = str(native.package_relative_label(name)),
+        model_sets = {
+            "ordinary": models,
+            "mismatch": mismatch_models,
+        },
         **shared
     )
 

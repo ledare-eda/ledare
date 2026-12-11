@@ -376,6 +376,7 @@ build_test(
         ":public_narrow_poly_tool",
         ":public_netgen_lvs",
         ":public_ngspice_simulator",
+        ":public_ngspice_simulator_session_deck",
         ":public_pdk_fill",
         ":public_pool_answers",
         ":public_poly_currents_config",

@@ -961,7 +961,9 @@ package passes only its model sets (`models` and `mismatch_models`, its sets
 (`spice_card_format`, the file that its extraction and LVS take), and
 mismatch/stress estimates; it declares `<name>_facts` beside the simulator,
 written of the configuration, as its `facts`, and gives its compile program the
-configuration and the cards' facts.
+configuration and the cards' facts. It declares `<name>_session_deck` too, the
+program that writes a session's deck with the PDK's models and runs it by hand
+([simulations.md](simulations.md#running-a-sessions-deck-by-hand)).
 
 The configuration, `<pdk>_simulation.txtpb`, is a
 `ledare.toolbox.ngspice.Simulation`
