@@ -645,7 +645,7 @@ hand-written message that leaves a direction out would draw something);
 value).
 
 **A layout's statements' message (statements.proto, beside statements.py) is a
-oneof of `Stated`'s nineteen kinds, in its order, each field for field, and
+oneof of `Stated`'s eighteen kinds, in its order, each field for field, and
 reuses the messages that a block's parameters and a cell already hold with the
 same fields; its conversion (statements_messages.py) refuses on the way back
 what the statements' check refuses, in its words.** The kinds that
@@ -654,23 +654,22 @@ parameters.proto's `SingleCuts` and `NoMatchedEnclosures` and cell.proto's
 the six relaxations told apart by their field of the oneof, as the cell records
 them; each tuple is a repeated field in its order; each word of a fixed set is
 an enum whose zero is UNSPECIFIED: a same metal's coverage, an order's relation,
-which a side's reuses, two cuts' axis and the cut choices' mode; a side's shape,
-which may be None, is an optional field; and `Statements` holds a layout's in
-the order stated. The way back refuses an unset kind, and an enum UNSPECIFIED or
-of a value that the file doesn't know, naming the field, and a statement that
-`stated_problem` refuses, with its words, so that a message holds no statement
-that the API wouldn't take. So a client in either language, Python's records
-through statements_messages.py or Rust through buffa, states what the lowering
-reads; the conversions' tests take every kind, a hand-written textproto to the
-same bytes in both languages, and every Stick case's statements; every block's
-too while layouts of Python's lowered
-(framework_tests/statements_messages_test.py, which went with the last picture,
-proposals/done/stick_blocks.md, step 7). *Rejected:* messages of their own for
-the kinds that the parameters and the cell hold (two messages for one
-statement); the statements in lowering.proto (every client states them, not the
-lowering alone); a package of their own (one message for one statement, in the
-package of the code that owns it); the relaxations as one message with a kind
-(the oneof's field says it, as the cell's records do).
+which a side's reuses, and two cuts' axis; a side's shape, which may be None, is
+an optional field; and `Statements` holds a layout's in the order stated. The
+way back refuses an unset kind, and an enum UNSPECIFIED or of a value that the
+file doesn't know, naming the field, and a statement that `stated_problem`
+refuses, with its words, so that a message holds no statement that the API
+wouldn't take. So a client in either language, Python's records through
+statements_messages.py or Rust through buffa, states what the lowering reads;
+the conversions' tests take every kind, a hand-written textproto to the same
+bytes in both languages, and every Stick case's statements; every block's too
+while layouts of Python's lowered (framework_tests/statements_messages_test.py,
+which went with the last picture, proposals/done/stick_blocks.md, step 7).
+*Rejected:* messages of their own for the kinds that the parameters and the cell
+hold (two messages for one statement); the statements in lowering.proto (every
+client states them, not the lowering alone); a package of their own (one message
+for one statement, in the package of the code that owns it); the relaxations as
+one message with a kind (the oneof's field says it, as the cell's records do).
 
 **The lowering's requests and its results, a decision, a drawing, a room or a
 failure, are messages (lowering.proto, in the lowering's package), each record

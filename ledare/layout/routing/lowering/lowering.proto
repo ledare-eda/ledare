@@ -812,11 +812,12 @@ message Choices {
 // (`CutChoice.free`), which differs from its name where a statement of
 // single cuts split the group, and whether a statement gives the room.
 message RoomTaken {
-  // What narrowed the choice's ways, by how many of the three its options
-  // take: none, every way (`AUTO`); or one, as a statement narrows it
-  // (`two_cuts`, `single_cuts`'s `at`) and as a drawing request's decision
-  // may offer it with no statement, which `stated` tells apart. 2 was the
-  // heuristic mode's two, which `cut_choices("heuristic")` stated.
+  // What narrowed the choice's ways, by whether its options take all three
+  // ways (`AUTO`) or fewer than three (`STATED`), as a layout statement
+  // narrows it (`two_cuts`, `single_cuts`'s `at`) or as a drawing request's
+  // decision may restrict it with no statement (`stated` records whether a
+  // layout statement supplied the restriction). 2 was the retired heuristic
+  // mode's two, which `cut_choices("heuristic")` stated.
   enum Mode {
     reserved 2;
     reserved "HEURISTIC";

@@ -950,11 +950,7 @@ pub(super) fn build(
                     Some(cut_choice::Way::ONE_CUT) => "1×",
                     _ => "?",
                 };
-                let mode_txt = match room.mode.as_known() {
-                    Some(room_taken::Mode::AUTO) => "auto",
-                    Some(room_taken::Mode::STATED) => "stated",
-                    _ => "auto",
-                };
+                let mode_txt = room_mode_label(room.mode);
                 for rv in &room.vias {
                     if let Some(&ei) = entity_by_name.get(&rv.via) {
                         entities[ei].prop_note.push_str(&format!(
@@ -1763,6 +1759,17 @@ fn unpaired_detail(up: &expansion_rust_proto::ledare::stick::UnpairedPin) -> Str
     }
 }
 
+/// Display label for a decoded `RoomTaken.mode` enum value. Unrecognized
+/// values (such as retired wire value `2` from pre-removal binary reports)
+/// display as `"unknown"` rather than falling through to `"auto"`.
+fn room_mode_label(mode: buffa::EnumValue<room_taken::Mode>) -> &'static str {
+    match mode.as_known() {
+        Some(room_taken::Mode::AUTO) => "auto",
+        Some(room_taken::Mode::STATED) => "stated",
+        _ => "unknown",
+    }
+}
+
 pub(super) fn compute_line_starts(text: &str) -> Vec<usize> {
     let mut starts = vec![0usize];
     for (idx, byte) in text.bytes().enumerate() {
@@ -1785,7 +1792,10 @@ mod tests {
     use expansion_rust_proto::ledare::stick::UnpairedPin;
     use placed_rust_proto::ledare::rows::{Gap, gap};
 
-    use super::{byte_to_line, compute_line_starts, dedup_preserve, format_gap, unpaired_detail};
+    use super::{
+        byte_to_line, compute_line_starts, dedup_preserve, format_gap, room_mode_label,
+        unpaired_detail,
+    };
 
     #[test]
     fn maps_byte_offsets_to_one_based_lines() {
@@ -1853,6 +1863,30 @@ mod tests {
             unpaired_detail(&with_period),
             "p is unpaired under `half_turn` as placed: multiple pins share its layer and exact \
              reflected window."
+        );
+    }
+
+    #[test]
+    fn room_mode_label_reports_unknown_for_unrecognized_values() {
+        use buffa::EnumValue;
+        use lowering_rust_proto::ledare::lowering::room_taken;
+
+        assert_eq!(
+            room_mode_label(EnumValue::from(room_taken::Mode::AUTO)),
+            "auto"
+        );
+        assert_eq!(
+            room_mode_label(EnumValue::from(room_taken::Mode::STATED)),
+            "stated"
+        );
+        assert_eq!(
+            room_mode_label(EnumValue::from(room_taken::Mode::MODE_UNSPECIFIED)),
+            "unknown"
+        );
+        // Retired wire value 2 (formerly HEURISTIC) in older binary reports.
+        assert_eq!(
+            room_mode_label(EnumValue::<room_taken::Mode>::from(2)),
+            "unknown"
         );
     }
 }
