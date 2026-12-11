@@ -1308,15 +1308,17 @@ step control hold the tolerance where the bound is coarser than the circuit
 needs, but a bound that skips a fast event still skips it. Where the step
 control bounds a step, a transient's times follow its solution's last digits, so
 that an RC's transient on SPARSE and on KLU agree in their times within 1e-12 of
-them, not to the bit (decks_ngspice_test.py). *Rejected:* ngspice's 7 (above);
-`trtol=0.1` (it bought the buck stage nothing that a figure needs beyond 1's, at
-1.83 times its time); a transient's tolerances as a measurement type's
-parameters, `Tran(..., trtol=...)` (one setting for every transient is simpler
-to state and to review, and no figure here needs another; a downstream 12-bit
-converter's codes wrong at a coarse bound, which asked for it, is not yet
-simulated at `trtol=1`); `trtol` on the method's line,
-`option method=trap trtol=1` (each option the compiler sets is a line of its
-own).
+them, not to the bit (decks_ngspice_test.py), and Apple silicon's sign-off
+recordings' activities differ from x86's by up to 4.40e-12 of a field's largest
+figure, which recordings_held.py's `RTOL` holds at 1e-10 in place of 1e-12.
+*Rejected:* ngspice's 7 (above); `trtol=0.1` (it bought the buck stage nothing
+that a figure needs beyond 1's, at 1.83 times its time); a transient's
+tolerances as a measurement type's parameters, `Tran(..., trtol=...)` (one
+setting for every transient is simpler to state and to review, and no figure
+here needs another; a downstream 12-bit converter's codes wrong at a coarse
+bound, which asked for it, is not yet simulated at `trtol=1`); `trtol` on the
+method's line, `option method=trap trtol=1` (each option the compiler sets is a
+line of its own).
 
 **Every deck enables DC KLU residual refinement and nonlinear KCL checking
 (`klu_refine=apply klu_refine_kcl=on`), by a patch of ngspice that is adopted to
