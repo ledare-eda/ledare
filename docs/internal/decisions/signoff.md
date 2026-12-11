@@ -9437,10 +9437,13 @@ as the power switch's `drop_budget` does (specs.md, "A block's costs are found
 by their labels"), which states `holds = "SUPPLY_WIRING"` too, so that both
 guidelines read alike. The core refuses a kind on a value that can't hold it,
 where the spec knows what the value is, so that the table trusts what a report
-records; on a drop stated from the load's side, which would pass any upper bound
-however large (the writer states a drop positive, from the supply's side, its
-port above the load's); and on a limit without an upper bound (`at_least`). A
-spread is never negative, as `sigma` isn't and its arithmetic refuses whatever
+records, and the checker refuses it before the run, each by one rule of the
+value's kind in one wording (`bounds::arithmetic::holds`; specs.md, "A
+statistic's arithmetic is defined once, ..."); the core alone refuses what only
+a value shows, on a drop stated from the load's side, which would pass any upper
+bound however large (the writer states a drop positive, from the supply's side,
+its port above the load's); and on a limit without an upper bound (`at_least`).
+A spread is never negative, as `sigma` isn't and its arithmetic refuses whatever
 would negate it, a negation or a negative number or quantity that scales,
 multiplies or divides it, as by a negative target (the writer takes `abs`;
 specs.md, "An expression of a Monte Carlo statistic is the estimate's

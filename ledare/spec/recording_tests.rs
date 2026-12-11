@@ -7,6 +7,7 @@
 //! error. spec_test.py checked the same through `expect`.
 
 use super::*;
+use bounds::arithmetic::Operand;
 
 fn q(value: f64, unit: &str) -> Quantity {
     Quantity {
@@ -865,10 +866,17 @@ fn what_a_limit_holds_is_checked_when_it_is_stated() {
     let measured = recorded(drop.at_most(&q(0.1, "V")));
     assert_eq!((measured.unit.as_str(), measured.value), ("V", 0.05));
     assert_eq!(measured.holds, Holds::SUPPLY_WIRING);
+    // What a value's kind can't hold, in the words that the checker says
+    // too (`bounds::arithmetic::holds`).
     assert_eq!(
         of_value(stated("drop_budget", Given::Quantity(q(1.0, "mA")), wiring)),
-        "drop_budget: only a drop of a supply or ground, in V, may hold a supply's wiring \
-         (holds=SUPPLY_WIRING), not a value in mA"
+        bounds::arithmetic::holds("drop_budget", "SUPPLY_WIRING", Operand::Quantity, "mA")
+            .unwrap_err()
+    );
+    assert_eq!(
+        of_value(stated("drop_budget", Given::Quantity(q(1.0, "mA")), wiring)),
+        "drop_budget holds a supply's wiring, which only a drop of a supply or ground holds, in \
+         V, and this is in mA"
     );
     assert_eq!(
         of_value(stated(
@@ -888,12 +896,9 @@ fn what_a_limit_holds_is_checked_when_it_is_stated() {
     let size = holding(Holds::RESISTOR_SIZE);
     assert_eq!(
         of_value(stated("ratio_3sigma", Given::Quantity(q(1.0, "V")), size)),
-        "ratio_3sigma: only a spread of Monte Carlo samples, a standard deviation's bound \
-         (`sigma`, scaled or its absolute value), may hold resistors' size \
-         (holds=RESISTOR_SIZE), not a mean, a shifted statistic or a plain value, as it says \
-         that the limit bounds the spread that the resistors' mismatch gives \
-         (decisions/signoff.md, \"A guideline of the PDK's that only a limit of the \
-         block's spec can hold ...\")"
+        "ratio_3sigma holds resistors' size, which only a spread of Monte Carlo samples holds, \
+         a standard deviation's bound, sigma(...), scaled, multiplied, divided, converted or its \
+         absolute value, and not shifted"
     );
     let mean = statistic(1.0, 0.8, 1.3, "V");
     assert!(stated("ratio_3sigma", Given::Statistic(mean), size).is_err());
@@ -1066,7 +1071,8 @@ fn a_geometric_spread_holds_no_guideline() {
         ));
         assert!(
             why.starts_with(&format!(
-                "mismatch: a geometric spread, geometric_sigma(...), holds no guideline (holds={})",
+                "mismatch holds {}, and a geometric spread, geometric_sigma(...), holds no \
+                 guideline",
                 holds.proto_name()
             )),
             "{why}"

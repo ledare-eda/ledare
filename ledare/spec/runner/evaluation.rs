@@ -26,6 +26,7 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
+use bounds::arithmetic::{self, Operand, Step};
 use buffa::{EnumValue, Enumeration, MessageField};
 use expectations::estimates::{Estimate, Refusal};
 use expectations::gradients::{COUNT, sensitivity};
@@ -48,7 +49,7 @@ use quantity::evaluator::{
 use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::axes::{self, TestAxes};
-use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
+use spec_format::estimates::number;
 use spec_format::model::{
     AxisNames, Derived, Expectation, Expression, Place, Test, Tolerance, expectation, measure,
 };
@@ -1989,11 +1990,7 @@ impl Reading<'_> {
             })?;
             let value = evaluate(&checked, &values)
                 .map_err(|error| placed(file, &error.at, &error.message))?;
-            let number = analysis(&read.argument, &BTreeSet::new(), &numbers)
-                .map_err(|(location, why)| placed(file, &location, &why))?
-                .operand
-                == Operand::Number;
-            if number {
+            if number(&read.argument, &numbers) {
                 return Err(fail(format!(
                     "{name} reads quantities, and what {} reads of {id} is a number: a statistic's samples are quantities, each in the unit that it is in",
                     read.marker
@@ -2001,40 +1998,11 @@ impl Reading<'_> {
             }
             figures.push(quantity(&value));
         }
+        // What the samples' units refuse, a kind that the statistic takes
+        // none of (`bounds::statistic_unit`) or no unit to read them in
+        // (`bounds::arithmetic::samples_unit`), the core says as it reads
+        // them, in the words that the checker says where it knows them.
         let refused = |refusal: Refusal| fail(refusal.to_string());
-        // Samples in dB, levels or a compound unit with a logarithmic part,
-        // which no arithmetic statistic or sensitivity takes, in the
-        // checker's words (`bounds::statistic_unit`), where only a run's
-        // figures show it, as of a field of "any"; a geometric statistic
-        // takes samples in dB and levels, which are logarithms, and refuses
-        // a temperature in degC and a compound unit with a logarithmic part
-        // there. Then samples of no normative unit, but in dB or levels,
-        // which a geometric statistic takes in their first's unit.
-        for f in &figures {
-            let unit = f.unit.as_deref().unwrap_or("");
-            if quantity::check_unit(unit).is_ok()
-                && let Err(why) = bounds::statistic_unit(name, unit)
-            {
-                return Err(fail(why.to_string()));
-            }
-        }
-        if !figures.is_empty()
-            && figures.iter().all(|f| {
-                let unit = f.unit.as_deref().unwrap_or("");
-                quantity::check_unit(unit).is_ok()
-                    && quantity::kind(unit) != Ok("level")
-                    && quantity::normative(unit).is_err()
-            })
-        {
-            let mut units: Vec<&str> = Vec::new();
-            for f in &figures {
-                let unit = f.unit.as_deref().unwrap_or("");
-                if !units.contains(&unit) {
-                    units.push(unit);
-                }
-            }
-            return Err(fail(spec_format::no_normative_unit(name, &units)));
-        }
         match *name {
             "sigma" => sigma(&figures).map(Figure::Estimate).map_err(refused),
             "mean" => mean(&figures).map(Figure::Estimate).map_err(refused),
@@ -2079,20 +2047,13 @@ struct Arithmetic<'a> {
     allow_nonfinite: bool,
 }
 
-/// What `figure` is, to the estimate's arithmetic: a geometric estimate of
-/// its kind, a spread or a mean, whose arithmetic is its own list; else an
-/// estimate that is a spread (`Statistic.spread`) is one, which is never
-/// negated.
+/// What `figure` is, to a statistic's arithmetic: a number, a quantity, or
+/// a statistic of the kind that its flags say (`Estimate::operand`).
 fn operand(figure: &Figure) -> Operand {
     match figure {
         Figure::Number(_) => Operand::Number,
         Figure::Quantity(_) => Operand::Quantity,
-        Figure::Estimate(estimate) if estimate.0.geometric && estimate.0.spread => {
-            Operand::GeometricSpread
-        }
-        Figure::Estimate(estimate) if estimate.0.geometric => Operand::GeometricMean,
-        Figure::Estimate(estimate) if estimate.0.spread => Operand::Spread,
-        Figure::Estimate(_) => Operand::Estimate,
+        Figure::Estimate(estimate) => estimate.operand(),
     }
 }
 
@@ -2110,12 +2071,13 @@ impl Arithmetic<'_> {
 
     /// The value of `expr`: where it reads no Monte Carlo statistic, the
     /// quantity crate's, typed in its names' units, a number where it is
-    /// one (spec_format's `estimates`); else the estimate's arithmetic: the
-    /// step that spec_format's `estimates` chooses of each operator's
-    /// operands, numbers, quantities and estimates, as Python's operators
-    /// choose `Estimate`'s methods, each the expectation core's step of the
-    /// estimate, which refuses in its words what means nothing of the
-    /// estimate's unit; each refusal at its place, as Python raises.
+    /// one (spec_format's `estimates::number`); else the statistic's
+    /// arithmetic: the step that the one definition of it chooses of each
+    /// operator's operands, numbers, quantities and estimates, as Python's
+    /// operators choose `Estimate`'s methods (`bounds::arithmetic`), each
+    /// the expectation core's step of the estimate, which takes what it
+    /// gives and refuses from that definition too; each refusal at its
+    /// place, as Python raises.
     fn of(&self, expr: &Expr<Location>) -> Result<Figure, String> {
         let file = self.file;
         let at = |why: String| placed(file, &expr.at, &why);
@@ -2138,9 +2100,7 @@ impl Arithmetic<'_> {
                 evaluate(&checked, &self.values)
             }
             .map_err(|error| placed(file, &error.at, &error.message))?;
-            let found = analysis(expr, &BTreeSet::new(), &self.numbers)
-                .map_err(|(location, why)| placed(file, &location, &why))?;
-            return Ok(if found.operand == Operand::Number {
+            return Ok(if number(expr, &self.numbers) {
                 Figure::Number(value.value)
             } else {
                 Figure::Quantity(value)
@@ -2152,11 +2112,11 @@ impl Arithmetic<'_> {
             }
             Node::Unary(op, operand) => {
                 let found = self.of(operand)?;
-                (unary(*op).map_err(at)?, found, None, None)
+                (arithmetic::unary(*op).map_err(at)?, found, None, None)
             }
             Node::Binary(op, left, right) => {
                 let (left, right) = (self.of(left)?, self.of(right)?);
-                let (step, _) = binary(*op, operand(&left), operand(&right)).map_err(at)?;
+                let step = arithmetic::binary(*op, operand(&left), operand(&right)).map_err(at)?;
                 match (left, right) {
                     (found @ Figure::Estimate(_), other) | (other, found @ Figure::Estimate(_)) => {
                         (step, found, Some(other), None)
@@ -2170,7 +2130,7 @@ impl Arithmetic<'_> {
                     .map(|arg| self.of(arg))
                     .collect::<Result<Vec<_>, _>>()?;
                 let operands: Vec<Operand> = found.iter().map(operand).collect();
-                let step = call(function, &operands).map_err(at)?;
+                let step = arithmetic::call(function, &operands).map_err(at)?;
                 (step, found.remove(0), None, None)
             }
             Node::Convert(operand, unit) => {
@@ -2197,7 +2157,7 @@ impl Arithmetic<'_> {
             Step::Plus => estimate.plus(&held()),
             Step::PlusNumber => estimate.plus_number(number()),
             Step::Minus => estimate.minus(&held()),
-            Step::MinusNumber => estimate.plus_number(-number()),
+            Step::MinusNumber => estimate.minus_number(number()),
             Step::Negate => estimate.negated(),
             Step::Absolute => estimate.absolute(),
             Step::Convert => estimate.converted(unit.unwrap_or_default()),

@@ -66,6 +66,8 @@ pub use spec_decode::{lookup, results, stages};
 pub use spec_fixtures::{conditions, hooks, load, scope, testbench};
 
 #[cfg(test)]
+mod arithmetic_tests;
+#[cfg(test)]
 mod formulas_tests;
 #[cfg(test)]
 mod hooks_tests;

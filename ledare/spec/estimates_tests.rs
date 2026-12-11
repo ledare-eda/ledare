@@ -730,3 +730,34 @@ fn a_geometric_statistic_takes_nothing_else() {
         );
     }
 }
+
+/// A number's subtraction is its own step, its negation the figures': the
+/// same statistic as plus its negative, to the bit, and refused alike.
+#[test]
+fn a_numbers_subtraction_is_plus_its_negative() {
+    let ratio = spread(1.02, 1.01, 1.03, "%");
+    assert_eq!(ratio.minus_number(1.0), ratio.plus_number(-1.0));
+    assert_eq!(
+        refused(estimate(1.0, 0.8, 1.3, "V").minus_number(1.0)),
+        refused(estimate(1.0, 0.8, 1.3, "V").plus_number(-1.0))
+    );
+}
+
+/// A quantity whose message lacks its value, as one built by hand may, is
+/// refused for that before what its kind or the statistic's means, as the
+/// core reads an operand's value before it takes the step: of an absolute
+/// temperature, whose product with any quantity is refused, the missing
+/// value is said first.
+#[test]
+fn a_quantity_without_its_value_is_refused_first() {
+    let unvalued = Quantity {
+        unit: Some("V".to_string()),
+        ..Default::default()
+    };
+    let warm = estimate(25.0, 24.0, 26.0, "degC");
+    assert_eq!(
+        refused(warm.multiplied(&unvalued)),
+        Refusal::Quantity("a quantity without its value".to_string())
+    );
+    assert!(warm.multiplied(&quantity(2.0, "V")).is_err());
+}

@@ -1,404 +1,270 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A spec's expressions of Monte Carlo statistics, as spec.py's `Estimate`
-//! combines one with Python's numbers and quantities (decisions/specs.md,
-//! "An expression of a Monte Carlo statistic is the estimate's arithmetic,
-//! ..."): which operands of an expression are numbers, quantities,
-//! estimates and spreads, or geometric statistics; which step of the
-//! estimate each operator takes of them, as Python's operators choose
-//! `Estimate`'s methods; and what each step gives. A statistic's arithmetic
-//! carries its units as a quantity's does, which the checker types as it
-//! types a quantity's (`check`), so this analysis reads the tree alone: what
-//! takes an estimate at all, and what would negate a spread where the tree
-//! shows it, its negation or a negative number or quantity written in place;
-//! the sign of any other is the run's. The checker refuses what Python
-//! raised before anything simulates; the runner takes each step as the
-//! expectation core's estimate does (ledare/spec/estimates.rs), which
-//! refuses in its words what means nothing of an estimate's unit, would
-//! negate a spread or isn't finite, so that both read an expression alike. A
-//! number is one written, a figure of a number's field or the condition's
-//! supply scale, as Python reads a float, and arithmetic of numbers alone,
-//! but a conversion between a ratio and dB; a quantity is any other value, of
-//! the unit `1` too, or of a ratio of like units, which is of `1`'s
-//! dimension, as like units cancel, and which its unit can't tell from a
-//! number: the analysis reads the tree, never a unit. A sensitivity to a
-//! gradient is a quantity, as `Sensitivity.worst` is. A geometric statistic,
-//! of the samples' logarithms, is an estimate of a kind of its own, whose
-//! arithmetic is a list of its own that the core holds alike
-//! (decisions/specs.md, "A geometric statistic is the mean or the standard
-//! deviation of its samples' logarithms, ..."): a geometric sigma's power by
-//! a positive number, `geometric_sigma(x) ** 3`, which is one still, and
-//! nothing else of either, each other step refused, before any of the
-//! arithmetic statistics' own, in the words that the core's refusal shares
-//! (`bounds::geometric_refusal`).
+//! A spec's expressions of Monte Carlo statistics, as the checker types
+//! them (decisions/specs.md, "An expression of a Monte Carlo statistic is
+//! the estimate's arithmetic, ..." and "A statistic's arithmetic is defined
+//! once, ..."): which operands of an expression are numbers, as Python
+//! reads a float (`number`); and, of an expression that reads a statistic,
+//! what it is, its kind, its unit and whether it is a difference, or where
+//! an operator first takes what means nothing of it, and why (`typed`).
+//! What each operator takes of a statistic, and what each step gives or
+//! refuses, is the one definition that the expectation core calls too
+//! (`bounds::arithmetic`), so that the checker refuses before anything
+//! simulates what the run would refuse, in its words, and types what the
+//! run gives in its unit: this module walks the tree and gives each step
+//! what the tree shows of its operand, its kind, its unit, which the
+//! quantity crate types of a part of the expression that reads no
+//! statistic, and the value of a number or a quantity written in place,
+//! whose sign alone can be known before the run. A number is one written,
+//! a figure of a number's field or the condition's supply scale, as Python
+//! reads a float, and arithmetic of numbers alone, but a conversion between
+//! a ratio and dB; a quantity is any other value, of the unit `1` too, or
+//! of a ratio of like units, which is of `1`'s dimension, as like units
+//! cancel, and which its unit can't tell from a number: whether a value is
+//! a number is read from the tree, never from a unit. A sensitivity to a
+//! gradient is a quantity, as `Sensitivity.worst` is.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use bounds::NOTHING_ELSE;
-use bounds::{GeometricStep, geometric_refusal};
-use quantity::evaluator::{Binary, DECIBEL_CONVERSIONS, Expr, Node, Unary};
+use bounds::arithmetic::{self, Fault, Gives, Operand, Step, Typed, With};
+use quantity::evaluator::{DECIBEL_CONVERSIONS, Expr, Node, Unary, check};
 use quantity_from_python::Location;
 
-/// What an operand of an expression is, to the estimate's arithmetic.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Operand {
-    Number,
-    Quantity,
-    /// A statistic of Monte Carlo samples, in its unit, that is no spread:
-    /// a mean, or a statistic shifted.
-    Estimate,
-    /// A spread of Monte Carlo samples, `sigma(...)`, scaled, multiplied,
-    /// divided, converted or its absolute value, which is never negated.
-    Spread,
-    /// A geometric mean, `geometric_mean(...)`, in its samples' unit, which
-    /// takes no arithmetic.
-    GeometricMean,
-    /// A geometric sigma, `geometric_sigma(...)`, a factor, raised or not,
-    /// which takes a power by a positive number alone.
-    GeometricSpread,
-}
-
-impl Operand {
-    /// Whether it is an estimate: an arithmetic one, a spread or not, or a
-    /// geometric one.
-    pub fn estimated(self) -> bool {
-        matches!(
-            self,
-            Operand::Estimate | Operand::Spread | Operand::GeometricMean | Operand::GeometricSpread
-        )
-    }
-
-    /// Whether it is a geometric statistic, whose arithmetic is its own.
-    pub fn geometric(self) -> bool {
-        matches!(self, Operand::GeometricMean | Operand::GeometricSpread)
-    }
-
-    /// What a statistic of the function `name` is: a geometric mean or
-    /// spread, a standard deviation's a spread, else an estimate.
-    pub fn of_statistic(name: &str) -> Operand {
-        match name {
-            bounds::GEOMETRIC_MEAN => Operand::GeometricMean,
-            bounds::GEOMETRIC_SIGMA => Operand::GeometricSpread,
-            "sigma" => Operand::Spread,
-            _ => Operand::Estimate,
-        }
-    }
-}
-
-/// What an operator does of an estimate, as spec.py's `Estimate` does it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Step {
-    /// Times a number, either side (`__mul__`, `__rmul__`).
-    Scale,
-    /// Over a number, as times its reciprocal (`__truediv__`).
-    Reciprocal,
-    /// Times a quantity, either side, in the product of their units
-    /// (`multiplied`).
-    Multiply,
-    /// Over a quantity, in the quotient of their units (`divided`).
-    Divide,
-    /// Plus a quantity, either side (`plus`, `__radd__`).
-    Plus,
-    /// Plus a number, either side, of an estimate of no dimension
-    /// (`plus_number`).
-    PlusNumber,
-    /// Less a quantity (`minus`).
-    Minus,
-    /// Less a number, as plus its negative (`__sub__`).
-    MinusNumber,
-    /// Negated (`__neg__`).
-    Negate,
-    /// `abs` (`__abs__`).
-    Absolute,
-    /// `to(estimate, "unit")`, converted (`to`).
-    Convert,
-    /// A geometric sigma to a number's power (`raised`), which the run
-    /// holds positive.
-    Raise,
-}
-
-impl Step {
-    /// The step of a geometric statistic's refusal that it is.
-    fn geometric(self) -> GeometricStep {
-        match self {
-            Step::Scale | Step::Reciprocal => GeometricStep::Scale,
-            Step::Multiply | Step::Divide => GeometricStep::Product,
-            Step::Plus | Step::PlusNumber | Step::Minus | Step::MinusNumber => GeometricStep::Shift,
-            Step::Negate => GeometricStep::Negate,
-            Step::Absolute => GeometricStep::Absolute,
-            Step::Convert => GeometricStep::State,
-            Step::Raise => GeometricStep::Power,
-        }
-    }
-}
-
-/// What `step` gives of `estimate`, a spread, another arithmetic estimate
-/// or a geometric one; or why it means nothing of it, as the expectation
-/// core refuses it: a geometric statistic takes its list alone, a shift
-/// makes a spread no longer one, and a spread is never negated.
-pub fn gives(step: Step, estimate: Operand) -> Result<Operand, String> {
-    if estimate.geometric() {
-        return match (step, estimate) {
-            (Step::Raise, Operand::GeometricSpread) => Ok(Operand::GeometricSpread),
-            _ => Err(geometric_refusal(
-                step.geometric(),
-                estimate == Operand::GeometricSpread,
-            )),
-        };
-    }
-    match step {
-        Step::Negate if estimate == Operand::Spread => Err(bounds::never_negated("its negation")),
-        Step::Plus | Step::PlusNumber | Step::Minus | Step::MinusNumber => Ok(Operand::Estimate),
-        Step::Raise => Err(NOTHING_ELSE.to_string()),
-        _ => Ok(estimate),
-    }
-}
-
-/// The step that `op` takes of `left` and `right` where one is a geometric
-/// statistic, which its list says: a geometric sigma to a number's power;
-/// or why it takes none, in the words that end with the list.
-fn geometric_binary(op: Binary, left: Operand, right: Operand) -> Result<(Step, Operand), String> {
-    use Operand::{GeometricSpread, Number};
-    let (estimate, other) = if left.geometric() {
-        (left, right)
-    } else {
-        (right, left)
-    };
-    let spread = estimate == GeometricSpread;
-    let step = match (op, left, right) {
-        (Binary::Power, GeometricSpread, Number) => return Ok((Step::Raise, GeometricSpread)),
-        _ if other.estimated() => GeometricStep::Combine,
-        (Binary::Multiply, _, _) if other == Number => GeometricStep::Scale,
-        (Binary::Divide, _, Number) => GeometricStep::Scale,
-        (Binary::Multiply | Binary::Divide, _, _) => GeometricStep::Product,
-        (Binary::Add | Binary::Subtract, _, _) => GeometricStep::Shift,
-        (Binary::Power, _, _) if right.geometric() => GeometricStep::Exponent,
-        (Binary::Power, _, _) => GeometricStep::Power,
-    };
-    Err(geometric_refusal(step, spread))
-}
-
-/// The step that `op` takes of `left` and `right`, one of them an estimate,
-/// as Python's operators choose `Estimate`'s methods, and that estimate; or
-/// why none means anything, as Python raises a TypeError. Of a geometric
-/// statistic, its own list (`geometric_binary`).
-pub fn binary(op: Binary, left: Operand, right: Operand) -> Result<(Step, Operand), String> {
-    use Operand::{Number, Quantity};
-    if left.geometric() || right.geometric() {
-        return geometric_binary(op, left, right);
-    }
-    Ok(match (op, left, right) {
-        (Binary::Multiply, e, Number) | (Binary::Multiply, Number, e) if e.estimated() => {
-            (Step::Scale, e)
-        }
-        (Binary::Multiply, e, Quantity) | (Binary::Multiply, Quantity, e) if e.estimated() => {
-            (Step::Multiply, e)
-        }
-        (Binary::Divide, e, Number) if e.estimated() => (Step::Reciprocal, e),
-        (Binary::Divide, e, Quantity) if e.estimated() => (Step::Divide, e),
-        (Binary::Add, e, Number) | (Binary::Add, Number, e) if e.estimated() => {
-            (Step::PlusNumber, e)
-        }
-        (Binary::Add, e, Quantity) | (Binary::Add, Quantity, e) if e.estimated() => (Step::Plus, e),
-        (Binary::Subtract, e, Number) if e.estimated() => (Step::MinusNumber, e),
-        (Binary::Subtract, e, Quantity) if e.estimated() => (Step::Minus, e),
-        _ => return Err(NOTHING_ELSE.to_string()),
-    })
-}
-
-/// The step that `op` takes of an estimate.
-pub fn unary(op: Unary) -> Result<Step, String> {
-    match op {
-        Unary::Minus => Ok(Step::Negate),
-        Unary::Plus => Err(NOTHING_ELSE.to_string()),
-    }
-}
-
-/// The step that a call of `function` takes of `args`, one an estimate.
-pub fn call(function: &str, args: &[Operand]) -> Result<Step, String> {
-    match args {
-        [_] if function == "abs" => Ok(Step::Absolute),
-        _ => match args.iter().find(|arg| arg.geometric()) {
-            Some(geometric) => Err(geometric_refusal(
-                GeometricStep::Call,
-                *geometric == Operand::GeometricSpread,
-            )),
-            None => Err(NOTHING_ELSE.to_string()),
-        },
-    }
-}
-
-/// What an expression is.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Analysis {
-    pub operand: Operand,
-}
-
-/// What `expr` is: of its names, those of `estimates` (Monte Carlo
-/// statistics' markers) arithmetic estimates that are no spread and those
-/// of `numbers` numbers, by their paths' parts; or where an operator first
-/// takes what means nothing of an estimate, and why (`analysis_of`).
-pub fn analysis(
-    expr: &Expr<Location>,
-    estimates: &BTreeSet<Vec<String>>,
-    numbers: &BTreeSet<Vec<String>>,
-) -> Result<Analysis, (Location, String)> {
-    let estimates: BTreeMap<Vec<String>, Operand> = estimates
-        .iter()
-        .map(|path| (path.clone(), Operand::Estimate))
-        .collect();
-    analysis_of(expr, &estimates, numbers)
-}
-
-/// Whether `expr` is a number written in place that isn't positive and
-/// finite, `0`, `-3`, as a geometric sigma's power may not be, which the
-/// checker refuses before a run; the run refuses any other.
-fn not_positive(expr: &Expr<Location>) -> bool {
+/// Whether `expr`, which reads no statistic, is a number: a number
+/// written, a name of `numbers`, by its path's parts, and arithmetic and
+/// calls of numbers alone, but a conversion between a ratio and dB, whose
+/// value is a quantity, in dB or in 1, as `to(...)`'s is.
+pub fn number(expr: &Expr<Location>, numbers: &BTreeSet<Vec<String>>) -> bool {
     match &expr.node {
-        Node::Number(value) => !(value.is_finite() && *value > 0.0),
-        Node::Unary(Unary::Minus, operand) => matches!(operand.node, Node::Number(_)),
-        _ => false,
+        Node::Number(_) => true,
+        Node::Quantity { .. } | Node::Convert(..) => false,
+        Node::Name(path) => numbers.contains(path),
+        Node::Unary(_, operand) => number(operand, numbers),
+        Node::Binary(_, left, right) => number(left, numbers) && number(right, numbers),
+        Node::Call(function, args) => {
+            !DECIBEL_CONVERSIONS.contains(&function.as_str())
+                && args.iter().all(|arg| number(arg, numbers))
+        }
+    }
+}
+
+/// Whether the run gives `expr`, which reads no statistic, in the unit
+/// that the checker types it in, across every condition: where every leaf
+/// outside `to(..., "<unit>")` and a conversion between a ratio and dB is
+/// exact, a literal or a name that `fixed` says is, a constant, a number,
+/// the condition's own figure, a single-unit fixed table, or a measure's
+/// result's non-length figure, as the checker gives them.
+pub fn expression_exact(expr: &Expr<Location>, fixed: &BTreeMap<Vec<String>, bool>) -> bool {
+    match &expr.node {
+        Node::Number(_) | Node::Quantity { .. } | Node::Convert(_, _) => true,
+        Node::Call(name, _) if DECIBEL_CONVERSIONS.contains(&name.as_str()) => true,
+        Node::Name(path) => fixed.get(path).copied().unwrap_or(false),
+        Node::Unary(_, operand) => expression_exact(operand, fixed),
+        Node::Binary(_, left, right) => {
+            expression_exact(left, fixed) && expression_exact(right, fixed)
+        }
+        Node::Call(_, args) => args.iter().all(|arg| expression_exact(arg, fixed)),
     }
 }
 
 /// The value of `expr` where it is a number or a quantity written in place,
-/// `-3`, `q("-1 mA")`, as it stands: so that what would negate a spread is
-/// refused before a run where the tree shows it.
-fn written(expr: &Expr<Location>) -> Option<(f64, Option<&str>)> {
+/// `-3`, `q("-1 mA")`, `0`, as it stands: so that what its value refuses,
+/// its sign or a divisor of zero, is refused before a run where the tree
+/// shows it (`arithmetic::signed`).
+fn written(expr: &Expr<Location>) -> Option<f64> {
     match &expr.node {
-        Node::Number(value) => Some((*value, None)),
-        Node::Quantity { value, unit } => Some((*value, Some(unit.as_str()))),
-        Node::Unary(Unary::Minus, operand) => written(operand).map(|(value, unit)| (-value, unit)),
+        Node::Number(value) | Node::Quantity { value, .. } => Some(*value),
+        Node::Unary(Unary::Minus, operand) => written(operand).map(|value| -value),
         Node::Unary(Unary::Plus, operand) => written(operand),
         _ => None,
     }
 }
 
-/// Why `factor`, which scales, multiplies or divides a spread, negates it,
-/// where it is written in place and negative (`bounds::never_negated`).
-fn negating(factor: &Expr<Location>) -> Option<String> {
-    let (value, unit) = written(factor)?;
-    if value.is_nan() || value >= 0.0 {
-        return None;
-    }
-    let what = match unit {
-        Some(unit) => format!("a negative quantity, {value} {unit},"),
-        None => format!("a negative number, {value},"),
-    };
-    Some(bounds::never_negated(&what))
+/// Where an expression's typing failed, and why, each in the order of its
+/// tree.
+pub type Refusals = Vec<(Location, String)>;
+
+/// What a statistic is to the checker: what its arithmetic gives
+/// (`Typed`), and whether the run gives it in that unit (`exact`), as the
+/// checker's `fixed` says of a quantity, where it knows its operands' units
+/// so: else the run's is of the same dimension, as a statistic over a
+/// requirement declared in `ohm` and stated in `mohm` is in `V/ohm` to the
+/// checker and `V/mohm` to the run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub typed: Typed,
+    pub exact: bool,
 }
 
-/// What `expr` is: of its names, those of `estimates` (Monte Carlo
-/// statistics' markers, and derived values that hold one) estimates of the
-/// kind that each says, a spread, another arithmetic estimate or a
-/// geometric one, and those of `numbers` numbers, by their paths' parts; or
-/// where an operator first takes what means nothing of an estimate, or
-/// would negate a spread, and why. Of a tree that the quantity crate
-/// checked, whose depth it bounds.
-pub fn analysis_of(
+/// What `expr` is, which reads a statistic of `statistics`, by its path's
+/// parts, each what it is (`Found`; a marker of a statistic, or a derived
+/// value that holds one): of each node, of the parts that read no statistic
+/// their units, which the quantity crate types of `units`, a number where
+/// it reads `numbers` alone (`number`), exact where `fixed` makes it
+/// (`expression_exact`); of each step of a statistic, what the one
+/// definition gives and refuses, of a number or a quantity written in place
+/// beside it its value too, in the one order of both (`arithmetic::take`),
+/// each refusal at its node, and one of a value at the value, and its unit
+/// exact as what it is made of is (`arithmetic::UnitOf`). Every part's
+/// units are typed before a node takes them, as the run evaluates them, and
+/// a node whose operand fails says nothing more. Of a tree that the
+/// quantity crate holds in depth.
+pub fn typed(
     expr: &Expr<Location>,
-    estimates: &BTreeMap<Vec<String>, Operand>,
+    statistics: &BTreeMap<Vec<String>, Found>,
+    units: &BTreeMap<Vec<String>, String>,
     numbers: &BTreeSet<Vec<String>>,
-) -> Result<Analysis, (Location, String)> {
-    let of = |operand: &Expr<Location>| analysis_of(operand, estimates, numbers);
-    let plain = |operand: Operand| Ok(Analysis { operand });
-    let stepped = |step: Result<Step, String>, estimate: Operand| {
-        let step = step.map_err(|why| (expr.at, why))?;
-        let operand = gives(step, estimate).map_err(|why| (expr.at, why))?;
-        Ok(Analysis { operand })
-    };
-    match &expr.node {
-        Node::Number(_) => plain(Operand::Number),
-        Node::Quantity { .. } => plain(Operand::Quantity),
-        Node::Name(path) => {
-            if let Some(estimate) = estimates.get(path) {
-                plain(*estimate)
-            } else if numbers.contains(path) {
-                plain(Operand::Number)
-            } else {
-                plain(Operand::Quantity)
-            }
+    fixed: &BTreeMap<Vec<String>, bool>,
+) -> Result<Found, Refusals> {
+    Walk {
+        statistics,
+        units,
+        numbers,
+        fixed,
+    }
+    .of(expr)
+}
+
+/// What `typed` reads an expression by.
+struct Walk<'a> {
+    statistics: &'a BTreeMap<Vec<String>, Found>,
+    units: &'a BTreeMap<Vec<String>, String>,
+    numbers: &'a BTreeSet<Vec<String>>,
+    fixed: &'a BTreeMap<Vec<String>, bool>,
+}
+
+impl Walk<'_> {
+    /// Whether `expr` reads a statistic.
+    fn reads(&self, expr: &Expr<Location>) -> bool {
+        match &expr.node {
+            Node::Name(path) => self.statistics.contains_key(path),
+            Node::Unary(_, operand) | Node::Convert(operand, _) => self.reads(operand),
+            Node::Binary(_, left, right) => self.reads(left) || self.reads(right),
+            Node::Call(_, args) => args.iter().any(|arg| self.reads(arg)),
+            Node::Number(_) | Node::Quantity { .. } => false,
         }
-        Node::Unary(op, operand) => {
-            let found = of(operand)?;
-            if found.operand.estimated() {
-                stepped(unary(*op), found.operand)
-            } else {
-                Ok(found)
-            }
+    }
+
+    fn of(&self, expr: &Expr<Location>) -> Result<Found, Refusals> {
+        let at = |why: String| vec![(expr.at, why)];
+        if !self.reads(expr) {
+            let checked = check(expr, self.units).map_err(|errors| {
+                errors
+                    .into_iter()
+                    .map(|error| (error.at, error.message))
+                    .collect::<Refusals>()
+            })?;
+            return Ok(Found {
+                typed: Typed {
+                    operand: if number(expr, self.numbers) {
+                        Operand::Number
+                    } else {
+                        Operand::Quantity
+                    },
+                    unit: checked.unit().to_string(),
+                    difference: false,
+                },
+                exact: expression_exact(expr, self.fixed),
+            });
         }
-        Node::Binary(op, left_expr, right_expr) => {
-            let (left, right) = (of(left_expr)?, of(right_expr)?);
-            if *op == Binary::Power
-                && left.operand == Operand::GeometricSpread
-                && right.operand == Operand::Number
-                && not_positive(right_expr)
-            {
-                return Err((
-                    right_expr.at,
-                    geometric_refusal(GeometricStep::NotPositive, true),
-                ));
+        match &expr.node {
+            Node::Name(path) => Ok(self.statistics[path].clone()),
+            Node::Unary(op, operand) => {
+                let found = self.of(operand)?;
+                let step = arithmetic::unary(*op).map_err(at)?;
+                self.step(expr, step, &found, None)
             }
-            // A factor or a divisor written in place that would negate a
-            // spread, at the factor.
-            let factor = match (op, left.operand, right.operand) {
-                (Binary::Multiply | Binary::Divide, Operand::Spread, other)
-                    if !other.estimated() =>
-                {
-                    Some(right_expr)
+            Node::Binary(op, left_expr, right_expr) => {
+                let (left, right) = match (self.of(left_expr), self.of(right_expr)) {
+                    (Ok(left), Ok(right)) => (left, right),
+                    (Err(mut left), Err(right)) => {
+                        left.extend(right);
+                        return Err(left);
+                    }
+                    (Err(refused), _) | (_, Err(refused)) => return Err(refused),
+                };
+                let step =
+                    arithmetic::binary(*op, left.typed.operand, right.typed.operand).map_err(at)?;
+                if left.typed.operand.estimated() {
+                    self.step(expr, step, &left, Some((&right, right_expr)))
+                } else {
+                    self.step(expr, step, &right, Some((&left, left_expr)))
                 }
-                (Binary::Multiply, other, Operand::Spread) if !other.estimated() => Some(left_expr),
-                _ => None,
-            };
-            if let Some(factor) = factor
-                && let Some(why) = negating(factor)
-            {
-                return Err((factor.at, why));
             }
-            if left.operand.estimated() || right.operand.estimated() {
-                match binary(*op, left.operand, right.operand) {
-                    Ok((step, estimate)) => stepped(Ok(step), estimate),
-                    Err(why) => Err((expr.at, why)),
+            Node::Call(function, args) => {
+                let mut found = Vec::new();
+                let mut refused = Refusals::new();
+                for arg in args {
+                    match self.of(arg) {
+                        Ok(typed) => found.push(typed),
+                        Err(why) => refused.extend(why),
+                    }
                 }
-            } else if left.operand == Operand::Number && right.operand == Operand::Number {
-                plain(Operand::Number)
-            } else {
-                plain(Operand::Quantity)
-            }
-        }
-        Node::Call(function, args) => {
-            let found = args.iter().map(of).collect::<Result<Vec<_>, _>>()?;
-            let operands: Vec<Operand> = found.iter().map(|arg| arg.operand).collect();
-            if let Some(estimate) = operands.iter().find(|operand| operand.estimated()) {
-                stepped(call(function, &operands), *estimate)
-            } else if DECIBEL_CONVERSIONS.contains(&function.as_str()) {
-                // A conversion's value is a quantity, in dB or in 1, of a
-                // number too, as `to(...)`'s is.
-                plain(Operand::Quantity)
-            } else if operands.iter().all(|operand| *operand == Operand::Number) {
-                plain(Operand::Number)
-            } else {
-                plain(Operand::Quantity)
-            }
-        }
-        Node::Convert(operand, unit) => {
-            let found = of(operand)?;
-            if found.operand.estimated() {
-                // An arithmetic statistic converts to no unit in dB, of a
-                // level or with a logarithmic part, as the core's
-                // `converted` holds it (`bounds::converted_unit`); one of
-                // another dimension the checker's units refuse, as a
-                // quantity's; a geometric one takes no `to(...)`, which its
-                // list says (`gives`).
-                if !found.operand.geometric()
-                    && let Err(why) = bounds::converted_unit(unit)
-                {
-                    return Err((expr.at, why.to_string()));
+                if !refused.is_empty() {
+                    return Err(refused);
                 }
-                stepped(Ok(Step::Convert), found.operand)
-            } else {
-                plain(Operand::Quantity)
+                let operands: Vec<Operand> = found.iter().map(|arg| arg.typed.operand).collect();
+                let step = arithmetic::call(function, &operands).map_err(at)?;
+                self.step(expr, step, &found[0], None)
+            }
+            Node::Convert(operand, unit) => {
+                let found = self.of(operand)?;
+                let with = With::Unit(unit);
+                self.given(
+                    expr,
+                    &found,
+                    None,
+                    arithmetic::take(Step::Convert, &found.typed, with, None),
+                )
+            }
+            Node::Number(_) | Node::Quantity { .. } => unreachable!("it reads a statistic"),
+        }
+    }
+
+    /// What `step` of `of`, beside `other`, typed and as written, gives at
+    /// `expr`: of a number or a quantity written in place beside it, its
+    /// value too.
+    fn step(
+        &self,
+        expr: &Expr<Location>,
+        step: Step,
+        of: &Found,
+        other: Option<(&Found, &Expr<Location>)>,
+    ) -> Result<Found, Refusals> {
+        let with = match (step, other) {
+            (Step::Multiply | Step::Divide | Step::Plus | Step::Minus, Some((other, _))) => {
+                With::Quantity(&other.typed.unit)
+            }
+            (_, Some(_)) => With::Number,
+            (_, None) => With::Nothing,
+        };
+        let value = other.and_then(|(_, other_expr)| written(other_expr));
+        let taken = arithmetic::take(step, &of.typed, with, value);
+        self.given(expr, of, other, taken)
+    }
+
+    /// What `taken`, the step at `expr` of `of` beside `other`, gives: its
+    /// statistic, exact as its unit is made of exact units, or its refusal,
+    /// at `expr`, or at `other` where its value refused it.
+    fn given(
+        &self,
+        expr: &Expr<Location>,
+        of: &Found,
+        other: Option<(&Found, &Expr<Location>)>,
+        taken: Result<Gives, Fault>,
+    ) -> Result<Found, Refusals> {
+        match taken {
+            Ok(gives) => Ok(Found {
+                exact: gives
+                    .unit_of
+                    .exact(of.exact, other.is_some_and(|(other, _)| other.exact)),
+                typed: gives.typed,
+            }),
+            Err(Fault::Step(why)) => Err(vec![(expr.at, why.to_string())]),
+            Err(Fault::Value(why)) => {
+                let at = other.map_or(expr.at, |(_, other_expr)| other_expr.at);
+                Err(vec![(at, why.to_string())])
             }
         }
     }
