@@ -619,7 +619,7 @@ reports {
       junction: "core: pmos"
       state: "cycling"
       condition: "tt, 125 °C, vdd 2.97 V"
-      time_s: 5.205e-10
+      time_s: 5.202784222066716e-10
       beyond_v: -0.002972
       limit_v: 0.3
       estimate: "estimated_forward_bias"

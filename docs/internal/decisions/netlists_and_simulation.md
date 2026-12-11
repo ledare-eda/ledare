@@ -1406,9 +1406,28 @@ than the graph's widest segment's
 [routing.md](routing.md#the-lowering)), which moved `ota`'s and `double_tail`'s
 layouts and therefore their extracted `symmetry` readings on both PDKs (leaving
 all schematic electromigration readings and the unchanged voltage divider and
-CDAC baselines untouched). Such files' hashes are recorded again, on x86, of
-what the programs then write, and each says so beside it, with the change that
-moved it (python_baselines.proto's `Readings.rerecorded`, the comment of
+CDAC baselines untouched). The seventh was every transient's `option trtol=1` in
+place of ngspice's 7
+([ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md#the-simulator),
+"A transient holds each step's local truncation error to its tolerance itself
+..."), which moved the activities' periods, each at new times and most at a few
+more of them, leaving every DC state's figures unchanged: the double tail's
+gf180mcuD activity readings (`diode_bias`, `voltages`, `electromigration`,
+`resistor_currents`, `hot_carriers`), each of its 450 periods at new times, 390
+of them at 420 to 424 points in place of 419, each series' mean over its period
+within 1.5e-4 of its peak, its RMS within 3.0e-2 and its peak within 0.19, a
+gate's switching spike sampled at new times; the fixtures' recordings that hold
+an activity (the inverter's `diode_both` pool's seven activity checks, and the
+`voltages`, `diode_bias`, `high_voltage_wells` and `hot_carriers` packages'
+activity cases), 414 points becoming 416 to 419, or 414 at new times on sky130A,
+with means within 1.3e-4 of a series' peak and peaks within 0.12; and
+`captured_test`'s sky130A transient from other values, 68 points becoming 69,
+its means within 4.6e-5 of a series' peak. It left the double tail's sky130A
+readings, the OTA's, the voltage divider's and the CDAC's baselines, every
+symmetry reading, the fixtures' DC-only recordings and every other
+`captured_test` output unchanged. Such files' hashes are recorded again, on x86,
+of what the programs then write, and each says so beside it, with the change
+that moved it (python_baselines.proto's `Readings.rerecorded`, the comment of
 fixture_pools_test.py's `_DIODE_BOTH`, and the comment of captured_test.py's
 `_RECORDED`); the files that the change doesn't reach keep the Python's hashes,
 and the parsed recordings that it reaches are recorded again by their packages'

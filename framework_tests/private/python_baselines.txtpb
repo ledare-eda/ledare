@@ -393,23 +393,23 @@ pools {
   readings {
     of: "diode_bias"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "6c3b91eab1c95f64898b11255a6e798fce65421d7073d11922f88effbccf12bc"
-    size: 92346488
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
+    sha256: "bf2e65d05c802e0cd3e660803ac8cee9928df1f9378bdee85f8478f3d57334df"
+    size: 92717368
+    rerecorded: "Every transient's `option trtol=1` moved it (ledare/toolbox/ngspice/docs/decisions.md, \"A transient holds each step's local truncation error to its tolerance itself ...\"): recorded again on x86_64 of the file that the build of commit 7184238e9 wrote, in which 390 of its 450 activity periods take 420 to 424 time points in place of 419 and the other 60 take 419 at other times, each series' mean over its period within 5.9e-05 of its peak, its RMS within 1.8e-04 and its peak within 6.2e-03, its DC states the same. Before that: The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "electromigration"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "96950ea5d65d73d9ab4c7db03e18ace2afe0fd729ceff55b372349131289318e"
-    size: 92344982
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
+    sha256: "50ad407f7be5dcd0578bc1e878ff3f5760b26d6e56b2ed245e974deee12d3f55"
+    size: 92715862
+    rerecorded: "Every transient's `option trtol=1` moved it (ledare/toolbox/ngspice/docs/decisions.md, \"A transient holds each step's local truncation error to its tolerance itself ...\"): recorded again on x86_64 of the file that the build of commit 7184238e9 wrote, in which 390 of its 450 activity periods take 420 to 424 time points in place of 419 and the other 60 take 419 at other times, each series' mean over its period within 1.5e-04 of its peak, its RMS within 3.0e-02 and its peak within 0.19 (a gate's switching spike, sampled at new times), its DC states the same. Before that: The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "hot_carriers"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "2f999c075e88575bae971f22cf6f59f64330a92ba89f0eee83b35e7cf9af53c9"
-    size: 69666491
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.35e-06 of their series' largest of main's, its other bytes the same."
+    sha256: "3113a06fba49ae045b220e436195d31f6301dd1a7d258b765a048259e60b60e0"
+    size: 69946171
+    rerecorded: "Every transient's `option trtol=1` moved it (ledare/toolbox/ngspice/docs/decisions.md, \"A transient holds each step's local truncation error to its tolerance itself ...\"): recorded again on x86_64 of the file that the build of commit 7184238e9 wrote, in which 390 of its 450 activity periods take 420 to 424 time points in place of 419 and the other 60 take 419 at other times, each series' mean over its period within 6.4e-05 of its peak, its RMS within 3.4e-04 and its peak within 2.3e-02, its DC states the same. Before that: The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 1.35e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "narrow_poly"
@@ -426,9 +426,9 @@ pools {
   readings {
     of: "resistor_currents"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "488df9760c8d442586f7e527cd098cde96fe5228ce89bb704821abae74477e63"
-    size: 92346488
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
+    sha256: "04daa34202eae02e949c535379460a8cef1be8124dfd1af17d4de7c79124e83f"
+    size: 92717368
+    rerecorded: "Every transient's `option trtol=1` moved it (ledare/toolbox/ngspice/docs/decisions.md, \"A transient holds each step's local truncation error to its tolerance itself ...\"): recorded again on x86_64 of the file that the build of commit 7184238e9 wrote, in which 390 of its 450 activity periods take 420 to 424 time points in place of 419 and the other 60 take 419 at other times, each series' mean over its period within 1.5e-04 of its peak, its RMS within 3.0e-02 and its peak within 0.19 (a gate's switching spike, sampled at new times), its DC states the same. Before that: The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 2.36e-06 of their series' largest of main's, its other bytes the same."
   }
   readings {
     of: "symmetry"
@@ -440,9 +440,9 @@ pools {
   readings {
     of: "voltages"
     target: "//blocks/double_tail:double_tail_gf180mcuD_electromigration_readings"
-    sha256: "6c3b91eab1c95f64898b11255a6e798fce65421d7073d11922f88effbccf12bc"
-    size: 92346488
-    rerecorded: "The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
+    sha256: "bf2e65d05c802e0cd3e660803ac8cee9928df1f9378bdee85f8478f3d57334df"
+    size: 92717368
+    rerecorded: "Every transient's `option trtol=1` moved it (ledare/toolbox/ngspice/docs/decisions.md, \"A transient holds each step's local truncation error to its tolerance itself ...\"): recorded again on x86_64 of the file that the build of commit 7184238e9 wrote, in which 390 of its 450 activity periods take 420 to 424 time points in place of 419 and the other 60 take 419 at other times, each series' mean over its period within 5.9e-05 of its peak, its RMS within 1.8e-04 and its peak within 6.2e-03, its DC states the same. Before that: The double tail's DAC switches moved it, in place of its 100 Mohm resistors (docs/proposals/done/fixture_switches.md, step 4; blocks/double_tail/README.md, \"The DAC's switches\"): recorded again on x86_64 of the file that the build of the change on main 9770bd5e0 wrote, whose figures are within 4.18e-07 of their series' largest of main's, its other bytes the same."
   }
 }
 pools {

@@ -154,134 +154,150 @@ reports {
       floor_ua: 0.7142857142857144
       drain {
         item: "MN: V_DS"
-        value: 3.516394529257378
+        value: 3.5164104736225408
         limit: 1.815
-        ratio: 1.9374074541362964
+        ratio: 1.9374162389104908
         over: true
-        current_ua: 547.7214654280388
+        current_ua: 575.6495320701864
         state: "cycling"
         condition: "ss, 125 °C, vdd 3.3 V"
-        time_s: 5.162500000000002e-10
+        time_s: 5.167722934804023e-10
         estimates: "estimated_hot_carriers"
         estimates: "estimated_hot_carriers_current"
-        beyond_v: 3.5128761347281205
+        beyond_v: 3.5128920631489184
       }
       bidirectional {
         item: "MN: bidirectional"
-        value: 0.18436202660711457
+        value: 0.1832623720048457
         limit: 1.815
-        ratio: 0.10157687416369948
-        current_ua: 13.279565030467833
+        ratio: 0.10097100385941911
+        current_ua: 2.3343207773216763
         state: "cycling"
         condition: "ss, 125 °C, vdd 3.3 V"
-        time_s: 1.51625e-09
+        time_s: 1.517327610926092e-09
         estimates: "estimated_hot_carriers"
         estimates: "estimated_hot_carriers_current"
-        beyond_v: 0.18417566458050746
+        beyond_v: 0.18307710963284085
       }
       forward {
-        current_ua: 1044.0374646653447
-        volts: 3.3791118062454792
-        beyond_v: 3.3757306944392336
+        current_ua: 1044.035314293845
+        volts: 3.379042990787312
+        beyond_v: 3.3756619477965244
         state: "cycling"
         condition: "ff, 125 °C, vdd 3.3 V"
         time_s: 5.199999999999999e-10
       }
       forward {
-        current_ua: 990.9970167252865
-        volts: 3.3987772943738324
-        beyond_v: 3.3953765170794585
-        state: "cycling"
-        condition: "fs, 125 °C, vdd 3.3 V"
-        time_s: 5.199999999999999e-10
-      }
-      forward {
-        current_ua: 894.1051021890877
-        volts: 3.4357893802061326
-        beyond_v: 3.4323515908259266
-        state: "cycling"
-        condition: "tt, 125 °C, vdd 3.3 V"
-        time_s: 5.199999999999999e-10
-      }
-      forward {
-        current_ua: 796.7385578059436
-        volts: 3.468870480202059
-        beyond_v: 3.4653996097218567
-        state: "cycling"
-        condition: "sf, 125 °C, vdd 3.3 V"
-        time_s: 5.199999999999999e-10
-      }
-      forward {
-        current_ua: 748.5960418807348
-        volts: 3.4865375641835508
-        beyond_v: 3.483049026619367
-        state: "cycling"
-        condition: "ss, 125 °C, vdd 3.3 V"
-        time_s: 5.199999999999999e-10
-      }
-      forward {
-        current_ua: 585.4968690161822
-        volts: 3.4973460906002307
-        beyond_v: 3.4938467445096304
-        state: "cycling"
-        condition: "sf, 125 °C, vdd 3.3 V"
-        time_s: 5.162500000000002e-10
-      }
-      forward {
-        current_ua: 547.7214654280388
-        volts: 3.516394529257378
-        beyond_v: 3.5128761347281205
-        state: "cycling"
-        condition: "ss, 125 °C, vdd 3.3 V"
-        time_s: 5.162500000000002e-10
-      }
-      reverse {
-        current_ua: 83.58088010236374
-        volts: 0.10321040061804121
-        beyond_v: 0.10310519021742316
+        current_ua: 1012.1242326487923
+        volts: 3.3918531253890607
+        beyond_v: 3.3884592722636717
         state: "cycling"
         condition: "ff, 125 °C, vdd 3.3 V"
-        time_s: 1.5075e-09
+        time_s: 5.195212510789817e-10
       }
-      reverse {
-        current_ua: 81.45232882022964
-        volts: 0.10504476874718938
-        beyond_v: 0.10493772397844219
+      forward {
+        current_ua: 991.0015241415423
+        volts: 3.3989323615532445
+        beyond_v: 3.395531429191691
         state: "cycling"
         condition: "fs, 125 °C, vdd 3.3 V"
-        time_s: 1.5075e-09
+        time_s: 5.199999999999999e-10
       }
-      reverse {
-        current_ua: 76.73547776196382
-        volts: 0.10799821932534374
-        beyond_v: 0.1078882211060184
+      forward {
+        current_ua: 953.5078423634732
+        volts: 3.41366375787459
+        beyond_v: 3.4102480941167155
+        state: "cycling"
+        condition: "fs, 125 °C, vdd 3.3 V"
+        time_s: 5.194173327714134e-10
+      }
+      forward {
+        current_ua: 894.1151052602352
+        volts: 3.4361935421058707
+        beyond_v: 3.4327553485637647
         state: "cycling"
         condition: "tt, 125 °C, vdd 3.3 V"
-        time_s: 1.5075e-09
+        time_s: 5.199999999999999e-10
+      }
+      forward {
+        current_ua: 796.7351060307304
+        volts: 3.468704302694894
+        beyond_v: 3.465233598392199
+        state: "cycling"
+        condition: "sf, 125 °C, vdd 3.3 V"
+        time_s: 5.199999999999999e-10
+      }
+      forward {
+        current_ua: 769.202598813612
+        volts: 3.476319348732324
+        beyond_v: 3.472841029383592
+        state: "cycling"
+        condition: "sf, 125 °C, vdd 3.3 V"
+        time_s: 5.195105744797615e-10
+      }
+      forward {
+        current_ua: 748.6074024600297
+        volts: 3.4871322587995044
+        beyond_v: 3.483643126540705
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 5.199999999999999e-10
+      }
+      forward {
+        current_ua: 575.6495320701864
+        volts: 3.5164104736225408
+        beyond_v: 3.5128920631489184
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 5.167722934804023e-10
       }
       reverse {
-        current_ua: 75.55835512702743
-        volts: 0.1543685670844911
-        beyond_v: 0.1542121985174066
+        current_ua: 86.11969349815402
+        volts: 0.11793623816383376
+        beyond_v: 0.11781630192566993
+        state: "cycling"
+        condition: "ff, 125 °C, vdd 3.3 V"
+        time_s: 1.5090834785779348e-09
+      }
+      reverse {
+        current_ua: 80.29487022721133
+        volts: 0.12949091959875406
+        beyond_v: 0.1293594286791553
+        state: "cycling"
+        condition: "tt, 125 °C, vdd 3.3 V"
+        time_s: 1.5093102496790776e-09
+      }
+      reverse {
+        current_ua: 78.37742272097961
+        volts: 0.15357160015632879
+        beyond_v: 0.15341602855617245
         state: "cycling"
         condition: "fs, 125 °C, vdd 3.3 V"
-        time_s: 1.5124999999999999e-09
+        time_s: 1.512198234879157e-09
       }
       reverse {
-        current_ua: 58.714969955109645
-        volts: 0.16920402283213484
-        beyond_v: 0.1690328188093027
+        current_ua: 69.30620225586618
+        volts: 0.1560641637192649
+        beyond_v: 0.15590609955554563
         state: "cycling"
         condition: "ss, 125 °C, vdd 3.3 V"
-        time_s: 1.5124999999999999e-09
+        time_s: 1.5109120219270467e-09
       }
       reverse {
-        current_ua: 13.279565030467833
-        volts: 0.18436202660711457
-        beyond_v: 0.18417566458050746
+        current_ua: 35.80697693207446
+        volts: 0.182666763930042
+        beyond_v: 0.18248209716611197
         state: "cycling"
         condition: "ss, 125 °C, vdd 3.3 V"
-        time_s: 1.51625e-09
+        time_s: 1.514655221852184e-09
+      }
+      reverse {
+        current_ua: 2.3343207773216763
+        volts: 0.1832623720048457
+        beyond_v: 0.18307710963284085
+        state: "cycling"
+        condition: "ss, 125 °C, vdd 3.3 V"
+        time_s: 1.517327610926092e-09
       }
     }
     devices {
@@ -293,105 +309,97 @@ reports {
       floor_ua: 1.4285714285714288
       drain {
         item: "MP: V_DS"
-        value: 3.4843620266071147
+        value: 3.483262372004846
         limit: 1.815
-        ratio: 1.9197586923455179
+        ratio: 1.9191528220412375
         over: true
-        current_ua: 506.01011446663114
+        current_ua: 573.577856466412
         state: "cycling"
         condition: "ss, 125 °C, vdd 3.3 V"
-        time_s: 1.51625e-09
+        time_s: 1.517327610926092e-09
         estimates: "estimated_hot_carriers"
         estimates: "estimated_hot_carriers_current"
-        beyond_v: 3.4808756645805077
+        beyond_v: 3.479777109632841
       }
       forward {
-        current_ua: 77.47070477565867
-        volts: 0.1324894104693195
-        beyond_v: 0.1257549210588502
+        current_ua: 76.81269946076011
+        volts: 0.1724134429894626
+        beyond_v: 0.16563902954647314
         state: "cycling"
         condition: "sf, 125 °C, vdd 3.3 V"
-        time_s: 5.075000000000002e-10
+        time_s: 5.108305386363674e-10
       }
       forward {
-        current_ua: 67.01182572180105
-        volts: 0.18544780168477537
-        beyond_v: 0.1786603538830906
+        current_ua: 38.96096089702789
+        volts: 0.19669994951654068
+        beyond_v: 0.18990124956702414
         state: "cycling"
         condition: "sf, 125 °C, vdd 3.3 V"
-        time_s: 5.125e-10
+        time_s: 5.151939898242307e-10
       }
       forward {
-        current_ua: 47.977915179817025
-        volts: 0.1991404842366542
-        beyond_v: 0.19233934375241754
+        current_ua: 38.89532624743225
+        volts: 0.20724520635705934
+        beyond_v: 0.20043596115070228
         state: "cycling"
         condition: "ss, 125 °C, vdd 3.3 V"
-        time_s: 5.125e-10
+        time_s: 5.135445869608047e-10
       }
       forward {
-        current_ua: 7.947939153277448
-        volts: 0.21639452925737768
-        beyond_v: 0.2095761347281203
+        current_ua: 3.5491651776509165
+        volts: 0.2164104736225405
+        beyond_v: 0.20959206314891796
         state: "cycling"
         condition: "ss, 125 °C, vdd 3.3 V"
-        time_s: 5.162500000000002e-10
+        time_s: 5.167722934804023e-10
       }
       reverse {
-        current_ua: 1029.200883708762
-        volts: 3.3488321007841186
-        beyond_v: 3.3454812686833346
+        current_ua: 1029.2316137531107
+        volts: 3.3494857593532594
+        beyond_v: 3.3461342735939064
         state: "cycling"
         condition: "ff, 125 °C, vdd 3.3 V"
         time_s: 1.5200000000000001e-09
       }
       reverse {
-        current_ua: 982.2677472727872
-        volts: 3.378632166088142
-        beyond_v: 3.3752515339220537
+        current_ua: 982.2606689807881
+        volts: 3.3784713399192614
+        beyond_v: 3.375090868579342
         state: "cycling"
         condition: "sf, 125 °C, vdd 3.3 V"
         time_s: 1.5200000000000001e-09
       }
       reverse {
-        current_ua: 886.1593324771586
-        volts: 3.406998930633936
-        beyond_v: 3.403589931703302
+        current_ua: 886.1841267331753
+        volts: 3.4076500506550276
+        beyond_v: 3.4042404006043725
         state: "cycling"
         condition: "tt, 125 °C, vdd 3.3 V"
         time_s: 1.5200000000000001e-09
       }
       reverse {
-        current_ua: 792.1296980656765
-        volts: 3.431508317842399
-        beyond_v: 3.428074809524557
+        current_ua: 792.1555271307003
+        volts: 3.4322999637762157
+        beyond_v: 3.4288656638124393
         state: "cycling"
         condition: "fs, 125 °C, vdd 3.3 V"
         time_s: 1.5200000000000001e-09
       }
       reverse {
-        current_ua: 746.3049932505437
-        volts: 3.459000850654563
-        beyond_v: 3.4555398498039085
+        current_ua: 746.3522343943371
+        volts: 3.4605727461175615
+        beyond_v: 3.457110173371444
         state: "cycling"
         condition: "ss, 125 °C, vdd 3.3 V"
         time_s: 1.5200000000000001e-09
       }
       reverse {
-        current_ua: 540.9901676664252
-        volts: 3.462236171400354
-        beyond_v: 3.4587719352289534
-        state: "cycling"
-        condition: "fs, 125 °C, vdd 3.3 V"
-        time_s: 1.51625e-09
-      }
-      reverse {
-        current_ua: 506.01011446663114
-        volts: 3.4843620266071147
-        beyond_v: 3.4808756645805077
+        current_ua: 573.577856466412
+        volts: 3.483262372004846
+        beyond_v: 3.479777109632841
         state: "cycling"
         condition: "ss, 125 °C, vdd 3.3 V"
-        time_s: 1.51625e-09
+        time_s: 1.517327610926092e-09
       }
     }
     estimated {

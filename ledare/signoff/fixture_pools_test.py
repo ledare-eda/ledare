@@ -9,8 +9,8 @@ proposals/done/measurement_api.md deleted it, recorded
 pool and of its channels (`diode_both_gf180mcuD_pool`), to those that the
 Python read in process (`pool_readings.in_process`), whole and by their
 digests, or, of the checks that hold its activity, to the Rust programs'
-own, recorded again as the metered transient's solver moved them
-(`_DIODE_BOTH`); the symmetry check's of a mirror whose extracted netlist is
+own, recorded again as the metered transient's solver and then each
+transient's `trtol=1` moved them (`_DIODE_BOTH`); the symmetry check's of a mirror whose extracted netlist is
 written out (`mirror_gf180mcuD_calibration`,
 `mirror_unbiased_gf180mcuD_calibration`), to the readings that the
 Python's calibration and readings' program wrote (`calibration.catalog`,
@@ -65,23 +65,32 @@ _PACKAGE = "ledare/signoff"
 # (`diode_bias`, `high_voltage_wells`, `hot_carriers`, `voltages`) and
 # 5.19e-13 in currents (`electromigration`, `narrow_poly`, `poly_currents`,
 # `preferred_resistor_currents`, `resistor_currents`); `mirror` symmetry
-# readings moved by at most 3.17e-13.
+# readings moved by at most 3.17e-13. Recorded again on x86_64 when every
+# transient took `option trtol=1` (ledare/toolbox/ngspice/docs/decisions.md,
+# "A transient holds each step's local truncation error to its tolerance
+# itself ..."): each activity's period took 417 to 419 time points in place
+# of 414, at all 25 conditions, so every check that holds the activity moved
+# (`narrow_poly` and `poly_currents`, of the DC state alone, kept their
+# bytes); the DC states kept theirs, and of each period's series, its mean
+# moved by at most 3.3e-5 of its peak in voltages and hot_carriers and 1.3e-4
+# in currents, its RMS by 6.0e-5 and 5.1e-4, and its peak by 1.1e-3 and
+# 0.12 (a switching spike of a source's current, sampled at new times).
 _DIODE_BOTH = {
     "diode_bias": (
-        "9665a2d1a2dec3f299a9f30bb707ade902d7b5564083810bcd664a7dbf996227",
-        754687,
+        "4a8044cb4bf05436fe3464ade3a6c359a031adf6625537575fcd8d223b3af230",
+        762607,
     ),
     "electromigration": (
-        "d37bce6d05f6224a9ece331941b9001dfd54577bdc7147b6ee1a6a16be526e42",
-        754469,
+        "c8af2fba066223563e1f49f12745558874fb64f11ec12294b71ec9390a007ab1",
+        762389,
     ),
     "high_voltage_wells": (
-        "9665a2d1a2dec3f299a9f30bb707ade902d7b5564083810bcd664a7dbf996227",
-        754687,
+        "4a8044cb4bf05436fe3464ade3a6c359a031adf6625537575fcd8d223b3af230",
+        762607,
     ),
     "hot_carriers": (
-        "632704aa3102c40addf0a5d4ea1b6ba39e8502ae438afb8acb0003e95ae257c1",
-        592475,
+        "90f8b3db2e010732b9d3346979fe5e11c81e9911658a849e8a793a3cd1018885",
+        598635,
     ),
     "narrow_poly": (
         "fb02aeb9d2bc4991c47264857e7c771992e1e9e10c70da239a9bde0907f57ff0",
@@ -92,16 +101,16 @@ _DIODE_BOTH = {
         5759,
     ),
     "preferred_resistor_currents": (
-        "3ca6b3a9f2bff38de8dc52b19529753316bb9c602f4df4e08e4dfdc9b0bdfae5",
-        754687,
+        "896c672cc0740c47580cbcbe6fe576d8bc6efdd4f072bbe59a51ea0548d0b148",
+        762607,
     ),
     "resistor_currents": (
-        "3ca6b3a9f2bff38de8dc52b19529753316bb9c602f4df4e08e4dfdc9b0bdfae5",
-        754687,
+        "896c672cc0740c47580cbcbe6fe576d8bc6efdd4f072bbe59a51ea0548d0b148",
+        762607,
     ),
     "voltages": (
-        "9665a2d1a2dec3f299a9f30bb707ade902d7b5564083810bcd664a7dbf996227",
-        754687,
+        "4a8044cb4bf05436fe3464ade3a6c359a031adf6625537575fcd8d223b3af230",
+        762607,
     ),
 }
 
