@@ -44,6 +44,7 @@
 //!         --first-inputs=<name>=<compile_inputs>...
 //!         [--compiled=<index>]... [--simulations=<simulations>]...
 //!         [--results=<set>=<dir>]... --requests=<name>=<path>...
+//!         --failed=<path>
 //!
 //! writes each type's advances of a search's last stage, after the round
 //! that `--previous` merged, from the first round's calls (`--first`),
@@ -54,10 +55,15 @@
 //! result names its plot, and each series its vector there, holding no
 //! value: the type's program reads them of the same results' directories,
 //! given in the same order (ledare/spec/simulation.bzl, `answered_calls`).
+//! A call whose last stage's simulation failed has no advance: it is
+//! written, with its error in ngspice's words, to `--failed`, a
+//! `Responses`, and the round's other calls go on (proposals/looks.md, step
+//! 11).
 //!
 //!     spec_runner gather --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
 //!         --type=<name>=<description>... --responses=<name>=<path>...
+//!         [--failed=<path>]
 //!         [--simulation-previous=<plan>] --simulation-plan-out=<plan>
 //!         --simulation-simulations-out=<path> --simulation-stage=<n>
 //!         [--simulation-final]
@@ -67,7 +73,8 @@
 //! programs' plans, and the first round's compile inputs, as a sign-off
 //! pool's planning writes them, so that the planning tool
 //! (preparation_plan) copies a round whose previous plan is complete
-//! without starting it.
+//! without starting it. Each call that the advance wrote to `--failed`
+//! ends failed in the plan, its history kept.
 //!
 //!     spec_runner extract --plan=<plan> --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
@@ -105,7 +112,7 @@
 //! file that would be more than one protobuf message holds, naming what and
 //! its size.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -533,8 +540,12 @@ fn advance_command(flags: &Flags) -> Result<(), String> {
     // Each result names its plot and each series its vector, which the
     // type's program reads of the same results' directories, in their
     // order, which its action is given as this one's.
-    let calls = advances(&previous, &first, &stages(flags)?)?;
-    write_calls(&flags.named("--requests")?, calls)
+    let advanced = advances(&previous, &first, &stages(flags)?)?;
+    write_calls(&flags.named("--requests")?, advanced.calls)?;
+    write(
+        flags.one("--failed")?,
+        &encoded("the calls that ended failed", &advanced.failed)?,
+    )
 }
 
 /// `gather`: a round's plan and its requests.
@@ -548,6 +559,15 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
         .map(decoded)
         .transpose()
         .map_err(one)?;
+    let mut failed = BTreeSet::new();
+    for path in flags.all("--failed") {
+        let given: protocol::Responses = decoded(path).map_err(one)?;
+        for response in given.responses {
+            if !failed.insert(response.id.clone()) {
+                return Err(one(format!("{} ended failed twice", response.id)));
+            }
+        }
+    }
     let mut responses = BTreeMap::new();
     for path in flags.named("--responses").map_err(one)?.values() {
         let given: protocol::Responses = decoded(path).map_err(one)?;
@@ -568,6 +588,7 @@ fn gather_command(flags: &Flags) -> Result<(), Vec<String>> {
         &first,
         &types,
         &responses,
+        &failed,
         flags.switch("--simulation-final"),
         stage,
     )?;
@@ -696,7 +717,11 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
             .map_err(one)?,
         ),
         "advance" => {
-            let valued: Vec<&str> = pools.iter().copied().chain(["--previous"]).collect();
+            let valued: Vec<&str> = pools
+                .iter()
+                .copied()
+                .chain(["--previous", "--failed"])
+                .collect();
             advance_command(&Flags::parse(rest, &valued, &[]).map_err(one)?).map_err(one)
         }
         "gather" => gather_command(
@@ -707,6 +732,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--first-inputs",
                     "--type",
                     "--responses",
+                    "--failed",
                     "--simulation-previous",
                     "--simulation-plan-out",
                     "--simulation-simulations-out",

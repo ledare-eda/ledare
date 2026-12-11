@@ -8,7 +8,9 @@
 //! and a plot's table of the query's columns; and of a query of the bias
 //! point, each simulation's capture, its terms by its bindings, and its
 //! listing's devices; and of each, the name that its simulation's type
-//! gave it (step 10).
+//! gave it (step 10); and of a call whose session records an analysis of it
+//! as failed, its status, what became of each analysis, and what its plots
+//! stored (step 11).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -23,8 +25,12 @@ use waveforms_read::{Values as Vectors, Waveforms};
 
 use entries_rust_proto::ledare::electromigration_entries::Stored as Entry;
 
+use preparation_rust_proto::ledare::spec::Simulated as History;
+
 use super::bias::DeviceRow;
-use super::{Files, PlotRow, Reading, plots_table, rows_of};
+use super::{
+    CallFailure, CallRow, Files, PlotRow, Reading, call_failure, calls_table, plots_table, rows_of,
+};
 use crate::calls::Call;
 use crate::columns::{Columns, Computed, Evaluate, Scalar, Scalars};
 use crate::pool::Stored;
@@ -768,6 +774,7 @@ fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
         seed: None,
         session: "s".to_string(),
         rows: 5,
+        outcome: "completed",
         file: None,
         solved: None,
     };
@@ -1492,5 +1499,284 @@ fn a_computed_column_of_an_activity_is_of_its_stored_entrys_rows() {
             ("drop".to_string(), "V".to_string(), 0.5),
             ("power".to_string(), "V*A".to_string(), 0.9 * 1e-6),
         ]
+    );
+}
+
+/// ngspice's words of the abort, as the tests give them.
+const ABORTED: &str = "doAnalyses: TRAN:  Timestep too small; time = 2e-09, timestep = 1.25e-22";
+
+/// The stored plots of two calls in one session, `shared`: `t/0/m/0`'s
+/// transient, which aborted after 2 ns, its three rows stored, and its AC
+/// analysis, which followed it and which ngspice never wrote; and
+/// `t/1/m/0`'s transient, whose analysis followed the abort too, of 0 to 4
+/// ns.
+fn failed_stored(name: &str) -> (Stored, std::path::PathBuf) {
+    use preparation_rust_proto::ledare::spec::{PreparedInvocation, Simulated as History};
+    use stages_testing::{Failing, file};
+
+    let times = [0.0, 1e-9, 2e-9];
+    let outs: Vec<f64> = times.iter().map(|time| time / 10.0).collect();
+    let whole = [0.0, 1e-9, 2e-9, 3e-9, 4e-9];
+    let root = scratch(name);
+    let mut pool = Pool::new(&root);
+    let abort = file(0, 0, "tran");
+    pool.stage(
+        simulations(&[
+            ("t/0/m/0", fixture(), simulation(&[tran(), ac()], &[])),
+            ("t/1/m/0", fixture(), simulation(&[tran()], &[])),
+        ]),
+        vec![
+            Session {
+                name: Some("shared".to_string()),
+                plots: vec![
+                    Some(Ok(Plot::real(
+                        "tran",
+                        &[("time", &times), ("v(out)", &outs)],
+                    ))),
+                    None,
+                ],
+                failed: vec![
+                    Failing::aborted(0, ABORTED),
+                    Failing::after(1, &abort, ABORTED),
+                ],
+                ..Default::default()
+            },
+            Session {
+                name: Some("shared".to_string()),
+                failed: vec![Failing::after(0, &abort, ABORTED)],
+                ..Session::of(vec![Plot::real(
+                    "tran",
+                    &[("time", &whole), ("v(out)", &whole)],
+                )])
+            },
+        ],
+    );
+    let invocation = |id: &str, position: u32| PreparedInvocation {
+        id: id.to_string(),
+        complete: true,
+        stages: 1,
+        history: vec![History {
+            stage: 0,
+            simulations: vec![position],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    (
+        Stored {
+            invocations: BTreeMap::from([
+                ("t/0/m/0".to_string(), invocation("t/0/m/0", 0)),
+                ("t/1/m/0".to_string(), invocation("t/1/m/0", 1)),
+            ]),
+            stages: pool.stages(),
+            extracted: BTreeMap::new(),
+        },
+        root,
+    )
+}
+
+/// A row of `plots.arrow` as the failure's tests read it: its role, its
+/// rows, what became of its analysis and its file.
+type Outcome = (&'static str, usize, &'static str, Option<String>);
+
+/// The rows of `plots.arrow` of the failed call `t/0/m/0`'s simulation, of
+/// `columns` within `window`, and the directory of the tables that they
+/// name.
+fn failed_tables(
+    name: &str,
+    columns: &[&str],
+    window: Option<Window>,
+) -> (Vec<Outcome>, std::path::PathBuf) {
+    let (stored, root) = failed_stored(name);
+    let simulated = stored.stages.simulated(0, 0).expect("the simulation");
+    let call = call();
+    let columns = columns_of(columns);
+    let reading = Reading {
+        call: "t/0/m/0",
+        condition: &call.simulated,
+        entry: None,
+        own: false,
+        stage: 0,
+        place: 0,
+        simulated: &simulated,
+        columns: &columns,
+        context: &Plain,
+        window,
+    };
+    let directory = root.join("plots");
+    std::fs::create_dir_all(&directory).expect("the plots' directory");
+    let mut files = Files {
+        directory: &directory,
+        next: 0,
+    };
+    let rows = reading
+        .plots(&stored, &mut files, &mut HashMap::new(), "q")
+        .expect("the plots")
+        .into_iter()
+        .map(|row| (row.role, row.rows, row.outcome, row.file))
+        .collect();
+    (rows, root)
+}
+
+/// The rows of `failed_tables`.
+fn failed_rows(name: &str, columns: &[&str], window: Option<Window>) -> Vec<Outcome> {
+    failed_tables(name, columns, window).0
+}
+
+/// A call whose transient aborted and whose AC analysis followed it: each
+/// plot's row says what became of its analysis and holds the rows that were
+/// stored, the transient's within the window, none where the abort came
+/// before its start and no window outside what was stored refused, and the
+/// AC analysis's, which ngspice never wrote, none.
+#[test]
+fn a_failed_calls_plots_hold_what_was_stored_and_say_what_became_of_each() {
+    let out = ["v(\"out\")"];
+    assert_eq!(
+        failed_rows("failed_whole", &out, None),
+        [
+            ("tran", 3, "aborted", Some("plots/0.arrow".to_string())),
+            ("ac", 0, "failed after", None),
+        ]
+    );
+    // From the last row at or before 1.5 ns to the last that was stored,
+    // where a completed plot would be refused past it.
+    assert_eq!(
+        failed_rows("failed_window", &out, seconds(1.5e-9, 3e-9))[0],
+        ("tran", 2, "aborted", Some("plots/0.arrow".to_string()))
+    );
+    // A window after the abort keeps no row, and writes no table.
+    assert_eq!(
+        failed_rows("failed_after_window", &out, seconds(3e-9, 4e-9))[0],
+        ("tran", 0, "aborted", None)
+    );
+    // Without columns, the rows alone.
+    assert_eq!(
+        failed_rows("failed_bare", &[], None),
+        [
+            ("tran", 3, "aborted", None),
+            ("ac", 0, "failed after", None)
+        ]
+    );
+    // The transient's table holds the rows that were stored.
+    let (_, root) = failed_tables("failed_table", &out, None);
+    // SAFETY: the test's own file, which nothing else writes.
+    let table = unsafe { Waveforms::open(&root.join("plots").join("0.arrow")) }
+        .expect("the transient's table");
+    assert_eq!(table.points(), 3);
+    let names: Vec<&str> = table.vectors().iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["time", "v(out)"]);
+}
+
+/// A call is `aborted` where an analysis of its simulations is, with
+/// ngspice's words and the log's tail, and `failed after` where its
+/// analyses only followed an abort, naming the abort's plot, another
+/// call's here, by its session and its file; `calls.arrow` says so, and
+/// a call that completed is `measured`.
+#[test]
+fn a_calls_status_says_what_failed_of_it() {
+    let (failing, _root) = failed_stored("failed_status");
+    let history = |id: &str| failing.invocations[id].history.clone();
+    let aborted = call_failure(&failing, &history("t/0/m/0"))
+        .expect("read")
+        .expect("aborted");
+    assert_eq!(
+        aborted,
+        CallFailure {
+            aborted: true,
+            words: ABORTED.to_string(),
+            log: format!("ngspice: {ABORTED}"),
+            abort: None,
+        }
+    );
+    let after = call_failure(&failing, &history("t/1/m/0"))
+        .expect("read")
+        .expect("failed after");
+    assert_eq!(
+        after,
+        CallFailure {
+            aborted: false,
+            words: ABORTED.to_string(),
+            log: format!("ngspice: {ABORTED}"),
+            abort: Some("shared/0_0_tran.arrow".to_string()),
+        }
+    );
+    let (completed, _) = stored("completed_status", false);
+    let history_of = History {
+        simulations: vec![0],
+        ..Default::default()
+    };
+    assert_eq!(call_failure(&completed, &[history_of]), Ok(None));
+    // `calls.arrow`'s columns of the three.
+    let call = call();
+    let mut rows = vec![
+        CallRow::of_call(
+            "q",
+            &call,
+            false,
+            false,
+            Some("refused, as of the extraction".to_string()),
+        ),
+        CallRow::of_call(
+            "q",
+            &call,
+            false,
+            false,
+            Some("refused, as of the extraction".to_string()),
+        ),
+        CallRow::of_call("q", &call, false, false, None),
+        CallRow::of_call(
+            "q",
+            &call,
+            false,
+            false,
+            Some("the type refused it".to_string()),
+        ),
+    ];
+    rows[0].failed = Some(aborted);
+    rows[1].failed = Some(after);
+    let table = calls_table(&rows).expect("calls.arrow");
+    let column = |name: &str| {
+        table
+            .columns
+            .iter()
+            .find(|column| column.name == name)
+            .unwrap_or_else(|| panic!("a column {name}"))
+            .values
+            .clone()
+    };
+    let strings = |values: &[Option<&str>]| {
+        Values::Strings(
+            values
+                .iter()
+                .map(|value| value.map(str::to_string))
+                .collect(),
+        )
+    };
+    assert_eq!(
+        column("status"),
+        strings(&[
+            Some("aborted"),
+            Some("failed after"),
+            Some("measured"),
+            Some("refused")
+        ])
+    );
+    assert_eq!(
+        column("error"),
+        strings(&[
+            Some(ABORTED),
+            Some(ABORTED),
+            None,
+            Some("the type refused it")
+        ])
+    );
+    let log = format!("ngspice: {ABORTED}");
+    assert_eq!(
+        column("log"),
+        strings(&[Some(&log), Some(&log), None, None])
+    );
+    assert_eq!(
+        column("abort"),
+        strings(&[None, Some("shared/0_0_tran.arrow"), None, None])
     );
 }

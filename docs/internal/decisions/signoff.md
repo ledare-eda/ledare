@@ -762,11 +762,28 @@ it can't measure, current with no way out as drawn), the matching report's
 fingers that can't be recognised, which the test fails on alone, as what the
 block lists names nothing measured. A test refuses a report that names no cell,
 and one that measured nothing and names no error fails, saying so: an action
-writes its report whole, so an empty one is a bug, which mustn't pass.
-*Rejected:* an empty or partial report where the check fails (a test would read
-it as a pass); failing the action for what the reports say today (a test's
-failure would become the build's, and the electromigration report would lose
-what it measured beside current with no way out).
+writes its report whole, so an empty one is a bug, which mustn't pass. A
+sign-off pool's simulation that failed, as its session records it
+(proposals/looks.md, step 11), is a check that can't run, and it is the report's
+action that fails, while the pool's planning and readings go on: a planner of an
+entry of several stages marks the stored entry failed, keeps its history and
+doesn't advance it (prepared.rs's `failure_of`), and the pool's last round
+accepts it; an activity, planned once and complete as planned, is read by no
+planner, so its failure is its session's record alone; the readings action
+writes the failure's words, ngspice's, at each condition that the stored entry
+stands for (readings.proto's `Reading.failed`, a group's later logical entries
+naming it), where it once held one failure of the pool's part, and reads every
+other entry, a check that reads the DC states alone reading no activity's
+failure; and a check that reads a failed reading fails its action with a
+RuntimeError of its state, its condition and the words (signoff/readings.rs's
+and readings.py's `failed`), a class that the readings' recorded failures don't
+hold. So one failed entry stops no other's reading, and a look reads what was
+stored. *Rejected:* an empty or partial report where the check fails (a test
+would read it as a pass); failing the action for what the reports say today (a
+test's failure would become the build's, and the electromigration report would
+lose what it measured beside current with no way out); a failed simulation
+recorded as the check's error in its report (the check couldn't run, and a
+report of a check that ran in part would read as one that judged the block).
 
 **A report says what ran and what it left out, as a hazard's answer names it.**
 DRC's says each deck that drc configures, with the options that it runs with and

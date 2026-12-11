@@ -54,6 +54,25 @@ fn a_finished_plan_is_copied_in_the_planners_order() {
     assert_eq!(plan.invocations, vec![stated, invocation("test/2/0", true)]);
 }
 
+/// An invocation that ended failed is complete, so that the round after it
+/// is copied, its mark kept (proposals/looks.md, step 11).
+#[test]
+fn a_plan_whose_invocation_ended_failed_is_copied_with_its_mark() {
+    let mut failed = invocation("test/0/0", true);
+    failed.failed = true;
+    failed.stages = 1;
+    failed.history = vec![Simulated {
+        stage: 0,
+        simulations: vec![0],
+    }];
+    let previous = Preparation {
+        identity: "block/gf180mcuD/schematic".to_string(),
+        invocations: vec![invocation("test/1/0", true), failed.clone()],
+    };
+    let plan = copied(&previous).unwrap();
+    assert_eq!(plan.invocations, vec![failed, invocation("test/1/0", true)]);
+}
+
 #[test]
 fn a_plan_of_nothing_is_copied() {
     let previous = Preparation {

@@ -77,11 +77,30 @@ mod _decode {
     }
 
     /// The data's refusal, a `ValueError`, or the machine's, an `OSError`,
-    /// which says nothing of the session.
+    /// which says nothing of the session; of a simulation that its session
+    /// records as failed, which `simulation_results` raises as
+    /// kernel.py's `SimulationError` (`failed`), a `ValueError` where any
+    /// other reader reaches it.
     fn unread(why: Unread) -> PyErr {
         match why {
-            Unread::Data(why) => PyValueError::new_err(why),
+            Unread::Data(why) | Unread::Failed(why) => PyValueError::new_err(why),
             Unread::Io(why) => PyOSError::new_err(why),
+        }
+    }
+
+    /// kernel.py's `SimulationError` of `why`, of a simulation that its
+    /// session records as failed, as a session that failed raised it before
+    /// a session recorded its failure (proposals/looks.md, "What reads it").
+    fn failed(py: Python<'_>, why: String) -> PyErr {
+        match py
+            .import("ledare.sim.kernel")
+            .and_then(|kernel| kernel.getattr("SimulationError"))
+        {
+            Ok(class) => match class.call1((why,)) {
+                Ok(error) => PyErr::from_value(error),
+                Err(error) => error,
+            },
+            Err(error) => error,
         }
     }
 
@@ -183,7 +202,9 @@ mod _decode {
     /// `results` each set's directories of every stage, together, in the
     /// stages' order (`result_directories` in ledare/spec/simulation.bzl).
     /// Raises `ValueError` where a result doesn't decode or isn't its
-    /// simulation's, and `OSError` where a file can't be read.
+    /// simulation's, kernel.py's `SimulationError` where its session records
+    /// an analysis of a simulation as failed, in ngspice's words
+    /// (`stages::failure`), and `OSError` where a file can't be read.
     #[pyfunction]
     #[pyo3(signature = (compiled, simulations, results, invocation, in_place=false, hold=false, earlier=vec![]))]
     #[allow(clippy::too_many_arguments)]
@@ -252,7 +273,10 @@ mod _decode {
             if let Some(error) = failed {
                 return Err(error);
             }
-            let result = result.map_err(unread)?;
+            let result = match result {
+                Err(Unread::Failed(why)) => return Err(self::failed(py, why)),
+                found => found.map_err(unread)?,
+            };
             found.push(PyBytes::new(py, &result.encode_to_vec()));
         }
         Ok((found, held, None))

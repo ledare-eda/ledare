@@ -6,7 +6,7 @@
 //! pool's stages written to a directory of their own as the PDK's programs
 //! would write them (stages_testing.rs).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
@@ -17,7 +17,7 @@ use circuit_rust_proto::ledare::{
 };
 use preparation_rust_proto::ledare::spec::{Preparation, WorkflowState};
 use spec_format::{FileDescriptorSet, MeasurementType};
-use stages_testing::{Plot, Pool, Session};
+use stages_testing::{Failing, Plot, Pool, Session};
 
 use crate::compile;
 use crate::lookup::fixture_view;
@@ -88,6 +88,20 @@ fn first() -> First {
 
 /// `first`'s calls, each fixture `fixture()`.
 fn first_with(fixture: &dyn Fn() -> compile::Fixture) -> First {
+    first_of(
+        fixture,
+        &[("t/0/a/0", "tt"), ("t/1/a/0", "ss")],
+        &[("t/0/s/0", "tt")],
+    )
+}
+
+/// A first round's calls of `probe`, `probes`, and of `scan`, `scans`,
+/// each its id and its corner, each fixture `fixture()`.
+fn first_of(
+    fixture: &dyn Fn() -> compile::Fixture,
+    probes: &[(&str, &str)],
+    scans: &[(&str, &str)],
+) -> First {
     let call = |id: &str, corner: &str| {
         let fixture_name = format!("bench_{corner}");
         (
@@ -128,8 +142,14 @@ fn first_with(fixture: &dyn Fn() -> compile::Fixture) -> First {
         }
         (requests, inputs)
     };
-    let (probe_reqs, probe_inputs) = build(vec![call("t/0/a/0", "tt"), call("t/1/a/0", "ss")]);
-    let (scan_reqs, scan_inputs) = build(vec![call("t/0/s/0", "tt")]);
+    let calls = |given: &[(&str, &str)]| {
+        given
+            .iter()
+            .map(|(id, corner)| call(id, corner))
+            .collect::<Vec<_>>()
+    };
+    let (probe_reqs, probe_inputs) = build(calls(probes));
+    let (scan_reqs, scan_inputs) = build(calls(scans));
     First::new(
         BTreeMap::from([
             ("probe".to_string(), probe_reqs),
@@ -202,7 +222,16 @@ fn a_calls_saves_stand_beside_its_simulations_probes() {
         first
     };
     let first = saving();
-    let round = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+    let round = gathered(
+        None,
+        &first,
+        &types(),
+        &responses(),
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
     let saves = |found: &[simulations_rust_proto::ledare::sim::StageSimulation]| {
         found
             .iter()
@@ -232,6 +261,7 @@ fn a_calls_saves_stand_beside_its_simulations_probes() {
         &first_with(&bench_fixture),
         &types(),
         &responses(),
+        &BTreeSet::new(),
         false,
         0,
     )
@@ -255,7 +285,16 @@ fn a_calls_saves_stand_beside_its_simulations_probes() {
         "t/0/s/0".to_string(),
         planned(vec![simulation("s3")], Some("test.State2")),
     )]);
-    let second = gathered(Some(&round.plan), &first, &types(), &next, false, 1).expect("a round");
+    let second = gathered(
+        Some(&round.plan),
+        &first,
+        &types(),
+        &next,
+        &BTreeSet::new(),
+        false,
+        1,
+    )
+    .expect("a round");
     assert_eq!(
         saves(&second.simulations.simulations),
         [("t/0/s/0".to_string(), owned(&["DUT/tail", "s1"]))]
@@ -266,7 +305,16 @@ fn a_calls_saves_stand_beside_its_simulations_probes() {
     own.saves = vec!["DUT/tail".to_string()];
     stating.insert("t/0/a/0".to_string(), planned(vec![own], None));
     assert_eq!(
-        gathered(None, &first, &types(), &stating, false, 0).err(),
+        gathered(
+            None,
+            &first,
+            &types(),
+            &stating,
+            &BTreeSet::new(),
+            false,
+            0
+        )
+        .err(),
         Some(vec![
             "t/0/a/0: its type's simulation states saves, which are a look's alone: a type saves what it reads by its probes".to_string()
         ])
@@ -276,7 +324,16 @@ fn a_calls_saves_stand_beside_its_simulations_probes() {
 #[test]
 fn the_first_rounds_plan_is_plan_stage_s() {
     let first = first();
-    let round = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+    let round = gathered(
+        None,
+        &first,
+        &types(),
+        &responses(),
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
     let plan = &round.plan;
     assert_eq!(plan.identity, first.identity());
     assert_eq!(plan.identity.len(), 64);
@@ -349,7 +406,16 @@ fn the_first_rounds_plan_is_plan_stage_s() {
     );
     // Its last round refuses the scan, which isn't done.
     assert_eq!(
-        gathered(None, &first, &types(), &responses(), true, 0).err(),
+        gathered(
+            None,
+            &first,
+            &types(),
+            &responses(),
+            &BTreeSet::new(),
+            true,
+            0
+        )
+        .err(),
         Some(vec![EXCEEDED.to_string()])
     );
 }
@@ -381,7 +447,16 @@ fn a_monte_carlo_sample_deals_the_blocks_choices() {
             }
         }
     }
-    let round = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+    let round = gathered(
+        None,
+        &first,
+        &types(),
+        &responses(),
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
     let file = &round.simulations;
     assert_eq!(file.estimates, taken);
     let dealt: Vec<(&str, Vec<u32>)> = file
@@ -413,7 +488,8 @@ fn a_round_refuses_what_plan_stage_refuses() {
     );
     given.insert("t/0/a/0".to_string(), planned(Vec::new(), None));
     given.insert("t/0/s/0".to_string(), planned(vec![simulation("s1")], None));
-    let errors = gathered(None, &first, &types(), &given, false, 0).expect_err("refused");
+    let errors =
+        gathered(None, &first, &types(), &given, &BTreeSet::new(), false, 0).expect_err("refused");
     assert_eq!(
         errors,
         [
@@ -450,8 +526,18 @@ fn a_rounds_simulations_carry_their_types_names() {
             &["coarse scan", ""],
         ),
     );
-    let round = gathered(None, &first, &types(), &given, false, 0).expect("a round");
-    let unnamed = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+    let round =
+        gathered(None, &first, &types(), &given, &BTreeSet::new(), false, 0).expect("a round");
+    let unnamed = gathered(
+        None,
+        &first,
+        &types(),
+        &responses(),
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
     let found: Vec<(&str, u32, &str)> = round
         .simulations
         .simulations
@@ -496,7 +582,16 @@ fn a_rounds_simulations_carry_their_types_names() {
             &["lower end's scan", "upper end's scan"],
         ),
     )]);
-    let second = gathered(Some(&round.plan), &first, &types(), &next, false, 1).expect("a round");
+    let second = gathered(
+        Some(&round.plan),
+        &first,
+        &types(),
+        &next,
+        &BTreeSet::new(),
+        false,
+        1,
+    )
+    .expect("a round");
     let found: Vec<&str> = second
         .simulations
         .simulations
@@ -518,7 +613,7 @@ fn a_rounds_simulations_carry_their_types_names() {
         ),
     );
     assert_eq!(
-        gathered(None, &first, &types(), &refused, false, 0).err(),
+        gathered(None, &first, &types(), &refused, &BTreeSet::new(), false, 0).err(),
         Some(vec![
             "t/0/a/0: expected either no names or one entry per simulation, got 2 for 1 simulations"
                 .to_string(),
@@ -535,13 +630,31 @@ fn a_rounds_simulations_carry_their_types_names() {
 #[test]
 fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
     let first = first();
-    let round = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+    let round = gathered(
+        None,
+        &first,
+        &types(),
+        &responses(),
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
     let previous = round.plan.clone();
     let next = BTreeMap::from([(
         "t/0/s/0".to_string(),
         planned(vec![simulation("s3")], Some("test.State2")),
     )]);
-    let second = gathered(Some(&previous), &first, &types(), &next, false, 1).expect("a round");
+    let second = gathered(
+        Some(&previous),
+        &first,
+        &types(),
+        &next,
+        &BTreeSet::new(),
+        false,
+        1,
+    )
+    .expect("a round");
     assert_eq!(second.plan.invocations[0], previous.invocations[0]);
     assert_eq!(second.plan.invocations[2], previous.invocations[2]);
     let scan = &second.plan.invocations[1];
@@ -559,7 +672,16 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
     );
     // A third, past its type's two stages, is the runner's to refuse.
     assert_eq!(
-        gathered(Some(&second.plan), &first, &types(), &next, false, 2).err(),
+        gathered(
+            Some(&second.plan),
+            &first,
+            &types(),
+            &next,
+            &BTreeSet::new(),
+            false,
+            2
+        )
+        .err(),
         Some(vec!["t/0/s/0 exceeded its 2 stage budget".to_string()])
     );
     // Done, with its state, in the last round.
@@ -573,7 +695,16 @@ fn a_search_advances_until_it_is_done_and_no_further_than_its_stages() {
             ..Default::default()
         },
     )]);
-    let last = gathered(Some(&second.plan), &first, &types(), &done, true, 2).expect("done");
+    let last = gathered(
+        Some(&second.plan),
+        &first,
+        &types(),
+        &done,
+        &BTreeSet::new(),
+        true,
+        2,
+    )
+    .expect("done");
     assert!(last.plan.invocations.iter().all(|i| i.complete));
     assert_eq!(last.plan.invocations[1].history, scan.history);
     assert!(last.simulations.simulations.is_empty());
@@ -626,7 +757,16 @@ fn first_round(
     sessions: impl Fn(Vec<Session>) -> Vec<Session>,
 ) -> (First, Preparation, Pool) {
     let first = first();
-    let round = gathered(None, &first, &types(), &reading_responses(), false, 0).expect("a round");
+    let round = gathered(
+        None,
+        &first,
+        &types(),
+        &reading_responses(),
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
     let made = (0..u32::try_from(round.simulations.simulations.len()).expect("a test's"))
         .map(|position| Session::of(vec![point(position)]))
         .collect();
@@ -706,7 +846,9 @@ fn each_call_is_extracted_or_refused_with_why() {
 #[test]
 fn a_search_advances_from_its_last_stages_results() {
     let (first, plan, pool) = first_round("advance", |sessions| sessions);
-    let calls = advances(&plan, &first, &pool.stages()).expect("advances");
+    let calls = advances(&plan, &first, &pool.stages())
+        .expect("advances")
+        .calls;
     assert_eq!(calls.keys().collect::<Vec<_>>(), ["scan"]);
     let Some(Call::Advance(advance)) = &calls["scan"].requests[0].call else {
         panic!("no advance");
@@ -934,7 +1076,16 @@ fn a_plan_at_one_scale_of_the_stress_is_refused_at_another() {
         };
         let (fixture, first) = at(Some(1.0));
         assert_eq!(fixture.annotated.len(), 1, "wrapped {wrapped}");
-        let round = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+        let round = gathered(
+            None,
+            &first,
+            &types(),
+            &responses(),
+            &BTreeSet::new(),
+            false,
+            0,
+        )
+        .expect("a round");
         let previous = round.plan.clone();
         let next = BTreeMap::from([(
             "t/0/s/0".to_string(),
@@ -943,7 +1094,16 @@ fn a_plan_at_one_scale_of_the_stress_is_refused_at_another() {
         let again = at(Some(1.0)).1;
         assert_eq!(again.identity(), previous.identity, "wrapped {wrapped}");
         assert!(
-            gathered(Some(&previous), &again, &types(), &next, false, 1).is_ok(),
+            gathered(
+                Some(&previous),
+                &again,
+                &types(),
+                &next,
+                &BTreeSet::new(),
+                false,
+                1
+            )
+            .is_ok(),
             "wrapped {wrapped}"
         );
         for scale in [Some(0.0), Some(0.5), None] {
@@ -955,7 +1115,16 @@ fn a_plan_at_one_scale_of_the_stress_is_refused_at_another() {
                 "wrapped {wrapped}, {scale:?}"
             );
             assert_eq!(
-                gathered(Some(&previous), &first, &types(), &next, false, 1).err(),
+                gathered(
+                    Some(&previous),
+                    &first,
+                    &types(),
+                    &next,
+                    &BTreeSet::new(),
+                    false,
+                    1
+                )
+                .err(),
                 Some(vec![
                     "the previous plan is another pool's, of other calls".to_string()
                 ]),
@@ -1098,7 +1267,9 @@ fn extractions_name_their_plots() {
 #[test]
 fn advances_name_their_plots_and_refuse_in_their_words() {
     let (first, plan, pool) = first_round("named_advance", |sessions| sessions);
-    let named = advances(&plan, &first, &pool.stages()).expect("advances");
+    let named = advances(&plan, &first, &pool.stages())
+        .expect("advances")
+        .calls;
     let analysis = first_analysis(&named, "scan");
     let place = analysis.plot.as_option().expect("its plot");
     assert_eq!(
@@ -1126,5 +1297,288 @@ fn advances_name_their_plots_and_refuse_in_their_words() {
              states it: seed 0: one"
         ),
         "{why}"
+    );
+}
+
+/// ngspice's words of an abort, as the tests give them.
+const ABORTED: &str = "doAnalyses: TRAN:  Timestep too small; time = 1.2e-09, timestep = \
+                       1.25e-22: trouble with node out";
+
+/// The ids of `responses`.
+fn ids(responses: &protocol::Responses) -> Vec<&str> {
+    responses.responses.iter().map(|r| r.id.as_str()).collect()
+}
+
+/// A simulation that its session records as failed refuses its call's
+/// extraction in ngspice's words, its type not asked, and the other calls
+/// are extracted. A call whose analyses followed an abort, here another
+/// call's, in the same reading of the circuit is refused in the abort's
+/// words, naming its plot.
+#[test]
+fn a_failed_simulation_is_its_calls_error_and_its_type_isnt_asked() {
+    let (first, mut plan, pool) = first_round("failed_extract", |mut sessions| {
+        for session in &mut sessions[..3] {
+            session.name = Some("shared".to_string());
+        }
+        sessions[0].failed = vec![Failing::aborted(0, ABORTED)];
+        let abort = stages_testing::file(0, 0, "op");
+        sessions[1].failed = vec![Failing::after(0, &abort, ABORTED)];
+        sessions[2].failed = vec![Failing::after(0, &abort, ABORTED)];
+        sessions
+    });
+    for invocation in &mut plan.invocations {
+        invocation.complete = true;
+    }
+    let (calls, refused) = extractions(&plan, &first, &pool.stages()).expect("extractions");
+    assert_eq!(calls.keys().collect::<Vec<_>>(), ["probe"]);
+    let probes: Vec<&str> = calls["probe"]
+        .requests
+        .iter()
+        .map(|request| request.id.as_str())
+        .collect();
+    assert_eq!(probes, ["t/1/a/0"]);
+    assert_eq!(ids(&refused), ["t/0/a/0", "t/0/s/0"]);
+    assert_eq!(
+        refused.responses[0].outcome,
+        Some(Outcome::Error(format!("session k0_0: {ABORTED}")))
+    );
+    assert_eq!(
+        refused.responses[1].outcome,
+        Some(Outcome::Error(format!(
+            "session k0_1: it followed an analysis that aborted in the same reading of the \
+             circuit, 0_0_op.arrow: {ABORTED}"
+        )))
+    );
+}
+
+/// Of a call of several simulations, one aborted and one that followed an
+/// abort, the abort's words are its error, whichever comes first.
+#[test]
+fn a_calls_abort_is_its_error_before_an_analysis_that_followed_one() {
+    let (first, mut plan, pool) = first_round("failed_order", |mut sessions| {
+        sessions[1].failed = vec![Failing::after(0, "elsewhere.arrow", "an earlier abort")];
+        sessions[2].failed = vec![Failing::aborted(0, ABORTED)];
+        sessions
+    });
+    for invocation in &mut plan.invocations {
+        invocation.complete = true;
+    }
+    let (_, refused) = extractions(&plan, &first, &pool.stages()).expect("extractions");
+    assert_eq!(ids(&refused), ["t/0/s/0"]);
+    assert_eq!(
+        refused.responses[0].outcome,
+        Some(Outcome::Error(format!("session k0_2: {ABORTED}")))
+    );
+}
+
+/// A search whose last stage's simulation failed has no advance: it ends
+/// failed, its type not asked, and the round's other calls go on. The next
+/// round's plan marks it failed and complete, its history and its state
+/// kept; the pool's last round accepts it, and still refuses a call that
+/// isn't finished; and its extraction is its error, in ngspice's words.
+#[test]
+fn a_search_whose_simulation_failed_ends_failed_and_the_round_goes_on() {
+    let (first, mut plan, pool) = first_round("failed_advance", |mut sessions| {
+        sessions[2].failed = vec![Failing::aborted(0, ABORTED)];
+        sessions
+    });
+    // The second probe advances too, as a search's call would, its
+    // simulation complete.
+    assert_eq!(plan.invocations[2].id, "t/1/a/0");
+    plan.invocations[2].complete = false;
+    let advanced = advances(&plan, &first, &pool.stages()).expect("advances");
+    assert_eq!(advanced.calls.keys().collect::<Vec<_>>(), ["probe"]);
+    assert_eq!(advanced.calls["probe"].requests[0].id, "t/1/a/0");
+    assert_eq!(ids(&advanced.failed), ["t/0/s/0"]);
+    assert_eq!(
+        advanced.failed.responses[0].outcome,
+        Some(Outcome::Error(format!("session k0_2: {ABORTED}")))
+    );
+    let failed: BTreeSet<String> = ids(&advanced.failed)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let done = BTreeMap::from([(
+        "t/1/a/0".to_string(),
+        protocol::Response {
+            outcome: Some(Outcome::Done(Box::new(WorkflowState {
+                type_name: "test.End".to_string(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        },
+    )]);
+    let next = gathered(Some(&plan), &first, &types(), &done, &failed, false, 1).expect("a round");
+    let scan = &next.plan.invocations[1];
+    assert_eq!(scan.id, "t/0/s/0");
+    assert!(scan.failed && scan.complete);
+    assert_eq!(scan.stages, 1);
+    assert_eq!(scan.state, plan.invocations[1].state);
+    assert_eq!(scan.history, plan.invocations[1].history);
+    assert!(next.plan.invocations[2].complete && !next.plan.invocations[2].failed);
+    assert!(next.simulations.simulations.is_empty());
+    // The last round accepts a call that ended failed, and refuses one
+    // that isn't finished.
+    let last = gathered(Some(&plan), &first, &types(), &done, &failed, true, 1)
+        .expect("a call that ended failed, accepted");
+    assert_eq!(last.plan, next.plan);
+    let mut unfinished = done.clone();
+    unfinished.insert(
+        "t/0/s/0".to_string(),
+        planned(vec![simulation("s3")], Some("test.State2")),
+    );
+    assert_eq!(
+        gathered(
+            Some(&plan),
+            &first,
+            &types(),
+            &unfinished,
+            &BTreeSet::new(),
+            true,
+            1
+        )
+        .err(),
+        Some(vec![EXCEEDED.to_string()])
+    );
+    // Its extraction is its error; the other calls are extracted.
+    let (calls, refused) = extractions(&last.plan, &first, &pool.stages()).expect("extractions");
+    assert_eq!(calls.keys().collect::<Vec<_>>(), ["probe"]);
+    assert_eq!(ids(&refused), ["t/0/s/0"]);
+    assert_eq!(
+        refused.responses[0].outcome,
+        Some(Outcome::Error(format!("session k0_2: {ABORTED}")))
+    );
+    // A call that ended failed whose sessions record no failure is
+    // refused, as no type can extract it.
+    let (first, mut plan, pool) = first_round("failed_unrecorded", |sessions| sessions);
+    for invocation in &mut plan.invocations {
+        invocation.complete = true;
+    }
+    plan.invocations[1].failed = true;
+    let (_, refused) = extractions(&plan, &first, &pool.stages()).expect("extractions");
+    assert_eq!(
+        refused.responses[0].outcome,
+        Some(Outcome::Error(
+            "t/0/s/0 ended failed, and its last stage's sessions record no failure".to_string()
+        ))
+    );
+}
+
+/// The round's plan refuses a call that ended failed where the previous
+/// plan doesn't advance it, or its type answered it too.
+#[test]
+fn a_call_ends_failed_only_where_its_advance_said_so() {
+    let first = first();
+    let failed = BTreeSet::from(["t/0/s/0".to_string()]);
+    assert_eq!(
+        gathered(None, &first, &types(), &responses(), &failed, false, 0).err(),
+        Some(vec![
+            "t/0/s/0 ended failed, and the previous plan advances no such call".to_string()
+        ])
+    );
+    let round = gathered(
+        None,
+        &first,
+        &types(),
+        &responses(),
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
+    let answered = BTreeMap::from([(
+        "t/0/s/0".to_string(),
+        planned(vec![simulation("s3")], Some("test.State2")),
+    )]);
+    assert_eq!(
+        gathered(
+            Some(&round.plan),
+            &first,
+            &types(),
+            &answered,
+            &failed,
+            false,
+            1
+        )
+        .err(),
+        Some(vec![
+            "t/0/s/0 ended failed, and its type answered it".to_string()
+        ])
+    );
+}
+
+/// Of a Monte Carlo session of three seeds whose second seed's analysis
+/// failed, the second seed's call is failed and the first's and the
+/// third's are measured, as sessions of each seed alone would give: a seed
+/// reads the circuit again.
+#[test]
+fn a_failed_seed_between_two_good_ones_fails_its_own_call_alone() {
+    let first = first_of(
+        &bench_fixture,
+        &[("t/0/a/1", "tt"), ("t/0/a/2", "tt"), ("t/0/a/3", "tt")],
+        &[],
+    );
+    let point = || compile::Simulation {
+        probes: Vec::new(),
+        ..simulation("")
+    };
+    let responses: BTreeMap<String, protocol::Response> = ["t/0/a/1", "t/0/a/2", "t/0/a/3"]
+        .into_iter()
+        .map(|id| (id.to_string(), planned(vec![point()], None)))
+        .collect();
+    let round = gathered(
+        None,
+        &first,
+        &[kind("probe", false)],
+        &responses,
+        &BTreeSet::new(),
+        false,
+        0,
+    )
+    .expect("a round");
+    let sessions = (0..3u32)
+        .map(|seed| Session {
+            name: Some("mc".to_string()),
+            seed: seed + 1,
+            failed: if seed == 1 {
+                vec![Failing::aborted(0, ABORTED)]
+            } else {
+                Vec::new()
+            },
+            ..Session::of(vec![self::point(seed)])
+        })
+        .collect();
+    let mut pool = Pool::new(&scratch("monte_carlo"));
+    pool.stage(round.simulations, sessions);
+    // One member of the three seeds, each simulation its seed's.
+    let index = &mut pool.compiled_mut()[0];
+    index.members.truncate(1);
+    index.members[0].seeds = vec![1, 2, 3];
+    for simulation in &mut index.simulations {
+        simulation.member = 0;
+    }
+    let (calls, refused) = extractions(&round.plan, &first, &pool.stages()).expect("extractions");
+    let measured: Vec<f64> = calls["probe"]
+        .requests
+        .iter()
+        .map(|request| {
+            let Some(Call::Extract(extract)) = &request.call else {
+                panic!("no extraction");
+            };
+            let analysis = &extract.results[0].analyses[0];
+            pool.real(analysis, &analysis.voltages[0].values)[0]
+        })
+        .collect();
+    let extracted: Vec<&str> = calls["probe"]
+        .requests
+        .iter()
+        .map(|request| request.id.as_str())
+        .collect();
+    assert_eq!(extracted, ["t/0/a/1", "t/0/a/3"]);
+    assert_eq!(measured, [1.5, 2.0]);
+    assert_eq!(ids(&refused), ["t/0/a/2"]);
+    assert_eq!(
+        refused.responses[0].outcome,
+        Some(Outcome::Error(format!("session k0_0: {ABORTED}")))
     );
 }

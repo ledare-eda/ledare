@@ -1215,7 +1215,13 @@ round's previous plan is the plan of the round before, which the same planner
 planned with the same arguments in the same build, and that the catalog's
 measurements fit the stages, which the first round checked. In the last round
 (`--simulation-final`) its plan passes the planner's check, as every invocation
-is complete and it plans no simulation. It is the framework's, a crate of its
+is complete and it plans no simulation. An invocation that ended failed, its
+last stage's simulation failed as its session records it, is complete too, and
+marked `failed` (proposals/looks.md, step 11): the planner that would have
+advanced it marks it so and keeps its history (the runner's `rounds::gathered`,
+a sign-off planner's prepared.rs `plan_stage`), so that a round after it is
+copied, the mark with it, and the pool's last round accepts it, as it still
+refuses an invocation that isn't finished. It is the framework's, a crate of its
 own (`preparation_copy`, copy.rs), which decodes and encodes the plan with the
 framework's prost bindings (`//ledare/spec/merge:preparation_rust_proto`), held
 to the bytes that the planners' encoding writes, so that one generated crate

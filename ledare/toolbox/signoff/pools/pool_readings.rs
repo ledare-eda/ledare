@@ -34,7 +34,10 @@
 //! a later logical entry of a group shares its own's reading,
 //! which the readings record as the position of that reading in the same
 //! field as it is written (readings.proto's `Reading.same_as`), in place of
-//! its values. What the action decides in the pool's order, it decides in
+//! its values. A stored entry whose simulation failed, as its session
+//! records it, is read as failed, its failure's words its reading at each
+//! condition that it stands for (readings.proto's `Reading.failed`), and
+//! the walk goes on (proposals/looks.md, step 11). What the action decides in the pool's order, it decides in
 //! the logical entries': which reading failed first, that nothing is at one
 //! condition twice, and an activity's failure that the checks that read
 //! the DC states alone take. The encoded records of
@@ -89,7 +92,7 @@ use signoff_measure::extract::{
 };
 use signoff_measure::hooks::{DeclaredSpec, HooksSource, conditions_of, use_of};
 use signoff_measure::identity::pool_identity::Kind;
-use signoff_prepared::{Fault, decoded, plots_of, read, validate, value_error};
+use signoff_prepared::{Fault, decoded, failure_of, plots_of, read, validate, value_error};
 
 /// What a check reads of the pool and of the spec, beside what the spec
 /// declares and the conditions of its use: the currents, the terminals'
@@ -460,10 +463,12 @@ pub struct Pool {
 
 /// What `bind` gives its reader of a logical entry: of its stored entry's
 /// own, the stored entry's invocation, bound, and its sessions' plots,
-/// mapped; of a later logical entry of a group, the position among the
-/// logical entries of its stored entry's own, whose reading it shares.
+/// mapped, or, where its simulation failed, the failure's words; of a later
+/// logical entry of a group, the position among the logical entries of its
+/// stored entry's own, whose reading it shares.
 enum Bound<'b> {
     Own(&'b PreparedInvocation, &'b [Vec<Mapped>]),
+    Failed(String),
     Same(usize),
 }
 
@@ -499,6 +504,10 @@ fn bind(
             continue;
         }
         let invocation = found[ids[catalog.of[index]].as_str()];
+        if let Some(words) = failure_of(invocation, stages)? {
+            read(index, entry, at, Bound::Failed(words))?;
+            continue;
+        }
         let data = plots_of(invocation, stages, &entry.id)?;
         read(index, entry, at, Bound::Own(invocation, &data))?;
     }
@@ -1062,6 +1071,32 @@ impl Read {
             let state = matches!(entry.measure, Measure::Terminals(_));
             let (invocation, data) = match bound {
                 Bound::Own(invocation, data) => (invocation, data),
+                Bound::Failed(words) => {
+                    // Its failure, at each of the readings that read it,
+                    // which a group's later logical entries share.
+                    let words = Ok::<String, Fault>(words);
+                    let failed = |words: &String| Measured::Failed(words.clone());
+                    found
+                        .currents
+                        .push_if(needed.currents, index, &at, &words, 6, failed)?;
+                    if state {
+                        found.held_currents.push(index, &at, &words, 6, failed)?;
+                        found.held_voltages.push(index, &at, &words, 7, failed)?;
+                    } else {
+                        found.cycled_voltages.push_if(
+                            needed.cycled_voltages,
+                            index,
+                            &at,
+                            &words,
+                            7,
+                            failed,
+                        )?;
+                        // The checks that read the DC states alone don't
+                        // read an activity's failure.
+                        found.held_currents.note(at, &Ok::<(), Fault>(()));
+                    }
+                    return Ok(());
+                }
                 Bound::Same(own) => {
                     found.currents.same_if(needed.currents, &at, own, 6)?;
                     if state {
@@ -1376,6 +1411,11 @@ fn channels_piece(
                 });
             }
             (Bound::Same(own), None) => return found.same(&at, own, 2),
+            (Bound::Failed(words), None) => {
+                return found.push(index, &at, &Ok::<String, Fault>(words), 2, |words| {
+                    Measured::Failed(words.clone())
+                });
+            }
             (Bound::Own(_, data), None) => data,
         };
         let read = channels_period(hooks, dut, entry, data);

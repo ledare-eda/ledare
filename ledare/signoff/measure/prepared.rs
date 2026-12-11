@@ -19,7 +19,11 @@
 //!   places them (spec_decode's `stages`), each held first to what its
 //!   session read back of Ledare's estimate of each finger's stress, its
 //!   records', before anything decodes it (`data_of` and
-//!   `check_read_back`'s), one session's result at a time.
+//!   `check_read_back`'s), one session's result at a time;
+//! - a measurement whose last stage's simulation failed, as its session
+//!   records it (`failure_of`), which a planner marks failed and doesn't
+//!   advance, and a pool's readings read as failed at each condition that
+//!   it stands for (proposals/looks.md, step 11).
 //!
 //! What the Python raised, these fail with, by its class and its words
 //! (`Fault`).
@@ -134,7 +138,9 @@ pub fn value_error(words: impl Into<String>) -> Fault {
 /// What a pool's results couldn't give, as preparation.py's `Results`
 /// raised it: of the data, a result missing or of another request, a
 /// ValueError, or one that doesn't decode, protobuf's DecodeError; of the
-/// machine, an OSError.
+/// machine, an OSError; and of a simulation that failed, which a reader
+/// that reaches it unasked fails with, kernel.py's SimulationError, as the
+/// session failed its action before a session recorded its failure.
 pub fn unread(why: Unread) -> Fault {
     match why {
         Unread::Data(words)
@@ -150,8 +156,38 @@ pub fn unread(why: Unread) -> Fault {
                 SessionResult::FULL_NAME
             ),
         )),
+        Unread::Failed(words) => Fault::Simulation(words),
         Unread::Io(words) => Fault::Io(words),
     }
+}
+
+/// The error of the first simulation of `invocation`'s last stage, as its
+/// history names them in `stages`, that its session records as failed
+/// (`stages::failure`), an abort's before that of an analysis that
+/// followed one (`stages::worse`), in ngspice's words; none where each
+/// completed, or of an invocation that simulated no stage. Of the data and
+/// the machine, what the stages couldn't give (`unread`).
+pub fn failure_of(
+    invocation: &PreparedInvocation,
+    stages: &Stages,
+) -> Result<Option<String>, Fault> {
+    let Some(last) = invocation.history.last() else {
+        return Ok(None);
+    };
+    let simulated = stages.each(last.stage, &last.simulations).map_err(unread)?;
+    let mut failed = None;
+    let mut error = None;
+    for simulation in &simulated {
+        let session = stages.session(simulation.member, false).map_err(unread)?;
+        if let Some(found) = stages::failure(simulation, &session) {
+            let chosen = stages::worse(failed.clone(), found);
+            if chosen != failed {
+                error = Some(stages::failed_error(simulation, found));
+                failed = chosen;
+            }
+        }
+    }
+    Ok(error)
 }
 
 /// The bytes of the file at `path`, or the system's OSError.
@@ -184,6 +220,7 @@ pub fn check_read_back(
     let label = format!("{invocation}: session {}", simulated.member.key);
     let problems = stages::read_back(simulated, session).map_err(|unread| match unread {
         Unread::Data(words) => Fault::Readback(format!("{label}: {words}")),
+        Unread::Failed(words) => Fault::Simulation(words),
         Unread::Io(words) => Fault::Io(words),
     })?;
     match readback::refusal(&problems, &label) {
@@ -462,7 +499,11 @@ impl Simulations {
 /// simulator's estimates. Its invocations are sorted by their ids, each that
 /// simulates the stage with the stage and its simulations' positions in the
 /// stage's file appended to its history; the simulations are in the
-/// invocations' order, each invocation's in its own.
+/// invocations' order, each invocation's in its own. A measurement whose
+/// last stage's simulation failed (`failure_of`) is marked failed and
+/// complete, its history and its state kept, and isn't advanced, as the
+/// runner ends a call (proposals/looks.md, step 11), so that the pool's
+/// last stage accepts it (`last_stage`).
 #[allow(clippy::too_many_arguments)]
 pub fn plan_stage(
     catalog: &dyn Measurement,
@@ -521,6 +562,12 @@ pub fn plan_stage(
             }
             Some(&found) => {
                 let mut invocation = found.clone();
+                if failure_of(&invocation, read)?.is_some() {
+                    invocation.failed = true;
+                    invocation.complete = true;
+                    plan.invocations.push(invocation);
+                    continue;
+                }
                 let sessions = data_of(&invocation, read, &catalog.named(id))?;
                 let state = invocation.state.as_option().cloned().unwrap_or_default();
                 match catalog.advance(id, &state, sessions)? {
@@ -585,7 +632,8 @@ pub fn write_simulations(simulations: &StageSimulations, path: &Path) -> Result<
 
 /// `stage`, a pool's last stage's, refused in `exceeded`'s words where a
 /// measurement of its plan isn't complete or it plans a simulation, which
-/// no stage would simulate (the planners' `--simulation-final`).
+/// no stage would simulate (the planners' `--simulation-final`); a
+/// measurement that ended failed is complete, and accepted.
 pub fn last_stage(stage: &Stage, exceeded: &str) -> Result<(), Fault> {
     if !stage.simulations.simulations.is_empty()
         || stage.plan.invocations.iter().any(|i| !i.complete)

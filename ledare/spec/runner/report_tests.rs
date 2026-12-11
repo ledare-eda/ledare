@@ -7444,6 +7444,65 @@ fn a_member_that_gives_no_value_fails_its_group_naming_its_point() {
     assert!(!measured.contains(&3), "{measured:?}");
 }
 
+/// A call whose simulation failed, which its extraction refuses in
+/// ngspice's words as the runner writes them (rounds.rs's `extractions`),
+/// fails its test at its condition with those words, as a refused
+/// extraction does, and its group's reduction over conditions is an error
+/// that names it, never a figure of the members that remain; the other
+/// conditions and groups are measured (proposals/looks.md, step 11).
+#[test]
+fn a_failed_simulation_fails_its_condition_and_every_group_that_holds_it() {
+    let pool = pool();
+    let mut responses = extracted(&pool, &gains());
+    let aborted = "session 4f2a: doAnalyses: TRAN:  Timestep too small; time = 1.2e-09";
+    responses
+        .responses
+        .iter_mut()
+        .find(|r| r.id == "response/3/gain/0")
+        .expect("the call")
+        .outcome = Some(protocol::response::Outcome::Error(aborted.to_string()));
+    let tests = over_conditions(
+        r#"spread := peak_to_peak(gain.gain, over = "supply", per = "corner")"#,
+        r#"
+                at_least(gain.gain, q("2 V/V"), label = "gain"),
+                at_most(spread, q("2 V/V"), label = "spread"),
+                at_most(greatest(gain.gain, over = ["corner", "supply"]), q("9 V/V"), label = "most"),
+"#,
+    );
+    let found = simple_report(&tests, &responses);
+    let messages: Vec<(&str, &str)> = found
+        .errors
+        .iter()
+        .map(|error| (error.label.as_str(), error.message.as_str()))
+        .collect();
+    let [(at, condition), (spread, of_spread), (most, of_most)] = messages.as_slice() else {
+        panic!("three errors: {:?}", found.errors);
+    };
+    // Its condition's case, in its words.
+    assert_eq!(*at, "");
+    assert_eq!(*condition, format!("response/3/gain/0: {aborted}"));
+    // Each group that holds it, naming it, with no figure.
+    assert_eq!(*spread, "spread");
+    assert!(
+        of_spread.ends_with(&format!("response/3/gain/0: {aborted}")),
+        "{of_spread}"
+    );
+    assert_eq!(*most, "most");
+    assert!(
+        of_most.ends_with(&format!("response/3/gain/0: {aborted}")),
+        "{of_most}"
+    );
+    assert!(labelled(&found, "most").is_empty());
+    // tt's spread, which doesn't hold it, is measured; ss's isn't.
+    let spreads: Vec<&str> = labelled(&found, "spread")
+        .iter()
+        .map(|m| m.condition.corner.as_str())
+        .collect();
+    assert_eq!(spreads, ["tt"]);
+    // The other conditions' gains are measured.
+    assert_eq!(labelled(&found, "gain").len(), 3);
+}
+
 #[test]
 fn a_groups_cases_are_dealt_to_shards_by_their_names_with_the_conditions() {
     let pool = pool();

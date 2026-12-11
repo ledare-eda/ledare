@@ -6308,43 +6308,57 @@ temperature in degC, its supply as a fraction of the nominal, each axis of the
 block's own in the unit that the first call names it in, which the field's
 metadata states, and its gradient; its seed; and its status, `measured`, or
 `refused` with the error's words where its extraction gave none or the runner
-refused it (`figures::decode_result`), as a failed call's statuses come in later
-steps (11 and 12). A figure's row is a leaf of the call's result as
-`spec_fields` walks it by its descriptor (ledare/spec/runner/fields.rs): its
-path as a spec writes it, `cycles[1].reset_low`, `voltages["tail"]`; its kind,
-`quantity`, `number`, `boolean` or `string`; and its value, a quantity's number
-and unit, a number, a boolean as 0 or 1, or a string's or an enum's text, none
-where its type left it unset. The walk is a crate apart from `spec_runner`,
-whose program every spec pool's planning runs, so that an edit of it runs no
-pool again; the verification view keeps its own walk (`results::flatten`), which
-shows a repeated field as one curve or one table and skips what isn't set, where
-the look's gives each element and each unset field apart. A plot's row holds its
-seed, its session's digest, its rows and its file, which a noise analysis's
-spectrum, `noise`, and totals, `noise_totals`, don't have, as no term names a
-vector of them, and neither does any plot of a query without columns, which
-gives its calls and figures alone, and is held to its window as one with columns
-is, its plots' rows those that the window keeps. A plot's table is its axis, of
-a transient, an AC analysis and a DC sweep, and then each column, a bare term's
-named by its term as the look writes it without its quotes, `v(outp)`,
-`v(DUT/tail)`, `i(VDD)`, its vector as the plot stores it, found by the
-simulation's bindings in the stage's index, a fixture's net's, a voltage
-source's, a probe's by the probe as its type spells it, or a look's save's by
-the save as the look spells it (`stages::Labels`, `inside`), or of an activity's
-by what its stored entry publishes, and a computed one's by its label, of the
-vectors that it reads so (step 13; "A look's column is an expression over the
-rows of one plot, ...", above), as float64 in its unit, a complex vector as its
-two parts, in the format of a simulated plot, which `waveforms_write` writes;
-calls of one query that read one stored plot in one range of rows name one file
-where their columns read the same values alike at every row (step 13), and two
-queries never share one. A plot's table doesn't state the block and the PDK, as
-`waveforms_write` writes a plot's schema's metadata alone, and an edit of it
-would simulate every session again, as the kernel links it; it is deferred to
-step 12, which changes those files anyway. No row is thinned: a window keeps the
-solver's rows from the last at or before its start to the first at or after its
-stop, of a transient's time or an AC analysis's frequency, and a plot of
-neither, a DC sweep's or an operating point's, is exported whole. The action
-holds what the check can't, each by the query's name: a call that the pool
-didn't plan; a term that a call's simulation doesn't save, in any stage; a
+refused it (`figures::decode_result`), or, where its session records an analysis
+of one of its simulations as failed (proposals/looks.md, step 11), `aborted`, of
+any that aborted, or `failed after`, where its analyses only followed an abort
+in the same reading of the circuit (`tables::call_failure`), with ngspice's
+words, the log's tail (`log`), and of `failed after` the abort's plot,
+`<session>/<file>` (`abort`), which may be another call's; a failed call has no
+figures, as its extraction is its error. A figure's row is a leaf of the call's
+result as `spec_fields` walks it by its descriptor
+(ledare/spec/runner/fields.rs): its path as a spec writes it,
+`cycles[1].reset_low`, `voltages["tail"]`; its kind, `quantity`, `number`,
+`boolean` or `string`; and its value, a quantity's number and unit, a number, a
+boolean as 0 or 1, or a string's or an enum's text, none where its type left it
+unset. The walk is a crate apart from `spec_runner`, whose program every spec
+pool's planning runs, so that an edit of it runs no pool again; the verification
+view keeps its own walk (`results::flatten`), which shows a repeated field as
+one curve or one table and skips what isn't set, where the look's gives each
+element and each unset field apart. A plot's row holds its seed, its session's
+digest, its rows, what became of its analysis, `completed`, `aborted` or
+`failed after` (`outcome`), of a capture of the reading that kept it, and its
+file, which a noise analysis's spectrum, `noise`, and totals, `noise_totals`,
+don't have, as no term names a vector of them, and neither does any plot of a
+query without columns, which gives its calls and figures alone, and is held to
+its window as one with columns is, its plots' rows those that the window keeps.
+A plot's table is its axis, of a transient, an AC analysis and a DC sweep, and
+then each column, a bare term's named by its term as the look writes it without
+its quotes, `v(outp)`, `v(DUT/tail)`, `i(VDD)`, its vector as the plot stores
+it, found by the simulation's bindings in the stage's index, a fixture's net's,
+a voltage source's, a probe's by the probe as its type spells it, or a look's
+save's by the save as the look spells it (`stages::Labels`, `inside`), or of an
+activity's by what its stored entry publishes, and a computed one's by its
+label, of the vectors that it reads so (step 13; "A look's column is an
+expression over the rows of one plot, ...", above), as float64 in its unit, a
+complex vector as its two parts, in the format of a simulated plot, which
+`waveforms_write` writes; calls of one query that read one stored plot in one
+range of rows name one file where their columns read the same values alike at
+every row (step 13), and two queries never share one. A plot's table doesn't
+state the block and the PDK, as `waveforms_write` writes a plot's schema's
+metadata alone, and an edit of it would simulate every session again, as the
+kernel links it; it is deferred to step 12, which changes those files anyway. No
+row is thinned: a window keeps the solver's rows from the last at or before its
+start to the first at or after its stop, of a transient's time or an AC
+analysis's frequency, and a plot of neither, a DC sweep's or an operating
+point's, is exported whole. A call's plots are read by a walk of its
+simulations' analyses that records each one's outcome and goes on
+(`stages::walk`), where the runner's `stages::plots` stops at the first plot
+missing or of no bytes: of an analysis that failed, its plot is read as stored
+(`Session::plot_as_stored`), the window keeps the rows stored within it, none
+where the abort came before its start and none refused outside them, and a plot
+that ngspice never wrote, or of no rows, is a row of none, with no file. The
+action holds what the check can't, each by the query's name: a call that the
+pool didn't plan; a term that a call's simulation doesn't save, in any stage; a
 window of another axis than a plot's, or outside what a plot stored, with the
 range that it stored; a name of `named` that no simulation of the query's calls
 has, in any stage, below; and columns of calls that run noise alone. A query of
@@ -8776,25 +8790,53 @@ voltage sources and the stage's planned probes (`--plans`, from each simulated
 round's uncompiled `<type>_plans.binpb`, keeping the lookup out of every plan
 and first-round call); a session that fails either fails an advance's round, as
 a sign-off check's pool's planning fails, and refuses its call's extraction,
-which keeps the error by its id, which the report records as the test's; and a
-result that the filesystem fails to give, as too many open files or an I/O
-error, or anything but a file in its place, fails the action wherever it is
-read, as block.py's `raise_transient` fails dut's, so that Bazel caches no
-refusal of the machine's.** A result missing, of another request, that doesn't
-decode, or that lacks an expected vector, plot prefix or resolvable probe is the
-data's, a refusal (`Unread::Data` of results.rs), in words that name no path of
-a plot, so that a report that records it is the same wherever it is made; a
-plot's file that won't open or map is the machine's. A type's program reads no
-PDK's coefficients, and of a session's plots only the vectors that its results
-name ("A measurement type is a program of its own, ..."), the runner having
-opened each plot and found each vector before any type runs ("A spec check's
-extractions, a search's advances and a spec view's show calls name each
-analysis's plot ..."), so both checks and decoding are the runner's; the
-verification views' curves (`ledare/view/spec/curves.rs`) read each analysis's
-plot directly via `results::analysis_plots`. *Rejected:* the read-back held in a
-Python program of the framework's beside the types' (a Python start each round,
-for arithmetic); held after the extraction (a type would read results that its
-netlist's stress didn't give).
+which keeps the error by its id, which the report records as the test's; a
+simulation that its session records as failed fails no round: its call ends
+failed, in ngspice's words; and a result that the filesystem fails to give, as
+too many open files or an I/O error, or anything but a file in its place, fails
+the action wherever it is read, as block.py's `raise_transient` fails dut's, so
+that Bazel caches no refusal of the machine's.** A result missing, of another
+request, that doesn't decode, or that lacks an expected vector, plot prefix or
+resolvable probe is the data's, a refusal (`Unread::Data` of results.rs), in
+words that name no path of a plot, so that a report that records it is the same
+wherever it is made; a plot's file that won't open or map is the machine's. A
+type's program reads no PDK's coefficients, and of a session's plots only the
+vectors that its results name ("A measurement type is a program of its own,
+..."), the runner having opened each plot and found each vector before any type
+runs ("A spec check's extractions, a search's advances and a spec view's show
+calls name each analysis's plot ..."), so both checks and decoding are the
+runner's; the verification views' curves (`ledare/view/spec/curves.rs`) read
+each analysis's plot directly via `results::analysis_plots`. A simulation whose
+session records an analysis of it as failed, aborted or following an abort in
+the same reading of the circuit, is the simulation's (`Unread::Failed`;
+proposals/looks.md, step 11), found before its read-back or any plot is read
+(`stages::failure`), an abort's words before those of an analysis that followed
+one where a call has several simulations (`stages::worse`): a search's advance
+asks its type nothing and writes the call to the round's calls that ended failed
+(`spec_runner advance --failed`), and the round's plan marks it failed, its
+history and its state kept, and complete, as nothing advances it, so that the
+pool's last round accepts it (`PreparedInvocation.failed`, `rounds::gathered`),
+while the round's other calls go on; its extraction is its error, its type not
+asked, which the report records as the test's at its condition and as an error
+of each reduction over a group that holds it, never a figure of the members that
+remain; the verification view gives the error in place of its curves; and an
+in-process caller raises kernel.py's `SimulationError` of it. In a Monte Carlo
+session of several seeds, the seed whose analysis failed is failed and the later
+seeds are measured, as a seed reads the circuit again. The plots' reader refuses
+a plot of a failed analysis, cut short, unless its caller asks for one as stored
+(`Session::plot` and `Session::plot_as_stored`), so that a reader that never
+asked what became of an analysis can't measure one that failed. A session's
+result records the failure from step 12 of proposals/looks.md; until then a test
+gives one to the readers (`Stages::recording`), and a simulation that fails
+fails its solver's action, as before. *Rejected:* the read-back held in a Python
+program of the framework's beside the types' (a Python start each round, for
+arithmetic); held after the extraction (a type would read results that its
+netlist's stress didn't give); a failed simulation failing an advance's round,
+as a result that the data doesn't give does (one failed call would stop every
+other call's search, and the build's failure would be the action's, which no
+cache keeps); the failure's words kept in the round's plan (each reader reads
+the session's record, which holds them, as the extraction of a call that a
+search didn't advance must).
 
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),

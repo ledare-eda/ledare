@@ -8,8 +8,11 @@
 //! says otherwise, bound by Ledare's names of what its readers bind, each
 //! name its own path (`bindings`); and each session's directory, its result
 //! and its plots' Arrow files, each plot of its role and its vectors by
-//! label (`Plot`). Test-only.
+//! label (`Plot`); and what a session records as failed (`Failing`), as a
+//! session's result will record it (proposals/looks.md, step 12), given to
+//! the readers through `Stages::recording`. Test-only.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use buffa::{Message, MessageField};
@@ -22,6 +25,7 @@ use result_rust_proto::ledare::sim::{Devices, Record};
 use session_buffa_proto::ledare::sim::SessionResult;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_decode::protocol;
+use spec_decode::results::{Failed, Fate};
 use spec_decode::stages::{Stages, role};
 use vector_rust_proto::ledare::sim::Vector as Identity;
 use waveforms_read::{Values, Waveforms};
@@ -218,6 +222,45 @@ pub fn bound(name: &[&str], path: &[&str]) -> Bound {
     }
 }
 
+/// An analysis of a test's session that failed: its place among its
+/// simulation's analyses, the plot of the abort that it followed, a file of
+/// its session's (`file`), none of one that aborted, ngspice's words and the
+/// tail of the log.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Failing {
+    pub analysis: usize,
+    pub after: Option<String>,
+    pub words: String,
+    pub log: String,
+}
+
+impl Failing {
+    /// The abort of the analysis at `analysis`, in `words`.
+    pub fn aborted(analysis: usize, words: &str) -> Failing {
+        Failing {
+            analysis,
+            words: words.to_string(),
+            log: format!("ngspice: {words}"),
+            ..Default::default()
+        }
+    }
+
+    /// The analysis at `analysis`, which followed the abort whose plot is
+    /// `abort`, in its words, `words`.
+    pub fn after(analysis: usize, abort: &str, words: &str) -> Failing {
+        Failing {
+            after: Some(abort.to_string()),
+            ..Failing::aborted(analysis, words)
+        }
+    }
+}
+
+/// The file of the plot of the analysis at `index`, of `role`, of the
+/// simulation at `position` in its stage, as a test's pool names it.
+pub fn file(position: usize, index: usize, role: &str) -> String {
+    format!("{position}_{index}_{role}.arrow")
+}
+
 /// A simulation's session as a test makes it: its member's key, set and
 /// session's name, where the test names them, else its own; its seed; each
 /// analysis's plot, in order, none where its file is missing, or the bytes
@@ -225,8 +268,9 @@ pub fn bound(name: &[&str], path: &[&str]) -> Bound {
 /// which its result holds, of its whole netlist and of its seed, and what
 /// its netlist states; its listings' devices, which its result holds; its
 /// captured operating point's plot, of the listing of its devices, the
-/// first of `devices`, which its index names; and each analysis's plot of
-/// its noise totals, in order, none of an analysis of none.
+/// first of `devices`, which its index names; each analysis's plot of
+/// its noise totals, in order, none of an analysis of none; and its
+/// analyses that failed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Session {
     pub key: Option<String>,
@@ -242,6 +286,7 @@ pub struct Session {
     pub added: Vec<String>,
     pub capture: Option<Plot>,
     pub noise_totals: Vec<Option<Plot>>,
+    pub failed: Vec<Failing>,
 }
 
 impl Session {
@@ -261,6 +306,8 @@ pub struct Pool {
     compiled: Vec<Compiled>,
     simulations: Vec<StageSimulations>,
     sets: Vec<String>,
+    /// What each session records as failed, by its name.
+    failed: BTreeMap<String, Vec<Failed>>,
 }
 
 impl Pool {
@@ -273,6 +320,7 @@ impl Pool {
             compiled: Vec::new(),
             simulations: Vec::new(),
             sets: vec![ORDINARY.to_string(), "mismatch".to_string()],
+            failed: BTreeMap::new(),
         }
     }
 
@@ -316,12 +364,7 @@ impl Pool {
                 .analyses
                 .iter()
                 .enumerate()
-                .map(|(index, analysis)| {
-                    format!(
-                        "{position}_{index}_{}.arrow",
-                        role(analysis).unwrap_or("none")
-                    )
-                })
+                .map(|(index, analysis)| file(position, index, role(analysis).unwrap_or("none")))
                 .collect();
             let directory = self.directory(&set, stage).join(&name);
             std::fs::create_dir_all(&directory).expect("a session's directory");
@@ -356,6 +399,26 @@ impl Pool {
                     None => String::new(),
                 })
                 .collect();
+            for failing in &session.failed {
+                let mut plots = vec![files[failing.analysis].clone()];
+                plots.extend(
+                    noise_totals
+                        .get(failing.analysis)
+                        .filter(|totals| !totals.is_empty())
+                        .cloned(),
+                );
+                self.failed.entry(name.clone()).or_default().push(Failed {
+                    plots,
+                    fate: match &failing.after {
+                        None => Fate::Aborted,
+                        Some(abort) => Fate::After {
+                            abort: vec![abort.clone()],
+                        },
+                    },
+                    words: failing.words.clone(),
+                    log: failing.log.clone(),
+                });
+            }
             let mut result = SessionResult {
                 request_digest: name.clone(),
                 devices: session.devices.clone(),
@@ -472,7 +535,8 @@ impl Pool {
         real
     }
 
-    /// The pool's stages, as its readers read them.
+    /// The pool's stages, as its readers read them, each session recording
+    /// what failed of it.
     pub fn stages(&self) -> Stages {
         // SAFETY: the test's own directories, which nothing else writes
         // while it reads them.
@@ -484,6 +548,13 @@ impl Pool {
             )
         }
         .expect("the pool's stages")
+        .recording(self.failed.clone())
+    }
+
+    /// What each session records as failed, by its name, as
+    /// `Stages::recording` takes it.
+    pub fn failed(&self) -> &BTreeMap<String, Vec<Failed>> {
+        &self.failed
     }
 
     /// Writes each stage's index and simulations in the pool's directory,

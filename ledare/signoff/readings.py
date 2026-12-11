@@ -244,6 +244,17 @@ def _array(values: Sequence[float]) -> npt.NDArray[np.float64]:
     return np.fromiter(values, dtype=np.float64, count=len(values))
 
 
+def _failed(at: At, reading: PoolReadings.Reading) -> None:
+    """Raises RuntimeError where `reading`, at `at`, is of a simulation that
+    failed, in its failure's words, which no class of `FAILURES` holds, so
+    that the check's action fails where it reads it, as signoff/readings.rs's
+    `failed` raises it."""
+    if reading.HasField("failed"):
+        raise RuntimeError(
+            f"{at.state} at {at.condition}: its simulation failed: {reading.failed}"
+        )
+
+
 def _held_values(found: PoolReadings.Held) -> dict[str, dict[str, float]]:
     return {
         device.name: dict(zip(device.terminals, device.values, strict=True))
@@ -424,12 +435,14 @@ class Readings:
     def currents(self) -> dict[At, Measured]:
         """Each DC state's currents and each activity's at each condition,
         as `prepared` gives them. Raises ElectromigrationError where it
-        raised."""
+        raised, and RuntimeError of a reading whose simulation failed
+        (`_failed`)."""
         found: dict[At, Measured] = {}
         readings = self._pool_part().currents
         for index, reading in enumerate(readings):
             at = At(reading.state, reading.condition)
             values = holding(readings, index)
+            _failed(at, values)
             if values.HasField("cycled"):
                 found[at] = Waveforms(
                     _array(values.cycled.times), _cycled_values(values.cycled)
@@ -441,13 +454,15 @@ class Readings:
     def voltages(self) -> VoltageReadings:
         """Each DC state's terminals' voltages and each activity's over its
         period at each condition, as `voltages` gives them. Raises
-        ElectromigrationError where it raised."""
+        ElectromigrationError where it raised, and RuntimeError of a reading
+        whose simulation failed (`_failed`)."""
         states: dict[At, Voltages] = {}
         periods: dict[At, VoltageWaveforms] = {}
         readings = self._pool_part().voltages
         for index, reading in enumerate(readings):
             at = At(reading.state, reading.condition)
             values = holding(readings, index)
+            _failed(at, values)
             if values.HasField("cycled"):
                 periods[at] = VoltageWaveforms(
                     _array(values.cycled.times), _cycled_values(values.cycled)

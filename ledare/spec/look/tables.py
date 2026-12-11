@@ -55,7 +55,10 @@ class Tables:
     directory: Path
     # A row for each call that a query exports: its query, its id, its pool
     # and its netlist, its test and its measure, its condition as written
-    # and as simulated, its seed and its status, with its error.
+    # and as simulated, its seed and its status, `measured`, `refused`,
+    # `aborted` or `failed after`, with its error, and of a failure the log's
+    # tail and of `failed after` the plot of the abort that it followed
+    # (proposals/looks.md, step 11).
     calls: pa.Table
     # A row for each field of each call's result, as its measurement type
     # extracted it.
@@ -63,7 +66,8 @@ class Tables:
     # A row for each plot of each call: its stage, its simulation and the
     # name that the simulation's type gave it, null where it gave none
     # (proposals/looks.md, step 10), its analysis and its role, its seed,
-    # its session, its rows and its file;
+    # its session, its rows, what became of its analysis, `completed`,
+    # `aborted` or `failed after` (step 11), and its file;
     # of a query of the bias point, each simulation's capture, of role
     # `capture` and no analysis, and whether its operating point was found,
     # `solved` (`solved`, below).

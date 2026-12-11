@@ -72,7 +72,9 @@ pub fn failure(name: &str) -> Option<Class> {
 /// channels, as it was given its own before they shared; one that names
 /// no earlier reading of values is a ValueError (`signoff_readings::holding`).
 /// A period that names its plot's rows (`Stored`) holds none of its series,
-/// each named in it (`Values::Stored`).
+/// each named in it (`Values::Stored`). A period whose simulation failed
+/// (readings.proto's `Reading.failed`) is a RuntimeError in its failure's
+/// words (`signoff_readings::failed`), which fails the check's action.
 pub fn of_file(found: HotCarriersReadings) -> Result<Dict<At, Channels>, Raised> {
     if !found.failure.is_empty() {
         return Err(match failure(&found.failure_type) {
@@ -117,6 +119,15 @@ pub fn of_file(found: HotCarriersReadings) -> Result<Dict<At, Channels>, Raised>
         }
         let cycled = match reading.measured {
             Some(Measured::Cycled(cycled)) => *cycled,
+            Some(Measured::Failed(words)) => {
+                return Err(signoff_readings::failed(
+                    &At {
+                        state: reading.state,
+                        condition: reading.condition,
+                    },
+                    &words,
+                ));
+            }
             Some(Measured::Stored(stored)) => {
                 let period = stored_channels(Rc::new(*stored))?;
                 if last.contains_key(&index) {

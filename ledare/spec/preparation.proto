@@ -11,11 +11,11 @@ message WorkflowState {
 }
 
 // An invocation of a pool's plan: a call of a measurement type, its state
-// and whether it is complete, the stages that it planned, and of each stage
-// that it simulated, its simulations' places in that stage's file of
-// simulations. What a session simulated of them is the stage's index's
-// (ledare/sim/index.proto), which the PDK's compile program writes, not the
-// plan's, since step 6 of proposals/done/pdk_packages.md.
+// and whether it is complete, or ended failed, the stages that it planned,
+// and of each stage that it simulated, its simulations' places in that
+// stage's file of simulations. What a session simulated of them is the
+// stage's index's (ledare/sim/index.proto), which the PDK's compile program
+// writes, not the plan's, since step 6 of proposals/done/pdk_packages.md.
 message PreparedInvocation {
   string id = 1;
   WorkflowState state = 2;
@@ -30,6 +30,12 @@ message PreparedInvocation {
   // order (proposals/done/pdk_packages.md, "The index"): its last entry is the
   // stage whose results its measurement reads, which an advance appends.
   repeated Simulated history = 7;
+  // Whether it ended failed: its last stage's simulation failed, as its
+  // session records it, so that nothing advanced it or asked its type, and
+  // a reader of its last stage reads the failure (proposals/looks.md, step
+  // 11). It is complete too, as nothing advances it further, so that a
+  // pool's last round accepts it and a round after it is copied.
+  bool failed = 8;
 }
 
 // A stage that an invocation simulated, and its simulations' positions in

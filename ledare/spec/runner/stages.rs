@@ -14,6 +14,10 @@
 //! ([`decoded`]), but the loop gain at a break, which it computes of the
 //! values of the break's two runs ([`decode_broken`]); and its read-backs'
 //! records give what they found of what its netlist states ([`read_back`]).
+//! An analysis that its session records as failed ([`Failed`]) fails each
+//! call that reads it ([`failure`]): its plot is cut short, which
+//! [`Session::plot`] refuses and [`Session::plot_as_stored`] gives, and a
+//! walk of a simulation's analyses ([`walk`]) says what became of each.
 //!
 //! A plot is read through a map of its file (`waveforms_read`), which is
 //! sound only where nothing modifies or truncates the file while anything
@@ -36,7 +40,7 @@ use waveforms_read::{Values, Waveforms, private_copy};
 use crate::compile;
 use crate::lookup::Lookup;
 use crate::protocol;
-use crate::results::{Opened, SESSION, Unread, component};
+use crate::results::{Failed, Opened, SESSION, Unread, component};
 
 /// A pool's stages and results, as a reader is given them.
 #[derive(Debug)]
@@ -46,6 +50,9 @@ pub struct Stages {
     /// Each set's directories, in the stages' order, the sets in the order
     /// in which they were first given.
     sets: Vec<(String, Vec<PathBuf>)>,
+    /// The analyses that a test gives each session as failed, by the
+    /// session's name (`recording`).
+    failed: BTreeMap<String, Vec<Failed>>,
 }
 
 /// A simulation of a stage, as its stage's index places it: its stage and
@@ -124,7 +131,21 @@ impl Stages {
             compiled,
             simulations,
             sets,
+            failed: BTreeMap::new(),
         })
+    }
+
+    /// These stages, each session named in `failed` by its name recording
+    /// the analyses there as failed, beside what its result records. A
+    /// session's result records none until its solve program records them
+    /// (proposals/looks.md, step 12), so that until then this is how a test
+    /// gives a pool's readers a failure; after it, how a test gives one
+    /// without a simulator.
+    pub fn recording(mut self, failed: BTreeMap<String, Vec<Failed>>) -> Stages {
+        for (session, analyses) in failed {
+            self.failed.entry(session).or_default().extend(analyses);
+        }
+        self
     }
 
     /// The stages of the files `compiled` and `simulations`, each stage's in
@@ -315,6 +336,9 @@ impl Stages {
             )));
         }
         session.found_in = Some(found_in);
+        if let Some(failed) = self.failed.get(&member.session) {
+            session.failed.extend(failed.iter().cloned());
+        }
         Ok(session)
     }
 }
@@ -333,6 +357,10 @@ pub struct Session {
     /// The position of the results directory that holds it among those
     /// that [`Stages`] were given; none of one read apart.
     found_in: Option<usize>,
+    /// Its analyses that failed: what its result records, which is none
+    /// until its solve program records them (proposals/looks.md, step 12),
+    /// and what a test gives it (`Stages::recording`).
+    failed: Vec<Failed>,
 }
 
 impl Session {
@@ -357,6 +385,7 @@ impl Session {
             result,
             copying,
             found_in: None,
+            failed: Vec::new(),
         })
     }
 
@@ -396,14 +425,42 @@ impl Session {
             .find(|found| found.name == name)
     }
 
+    /// Its analyses that failed.
+    pub fn failed(&self) -> &[Failed] {
+        &self.failed
+    }
+
+    /// The failed analysis whose plot is `file`, of which the plot is cut
+    /// short; none of a plot of an analysis that completed.
+    pub fn cut_short(&self, file: &str) -> Option<&Failed> {
+        self.failed.iter().find(|failed| failed.holds(file))
+    }
+
+    /// The plot in its file `file`, as [`Session::plot_as_stored`] opens
+    /// it, refused where it is cut short ([`Session::cut_short`]), as of
+    /// the simulation, in the failure's words, so that a reader that never
+    /// asked what became of its analysis can't measure what ngspice wrote
+    /// of one that failed.
+    pub fn plot(&self, file: &str) -> Result<Option<Opened>, Unread> {
+        if let Some(failed) = self.cut_short(file) {
+            return Err(Unread::Failed(format!(
+                "{file} of {} is cut short, as its analysis failed: {}",
+                self.name(),
+                failed.error()
+            )));
+        }
+        self.plot_as_stored(file)
+    }
+
     /// The plot in its file `file`, mapped and checked whole but its values
     /// (`Waveforms::open_file`), or none of a file of no bytes
-    /// ([`Opened::Empty`]); none where the session has no such file. Of the
-    /// data, a name that isn't one of a directory's entries or a file that
-    /// isn't one that a solve program writes, in words that name the file
-    /// and the session and no path; of the machine, what the filesystem
-    /// fails to give.
-    pub fn plot(&self, file: &str) -> Result<Option<Opened>, Unread> {
+    /// ([`Opened::Empty`]); none where the session has no such file; a plot
+    /// that is cut short too, as ngspice stored it, which its caller asks
+    /// for knowing it ([`Session::cut_short`]). Of the data, a name that
+    /// isn't one of a directory's entries or a file that isn't one that a
+    /// solve program writes, in words that name the file and the session
+    /// and no path; of the machine, what the filesystem fails to give.
+    pub fn plot_as_stored(&self, file: &str) -> Result<Option<Opened>, Unread> {
         if !component(file) {
             return Err(Unread::Data(format!(
                 "{} isn't the name of a plot's file",
@@ -842,6 +899,118 @@ pub fn plots<T>(
     Ok(each)
 }
 
+/// The plots of `simulated`'s analyses, as its index names them, in its
+/// analyses' order: each analysis's, then a noise analysis's totals', and
+/// last a simulation's that breaks a loop, its shunt run's.
+fn analyses_plots<'a>(simulated: &Simulated<'a>) -> Vec<&'a str> {
+    let Some(outputs) = simulated.located.outputs.as_option() else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for (index, file) in outputs.analyses.iter().enumerate() {
+        found.push(file.as_str());
+        if let Some(totals) = outputs.noise_totals.get(index).filter(|t| !t.is_empty()) {
+            found.push(totals.as_str());
+        }
+    }
+    if !outputs.shunt.is_empty() {
+        found.push(outputs.shunt.as_str());
+    }
+    found
+}
+
+/// The analysis of `simulated` that its session `session` records as
+/// failed, of any of its analyses' plots, an analysis's, a noise
+/// analysis's totals' or a break's shunt run's: the first in their order;
+/// none where each completed. A call that reads the simulation is failed
+/// (proposals/looks.md, "What reads it"). The capture's own failure is set
+/// aside, as no call's measurement reads it.
+pub fn failure<'s>(simulated: &Simulated, session: &'s Session) -> Option<&'s Failed> {
+    analyses_plots(simulated)
+        .into_iter()
+        .find_map(|file| session.cut_short(file))
+}
+
+/// Of the failed analyses of a call's simulations, `found` and `failed`,
+/// the one whose words its call gives: an abort before an analysis that
+/// followed one, as a call of several simulations is aborted where any of
+/// them is, and else the first.
+pub fn worse(failed: Option<Failed>, found: &Failed) -> Option<Failed> {
+    use crate::results::Fate;
+    match failed {
+        Some(kept) if kept.fate == Fate::Aborted || found.fate != Fate::Aborted => Some(kept),
+        _ => Some(found.clone()),
+    }
+}
+
+/// The call's error of `failed`, an analysis of `simulated`'s that failed:
+/// its session's member's key and the failure's words (`Failed::error`).
+pub fn failed_error(simulated: &Simulated, failed: &Failed) -> String {
+    format!("session {}: {}", simulated.member.key, failed.error())
+}
+
+/// What became of an analysis, as its session records it: it completed,
+/// or it failed, as the record says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome<'s> {
+    Completed,
+    Failed(&'s Failed),
+}
+
+/// An analysis of a simulation as a walk of its plots reaches it
+/// ([`walk`]): its place among the simulation's analyses, its role, its
+/// plot's file as the index names it, what became of it, and its plot as
+/// stored, cut short too ([`Session::plot_as_stored`]), none where its
+/// file is missing.
+#[derive(Debug)]
+pub struct Walked<'s> {
+    pub index: usize,
+    pub role: &'static str,
+    pub file: String,
+    pub outcome: Outcome<'s>,
+    pub plot: Option<Opened>,
+}
+
+/// Each analysis of `simulated`, of its session `session`, in its analyses'
+/// order, with what became of it and its plot as stored: a walk that
+/// records each analysis's outcome and goes on past one that failed, or
+/// whose plot is missing or of no bytes, which its caller judges, where
+/// [`plots`] stops at the first. Refused, of the data, where its analyses
+/// and its plots don't pair or an analysis is of no kind; of the machine,
+/// what the filesystem fails to give.
+pub fn walk<'s>(simulated: &Simulated, session: &'s Session) -> Result<Vec<Walked<'s>>, Unread> {
+    let analyses = &simulated.simulation.analyses;
+    let files: &[String] = simulated
+        .located
+        .outputs
+        .as_option()
+        .map(|outputs| outputs.analyses.as_slice())
+        .unwrap_or_default();
+    if analyses.len() != files.len() {
+        return Err(Unread::Data(format!(
+            "a simulation of {} analyses, of which its index names {} plots",
+            analyses.len(),
+            files.len()
+        )));
+    }
+    let mut each = Vec::with_capacity(analyses.len());
+    for (index, (analysis, file)) in analyses.iter().zip(files).enumerate() {
+        let role = role(analysis).map_err(Unread::Data)?;
+        let outcome = match session.cut_short(file) {
+            Some(failed) => Outcome::Failed(failed),
+            None => Outcome::Completed,
+        };
+        each.push(Walked {
+            index,
+            role,
+            file: file.clone(),
+            outcome,
+            plot: session.plot_as_stored(file)?,
+        });
+    }
+    Ok(each)
+}
+
 /// The decoded results of `simulated`, of its session `session`, each
 /// analysis's plot opened, its file mapped and checked whole but its values
 /// (`Waveforms::open_file`), and named by its bindings' labels of `lookup`'s
@@ -854,7 +1023,8 @@ pub fn plots<T>(
 /// first of its set's results' directories that holds the session, so that
 /// its caller gives it the directories that the runner read, in their
 /// order (ledare/spec/simulation.bzl, `answered_calls`). What it refuses it
-/// refuses before any type runs.
+/// refuses before any type runs: a simulation whose session records an
+/// analysis of it as failed first ([`failure`]), as of the simulation.
 pub fn decoded(
     simulated: &Simulated,
     session: &Session,
@@ -877,6 +1047,9 @@ pub fn decoded_reading(
     lookup: &Lookup,
     mut read: impl FnMut(&protocol::AnalysisResult, &Waveforms) -> Result<(), Unread>,
 ) -> Result<protocol::SimulationResult, Unread> {
+    if let Some(failed) = failure(simulated, session) {
+        return Err(Unread::Failed(failed_error(simulated, failed)));
+    }
     let labels = Labels::of(simulated).map_err(Unread::Data)?;
     // A simulation that breaks a loop runs its one AC analysis twice, the
     // second run's plot its index's `shunt`.

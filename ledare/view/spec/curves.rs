@@ -17,18 +17,20 @@
 //! phase in degrees, a noise density itself and its rms summed up to each
 //! frequency.
 //! An operating point gives none. Sampled calls give none: a statistic's
-//! samples are its own tab.
+//! samples are its own tab. A call whose simulation failed, as its session
+//! records it, gives its error in place of its curves
+//! (proposals/looks.md, "What reads it").
 //!
 //! Nothing here knows the measurement's type: which vector a line reads,
 //! and how, are the type's to say, later.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use preparation_rust_proto::ledare::spec::Preparation;
 use spec_runner::compile;
-use spec_runner::results::Opened;
-use spec_runner::stages::{Session, Simulated, Stages, role};
+use spec_runner::results::{Failed, Opened};
+use spec_runner::stages::{self, Session, Simulated, Stages, role};
 use waveforms_read::{Values, Waveforms};
 
 use crate::proto;
@@ -80,14 +82,18 @@ pub fn budget_note() -> String {
 
 /// A check's pool as the view reads it: its last plan, binary; each stage's
 /// index and simulations, in order, and each set's results directories,
-/// each set's in the stages' order (`spec_runner::stages`); and its first
-/// round's compile inputs, each type's, which record each call's condition.
+/// each set's in the stages' order (`spec_runner::stages`); its first
+/// round's compile inputs, each type's, which record each call's condition;
+/// and what a test gives its sessions as failed, by each session's name,
+/// as a session's result will record it (`Stages::recording`), none of a
+/// view's own.
 pub struct Pool {
     pub plan: Vec<u8>,
     pub compiled: Vec<PathBuf>,
     pub simulations: Vec<PathBuf>,
     pub results: Vec<(String, PathBuf)>,
     pub compile_inputs: Vec<spec_runner::protocol::CompileInputs>,
+    pub failed: BTreeMap<String, Vec<Failed>>,
 }
 
 /// A call that the view shows: its test, its condition's index on the page
@@ -606,7 +612,8 @@ impl Reader {
         // SAFETY: this function's own contract.
         let stages =
             unsafe { Stages::read(&pool.compiled, &pool.simulations, pool.results.clone()) }
-                .map_err(|why| why.to_string())?;
+                .map_err(|why| why.to_string())?
+                .recording(pool.failed.clone());
         Ok(Reader { stages })
     }
 
@@ -677,6 +684,10 @@ impl Reader {
         let Ok(session) = self.session(simulated) else {
             return false;
         };
+        // A simulation that failed shows its call's error and no curve.
+        if stages::failure(simulated, &session).is_some() {
+            return false;
+        }
         let files: &[String] = simulated
             .located
             .outputs
@@ -1054,8 +1065,30 @@ fn call_curves(
             return found;
         }
     };
-    for simulated in &shown {
-        let session = match reader.session(simulated) {
+    let sessions: Vec<Result<Session, String>> = shown
+        .iter()
+        .map(|simulated| reader.session(simulated))
+        .collect();
+    // A call whose simulation failed gives its error in place of its
+    // curves: an abort's words before those of an analysis that followed
+    // one (`stages::worse`).
+    let mut failed: Option<(usize, Failed)> = None;
+    for (at, (simulated, session)) in shown.iter().zip(&sessions).enumerate() {
+        if let Ok(session) = session
+            && let Some(failure) = stages::failure(simulated, session)
+        {
+            let kept = failed.as_ref().map(|(_, kept)| kept.clone());
+            if stages::worse(kept.clone(), failure) != kept {
+                failed = Some((at, failure.clone()));
+            }
+        }
+    }
+    if let Some((at, failure)) = failed {
+        found.error = stages::failed_error(&shown[at], &failure);
+        return found;
+    }
+    for (simulated, session) in shown.iter().zip(sessions) {
+        let session = match session {
             Ok(session) => session,
             Err(why) => {
                 found.error = why;

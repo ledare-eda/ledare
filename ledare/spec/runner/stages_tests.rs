@@ -922,3 +922,113 @@ fn a_looks_save_reaches_its_reader_and_no_type() {
         Err("the simulation binds no probe or save of a look's 'DUT/mid'".to_string())
     );
 }
+
+/// A simulation of an operating point, a transient and an AC analysis,
+/// whose transient aborted and whose AC analysis followed it: the plots'
+/// reader refuses a cut-short plot in the failure's words unless its caller
+/// asks for one as stored; the simulation's decoding is refused as of the
+/// simulation, whatever plot it reaches first; and a walk of its analyses
+/// says what became of each, and goes on past the abort and past a plot
+/// that ngspice never wrote.
+#[test]
+fn a_cut_short_plot_is_refused_unless_asked_for_and_a_walk_goes_on() {
+    use spec_decode::results::{Fate, Opened};
+    use spec_decode::stages::{Outcome, failure, walk};
+    use stages_testing::{Failing, file};
+
+    let fixture = fixture();
+    let mut pool = Pool::new(&scratch("cut_short"));
+    let aborted = "doAnalyses: TRAN:  Timestep too small; time = 5e-10";
+    let short = Plot::real("tran", &[("time", &[0.0, 5e-10]), ("v(out)", &[0.0, 0.1])]);
+    pool.stage(
+        simulations(&[(
+            "t/0",
+            fixture.clone(),
+            simulation(&[op(), tran(), ac()], &[]),
+        )]),
+        vec![Session {
+            plots: vec![Some(Ok(point())), Some(Ok(short)), None],
+            failed: vec![
+                Failing::aborted(1, aborted),
+                Failing::after(2, &file(0, 1, "tran"), aborted),
+            ],
+            ..Default::default()
+        }],
+    );
+    let stages = pool.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("its session");
+    // The operating point completed; the transient is cut short.
+    assert!(session.cut_short("0_0_op.arrow").is_none());
+    let failed = session.cut_short("0_1_tran.arrow").expect("cut short");
+    assert_eq!(failed.fate, Fate::Aborted);
+    assert!(matches!(
+        session.plot("0_0_op.arrow"),
+        Ok(Some(Opened::Plot(_)))
+    ));
+    assert_eq!(
+        session.plot("0_1_tran.arrow").err(),
+        Some(Unread::Failed(format!(
+            "0_1_tran.arrow of s0_0 is cut short, as its analysis failed: {aborted}"
+        )))
+    );
+    let Ok(Some(Opened::Plot(stored))) = session.plot_as_stored("0_1_tran.arrow") else {
+        panic!("the transient as stored");
+    };
+    assert_eq!(stored.points(), 2);
+    // The simulation is failed, in the abort's words, before any plot is
+    // decoded.
+    assert_eq!(failure(&simulated, &session), Some(failed));
+    let lookup = Lookup::for_fixture(&fixture, &[]).expect("a lookup");
+    assert_eq!(
+        decoded(&simulated, &session, &lookup).err(),
+        Some(Unread::Failed(format!("session k0_0: {aborted}")))
+    );
+    // The walk: each analysis, what became of it, and its plot as stored.
+    let walked = walk(&simulated, &session).expect("walked");
+    let seen: Vec<(usize, &str, &str, Option<&Fate>, bool)> = walked
+        .iter()
+        .map(|found| {
+            (
+                found.index,
+                found.role,
+                found.file.as_str(),
+                match found.outcome {
+                    Outcome::Completed => None,
+                    Outcome::Failed(failed) => Some(&failed.fate),
+                },
+                found.plot.is_some(),
+            )
+        })
+        .collect();
+    let after = Fate::After {
+        abort: vec!["0_1_tran.arrow".to_string()],
+    };
+    assert_eq!(
+        seen,
+        [
+            (0, "op", "0_0_op.arrow", None, true),
+            (1, "tran", "0_1_tran.arrow", Some(&Fate::Aborted), true),
+            (2, "ac", "0_2_ac.arrow", Some(&after), false),
+        ]
+    );
+    assert_eq!(
+        walked[2].outcome,
+        Outcome::Failed(session.cut_short("0_2_ac.arrow").expect("followed it"))
+    );
+    // A session that records nothing as failed has none.
+    let mut completed = Pool::new(&scratch("completed"));
+    completed.stage(
+        simulations(&[("t/0", fixture.clone(), simulation(&[op()], &[]))]),
+        vec![Session::of(vec![point()])],
+    );
+    let stages = completed.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("its session");
+    assert!(session.failed().is_empty());
+    assert_eq!(failure(&simulated, &session), None);
+}

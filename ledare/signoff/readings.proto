@@ -196,6 +196,15 @@ message PoolReadings {
       // start, the last alone, are a suffix, but whose rows at or before it,
       // 0 and 2, aren't a prefix).
       Stored stored = 6;
+      // Of a DC state or an activity whose stored entry's simulation
+      // failed, as its session records it: the failure's words, ngspice's
+      // (spec_decode's `stages::failure`), which the readings action writes
+      // at each condition that the stored entry stands for, a group's later
+      // ones naming it (`same_as`), where it once recorded one failure of
+      // the pool's part (proposals/looks.md, step 11). A check that reads it
+      // fails its action, as a check that can't run does
+      // (signoff/readings.rs's `failed`).
+      string failed = 7;
     }
   }
 

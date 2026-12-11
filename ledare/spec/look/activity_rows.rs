@@ -11,7 +11,10 @@
 //!   as the use writes it, and as its stored entry simulated it, which
 //!   differ in their passive corner where the entry stands for several
 //!   conditions that differ only in it. It has no figures: what sign-off
-//!   reads of it is in its report.
+//!   reads of it is in its report. Its status is `measured`, or, where its
+//!   stored entry's session records an analysis of it as failed, `aborted`
+//!   or `failed after`, with ngspice's words and the log's tail
+//!   (proposals/looks.md, step 11).
 //! - **Its plots are its stored entry's**, found by the entry's invocation in
 //!   the pool's plan, `bench/<k>`, so that the conditions that share a
 //!   stored entry share its plot, and within a query name one file of it
@@ -38,7 +41,7 @@ use spec_format::model::{Look, element};
 use spec_format::{At, Formulas};
 
 use super::bias::DeviceRow;
-use super::{CallRow, Files, Given, PlotRow, Reading, Shared};
+use super::{CallRow, Files, Given, PlotRow, Reading, Shared, call_failure};
 use crate::Fault;
 use crate::activities::{ChosenActivity, stored as stored_entry};
 use crate::columns::{Columns, Context};
@@ -97,7 +100,10 @@ pub(super) fn rows<'c>(
                 call.stored, call.id
             ))]);
         };
-        calls.push(CallRow::of_activity(name, call));
+        let mut row = CallRow::of_activity(name, call);
+        row.failed = call_failure(stored, &invocation.history)
+            .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
+        calls.push(row);
         // A capture has no axis, so a query of the bias point is exported
         // whole and its window isn't evaluated, as a test's query's isn't
         // (proposals/looks.md, step 13).
