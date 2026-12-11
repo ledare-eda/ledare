@@ -4071,6 +4071,7 @@ fn accesses_bounded<'a>(
         shape_rows: &held_rows.shape_rows,
         shape_tops: &held_rows.shape_tops,
         shape_frames: &held_rows.shape_frames,
+        pin_frames: &held_rows.pin_frames,
         rows_at: &held_rows.rows_at,
     };
     (access_choice, lanes)

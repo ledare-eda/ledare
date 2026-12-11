@@ -6826,8 +6826,11 @@ offset of the frame that its obstacle moves with, as a bound below or above
 holds its y from its row's; a decision carries it as one (`LandingBound`, whose
 `frame` and `frame_offset` it reads), and the draw pass holds it moved by as
 much as the frame moved (`held_bounds`). A fixed lane, its least and most x one,
-reads every metal beside its window as obstructing and every overlap at that x,
-as before, so no layout's lowering moves. *Rejected:* reserving the whole swept
+reads every same-frame metal beside its window (and any cross-frame metal
+overlapping the window in x) as obstructing, and every overlap at that x, as
+before, while a cross-frame obstacle strictly to one side of the window emits
+that side's frame-relative bound so the solver or room can part the frames;
+existing layouts' lowering does not move. *Rejected:* reserving the whole swept
 lane against metal beside the window, as
 proposals/lowering_construction_choices.md's section 3 first planned (a wide
 window beside a neighbour's strap would be refused where the landing fits beside

@@ -385,6 +385,7 @@ pub struct Lanes<'a> {
     pub shape_rows: &'a Ordered<Shape, String>,
     pub shape_tops: &'a Ordered<Shape, String>,
     pub shape_frames: &'a Ordered<Shape, String>,
+    pub pin_frames: &'a Ordered<String, String>,
     pub rows_at: &'a Ordered<String, i64>,
 }
 
@@ -405,6 +406,7 @@ pub struct OwnedLanes {
     shape_rows: Ordered<Shape, String>,
     shape_tops: Ordered<Shape, String>,
     shape_frames: Ordered<Shape, String>,
+    pin_frames: Ordered<String, String>,
     rows_at: Ordered<String, i64>,
 }
 
@@ -423,6 +425,7 @@ impl Lanes<'_> {
             shape_rows: self.shape_rows.clone(),
             shape_tops: self.shape_tops.clone(),
             shape_frames: self.shape_frames.clone(),
+            pin_frames: self.pin_frames.clone(),
             rows_at: self.rows_at.clone(),
         }
     }
@@ -444,6 +447,7 @@ impl OwnedLanes {
             shape_rows: &self.shape_rows,
             shape_tops: &self.shape_tops,
             shape_frames: &self.shape_frames,
+            pin_frames: &self.pin_frames,
             rows_at: &self.rows_at,
         }
     }
@@ -509,14 +513,15 @@ fn runs_to(segment: &Segment, side: &EnumValue<AccessSide>) -> bool {
     }
 }
 
-/// `access`'s pin's terminal, the frame variable of its covering native bar,
-/// the least and the most x of its landing's point, from its pads, which the
-/// pin's window holds it between (graph_footprints.rs's `window`), the two
-/// equal where the window is as wide as the escape's end, and the landing's
-/// envelope about its point; a LayoutError for an access without a native pin,
-/// a via, a vertical side, native metal of its net over its window, its
-/// straight escape, a window narrower than the escape's end, or an envelope of
-/// vias on its landing's track.
+/// `access`'s pin's terminal, the pin's frame variable (`pin_frames`, matching
+/// `graph_footprints::window`), the least and the most x of its landing's
+/// point, from its pads, which the pin's window holds it between
+/// (graph_footprints.rs's `window`), the two equal where the window is as wide
+/// as the escape's end, and the landing's envelope about its point; a
+/// LayoutError for an access without a native pin, a via, a vertical side,
+/// native metal of its net over its window, its straight escape, a window
+/// narrower than the escape's end, or an envelope of vias on its landing's
+/// track.
 fn access_lane<S: Solver + Clone>(
     lanes: &Lanes,
     proofs: &mut Constraints<S>,
@@ -536,14 +541,14 @@ fn access_lane<S: Solver + Clone>(
         return refused("access needs a native pin, via and vertical side");
     }
     let terminal = terminal.clone();
-    let Some(cover) = lanes.placed_shapes.iter().find(|s| {
+    if !lanes.placed_shapes.iter().any(|s| {
         s.layer == terminal.layer && s.net == terminal.net && s.rect.contains(&terminal.rect)
-    }) else {
+    }) {
         return refused("native access window is not covered by existing same-net metal");
-    };
+    }
     let pin_frame = lanes
-        .shape_frames
-        .get(cover)
+        .pin_frames
+        .get(access.pin.as_str())
         .map_or("$zero", String::as_str)
         .to_string();
     if !lanes.graph.segments.iter().any(|s| {

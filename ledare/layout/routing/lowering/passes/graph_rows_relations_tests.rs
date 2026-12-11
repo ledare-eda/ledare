@@ -1566,6 +1566,7 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
                 shape_rows: &none,
                 shape_tops: &none,
                 shape_frames: &none,
+                pin_frames: Box::leak(Box::new(Ordered::new())),
                 rows_at: &Ordered::new(),
             };
             let mut proofs_cs = constraints(&[]);
@@ -1658,7 +1659,8 @@ fn wide_graph() -> Graph {
 /// The lanes of `wide_graph`'s access from the native m1 `window` of the
 /// net x, which its own metal covers (`placed`), the escape's end 200 nm
 /// wide and the landing's pad 300 nm, with the metal `drawn`, which moves
-/// with the frames that `shape_frames` names, at `rows_at`.
+/// with the frames that `shape_frames` names, the pin's frame from
+/// `pin_frames`, at `rows_at`.
 #[allow(clippy::too_many_arguments)]
 fn wide_lanes<'a>(
     tech: &'a Tech,
@@ -1668,6 +1670,7 @@ fn wide_lanes<'a>(
     placed: &'a [Shape],
     drawn: &[Shape],
     shape_frames: &'a Ordered<Shape, String>,
+    pin_frames: &'a Ordered<String, String>,
     rows_at: &'a Ordered<String, i64>,
     spaced: &'a Asked,
 ) -> Lanes<'a> {
@@ -1693,6 +1696,7 @@ fn wide_lanes<'a>(
         shape_rows: Box::leak(Box::new(Ordered::new())),
         shape_tops: Box::leak(Box::new(Ordered::new())),
         shape_frames,
+        pin_frames,
         rows_at,
     }
 }
@@ -1715,6 +1719,7 @@ fn a_wide_windows_landing_is_bounded_beside_it_to_the_part_of_its_lane_left_clea
     let nodes = nodes_of_graph(&graph);
     let spaced = Asked::default();
     let none = Ordered::new();
+    let no_pins = Ordered::new();
     let wide = shape("m1", (0, 0, 2000, 400), "x");
     let fixed = shape("m1", (0, 0, 200, 400), "x");
     let on_left = shape("m1", (-300, 100, -100, 300), "y");
@@ -1782,7 +1787,7 @@ fn a_wide_windows_landing_is_bounded_beside_it_to_the_part_of_its_lane_left_clea
             let placed = vec![(*window).clone()];
             let at = Ordered::new();
             let lanes = wide_lanes(
-                &tech, &graph, &nodes, window, &placed, drawn, &none, &at, &spaced,
+                &tech, &graph, &nodes, window, &placed, drawn, &none, &no_pins, &at, &spaced,
             );
             match access_bounds(&lanes, &mut constraints(&[]), None, None) {
                 Ok((edges, bounds)) => {
@@ -1826,8 +1831,9 @@ fn a_landings_bound_beside_its_window_is_held_moved_with_its_obstacles_frame() {
         shape("m1", (2100, 100, 2300, 300), "z"),
     ];
     let (frames, at) = read_at(&obstacles, 300);
+    let no_pins = Ordered::new();
     let lanes = wide_lanes(
-        &tech, &graph, &nodes, &window, &placed, &obstacles, &frames, &at, &spaced,
+        &tech, &graph, &nodes, &window, &placed, &obstacles, &frames, &no_pins, &at, &spaced,
     );
     let pinned = [("$frame.f", 300)];
     let (_, bounds) =
@@ -1856,7 +1862,7 @@ fn a_landings_bound_beside_its_window_is_held_moved_with_its_obstacles_frame() {
     let placed = vec![window.clone()];
     let (frames, at) = read_at(&moved, 500);
     let again = wide_lanes(
-        &tech, &graph, &nodes, &window, &placed, &moved, &frames, &at, &spaced,
+        &tech, &graph, &nodes, &window, &placed, &moved, &frames, &no_pins, &at, &spaced,
     );
     let (held_edges, held) = held_bounds(&again, &read).expect("the bounds held");
     assert_eq!(
@@ -1921,6 +1927,7 @@ fn cross_frame_side_bounds_defer_to_solver_and_do_not_prune_vertical_bounds() {
         ("$frame.left".to_string(), 0),
         ("$frame.right".to_string(), 0),
     ]);
+    let left_pin = ordered(vec![("pa".to_string(), "$frame.left".to_string())]);
     let lanes = wide_lanes(
         &tech,
         &graph,
@@ -1929,6 +1936,7 @@ fn cross_frame_side_bounds_defer_to_solver_and_do_not_prune_vertical_bounds() {
         &placed_narrow,
         &drawn_narrow,
         &cross_frames,
+        &left_pin,
         &at,
         &spaced,
     );
@@ -1975,6 +1983,7 @@ fn cross_frame_side_bounds_defer_to_solver_and_do_not_prune_vertical_bounds() {
         &placed_narrow,
         &drawn_narrow,
         &same_frames,
+        &left_pin,
         &at,
         &spaced,
     );
@@ -2001,6 +2010,7 @@ fn cross_frame_side_bounds_defer_to_solver_and_do_not_prune_vertical_bounds() {
         &placed_narrow,
         std::slice::from_ref(&close_right),
         &close_frames,
+        &left_pin,
         &at,
         &spaced,
     );
@@ -2037,6 +2047,7 @@ fn cross_frame_side_bounds_defer_to_solver_and_do_not_prune_vertical_bounds() {
         &placed_wide,
         &drawn_wide,
         &wide_cross_frames,
+        &left_pin,
         &at,
         &spaced,
     );
@@ -2066,6 +2077,7 @@ fn cross_frame_side_bounds_defer_to_solver_and_do_not_prune_vertical_bounds() {
         &placed_wide,
         &drawn_wide,
         &wide_same_frames,
+        &left_pin,
         &at,
         &spaced,
     );
@@ -2078,6 +2090,61 @@ fn cross_frame_side_bounds_defer_to_solver_and_do_not_prune_vertical_bounds() {
             .collect::<Vec<_>>(),
         [(BoundSide::Left, 1850)]
     );
+
+    // 3. Round-2 P1: access_lane must read the pin's frame from `pin_frames`
+    // (same as `window`), not from whichever covering shape happens to appear
+    // first in `placed_shapes`. A pin in `$frame.right` with landing interval
+    // `[100, 180]` covered by both a fixed bar (`$zero`) and a frame-owned bar
+    // (`$frame.right`), beside a fixed left obstacle requiring `L.x >= 200`,
+    // must emit the cross-frame Right bound and solve with `$frame.right >= 20`
+    // in BOTH cover orders.
+    let fixed_cover = shape("m1", (-10, -10, 290, 410), "x");
+    let frame_cover = narrow.clone();
+    let fixed_left = shape("m1", (-290, 100, -90, 300), "y");
+    let cover_shape_frames = ordered(vec![(frame_cover.clone(), "$frame.right".to_string())]);
+    let right_pin = ordered(vec![("pa".to_string(), "$frame.right".to_string())]);
+    for covers in [
+        vec![fixed_cover.clone(), frame_cover.clone()],
+        vec![frame_cover.clone(), fixed_cover.clone()],
+    ] {
+        let lanes = wide_lanes(
+            &tech,
+            &graph,
+            &nodes,
+            &narrow,
+            &covers,
+            std::slice::from_ref(&fixed_left),
+            &cover_shape_frames,
+            &right_pin,
+            &at,
+            &spaced,
+        );
+        let (edges, bounds) =
+            access_bounds(&lanes, &mut constraints(&[]), None, None).expect("cover-order bound");
+        assert_eq!(
+            bounds.iter().map(|b| (b.side, b.limit)).collect::<Vec<_>>(),
+            [(BoundSide::Right, 200)]
+        );
+        let mut cs = constraints(&[]);
+        cs.add("$zero", "$frame.right", 0, "non-negative", &[], "")
+            .expect("add");
+        cs.add("$frame.right", "L.x", 100, "window low", &[], "")
+            .expect("add");
+        cs.add("L.x", "$frame.right", -180, "window high", &[], "")
+            .expect("add");
+        for e in &edges {
+            cs.add(&e.before, &e.after, e.distance, &e.reason, &[], "")
+                .expect("add");
+        }
+        assert_eq!(
+            cs.distance("$zero", "$frame.right").expect("dist"),
+            Some(20)
+        );
+        cs.add("$frame.right", "$zero", -20, "at +20 nm", &[], "")
+            .expect("add");
+        assert_eq!(cs.distance("$zero", "L.x").expect("low"), Some(200));
+        assert_eq!(cs.distance("L.x", "$zero").expect("high"), Some(-200));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -3353,6 +3420,7 @@ fn an_accesss_lane_and_its_landings_pad_hold_their_widths_in_64_bits() {
             shape_rows: &none,
             shape_tops: &none,
             shape_frames: &none,
+            pin_frames: Box::leak(Box::new(Ordered::new())),
             rows_at: &Ordered::new(),
         };
         assert_eq!(
@@ -3439,6 +3507,7 @@ fn an_accesss_bounds_above_and_below_are_held_in_64_bits() {
             shape_rows: &none,
             shape_tops: &none,
             shape_frames: &none,
+            pin_frames: Box::leak(Box::new(Ordered::new())),
             rows_at: &Ordered::new(),
         };
         assert_eq!(
@@ -4798,6 +4867,7 @@ fn held_lanes<'a>(
         // No shape whose top another row stands by.
         shape_tops: Box::leak(Box::new(Ordered::new())),
         shape_frames,
+        pin_frames: Box::leak(Box::new(Ordered::new())),
         rows_at,
     }
 }

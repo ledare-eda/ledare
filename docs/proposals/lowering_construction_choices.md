@@ -1022,8 +1022,10 @@ are refused, while bounds from different frames are both emitted so the solver
 or room can widen the frame gap; metal below and above the window, and metal of
 the net that the landing would join by a sliver (`unjoinable`, by the overlap's
 concavity in x), are pruned against the narrowed part only when the side
-blockers and vertical obstacle move with the pin's frame. A fixed lane reads as
-before, so no block's layout golden moves.
+blockers and vertical obstacle move with the pin's frame. A fixed lane reads
+same-frame side metal and vertical overlaps as before (while also allowing a
+cross-frame obstacle strictly beside the window to emit a frame-relative bound),
+so no block's layout golden moves.
 
 Rows still place a transistor's contacts and gate straps one escape wide, so
 Stick's accesses keep fixed lanes, and family 1's partial-overlap trigger opens
