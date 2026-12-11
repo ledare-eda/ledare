@@ -6343,48 +6343,48 @@ expression over the rows of one plot, ...", above), as float64 in its unit, a
 complex vector as its two parts, in the format of a simulated plot, which
 `waveforms_write` writes; calls of one query that read one stored plot in one
 range of rows name one file where their columns read the same values alike at
-every row (step 13), and two queries never share one. A plot's table doesn't
-state the block and the PDK, as `waveforms_write` writes a plot's schema's
-metadata alone, and an edit of it would simulate every session again, as the
-kernel links it; it is deferred to step 12, which changes those files anyway. No
-row is thinned: a window keeps the solver's rows from the last at or before its
-start to the first at or after its stop, of a transient's time or an AC
-analysis's frequency, and a plot of neither, a DC sweep's or an operating
-point's, is exported whole. A call's plots are read by a walk of its
-simulations' analyses that records each one's outcome and goes on
-(`stages::walk`), where the runner's `stages::plots` stops at the first plot
-missing or of no bytes, a break's second run's plot among them, of role `shunt`,
-an AC plot of its own beside its first run's, `ac`, whose window it takes (the
-walk names each plot of `Outputs` but a noise analysis's totals, which the look
-reads beside its spectrum, and the capture, a query of the bias point's): of an
-analysis that failed, its plot is read as stored (`Session::plot_as_stored`),
-the window keeps the rows stored within it, none where the abort came before its
-start and none refused outside them, and a plot that ngspice never wrote, or of
-no rows, is a row of none, with no file. The action holds what the check can't,
-each by the query's name: a call that the pool didn't plan; a term that a call's
-simulation doesn't save, in any stage; a window of another axis than a plot's,
-or outside what a plot stored, with the range that it stored; a name of `named`
-that no simulation of the query's calls has, in any stage, below; and columns of
-calls that run noise alone. A query of the bias point is built since step 6 ("A
-look's query of the bias point, ...", below), a query that simulates since step
-8 ("A query of a look's that simulates is planned in a pool of the look's own,
-...", below), and an activity's query since step 7 ("An activity's query reads
-the block's electromigration pool through what its first round publishes of its
-entries, ...", below). The action reads the look, the bench, the spec, the
-types' descriptions and a pool's block under test, the pool's last round's plan,
-each stage's index and simulations, its results' directories and its collected
-extractions, ordered after the removal of its stale results through the last
-plan, as every reader outside a pool is, and maps each plot as the runner's
-readers do: of the spec's pool, none of a look whose target reads no spec pool,
-of the look's own, each flag `--own-...`, none of a look that plans none, and of
-the electromigration pool, each flag `--electromigration-...`, but the
-extractions, which it has none of, with what its first round published of its
-entries, none of a look that reads no activity. The tables are the target's
-declared outputs, so a build that names the look with
-`--remote_download_outputs=toplevel` downloads them and no plot or session
-result of the pool where the tables' action is a hit of the remote cache or runs
-remotely, as leg 7 of the proposal's worked exploration showed against an HTTP
-remote cache (proposals/looks.md, step 5). Where the tables' action runs
+every row (step 13), and two queries never share one. A plot's table states the
+block and the PDK, as every table does, through the keys that `waveforms_write`
+adds to a plot's schema since step 12, which changed the writer that the kernel
+links anyway, and a plot's table of a plot that is cut short is marked as its
+stored plot is (`ledare.waveforms.failed`). No row is thinned: a window keeps
+the solver's rows from the last at or before its start to the first at or after
+its stop, of a transient's time or an AC analysis's frequency, and a plot of
+neither, a DC sweep's or an operating point's, is exported whole. A call's plots
+are read by a walk of its simulations' analyses that records each one's outcome
+and goes on (`stages::walk`), where the runner's `stages::plots` stops at the
+first plot missing or of no bytes, a break's second run's plot among them, of
+role `shunt`, an AC plot of its own beside its first run's, `ac`, whose window
+it takes (the walk names each plot of `Outputs` but a noise analysis's totals,
+which the look reads beside its spectrum, and the capture, a query of the bias
+point's): of an analysis that failed, its plot is read as stored
+(`Session::plot_as_stored`), the window keeps the rows stored within it, none
+where the abort came before its start and none refused outside them, and a plot
+that ngspice never wrote, or of no rows, is a row of none, with no file. The
+action holds what the check can't, each by the query's name: a call that the
+pool didn't plan; a term that a call's simulation doesn't save, in any stage; a
+window of another axis than a plot's, or outside what a plot stored, with the
+range that it stored; a name of `named` that no simulation of the query's calls
+has, in any stage, below; and columns of calls that run noise alone. A query of
+the bias point is built since step 6 ("A look's query of the bias point, ...",
+below), a query that simulates since step 8 ("A query of a look's that simulates
+is planned in a pool of the look's own, ...", below), and an activity's query
+since step 7 ("An activity's query reads the block's electromigration pool
+through what its first round publishes of its entries, ...", below). The action
+reads the look, the bench, the spec, the types' descriptions and a pool's block
+under test, the pool's last round's plan, each stage's index and simulations,
+its results' directories and its collected extractions, ordered after the
+removal of its stale results through the last plan, as every reader outside a
+pool is, and maps each plot as the runner's readers do: of the spec's pool, none
+of a look whose target reads no spec pool, of the look's own, each flag
+`--own-...`, none of a look that plans none, and of the electromigration pool,
+each flag `--electromigration-...`, but the extractions, which it has none of,
+with what its first round published of its entries, none of a look that reads no
+activity. The tables are the target's declared outputs, so a build that names
+the look with `--remote_download_outputs=toplevel` downloads them and no plot or
+session result of the pool where the tables' action is a hit of the remote cache
+or runs remotely, as leg 7 of the proposal's worked exploration showed against
+an HTTP remote cache (proposals/looks.md, step 5). Where the tables' action runs
 locally, as a new or edited look's first build against a cache alone does, it
 reads the pool's results' directories, plots and sessions' results among them,
 and they arrive. It also downloads what any other action that runs locally
@@ -6526,13 +6526,14 @@ device, as the listing lists none. The library reads the column
 (`ledare.spec.look.tables.solved`). Its terms are still found by the bindings. A
 query that simulates reads the bias point alike since step 8, of its own pool's
 stages ("A query of a look's that simulates is planned in a pool of the look's
-own, ...", below). The mark of a capture that follows an aborted analysis is
-step 12's. *Rejected:* the capture's plot exported whole (a reader names the
-nets that it wants, as of an analysis's plot, and a capture of an extracted
-block holds thousands); a term held to the type's probes, as an analysis's (the
-capture holds every schematic net that a deck could name, which is why a query
-reads it); one table of every capture of a query (a call of several simulations
-has several captures, each a stored plot, as `plots.arrow` lists them); a device
+own, ...", below). A capture that follows an aborted analysis in its reading is
+recorded so and its plot marked (step 12), and its table is marked too.
+*Rejected:* the capture's plot exported whole (a reader names the nets that it
+wants, as of an analysis's plot, and a capture of an extracted block holds
+thousands); a term held to the type's probes, as an analysis's (the capture
+holds every schematic net that a deck could name, which is why a query reads
+it); one table of every capture of a query (a call of several simulations has
+several captures, each a stored plot, as `plots.arrow` lists them); a device
 named by its card alone (after layout a schematic device is several cards, which
 the view's join already names); a unit inferred from a quantity's first letter
 (`cd` is a capacitance and `id` a current); a null of a capture that wasn't
@@ -8633,7 +8634,9 @@ decodes names its plot, the in-process callers' and the test facade's too.**
 `spec_runner extract`, `advance` and the spec view's `figure_requests` read a
 session's results as they did, holding what it read back of each finger's stress
 to the estimate and opening each analysis's plot, its Arrow file mapped and
-checked whole but its values, so that they refuse, before any type runs, what
+checked whole but its values, a plot that its session records as cut short
+refused as of the simulation, which a look's tables alone read, as stored
+(proposals/looks.md, step 12), so that they refuse, before any type runs, what
 they refused, in the same words: a result missing or of another request, a plot
 that isn't there, of no bytes, of another analysis or that the reader refuses,
 and a vector that the fixture needs that the plot lacks (`stage_results`); but
@@ -8830,17 +8833,20 @@ seeds are measured, as a seed reads the circuit again. The plots' reader refuses
 a plot of a failed analysis, cut short, unless its caller asks for one as stored
 (`Session::plot` and `Session::plot_as_stored`), so that a reader that never
 asked what became of an analysis can't measure one that failed. A session's
-result records the failure from step 12 of proposals/looks.md; until then a test
-gives one to the readers (`Stages::recording`), and a simulation that fails
-fails its solver's action, as before. *Rejected:* the read-back held in a Python
-program of the framework's beside the types' (a Python start each round, for
-arithmetic); held after the extraction (a type would read results that its
-netlist's stress didn't give); a failed simulation failing an advance's round,
-as a result that the data doesn't give does (one failed call would stop every
-other call's search, and the build's failure would be the action's, which no
-cache keeps); the failure's words kept in the round's plan (each reader reads
-the session's record, which holds them, as the extraction of a call that a
-search didn't advance must).
+result records the failure (`SessionResult.failed`, step 12 of
+proposals/looks.md), which `Session::read` reads, and each plot of a failed
+analysis is marked, which `waveforms_read` refuses unless asked for one as
+stored, a second refusal beside the record's; a test gives a reader a failure by
+the session's result alone, as a solve program writes it
+(`stages_testing::Failing`, `Pool::record`), no reader taking one otherwise.
+*Rejected:* the read-back held in a Python program of the framework's beside the
+types' (a Python start each round, for arithmetic); held after the extraction (a
+type would read results that its netlist's stress didn't give); a failed
+simulation failing an advance's round, as a result that the data doesn't give
+does (one failed call would stop every other call's search, and the build's
+failure would be the action's, which no cache keeps); the failure's words kept
+in the round's plan (each reader reads the session's record, which holds them,
+as the extraction of a call that a search didn't advance must).
 
 **The runner writes each shard's report of a spec check as the Python check
 wrote it, in an action of its own after the extractions (`spec_runner report`),

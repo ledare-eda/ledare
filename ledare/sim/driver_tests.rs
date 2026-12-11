@@ -843,3 +843,78 @@ fn the_caller_is_asked_by_a_deadline_whatever_comes_on_the_pipes() {
         gaps.len()
     );
 }
+
+/// A session whose result records an analysis that failed, which the solve
+/// program wrote whole and exited 0 of, is a session that fails, in the
+/// record's words: the first that it records, by its plots, ngspice's
+/// words and the end of its log, of one that followed an abort the abort's
+/// plots too; a session that records none is solved.
+#[test]
+fn a_session_whose_result_records_a_failure_fails_in_its_words() {
+    use buffa::Message;
+    use session_buffa_proto::ledare::sim::failed_analysis::Fate;
+    use session_buffa_proto::ledare::sim::{FailedAnalysis, SessionResult};
+
+    let here = scratch("recorded");
+    let directory = here.join("session");
+    let request = here.join("request.binpb");
+    let solve_program = recording_solve(&here, &here.join("seen"));
+    let solving = Solving {
+        request: &request,
+        plots: &[],
+        model_root: &here,
+        ngspice: OsStr::new("ngspice"),
+        environment: &[],
+        timeout: None,
+        directory: &directory,
+        program: &solve_program,
+    };
+    let aborted = FailedAnalysis {
+        plots: vec!["2_0.arrow".to_owned()],
+        fate: Fate::ABORTED.into(),
+        words: "doAnalyses: TRAN:  Timestep too small\ntran simulation(s) aborted".to_owned(),
+        log: "the log".to_owned(),
+        ..Default::default()
+    };
+    for (failed, words) in [
+        (
+            vec![aborted.clone()],
+            "ngspice aborted the analysis of 2_0.arrow:\ndoAnalyses: TRAN:  Timestep too \
+             small\ntran simulation(s) aborted\nthe log",
+        ),
+        (
+            vec![
+                FailedAnalysis {
+                    plots: vec!["m1_0_0.arrow".to_owned()],
+                    fate: Fate::AFTER.into(),
+                    abort: vec!["m0_0_0.arrow".to_owned()],
+                    ..aborted.clone()
+                },
+                aborted.clone(),
+            ],
+            "the analysis of m1_0_0.arrow followed one that ngspice aborted in the same reading \
+             of the circuit, of m0_0_0.arrow:\ndoAnalyses: TRAN:  Timestep too small\ntran \
+             simulation(s) aborted\nthe log",
+        ),
+    ] {
+        let _ = fs::remove_dir_all(&directory);
+        let result = SessionResult {
+            request_digest: "digest".to_owned(),
+            failed,
+            ..Default::default()
+        };
+        // The stand-in writes its request's bytes as the session's result.
+        fs::write(&request, result.encode_to_vec()).unwrap();
+        assert_eq!(
+            described(&solve(&solving, &mut never).unwrap_err()),
+            ("failed", words.to_owned())
+        );
+    }
+    let _ = fs::remove_dir_all(&directory);
+    let result = SessionResult {
+        request_digest: "digest".to_owned(),
+        ..Default::default()
+    };
+    fs::write(&request, result.encode_to_vec()).unwrap();
+    solve(&solving, &mut never).unwrap();
+}

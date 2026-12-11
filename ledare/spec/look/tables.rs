@@ -4,12 +4,12 @@
 //! A look's tables of its test's queries (proposals/looks.md, step 4; "The
 //! tables"), of its queries that simulate, of its own pool (step 8), and of
 //! its activities' queries, of the block's electromigration pool (step 7,
-//! activity_rows.rs): a directory of Arrow IPC files, the metadata of `calls.arrow`,
-//! `figures.arrow` and `plots.arrow` stating the block and the PDK. A plot's
-//! table, `plots/<n>.arrow`, states neither, as `waveforms_write` writes a
-//! plot's schema's metadata alone, and an edit of it would simulate every
-//! session again, as the kernel links it: deferred to step 12, which
-//! changes those files anyway.
+//! activity_rows.rs): a directory of Arrow IPC files, the metadata of each,
+//! `calls.arrow`, `figures.arrow`, `plots.arrow` and each plot's table,
+//! `plots/<n>.arrow`, stating the block and the PDK, a plot's table through
+//! the keys that `waveforms_write` adds to a plot's schema (step 12), with
+//! the mark of a plot that is cut short, as its stored plot's
+//! (`waveforms_write::FAILED_KEY`).
 //!
 //! - `calls.arrow`, a row for each call that a query exports, keyed by the
 //!   query and the call's id, `<test>/<index>/<measure>/<sample>`, or of a
@@ -100,7 +100,7 @@ use spec_runner::results::{Failed, Fate, Opened};
 use spec_runner::stages::{self, Labels, Outcome, Session, Simulated, role};
 use waveforms_read::{Series, Values as Vectors, Waveforms};
 use waveforms_table::{Column, Table, Values, write_table};
-use waveforms_write::{Plot, Vector, write_columns};
+use waveforms_write::{FAILED_KEY, Plot, Vector, write_columns_with};
 
 use crate::Fault;
 use crate::activities::{ActivityCall, ChosenActivity, Published, published, unpublished};
@@ -379,11 +379,48 @@ type Rows<'c> = (
     Vec<DeviceRow>,
 );
 
-/// Where the plots' tables are written: their directory, `plots`, and the
-/// next file's number, from 0, across the look's queries.
+/// Where the plots' tables are written: their directory, `plots`, the next
+/// file's number, from 0, across the look's queries, and the keys of each
+/// one's schema's metadata, the block's and the PDK's.
 struct Files<'o> {
     directory: &'o Path,
     next: usize,
+    keys: Vec<(String, String)>,
+}
+
+impl Files<'_> {
+    /// Writes `plot` of `columns`, its next file, with its keys and, of a
+    /// plot that is cut short, `mark`, its stored plot's; and gives its
+    /// path within the tables, `plots/<n>.arrow`.
+    fn write(
+        &mut self,
+        plot: &Plot,
+        mark: Option<&str>,
+        columns: &[&[f64]],
+    ) -> Result<String, String> {
+        let name = format!("plots/{}.arrow", self.next);
+        let path = self.directory.join(format!("{}.arrow", self.next));
+        self.next += 1;
+        let mut keys: Vec<(&str, &str)> = self
+            .keys
+            .iter()
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        keys.extend(mark.map(|mark| (FAILED_KEY, mark)));
+        let output = File::create(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        write_columns_with(plot, &keys, columns, output)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        Ok(name)
+    }
+}
+
+/// The keys of the metadata of each of a look's tables: its block's label
+/// and its PDK.
+fn keys(given: &Given) -> Vec<(String, String)> {
+    vec![
+        ("ledare.look.block".to_string(), given.block.to_string()),
+        ("ledare.look.pdk".to_string(), given.pdk.to_string()),
+    ]
 }
 
 /// The tables of `look`'s queries, `chosen` with their calls
@@ -422,6 +459,7 @@ pub fn tables(
     let mut files = Files {
         directory: &plots,
         next: 0,
+        keys: keys(given),
     };
     let mut calls = Vec::new();
     let mut figures = Vec::new();
@@ -484,10 +522,7 @@ pub fn tables(
     if !faults.is_empty() {
         return Err(faults);
     }
-    let metadata = vec![
-        ("ledare.look.block".to_string(), given.block.to_string()),
-        ("ledare.look.pdk".to_string(), given.pdk.to_string()),
-    ];
+    let metadata = keys(given);
     let written = [
         (
             "calls.arrow",
@@ -1103,14 +1138,8 @@ impl Reading<'_> {
             complex: plot.complex(),
             vectors,
         };
-        let name = format!("plots/{}.arrow", files.next);
-        let path = files.directory.join(format!("{}.arrow", files.next));
-        files.next += 1;
-        let output = File::create(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         let slices: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
-        write_columns(&table, &slices, output)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
-        Ok(name)
+        files.write(&table, plot.failed(), &slices)
     }
 }
 

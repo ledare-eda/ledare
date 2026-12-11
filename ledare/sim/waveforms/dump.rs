@@ -10,13 +10,17 @@
 //! plot <name>
 //! complex <true|false>
 //! points <points>
+//! key <key> <value>
 //! vector <position> <kind> <name>
 //! <point> <real bits> <imaginary bits>
 //! first <position> <name>
 //! last <position> <name>
 //! ```
 //!
-//! a vector's lines in its order, each value as the 16 hexadecimal digits of
+//! each key that its writer's caller added to its schema's metadata, in
+//! their order, the mark of a plot of an analysis that failed among them
+//! (`waveforms_write::FAILED_KEY`), whose plot it reads as stored; a
+//! vector's lines in its order, each value as the 16 hexadecimal digits of
 //! its bits, a real plot's imaginary parts 0; then, for each name that the
 //! plot holds, the positions of its first and last vectors. It fails where a
 //! value isn't borrowed from the file's map, or a vector's values read as
@@ -63,12 +67,15 @@ fn dumped(path: &str) -> Result<String, String> {
     // through it are gone; a process of this user that opened it while it
     // was empty could write through that, which the framework, trusting its
     // own user's processes, doesn't guard against (`private_copy`).
-    let file =
-        unsafe { Waveforms::open_file(&copy) }.map_err(|error| format!("{path}: {error}"))?;
+    let file = unsafe { Waveforms::open_file_as_stored(&copy) }
+        .map_err(|error| format!("{path}: {error}"))?;
     let mut out = String::new();
     let _ = writeln!(out, "plot {}", file.plot());
     let _ = writeln!(out, "complex {}", file.complex());
     let _ = writeln!(out, "points {}", file.points());
+    for (key, value) in file.keys() {
+        let _ = writeln!(out, "key {key} {value}");
+    }
     for (position, vector) in file.vectors().iter().enumerate() {
         let _ = writeln!(out, "vector {position} {} {}", vector.kind, vector.name);
         if file.find(vector).is_none_or(|found| found > position) {

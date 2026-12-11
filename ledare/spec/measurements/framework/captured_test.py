@@ -291,7 +291,8 @@ def _without_capture(
     """`request` as the deck was before the capture: without each seed's
     capture (from its `destroy all` to its `unset` of its variables, and the
     restore of the save list after it), the saves of each device's noise and
-    the writes of the totals, and the outputs of all of them. It keeps the
+    the writes of the totals, and the outputs of all of them, and its
+    sequence of analyses of the plots that it keeps. It keeps the
     noise analyses' points per summary, which the deck had not before the
     capture, as the solver kernel runs no other form of a noise analysis than
     the deck compiler's; the summary adds the totals' plot and leaves the
@@ -325,6 +326,18 @@ def _without_capture(
     found.deck = "\n".join(kept)
     del found.outputs[:]
     found.outputs.extend(o for o in request.outputs if not _CAPTURED.match(o.name))
+    # The sequence of its analyses, each of the plots that it still writes,
+    # by their places among the outputs that it keeps, and no capture.
+    placed = {output.name: at for at, output in enumerate(found.outputs)}
+    for analysis in found.analyses:
+        plots = [
+            placed[request.outputs[plot].name]
+            for plot in analysis.plots
+            if request.outputs[plot].name in placed
+        ]
+        del analysis.plots[:]
+        analysis.plots.extend(plots)
+    del found.captures[:]
     return found
 
 

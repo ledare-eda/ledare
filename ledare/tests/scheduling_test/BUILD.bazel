@@ -37,6 +37,7 @@ ledare_measurement(
 # The bench's types.
 _TYPES = [
     "//ledare/spec/measurements/library:operating_point",
+    "//ledare/spec/measurements/library:propagation_delay",
     ":named_operating_point",
 ]
 

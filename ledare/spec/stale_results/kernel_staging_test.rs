@@ -18,8 +18,28 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use buffa::{EnumValue, Message};
-use request_rust_proto::ledare::toolbox::ngspice::{Output, SessionRequest, Table, output};
+use request_rust_proto::ledare::toolbox::ngspice::{
+    Analysis, Output, SessionRequest, Table, output,
+};
 use stale_results::{is_staging, remove_stale};
+
+/// ngspice's stand-in: it makes the session's directory a symlink to
+/// itself, then states an operating point that aborted of E_ITERLIM (103)
+/// and a write that found nothing to write, and exits 1 after ngspice's
+/// words of a batch whose last analysis aborted.
+const STAND_IN: &str = r#"#!/bin/sh
+ln -s "$TARGET" "$TARGET"
+cat >&2 <<'END'
+ledare-status: op started
+ledare-status: op aborted 103
+Error during 'write': no writable vector found.
+ledare-status: end
+Error: incomplete or empty netlist
+       or no ".plot", ".print", or ".fourier" lines in batch mode;
+no simulations run!
+END
+exit 1
+"#;
 
 /// The kernel's binary, in the test's runfiles.
 fn kernel() -> PathBuf {
@@ -60,7 +80,11 @@ fn the_directory_that_the_kernel_writes_a_session_in_is_one_that_the_removal_spa
     let digest = "0e79b72c";
     let target = results.join(digest);
     let ngspice = directory.join("ngspice");
-    fs::write(&ngspice, "#!/bin/sh\nln -s \"$TARGET\" \"$TARGET\"\n").expect("write the stand-in");
+    // The stand-in states that the request's one analysis, an operating
+    // point, aborted of an iteration limit and wrote nothing, as ngspice
+    // does, so that the kernel records it and goes on to publish the
+    // session, where it finds the symlink.
+    fs::write(&ngspice, STAND_IN).expect("write the stand-in");
     fs::set_permissions(&ngspice, fs::Permissions::from_mode(0o755)).expect("make it runnable");
     let request = directory.join("request.binpb");
     let given = SessionRequest {
@@ -74,6 +98,11 @@ fn the_directory_that_the_kernel_writes_a_session_in_is_one_that_the_removal_spa
             ..Output::default()
         }],
         tables: vec![Table::default()],
+        analyses: vec![Analysis {
+            command: "op".to_string(),
+            plots: vec![0],
+            ..Analysis::default()
+        }],
         ..SessionRequest::default()
     };
     fs::write(&request, given.encode_to_vec()).expect("write the request");

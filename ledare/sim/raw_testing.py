@@ -30,8 +30,10 @@ class Plot:
     """One plot: its name, its variables' names in the file's order, the
     first the sweep, and each variable's values by its name, of a name that
     two variables share the later's; whether it is complex; its variables'
-    kinds, `voltage`, as the header gives them; and its variables' values in
-    its order, each of a repeated name its own."""
+    kinds, `voltage`, as the header gives them; its variables' values in
+    its order, each of a repeated name its own; and, of a plot's Arrow file
+    (session_testing.plot), its mark where it is of an analysis that failed
+    (`ledare.waveforms.failed`), which a raw file has none of."""
 
     name: str
     variables: list[str]
@@ -41,6 +43,7 @@ class Plot:
     in_order: list[npt.NDArray[np.float64] | npt.NDArray[np.complex128]] = field(
         default_factory=list
     )
+    failed: str | None = None
 
 
 def _header(raw: bytes, start: int) -> tuple[dict[str, str], list[str], list[str], int]:

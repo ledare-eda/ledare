@@ -21,14 +21,21 @@ DUMPS = Dumps("", "", "")
 
 class TablesTest(unittest.TestCase):
     def test_each_table_states_the_block_and_the_pdk(self) -> None:
+        stated = {
+            "ledare.look.block": "//ledare/tests/scheduling_test:scheduled",
+            "ledare.look.pdk": "gf180mcuD",
+        }
         for name in ("calls.arrow", "figures.arrow", "plots.arrow", "devices.arrow"):
-            self.assertEqual(
-                DUMPS.table(name).metadata,
-                {
-                    "ledare.look.block": "//ledare/tests/scheduling_test:scheduled",
-                    "ledare.look.pdk": "gf180mcuD",
-                },
-            )
+            self.assertEqual(DUMPS.table(name).metadata, stated)
+        # And each plot's table, which no analysis that failed is.
+        files = {
+            p["file"].strip('"')
+            for p in DUMPS.table("plots.arrow").records()
+            if p["file"] != "null"
+        }
+        self.assertTrue(files)
+        for file in files:
+            self.assertEqual(DUMPS.keys(file), stated, file)
 
     def test_calls_are_chosen_by_where_measure_and_seeds(self) -> None:
         calls = DUMPS.table("calls.arrow").records()

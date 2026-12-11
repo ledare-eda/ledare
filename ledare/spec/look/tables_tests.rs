@@ -296,6 +296,7 @@ fn read_stored(
     let mut files = Files {
         directory: &directory,
         next: 0,
+        keys: Vec::new(),
     };
     let rows = reading.plots(&stored, &mut files, &mut HashMap::new(), "q")?;
     Ok(rows
@@ -443,6 +444,7 @@ fn a_plots_table_is_its_axis_and_its_columns_within_the_window() {
     let mut files = Files {
         directory: &directory,
         next: 0,
+        keys: Vec::new(),
     };
     reading
         .plots(&stored, &mut files, &mut HashMap::new(), "q")
@@ -582,6 +584,7 @@ fn capture_of(
     let mut files = Files {
         directory: &directory,
         next: 0,
+        keys: Vec::new(),
     };
     let (row, devices) = reading.capture(&stored, &mut files, &mut HashMap::new(), "q", "DUT")?;
     Ok((row, devices, directory))
@@ -938,6 +941,7 @@ fn activity_read<T>(
     let mut files = Files {
         directory: &directory,
         next: 0,
+        keys: Vec::new(),
     };
     (read(&reading, &stored, &mut files), directory)
 }
@@ -1075,6 +1079,7 @@ fn a_plots_row_holds_the_name_that_its_type_gave_its_simulation() {
     let mut files = Files {
         directory: &directory,
         next: 0,
+        keys: Vec::new(),
     };
     let mut rows = Vec::new();
     let columns = columns_of(&[]);
@@ -1147,6 +1152,7 @@ fn tables_of(
     let mut files = Files {
         directory: &directory,
         next: 0,
+        keys: Vec::new(),
     };
     reading.plots(&stored, &mut files, &mut HashMap::new(), "q")?;
     Ok(directory)
@@ -1348,6 +1354,7 @@ fn two_supplies(
     let mut files = Files {
         directory: &directory,
         next: 0,
+        keys: Vec::new(),
     };
     let mut named = HashMap::new();
     let mut found = Vec::new();
@@ -1608,6 +1615,7 @@ fn failed_tables(
     let mut files = Files {
         directory: &directory,
         next: 0,
+        keys: Vec::new(),
     };
     let rows = reading
         .plots(&stored, &mut files, &mut HashMap::new(), "q")
@@ -1657,11 +1665,16 @@ fn a_failed_calls_plots_hold_what_was_stored_and_say_what_became_of_each() {
             ("ac", 0, "failed after", None)
         ]
     );
-    // The transient's table holds the rows that were stored.
+    // The transient's table holds the rows that were stored, and is marked
+    // as its stored plot is, which the plots' reader refuses unless asked
+    // for.
     let (_, root) = failed_tables("failed_table", &out, None);
+    let path = root.join("plots").join("0.arrow");
     // SAFETY: the test's own file, which nothing else writes.
-    let table = unsafe { Waveforms::open(&root.join("plots").join("0.arrow")) }
-        .expect("the transient's table");
+    assert!(unsafe { Waveforms::open(&path) }.is_err());
+    // SAFETY: as above.
+    let table = unsafe { Waveforms::open_as_stored(&path) }.expect("the transient's table");
+    assert_eq!(table.failed(), Some("aborted"));
     assert_eq!(table.points(), 3);
     let names: Vec<&str> = table.vectors().iter().map(|v| v.name.as_str()).collect();
     assert_eq!(names, ["time", "v(out)"]);
@@ -1813,11 +1826,10 @@ fn broken_rows(
         .as_option_mut()
         .expect("its outputs")
         .shunt = "0_0_shunt.arrow".to_string();
+    pool.record(stages_testing::ORDINARY, 0, "s0_0", &failed);
     let stored = Stored {
         invocations: BTreeMap::new(),
-        stages: pool
-            .stages()
-            .recording(BTreeMap::from([("s0_0".to_string(), failed)])),
+        stages: pool.stages(),
         extracted: BTreeMap::new(),
     };
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
@@ -1840,6 +1852,7 @@ fn broken_rows(
     let mut files = Files {
         directory: &plots,
         next: 0,
+        keys: Vec::new(),
     };
     reading
         .plots(&stored, &mut files, &mut HashMap::new(), "q")
@@ -1985,6 +1998,7 @@ fn a_looks_save_on_a_cut_short_plot_holds_the_rows_that_were_stored() {
     let mut files = Files {
         directory: &directory,
         next: 0,
+        keys: Vec::new(),
     };
     let rows: Vec<Outcome> = reading
         .plots(&stored, &mut files, &mut HashMap::new(), "q")
@@ -1997,7 +2011,9 @@ fn a_looks_save_on_a_cut_short_plot_holds_the_rows_that_were_stored() {
         [("tran", 3, "aborted", Some("plots/0.arrow".to_string()))]
     );
     // SAFETY: the test's own file, which nothing modifies while it is read.
-    let table = unsafe { Waveforms::open(&directory.join("0.arrow")) }.expect("the plot's table");
+    let table =
+        unsafe { Waveforms::open_as_stored(&directory.join("0.arrow")) }.expect("the plot's table");
+    assert_eq!(table.failed(), Some("aborted"));
     let names: Vec<&str> = table.vectors().iter().map(|v| v.name.as_str()).collect();
     assert_eq!(names, ["time", "v(DUT/tail)", "drop"]);
     let column = |name: &str| -> Vec<f64> {

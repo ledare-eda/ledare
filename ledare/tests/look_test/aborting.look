@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "grows": query(
+            simulate = [bench().growing],
+            conditions = temperatures(27),
+            columns = [v("n"), v("k")],
+            doc = """
+                The fixture's node n growing until ngspice aborts its transient, in a pool of the
+                look's own (proposals/looks.md, "A worked exploration", leg 5): the call is aborted,
+                and its plot holds the rows that ngspice stored, to where it stopped.
+            """,
+        ),
+    },
+)

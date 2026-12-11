@@ -10,12 +10,17 @@ stream, each on a line of its own: that each command that runs an analysis
 `ledare-status: <command> started`, `ledare-status: resume started`, as its
 first statement, before any check that may return; how each analysis ended,
 `ledare-status: <command> <outcome>`, of `completed`, `interrupted`,
-`aborted` and `not-started`, as `dosim` tells them apart; how each `resume`
+`aborted` and `not-started`, as `dosim` tells them apart, an abort with the
+error by which `doAnalyses` failed (`ledare_error`, set in `if_run`,
+spiceif.c), `ledare-status: tran aborted 106`, or 0 where the command failed
+before it ran the analysis; how each `resume`
 ended where it ends as `com_resume` expects, `ledare-status: resume
 <outcome>`, `not-started` where it has no interrupted analysis to go on
-with, and runs the circuit instead; and each file that `write` writes a plot
-to, `ledare-status: write <file>` (rawfile.c). Without it, nothing changes,
-to the byte.
+with, and runs the circuit instead; each file that `write` writes a plot
+to, `ledare-status: write <file>` (rawfile.c); and, of a command of its own,
+`ledare_end` (commands.c, runcoms.c), which a deck runs after each
+analysis's output commands, their end, `ledare-status: end`. Without it,
+nothing changes, to the byte, and `ledare_end` does nothing.
 
 ngspice says that an analysis didn't complete in words of its own, `tran
 simulation(s) aborted`, which a deck's title, its `echo` or its warnings can
@@ -23,31 +28,36 @@ also print, and exits by its last analysis's `sim_status` alone, so that one
 that it aborted or interrupted before a later one completed leaves no trace
 in its exit status. The solver's kernel sets LEDARE_STATUS and reads these
 lines on ngspice's error stream, where a deck's title, `echo` and `print`
-don't go, and fails a session in which an analysis that started didn't state
-that it completed, or was interrupted, and one in which any `resume` started
-at all, by its first line alone, as Ledare's decks never pause or resume an
-analysis; naming each by the plots that `write` wrote before and after it
-(ledare/toolbox/ngspice/docs/decisions.md, "A session fails where ngspice
-didn't complete an analysis, ..."). The lines go to `cp_err`, with the
-command's other messages, so that a command whose messages a deck sends to
-a file (`op >& <file>`, as each seed's capture of its operating point) sends
-its own there too.
+don't go, and binds them, command by command, to the sequence of the deck's
+analyses that its request states: it records an analysis that ngspice
+aborted of a failure of the solve at its condition, by the error that its
+statement gives, and fails a session in which ngspice aborted one of any
+other error, in which an analysis that started
+stated no outcome, or one but `completed` and `aborted`, and one in which any
+`resume` started at all, by its first line alone, as Ledare's decks never
+pause or resume an analysis (ledare/toolbox/ngspice/docs/decisions.md, "A
+session records an analysis that ngspice aborted of a failure of the solve ..."). The lines go to
+`cp_err`, with the command's other messages, so that a command whose
+messages a deck sends to a file (`op >& <file>`, as each seed's capture of
+its operating point) sends its own there too.
 
 diff --git a/src/frontend/runcoms.h b/src/frontend/runcoms.h
 --- a/src/frontend/runcoms.h
 +++ b/src/frontend/runcoms.h
-@@ -20,6 +20,7 @@
+@@ -20,6 +20,9 @@
  void com_disto(wordlist *wl);
  void com_noise(wordlist *wl);
  void com_run(wordlist *wl);
 +void ledare_status(const char *what, const char *word);
++void com_ledare_end(wordlist *wl);
++extern int ledare_error;
  #ifdef RFSPICE
  void com_sp(wordlist* wl);
  #endif
 diff --git a/src/frontend/runcoms.c b/src/frontend/runcoms.c
 --- a/src/frontend/runcoms.c
 +++ b/src/frontend/runcoms.c
-@@ -201,6 +201,22 @@
+@@ -201,6 +201,47 @@
  }
  #endif
  
@@ -67,18 +77,44 @@ diff --git a/src/frontend/runcoms.c b/src/frontend/runcoms.c
 +        fprintf(cp_err, "ledare-status: %s %s\n", what, word);
 +}
 +
++/* Ledare: the error by which the analysis that a command runs failed, as
++   `doAnalyses` returned it to `if_run` (iferrmsg.h, sperror.h), or 0 where
++   it failed otherwise, before it ran; which the statement of an abort
++   gives, `ledare-status: <command> aborted <error>`, so that a caller can
++   tell a failure of the solve at its condition, as an iteration limit
++   (E_ITERLIM) or a time step too small (E_TIMESTEP), from one of a
++   device's or a request's, as a parameter that a model refuses (E_BADPARM)
++   or no vector to save (E_NOTFOUND). */
++int ledare_error = 0;
++
++/* Ledare: `ledare_end`, which a deck that Ledare's compiler writes runs
++   after each analysis's output commands, states their end on the error
++   stream, `ledare-status: end`, where LEDARE_STATUS is set in ngspice's
++   environment, and nothing otherwise; so that what ngspice said between an
++   analysis's start and that statement is known to be of the analysis and
++   its output commands. */
++void
++com_ledare_end(wordlist *wl)
++{
++    const char *set = getenv("LEDARE_STATUS");
++    NG_IGNORE(wl);
++    if (set && *set)
++        fprintf(cp_err, "ledare-status: end\n");
++}
++
  static int dosim(
          char *what, /* in: command
                       * (pz,op,dc,ac,tf,tran,sens,disto,noise,run) */
-@@ -219,6 +235,7 @@
+@@ -219,6 +260,8 @@
      /* set file type to binary or to what is given by environmental
         variable SPICE_ASCIIRAWFILE in ivars.c */
      bool ascii = AsciiRawFile;
 +    ledare_status(what, "started");
++    ledare_error = 0;
      if (eq(what, "run") && wl) {
          dofile = TRUE;
      }
-@@ -323,9 +340,11 @@
+@@ -323,9 +366,11 @@
          if (if_sens_run(ft_curckt->ci_ckt, ww, ft_curckt->ci_symtab) == 1) {
              /* The circuit was interrupted somewhere. */
              fprintf(cp_err, "%s simulation interrupted\n", what);
@@ -90,7 +126,7 @@ diff --git a/src/frontend/runcoms.c b/src/frontend/runcoms.c
          }
          /* Do a run of the circuit */
      }
-@@ -334,6 +353,7 @@
+@@ -334,22 +379,28 @@
          if (err == 1) {
              /* The circuit was interrupted somewhere. */
              fprintf(cp_err, "%s simulation interrupted\n", what);
@@ -98,11 +134,13 @@ diff --git a/src/frontend/runcoms.c b/src/frontend/runcoms.c
              err = 0;
          }
          else if (err == 2) {
-@@ -341,15 +361,18 @@
++            char aborted[32];
+             fprintf(cp_err, "%s simulation(s) aborted\n", what);
              ft_curckt->ci_inprogress = FALSE;
              err = 1;
              cp_vset("sim_status", CP_NUM, &err);
-+            ledare_status(what, "aborted");
++            snprintf(aborted, sizeof(aborted), "aborted %d", ledare_error);
++            ledare_status(what, aborted);
          }
          else if (err == 3) {
              fprintf(cp_err, "%s simulation not started\n", what);
@@ -188,3 +226,40 @@ diff --git a/src/frontend/rawfile.c b/src/frontend/rawfile.c
      }
      /* --------------------------------------------------------------------*/
  
+diff --git a/src/frontend/commands.c b/src/frontend/commands.c
+--- a/src/frontend/commands.c
++++ b/src/frontend/commands.c
+@@ -424,6 +424,10 @@
+       { 0, 0, 0, 0 }, E_DEFHMASK, 0, 0,
+       NULL,
+       ": Continue after a stop." } ,
++    { "ledare_end", com_ledare_end, TRUE, FALSE,
++      { 0, 0, 0, 0 }, E_DEFHMASK, 0, 0,
++      NULL,
++      ": Ledare: state the end of an analysis's output commands." } ,
+     { "state", com_state, TRUE, FALSE,
+       { 0, 0, 0, 0 }, E_DEFHMASK, 0, LOTS,
+       NULL,
+diff --git a/src/frontend/spiceif.c b/src/frontend/spiceif.c
+--- a/src/frontend/spiceif.c
++++ b/src/frontend/spiceif.c
+@@ -58,6 +58,7 @@
+ #include "ngspice/devdefs.h"
+ 
+ #include "circuits.h"
++#include "runcoms.h"
+ #include "spiceif.h"
+ #include "variable.h"
+ 
+@@ -389,8 +390,9 @@
+             /* wrd_end(); */
+             if (err == E_PAUSE)
+                 return (1);
+-            else
+-                return (2);
++            /* Ledare: the error that the abort's statement gives. */
++            ledare_error = err;
++            return (2);
+         }
+     } else if (eq(what, "resume")) {
+         if ((err = ft_sim->doAnalyses (ckt, 0, ft_curckt->ci_curTask)) != OK) {

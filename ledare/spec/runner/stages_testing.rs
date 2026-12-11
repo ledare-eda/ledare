@@ -8,9 +8,9 @@
 //! says otherwise, bound by Ledare's names of what its readers bind, each
 //! name its own path (`bindings`); and each session's directory, its result
 //! and its plots' Arrow files, each plot of its role and its vectors by
-//! label (`Plot`); and what a session records as failed (`Failing`), as a
-//! session's result will record it (proposals/looks.md, step 12), given to
-//! the readers through `Stages::recording`. Test-only.
+//! label (`Plot`); and what a session records as failed (`Failing`), in its
+//! result, as a solve program records it (proposals/looks.md, "The
+//! record"), each plot of a failed analysis marked. Test-only.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -29,7 +29,9 @@ use spec_decode::results::{Failed, Fate};
 use spec_decode::stages::{Stages, role};
 use vector_rust_proto::ledare::sim::Vector as Identity;
 use waveforms_read::{Values, Waveforms};
-use waveforms_write::{Plot as Written, Vector, write_columns};
+use waveforms_write::{
+    ABORTED, FAILED_AFTER, FAILED_KEY, Plot as Written, Vector, write_columns_with,
+};
 
 /// The file of a session's result in its directory.
 pub const SESSION: &str = "session.binpb";
@@ -93,6 +95,12 @@ impl Plot {
 
     /// Writes its Arrow file at `path`, as a solve program writes it.
     pub fn write(&self, path: &Path) {
+        self.write_marked(path, None);
+    }
+
+    /// Writes its Arrow file at `path`, as a solve program writes it, of an
+    /// analysis that failed marked `mark` (`waveforms_write::FAILED_KEY`).
+    pub fn write_marked(&self, path: &Path, mark: Option<&str>) {
         let written = Written {
             name: self.role.clone(),
             complex: self.complex,
@@ -114,8 +122,10 @@ impl Plot {
             }
         }
         let given: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
-        write_columns(
+        let keys: Vec<(&str, &str)> = mark.map(|mark| (FAILED_KEY, mark)).into_iter().collect();
+        write_columns_with(
             &written,
+            &keys,
             &given,
             std::fs::File::create(path).expect("a plot's file"),
         )
@@ -223,12 +233,13 @@ pub fn bound(name: &[&str], path: &[&str]) -> Bound {
 }
 
 /// An analysis of a test's session that failed: its place among its
-/// simulation's analyses, the plot of the abort that it followed, a file of
-/// its session's (`file`), none of one that aborted, ngspice's words and the
-/// tail of the log.
+/// simulation's analyses, or its capture of the operating point, the plot of
+/// the abort that it followed, a file of its session's (`file`), none of one
+/// that aborted, ngspice's words and the tail of the log.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Failing {
     pub analysis: usize,
+    pub capture: bool,
     pub after: Option<String>,
     pub words: String,
     pub log: String,
@@ -251,6 +262,24 @@ impl Failing {
         Failing {
             after: Some(abort.to_string()),
             ..Failing::aborted(analysis, words)
+        }
+    }
+
+    /// The capture of the operating point, which followed the abort whose
+    /// plot is `abort`, in its words, `words`.
+    pub fn capture_after(abort: &str, words: &str) -> Failing {
+        Failing {
+            capture: true,
+            ..Failing::after(0, abort, words)
+        }
+    }
+
+    /// Its mark, of its plots.
+    fn mark(&self) -> &'static str {
+        if self.after.is_some() {
+            FAILED_AFTER
+        } else {
+            ABORTED
         }
     }
 }
@@ -306,7 +335,8 @@ pub struct Pool {
     compiled: Vec<Compiled>,
     simulations: Vec<StageSimulations>,
     sets: Vec<String>,
-    /// What each session records as failed, by its name.
+    /// What each session records as failed, by its name, as each of its
+    /// simulations gives it, which its result holds.
     failed: BTreeMap<String, Vec<Failed>>,
 }
 
@@ -368,9 +398,16 @@ impl Pool {
                 .collect();
             let directory = self.directory(&set, stage).join(&name);
             std::fs::create_dir_all(&directory).expect("a session's directory");
-            for (file, plot) in files.iter().zip(&session.plots) {
+            let mark = |analysis: usize| {
+                session
+                    .failed
+                    .iter()
+                    .find(|failing| !failing.capture && failing.analysis == analysis)
+                    .map(Failing::mark)
+            };
+            for (index, (file, plot)) in files.iter().zip(&session.plots).enumerate() {
                 match plot {
-                    Some(Ok(plot)) => plot.write(&directory.join(file)),
+                    Some(Ok(plot)) => plot.write_marked(&directory.join(file), mark(index)),
                     Some(Err(bytes)) => {
                         std::fs::write(directory.join(file), bytes).expect("a plot's file")
                     }
@@ -380,7 +417,12 @@ impl Pool {
             let (capture, listing) = match &session.capture {
                 Some(plot) => {
                     let file = format!("{position}_capture.arrow");
-                    plot.write(&directory.join(&file));
+                    let marked = session
+                        .failed
+                        .iter()
+                        .find(|failing| failing.capture)
+                        .map(Failing::mark);
+                    plot.write_marked(&directory.join(&file), marked);
                     let listing = session.devices.first().map(|found| found.name.clone());
                     (file, listing.unwrap_or_default())
                 }
@@ -393,20 +435,25 @@ impl Pool {
                 .map(|(index, plot)| match plot {
                     Some(plot) => {
                         let file = format!("{position}_{index}_noise_totals.arrow");
-                        plot.write(&directory.join(&file));
+                        plot.write_marked(&directory.join(&file), mark(index));
                         file
                     }
                     None => String::new(),
                 })
                 .collect();
             for failing in &session.failed {
-                let mut plots = vec![files[failing.analysis].clone()];
-                plots.extend(
-                    noise_totals
-                        .get(failing.analysis)
-                        .filter(|totals| !totals.is_empty())
-                        .cloned(),
-                );
+                let plots = if failing.capture {
+                    vec![capture.clone()]
+                } else {
+                    let mut plots = vec![files[failing.analysis].clone()];
+                    plots.extend(
+                        noise_totals
+                            .get(failing.analysis)
+                            .filter(|totals| !totals.is_empty())
+                            .cloned(),
+                    );
+                    plots
+                };
                 self.failed.entry(name.clone()).or_default().push(Failed {
                     plots,
                     fate: match &failing.after {
@@ -422,6 +469,11 @@ impl Pool {
             let mut result = SessionResult {
                 request_digest: name.clone(),
                 devices: session.devices.clone(),
+                failed: self
+                    .failed
+                    .get(&name)
+                    .map(|failed| failed.iter().map(Failed::record).collect())
+                    .unwrap_or_default(),
                 ..Default::default()
             };
             let mut member = Member {
@@ -535,8 +587,26 @@ impl Pool {
         real
     }
 
-    /// The pool's stages, as its readers read them, each session recording
-    /// what failed of it.
+    /// Records `failed` in the result of the session `session` of stage
+    /// `stage`'s results of the set `set`, beside what it records, as a
+    /// solve program records it, for a test that writes a session's plots
+    /// itself.
+    pub fn record(&mut self, set: &str, stage: u32, session: &str, failed: &[Failed]) {
+        let path = self.directory(set, stage).join(session).join(SESSION);
+        let mut result = SessionResult::decode_from_slice(
+            std::fs::read(&path).expect("a session's result").as_slice(),
+        )
+        .expect("a session's result");
+        result.failed.extend(failed.iter().map(Failed::record));
+        std::fs::write(&path, result.encode_to_vec()).expect("a session's result");
+        self.failed
+            .entry(session.to_string())
+            .or_default()
+            .extend(failed.iter().cloned());
+    }
+
+    /// The pool's stages, as its readers read them, each session's result
+    /// recording what failed of it.
     pub fn stages(&self) -> Stages {
         // SAFETY: the test's own directories, which nothing else writes
         // while it reads them.
@@ -548,13 +618,6 @@ impl Pool {
             )
         }
         .expect("the pool's stages")
-        .recording(self.failed.clone())
-    }
-
-    /// What each session records as failed, by its name, as
-    /// `Stages::recording` takes it.
-    pub fn failed(&self) -> &BTreeMap<String, Vec<Failed>> {
-        &self.failed
     }
 
     /// Writes each stage's index and simulations in the pool's directory,

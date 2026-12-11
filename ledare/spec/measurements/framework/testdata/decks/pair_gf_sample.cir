@@ -41,6 +41,7 @@ destroy all
 option reltol=1e-6
 op
 write @LEDARE_OUTPUT@/1_0.raw all
+ledare_end
 destroy all
 set ledare_status = $sim_status
 set ledare_point = @LEDARE_OUTPUT@/1_op.raw
@@ -83,6 +84,7 @@ destroy all
 option reltol=1e-6
 op
 write @LEDARE_OUTPUT@/2_0.raw all
+ledare_end
 destroy all
 set ledare_status = $sim_status
 set ledare_point = @LEDARE_OUTPUT@/2_op.raw

@@ -754,11 +754,24 @@ metadata holds `ledare.waveforms.plot`, the plot's name, its role, and
 and unit as the next entry gives them, and, of a complex plot,
 `ledare.waveforms.part`, `real` or `imaginary`; a field's own name is the
 vector's, or `real(<name>)` and `imag(<name>)`, so that a name that a plot
-repeats repeats a field's. Version 2 is a cutover from 1, whose names and kinds
-were ngspice's: the reader refuses 1, and no reader of Ledare's reads it, as
-step 6's gate lists the commit before with that commit's own readers
-(proposals/done/pdk_packages.md, "Version 2, a cutover"). A record batch is a
-range of consecutive points, every one but the last of
+repeats repeats a field's. A caller may add keys to a plot's schema's metadata
+beside the format's own, each once and none of them the format's
+(`waveforms_write::write_points_with`, `write_columns_with`): a look's block and
+PDK in its plots' tables, and the mark of a plot of an analysis that its session
+records as failed, `ledare.waveforms.failed`, `aborted` or `failed after`
+(proposals/looks.md, step 12), which the solve program writes of each plot of a
+failed analysis, of the rows that ngspice stored or none; the reader refuses a
+marked plot unless its caller asks for one (`Waveforms::open_as_stored`,
+`open_file_as_stored`), so that a reader that never looked at what its session
+records can't measure an analysis cut short, and a plot without keys is the
+bytes that the writer wrote before them. *Rejected:* a key of a plot's own in
+`Plot` (every writer's literal would name it, a kernel's and a test's); the mark
+left to the session's record alone (a reader that opens a plot by its file, as a
+sign-off check's, would read a cut-short one). Version 2 is a cutover from 1,
+whose names and kinds were ngspice's: the reader refuses 1, and no reader of
+Ledare's reads it, as step 6's gate lists the commit before with that commit's
+own readers (proposals/done/pdk_packages.md, "Version 2, a cutover"). A record
+batch is a range of consecutive points, every one but the last of
 `max(8, (8,388,608 // (8 × C) // 8) × 8)` rows, of `C` float64 columns, a
 complex vector's two among them, and the last of the rows left. The writer
 states its options, `IpcWriteOptions::try_new(64, false, MetadataVersion::V5)`,
@@ -1271,6 +1284,36 @@ timeout (a build action that fails fails its test to build, whatever ends it);
 writing a result that says so, for the test to report (it would cache the
 failure).
 
+**A solve program records in its session's result only a failure of the solve at
+a condition, which the circuit's at that condition is, and fails its action on
+any other: of the ngspice simulator's, an analysis that ngspice aborted of a
+singular matrix, an iteration limit or a time step too small, by the error that
+ngspice states it failed of, never by where its words fall in its log.** A
+recorded failure is cached as any result is, and the call that reads it fails at
+its condition while the pool's other calls go on (proposals/looks.md, step 12);
+so it must be the circuit's at that condition, the same of any build, and
+nothing that a request, a model or a machine got wrong. The ngspice simulator's
+kernel records an abort of E_SINGULAR (102), as of a node that no device gives
+an entry in its row or column; E_ITERLIM (103), as of an operating point that
+ngspice doesn't find after its gmin and source stepping, alone, a merged
+session's member's after layout, or at the start or a point of an AC, noise, DC
+or transient analysis; and E_TIMESTEP (106), a transient whose step falls too
+small. An abort of any other error fails the session, ngspice's own line first:
+a device's model parameter that its setup refuses (E_BADPARM, as a BSIM4
+device's effective channel length that isn't positive), a saved vector that the
+circuit hasn't (E_NOTFOUND, "analysis not run"), or an error that ngspice states
+none of (ledare/toolbox/ngspice/docs/decisions.md, "A session records an
+analysis that ngspice aborted of a failure of the solve ..."). The set grows
+only where a test shows that ngspice's error is the circuit's at its condition
+(proposals/looks.md, open question 1). *Rejected:* every abort recorded, and
+every line that ngspice printed between an aborted analysis's start and the end
+of its output commands taken for the abort's own (the first version of step 12:
+it recorded and cached a BSIM4 device's setup error and a save that the circuit
+hadn't as the circuit's, its words leading with ngspice's generic
+`doAnalyses: ...` and dropping the `Fatal error` line that said what failed);
+the abort's cause read of ngspice's words (a model or a deck can print words,
+and ngspice words one error otherwise where an analysis sets its own message).
+
 **In-process callers drive a PDK's two programs through a driver in Rust,
 `sim_driver`, which the framework's decode extension binds for kernel.py.** A
 call answered alone (data_run.py), measured.py, the testing facade and Ledare's
@@ -1286,8 +1329,14 @@ Python adapter of step 6.6 left there to the byte: `simulations.binpb`,
 `<set>/<session>/`; of each session that it solves itself, it reads the
 session's protobuf and has kernel.py decode it before the next, so that one
 missing or that doesn't decode raises `FileNotFoundError` or `DecodeError`, as
-`kernel.solve` raises them. It runs each program as Python's `subprocess.run`
-ran the adapter's, with `close_fds` and `restore_signals`: the caller's standard
+`kernel.solve` raises them. A session whose result records an analysis that
+failed, which the solve program writes whole and exits 0 of (proposals/looks.md,
+step 12), it raises as it raises a session that fails, `SimulationError`, in the
+first record's words, its plots, ngspice's words of the abort and the tail of
+the log (`sim_driver::recorded`), so that an in-process caller measures no
+failed analysis; a result that is missing or doesn't decode it leaves to its
+reader, which refuses it. It runs each program as Python's `subprocess.run` ran
+the adapter's, with `close_fds` and `restore_signals`: the caller's standard
 input and environment, every other descriptor marked to close at the exec
 (`close_range`'s `CLOSE_RANGE_CLOEXEC`, or, where the kernel lacks it, each up
 to the highest that the process holds, listed before the fork, and its limit),

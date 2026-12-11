@@ -76,6 +76,19 @@ class Dumps:
                 current.append(struct.unpack(">d", bytes.fromhex(parts[1]))[0])
         return vectors
 
+    def keys(self, path: str) -> dict[str, str]:
+        """The keys that the writer of the plot at `path` within the tables
+        added to its schema's metadata: a look's block and PDK, and the mark
+        of a plot that is cut short (`ledare.waveforms.failed`)."""
+        return {
+            key: value
+            for kind, _, rest in (
+                line.partition(" ") for line in self._dumped(path).splitlines()
+            )
+            if kind == "key"
+            for key, _, value in [rest.partition(" ")]
+        }
+
     def kinds(self, path: str) -> dict[str, str]:
         """Each vector of the plot at `path` within the tables, by its name,
         its kind: a bare term's, `voltage` or `current`, or `computed`."""
