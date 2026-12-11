@@ -266,7 +266,15 @@ class SymmetryReadings:
         return self.message.netlist
 
     def _calibration(self) -> Calibration | None:
+        """The calibration that the readings record; None where none was
+        measured. Raises RuntimeError where its simulation failed
+        (`failed`), as signoff/symmetry/calibration.rs's `calibrated`
+        does."""
         found = self.message
+        if found.failed:
+            raise RuntimeError(
+                f"the symmetry check's calibration failed: {found.failed}"
+            )
         if not found.calibrated:
             return None
         return Calibration(

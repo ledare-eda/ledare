@@ -957,11 +957,16 @@ pub enum Outcome<'s> {
     Failed(&'s Failed),
 }
 
-/// An analysis of a simulation as a walk of its plots reaches it
-/// ([`walk`]): its place among the simulation's analyses, its role, its
-/// plot's file as the index names it, what became of it, and its plot as
-/// stored, cut short too ([`Session::plot_as_stored`]), none where its
-/// file is missing.
+/// The role that a walk gives the plot of a simulation that breaks a loop's
+/// second run, its shunt current injection's (`Outputs.shunt`), an AC
+/// analysis's plot apart from its first run's ([`walk`]).
+pub const SHUNT: &str = "shunt";
+
+/// An analysis's plot of a simulation as a walk of its plots reaches it
+/// ([`walk`]): its analysis's place among the simulation's analyses, its
+/// role, of a break's second run [`SHUNT`], its file as the index names it,
+/// what became of it, and its plot as stored, cut short too
+/// ([`Session::plot_as_stored`]), none where its file is missing.
 #[derive(Debug)]
 pub struct Walked<'s> {
     pub index: usize,
@@ -971,13 +976,17 @@ pub struct Walked<'s> {
     pub plot: Option<Opened>,
 }
 
-/// Each analysis of `simulated`, of its session `session`, in its analyses'
-/// order, with what became of it and its plot as stored: a walk that
-/// records each analysis's outcome and goes on past one that failed, or
-/// whose plot is missing or of no bytes, which its caller judges, where
-/// [`plots`] stops at the first. Refused, of the data, where its analyses
-/// and its plots don't pair or an analysis is of no kind; of the machine,
-/// what the filesystem fails to give.
+/// Each analysis's plot of `simulated`, of its session `session`, in its
+/// analyses' order, and then, of a simulation that breaks a loop, its AC
+/// analysis's second run's (`Outputs.shunt`, of role [`SHUNT`]), each with
+/// what became of it and its plot as stored: a walk that records each
+/// one's outcome and goes on past one that failed, or whose plot is missing
+/// or of no bytes, which its caller judges, where [`plots`] stops at the
+/// first. A noise analysis's totals are its caller's to read beside its
+/// spectrum (`Outputs.noise_totals`), and the capture, of no analysis, a
+/// query of the bias point's. Refused, of the data, where its analyses and
+/// its plots don't pair or an analysis is of no kind; of the machine, what
+/// the filesystem fails to give.
 pub fn walk<'s>(simulated: &Simulated, session: &'s Session) -> Result<Vec<Walked<'s>>, Unread> {
     let analyses = &simulated.simulation.analyses;
     let files: &[String] = simulated
@@ -1005,6 +1014,35 @@ pub fn walk<'s>(simulated: &Simulated, session: &'s Session) -> Result<Vec<Walke
             role,
             file: file.clone(),
             outcome,
+            plot: session.plot_as_stored(file)?,
+        });
+    }
+    let shunt = simulated
+        .located
+        .outputs
+        .as_option()
+        .map(|outputs| outputs.shunt.as_str())
+        .filter(|file| !file.is_empty());
+    if let Some(file) = shunt {
+        // The second run of the analysis that the break's runs share, its
+        // AC analysis.
+        let index = analyses
+            .iter()
+            .position(|analysis| role(analysis) == Ok("ac"))
+            .ok_or_else(|| {
+                Unread::Data(
+                    "a simulation that breaks a loop, of which no analysis is an AC analysis"
+                        .to_string(),
+                )
+            })?;
+        each.push(Walked {
+            index,
+            role: SHUNT,
+            file: file.to_string(),
+            outcome: match session.cut_short(file) {
+                Some(failed) => Outcome::Failed(failed),
+                None => Outcome::Completed,
+            },
             plot: session.plot_as_stored(file)?,
         });
     }

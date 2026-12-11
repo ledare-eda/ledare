@@ -1119,7 +1119,7 @@ waveform that it was read of.
 | `simulation` | The simulation's place among the call's simulations of that stage. |
 | `name` | The name that the simulation's type gave it, `"fine scan"`, or null where it gave none ([Names](#names)). |
 | `analysis` | The analysis's place among the simulation's, or null of a capture. |
-| `role` | `tran`, `ac`, `dc`, `op`, `noise` or `noise_totals`, or `capture`, the operating point that a simulation kept, of a query of the bias point. |
+| `role` | `tran`, `ac`, `dc`, `op`, `noise` or `noise_totals`; `shunt`, the second run of the AC analysis of a type that breaks a loop, beside its first run's `ac`, both of one analysis; or `capture`, the operating point that a simulation kept, of a query of the bias point. |
 | `seed` | The plot's Monte Carlo seed, or null. |
 | `session` | Its solver session's digest. |
 | `rows` | Its rows, within the query's window. |

@@ -6353,34 +6353,38 @@ analysis's frequency, and a plot of neither, a DC sweep's or an operating
 point's, is exported whole. A call's plots are read by a walk of its
 simulations' analyses that records each one's outcome and goes on
 (`stages::walk`), where the runner's `stages::plots` stops at the first plot
-missing or of no bytes: of an analysis that failed, its plot is read as stored
-(`Session::plot_as_stored`), the window keeps the rows stored within it, none
-where the abort came before its start and none refused outside them, and a plot
-that ngspice never wrote, or of no rows, is a row of none, with no file. The
-action holds what the check can't, each by the query's name: a call that the
-pool didn't plan; a term that a call's simulation doesn't save, in any stage; a
-window of another axis than a plot's, or outside what a plot stored, with the
-range that it stored; a name of `named` that no simulation of the query's calls
-has, in any stage, below; and columns of calls that run noise alone. A query of
-the bias point is built since step 6 ("A look's query of the bias point, ...",
-below), a query that simulates since step 8 ("A query of a look's that simulates
-is planned in a pool of the look's own, ...", below), and an activity's query
-since step 7 ("An activity's query reads the block's electromigration pool
-through what its first round publishes of its entries, ...", below). The action
-reads the look, the bench, the spec, the types' descriptions and a pool's block
-under test, the pool's last round's plan, each stage's index and simulations,
-its results' directories and its collected extractions, ordered after the
-removal of its stale results through the last plan, as every reader outside a
-pool is, and maps each plot as the runner's readers do: of the spec's pool, none
-of a look whose target reads no spec pool, of the look's own, each flag
-`--own-...`, none of a look that plans none, and of the electromigration pool,
-each flag `--electromigration-...`, but the extractions, which it has none of,
-with what its first round published of its entries, none of a look that reads no
-activity. The tables are the target's declared outputs, so a build that names
-the look with `--remote_download_outputs=toplevel` downloads them and no plot or
-session result of the pool where the tables' action is a hit of the remote cache
-or runs remotely, as leg 7 of the proposal's worked exploration showed against
-an HTTP remote cache (proposals/looks.md, step 5). Where the tables' action runs
+missing or of no bytes, a break's second run's plot among them, of role `shunt`,
+an AC plot of its own beside its first run's, `ac`, whose window it takes (the
+walk names each plot of `Outputs` but a noise analysis's totals, which the look
+reads beside its spectrum, and the capture, a query of the bias point's): of an
+analysis that failed, its plot is read as stored (`Session::plot_as_stored`),
+the window keeps the rows stored within it, none where the abort came before its
+start and none refused outside them, and a plot that ngspice never wrote, or of
+no rows, is a row of none, with no file. The action holds what the check can't,
+each by the query's name: a call that the pool didn't plan; a term that a call's
+simulation doesn't save, in any stage; a window of another axis than a plot's,
+or outside what a plot stored, with the range that it stored; a name of `named`
+that no simulation of the query's calls has, in any stage, below; and columns of
+calls that run noise alone. A query of the bias point is built since step 6 ("A
+look's query of the bias point, ...", below), a query that simulates since step
+8 ("A query of a look's that simulates is planned in a pool of the look's own,
+...", below), and an activity's query since step 7 ("An activity's query reads
+the block's electromigration pool through what its first round publishes of its
+entries, ...", below). The action reads the look, the bench, the spec, the
+types' descriptions and a pool's block under test, the pool's last round's plan,
+each stage's index and simulations, its results' directories and its collected
+extractions, ordered after the removal of its stale results through the last
+plan, as every reader outside a pool is, and maps each plot as the runner's
+readers do: of the spec's pool, none of a look whose target reads no spec pool,
+of the look's own, each flag `--own-...`, none of a look that plans none, and of
+the electromigration pool, each flag `--electromigration-...`, but the
+extractions, which it has none of, with what its first round published of its
+entries, none of a look that reads no activity. The tables are the target's
+declared outputs, so a build that names the look with
+`--remote_download_outputs=toplevel` downloads them and no plot or session
+result of the pool where the tables' action is a hit of the remote cache or runs
+remotely, as leg 7 of the proposal's worked exploration showed against an HTTP
+remote cache (proposals/looks.md, step 5). Where the tables' action runs
 locally, as a new or edited look's first build against a cache alone does, it
 reads the pool's results' directories, plots and sessions' results among them,
 and they arrive. It also downloads what any other action that runs locally

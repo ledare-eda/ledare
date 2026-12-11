@@ -32,10 +32,12 @@
 //!   stage, its simulation's place among the call's simulations of that
 //!   stage, its analysis's place among the simulation's and its role, as a
 //!   noise analysis writes two plots, its spectrum, `noise`, and its totals,
-//!   `noise_totals`: the name that its simulation's type gave it, none where
-//!   it gave none (proposals/looks.md, step 10), its seed, its session's
-//!   digest, its rows, what became of its analysis, `completed`, `aborted`
-//!   or `failed after` (step 11), and its file,
+//!   `noise_totals`, and a simulation that breaks a loop two of its AC
+//!   analysis, its series run's, `ac`, and its shunt run's, `shunt`, each
+//!   with what became of it (step 11): the name that its simulation's type
+//!   gave it, none where it gave none (proposals/looks.md, step 10), its
+//!   seed, its session's digest, its rows, what became of its analysis,
+//!   `completed`, `aborted` or `failed after` (step 11), and its file,
 //!   which a noise analysis's plots and the plots of a query without
 //!   columns don't have; and of a capture, whether its operating point was
 //!   found, `solved`, 1 or 0, none of an analysis's plot;
@@ -801,6 +803,9 @@ impl Reading<'_> {
         let mut rows = Vec::new();
         for found in walked {
             let (index, role, file) = (found.index, found.role, found.file.as_str());
+            // A break's second run's plot is an AC analysis's, read and
+            // windowed as one, under a role of its own.
+            let kind = if role == stages::SHUNT { "ac" } else { role };
             let outcome = outcome_of(found.outcome);
             let cut = found.outcome != Outcome::Completed;
             let row = |role: &'static str, rows_of: usize, file: Option<String>| PlotRow {
@@ -848,9 +853,9 @@ impl Reading<'_> {
             // them does; of a plot cut short, it keeps what was stored
             // within it.
             let (first, end) = if cut {
-                self.cut_rows(&plot, role)?
+                self.cut_rows(&plot, kind)?
             } else {
-                self.rows(&plot, role)?
+                self.rows(&plot, kind)?
             };
             if self.columns.is_empty() || first == end {
                 rows.push(row(role, end - first, None));
@@ -865,7 +870,7 @@ impl Reading<'_> {
             let written = match named.get(&key) {
                 Some(found) => found.clone(),
                 None => {
-                    let found = self.write(&plot, role, &labels, (first, end), files)?;
+                    let found = self.write(&plot, kind, &labels, (first, end), files)?;
                     named.insert(key, found.clone());
                     found
                 }

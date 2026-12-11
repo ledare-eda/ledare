@@ -1780,3 +1780,153 @@ fn a_calls_status_says_what_failed_of_it() {
         strings(&[None, Some("shared/0_0_tran.arrow"), None, None])
     );
 }
+
+/// A call of a simulation that breaks a loop, of one AC analysis run twice,
+/// its series run's plot `series`, its shunt run's `shunt`, each none where
+/// ngspice wrote none, its session recording `failed`; and its plots' rows
+/// of `columns` within `window`, `(role, rows, outcome, file)`.
+fn broken_rows(
+    name: &str,
+    series: Option<Plot>,
+    shunt: Option<Plot>,
+    failed: Vec<spec_runner::results::Failed>,
+    columns: &[&str],
+    window: Option<Window>,
+) -> Vec<Outcome> {
+    let root = scratch(name);
+    let mut pool = Pool::new(&root);
+    let mut planned = simulation(&[ac()], &[]);
+    planned.broken = vec!["DUT/M1.g".to_string()];
+    pool.stage(
+        simulations(&[("t/0/m/0", fixture(), planned)]),
+        vec![Session {
+            plots: vec![series.map(Ok)],
+            ..Default::default()
+        }],
+    );
+    let directory = pool.directory(stages_testing::ORDINARY, 0).join("s0_0");
+    if let Some(shunt) = shunt {
+        shunt.write(&directory.join("0_0_shunt.arrow"));
+    }
+    pool.compiled_mut()[0].simulations[0]
+        .outputs
+        .as_option_mut()
+        .expect("its outputs")
+        .shunt = "0_0_shunt.arrow".to_string();
+    let stored = Stored {
+        invocations: BTreeMap::new(),
+        stages: pool
+            .stages()
+            .recording(BTreeMap::from([("s0_0".to_string(), failed)])),
+        extracted: BTreeMap::new(),
+    };
+    let simulated = stored.stages.simulated(0, 0).expect("the simulation");
+    let call = call();
+    let columns = columns_of(columns);
+    let reading = Reading {
+        call: "t/0/m/0",
+        condition: &call.simulated,
+        entry: None,
+        own: false,
+        stage: 0,
+        place: 0,
+        simulated: &simulated,
+        columns: &columns,
+        context: &Plain,
+        window,
+    };
+    let plots = root.join("plots");
+    std::fs::create_dir_all(&plots).expect("the plots' directory");
+    let mut files = Files {
+        directory: &plots,
+        next: 0,
+    };
+    reading
+        .plots(&stored, &mut files, &mut HashMap::new(), "q")
+        .expect("the plots")
+        .into_iter()
+        .map(|row| (row.role, row.rows, row.outcome, row.file))
+        .collect()
+}
+
+/// An AC run of `out` at `frequencies`.
+fn ac_run(frequencies: &[f64]) -> Plot {
+    let axis: Vec<(f64, f64)> = frequencies.iter().map(|f| (*f, 0.0)).collect();
+    let out: Vec<(f64, f64)> = frequencies.iter().map(|f| (f / 10.0, 1.0)).collect();
+    Plot::complex("ac", &[("frequency", &axis), ("v(out)", &out)])
+}
+
+/// A simulation that breaks a loop has two plots of its AC analysis, its
+/// series run's, `ac`, and its shunt run's, `shunt`, which the walk gives
+/// both, each with what became of its own run and what it stored, the
+/// shunt run's windowed as an AC plot: where the series run aborted, the
+/// shunt run followed it, its plot never written; where the series run
+/// completed and the shunt run aborted, each says so, and the call is
+/// aborted of the shunt run's abort.
+#[test]
+fn a_breaks_two_runs_keep_their_own_outcomes() {
+    use spec_runner::results::{Failed, Fate};
+
+    let failed = |file: &str, fate: Fate| Failed {
+        plots: vec![file.to_string()],
+        fate,
+        words: ABORTED.to_string(),
+        log: String::new(),
+    };
+    let after = Fate::After {
+        abort: vec!["0_0_ac.arrow".to_string()],
+    };
+    let out = ["v(\"out\")"];
+    assert_eq!(
+        broken_rows(
+            "broken_series",
+            Some(ac_run(&[1.0, 10.0, 100.0])),
+            None,
+            vec![
+                failed("0_0_ac.arrow", Fate::Aborted),
+                failed("0_0_shunt.arrow", after),
+            ],
+            &out,
+            None,
+        ),
+        [
+            ("ac", 3, "aborted", Some("plots/0.arrow".to_string())),
+            ("shunt", 0, "failed after", None),
+        ]
+    );
+    let hertz = Some(Window {
+        start: 5.0,
+        stop: 500.0,
+        axis: Axis::Frequency,
+    });
+    assert_eq!(
+        broken_rows(
+            "broken_shunt",
+            Some(ac_run(&[1.0, 10.0, 100.0, 1000.0])),
+            Some(ac_run(&[1.0, 10.0])),
+            vec![failed("0_0_shunt.arrow", Fate::Aborted)],
+            &out,
+            hertz,
+        ),
+        [
+            ("ac", 4, "completed", Some("plots/0.arrow".to_string())),
+            ("shunt", 2, "aborted", Some("plots/1.arrow".to_string())),
+        ]
+    );
+    // Both completed, both read whole, without a window.
+    let both = broken_rows(
+        "broken_whole",
+        Some(ac_run(&[1.0, 10.0])),
+        Some(ac_run(&[1.0, 10.0])),
+        Vec::new(),
+        &[],
+        None,
+    );
+    assert_eq!(
+        both,
+        [
+            ("ac", 2, "completed", None),
+            ("shunt", 2, "completed", None)
+        ]
+    );
+}
