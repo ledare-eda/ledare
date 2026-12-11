@@ -656,7 +656,21 @@ currents.
   the pins' sources to the term; in an AC analysis the sum is of complex values.
   The sources are in the testbench because extracted cards hold no voltage
   source and the compiler's save grammar reads a source's current at the top
-  level alone (`ledare/toolbox/ngspice/words/names.rs`).
+  level alone (`ledare/toolbox/ngspice/words/names.rs`). Of an extracted pin,
+  the node that it was on is the card's node as the extraction names it, its
+  piece suffix and all; the schematic's net says only which terminal the pin is.
+  Pins on one node share that node's port, each with a node and a source of its
+  own.
+- **A probe or a look's save of a node that a meter lifts keeps its name.**
+  Probes and a look's saves are resolved on the fixture as it is written. Where
+  a meter carries a node that one of them names up as a port, its vector is that
+  node's in the testbench, the meter's positive side, which the compiler binds
+  under the probe's or the save's own name; the save and binding walks refuse a
+  port of an instance today (`ledare/sim/compile/probed.rs`,
+  `ledare/toolbox/ngspice/compile/bindings.rs`). The resistor preamp's
+  `recovery` measure probes `DUT/tail`, on which `M0.d` sits, so a meter of
+  `i("DUT/M0.d")` in a look of `bench().recovery` lifts the node that the
+  measure reads.
 - **Before layout** a device is one card, its fingers `nf` and its units `m`
   with it, or a gradient's `_f<i>` cards, each metered at the terminal's pin.
   The term's walk shares the break's instances and schematic lookup
@@ -715,7 +729,9 @@ currents.
   activity's query reads its pool's meters, as it does today. A simulation that
   breaks a loop refuses a meter, as the compile contract refuses a save there:
   its two runs quiet every other source and its result is the loop gain. A query
-  with `keep_bias_point` refuses it, as the capture is a plot of its own. A
+  of the look's own with `keep_bias_point = True` refuses it, as the capture is
+  a plot of its own that the meters don't reach; an activity's query of the bias
+  point reads the meters' currents that its pool publishes, as it does today. A
   noise analysis's plots have no table of it, as of any term
   ([Columns](#columns)); a call's other plots have one. A terminal that can't be
   metered is refused where it is found: before layout by `spec_runner plan`, as
@@ -1410,8 +1426,10 @@ alone: they read every completed check's figures and waveforms.
     has the check's draws; a meter is bound in a search's later stage; an empty
     list changes no request; representative numeric figures of a metered query
     agree with the check's to stated tolerances, and a net's save keeps them
-    equal; and a meter of a break's simulation or of a query of the bias point
-    is refused. Its documentation: the public guide's term in a query that
+    equal; a meter of a break's simulation, or in a query of the look's own of
+    the bias point, is refused; and the resistor preamp's `recovery` measure,
+    metered at `DUT/M0.d`, keeps the figures that read `DUT/tail` to their
+    tolerances. Its documentation: the public guide's term in a query that
     simulates, its caching and what isn't available yet; the compile contract's
     comments; and the decisions on a look's saves and a break's walk, which the
     meters share.
