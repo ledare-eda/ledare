@@ -205,19 +205,24 @@ fn shown(value: f64, unit: &str) -> String {
 }
 
 /// Why a sample of a geometric statistic, `statistic`, the one at
-/// `position`, `value` in `unit`, isn't one, if it isn't: a linear sample
-/// that isn't positive and finite, whose logarithm is none, and one in dB
-/// or a level that isn't finite, -inf, the level of none, too.
+/// `position`, `value` in the statistic's unit, isn't one, if it isn't: a
+/// linear sample that isn't positive and finite, whose logarithm is none,
+/// and one in dB or a level that isn't finite, -inf, the level of none, too.
+/// The refusal names it as it was `given`, in its own unit, as `-4.5 V/V`,
+/// not in its normative unit, which may be a number's.
 fn refused_sample(
     statistic: &str,
     position: usize,
     value: f64,
-    unit: &str,
+    given: &Quantity,
     logarithmic: bool,
 ) -> Option<Refusal> {
     let sample = format!(
         "{statistic}(...)'s sample {position} is {}",
-        shown(value, unit)
+        shown(
+            given.value.unwrap_or(value),
+            given.unit.as_deref().unwrap_or("")
+        )
     );
     let why = if logarithmic {
         if value == f64::NEG_INFINITY {
@@ -306,7 +311,7 @@ fn logarithms(samples: &[Quantity], statistic: &str) -> Result<(Vec<f64>, String
             )));
         }
         let value = quantity::value_in(sample, &stated)?;
-        if let Some(refused) = refused_sample(statistic, position, value, &stated, logarithmic) {
+        if let Some(refused) = refused_sample(statistic, position, value, sample, logarithmic) {
             return Err(refused);
         }
         logarithms.push(if logarithmic { value } else { value.ln() });

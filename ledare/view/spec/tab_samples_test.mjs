@@ -1011,17 +1011,20 @@ test("a geometric statistic's samples, marks and figures agree with its report, 
   // axis, its estimate, bound and limit factors over and times the
   // geometric mean, the bound the report's value.
   await click(dom, row(root, "geometric/gain_factor"));
+  // Gains in V/V are of a number's dimension, as like units cancel, so
+  // they are drawn in 1, the factor's own unit, of which the page writes no
+  // converted marks (`mk`) and the cell's bound stands.
   const factor = lineOf("gain_factor").c[0];
-  const [factorBound] = marksOf("gain_factor").mk;
-  near(factorBound, factor.v, "the report's bound in the page", 1e-5);
+  assert.equal(marksOf("gain_factor").mk, undefined);
+  const factorBound = factor.v;
   const panel = hist().ledareFigure.description.panels[0];
   assert.equal(panel.x.log, true);
-  assert.equal(panel.x.unit, "V/V");
+  assert.equal(panel.x.unit, "1");
   const [mean] = linesAt("ref");
   near(mean, gm, "the geometric mean");
   const bound = linesAt("bound");
-  near(bound[0], gm / factorBound, "the bound below");
-  near(bound[1], gm * factorBound, "the bound above");
+  near(bound[0], gm / factorBound, "the bound below", 1e-5);
+  near(bound[1], gm * factorBound, "the bound above", 1e-5);
   const [below, above] = linesAt("limit");
   near(below, gm / 2, "the limit below");
   near(above, gm * 2, "the limit above");

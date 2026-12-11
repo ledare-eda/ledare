@@ -2501,23 +2501,29 @@ fn a_geometric_statistic_takes_its_own_arithmetic() {
         ]
     );
     // A factor is never in its samples' unit: of gains in V/V it is a
-    // number, of offsets in dBV a value in dB.
-    for (refused, words) in [
-        (
-            "at_most(geometric_sigma(gains.dc_gain) ** 3, q(\"1.05 V/V\"), label = \"g\"),",
-            "g's value is in 1 and its limit in V/V, two dimensions",
+    // number, which a limit in V/V holds as like units cancel, `V/V` a
+    // spelling of 1 as `%` is of 0.01; of offsets in dBV a value in dB, which
+    // a limit in dBV doesn't hold.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(geometric_sigma(gains.dc_gain) ** 3, q(\"1.05 V/V\"), label = \"g\"),"
+            )
         ),
-        (
+        Vec::<String>::new()
+    );
+    let in_dbv = diagnostics(
+        BENCH,
+        &spec_for(
             "at_most(geometric_sigma(to(offsets.offset, \"dBV\")), q(\"1 dBV\"), label = \"o\"),",
-            "o's value is in dB and its limit in dBV, two dimensions",
         ),
-    ] {
-        let found = diagnostics(BENCH, &spec_for(refused));
-        assert!(
-            found.len() == 1 && found[0].contains(words),
-            "{refused}: {found:?}"
-        );
-    }
+    );
+    assert!(
+        in_dbv.len() == 1
+            && in_dbv[0].contains("o's value is in dB and its limit in dBV, two dimensions"),
+        "{in_dbv:?}"
+    );
 }
 
 /// Helper for unit-checking regressions that need custom requirement/result

@@ -1227,8 +1227,8 @@ spec(
   Every unit check that neither the static checker nor planning makes —
   including required operands that read a table, keyed dict, crossing bound,
   statistic or unset file field, and `at_least` and `at_most` runtime unit
-  checks — is deferred to recording after simulating, where it is checked if
-  the expectation is reached.
+  checks — is deferred to recording after simulating, where it is checked if the
+  expectation is reached.
 - A label is recorded in one unit ([A label's unit](#a-labels-unit)).
 
 ### By difference and by ratio

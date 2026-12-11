@@ -3636,11 +3636,10 @@ it fails its limit: Python's `min` and `max` of a NaN and a number keep the
 first, which would have left a bound of +inf scaled by 0 the other bound's
 figure, passing any upper limit, and `abs` of bounds of no number gave a lower
 bound of 0, which `at_least` of 0 passed. *Rejected:* a value of the unit `1` as
-a number (`mean(fractions) + q("0.1 1")` would shift by
-a number, which Python's `plus` of a quantity doesn't refuse); `to(...)` of an
-estimate converting it (a statistic over a quantity has no unit to convert
-from); an estimate of a number recorded as one in `1` (its value depends on the
-units that it was divided in).
+a number (`mean(fractions) + q("0.1 1")` would shift by a number, which Python's
+`plus` of a quantity doesn't refuse); `to(...)` of an estimate converting it (a
+statistic over a quantity has no unit to convert from); an estimate of a number
+recorded as one in `1` (its value depends on the units that it was divided in).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
