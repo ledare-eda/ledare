@@ -1,0 +1,306 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! A query of the bias point, `keep_bias_point = True` (proposals/looks.md,
+//! step 6; "The operating point that every simulation keeps"): of each
+//! simulation of each call, the operating point that it keeps after its
+//! analyses, its capture, in place of its analyses' plots.
+//!
+//! - **A plot of one row with no axis**, `plots/<n>.arrow`, of the query's
+//!   columns, a row of `plots.arrow` of role `capture` and of no analysis:
+//!   one for each simulation and seed, so that a call of several
+//!   simulations has several.
+//! - **A term is found as the pool binds it**, by the stage's index's
+//!   bindings of the schematic's nets (`Bindings.nets`, `part_nets` and
+//!   `sources`, through `sim_capture::Join`): a net of the testbench's own,
+//!   a net inside the block under test, before layout every one but those
+//!   whose path is too long for ngspice, after layout the schematic's nets
+//!   that resolve to a node, and a voltage source's current. A term that
+//!   the capture doesn't hold is refused by its name, whether no binding
+//!   names it or the capture's plot lacks the vector that one names. A
+//!   probe's binding is read where no net's names it, as the capture holds
+//!   each probed net too.
+//! - **`devices.arrow`**, a row for each quantity of each device that the
+//!   capture's listing lists (`result.proto`'s `Devices`): the device by the
+//!   schematic's path inside the block under test, `DUT/M1` or
+//!   `DUT/X1/MN`, where the bindings join its card to one
+//!   (`Join::device_of`), after layout as the layout's annotation places
+//!   it, and by its card otherwise, as the listing names it, `VA` or
+//!   `DUT.X9`; its card and its piece, as several cards may be of one
+//!   schematic device; its class; and the quantity's value and its unit,
+//!   which `sim_capture::LISTED` states, none of a quantity that it lacks.
+//! - **Where the capture's operating point wasn't found**, which its
+//!   listing says and which fails no session, its row of `plots.arrow` says
+//!   so, `solved` 0, where a found one's is 1, so that a reader tells a
+//!   capture that holds no value from one whose solver gave NaN, with
+//!   columns or without; its plot's row is there and holds no value, NaN in
+//!   each column, a placeholder, as a plot's table holds no null; and the
+//!   listing lists no device. Its terms are still found by the bindings.
+//!
+//! The marking of a capture that follows an aborted analysis is step 12's.
+
+use std::path::PathBuf;
+
+use result_rust_proto::ledare::sim::Devices;
+use sim_capture::Join;
+use spec_format::{CURRENT, VOLTAGE};
+use spec_runner::results::Opened;
+use spec_runner::stages::{Labels, Session};
+use waveforms_read::Waveforms;
+use waveforms_write::{Plot, Vector};
+
+use super::{Files, PlotRow, Reading, real};
+use crate::terms::Term;
+
+/// The role of a capture's row in `plots.arrow`.
+pub(super) const CAPTURE: &str = "capture";
+
+/// A row of `devices.arrow`.
+#[derive(Debug)]
+pub(super) struct DeviceRow {
+    pub(super) query: String,
+    pub(super) call: String,
+    pub(super) stage: u32,
+    pub(super) simulation: usize,
+    pub(super) seed: Option<u32>,
+    pub(super) device: String,
+    pub(super) card: String,
+    pub(super) piece: Option<String>,
+    pub(super) class: String,
+    pub(super) quantity: String,
+    pub(super) value: Option<f64>,
+    pub(super) unit: Option<&'static str>,
+}
+
+/// The kind and the unit of `term`'s vector, as a plot names them, where
+/// its capture holds no value of it.
+fn kind_of(term: &Term) -> (&'static str, &'static str) {
+    if term.word == CURRENT {
+        ("current", "A")
+    } else {
+        ("voltage", "V")
+    }
+}
+
+impl Reading<'_> {
+    /// The label of `term`'s vector in the simulation's capture, of its
+    /// bindings, `join` and `labels`; or why the capture doesn't hold it.
+    fn captured<'j>(
+        &self,
+        term: &Term,
+        join: &'j Join,
+        labels: &'j Labels,
+    ) -> Result<&'j str, String> {
+        let found = match (term.word, term.inside()) {
+            (VOLTAGE, false) => join.net_label(std::slice::from_ref(&term.name)),
+            (VOLTAGE, true) => {
+                let name: Vec<String> = term.name.split('/').map(str::to_string).collect();
+                join.net_label(&name)
+                    .or_else(|| labels.probe(&term.name).ok())
+            }
+            (CURRENT, false) => join.source_label(&term.name),
+            _ => {
+                return Err(format!(
+                    "{}'s capture holds no {}, the current into a device's terminal, which no test's pool saves",
+                    self.named(),
+                    term.column()
+                ));
+            }
+        };
+        found.ok_or_else(|| {
+            format!(
+                "{}'s capture holds no {}: its bindings name no such net or voltage source of what the capture keeps",
+                self.named(),
+                term.column()
+            )
+        })
+    }
+
+    /// The row of `plots.arrow` of the simulation's capture, of its query,
+    /// `query`, its file written into `files` where the query has columns,
+    /// each stored capture once, by `named`; and the rows of
+    /// `devices.arrow` of its listing, its devices named inside `dut`, the
+    /// fixture's element of the block under test; or why it can't be read.
+    pub(super) fn capture(
+        &self,
+        stored: &crate::pool::Stored,
+        files: &mut Files,
+        named: &mut std::collections::HashMap<(PathBuf, usize, usize), String>,
+        query: &str,
+        dut: &str,
+    ) -> Result<(PlotRow, Vec<DeviceRow>), String> {
+        let simulated = self.simulated;
+        let outputs = simulated.located.outputs.as_option();
+        let (Some(capture), Some(listing)) = (
+            outputs
+                .map(|found| found.capture.as_str())
+                .filter(|file| !file.is_empty()),
+            outputs.map(|found| found.devices.as_str()),
+        ) else {
+            return Err(format!(
+                "{}: its simulator captured no operating point",
+                self.named()
+            ));
+        };
+        let session = stored
+            .stages
+            .session(simulated.member, false)
+            .map_err(|why| format!("{}: {why}", self.named()))?;
+        let join =
+            Join::of(simulated.bindings, dut).map_err(|why| format!("{}: {why}", self.named()))?;
+        let labels = Labels::of(simulated).map_err(|why| format!("{}: {why}", self.named()))?;
+        let mut found_labels = Vec::with_capacity(self.columns.len());
+        for term in self.columns {
+            found_labels.push(self.captured(term, &join, &labels)?);
+        }
+        let devices: &Devices = session.devices(listing).ok_or_else(|| {
+            format!(
+                "{}: {} has no listing {listing}",
+                self.named(),
+                session.name()
+            )
+        })?;
+        let seed = (simulated.located.seed > 0).then_some(simulated.located.seed);
+        let file = if self.columns.is_empty() {
+            None
+        } else {
+            let key = (session.directory().join(capture), 0, 1);
+            Some(match named.get(&key) {
+                Some(found) => found.clone(),
+                None => {
+                    let written = self.write_capture(
+                        &session,
+                        capture,
+                        devices.solved,
+                        &found_labels,
+                        files,
+                    )?;
+                    named.insert(key, written.clone());
+                    written
+                }
+            })
+        };
+        let row = PlotRow {
+            query: query.to_string(),
+            call: self.call.id.clone(),
+            stage: self.stage,
+            simulation: self.place,
+            analysis: None,
+            role: CAPTURE,
+            seed,
+            session: session.name().to_string(),
+            rows: 1,
+            file,
+            solved: Some(devices.solved),
+        };
+        let mut rows = Vec::new();
+        for device in &devices.devices {
+            let card = device.card.join(".");
+            let named_device = join
+                .device_of(&device.card)
+                .map_or_else(|| card.clone(), |path| format!("{dut}/{path}"));
+            for value in &device.values {
+                rows.push(DeviceRow {
+                    query: query.to_string(),
+                    call: self.call.id.clone(),
+                    stage: self.stage,
+                    simulation: self.place,
+                    seed,
+                    device: named_device.clone(),
+                    card: card.clone(),
+                    piece: Some(device.piece.clone()).filter(|piece| !piece.is_empty()),
+                    class: device.device_class.clone(),
+                    quantity: value.quantity.clone(),
+                    value: value.value,
+                    unit: sim_capture::unit(&value.quantity),
+                });
+            }
+        }
+        Ok((row, rows))
+    }
+
+    /// Writes the query's columns of the capture of `session`'s file
+    /// `file`, their vectors labelled `labels`, into a new file of `files`:
+    /// one row, of each vector's one value, NaN of each where its operating
+    /// point wasn't found, as `solved` says; the file's path within the
+    /// tables; or why the capture can't be read or lacks a vector.
+    fn write_capture(
+        &self,
+        session: &Session,
+        file: &str,
+        solved: bool,
+        labels: &[&str],
+        files: &mut Files,
+    ) -> Result<String, String> {
+        let mut vectors = Vec::with_capacity(labels.len());
+        let mut values = Vec::with_capacity(labels.len());
+        let plot = if solved {
+            Some(self.opened_capture(session, file)?)
+        } else {
+            None
+        };
+        for (term, label) in self.columns.iter().zip(labels) {
+            let (kind, unit) = kind_of(term);
+            let Some(plot) = &plot else {
+                vectors.push(Vector {
+                    name: term.column(),
+                    kind: kind.to_string(),
+                    unit: unit.to_string(),
+                });
+                values.push(f64::NAN);
+                continue;
+            };
+            let index = plot.last(label).ok_or_else(|| {
+                format!(
+                    "{}'s capture holds no {}: its plot has no vector {label}",
+                    self.named(),
+                    term.column()
+                )
+            })?;
+            let stored = &plot.vectors()[index];
+            vectors.push(Vector {
+                name: term.column(),
+                kind: stored.kind.clone(),
+                unit: stored.unit.clone(),
+            });
+            let series = real(plot, index).map_err(|why| format!("{}: {why}", self.named()))?;
+            let value = series
+                .first()
+                .copied()
+                .ok_or_else(|| format!("{}: its capture's plot stored no row", self.named()))?;
+            values.push(value);
+        }
+        let table = Plot {
+            name: "op".to_string(),
+            complex: false,
+            vectors,
+        };
+        let name = format!("plots/{}.arrow", files.next);
+        let path = files.directory.join(format!("{}.arrow", files.next));
+        files.next += 1;
+        let output =
+            std::fs::File::create(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        let columns: Vec<[f64; 1]> = values.iter().map(|value| [*value]).collect();
+        let slices: Vec<&[f64]> = columns.iter().map(|column| column.as_slice()).collect();
+        waveforms_write::write_columns(&table, &slices, output)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        Ok(name)
+    }
+
+    /// The capture's plot in `session`'s file `file`; or why there is none.
+    fn opened_capture(&self, session: &Session, file: &str) -> Result<Waveforms, String> {
+        match session.plot(file) {
+            Ok(Some(Opened::Plot(plot))) => Ok(plot),
+            Ok(Some(Opened::Empty)) => Err(format!(
+                "{}: its capture {file} is of no bytes",
+                self.named()
+            )),
+            Ok(None) => Err(format!(
+                "{}: {} has no capture {file}",
+                self.named(),
+                session.name()
+            )),
+            Err(why) => Err(format!("{}: {why}", self.named())),
+        }
+    }
+}

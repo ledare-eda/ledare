@@ -20,6 +20,23 @@ look(
             measure = "nominal",
             doc = "The nominal current's figures at two temperatures, and no plot's table.",
         ),
+        "sits": query(
+            test = "keyed_statistic",
+            where = temperatures(40),
+            measure = "nominal",
+            columns = [v("a"), i("VA")],
+            keep_bias_point = True,
+            doc = """
+                Where the resistor sits at 40 degC: the operating point that its simulation kept.
+            """,
+        ),
+        "listed": query(
+            test = "keyed_statistic",
+            where = temperatures(125),
+            measure = "nominal",
+            keep_bias_point = True,
+            doc = "The devices that the same capture lists at 125 degC, and no plot's table.",
+        ),
         "samples": query(
             test = "statistic",
             columns = [i("VA")],

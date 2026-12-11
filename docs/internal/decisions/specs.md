@@ -5961,10 +5961,11 @@ the call's condition, is of the axis of each transient or AC analysis that it
 runs (round.rs); and of each query, that each of its `seeds` is a sample of a
 population of its calls. Of a query of the bias point, `keep_bias_point = True`,
 it holds none of the analyses' rules, as such a query reads the operating point
-that every simulation keeps, which holds more nets by a rule of its own (step
-6), and which the tables refuse by the query's name until then. What the round
-doesn't show the tables hold when they are written, each by the query's name: a
-test that the check before layout leaves to the check after it, as the
+that every simulation keeps, which holds more nets by a rule of its own, found
+by the stage's index's bindings, which only the tables read and hold ("A look's
+query of the bias point, ...", below; proposals/looks.md, step 6). What the
+round doesn't show the tables hold when they are written, each by the query's
+name: a test that the check before layout leaves to the check after it, as the
 StrongARM's `gradient`, which the round doesn't plan, a term or a window of what
 a search plans after its first stage, and a query of a variant whose round would
 draw. `<name>_plan`, `manual`, lists each test's query's calls of the first
@@ -6060,36 +6061,37 @@ holds what the check can't, each by the query's name: a call that the pool
 didn't plan; a term that a call's simulation doesn't save, in any stage; a
 window of another axis than a plot's, or outside what a plot stored, with the
 range that it stored; and columns of calls that run noise alone. A query of an
-activity, a query that simulates, `keep_bias_point` and `named` are refused by
-name until the steps that build them (6, 7, 8 and 10). The action reads the
-look, the bench, the spec, the types' descriptions and the pool's block under
-test, the pool's last round's plan, each stage's index and simulations, its
-results' directories and its collected extractions, ordered after the removal of
-its stale results through the last plan, as every reader outside a pool is, and
-maps each plot as the runner's readers do; a look whose target reads no spec
-pool is given none. The tables are the target's declared outputs, so a build
-that names the look with `--remote_download_outputs=toplevel` downloads them and
-no plot or session result of the pool where the tables' action is a hit of the
-remote cache or runs remotely, as leg 7 of the proposal's worked exploration
-showed against an HTTP remote cache (proposals/looks.md, step 5). Where the
-tables' action runs locally, as a new or edited look's first build against a
-cache alone does, it reads the pool's results' directories, plots and sessions'
-results among them, and they arrive. It also downloads what any other action
-that runs locally reads, and the removal of a pool's stale results runs locally
-(`no-remote`, `no-cache`, ledare/spec/stale_results/stale_results.bzl) and reads
-the pool's requests, 164 files and 1.47 MB of the StrongARM's spec pool; a
-switch for that removal belongs with remote execution (proposals/looks.md, "Not
-proposed"). Its tests read the tables without PyArrow, through the plots'
-package's dumps (ledare/tests/look_test, of a fixture's pool cheap enough for a
-wildcard, and framework_tests/private/looks, `manual`, of the StrongARM's).
-*Rejected:* a call's condition as simulated alone (a `where` reads the condition
-that the spec writes, which an instance's `at` changes); a plot's table's column
-named by its vector's label, `v(DUT.tail)` (a reader writes the term, and a
-label's escaping is the deck's); a query without columns' plots left out of
-`plots.arrow` (their sessions and rows say where the call's data is); the window
-applied in the solver's request (it would give a type's extraction another plot
-than its own: proposals/looks.md, "Not proposed"); the walk of a result's fields
-in `spec_runner` (every spec pool would plan again at each edit of it).
+activity, a query that simulates and `named` are refused by name until the steps
+that build them (7, 8 and 10); a query of the bias point is built since step 6
+("A look's query of the bias point, ...", below). The action reads the look, the
+bench, the spec, the types' descriptions and the pool's block under test, the
+pool's last round's plan, each stage's index and simulations, its results'
+directories and its collected extractions, ordered after the removal of its
+stale results through the last plan, as every reader outside a pool is, and maps
+each plot as the runner's readers do; a look whose target reads no spec pool is
+given none. The tables are the target's declared outputs, so a build that names
+the look with `--remote_download_outputs=toplevel` downloads them and no plot or
+session result of the pool where the tables' action is a hit of the remote cache
+or runs remotely, as leg 7 of the proposal's worked exploration showed against
+an HTTP remote cache (proposals/looks.md, step 5). Where the tables' action runs
+locally, as a new or edited look's first build against a cache alone does, it
+reads the pool's results' directories, plots and sessions' results among them,
+and they arrive. It also downloads what any other action that runs locally
+reads, and the removal of a pool's stale results runs locally (`no-remote`,
+`no-cache`, ledare/spec/stale_results/stale_results.bzl) and reads the pool's
+requests, 164 files and 1.47 MB of the StrongARM's spec pool; a switch for that
+removal belongs with remote execution (proposals/looks.md, "Not proposed"). Its
+tests read the tables without PyArrow, through the plots' package's dumps
+(ledare/tests/look_test, of a fixture's pool cheap enough for a wildcard, and
+framework_tests/private/looks, `manual`, of the StrongARM's). *Rejected:* a
+call's condition as simulated alone (a `where` reads the condition that the spec
+writes, which an instance's `at` changes); a plot's table's column named by its
+vector's label, `v(DUT.tail)` (a reader writes the term, and a label's escaping
+is the deck's); a query without columns' plots left out of `plots.arrow` (their
+sessions and rows say where the call's data is); the window applied in the
+solver's request (it would give a type's extraction another plot than its own:
+proposals/looks.md, "Not proposed"); the walk of a result's fields in
+`spec_runner` (every spec pool would plan again at each edit of it).
 
 **A look's tables are read in Python with PyArrow, through
 `@ledare//ledare/spec/look:tables`, a public library that opens a look's
@@ -6097,29 +6099,106 @@ directory as PyArrow tables, and through `<name>_python`, a `manual` and
 `testonly` target of `ledare_look` that runs a Python script, or a line given
 with `-c`, with PyArrow and numpy, and the tables' directory, absolute, as its
 first argument (proposals/looks.md, step 5).** The library maps `calls.arrow`,
-`figures.arrow` and `plots.arrow`, gives the block and the PDK that their
-metadata states, a plot's table by the file that `plots.arrow` names, refusing
-one outside the directory, each plot of a call with its row, and a column's
-unit; `open_runfile` finds the tables by a target's runfiles path, for a
-project's own test or binary that takes them as data. `<name>_python` is a
-`py_binary` whose main the macro generates to name the tables by their runfiles
-path, so that it needs no argument of its own under `bazel run`, as a test's
-data, or from bazel-bin with its runfiles built, and depends on the tables, so
-that one command builds and reads them. `bazel run` runs a program in its
-runfiles, so a script's relative path is resolved against the directory that
-`bazel run` started in, `BUILD_WORKING_DIRECTORY`, as the datasheet's and the
-tables' renderer resolve their outputs, and the script runs there, its own
-directory first on its path, as `python script.py` runs it: a file that it
-writes lands beside the user, and it imports a module beside it. Its tests are
-of the fixture look that a wildcard builds (ledare/tests/look_test,
-`pyarrow_test` and `python_test`); the guide's examples are held to the checker
-by their `<name>_check` and to the guide's text by a test that compares them
-(framework_tests/private/looks/guide). *Rejected:* the tables' path as the
-binary's `args` (lost where the binary runs as data or from bazel-bin); a
-script's path resolved in the runfiles (`bazel run`'s working directory, where
-no user's script is); the script run in the runfiles (what it writes would land
-in Bazel's output tree); a reader of the look's own in the library (PyArrow
-reads the format).
+`figures.arrow`, `plots.arrow` and, since step 6, `devices.arrow`, gives the
+block and the PDK that their metadata states, a plot's table by the file that
+`plots.arrow` names, refusing one outside the directory, each plot of a call
+with its row, and a column's unit; `open_runfile` finds the tables by a target's
+runfiles path, for a project's own test or binary that takes them as data.
+`<name>_python` is a `py_binary` whose main the macro generates to name the
+tables by their runfiles path, so that it needs no argument of its own under
+`bazel run`, as a test's data, or from bazel-bin with its runfiles built, and
+depends on the tables, so that one command builds and reads them. `bazel run`
+runs a program in its runfiles, so a script's relative path is resolved against
+the directory that `bazel run` started in, `BUILD_WORKING_DIRECTORY`, as the
+datasheet's and the tables' renderer resolve their outputs, and the script runs
+there, its own directory first on its path, as `python script.py` runs it: a
+file that it writes lands beside the user, and it imports a module beside it.
+Its tests are of the fixture look that a wildcard builds
+(ledare/tests/look_test, `pyarrow_test` and `python_test`); the guide's examples
+are held to the checker by their `<name>_check` and to the guide's text by a
+test that compares them (framework_tests/private/looks/guide). *Rejected:* the
+tables' path as the binary's `args` (lost where the binary runs as data or from
+bazel-bin); a script's path resolved in the runfiles (`bazel run`'s working
+directory, where no user's script is); the script run in the runfiles (what it
+writes would land in Bazel's output tree); a reader of the look's own in the
+library (PyArrow reads the format).
+
+**A look's query of the bias point, `keep_bias_point = True`, reads the
+operating point that each simulation of each of its calls keeps after its
+analyses, its capture (ledare/toolbox/ngspice/docs/decisions.md, "Every
+simulation keeps an operating point ..."), in place of their analyses' plots: a
+plot of one row with no axis for each simulation and seed, and `devices.arrow`,
+a row for each quantity of each device that the capture lists; each term found
+by the stage's index's bindings, and one that the capture lacks refused by its
+name when the tables are written (proposals/looks.md, step 6).** A capture's row
+of `plots.arrow` is of role `capture` and of no analysis, so that a reader tells
+it from an `Op` analysis's plot, and its table, `plots/<n>.arrow`, is the
+query's columns, each of the capture's one value, in the format of a simulated
+plot; a query without columns lists each capture with no file and gives its
+calls, their figures and `devices.arrow`, as a query of the analyses gives its
+calls and figures. A window keeps a capture whole, as it keeps an operating
+point's plot. The capture holds the voltages that the deck's analyses save of
+connected nodes, the currents that they save of sources, and the voltage of each
+net inside the block under test that the deck could name, before layout every
+one but those whose path is too long for ngspice, after layout the schematic's
+nets that resolve to a node; so a term is found as the pool binds it, by the
+bindings of the testbench's own nets and sources and of the schematic's nets
+(`Bindings.nets`, `sources` and `part_nets`, a probe's `probes` where none of
+those names it), and needs no save: a term inside the block that no type probes
+is read here where an analysis's plot would refuse it. A term that no binding
+names, or that one names and the capture's plot hasn't, is refused at its call,
+its simulation and its stage, by the term, as the look's check plans no round
+that shows the capture and can't prove it. A row of `devices.arrow` holds its
+query, its call, its stage, its simulation's place, its seed, the device, its
+card and its piece, its class, the quantity, its value, none where the listing
+gives none, and its unit: the device by its schematic path inside the block
+under test, `DUT/M1` or `DUT/X1/MN`, the fixture's element of the block first,
+where the simulation's bindings join its card to one (`Bindings.parts`), after
+layout as the layout's places and units name it, and by its card's path
+otherwise, `VA` or `DUT.X9`, as the view names an unjoined card; its card and
+its piece stay, as several cards may be of one schematic device, its fingers.
+The session's result holds no unit, so each quantity that a listing can hold has
+one unit in one place, `sim_capture::LISTED` (ledare/sim/capture.rs), which a
+test holds to the ngspice simulator's listed words (`deck_words::LISTED`), and a
+quantity that it lacks has none. The join is the verification view's, moved
+below it into the crate `sim_capture`, which the view's Schematic tab and the
+look both read, the view reading its quantities' words there too, and the
+Schematic tab its units: js/tab_schematic.mjs is written at build time of its
+template, js/tab_schematic.template.mjs, each string `"@unit:<word>@"` the unit
+that `LISTED` states of the word (ledare/view/spec/tab_units.rs, which refuses a
+word that no listing holds), so that the module's tokens are those that it was
+written with and esbuild bundles it to the same bytes. The crate names no page's
+key, which stay the view's (op.rs, `net_key`), so that the view's bytes stay as
+they were: its tests hold that, and the bundle and the OTA's verification views
+before and after layout were compared with main's, byte for byte, when the
+template was made. Where the capture's operating point wasn't found, which its
+listing says and which fails no session, its row of `plots.arrow` says so,
+`solved` 0, where a found capture's is 1 and an analysis's plot's null, with
+columns or without, so that a reader tells a capture that holds no value from
+one whose solver gave NaN; its plot's row is there and holds no value, each
+column NaN, a placeholder, as a plot's table holds no null; and it lists no
+device, as the listing lists none. The library reads the column
+(`ledare.spec.look.tables.solved`). Its terms are still found by the bindings.
+The mark of a capture that follows an aborted analysis is step 12's. *Rejected:*
+the capture's plot exported whole (a reader names the nets that it wants, as of
+an analysis's plot, and a capture of an extracted block holds thousands); a term
+held to the type's probes, as an analysis's (the capture holds every schematic
+net that a deck could name, which is why a query reads it); one table of every
+capture of a query (a call of several simulations has several captures, each a
+stored plot, as `plots.arrow` lists them); a device named by its card alone
+(after layout a schematic device is several cards, which the view's join already
+names); a unit inferred from a quantity's first letter (`cd` is a capacitance
+and `id` a current); a null of a capture that wasn't found (a plot's writer,
+which the kernel links, writes no null, and an edit of it would simulate every
+session again); a capture's NaN alone (a reader couldn't tell it from a solver's
+NaN, and a query without columns would keep nothing of it); a row of
+`devices.arrow` of no device (that table is a row for each listed quantity);
+`outcome`, a word of the statuses of steps 11 and 12 (it says what became of an
+analysis, and a capture that wasn't found fails nothing); the tab's units
+imported from a module that the build writes of `LISTED` (esbuild doesn't inline
+an imported constant in a bundle that it doesn't minify, so the page's bytes
+would change), and the tab's literals kept beside the table with a test that
+they agree (two places that a reader keeps apart).
 
 ## The runner
 
@@ -7254,9 +7333,12 @@ warning colour, as the destructive one is for the spec's failures alone; beside
 a device table; of a noise line, each device's share of the analysis's total
 over its whole band, and after layout the rest as "wiring and other"; and "How
 it is measured" puts the fixture's voltages and its sources' currents on the
-fixture. The view joins a snapshot to the schematic itself (op.rs), as nothing
-upstream does: before layout by the schematic's cards (`xm6`), after layout by
-the places and units of the pool's block under test (`RunnerPoolInfo`'s
+fixture. The view joins a snapshot to the schematic itself, as nothing upstream
+does, by the join that a look's tables of the bias point read too (the crate
+`sim_capture`, ledare/sim/capture.rs, `Join`, moved below the view by
+proposals/looks.md, step 6), and names its nets and sources by the page's keys
+of its own (op.rs): before layout by the schematic's cards (`xm6`), after layout
+by the places and units of the pool's block under test (`RunnerPoolInfo`'s
 `block_under_test`, which no check's action of the view's reads anew); a device
 of several fingers sums their currents and transconductances and takes the
 voltages of its finger of least margin, and a card that no device is found of, a

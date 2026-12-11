@@ -54,6 +54,16 @@ ledare_look(
     reads = ["spec"],
 )
 
+# The operating point that the check's simulations kept, by
+# `keep_bias_point` (proposals/looks.md, step 6).
+ledare_look(
+    name = "bias",
+    src = "bias.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+
 # The guide's examples are these files: each block of the guide that a
 # comment `<!-- example: <file> -->` marks is the file's text after its
 # SPDX header, and each file here is marked. Small: reads text.
@@ -64,6 +74,7 @@ py_test(
     args = ["$(rlocationpath //docs:looks.md)"] + [
         "$(rlocationpath %s)" % example
         for example in [
+            ":bias.look",
             ":sample.look",
             ":second_period.look",
             ":second_period.py",
@@ -72,6 +83,7 @@ py_test(
         ]
     ],
     data = [
+        ":bias.look",
         ":sample.look",
         ":second_period.look",
         ":second_period.py",

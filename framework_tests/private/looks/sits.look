@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "sits": query(
+            test = "decisions",
+            where = corners("ss") * temperatures(125),
+            columns = [v("DUT/tail"), v("outp")],
+            keep_bias_point = True,
+            doc = """
+                Where the comparator sits at ss and 125 degC: the operating point that each
+                simulation of the decisions kept, and each device's quantities there.
+            """,
+        ),
+    },
+)

@@ -7,6 +7,16 @@
 // points, which of them it shows. `opChoice`, `whoseText` and the
 // margin's and share's words (`marginTag`, `marginWords`, `marginClass`,
 // `shareText`) are exported for their tests.
+//
+// The template of js/tab_schematic.mjs, which the build writes of it
+// (tab_units.rs): each string literal of `@unit:`, a word and `@`, as of
+// `@unit:vgs@`, is the unit of the quantity that a capture's listing names
+// so, `vgs` (`sim_capture::LISTED`,
+// ledare/sim/capture.rs), which a look's devices.arrow states too, so that
+// the tab and the look can't name a quantity's unit apart. A net's voltage
+// is in a listed voltage's unit, `v`'s, and a source's current in a listed
+// current's, `i`'s. The noise's volts are no listed quantity's, and stay
+// written here.
 
 import {
   childFormBadge,
@@ -48,14 +58,16 @@ const NEAR_SATURATION = 0.05;
 export const POINT_NOTE =
   "The operating point is the DC solution with every source at its DC value at this condition: after a DC sweep it is at the swept source's DC value, not at a point of the sweep, and of a transient it is the start only where every source starts at its DC value.";
 
-export const volts = (v) => (v === null ? "no value" : eng(v, "V"));
-export const amps = (a) => (a === null ? "no value" : eng(a, "A"));
+export const volts = (v) => (v === null ? "no value" : eng(v, "@unit:v@"));
+export const amps = (a) => (a === null ? "no value" : eng(a, "@unit:i@"));
 // A saturation margin in a tag: "+187 mV", or past it "42 mV past"; in
 // words: "187 mV in saturation", "42 mV past saturation".
 export const marginTag = (v) =>
-  v >= 0 ? "+" + eng(v, "V") : eng(-v, "V") + " past";
+  v >= 0 ? "+" + eng(v, "@unit:vds@") : eng(-v, "@unit:vds@") + " past";
 export const marginWords = (v) =>
-  v >= 0 ? eng(v, "V") + " in saturation" : eng(-v, "V") + " past saturation";
+  v >= 0
+    ? eng(v, "@unit:vds@") + " in saturation"
+    : eng(-v, "@unit:vds@") + " past saturation";
 export const shareText = (x) => num(Number((100 * x).toPrecision(3))) + "%";
 
 // The class of a MOSFET's tag by its saturation margin: past it or
@@ -531,16 +543,16 @@ function deviceText(part, d) {
     ", vth " +
     volts(d.vth) +
     ", gm " +
-    eng(d.gm, "S") +
+    eng(d.gm, "@unit:gm@") +
     ", gds " +
-    eng(d.gds, "S") +
+    eng(d.gds, "@unit:gds@") +
     "; " +
     marginWords(d.margin) +
     (d.pieces > 1
       ? "; " +
         d.pieces +
         " fingers, of which the one of least margin is shown, their vds " +
-        eng(d.spread, "V") +
+        eng(d.spread, "@unit:vds@") +
         " apart"
       : "")
   );
@@ -709,7 +721,7 @@ export function opModel(chosenDevice) {
         : "Voltages and currents at " +
           where +
           ". Dashed: within " +
-          eng(NEAR_SATURATION, "V") +
+          eng(NEAR_SATURATION, "@unit:vds@") +
           " of leaving saturation; amber: past saturation, as no failure of the spec is.";
       const about = [];
       if (shares)

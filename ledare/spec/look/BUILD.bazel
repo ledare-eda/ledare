@@ -25,11 +25,15 @@ package(
 # `<name>_plan`'s listing; and the tables of its test's queries, of the spec
 # pool's stages through the runner's reader, each call's result decoded by
 # the runner's code and walked by `spec_fields`, written by the plots'
-# package's writers. It links the runner's crate, which no pool's planning
-# links back, so that an edit of it runs no pool again.
+# package's writers; and of a query of the bias point, each simulation's
+# capture, its terms and its listing's devices joined to the schematic by
+# `sim_capture`, which the verification view reads too (proposals/looks.md,
+# step 6). It links the runner's crate, which no pool's planning links back,
+# so that an edit of it runs no pool again.
 rust_library(
     name = "look_rust",
     srcs = [
+        "bias.rs",
         "calls.rs",
         "calls_tests.rs",
         "look.rs",
@@ -51,6 +55,8 @@ rust_library(
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:capture",
+        "//ledare/sim:result_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/names",
         "//ledare/sim/waveforms:reader",
@@ -97,6 +103,7 @@ rust_test(
     edition = RUST_EDITION,
     deps = [
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/sim:index_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/spec/runner:stages_testing",
     ],

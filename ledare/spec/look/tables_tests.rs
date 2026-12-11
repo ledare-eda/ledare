@@ -5,21 +5,27 @@
 //! the runner's `stages_testing` writes as a PDK's programs would: a
 //! window's rows, held to a plot whether its query has columns or not, a
 //! window of another axis and one outside what was stored refused alike,
-//! and a plot's table of the query's columns.
+//! and a plot's table of the query's columns; and of a query of the bias
+//! point, each simulation's capture, its terms by its bindings, and its
+//! listing's devices.
 
 use std::collections::{BTreeMap, HashMap};
 
 use buffa::MessageField;
 use circuit_rust_proto::ledare::{Module, Netlist, Package, module};
+use index_rust_proto::ledare::sim::Bindings;
+use result_rust_proto::ledare::sim::{Device, DeviceValue, Devices};
 use spec_fixtures::conditions::Condition;
 use spec_runner::compile;
-use stages_testing::{Plot, Pool, Session, ac, simulation, simulations, tran};
+use stages_testing::{Plot, Pool, Session, ac, bound, simulation, simulations, tran};
 use waveforms_read::Waveforms;
 
-use super::{Files, Reading, rows_of, unbuilt};
+use super::bias::DeviceRow;
+use super::{Files, PlotRow, Reading, plots_table, rows_of, unbuilt};
 use crate::calls::Call;
 use crate::pool::Stored;
 use crate::terms::{Axis, Term, Window};
+use waveforms_table::Values;
 
 #[test]
 fn a_range_of_rows_is_taken_across_a_series_batches() {
@@ -240,16 +246,343 @@ fn a_plots_table_is_its_axis_and_its_columns_within_the_window() {
 }
 
 #[test]
-fn the_tables_refuse_a_query_of_the_bias_point_until_step_6() {
+fn the_tables_refuse_none_of_a_query_of_the_bias_point() {
     let look = spec_format::read_look(
         "look(queries = {\"q\": query(test = \"decisions\", columns = [v(\"DUT/tail\")], keep_bias_point = True)})\n",
     )
     .expect("the look reads");
-    let faults: Vec<String> = unbuilt(&look).into_iter().map(|(_, why)| why).collect();
-    assert_eq!(
-        faults,
-        [
-            "query q: keep_bias_point has no tables yet (proposals/looks.md, step 6): read the analyses' plots"
+    assert!(unbuilt(&look).is_empty());
+}
+
+/// A listed device of the card `card`, its piece `piece`, of `class`, of
+/// `values`, each its quantity and its value, none where it has none.
+fn listed(card: &[&str], piece: &str, class: &str, values: &[(&str, Option<f64>)]) -> Device {
+    Device {
+        card: card.iter().map(|part| part.to_string()).collect(),
+        piece: piece.to_string(),
+        device_class: class.to_string(),
+        values: values
+            .iter()
+            .map(|(quantity, value)| DeviceValue {
+                quantity: quantity.to_string(),
+                value: *value,
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+/// The stored capture of one call, `t/0/m/0`, of a transient, its
+/// operating point found where `solved`: the testbench's net `out` at
+/// 0.9 V, the DUT's `tail` at 0.3 V, the source `VDD`'s current, -1 mA;
+/// its listing, the DUT's `M1` in two cards after layout, `X7` and `X0`, a
+/// card of the DUT that no binding names, `X9`, and the testbench's `VDD`.
+fn captured(name: &str, solved: bool) -> (Stored, std::path::PathBuf) {
+    let root = scratch(name);
+    let mut pool = Pool::new(&root);
+    let times = [0.0, 1e-9];
+    let point = |value: f64| vec![value];
+    let (out, tail, vdd) = (point(0.9), point(0.3), point(-1e-3));
+    let capture = if solved {
+        Plot::real(
+            "op",
+            &[("v(out)", &out), ("v(DUT.tail)", &tail), ("i(VDD)", &vdd)],
+        )
+    } else {
+        Plot::real("op", &[("no_operating_point", &point(1.0))])
+    };
+    let devices = if solved {
+        vec![
+            listed(
+                &["DUT", "X7"],
+                "m0",
+                "mosfet",
+                &[("id", Some(1e-5)), ("vdsat", Some(0.1)), ("cgg", None)],
+            ),
+            listed(&["DUT", "X0"], "m0", "mosfet", &[("id", Some(2e-5))]),
+            listed(&["DUT", "X9"], "", "diode", &[("id", Some(1e-9))]),
+            listed(
+                &["VDD"],
+                "",
+                "source",
+                &[("i", Some(-1e-3)), ("w", Some(2.0))],
+            ),
         ]
+    } else {
+        Vec::new()
+    };
+    pool.stage(
+        simulations(&[("t/0/m/0", fixture(), simulation(&[tran()], &[]))]),
+        vec![Session {
+            capture: Some(capture),
+            devices: vec![Devices {
+                name: "0_devices".to_string(),
+                solved,
+                devices,
+                ..Default::default()
+            }],
+            ..Session::of(vec![Plot::real(
+                "tran",
+                &[("time", &times), ("v(out)", &[0.0, 0.9])],
+            )])
+        }],
+    );
+    pool.compiled_mut()[0].bindings[0] = Bindings {
+        nets: vec![bound(&["out"], &["out"])],
+        part_nets: vec![
+            bound(&["DUT", "tail"], &["DUT", "tail"]),
+            bound(&["DUT", "far"], &["DUT", "far"]),
+        ],
+        sources: vec![bound(&["VDD"], &["VDD"])],
+        parts: vec![
+            bound(&["DUT", "M1"], &["DUT", "X7"]),
+            bound(&["DUT", "M1"], &["DUT", "X0"]),
+        ],
+        ..Default::default()
+    };
+    (
+        Stored {
+            invocations: BTreeMap::new(),
+            stages: pool.stages(),
+            extracted: BTreeMap::new(),
+        },
+        root,
+    )
+}
+
+/// The rows of `plots.arrow` and `devices.arrow` of the call's capture, of
+/// `columns`, of a capture whose operating point was found where `solved`,
+/// and the directory of the plots' tables; or why the tables refuse it.
+fn capture_of(
+    name: &str,
+    solved: bool,
+    columns: &[Term],
+) -> Result<(PlotRow, Vec<DeviceRow>, std::path::PathBuf), String> {
+    let (stored, root) = captured(name, solved);
+    let simulated = stored.stages.simulated(0, 0).expect("the simulation");
+    let call = call();
+    let reading = Reading {
+        call: &call,
+        stage: 0,
+        place: 0,
+        simulated: &simulated,
+        columns,
+        window: seconds(0.0, 1.0),
+    };
+    let directory = root.join("plots");
+    std::fs::create_dir_all(&directory).expect("the plots' directory");
+    let mut files = Files {
+        directory: &directory,
+        next: 0,
+    };
+    let (row, devices) = reading.capture(&stored, &mut files, &mut HashMap::new(), "q", "DUT")?;
+    Ok((row, devices, directory))
+}
+
+/// The one value of each vector of the plot's table `file` in `directory`.
+fn values_of(directory: &std::path::Path, file: &str) -> Vec<(String, String, f64)> {
+    // SAFETY: the test's own file, which nothing else writes.
+    let plot = unsafe { Waveforms::open(&directory.join(file)) }.expect("the capture's table");
+    assert_eq!(plot.points(), 1);
+    plot.vectors()
+        .iter()
+        .enumerate()
+        .map(|(index, vector)| {
+            let value = match plot.vector(index).expect("its values") {
+                waveforms_read::Values::Real(series) => series.to_vec()[0],
+                waveforms_read::Values::Complex { real, .. } => real.to_vec()[0],
+            };
+            (vector.name.clone(), vector.unit.clone(), value)
+        })
+        .collect()
+}
+
+#[test]
+fn a_query_of_the_bias_point_reads_each_term_of_its_capture_by_the_bindings() {
+    let columns = [
+        term("out"),
+        term("DUT/tail"),
+        Term {
+            word: "i",
+            name: "VDD".to_string(),
+        },
+    ];
+    let (row, _, directory) = capture_of("bias", true, &columns).unwrap();
+    assert_eq!(
+        (
+            row.role,
+            row.analysis,
+            row.rows,
+            row.file.as_deref(),
+            row.solved
+        ),
+        ("capture", None, 1, Some("plots/0.arrow"), Some(true))
+    );
+    // A plot of one row and no axis, whatever the window.
+    assert_eq!(
+        values_of(&directory, "0.arrow"),
+        [
+            ("v(out)".to_string(), "V".to_string(), 0.9),
+            ("v(DUT/tail)".to_string(), "V".to_string(), 0.3),
+            ("i(VDD)".to_string(), "A".to_string(), -1e-3),
+        ]
+    );
+}
+
+#[test]
+fn a_term_that_the_capture_lacks_is_refused_by_its_name() {
+    // No binding names it.
+    let refused = capture_of("bias_unbound", true, &[term("DUT/nowhere")]).unwrap_err();
+    assert_eq!(
+        refused,
+        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/nowhere): its bindings name no such net or voltage source of what the capture keeps"
+    );
+    // A binding names it, and the capture's plot hasn't it, as of a path too
+    // long for ngspice.
+    let refused = capture_of("bias_unsaved", true, &[term("DUT/far")]).unwrap_err();
+    assert_eq!(
+        refused,
+        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/far): its plot has no vector v(DUT.far)"
+    );
+}
+
+/// A row of `devices.arrow`, as a test reads it: its device, card, piece,
+/// class, quantity, value and unit.
+type Listed<'r> = (
+    &'r str,
+    &'r str,
+    Option<&'r str>,
+    &'r str,
+    &'r str,
+    Option<f64>,
+    Option<&'r str>,
+);
+
+#[test]
+fn devices_are_named_by_the_schematic_where_the_bindings_join_them() {
+    let (row, devices, _) = capture_of("bias_devices", true, &[]).unwrap();
+    // Without columns, no plot's table.
+    assert_eq!(row.file, None);
+    let found: Vec<Listed> = devices
+        .iter()
+        .map(|row| {
+            (
+                row.device.as_str(),
+                row.card.as_str(),
+                row.piece.as_deref(),
+                row.class.as_str(),
+                row.quantity.as_str(),
+                row.value,
+                row.unit,
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (
+                "DUT/M1",
+                "DUT.X7",
+                Some("m0"),
+                "mosfet",
+                "id",
+                Some(1e-5),
+                Some("A")
+            ),
+            (
+                "DUT/M1",
+                "DUT.X7",
+                Some("m0"),
+                "mosfet",
+                "vdsat",
+                Some(0.1),
+                Some("V")
+            ),
+            (
+                "DUT/M1",
+                "DUT.X7",
+                Some("m0"),
+                "mosfet",
+                "cgg",
+                None,
+                Some("F")
+            ),
+            (
+                "DUT/M1",
+                "DUT.X0",
+                Some("m0"),
+                "mosfet",
+                "id",
+                Some(2e-5),
+                Some("A")
+            ),
+            (
+                "DUT.X9",
+                "DUT.X9",
+                None,
+                "diode",
+                "id",
+                Some(1e-9),
+                Some("A")
+            ),
+            ("VDD", "VDD", None, "source", "i", Some(-1e-3), Some("A")),
+            ("VDD", "VDD", None, "source", "w", Some(2.0), None),
+        ]
+    );
+    assert!(
+        devices
+            .iter()
+            .all(|row| row.call == "t/0/m/0" && row.seed.is_none())
+    );
+}
+
+#[test]
+fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
+    let (row, devices, directory) = capture_of("bias_unfound", false, &[term("DUT/tail")]).unwrap();
+    // Its row of plots.arrow says that it wasn't found, so that its NaN,
+    // a placeholder, isn't taken for a value that the solver gave.
+    assert_eq!(
+        (row.rows, row.file.as_deref(), row.solved),
+        (1, Some("plots/0.arrow"), Some(false))
+    );
+    let values = values_of(&directory, "0.arrow");
+    assert_eq!(values.len(), 1);
+    assert_eq!(
+        (values[0].0.as_str(), values[0].1.as_str()),
+        ("v(DUT/tail)", "V")
+    );
+    assert!(values[0].2.is_nan());
+    assert!(devices.is_empty());
+    // A term that no binding names is refused all the same.
+    assert!(capture_of("bias_unfound_unbound", false, &[term("DUT/nowhere")]).is_err());
+    // Without columns, the row still says so, where nothing else would.
+    let (bare, _, _) = capture_of("bias_unfound_bare", false, &[]).unwrap();
+    assert_eq!((bare.file.as_deref(), bare.solved), (None, Some(false)));
+    // plots.arrow writes it, 0 or 1 of a capture and null of an analysis's
+    // plot.
+    let (found, _, _) = capture_of("bias_found_bare", true, &[]).unwrap();
+    let analysis = PlotRow {
+        query: "q".to_string(),
+        call: "t/0/m/0".to_string(),
+        stage: 0,
+        simulation: 0,
+        analysis: Some(0),
+        role: "tran",
+        seed: None,
+        session: "s".to_string(),
+        rows: 5,
+        file: None,
+        solved: None,
+    };
+    let table = plots_table(&[bare, found, analysis]);
+    let column = table
+        .columns
+        .iter()
+        .find(|column| column.name == "solved")
+        .expect("a column solved");
+    assert_eq!(
+        column.values,
+        Values::Integers(vec![Some(0), Some(1), None])
     );
 }

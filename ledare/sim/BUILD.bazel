@@ -294,6 +294,40 @@ rust_test(
     deps = [":raw_plot"],
 )
 
+# The crate `sim_capture`: what a simulation's capture of its operating
+# point holds, as its readers name it, the join of its vectors and its
+# listing's cards to the block's schematic by the simulation's bindings,
+# and the unit of each quantity that a listing can hold (capture.rs), which
+# the verification view's Schematic tab (ledare/view/spec/op.rs) and a
+# look's tables of the bias point (ledare/spec/look) both read
+# (proposals/looks.md, step 6). Never the kernel's.
+rust_library(
+    name = "capture",
+    srcs = [
+        "capture.rs",
+        "capture_tests.rs",
+    ],
+    crate_name = "sim_capture",
+    edition = RUST_EDITION,
+    deps = [
+        ":index_rust_proto",
+        "//ledare/sim/names:label",
+    ],
+)
+
+# The unit of each quantity that the ngspice simulator's listing holds, and
+# a capture's join both ways. Milliseconds.
+rust_test(
+    name = "capture_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":capture",
+    edition = RUST_EDITION,
+    deps = ["//ledare/toolbox/ngspice/words"],
+)
+
 # The operating point that every simulation keeps, read for the tools that
 # show it (the spec views' Schematic tab): its plot, its device listing and a
 # noise analysis's totals (op_point.rs; docs/simulations.md, "What every

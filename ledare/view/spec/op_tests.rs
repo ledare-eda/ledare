@@ -625,9 +625,9 @@ fn before_layout_a_device_or_net_inside_an_instance_is_kept_by_its_path() {
     assert_eq!(join.nested_of(&card(&["DUT", "X1", "MN", "M1"])), None);
     assert_eq!(join.nested_of(&card(&["DUT", "X9", "MN"])), None);
     assert_eq!(join.nested_of(&card(&["DUT", "X1", "Q"])), None);
-    let key = |label: &str| join.nets.get(label).map(String::as_str);
-    assert_eq!(key("v(DUT.X1.n)"), Some("xdut.x1/n"));
-    assert_eq!(key("v(DUT.mid)"), Some("xdut.mid"));
+    let key = |label: &str| join.net(label).and_then(|name| net_key(name, "DUT"));
+    assert_eq!(key("v(DUT.X1.n)").as_deref(), Some("xdut.x1/n"));
+    assert_eq!(key("v(DUT.mid)").as_deref(), Some("xdut.mid"));
     assert_eq!(key("v(DUT.X1.nowhere)"), None);
     let points = points_of(
         "op_nested",
@@ -661,7 +661,7 @@ fn after_layout_a_device_inside_an_instance_is_kept_by_its_places_path() {
         join.nested_of(&card(&["DUT", "X7"])),
         Some("X1/MN".to_string())
     );
-    assert_eq!(join.nets.get("v(DUT.X7.y)"), None);
+    assert_eq!(join.net("v(DUT.X7.y)"), None);
 }
 
 /// Main's case of the same name, of the bindings that the compile program
@@ -784,10 +784,12 @@ fn after_layout_a_net_inside_an_instance_is_kept_by_its_path_as_the_capture_name
     let wire = sim_label::label("voltage", &["DUT", "XX1.mid.n0"][..]).expect("a label");
     let join = Join::of(&extracted, "DUT").expect("the join");
     assert_eq!(
-        join.nets.get(&node).map(String::as_str),
+        join.net(&node)
+            .and_then(|name| net_key(name, "DUT"))
+            .as_deref(),
         Some("xdut.x1/mid")
     );
-    assert_eq!(join.nets.get(&wire), None);
+    assert_eq!(join.net(&wire), None);
     let points = points_of(
         "op_extracted_net",
         &[stages_testing::op()],

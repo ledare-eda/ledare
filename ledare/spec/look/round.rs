@@ -75,8 +75,9 @@ pub fn held(
         let query = asked.query;
         // A query of the bias point reads the operating point that every
         // simulation keeps, which holds more nets than an analysis's plot,
-        // by a rule of its own (proposals/looks.md, step 6), and the tables
-        // refuse it until then: the round's analyses don't hold it.
+        // by a rule of its own, found by the stage's index's bindings,
+        // which the tables hold when they are written (proposals/looks.md,
+        // step 6): the round's analyses don't hold it.
         if query.keep_bias_point {
             continue;
         }

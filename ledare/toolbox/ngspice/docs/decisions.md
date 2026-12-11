@@ -913,9 +913,13 @@ parasitics; a capture that fails fails no session, and says so in its outputs.**
 The owner decided it (2026-11-26) so that a view of the results can show the
 operating point on the block's schematic and on the bench's fixture at every
 simulated condition, before and after layout, from the simulations that the
-checks ran. After each seed's analyses, in the request's own lines, the deck
-writes `<seed>_op.raw`, `<seed>_devices.show` and, after each `Noise` analysis,
-`<seed>_<index>_noise.raw`, which
+checks ran. A look's tables read it too, with `keep_bias_point = True`, each
+term by the stage's index's bindings, a row for each simulation and seed and
+`devices.arrow` of its listing, each quantity in the unit that
+`sim_capture::LISTED` states (proposals/looks.md, step 6; specs.md, "A look's
+query of the bias point, ..."). After each seed's analyses, in the request's own
+lines, the deck writes `<seed>_op.raw`, `<seed>_devices.show` and, after each
+`Noise` analysis, `<seed>_<index>_noise.raw`, which
 [simulations.md](../../../../docs/simulations.md), "What every simulation keeps
 of its operating point", describes to the byte (`captured` in
 ledare/toolbox/ngspice/compile/deck.rs): `destroy all`; a `save` of the inner

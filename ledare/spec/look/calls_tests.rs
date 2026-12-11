@@ -246,8 +246,7 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
 fn a_first_round_holds_nothing_of_a_query_of_the_bias_point() {
     // The StrongARM's decisions at ss and 125 degC, as the review found it:
     // a transient that probes no DUT/tail, whose operating point the query
-    // reads, by a rule of its own (step 6), which the tables refuse until
-    // then.
+    // reads, by a rule of its own, which the tables hold (step 6).
     let tran = analysis(analysis::Kind::Tran(Default::default()));
     let unsaved = round_of(vec![tran], &[]);
     assert!(

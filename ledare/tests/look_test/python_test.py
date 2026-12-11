@@ -52,7 +52,7 @@ class PythonTest(unittest.TestCase):
                 Path(started),
             )
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(done.stdout, "5 ['one', 'two']\n")
+        self.assertEqual(done.stdout, "7 ['one', 'two']\n")
 
     def test_what_a_line_or_a_script_defines_is_in_main(self) -> None:
         # As `python -c` and `python script.py` run them: a class that a

@@ -12,7 +12,10 @@
 //! A listed device is of a card, by its path in Ledare's names, and of the
 //! piece of it that a PDK's cell builds; the simulation's bindings give each
 //! card inside the block under test the schematic device that it is
-//! (`Bindings.parts`, [`Join`]): before layout the schematic's own element,
+//! (`Bindings.parts`, [`Join`], the crate `sim_capture`'s, which a look's
+//! tables of the bias point read too, as they read the units of its
+//! quantities whose words the tab reads here, `sim_capture::LISTED`;
+//! proposals/looks.md, step 6): before layout the schematic's own element,
 //! after layout an extraction's card, which the block under test's places
 //! and units name the schematic device of. A device inside a child block's
 //! instance counts toward the instance in its noise at the block's level,
@@ -31,9 +34,9 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use index_rust_proto::ledare::sim::Bindings;
 use preparation_rust_proto::ledare::spec::Preparation;
 use result_rust_proto::ledare::sim::Device;
+use sim_capture::{GDS, GM, I, ID, Join, VDS, VDSAT, VGS, VTH};
 use spec_runner::compile;
 use spec_runner::results::Opened;
 use spec_runner::stages::{Session, Simulated};
@@ -44,85 +47,6 @@ use crate::proto;
 
 /// What the solve's capture holds where it didn't solve.
 const NO_OPERATING_POINT: &str = "no operating point";
-
-/// Which schematic device each card that a simulation's capture lists is,
-/// and the page's key of each vector of its capture, of its bindings: each
-/// card by its path, the schematic device's names, the DUT's instance
-/// first (`Bindings.parts`), the instance's component in the paths that of
-/// a card that names the fixture's element; and of each net and voltage
-/// source that its capture shows, by its label, its key on the page.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Join {
-    /// The DUT's instance's component in its cards' paths, as the bindings
-    /// give them: `DUT`, or `XDUT` where another card of the testbench
-    /// claims `DUT` (sim_names' `card_components`), which no comparison
-    /// with the schematic's name finds.
-    inside: Option<String>,
-    parts: HashMap<Vec<String>, Vec<String>>,
-    nets: HashMap<String, String>,
-    sources: HashMap<String, String>,
-}
-
-impl Join {
-    /// The join of `bindings`, of a fixture whose block under test is its
-    /// element `dut`; or why a binding doesn't make a label.
-    pub fn of(bindings: &Bindings, dut: &str) -> Result<Join, String> {
-        let label = |quantity: &str, path: &[String]| {
-            sim_label::label(quantity, path).map_err(|error| error.to_string())
-        };
-        let mut found = Join::default();
-        for bound in &bindings.parts {
-            // The DUT's instance's component, of a card that the fixture
-            // names inside its element `dut`, whatever other instance of
-            // the testbench's, a driver's, sorts before it.
-            if found.inside.is_none() && bound.name.first().is_some_and(|first| first == dut) {
-                found.inside = bound.path.first().cloned();
-            }
-            found.parts.insert(bound.path.clone(), bound.name.clone());
-        }
-        for bound in bindings.nets.iter().chain(&bindings.part_nets) {
-            if let Some(key) = net_key(&bound.name, dut) {
-                found.nets.insert(label("voltage", &bound.path)?, key);
-            }
-        }
-        for bound in &bindings.sources {
-            if let [name] = bound.name.as_slice() {
-                found.sources.insert(
-                    label("current", &bound.path)?,
-                    format!("v{}", name.to_ascii_lowercase()),
-                );
-            }
-        }
-        Ok(found)
-    }
-
-    /// The schematic device of the top schematic that the listed card
-    /// `card` is, and whether it is the block's own device, not one inside
-    /// a child block's instance; none of a card outside the DUT's instance,
-    /// as the bindings' paths place it, `Err` of a card that no binding
-    /// names.
-    fn part_of(&self, card: &[String]) -> Option<Result<(&str, bool), ()>> {
-        if card.first() != self.inside.as_ref() {
-            return None;
-        }
-        match self.parts.get(card).map(Vec::as_slice) {
-            Some([_, own]) => Some(Ok((own.as_str(), true))),
-            Some([_, instance, _, ..]) => Some(Ok((instance.as_str(), false))),
-            _ => Some(Err(())),
-        }
-    }
-
-    /// The path of the device inside a child block's instance that the
-    /// listed card `card` is, `X1/MN`, the instance's name, a slash, the
-    /// child's device's, and deeper alike; none of a card of the block's own
-    /// or of no binding.
-    fn nested_of(&self, card: &[String]) -> Option<String> {
-        match self.parts.get(card).map(Vec::as_slice)? {
-            [_, rest @ ..] if rest.len() > 1 => Some(rest.join("/")),
-            _ => None,
-        }
-    }
-}
 
 /// The page's key of the net of the binding's name `name`, a testbench's
 /// own or one inside the DUT's instance `dut`; none of a net elsewhere.
@@ -311,23 +235,23 @@ pub fn snapshot(simulated: &Simulated, session: &Session, dut: &str) -> Option<p
     // one whose every net is its ground, saves of all. Each in the order of
     // its key (`net_order`), as the page listed them before step 6, so that
     // a view keeps its bytes whatever order the plot holds them in.
-    let mut nets: Vec<(String, &String, f64)> = Vec::new();
-    let mut sources: Vec<(&String, f64)> = Vec::new();
+    let mut nets: Vec<(String, String, f64)> = Vec::new();
+    let mut sources: Vec<(String, f64)> = Vec::new();
     for (label, value) in &point {
-        if let Some(key) = join.nets.get(label) {
-            nets.push((net_order(key), key, *value));
-        } else if let Some(key) = join.sources.get(label) {
-            sources.push((key, *value));
+        if let Some(key) = join.net(label).and_then(|name| net_key(name, dut)) {
+            nets.push((net_order(&key), key, *value));
+        } else if let Some(name) = join.source(label) {
+            sources.push((format!("v{}", name.to_ascii_lowercase()), *value));
         }
     }
     nets.sort_by(|a, b| a.0.cmp(&b.0));
-    sources.sort_by(|a, b| a.0.cmp(b.0));
+    sources.sort_by(|a, b| a.0.cmp(&b.0));
     for (_, key, value) in nets {
-        found.nets.push(key.clone());
+        found.nets.push(key);
         found.volts.push(value);
     }
     for (key, value) in sources {
-        found.sources.push(key.clone());
+        found.sources.push(key);
         found.amps.push(value);
     }
     // A switch of the testbench's own is the behavioural source that it is
@@ -386,7 +310,7 @@ pub fn snapshot(simulated: &Simulated, session: &Session, dut: &str) -> Option<p
 /// elements of the fixture's (spice_writer.rs).
 pub fn switch_current(device: &Device) -> Option<f64> {
     (device.kind == "ASRC" && device.card.len() == 1 && device.piece.is_empty())
-        .then(|| value_of(device, "i"))
+        .then(|| value_of(device, I.word))
         .flatten()
 }
 
@@ -412,7 +336,7 @@ pub fn as_conducting(vgs: f64, vds: f64) -> (f64, f64) {
 fn device_point(part: &str, listed: &[&Device]) -> proto::DevicePoint {
     let mosfet = listed
         .iter()
-        .all(|d| d.device_class == "mosfet" && value_of(d, "vdsat").is_some());
+        .all(|d| d.device_class == "mosfet" && value_of(d, VDSAT.word).is_some());
     let mut point = proto::DevicePoint {
         part: part.to_string(),
         mosfet,
@@ -424,17 +348,17 @@ fn device_point(part: &str, listed: &[&Device]) -> proto::DevicePoint {
         let pieces: Vec<(f64, f64, f64, f64)> = listed
             .iter()
             .map(|d| {
-                let (vgs, vds) = as_conducting(get(d, "vgs"), get(d, "vds"));
-                (vgs, vds, get(d, "vdsat"), get(d, "vth"))
+                let (vgs, vds) = as_conducting(get(d, VGS.word), get(d, VDS.word));
+                (vgs, vds, get(d, VDSAT.word), get(d, VTH.word))
             })
             .collect();
         let margin = |p: &(f64, f64, f64, f64)| p.1 - p.2;
         if let Some(least) = pieces.iter().min_by(|a, b| margin(a).total_cmp(&margin(b))) {
             (point.vgs, point.vds, point.vdsat, point.vth) = *least;
         }
-        point.id = listed.iter().map(|d| get(d, "id")).sum();
-        point.gm = listed.iter().map(|d| get(d, "gm")).sum();
-        point.gds = listed.iter().map(|d| get(d, "gds")).sum();
+        point.id = listed.iter().map(|d| get(d, ID.word)).sum();
+        point.gm = listed.iter().map(|d| get(d, GM.word)).sum();
+        point.gds = listed.iter().map(|d| get(d, GDS.word)).sum();
         point.vds_spread = pieces.iter().map(|p| p.1).fold(f64::NEG_INFINITY, f64::max)
             - pieces.iter().map(|p| p.1).fold(f64::INFINITY, f64::min);
     } else {
@@ -445,7 +369,7 @@ fn device_point(part: &str, listed: &[&Device]) -> proto::DevicePoint {
         let cards: BTreeSet<&[String]> = listed.iter().map(|d| d.card.as_slice()).collect();
         let current = listed
             .iter()
-            .find_map(|d| value_of(d, "i").or_else(|| value_of(d, "id")));
+            .find_map(|d| value_of(d, I.word).or_else(|| value_of(d, ID.word)));
         match current {
             Some(current) if cards.len() == 1 => point.id = current,
             _ => point.no_current = true,

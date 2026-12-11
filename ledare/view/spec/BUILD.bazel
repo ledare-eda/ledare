@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_run_binary", "js_test")
 load("@protobuf//bazel:proto_library.bzl", "proto_library")
 load("@protobuf//bazel:py_proto_library.bzl", "py_proto_library")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -91,6 +91,7 @@ rust_library(
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/schematic/geometry",
+        "//ledare/sim:capture",
         "//ledare/sim:index_rust_proto",
         "//ledare/sim:result_rust_proto",
         "//ledare/sim/names:label",
@@ -357,6 +358,47 @@ rust_test(
 
 # The script, which the view puts inline: its modules (js/), each with one
 # job, bundled into one IIFE, as the schematic view's are.
+# Writes the Schematic tab's module, js/tab_schematic.mjs, of its template:
+# each placeholder of a listed quantity's unit the unit that
+# `sim_capture::LISTED` states, which a look's devices.arrow states too
+# (proposals/looks.md, step 6), so that the module is the text that it was
+# written as and the bundle the bytes that it was.
+rust_binary(
+    name = "tab_units",
+    srcs = ["tab_units.rs"],
+    edition = RUST_EDITION,
+    deps = ["//ledare/sim:capture"],
+)
+
+# Its placeholders filled and refused. Milliseconds.
+rust_test(
+    name = "tab_units_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":tab_units",
+    edition = RUST_EDITION,
+)
+
+js_run_binary(
+    name = "tab_schematic_module",
+    srcs = ["js/tab_schematic.template.mjs"],
+    outs = ["js/tab_schematic.mjs"],
+    args = [
+        "$(execpath js/tab_schematic.template.mjs)",
+        "$(execpath js/tab_schematic.mjs)",
+    ],
+    tool = ":tab_units",
+)
+
+# The template, linted as the modules are, which the bundle reads through
+# the module written of it.
+js_library(
+    name = "tab_schematic_template",
+    srcs = ["js/tab_schematic.template.mjs"],
+)
+
 view_js_bundle(
     name = "bench_view_bundle",
     srcs = [

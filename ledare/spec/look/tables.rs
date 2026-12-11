@@ -24,13 +24,22 @@
 //!   noise analysis writes two plots, its spectrum, `noise`, and its totals,
 //!   `noise_totals`: its seed, its session's digest, its rows, and its file,
 //!   which a noise analysis's plots and the plots of a query without
-//!   columns don't have;
+//!   columns don't have; and of a capture, whether its operating point was
+//!   found, `solved`, 1 or 0, none of an analysis's plot;
 //! - `plots/<n>.arrow`, a query's columns of one stored plot within its
 //!   window, in the format of a simulated plot (`waveforms_write`): the
 //!   plot's axis, of a transient, an AC analysis and a DC sweep, then each
 //!   column, its vector as the plot stores it, as float64 in its unit, a
 //!   complex vector as its two parts; calls of one query that read one
-//!   stored plot in one range of rows name one file.
+//!   stored plot in one range of rows name one file;
+//! - `devices.arrow`, a row for each quantity of each device that each
+//!   capture of a query of the bias point lists (bias.rs), none of a look
+//!   without one (proposals/looks.md, step 6).
+//!
+//! A query of the bias point, `keep_bias_point = True`, reads the operating
+//! point that each of its calls' simulations keeps, its capture, in place of
+//! their analyses' plots: a plot of one row with no axis, of role `capture`
+//! (bias.rs).
 //!
 //! No row is thinned. A window keeps the solver's rows from the last at or
 //! before its start to the first at or after its stop, of a transient's
@@ -63,6 +72,7 @@ use crate::Fault;
 use crate::calls::{Call, Chosen, gradient};
 use crate::pool::Stored;
 use crate::terms::{Term, Window, terms, window};
+use bias::DeviceRow;
 
 /// A field's metadata key of its unit, as a plot's.
 const UNIT: &str = "ledare.waveforms.unit";
@@ -101,21 +111,32 @@ struct FigureRow {
 }
 
 /// A row of `plots.arrow`.
+#[derive(Debug)]
 struct PlotRow {
     query: String,
     call: String,
     stage: u32,
     simulation: usize,
-    analysis: usize,
+    /// Its analysis's place among the simulation's; none of a capture.
+    analysis: Option<usize>,
     role: &'static str,
     seed: Option<u32>,
     session: String,
     rows: usize,
     file: Option<String>,
+    /// Of a capture, whether its operating point was found, as its listing
+    /// says; none of an analysis's plot.
+    solved: Option<bool>,
 }
 
-/// A query's rows of `calls.arrow`, `figures.arrow` and `plots.arrow`.
-type Rows<'c> = (Vec<CallRow<'c>>, Vec<FigureRow>, Vec<PlotRow>);
+/// A query's rows of `calls.arrow`, `figures.arrow`, `plots.arrow` and
+/// `devices.arrow`.
+type Rows<'c> = (
+    Vec<CallRow<'c>>,
+    Vec<FigureRow>,
+    Vec<PlotRow>,
+    Vec<DeviceRow>,
+);
 
 /// Where the plots' tables are written: their directory, `plots`, and the
 /// next file's number, from 0, across the look's queries.
@@ -155,10 +176,11 @@ pub fn tables(
     let mut calls = Vec::new();
     let mut figures = Vec::new();
     let mut plotted = Vec::new();
+    let mut devices = Vec::new();
     for asked in chosen {
-        // What `unbuilt` refuses has no rows to read of an analysis's plot:
-        // a query of the bias point or of the simulations' names.
-        if asked.query.keep_bias_point || !asked.query.named.is_empty() {
+        // What `unbuilt` refuses has no rows to read: a query of the
+        // simulations' names.
+        if !asked.query.named.is_empty() {
             continue;
         }
         let Some(stored) = stored else {
@@ -175,10 +197,11 @@ pub fn tables(
             asked, loaded, stored, given, pdk, &formulas, &expected, &mut files,
         );
         match found {
-            Ok((call_rows, figure_rows, plot_rows)) => {
+            Ok((call_rows, figure_rows, plot_rows, device_rows)) => {
                 calls.extend(call_rows);
                 figures.extend(figure_rows);
                 plotted.extend(plot_rows);
+                devices.extend(device_rows);
             }
             Err(why) => faults.extend(why),
         }
@@ -202,6 +225,7 @@ pub fn tables(
         ),
         ("figures.arrow", figures_table(&figures)),
         ("plots.arrow", plots_table(&plotted)),
+        ("devices.arrow", devices_table(&devices)),
     ];
     for (name, mut table) in written {
         table.metadata = metadata.clone();
@@ -215,7 +239,7 @@ pub fn tables(
 }
 
 /// Each fault of a query that asks what isn't built yet: an activity's, a
-/// pool of the look's own, the bias point and a simulation's name.
+/// pool of the look's own and a simulation's name.
 fn unbuilt(look: &Look) -> Vec<Fault> {
     let mut faults = Vec::new();
     for asked in &look.queries {
@@ -229,11 +253,6 @@ fn unbuilt(look: &Look) -> Vec<Fault> {
                 "a query that simulates has no tables yet, as a look has no pool of its own (proposals/looks.md, step 8)",
             ),
             _ => {}
-        }
-        if asked.keep_bias_point {
-            refuse(
-                "keep_bias_point has no tables yet (proposals/looks.md, step 6): read the analyses' plots",
-            );
         }
         if !asked.named.is_empty() {
             refuse(
@@ -265,7 +284,7 @@ fn query_rows<'c>(
     if asked.calls.is_empty() {
         // A where that matches no call the look's check refuses.
         return if query.r#where.as_option().is_some() {
-            Ok((Vec::new(), Vec::new(), Vec::new()))
+            Ok((Vec::new(), Vec::new(), Vec::new(), Vec::new()))
         } else {
             Err(vec![fault(format!(
                 "test {}'s pool runs no call that it exports",
@@ -277,6 +296,7 @@ fn query_rows<'c>(
     let mut calls = Vec::new();
     let mut figures = Vec::new();
     let mut plots = Vec::new();
+    let mut devices = Vec::new();
     // Each stored plot's file, by its path and its rows.
     let mut named: HashMap<(PathBuf, usize, usize), String> = HashMap::new();
     for call in &asked.calls {
@@ -328,6 +348,27 @@ fn query_rows<'c>(
                 every.push((entry.stage, place, simulated));
             }
         }
+        if query.keep_bias_point {
+            // The capture of each simulation, in place of its analyses'
+            // plots, which has no axis, so that the window keeps it whole.
+            let dut = dut_of(loaded, asked, &call.measure);
+            for (stage, place, simulated) in &every {
+                let read = Reading {
+                    call,
+                    stage: *stage,
+                    place: *place,
+                    simulated,
+                    columns: &columns,
+                    window,
+                };
+                let (row, listed) = read
+                    .capture(stored, files, &mut named, name, &dut)
+                    .map_err(|why| vec![fault(why)])?;
+                plots.push(row);
+                devices.extend(listed);
+            }
+            continue;
+        }
         // Columns of calls that run noise alone have no plot to be read of.
         let noise_alone = every.iter().all(|(_, _, simulated)| {
             simulated
@@ -357,7 +398,45 @@ fn query_rows<'c>(
             );
         }
     }
-    Ok((calls, figures, plots))
+    Ok((calls, figures, plots, devices))
+}
+
+/// The fixture's element of the block under test of `asked`'s test's
+/// measure `measure`, through its instance in `loaded`'s bench: the first
+/// of a fixture of several, `DUT` where the bench gives none, as the
+/// verification view takes it.
+fn dut_of(loaded: &Loaded, asked: &Chosen, measure: &str) -> String {
+    use spec_format::model::element;
+    let fixture = asked
+        .test
+        .measures
+        .iter()
+        .find(|found| found.name == measure)
+        .and_then(|found| found.instance.as_option())
+        .and_then(|instance| {
+            loaded
+                .bench
+                .measurements
+                .iter()
+                .find(|found| found.name == instance.name)
+        })
+        .and_then(|instance| instance.fixture.as_option())
+        .and_then(|used| used.fixture.as_option())
+        .and_then(|fixture| {
+            loaded
+                .bench
+                .fixtures
+                .iter()
+                .find(|found| found.name == fixture.name)
+        });
+    fixture
+        .and_then(|fixture| {
+            fixture
+                .elements
+                .iter()
+                .find(|element| matches!(element.kind, Some(element::Kind::Dut(_))))
+        })
+        .map_or_else(|| "DUT".to_string(), |element| element.name.clone())
 }
 
 /// What a query reads of one simulation of a call.
@@ -417,12 +496,13 @@ impl Reading<'_> {
                 call: self.call.id.clone(),
                 stage: self.stage,
                 simulation: self.place,
-                analysis: index,
+                analysis: Some(index),
                 role,
                 seed,
                 session: session.name().to_string(),
                 rows: rows_of,
                 file,
+                solved: None,
             };
             if role == "noise" {
                 // Its spectrum's and its totals' plots, listed with no file,
@@ -833,7 +913,10 @@ fn plots_table(rows: &[PlotRow]) -> Table {
             ),
             Column::new("stage", integers(&|row| Some(i64::from(row.stage)))),
             Column::new("simulation", integers(&|row| Some(row.simulation as i64))),
-            Column::new("analysis", integers(&|row| Some(row.analysis as i64))),
+            Column::new(
+                "analysis",
+                integers(&|row| row.analysis.map(|analysis| analysis as i64)),
+            ),
             Column::new(
                 "role",
                 Values::Strings(rows.iter().map(|row| Some(row.role.to_string())).collect()),
@@ -848,9 +931,49 @@ fn plots_table(rows: &[PlotRow]) -> Table {
                 "file",
                 Values::Strings(rows.iter().map(|row| row.file.clone()).collect()),
             ),
+            Column::new("solved", integers(&|row| row.solved.map(i64::from))),
         ],
     }
 }
+
+/// `devices.arrow` of `rows`, a quantity's value in the unit of its column
+/// `unit`, which `sim_capture::LISTED` states.
+fn devices_table(rows: &[DeviceRow]) -> Table {
+    let strings =
+        |of: &dyn Fn(&DeviceRow) -> Option<String>| Values::Strings(rows.iter().map(of).collect());
+    Table {
+        metadata: Vec::new(),
+        columns: vec![
+            Column::new("query", strings(&|row| Some(row.query.clone()))),
+            Column::new("call", strings(&|row| Some(row.call.clone()))),
+            Column::new(
+                "stage",
+                Values::Integers(rows.iter().map(|row| Some(i64::from(row.stage))).collect()),
+            ),
+            Column::new(
+                "simulation",
+                Values::Integers(rows.iter().map(|row| Some(row.simulation as i64)).collect()),
+            ),
+            Column::new(
+                "seed",
+                Values::Integers(rows.iter().map(|row| row.seed.map(i64::from)).collect()),
+            ),
+            Column::new("device", strings(&|row| Some(row.device.clone()))),
+            Column::new("card", strings(&|row| Some(row.card.clone()))),
+            Column::new("piece", strings(&|row| row.piece.clone())),
+            Column::new("class", strings(&|row| Some(row.class.clone()))),
+            Column::new("quantity", strings(&|row| Some(row.quantity.clone()))),
+            Column::new(
+                "value",
+                Values::Numbers(rows.iter().map(|row| row.value).collect()),
+            ),
+            Column::new("unit", strings(&|row| row.unit.map(str::to_string))),
+        ],
+    }
+}
+
+#[path = "bias.rs"]
+mod bias;
 
 #[cfg(test)]
 #[path = "tables_tests.rs"]
