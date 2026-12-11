@@ -1333,6 +1333,34 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
         }
     );
 
+    // A look's saves stand beside the probes, each once and none of them
+    // (proposals/looks.md, step 9).
+    let saved = simulation_of(&compile::Simulation {
+        saves: vec!["X1/tail".to_string(), "X1/x".to_string()],
+        ..sim_proto.clone()
+    })
+    .expect("valid simulation saving a look's nets");
+    assert_eq!(saved.probes, sim.probes);
+    assert_eq!(saved.saves, ["X1/tail", "X1/x"]);
+    assert!(sim.saves.is_empty());
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            saves: vec!["X1/mid".to_string()],
+            ..sim_proto.clone()
+        })
+        .unwrap_err(),
+        "a simulation saves 'X1/mid' of a look's, which its type probes: a look saves only what \
+         the type doesn't probe"
+    );
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            saves: vec!["X1/tail".to_string(), "X1/tail".to_string()],
+            ..sim_proto.clone()
+        })
+        .unwrap_err(),
+        "a simulation saves 'X1/tail' of a look's twice"
+    );
+
     // Refusals.
     assert_eq!(
         simulation_of(&compile::Simulation::default()).unwrap_err(),
@@ -2334,6 +2362,16 @@ fn a_simulation_breaks_one_loop_of_one_ac_analysis() {
             ))
         );
     }
+    let mut saving = planned(vec![ac.clone()], &["DUT/M1.g"]);
+    saving.saves = vec!["DUT/tail".to_string()];
+    assert_eq!(
+        simulation_of(&saving),
+        Err(
+            "a simulation that breaks a loop at 'DUT/M1.g' saves no net of a look's, as its \
+             result is the loop gain at the break alone"
+                .to_string()
+        )
+    );
     let mut probed = planned(vec![ac.clone()], &["DUT/M1.g"]);
     probed.probes = vec!["DUT.mid".to_string()];
     assert_eq!(

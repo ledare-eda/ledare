@@ -113,6 +113,30 @@ ledare_look(
     plans = True,
 )
 
+# A pool of the look's own that saves a net that the type doesn't probe
+# (proposals/looks.md, step 9): the tail in the decisions at ss, 125 degC
+# and a common mode of 0.8. Its check plans the pool's first round, which
+# solves nothing.
+ledare_look(
+    name = "tail",
+    src = "tail.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+
+# Instances of the look's own (proposals/looks.md, step 9): the decisions
+# altered, of a parameter of their type's, one of their fixture's and their
+# corner, and an instance written whole. Its check plans the pool's first
+# round, which solves nothing.
+ledare_look(
+    name = "altered",
+    src = "altered.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+
 # An activity's query (proposals/looks.md, step 7): what sign-off simulated
 # of the StrongARM's heaviest activity, out of its electromigration pool,
 # which its check doesn't build.
@@ -156,6 +180,7 @@ py_test(
         "$(rlocationpath %s)" % example
         for example in [
             ":activity.look",
+            ":altered.look",
             ":bias.look",
             ":computed.look",
             ":fine_scan.look",
@@ -166,10 +191,12 @@ py_test(
             ":second_period.py",
             ":slow.look",
             ":survey.look",
+            ":tail.look",
         ]
     ],
     data = [
         ":activity.look",
+        ":altered.look",
         ":bias.look",
         ":computed.look",
         ":fine_scan.look",
@@ -180,6 +207,7 @@ py_test(
         ":second_period.py",
         ":slow.look",
         ":survey.look",
+        ":tail.look",
         "//docs:looks.md",
     ],
     python_version = PYTHON_VERSION,

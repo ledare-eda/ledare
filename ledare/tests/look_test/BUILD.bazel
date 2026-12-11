@@ -209,6 +209,97 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# A look of the same block's instances of its own (proposals/looks.md, step
+# 9): the bench's `current` altered to measure at 40 degC at the nominal
+# condition, an instance written whole at 40 degC that measures as the
+# bench's does, and the second of a population of 5 of the altered instance,
+# which `seeds` keep. Each is a session that the block's check plans, its
+# keyed_statistic's at 40 degC, so that its tables add no simulation to a
+# wildcard.
+ledare_look(
+    name = "instances",
+    src = "instances.look",
+    block = "//ledare/tests/scheduling_test:scheduled",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+
+# Its plan's listing says that the block's check plans each of its
+# sessions, and its tables hold each call, its condition as written and as
+# simulated, and its figure. Not `manual`: each session is a request of the
+# block's spec pool before layout, which the block's own spec check builds
+# in `//...`, and which a build that maps paths keys by the request alone.
+# About a second once the pools are built.
+py_test(
+    name = "instances_test",
+    size = "small",
+    srcs = ["instances_test.py"],
+    args = [
+        "$(rlocationpath :instances)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+        "$(rlocationpath :instances_plan)",
+    ],
+    data = [
+        ":instances",
+        ":instances_plan",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+# A look that saves a net that the type doesn't probe (proposals/looks.md,
+# step 9): a NAND's delay from a, of the fixture block whose spec check
+# `//...` builds, in a pool of the look's own, with the net between its NMOS
+# in series inside the block, and the same delay of the check's pool. Its
+# check plans its pool's first round, which solves nothing.
+ledare_look(
+    name = "saved",
+    src = "saved.look",
+    block = "//ledare/tests/gate_driver_test:nand2",
+    pdk = "gf180mcuD",
+    plans = True,
+    reads = ["spec"],
+)
+
+# The plan's listing names the look's save beside the delay's probes, and
+# its session, which a saved net puts apart from the check's. Not `manual`:
+# the plan compiles the two pools' first rounds and solves nothing. Seconds.
+py_test(
+    name = "saved_plan_test",
+    size = "small",
+    srcs = ["saved_plan_test.py"],
+    args = ["$(rlocationpath :saved_plan)"],
+    data = [":saved_plan"],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+# The tables hold the saved net's column beside the fixture's, and the
+# delay's figures of the look's own call, the same to the bit as the
+# check's. `manual`: the look's session is one that `//...` doesn't solve, a
+# transient of a few seconds.
+py_test(
+    name = "saved_test",
+    size = "small",
+    srcs = ["saved_test.py"],
+    args = [
+        "$(rlocationpath :saved)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":saved",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 # A look of an activity (proposals/looks.md, step 7): of a NAND's, a fixture
 # on gf180mcuD without a layout, what sign-off simulated, out of its
 # electromigration pool, which its check, which reads nothing of the pool,

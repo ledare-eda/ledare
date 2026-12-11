@@ -22,16 +22,19 @@ use spec_format::model::{Bench, Fixture, FixtureUse};
 use crate::compile;
 use crate::conditions::{Condition, Gradient, nominal_supply};
 use crate::load::Loaded;
-use crate::scope::{Scope, evaluated, value_in};
+use crate::scope::{Owner, Scope, evaluated, value_in};
 use crate::testbench::built;
 
 /// The fixture that `used` names of `bench`, and its own parameters'
-/// values, each binding's expression, of `file`, evaluated in `scope`.
+/// values, each binding's expression, of `file`, evaluated in `scope`; of
+/// an instance that a look writes or alters, each binding that is the
+/// look's, of `owner`, evaluated in its scope instead.
 pub fn fixture_of<'b>(
     bench: &'b Bench,
     used: &FixtureUse,
     scope: &Scope,
     file: &str,
+    owner: Option<Owner>,
 ) -> Result<(&'b Fixture, BTreeMap<String, Value>), String> {
     let name = &used.fixture.name;
     let fixture = bench
@@ -46,7 +49,12 @@ pub fn fixture_of<'b>(
             .iter()
             .find(|binding| binding.name == parameter.name)
             .ok_or_else(|| format!("{name} is used without its {}", parameter.name))?;
-        let value = evaluated(&given.value, scope, file)?;
+        let value = match owner {
+            Some(owner) if owner.owned.parameter(&parameter.name) => {
+                evaluated(&given.value, owner.scope, owner.file)?
+            }
+            _ => evaluated(&given.value, scope, file)?,
+        };
         local.insert(parameter.name.clone(), value);
     }
     Ok((fixture, local))
@@ -174,7 +182,7 @@ impl Hooks<'_> {
             formulas: &spec_formulas,
             block: None,
         };
-        let (fixture, local) = fixture_of(&loaded.bench, used, &scope, &loaded.spec_file)?;
+        let (fixture, local) = fixture_of(&loaded.bench, used, &scope, &loaded.spec_file, None)?;
         let bench_formulas = Values::new(&loaded.bench_formulas, &loaded.bench_file);
         let scope = Scope {
             local: &local,

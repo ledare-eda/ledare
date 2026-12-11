@@ -48,6 +48,20 @@ message Simulation {
   // ledare/spec/measurements/protocol.proto). It saves no probe and keeps
   // no quantity.
   repeated string broken = 7;
+  // Paths inside instances that a look's query saves beside the probes,
+  // each written as a probe is, `DUT/tail`: the nets that its columns read
+  // and that the simulation's type doesn't probe (proposals/looks.md, step
+  // 9). The runner's, never a type's: each once and none of `probes`, which
+  // it leaves out. A compile program saves each as it saves a probe, after
+  // the probes and only where no vector before it saves the same node, in
+  // an order of its own, so that their order changes no request (the
+  // ngspice simulator's sorts their vectors), and binds each, in their
+  // order, apart from the probes (`Bindings.saves`), which the runner
+  // alone reads, so that a type's program, given its probes alone, reads
+  // what it read without them. Empty, as every simulation of a spec's or
+  // sign-off's pool has it, it changes no request. A simulation that breaks
+  // a loop saves none.
+  repeated string saves = 8;
 }
 
 message Analysis {

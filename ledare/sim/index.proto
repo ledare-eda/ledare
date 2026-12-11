@@ -108,6 +108,11 @@ message Bindings {
   // whose node and source are no net or source of its fixture's and none
   // of `nets` or `sources`; unset of any other.
   Break broken = 7;
+  // Each of its simulation's `saves`, a look's, in order, `name` the save
+  // as the look spelled it, bound as a probe is: none of `probes`, so that
+  // the runner gives a type's program what it gave it without them
+  // (proposals/looks.md, step 9).
+  repeated Bound saves = 8;
 }
 
 // The probe at a simulation's break, in its testbench, each bound to its

@@ -470,18 +470,21 @@ fn label(quantity: &str, path: &[String]) -> Result<String, String> {
 
 /// The labels of what a simulation's readers bind, of its bindings: its
 /// testbench's own nets' voltages and voltage sources' currents, by their
-/// names, and its probes' voltages, by each probe as its plan spells it, of
-/// its first binding.
+/// names, its probes' voltages, by each probe as its plan spells it, of its
+/// first binding, and a look's saves' voltages, by each save as the look
+/// spells it, apart from the probes, which a type is given alone
+/// (proposals/looks.md, step 9).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Labels {
     nets: BTreeMap<String, String>,
     sources: BTreeMap<String, String>,
     probes: BTreeMap<String, String>,
+    saves: BTreeMap<String, String>,
 }
 
 impl Labels {
     /// The labels of `simulated`'s bindings; or why they aren't its
-    /// simulation's: probes other than its plan's.
+    /// simulation's: probes or saves other than its plan's.
     pub fn of(simulated: &Simulated) -> Result<Labels, String> {
         let bindings = simulated.bindings;
         let probes = &simulated.simulation.probes;
@@ -490,6 +493,14 @@ impl Labels {
                 "a simulation of {} probes, bound as {}",
                 probes.len(),
                 bindings.probes.len()
+            ));
+        }
+        let saves = &simulated.simulation.saves;
+        if bindings.saves.len() != saves.len() {
+            return Err(format!(
+                "a simulation of {} saves of a look's, bound as {}",
+                saves.len(),
+                bindings.saves.len()
             ));
         }
         let mut found = Labels::default();
@@ -518,6 +529,11 @@ impl Labels {
                     .probes
                     .insert(probe.clone(), label("voltage", &bound.path)?);
             }
+        }
+        for (save, bound) in saves.iter().zip(&bindings.saves) {
+            found
+                .saves
+                .insert(save.clone(), label("voltage", &bound.path)?);
         }
         Ok(found)
     }
@@ -551,6 +567,23 @@ impl Labels {
                 ledare_literals::quoted(probe)
             )
         })
+    }
+
+    /// The label of the voltage of `path`, a net inside the block as a look
+    /// reads it: of the probe that spells it so, or else of the look's save
+    /// of it; or why the simulation saves neither. A type's decoding reads
+    /// its probes alone ([`Labels::probe`]).
+    pub fn inside(&self, path: &str) -> Result<&str, String> {
+        self.probes
+            .get(path)
+            .or_else(|| self.saves.get(path))
+            .map(String::as_str)
+            .ok_or_else(|| {
+                format!(
+                    "the simulation binds no probe or save of a look's {}",
+                    ledare_literals::quoted(path)
+                )
+            })
     }
 }
 

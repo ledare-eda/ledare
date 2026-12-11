@@ -19,7 +19,7 @@ use result_rust_proto::ledare::sim::{Device, DeviceValue, Devices};
 use spec_fixtures::conditions::Condition;
 use spec_runner::compile;
 use stages_testing::{Plot, Pool, Session, ac, bound, simulation, simulations, tran};
-use waveforms_read::Waveforms;
+use waveforms_read::{Values as Vectors, Waveforms};
 
 use entries_rust_proto::ledare::electromigration_entries::Stored as Entry;
 
@@ -75,8 +75,16 @@ fn fixture() -> compile::Fixture {
 /// each nanosecond, and where `with_ac` an AC analysis of 1 to 1000 Hz,
 /// its `out` the time's or the frequency's tenth.
 fn stored(name: &str, with_ac: bool) -> (Stored, std::path::PathBuf) {
+    stored_saving(name, with_ac, false)
+}
+
+/// `stored`, its simulation saving the look's `DUT/tail` where `saving`,
+/// which its transient holds, each time's fifth, before `out`, as ngspice
+/// may place a node's vector.
+fn stored_saving(name: &str, with_ac: bool, saving: bool) -> (Stored, std::path::PathBuf) {
     let times = [0.0, 1e-9, 2e-9, 3e-9, 4e-9];
     let outs: Vec<f64> = times.iter().map(|time| time / 10.0).collect();
+    let tails: Vec<f64> = times.iter().map(|time| time / 5.0).collect();
     let frequencies = [(1.0, 0.0), (10.0, 0.0), (100.0, 0.0), (1000.0, 0.0)];
     let gains: Vec<(f64, f64)> = frequencies.iter().map(|(f, _)| (f / 10.0, 1.0)).collect();
     let root = scratch(name);
@@ -89,14 +97,26 @@ fn stored(name: &str, with_ac: bool) -> (Stored, std::path::PathBuf) {
                 Plot::complex("ac", &[("frequency", &frequencies), ("v(out)", &gains)]),
             ],
         )
+    } else if saving {
+        (
+            vec![tran()],
+            vec![Plot::real(
+                "tran",
+                &[("time", &times), ("v(DUT.tail)", &tails), ("v(out)", &outs)],
+            )],
+        )
     } else {
         (
             vec![tran()],
             vec![Plot::real("tran", &[("time", &times), ("v(out)", &outs)])],
         )
     };
+    let mut planned = simulation(&analyses, &[]);
+    if saving {
+        planned.saves = vec!["DUT/tail".to_string()];
+    }
     pool.stage(
-        simulations(&[("t/0/m/0", fixture(), simulation(&analyses, &[]))]),
+        simulations(&[("t/0/m/0", fixture(), planned)]),
         vec![Session::of(plots)],
     );
     (
@@ -240,7 +260,16 @@ fn read_of(
     window: Option<Window>,
     own: bool,
 ) -> Result<Vec<Row>, String> {
-    let (stored, root) = stored(name, with_ac);
+    read_stored(stored(name, with_ac), columns, window, own)
+}
+
+/// `read_of`, of `stored`, a pool's stored plots and their directory.
+fn read_stored(
+    (stored, root): (Stored, std::path::PathBuf),
+    columns: &[&str],
+    window: Option<Window>,
+    own: bool,
+) -> Result<Vec<Row>, String> {
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
     let columns = columns_of(columns);
@@ -271,27 +300,72 @@ fn read_of(
 
 #[test]
 fn a_net_inside_the_block_that_no_probe_saves_is_refused_with_what_to_do() {
-    // Of a query that simulates, in the look's own pool, step 9's, which
-    // the check says of the first stage too; of a test's query, a query
-    // that simulates can save it.
-    let own = read_of("unsaved_own", false, &["v(\"DUT/tail\")"], None, true).unwrap_err();
-    assert!(
-        own.starts_with("call t/0/m/0's simulation 0 of stage 0 saves no v(DUT/tail): ")
-            && own.ends_with(
-                "; its type probes none; a look's save of a net that its type doesn't probe comes in step 9 of proposals/looks.md: read a net that its type probes, or the fixture's"
-            ),
-        "{own}"
-    );
+    // Of a test's query, a query that simulates saves it; of a query that
+    // simulates, whose pool saves it, a pool of another look's doesn't,
+    // which the check says of the first stage too.
     let test = read_of("unsaved_test", false, &["v(\"DUT/tail\")"], None, false).unwrap_err();
     assert!(
-        test.ends_with(
-            "; its type probes none; a query that simulates can save it (proposals/looks.md, step 9)"
-        ),
+        test.starts_with("call t/0/m/0's simulation 0 of stage 0 saves no v(DUT/tail): ")
+            && test.ends_with(
+                "; its type probes none; a query that simulates saves it: query the test's measure with simulate"
+            ),
         "{test}"
     );
-    // A fixture's net that no plot holds says nothing of step 9.
+    let own = read_of("unsaved_own", false, &["v(\"DUT/tail\")"], None, true).unwrap_err();
+    assert!(
+        own.ends_with(
+            "; its type probes none; the look's own pool saves each net inside the block that a query's columns read, so this pool was planned of another look: build the look's pool again"
+        ),
+        "{own}"
+    );
+    // A fixture's net that no plot holds says nothing of a save.
     let fixture = read_of("unsaved_net", false, &["v(\"nowhere\")"], None, true).unwrap_err();
-    assert!(!fixture.contains("step 9"), "{fixture}");
+    assert!(!fixture.contains("saves it"), "{fixture}");
+}
+
+/// A net that a look saves beside the type's probes is read by its own
+/// binding (proposals/looks.md, step 9), as a probe's, wherever ngspice
+/// placed its vector in the plot, a bare term's and a computed column's
+/// alike: a column computed of the saved net gives the values that its
+/// term's column gives, computed.
+#[test]
+fn a_net_that_the_look_saves_is_read_by_its_own_binding() {
+    let root = scratch("saved");
+    let found = read_stored(
+        stored_saving("saved", false, true),
+        &[
+            "v(\"DUT/tail\")",
+            "v(\"out\")",
+            "drop := v(\"DUT/tail\") - v(\"out\")",
+        ],
+        None,
+        true,
+    )
+    .expect("read");
+    assert_eq!(found, [("tran", 5, Some("plots/0.arrow".to_string()))]);
+    // SAFETY: the test's own file, which nothing modifies while it is read.
+    let table = unsafe { Waveforms::open(&root.join("plots/0.arrow")) }.expect("the plot's table");
+    let names: Vec<&str> = table.vectors().iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["time", "v(DUT/tail)", "v(out)", "drop"]);
+    let column = |name: &str| -> Vec<f64> {
+        let index = names.iter().position(|found| *found == name).expect(name);
+        match table.vector(index).expect("its values") {
+            Vectors::Real(series) => series.to_vec(),
+            Vectors::Complex { .. } => panic!("{name} is complex"),
+        }
+    };
+    let (tail, out) = (column("v(DUT/tail)"), column("v(out)"));
+    let drop: Vec<f64> = tail
+        .iter()
+        .zip(&out)
+        .map(|(tail, out)| tail - out)
+        .collect();
+    assert_eq!(column("drop"), drop);
+    let fifths: Vec<f64> = [0.0, 1e-9, 2e-9, 3e-9, 4e-9]
+        .iter()
+        .map(|time| time / 5.0)
+        .collect();
+    assert_eq!(tail, fifths);
 }
 
 #[test]

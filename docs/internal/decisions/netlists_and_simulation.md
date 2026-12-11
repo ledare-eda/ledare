@@ -388,21 +388,29 @@ the block under test, in words that show the form to write. It is the one walk:
 the deck compiler saves a probe's node by it, the runner decodes results and
 builds each fixture's view (`FixtureView`) by it, and `spec_runner plan`
 resolves each call's bound `ledare.Probe` roles through it and refuses invalid
-probes in its words before any measurement type runs. decode_test holds it to
-the answers of the Python walk that it replaced, recorded before step 8 of
-proposals/done/measurement_api.md deleted it, on schematic, nested, dotted,
-extracted and wrapped probes and each refusal, of the paths that a slash joins,
-and `//framework_tests/private:pool_views_test` on real blocks' fixtures, their
-pools' first-round views and dac_comparator's generated extractions, direct and
-wrapped. Sign-off's planners write the paths that a DC state's operating point
-probes with a slash too (ledare/signoff/measure/transform.rs, `current_probes`),
-while the names that the metered transform gives a block's inner nets in an
-activity's testbench keep their dots, as they are nets' names there, not paths.
-*Rejected:* forbidding dots in net names (the drawing parser names unlabelled
-nets after a terminal, `M1.d`); the dotted path, whose walk had a module's
-dotted net shadow an instance's net of the same spelling, which the path
-couldn't name; a refusal of the dotted form in words of its own (the format's
-rule for a renamed word, "The format grows by additions, ...").
+probes in its words before any measurement type runs. A look's save of a net
+inside the block is walked alike, the deck saving it and the index binding it
+apart from the probes (proposals/looks.md, step 9; specs.md, "A look's query
+that simulates saves each net inside the block ..."): in a look after layout its
+path may name a node that only the extracted netlist has, a piece of a wire such
+as `DUT/opb.t3`, which the walk of the extracted block's cards finds and the
+walk on the schematic, the look's check's, refuses, so the check leaves it to
+the tables; a bench's probe can't, as its paths are read on both netlists.
+decode_test holds it to the answers of the Python walk that it replaced,
+recorded before step 8 of proposals/done/measurement_api.md deleted it, on
+schematic, nested, dotted, extracted and wrapped probes and each refusal, of the
+paths that a slash joins, and `//framework_tests/private:pool_views_test` on
+real blocks' fixtures, their pools' first-round views and dac_comparator's
+generated extractions, direct and wrapped. Sign-off's planners write the paths
+that a DC state's operating point probes with a slash too
+(ledare/signoff/measure/transform.rs, `current_probes`), while the names that
+the metered transform gives a block's inner nets in an activity's testbench keep
+their dots, as they are nets' names there, not paths. *Rejected:* forbidding
+dots in net names (the drawing parser names unlabelled nets after a terminal,
+`M1.d`); the dotted path, whose walk had a module's dotted net shadow an
+instance's net of the same spelling, which the path couldn't name; a refusal of
+the dotted form in words of its own (the format's rule for a renamed word, "The
+format grows by additions, ...").
 
 **A break moves a device's terminal onto a node of its own, with the probe in
 the testbench, and the framework computes the loop gain there, T, by Tian's

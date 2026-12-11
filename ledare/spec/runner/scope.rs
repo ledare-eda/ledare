@@ -35,9 +35,9 @@ use quantity::evaluator::{Value, check, evaluate};
 use quantity_rust_proto::ledare::{DIMENSION, Quantity};
 use spec_format::model::Expression;
 use spec_format::{
-    CONDITION, COUPLING, ELEMENT_NAME, FieldType, LAYOUT, LENGTH, PARAMETERS, PDK, PDK_MESSAGE,
-    PROCESS, REQUIREMENTS, SCHEMATIC, Values, index_of, index_part, is_nanometres, key_part,
-    named_elements, slice_of, sliced,
+    CONDITION, COUPLING, ELEMENT_NAME, FieldType, LAYOUT, LENGTH, Owned, PARAMETERS, PDK,
+    PDK_MESSAGE, PROCESS, REQUIREMENTS, SCHEMATIC, Values, index_of, index_part, is_nanometres,
+    key_part, named_elements, slice_of, sliced,
 };
 
 use crate::conditions::Condition;
@@ -761,6 +761,17 @@ pub struct Scope<'a> {
     /// of, `layout().area`, `process()`'s gradients and `pdk()`'s
     /// descriptor; none elsewhere, where the checker refuses them.
     pub block: Option<&'a BlockUnderTest>,
+}
+
+/// Of an instance that a look writes whole or alters, the parts that are
+/// the look's (`owned`), and what they read: `scope`, whose formulas are the
+/// look's, of its file, `file`; the rest of the instance reads the bench's
+/// (proposals/looks.md, step 9).
+#[derive(Clone, Copy)]
+pub struct Owner<'o, 's> {
+    pub owned: &'o Owned,
+    pub scope: &'o Scope<'s>,
+    pub file: &'o str,
 }
 
 /// The value of `found`, a quantity of the block's, as an expression reads

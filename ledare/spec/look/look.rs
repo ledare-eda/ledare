@@ -50,11 +50,13 @@
 //! step 6).
 //!
 //! A query that simulates is planned in a pool of the look's own
-//! (proposals/looks.md, step 8), as `spec_lowered` lowers it to a test with
-//! no expectations, which `spec_runner plan --look` plans; the check, the
-//! plan's listing and the tables lower it alike (`Lowered`), refusing what
-//! the pool doesn't plan yet, and choose its calls as the pool's planner
-//! names them. Where the target gives it the look's own pool's first
+//! (proposals/looks.md, steps 8 and 9), as `spec_lowered` lowers it to a
+//! test with no expectations, which `spec_runner plan --look` plans, its
+//! measures of the bench with the instances that it alters or writes whole
+//! held beside the bench's own, and its calls saving the nets inside the
+//! block that its columns read; the check, the plan's listing and the
+//! tables lower it alike (`Lowered`), and choose its calls as the pool's
+//! planner names them, a net that it saves read by its own binding. Where the target gives it the look's own pool's first
 //! planning round on the schematic, the check holds each such query's terms
 //! and window to it as a test's query's to the spec pool's, and
 //! `<name>_plan` lists its calls and its sessions, each with whether it is
@@ -82,10 +84,10 @@ use spec_fixtures::load::{Block, Loaded, Text, loaded};
 use spec_format::axes::TestAxes;
 use spec_format::columns::value_formulas;
 use spec_format::model::Axis;
-use spec_format::model::{Look, Spec, measure, query};
+use spec_format::model::{Bench, Look, Spec, measure, query};
 use spec_format::{
-    At, Diagnostic, Expanded, Factor, File, Formulas, Inside, Sources, VOLTAGE, check_look,
-    read_look,
+    At, Diagnostic, Expanded, Factor, File, Formulas, Inside, MeasurementType, Sources, VOLTAGE,
+    check_look, read_look,
 };
 use spec_runner::plan::{checked, effective_test};
 
@@ -175,26 +177,30 @@ fn read_checked(
 
 /// A look's queries that simulate, as `spec_lowered` lowers them to a test
 /// each, which a pool of the look's own plans, with the look's formulas
-/// that the tests' conditions read, and the look's file.
+/// that the tests' conditions read, the bench that their measures read, the
+/// block's with the instances that the look alters or writes whole beside
+/// its own, and the look's file.
 pub struct Lowered {
     pub spec: Spec,
     pub formulas: Formulas,
+    pub bench: Bench,
     pub file: String,
 }
 
 impl Lowered {
-    /// `look`'s queries that simulate, of its file `file`, lowered; and each
-    /// fault of a measure that a pool of the look's own doesn't plan yet,
-    /// of which no query's test is lowered.
-    pub fn of(look: &Look, file: &str) -> (Lowered, Vec<Fault>) {
-        let (spec, faults) = match spec_lowered::lowered(look) {
-            Ok(found) => (found.spec, Vec::new()),
-            Err(refused) => (Spec::default(), refused),
+    /// `look`'s queries that simulate, of its file `file`, lowered, their
+    /// measures of `bench`, the block's; and each fault of the lowering, of
+    /// which no query's test is lowered.
+    pub fn of(look: &Look, bench: &Bench, file: &str) -> (Lowered, Vec<Fault>) {
+        let (spec, bench, faults) = match spec_lowered::lowered(look, bench) {
+            Ok(found) => (found.spec.clone(), found.bench(bench), Vec::new()),
+            Err(refused) => (Spec::default(), bench.clone(), refused),
         };
         let (formulas, _) = Formulas::new(&spec.formulas);
         let lowered = Lowered {
             spec,
             formulas,
+            bench,
             file: file.to_string(),
         };
         (lowered, faults)
@@ -205,6 +211,7 @@ impl Lowered {
         calls::Own {
             spec: &self.spec,
             formulas: &self.formulas,
+            bench: &self.bench,
             file: &self.file,
         }
     }
@@ -247,7 +254,7 @@ pub fn check(
     let pdk = pdk_of(&loaded)?;
     // Its queries that simulate as its own pool plans them, and what the
     // pool doesn't plan yet.
-    let (lowered, mut faults) = Lowered::of(&read, look.path);
+    let (lowered, mut faults) = Lowered::of(&read, &loaded.bench, look.path);
     // The queries' faults and calls, as the plan's listing and the tables
     // choose them.
     let (selected, chosen_faults) = calls::chosen_calls(
@@ -307,7 +314,7 @@ pub fn check(
                 selected.iter().filter(|asked| asked.own == own),
                 given,
                 window,
-                |asked, call| searches(&loaded, asked, call),
+                |asked, call| searches(&loaded.bench, &lowered.bench, &loaded.types, asked, call),
                 typed,
             ));
         }
@@ -324,10 +331,20 @@ pub fn check(
     Err(rendered_faults(faults, look, bench, spec))
 }
 
-/// Whether `call` of `asked`, its measure's instance of `loaded`'s bench,
-/// is of a type that searches, whose later stages its first round doesn't
-/// show; so too where its type isn't found, which the planner refuses.
-fn searches(loaded: &Loaded, asked: &calls::Chosen, call: &calls::Call) -> bool {
+/// Whether `call` of `asked` is of a type of `types` that searches, whose
+/// later stages its first round doesn't show, by its measure's instance: of
+/// a test's query, of `bench`, the block's; of a query that simulates, of
+/// `own`, the bench as its queries are lowered, with the instances that the
+/// look alters or writes whole beside the bench's own. So too where its type
+/// isn't found, which the planner refuses.
+fn searches(
+    bench: &Bench,
+    own: &Bench,
+    types: &[MeasurementType],
+    asked: &calls::Chosen,
+    call: &calls::Call,
+) -> bool {
+    let bench = if asked.own { own } else { bench };
     asked
         .test
         .measures
@@ -335,15 +352,13 @@ fn searches(loaded: &Loaded, asked: &calls::Chosen, call: &calls::Call) -> bool 
         .find(|found| found.name == call.measure)
         .and_then(|found| found.instance.as_option())
         .and_then(|instance| {
-            loaded
-                .bench
+            bench
                 .measurements
                 .iter()
                 .find(|found| found.name == instance.name)
         })
         .and_then(|instance| {
-            loaded
-                .types
+            types
                 .iter()
                 .find(|found| found.name == instance.r#type.name)
         })
@@ -425,7 +440,7 @@ fn loaded_look(
 ) -> Result<(Loaded, Look, Lowered), Vec<String>> {
     let loaded = loaded(bench, spec, block)?;
     let (read, _) = read_checked(look, bench, spec, &loaded, sources)?;
-    let (lowered, faults) = Lowered::of(&read, look.path);
+    let (lowered, faults) = Lowered::of(&read, &loaded.bench, look.path);
     if !faults.is_empty() {
         return Err(rendered_faults(faults, look, bench, spec));
     }
@@ -629,6 +644,7 @@ pub unsafe fn write_tables(
         own: stored(own_files)?,
         electromigration: electromigration_stored.zip(entries.as_ref()),
         lowered: &lowered.spec,
+        own_bench: &lowered.bench,
     };
     tables::tables(
         &read,

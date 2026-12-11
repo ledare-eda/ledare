@@ -158,8 +158,8 @@ pub fn unit_of(kind: &str) -> &'static str {
 
 /// The bindings of `simulation` of `fixture`, each name that its readers
 /// bind its own path: its testbench's own nets but its ground and its
-/// voltage sources, by their names; its probes, each its instances and its
-/// net, split at each `.`; and its kept devices, each one vector of its
+/// voltage sources, by their names; its probes and a look's saves, each its
+/// instances and its net, split at each `/`; and its kept devices, each one vector of its
 /// channel current.
 pub fn bindings(fixture: &compile::Fixture, simulation: &compile::Simulation) -> Bindings {
     let mut found = Bindings::default();
@@ -189,6 +189,10 @@ pub fn bindings(fixture: &compile::Fixture, simulation: &compile::Simulation) ->
     for probe in &simulation.probes {
         let path: Vec<&str> = probe.split('/').collect();
         found.probes.push(bound(&path, &path));
+    }
+    for save in &simulation.saves {
+        let path: Vec<&str> = save.split('/').collect();
+        found.saves.push(bound(&path, &path));
     }
     for kept in &simulation.kept {
         found.kept.push(Vectors {

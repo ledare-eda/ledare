@@ -117,7 +117,7 @@ use spec_lowered::Lowered;
 use spec_runner::encode::{calls_bytes, encoded};
 use spec_runner::figures::{ExpectedResults, Extracted};
 use spec_runner::load::{Block, Loaded, Text, loaded};
-use spec_runner::plan::{Check, is_extracted, plan_kept, validate_block_pdks};
+use spec_runner::plan::{Check, Own, is_extracted, plan_kept, validate_block_pdks};
 use spec_runner::protocol;
 use spec_runner::report::{Shard, report};
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
@@ -334,7 +334,7 @@ fn lowered_look(loaded: &Loaded, path: &str) -> Result<Lowered, Vec<String>> {
     if !checked.diagnostics.is_empty() {
         return Err(render(&checked.diagnostics));
     }
-    spec_lowered::lowered(&look).map_err(|refused| {
+    spec_lowered::lowered(&look, &loaded.bench).map_err(|refused| {
         let diagnostics: Vec<Diagnostic> = refused
             .into_iter()
             .map(|(at, message)| Diagnostic {
@@ -418,15 +418,31 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
         .map(str::to_string)
         .collect();
     validate_block_pdks(&loaded.spec, &block_pdks)?;
-    // A look's queries' tests, each of the samples that its seeds keep.
-    let none = BTreeMap::new();
-    let (spec, spec_file, kept) = match &lowered {
-        Some((found, path)) => (&found.spec, *path, &found.seeds),
-        None => (&loaded.spec, loaded.spec_file.as_str(), &none),
+    // A look's queries' tests, each of the samples that its seeds keep, each
+    // call saving the nets that its query's columns read, and each measure
+    // of an instance that the look alters or writes whole of the bench held
+    // in memory beside the bench's own.
+    let held;
+    let (bench, spec, spec_file, own) = match &lowered {
+        Some((found, path)) => {
+            held = found.bench(&loaded.bench);
+            let own = Own {
+                seeds: found.seeds.clone(),
+                saves: found.saves.clone(),
+                owned: found.owned.clone(),
+            };
+            (&held, &found.spec, *path, own)
+        }
+        None => (
+            &loaded.bench,
+            &loaded.spec,
+            loaded.spec_file.as_str(),
+            Own::default(),
+        ),
     };
     let planned = plan_kept(
         &Check {
-            bench: &loaded.bench,
+            bench,
             spec,
             bench_file: &loaded.bench_file,
             spec_file,
@@ -438,7 +454,7 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
             unsimulated: &unsimulated(flags),
             defers_layout: flags.switch(DEFER_LAYOUT),
         },
-        kept,
+        &own,
     )?;
     for (name, planned_type) in planned {
         let requests = calls_bytes(&name, &planned_type.requests).map_err(one)?;
@@ -1210,11 +1226,13 @@ bench(
     }
 
     /// Given a look, `plan` plans a pool of the look's own
-    /// (proposals/looks.md, step 8): each query that simulates lowered to a
-    /// test of its measures at its conditions, each call
+    /// (proposals/looks.md, steps 8 and 9): each query that simulates
+    /// lowered to a test of its measures at its conditions, each call
     /// `<query>/<index>/<measure>/<sample>`, a population's samples among
-    /// them, of a query's `seeds` those that they keep alone, and none of
-    /// the spec's tests or of the look's query of one.
+    /// them, of a query's `seeds` those that they keep alone, an instance
+    /// that it alters or writes whole among its measures, each call's
+    /// compile inputs naming the nets inside the block that its columns
+    /// read, and none of the spec's tests or of the look's query of one.
     #[test]
     fn plan_of_a_look_plans_its_queries_that_simulate() {
         let written = written("look", SPEC);
@@ -1232,6 +1250,11 @@ look(
             simulate = [bench().gain, spread := monte_carlo(bench().gain, samples = 3)],
             conditions = temperatures(-40, 125),
             seeds = [2],
+        ),
+        "low": query(simulate = [low := altered(bench().gain, output = "vdd")]),
+        "whole": query(
+            simulate = [own := probe(bench().follower, output = "vdd")],
+            columns = [v("DUT/mid"), v("out")],
         ),
     },
 )
@@ -1252,15 +1275,32 @@ look(
                 "kept/0/spread/1",
                 "kept/1/gain/0",
                 "kept/1/spread/1",
+                "low/0/low/0",
+                "whole/0/own/0",
             ]
         );
+        // Each call's compile inputs name the nets inside the block that its
+        // query's columns read, which `gather` saves beside its probes.
+        let bytes = std::fs::read(written.dir.join("inputs.binpb")).expect("inputs");
+        let inputs = protocol::CompileInputs::decode_from_slice(&bytes).expect("decode");
+        let saves: Vec<(&str, Vec<&str>)> = inputs
+            .calls
+            .iter()
+            .filter(|call| !call.saves.is_empty())
+            .map(|call| {
+                (
+                    call.id.as_str(),
+                    call.saves.iter().map(String::as_str).collect(),
+                )
+            })
+            .collect();
+        assert_eq!(saves, [("whole/0/own/0", vec!["DUT/mid"])]);
         let _ = std::fs::remove_dir_all(&written.dir);
     }
 
-    /// The look is checked as its check checks it before it is lowered, a
-    /// measure that a pool of the look's own plans from step 9 on is
-    /// refused, and so are a seed that no population has and a check's
-    /// filter.
+    /// The look is checked as its check checks it before it is lowered, an
+    /// instance that the bench lacks refused, altered or not, and so are a
+    /// seed that no population has and a check's filter.
     #[test]
     fn plan_of_a_look_refuses_what_it_cant_plan() {
         let written = written("look_refused", SPEC);
@@ -1275,12 +1315,13 @@ look(
             "{unknown}"
         );
         let altered = refused(
-            r#"look(queries = {"q": query(simulate = [low := altered(bench().gain, output = "vdd")])})"#,
+            r#"look(queries = {"q": query(simulate = [low := altered(bench().missing, output = "vdd")])})"#,
             &[],
         );
         assert!(
             altered.contains("own.look:1:")
-                && altered.contains("query q: low alters bench().gain, which a pool of the look's own plans from step 9 of proposals/looks.md on"),
+                && altered
+                    .contains("the bench has no measurement missing: its measurements are gain"),
             "{altered}"
         );
         // A seed that no population has, which the look's check refuses

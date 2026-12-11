@@ -1375,6 +1375,10 @@ pub enum Analysis {
 pub struct Simulation {
     pub analyses: Vec<Analysis>,
     pub probes: Vec<String>,
+    /// The paths inside instances that a look saves beside the probes
+    /// (`Simulation.saves`), each once and none of `probes`: the deck saves
+    /// each after the probes, and the index binds each apart.
+    pub saves: Vec<String>,
     pub drives: Vec<Drive>,
     /// Whether the deck saves every BSIM4 device's currents too
     /// (`Simulation.device_currents`, for the hot carrier check's channels).
@@ -1597,6 +1601,13 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
                     quoted(terminal)
                 ));
             }
+            if !message.saves.is_empty() {
+                return Err(format!(
+                    "a simulation that breaks a loop at {} saves no net of a look's, as its result \
+                     is the loop gain at the break alone",
+                    quoted(terminal)
+                ));
+            }
             Some(terminal.clone())
         }
         several => {
@@ -1611,9 +1622,28 @@ pub fn simulation_of(message: &compile::Simulation) -> Result<Simulation, String
             ));
         }
     };
+    // A look's saves stand beside the probes, each once, so that each binds
+    // one vector apart from what the type is given.
+    let mut seen = HashSet::new();
+    for save in &message.saves {
+        if message.probes.contains(save) {
+            return Err(format!(
+                "a simulation saves {} of a look's, which its type probes: a look saves only what \
+                 the type doesn't probe",
+                quoted(save)
+            ));
+        }
+        if !seen.insert(save.as_str()) {
+            return Err(format!(
+                "a simulation saves {} of a look's twice",
+                quoted(save)
+            ));
+        }
+    }
     Ok(Simulation {
         analyses,
         probes: message.probes.clone(),
+        saves: message.saves.clone(),
         drives,
         // The ngspice simulator saves what a simulation keeps by
         // `savecurrents_bsim4` (deck.rs, `DEVICE_CURRENTS_OPTION`), which the

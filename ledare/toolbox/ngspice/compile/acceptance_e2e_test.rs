@@ -20,6 +20,10 @@
 //!   in the `mismatch` model set, with a real multi-point transient plot on
 //!   disk) skipped at the view's selection step for curves and operating
 //!   points, beside an ordinary simulation in the same pool.
+//! - A look's save (proposals/looks.md, step 9): a transient whose look
+//!   saves a net that its type doesn't probe, another session, gives the
+//!   type the results of the transient without it, to the bit, on both
+//!   PDKs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -35,8 +39,9 @@ use buffa_descriptor::generated::descriptor::{
     DescriptorProto, FileDescriptorProto, FileDescriptorSet,
 };
 use circuit_rust_proto::ledare::{
-    Cards, Connection, Device, IdealResistor, Instance, Module, Netlist, Package, PdkDiode,
-    PdkResistor, Port, SourceValue, VoltageSource, cards, device, module, port,
+    Cards, Connection, Device, IdealCapacitor, IdealResistor, Instance, Module, Netlist, Package,
+    PdkDiode, PdkResistor, Port, Pulse, SourceValue, VoltageSource, cards, device, module, port,
+    source_value,
 };
 use compile_rust_proto::ledare::sim::{
     Analysis, Annotated, Condition, Fixture, Place, Places, Simulation, Tran, analysis, tran,
@@ -1731,4 +1736,219 @@ fn gate_case_11_real_solved_mismatch_condition_skipped_by_view() {
     assert_eq!(mc_op.error, "its simulations kept no operating point");
     assert_eq!(proc_op.error, "");
     assert!(proc_op.snapshot >= 0);
+}
+
+/// The values of each vector of a type's results of a simulation's one
+/// analysis, by the series' names, each value's bits: its sweep, its nets'
+/// voltages, its sources' currents and its probes' voltages, read of its
+/// plot as a type's program reads them.
+type TypesValues = Vec<(String, Vec<u64>)>;
+
+/// The results that a type is given of simulation `position` of stage 0 of
+/// `stages`, its probes `probes`, by their values' bits; and its plot's
+/// vectors, by their labels, each value's bits.
+fn types_values(stages: &Stages, position: u32, probes: &[String]) -> (TypesValues, TypesValues) {
+    let simulated = stages.simulated(0, position).expect("simulated");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("read solved session");
+    let lookup = Lookup::for_fixture(simulated.fixture, probes).expect("lookup");
+    let bits = |plot: &Waveforms, index: usize| -> Vec<u64> {
+        match plot.vector(index).expect("vector values") {
+            Values::Real(series) => series
+                .to_vec()
+                .iter()
+                .map(|value| value.to_bits())
+                .collect(),
+            Values::Complex { .. } => panic!("unexpected complex plot"),
+        }
+    };
+    let mut given = Vec::new();
+    let mut plotted = Vec::new();
+    decoded_reading(&simulated, &session, &lookup, |analysis, plot| {
+        let series =
+            |series: &protocol::Series| bits(plot, series.vector.expect("vector index") as usize);
+        given.push((
+            "sweep".to_string(),
+            series(analysis.sweep.as_option().expect("a sweep")),
+        ));
+        for found in analysis.voltages.iter().chain(&analysis.currents) {
+            given.push((
+                found.name.clone(),
+                series(found.values.as_option().expect("a series")),
+            ));
+        }
+        for found in &analysis.probes {
+            given.push((
+                format!("{}/{}", found.inside.join("/"), found.net),
+                series(found.values.as_option().expect("a series")),
+            ));
+        }
+        for (index, vector) in plot.vectors().iter().enumerate() {
+            plotted.push((vector.name.clone(), bits(plot, index)));
+        }
+        Ok(())
+    })
+    .expect("decoded_reading");
+    (given, plotted)
+}
+
+/// A look's save of a net that the type doesn't probe changes no figure of
+/// the type's (proposals/looks.md, step 9): a transient of a diode and an RC
+/// ladder inside the block under test, its type probing `DUT/a`, compiled
+/// and solved on the pinned ngspice and each PDK's models without a save and
+/// with the look's save of `DUT/b`, is another session, and the type is
+/// given the same results, each value to the bit; every vector of the plot
+/// without the save is in the plot with it, to the bit, which holds the
+/// saved net's beside them, bound apart from the probes.
+#[test]
+fn a_looks_save_leaves_a_types_results_the_same_to_the_bit() {
+    for pdk in RealPdk::BOTH {
+        let capacitor = |name: &str, a: &str, b: &str| Device {
+            name: name.to_string(),
+            kind: Some(device::Kind::IdealCapacitor(Box::new(IdealCapacitor {
+                a: a.to_string(),
+                b: b.to_string(),
+                farads: 1e-12,
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let dut = Module {
+            name: "dut_ladder".to_string(),
+            kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+            ports: vec![
+                port_inout("inp", port::Role::SIGNAL),
+                port_inout("out", port::Role::SIGNAL),
+                port_inout("vss", port::Role::GROUND),
+            ],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: ["inp", "a", "b", "out", "vss"]
+                    .iter()
+                    .map(|net| net.to_string())
+                    .collect(),
+                devices: vec![
+                    ideal_res("R1", "inp", "a", 1e3),
+                    pdk_diode_dev("D1", "a", "vss", pdk.diode_cell()),
+                    ideal_res("R2", "a", "b", 1e3),
+                    capacitor("C1", "b", "vss"),
+                    ideal_res("R3", "b", "out", 1e3),
+                    capacitor("C2", "out", "vss"),
+                ],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let mut source = vsource("VIN", "inp", "gnd", 0.0);
+        if let Some(device::Kind::VoltageSource(found)) = &mut source.kind {
+            found.value.get_or_insert_default().transient =
+                Some(source_value::Transient::Pulse(Box::new(Pulse {
+                    initial: 0.0,
+                    pulsed: 1.5,
+                    delay_s: 1e-9,
+                    rise_s: 1e-10,
+                    fall_s: 1e-10,
+                    width_s: 4e-9,
+                    period_s: 1e-8,
+                    ..Default::default()
+                })));
+        }
+        let tb = Module {
+            name: "bench_ladder_000000".to_string(),
+            kind: EnumValue::Known(module::Kind::TESTBENCH),
+            ports: vec![port_inout("gnd", port::Role::GROUND)],
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                nets: vec!["gnd".to_string(), "inp".to_string(), "out".to_string()],
+                devices: vec![source],
+                instances: vec![Instance {
+                    name: "DUT".to_string(),
+                    module: "dut_ladder".to_string(),
+                    connections: vec![conn("inp", "inp"), conn("out", "out"), conn("vss", "gnd")],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let fixture = Fixture {
+            testbench: MessageField::some(Package {
+                top: "bench_ladder_000000".to_string(),
+                modules: vec![dut, tb],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let probes = vec!["DUT/a".to_string()];
+        let transient = |saves: Vec<String>| Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                    step: qty(1e-10, "s"),
+                    stop: qty(1e-8, "s"),
+                    method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            probes: probes.clone(),
+            saves,
+            ..Default::default()
+        };
+        let stage_sims = StageSimulations {
+            fixtures: vec![fixture],
+            simulations: [Vec::new(), vec!["DUT/b".to_string()]]
+                .into_iter()
+                .enumerate()
+                .map(|(at, saves)| StageSimulation {
+                    invocation: format!("q/0/m/{at}"),
+                    position: 0,
+                    fixture: 0,
+                    condition: MessageField::some(nominal_condition()),
+                    simulation: MessageField::some(transient(saves)),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let tmp = fresh_temp_dir(&format!("saves_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        // A saved net is in the deck, so the two are two sessions.
+        assert_eq!(solved.compiled.members.len(), 2, "{}", pdk.name());
+        let stages = solved.stages();
+        let (plain, plain_plot) = types_values(&stages, 0, &probes);
+        let (saved, saved_plot) = types_values(&stages, 1, &probes);
+        assert!(
+            plain.iter().all(|(_, bits)| bits.len() > 10),
+            "{}",
+            pdk.name()
+        );
+        assert_eq!(
+            plain
+                .iter()
+                .map(|(name, _)| name.as_str())
+                .collect::<Vec<_>>(),
+            ["sweep", "inp", "out", "VIN", "DUT/a"],
+            "{}",
+            pdk.name()
+        );
+        assert_eq!(saved, plain, "{}", pdk.name());
+        for (label, bits) in &plain_plot {
+            let found = saved_plot
+                .iter()
+                .find(|(name, _)| name == label)
+                .unwrap_or_else(|| panic!("{}: no {label} with the save", pdk.name()));
+            assert_eq!(&found.1, bits, "{}: {label}", pdk.name());
+        }
+        assert_eq!(saved_plot.len(), plain_plot.len() + 1, "{}", pdk.name());
+        // The save's vector, by its own binding.
+        let simulated = stages.simulated(0, 1).expect("simulated");
+        let labels = spec_decode::stages::Labels::of(&simulated).expect("labels");
+        let label = labels.inside("DUT/b").expect("bound").to_string();
+        assert!(
+            saved_plot.iter().any(|(name, bits)| *name == label
+                && bits.iter().any(|bits| f64::from_bits(*bits) > 0.1)),
+            "{}: {label}",
+            pdk.name()
+        );
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

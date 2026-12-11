@@ -39,13 +39,14 @@ impl Term {
     }
 
     /// The label of its vector in a plot of a simulation that `labels`
-    /// binds: a fixture's net's voltage, a voltage source's current, or a
-    /// probe's voltage, by the probe as its type spells it; or why the
-    /// simulation saves none.
+    /// binds: a fixture's net's voltage, a voltage source's current, or of a
+    /// net inside the block a probe's voltage, by the probe as its type
+    /// spells it, or else a look's save's, by the save as the look spells
+    /// it; or why the simulation saves none.
     pub fn label<'l>(&self, labels: &'l Labels) -> Result<&'l str, String> {
         match (self.word, self.inside()) {
             (VOLTAGE, false) => labels.net(&self.name),
-            (VOLTAGE, true) => labels.probe(&self.name),
+            (VOLTAGE, true) => labels.inside(&self.name),
             (CURRENT, false) => labels.source(&self.name),
             _ => Err(format!(
                 "{} reads the current into a device's terminal, which no test's pool saves",
@@ -57,14 +58,14 @@ impl Term {
 
 /// What a look can do of a net inside the block that a call's type doesn't
 /// probe, which its simulation doesn't save, as the check and the tables
-/// say it: of a query that simulates, `own`, in the look's own pool, which
-/// saves none of its own before step 9 of the proposal, read another net;
-/// of a test's query, a query that simulates can save it.
+/// say it: of a test's query, a query that simulates can save it; of a
+/// query that simulates, `own`, whose pool saves each net that the query's
+/// columns read (proposals/looks.md, step 9), the pool is another look's.
 pub fn unsaved(own: bool) -> &'static str {
     if own {
-        "a look's save of a net that its type doesn't probe comes in step 9 of proposals/looks.md: read a net that its type probes, or the fixture's"
+        "the look's own pool saves each net inside the block that a query's columns read, so this pool was planned of another look: build the look's pool again"
     } else {
-        "a query that simulates can save it (proposals/looks.md, step 9)"
+        "a query that simulates saves it: query the test's measure with simulate"
     }
 }
 

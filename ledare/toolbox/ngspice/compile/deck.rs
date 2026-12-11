@@ -10,7 +10,7 @@
 //! `cell_devices.proto`, and `session.proto` with no dependency on
 //! `//ledare/spec`.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
 use buffa::Message;
@@ -627,10 +627,16 @@ fn nodes_from(written: &Body) -> HashSet<String> {
 }
 
 /// Vectors saved for every analysis: top-level non-ground nets, top-level
-/// voltage source currents, and resolved probe vectors.
+/// voltage source currents, resolved probe vectors, in the probes' order,
+/// and then the vectors of a look's saves, `look_saves`, each resolved as a
+/// probe is, sorted, each once and each that no vector before them saves
+/// (proposals/looks.md, step 9): so that a deck of no saves is the deck that
+/// it was, a node that two spellings save is saved once, and the order in
+/// which a look reads its nets changes no deck.
 pub fn saved(
     package: &Package,
     probes: &[String],
+    look_saves: &[String],
     pdk: Option<&Process>,
     cache: &mut SpiceCache,
 ) -> Result<Vec<String>, String> {
@@ -665,6 +671,18 @@ pub fn saved(
             Ok(nodes_from(&*cache.body(module, pdk.map(Process::written))?))
         })?;
         vectors.push(found.vector);
+    }
+    let mut saved = BTreeSet::new();
+    for save in look_saves {
+        let found = sim_compile_probed::probed_with(package, save, |module| {
+            Ok(nodes_from(&*cache.body(module, pdk.map(Process::written))?))
+        })?;
+        saved.insert(found.vector);
+    }
+    for vector in saved {
+        if !vectors.contains(&vector) {
+            vectors.push(vector);
+        }
     }
     Ok(vectors)
 }
@@ -1075,13 +1093,15 @@ pub struct EmittedDeck {
 /// `channels.py`'s `channel_deck` edited it; [`lowered`] refuses such a deck
 /// whose analyses share a session. With `probe`, the probe of a fixture
 /// broken at a terminal ([`broken`]), it runs each analysis twice
-/// ([`runs`]).
+/// ([`runs`]). Each analysis saves `probes` and then a look's saves,
+/// `look_saves` ([`saved`]).
 #[allow(clippy::too_many_arguments)]
 pub fn emit_deck(
     fixture: &ExtractedFixture,
     sim: &SimulatorConfig,
     analyses: &[Analysis],
     probes: &[String],
+    look_saves: &[String],
     probe: Option<&Probe>,
     device_currents: bool,
     directory: &str,
@@ -1269,7 +1289,7 @@ pub fn emit_deck(
         check_noise_resistors(&fixture.testbench, pdk, cache)?;
     }
 
-    let mut saved_vectors = saved(&fixture.testbench, probes, pdk, cache)?;
+    let mut saved_vectors = saved(&fixture.testbench, probes, look_saves, pdk, cache)?;
     if has_noise {
         saved_vectors.extend(NOISE_VECTORS.iter().map(|s| (*s).to_string()));
     }
@@ -1497,13 +1517,15 @@ fn contains_soacheck_ignorecase(line: &str) -> bool {
 /// refuses analyses that share a session (as `channels.py`'s
 /// `ChannelSimulation.lowered` did), and with `probe`, of a fixture broken
 /// at a terminal, running each analysis twice ([`runs`]), the second run's
-/// plot after the first's among its outputs.
+/// plot after the first's among its outputs; each analysis saving `probes`
+/// and then a look's saves, `look_saves` ([`saved`]).
 #[allow(clippy::too_many_arguments)]
 pub fn lowered(
     fixture: &ExtractedFixture,
     sim: &SimulatorConfig,
     analyses: &[Analysis],
     probes: &[String],
+    look_saves: &[String],
     probe: Option<&Probe>,
     device_currents: bool,
     pdk: Option<&Process>,
@@ -1535,6 +1557,7 @@ pub fn lowered(
         sim,
         analyses,
         probes,
+        look_saves,
         probe,
         device_currents,
         OUTPUT_PLACEHOLDER,
@@ -1658,6 +1681,7 @@ pub fn compile_simulation(
         &sim_cfg,
         &simulation.analyses,
         &simulation.probes,
+        &simulation.saves,
         probe.as_ref(),
         simulation.device_currents,
         Some(pdk),

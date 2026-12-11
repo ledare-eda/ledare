@@ -523,6 +523,7 @@ pub fn compile_stage(
                 &sim_cfg,
                 &simulation.analyses,
                 &simulation.probes,
+                &simulation.saves,
                 probe.as_ref(),
                 simulation.device_currents,
                 Some(&process),

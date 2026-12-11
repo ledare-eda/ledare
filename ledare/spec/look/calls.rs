@@ -76,12 +76,14 @@ pub struct Chosen<'l> {
 }
 
 /// What a look's queries that simulate are lowered to (`spec_lowered`): a
-/// test of each, of the look's formulas, and the look's file, as an error
-/// names it.
+/// test of each, of the look's formulas, the bench that their measures
+/// read, the block's with the instances that the look alters or writes
+/// whole held beside its own, and the look's file, as an error names it.
 #[derive(Clone, Copy)]
 pub struct Own<'l> {
     pub spec: &'l Spec,
     pub formulas: &'l Formulas,
+    pub bench: &'l Bench,
     pub file: &'l str,
 }
 
@@ -212,8 +214,10 @@ fn calls_of<'l>(
                 {
                     continue;
                 }
-                let instance = read
-                    .bench
+                // A query that simulates reads the bench as it is lowered,
+                // with the instances that it alters or writes whole.
+                let bench = if own { read.own.bench } else { read.bench };
+                let instance = bench
                     .measurements
                     .iter()
                     .find(|instance| instance.name == found.instance.name);
