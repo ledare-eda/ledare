@@ -161,25 +161,27 @@ pub(crate) fn axis_word(axis: Axis, geometric: bool) -> &'static str {
 /// Where the figures of a line of `measurements` stand on its samples'
 /// axis (`axis_word`), as the run recorded its statistic's of the first
 /// that records one (`Sampled.axis`): every measurement of a line is of one
-/// expression, whose arithmetic decides it. "", of no marks, of a line that
-/// recorded no statistic, and of a statistic whose axis is unrecorded
-/// (`SAMPLE_AXIS_UNSPECIFIED`), which isn't taken for one recorded off it.
+/// expression, whose arithmetic decides it. A statistic whose axis is
+/// unrecorded (`SAMPLE_AXIS_UNSPECIFIED`) is passed over, as no record of
+/// one off it; "", of no marks, of a line that records none.
 pub(crate) fn recorded_axis<'m>(
     measurements: impl IntoIterator<Item = &'m Measurement>,
 ) -> &'static str {
-    let Some(sampled) = measurements
+    measurements
         .into_iter()
-        .find_map(|measurement| measurement.sampled.as_option())
-    else {
-        return "";
-    };
-    match sampled.axis.as_known() {
-        Some(SampleAxis::SAMPLE_AXIS_UNSPECIFIED) | None => "",
-        Some(_) => axis_word(
-            expectations::estimates::axis_of(&sampled.axis),
-            sampled.geometric,
-        ),
-    }
+        .filter_map(|measurement| measurement.sampled.as_option())
+        .find(|sampled| {
+            !matches!(
+                sampled.axis.as_known(),
+                Some(SampleAxis::SAMPLE_AXIS_UNSPECIFIED) | None
+            )
+        })
+        .map_or("", |sampled| {
+            axis_word(
+                expectations::estimates::axis_of(&sampled.axis),
+                sampled.geometric,
+            )
+        })
 }
 
 /// The ratio that a value in dB of `expr`, of `test`, is of, where the word

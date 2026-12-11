@@ -36,7 +36,7 @@ use spec_runner::figures::{ExpectedResults, Extracted};
 use super::*;
 use crate::testing::{
     BENCH, Netlist, PARAMETERS, REQUIREMENTS, circuit, descriptors, extracted, made_of_bench,
-    message, pdk, probe, probe_result, quantity,
+    message, pdk, probe, probe_result, probe_result_with_outputs, quantity,
 };
 
 /// The statistics of the tests' Monte Carlo samples, of the tests' type's
@@ -175,6 +175,11 @@ fn typing(spec: &str) -> (BTreeMap<String, Found>, Vec<String>) {
 /// 0.2, 0.4 and 0.6 V and linearities of 1, 1.03 and 0.98.
 const SAMPLES: [(f64, f64, f64); 3] = [(1.9, 0.2, 1.0), (2.0, 0.4, 1.03), (2.1, 0.6, 0.98)];
 
+/// Each sample's outputs' lows, in V, of `outa` and of `outb`, which differ
+/// from each other and from its high, so that each member of `each({...})`
+/// that reads one has samples of its own.
+const OUTPUT_LOWS: [(f64, f64); 3] = [(0.11, 0.31), (0.13, 0.37), (0.17, 0.29)];
+
 /// The report of a check of `spec`, the runner's records of each of its
 /// tests at its one condition, of `SAMPLES` for the test `mismatch`'s
 /// population `gains`, and of one call of the test `response`'s measure
@@ -233,7 +238,15 @@ fn checked(spec: &'static str) -> crate::results::Check {
         .collect();
     let mut outcomes: Vec<_> = SAMPLES
         .iter()
-        .map(|(gain, high, linearity)| probe_result(*gain, *high, &[*linearity]))
+        .zip(OUTPUT_LOWS)
+        .map(|((gain, high, linearity), (outa, outb))| {
+            probe_result_with_outputs(
+                *gain,
+                *high,
+                &[*linearity],
+                &[("outa", outa, 3.0), ("outb", outb, 3.0)],
+            )
+        })
         .collect();
     if spec_loaded
         .spec
@@ -431,7 +444,8 @@ fn the_views_axis_and_ratio_are_the_definitions() {
 /// page draws: a mean, its absolute value, a spread scaled, over a quantity
 /// of no dimension and over a number, a geometric mean, a geometric sigma
 /// raised, held in `%`, a mean shifted, and the members of `each({...})`
-/// of a mean, a spread and an absolute mean; and two values in dB that
+/// of a mean, a spread and an absolute mean, each of samples of its own;
+/// and two values in dB that
 /// words make of no field alone.
 const FORMS_SPEC: &str = r#"
 k = 2
@@ -456,7 +470,13 @@ spec(
                 at_most(geometric_sigma(gains.high) ** 3, q("500 %"), label = "geometric_factor"),
                 at_most(mean(gains.high) - q("5 mV"), q("1 V"), label = "shifted"),
                 at_most(
-                    each({"m": mean(gains.high), "s": 3 * sigma(gains.high), "n": abs(mean(gains.high))}),
+                    each(
+                        {
+                            "m": mean(gains.high),
+                            "s": 3 * sigma(gains.outputs["outa"].low),
+                            "n": abs(mean(gains.outputs["outb"].low)),
+                        },
+                    ),
                     q("1 V"),
                     label = "keyed_{}",
                 ),
@@ -556,6 +576,30 @@ fn the_page_draws_each_forms_figures_where_it_stands() {
             .unwrap_or_else(|| panic!("{label}: no samples"));
         assert_eq!(samples.axis, axis, "{label}");
         assert_eq!(samples.values.len(), 3, "{label}: its samples drawn");
+        // A member of `each({...})` reads its own entry's samples.
+        let own: Option<Vec<f64>> = match label {
+            "keyed_m" => Some(SAMPLES.iter().map(|(_, high, _)| *high).collect()),
+            "keyed_s" => Some(OUTPUT_LOWS.iter().map(|(outa, _)| *outa).collect()),
+            "keyed_n" => Some(OUTPUT_LOWS.iter().map(|(_, outb)| *outb).collect()),
+            _ => None,
+        };
+        if let Some(own) = own {
+            let shown: Vec<f64> = own
+                .iter()
+                .map(|volts| {
+                    quantity::convert(*volts, "V", &samples.unit).expect("in the samples' unit")
+                })
+                .collect();
+            assert!(
+                shown
+                    .iter()
+                    .zip(&samples.values)
+                    .all(|(a, b)| (a - b).abs() <= 1e-12 * a.abs().max(1.0)),
+                "{label}: its own samples {shown:?} in {}, not {:?}",
+                samples.unit,
+                samples.values
+            );
+        }
         let line = results
             .lines
             .iter()
