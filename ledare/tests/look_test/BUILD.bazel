@@ -122,7 +122,9 @@ py_test(
 # too, in keyed_statistic, and of the 12 samples of the current's population
 # the third alone, which `seeds` keep, so that each of its two sessions is
 # the check's request, the second the PDK's chunk of seeds that holds the
-# sample, which the check's statistic plans. Its check plans its pool's
+# sample, which the check's statistic plans; and the bias point of the
+# current's simulation at 40 degC, the capture of the first session, and
+# its devices. Its check plans its pool's
 # first round, which solves nothing. Its pool plans in the two stages that
 # its target states, where the block's schedule has one, the second of
 # which plans and solves nothing.

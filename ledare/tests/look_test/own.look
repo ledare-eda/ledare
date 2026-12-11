@@ -12,6 +12,16 @@ look(
                 block's check plans for its test keyed_statistic's nominal current there.
             """,
         ),
+        "sits": query(
+            simulate = [bench().current],
+            conditions = temperatures(40),
+            columns = [v("a"), i("VA")],
+            keep_bias_point = True,
+            doc = """
+                Where the resistor sits at 40 degC: the operating point that the look's pool's
+                simulation kept, of the same session as warm's.
+            """,
+        ),
         "sample": query(
             simulate = [currents := monte_carlo(bench().current, samples = 12)],
             columns = [i("VA")],

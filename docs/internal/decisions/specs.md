@@ -6077,8 +6077,8 @@ holds what the check can't, each by the query's name: a call that the pool
 didn't plan; a term that a call's simulation doesn't save, in any stage; a
 window of another axis than a plot's, or outside what a plot stored, with the
 range that it stored; and columns of calls that run noise alone. A query of an
-activity and `named` are refused by name until the steps that build them, step
-7 an activity's tables and step 10 `named`; a query of the bias point is built
+activity and `named` are refused by name until the steps that build them, step 7
+an activity's tables and step 10 `named`; a query of the bias point is built
 since step 6 ("A look's query of the bias point, ...", below), and a query that
 simulates since step 8 ("A query of a look's that simulates is planned in a pool
 of the look's own, ...", below). The action reads the look, the bench, the spec,
@@ -6197,27 +6197,29 @@ columns or without, so that a reader tells a capture that holds no value from
 one whose solver gave NaN; its plot's row is there and holds no value, each
 column NaN, a placeholder, as a plot's table holds no null; and it lists no
 device, as the listing lists none. The library reads the column
-(`ledare.spec.look.tables.solved`). Its terms are still found by the bindings.
-The mark of a capture that follows an aborted analysis is step 12's. *Rejected:*
-the capture's plot exported whole (a reader names the nets that it wants, as of
-an analysis's plot, and a capture of an extracted block holds thousands); a term
-held to the type's probes, as an analysis's (the capture holds every schematic
-net that a deck could name, which is why a query reads it); one table of every
-capture of a query (a call of several simulations has several captures, each a
-stored plot, as `plots.arrow` lists them); a device named by its card alone
-(after layout a schematic device is several cards, which the view's join already
-names); a unit inferred from a quantity's first letter (`cd` is a capacitance
-and `id` a current); a null of a capture that wasn't found (a plot's writer,
-which the kernel links, writes no null, and an edit of it would simulate every
-session again); a capture's NaN alone (a reader couldn't tell it from a solver's
-NaN, and a query without columns would keep nothing of it); a row of
-`devices.arrow` of no device (that table is a row for each listed quantity);
-`outcome`, a word of the statuses of steps 11 and 12 (it says what became of an
-analysis, and a capture that wasn't found fails nothing); the tab's units
-imported from a module that the build writes of `LISTED` (esbuild doesn't inline
-an imported constant in a bundle that it doesn't minify, so the page's bytes
-would change), and the tab's literals kept beside the table with a test that
-they agree (two places that a reader keeps apart).
+(`ledare.spec.look.tables.solved`). Its terms are still found by the bindings. A
+query that simulates reads the bias point alike since step 8, of its own pool's
+stages ("A query of a look's that simulates is planned in a pool of the look's
+own, ...", below). The mark of a capture that follows an aborted analysis is
+step 12's. *Rejected:* the capture's plot exported whole (a reader names the
+nets that it wants, as of an analysis's plot, and a capture of an extracted
+block holds thousands); a term held to the type's probes, as an analysis's (the
+capture holds every schematic net that a deck could name, which is why a query
+reads it); one table of every capture of a query (a call of several simulations
+has several captures, each a stored plot, as `plots.arrow` lists them); a device
+named by its card alone (after layout a schematic device is several cards, which
+the view's join already names); a unit inferred from a quantity's first letter
+(`cd` is a capacitance and `id` a current); a null of a capture that wasn't
+found (a plot's writer, which the kernel links, writes no null, and an edit of
+it would simulate every session again); a capture's NaN alone (a reader couldn't
+tell it from a solver's NaN, and a query without columns would keep nothing of
+it); a row of `devices.arrow` of no device (that table is a row for each listed
+quantity); `outcome`, a word of the statuses of steps 11 and 12 (it says what
+became of an analysis, and a capture that wasn't found fails nothing); the tab's
+units imported from a module that the build writes of `LISTED` (esbuild doesn't
+inline an imported constant in a bundle that it doesn't minify, so the page's
+bytes would change), and the tab's literals kept beside the table with a test
+that they agree (two places that a reader keeps apart).
 
 **A query of a look's that simulates is planned in a pool of the look's own, the
 spec pool's rule given the look's file (`look`, ledare/spec/simulation.bzl),
@@ -6263,7 +6265,12 @@ keeping seed 17, plans `.../offsets/16` alone in one stage, and one keeping seed
 no population of the query has is refused as the query is lowered, at its place,
 before anything plans (`spec_lowered::refused_seeds`), by the check that the
 look's check holds a test's query's seeds to as well, so that the pool, which
-may be built alone, refuses what the look's check refuses. The rule given `look`
+may be built alone, refuses what the look's check refuses. A query that
+simulates reads the bias point, `keep_bias_point = True`, as a test's query
+does: each of its simulations' captures in its own pool, its terms found by the
+pool's stage's index's bindings, so that a net inside the block that its type
+doesn't probe, which its analyses' plots refuse until a look saves nets of its
+own (step 9), is read of the capture, which needs no save. The rule given `look`
 plans in the stages that the look's target states (netlists_and_simulation.md,
 "A pool's stages are declared by the number that its block or its variant
 states: ..."), gives the runner `--look` in place of a check's `--unsimulated`,

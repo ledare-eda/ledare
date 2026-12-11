@@ -13,6 +13,17 @@ look(
                 session is the check's.
             """,
         ),
+        "sits": query(
+            simulate = [bench().decisions],
+            conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("DUT/tail"), v("outp")],
+            keep_bias_point = True,
+            doc = """
+                Where the comparator sits at that condition, of the same session as slow's: the
+                tail, which the decisions' type doesn't probe, of the operating point that every
+                simulation keeps.
+            """,
+        ),
         "sample": query(
             simulate = [offsets := monte_carlo(bench().offset, samples = 30)],
             columns = [v("clk"), v("outp"), v("outn")],

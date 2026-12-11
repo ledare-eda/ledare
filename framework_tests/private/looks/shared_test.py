@@ -9,7 +9,8 @@ The plan's listing says that each of their sessions is in the block's check's
 first round too, by its request's digest and set of models, and the tables
 hold each call of the look's own
 pool, `<query>/<index>/<measure>/<sample>`, its figures and its transient, of
-those sessions."""
+those sessions, and of the bias point the capture of the decisions' session,
+with the tail, which the type doesn't probe."""
 
 import sys
 import unittest
@@ -29,7 +30,11 @@ class SharedTest(unittest.TestCase):
         lines = self.listing()
         self.assertEqual(
             [line for line in lines if line.startswith("  call ")],
-            ["  call slow/0/decisions/0", "  call sample/0/offsets/16"],
+            [
+                "  call slow/0/decisions/0",
+                "  call sits/0/decisions/0",
+                "  call sample/0/offsets/16",
+            ],
         )
         sessions = sorted(
             line.split(" ", 4)[4] for line in lines if line.startswith("  session ")
@@ -38,7 +43,8 @@ class SharedTest(unittest.TestCase):
             sessions,
             [
                 "(mismatch), of call sample/0/offsets/16: in the block's check's first round too",
-                "(ordinary), of call slow/0/decisions/0: in the block's check's first round too",
+                # slow and sits are one simulation, so one session.
+                "(ordinary), of calls sits/0/decisions/0, slow/0/decisions/0: in the block's check's first round too",
             ],
         )
 
@@ -48,12 +54,17 @@ class SharedTest(unittest.TestCase):
             [(c["call"], c["pool"], c["test"], c["seed"], c["status"]) for c in calls],
             [
                 ('"slow/0/decisions/0"', '"look"', "null", "null", '"measured"'),
+                ('"sits/0/decisions/0"', '"look"', "null", "null", '"measured"'),
                 ('"sample/0/offsets/16"', '"look"', "null", "17", '"measured"'),
             ],
         )
         self.assertEqual(
             [(c["corner"], c["temperature"], c["common_mode"]) for c in calls],
-            [('"ss"', "125.0", "0.8"), ('"tt"', "27.0", "null")],
+            [
+                ('"ss"', "125.0", "0.8"),
+                ('"ss"', "125.0", "0.8"),
+                ('"tt"', "27.0", "null"),
+            ],
         )
         figures = DUMPS.table("figures.arrow").records()
         self.assertIn(
@@ -64,7 +75,9 @@ class SharedTest(unittest.TestCase):
             ('"sample/0/offsets/16"', '"offset"'),
             [(f["call"], f["field"]) for f in figures],
         )
-        plots = DUMPS.table("plots.arrow").records()
+        plots = [
+            p for p in DUMPS.table("plots.arrow").records() if p["query"] != '"sits"'
+        ]
         self.assertEqual({p["role"] for p in plots}, {'"tran"'})
         listed = self.listing()
         for found in plots:
@@ -76,6 +89,24 @@ class SharedTest(unittest.TestCase):
             plot = DUMPS.plot(found["file"].strip('"'))
             self.assertEqual(list(plot), ["time", "v(clk)", "v(outp)", "v(outn)"])
             self.assertEqual(len(plot["v(clk)"]), int(found["rows"]))
+
+    def test_the_bias_point_reads_a_net_that_the_type_doesnt_probe(self) -> None:
+        # The capture of the transient's session, which holds the tail inside
+        # the block, which the decisions' type doesn't probe: precharged,
+        # the clock low at its DC value, so the tail is off.
+        (sits,) = [
+            p for p in DUMPS.table("plots.arrow").records() if p["query"] == '"sits"'
+        ]
+        self.assertEqual(
+            (sits["role"], sits["rows"], sits["solved"]), ('"capture"', "1", "1")
+        )
+        capture = DUMPS.plot(sits["file"].strip('"'))
+        self.assertEqual(list(capture), ["v(DUT/tail)", "v(outp)"])
+        self.assertGreater(capture["v(DUT/tail)"][0], 1.0)
+        devices = DUMPS.table("devices.arrow").records()
+        self.assertIn(
+            '"DUT/M0"', {d["device"] for d in devices if d["query"] == '"sits"'}
+        )
 
 
 if __name__ == "__main__":

@@ -393,6 +393,15 @@ fn a_query_that_simulates_reads_what_its_type_saves_until_step_9() {
         ))
     });
     assert!(held_faults.is_empty(), "{held_faults:?}");
+    // Of the bias point, the capture holds the net, which needs no save:
+    // the round holds none of an analysis's rules of it.
+    let bias = simulating(
+        "simulate = [bench().current], columns = [v(\"DUT/tail\")], keep_bias_point = True",
+    );
+    let (held_faults, _) = chosen_with(&bias, false, |chosen| {
+        messages(held(chosen, &Round::of(&own_round(&[])), |_, _| Ok(None)))
+    });
+    assert!(held_faults.is_empty(), "{held_faults:?}");
     let (listed, _) = chosen_with(&look, false, |chosen| {
         listing(chosen, &Round::of(&own_round(&["DUT/tail"])), "schematic")
     });

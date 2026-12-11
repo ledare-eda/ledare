@@ -402,6 +402,7 @@ fn capture_of(
     let call = call();
     let reading = Reading {
         call: &call,
+        own: false,
         stage: 0,
         place: 0,
         simulated: &simulated,

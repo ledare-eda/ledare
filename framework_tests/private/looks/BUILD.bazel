@@ -93,7 +93,9 @@ py_test(
 # check's test `offset`'s population, which `seeds` keep, so that the pool
 # plans that one sample, each with the fixture's nets alone as columns:
 # each of its two sessions is the check's request, the second the PDK's
-# chunk of seeds that holds the sample. Its check plans its pool's first
+# chunk of seeds that holds the sample; and the bias point of the decisions'
+# session, the tail inside the block, which their type doesn't probe and
+# the capture holds. Its check plans its pool's first
 # round, which solves nothing. Its plan's listing says that the check plans
 # each session too, and with the check's pool built, building its tables
 # runs no `LedareSimulate`, as the build maps paths: a cache answers them.

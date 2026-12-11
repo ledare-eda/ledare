@@ -8,7 +8,8 @@ by its request's digest and set of models, and its tables, each call of the look
 `<query>/<index>/<measure>/<sample>`, of no test, its figures and its plot,
 whose session is one that the listing names. Of a population of 12, the
 pool plans the one sample that `seeds` keep, by its place in the
-population."""
+population. A query of the bias point that simulates reads the capture that
+its pool's session kept, and each device that it lists."""
 
 import sys
 import unittest
@@ -33,6 +34,8 @@ class OwnPoolTest(unittest.TestCase):
             [
                 "query warm: simulates in the look's own pool of the schematic netlist, 1 call",
                 "  call warm/0/current/0",
+                "query sits: simulates in the look's own pool of the schematic netlist, 1 call",
+                "  call sits/0/current/0",
                 # Of the 12 samples, the one that seeds keep alone, by its
                 # place in the population.
                 "query sample: simulates in the look's own pool of the schematic netlist, 1 call",
@@ -51,11 +54,13 @@ class OwnPoolTest(unittest.TestCase):
         sessions = sorted(
             line.split(" ", 4)[4] for line in lines if line.startswith("  session ")
         )
+        # warm and sits are one simulation, so one session, its calls in
+        # the order of the stage's simulations, by their ids.
         self.assertEqual(
             sessions,
             [
                 "(mismatch), of call sample/0/currents/2: in the block's check's first round too",
-                "(ordinary), of call warm/0/current/0: in the block's check's first round too",
+                "(ordinary), of calls sits/0/current/0, warm/0/current/0: in the block's check's first round too",
             ],
         )
 
@@ -76,6 +81,14 @@ class OwnPoolTest(unittest.TestCase):
                     '"measured"',
                 ),
                 (
+                    '"sits"',
+                    '"sits/0/current/0"',
+                    '"look"',
+                    "null",
+                    "null",
+                    '"measured"',
+                ),
+                (
                     '"sample"',
                     '"sample/0/currents/2"',
                     '"look"',
@@ -85,20 +98,35 @@ class OwnPoolTest(unittest.TestCase):
                 ),
             ],
         )
-        self.assertEqual([c["temperature"] for c in calls], ["40.0", "27.0"])
+        self.assertEqual([c["temperature"] for c in calls], ["40.0", "40.0", "27.0"])
         self.assertEqual({c["netlist"] for c in calls}, {'"schematic"'})
 
     def test_each_plot_is_of_the_session_that_the_plan_names(self) -> None:
         plots = DUMPS.table("plots.arrow").records()
         self.assertEqual(
-            [(p["call"], p["role"], p["seed"], p["rows"], p["file"]) for p in plots],
             [
-                ('"warm/0/current/0"', '"op"', "null", "1", '"plots/0.arrow"'),
-                ('"sample/0/currents/2"', '"op"', "3", "1", '"plots/1.arrow"'),
+                (p["call"], p["role"], p["seed"], p["rows"], p["file"], p["solved"])
+                for p in plots
+            ],
+            [
+                ('"warm/0/current/0"', '"op"', "null", "1", '"plots/0.arrow"', "null"),
+                # The bias point of a query that simulates, its capture,
+                # found by its own pool's bindings.
+                (
+                    '"sits/0/current/0"',
+                    '"capture"',
+                    "null",
+                    "1",
+                    '"plots/1.arrow"',
+                    "1",
+                ),
+                ('"sample/0/currents/2"', '"op"', "3", "1", '"plots/2.arrow"', "null"),
             ],
         )
         listed = "\n".join(self.listing())
-        for found, kind in zip(plots, ["ordinary", "mismatch"], strict=True):
+        for found, kind in zip(
+            plots, ["ordinary", "ordinary", "mismatch"], strict=True
+        ):
             self.assertIn(
                 f"  session {found['session'].strip(chr(34))} ({kind})", listed
             )
@@ -114,7 +142,36 @@ class OwnPoolTest(unittest.TestCase):
         # The source's current into its positive terminal, which the
         # operating point type gives the other sign of.
         self.assertEqual(plot["i(VA)"], [-float(figure["value"])])
-        self.assertEqual(list(DUMPS.plot("plots/1.arrow")), ["i(VA)"])
+        self.assertEqual(list(DUMPS.plot("plots/2.arrow")), ["i(VA)"])
+
+    def test_the_bias_point_of_a_query_that_simulates(self) -> None:
+        # The capture that the pool's session kept, of one row, beside the
+        # operating point that the same session solved for warm.
+        capture = DUMPS.plot("plots/1.arrow")
+        self.assertEqual(list(capture), ["v(a)", "i(VA)"])
+        self.assertEqual(capture["v(a)"], [1.0])
+        self.assertAlmostEqual(
+            capture["i(VA)"][0], DUMPS.plot("plots/0.arrow")["i(VA)"][0], delta=1e-15
+        )
+        devices = DUMPS.table("devices.arrow").records()
+        self.assertEqual(
+            [
+                (
+                    d["query"],
+                    d["call"],
+                    d["device"],
+                    d["card"],
+                    d["quantity"],
+                    d["unit"],
+                )
+                for d in devices
+            ],
+            [
+                ('"sits"', '"sits/0/current/0"', '"DUT/R1"', '"DUT.R1"', '"i"', '"A"'),
+                ('"sits"', '"sits/0/current/0"', '"DUT/R1"', '"DUT.R1"', '"v"', '"V"'),
+                ('"sits"', '"sits/0/current/0"', '"VA"', '"VA"', '"i"', '"A"'),
+            ],
+        )
 
 
 if __name__ == "__main__":

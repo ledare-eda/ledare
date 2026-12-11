@@ -124,9 +124,9 @@ canonical text keeps:
 | `seeds = [17]` | Which samples of each Monte Carlo population are kept: of a test's query exported, of a query that simulates planned. |
 | `doc = "..."` | The question that the query answers. |
 
-The format also reads `activity` and `named`, and
-`<name>_check` checks them; building the tables refuses each, naming the query,
-until it is built ([Not available yet](#not-available-yet)).
+The format also reads `activity` and `named`, and `<name>_check` checks them;
+building the tables refuses each, naming the query, until it is built
+([Not available yet](#not-available-yet)).
 
 A look's words, `look`, `query`, `v` and `i` among them, are refused in a bench
 and a spec. A spec still refuses a test with no expectations: a question without
@@ -290,8 +290,10 @@ ledare_look(
 
 - **Its columns read what its type saves**: the fixture's nets and sources and
   the nets that the type probes. A net inside the block that the type doesn't
-  probe is refused ([The check](#the-check) says by which build), and
-  `altered(...)` and an instance written whole are refused by `<name>_check`
+  probe is refused of an analysis's plot ([The check](#the-check) says by which
+  build), and read of the capture that every simulation keeps
+  ([The bias point](#the-bias-point)); and `altered(...)` and an instance
+  written whole are refused by `<name>_check`
   ([Not available yet](#not-available-yet)).
 
 - **A search needs its stages.** The target's `simulation_stages` is the pool's,
@@ -460,6 +462,12 @@ look(
   `solved` before a capture's values: a NaN there is no value of the solver's.
 - **Without columns**, a query of the bias point gives its calls, their figures
   and `devices.arrow`, and no plot's table. A window keeps a capture whole.
+- **A query that simulates reads it too**, of its own pool's sessions
+  ([A query of the look's own](#a-query-of-the-looks-own)):
+  `simulate = [bench().decisions]` at a condition that no test runs, with
+  `keep_bias_point = True` and `columns = [v("DUT/tail")]`, gives where the
+  comparator sits there. A net inside the block that the type doesn't probe,
+  which the query's analyses' plots refuse, needs no save here.
 
 ## The target
 
@@ -926,10 +934,11 @@ And of a query that simulates, the file reads these, and they are refused:
 - **An instance of the look's own**: `altered(bench().function, ...)`, an
   instance with some parameters replaced, and an instance written whole, which
   `<name>_check` refuses.
-- **A net inside the block that the measure's type doesn't probe**, which a pool
-  of the look's own will save beside the type's probes. `<name>_check` refuses
-  it where it plans the pool's first round, and the tables' build otherwise
-  ([The check](#the-check)).
+- **A net inside the block that the measure's type doesn't probe**, of an
+  analysis's plot, which a pool of the look's own will save beside the type's
+  probes. `<name>_check` refuses it where it plans the pool's first round, and
+  the tables' build otherwise ([The check](#the-check)). The capture holds it
+  ([The bias point](#the-bias-point)).
 
 And these aren't read by the file at all yet:
 
