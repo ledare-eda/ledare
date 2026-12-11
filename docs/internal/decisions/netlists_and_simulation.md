@@ -1138,20 +1138,26 @@ walks a directory for pools' directories of requests,
 (ledare/spec/simulation.bzl, `_compiled_stage`), and reads each pool's indexes
 and simulations for what each session holds; `deck` fills the placeholders as
 the kernel does; `run` gives ngspice the kernel's environment, in a process
-group of its own that a deadline kills whole, and converts each raw file of the
-directory that the run created or changed, whatever its name, through the writer
-that the kernel uses (`waveforms_write`). It writes into the directory's `out/`,
-which it owns, and removes only what its record there says that it wrote, so
-that an agent's files beside a deck, an earlier run's kept to compare, are never
-lost or converted as the new run's; and it refuses an unpadded plot, whose
-values no header ties to their vectors, rather than put a value in another
-vector's column. The program is built per PDK by `ngspice_simulator`
-(ledare/toolbox/ngspice/defs.bzl), with the runfiles paths of the bundled
-ngspice and the PDK's sets of models, so that building it brings the models to
-disk however a cache answered the pools; a pool's requests that a cache answered
-come to disk by the pool's build with `--remote_download_regex`, which the tool
-prints. It links the kernel's crates of protobufs, words and writing as they are
-and changes none, so no solver action's key holds it
+group of its own that a deadline kills whole, and converts what the run wrote of
+each raw file of the directory, whatever its name, through the writer that the
+kernel uses (`waveforms_write`). A raw file's version is its contents' SHA-256,
+before the run and after it, never its metadata, which a copy can keep while the
+contents change: a new or rewritten file, or one whose `write` ngspice states,
+is converted whole, a file that grew after its earlier contents, as
+`appendwrite` writes, from its first new plot, and any other not at all. The
+program writes into the directory's `out/`, which it owns, and removes only the
+plain file names that its record there gives, each where it still holds the
+contents that the record hashes, refusing a link, a foreign file or a changed
+one; so an agent's files, an earlier run's kept to compare or one of its own
+under a tool output's name, are never removed or converted as the new run's. It
+refuses an unpadded plot, whose values no header ties to their vectors, rather
+than put a value in another vector's column. The program is built per PDK by
+`ngspice_simulator` (ledare/toolbox/ngspice/defs.bzl), with the runfiles paths
+of the bundled ngspice and the PDK's sets of models, so that building it brings
+the models to disk however a cache answered the pools; a pool's requests that a
+cache answered come to disk by the pool's build with `--remote_download_regex`,
+which the tool prints. It links the kernel's crates of protobufs, words and
+writing as they are and changes none, so no solver action's key holds it
 (//ledare/toolbox/ngspice:kernel_closure_test), and nothing reads or caches what
 it writes: its results find a cause and are no evidence for a spec or sign-off.
 *Rejected:* loosening the kernel to run an edited deck (the kernel is in every

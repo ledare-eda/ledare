@@ -515,29 +515,45 @@ wrote out/0_op.arrow of 0_op.raw: "Operating Point", 5 vectors, 1 points
 
 What the program writes is in the directory's `out/`: ngspice's log,
 `ngspice.log`, and the Arrow files, each named in `out/.written`, its record of
-what it wrote. A run first removes the files that the record names, an earlier
-run's, and no other: where `out/` holds a file that no run wrote, it refuses to
-run and names it, so move your own files elsewhere. It removes no file outside
-`out/`, so an earlier run's raw and Arrow files that you keep beside the deck,
-as `reference.raw` for the deck to `load`, stay as they are.
+what it wrote, with the SHA-256 of what it wrote. A run first removes the files
+that the record names, an earlier run's, and no other. It refuses to run, and
+removes nothing, where `out/` holds a file that no run wrote, where a file that
+the record names no longer holds what the program wrote, as your own file put
+there under one of its names, where the record names anything but a plain file
+name in `out/`, or where `out` is a link: move your own files elsewhere. A run
+cut short leaves a log that the record doesn't match, which the next run names
+for you to remove. It removes no file outside `out/`, so an earlier run's raw
+and Arrow files that you keep beside the deck, as `reference.raw` for the deck
+to `load`, stay as they are.
 
-Each `*.raw` file in the directory, whatever its name, that the run created or
-changed is written as Arrow files in `out/`: `<name>.arrow` of a file of one
-plot, and `<name>.<n>.arrow` of each plot of a file of several. A raw file that
-the run didn't write, an earlier run's or one that the deck reads, isn't
-converted, and the program names it. The columns are ngspice's vectors by
-ngspice's names (`time`, `v(out)`, `i(vvdd)`), with no units, and a complex
-plot's are two columns of each vector, `real(v(out))` and `imag(v(out))`, as in
-a pool's.
+A raw file's version is its contents, not its time or size: the program hashes
+each `*.raw` file in the directory, whatever its name, before the run and after
+it, and converts into `out/` what the run wrote:
+
+- **A new file, or one rewritten**, is converted whole: `<name>.arrow` of a file
+  of one plot, and `<name>.<n>.arrow` of each plot of a file of several.
+- **A file of the same contents** is converted whole where ngspice states that
+  its `write` wrote it (`ledare-status: write ./0_0.raw`), as a deck run again
+  unedited writes the same plots. Otherwise the run didn't write it, an earlier
+  run's or one that the deck reads, and it isn't converted: the program names
+  it.
+- **A file that grew, its first bytes its earlier contents**, as
+  `set appendwrite` writes, had this run's plots appended after an earlier
+  run's: only those are converted, each by its index in the file, as
+  `combined.2.arrow`, and the program says which plots were an earlier run's.
+
+The columns are ngspice's vectors by ngspice's names (`time`, `v(out)`,
+`i(vvdd)`), with no units, and a complex plot's are two columns of each vector,
+`real(v(out))` and `imag(v(out))`, as in a pool's.
 
 A plot that ngspice writes unpadded, `Flags: real unpadded`, as with
 `set nopadding` and vectors of different lengths, such as a sweep and a scalar,
 is refused: each of its points holds a value of only those vectors that reach
 it, and the file states no vector's length, so no value's vector can be told.
 Write vectors of one length to a file, and a scalar to a file of its own. A raw
-file that doesn't read, or a plot of it, is named, and the run goes on: the
-other raw files, and the plots of the file before the one that doesn't read, are
-converted.
+file that doesn't read, a plot of it, or one that holds no plot, as an empty
+file, is named, and the run goes on: the other raw files, and the plots of the
+file before the one that doesn't read, are converted.
 
 An aborted analysis is a result, not a failure of the program: its statement
 says so (`ledare-status: tran aborted 106`), ngspice exits with status 1, and

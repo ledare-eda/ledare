@@ -227,6 +227,49 @@ class SessionDeckTest(unittest.TestCase):
         self.assertEqual(again.returncode, 1)
         self.assertIn("isn't empty", again.stderr)
 
+    def test_a_rerun_converts_only_the_plots_that_it_appended(self) -> None:
+        directory = self.scratch / "appended"
+        directory.mkdir()
+        deck = (
+            "appended plots\nV1 a 0 {volts}\nR1 a 0 1k\n.control\n"
+            "set filetype=binary\nset appendwrite\nop\nwrite combined.raw v(a)\n"
+            "dc V1 0 1 0.5\nwrite combined.raw v(a)\n.endc\n.end\n"
+        )
+        (directory / "deck.cir").write_text(deck.format(volts=1))
+        first = _run(["run", str(directory)])
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn("wrote out/combined.0.arrow of combined.raw", first.stdout)
+        self.assertIn("wrote out/combined.1.arrow of combined.raw", first.stdout)
+        (directory / "deck.cir").write_text(deck.format(volts=2))
+        second = _run(["run", str(directory)])
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn(
+            "combined.raw: this run appended its plots; plots 0 to 1 are an earlier run's",
+            second.stdout,
+        )
+        self.assertEqual(
+            sorted(path.name for path in (directory / "out").glob("*.arrow")),
+            ["combined.2.arrow", "combined.3.arrow"],
+        )
+        # The operating point's plot, of the 2 V source; ngspice writes its
+        # v(a) as the plot's scale too.
+        point = _read(directory / "out/combined.2.arrow")
+        self.assertEqual(set(point.column_names), {"v(a)"})
+        for column in point.columns:
+            self.assertEqual(column.to_pylist(), [2.0])
+
+    def test_an_unchanged_rerun_converts_its_plots_again(self) -> None:
+        directory = self.scratch / "again"
+        directory.mkdir()
+        (directory / "deck.cir").write_text(_ABORTING)
+        for _ in range(2):
+            ran = _run(["run", str(directory)])
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            self.assertIn(
+                "wrote out/my_transient.arrow of my_transient.raw", ran.stdout
+            )
+        self.assertTrue((directory / "out/my_transient.arrow").is_file())
+
     def test_an_aborted_transient_is_a_result_and_its_plot_converted(self) -> None:
         directory = self.scratch / "aborted"
         directory.mkdir()

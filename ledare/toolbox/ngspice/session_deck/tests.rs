@@ -18,7 +18,7 @@ use arrow_ipc::reader::FileReader;
 
 use super::find::{Request, requests_directory};
 use super::raw::{self, SOURCE_KEY};
-use super::run::{Ngspice, OUTPUT, run};
+use super::run::{Change, Ngspice, OUTPUT, Snapshot, change, run, sha256};
 use super::{Bundle, Failure, Lookup, command, filled, lookup, model_files, spiceinit};
 
 /// A directory of the test's own, empty.
@@ -185,13 +185,14 @@ fn read_back(path: &Path, key: &str) -> (Vec<String>, Vec<Vec<f64>>, Option<Stri
     (names, columns, metadata)
 }
 
-/// Converts the raw file `name` of `directory` into `directory`.
+/// Converts the raw file `name` of `directory` into `directory`, whole.
 fn convert(
     directory: &Path,
     name: &str,
     written: &mut HashSet<String>,
 ) -> (Vec<raw::Converted>, Option<String>) {
-    raw::convert(directory, name, directory, written)
+    let data = fs::read(directory.join(name)).unwrap();
+    raw::convert(name, &data, 0, directory, written, &mut |_| Ok(()))
 }
 
 #[test]
@@ -368,6 +369,93 @@ fn a_plot_whose_file_another_raw_file_takes_is_refused() {
 }
 
 #[test]
+fn an_empty_raw_file_is_named_as_not_converted() {
+    let directory = scratch("empty");
+    fs::write(directory.join("empty.raw"), b"").unwrap();
+    let (converted, problem) = convert(&directory, "empty.raw", &mut HashSet::new());
+    assert!(converted.is_empty());
+    assert_eq!(problem.as_deref(), Some("empty.raw: it holds no plot"));
+}
+
+#[test]
+fn of_a_raw_file_appended_to_only_the_plots_after_the_earlier_ones_are_converted() {
+    let directory = scratch("appended_plots");
+    let mut data = binary_plot("Operating Point", false, &[("v(a)", "voltage")], &[1.0]);
+    data.extend(binary_plot(
+        "Operating Point",
+        false,
+        &[("v(a)", "voltage")],
+        &[2.0],
+    ));
+    data.extend(binary_plot(
+        "Operating Point",
+        false,
+        &[("v(a)", "voltage")],
+        &[3.0],
+    ));
+    let mut seen = Vec::new();
+    let (converted, problem) = raw::convert(
+        "combined.raw",
+        &data,
+        2,
+        &directory,
+        &mut HashSet::new(),
+        &mut |arrow| {
+            seen.push(arrow.to_string());
+            Ok(())
+        },
+    );
+    assert_eq!(problem, None);
+    assert_eq!(seen, ["combined.2.arrow"]);
+    assert_eq!(converted.len(), 1);
+    assert_eq!(
+        read_back(&directory.join("combined.2.arrow"), SOURCE_KEY).1,
+        [[3.0]]
+    );
+    assert!(!directory.join("combined.0.arrow").exists());
+    let (_, problem) = raw::convert(
+        "combined.raw",
+        &data,
+        3,
+        &directory,
+        &mut HashSet::new(),
+        &mut |_| Ok(()),
+    );
+    assert_eq!(
+        problem.as_deref(),
+        Some("combined.raw: it holds no plot after the 3 of an earlier run")
+    );
+}
+
+#[test]
+fn a_raw_files_version_is_its_contents() {
+    let one = binary_plot("Operating Point", false, &[("v(a)", "voltage")], &[1.0]);
+    let two = binary_plot("Operating Point", false, &[("v(a)", "voltage")], &[2.0]);
+    let before = |data: &[u8]| Snapshot {
+        length: data.len(),
+        hash: sha256(data),
+        plots: raw::whole_plots(data),
+    };
+    let mut both = one.clone();
+    both.extend(&two);
+    assert_eq!(change(&one, Some(&before(&one))), Change::Untouched);
+    // The same length, another value: rewritten, whatever its metadata.
+    assert_eq!(change(&two, Some(&before(&one))), Change::Written);
+    assert_eq!(change(&both, Some(&before(&one))), Change::Appended(1));
+    assert_eq!(change(&one, None), Change::Written);
+    // Grown, but not after the earlier contents.
+    let mut other = two.clone();
+    other.extend(&one);
+    assert_eq!(change(&other, Some(&before(&one))), Change::Written);
+    // Grown after contents that didn't read whole, or held no plot.
+    assert_eq!(
+        change(&both, Some(&before(&one[..one.len() - 4]))),
+        Change::Written
+    );
+    assert_eq!(change(&both, Some(&before(b""))), Change::Written);
+}
+
+#[test]
 fn a_header_that_lists_other_than_it_declares_is_refused() {
     let data = binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]);
     let data = String::from_utf8_lossy(&data).replace("No. Variables: 1", "No. Variables: 2");
@@ -480,7 +568,8 @@ fn a_run_converts_only_the_raw_files_that_it_wrote_and_deletes_no_file_of_yours(
     let ngspice = stand_in(
         &bin,
         &format!(
-            "cat reference.raw > /dev/null || exit 9\ncp '{}' ./op.raw",
+            "cat reference.raw > /dev/null || exit 9\ncp '{}' ./op.raw\n\
+             echo 'ledare-status: write ./op.raw' >&2",
             bin.join("op.raw").display()
         ),
     );
@@ -520,6 +609,87 @@ fn a_run_converts_only_the_raw_files_that_it_wrote_and_deletes_no_file_of_yours(
         b"mine"
     );
     assert!(directory.join(OUTPUT).join("op.arrow").is_file());
+}
+
+#[test]
+fn a_raw_file_appended_to_converts_only_the_runs_plots() {
+    let directory = scratch("appended_run");
+    let bin = scratch("appended_run_bin");
+    let one = binary_plot("Operating Point", false, &[("v(a)", "voltage")], &[1.0]);
+    let two = binary_plot("Operating Point", false, &[("v(a)", "voltage")], &[2.0]);
+    fs::write(bin.join("two.raw"), &two).unwrap();
+    // It appends a plot, as ngspice's `appendwrite` does.
+    let ngspice = stand_in(
+        &bin,
+        &format!("cat '{}' >> combined.raw", bin.join("two.raw").display()),
+    );
+    fs::write(directory.join("deck.cir"), "a deck\n.end\n").unwrap();
+    fs::write(directory.join("combined.raw"), &one).unwrap();
+    let ran = run(&ngspice, &directory, None).unwrap();
+    assert!(ran.unconverted.is_empty(), "{:?}", ran.unconverted);
+    assert_eq!(ran.appended, [("combined.raw".to_string(), 1)]);
+    assert_eq!(
+        ran.converted
+            .iter()
+            .map(|file| file.arrow.as_str())
+            .collect::<Vec<_>>(),
+        ["combined.1.arrow"]
+    );
+    assert_eq!(
+        read_back(&directory.join(OUTPUT).join("combined.1.arrow"), SOURCE_KEY).1,
+        [[2.0]]
+    );
+}
+
+#[test]
+fn a_run_removes_from_its_output_only_what_it_wrote_there_unchanged() {
+    let bin = scratch("record_bin");
+    let one = binary_plot("Operating Point", false, &[("v(a)", "voltage")], &[1.0]);
+    fs::write(bin.join("op.raw"), &one).unwrap();
+    let ngspice = stand_in(&bin, &format!("cp '{}' .", bin.join("op.raw").display()));
+    let ready = |name: &str| {
+        let directory = scratch(name);
+        fs::write(directory.join("deck.cir"), "a deck\n.end\n").unwrap();
+        run(&ngspice, &directory, None).unwrap();
+        assert!(directory.join(OUTPUT).join("op.arrow").is_file());
+        directory
+    };
+    let refused = |directory: &Path, says: &str| {
+        let error = run(&ngspice, directory, None).unwrap_err().to_string();
+        assert!(error.contains(says), "{error}");
+    };
+    // A record that names a file outside the output.
+    let directory = ready("record_outside");
+    fs::write(directory.join("reference.arrow"), b"mine").unwrap();
+    let record = directory.join(OUTPUT).join(".written");
+    let mut text = fs::read_to_string(&record).unwrap();
+    text.push_str(&format!("{}  ../reference.arrow\n", sha256(b"mine")));
+    fs::write(&record, text).unwrap();
+    refused(&directory, "isn't a SHA-256 and a plain file's name");
+    assert_eq!(
+        fs::read(directory.join("reference.arrow")).unwrap(),
+        b"mine"
+    );
+    assert!(directory.join(OUTPUT).join("op.arrow").is_file());
+    // A file of yours under the name of one that it wrote.
+    let directory = ready("record_replaced");
+    fs::write(directory.join(OUTPUT).join("op.arrow"), b"mine").unwrap();
+    refused(
+        &directory,
+        "holds op.arrow, which isn't what the program wrote there",
+    );
+    assert_eq!(
+        fs::read(directory.join(OUTPUT).join("op.arrow")).unwrap(),
+        b"mine"
+    );
+    // An output that is a link.
+    let directory = scratch("record_link");
+    fs::write(directory.join("deck.cir"), "a deck\n.end\n").unwrap();
+    let elsewhere = scratch("record_link_target");
+    fs::write(elsewhere.join("mine.arrow"), b"mine").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, directory.join(OUTPUT)).unwrap();
+    refused(&directory, "is a link or a file");
+    assert_eq!(fs::read(elsewhere.join("mine.arrow")).unwrap(), b"mine");
 }
 
 #[test]

@@ -48,6 +48,7 @@ rust_library(
         "@crates//:buffa",
         "@crates//:lexopt",
         "@crates//:libc",
+        "@crates//:sha2",
         "@rules_rust//rust/runfiles",
     ],
 )

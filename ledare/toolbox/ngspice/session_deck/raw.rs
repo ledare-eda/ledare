@@ -274,26 +274,34 @@ pub fn arrow_name(stem: &str, index: usize, numbered: bool) -> String {
     }
 }
 
-/// Writes each plot of the raw file `name` in `directory` that reads as an
-/// Arrow file in `output` ([`arrow_name`]), none of a name that `written`
-/// holds, which it adds each that it writes to; and says why a plot wasn't
-/// written, or the file not read whole, where it wasn't.
+/// Writes each plot of the raw file `name`, whose contents are `data`, from
+/// its plot `from` on, the plots before it an earlier run's, that reads as
+/// an Arrow file in `output` ([`arrow_name`]), none of a name that `written`
+/// holds, which it adds each that it writes to, telling `wrote` of each; and
+/// says why a plot wasn't written, the file not read whole, or no plot read
+/// at all, where one wasn't.
 pub fn convert(
-    directory: &Path,
     name: &str,
+    data: &[u8],
+    from: usize,
     output: &Path,
     written: &mut HashSet<String>,
+    wrote: &mut dyn FnMut(&str) -> Result<(), String>,
 ) -> (Vec<Converted>, Option<String>) {
-    let data = match fs::read(directory.join(name)) {
-        Ok(data) => data,
-        Err(error) => return (Vec::new(), Some(format!("{name}: {error}"))),
-    };
-    let (plots, unread) = read(&data);
-    let numbered = plots.len() != 1 || unread.is_some();
+    let (plots, unread) = read(data);
+    let numbered = plots.len() != 1 || unread.is_some() || from > 0;
     let stem = name.strip_suffix(".raw").unwrap_or(name);
     let mut converted = Vec::new();
-    let mut problems: Vec<String> = unread.into_iter().collect();
-    for (index, found) in plots.iter().enumerate() {
+    let mut problems: Vec<String> = Vec::new();
+    if plots.len() <= from && unread.is_none() {
+        problems.push(if from == 0 {
+            "it holds no plot".to_string()
+        } else {
+            format!("it holds no plot after the {from} of an earlier run")
+        });
+    }
+    problems.extend(unread);
+    for (index, found) in plots.iter().enumerate().skip(from) {
         let arrow = arrow_name(stem, index, numbered);
         if written.contains(&arrow) {
             problems.push(format!(
@@ -301,11 +309,8 @@ pub fn convert(
             ));
             continue;
         }
-        match write(
-            found,
-            &format!("{name}, plot {index}"),
-            &output.join(&arrow),
-        ) {
+        let path = output.join(&arrow);
+        match write(found, &format!("{name}, plot {index}"), &path).and_then(|()| wrote(&arrow)) {
             Ok(()) => {
                 written.insert(arrow.clone());
                 converted.push(Converted {
@@ -323,6 +328,14 @@ pub fn convert(
     }
     let problem = (!problems.is_empty()).then(|| format!("{name}: {}", problems.join("; ")));
     (converted, problem)
+}
+
+/// The number of plots that `data` holds whole, where it reads whole, every
+/// plot of every point that its header declares; else none.
+pub fn whole_plots(data: &[u8]) -> Option<usize> {
+    let (plots, unread) = read(data);
+    (unread.is_none() && plots.iter().all(|plot| plot.points == plot.declared))
+        .then_some(plots.len())
 }
 
 /// Writes `found` as an Arrow file at `path`, its source `source`.

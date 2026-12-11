@@ -10,23 +10,35 @@
 //! here holds the deck to anything: the kernel's checks are the kernel's.
 //!
 //! What the program writes is in the directory's [`OUTPUT`], which it owns:
-//! ngspice's log and the Arrow files, each named in the directory's record
-//! of what it wrote ([`RECORD`]). A run removes the files that the record
-//! names and no other, and refuses to run where the directory holds one
-//! that it doesn't name, so that the program deletes no file that it didn't
-//! write. A raw file that the run didn't create or change, an earlier run's
-//! or one that the deck reads, is never converted as this run's.
+//! ngspice's log and the Arrow files, each named in its record of what it
+//! wrote ([`RECORD`]) with the SHA-256 of what it wrote. A run removes the
+//! files that the record names, each only where it still holds what the
+//! record says, and refuses to run where the directory holds a file that
+//! the record doesn't name, where a file that it names has other contents,
+//! where the record names other than a plain file name, or where the
+//! directory is a link: the program deletes no file that it didn't write.
+//!
+//! A raw file's version is its contents, never its metadata: each raw file
+//! is hashed before the run and after it. One of the same contents that
+//! ngspice doesn't state that it wrote (`ledare-status: write <file>`) the
+//! run didn't write, an earlier run's or one that the deck reads, and it
+//! isn't converted; one that it states that it wrote, the same as before,
+//! as an unedited deck's run again writes, is converted whole. One that grew, its first bytes the earlier contents, as
+//! ngspice's `appendwrite` writes, had the run's plots appended: those
+//! alone are converted, by their indexes in the file. Any other, new or
+//! rewritten, is converted whole.
 
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
-use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
+
+use sha2::{Digest, Sha256};
 
 use crate::raw::{self, Converted};
 
@@ -37,7 +49,8 @@ pub const DECK: &str = "deck.cir";
 pub const OUTPUT: &str = "out";
 
 /// The file, in [`OUTPUT`], that names each other file of it that the
-/// program wrote, one a line.
+/// program wrote, one a line: the SHA-256 of what it wrote, in hexadecimal,
+/// two spaces and its name.
 pub const RECORD: &str = ".written";
 
 /// The file, in [`OUTPUT`], that holds what ngspice wrote, its output and
@@ -62,7 +75,9 @@ pub struct Ngspice {
 /// deadline and was killed with every process that it started; its
 /// statements of each analysis and its lines of an error, in the order in
 /// which it wrote them; each Arrow file written; why a raw file, or a plot
-/// of one, wasn't converted; and the raw files that the run didn't write.
+/// of one, wasn't converted; the raw files that the run didn't write; and
+/// those that it appended plots to, each with the number of an earlier
+/// run's plots before them.
 #[derive(Debug)]
 pub struct Ran {
     pub status: Option<ExitStatus>,
@@ -71,37 +86,104 @@ pub struct Ran {
     pub converted: Vec<Converted>,
     pub unconverted: Vec<String>,
     pub untouched: Vec<String>,
+    pub appended: Vec<(String, usize)>,
 }
 
-/// What tells a raw file's version apart: its inode, its length and the
-/// time of its last change.
-type Version = (u64, u64, i64, i64);
+/// The SHA-256 of `data`, in lower-case hexadecimal.
+pub fn sha256(data: &[u8]) -> String {
+    Sha256::digest(data)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
 
-/// Each raw file in `directory`, by its name, with its version.
-fn raw_files(directory: &Path) -> io::Result<BTreeMap<String, Version>> {
-    let mut found = BTreeMap::new();
+/// A raw file's version before the run: its length, its contents' SHA-256,
+/// and the number of plots that it holds whole, where it reads whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Snapshot {
+    pub(crate) length: usize,
+    pub(crate) hash: String,
+    pub(crate) plots: Option<usize>,
+}
+
+/// The names of the raw files in `directory`, sorted.
+fn raw_names(directory: &Path) -> io::Result<Vec<String>> {
+    let mut names = Vec::new();
     for entry in fs::read_dir(directory)? {
         let entry = entry?;
         let Some(name) = entry.file_name().to_str().map(str::to_string) else {
             continue;
         };
-        if !name.ends_with(".raw") || name == ".raw" {
-            continue;
-        }
-        let metadata = entry.metadata()?;
-        if metadata.is_file() {
-            found.insert(
-                name,
-                (
-                    metadata.ino(),
-                    metadata.len(),
-                    metadata.mtime(),
-                    metadata.mtime_nsec(),
-                ),
-            );
+        if name.ends_with(".raw") && name != ".raw" && fs::metadata(entry.path())?.is_file() {
+            names.push(name);
         }
     }
+    names.sort();
+    Ok(names)
+}
+
+/// Each raw file in `directory`, by its name, with its version.
+fn snapshots(directory: &Path) -> io::Result<BTreeMap<String, Snapshot>> {
+    let mut found = BTreeMap::new();
+    for name in raw_names(directory)? {
+        let data = fs::read(directory.join(&name))?;
+        found.insert(
+            name,
+            Snapshot {
+                length: data.len(),
+                hash: sha256(&data),
+                plots: raw::whole_plots(&data),
+            },
+        );
+    }
     Ok(found)
+}
+
+/// What became of a raw file in the run, of its contents `data` after it
+/// and its version before it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Change {
+    Untouched,
+    /// The run appended plots after this many of an earlier run's.
+    Appended(usize),
+    /// New, or rewritten.
+    Written,
+}
+
+pub(crate) fn change(data: &[u8], before: Option<&Snapshot>) -> Change {
+    let Some(before) = before else {
+        return Change::Written;
+    };
+    if data.len() == before.length && sha256(data) == before.hash {
+        return Change::Untouched;
+    }
+    match before.plots {
+        Some(plots)
+            if plots > 0
+                && data.len() > before.length
+                && sha256(&data[..before.length]) == before.hash =>
+        {
+            Change::Appended(plots)
+        }
+        _ => Change::Written,
+    }
+}
+
+/// The names of the files in `directory` that ngspice's statements say that
+/// its `write` wrote, `ledare-status: write ./0_0.raw`.
+fn stated_writes(directory: &Path, statements: &[String]) -> HashSet<String> {
+    let here = fs::canonicalize(directory).ok();
+    statements
+        .iter()
+        .filter_map(|line| line.strip_prefix(STATUS)?.strip_prefix("write "))
+        .filter_map(|path| {
+            let path = directory.join(path.trim());
+            let parent = fs::canonicalize(path.parent()?).ok();
+            (parent.is_some() && parent == here)
+                .then(|| path.file_name()?.to_str().map(str::to_string))
+                .flatten()
+        })
+        .collect()
 }
 
 /// Whether `line` is one by which ngspice states an error or an analysis
@@ -115,23 +197,68 @@ fn is_error(line: &str) -> bool {
         || line.contains("simulation interrupted")
 }
 
-/// Empties `output` of what the program wrote there, as its record names,
-/// creating it where it is absent; refused where it holds anything that
-/// the record doesn't name.
-fn emptied(output: &Path) -> io::Result<()> {
-    if !output.exists() {
-        return fs::create_dir(output);
-    }
-    let record = output.join(RECORD);
-    let named: HashSet<String> = match fs::read_to_string(&record) {
-        Ok(text) => text.lines().map(str::to_string).collect(),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => HashSet::new(),
+/// Whether `name` is a plain file's name, of no directory: what a record
+/// may name.
+fn plain(name: &str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains('/') && name != RECORD
+}
+
+/// The program's record in `output` of what it wrote, each file's name and
+/// its contents' SHA-256; refused where a line isn't a hash and a plain
+/// file's name.
+fn recorded(output: &Path) -> io::Result<Vec<(String, String)>> {
+    let text = match fs::read_to_string(output.join(RECORD)) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(error) => return Err(error),
     };
+    let mut entries = Vec::new();
+    for line in text.lines() {
+        let entry = line.split_once("  ").filter(|(hash, name)| {
+            hash.len() == 64
+                && hash
+                    .chars()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                && plain(name)
+        });
+        let Some((hash, name)) = entry else {
+            return Err(io::Error::other(format!(
+                "{} holds {line:?}, which isn't a SHA-256 and a plain file's name; the \
+                 program wrote no such line, so it removes nothing by its record: move \
+                 what you keep out of {} and remove it",
+                output.join(RECORD).display(),
+                output.display()
+            )));
+        };
+        entries.push((name.to_string(), hash.to_string()));
+    }
+    Ok(entries)
+}
+
+/// Empties `output` of what the program wrote there, as its record names,
+/// creating it where it is absent; refused, with nothing removed, where it
+/// is a link or not a directory, where its record names other than plain
+/// file names, where it holds anything that the record doesn't name, or
+/// where a file that the record names doesn't hold what it says.
+fn emptied(output: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(output) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return fs::create_dir(output),
+        Err(error) => return Err(error),
+        Ok(metadata) if !metadata.file_type().is_dir() => {
+            return Err(io::Error::other(format!(
+                "{} is a link or a file, where the program writes a directory of its own; \
+                 move it elsewhere",
+                output.display()
+            )));
+        }
+        Ok(_) => {}
+    }
+    let entries = recorded(output)?;
+    let named: HashSet<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
     let mut foreign = Vec::new();
     for entry in fs::read_dir(output)? {
         let name = entry?.file_name().to_string_lossy().into_owned();
-        if name != RECORD && !named.contains(&name) {
+        if name != RECORD && !named.contains(name.as_str()) {
             foreign.push(name);
         }
     }
@@ -144,21 +271,48 @@ fn emptied(output: &Path) -> io::Result<()> {
             foreign.join(", ")
         )));
     }
-    for name in &named {
+    let mut changed = Vec::new();
+    for (name, hash) in &entries {
+        let path = output.join(name);
+        match fs::symlink_metadata(&path) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+            Ok(metadata) if !metadata.file_type().is_file() => changed.push(name.clone()),
+            Ok(_) => {
+                if sha256(&fs::read(&path)?) != *hash {
+                    changed.push(name.clone());
+                }
+            }
+        }
+    }
+    if !changed.is_empty() {
+        return Err(io::Error::other(format!(
+            "{} holds {}, which isn't what the program wrote there: move it out of {} \
+             (a run cut short leaves its {LOG} so)",
+            output.display(),
+            changed.join(", "),
+            output.display()
+        )));
+    }
+    for (name, _) in &entries {
         match fs::remove_file(output.join(name)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
             _ => {}
         }
     }
-    match fs::remove_file(&record) {
+    match fs::remove_file(output.join(RECORD)) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
 }
 
-/// Records that the program wrote `names` in `output`.
-fn record(output: &Path, names: &[String]) -> io::Result<()> {
-    let text: String = names.iter().map(|name| format!("{name}\n")).collect();
+/// Records that the program wrote each file of `written` in `output`, with
+/// its contents' SHA-256.
+fn record(output: &Path, written: &[(String, String)]) -> io::Result<()> {
+    let text: String = written
+        .iter()
+        .map(|(name, hash)| format!("{hash}  {name}\n"))
+        .collect();
     fs::write(output.join(RECORD), text)
 }
 
@@ -189,9 +343,12 @@ pub fn run(ngspice: &Ngspice, directory: &Path, deadline: Option<Duration>) -> i
     }
     let output = directory.join(OUTPUT);
     emptied(&output)?;
-    let mut written = vec![LOG.to_string()];
+    let before = snapshots(directory)?;
+    // The log, empty until ngspice writes it, recorded as such, so that a
+    // run cut short leaves a log whose contents the next run refuses to
+    // remove unasked.
+    let mut written = vec![(LOG.to_string(), sha256(b""))];
     record(&output, &written)?;
-    let before = raw_files(directory)?;
     let log = File::create(output.join(LOG))?;
     let mut child = Command::new(&ngspice.program)
         .arg("-b")
@@ -221,12 +378,16 @@ pub fn run(ngspice: &Ngspice, directory: &Path, deadline: Option<Duration>) -> i
         }
         thread::sleep(Duration::from_millis(10));
     };
-    let ngspice_wrote = String::from_utf8_lossy(&fs::read(output.join(LOG))?).into_owned();
-    let statements = ngspice_wrote
+    let logged = fs::read(output.join(LOG))?;
+    written[0].1 = sha256(&logged);
+    record(&output, &written)?;
+    let ngspice_wrote = String::from_utf8_lossy(&logged).into_owned();
+    let statements: Vec<String> = ngspice_wrote
         .lines()
         .filter(|line| line.starts_with(STATUS))
         .map(str::to_string)
         .collect();
+    let stated = stated_writes(directory, &statements);
     let errors = ngspice_wrote
         .lines()
         .filter(|line| is_error(line))
@@ -235,15 +396,28 @@ pub fn run(ngspice: &Ngspice, directory: &Path, deadline: Option<Duration>) -> i
     let mut converted = Vec::new();
     let mut unconverted = Vec::new();
     let mut untouched = Vec::new();
+    let mut appended = Vec::new();
     let mut taken = HashSet::new();
-    for (name, version) in raw_files(directory)? {
-        if before.get(&name) == Some(&version) {
-            untouched.push(name);
-            continue;
-        }
-        let (files, problem) = raw::convert(directory, &name, &output, &mut taken);
-        written.extend(files.iter().map(|file| file.arrow.clone()));
-        record(&output, &written)?;
+    for name in raw_names(directory)? {
+        let data = fs::read(directory.join(&name))?;
+        let from = match change(&data, before.get(&name)) {
+            Change::Untouched if stated.contains(&name) => 0,
+            Change::Untouched => {
+                untouched.push(name);
+                continue;
+            }
+            Change::Appended(plots) => {
+                appended.push((name.clone(), plots));
+                plots
+            }
+            Change::Written => 0,
+        };
+        let mut wrote = |arrow: &str| -> Result<(), String> {
+            let hash = sha256(&fs::read(output.join(arrow)).map_err(|e| e.to_string())?);
+            written.push((arrow.to_string(), hash));
+            record(&output, &written).map_err(|error| error.to_string())
+        };
+        let (files, problem) = raw::convert(&name, &data, from, &output, &mut taken, &mut wrote);
         converted.extend(files);
         unconverted.extend(problem);
     }
@@ -254,5 +428,6 @@ pub fn run(ngspice: &Ngspice, directory: &Path, deadline: Option<Duration>) -> i
         converted,
         unconverted,
         untouched,
+        appended,
     })
 }

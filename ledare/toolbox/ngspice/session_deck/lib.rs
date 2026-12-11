@@ -658,6 +658,17 @@ fn run_deck(
             file.points
         );
     }
+    for (raw, plots) in &ran.appended {
+        let earlier = if *plots == 1 {
+            "plot 0 is".to_string()
+        } else {
+            format!("plots 0 to {} are", plots - 1)
+        };
+        let _ = writeln!(
+            printed,
+            "{raw}: this run appended its plots; {earlier} an earlier run's, not converted"
+        );
+    }
     if !ran.untouched.is_empty() {
         let _ = writeln!(
             printed,
