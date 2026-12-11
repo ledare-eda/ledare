@@ -670,8 +670,15 @@ data out of a session that failed.
   states an analysis's start and outcome and each raw file that it opens. Where
   a `write` opens none it gives no such statement, though it may print an error,
   so the compile program ends each analysis's output commands with a statement
-  of their end. An abort's diagnostics are bounded to that analysis and its
-  output commands, from its start to that statement. What lies outside, the
+  of their end. Of an abort that the kernel records, what ngspice says from the
+  analysis's start to its outcome is its own, and of its output commands only a
+  `write`'s words that it found nothing to write; any other error line, among
+  its output commands too, fails the action. A model's error that ngspice prints
+  within an analysis that then aborts of one of the recorded errors falls within
+  those bounds and is recorded with the abort, in its words, so that its call
+  fails at its condition: ngspice states no model's error apart from the
+  analysis's outcome, and telling them apart would reach each device's setup and
+  evaluation for a case of two faults at one condition. What lies outside, the
   capture, its listing, a read-back, a reload, and the next seed's setup, is
   scanned as today. ngspice exits with its last analysis's status, so where the
   last analysis is a recorded abort a normal exit with that status is its, and
