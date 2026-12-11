@@ -6001,9 +6001,13 @@ its stale results through the last plan, as every reader outside a pool is, and
 maps each plot as the runner's readers do; a look whose target reads no spec
 pool is given none. The tables are the target's declared outputs, so a build
 that names the look with `--remote_download_outputs=toplevel` downloads them and
-no plot or session result of the pool, as leg 7 of the proposal's worked
-exploration showed against an HTTP remote cache (proposals/looks.md, step 5): it
-still downloads what an action that runs locally reads, and the removal of a
+no plot or session result of the pool where the tables' action is a hit of the
+remote cache or runs remotely, as leg 7 of the proposal's worked exploration
+showed against an HTTP remote cache (proposals/looks.md, step 5). Where the
+tables' action runs locally, as a new or edited look's first build against a
+cache alone does, it reads the pool's results' directories, plots and sessions'
+results among them, and they arrive. It also downloads what any other action
+that runs locally reads, and the removal of a
 pool's stale results runs locally (`no-remote`, `no-cache`,
 ledare/spec/stale_results/stale_results.bzl) and reads the pool's requests, 164
 files and 1.47 MB of the StrongARM's spec pool; a switch for that removal

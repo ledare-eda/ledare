@@ -36,11 +36,13 @@ def tables_directory(path: str) -> Path:
     return Path(found).absolute()
 
 
-def run_as_main(source: str, file: str | None) -> None:
+def run_as_main(source: str | bytes, file: str | None) -> None:
     """Runs `source` as Python runs a script or a `-c` command: in a fresh
     module that is `sys.modules["__main__"]`, so that what it defines is
     found there, as `pickle` finds a class by its module; `file` is its
-    `__file__`, none of a command."""
+    `__file__`, none of a command. A script's `source` is its bytes, which
+    `compile` decodes as Python does, by a byte-order mark or a coding
+    declaration, UTF-8 otherwise."""
     module = types.ModuleType("__main__")
     module.__dict__["__builtins__"] = __builtins__
     if file is not None:
@@ -68,7 +70,7 @@ def run(tables: Path, arguments: list[str], started: Path) -> None:
         raise SystemExit(f"{script}: no such script")
     sys.argv = [str(script), str(tables), *arguments[1:]]
     sys.path.insert(0, str(script.parent))
-    run_as_main(script.read_text(encoding="utf-8"), str(script))
+    run_as_main(script.read_bytes(), str(script))
 
 
 def main(path: str) -> None:

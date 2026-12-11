@@ -516,10 +516,13 @@ A test's query reads the block's spec pool, which the block's spec check builds:
 - **The tables are the target's declared outputs**, so a build that names the
   look downloads them from a remote cache or executor: with
   `--remote_download_outputs=toplevel`, Bazel's default, the tables arrive, and
-  no plot and no session's result of the pool does. What an action that runs
-  locally reads still arrives: the removal of a pool's stale results runs
-  locally, before anything reads the pool, and reads its requests, about 1.5 MB
-  of files for the StrongARM's spec pool.
+  no plot and no session's result of the pool does, where the action that
+  writes the tables is a hit of the remote cache or runs remotely. Where it runs
+  locally, as the first build of a new or edited look against a cache alone
+  does, it reads the pool's plots and sessions' results, and they arrive. So
+  does whatever another local action reads: the removal of a pool's stale
+  results runs locally, before anything reads the pool, and reads its requests,
+  about 1.5 MB of files for the StrongARM's spec pool.
 - **A simulation that fails fails the pool's build, and so the look's**, as it
   fails the check
   ([simulations.md](simulations.md#when-an-analysis-doesnt-complete)). A look

@@ -74,6 +74,21 @@ class PythonTest(unittest.TestCase):
                     self.assertEqual(done.returncode, 0, done.stderr)
                     self.assertEqual(done.stdout, "__main__ True Found\n")
 
+    def test_a_script_is_decoded_as_python_decodes_one(self) -> None:
+        # A byte-order mark, or a coding declaration, as `python script.py`
+        # reads them.
+        scripts = {
+            "bom.py": b"\xef\xbb\xbfprint('caf\xc3\xa9')\n",
+            "latin.py": b"# coding: latin-1\nprint('caf\xe9')\n",
+        }
+        with tempfile.TemporaryDirectory() as started:
+            for name, source in scripts.items():
+                (Path(started) / name).write_bytes(source)
+                with self.subTest(script=name):
+                    done = run([name], Path(started))
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    self.assertEqual(done.stdout, "caf\u00e9\n")
+
     def test_a_script_is_found_and_run_where_bazel_run_started(self) -> None:
         with tempfile.TemporaryDirectory() as started:
             directory = Path(started).resolve()
