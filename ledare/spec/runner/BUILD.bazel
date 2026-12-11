@@ -470,10 +470,11 @@ descriptor_set(
 # part bound to a formula, which runner_formulas_test runs apart.
 _FORMULAS_AT_RANDOM = "formulas_tests::a_part_of_any_expression_bound_to_a_formula_reads_as_it_does_in_place"
 
-# arithmetic_tests.rs's conformance of a statistic's arithmetic, 1,827
-# expressions each checked and evaluated, which runner_arithmetic_test runs
-# apart.
-_ARITHMETIC = "arithmetic_tests::the_checker_and_the_run_agree_on_a_statistics_arithmetic"
+# arithmetic_tests.rs's conformance of a statistic's arithmetic, its
+# guidelines and its reductions over conditions, 3,486 expressions and the
+# guidelines of those that both take, each spec checked and evaluated,
+# which runner_arithmetic_test runs apart, by its module's prefix.
+_ARITHMETIC = "arithmetic_tests::"
 
 # The runner's crate's tests, in three targets, as rules_rust's rust_test
 # runs every test in each shard:
@@ -486,10 +487,11 @@ _ARITHMETIC = "arithmetic_tests::the_checker_and_the_run_agree_on_a_statistics_a
 #   about 10 s at a load of 8, 31 s before each spec was loaded once for its
 #   two conditions and the tests' descriptors and pool built once a thread,
 #   which at a load of 37 could pass the 60 s of a small test.
-# - runner_arithmetic_test, the conformance of a statistic's arithmetic
-#   alone. Medium: 6.7 s at a load of 1 on 2026-12-11, each expression's
-#   spec read once for the checker and the run, which at the shared
-#   machine's loads could pass the 60 s of a small test.
+# - runner_arithmetic_test, the conformance of a statistic's arithmetic, its
+#   guidelines and its reductions over conditions alone. Medium: 14.7 s at a
+#   load of 2 on 2026-12-11, each spec read once for the checker and the
+#   run, which at the shared machine's loads could pass the 60 s of a small
+#   test.
 [
     rust_test(
         name = name,
@@ -542,10 +544,7 @@ _ARITHMETIC = "arithmetic_tests::the_checker_and_the_run_agree_on_a_statistics_a
         (
             "runner_arithmetic_test",
             "medium",
-            [
-                "--exact",
-                _ARITHMETIC,
-            ],
+            [_ARITHMETIC],
         ),
     ]
 ]

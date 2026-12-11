@@ -9,8 +9,10 @@
 //! `greatest_to_least_ratio(...)` (proposals/decibels_and_ratios.md, step
 //! 6), its kinds of member and what it refuses.
 
-use crate::tests::{BENCH, SPEC, diagnostics, replaced};
-use crate::{File, format, read_spec};
+use bounds::arithmetic::Operand;
+
+use crate::tests::{BENCH, SPEC, diagnostics, replaced, schema};
+use crate::{File, check_derived, format, read_bench, read_spec};
 
 /// `SPEC` with `test`, a test's entry, before its `area` test, and
 /// `formulas` above it.
@@ -867,4 +869,28 @@ fn a_spread_by_ratio_refuses_what_it_takes_no_ratio_of() {
             "{expect}"
         );
     }
+}
+
+/// What the checker types a derived reduction as, `check_derived`: of
+/// numbers, over a test's conditions or across a collection, a number, as
+/// the run reduces numbers to a number; of quantities, a quantity in the
+/// reduction's unit.
+#[test]
+fn a_reduction_of_numbers_is_a_number_to_the_checker() {
+    let spec = spec_with_test(
+        "",
+        "        \"drift\": test(\n            conditions = corners(\"tt\", \"ss\") * supplies(0.9, 1.1),\n            measures = [levels := bench().levels],\n            derived = [\n                scale := greatest(condition().supply_scale, over = \"supply\"),\n                swing := peak_to_peak(condition().supply_scale, over = \"supply\"),\n                current := greatest(levels.currents[\"VDD\"], over = \"supply\", per = \"corner\"),\n            ],\n            expect = [\n                at_most(scale, 2, label = \"scale\"),\n                at_most(swing, 1, label = \"swing\"),\n                at_most(current, q(\"1 mA\"), label = \"current\"),\n            ],\n        ),",
+    );
+    assert_eq!(diagnostics(BENCH, &spec), Vec::<String>::new());
+    let bench = read_bench(BENCH).expect("the bench reads");
+    let model = read_spec(&spec).expect("the spec reads");
+    let (found, derived) = check_derived(&bench, &model, &schema());
+    assert!(found.is_empty(), "{found:?}");
+    let of = |name: &str| {
+        let found = &derived[&("drift".to_string(), name.to_string())];
+        (found.typed.operand, found.typed.unit.as_str())
+    };
+    assert_eq!(of("scale"), (Operand::Number, "1"));
+    assert_eq!(of("swing"), (Operand::Number, "1"));
+    assert_eq!(of("current").0, Operand::Quantity);
 }

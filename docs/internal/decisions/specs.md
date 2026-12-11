@@ -3714,67 +3714,102 @@ that it fails its limit, as step 7 had it before step 8 (two rules, of which a
 refusal is the one that says why, at the step that made it).
 
 **A statistic's arithmetic is defined once, in `bounds::arithmetic`, which the
-checker and the expectation core both call: what a statistic of samples is,
-which step each operator takes of a statistic, and what each step gives of its
-kind, its unit and whether it is a difference, or refuses and in which words;
-the core alone computes the figures.** A statistic's kind is an arithmetic
-estimate, a spread or not, or a geometric mean or spread (`Operand`), a
-temperature an absolute one by its unit's kind and a difference by its flag
-(`Typed`). `binary`, `unary` and `call` choose the step, as Python's operators
-choose `Estimate`'s methods; `step` gives the statistic that it makes and the
-unit that it reads its operand's value in, or refuses; `signed` refuses what an
-operand's value makes mean nothing, a negative factor or divisor of a spread and
-a geometric sigma's power that isn't positive and finite; and `of_samples` and
-`samples_unit` say what a statistic of samples is, in their normative unit, a
-spread in its differences', a geometric sigma a factor. The core's `Estimate`
-takes `step` and `signed`, of every operand's value, and then computes its
-estimate and bounds, its flags (`spread`, `geometric`, `difference`) set from
-what the step gives, and statistics.rs makes each statistic's unit and flags of
-`of_samples`. The checker's `spec_format::estimates::typed` walks an expression
-that reads a statistic: a part that reads none the quantity crate types, as the
-run evaluates it, and each step of a statistic the definition gives, of the
-operand's kind and unit and of the value of a number or a quantity written in
-place, whose refusal stands at the value, where the run's stands at its node in
-the same words. So the checker types no statistic as a quantity, and holds no
-flag of what an expression reads that answers what the kind answers: the
-checker's `estimate` of a value, as `Valued.sigma` before it, is gone, and where
-it reads each statistic (`statistic_places`) stays only to place a refusal. The
-crate `bounds` is where the decibels and ratios proposal's steps 1, 4 and 8 put
-the rules that the checker, the runner and the core share, and each depends on
-it already. The runner's `arithmetic_tests.rs` holds the two to one answer:
-every operation that the language writes of a statistic of each kind, against
-each form of operand, a number, a quantity of no dimension, of the statistic's
-dimension and of another, a negative one, a level, a value in dB, a temperature
-and its difference and another statistic, and `to(...)` into each kind of unit,
-which the checker types (`check_derived`) and the run evaluates of samples
-(`Evaluation::derived`), gives one statistic of one kind, unit and difference,
-or one refusal's words. Where the two said different things, the words are the
-clearer, each the core's but one: a product or a quotient with a value in dB, a
-level or a temperature in `degC`, a shift by a quantity of another dimension and
-a number added to a statistic of a dimension, which the checker refused in the
-quantity crate's words for any value; `to(...)` into a unit of another
-dimension, the crate's conversion's words, which the core gave; a negative
-operand of a spread, as Python's `g` writes it; and `to(...)` with a text that
-is no unit, `to(...) states a value in a unit, and "x" is none`, the
-evaluator's, which the reader says before either. A spread's differences plus a
-temperature, `sigma(t) + q("25 degC")`, which the checker typed as a
-temperature, is refused by both, as the run did, and the checker types a
-statistic in the unit that the run gives, a mean of gains in `V/V` in `1` and a
-quotient by a quantity of its own dimension in `1`. *Rejected:* two
-implementations, the checker's analysis with the quantity crate typing a
-statistic as a quantity, and the core's own, kept in step by tests (each of step
-8's disagreements, a spread shifted that the checker held as one, `q("1 K")`
-plus a mean in `degC` that it refused, a statistic converted to a level that it
-took and a spread of temperatures that it typed in `degC`, and a difference plus
-a temperature, passed both sides' tests, which each wrote of its own answer); a
-test that holds the two to one answer alone (it finds a disagreement where its
-cases reach, and one definition leaves none to find); the definition in the
-core's crate, `expectations` (the format's crate, and every program that checks
-a spec, would link the core's statistics, its quantiles' table and its protos);
-the definition of kinds alone, the checker typing a statistic's units by the
-quantity crate (a unit, `V/mV` and `1`, and a refusal's words would still have
-two answers); the figures in the shared crate (the checker has none, and the
-core's are Python's to the bit).
+checker and the expectation core both call: what a statistic of samples is and
+the unit that it reads them in, which step each operator takes of a statistic,
+what each step gives of its kind, its unit and whether it is a difference, or
+refuses and in which words, in one order, and which guideline a value of each
+kind holds; the core alone computes the figures and holds what only a value
+shows.** A statistic's kind is an arithmetic estimate, a spread or not, or a
+geometric mean or spread (`Operand`), a temperature an absolute one by its
+unit's kind and a difference by its flag (`Typed`). `binary`, `unary` and `call`
+choose the step, as Python's operators choose `Estimate`'s methods; `step` gives
+the statistic that it makes, what its unit is made of (`UnitOf`: of kinds and
+dimensions alone, of the statistic's own unit or of the statistic's and its
+operand's) and the unit that it reads its operand's value in, or refuses;
+`signed` refuses what an operand's value makes mean nothing, a negative factor
+or divisor of a spread, a divisor of zero, a number's or a quantity's, as
+Python's `1 / 0.0` raises, and a geometric sigma's power that isn't positive and
+finite; and `take` takes the two in the one order of both, a number's divisor of
+zero first, as `1 / divisor` raises before anything scales, then the kinds, then
+the value. `samples_unit` chooses the unit that a statistic reads its samples
+in, the normative unit that linear samples establish, which their dimension
+fixes, or the first's of samples in dB or levels, and `of_samples` says what a
+statistic of them is, a spread in its differences', a geometric sigma a factor.
+`holds` says which guideline a value's kind can hold, none a geometric spread,
+resistors' size an arithmetic spread alone and a supply's wiring a value of a
+voltage's dimension. The core's `Estimate` takes `take`, of every operand's
+value, and then computes its estimate and bounds, its flags (`spread`,
+`geometric`, `difference`) set from what the step gives, and refuses a divisor
+that converts to zero past the doubles' range, which only the value converted
+shows; statistics.rs reads its samples in `samples_unit`'s unit and makes each
+statistic's unit and flags of `of_samples`, holding each sample's value,
+positive and finite and of the first's kind, at run time; and the expectation
+core holds each value that it records to `holds`, and a drop of a supply's
+wiring to its sign, which only its value shows. The checker's
+`spec_format::estimates::typed` walks an expression that reads a statistic: a
+part that reads none the quantity crate types, as the run evaluates it, and each
+step of a statistic the definition takes, of the operand's kind and unit and of
+the value of a number or a quantity written in place, whose refusal stands at
+the value, where the run's stands at its node in the same words. It knows
+whether its unit is the run's (`Found::exact`), as its `fixed` says of a
+quantity, of what the unit is made of, so that a statistic over a requirement
+declared in `ohm` and stated in `mohm` is in `V/ohm` to it, of `V/mohm`'s
+dimension and kind; the checker types a statistic's samples in `samples_unit`'s
+unit and holds each limit's guideline by `holds`. So the checker types no
+statistic as a quantity, and holds no flag of what an expression reads that
+answers what the kind answers: the checker's `estimate` of a value, as
+`Valued.sigma` before it, is gone, and so is its `number` beside a value's kind,
+which said that a reduction of numbers was a number while its kind said a
+quantity; where it reads each statistic (`statistic_places`) stays only to place
+a refusal. The crate `bounds` is where the decibels and ratios proposal's steps
+1, 4 and 8 put the rules that the checker, the runner and the core share, and
+each depends on it already. The runner's `arithmetic_tests.rs` holds the two to
+one answer: every operation that the language writes of a statistic of each
+kind, of linear samples, samples in dB and levels, against each form of operand,
+a number, zero, a quantity of no dimension, of the statistic's dimension and of
+another, a negative one, a field stated in another unit of its dimension than
+its declared one, a level, a value in dB, a temperature and its difference and
+another statistic, and `to(...)` into each kind of unit, which the checker types
+(`check_derived`) and the run evaluates of samples (`Evaluation::derived`),
+gives one statistic of one kind, difference and unit, the same spelling where
+the checker's is exact and the same dimension and kind where it isn't, or one
+refusal's words, the same but for the spelling of a unit that the checker knows
+the dimension of alone; each statistic's limit that holds a guideline is held or
+refused alike; and a reduction over a test's conditions of numbers is a number
+to both. Where the two said different things, the words are the clearer, each
+the core's but two: a product or a quotient with a value in dB, a level or a
+temperature in `degC`, a shift by a quantity of another dimension and a number
+added to a statistic of a dimension, which the checker refused in the quantity
+crate's words for any value; `to(...)` into a unit of another dimension, the
+crate's conversion's words, which the core gave; a negative operand of a spread,
+as Python's `g` writes it; `to(...)` with a text that is no unit,
+`to(...) states a value in a unit, and "x" is none`, the evaluator's, which the
+reader says before either; and a value that can't hold a guideline, the
+checker's, which named the arithmetic that a spread takes as it stands, where
+the core's named a scale alone. A spread's differences plus a temperature,
+`sigma(t) + q("25 degC")`, which the checker typed as a temperature, and a
+divisor of zero written in place, which it took, are refused by both, as the run
+did, and the checker types a statistic in the unit that the run gives, a mean of
+gains in `V/V` in `1` and a quotient by a quantity of its own dimension in `1`.
+*Rejected:* two implementations, the checker's analysis with the quantity crate
+typing a statistic as a quantity, and the core's own, kept in step by tests
+(each of step 8's disagreements, a spread shifted that the checker held as one,
+`q("1 K")` plus a mean in `degC` that it refused, a statistic converted to a
+level that it took and a spread of temperatures that it typed in `degC`, and a
+difference plus a temperature and a divisor of zero, passed both sides' tests,
+which each wrote of its own answer); a test that holds the two to one answer
+alone (it finds a disagreement where its cases reach, and one definition leaves
+none to find); the definition in the core's crate, `expectations` (the format's
+crate, and every program that checks a spec, would link the core's statistics,
+its quantiles' table and its protos); the definition of kinds alone, the checker
+typing a statistic's units by the quantity crate (a unit, `V/mV` and `1`, and a
+refusal's words would still have two answers); the figures in the shared crate
+(the checker has none, and the core's are Python's to the bit); a unit's
+spelling held equal by the test whatever the checker knows (a field stated in
+`mohm` where it is declared in `ohm` is the run's alone, and the test couldn't
+tell an agreement from a conversion); each of the checker and the core ordering
+a step's refusals itself (a number's divisor of zero came first in the core,
+after the kinds in the checker).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax

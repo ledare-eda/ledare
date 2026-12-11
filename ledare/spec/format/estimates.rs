@@ -27,7 +27,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bounds::arithmetic::{self, Operand, Step, Typed, With};
+use bounds::arithmetic::{self, Fault, Gives, Operand, Step, Typed, With};
 use quantity::evaluator::{DECIBEL_CONVERSIONS, Expr, Node, Unary, check};
 use quantity_from_python::Location;
 
@@ -49,15 +49,33 @@ pub fn number(expr: &Expr<Location>, numbers: &BTreeSet<Vec<String>>) -> bool {
     }
 }
 
-/// The value of `expr` where it is a number or a quantity written in place,
-/// `-3`, `q("-1 mA")`, as it stands, with a quantity's unit: so that what
-/// its sign refuses is refused before a run where the tree shows it
-/// (`arithmetic::signed`).
-fn written(expr: &Expr<Location>) -> Option<(f64, Option<&str>)> {
+/// Whether the run gives `expr`, which reads no statistic, in the unit
+/// that the checker types it in, across every condition: where every leaf
+/// outside `to(..., "<unit>")` and a conversion between a ratio and dB is
+/// exact, a literal or a name that `fixed` says is, a constant, a number,
+/// the condition's own figure, a single-unit fixed table, or a measure's
+/// result's non-length figure, as the checker gives them.
+pub fn expression_exact(expr: &Expr<Location>, fixed: &BTreeMap<Vec<String>, bool>) -> bool {
     match &expr.node {
-        Node::Number(value) => Some((*value, None)),
-        Node::Quantity { value, unit } => Some((*value, Some(unit.as_str()))),
-        Node::Unary(Unary::Minus, operand) => written(operand).map(|(value, unit)| (-value, unit)),
+        Node::Number(_) | Node::Quantity { .. } | Node::Convert(_, _) => true,
+        Node::Call(name, _) if DECIBEL_CONVERSIONS.contains(&name.as_str()) => true,
+        Node::Name(path) => fixed.get(path).copied().unwrap_or(false),
+        Node::Unary(_, operand) => expression_exact(operand, fixed),
+        Node::Binary(_, left, right) => {
+            expression_exact(left, fixed) && expression_exact(right, fixed)
+        }
+        Node::Call(_, args) => args.iter().all(|arg| expression_exact(arg, fixed)),
+    }
+}
+
+/// The value of `expr` where it is a number or a quantity written in place,
+/// `-3`, `q("-1 mA")`, `0`, as it stands: so that what its value refuses,
+/// its sign or a divisor of zero, is refused before a run where the tree
+/// shows it (`arithmetic::signed`).
+fn written(expr: &Expr<Location>) -> Option<f64> {
+    match &expr.node {
+        Node::Number(value) | Node::Quantity { value, .. } => Some(*value),
+        Node::Unary(Unary::Minus, operand) => written(operand).map(|value| -value),
         Node::Unary(Unary::Plus, operand) => written(operand),
         _ => None,
     }
@@ -67,36 +85,53 @@ fn written(expr: &Expr<Location>) -> Option<(f64, Option<&str>)> {
 /// tree.
 pub type Refusals = Vec<(Location, String)>;
 
+/// What a statistic is to the checker: what its arithmetic gives
+/// (`Typed`), and whether the run gives it in that unit (`exact`), as the
+/// checker's `fixed` says of a quantity, where it knows its operands' units
+/// so: else the run's is of the same dimension, as a statistic over a
+/// requirement declared in `ohm` and stated in `mohm` is in `V/ohm` to the
+/// checker and `V/mohm` to the run.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    pub typed: Typed,
+    pub exact: bool,
+}
+
 /// What `expr` is, which reads a statistic of `statistics`, by its path's
-/// parts, each what it is (`Typed`; a marker of a statistic, or a derived
+/// parts, each what it is (`Found`; a marker of a statistic, or a derived
 /// value that holds one): of each node, of the parts that read no statistic
 /// their units, which the quantity crate types of `units`, a number where
-/// it reads `numbers` alone (`number`); of each step of a statistic, what
-/// the one definition gives (`arithmetic::step`), of a number or a quantity
-/// written in place beside it its sign too (`arithmetic::signed`), each
-/// refusal at its node, and one of a sign at the value. Every part's units
-/// are typed before a node takes them, as the run evaluates them, and a
-/// node whose operand fails says nothing more. Of a tree that the quantity
-/// crate holds in depth.
+/// it reads `numbers` alone (`number`), exact where `fixed` makes it
+/// (`expression_exact`); of each step of a statistic, what the one
+/// definition gives and refuses, of a number or a quantity written in place
+/// beside it its value too, in the one order of both (`arithmetic::take`),
+/// each refusal at its node, and one of a value at the value, and its unit
+/// exact as what it is made of is (`arithmetic::UnitOf`). Every part's
+/// units are typed before a node takes them, as the run evaluates them, and
+/// a node whose operand fails says nothing more. Of a tree that the
+/// quantity crate holds in depth.
 pub fn typed(
     expr: &Expr<Location>,
-    statistics: &BTreeMap<Vec<String>, Typed>,
+    statistics: &BTreeMap<Vec<String>, Found>,
     units: &BTreeMap<Vec<String>, String>,
     numbers: &BTreeSet<Vec<String>>,
-) -> Result<Typed, Refusals> {
+    fixed: &BTreeMap<Vec<String>, bool>,
+) -> Result<Found, Refusals> {
     Walk {
         statistics,
         units,
         numbers,
+        fixed,
     }
     .of(expr)
 }
 
 /// What `typed` reads an expression by.
 struct Walk<'a> {
-    statistics: &'a BTreeMap<Vec<String>, Typed>,
+    statistics: &'a BTreeMap<Vec<String>, Found>,
     units: &'a BTreeMap<Vec<String>, String>,
     numbers: &'a BTreeSet<Vec<String>>,
+    fixed: &'a BTreeMap<Vec<String>, bool>,
 }
 
 impl Walk<'_> {
@@ -111,7 +146,7 @@ impl Walk<'_> {
         }
     }
 
-    fn of(&self, expr: &Expr<Location>) -> Result<Typed, Refusals> {
+    fn of(&self, expr: &Expr<Location>) -> Result<Found, Refusals> {
         let at = |why: String| vec![(expr.at, why)];
         if !self.reads(expr) {
             let checked = check(expr, self.units).map_err(|errors| {
@@ -120,14 +155,17 @@ impl Walk<'_> {
                     .map(|error| (error.at, error.message))
                     .collect::<Refusals>()
             })?;
-            return Ok(Typed {
-                operand: if number(expr, self.numbers) {
-                    Operand::Number
-                } else {
-                    Operand::Quantity
+            return Ok(Found {
+                typed: Typed {
+                    operand: if number(expr, self.numbers) {
+                        Operand::Number
+                    } else {
+                        Operand::Quantity
+                    },
+                    unit: checked.unit().to_string(),
+                    difference: false,
                 },
-                unit: checked.unit().to_string(),
-                difference: false,
+                exact: expression_exact(expr, self.fixed),
             });
         }
         match &expr.node {
@@ -146,8 +184,9 @@ impl Walk<'_> {
                     }
                     (Err(refused), _) | (_, Err(refused)) => return Err(refused),
                 };
-                let step = arithmetic::binary(*op, left.operand, right.operand).map_err(at)?;
-                if left.operand.estimated() {
+                let step =
+                    arithmetic::binary(*op, left.typed.operand, right.typed.operand).map_err(at)?;
+                if left.typed.operand.estimated() {
                     self.step(expr, step, &left, Some((&right, right_expr)))
                 } else {
                     self.step(expr, step, &right, Some((&left, left_expr)))
@@ -165,45 +204,68 @@ impl Walk<'_> {
                 if !refused.is_empty() {
                     return Err(refused);
                 }
-                let operands: Vec<Operand> = found.iter().map(|arg| arg.operand).collect();
+                let operands: Vec<Operand> = found.iter().map(|arg| arg.typed.operand).collect();
                 let step = arithmetic::call(function, &operands).map_err(at)?;
                 self.step(expr, step, &found[0], None)
             }
             Node::Convert(operand, unit) => {
                 let found = self.of(operand)?;
-                arithmetic::step(Step::Convert, &found, With::Unit(unit))
-                    .map(|gives| gives.typed)
-                    .map_err(|why| at(why.to_string()))
+                let with = With::Unit(unit);
+                self.given(
+                    expr,
+                    &found,
+                    None,
+                    arithmetic::take(Step::Convert, &found.typed, with, None),
+                )
             }
             Node::Number(_) | Node::Quantity { .. } => unreachable!("it reads a statistic"),
         }
     }
 
     /// What `step` of `of`, beside `other`, typed and as written, gives at
-    /// `expr`; a refusal of the value written in place beside it at that
-    /// value.
+    /// `expr`: of a number or a quantity written in place beside it, its
+    /// value too.
     fn step(
         &self,
         expr: &Expr<Location>,
         step: Step,
-        of: &Typed,
-        other: Option<(&Typed, &Expr<Location>)>,
-    ) -> Result<Typed, Refusals> {
+        of: &Found,
+        other: Option<(&Found, &Expr<Location>)>,
+    ) -> Result<Found, Refusals> {
         let with = match (step, other) {
             (Step::Multiply | Step::Divide | Step::Plus | Step::Minus, Some((other, _))) => {
-                With::Quantity(&other.unit)
+                With::Quantity(&other.typed.unit)
             }
             (_, Some(_)) => With::Number,
             (_, None) => With::Nothing,
         };
-        let gives =
-            arithmetic::step(step, of, with).map_err(|why| vec![(expr.at, why.to_string())])?;
-        if let Some((_, other_expr)) = other
-            && let Some((value, unit)) = written(other_expr)
-        {
-            arithmetic::signed(step, of.operand, value, unit)
-                .map_err(|why| vec![(other_expr.at, why.to_string())])?;
+        let value = other.and_then(|(_, other_expr)| written(other_expr));
+        let taken = arithmetic::take(step, &of.typed, with, value);
+        self.given(expr, of, other, taken)
+    }
+
+    /// What `taken`, the step at `expr` of `of` beside `other`, gives: its
+    /// statistic, exact as its unit is made of exact units, or its refusal,
+    /// at `expr`, or at `other` where its value refused it.
+    fn given(
+        &self,
+        expr: &Expr<Location>,
+        of: &Found,
+        other: Option<(&Found, &Expr<Location>)>,
+        taken: Result<Gives, Fault>,
+    ) -> Result<Found, Refusals> {
+        match taken {
+            Ok(gives) => Ok(Found {
+                exact: gives
+                    .unit_of
+                    .exact(of.exact, other.is_some_and(|(other, _)| other.exact)),
+                typed: gives.typed,
+            }),
+            Err(Fault::Step(why)) => Err(vec![(expr.at, why.to_string())]),
+            Err(Fault::Value(why)) => {
+                let at = other.map_or(expr.at, |(_, other_expr)| other_expr.at);
+                Err(vec![(at, why.to_string())])
+            }
         }
-        Ok(gives.typed)
     }
 }

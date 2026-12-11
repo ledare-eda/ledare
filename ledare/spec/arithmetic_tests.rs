@@ -88,31 +88,58 @@ fn an_operator_takes_a_step_by_its_operands_kinds() {
 
 #[test]
 fn a_statistic_of_samples_is_of_their_unit_or_of_their_differences() {
+    let of =
+        |name: &str, unit: &str| of_samples(name, unit).map(|gives| (gives.typed, gives.unit_of));
     assert_eq!(
-        of_samples("sigma", "degC"),
-        Ok(typed(Operand::Spread, "K", true))
+        of("sigma", "degC"),
+        Ok((typed(Operand::Spread, "K", true), UnitOf::Own))
     );
     assert_eq!(
-        of_samples("mean", "degC"),
-        Ok(typed(Operand::Estimate, "degC", false))
+        of("mean", "degC"),
+        Ok((typed(Operand::Estimate, "degC", false), UnitOf::Own))
     );
     assert_eq!(
-        of_samples(crate::GEOMETRIC_SIGMA, "V"),
-        Ok(typed(Operand::GeometricSpread, "1", false))
+        of(crate::GEOMETRIC_SIGMA, "V"),
+        Ok((typed(Operand::GeometricSpread, "1", false), UnitOf::Fixed))
     );
     assert_eq!(
-        of_samples(crate::GEOMETRIC_SIGMA, "dBm"),
-        Ok(typed(Operand::GeometricSpread, "dB", false))
+        of(crate::GEOMETRIC_SIGMA, "dBm"),
+        Ok((typed(Operand::GeometricSpread, "dB", false), UnitOf::Fixed))
     );
     assert_eq!(
-        of_samples(crate::GEOMETRIC_MEAN, "dBm"),
-        Ok(typed(Operand::GeometricMean, "dBm", false))
+        of(crate::GEOMETRIC_MEAN, "dBm"),
+        Ok((typed(Operand::GeometricMean, "dBm", false), UnitOf::Own))
     );
-    // Their normative unit, of linear samples; their own of levels.
-    assert_eq!(samples_unit("mV"), Ok("V".to_string()));
-    assert_eq!(samples_unit("V/V"), Ok("1".to_string()));
-    assert_eq!(samples_unit("dBm"), Ok("dBm".to_string()));
-    assert!(matches!(samples_unit("g^34"), Err(Undefined::Quantity(_))));
+    // Their normative unit, of linear samples, whatever their order, which
+    // their dimension fixes; their first's own of levels.
+    for units in [["mV", "V"], ["V", "mV"]] {
+        assert_eq!(
+            samples_unit("mean", &units),
+            Ok(("V".to_string(), UnitOf::Fixed))
+        );
+    }
+    assert_eq!(
+        samples_unit("sigma", &["V/V"]),
+        Ok(("1".to_string(), UnitOf::Fixed))
+    );
+    assert_eq!(
+        samples_unit(crate::GEOMETRIC_MEAN, &["dBm", "dBW"]),
+        Ok(("dBm".to_string(), UnitOf::Own))
+    );
+    assert_eq!(
+        samples_unit("mean", &[]),
+        Ok((String::new(), UnitOf::Fixed))
+    );
+    assert_eq!(
+        samples_unit("mean", &["V", "mA", "V"]),
+        Err(Undefined::Quantity(
+            "mean: samples in V, mA disagree on their normative unit, V or A".to_string()
+        ))
+    );
+    assert!(matches!(
+        samples_unit("mean", &["g^34"]),
+        Err(Undefined::Quantity(words)) if words.contains("establish no normative unit")
+    ));
 }
 
 /// A spread stays one as it scales, multiplies, divides, converts and takes
@@ -327,5 +354,123 @@ fn an_operands_sign_refuses_what_negates_a_spread() {
     assert_eq!(
         signed(Step::Raise, Operand::GeometricSpread, 3.0, None),
         Ok(())
+    );
+}
+
+/// A divisor of zero, a number's or a quantity's, of either sign, is
+/// refused as Python's `1 / 0.0` is: a number's before anything else of the
+/// statistic, as `1 / divisor` raises first, and a quantity's after its
+/// kinds and its sign; each at the value.
+#[test]
+fn a_divisor_of_zero_is_refused_at_its_value() {
+    let spread = typed(Operand::Spread, "V", true);
+    for value in [0.0, -0.0] {
+        assert_eq!(
+            take(Step::Reciprocal, &spread, With::Number, Some(value)),
+            Err(Fault::Value(Undefined::ZeroDivision))
+        );
+        assert_eq!(
+            take(Step::Divide, &spread, With::Quantity("V"), Some(value)),
+            Err(Fault::Value(Undefined::ZeroDivision))
+        );
+    }
+    assert_eq!(
+        Undefined::ZeroDivision.to_string(),
+        "float division by zero"
+    );
+    // A number's zero before an absolute temperature's refusal of a scale;
+    // a quantity's after the kinds' refusal of a quotient by one in dB.
+    let warm = typed(Operand::Estimate, "degC", false);
+    assert_eq!(
+        take(Step::Reciprocal, &warm, With::Number, Some(0.0)),
+        Err(Fault::Value(Undefined::ZeroDivision))
+    );
+    assert!(matches!(
+        take(Step::Divide, &spread, With::Quantity("dB"), Some(0.0)),
+        Err(Fault::Step(Undefined::Value(_)))
+    ));
+    // A factor of zero divides nothing, and a value the checker doesn't
+    // know refuses nothing of it.
+    assert!(take(Step::Scale, &spread, With::Number, Some(0.0)).is_ok());
+    assert!(take(Step::Divide, &spread, With::Quantity("V"), None).is_ok());
+    // A negative divisor of a spread at its value too.
+    assert_eq!(
+        take(Step::Divide, &spread, With::Quantity("mA"), Some(-1.0)),
+        Err(Fault::Value(Undefined::Value(never_negated(
+            "a negative quantity, -1 mA,"
+        ))))
+    );
+}
+
+/// A unit made of kinds and dimensions alone is the run's whatever its
+/// operands' spellings; one of the statistic's or both is as theirs are.
+#[test]
+fn a_units_exactness_is_what_it_is_made_of() {
+    let spread = typed(Operand::Spread, "V", true);
+    let unit_of = |step: Step, with: With| step_unit_of(step, &spread, with);
+    assert_eq!(unit_of(Step::Divide, With::Quantity("mV")), UnitOf::Fixed);
+    assert_eq!(unit_of(Step::Divide, With::Quantity("ohm")), UnitOf::Both);
+    assert_eq!(unit_of(Step::Multiply, With::Quantity("A")), UnitOf::Both);
+    assert_eq!(unit_of(Step::Convert, With::Unit("mV")), UnitOf::Fixed);
+    assert_eq!(unit_of(Step::Scale, With::Number), UnitOf::Own);
+    assert_eq!(unit_of(Step::Minus, With::Quantity("V")), UnitOf::Own);
+    assert!(UnitOf::Fixed.exact(false, false));
+    assert!(UnitOf::Own.exact(true, false) && !UnitOf::Own.exact(false, true));
+    assert!(UnitOf::Both.exact(true, true) && !UnitOf::Both.exact(true, false));
+}
+
+fn step_unit_of(step: Step, of: &Typed, with: With) -> UnitOf {
+    self::step(step, of, with)
+        .expect("it gives a statistic")
+        .unit_of
+}
+
+/// A guideline is held by a value of its kind alone, in one wording for the
+/// checker and the core.
+#[test]
+fn a_guideline_is_held_by_its_kind() {
+    assert_eq!(holds("s", RESISTOR_SIZE, Operand::Spread, "V"), Ok(()));
+    for operand in [Operand::Estimate, Operand::Quantity, Operand::Number] {
+        assert_eq!(
+            holds("s", RESISTOR_SIZE, operand, "V"),
+            Err(
+                "s holds resistors' size, which only a spread of Monte Carlo samples holds, a \
+                 standard deviation's bound, sigma(...), scaled, multiplied, divided, converted \
+                 or its absolute value, and not shifted"
+                    .to_string()
+            ),
+            "{operand:?}"
+        );
+    }
+    for guideline in [RESISTOR_SIZE, SUPPLY_WIRING] {
+        assert!(
+            holds("g", guideline, Operand::GeometricSpread, "1")
+                .unwrap_err()
+                .starts_with(&format!(
+                    "g holds {guideline}, and a geometric spread, geometric_sigma(...), holds no \
+                     guideline"
+                ))
+        );
+    }
+    assert_eq!(
+        holds("drop", SUPPLY_WIRING, Operand::Quantity, "mV"),
+        Ok(())
+    );
+    assert_eq!(
+        holds("drop", SUPPLY_WIRING, Operand::Estimate, "dBV"),
+        Ok(())
+    );
+    assert_eq!(
+        holds("drop", SUPPLY_WIRING, Operand::Quantity, "A"),
+        Err(
+            "drop holds a supply's wiring, which only a drop of a supply or ground holds, in V, \
+             and this is in A"
+                .to_string()
+        )
+    );
+    assert!(
+        holds("drop", SUPPLY_WIRING, Operand::Quantity, "")
+            .unwrap_err()
+            .ends_with("this is in no unit")
     );
 }

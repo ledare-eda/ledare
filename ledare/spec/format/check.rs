@@ -55,14 +55,14 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
 use bounds::arithmetic::{self, Operand};
-use quantity::evaluator::{Binary, Checked, Expr, Node, Value, check as check_units, evaluate};
+use quantity::evaluator::{Binary, Checked, Node, Value, check as check_units, evaluate};
 use quantity_from_python::Location;
 
 use crate::axes::{self, Reach, TestAxes};
 use crate::bands::Band;
 use crate::diagnostic::{At, Diagnostic, File, listed};
 use crate::elements::{self, SWITCH_VALUES};
-use crate::estimates::{self, number};
+use crate::estimates::{self, Found, expression_exact, number};
 use crate::expression::{
     self, CONDITION, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read, SCHEMATIC,
     axis_of,
@@ -344,10 +344,11 @@ pub fn check_typed(bench: &Bench, spec: &Spec, schema: &Schema) -> (Vec<Diagnost
 /// that check, by its test's name and its own: its kind to a statistic's
 /// arithmetic, a number, a quantity or a statistic of its kind, its unit
 /// and, of a statistic, whether it is a difference (`arithmetic::Typed`),
-/// of its first typing. The runner's tests hold the run's arithmetic of a
-/// statistic to it (decisions/specs.md, "A statistic's arithmetic is
-/// defined once, ...").
-pub type TypedDerived = BTreeMap<(String, String), arithmetic::Typed>;
+/// and whether the run gives it in that unit (`Found::exact`), of its first
+/// typing. The runner's tests hold the run's arithmetic of a statistic to
+/// it (decisions/specs.md, "A statistic's arithmetic is defined once,
+/// ...").
+pub type TypedDerived = BTreeMap<(String, String), Found>;
 
 /// As [`check`], with what it types each test's derived values as
 /// (`TypedDerived`).
@@ -933,11 +934,10 @@ struct MeasureFacts<'f> {
 /// alone reads (proposals/done/spec_reductions.md, step 6).
 struct DerivedFacts {
     unit: String,
-    number: bool,
     /// What it is to a statistic's arithmetic (`bounds::arithmetic`): a
-    /// number or a quantity, or a statistic, a spread, another arithmetic
-    /// estimate or a geometric one, which an expression that reads it takes
-    /// so.
+    /// number or a quantity, of a reduction as its members are, or a
+    /// statistic, a spread, another arithmetic estimate or a geometric one,
+    /// which an expression that reads it takes so.
     operand: Operand,
     /// Of a statistic, whether it is a difference of values in its unit,
     /// which its arithmetic carries.
@@ -1048,11 +1048,10 @@ const NUMBERS: &[&str] = &["condition().supply_scale"];
 /// figures and a measure's result's quantity figures (`fixed`).
 struct Named {
     unit: String,
-    number: bool,
-    /// Its kind to a statistic's arithmetic: of a name that reads a
-    /// statistic of Monte Carlo samples, through a derived value, a spread,
-    /// another arithmetic estimate or a geometric one, whose arithmetic is
-    /// its own; else a quantity.
+    /// Its kind to a statistic's arithmetic: a number, as Python reads a
+    /// float, or a quantity; or, of a name that reads a statistic of Monte
+    /// Carlo samples, through a derived value, a spread, another arithmetic
+    /// estimate or a geometric one, whose arithmetic is its own.
     operand: Operand,
     /// Of a statistic, whether it is a difference of values in its unit.
     difference: bool,
@@ -1065,14 +1064,28 @@ struct Named {
     tables: Vec<TableRead>,
 }
 
+/// A number where `number` says, else a quantity, to a statistic's
+/// arithmetic.
+fn number_or_quantity(number: bool) -> Operand {
+    if number {
+        Operand::Number
+    } else {
+        Operand::Quantity
+    }
+}
+
 impl Named {
+    /// Whether it is a number, as Python reads a float.
+    fn number(&self) -> bool {
+        self.operand == Operand::Number
+    }
+
     /// A figure of `unit`, a number where `number` is, that reads nothing
     /// else.
     fn figure(unit: String, number: bool) -> Named {
         Named {
             unit,
-            number,
-            operand: Operand::Quantity,
+            operand: number_or_quantity(number),
             difference: false,
             process: None,
             constant: None,
@@ -1117,10 +1130,13 @@ struct TypedExpression {
     constants: BTreeMap<Vec<String>, Value>,
 }
 
+/// What a limit that holds a guideline reads of the values that it holds:
+/// their unit, the first's, and each one's kind.
+type Held = (String, Vec<Operand>);
+
 /// A checked expectation or derived expression's value facts.
 struct Valued {
     unit: String,
-    number: bool,
     /// What it is to a statistic's arithmetic: a number or a quantity, or a
     /// statistic, a spread, which is never negated, another arithmetic
     /// estimate, or a geometric one, of which a spread, a factor, holds no
@@ -1135,18 +1151,26 @@ struct Valued {
 }
 
 impl Valued {
-    /// What a limit that holds a guideline reads of it: its unit, whether
-    /// it is an arithmetic spread, `sigma(...)` scaled, multiplied, divided,
-    /// converted or its absolute value, as its final operand says, through
-    /// derived values too, and not shifted, which the core's
-    /// `Statistic.spread` says alike, and whether it is a geometric spread,
-    /// which holds none.
-    fn held(&self) -> (String, bool, bool) {
-        (
-            self.unit.clone(),
-            self.operand == Operand::Spread,
-            self.operand == Operand::GeometricSpread,
-        )
+    /// Whether it is a number, as Python reads a float.
+    fn number(&self) -> bool {
+        self.operand == Operand::Number
+    }
+
+    /// What a reduction of it, over a collection or the test's conditions,
+    /// is to a statistic's arithmetic: a number where its members are, as
+    /// the run reduces numbers to a number, else a quantity, as no
+    /// statistic is reduced.
+    fn reduced(&self) -> Operand {
+        number_or_quantity(self.number())
+    }
+
+    /// What a limit that holds a guideline reads of it: its unit, and its
+    /// kind, as its final operand says, through derived values too, which
+    /// the core's `Statistic.spread` and `geometric` say alike and which the
+    /// one definition of a statistic's arithmetic holds to the guideline
+    /// (`arithmetic::holds`).
+    fn held(&self) -> Held {
+        (self.unit.clone(), vec![self.operand])
     }
 }
 
@@ -1449,7 +1473,7 @@ impl Checker<'_> {
         let mut statistic_places = BTreeMap::new();
         // What each name that reads a statistic of Monte Carlo samples is to
         // its arithmetic, by its path.
-        let mut statistic_kinds: BTreeMap<Vec<String>, arithmetic::Typed> = BTreeMap::new();
+        let mut statistic_kinds: BTreeMap<Vec<String>, Found> = BTreeMap::new();
         let mut constants = BTreeMap::new();
         let mut named_fixed: BTreeMap<Vec<String>, bool> = BTreeMap::new();
         let mut resolved = true;
@@ -1470,20 +1494,23 @@ impl Checker<'_> {
                             .insert(path.to_vec(), expression::at(expression, location));
                         statistic_kinds.insert(
                             path.to_vec(),
-                            arithmetic::Typed {
-                                operand: named.operand,
-                                unit: named.unit.clone(),
-                                difference: named.difference,
+                            Found {
+                                typed: arithmetic::Typed {
+                                    operand: named.operand,
+                                    unit: named.unit.clone(),
+                                    difference: named.difference,
+                                },
+                                exact: named.fixed,
                             },
                         );
                         named_fixed.insert(path.to_vec(), false);
                     } else {
                         named_fixed.insert(
                             path.to_vec(),
-                            named.fixed || named.number || named.constant.is_some(),
+                            named.fixed || named.number() || named.constant.is_some(),
                         );
                     }
-                    if named.number {
+                    if named.number() {
                         numbers.insert(path.to_vec());
                     }
                     process = process.or(named.process);
@@ -1512,13 +1539,13 @@ impl Checker<'_> {
                 }
             }
             match self.statistic(file, expression, read, scope) {
-                Some(typed) => {
-                    if typed.operand.estimated() {
+                Some(found) => {
+                    if found.typed.operand.estimated() {
                         statistic_places.insert(vec![read.marker.clone()], read.at);
-                        statistic_kinds.insert(vec![read.marker.clone()], typed.clone());
+                        statistic_kinds.insert(vec![read.marker.clone()], found.clone());
                     }
                     named_fixed.insert(vec![read.marker.clone()], false);
-                    units.insert(vec![read.marker.clone()], typed.unit);
+                    units.insert(vec![read.marker.clone()], found.typed.unit);
                 }
                 None => resolved = false,
             }
@@ -1570,16 +1597,15 @@ impl Checker<'_> {
         let found = if statistic_kinds.is_empty() {
             check_units(&converted.tree, &units)
                 .map(|checked| {
-                    let typed = arithmetic::Typed {
-                        operand: if number(&converted.tree, &numbers) {
-                            Operand::Number
-                        } else {
-                            Operand::Quantity
+                    let found = Found {
+                        typed: arithmetic::Typed {
+                            operand: number_or_quantity(number(&converted.tree, &numbers)),
+                            unit: checked.unit().to_string(),
+                            difference: false,
                         },
-                        unit: checked.unit().to_string(),
-                        difference: false,
+                        exact: expression_exact(&converted.tree, &named_fixed),
                     };
-                    (Some(checked), typed)
+                    (Some(checked), found)
                 })
                 .map_err(|errors| {
                     errors
@@ -1588,17 +1614,23 @@ impl Checker<'_> {
                         .collect()
                 })
         } else {
-            estimates::typed(&converted.tree, &statistic_kinds, &units, &numbers)
-                .map(|typed| (None, typed))
+            estimates::typed(
+                &converted.tree,
+                &statistic_kinds,
+                &units,
+                &numbers,
+                &named_fixed,
+            )
+            .map(|found| (None, found))
         };
         match found {
-            Ok((checked, typed)) if resolved => Some(TypedExpression {
+            Ok((checked, found)) if resolved => Some(TypedExpression {
                 checked,
-                unit: typed.unit,
-                operand: typed.operand,
-                difference: typed.difference,
+                unit: found.typed.unit,
+                operand: found.typed.operand,
+                difference: found.typed.difference,
                 constant,
-                fixed: expression_exact(&converted.tree, &named_fixed),
+                fixed: found.exact,
                 statistic_places,
                 statistics: statistics_read,
                 process,
@@ -1622,12 +1654,7 @@ impl Checker<'_> {
     /// arithmetic that the core takes too (`estimates::typed`), a quotient
     /// by a quantity in the quotient of their units; else none, each error a
     /// diagnostic.
-    fn value(
-        &mut self,
-        file: File,
-        expression: &Expression,
-        scope: &Scope,
-    ) -> Option<(String, bool, bool)> {
+    fn value(&mut self, file: File, expression: &Expression, scope: &Scope) -> Option<Held> {
         self.estimated_value(file, expression, scope, false)
             .map(|valued| valued.held())
     }
@@ -1644,7 +1671,6 @@ impl Checker<'_> {
     ) -> Option<Valued> {
         let typed = self.checked_reading(file, expression, scope, max_one_statistic)?;
         Some(Valued {
-            number: typed.operand == Operand::Number,
             unit: typed.unit,
             operand: typed.operand,
             difference: typed.difference,
@@ -1664,17 +1690,17 @@ impl Checker<'_> {
         label: &str,
         entries: &[Binding],
         scope: &Scope,
-    ) -> Option<(String, bool, bool)> {
-        let mut found: Option<(&str, String, bool, bool)> = None;
+    ) -> Option<Held> {
+        let mut found: Option<(&str, String, Vec<Operand>)> = None;
         let mut typed = true;
         for entry in entries {
-            let Some((unit, spread, geometric)) = self.value(file, &entry.value, scope) else {
+            let Some((unit, operands)) = self.value(file, &entry.value, scope) else {
                 typed = false;
                 continue;
             };
             match &mut found {
-                None => found = Some((&entry.name, unit, spread, geometric)),
-                Some((first, first_unit, all_spread, any_geometric)) => {
+                None => found = Some((&entry.name, unit, operands)),
+                Some((first, first_unit, all)) => {
                     if !quantity::same_dimension(first_unit, &unit).unwrap_or(false) {
                         self.error(
                             file,
@@ -1686,13 +1712,12 @@ impl Checker<'_> {
                         );
                         typed = false;
                     }
-                    *all_spread &= spread;
-                    *any_geometric |= geometric;
+                    all.extend(operands);
                 }
             }
         }
-        let (_, unit, spread, geometric) = found?;
-        typed.then_some((unit, spread, geometric))
+        let (_, unit, operands) = found?;
+        typed.then_some((unit, operands))
     }
 
     /// The unit of an expectation's value of several figures, `each(...)`,
@@ -2225,7 +2250,6 @@ impl Checker<'_> {
                 tables,
             } => Ok(Named {
                 unit: unit.clone(),
-                number: false,
                 operand: Operand::Quantity,
                 difference: false,
                 process: *process,
@@ -2254,8 +2278,7 @@ impl Checker<'_> {
                 tables,
             } => Ok(Named {
                 unit: unit.clone(),
-                number: *number,
-                operand: Operand::Quantity,
+                operand: number_or_quantity(*number),
                 difference: false,
                 process: *process,
                 constant: constant.clone(),
@@ -2493,7 +2516,6 @@ impl Checker<'_> {
                         ))),
                         Some(DerivedKind::Typed(facts)) => Ok(Named {
                             unit: facts.unit.clone(),
-                            number: facts.number,
                             operand: facts.operand,
                             difference: facts.difference,
                             process: None,
@@ -2810,16 +2832,17 @@ impl Checker<'_> {
     /// statistic of Monte Carlo samples is what the one definition of a
     /// statistic's arithmetic says, its kind, its unit and whether it is a
     /// difference (`arithmetic::of_samples`), of its samples in the unit
-    /// that it reads them in (`arithmetic::samples_unit`); a sensitivity to
-    /// a gradient a quantity. Else none, each error a diagnostic at its
-    /// place in `expression`.
+    /// that it reads them in (`arithmetic::samples_unit`), exact where that
+    /// unit is made of what the checker knows the run's units of; a
+    /// sensitivity to a gradient a quantity. Else none, each error a
+    /// diagnostic at its place in `expression`.
     fn statistic(
         &mut self,
         file: File,
         expression: &Expression,
         read: &Read,
         scope: &Scope,
-    ) -> Option<arithmetic::Typed> {
+    ) -> Option<Found> {
         let Scope::Test(test) = scope else {
             self.error(file, read.at, "only a spec's expectations read a statistic");
             return None;
@@ -2912,9 +2935,9 @@ impl Checker<'_> {
                     self.read_axes(file, at, &named);
                     named_fixed.insert(
                         path.to_vec(),
-                        named.fixed || named.number || named.constant.is_some(),
+                        named.fixed || named.number() || named.constant.is_some(),
                     );
-                    if named.number {
+                    if named.number() {
                         numbers.insert(path.to_vec());
                     }
                     units.insert(path.to_vec(), named.unit);
@@ -3000,19 +3023,29 @@ impl Checker<'_> {
         // run may type otherwise, the run refuses, and are typed in their
         // own unit here.
         if statistic.population == Population::MonteCarlo {
-            let stated = arithmetic::samples_unit(&unit).unwrap_or(unit);
+            let argument_exact = expression_exact(&read.argument, &named_fixed);
+            let (stated, samples_of) = arithmetic::samples_unit(statistic.name, &[&unit])
+                .unwrap_or((unit, arithmetic::UnitOf::Own));
             return match arithmetic::of_samples(statistic.name, &stated) {
-                Ok(typed) => Some(typed),
+                Ok(gives) => Some(Found {
+                    exact: gives
+                        .unit_of
+                        .exact(samples_of.exact(argument_exact, false), false),
+                    typed: gives.typed,
+                }),
                 Err(error) => {
                     self.error(file, read.at, error.to_string());
                     None
                 }
             };
         }
-        let sensitivity = |unit: String| arithmetic::Typed {
-            operand: Operand::Quantity,
-            unit,
-            difference: false,
+        let sensitivity = |unit: String| Found {
+            typed: arithmetic::Typed {
+                operand: Operand::Quantity,
+                unit,
+                difference: false,
+            },
+            exact: false,
         };
         match statistic.per {
             None => Some(sensitivity(unit)),
@@ -5091,8 +5124,7 @@ impl Checker<'_> {
                 match reduced {
                     Some((valued, unit, samples)) => DerivedKind::Typed(DerivedFacts {
                         unit,
-                        number: valued.number,
-                        operand: Operand::Quantity,
+                        operand: valued.reduced(),
                         difference: false,
                         fixed: false,
                         samples,
@@ -5110,8 +5142,7 @@ impl Checker<'_> {
                 match typed {
                     Some((valued, unit)) => DerivedKind::Typed(DerivedFacts {
                         unit,
-                        number: valued.number,
-                        operand: Operand::Quantity,
+                        operand: valued.reduced(),
                         difference: false,
                         fixed: false,
                         samples: None,
@@ -5122,7 +5153,6 @@ impl Checker<'_> {
                 match self.estimated_value(file, expr, &scope, true) {
                     Some(valued) => DerivedKind::Typed(DerivedFacts {
                         unit: valued.unit,
-                        number: valued.number,
                         operand: valued.operand,
                         difference: valued.difference,
                         fixed: valued.fixed,
@@ -5169,10 +5199,13 @@ impl Checker<'_> {
             if let DerivedKind::Typed(facts) = &kind {
                 self.derived.insert(
                     (test.name.clone(), entry.name.clone()),
-                    arithmetic::Typed {
-                        operand: facts.operand,
-                        unit: facts.unit.clone(),
-                        difference: facts.difference,
+                    Found {
+                        typed: arithmetic::Typed {
+                            operand: facts.operand,
+                            unit: facts.unit.clone(),
+                            difference: facts.difference,
+                        },
+                        exact: facts.fixed,
                     },
                 );
             }
@@ -5257,13 +5290,13 @@ impl Checker<'_> {
                 )
                 .and_then(|(valued, _)| {
                     let unit = self.reduced_unit(word, &expectation.value, &valued)?;
-                    Some((unit, false, false))
+                    Some((unit, vec![valued.reduced()]))
                 })
             } else if let Some(word) = ordered_reduction(expectation) {
                 self.crossed_value(file, word, &expectation.value, &scope, false)
                     .and_then(|valued| {
                         let unit = self.reduced_unit(word, &expectation.value, &valued)?;
-                        Some((unit, false, false))
+                        Some((unit, vec![valued.reduced()]))
                     })
             } else {
                 self.value(file, &expectation.value, &scope)
@@ -5271,7 +5304,7 @@ impl Checker<'_> {
             if let Some(holds) = expectation.holds.as_option() {
                 self.holds(label, holds, valued.as_ref());
             }
-            let value = valued.map(|(unit, _, _)| unit);
+            let value = valued.map(|(unit, _)| unit);
             // A bound, of its value's dimension, which it gives where it
             // checks so, and none where it doesn't.
             let same = |checker: &mut Self, limit: &Expression, what: &str| {
@@ -5591,7 +5624,7 @@ impl Checker<'_> {
         let unit = valued.unit.clone();
         match word {
             "peak_to_peak" => Some(quantity::difference_unit(&unit).unwrap_or(unit)),
-            GREATEST_TO_LEAST_RATIO if valued.number => Some(unit),
+            GREATEST_TO_LEAST_RATIO if valued.number() => Some(unit),
             GREATEST_TO_LEAST_RATIO => {
                 match RatioOf::of(Some(&unit)).and_then(|of| of.unit(&unit)) {
                     Ok(unit) => Some(unit),
@@ -6067,14 +6100,16 @@ impl Checker<'_> {
     }
 
     /// What `label`'s limit holds, `holds`, a value's name of `ledare.Holds`
-    /// but its unset one, of its value `valued`, its unit and whether it
-    /// reads a standard deviation, where it checks: a guideline on
-    /// resistors' size held by a spread of Monte Carlo samples, which reads
-    /// `sigma`, and one on a supply's wiring by a value in V, as the
-    /// expectation core holds them when it records one, which refuses what
-    /// else it can't hold (decisions/signoff.md, "A guideline of the
-    /// PDK's that only a limit of the block's spec can hold ...").
-    fn holds(&mut self, label: &str, holds: &Reference, valued: Option<&(String, bool, bool)>) {
+    /// but its unset one, of the values that it holds, `valued`, their unit
+    /// and each one's kind, where they check: each held to the guideline as
+    /// the one definition of a statistic's arithmetic says, for the checker
+    /// and the core alike (`arithmetic::holds`), a guideline on resistors'
+    /// size by an arithmetic spread alone and one on a supply's wiring by a
+    /// value in V, as the expectation core holds them when it records one,
+    /// which refuses what else it can't hold (decisions/signoff.md, "A
+    /// guideline of the PDK's that only a limit of the block's spec can hold
+    /// ..."); the first that can't is refused.
+    fn holds(&mut self, label: &str, holds: &Reference, valued: Option<&Held>) {
         let file = File::Spec;
         let names: Vec<&str> = self
             .schema
@@ -6101,36 +6136,14 @@ impl Checker<'_> {
             );
             return;
         }
-        let Some((unit, spread, geometric)) = valued else {
+        let Some((unit, operands)) = valued else {
             return;
         };
-        if *geometric {
-            self.error(
-                file,
-                at(&holds.place),
-                format!(
-                    "{label} holds {}, and a geometric spread, geometric_sigma(...), holds no guideline, as sign-off reads a guideline of a standard deviation's bound, sigma(...)",
-                    holds.name
-                ),
-            );
-            return;
-        }
-        match holds.name.as_str() {
-            "RESISTOR_SIZE" if !spread => self.error(
-                file,
-                at(&holds.place),
-                format!(
-                    "{label} holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled, multiplied, divided, converted or its absolute value, and not shifted"
-                ),
-            ),
-            "SUPPLY_WIRING" if !converts(unit, "V") => self.error(
-                file,
-                at(&holds.place),
-                format!(
-                    "{label} holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in {unit}"
-                ),
-            ),
-            _ => {}
+        for operand in operands {
+            if let Err(why) = arithmetic::holds(label, &holds.name, *operand, unit) {
+                self.error(file, at(&holds.place), why);
+                return;
+            }
         }
     }
 
@@ -6624,32 +6637,6 @@ fn argument_at(argument: &crate::model::Argument) -> Option<At> {
         None => &argument.place,
     };
     at(place)
-}
-
-/// Whether `expr` evaluates at run time in its checked unit itself, given
-/// `named_fixed` for each resolved name and statistic marker.
-///
-/// True only when every leaf outside `to(..., "<unit>")` and the conversions
-/// between a ratio and dB, which fix their units as `to` does, is exact (a
-/// literal, constant, number, or fixed name) so that every operator's result
-/// unit follows strictly from exact operand units. Any expression reading an
-/// unfixed operand outside them is non-exact and behaves identically to
-/// `origin/main`.
-fn expression_exact(expr: &Expr<Location>, named_fixed: &BTreeMap<Vec<String>, bool>) -> bool {
-    match &expr.node {
-        Node::Number(_) | Node::Quantity { .. } | Node::Convert(_, _) => true,
-        Node::Call(name, _)
-            if quantity::evaluator::DECIBEL_CONVERSIONS.contains(&name.as_str()) =>
-        {
-            true
-        }
-        Node::Name(path) => named_fixed.get(path).copied().unwrap_or(false),
-        Node::Unary(_, operand) => expression_exact(operand, named_fixed),
-        Node::Binary(_, left, right) => {
-            expression_exact(left, named_fixed) && expression_exact(right, named_fixed)
-        }
-        Node::Call(_, args) => args.iter().all(|arg| expression_exact(arg, named_fixed)),
-    }
 }
 
 /// Diagnostic wording when a `.spec` statistic (`sigma`, `mean`,

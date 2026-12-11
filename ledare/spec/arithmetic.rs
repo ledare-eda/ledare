@@ -211,30 +211,61 @@ pub enum With<'a> {
     Unit(&'a str),
 }
 
-/// What a step gives: the statistic that it makes, and, of a step that
-/// reads its operand's value, the unit that it reads the value in before it
-/// scales or shifts the figures by it: a factor's own; a divisor's own, or
-/// the statistic's, of a divisor of its dimension, whose quotient is their
-/// ratio; an offset in the unit of the statistic's differences, or in its
-/// unit, of an absolute temperature less a value of its unit; and a
-/// number's shift, as a quantity in `1`, in the statistic's unit.
+/// What a statistic's unit is made of, which says whether one who knows the
+/// units of its operands as the run gives them knows its own so, as the
+/// checker knows a field's declared unit where a file may state another of
+/// its dimension: of kinds and dimensions alone (`Fixed`), as a ratio over
+/// a divisor of its dimension is in `1` and a statistic of linear samples
+/// in their normative unit; of the statistic's own unit, or its samples'
+/// (`Own`); or of the statistic's and its operand's (`Both`), as a product
+/// with a quantity is in the product of their units.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnitOf {
+    Fixed,
+    Own,
+    Both,
+}
+
+impl UnitOf {
+    /// Whether the unit made so is the run's, where the statistic's own,
+    /// or its samples', is (`own`) and the operand's is (`other`).
+    pub fn exact(self, own: bool, other: bool) -> bool {
+        match self {
+            UnitOf::Fixed => true,
+            UnitOf::Own => own,
+            UnitOf::Both => own && other,
+        }
+    }
+}
+
+/// What a step gives: the statistic that it makes, what its unit is made
+/// of (`UnitOf`), and, of a step that reads its operand's value, the unit
+/// that it reads the value in before it scales or shifts the figures by it:
+/// a factor's own; a divisor's own, or the statistic's, of a divisor of its
+/// dimension, whose quotient is their ratio; an offset in the unit of the
+/// statistic's differences, or in its unit, of an absolute temperature less
+/// a value of its unit; and a number's shift, as a quantity in `1`, in the
+/// statistic's unit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Gives {
     pub typed: Typed,
+    pub unit_of: UnitOf,
     pub reads: Option<String>,
 }
 
 /// Why a step means nothing of a statistic, in the words that the checker
 /// and the core share: an operand of the wrong kind, as Python's TypeError
 /// of a number added to an estimate in V; what means nothing of its kind,
-/// Python's ValueError; and a unit that the registry doesn't read or a
-/// value that doesn't convert, the crate `quantity`'s words, as Python's
-/// `QuantityError`.
+/// Python's ValueError; a unit that the registry doesn't read or a value
+/// that doesn't convert, the crate `quantity`'s words, as Python's
+/// `QuantityError`; and a divisor of zero, Python's `ZeroDivisionError` of
+/// a float.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Undefined {
     Type(String),
     Value(String),
     Quantity(String),
+    ZeroDivision,
 }
 
 impl From<quantity::Error> for Undefined {
@@ -249,6 +280,7 @@ impl fmt::Display for Undefined {
             Undefined::Type(words) | Undefined::Value(words) | Undefined::Quantity(words) => {
                 f.write_str(words)
             }
+            Undefined::ZeroDivision => f.write_str("float division by zero"),
         }
     }
 }
@@ -256,53 +288,108 @@ impl fmt::Display for Undefined {
 impl std::error::Error for Undefined {}
 
 /// What the statistic `name` of samples in `unit` is, the unit that it
-/// reads them in (`samples_unit`): a mean, `mean` and `geometric_mean`, in
-/// it; a standard deviation, `sigma`, a spread and a difference, in the
-/// unit of its differences, `K` of temperatures in `degC`; and a geometric
-/// sigma a factor, in `1` of linear samples and in dB of samples in dB or
-/// of levels, never in their unit (decisions/specs.md, "A statistic is of
-/// quantities, ..." and "A geometric statistic is the mean or the standard
-/// deviation of its samples' logarithms, ...").
-pub fn of_samples(name: &str, unit: &str) -> Result<Typed, Undefined> {
-    Ok(match name {
-        "sigma" => Typed {
-            operand: Operand::Spread,
-            unit: quantity::difference_unit(unit)?,
-            difference: true,
-        },
-        crate::GEOMETRIC_SIGMA => Typed {
-            operand: Operand::GeometricSpread,
-            unit: if quantity::kind(unit)? == "level" {
-                quantity::difference_unit(unit)?
-            } else {
-                "1".to_string()
+/// reads them in (`samples_unit`), and what its unit is made of: a mean,
+/// `mean` and `geometric_mean`, in it; a standard deviation, `sigma`, a
+/// spread and a difference, in the unit of its differences, `K` of
+/// temperatures in `degC`; and a geometric sigma a factor, in `1` of linear
+/// samples and in dB of samples in dB or of levels, never in their unit
+/// (decisions/specs.md, "A statistic is of quantities, ..." and "A
+/// geometric statistic is the mean or the standard deviation of its
+/// samples' logarithms, ...").
+pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
+    let (typed, unit_of) = match name {
+        "sigma" => (
+            Typed {
+                operand: Operand::Spread,
+                unit: quantity::difference_unit(unit)?,
+                difference: true,
             },
-            difference: false,
-        },
-        crate::GEOMETRIC_MEAN => Typed {
-            operand: Operand::GeometricMean,
-            unit: unit.to_string(),
-            difference: false,
-        },
-        _ => Typed {
-            operand: Operand::Estimate,
-            unit: unit.to_string(),
-            difference: false,
-        },
+            UnitOf::Own,
+        ),
+        crate::GEOMETRIC_SIGMA => (
+            Typed {
+                operand: Operand::GeometricSpread,
+                unit: if quantity::kind(unit)? == "level" {
+                    quantity::difference_unit(unit)?
+                } else {
+                    "1".to_string()
+                },
+                difference: false,
+            },
+            UnitOf::Fixed,
+        ),
+        crate::GEOMETRIC_MEAN => (
+            Typed {
+                operand: Operand::GeometricMean,
+                unit: unit.to_string(),
+                difference: false,
+            },
+            UnitOf::Own,
+        ),
+        _ => (
+            Typed {
+                operand: Operand::Estimate,
+                unit: unit.to_string(),
+                difference: false,
+            },
+            UnitOf::Own,
+        ),
+    };
+    Ok(Gives {
+        typed,
+        unit_of,
+        reads: None,
     })
 }
 
-/// The unit that a statistic reads samples in `unit` in: of linear
-/// samples, their normative unit, the same for every unit of their
-/// dimension, `V` of samples in `mV` and `1` of gains in `V/V`; of samples
-/// in dB or of levels, which only a geometric statistic takes, their own,
-/// as a geometric statistic's are in its first sample's unit. Refused where
-/// linear samples have no normative unit, as `g^34`.
-pub fn samples_unit(unit: &str) -> Result<String, Undefined> {
-    if quantity::kind(unit)? == "level" {
-        return Ok(unit.to_string());
+/// The unit that the statistic `statistic` reads samples in `units` in, in
+/// their order, and what it is made of: of samples in dB or of levels,
+/// which only a geometric statistic takes, the first's own (`UnitOf::Own`),
+/// as two levels against different references compose in the first's; of
+/// linear samples, the normative unit that those whose units have one
+/// establish, whatever their order, `V` of samples in `1 V` and `500 mV`
+/// either way and `1` of gains in `V/V`, the same for every unit of their
+/// dimension (`UnitOf::Fixed`); of none, none. Refused, as a
+/// `QuantityError`, where no sample's unit has a normative unit, as one
+/// whose normative spelling passes the grammar's bounds, or where they
+/// disagree, as V and A do. The checker reads the one unit that it types
+/// the samples in, and the core every sample's; whether each is of the
+/// first's kind and dimension, and of a geometric statistic positive and
+/// finite, the core holds of the values (`statistics`).
+pub fn samples_unit(statistic: &str, units: &[&str]) -> Result<(String, UnitOf), Undefined> {
+    let Some(first) = units.first() else {
+        return Ok((String::new(), UnitOf::Fixed));
+    };
+    if quantity::kind(first) == Ok("level") {
+        return Ok((first.to_string(), UnitOf::Own));
     }
-    Ok(quantity::normative(unit)?)
+    let mut established: Vec<String> = Vec::new();
+    for unit in units {
+        if let Ok(found) = quantity::normative(unit)
+            && !established.contains(&found)
+        {
+            established.push(found);
+        }
+    }
+    if let [one] = established.as_slice() {
+        return Ok((one.clone(), UnitOf::Fixed));
+    }
+    let mut named: Vec<&str> = Vec::new();
+    for unit in units {
+        if !named.contains(unit) {
+            named.push(unit);
+        }
+    }
+    let units = named.join(", ");
+    let why = if established.is_empty() {
+        format!("samples in {units} establish no normative unit")
+    } else {
+        format!(
+            "samples in {units} disagree on their normative unit, {}",
+            established.join(" or ")
+        )
+    };
+    Err(Undefined::Quantity(format!("{statistic}: {why}")))
 }
 
 /// What kind of value an estimate in `unit` is (`quantity::kind`),
@@ -395,6 +482,7 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
                 unit: difference,
                 difference: true,
             },
+            unit_of: UnitOf::Own,
             reads: Some(unit.clone()),
         });
     }
@@ -407,6 +495,7 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
                 unit: unit.clone(),
                 difference: of.difference,
             },
+            unit_of: UnitOf::Own,
             reads: Some(difference),
         });
     }
@@ -424,9 +513,9 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
 }
 
 /// What `step` with `with` gives of `of`, a statistic: its kind, its unit
-/// and whether it is a difference, and the unit that it reads its operand's
-/// value in (`Gives`); or why it means nothing of it, in the words that the
-/// checker and the core share. A geometric statistic takes its list alone,
+/// and whether it is a difference, what its unit is made of, and the unit
+/// that it reads its operand's value in (`Gives`); or why it means nothing
+/// of it, in the words that the checker and the core share. A geometric statistic takes its list alone,
 /// a geometric sigma's power by a number; an arithmetic one is refused what
 /// means nothing of its unit's kind, never on a spelling: an absolute
 /// temperature takes a shift alone, and a statistic multiplies and divides
@@ -436,11 +525,13 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
 /// (`converted_unit`). Over a quantity of its own dimension it is their
 /// ratio, in `1`, and a product or another quotient is in the product or
 /// the quotient of their units. A shift makes a spread no longer one, and a
-/// spread's negation is refused (`never_negated`); what an operand's sign
-/// refuses, `signed` says, as only a value has a sign.
+/// spread's negation is refused (`never_negated`); what an operand's value
+/// refuses, `signed` says, as only a value has a sign or is zero, and
+/// `take` takes the two in their one order.
 pub fn step(step: Step, of: &Typed, with: With<'_>) -> Result<Gives, Undefined> {
     let same = || Gives {
         typed: of.clone(),
+        unit_of: UnitOf::Own,
         reads: None,
     };
     if step == Step::Raise {
@@ -496,22 +587,28 @@ pub fn step(step: Step, of: &Typed, with: With<'_>) -> Result<Gives, Undefined> 
                     unit: linear_product(&of.unit, unit)?,
                     ..of.clone()
                 },
+                unit_of: UnitOf::Both,
                 reads: Some(unit.to_string()),
             })
         }
         Step::Divide => {
             let unit = quantity_unit();
             linear_with(of, unit, "quotient by")?;
-            let (quotient, reads) = if quantity::same_dimension(unit, &of.unit)? {
-                ("1".to_string(), of.unit.clone())
+            let (quotient, unit_of, reads) = if quantity::same_dimension(unit, &of.unit)? {
+                ("1".to_string(), UnitOf::Fixed, of.unit.clone())
             } else {
-                (linear_quotient(&of.unit, unit)?, unit.to_string())
+                (
+                    linear_quotient(&of.unit, unit)?,
+                    UnitOf::Both,
+                    unit.to_string(),
+                )
             };
             Ok(Gives {
                 typed: Typed {
                     unit: quotient,
                     ..of.clone()
                 },
+                unit_of,
                 reads: Some(reads),
             })
         }
@@ -530,6 +627,7 @@ pub fn step(step: Step, of: &Typed, with: With<'_>) -> Result<Gives, Undefined> 
                     operand: Operand::Estimate,
                     ..of.clone()
                 },
+                unit_of: UnitOf::Own,
                 reads: Some(unit.clone()),
             })
         }
@@ -552,6 +650,7 @@ pub fn step(step: Step, of: &Typed, with: With<'_>) -> Result<Gives, Undefined> 
                     unit: into.to_string(),
                     ..of.clone()
                 },
+                unit_of: UnitOf::Fixed,
                 reads: None,
             })
         }
@@ -561,11 +660,12 @@ pub fn step(step: Step, of: &Typed, with: With<'_>) -> Result<Gives, Undefined> 
 
 /// Refused where an operand's value, `value`, a number's or, in `unit`, a
 /// quantity's, makes `step` of a statistic of the kind `of` mean nothing,
-/// as only a value has a sign: a negative one that scales, multiplies or
-/// divides a spread, which is never negated (`never_negated`), and a
-/// geometric sigma's power that isn't a positive finite number. The checker
-/// holds a value written in place to it, and the core every one, after
-/// `step`.
+/// as only a value has a sign or is zero: a negative one that scales,
+/// multiplies or divides a spread, which is never negated
+/// (`never_negated`); a divisor of zero, a number's or a quantity's, as
+/// Python's `1 / 0.0` raises; and a geometric sigma's power that isn't a
+/// positive finite number. The checker holds a value written in place to
+/// it, and the core every one, in the order that `take` takes it in.
 pub fn signed(step: Step, of: Operand, value: f64, unit: Option<&str>) -> Result<(), Undefined> {
     match step {
         Step::Raise if !(value.is_finite() && value > 0.0) => Err(Undefined::Value(
@@ -580,6 +680,101 @@ pub fn signed(step: Step, of: Operand, value: f64, unit: Option<&str>) -> Result
                 None => format!("a negative number, {shown},"),
             };
             Err(Undefined::Value(never_negated(&what)))
+        }
+        _ => divisor(step, value),
+    }
+}
+
+/// Refused where `value` is `step`'s divisor, a number's or a quantity's,
+/// and zero, of either sign, as Python's `1 / 0.0` raises.
+fn divisor(step: Step, value: f64) -> Result<(), Undefined> {
+    match step {
+        Step::Reciprocal | Step::Divide if value == 0.0 => Err(Undefined::ZeroDivision),
+        _ => Ok(()),
+    }
+}
+
+/// Where a step's refusal stands: of the statistic's kind and the
+/// operand's, at the step (`Step`), or of the operand's value alone, at the
+/// value (`Value`), where the checker places one written in place.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fault {
+    Step(Undefined),
+    Value(Undefined),
+}
+
+impl Fault {
+    /// Why, wherever it stands.
+    pub fn undefined(self) -> Undefined {
+        match self {
+            Fault::Step(undefined) | Fault::Value(undefined) => undefined,
+        }
+    }
+}
+
+/// What `step` of `of` gives, with `with`, a quantity's unit where it takes
+/// one, and, where it is known, the operand's value `value`, in the one
+/// order that both the checker and the core take a step's refusals in: a
+/// number's divisor of zero first, as Python's `1 / divisor` raises before
+/// anything scales; then what the kinds give or refuse (`step`); then what
+/// the value refuses (`signed`), a quantity's divisor of zero after its
+/// sign. The checker gives the value of a number or a quantity written in
+/// place, and none of any other; the core every value, as it stands, of a
+/// quantity in its own unit.
+pub fn take(step: Step, of: &Typed, with: With<'_>, value: Option<f64>) -> Result<Gives, Fault> {
+    if step == Step::Reciprocal
+        && let Some(value) = value
+    {
+        divisor(step, value).map_err(Fault::Value)?;
+    }
+    let gives = self::step(step, of, with).map_err(Fault::Step)?;
+    if let Some(value) = value {
+        let unit = match with {
+            With::Quantity(unit) => Some(unit),
+            _ => None,
+        };
+        signed(step, of.operand, value, unit).map_err(Fault::Value)?;
+    }
+    Ok(gives)
+}
+
+/// The guideline on resistors' size, as `ledare.Holds` names it.
+pub const RESISTOR_SIZE: &str = "RESISTOR_SIZE";
+
+/// The guideline on a supply's wiring, as `ledare.Holds` names it.
+pub const SUPPLY_WIRING: &str = "SUPPLY_WIRING";
+
+/// Refuses a value of the expectation `named`, of the kind `operand` and in
+/// `unit`, whose limit holds the guideline `holds`, named as `ledare.Holds`
+/// names it, where its kind can't hold it (decisions/signoff.md, "A
+/// guideline of the PDK's that only a limit of the block's spec can hold
+/// ..."): no geometric spread, a factor, holds one, as sign-off reads a
+/// guideline of a standard deviation's bound; one on resistors' size an
+/// arithmetic spread alone, `sigma(...)` scaled, multiplied, divided,
+/// converted or its absolute value, never shifted, which a mean, a shifted
+/// statistic and a plain value aren't; and one on a supply's wiring a value
+/// of a voltage's dimension, a sanity check of its unit. The checker holds
+/// each value that it types to it, and the core each that it records, which
+/// alone holds what only a value shows, a drop below zero.
+pub fn holds(named: &str, holds: &str, operand: Operand, unit: &str) -> Result<(), String> {
+    if operand == Operand::GeometricSpread {
+        return Err(format!(
+            "{named} holds {holds}, and a geometric spread, geometric_sigma(...), holds no \
+             guideline, as sign-off reads a guideline of a standard deviation's bound, sigma(...)"
+        ));
+    }
+    match holds {
+        RESISTOR_SIZE if operand != Operand::Spread => Err(format!(
+            "{named} holds resistors' size, which only a spread of Monte Carlo samples holds, a \
+             standard deviation's bound, sigma(...), scaled, multiplied, divided, converted or its \
+             absolute value, and not shifted"
+        )),
+        SUPPLY_WIRING if quantity::same_dimension(unit, "V") != Ok(true) => {
+            let unit = if unit.is_empty() { "no unit" } else { unit };
+            Err(format!(
+                "{named} holds a supply's wiring, which only a drop of a supply or ground holds, \
+                 in V, and this is in {unit}"
+            ))
         }
         _ => Ok(()),
     }

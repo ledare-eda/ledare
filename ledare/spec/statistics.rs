@@ -60,40 +60,16 @@ pub fn deviation(values: &[f64]) -> f64 {
     (sum(&squares) / (n - 1.0)).sqrt()
 }
 
-/// The normative unit of samples in `units`, which those whose units have
-/// one establish, whatever their order: `mean([1 V, 500 mV])` and
-/// `mean([500 mV, 1 V])` are both of V. Refused, as a QuantityError, where
+/// The unit that the statistic named `statistic` reads samples in `units`
+/// in, as the one definition of a statistic's arithmetic chooses it for the
+/// checker and the core (`arithmetic::samples_unit`): of linear samples the
+/// normative unit that those whose units have one establish, whatever their
+/// order, `mean([1 V, 500 mV])` and `mean([500 mV, 1 V])` both of V; of
+/// samples in dB or levels, the first's. Refused, as a QuantityError, where
 /// none has one, as a unit whose normative spelling passes the grammar's
-/// bounds, or where they disagree, as V and A do, for the statistic named
-/// `statistic`.
+/// bounds, or where they disagree, as V and A do.
 pub fn normative(units: &[&str], statistic: &str) -> Result<String, Refusal> {
-    let mut established: Vec<String> = Vec::new();
-    for unit in units {
-        if let Ok(found) = quantity::normative(unit)
-            && !established.contains(&found)
-        {
-            established.push(found);
-        }
-    }
-    if let [one] = established.as_slice() {
-        return Ok(one.clone());
-    }
-    let mut named: Vec<&str> = Vec::new();
-    for unit in units {
-        if !named.contains(unit) {
-            named.push(unit);
-        }
-    }
-    let units = named.join(", ");
-    let why = if established.is_empty() {
-        format!("samples in {units} establish no normative unit")
-    } else {
-        format!(
-            "samples in {units} disagree on their normative unit, {}",
-            established.join(" or ")
-        )
-    };
-    Err(Refusal::Quantity(format!("{statistic}: {why}")))
+    Ok(arithmetic::samples_unit(statistic, units)?.0)
 }
 
 /// `samples`, quantities, as numbers in one unit, and that unit, their
@@ -114,11 +90,7 @@ pub fn samples(samples: &[Quantity], statistic: &str) -> Result<(Vec<f64>, Strin
                 .map_err(|refused| Refusal::Value(refused.to_string()))?;
         }
     }
-    let stated = if samples.is_empty() {
-        String::new()
-    } else {
-        normative(&units, statistic)?
-    };
+    let stated = normative(&units, statistic)?;
     let values = samples
         .iter()
         .map(|sample| quantity::value_in(sample, &stated))
@@ -173,7 +145,7 @@ pub fn sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
 /// unit, and its flags, a spread, a difference or geometric; its figures
 /// unset.
 fn made(name: &str, stated: &str) -> Result<Statistic, Refusal> {
-    let typed = arithmetic::of_samples(name, stated)?;
+    let typed = arithmetic::of_samples(name, stated)?.typed;
     Ok(Statistic {
         unit: typed.unit,
         spread: typed.operand.spread(),
@@ -296,11 +268,13 @@ fn logarithms(samples: &[Quantity], statistic: &str) -> Result<(Vec<f64>, String
         }
     }
     let level = |unit: &str| quantity::kind(unit).map(|kind| kind == "level");
-    let (stated, logarithmic) = match units.first() {
-        None => (String::new(), false),
-        Some(first) if level(first)? => ((*first).to_string(), true),
-        Some(_) => (normative(&units, statistic)?, false),
+    // Their first's kind, which the one definition of a statistic's
+    // arithmetic reads their unit by too.
+    let logarithmic = match units.first() {
+        None => false,
+        Some(first) => level(first)?,
     };
+    let stated = normative(&units, statistic)?;
     let mut logarithms = Vec::with_capacity(samples.len());
     for (position, (sample, unit)) in samples.iter().zip(&units).enumerate() {
         let of_kind = level(unit)? == logarithmic

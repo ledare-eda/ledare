@@ -306,7 +306,7 @@ fn deferring_report(
     )
 }
 
-fn simple_report(tests: &str, responses: &protocol::Responses) -> SpecReport {
+pub(crate) fn simple_report(tests: &str, responses: &protocol::Responses) -> SpecReport {
     written_report(
         tests,
         responses,

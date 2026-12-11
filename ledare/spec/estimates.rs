@@ -27,7 +27,7 @@
 
 use std::fmt;
 
-use bounds::arithmetic::{self, Gives, Operand, Step, Typed, Undefined, With};
+use bounds::arithmetic::{self, Fault, Gives, Operand, Step, Typed, Undefined, With};
 use expectations_rust_proto::ledare::Statistic;
 use quantity_rust_proto::ledare::Quantity;
 
@@ -61,7 +61,27 @@ impl From<Undefined> for Refusal {
             Undefined::Type(words) => Refusal::Type(words),
             Undefined::Value(words) => Refusal::Value(words),
             Undefined::Quantity(words) => Refusal::Quantity(words),
+            Undefined::ZeroDivision => Refusal::ZeroDivision,
         }
+    }
+}
+
+/// The shared definition's refusal, wherever it stands.
+impl From<Fault> for Refusal {
+    fn from(fault: Fault) -> Refusal {
+        fault.undefined().into()
+    }
+}
+
+/// What a statistic is to its arithmetic, by its flags: a geometric
+/// statistic, a spread (`geometric_sigma`) or a mean, or an arithmetic one,
+/// a spread or not.
+pub fn operand_of(statistic: &Statistic) -> Operand {
+    match (statistic.geometric, statistic.spread) {
+        (true, true) => Operand::GeometricSpread,
+        (true, false) => Operand::GeometricMean,
+        (false, true) => Operand::Spread,
+        (false, false) => Operand::Estimate,
     }
 }
 
@@ -99,16 +119,9 @@ fn unit_of(quantity: &Quantity) -> &str {
 pub struct Estimate(pub Statistic);
 
 impl Estimate {
-    /// What it is to its arithmetic, by its flags: a geometric statistic, a
-    /// spread (`geometric_sigma`) or a mean, or an arithmetic one, a spread
-    /// or not.
+    /// What it is to its arithmetic, by its flags (`operand_of`).
     pub fn operand(&self) -> Operand {
-        match (self.0.geometric, self.0.spread) {
-            (true, true) => Operand::GeometricSpread,
-            (true, false) => Operand::GeometricMean,
-            (false, true) => Operand::Spread,
-            (false, false) => Operand::Estimate,
-        }
+        operand_of(&self.0)
     }
 
     /// It as its arithmetic reads it: its kind, unit and difference.
@@ -127,17 +140,12 @@ impl Estimate {
         Ok(arithmetic::kind(&self.0.unit)?)
     }
 
-    /// What `step` with `with` gives of it, or why it means nothing of it,
-    /// as the one definition says (`arithmetic::step`).
-    fn rule(&self, step: Step, with: With<'_>) -> Result<Gives, Refusal> {
-        Ok(arithmetic::step(step, &self.typed(), with)?)
-    }
-
-    /// Refused where `value`, of `step`'s operand, a number's or, in
-    /// `unit`, a quantity's, makes it mean nothing of it
-    /// (`arithmetic::signed`).
-    fn signed(&self, step: Step, value: f64, unit: Option<&str>) -> Result<(), Refusal> {
-        Ok(arithmetic::signed(step, self.operand(), value, unit)?)
+    /// What `step` with `with` gives of it, of its operand's value `value`
+    /// where it reads one, a quantity's in its own unit, or why it means
+    /// nothing of it, as the one definition says, in its order
+    /// (`arithmetic::take`).
+    fn take(&self, step: Step, with: With<'_>, value: Option<f64>) -> Result<Gives, Refusal> {
+        Ok(arithmetic::take(step, &self.typed(), with, value)?)
     }
 
     /// The statistic that `gives` says, of the figures `low`, `high` and
@@ -231,8 +239,7 @@ impl Estimate {
     /// refused of an absolute temperature, of a spread by a negative
     /// number, and where it isn't finite (`made`).
     pub fn scaled(&self, factor: f64) -> Result<Estimate, Refusal> {
-        let gives = self.rule(Step::Scale, With::Number)?;
-        self.signed(Step::Scale, factor, None)?;
+        let gives = self.take(Step::Scale, With::Number, Some(factor))?;
         self.times(factor, &gives, || {
             format!("a statistic times {}", python_format::format_g(factor))
         })
@@ -242,11 +249,7 @@ impl Estimate {
     /// `self * (1 / divisor)`: a divisor of zero is refused as Python's
     /// `1 / 0.0` is, before anything scales; and of a spread, a negative one.
     pub fn over(&self, divisor: f64) -> Result<Estimate, Refusal> {
-        if divisor == 0.0 {
-            return Err(Refusal::ZeroDivision);
-        }
-        let gives = self.rule(Step::Reciprocal, With::Number)?;
-        self.signed(Step::Reciprocal, divisor, None)?;
+        let gives = self.take(Step::Reciprocal, With::Number, Some(divisor))?;
         self.times(1.0 / divisor, &gives, || {
             format!("a statistic over {}", python_format::format_g(divisor))
         })
@@ -256,7 +259,7 @@ impl Estimate {
     /// words, of a spread, which is never negated, and of an absolute
     /// temperature, which takes no scale.
     pub fn negated(&self) -> Result<Estimate, Refusal> {
-        let gives = self.rule(Step::Negate, With::Nothing)?;
+        let gives = self.take(Step::Negate, With::Nothing, None)?;
         self.times(-1.0, &gives, || {
             format!("a statistic times {}", python_format::format_g(-1.0))
         })
@@ -272,9 +275,8 @@ impl Estimate {
     /// a spread, or a difference, where it is one.
     pub fn multiplied(&self, factor: &Quantity) -> Result<Estimate, Refusal> {
         let unit = unit_of(factor);
-        let gives = self.rule(Step::Multiply, With::Quantity(unit))?;
         let value = quantity::value_in(factor, unit)?;
-        self.signed(Step::Multiply, value, Some(unit))?;
+        let gives = self.take(Step::Multiply, With::Quantity(unit), Some(value))?;
         self.times(value, &gives, || {
             format!(
                 "a statistic times {} {unit}",
@@ -295,9 +297,10 @@ impl Estimate {
     /// one, and a quotient that isn't finite (`made`).
     pub fn divided(&self, divisor: &Quantity) -> Result<Estimate, Refusal> {
         let divisor_unit = unit_of(divisor);
-        let gives = self.rule(Step::Divide, With::Quantity(divisor_unit))?;
         let value = quantity::value_in(divisor, divisor_unit)?;
-        self.signed(Step::Divide, value, Some(divisor_unit))?;
+        let gives = self.take(Step::Divide, With::Quantity(divisor_unit), Some(value))?;
+        // A divisor that converts to zero in the statistic's unit, past the
+        // doubles' range, which only its value converted shows.
         let by = quantity::value_in(divisor, reads(&gives))?;
         if by == 0.0 {
             return Err(Refusal::ZeroDivision);
@@ -319,7 +322,7 @@ impl Estimate {
     /// isn't in. Into its own unit's text it is as it was, to the bit. One
     /// that isn't finite is refused (`finite`).
     pub fn converted(&self, unit: &str) -> Result<Estimate, Refusal> {
-        let gives = self.rule(Step::Convert, With::Unit(unit))?;
+        let gives = self.take(Step::Convert, With::Unit(unit), None)?;
         let what = || format!("a statistic in {unit}");
         if unit == self.0.unit {
             self.finite(what)?;
@@ -343,7 +346,7 @@ impl Estimate {
     /// gain in V/V, or a temperature plus a temperature, and is refused.
     fn shift(&self, offset: &Quantity, step: Step) -> Result<Estimate, Refusal> {
         let offset_unit = unit_of(offset);
-        let gives = self.rule(step, With::Quantity(offset_unit))?;
+        let gives = self.take(step, With::Quantity(offset_unit), None)?;
         let by = quantity::value_in(offset, reads(&gives))?;
         let less = step == Step::Minus;
         let what = || {
@@ -373,7 +376,7 @@ impl Estimate {
     /// refused where it isn't finite (`made`). An estimate of a dimension
     /// shifts by a quantity.
     pub fn plus_number(&self, offset: f64) -> Result<Estimate, Refusal> {
-        let gives = self.rule(Step::PlusNumber, With::Number)?;
+        let gives = self.take(Step::PlusNumber, With::Number, None)?;
         let by = quantity::convert(offset, "1", reads(&gives))?;
         self.moved(by, &gives, || {
             format!("a statistic plus {}", python_format::format_g(offset))
@@ -384,7 +387,7 @@ impl Estimate {
     /// (its upper bound holds at the confidence, as each side's does);
     /// refused of an absolute temperature. A spread's is itself.
     pub fn absolute(&self) -> Result<Estimate, Refusal> {
-        let gives = self.rule(Step::Absolute, With::Nothing)?;
+        let gives = self.take(Step::Absolute, With::Nothing, None)?;
         let what = || "the statistic under abs(...)".to_string();
         self.finite(what)?;
         let s = &self.0;
@@ -412,8 +415,7 @@ impl Estimate {
     /// mean, which takes no arithmetic, and an arithmetic statistic, whose
     /// list holds no power; and where it isn't finite (`made`).
     pub fn raised(&self, power: f64) -> Result<Estimate, Refusal> {
-        let gives = self.rule(Step::Raise, With::Number)?;
-        self.signed(Step::Raise, power, None)?;
+        let gives = self.take(Step::Raise, With::Number, Some(power))?;
         let s = &self.0;
         let what = || {
             format!(
