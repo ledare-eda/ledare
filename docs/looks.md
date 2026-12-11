@@ -739,8 +739,9 @@ written again.
   conversions of decibels, and its units. `<name>_check` types each column
   before anything simulates: `vod` in V, `power` in `V*A`, which
   `to(power, "mW")` states in mW, and `v("out") + i("VDD")` refused. A unit is
-  what the operators give: `v("out") / v("inp")` is in `V/V`, which no unit of 1
-  cancels yet, so one less it is `q("1 V/V") - t`.
+  what the operators give, as they write it: `v("out") / v("inp")` is in `V/V`,
+  of no dimension as like units cancel, so one less it is `1 - t`, in `1`, or
+  `q("1 V/V") - t`, in `V/V`.
 - **Row *i* of a column reads row *i* of its operands and nothing else.** A
   crossing, a settling time, an integral, a derivative, a filter, a spectrum and
   an unwrapped phase read along the axis, so they are a script's
@@ -830,7 +831,8 @@ look(
   `mV` to `V`. Take `abs(x)` first.
 - **In dB,** a ratio's magnitude is `amplitude_db(abs(x))`
   ([bench_format.md](bench_format.md#ratios-in-decibels)). `20 * log10(abs(x))`
-  is refused, as `log10` takes a number and `abs(loop_gain)` is a ratio's unit;
+  is the same figure as a number, in `1`, not a value in dB, which composes by
+  ratio and is held to a limit in dB: `amplitude_db` is the word that gives dB.
   `to(abs(v("out")), "dBV")` is a voltage's level against 1 V. A value in dB
   composes by ratio at each row, as a formula's does: `gain_db * q("6 dB")` is 6
   dB more, and `gain_db ** 2` twice its dB.

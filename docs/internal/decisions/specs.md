@@ -6071,43 +6071,43 @@ arithmetic is the formula language's as it stands: its operators, `abs`, `exp`,
 ratios, steps 1, 2, 3, 4 and 6), a value in dB and a level composing by ratio as
 its step 4 states, a product's dB added, a quotient's subtracted and a power's
 scaled, at each row as of a value (`Step::Binary`'s and `Step::Power`'s
-`logarithmic`), and its units, which like units don't cancel in yet (its step
-5): `v("out") / v("inp")` is in `V/V`, which no number of unit `1` adds to, so
-`1 - t` is `q("1 V/V") - t`, and `t / (q("1 V/V") - t)` is in `(V/V)/(V/V)`; a
-ratio's level in dB is `amplitude_db(abs(x))`, `20 * log10(abs(x))` refused as
-`log10` of a ratio's unit is, and a voltage's level against 1 V is
-`to(abs(v("out")), "dBV")`. A crossing, a settling time, an integral, a
-derivative, a filter, a spectrum and an unwrapped phase read along the axis and
-are no word of a column's, and nothing pairs two plots. Of an AC plot each
-vector is complex: `+`, `-`, `*`, `/` and a whole power take complex values, and
-`abs(x)`, its magnitude, as numpy's and the gain types' is, `phase(x)`, its
-phase in degrees within -180 and 180, and `real(x)` and `imag(x)` give a real
-one; every other function, a level and a conversion but by a scale refuse one
-("A look's column is a second walk of a checked expression, ...", in Quantities
-and units). The format's checker types each column and each column formula of
-real vectors, a net's voltage in V and a current in A, as a plot stores them
-(`look_columns.rs`): whether a vector is complex is a plot's, which the look's
-program types again of, of each kind of analysis that a call's first stage runs
-where the check plans the first round (round.rs), and always of each plot that
-the tables write (`spec_look::columns`), a column that refuses a complex value
-refused of an AC plot by the query's name with the fix of narrowing the query,
-usually with `measure`. A name of one part that a column reads is a column
-formula, a column before it, or else a formula of values or a word's field,
-`r()`, `p()` or `condition()`, which every row reads as one value, at the
-condition that the call simulated at, as the plot is of it, where a window reads
-its formulas at the condition as the test writes it, so that one formula may be
-one value in a window and another in a column where an instance's `at` sets
-another condition than its test's. A column of a test's query reads the axes of
-the block's own that its test sweeps, which the format's check sweeps beside the
-look's conditions, whether or not its `where` names them, a query that simulates
-those that its `conditions` sweep, and an activity's query none, as its calls
-are at its block's use's conditions, which state none: the format's check
-refuses its column, and its window's bound, that reads one, itself or through a
-formula of values or of columns, which carries the axes that it reads
-(look_columns.rs, `Typed`; step 7), though a look that also queries a test that
-sweeps the axis types the read. The look's program holds each call of a test's
-query and of one that simulates to them, refusing one whose condition has no
-value of an axis that its columns read, itself or through a formula
+`logarithmic`), and its units, in which like units cancel since its step 5:
+`v("out") / v("inp")` is in `V/V`, of no dimension, so `1 - t` is in `1` and
+`q("1 V/V") - t` in `V/V`, and `t / (q("1 V/V") - t)` is in `(V/V)/(V/V)`; a
+ratio's level in dB is `amplitude_db(abs(x))`, where `20 * log10(abs(x))` is the
+same figure as a number, in `1`, not a value in dB, and a voltage's level
+against 1 V is `to(abs(v("out")), "dBV")`. A crossing, a settling time, an
+integral, a derivative, a filter, a spectrum and an unwrapped phase read along
+the axis and are no word of a column's, and nothing pairs two plots. Of an AC
+plot each vector is complex: `+`, `-`, `*`, `/` and a whole power take complex
+values, and `abs(x)`, its magnitude, as numpy's and the gain types' is,
+`phase(x)`, its phase in degrees within -180 and 180, and `real(x)` and
+`imag(x)` give a real one; every other function, a level and a conversion but by
+a scale refuse one ("A look's column is a second walk of a checked expression,
+...", in Quantities and units). The format's checker types each column and each
+column formula of real vectors, a net's voltage in V and a current in A, as a
+plot stores them (`look_columns.rs`): whether a vector is complex is a plot's,
+which the look's program types again of, of each kind of analysis that a call's
+first stage runs where the check plans the first round (round.rs), and always of
+each plot that the tables write (`spec_look::columns`), a column that refuses a
+complex value refused of an AC plot by the query's name with the fix of
+narrowing the query, usually with `measure`. A name of one part that a column
+reads is a column formula, a column before it, or else a formula of values or a
+word's field, `r()`, `p()` or `condition()`, which every row reads as one value,
+at the condition that the call simulated at, as the plot is of it, where a
+window reads its formulas at the condition as the test writes it, so that one
+formula may be one value in a window and another in a column where an instance's
+`at` sets another condition than its test's. A column of a test's query reads
+the axes of the block's own that its test sweeps, which the format's check
+sweeps beside the look's conditions, whether or not its `where` names them, a
+query that simulates those that its `conditions` sweep, and an activity's query
+none, as its calls are at its block's use's conditions, which state none: the
+format's check refuses its column, and its window's bound, that reads one,
+itself or through a formula of values or of columns, which carries the axes that
+it reads (look_columns.rs, `Typed`; step 7), though a look that also queries a
+test that sweeps the axis types the read. The look's program holds each call of
+a test's query and of one that simulates to them, refusing one whose condition
+has no value of an axis that its columns read, itself or through a formula
 (`read_at_each_call`). Of a query's `named`, the check holds a call to its
 columns where its first round shows a simulation that the names keep, and leaves
 a call that the round doesn't plan, or shows none of the names of, to the
