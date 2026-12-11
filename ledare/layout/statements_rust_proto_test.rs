@@ -6,9 +6,7 @@
 //! the same bytes.
 
 use buffa::Message;
-use statements_rust_proto::ledare::{
-    Statements, cut_choices, ordered, same_metal, statement, two_cuts,
-};
+use statements_rust_proto::ledare::{Statements, ordered, same_metal, statement, two_cuts};
 
 const STATEMENTS: &[u8] = include_bytes!(env!("STATEMENTS"));
 
@@ -40,7 +38,6 @@ fn decodes_every_kind() {
             Some(statement::Kind::AllowUnrelatedConductors(_)) => "allow_unrelated_conductors",
             Some(statement::Kind::Ordered(_)) => "ordered",
             Some(statement::Kind::TwoCuts(_)) => "two_cuts",
-            Some(statement::Kind::CutChoices(_)) => "cut_choices",
             Some(statement::Kind::Sided(_)) => "sided",
             None => "none",
         })
@@ -48,7 +45,7 @@ fn decodes_every_kind() {
     let mut distinct = kinds.clone();
     distinct.sort();
     distinct.dedup();
-    assert_eq!(distinct.len(), 19, "{kinds:?}");
+    assert_eq!(distinct.len(), 18, "{kinds:?}");
 }
 
 #[test]
@@ -80,15 +77,11 @@ fn decodes_the_fields() {
         panic!("the twenty-fourth statement is not two cuts");
     };
     assert_eq!(two.along.as_known(), Some(two_cuts::Axis::X));
-    let Some(statement::Kind::CutChoices(choices)) = &stated.statements[26].kind else {
-        panic!("the twenty-seventh statement is not cut choices");
-    };
-    assert_eq!(choices.mode.as_known(), Some(cut_choices::Mode::HEURISTIC));
-    let Some(statement::Kind::Sided(side)) = &stated.statements[27].kind else {
-        panic!("the twenty-eighth statement is not a side");
+    let Some(statement::Kind::Sided(side)) = &stated.statements[25].kind else {
+        panic!("the twenty-sixth statement is not a side");
     };
     assert_eq!(side.shape, None);
-    let Some(statement::Kind::Sided(placed)) = &stated.statements[28].kind else {
+    let Some(statement::Kind::Sided(placed)) = &stated.statements[26].kind else {
         panic!("the last statement is not a side");
     };
     assert_eq!(placed.shape, Some(2));

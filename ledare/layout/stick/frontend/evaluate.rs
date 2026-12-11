@@ -464,7 +464,7 @@ impl Walker<'_, '_> {
                 self.optional(nets);
                 self.optional(layers);
             }
-            StatementKind::Clear { .. } | StatementKind::CutChoices { .. } => {}
+            StatementKind::Clear { .. } => {}
             StatementKind::SameMetal { devices, coverage } => {
                 self.formula(devices);
                 self.formula(coverage);

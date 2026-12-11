@@ -1188,11 +1188,6 @@ pub enum StatementKind {
         /// The most, in nm.
         length: i64,
     },
-    /// `cut_choices(mode)`.
-    CutChoices {
-        /// The mode, `"heuristic"`.
-        mode: String,
-    },
     /// `meet(a, b)`: two sets of pins of one net, of neighbouring rows of
     /// cells of one frame, `a`'s row right above `b`'s, which stand at one
     /// place across and are joined by touching. The rows' placement places

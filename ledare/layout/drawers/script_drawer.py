@@ -226,8 +226,8 @@ class ScriptLayout:
     draw_program: Path | None = None
     # A tool's deadline, in seconds of wall-clock time, of each run of the
     # host and of the drawing program, which every drawing holds to, so that
-    # a tool that draws a parent bounds its children's drawings too
-    # (ledare/layout/stick/pin/pin.py); None, unbounded, as a test's.
+    # a tool that draws a parent bounds its children's drawings too; None,
+    # unbounded, as a test's.
     deadline: float | None = None
     _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
         default_factory=dict, repr=False, compare=False

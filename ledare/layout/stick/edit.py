@@ -65,8 +65,7 @@ class Repository(argparse.Action):
     """`--repository`, of another module's block: given once, as the macro
     gives it, and not empty, so that a later one, as a user's argument,
     can't name none and let the tool read and write the workspace's file:
-    a block's `<block>_stick_edit`'s and its `<block>_stick_pin`'s
-    (ledare/layout/stick/pin/pin.py)."""
+    a block's `<block>_stick_edit`'s."""
 
     def __call__(
         self,

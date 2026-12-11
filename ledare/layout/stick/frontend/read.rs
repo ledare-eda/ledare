@@ -124,7 +124,6 @@ const WORDS: &[&str] = &[
     "least_gap",
     "exact_gap",
     "most_gap",
-    "cut_choices",
     "meet",
     "line_up",
     "pass_through",
@@ -153,7 +152,6 @@ const STATEMENTS: &[&str] = &[
     "least_gap",
     "exact_gap",
     "most_gap",
-    "cut_choices",
     "meet",
     "line_up",
     "pass_through",
@@ -2979,8 +2977,7 @@ impl<'t> Reader<'t> {
             "least_gap" | "exact_gap" | "most_gap" => sig(&["a", "b", "length"], None, &[], true),
             "meet" | "line_up" => sig(&["a", "b"], None, &[], true),
             "pass_through" | "exclude_fill" => sig(&[], Some("rows"), &[], true),
-            "align_axes" => sig(&[], Some("items"), &[], true),
-            _ => sig(&["mode"], None, &[], true),
+            _ => sig(&[], Some("items"), &[], true),
         };
         let args = self.bind(call, word, &signature)?;
         if matches!(
@@ -3202,7 +3199,7 @@ impl<'t> Reader<'t> {
                 }
                 StatementKind::ExcludeFill { rows }
             }
-            "align_axes" => {
+            _ => {
                 if args.rest.len() < 2 {
                     return self.fail(
                         args.range,
@@ -3215,13 +3212,6 @@ impl<'t> Reader<'t> {
                     items.push(self.reference(item, &what("items"))?);
                 }
                 StatementKind::AlignAxes { items }
-            }
-            _ => {
-                let mode = self.string(p[0], "`cut_choices`' mode")?;
-                if mode.value != "heuristic" {
-                    return self.fail(mode.range, "`cut_choices`' mode is \"heuristic\"");
-                }
-                StatementKind::CutChoices { mode }
             }
         };
         let entry = self.entry(&args);

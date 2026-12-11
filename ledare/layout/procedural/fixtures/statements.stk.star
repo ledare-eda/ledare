@@ -5,9 +5,9 @@
 rows, then a spacing, a width on m2 and one on every metal, the same metal
 over the matched pair, a relaxation of the outputs' spaces on m2, a row
 kept clear and a span of two, a shield, unrelated conductors allowed over
-the pair, the edges that the cell abuts, the pins' places, the heuristic
-cuts' choice, an order of two landings and a pad's side of a row's bound
-and of the existing geometry."""
+the pair, the edges that the cell abuts, the pins' places, an order of two
+landings and a pad's side of a row's bound and of the existing
+geometry."""
 
 def layout():
     least_spaces(layers = ["poly"], why = "the fixtures' rows keep the PDK's least poly space")
@@ -31,7 +31,6 @@ def layout():
     abut("top", "bottom")
     abut("top")
     pins_at(p().pins)
-    cut_choices("heuristic")
     [outp] = contacts("pair", "outp")
     [outn] = contacts("pair", "outn")
     left = access("outn_reach", outn, layer = "m2", side = "up")

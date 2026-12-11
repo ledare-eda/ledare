@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! native_access_test.py's `ContactCutsTest` and `CutChoicesTest` built in
-//! Rust (contact_cuts_cases): each request run through the lowering's
+//! native_access_test.py's `ContactCutsTest` and its test of a via's cuts'
+//! choices built in Rust (contact_cuts_cases): each request run through the lowering's
 //! program, as lowered.py's `result_of` ran it, what it drew applied to
 //! its layout by the drawing's own `applied` (rows_cases' `Placed::apply`),
 //! as `apply_lowering` applied it, and held to what the Python held: of
@@ -14,8 +14,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use contact_cuts_cases::{
-    Head, HeadOptions, Layout, PDKS, PIN_SHAPES, PinShape, Way, at_pin, head, mirrors, mode,
-    pinned_by, room, single, two, two_gates, ways,
+    Head, HeadOptions, Layout, PDKS, PIN_SHAPES, PinShape, Way, at_pin, head, mirrors, pinned_by,
+    room, single, two, two_gates, ways,
 };
 use geometry::Rect;
 use lowering_cases::no_rows::{segment_block, top};
@@ -233,38 +233,27 @@ fn two_gates_accesses_on_one_head_share_it_by_no_order() {
 }
 
 /// A via's cuts stand along the pin that it stands on, the one way whose
-/// pads its window holds; in the heuristic mode so too, but at the upright
-/// pin where the PDK asks for no end pads, which keeps one cut along the m2
-/// wire's axis.
+/// pads its window holds.
 #[test]
 fn a_vias_cuts_stand_along_the_pin_that_it_stands_on() {
     for pdk in PDKS {
         for shape in [PinShape::Upright, PinShape::Level] {
-            for heuristic in [false, true] {
-                let at = (pdk, shape, heuristic);
-                let (mut layout, request) =
-                    at_pin(pdk, shape, vec![mode(heuristic)]).expect("stated");
-                let via1 = contact_cuts_cases::via1(layout.tech()).name;
-                let ends = has_end_pads(layout.tech(), &via1);
-                let result = lowered(&mut layout, &request);
-                let cuts = pin_cuts(&result, &via1);
-                if heuristic && shape == PinShape::Upright && !ends {
-                    assert_eq!(cuts.len(), 1, "{at:?}");
-                    assert!(kept(&layout).iter().any(|(v, _)| v == "v"), "{at:?}");
-                    continue;
-                }
-                assert!(cuts.len() >= 2, "{at:?}: {cuts:?}");
-                let (line, axis) = match shape {
-                    PinShape::Upright => (centres_x(&cuts), "y"),
-                    _ => (centres_y(&cuts), "x"),
-                };
-                assert_eq!(line.len(), 1, "{at:?}: {cuts:?}");
-                assert_eq!(kept(&layout), vec![], "{at:?}");
-                // Its cuts chosen where its one cut's shapes held one.
-                let axis = if axis == "y" { Way::Y } else { Way::X };
-                let way = ways(&layout).into_iter().find(|(v, _)| v == "v");
-                assert_eq!(way.map_or(axis, |(_, w)| w), axis, "{at:?}");
-            }
+            let at = (pdk, shape);
+            let (mut layout, request) = at_pin(pdk, shape, vec![]).expect("stated");
+            let via1 = contact_cuts_cases::via1(layout.tech()).name;
+            let result = lowered(&mut layout, &request);
+            let cuts = pin_cuts(&result, &via1);
+            assert!(cuts.len() >= 2, "{at:?}: {cuts:?}");
+            let (line, axis) = match shape {
+                PinShape::Upright => (centres_x(&cuts), "y"),
+                _ => (centres_y(&cuts), "x"),
+            };
+            assert_eq!(line.len(), 1, "{at:?}: {cuts:?}");
+            assert_eq!(kept(&layout), vec![], "{at:?}");
+            // Its cuts chosen where its one cut's shapes held one.
+            let axis = if axis == "y" { Way::Y } else { Way::X };
+            let way = ways(&layout).into_iter().find(|(v, _)| v == "v");
+            assert_eq!(way.map_or(axis, |(_, w)| w), axis, "{at:?}");
         }
     }
 }

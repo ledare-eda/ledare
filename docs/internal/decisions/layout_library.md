@@ -527,58 +527,58 @@ and a procedural layout's host's, the records' (`statements::Typed`). Every
 check of one statement against the others of the call reads their typed records,
 each where the check first reads their values, so that a call whose later
 statement fails its own check is refused in that statement's words when its turn
-comes; but for two checks that read no values of another statement, which read
-one that its own check would refuse by its kind, as the Python did: a second
-cuts' mode, refused by its text, and another statement of matched devices' least
-enclosures beside one of every matched device. A piece with caches holds them in
-its Rust value: the tap distance's `Distances` (rows/taps/taps.py) holds a
-`taps::Distances`, which keeps each region's paths as it finds them; its drawing
-gives back the `Rect`s that it was given. A value's data may be in both
-languages, and its own methods only as "A value type's data may be in both
-languages, ..." allows (`Group.regions`, which the rows' planning reads); every
-other step is in Rust alone. Where Python iterated a set, the wrapper gives its
-order (a row's widths, which say the first too narrow for its contacts). The
-answers are Python's, as decisions/rows.md's "The placement computes as another
-language can, ..." asks, but where Python's float rounded: geometry's `encloses`
-and the tap distance's regions compare doubled midpoints as ints where Python
-compared float midpoints, the same for every edge within 2^52 nm of the origin,
-and spacing's messages write lengths in um as Python does at any length. The
-devices' crate is built with overflow checks: arithmetic past 64 bits, which
-Python's ints would hold and no layout reaches, panics rather than wraps, which
-Python raises as `PanicException`, a `BaseException`, not an `Exception`; the
-divisions (`floor`, `ceil`), the arrays of cuts (`primitives::cuts`), the tap
-rows (`mos::tap_row`) and a row's gates (`mos::mos_row`), the stacks of vias and
-their rows (`via`, `row_regions`) and the pads' growth (`enclose_rects`,
-`at_least`) refuse it instead, as the rules refuse a length past 64 bits,
-Python's `OverflowError`. `Rect`'s methods check their own, as rustc compiles a
-small method into the crate that calls it, with that crate's flags, where it
-wrapped. The rows' declarations (rows/declarations.py) hold a `Declarations` of
-`_placement`, made with their classes and their errors, as `Tech` is made with
-`TechError`: it reads a declaration by its attributes, an argument that a check
-may find of the wrong type as its value, with its repr where it is none of
-Python's plain values, and the circuit's MOSFETs as their messages' bytes, and
-raises `DeclarationError` or `RowsError` with the crate's words. A planned row
-comes back as each planned group's device, fingers, turning and matching, of
-which native.py makes `mos.Group`s with the caller's own MOSFETs, in its own
-`MosRow`, Python's dataclass, whose data the crate's marked struct holds. The
-words of a well space are the crate `taps`'s (`describe_space`), which the rows'
-check and sign-off's tap-distance check write in Rust. On the rows of the
-blocks' layouts a placement takes 0.81 of its time before, 1.08 at worst (the
-voltage divider's 0.4 ms), though a call that read little of many rows cost more
-than Python's did (the stacking's wells, 27 µs against 20). The assembly, of
-rows or of frames, is the crate's too (rows/native.rs's `place` and
-`place_frames`), on messages (rows/placement.proto), so that a placement crosses
-once and the stages' values never leave the crate: native.py's `declared` has
-the extension write the declarations as Python gave them into a `PlaceRequest`
-(`Requests`, made with the declarations' classes: a declaration by its
-attributes, an argument, a gap or an alignment that a check may refuse as its
-value, an item that is no declaration by the name that it has), with the gaps
-that a lowering found; rows/inputs.py has the crate `rows_inputs` fill in the
-rest of a layout's (`_placement.request`): the descriptor, the layout's module
-and what its statements give, the matched devices, the groups and the nets, each
-crossing as its message's bytes, the statements as statements_messages.py writes
-them; `_placement.place` takes its bytes and returns a `PlaceResult`'s, whose
-`Placed` `placed` reads into a `NativeRows` of Python's values that keeps the
+comes; except for the check that reads no values of another statement, which
+reads one that its own check would refuse by its kind, as the Python did:
+another statement of matched devices' least enclosures beside one of every
+matched device. A piece with caches holds them in its Rust value: the tap
+distance's `Distances` (rows/taps/taps.py) holds a `taps::Distances`, which
+keeps each region's paths as it finds them; its drawing gives back the `Rect`s
+that it was given. A value's data may be in both languages, and its own methods
+only as "A value type's data may be in both languages, ..." allows
+(`Group.regions`, which the rows' planning reads); every other step is in Rust
+alone. Where Python iterated a set, the wrapper gives its order (a row's widths,
+which say the first too narrow for its contacts). The answers are Python's, as
+decisions/rows.md's "The placement computes as another language can, ..." asks,
+but where Python's float rounded: geometry's `encloses` and the tap distance's
+regions compare doubled midpoints as ints where Python compared float midpoints,
+the same for every edge within 2^52 nm of the origin, and spacing's messages
+write lengths in um as Python does at any length. The devices' crate is built
+with overflow checks: arithmetic past 64 bits, which Python's ints would hold
+and no layout reaches, panics rather than wraps, which Python raises as
+`PanicException`, a `BaseException`, not an `Exception`; the divisions (`floor`,
+`ceil`), the arrays of cuts (`primitives::cuts`), the tap rows (`mos::tap_row`)
+and a row's gates (`mos::mos_row`), the stacks of vias and their rows (`via`,
+`row_regions`) and the pads' growth (`enclose_rects`, `at_least`) refuse it
+instead, as the rules refuse a length past 64 bits, Python's `OverflowError`.
+`Rect`'s methods check their own, as rustc compiles a small method into the
+crate that calls it, with that crate's flags, where it wrapped. The rows'
+declarations (rows/declarations.py) hold a `Declarations` of `_placement`, made
+with their classes and their errors, as `Tech` is made with `TechError`: it
+reads a declaration by its attributes, an argument that a check may find of the
+wrong type as its value, with its repr where it is none of Python's plain
+values, and the circuit's MOSFETs as their messages' bytes, and raises
+`DeclarationError` or `RowsError` with the crate's words. A planned row comes
+back as each planned group's device, fingers, turning and matching, of which
+native.py makes `mos.Group`s with the caller's own MOSFETs, in its own `MosRow`,
+Python's dataclass, whose data the crate's marked struct holds. The words of a
+well space are the crate `taps`'s (`describe_space`), which the rows' check and
+sign-off's tap-distance check write in Rust. On the rows of the blocks' layouts
+a placement takes 0.81 of its time before, 1.08 at worst (the voltage divider's
+0.4 ms), though a call that read little of many rows cost more than Python's did
+(the stacking's wells, 27 µs against 20). The assembly, of rows or of frames, is
+the crate's too (rows/native.rs's `place` and `place_frames`), on messages
+(rows/placement.proto), so that a placement crosses once and the stages' values
+never leave the crate: native.py's `declared` has the extension write the
+declarations as Python gave them into a `PlaceRequest` (`Requests`, made with
+the declarations' classes: a declaration by its attributes, an argument, a gap
+or an alignment that a check may refuse as its value, an item that is no
+declaration by the name that it has), with the gaps that a lowering found;
+rows/inputs.py has the crate `rows_inputs` fill in the rest of a layout's
+(`_placement.request`): the descriptor, the layout's module and what its
+statements give, the matched devices, the groups and the nets, each crossing as
+its message's bytes, the statements as statements_messages.py writes them;
+`_placement.place` takes its bytes and returns a `PlaceResult`'s, whose `Placed`
+`placed` reads into a `NativeRows` of Python's values that keeps the
 declarations given, each row's found by its name, and the message, or whose
 `Problems` it raises, in the crate's words with the declarations placed
 (`DeclarationError.invalid_native`), or as the class that the failure names. A

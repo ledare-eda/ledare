@@ -762,15 +762,13 @@ pub struct DecidedLevels {
 }
 
 /// What narrowed a choice of vias' rooms before the solve (`RoomMode`), by
-/// how many of the three ways its options take (`RoomMode::of`): none,
-/// every way, the default (`cut_choices("auto")`); the heuristic mode, two
-/// (`cut_choices("heuristic")`); or one, as a statement narrows it
-/// (`two_cuts`, `single_cuts`'s `at`) and as a drawing request's decision
-/// may offer it with no statement (`RoomTaken.stated` tells them apart).
+/// whether its options take all three ways (`RoomMode::of`): none, every
+/// way, the default; or fewer, one as a statement narrows it (`two_cuts`,
+/// `single_cuts`'s `at`), or as a drawing request's decision may offer it
+/// with no statement (`RoomTaken.stated` tells them apart).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RoomMode {
     Auto,
-    Heuristic,
     Stated,
 }
 
@@ -781,10 +779,10 @@ impl RoomMode {
     /// ways leave of the three, as the draw pass holds it at the one option
     /// that the decide pass chose, whatever that option.
     pub fn of(choice: &CutChoice) -> RoomMode {
-        match Way::ALL.len() - choice.left_out.len() {
-            3 => RoomMode::Auto,
-            2 => RoomMode::Heuristic,
-            _ => RoomMode::Stated,
+        if choice.left_out.is_empty() {
+            RoomMode::Auto
+        } else {
+            RoomMode::Stated
         }
     }
 }

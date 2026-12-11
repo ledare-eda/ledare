@@ -22,11 +22,12 @@ from typing import Literal
 from ledare.layout.rows.placed import Gap
 from ledare.layout.statements import Ordered
 
-# How a room's ways were narrowed before the solve, by how many of the three
-# its options take (`RoomTaken.mode`): every way, two, or one, as a statement
-# gives it and as a drawing request's decision may offer it with no statement
-# (`RoomTaken.stated` tells them apart).
-RoomMode = Literal["auto", "heuristic", "stated"]
+# How a room's ways were narrowed before the solve, by whether its options take
+# all three ways ("auto") or fewer than three ("stated"), as a layout statement
+# narrows it or as a drawing request's decision may restrict it (`RoomTaken.stated`
+# is True when the first request's cut statements name every via drawn in the
+# room).
+RoomMode = Literal["auto", "stated"]
 
 
 @dataclass(frozen=True)
@@ -47,10 +48,11 @@ class RoomTaken:
     choices name in the later's room, as the drawing draws it, and a choice
     that draws none reported nowhere; the way that the solve took, two cuts
     along "x" or "y" or "one", as `two_cuts` and `single_cuts` pin it; what
-    narrowed its ways before the solve, by how many of the three its options
-    take: none, every way ("auto", `cut_choices`' default), the heuristic
-    mode, two ("heuristic"), or one ("stated"), as a statement narrows it
-    and as a drawing request's decision may offer it with no statement; the
+    narrowed its ways before the solve, by whether its options take all three
+    ways ("auto") or fewer than three ("stated"), as a layout statement
+    narrows it or as a drawing request's decision may restrict it (``stated``
+    is True when the first request's cut statements name every via drawn in
+    the room); the
     group that its vias form without statements (``free``), which differs
     from its name where a statement of single cuts split the group; and
     whether the first request's statements give the room, naming each of

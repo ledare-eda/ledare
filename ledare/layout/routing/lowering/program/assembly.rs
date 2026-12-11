@@ -53,7 +53,7 @@ use results::{
 use row_places::InSolve;
 use shapes::Shape;
 use sides::NearPair;
-use statements::{Mode, Shielded, Sided, Stated, cut_mode};
+use statements::{Shielded, Sided, Stated};
 use tech::Tech;
 use trace_rust_proto::ledare::routing as trace;
 use via_rows::{Pick, choose_cuts, site_picks};
@@ -870,9 +870,7 @@ fn item_kind(
 /// What a pass leaves its solve to choose (`OpenChoices`), counted from
 /// what it holds, by the graph's names. Of `how`'s choices of vias' cuts,
 /// those of which the solve keeps more than one option
-/// (`decision.options`), in their order, every one of them heuristic where
-/// the layout states the heuristic mode, which narrows each choice that no
-/// statement of two cuts names. Of the orders that the graph leaves open,
+/// (`decision.options`), in their order. Of the orders that the graph leaves open,
 /// the pairs whose relations the solve chooses among (`open_pairs`),
 /// grouped by their items' kinds (`item_kind`, `order_kinds`). The gaps
 /// between the rows and between the frames that the solve widens, where
@@ -900,7 +898,6 @@ fn open_choices(
         })
         .map(|c| c.name.clone())
         .collect();
-    let heuristic = cut_mode(&read.request.stated) == Mode::Heuristic;
     let segments: HashSet<&str> = read
         .graph
         .segments
@@ -930,7 +927,6 @@ fn open_choices(
         frame_gaps = widened(placed.frames_free(), placed.frames.len().saturating_sub(1));
     }
     OpenChoices {
-        heuristic_rooms: if heuristic { count(rooms.len()) } else { 0 },
         rooms,
         order_kinds: order_kinds(&kinds),
         pairs,

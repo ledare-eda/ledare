@@ -223,17 +223,14 @@ fn a_statement_is_the_layouts_and_a_cuts_where_no_via_stands_says_nothing() {
                 ground := rail(\"vss\", contacts(tail, \"vss\", cuts = \"one\")),
 ",
     )
-    .replace(
-        "    ],\n)",
-        "    ],\n    statements = [cut_choices(\"heuristic\")],\n)",
-    );
+    .replace("    ],\n)", "    ],\n    statements = [clear(tail)],\n)");
     let found = expanded(&text).unwrap();
     let said: Vec<String> = found
         .statements
         .iter()
         .map(expanded_text::statement_text)
         .collect();
-    assert_eq!(said, ["cut choices heuristic"]);
+    assert_eq!(said, ["cleared [tail]"]);
 }
 
 #[test]

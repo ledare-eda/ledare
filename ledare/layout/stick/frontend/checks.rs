@@ -4644,7 +4644,6 @@ impl<'a> Checker<'a> {
         let mut widths: BTreeMap<&str, Span> = BTreeMap::new();
         let mut single: BTreeMap<&str, Span> = BTreeMap::new();
         let mut shields: BTreeMap<&str, &str> = BTreeMap::new();
-        let mut cut_choices = 0;
         // The sets that meet, the rows passed through and the rows that
         // the fill keeps out of, each once.
         let mut met: BTreeSet<(Of, &str)> = BTreeSet::new();
@@ -4978,15 +4977,6 @@ impl<'a> Checker<'a> {
                                 format!("{net:?} is named by another `single_cuts` too"),
                             );
                         }
-                    }
-                }
-                StatementKind::CutChoices { .. } => {
-                    cut_choices += 1;
-                    if cut_choices > 1 {
-                        self.fail(
-                            range,
-                            "a second `cut_choices`, where a diagram states one at most",
-                        );
                     }
                 }
                 StatementKind::PinsAt { pins } => {

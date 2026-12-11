@@ -3379,7 +3379,7 @@ fn seed_refuses_custom_decision_key_colliding_with_alias_original_name_with_real
     assert_eq!(
         base_decision.choices.len(),
         2,
-        "expected two CutChoices (for v_a and v_c)"
+        "expected two cut choices (for v_a and v_c)"
     );
     let upper_offset = base_decision
         .row_offsets

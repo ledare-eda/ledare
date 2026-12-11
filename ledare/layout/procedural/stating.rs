@@ -6,8 +6,8 @@
 //! write what Stick's expansion writes, a spacing's, a width's and a same
 //! metal's graph item named by its text and the layout's statement beside
 //! it, `spacing`, `width`, `same_metal`, `least_spaces`, `no_end_pads`,
-//! `clear`, `shield`, `allow_unrelated_conductors`, `abut`, `pins_at` and
-//! `cut_choices`; and
+//! `clear`, `shield`, `allow_unrelated_conductors`, `abut` and `pins_at`;
+//! and
 //! Python's statements of a choice that the graph leaves open, `order` and
 //! `side`. A via's room for two cuts, `cuts`, is stated where a routing
 //! word makes the via ([`state_cuts`]).
@@ -1210,32 +1210,6 @@ pub(crate) fn statement_words(builder: &mut GlobalsBuilder) {
             });
         }
         layout.recorder.borrow_mut().pins_at.extend(found);
-        Ok(Value::new_none())
-    }
-
-    /// A smaller solve of the vias' cuts, in which each group of vias
-    /// chooses between one cut and two along the wires' axis only:
-    /// `"heuristic"`, as a stick diagram states it.
-    fn cut_choices<'v>(
-        #[starlark(require = pos)] mode: Value<'v>,
-        #[starlark(kwargs)] kwargs: DictRef<'v>,
-        eval: &mut Evaluator<'v, '_, '_>,
-    ) -> starlark::Result<Value<'v>> {
-        let call = layout_call(eval, "cut_choices")?;
-        no_keywords(&call, "cut_choices", kwargs)?;
-        let wanted = "\"heuristic\", the smaller solve, as a stick diagram states it";
-        let mode = str_of(&call, "mode", mode, wanted)?;
-        if mode == "auto" {
-            return Err(call.fail(
-                "`mode` is \"auto\", the lowering's default, which a script states by stating \
-                 none: `cut_choices` takes \"heuristic\", as a stick diagram's does",
-            ));
-        }
-        if mode != "heuristic" {
-            return Err(call.fail(format!("`mode` is {mode:?}: {wanted}")));
-        }
-        let statement = Statement::CutChoices { mode: text(mode) };
-        state(&call, &statement, None)?;
         Ok(Value::new_none())
     }
 

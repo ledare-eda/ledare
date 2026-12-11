@@ -145,9 +145,7 @@ fn rename_statement_nets(statement: &mut Statement, names: &Names) {
             shield.net = net_of(nets, &shield.net);
             shield.by = net_of(nets, &shield.by);
         }
-        Some(
-            Stated::Ordered(_) | Stated::Sided(_) | Stated::TwoCuts(_) | Stated::CutChoices(_),
-        ) => {}
+        Some(Stated::Ordered(_) | Stated::Sided(_) | Stated::TwoCuts(_)) => {}
         other => panic!("a statement that the renaming doesn't rename: {other:?}"),
     }
 }

@@ -46,7 +46,6 @@ from ledare.layout.statements import (
     Alike,
     AllowUnrelatedConductors,
     Cleared,
-    CutChoices,
     LeastEnclosures,
     LeastEndCaps,
     LeastSpaces,
@@ -274,8 +273,6 @@ def _typed(kind: type) -> Iterator[tuple[Stated]]:
         made = [SingleCuts((a,), b, (b,) * (k % 2)) for k, (a, b) in enumerate(pairs)]
     elif kind is TwoCuts:
         made = [TwoCuts((a, b), "xy"[k % 2]) for k, (a, b) in enumerate(pairs)]
-    elif kind is CutChoices:
-        made = [CutChoices(m) for m in ("auto", "heuristic") for _ in range(6)]
     elif kind is NoMatchedEnclosures:
         made = [
             NoMatchedEnclosures((a,) * (k % 2), b) for k, (a, b) in enumerate(pairs)
@@ -338,7 +335,6 @@ def _as_written() -> Iterator[tuple[Any]]:
     for word in ("some", "", None, 3, "None"):
         yield (SameMetal(("M1", "M2"), cast(str, word)),)
         yield (TwoCuts(("v",), cast(str, word)),)
-        yield (CutChoices(cast(str, word)),)
         yield (Ordered("a", "b", cast(str, word), cast(Any, (word,))),)
         yield (Sided("a", "b", cast(str, word), cast(str, word)),)
     for value in (2.5, True, -1, 2**63, "2", (1,), 0):
@@ -507,7 +503,6 @@ CASES: dict[str, tuple[str, CaseGenerator, Callable[..., None]]] = {
             ("SameMetal", "SameMetal.__str__", SameMetal),
             ("SingleCuts", "SingleCuts.__str__", SingleCuts),
             ("TwoCuts", "TwoCuts.__str__", TwoCuts),
-            ("CutChoices", "CutChoices.__str__", CutChoices),
             (
                 "Relaxation",
                 "LeastWidths.__str__, ..., LeastSpaces.__str__",
@@ -545,7 +540,7 @@ _LISTING = {
 }
 
 
-# Per-method visit inventory (28 methods, 5,055,286 calls). Every path
+# Per-method visit inventory (27 methods, 5,055,269 calls). Every path
 # retains its count from before `Rect`'s and `Transform`'s copies went, with
 # the types (proposals/done/layout_in_rust.md, step 2), and from before
 # `Obstacle.clears`' Python went (deletion F).
@@ -560,7 +555,7 @@ VISITS = {
     "cornered::Cornered::PartialEq::eq": 196,
     "cornered::Cornered::Ord::cmp": 196,
     "cornered::Cornered::PartialOrd::partial_cmp": 196,
-    "statements::Written::text": 119,
+    "statements::Written::text": 114,
     "statements::Spaced::sorted": 102,
     "statements::Widened::sorted": 120,
     "statements::Relaxation::covers": 72,
@@ -572,7 +567,6 @@ VISITS = {
     "statements::SameMetal::Display::fmt": 45,
     "statements::SingleCuts::Display::fmt": 45,
     "statements::TwoCuts::Display::fmt": 45,
-    "statements::CutChoices::Display::fmt": 12,
     "statements::Relaxation::Display::fmt": 48,
     "statements::NoMatchedEnclosures::Display::fmt": 45,
     "statements::Ordered::Display::fmt": 45,
@@ -950,8 +944,8 @@ class MirroredTest(unittest.TestCase):
         for unit in UNITS:
             counts[unit.path] += unit.count
         self.assertEqual(dict(counts), VISITS)
-        self.assertEqual(sum(counts.values()), 5_055_286)
-        self.assertEqual(len(counts), 28)
+        self.assertEqual(sum(counts.values()), 5_055_269)
+        self.assertEqual(len(counts), 27)
 
     def test_each_method_of_a_marked_type_is_a_listed_copy(self) -> None:
         """A method of a Rust type marked as a Python value type's copy,

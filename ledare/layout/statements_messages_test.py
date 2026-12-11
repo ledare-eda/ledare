@@ -34,7 +34,6 @@ from ledare.layout.statements import (
     Alike,
     AllowUnrelatedConductors,
     Cleared,
-    CutChoices,
     LeastEnclosures,
     LeastEndCaps,
     LeastSpaces,
@@ -87,8 +86,6 @@ EVERY_KIND: tuple[Stated, ...] = (
     Ordered("a", "b", "above"),
     TwoCuts(("v", "u"), "x"),
     TwoCuts(("w",), "y"),
-    CutChoices("auto"),
-    CutChoices("heuristic"),
     Sided("v", "w", "above", "m2"),
     Sided("v", "o", "left of", "m1", 2),
 )
@@ -140,7 +137,7 @@ _KINDS = (
     Shielded, Cleared, Alike, Spaced, Widened, SameMetal, SingleCuts,
     LeastWidths, NoEndPads, NoNotchFill, LeastEndCaps, LeastEnclosures,
     LeastSpaces, NoMatchedEnclosures, AllowUnrelatedConductors, Ordered,
-    TwoCuts, CutChoices,
+    TwoCuts,
 )  # fmt: skip
 
 
@@ -174,7 +171,7 @@ class StatementsMessagesTest(unittest.TestCase):
 
     def test_a_statement_of_every_kind_goes_both_ways(self) -> None:
         kinds = {type(s) for s in EVERY_KIND}
-        self.assertEqual(len(kinds), 19)
+        self.assertEqual(len(kinds), 18)
         for statement in EVERY_KIND:
             with self.subTest(statement=statement):
                 self.assert_both_ways(statement)
@@ -282,10 +279,6 @@ class StatementsMessagesTest(unittest.TestCase):
                 "statement.sided.relation: unknown value 7",
             ),
             (
-                edited(CutChoices("auto"), lambda m: setattr(m.cut_choices, "mode", 0)),
-                "statement.cut_choices.mode: unspecified",
-            ),
-            (
                 edited(
                     SameMetal(("M1", "M2"), "none"),
                     lambda m: setattr(m.same_metal, "coverage", 5),
@@ -295,10 +288,6 @@ class StatementsMessagesTest(unittest.TestCase):
             (
                 edited(TwoCuts(("v",), "x"), lambda m: setattr(m.two_cuts, "along", 3)),
                 "statement.two_cuts.along: unknown value 3",
-            ),
-            (
-                edited(CutChoices("auto"), lambda m: setattr(m.cut_choices, "mode", 4)),
-                "statement.cut_choices.mode: unknown value 4",
             ),
         ):
             with self.subTest(refused=refused):
@@ -330,7 +319,6 @@ class StatementsMessagesTest(unittest.TestCase):
             (Ordered("a", "b", cast(Any, "beside")), "relation 'beside'"),
             (Sided("v", "w", "beside", "m2"), "relation 'beside'"),
             (TwoCuts(("v",), "z"), "along 'z'"),
-            (CutChoices("random"), "mode 'random'"),
         ):
             with self.subTest(refused=refused):
                 with self.assertRaisesRegex(ValueError, refused):

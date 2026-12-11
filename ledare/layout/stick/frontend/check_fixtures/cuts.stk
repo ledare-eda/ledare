@@ -42,7 +42,5 @@ layout(
         single_cuts([]),
         single_cuts(["inp", "tail"]),
         single_cuts(["tail"]),
-        cut_choices("heuristic"),
-        cut_choices("heuristic"),
     ],
 )

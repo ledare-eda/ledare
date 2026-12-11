@@ -4484,7 +4484,6 @@ statements:
   cleared [loads, pair]
   shielded bias by vss
   allow unrelated conductors [M1, M2]: the fixtures' pair allows them
-  cut choices heuristic
   ordered outn_reach.via left of outp_reach.via on [m2]
   sided outn_reach.via above row.pair on m2
   sided outp_reach.via above existing geometry on m2, its shape 0
@@ -4493,14 +4492,14 @@ pins at:
   outp at 1000 nm
   outn at -1000 nm
 provenance:
-  pair.outp.sd.3: statements.stk.star:35:14: one of the contacts of `pair` on "outp"
-  pair.outn.sd.2: statements.stk.star:36:14: one of the contacts of `pair` on "outn"
-  outn_reach.via: statements.stk.star:37:12: the via `outn_reach.via`, the landing of the access `outn_reach`
-  outp_reach.via: statements.stk.star:38:13: the via `outp_reach.via`, the landing of the access `outp_reach`
-  outn_reach.escape: statements.stk.star:37:12: the segment `outn_reach.escape`, the escape of the access `outn_reach`
-  outp_reach.escape: statements.stk.star:38:13: the segment `outp_reach.escape`, the escape of the access `outp_reach`
-  outn_reach: statements.stk.star:37:12: the access `outn_reach` of `pair.outn.sd.2`, up to m2
-  outp_reach: statements.stk.star:38:13: the access `outp_reach` of `pair.outp.sd.3`, up to m2
+  pair.outp.sd.3: statements.stk.star:34:14: one of the contacts of `pair` on "outp"
+  pair.outn.sd.2: statements.stk.star:35:14: one of the contacts of `pair` on "outn"
+  outn_reach.via: statements.stk.star:36:12: the via `outn_reach.via`, the landing of the access `outn_reach`
+  outp_reach.via: statements.stk.star:37:13: the via `outp_reach.via`, the landing of the access `outp_reach`
+  outn_reach.escape: statements.stk.star:36:12: the segment `outn_reach.escape`, the escape of the access `outn_reach`
+  outp_reach.escape: statements.stk.star:37:13: the segment `outp_reach.escape`, the escape of the access `outp_reach`
+  outn_reach: statements.stk.star:36:12: the access `outn_reach` of `pair.outn.sd.2`, up to m2
+  outp_reach: statements.stk.star:37:13: the access `outp_reach` of `pair.outp.sd.3`, up to m2
   spacing("outp", "outn", times=2): statements.stk.star:22:5: the statement spacing("outp", "outn", times=2)
   width(("outp", "outn"), 400, layers="m2"): statements.stk.star:23:5: the statement width(("outp", "outn"), 400, layers="m2")
   width("bias", 300): statements.stk.star:24:5: the statement width("bias", 300)

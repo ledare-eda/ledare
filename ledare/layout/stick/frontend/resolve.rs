@@ -2992,9 +2992,6 @@ impl<'a> Builder<'a> {
                     length,
                 }
             }
-            K::CutChoices { mode } => StatementKind::CutChoices {
-                mode: mode.value.clone(),
-            },
             K::Meet { a, b } => {
                 let a = self.contact_set(a);
                 let b = self.contact_set(b);

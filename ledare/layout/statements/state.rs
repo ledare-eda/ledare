@@ -37,11 +37,10 @@
 //! read (proposals/done/lowering_in_rust.md, Exactness). So where a later
 //! statement of a call fails its own check, the call is refused in that
 //! statement's own words when its turn comes, where the Python read its
-//! values in an earlier statement's check. Two checks read no values of
-//! another statement but its kind, and so read one that its own check
-//! would refuse, as the Python did: a second cuts' mode (`cuts_problem`),
-//! by its text, and another statement of matched devices' least
-//! enclosures beside one of every matched device
+//! values in an earlier statement's check. One check reads no values of
+//! another statement but its kind, and so reads one that its own check
+//! would refuse, as the Python did: another statement of matched devices'
+//! least enclosures beside one of every matched device
 //! (`no_matched_enclosures_problem`).
 //!
 //! The circuit's symmetry, which the images' checks read, is
@@ -60,9 +59,9 @@ use tech::Tech;
 
 use crate::{
     AllowUnrelatedConductors, Cleared, Failure, NoMatchedEnclosures, NoMetals, PlacedGroup,
-    Refusal, Relaxation, Relaxed, SameMetal, Sided, SingleCuts, Stated, Value, Widened, Written,
-    block_width_problem_by, checked, checked_layers_problem, matched_statement_problem, metals,
-    netlist, nets_problem, spaced_from_shield_by, written,
+    Refusal, Relaxation, Relaxed, SameMetal, Sided, SingleCuts, Stated, TwoCuts, Value, Widened,
+    Written, block_width_problem_by, checked, checked_layers_problem, matched_statement_problem,
+    metals, netlist, nets_problem, spaced_from_shield_by, written,
 };
 
 /// A kind of statement: statements.py's class of it, the six relaxations
@@ -81,7 +80,6 @@ pub enum Kind {
     AllowUnrelatedConductors,
     Ordered,
     TwoCuts,
-    CutChoices,
     Sided,
 }
 
@@ -101,7 +99,6 @@ impl Kind {
             Stated::AllowUnrelatedConductors(_) => Kind::AllowUnrelatedConductors,
             Stated::Ordered(_) => Kind::Ordered,
             Stated::TwoCuts(_) => Kind::TwoCuts,
-            Stated::CutChoices(_) => Kind::CutChoices,
             Stated::Sided(_) => Kind::Sided,
         }
     }
@@ -127,7 +124,6 @@ impl Kind {
             "AllowUnrelatedConductors" => Kind::AllowUnrelatedConductors,
             "Ordered" => Kind::Ordered,
             "TwoCuts" => Kind::TwoCuts,
-            "CutChoices" => Kind::CutChoices,
             "Sided" => Kind::Sided,
             _ => return None,
         })
@@ -567,7 +563,6 @@ fn problem(
             Some(
                 Kind::SingleCuts
                     | Kind::TwoCuts
-                    | Kind::CutChoices
                     | Kind::NoMatchedEnclosures
                     | Kind::AllowUnrelatedConductors
                     | Kind::Ordered
@@ -731,8 +726,8 @@ fn problem(
             wrong = single_cuts_problem(given, &mut checks, i, statement, layout.module, name)?;
         }
         if wrong.is_empty()
-            && matches!(kind, Some(Kind::TwoCuts | Kind::CutChoices))
-            && let Some(statement) = &record
+            && kind == Some(Kind::TwoCuts)
+            && let Some(Stated::TwoCuts(statement)) = &record
         {
             wrong = cuts_problem(given, &mut checks, i, statement)?;
         }
@@ -810,7 +805,7 @@ fn problem(
             Some(Kind::SingleCuts) => {
                 matches!(checks.record(given, i)?, Some(Stated::SingleCuts(cuts)) if !cuts.at.is_empty())
             }
-            Some(Kind::TwoCuts | Kind::CutChoices | Kind::Sided) => true,
+            Some(Kind::TwoCuts | Kind::Sided) => true,
             _ => false,
         };
         if found {
@@ -1391,33 +1386,20 @@ fn no_matched_enclosures_problem(
     Ok(String::new())
 }
 
-/// Why two-cut or cuts' mode `statement`, statement `i`, isn't stated with
-/// the others: a via that another statement of two cuts names, or of
-/// single cuts, which states it one cut; a second mode; "" if it can be
-/// stated (`_cuts_problem`).
+/// Why two-cut `two`, statement `i`, isn't stated with the others: a via
+/// that another statement of two cuts names, or of single cuts, which
+/// states it one cut; "" if it can be stated (`_cuts_problem`).
 fn cuts_problem(
     given: &impl Given,
     checks: &mut Checks,
     i: usize,
-    statement: &Stated,
+    two: &TwoCuts,
 ) -> Result<String, Failure> {
     for k in 0..given.count() {
         if given.identical(k, i) || given.equal(k, i)? {
             continue;
         }
-        let other = given.kind(k);
-        if let Stated::CutChoices(_) = statement
-            && other == Some(Kind::CutChoices)
-        {
-            return Ok(format!(
-                "{}: the cuts' mode is stated already, by {}",
-                given.text(i)?,
-                given.text(k)?
-            ));
-        }
-        if let Stated::TwoCuts(two) = statement
-            && matches!(other, Some(Kind::TwoCuts | Kind::SingleCuts))
-        {
+        if matches!(given.kind(k), Some(Kind::TwoCuts | Kind::SingleCuts)) {
             let at = match checks.record(given, k)? {
                 Some(Stated::TwoCuts(other)) => other.at,
                 Some(Stated::SingleCuts(other)) => other.at,

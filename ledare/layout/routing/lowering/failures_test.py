@@ -683,16 +683,14 @@ class LeftOpenTest(unittest.TestCase):
         # keeping the record's order among as many: two segments (5), a
         # segment and a rail (3), a pin and a segment (3), then the via's (2)
         # and the metal's (1), which the words count together, 2 + 1 = 3 in
-        # two groups; three choices of vias' cuts, two of them heuristic; and
-        # one gap between rows. Then what to state to shrink the solve, which
-        # leads: a via's cuts and a gap, the heuristic mode, subcells and an
-        # order, in that order. Words that ordered the groups by their kinds, or
+        # two groups; three choices of vias' cuts; and one gap between rows.
+        # Then what to state to shrink the solve, which leads: a via's cuts
+        # and a gap, subcells and an order, in that order. Words that ordered the groups by their kinds, or
         # by their relations among as many pairs, put the pin's group before
         # the rail's; words that counted the other groups say 2 others; and
         # the pairs, which the record holds, aren't said.
         open_ = OpenChoices(
             rooms=("v1", "v2", "v3"),
-            heuristic_rooms=2,
             order_kinds=(
                 OrderKinds("segment", "metal", 1, 2),
                 OrderKinds("segment", "rail", 3, 6),
@@ -705,13 +703,13 @@ class LeftOpenTest(unittest.TestCase):
         )
         shrinks = (
             "to shrink the solve, state each via's cuts and each gap between rows "
-            'as a drawing that finished chose them, use `cut_choices("heuristic")`, '
-            "draw a large layout as subcells or state an order between two items"
+            "as a drawing that finished chose them, draw a large layout as "
+            "subcells or state an order between two items"
         )
         counts = (
             "the pass left open 14 order choices (5 between two segments, 3 "
             "between a segment and a row's rail, 3 between a pin and a segment "
-            "and 3 between other items), 3 choices of vias' cuts (2 heuristic) "
+            "and 3 between other items), 3 choices of vias' cuts "
             "and 1 gap between rows"
         )
         self.assertEqual(
@@ -782,8 +780,7 @@ class LeftOpenTest(unittest.TestCase):
         # none. A frame's gap is
         # stated as a drawing chose it, while the frame clearances and the
         # latch-up steps, which no statement settles, and nothing open,
-        # leave subcells alone to shrink it. Nothing is said of a heuristic
-        # mode where no room is open.
+        # leave subcells alone to shrink it.
         head = (
             "the draw pass's metric solve of the wire length reached its work "
             "limit, 10 of CP-SAT's deterministic units"

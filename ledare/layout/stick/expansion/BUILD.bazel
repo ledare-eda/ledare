@@ -41,7 +41,6 @@ package_group(
         "//ledare/layout/stick",
         "//ledare/layout/stick/cases",
         "//ledare/layout/stick/expansion/...",
-        "//ledare/layout/stick/pin",
         "//scratch/...",
     ],
 )

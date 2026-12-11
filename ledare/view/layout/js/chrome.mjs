@@ -83,7 +83,6 @@ export function accentClassForStatement(kind) {
   if (
     kind === "single_cuts" ||
     kind === "two_cuts" ||
-    kind === "cut_choices" ||
     kind === "cut_rooms" ||
     kind === "cut_kept"
   ) {

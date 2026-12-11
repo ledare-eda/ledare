@@ -931,7 +931,6 @@ fn statement(statement: &Statement) -> P {
         StatementKind::ExactGap { a, b, length } => {
             ("exact_gap", vec![name(a), name(b), f(length)], k)
         }
-        StatementKind::CutChoices { mode } => ("cut_choices", vec![string(mode)], k),
         StatementKind::Meet { a, b } => ("meet", vec![contact_set(a), contact_set(b)], k),
         StatementKind::LineUp { a, b } => ("line_up", vec![contact_set(a), contact_set(b)], k),
         StatementKind::PassThrough { rows } => ("pass_through", rows.iter().map(name).collect(), k),

@@ -404,8 +404,8 @@ py_binary(
     ],
 )
 
-# native_access_test.py's `ContactCutsTest` and `CutChoicesTest`, built in
-# Rust (contact_cuts.rs): their requests, in the order that their Python
+# native_access_test.py's `ContactCutsTest` and its test of a via's cuts'
+# choices, built in Rust (contact_cuts.rs): their requests, in the order that their Python
 # tests made them, of the same inputs, on layouts of no rows of
 # segment_cases.py's bend's block, drawn as the tests drew them and their
 # statements checked by the statements' own check. A test's library of its

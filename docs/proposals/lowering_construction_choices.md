@@ -683,12 +683,12 @@ language rather than adding syntax to it:
   matched-device intent, Stick should express the electrical/matching intent
   rather than naming an alternative.
 - **Reconsidering `stick_pin` and `cuts = "two_x"` / `"two_y"` as a whole:**
-  [Pinning the lowering's choices](../stick_format.md#pinning-the-lowerings-choices)
-  (`stick_pin`) was added as a search-space lockfile when the solver sat near
-  build limits—inflating `folded_cascode.stk` from 457 to 764 lines and
-  `sampler.stk` from 91 to ~400 lines with `if pinned` boilerplate that also
-  freezes stale gaps and orientations across edits. Between PR #312, the
-  in-flight lowering speedups (~3.8× less CP-SAT deterministic work, 10–15×
+  pinning the lowering's choices (`stick_pin`, retired
+  [after step 4](#after-step-4)) was added as a search-space lockfile when the
+  solver sat near build limits—inflating `folded_cascode.stk` from 457 to 764
+  lines and `sampler.stk` from 91 to ~400 lines with `if pinned` boilerplate
+  that also freezes stale gaps and orientations across edits. Between PR #312,
+  the in-flight lowering speedups (~3.8× less CP-SAT deterministic work, 10–15×
   fewer multi-frame `open_orders`), and frame subcells, `stick_pin` may no
   longer earn its keep. Rather than building construction-site pinning into
   `stick_pin` (keep site-owned vias unpinned during Step 4), we will re-measure
@@ -952,6 +952,25 @@ The four procedural blocks of `framework_tests/private`'s `gates_reached`
 their drawn GDS byte for byte as with the mark (2026-12-11), and the host's
 fixture `reach.stk.star`'s expansion's golden gains the group and its provenance
 and loses the mark.
+
+## After step 4
+
+With step 4 and the lowering's speedups on `main`, the unpinned heavy blocks
+were measured again (2026-12-11, `-c opt`): the most work of a single frame's
+solve was `folded_cascode`'s, 4.35 of the build's 50.0 CP-SAT units;
+`current_dac` without its pins took 1.67 units and drew 740 nm less wire;
+`fd_ota_top_to_bottom`'s subcell `input_stage` without its pins drew in 1.63 s
+on gf180mcuD and 4.27 s on sky130A, and the slowest subcell in 6.91 s; and no
+block in `blocks/` used `stick_pin` or `cut_choices("heuristic")`. So both are
+retired ([decisions/routing.md](../internal/decisions/routing.md), "No tool pins
+what a free lowering chose back into a diagram, ..."): a block's
+`<block>_stick_pin` and its package `ledare/layout/stick/pin`, and the statement
+`cut_choices` with its heuristic mode, the exact solve now the only one.
+statements.proto reserves `Statement`'s field 18, and lowering.proto
+`RoomTaken.Mode`'s `HEURISTIC` and `OpenChoices.heuristic_rooms`. The statements
+of design intent and of a choice stay: `cuts = "one"`, `cuts = "two_x"` and
+`"two_y"`, `head_cuts = "one"`, `two_cuts` and `single_cuts`. No block's layout
+moves.
 
 ## Decided
 

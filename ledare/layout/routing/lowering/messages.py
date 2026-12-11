@@ -172,7 +172,6 @@ _CHOSEN: dict[str, lowering_pb2.CutChoice.Way] = {
 # What narrowed a room's ways before the solve (`RoomTaken.mode`).
 _MODES: dict[RoomMode, lowering_pb2.RoomTaken.Mode] = {
     "auto": lowering_pb2.RoomTaken.AUTO,
-    "heuristic": lowering_pb2.RoomTaken.HEURISTIC,
     "stated": lowering_pb2.RoomTaken.STATED,
 }
 # The side that a via's pads stand on of an item's shapes, as an order's
@@ -1282,7 +1281,6 @@ def _open_choices_message(open_: OpenChoices) -> lowering_pb2.OpenChoices:
     it."""
     return lowering_pb2.OpenChoices(
         rooms=open_.rooms,
-        heuristic_rooms=open_.heuristic_rooms,
         order_kinds=[
             lowering_pb2.OrderKinds(
                 first=g.first, second=g.second, pairs=g.pairs, relations=g.relations
@@ -1353,7 +1351,6 @@ def _open_choices_of(message: lowering_pb2.OpenChoices, field: str) -> OpenChoic
     )
     return OpenChoices(
         rooms=tuple(message.rooms),
-        heuristic_rooms=message.heuristic_rooms,
         order_kinds=tuple(groups.values()),
         pairs=tuple(OpenPair(tuple(p.items), p.relations) for p in message.pairs),
         row_gaps=message.row_gaps,

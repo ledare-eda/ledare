@@ -532,7 +532,7 @@ class DrawnLayout:
     `drawn_tech`), the `Expanded` that it drew (`expanded`), and of a
     diagram's subcells, each one's `Expanded`, in the order of their
     `choices` (`expansions`), so that a choice's names read in its
-    expansion's (ledare/layout/stick/pin/pin.py). None of it is a Python
+    expansion's. None of it is a Python
     `Layout`'s: the drawer places no rows on one, nor draws any."""
 
     library: cell_pb2.Library
@@ -1007,7 +1007,8 @@ class DiagramLayout:
     # Stick's front end, its expansion and the drawing program, which every
     # drawing holds to where `drawn` is given none, so that a tool that
     # draws a parent bounds its children's drawings too
-    # (ledare/layout/stick/pin/pin.py); None, unbounded, as a test's.
+    # (framework_tests/private/stick_draw_report.py); None, unbounded, as a
+    # test's.
     deadline: float | None = None
     _cache: dict[tuple[bytes, int, bytes], tuple[Pdk, Cell]] = field(
         default_factory=dict, repr=False, compare=False

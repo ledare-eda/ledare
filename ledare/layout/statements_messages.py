@@ -27,7 +27,6 @@ from ledare.layout.statements import (
     Alike,
     AllowUnrelatedConductors,
     Cleared,
-    CutChoices,
     LeastEnclosures,
     LeastEndCaps,
     LeastSpaces,
@@ -62,10 +61,6 @@ _RELATIONS: dict[str, statements_pb2.Ordered.Relation] = {
 _AXES: dict[str, statements_pb2.TwoCuts.Axis] = {
     "x": statements_pb2.TwoCuts.X,
     "y": statements_pb2.TwoCuts.Y,
-}
-_MODES: dict[str, statements_pb2.CutChoices.Mode] = {
-    "auto": statements_pb2.CutChoices.AUTO,
-    "heuristic": statements_pb2.CutChoices.HEURISTIC,
 }
 
 # The six relaxations, each the oneof's field that holds it, a
@@ -174,12 +169,6 @@ def message_of(statement: Stated) -> statements_pb2.Statement:
                 at=list(statement.at), along=_to(_AXES, statement.along, "along")
             )
         )
-    if isinstance(statement, CutChoices):
-        return statements_pb2.Statement(
-            cut_choices=statements_pb2.CutChoices(
-                mode=_to(_MODES, statement.mode, "mode")
-            )
-        )
     field = next(f for f, kind in _RELAXATIONS.items() if isinstance(statement, kind))
     message = statements_pb2.Statement()
     getattr(message, field).CopyFrom(
@@ -257,10 +246,6 @@ def _statement(message: statements_pb2.Statement) -> Stated:
         return TwoCuts(
             tuple(message.two_cuts.at),
             _back(_AXES, message.two_cuts.along, "statement.two_cuts.along"),
-        )
-    if kind == "cut_choices":
-        return CutChoices(
-            _back(_MODES, message.cut_choices.mode, "statement.cut_choices.mode")
         )
     if kind == "no_end_pads":
         relaxed = message.no_end_pads

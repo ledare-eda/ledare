@@ -16,9 +16,7 @@ use circuit_rust_proto::ledare::{
 use pdk_rust_proto::ledare::Pdk;
 
 use super::*;
-use crate::{
-    Alike, Axis, Coverage, CutChoices, Mode, Ordered, Relation, Shielded, Spaced, TwoCuts,
-};
+use crate::{Alike, Axis, Coverage, Ordered, Relation, Shielded, Spaced, TwoCuts};
 
 fn v(items: &[&str]) -> Vec<String> {
     items.iter().map(|s| s.to_string()).collect()
@@ -267,10 +265,6 @@ fn two(at: &[&str], along: Axis) -> Stated {
     Stated::TwoCuts(TwoCuts { at: v(at), along })
 }
 
-fn mode(mode: Mode) -> Stated {
-    Stated::CutChoices(CutChoices { mode })
-}
-
 fn side(via: &str, other: &str, layer: &str, shape: Option<i64>) -> Stated {
     Stated::Sided(Sided {
         via: via.into(),
@@ -353,7 +347,6 @@ fn techniques_are_stated_after_the_rows_and_the_rows_figures_before() {
     for statement in [
         single(&["bias"], &[]),
         two(&["v1"], Axis::X),
-        mode(Mode::Heuristic),
         declined(&[], "w"),
         allowed(&["M1", "M2"]),
         Stated::Ordered(Ordered {
@@ -733,28 +726,10 @@ fn single_cuts_name_nets_of_the_block_and_each_net_or_via_once() {
 }
 
 #[test]
-fn two_cuts_cuts_modes_and_sides_are_stated_once() {
+fn two_cuts_and_sides_are_stated_once() {
     let (package, tech) = (block(intents()), sky130());
     let placed = rows();
     let at = layout(&package, &tech, Some(&placed));
-    let auto = mode(Mode::Auto);
-    let heuristic = mode(Mode::Heuristic);
-    assert_eq!(
-        problem(
-            &at,
-            std::slice::from_ref(&auto),
-            std::slice::from_ref(&heuristic)
-        ),
-        format!("blk: {heuristic}: the cuts' mode is stated already, by {auto}")
-    );
-    assert_eq!(
-        problem(
-            &at,
-            std::slice::from_ref(&auto),
-            std::slice::from_ref(&auto)
-        ),
-        ""
-    );
     let first = two(&["v1", "v2"], Axis::X);
     let second = two(&["v2", "v3"], Axis::Y);
     assert_eq!(
@@ -1272,7 +1247,6 @@ fn the_vias_statements_come_before_a_lowering_draws_them() {
     for (statement, what) in [
         (single(&["bias"], &["v1"]), "single cuts at vias"),
         (two(&["v1"], Axis::X), "the vias' cuts"),
-        (mode(Mode::Heuristic), "the vias' cuts"),
         (side("v1", "w1", "m1", None), "the vias' pads' sides"),
     ] {
         assert_eq!(

@@ -768,7 +768,7 @@ pub struct CoupledGroup {
 /// `CutChoice` (`merge_coupled_component`), shared between `coupled_rows`
 /// objective accounting and `site_decide::merge_coupled_choices` projection.
 /// `via_order` maps via names to their graph order so `name`, `members`, and
-/// `line` match plain `via_choices::cut_choices` / `line_axis` (which reads
+/// `line` match plain `via_choices::choices_of_cuts` / `line_axis` (which reads
 /// the group's earliest via in graph order).
 pub fn merge_coupled_component(
     groups: &[&CoupledGroup],

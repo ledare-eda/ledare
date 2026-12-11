@@ -8,7 +8,7 @@
 //! (`block_width_problem`, `block_same_metal_problem`, `spaced_from_shield`,
 //! the routed problems) and with a shape drawn as its routing
 //! (`generated_problem`); what a block's statements state (`single_nets`,
-//! `single_vias`, `stated_two_cut_vias`, `cut_mode`); a schematic's MOSFETs
+//! `single_vias`, `stated_two_cut_vias`); a schematic's MOSFETs
 //! and a matched group's gates and shares of them under metal (`mosfets`,
 //! `gates`, `shares`, `covered_area`) and the conductors on which those
 //! shares are further apart than equal metal allows (`unequal_shares`);
@@ -71,7 +71,7 @@ use num_traits::{ToPrimitive, Zero};
 use python_format::{format_g, format_general, true_divide};
 use spacing::Shape;
 use statements_rust_proto::ledare as messages;
-use statements_rust_proto::ledare::{cut_choices, ordered, same_metal, statement, two_cuts};
+use statements_rust_proto::ledare::{ordered, same_metal, statement, two_cuts};
 use tech::{Error, Tech};
 
 mod state;
@@ -415,30 +415,6 @@ pub struct TwoCuts {
     pub along: Axis,
 }
 
-/// The modes of the cuts' choice (the old statements.py's `CUT_MODES`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Mode {
-    Auto,
-    Heuristic,
-}
-
-impl Mode {
-    pub fn word(self) -> &'static str {
-        match self {
-            Mode::Auto => "auto",
-            Mode::Heuristic => "heuristic",
-        }
-    }
-}
-
-/// How the lowering chooses its vias' cuts (`CutChoices`).
-///
-/// Mirrored: `ledare.layout.statements.CutChoices`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct CutChoices {
-    pub mode: Mode,
-}
-
 /// The six statements that keep one of G13's minima (`RELAXATIONS`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Relaxed {
@@ -579,7 +555,6 @@ pub enum Stated {
     AllowUnrelatedConductors(AllowUnrelatedConductors),
     Ordered(Ordered),
     TwoCuts(TwoCuts),
-    CutChoices(CutChoices),
     Sided(Sided),
 }
 
@@ -1095,9 +1070,6 @@ pub enum Written {
         at: Value,
         along: Value,
     },
-    CutChoices {
-        mode: Value,
-    },
     Sided {
         via: Value,
         other: Value,
@@ -1158,7 +1130,6 @@ impl Written {
             Written::AllowUnrelatedConductors { .. } => Kind::AllowUnrelatedConductors,
             Written::Ordered { .. } => Kind::Ordered,
             Written::TwoCuts { .. } => Kind::TwoCuts,
-            Written::CutChoices { .. } => Kind::CutChoices,
             Written::Sided { .. } => Kind::Sided,
         }
     }
@@ -1197,7 +1168,6 @@ impl Written {
                 layers,
             } => vec![Some(first), Some(second), Some(relation), Some(layers)],
             Written::TwoCuts { at, along } => vec![Some(at), Some(along)],
-            Written::CutChoices { mode } => vec![Some(mode)],
             Written::Sided {
                 via,
                 other,
@@ -1321,7 +1291,6 @@ impl Written {
             Written::TwoCuts { at, along } => {
                 format!("two_cuts(at={}, along={})", at.side_text()?, along.repr()?)
             }
-            Written::CutChoices { mode } => format!("cut_choices({})", mode.repr()?),
             Written::Sided {
                 via,
                 other,
@@ -1397,12 +1366,6 @@ impl fmt::Display for SingleCuts {
 impl fmt::Display for TwoCuts {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         Stated::TwoCuts(self.clone()).fmt(f)
-    }
-}
-
-impl fmt::Display for CutChoices {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        Stated::CutChoices(*self).fmt(f)
     }
 }
 
@@ -1499,9 +1462,6 @@ pub fn written(statement: &Stated) -> Written {
         Stated::TwoCuts(x) => Written::TwoCuts {
             at: t(&x.at),
             along: s(x.along.word()),
-        },
-        Stated::CutChoices(x) => Written::CutChoices {
-            mode: s(x.mode.word()),
         },
         Stated::Sided(x) => Written::Sided {
             via: s(&x.via),
@@ -1694,14 +1654,6 @@ pub fn to_message(statement: &Stated) -> messages::Statement {
             .into(),
             ..Default::default()
         })),
-        Stated::CutChoices(c) => statement::Kind::CutChoices(Box::new(messages::CutChoices {
-            mode: match c.mode {
-                Mode::Auto => cut_choices::Mode::AUTO,
-                Mode::Heuristic => cut_choices::Mode::HEURISTIC,
-            }
-            .into(),
-            ..Default::default()
-        })),
         Stated::Sided(d) => statement::Kind::Sided(Box::new(messages::Sided {
             via: d.via.clone(),
             other: d.other.clone(),
@@ -1841,15 +1793,6 @@ fn statement_of(message: &messages::Statement) -> Result<Stated, String> {
             Stated::TwoCuts(TwoCuts {
                 at: strings(&t.at),
                 along: word(t.along.to_i32(), &known, "statement.two_cuts.along")?,
-            })
-        }
-        Some(statement::Kind::CutChoices(c)) => {
-            let known = [
-                (cut_choices::Mode::AUTO as i32, Mode::Auto),
-                (cut_choices::Mode::HEURISTIC as i32, Mode::Heuristic),
-            ];
-            Stated::CutChoices(CutChoices {
-                mode: word(c.mode.to_i32(), &known, "statement.cut_choices.mode")?,
             })
         }
         Some(statement::Kind::LeastWidths(r)) => relaxed(Relaxed::LeastWidths, r),
@@ -2234,18 +2177,6 @@ pub fn checked(statement: &Written) -> Result<Result<Option<Stated>, Refusal>, F
                 return unheld();
             };
             typed(Stated::TwoCuts(TwoCuts { at: vias, along }))
-        }
-        Written::CutChoices { mode } => {
-            if !among(mode, &["auto", "heuristic"])? {
-                return wrong(
-                    "\"auto\", one cut or two along either axis, or \"heuristic\", one cut or \
-                     two along the wires' axis",
-                );
-            }
-            let Some(mode) = of(mode, &[Mode::Auto, Mode::Heuristic], Mode::word) else {
-                return unheld();
-            };
-            typed(Stated::CutChoices(CutChoices { mode }))
         }
         Written::Ordered {
             first,
@@ -2761,18 +2692,6 @@ pub fn stated_two_cut_vias(stated: &[Stated]) -> Vec<(String, (Axis, &TwoCuts))>
         }
     }
     found
-}
-
-/// The mode in which the lowering chooses the vias' cuts, as `stated`
-/// states it, auto where it doesn't (`cut_mode`).
-pub fn cut_mode(stated: &[Stated]) -> Mode {
-    stated
-        .iter()
-        .find_map(|s| match s {
-            Stated::CutChoices(c) => Some(c.mode),
-            _ => None,
-        })
-        .unwrap_or(Mode::Auto)
 }
 
 /// `module`'s netlist, an empty one where it is SPICE text, as Python reads
