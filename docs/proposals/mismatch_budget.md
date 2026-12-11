@@ -84,9 +84,12 @@ A look also has what a budget target of its own would have to build:
 - call ids by query, with each call's seed and status in `calls.arrow`;
 - each measured call's fields in `figures.arrow`.
 
-Its query in which every device varies plans the check's requests at the check's
-conditions. Where the build maps paths and a cache holds the check's sessions, a
-cache answers them ([looks.md](../looks.md#what-a-look-builds)).
+Its query in which every device varies plans the check's simulations at the
+check's conditions. A session is the check's only where its whole request is: a
+transient's is, while an OP or AC session of the check may merge members that
+the look doesn't plan ([Sessions and cache reuse](#sessions-and-cache-reuse)).
+Where a session is the check's, the build maps paths and a cache holds it, the
+cache answers it ([looks.md](../looks.md#what-a-look-builds)).
 
 ## The model
 
@@ -207,13 +210,15 @@ each with its value and unit, by query and call id, with no seed
 conditions, so a condition has one index in all of them. A script that
 `<name>_python` runs ([looks.md](../looks.md#name_python)):
 
-1. joins the two tables on query and call, and keeps the calls of the budget's
-   measure, `runs`;
+1. starts from the rows of `calls.arrow` of the budget's measure, `runs`, and
+   left-joins, on query and call, the rows of `figures.arrow` of the fields that
+   the figure reads, so that a failed call, which has no figures, keeps its row;
 2. pairs the calls by condition index and seed across the queries;
-3. computes each sample's figure from its fields as the expectation writes it,
+3. computes each sample's figure from those fields as the expectation writes it,
    such as the charge pump's `vbp.at[2] - vbp.at[1] - (vbn.at[2] - vbn.at[1])`.
-   A measured call may still leave a field unset (`value` null), which gives
-   that sample no figure;
+   A sample has no figure where its call's `status` isn't `measured`, or a field
+   that the figure reads is absent or null; a field that the figure doesn't
+   read, as the comparator's `loop_gain`, matters to nothing;
 4. computes the budget's figures from them.
 
 Every standard deviation, variance and covariance below is of at least two
@@ -521,15 +526,16 @@ ledare_look(
 
 `bazel run :skew_budget_python -- skew_budget.py` builds the schematic's tables
 and runs the script on them. The `_postlayout` target does the same on the
-extracted netlist. `full` plans the check's 40 samples, whose requests are the
-check's: where the build maps paths and a cache holds the check's sessions, a
-cache answers them. The four masked queries solve 40 samples each, in their
-PDK's chunks of seeds, and the baseline one chunk. The script computes each
-sample's skew from the four `signals` fields, then the isolated spreads, the
-shares over the cover of `feet`, `first_gates`, `caps` and `rest`, and the
-residual. Comparing the two netlists' tables shows how each group's spread moved
-from schematic to extracted. If the residual grows after layout, the same file
-with `without` queries added shows the interactions.
+extracted netlist. `full` plans the check's 40 samples of `aligned`, a transient
+whose sessions merge nothing, so its requests are the check's: where the build
+maps paths and a cache holds the check's sessions, a cache answers them. The
+four masked queries solve 40 samples each, in their PDK's chunks of seeds, and
+the baseline one chunk. The script computes each sample's skew from the four
+`signals` fields, then the isolated spreads, the shares over the cover of
+`feet`, `first_gates`, `caps` and `rest`, and the residual. Comparing the two
+netlists' tables shows how each group's spread moved from schematic to
+extracted. If the residual grows after layout, the same file with `without`
+queries added shows the interactions.
 
 ### Comparator, by leaving each child out
 
@@ -661,16 +667,19 @@ existing simulation request, session digest or spec report.
      `without = []`, a duplicate, a path under another, a path's syntax), and a
      spec's refusal of either keyword;
    - `spec_lowered` and the planner: a masked population's conditions carry the
-     mask to the compiler. A check's plans are unchanged: the solver gate's
-     `pool_gate` compares the pools that exist on both revisions, as the new
-     looks' pools exist on one alone and the look tests below cover them;
+     mask to the compiler. A check's plans are unchanged: `pool_gate list` on
+     main and on the step's head, in the same scope less the step's new look
+     pools, which its query takes as exclusions, then `pool_gate compare` of the
+     two listings, which fails on any pool added or removed. The look tests
+     below cover the new pools;
    - in `ledare/tests/look_test`, cheap enough for `//...`, a look of a fixture
      with two varying devices: a full query, a baseline at `seeds = [1]` and
      another at every seed, each device alone, and `without` each. The test
      reads the tables and shows the one-seed baseline's single call for each
      condition, the every-seed baseline's equal figures, each device alone
-     equal, seed for seed, to `without` the other, as the two deal alike, and
-     the full query's sessions in the check's first round;
+     equal, seed for seed, to `without` the other, as the two deal alike, and,
+     of a measure whose analyses share no session, so that the check merges
+     nothing into them, the full query's sessions in the check's first round;
    - a look of an unfinished block's `_library` target through the public macro,
      of the schematic and with `postlayout = True`.
 
