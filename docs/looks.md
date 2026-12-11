@@ -244,9 +244,12 @@ null where its type gave none. A plot without a name is known by its place, its
 - **A name that no simulation of the query's calls has is an error**, refused by
   the name, with the names that their types gave. `<name>_check` holds the names
   against the first stage's simulations where it plans the first round, and
-  refuses one that none has where no call's type searches. A name that only a
-  later stage of a search may have, as `"fine scan"`, is held when the tables
-  are built ([The check](#the-check)).
+  refuses one that none has where every call that the query exports is in that
+  round and no call's type searches. Otherwise the names are held when the
+  tables are built: a name that only a later stage of a search may have, as
+  `"fine scan"`, and a name of a query whose calls the round doesn't plan, as a
+  query after layout of a test that the round before layout leaves to the check
+  after layout ([The check](#the-check)).
 - **With `keep_bias_point = True`**, the names choose which simulations'
   captures are exported, and their devices.
 - **An activity's simulations have no names**, so a query of an activity takes
@@ -710,10 +713,11 @@ query's name: an activity's `where`, and a path that its pool doesn't save, as
 it reads nothing of the electromigration pool; a term that a capture doesn't
 hold, a window outside what a plot stored, a term or a window of what a search
 plans after its first stage, a name that no simulation of the first stage has of
-a query of a search, the terms and the window of a query after layout of a test
-that the round before layout doesn't plan, as the StrongARM's `gradient`, and a
-path that only the extracted netlist has, a piece of a wire, which
-`<name>_check` names as left there.
+a query of a search or of a query whose calls the first round doesn't all plan,
+the terms and the window of a query after layout of a test that the round before
+layout doesn't plan, as the StrongARM's `gradient`, and a path that only the
+extracted netlist has, a piece of a wire, which `<name>_check` names as left
+there.
 
 ## The tables
 
