@@ -2394,13 +2394,15 @@ of the layout: a strap on m2 between two frames whose middle rail is taken on to
 columns on m2 in the gap joins them on the strap, as the rail's metal under the
 strap would meet it unjoined, and a column on m2 under a strap on m3 between two
 frames 10 µm apart may land on either. The columns beyond one end all join one
-way. A `cuts` or `no_end_pads(at = ...)` that names such a column's join on the
-rail names its via either way, so a column on the strap's own layer, which has
-no via there, then stays on the rail's metal. Where the strap's next join is in
-brackets with the rail, a column stands beyond it or the strap lists it too, or
-the rail runs on to the cell's edge at that end, the rail's metal is taken on as
-written, and where the lowering can't keep it apart from the strap's, its
-failure says so: list the column in the strap rather than the rail, as
+way, and so do those beyond both ends of one strap between two rails taken on
+toward each other: each on its own rail's metal, or all on the strap. A `cuts`
+or `no_end_pads(at = ...)` that names such a column's join on the rail names its
+via either way, so a column on the strap's own layer, which has no via there,
+then stays on the rail's metal. Where the strap's next join is in brackets with
+the rail, a column stands beyond it or the strap lists it too, or the rail runs
+on to the cell's edge at that end, the rail's metal is taken on as written, and
+where the lowering can't keep it apart from the strap's, its failure says so:
+list the column in the strap rather than the rail, as
 `strap("vss", ground_b, vss_ol, ground_o, layer = "m2")` with
 `ground_o := rail("vss", ...)` listing no `vss_ol`, or take the rail on to no
 column beyond that end.

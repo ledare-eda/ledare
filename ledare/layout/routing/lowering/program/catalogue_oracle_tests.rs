@@ -35,8 +35,9 @@ use passes::{Lowered, Stopped, first, release_context};
 use placed_rust_proto::ledare::rows as placed;
 use results::Drawn;
 use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as StatementKind;
+use statements_rust_proto::ledare::ordered::Relation;
 use statements_rust_proto::ledare::two_cuts::Axis as CutsAxis;
-use statements_rust_proto::ledare::{Statement, TwoCuts};
+use statements_rust_proto::ledare::{Ordered, Statement, TwoCuts};
 use tech::Tech;
 use traces::Untraced;
 
@@ -1714,15 +1715,20 @@ fn feet_branching_benchmark() {
 /// A strap on m3 from a column's via `c`, at x = -4000, to its landing `L`
 /// on a tap row's rail of vss, from -1000 to 1000 across, and a column `v`
 /// on m2 beyond the rail's left end, at -2500, up from its station `v@g` to
-/// `vt`: the catalogue's rail's end's family instantiated as the site `s`,
-/// `v` on the rail's metal taken on from its end's pin `e`, or on the strap
-/// by a via up from m2.
+/// `vt`, a via up to an m3 pin: the catalogue's rail's end's family
+/// instantiated as the site `s`, `v` on the rail's metal taken on from its
+/// end's pin `e`, or on the strap by a via up from m2.
 fn rail_end_site(pdk: &str) -> lowering::Request {
+    rail_end_up_to(pdk, |m| anchor(m, "vt", "vss", (-2500, 3000)))
+}
+
+/// [`rail_end_site`], its column `v` up to `vt` as `top` makes it.
+fn rail_end_up_to(pdk: &str, top: impl FnOnce(&mut lowering::Request)) -> lowering::Request {
     let mut m = empty(pdk);
     net(&mut m, "vss");
     request_testing::rail_rows(&mut m, -170, 170);
     anchor(&mut m, "c", "vss", (-4000, 0));
-    anchor(&mut m, "vt", "vss", (-2500, 3000));
+    top(&mut m);
     let end = request_testing::pin("e", "tap.rail", graph::pin::NativeArea::OFF);
     let g = the_graph(&mut m);
     g.nodes.extend([
@@ -1773,5 +1779,61 @@ fn a_rails_end_site_draws_its_column_on_the_rails_metal_or_on_the_strap() {
         wire(&mut m, "w", "m1", ("w0", "w1"), Direction::UP);
         let drawn = oracle(&format!("rail end crossed/{pdk}"), &m).expect("a drawing");
         assert_eq!(chose(&drawn, "s"), "on_strap_from_below", "{pdk}");
+    }
+}
+
+/// [`rail_end_site`], its column `v` up to `vt`, a pin of m2 as wide as the
+/// column, and a bound `row.b` from 800 to 2000 high, its right edge at
+/// `x`, which the layout states left of `v` on m2: an order of two base
+/// items, which `v`'s station's via, of whichever alternative, widens on
+/// m2, by the via's pad as it stands at the station.
+fn rail_end_bounded(pdk: &str, x: i64) -> lowering::Request {
+    let half = if pdk == "sky130A" { 70 } else { 140 };
+    let mut m = rail_end_up_to(pdk, |m| {
+        pin(
+            m,
+            "vt",
+            "vss",
+            "m2",
+            (-2500 - half, 2600, -2500 + half, 3000),
+        );
+    });
+    bound_across(&mut m, "b", (-9000, x), (800, 2000));
+    m.stated.push(Statement {
+        kind: Some(StatementKind::Ordered(Box::new(Ordered {
+            first: "row.b".into(),
+            second: "v".into(),
+            relation: Relation::LEFT_OF.into(),
+            layers: vec!["m2".into()],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    m
+}
+
+#[test]
+fn a_stated_order_of_base_items_holds_as_the_alternative_draws_it() {
+    // The bound's right edge, and the alternative that the joint solve
+    // takes, none where neither draws: as the station's via's pad widens
+    // the column toward the bound, the via up to the strap stops holding
+    // the order first on sky130A, and the rail's metal taken on first on
+    // gf180mcuD, where it also ends a line.
+    let cases: [(&str, i64, Option<&str>); 6] = [
+        ("sky130A", -2900, Some("on_strap_from_below")),
+        ("sky130A", -2810, Some("separate_left")),
+        ("sky130A", -2780, None),
+        ("gf180mcuD", -3300, Some("separate_left")),
+        ("gf180mcuD", -3200, Some("on_strap_from_below")),
+        ("gf180mcuD", -3100, None),
+    ];
+    for (pdk, x, expected) in cases {
+        let m = rail_end_bounded(pdk, x);
+        let drawn = oracle(&format!("rail end bounded at {x}/{pdk}"), &m);
+        assert_eq!(
+            drawn.as_ref().map(|d| chose(d, "s")),
+            expected,
+            "{pdk} at {x}"
+        );
     }
 }

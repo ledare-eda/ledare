@@ -1722,6 +1722,40 @@ pub fn chained_item_name(site: &str, alternative: &str, instance: &str, id: &str
     format!("{site}.{alternative}.{instance}.{id}")
 }
 
+/// What each instance of a chained site takes in one of the site's
+/// alternatives (`Taking`): the alternative's name, and the family's
+/// alternative that each instance takes, by the instance's key. Of a site
+/// whose instances all take one alternative, it is that alternative's
+/// name; instances of a line that stand either side of the family's own
+/// asymmetry, as columns beyond a rail's end at each end of a strap's
+/// span, each take their own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Taking {
+    pub name: String,
+    pub taken: BTreeMap<String, String>,
+}
+
+/// The takings of a chained site whose instances, by their keys `keys`,
+/// all take the same alternative of `family`, one for each of its
+/// alternatives (`uniformly`).
+pub fn uniformly<'a>(
+    family: &ConstructionFamily,
+    keys: impl IntoIterator<Item = &'a str> + Clone,
+) -> Vec<Taking> {
+    family
+        .alternatives
+        .iter()
+        .map(|a| Taking {
+            name: a.name.clone(),
+            taken: keys
+                .clone()
+                .into_iter()
+                .map(|k| (k.to_string(), a.name.clone()))
+                .collect(),
+        })
+        .collect()
+}
+
 /// `family` instantiated as one site `site` of several instances, each a
 /// key and its bindings, as a family of one column along a line takes each
 /// of several columns, one after another, an instance's slots bound to
@@ -1736,6 +1770,21 @@ pub fn chained(
     site: &str,
     instances: &[(String, Bindings)],
 ) -> Result<graph::Site, String> {
+    let takings = uniformly(family, instances.iter().map(|(k, _)| k.as_str()));
+    chained_taking(family, site, instances, &takings)
+}
+
+/// [`chained`], each of the site's alternatives one of `takings`, in which
+/// each instance takes the family's alternative that it names
+/// (`chained_taking`): offered where every instance offers the alternative
+/// that it takes, its tier the greatest of theirs, its items named by the
+/// site's alternative (`chained_item_name`).
+pub fn chained_taking(
+    family: &ConstructionFamily,
+    site: &str,
+    instances: &[(String, Bindings)],
+    takings: &[Taking],
+) -> Result<graph::Site, String> {
     if instances.is_empty() {
         return Err(format!("site {}: has no instance", quoted(site)));
     }
@@ -1745,20 +1794,37 @@ pub fn chained(
         .map(|s| s.vias.clone())
         .unwrap_or_default();
     let mut alternatives = Vec::new();
-    for alternative in &family.alternatives {
-        if !instances
-            .iter()
-            .all(|(_, b)| offered(family, alternative, b))
-        {
-            continue;
+    'takings: for taking in takings {
+        let mut taken: Vec<&Construction> = Vec::with_capacity(instances.len());
+        for (key, bindings) in instances {
+            let Some(name) = taking.taken.get(key) else {
+                return Err(format!(
+                    "site {}'s alternative {} takes nothing of the instance {}",
+                    quoted(site),
+                    quoted(&taking.name),
+                    quoted(key)
+                ));
+            };
+            let Some(alternative) = family.alternatives.iter().find(|a| &a.name == name) else {
+                return Err(format!(
+                    "site {}: {} has no alternative {}",
+                    quoted(site),
+                    quoted(&family.name),
+                    quoted(name)
+                ));
+            };
+            if !offered(family, alternative, bindings) {
+                continue 'takings;
+            }
+            taken.push(alternative);
         }
-        let alt = alternative.name.as_str();
+        let alt = taking.name.as_str();
         let mut made = graph::Alternative {
-            name: alternative.name.clone(),
-            preference_tier: alternative.preference_tier,
+            name: taking.name.clone(),
+            preference_tier: taken.iter().map(|a| a.preference_tier).max().unwrap_or(0),
             ..Default::default()
         };
-        for (key, bindings) in instances {
+        for ((key, bindings), alternative) in instances.iter().zip(taken) {
             let name = move |id: &str| chained_item_name(site, alt, key, id);
             let namer = Namer {
                 bindings,
@@ -1845,24 +1911,108 @@ pub fn chained_image(
     onto: &graph::Site,
     keys: &[(String, String)],
 ) -> Result<graph::SiteImage, String> {
-    image_paired(
+    let from_takings = uniformly(family, keys.iter().map(|(k, _)| k.as_str()));
+    let onto_takings = uniformly(family, keys.iter().map(|(_, k)| k.as_str()));
+    chained_image_taking(
         family,
         transform,
         correspondence,
-        from,
-        onto,
-        &|a, b, map| {
-            keys.iter()
-                .flat_map(|(kf, ko)| {
+        (from, &from_takings),
+        (onto, &onto_takings),
+        keys,
+    )
+}
+
+/// [`chained_image`] of chained sites whose instances take what their
+/// takings say (`chained_taking`): each alternative of `from` mapped onto
+/// the alternative of `onto` in which each instance takes the image, as the
+/// family's symmetry maps it, of what the instance that `keys` pairs with
+/// it takes in `from`'s, each node of each instance's paired with its
+/// image's; refused where `onto` offers no such alternative.
+pub fn chained_image_taking(
+    family: &ConstructionFamily,
+    transform: Transform,
+    correspondence: &str,
+    (from, from_takings): (&graph::Site, &[Taking]),
+    (onto, onto_takings): (&graph::Site, &[Taking]),
+    keys: &[(String, String)],
+) -> Result<graph::SiteImage, String> {
+    let taking_of = |takings: &'_ [Taking], site: &graph::Site, name: &str| {
+        takings
+            .iter()
+            .find(|t| t.name == name)
+            .cloned()
+            .ok_or_else(|| {
+                format!(
+                    "site {}'s alternative {} has no taking",
+                    quoted(&site.name),
+                    quoted(name)
+                )
+            })
+    };
+    let mut alternatives = Vec::new();
+    for a in &from.alternatives {
+        let taking = taking_of(from_takings, from, &a.name)?;
+        // Of each pair of instances, the map of what `from`'s takes.
+        let mut maps: Vec<(&str, &str, &ConstructionImage)> = Vec::with_capacity(keys.len());
+        for (kf, ko) in keys {
+            let taken = taking.taken.get(kf).ok_or_else(|| {
+                format!("site {} has no instance {}", quoted(&from.name), quoted(kf))
+            })?;
+            maps.push((kf, ko, mapped(family, transform, taken)?));
+        }
+        let mut found = None;
+        for b in &onto.alternatives {
+            let there = taking_of(onto_takings, onto, &b.name)?;
+            if maps
+                .iter()
+                .all(|(_, ko, map)| there.taken.get(*ko) == Some(&map.to))
+            {
+                found = Some(b);
+                break;
+            }
+        }
+        let Some(b) = found else {
+            let to: Vec<&str> = maps.iter().map(|(_, _, m)| m.to.as_str()).collect();
+            return Err(format!(
+                "site {}'s alternative {} maps onto {} under {transform:?}, which {} doesn't offer",
+                quoted(&from.name),
+                quoted(&a.name),
+                to.iter().map(|t| quoted(t)).collect::<Vec<_>>().join(", "),
+                quoted(&onto.name)
+            ));
+        };
+        alternatives.push(graph::AlternativeImage {
+            alternative: a.name.clone(),
+            image: b.name.clone(),
+            nodes: maps
+                .iter()
+                .flat_map(|(kf, ko, map)| {
                     map.nodes.iter().map(move |p| graph::Pair {
-                        first: chained_item_name(&from.name, a, kf, &p.first),
-                        second: chained_item_name(&onto.name, b, ko, &p.second),
+                        first: chained_item_name(&from.name, &a.name, kf, &p.first),
+                        second: chained_item_name(&onto.name, &b.name, ko, &p.second),
                         ..Default::default()
                     })
                 })
-                .collect()
-        },
-    )
+                .collect(),
+            ..Default::default()
+        });
+    }
+    if alternatives.len() != onto.alternatives.len() {
+        return Err(format!(
+            "site {} offers {} alternatives and its image {} {}, where each maps onto one",
+            quoted(&from.name),
+            alternatives.len(),
+            quoted(&onto.name),
+            onto.alternatives.len()
+        ));
+    }
+    Ok(graph::SiteImage {
+        correspondence: correspondence.into(),
+        site: onto.name.clone(),
+        alternatives,
+        ..Default::default()
+    })
 }
 
 /// The chained sites `a` and `b` of `family` made each other's images, as
@@ -1876,17 +2026,69 @@ pub fn chained_images(
     b: Option<&mut graph::Site>,
     keys: &[(String, String)],
 ) -> Result<(), String> {
+    let firsts = uniformly(family, keys.iter().map(|(k, _)| k.as_str()));
+    let seconds = uniformly(family, keys.iter().map(|(_, k)| k.as_str()));
     match b {
-        Some(b) => {
+        Some(b) => chained_images_taking(
+            family,
+            transform,
+            correspondence,
+            (a, &firsts),
+            Some((b, &seconds)),
+            keys,
+        ),
+        None => {
+            let mut both = firsts;
+            for (t, s) in both.iter_mut().zip(seconds) {
+                t.taken.extend(s.taken);
+            }
+            chained_images_taking(family, transform, correspondence, (a, &both), None, keys)
+        }
+    }
+}
+
+/// [`chained_images`] of chained sites whose instances take what their
+/// takings say (`chained_image_taking`).
+pub fn chained_images_taking(
+    family: &ConstructionFamily,
+    transform: Transform,
+    correspondence: &str,
+    (a, a_takings): (&mut graph::Site, &[Taking]),
+    b: Option<(&mut graph::Site, &[Taking])>,
+    keys: &[(String, String)],
+) -> Result<(), String> {
+    match b {
+        Some((b, b_takings)) => {
             let back: Vec<(String, String)> =
                 keys.iter().map(|(x, y)| (y.clone(), x.clone())).collect();
-            let there = chained_image(family, transform, correspondence, a, b, keys)?;
-            let again = chained_image(family, transform, correspondence, b, a, &back)?;
+            let there = chained_image_taking(
+                family,
+                transform,
+                correspondence,
+                (&*a, a_takings),
+                (&*b, b_takings),
+                keys,
+            )?;
+            let again = chained_image_taking(
+                family,
+                transform,
+                correspondence,
+                (&*b, b_takings),
+                (&*a, a_takings),
+                &back,
+            )?;
             a.images.push(there);
             b.images.push(again);
         }
         None => {
-            let own = chained_image(family, transform, correspondence, a, a, keys)?;
+            let own = chained_image_taking(
+                family,
+                transform,
+                correspondence,
+                (&*a, a_takings),
+                (&*a, a_takings),
+                keys,
+            )?;
             a.images.push(own);
         }
     }

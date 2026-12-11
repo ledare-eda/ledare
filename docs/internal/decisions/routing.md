@@ -5234,32 +5234,36 @@ deltas, plus guarded keep-off (`keep_off_guarded`, covering both MP.10's 1%
 budget and shared `Shares` balances), guarded open orders and cross-orbit
 cut-array Rules 1 and 2 (`site_orders`, with base-via `$room.*`/`$pad.*`
 override reconciliation and `Constraints::relax_edges` run before keep-off and
-open-order discovery), and joint cut choices (`via_rows::choose_cuts_guarded`,
-including an O(|comp|) linear encoding for same-`base_choices` multi-orbit
-coupled groups). The one CP-SAT solve ranks `sum_S preference_tier(alt_S)`
-strictly below all existing objective levels and projects the winning `Decision`
-directly onto `sites::materialized(..., complete = true)` (with
-`canonicalize_merged_runs`) and into either `Lowered::Decision` or the unchanged
-`draw_pass` with no second decide solve. Plain graphs without `Graph.sites`
-never enter `sites_first`. See [site_lowering.md](../site_lowering.md) for the
-full internal API contract and explicit scope boundaries (per-orbit
-`room_targets`, linear `covered_equally` summation, co-active coupled
-`line_axis` fallback, eliminated base rooms, and the 256-state heterogeneous
-bound). *Rejected:* running black-box `assembly::lower` across O(M² × A²) pairs
-of orbits (scales poorly on multi-site blocks and repeats full assembly hundreds
-of times); deduplicating constraints by `#`-wildcarded string `form()` matching
-(fragile across row wording changes); solving CP-SAT a second time on the
-materialized plain graph (doubles solve time on site-bearing blocks); pure
-`OnlyEnforceIf` on private edges, inactive pinning, and `$site_length` without
-unconditional LP bounds (leaves CP-SAT's LP relaxation unbounded across sites
-and causes exponential branching on 10+ sites); an enforced `v == 0` alone for a
-coordinate that the alternative's model bounds on one side only, such as a via's
-height on a track between rows whose gap is free (CP-SAT's relaxation drops a
-row of one variable under a literal, and with the objective's first level a lone
-binary its search walked the coordinate's domain a value at a time to the decide
-pass's work limit, the construction qualification's `two_x` dead zones);
-enumerating a Cartesian product over all orbits in collector-track coupled cut
-groups (blows up exponentially on 15–20 finger rows).
+open-order discovery), the layout's stated orders of base items as the
+alternative's shapes stand them, which its own model doesn't state
+(`site_decide::base_orders_held`; "An alternative's model states only the
+layout's orders that name its own items, ..."), and joint cut choices
+(`via_rows::choose_cuts_guarded`, including an O(|comp|) linear encoding for
+same-`base_choices` multi-orbit coupled groups). The one CP-SAT solve ranks
+`sum_S preference_tier(alt_S)` strictly below all existing objective levels and
+projects the winning `Decision` directly onto
+`sites::materialized(..., complete = true)` (with `canonicalize_merged_runs`)
+and into either `Lowered::Decision` or the unchanged `draw_pass` with no second
+decide solve. Plain graphs without `Graph.sites` never enter `sites_first`. See
+[site_lowering.md](../site_lowering.md) for the full internal API contract and
+explicit scope boundaries (per-orbit `room_targets`, linear `covered_equally`
+summation, co-active coupled `line_axis` fallback, eliminated base rooms, and
+the 256-state heterogeneous bound). *Rejected:* running black-box
+`assembly::lower` across O(M² × A²) pairs of orbits (scales poorly on multi-site
+blocks and repeats full assembly hundreds of times); deduplicating constraints
+by `#`-wildcarded string `form()` matching (fragile across row wording changes);
+solving CP-SAT a second time on the materialized plain graph (doubles solve time
+on site-bearing blocks); pure `OnlyEnforceIf` on private edges, inactive
+pinning, and `$site_length` without unconditional LP bounds (leaves CP-SAT's LP
+relaxation unbounded across sites and causes exponential branching on 10+
+sites); an enforced `v == 0` alone for a coordinate that the alternative's model
+bounds on one side only, such as a via's height on a track between rows whose
+gap is free (CP-SAT's relaxation drops a row of one variable under a literal,
+and with the objective's first level a lone binary its search walked the
+coordinate's domain a value at a time to the decide pass's work limit, the
+construction qualification's `two_x` dead zones); enumerating a Cartesian
+product over all orbits in collector-track coupled cut groups (blows up
+exponentially on 15–20 finger rows).
 
 **A site's access joins its landing to no other pin's native metal by the net
 alone, so the decide pass keeps the access's pad apart from the strap of another
@@ -5285,6 +5289,40 @@ conductor and no order kept them apart: the construction qualification's
 corner with the strap, or across a notch narrower than m1's width, which no fill
 closes, and the proof lacked it); filling or merging the pad into the strap (a
 corner or a sliver under m1's width has no legal fill).
+
+**An alternative's model states only the layout's orders that name its own
+items, and the decide pass holds an order of two base items where it takes the
+alternative, as the alternative's shapes stand them, in the form in which the
+draw pass holds it.** The draw pass holds a stated order by the completion's
+relation of its own pair, side and layers, of the items' own shapes, where the
+decision carries one, and else whole, the items' every shape and room
+(`open_orders::held_orders`, `held_as_drawn`). An alternative's model
+(`site_locals::local`) and a model of several orbits' alternatives taken
+together (`site_decide::combo_base_option_rows`) state the orders that name one
+of their own items (`site_locals::base_stated`); of each order of two base
+items, they keep its differences of their own shapes, whole and of the items'
+own shapes (`site_locals::base_orders`, `BaseOrder`). Once `D_uncond`'s
+completion has held each stated order (`Opened.held`), the decide pass holds,
+where the alternative's binary or the combination's state is 1, each difference
+of the form that the draw pass will hold that `D_uncond`'s rows don't already
+hold (`site_decide::base_orders_held`, `guarded_edge`): of the items' own shapes
+where the completion holds the statement by a relation of its own, else whole.
+An alternative whose via at a base item's node widens that item, such as a
+station's via that the column's order to a bound includes, is so held to the
+order as it draws, or not taken where it can't hold it
+(catalogue_oracle_tests.rs's
+`a_stated_order_of_base_items_holds_as_the_alternative_draws_it`). *Rejected:*
+stating every stated order in the alternative's model (it proved pairs of the
+alternative's own apart through an order that the draw pass held of fewer
+shapes, so the decide pass offered no order for them and the draw pass found
+them near: `derived_gaps_test`'s redraw of `landings_strap_over` with its open
+orders stated, round 1 of #448); leaving an order of base items to `D_uncond`
+alone (it holds the order of the base items' shapes only, so the decide pass
+took `on_strap_from_below` where its station's via's pad stood within the
+order's space of a bound and the draw pass refused it, the review of #448);
+holding each such order whole (stronger than the draw pass where the decision
+carries the completion's relation, so it could rule out an alternative that
+draws).
 
 **A room of a graph of sites keeps its sites and their cuts open, is built with
 the room's offsets free from the start, and is asked by a conflict across the
@@ -5381,29 +5419,34 @@ segments, the alternatives that the placement leaves out (which side of a rail's
 end, which of two layers is the lower) and nodes that are the alternatives' own,
 a rail's end's pin; `chained` instantiates it once for each of several columns
 along the line as one site, and `chained_images` states its images instance by
-instance ("A strap that lands on a rail's end, where the rail's metal 1 is taken
-on beyond that end to a column that the strap doesn't list, standing under the
-strap's run, ..."). The joint- enumeration oracle
-(program/catalogue_oracle_tests.rs) sits in the lowering's last directory, and
-each PDK's `construction_qualification_test` (the drawing's lowering cases,
-construction_qualification_test.bzl) lowers through the production `lower`
-program, one request per placement, because the drawing may run the lowering's
-program but link none of its crates (directories.bzl), as the runfiles give it,
-its requests unrecorded. The qualification resolves the sites' slots in the
-drawing's statements of cuts before `finish`, as the drawing of a graph of sites
-must once Stick emits them (step 4); it counts as answered, not as a dead zone,
-a clean conflict where conflicting cuts leave two vias that don't fit, before
-any offset draws, and one that names a neighbour's wire whose escape or via
-stands in a join's own lane; every other failure is a dead zone. *Rejected:* PDK
-thresholds or selection formulas in the catalogue or in `pdks/<pdk>/<pdk>.txtpb`
-(the drift that the catalogue removes); hand-written sites in the oracle (they
-test the oracle, not the catalogue); widening the lowering's crates' visibility
-to the drawing for an in-process qualification (breaks the directory order for a
-test's speed); the cases' `wire_checked` stand-in for each of the
-qualification's lowerings (a script written afresh for each, whose first run on
-macOS took 0.1–0.4 s, five to eight times the lowering; the other cases hold the
-requests to their encoding); one fallback per orientation in the catalogue (the
-`MIRROR_X` table already says it).
+instance. Where the columns stand either side of the family's own asymmetry,
+`chained_taking` has each instance of each of the site's alternatives take the
+family's alternative that a `Taking` names, and `chained_image_taking` maps each
+alternative onto the one in which each instance takes the image of what its
+counterpart takes; `chained` and `chained_images` are the takings in which every
+instance takes one alternative (`uniformly`) ("A strap that lands on a rail's
+end, where the rail's metal 1 is taken on beyond that end to a column that the
+strap doesn't list, standing under the strap's run, ..."). The joint-
+enumeration oracle (program/catalogue_oracle_tests.rs) sits in the lowering's
+last directory, and each PDK's `construction_qualification_test` (the drawing's
+lowering cases, construction_qualification_test.bzl) lowers through the
+production `lower` program, one request per placement, because the drawing may
+run the lowering's program but link none of its crates (directories.bzl), as the
+runfiles give it, its requests unrecorded. The qualification resolves the sites'
+slots in the drawing's statements of cuts before `finish`, as the drawing of a
+graph of sites must once Stick emits them (step 4); it counts as answered, not
+as a dead zone, a clean conflict where conflicting cuts leave two vias that
+don't fit, before any offset draws, and one that names a neighbour's wire whose
+escape or via stands in a join's own lane; every other failure is a dead zone.
+*Rejected:* PDK thresholds or selection formulas in the catalogue or in
+`pdks/<pdk>/<pdk>.txtpb` (the drift that the catalogue removes); hand-written
+sites in the oracle (they test the oracle, not the catalogue); widening the
+lowering's crates' visibility to the drawing for an in-process qualification
+(breaks the directory order for a test's speed); the cases' `wire_checked`
+stand-in for each of the qualification's lowerings (a script written afresh for
+each, whose first run on macOS took 0.1–0.4 s, five to eight times the lowering;
+the other cases hold the requests to their encoding); one fallback per
+orientation in the catalogue (the `MIRROR_X` table already says it).
 
 **An infeasible lowering reports a conflict: constraints that can't all hold,
 each of them needed.** Listing every row of the solve, as it did, is useless for
@@ -11663,28 +11706,38 @@ line (`constructions::chained`): the rail's metal taken on to each from the via
 of the one nearer the rail's end, the strap's run of two meeting at a junction
 of the site's between them (`<site>.between.<k>`), so that the lowering takes
 the rail's metal or the strap for all of them alike, as the strap's run is one.
-A statement that asks a via of a column's join, its `cuts`,
-`no_end_pads(at = ...)` or a stated side, and an order of a station on another
-layer than its column's, of the pads of the via at it, name that via's slot
-(`<station>.station_via`), which `on_strap` binds none of, so that it isn't
-offered there. An order of the strap's piece, which leaves the graph, names a
-node of its run, which is straight: across y the landing's via, on the run's
-line; along x the run's end that faces the order's other items, as an order of a
-track below the rail, `above(t, g)`, names the strap's piece in
-`landings_strap_over`. Under a correspondence that pairs a site's columns'
-stations, each column of the one onto one of the other's, the two sites are each
-other's images instance by instance (`constructions::chained_images`), the
-rails' ends' pins paired in the separate alternatives'; where it maps a column
-onto one that no site holds, or not each onto each, neither opens. Elsewhere the
-text's pieces stay plain, as before: where the strap's next join is in brackets
-with the landing, a column stands beyond it or the strap lists it too, the rail
-runs on to the cell's edge at that end (`to`), the columns are not all of one
-side of the strap's layer, or anything but its pieces and the orders above names
-the rail's metal taken on, the strap's piece, the rail's end's pin or a
-station's via (an export, a within, a distance, a copper group, an access); the
-lowering then parts them or fails as it would. The lowering's single-cut census
-of the graph without its sites may find a station that only a site anchors,
-which it takes as it takes a conflict there, falling back to every via's cuts
+Where the strap's two landings at the ends of one span are each on a rail's end
+taken on toward the other, its columns beyond both ends are one site, as the
+span is one (`spans_joined`): its instances are the columns left to right, and
+its alternative `separate` has each column take the separate alternative of its
+own rail's side, the rail's metal taken on from its own rail's end
+(`constructions::chained_taking`, `Taking`), and its other alternative puts
+every column on the strap's run. Where the two's columns interleave, or stand on
+different sides of the strap's layer, neither landing opens. A statement that
+asks a via of a column's join, its `cuts`, `no_end_pads(at = ...)` or a stated
+side, and an order of a station on another layer than its column's, of the pads
+of the via at it, name that via's slot (`<station>.station_via`), which
+`on_strap` binds none of, so that it isn't offered there. An order of the
+strap's piece, which leaves the graph, names a node of its run, which is
+straight: across y the landing's via, on the run's line; along x the run's end
+that faces the order's other items, as an order of a track below the rail,
+`above(t, g)`, names the strap's piece in `landings_strap_over`. Under a
+correspondence that pairs a site's columns' stations, each column of the one
+onto one of the other's, the two sites are each other's images instance by
+instance (`constructions::chained_images_taking`): each alternative maps onto
+the one in which each column takes the image of what its counterpart takes, as a
+span's `separate` maps onto itself under a mirror across x, and the rails' ends'
+pins are paired in the separate alternatives'; where it maps a column onto one
+that no site holds, or not each onto each, neither opens. Elsewhere the text's
+pieces stay plain, as before: where the strap's next join is in brackets with
+the landing, a column stands beyond it or the strap lists it too, the rail runs
+on to the cell's edge at that end (`to`), the columns are not all of one side of
+the strap's layer, or anything but its pieces and the orders above names the
+rail's metal taken on, the strap's piece, the rail's end's pin or a station's
+via (an export, a within, a distance, a copper group, an access); the lowering
+then parts them or fails as it would. The lowering's single-cut census of the
+graph without its sites may find a station that only a site anchors, which it
+takes as it takes a conflict there, falling back to every via's cuts
 (program/passes.rs, `census_of`). `fd_ota`'s draft draws now on both PDKs, its
 columns on m2 on the m2 straps and on m3 by a via down to them, clean by DRC and
 LVS (stick/cases' `run_on`, draw/lowering_cases' `rail_end_joins_test`);
@@ -11711,8 +11764,17 @@ Option A, on 2026-12-11); the rail's metal joined on m1 to the strap's other
 landing (another construction, which no diagram needs yet); a site of each
 column alone (the strap's run, which passes through every column that takes it,
 would be cut by several sites' choices, and a column on the strap beside one on
-the rail's metal is one more wire on one line); a family of each number of
-columns (the catalogue's slots are fixed, and one family's instances chain); the
+the rail's metal is one more wire on one line); a site of each landing of a span
+whose two landings both have columns beyond their ends (each rebuilt the whole
+span with its own columns alone, and its model of the strap's run kept the
+other's column, unjoined there, off the strap, which refused
+`landings_strap_over` with a column beyond each end on both PDKs at 10 µm and
+with no gap stated, round 1 of the review of #448); the span cut between the two
+landings' columns at a junction that each site's alternatives end at (each
+site's model still keeps the other's column off its part of the run, which the
+joint solve holds where both take the strap, a space more between the two
+columns than the strap through both asks); a family of each number of columns
+(the catalogue's slots are fixed, and one family's instances chain); the
 column's lowest segment in the site (the orders and correspondences that name it
 would name an alternative's private item); the station a slot that each
 alternative binds (a correspondence that names it leaves out an alternative that

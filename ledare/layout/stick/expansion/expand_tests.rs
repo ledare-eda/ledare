@@ -6794,6 +6794,106 @@ fn columns_beyond_one_end_are_one_site_chained_along_the_line() {
     );
 }
 
+/// Two frames whose rails `g` and `g2` a strap on `layer` joins end to
+/// end, `g` taken on beyond its right end to `u` and `g2` beyond its left
+/// end to `v`, each a column on m2 under the strap's span, which it
+/// doesn't list.
+fn span_of_two_ends(layer: &str) -> String {
+    format!(
+        r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(n1, g),
+                right_end(n1, g),
+                u := column("vss", layer = "m2", to = "top"),
+            ],
+            rows = [
+                n1 := row("M0", sd = "down"),
+                g := rail("vss", u),
+            ],
+        ),
+        frame(
+            columns = [
+                v := column("vss", layer = "m2", to = "top"),
+                left_end(n2, g2),
+                right_end(n2, g2),
+            ],
+            rows = [
+                n2 := row("M1", sd = "down"),
+                g2 := rail("vss", v),
+            ],
+        ),
+    ],
+    straps = [strap("vss", g, g2, layer = "{layer}")],
+)
+"#
+    )
+}
+
+#[test]
+fn columns_beyond_both_ends_of_one_span_are_one_site() {
+    // Each landing would make a site of the whole span with its own column
+    // alone, which keeps the other's off the strap: one site holds both,
+    // each column on its own rail's metal taken on, or both on the strap.
+    let found = expanded(&span_of_two_ends("m2")).expect("expanded");
+    closed(&found);
+    let [site] = graph_sites(&found) else {
+        panic!("one site: {:?}", graph_sites(&found))
+    };
+    let name = "strap.vss.g-g2/g.run_on";
+    assert_eq!(site.name, name);
+    assert_eq!(site.slots, ["u@g.station_via", "v@g2.station_via"]);
+    assert_eq!(alternative_names(site), ["separate", "on_strap"]);
+    // Each rail's metal taken on from its own end to its own column.
+    let runs: Vec<(&str, &str)> = site.alternatives[0]
+        .segments
+        .iter()
+        .filter(|s| s.continues)
+        .map(|s| (s.start.as_str(), s.end.as_str()))
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            ("g.right_end", "strap.vss.g-g2/g.run_on.separate.u.v"),
+            ("g2.left_end", "strap.vss.g-g2/g.run_on.separate.v.v"),
+        ]
+    );
+    // The strap's run through both stations, from one landing to the other.
+    let between = format!("{name}.between.0");
+    let straps: Vec<(&str, &str)> = site.alternatives[1]
+        .segments
+        .iter()
+        .map(|s| (s.start.as_str(), s.end.as_str()))
+        .collect();
+    assert_eq!(
+        straps,
+        [
+            ("strap.vss.g-g2/g", "u@g"),
+            ("u@g", between.as_str()),
+            (between.as_str(), "v@g2"),
+            ("v@g2", "strap.vss.g-g2/g2"),
+        ]
+    );
+    // The rails' pieces beyond their ends and the span leave the graph, and
+    // so do the rails' ends' pins, which the separate alternative holds.
+    let graph = found.graph.as_option().expect("a graph");
+    assert!(
+        !graph.segments.iter().any(|s| s.name == "strap.vss.g-g2"
+            || s.start == "g.right_end"
+            || s.start == "g2.left_end"),
+        "{:?}",
+        graph.segments.iter().map(|s| &s.name).collect::<Vec<_>>()
+    );
+    // Columns on m2 under a strap on m3: the via up from each.
+    let found = expanded(&span_of_two_ends("m3")).expect("expanded");
+    closed(&found);
+    let [site] = graph_sites(&found) else {
+        panic!("one site: {:?}", graph_sites(&found))
+    };
+    assert_eq!(alternative_names(site), ["separate", "on_strap_from_below"]);
+}
+
 #[test]
 fn a_wide_rails_metal_taken_on_is_a_site_too() {
     let found = expanded(

@@ -1155,9 +1155,10 @@ rust_test(
 # real rows, expanded, lowered through production `draw_lowering`, finished
 # and checked by DRC on each PDK: `fd_ota`'s draft of three frames with its
 # columns on m2 and on m3, two frames whose rails a strap on m3 joins 10 um
-# apart and near, and Sol's rail under a strap from another column, free and
-# within 700 nm. Medium: 12 cases, each placed, expanded, lowered, finished
-# and checked by DRC, 21 s alone (2026-12-11), four times which is past
+# apart and near, the same with a column beyond each end of the strap on m2
+# and on m3, and Sol's rail under a strap from another column, free and
+# within 700 nm. Medium: 20 cases, each placed, expanded, lowered, finished
+# and checked by DRC, 18.8 s alone (2026-12-11), four times which is past
 # small's 60 s.
 rust_test(
     name = "rail_end_joins_test",

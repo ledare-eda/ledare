@@ -21,8 +21,12 @@
 //! keep, and the site's alternatives hold the rest, one instance of the
 //! family's for each column, one after another along the line, two
 //! columns' parts of the strap's run meeting at a junction of the site's
-//! between them (`<site>.between.<k>`). The statements that ask a via of a
-//! column's join name its instance's via slot (`<station>.station_via`).
+//! between them (`<site>.between.<k>`). The two landings at the ends of one
+//! span of the strap, each on a rail's end taken on toward the other, are
+//! one site of both's columns (`spans_joined`), in whose `separate` each
+//! column stands on its own rail's metal taken on. The statements that ask
+//! a via of a column's join name its instance's via slot
+//! (`<station>.station_via`).
 //! Where a correspondence maps a site's column onto one that no site
 //! holds, or not each of one site's onto each of another's, neither opens,
 //! and each keeps the pieces that the text writes.
@@ -78,35 +82,48 @@ pub(super) struct Next {
 }
 
 /// A column of a site: its place, its label, which keys its instance, its
-/// station and its layer.
+/// station, its layer, and the landing whose rail's metal is taken on to
+/// it, by its place among its candidate's.
 struct Column {
     at: X,
     key: String,
     station: String,
     layer: String,
+    rail: usize,
 }
 
-/// A landing that may open as a site, with what it rewrites.
+/// A landing that may open as a site, or the two at the ends of one span of
+/// the strap, with what it rewrites.
 struct Candidate {
-    landed: usize,
+    /// The landings, by their places among the recorded ones, the left one
+    /// first.
+    landed: Vec<usize>,
     site: String,
     /// Left to right.
     columns: Vec<Column>,
-    /// The rail's pieces beyond the end, and the strap's piece.
+    /// The rails' pieces beyond their ends, and last the strap's piece.
     pieces: Vec<String>,
     span: graph::Segment,
-    rail_width: i64,
-    end_pin: String,
+    /// Of each landing, its rail's width and its rail's end's pin.
+    rail_widths: Vec<i64>,
+    end_pins: Vec<String>,
     /// The `on_strap` alternative that the layers make.
     on_strap: &'static str,
 }
 
+/// The name of the alternative of a site of a span's two landings in which
+/// each column stands on its own rail's metal taken on, as the text writes
+/// it (`separate_left` of the right landing's columns, `separate_right` of
+/// the left one's).
+const SEPARATE: &str = "separate";
+
 /// A correspondence's link of two sites: its transform, its pairs of the
-/// two's columns' keys, and whether it pairs their rails' ends' pins.
+/// two's columns' keys, and its pairs of their rails' ends' pins, the
+/// lesser site's first.
 struct Link {
     transform: Transform,
     keys: BTreeSet<(String, String)>,
-    pins: bool,
+    pins: BTreeSet<(String, String)>,
 }
 
 /// The `on_strap` alternatives, by the column's layer against the strap's.
@@ -196,11 +213,12 @@ impl Expander<'_> {
     /// columns' via slots where they ask a via of a column's join.
     pub(super) fn rail_end_sites(&mut self, statements: &mut [Statement]) {
         let landings = std::mem::take(&mut self.rail_landings);
-        let mut candidates: Vec<Candidate> = landings
+        let candidates: Vec<Candidate> = landings
             .iter()
             .enumerate()
             .filter_map(|(i, landed)| self.candidate(i, landed))
             .collect();
+        let mut candidates = spans_joined(candidates, &landings);
         if candidates.is_empty() {
             return;
         }
@@ -217,29 +235,29 @@ impl Expander<'_> {
                     s.columns
                         .iter()
                         .map(move |col| (col.station.as_str(), (c, Some(col.key.as_str()))))
-                        .chain(std::iter::once((s.end_pin.as_str(), (c, None))))
+                        .chain(s.end_pins.iter().map(move |pin| (pin.as_str(), (c, None))))
                 })
                 .collect();
             let mut out: BTreeSet<usize> = BTreeSet::new();
             // Of each correspondence and two sites, the lesser first, its
-            // transform, its pairs of columns' keys and whether it pairs
-            // their rails' ends' pins.
+            // transform, its pairs of columns' keys and its pairs of their
+            // rails' ends' pins.
             let mut links: BTreeMap<(String, usize, usize), Link> = BTreeMap::new();
             for c in &self.graph.correspondences {
                 let t = c.transform.as_known().unwrap_or(Transform::MIRROR_X);
                 for p in &c.pairs {
                     match (of.get(p.first.as_str()), of.get(p.second.as_str())) {
                         (Some(&(a, ka)), Some(&(b, kb))) => {
-                            let (a, ka, b, kb) = if a <= b {
-                                (a, ka, b, kb)
+                            let (a, ka, pa, b, kb, pb) = if a <= b {
+                                (a, ka, &p.first, b, kb, &p.second)
                             } else {
-                                (b, kb, a, ka)
+                                (b, kb, &p.second, a, ka, &p.first)
                             };
                             let link =
                                 links.entry((c.name.clone(), a, b)).or_insert_with(|| Link {
                                     transform: t,
                                     keys: BTreeSet::new(),
-                                    pins: false,
+                                    pins: BTreeSet::new(),
                                 });
                             match (ka, kb) {
                                 (Some(ka), Some(kb)) => {
@@ -248,7 +266,12 @@ impl Expander<'_> {
                                         link.keys.insert((kb.to_string(), ka.to_string()));
                                     }
                                 }
-                                (None, None) => link.pins = true,
+                                (None, None) => {
+                                    link.pins.insert((pa.clone(), pb.clone()));
+                                    if a == b {
+                                        link.pins.insert((pb.clone(), pa.clone()));
+                                    }
+                                }
                                 _ => {
                                     out.extend([a, b]);
                                 }
@@ -295,7 +318,7 @@ impl Expander<'_> {
         let family = match constructions::family(constructions::RAIL_END) {
             Ok(f) => f,
             Err(e) => {
-                let range = landings[candidates[0].landed].range;
+                let range = landings[candidates[0].landed[0]].range;
                 self.fail(range, e);
                 return;
             }
@@ -330,7 +353,7 @@ impl Expander<'_> {
         // which stands on the run's line, as the run is straight; along x,
         // the run's end that faces the order's other items.
         for c in &candidates {
-            let landed = &landings[c.landed];
+            let landed = &landings[c.landed[0]];
             let next = landed.next.as_ref().expect("a candidate's next stop");
             let (left, right) = if landed.edge == Edge::Left {
                 (&next.node, &landed.landing)
@@ -368,12 +391,15 @@ impl Expander<'_> {
             o.items = renamed;
         }
         let mut sites: Vec<graph::Site> = Vec::new();
+        let mut takings: Vec<Vec<constructions::Taking>> = Vec::new();
         for c in &candidates {
-            let landed = &landings[c.landed];
-            match self.rail_end_site(family, c, landed, &asked) {
-                Ok(site) => sites.push(site),
+            match self.rail_end_site(family, c, &landings, &asked) {
+                Ok((site, taking)) => {
+                    sites.push(site);
+                    takings.push(taking);
+                }
                 Err(e) => {
-                    self.fail(landed.range, e);
+                    self.fail(landings[c.landed[0]].range, e);
                     return;
                 }
             }
@@ -382,46 +408,42 @@ impl Expander<'_> {
             let t = &link.transform;
             let keys: Vec<(String, String)> = link.keys.iter().cloned().collect();
             let done = if a == b {
-                constructions::chained_images(
+                constructions::chained_images_taking(
                     family,
                     *t,
                     correspondence,
-                    &mut sites[*a],
+                    (&mut sites[*a], &takings[*a]),
                     None,
                     &keys,
                 )
             } else {
                 let (head, tail) = sites.split_at_mut(*b);
-                constructions::chained_images(
+                constructions::chained_images_taking(
                     family,
                     *t,
                     correspondence,
-                    &mut head[*a],
-                    Some(&mut tail[0]),
+                    (&mut head[*a], &takings[*a]),
+                    Some((&mut tail[0], &takings[*b])),
                     &keys,
                 )
             };
             if let Err(e) = done {
-                self.fail(landings[candidates[*a].landed].range, e);
+                self.fail(landings[candidates[*a].landed[0]].range, e);
                 return;
             }
             // The rails' ends' pins, which the correspondence paired and the
-            // alternatives that take the rail's metal on hold, paired in
+            // alternatives that take the rails' metal on hold, paired in
             // their images.
-            if link.pins {
-                let (pa, pb) = (
-                    candidates[*a].end_pin.clone(),
-                    candidates[*b].end_pin.clone(),
-                );
-                let onto = sites[*b].name.clone();
-                let back = sites[*a].name.clone();
-                for (s, other, first, second) in [(*a, &onto, &pa, &pb), (*b, &back, &pb, &pa)] {
+            let onto = sites[*b].name.clone();
+            let back = sites[*a].name.clone();
+            for (pa, pb) in &link.pins {
+                for (s, other, first, second) in [(*a, &onto, pa, pb), (*b, &back, pb, pa)] {
                     let image = sites[s]
                         .images
                         .iter_mut()
                         .find(|x| x.correspondence == *correspondence && x.site == *other);
                     for m in image.into_iter().flat_map(|x| x.alternatives.iter_mut()) {
-                        if m.alternative.starts_with("separate_") {
+                        if m.alternative.starts_with(SEPARATE) {
                             m.nodes.push(Pair {
                                 first: first.clone(),
                                 second: second.clone(),
@@ -490,7 +512,10 @@ impl Expander<'_> {
             .collect();
         self.graph.segments.retain(|s| !removed.contains(&s.name));
         self.segments.retain(|o| !removed.contains(&o.name));
-        let pins: BTreeSet<&str> = candidates.iter().map(|c| c.end_pin.as_str()).collect();
+        let pins: BTreeSet<&str> = candidates
+            .iter()
+            .flat_map(|c| c.end_pins.iter().map(String::as_str))
+            .collect();
         self.graph.nodes.retain(
             |n| !matches!(&n.kind, Some(node::Kind::Pin(p)) if pins.contains(p.name.as_str())),
         );
@@ -500,7 +525,7 @@ impl Expander<'_> {
         }
         let mut renamed: BTreeMap<String, String> = BTreeMap::new();
         for c in &candidates {
-            let landed = &landings[c.landed];
+            let landed = &landings[c.landed[0]];
             for col in &c.columns {
                 for n in &mut self.graph.nodes {
                     let is = matches!(&n.kind, Some(node::Kind::Via(v)) if v.name == col.station);
@@ -539,7 +564,7 @@ impl Expander<'_> {
             rename_vias(statement, &renamed);
         }
         for (c, site) in candidates.iter().zip(&sites) {
-            let landed = &landings[c.landed];
+            let landed = &landings[c.landed[0]];
             self.constructions_made.push(site.name.clone());
             self.site_provenance
                 .extend(rail_end_origins(landed, c, site));
@@ -595,6 +620,7 @@ impl Expander<'_> {
                 key: self.label(column),
                 station: station.name.clone(),
                 layer,
+                rail: 0,
             });
         }
         columns.sort_by_key(|c| c.at);
@@ -645,13 +671,13 @@ impl Expander<'_> {
             return None;
         }
         Some(Candidate {
-            landed: i,
+            landed: vec![i],
             site: format!("{}.run_on", landed.landing),
             columns,
             pieces,
             span,
-            rail_width,
-            end_pin: beyond.end.clone(),
+            rail_widths: vec![rail_width],
+            end_pins: vec![beyond.end.clone()],
             on_strap: relation?,
         })
     }
@@ -747,58 +773,70 @@ impl Expander<'_> {
             })
     }
 
-    /// The site of `c`, of `landed`, of the family `family`, `asked` the
-    /// names that the statements ask a via of.
+    /// The site of `c`, of its landings among `landings`, of the family
+    /// `family`, `asked` the names that the statements ask a via of, and
+    /// what each of its columns takes in each of its alternatives: of one
+    /// landing, the rail's metal taken on from its end (`separate_left` or
+    /// `separate_right`) or the strap's run, every column alike; of a
+    /// span's two, each column its own rail's metal taken on (`separate`)
+    /// or every column the strap's run.
     fn rail_end_site(
         &self,
         family: &constructions_rust_proto::ledare::routing::ConstructionFamily,
         c: &Candidate,
-        landed: &Landed,
+        landings: &[Landed],
         asked: &BTreeSet<String>,
-    ) -> Result<graph::Site, String> {
-        let left = landed.edge == Edge::Left;
-        let next = landed.next.as_ref().expect("a candidate's next stop");
+    ) -> Result<(graph::Site, Vec<constructions::Taking>), String> {
+        let landed: Vec<&Landed> = c.landed.iter().map(|&i| &landings[i]).collect();
+        let first = landed[0];
+        let next = first.next.as_ref().expect("a candidate's next stop");
+        // The span's left and right ends: a landing on a rail's right end
+        // is its left.
+        let (left_end, right_end) = if first.edge == Edge::Left {
+            (&next.node, &first.landing)
+        } else {
+            (&first.landing, &next.node)
+        };
         let k = c.columns.len();
         let mut ends: Vec<String> = Vec::with_capacity(k + 1);
-        ends.push(if left {
-            next.node.clone()
-        } else {
-            landed.landing.clone()
-        });
+        ends.push(left_end.clone());
         ends.extend((0..k - 1).map(|i| format!("{}.between.{i}", c.site)));
-        ends.push(if left {
-            landed.landing.clone()
-        } else {
-            next.node.clone()
-        });
-        let separate = if left {
-            "separate_left"
-        } else {
-            "separate_right"
+        ends.push(right_end.clone());
+        // What a column of each landing's rail takes on its rail's metal.
+        let own_separate = |rail: usize| {
+            if landed[rail].edge == Edge::Left {
+                "separate_left"
+            } else {
+                "separate_right"
+            }
         };
-        let left_out: BTreeSet<String> = ["separate_left", "separate_right"]
-            .into_iter()
-            .chain(ON_STRAP)
-            .filter(|a| *a != separate && *a != c.on_strap)
-            .map(String::from)
-            .collect();
+        let separate = |rail: usize| {
+            if landed.len() > 1 {
+                SEPARATE
+            } else {
+                own_separate(rail)
+            }
+        };
         let mut instances: Vec<(String, constructions::Bindings)> = Vec::new();
         for (i, col) in c.columns.iter().enumerate() {
+            let rail = col.rail;
             // The metal taken on from the rail's end, or from the via of the
-            // column next nearer it.
-            let from = match (left, i) {
-                (true, i) if i + 1 == k => c.end_pin.clone(),
-                (true, i) => {
-                    constructions::chained_item_name(&c.site, separate, &c.columns[i + 1].key, "v")
+            // column of the same rail next nearer it.
+            let nearer = if landed[rail].edge == Edge::Left {
+                c.columns.get(i + 1)
+            } else {
+                i.checked_sub(1).map(|j| &c.columns[j])
+            }
+            .filter(|other| other.rail == rail);
+            let from = match nearer {
+                Some(other) => {
+                    constructions::chained_item_name(&c.site, separate(rail), &other.key, "v")
                 }
-                (false, 0) => c.end_pin.clone(),
-                (false, i) => {
-                    constructions::chained_item_name(&c.site, separate, &c.columns[i - 1].key, "v")
-                }
+                None => c.end_pins[rail].clone(),
             };
             let mut b = constructions::Bindings::new(
                 &col.station,
-                &landed.net,
+                &first.net,
                 &[
                     ("strap_left", &ends[i]),
                     ("strap_right", &ends[i + 1]),
@@ -806,29 +844,106 @@ impl Expander<'_> {
                     ("station", &col.station),
                     ("rail", "m1"),
                     ("column", &col.layer),
-                    ("strap", &landed.layer),
+                    ("strap", &first.layer),
                 ],
             );
             if c.span.width != 0 {
                 b.widths.insert("strap".into(), c.span.width);
             }
-            if c.rail_width != 0 {
-                b.widths.insert("rail".into(), c.rail_width);
+            if c.rail_widths[rail] != 0 {
+                b.widths.insert("rail".into(), c.rail_widths[rail]);
             }
-            b.left_out = left_out.clone();
+            b.left_out = ["separate_left", "separate_right"]
+                .into_iter()
+                .chain(ON_STRAP)
+                .filter(|a| *a != own_separate(rail) && *a != c.on_strap)
+                .map(String::from)
+                .collect();
             b.vias_named = asked.contains(&col.station);
-            if from == c.end_pin
-                && let Some(pin) =
-                    self.graph.nodes.iter().find(
-                        |n| matches!(&n.kind, Some(node::Kind::Pin(p)) if p.name == c.end_pin),
-                    )
+            if nearer.is_none()
+                && let Some(pin) = self.graph.nodes.iter().find(
+                    |n| matches!(&n.kind, Some(node::Kind::Pin(p)) if p.name == c.end_pins[rail]),
+                )
             {
                 b.own_nodes.insert("rail_end".into(), pin.clone());
             }
             instances.push((col.key.clone(), b));
         }
-        constructions::chained(family, &c.site, &instances)
+        let keys = || instances.iter().map(|(k, _)| k.as_str());
+        let takings = if landed.len() > 1 {
+            let each = |name: &dyn Fn(usize) -> &'static str| -> BTreeMap<String, String> {
+                c.columns
+                    .iter()
+                    .map(|col| (col.key.clone(), name(col.rail).to_string()))
+                    .collect()
+            };
+            vec![
+                constructions::Taking {
+                    name: SEPARATE.to_string(),
+                    taken: each(&own_separate),
+                },
+                constructions::Taking {
+                    name: c.on_strap.to_string(),
+                    taken: each(&|_| c.on_strap),
+                },
+            ]
+        } else {
+            constructions::uniformly(family, keys())
+        };
+        let site = constructions::chained_taking(family, &c.site, &instances, &takings)?;
+        Ok((site, takings))
     }
+}
+
+/// `candidates` with the two landings at the ends of one span of a strap
+/// made one (`spans_joined`), the left one first, its columns those of both
+/// left to right, its pieces both rails' and the span: a site of each would
+/// rebuild the span with its own columns alone and keep the other's off
+/// it. Where the two's columns interleave, or stand on different sides of
+/// the strap's layer, neither opens.
+fn spans_joined(candidates: Vec<Candidate>, landings: &[Landed]) -> Vec<Candidate> {
+    let mut by_span: BTreeMap<String, Vec<Candidate>> = BTreeMap::new();
+    let mut order: Vec<String> = Vec::new();
+    for c in candidates {
+        if !by_span.contains_key(&c.span.name) {
+            order.push(c.span.name.clone());
+        }
+        by_span.entry(c.span.name.clone()).or_default().push(c);
+    }
+    let mut joined = Vec::new();
+    for span in order {
+        let mut group = by_span.remove(&span).expect("a span's candidates");
+        if group.len() == 1 {
+            joined.extend(group);
+            continue;
+        }
+        if group.len() != 2 {
+            continue;
+        }
+        // The landing on its rail's right end is the span's left one.
+        group.sort_by_key(|c| landings[c.landed[0]].edge != Edge::Right);
+        let mut right = group.pop().expect("two candidates");
+        let mut left = group.pop().expect("two candidates");
+        let apart = left.columns.last().map(|c| c.at) < right.columns.first().map(|c| c.at);
+        if landings[left.landed[0]].edge != Edge::Right
+            || landings[right.landed[0]].edge != Edge::Left
+            || !apart
+            || left.on_strap != right.on_strap
+        {
+            continue;
+        }
+        for col in &mut right.columns {
+            col.rail = 1;
+        }
+        left.pieces.pop();
+        left.pieces.append(&mut right.pieces);
+        left.columns.append(&mut right.columns);
+        left.landed.append(&mut right.landed);
+        left.rail_widths.append(&mut right.rail_widths);
+        left.end_pins.append(&mut right.end_pins);
+        joined.push(left);
+    }
+    joined
 }
 
 /// A junction named `name` on `layer`, as a node.

@@ -1156,6 +1156,108 @@ fn chained_sites_state_each_others_images_instance_by_instance() {
     );
 }
 
+#[test]
+fn a_chained_site_of_a_spans_two_ends_takes_each_columns_own_side() {
+    // `u@g` beyond `g`'s right end and `v@h` beyond `h`'s left end, under
+    // the strap's span from `s/g` to `s/h`, split at `s.between.0`: in
+    // `separate` each takes its own rail's metal, in the strap's run both.
+    let mut u = rail_bindings("u@g", "s/g", "s.between.0", "g.right_end");
+    u.left_out = ["separate_left", "on_strap", "on_strap_from_above"]
+        .map(String::from)
+        .into();
+    let v = rail_bindings("v@h", "s.between.0", "s/h", "h.left_end");
+    let instances = [("u".to_string(), u), ("v".to_string(), v)];
+    let taking = |name: &str, u: &str, v: &str| Taking {
+        name: name.into(),
+        taken: [
+            ("u".to_string(), u.to_string()),
+            ("v".to_string(), v.to_string()),
+        ]
+        .into(),
+    };
+    let takings = [
+        taking("separate", "separate_right", "separate_left"),
+        taking(
+            "on_strap_from_below",
+            "on_strap_from_below",
+            "on_strap_from_below",
+        ),
+        // Either column on the strap alone, which `u` doesn't offer.
+        taking("on_strap", "on_strap", "on_strap"),
+    ];
+    let mut site = chained_taking(rail_end(), "s", &instances, &takings).expect("a site");
+    assert_eq!(alternatives(&site), ["separate", "on_strap_from_below"]);
+    let runs: Vec<(&str, &str, i32)> = site.alternatives[0]
+        .segments
+        .iter()
+        .filter(|x| x.continues)
+        .map(|x| (x.start.as_str(), x.end.as_str(), x.direction.to_i32()))
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            ("g.right_end", "s.separate.u.v", Direction::RIGHT as i32),
+            ("h.left_end", "s.separate.v.v", Direction::LEFT as i32),
+        ]
+    );
+    assert_eq!(site.alternatives[0].preference_tier, 0);
+    assert_eq!(site.alternatives[1].preference_tier, 1);
+    // A mirror across x maps the site onto itself, each column onto the
+    // other, its rail's metal onto the other's.
+    let keys = [
+        ("u".to_string(), "v".to_string()),
+        ("v".to_string(), "u".to_string()),
+    ];
+    let offered: Vec<Taking> = takings[..2].to_vec();
+    chained_images_taking(
+        rail_end(),
+        Transform::MIRROR_X,
+        "c",
+        (&mut site, &offered),
+        None,
+        &keys,
+    )
+    .expect("its own image");
+    let own = &site.images[0];
+    assert!(inverse(own, own));
+    let separate = &own.alternatives[0];
+    assert_eq!(
+        (separate.alternative.as_str(), separate.image.as_str()),
+        ("separate", "separate")
+    );
+    assert!(
+        separate
+            .nodes
+            .iter()
+            .any(|p| p.first == "s.separate.u.v" && p.second == "s.separate.v.v")
+    );
+    // Takings that don't mirror each other's sides are refused.
+    let lopsided = [taking("separate", "separate_right", "separate_right")];
+    let mut u_only = instances[0].1.clone();
+    u_only.left_out.clear();
+    let mut v_only = instances[1].1.clone();
+    v_only.left_out.clear();
+    let mut other = chained_taking(
+        rail_end(),
+        "t",
+        &[("u".into(), u_only), ("v".into(), v_only)],
+        &lopsided,
+    )
+    .expect("a site");
+    assert!(
+        chained_images_taking(
+            rail_end(),
+            Transform::MIRROR_X,
+            "c",
+            (&mut other, &lopsided),
+            None,
+            &keys,
+        )
+        .expect_err("unoffered")
+        .contains("doesn't offer")
+    );
+}
+
 fn alternatives(s: &graph::Site) -> Vec<&str> {
     s.alternatives.iter().map(|a| a.name.as_str()).collect()
 }

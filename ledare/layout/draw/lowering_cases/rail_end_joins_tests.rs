@@ -13,8 +13,10 @@
 //! to columns on m2, which the front end refused and which draws now on
 //! the straps; two frames whose rails a strap on m3 joins, the right one's
 //! taken on to a column on m2 below it, 10 µm apart and as near as the
-//! frames stand; and Sol's review of #301, a rail taken on to a column on
-//! m2 under a strap on m3 from another column, free and within 700 nm of it.
+//! frames stand; the same with the left one's taken on too, to a column
+//! beyond its right end, the strap on m2 and on m3, one site of the span;
+//! and Sol's review of #301, a rail taken on to a column on m2 under a
+//! strap on m3 from another column, free and within 700 nm of it.
 
 use std::ffi::OsStr;
 
@@ -289,6 +291,52 @@ fn a_strap_over_a_column_below_it_draws_far_apart_and_near() {
             // takes either, by its objective, the tiers last.
             if pdk == "gf180mcuD" && gap.is_some() {
                 assert_eq!(chosen[0].1, "separate_left", "{label}");
+            }
+        }
+    }
+}
+
+/// [`strap_over`] with its strap on `layer` and its left frame's rail taken
+/// on too, beyond its right end to `u` on m2, mirroring the right one's:
+/// columns beyond both ends of the strap's one span, which neither landing
+/// lists.
+fn both_ends(layer: &str, gap: Option<i64>) -> String {
+    strap_over(gap)
+        .replace(
+            r#"                right_end(upper, ground),
+            ],"#,
+            r#"                right_end(upper, ground),
+                u := column("vss", layer = "m2", to = "top"),
+            ],"#,
+        )
+        .replace(
+            r#"ground := rail("vss", contacts(upper, "vss")),"#,
+            r#"ground := rail("vss", contacts(upper, "vss"), u),"#,
+        )
+        .replace(
+            r#"strap("vss", ground, ground2, layer = "m3")"#,
+            &format!(r#"strap("vss", ground, ground2, layer = "{layer}")"#),
+        )
+}
+
+#[test]
+fn columns_beyond_both_ends_of_a_strap_draw_as_one_site() {
+    for pdk in PDKS {
+        for layer in ["m2", "m3"] {
+            for gap in [Some(10_000), None] {
+                let label = format!("{pdk} both ends, strap on {layer}, gap {gap:?}");
+                let text = both_ends(layer, gap);
+                assert!(text.contains("u := column"), "{label}: {text}");
+                let (found, chosen) = clean(&label, pdk, &text);
+                // One site of the span, which each landing's would rebuild
+                // with its own column alone.
+                assert_eq!(found.len(), 1, "{label}: {found:?}");
+                assert_eq!(chosen.len(), 1, "{label}: {chosen:?}");
+                // On the strap's layer, the rails' metal taken on would meet
+                // the strap unjoined at each column: both join it.
+                if layer == "m2" {
+                    assert_eq!(chosen[0].1, "on_strap", "{label}");
+                }
             }
         }
     }
