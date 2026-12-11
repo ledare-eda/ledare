@@ -212,14 +212,15 @@ fn a_statistic_takes_no_samples_in_db_or_of_levels() {
     assert_eq!(
         refused(statistic_unit("mean", "dB")),
         "mean(...) is the arithmetic mean, and samples in dB are ratios written as their \
-         logarithms, which compose by ratio: geometric_mean(x) is the mean of their dB, and \
-         mean(amplitude_ratio(x)) or mean(power_ratio(x)) the mean of their ratios"
+         logarithms, which compose by ratio: mean(amplitude_ratio(x)) or mean(power_ratio(x)) \
+         is the mean of their ratios, and geometric_mean(x) the mean of their dB"
     );
     assert_eq!(
         refused(statistic_unit("sigma", "dB")),
         "sigma(...) is the standard deviation, and samples in dB are ratios written as their \
-         logarithms, which compose by ratio: geometric_sigma(x) is the spread of their dB, and \
-         sigma(amplitude_ratio(x)) or sigma(power_ratio(x)) the spread of their ratios"
+         logarithms, which compose by ratio: sigma(amplitude_ratio(x)) or \
+         sigma(power_ratio(x)) is the spread of their ratios, and geometric_sigma(x) the spread \
+         of their dB"
     );
     assert_eq!(
         refused(statistic_unit("mean", "dBm")),

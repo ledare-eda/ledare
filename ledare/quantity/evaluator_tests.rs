@@ -1194,10 +1194,14 @@ fn to_states_a_value_in_a_unit_of_its_dimension() {
             "amplitude_db(x) or power_db(x) states a ratio in dB",
         ],
     );
+    // A conversion gives a ratio in 1, which V/V takes by a product.
     refused_saying(
         &to(q(40.0, "dB"), "V/V"),
         &[],
-        &["amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio"],
+        &[
+            "amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value \
+             in dB as a ratio",
+        ],
     );
     refused_saying(
         &to(q(1.0, "V"), "A"),
@@ -1541,9 +1545,15 @@ fn a_density_of_zero_is_minus_infinity_of_its_level_which_compares_and_orders() 
         &names,
         &["dBm/Hz", "takes no arithmetic"],
     );
-    // A slope's -inf is no level of 0, and isn't finite.
+    // A slope's -inf is no level of 0, and isn't finite, in either
+    // evaluation: a reduction's member of it would be the least of any.
     let error = failed(&x("s"), &names);
     assert!(error.contains("isn't finite"), "{error}");
+    let checked = check(&x("s"), &units).expect("checks");
+    let error = evaluate_allowing_nonfinite(&checked, &values)
+        .unwrap_err()
+        .message;
+    assert!(error.contains("-inf dB/K, which isn't finite"), "{error}");
 }
 
 #[test]

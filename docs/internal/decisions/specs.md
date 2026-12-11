@@ -736,7 +736,11 @@ Carlo statistics, which takes no value in dB or level:
   is a ratio's. So the checker's comparisons, collections and bench values
   (`same_dimension`), the runner and the core refuse a mix at the one place
   where a conversion is planned. A level and a linear value of its dimension
-  still convert, as their unit fixes the conversion.
+  still convert, as their unit fixes the conversion, but in a reduction that
+  computes, `sum` and `peak_to_peak`, which the runner holds each member of to
+  the reduction's kinds (`bounds::reduction_unit`), not its first alone, so that
+  a level after a linear figure, of a collection that a model mixes, is refused
+  as one before it is.
 - **`**`** takes a number of unit `1` (or `%`, converted) as its exponent. A
   number takes any exponent; a dimensioned value's is a constant, numbers,
   dimensionless quantities and `+ - * /` of them, read exactly as a fraction of
@@ -808,11 +812,13 @@ Carlo statistics, which takes no value in dB or level:
   density of a level, as `dBm/Hz`, takes -inf as a level does,
   `to(q("0 W/Hz"), "dBm/Hz")` of a noise density of none, which compares and
   orders as the least in a value and in a collection alike, though no arithmetic
-  takes a density; a slope's, `dB/K`, is no level of 0 and is refused. A node of
-  a value in dB or a level may give -inf, overflowing finite operands' too,
-  which is the 0 that their ratio rounds to; +inf and NaN are refused. A band
-  about it is refused as one with an infinite edge ("A band about a target
-  states its kind by one keyword of `within`, ...").
+  takes a density; a slope's, `dB/K`, is no level of 0 and is refused, in either
+  evaluation, so that a reduction's member of it, which `least` would take under
+  every most, errs instead, across a collection and over the test's conditions
+  alike. A node of a value in dB or a level may give -inf, overflowing finite
+  operands' too, which is the 0 that their ratio rounds to; +inf and NaN are
+  refused. A band about it is refused as one with an infinite edge ("A band
+  about a target states its kind by one keyword of `within`, ...").
 
 *Rejected:* a quantity in `dB` as a difference of levels, which adds, scales by
 a number and converts to a ratio's unit, as before step 4 (a spec's arithmetic
@@ -3511,15 +3517,18 @@ No statistic is of samples in dB, levels or compound units with a logarithmic
 part ("A statistic is of quantities, ..."), so the estimate's arithmetic is a
 linear unit's or an absolute temperature's, and `to(..., "<unit>")` of an
 estimate of a number states no unit in dB, a level or a compound unit with a
-logarithmic part, as an estimate of a number is linear. The runner takes each
-step as the expectation core's estimate does, which refuses what means nothing
-of its unit in its words, and refuses a division by a number of zero as Python's
-`1 / divisor` raises, before the estimate scales. *Rejected:* a value of the
-unit `1` as a number (`mean(fractions) + q("0.1 1")` would shift by a number,
-which Python's `plus` of a quantity doesn't refuse); `to(...)` of an estimate
-converting it (a statistic over a quantity has no unit to convert from); an
-estimate of a number recorded as one in `1` (its value depends on the units that
-it was divided in).
+logarithmic part, as an estimate of a number is linear: the checker's analysis
+of the estimate refuses one before anything simulates, in the core's words
+(`bounds::stated_unit`), though the quantity crate would convert its unit, as
+`J/s` to `dBm`; a level's refusal names its linear unit, in which the estimate
+is held to a limit in the level. The runner takes each step as the expectation
+core's estimate does, which refuses what means nothing of its unit in its words,
+and refuses a division by a number of zero as Python's `1 / divisor` raises,
+before the estimate scales. *Rejected:* a value of the unit `1` as a number
+(`mean(fractions) + q("0.1 1")` would shift by a number, which Python's `plus`
+of a quantity doesn't refuse); `to(...)` of an estimate converting it (a
+statistic over a quantity has no unit to convert from); an estimate of a number
+recorded as one in `1` (its value depends on the units that it was divided in).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
@@ -6632,31 +6641,33 @@ which the report gives none of, the ratio that it stands for less 1, by the
 decibels a decade of the ratio that the line states (`ratio_of`): of a level
 against a reference, alone or of a density, as `dBm` or `dBm/Hz`, its linear
 unit's power degree, 10 of `W` and `W/Hz`, 20 of `V`; of a line that converts
-its field, the conversion's, 20 of `amplitude_db` and 10 of `power_db`; of a
-spread by ratio, the one that its members say, written where they say it ("A
-spread by ratio is `greatest_to_least_ratio(...)`, ...", `spread_margin`); which
-the page writes beside other lines' percentages as "≈ +6.7%", the margin itself
-still in dB. A margin in plain dB that no conversion names, of a field that its
-type declares in dB, has no percentage, as dB doesn't say whether its ratio is
-of amplitudes or of powers, and ranks as an amplitude's, by 20, among the
-others, by the decibels and ratios proposal's step 4. A line with neither ranks
-after those with one, the reports unchanged; a matrix of lines by conditions as
-the opening view was rejected, as it buries that verdict in cells that mean
-nothing until one knows each line's limit. A line whose limit differs between
-its conditions is drawn on its margin, the limit at 0; after layout the figures
-are written in the unit of the line before it, so that both stand on one scale;
-an expectation of a test left out by `unsimulated` displays as "unsimulated"
-with its `BUILD.bazel` reason in its detail and under "What the results rest
-on", while one missing from the report for another reason remains "not checked",
-neither passed nor failed. The block under test of every view is the circuit
-from the block's schematic alone, with its parameters in binary and its merged
-requirements, compiled to binary by binary_proto's compiler, so a limit that
-reads `layout()` or `process()` has no value of the view's own; the verification
-views take the checks' figures for it from their reports. A view adds no layout
-of its own: the schematic check reads none of the block's layout ("A spec check
-before layout reads none of the block's layout, ..."), and neither does its page
-before layout alone, `name_<pdk>_prelayout_verification_view`, which holds no
-layout viewer's fragment, so that it builds where the layout doesn't draw, as
+its field, itself or through a plain derived value that it reads alone
+(`aliased_decibels`), the conversion's, 20 of `amplitude_db` and 10 of
+`power_db`; of a spread by ratio, the one that its members say, written where
+they say it ("A spread by ratio is `greatest_to_least_ratio(...)`, ...",
+`spread_margin`); which the page writes beside other lines' percentages as "≈
++6.7%", the margin itself still in dB. A margin in plain dB that no conversion
+names, of a field that its type declares in dB, has no percentage, as dB doesn't
+say whether its ratio is of amplitudes or of powers, and ranks as an
+amplitude's, by 20, among the others, by the decibels and ratios proposal's step
+4\. A line with neither ranks after those with one, the reports unchanged; a
+matrix of lines by conditions as the opening view was rejected, as it buries
+that verdict in cells that mean nothing until one knows each line's limit. A
+line whose limit differs between its conditions is drawn on its margin, the
+limit at 0; after layout the figures are written in the unit of the line before
+it, so that both stand on one scale; an expectation of a test left out by
+`unsimulated` displays as "unsimulated" with its `BUILD.bazel` reason in its
+detail and under "What the results rest on", while one missing from the report
+for another reason remains "not checked", neither passed nor failed. The block
+under test of every view is the circuit from the block's schematic alone, with
+its parameters in binary and its merged requirements, compiled to binary by
+binary_proto's compiler, so a limit that reads `layout()` or `process()` has no
+value of the view's own; the verification views take the checks' figures for it
+from their reports. A view adds no layout of its own: the schematic check reads
+none of the block's layout ("A spec check before layout reads none of the
+block's layout, ..."), and neither does its page before layout alone,
+`name_<pdk>_prelayout_verification_view`, which holds no layout viewer's
+fragment, so that it builds where the layout doesn't draw, as
 `ledare/tests/layout_size_test`'s `_prelayout_actions_test`s hold of `measured`
 and of `gapped_pinned`'s variant whose layout can't be drawn; the verification
 view after layout of a block with a layout, which shows the results after layout

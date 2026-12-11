@@ -197,12 +197,25 @@ fn a_unit_is_stated_of_an_estimate_of_a_number() {
     assert!(volts.0.difference);
     // An estimate of a number is linear, which no unit in dB, of a level or
     // with a logarithmic part states.
-    for unit in ["dB", "dBm", "dB/K"] {
+    for (unit, instead) in [
+        (
+            "dB",
+            "state it in a linear unit, as \"1\" or \"%\"".to_string(),
+        ),
+        (
+            "dB/K",
+            "state it in a linear unit, as \"1\" or \"%\"".to_string(),
+        ),
+        (
+            "dBm",
+            "state it in its linear unit, to(..., \"W\"), which a limit in dBm holds".to_string(),
+        ),
+    ] {
         assert_eq!(
             refused(spread.stated(unit)),
             Refusal::Value(format!(
                 "an estimate of a number is linear, and {unit}, which composes by ratio or takes \
-                 no arithmetic, states none: state it in a linear unit, as \"1\" or \"%\""
+                 no arithmetic, states none: {instead}"
             ))
         );
     }

@@ -1207,6 +1207,9 @@ impl Reading<'_> {
             values.push(match (figure, &unit) {
                 (Figure::Number(number), None) => *number,
                 (Figure::Quantity(value), Some(unit)) => {
+                    // Each member's kind, not the first's alone, as a level
+                    // after a linear figure would convert unasked.
+                    bounds::reduction_unit("sum", &value.unit).map_err(|why| at(why.to_string()))?;
                     value_in(value, unit, &format!("sum(...)'s figure of {key}")).map_err(&at)?
                 }
                 _ => {
@@ -1308,6 +1311,8 @@ impl Reading<'_> {
             values.push(match (figure, &unit) {
                 (Figure::Number(number), None) => *number,
                 (Figure::Quantity(value), Some(unit)) => {
+                    // Each member's kind, not the first's alone.
+                    bounds::reduction_unit(word, &value.unit).map_err(|why| at(why.to_string()))?;
                     value_in(value, unit, &format!("{word}(...)'s figure of {key}")).map_err(&at)?
                 }
                 _ => {
@@ -2389,6 +2394,8 @@ fn reduced_over(
         let value = match (figure, &unit) {
             (Figure::Number(number), None) => *number,
             (Figure::Quantity(value), Some(unit)) => {
+                // Each member's kind, not the first's alone.
+                bounds::reduction_unit(word, &value.unit).map_err(|why| why.to_string())?;
                 value_in(value, unit, &format!("{word}(...)'s member {position}"))?
             }
             _ => {

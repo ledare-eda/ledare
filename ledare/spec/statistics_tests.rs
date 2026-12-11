@@ -130,8 +130,8 @@ fn samples_in_db_or_of_levels_are_refused() {
     assert!(
         matches!(&mean_of_gains, Refusal::Value(why) if why.starts_with(
             "mean(...) is the arithmetic mean, and samples in dB are ratios written as their \
-             logarithms, which compose by ratio: geometric_mean(x)"
-        ) && why.contains("mean(amplitude_ratio(x)) or mean(power_ratio(x))")),
+             logarithms, which compose by ratio: mean(amplitude_ratio(x)) or mean(power_ratio(x))"
+        ) && why.contains("geometric_mean(x)")),
         "{mean_of_gains:?}"
     );
     let sigma_of_gains = refused(sigma(&gains));

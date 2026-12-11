@@ -132,6 +132,11 @@ message ProbeResult {
   // density, `to(noise.density, "dBm/Hz")`.
   ledare.Quantity density = 14 [(ledare.dimension) = "W/Hz"];
   repeated ledare.Quantity densities = 15 [(ledare.dimension) = "W/Hz"];
+  // Slopes over temperature, of which a reduction takes the least.
+  repeated ledare.Quantity slopes = 16 [(ledare.dimension) = "dB/K"];
+  // Figures of dimension "any", which a model may mix, as no type's
+  // declared field does.
+  repeated ledare.Quantity anythings = 17 [(ledare.dimension) = "any"];
 }
 
 message ProbeStep {

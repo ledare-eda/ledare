@@ -5426,6 +5426,48 @@ mod groups {
     }
 
     #[test]
+    fn a_derived_alias_of_a_conversion_keeps_its_margins_percentage() {
+        // A gain held in dB through power_db, 3 dB over its least, is about
+        // +99.5 % over it as a power's, whether the expectation converts the
+        // field itself or reads a derived value that names the conversion.
+        let power = 10f64.powf(3.0 / 10.0) - 1.0;
+        for (derived, value) in [
+            ("", "power_db(gain.gain)"),
+            ("            derived = [g := power_db(gain.gain)],\n", "g"),
+        ] {
+            let text = spec(
+                "",
+                &format!("                at_least({value}, q(\"10 dB\"), label = \"power\"),\n"),
+            )
+            .replace(
+                "            measures = [gain := bench().gain],\n",
+                &format!("            measures = [gain := bench().gain],\n{derived}"),
+            );
+            let text: &'static str = Box::leak(text.into_boxed_str());
+            let m = measured("response", "power", "tt", -40.0, 13.0, 10.0);
+            let found = view(
+                text,
+                vec![m.clone()],
+                vec![summary("power", &[m])],
+                Vec::new(),
+                Vec::new(),
+            );
+            let (_, power_line) = line(&found, "power");
+            let cell = power_line
+                .cells
+                .iter()
+                .find(|cell| cell.measured)
+                .expect("a measured cell");
+            assert!(cell.ranked && cell.from_decibels, "{value}: {cell:?}");
+            assert!(
+                (cell.tightness - power).abs() < 1e-12,
+                "{value}: {}",
+                cell.tightness
+            );
+        }
+    }
+
+    #[test]
     fn a_collections_reduction_says_the_members_that_set_it_in_its_cell() {
         // The report's record of a reduction across a collection reaches
         // the cell, in the report's words; a cell of another value has

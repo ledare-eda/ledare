@@ -782,13 +782,26 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                     && Conversion::level_to_ratio(&target, 20.0).is_some()
                 {
                     "; amplitude_db(x) or power_db(x) states a ratio in dB, of amplitudes or of powers"
+                        .to_string()
                 } else if Conversion::level_to_ratio(&parsed, 20.0).is_some()
                     && Conversion::ratio_to_level(&target, 20.0).is_some()
                 {
-                    "; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio, of \
-                     amplitudes or of powers"
+                    // A conversion gives a ratio in 1, which a ratio's unit
+                    // of a dimension, as V/V, takes by a product.
+                    let stated = |function: &str| {
+                        if dimensionless(unit) {
+                            format!("{function}(x)")
+                        } else {
+                            format!("{function}(x) * q(\"1 {unit}\")")
+                        }
+                    };
+                    format!(
+                        "; {} or {} states a value in dB as a ratio, of amplitudes or of powers",
+                        stated("amplitude_ratio"),
+                        stated("power_ratio")
+                    )
                 } else {
-                    ""
+                    String::new()
                 };
                 let message = format!(
                     "can't state {} in {unit}: {error}; to(...) states a value in a unit of its own dimension{hint}",
@@ -1741,7 +1754,11 @@ fn value<L: Clone + fmt::Display>(
     // that it is: `to(q("0 W/Hz"), "dBm/Hz")` too, though no arithmetic
     // takes a density.
     let given = result == f64::NEG_INFINITY && level_of_zero(&node.unit);
-    if !allow_nonfinite && !result.is_finite() && !given {
+    // A slope's -inf, `dB/K`, is no level of 0, and is refused in either
+    // evaluation, the one that carries what isn't finite for a reduction's
+    // members too, where `least` would take it under every most.
+    let slope = result == f64::NEG_INFINITY && is_slope(&node.unit);
+    if slope || (!allow_nonfinite && !result.is_finite() && !given) {
         return Err(fail(format!(
             "the value is {result} {}, which isn't finite",
             node.unit
@@ -1759,6 +1776,15 @@ pub fn is_level_of_zero(value: &Value) -> bool {
     value.value == f64::NEG_INFINITY
         && crate::check_unit(&value.unit).is_ok()
         && level_of_zero(&value.unit)
+}
+
+/// Whether `unit` is a slope, a difference in dB over another unit, as
+/// `dB/K` or `dB/%`, whose -inf is no level of 0.
+fn is_slope(unit: &str) -> bool {
+    matches!(
+        parse(unit).expect("a checked unit parses").kind,
+        Kind::Slope(_)
+    )
 }
 
 /// Whether -inf in `unit` is the level of 0: of a unit of a level's kind,

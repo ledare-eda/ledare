@@ -225,9 +225,16 @@ pub fn analysis(
                 plain(Operand::Quantity)
             }
         }
-        Node::Convert(operand, _) => {
+        Node::Convert(operand, unit) => {
             let found = of(operand)?;
             if found.operand.estimated() {
+                // A unit that an estimate of a number states is linear, as
+                // the core's `stated` holds it (`bounds::stated_unit`).
+                if found.operand == Operand::OfNumber
+                    && let Err(why) = bounds::stated_unit(unit)
+                {
+                    return Err((expr.at, why.to_string()));
+                }
                 stepped(Ok(Step::State), found.operand, found.cleared)
             } else {
                 plain(Operand::Quantity)

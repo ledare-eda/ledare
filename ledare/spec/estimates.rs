@@ -192,12 +192,8 @@ impl Estimate {
                 ledare_literals::quoted(unit)
             )));
         }
-        if matches!(quantity::kind(unit)?, "level" | "slope") {
-            return Err(Refusal::Value(format!(
-                "an estimate of a number is linear, and {unit}, which composes by ratio or takes \
-                 no arithmetic, states none: state it in a linear unit, as \"1\" or \"%\""
-            )));
-        }
+        quantity::check_unit(unit)?;
+        bounds::stated_unit(unit).map_err(|why| Refusal::Value(why.to_string()))?;
         let mut stated = self.0.clone();
         stated.unit = unit.to_string();
         if !self.0.spread {

@@ -104,9 +104,13 @@ class QuantityStatisticsTest(unittest.TestCase):
         decibels = [_q(40, "dB"), _q(41, "dB")]
         levels = [_q(-10, "dBm"), _q(-11, "dBm")]
         for statistic, samples, words in (
-            (mean, decibels, r"geometric_mean\(x\) is the mean of their dB"),
-            (mean, decibels, r"mean\(amplitude_ratio\(x\)\) or mean\(power_ratio"),
-            (sigma, decibels, r"geometric_sigma\(x\) is the spread of their dB"),
+            (mean, decibels, r"geometric_mean\(x\) the mean of their dB"),
+            (
+                mean,
+                decibels,
+                r"mean\(amplitude_ratio\(x\)\) or mean\(power_ratio\(x\)\) is the mean",
+            ),
+            (sigma, decibels, r"geometric_sigma\(x\) the spread of their dB"),
             (mean, levels, r"mean\(to\(x, \"W\"\)\) is the mean of their values in W"),
             (sigma, levels, r"sigma\(to\(x, \"W\"\)\) is the spread of their values"),
         ):

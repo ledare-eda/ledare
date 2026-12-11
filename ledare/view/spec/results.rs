@@ -1193,6 +1193,28 @@ pub(crate) fn spread_ratio(
     Some(converted_ratio(test, argument).or_else(recorded))
 }
 
+/// The conversion to dB that `expectation` of `test` reads through a plain
+/// derived value, `g := power_db(response.gain)` held as `at_least(g, ...)`,
+/// as `converted_ratio` follows one: `power_db` a power's and `amplitude_db`
+/// an amplitude's, so that its margin in dB is written as the conversion's
+/// percentage, as of the conversion written in the expectation itself; none
+/// of another value.
+fn aliased_decibels(
+    test: &Test,
+    expectation: &Expectation,
+) -> Option<crate::results_html::Decibels> {
+    let value = expectation.value.as_option()?;
+    let read = spec_format::tree(value, true).ok()?;
+    if !matches!(read.tree.node, quantity::evaluator::Node::Name(_)) {
+        return None;
+    }
+    match converted_ratio(test, value)? {
+        "W/W" => Some(crate::results_html::Decibels::Power),
+        "V/V" => Some(crate::results_html::Decibels::Amplitude),
+        _ => None,
+    }
+}
+
 /// The ratio that `argument`'s figures are levels of, of `test`, where its
 /// text says it: a conversion of a ratio to dB around it, `power_db(...)` a
 /// power's and `amplitude_db(...)` an amplitude's, or `to(..., unit)` of a
@@ -2289,7 +2311,11 @@ impl Filler<'_> {
                 let spread = expectation.and_then(|e| spread_ratio(spec_test, e, &grouped));
                 let ratio = match spread {
                     Some(said) => spread_margin(said),
-                    None => ratio_of(&unit, decibels),
+                    None => ratio_of(
+                        &unit,
+                        decibels
+                            .or_else(|| expectation.and_then(|e| aliased_decibels(spec_test, e))),
+                    ),
                 };
                 let converted_from = match decibels {
                     Some(_) => judged_unit.clone().unwrap_or_default(),

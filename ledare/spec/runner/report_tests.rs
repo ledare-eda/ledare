@@ -2387,6 +2387,89 @@ fn a_density_of_zero_is_minus_infinity_of_its_level_in_a_value_and_a_collection(
     assert_eq!((unit.as_str(), passed), ("dBm/Hz", true));
 }
 
+/// A call's result of the tests' type of `fields` alone.
+fn result_of(
+    pool: &Arc<DescriptorPool>,
+    id: &str,
+    fields: Vec<(&str, Field)>,
+) -> protocol::Response {
+    protocol::Response {
+        id: id.to_string(),
+        outcome: Some(protocol::response::Outcome::Result(Box::new(
+            protocol::Packed {
+                type_name: RESULT.to_string(),
+                payload: message(pool, RESULT, fields).encode_to_vec(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_slopes_minus_infinity_is_no_least_of_a_collection_or_over_conditions() {
+    // A slope of -inf dB/K is no level of 0, so neither the least of a
+    // collection nor the least over the test's conditions takes it, where
+    // it would pass under every most: each reduction errs, naming it.
+    let tests = r#"
+        "collection": test(
+            conditions = supplies(1.0, 1.2),
+            measures = [response := bench().gain],
+            expect = [at_most(least(response.slopes), q("0 dB/K"), label = "collection")],
+        ),
+        "over": test(
+            conditions = supplies(1.0, 1.2),
+            measures = [response := bench().gain],
+            expect = [at_most(least(response.slope, over = "supply"), q("0 dB/%"), label = "over")],
+        ),
+"#;
+    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
+    let pool = pool();
+    let at = |test: &str, index: usize, slope: f64| {
+        result_of(
+            &pool,
+            &format!("{test}/{index}/response/0"),
+            vec![
+                ("gain", quantity(&pool, 1.0, "V/V")),
+                ("slope", quantity(&pool, slope, "dB/%")),
+                (
+                    "slopes",
+                    Field::List(vec![
+                        quantity(&pool, slope, "dB/K"),
+                        quantity(&pool, 0.5, "dB/K"),
+                    ]),
+                ),
+            ],
+        )
+    };
+    let responses = protocol::Responses {
+        responses: ["collection", "over"]
+            .into_iter()
+            .flat_map(|test| [at(test, 0, -0.5), at(test, 1, f64::NEG_INFINITY)])
+            .collect(),
+        ..Default::default()
+    };
+    let found = simple_report(tests, &responses);
+    for label in ["collection", "over"] {
+        assert!(
+            labelled(&found, label).iter().all(|m| m.value.is_finite()),
+            "{label}: {:?}",
+            found.measurements
+        );
+    }
+    assert!(
+        labelled(&found, "over").is_empty(),
+        "{:?}",
+        found.measurements
+    );
+    let refused = errors_saying(&found, "-inf dB/");
+    assert!(
+        refused.iter().any(|r| r.contains("dB/K")) && refused.iter().any(|r| r.contains("dB/%")),
+        "{:?}",
+        found.errors
+    );
+}
+
 #[test]
 fn a_reduction_of_each_sample_orders_a_gain_of_none_at_one_point() {
     // A sample's gain of none at one supply is -inf dB there, which its
@@ -4819,6 +4902,102 @@ x4 = {0: p().length, 1: q("1 m")}[condition()["a4"]]
         refused.contains(in_db) && refused.contains(already),
         "{refused}"
     );
+
+    // A collection that a model mixes, a power and then a level, as a field
+    // of dimension any may: the run refuses a sum or a spread of it at the
+    // level, whichever member comes first, rather than converting the level
+    // unasked.
+    let mixed_spread = "peak_to_peak(...) is the greatest less the least, and levels, as in dBm";
+    for order in [[(1.0, "mW"), (0.0, "dBm")], [(0.0, "dBm"), (1.0, "mW")]] {
+        let anythings = Field::List(
+            order
+                .iter()
+                .map(|(value, unit)| quantity(&pool, *value, unit))
+                .collect(),
+        );
+        let mixed = protocol::Responses {
+            responses: vec![result_of(
+                &pool,
+                "check/0/gain/0",
+                vec![
+                    ("gain", quantity(&pool, 1.0, "V/V")),
+                    ("anythings", anythings),
+                ],
+            )],
+            ..Default::default()
+        };
+        for (expect, words) in [
+            (
+                r#"at_most(sum(gain.anythings), q("1 W"), label = "s")"#,
+                "levels, as in dBm, have no sum",
+            ),
+            (
+                r#"at_most(peak_to_peak(gain.anythings), q("1 W"), label = "s")"#,
+                mixed_spread,
+            ),
+        ] {
+            let tests = format!(
+                r#"
+        "check": test(
+            measures = [gain := bench().gain],
+            expect = [{expect}],
+        ),
+    "#
+            );
+            let (_, rep) = run_with("", &tests, Vec::new(), &mixed);
+            assert!(
+                rep.measurements.is_empty(),
+                "{order:?} {expect}: {:?}",
+                rep.measurements
+            );
+            assert_eq!(rep.errors.len(), 1, "{order:?} {expect}: {:?}", rep.errors);
+            assert!(
+                rep.errors[0].message.contains(words),
+                "{order:?} {expect}: {:?}",
+                rep.errors[0].message
+            );
+        }
+    }
+    // A spread over the test's conditions alike, of a figure of dimension
+    // any that a model gives as a power at one supply and a level at the
+    // other.
+    for order in [[(1.0, "mW"), (0.0, "dBm")], [(0.0, "dBm"), (1.0, "mW")]] {
+        let mixed = protocol::Responses {
+            responses: order
+                .iter()
+                .enumerate()
+                .map(|(index, (value, unit))| {
+                    result_of(
+                        &pool,
+                        &format!("check/{index}/gain/0"),
+                        vec![
+                            ("gain", quantity(&pool, 1.0, "V/V")),
+                            ("anything", quantity(&pool, *value, unit)),
+                        ],
+                    )
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let tests = r#"
+        "check": test(
+            conditions = supplies(1.0, 1.2),
+            measures = [gain := bench().gain],
+            expect = [at_most(peak_to_peak(gain.anything, over = "supply"), q("1 W"), label = "s")],
+        ),
+    "#;
+        let (_, rep) = run_with("", tests, Vec::new(), &mixed);
+        assert!(
+            rep.measurements.is_empty(),
+            "{order:?}: {:?}",
+            rep.measurements
+        );
+        assert!(
+            rep.errors.iter().any(|e| e.message.contains(mixed_spread)),
+            "{order:?}: {:?}",
+            rep.errors
+        );
+    }
 }
 
 /// One-sided plan-vs-run soundness invariant: for every spec case and every
@@ -5774,7 +5953,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "sigma(...) is the standard deviation, and samples in dB are ratios written as their logarithms, which compose by ratio: geometric_sigma(x) is the spread of their dB, and sigma(amplitude_ratio(x)) or sigma(power_ratio(x)) the spread of their ratios",
+                message: "sigma(...) is the standard deviation, and samples in dB are ratios written as their logarithms, which compose by ratio: sigma(amplitude_ratio(x)) or sigma(power_ratio(x)) is the spread of their ratios, and geometric_sigma(x) the spread of their dB",
                 expected_plan_errors: 1,
             },
         },
@@ -5792,7 +5971,7 @@ spec(
             threshold_gradient: None,
             extractions: one(),
             expect: Outcome::BothRefuse {
-                message: "mean(...) is the arithmetic mean, and samples in dB are ratios written as their logarithms, which compose by ratio: geometric_mean(x) is the mean of their dB, and mean(amplitude_ratio(x)) or mean(power_ratio(x)) the mean of their ratios",
+                message: "mean(...) is the arithmetic mean, and samples in dB are ratios written as their logarithms, which compose by ratio: mean(amplitude_ratio(x)) or mean(power_ratio(x)) is the mean of their ratios, and geometric_mean(x) the mean of their dB",
                 expected_plan_errors: 1,
             },
         },

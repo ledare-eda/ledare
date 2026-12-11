@@ -5169,6 +5169,23 @@ fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
         refused("to(3 * sigma(offsets.offset), \"mV\")", "r().max_offset"),
         "spec:32:25: to(...) of an estimate states the unit of an estimate of a number, which a division by a quantity leaves, and this one is in its unit"
     );
+    // An estimate of a number is linear: stated in dBm, a level, it is
+    // refused before the run, as the core's `stated` refuses it; stated in
+    // W, its linear unit, it is held to a limit in dBm.
+    assert_eq!(
+        refused(
+            "to(mean(offsets.offset) / q(\"1 V/W\"), \"dBm\")",
+            "q(\"-10 dBm\")"
+        ),
+        "spec:32:25: an estimate of a number is linear, and dBm, which composes by ratio or takes no arithmetic, states none: state it in its linear unit, to(..., \"W\"), which a limit in dBm holds"
+    );
+    assert_eq!(
+        with(
+            "to(mean(offsets.offset) / q(\"1 V/W\"), \"W\")",
+            "q(\"-10 dBm\")"
+        ),
+        Vec::<String>::new()
+    );
     // A number scales it, a field of a number's too, and a quantity shifts
     // it; a quantity scales it not, nor is it taken from anything, as
     // Python's `Estimate` raises; and a number shifts no estimate in V, of
@@ -6705,8 +6722,8 @@ fn every_unit_of_an_axis_is_of_one_dimension_and_one_kind_with_every_other() {
     assert_eq!(
         two_sweeps("q(\"0 dB\"), q(\"6 dB\")", "q(\"3 dB\")"),
         [
-            "spec:8:31: can't state dB (at 8:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio, of amplitudes or of powers",
-            "spec:12:31: can't state dB (at 12:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio, of amplitudes or of powers",
+            "spec:8:31: can't state dB (at 8:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value in dB as a ratio, of amplitudes or of powers",
+            "spec:12:31: can't state dB (at 12:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value in dB as a ratio, of amplitudes or of powers",
         ]
     );
 }

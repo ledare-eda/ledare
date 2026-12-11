@@ -325,14 +325,15 @@ pub fn statistic_unit(statistic: &str, unit: &str) -> Result<(), Refused> {
         ),
         ("mean", Logarithmic::Decibels) => format!(
             "mean(...) is the arithmetic mean, and samples in {unit} are ratios written as their \
-             logarithms, which compose by ratio: geometric_mean(x) is the mean of their {unit}, \
-             and mean(amplitude_ratio(x)) or mean(power_ratio(x)) the mean of their ratios"
+             logarithms, which compose by ratio: mean(amplitude_ratio(x)) or \
+             mean(power_ratio(x)) is the mean of their ratios, and geometric_mean(x) the mean of \
+             their {unit}"
         ),
         ("sigma", Logarithmic::Decibels) => format!(
             "sigma(...) is the standard deviation, and samples in {unit} are ratios written as \
-             their logarithms, which compose by ratio: geometric_sigma(x) is the spread of their \
-             {unit}, and sigma(amplitude_ratio(x)) or sigma(power_ratio(x)) the spread of their \
-             ratios"
+             their logarithms, which compose by ratio: sigma(amplitude_ratio(x)) or \
+             sigma(power_ratio(x)) is the spread of their ratios, and geometric_sigma(x) the \
+             spread of their {unit}"
         ),
         (_, Logarithmic::Decibels) => format!(
             "{statistic}(...) of samples in {unit} would be in a compound unit with a logarithmic \
@@ -356,6 +357,30 @@ pub fn statistic_unit(statistic: &str, unit: &str) -> Result<(), Refused> {
         ),
     };
     Err(Refused::Rule(why))
+}
+
+/// Refuses `unit` as the unit that an estimate of a number is stated in,
+/// `to(estimate / quantity, "unit")` or Python's `.stated(unit)`, where it
+/// is in dB, a level or a compound unit with a logarithmic part: an
+/// estimate of a number is linear, which none of them states. A level's
+/// refusal names its linear unit, which a limit in the level holds. The
+/// checker's analysis of an estimate and the core refuse alike.
+pub fn stated_unit(unit: &str) -> Result<(), Refused> {
+    let Some(kind) = logarithmic(unit)? else {
+        return Ok(());
+    };
+    let instead = match kind {
+        Logarithmic::Level(linear) => format!(
+            "state it in its linear unit, to(..., \"{linear}\"), which a limit in {unit} holds"
+        ),
+        Logarithmic::Decibels | Logarithmic::Compound => {
+            "state it in a linear unit, as \"1\" or \"%\"".to_string()
+        }
+    };
+    Err(Refused::Rule(format!(
+        "an estimate of a number is linear, and {unit}, which composes by ratio or takes no \
+         arithmetic, states none: {instead}"
+    )))
 }
 
 /// Refuses a reduction of several values, `word`, of values in `unit`:
