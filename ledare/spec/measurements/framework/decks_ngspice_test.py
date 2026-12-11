@@ -859,7 +859,9 @@ class SolverTest(unittest.TestCase):
         """Of a circuit that either solver solves, an RC, a transient on
         SPARSE and the analyses after it give what they give with the
         transient on KLU, through the kernel: the solver that a transient
-        names changes its own solution alone, and no later analysis's."""
+        names changes its own solution alone, by its last digits, and no
+        later analysis's. Its times too move by those digits, as the step
+        control reads the solution."""
         bench = _rc()
         fixture = fixture_proto(bench)
         analyses = (Tran(_TAU / 20, 5 * _TAU, _TAU / 10), Ac(1.0, 1e5, 5), Op())
@@ -874,7 +876,8 @@ class SolverTest(unittest.TestCase):
             return tuple(results)
 
         on_klu, on_sparse = run(False), run(True)
-        np.testing.assert_array_equal(_bits(on_sparse[0].x), _bits(on_klu[0].x))
+        self.assertEqual(len(on_sparse[0].x), len(on_klu[0].x))
+        np.testing.assert_allclose(on_sparse[0].x, on_klu[0].x, rtol=1e-12, atol=0)
         np.testing.assert_allclose(
             np.real(on_sparse[0].v("out")),
             np.real(on_klu[0].v("out")),

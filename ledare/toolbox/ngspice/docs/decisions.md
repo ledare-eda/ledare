@@ -1281,6 +1281,43 @@ gf180mcuD, failing its test that a finer step changes it by under 0.5 %);
 selecting KLU in the PDKs' `.spiceinit` (the matrix solver is no PDK's choice,
 and every deck, with a PDK or without, is simulated alike).
 
+**A transient holds each step's local truncation error to its tolerance itself,
+`trtol=1`, in place of ngspice's 7, by the user's decision of 2026-12-11.**
+ngspice's step control (src/spicelib/analysis/cktterr.c) takes a step whose
+estimated local truncation error, of each capacitance's charge, is within
+`trtol` times the transient's tolerance, `reltol`; its default, 7, lets that
+error reach seven times the tolerance. A transient's command says
+`option trtol=1` after its `option reltol=...` and before its method, which
+nothing but a transient reads, so that no other analysis restores it. On every
+regular block and framework test, run at `trtol` 7, 1 and 0.1 (the last as the
+reference) on arm64 on 2026-12-11, about 7,600 transient sessions, no test's
+verdict changed. The transients took 15,106 s at 7, 14,203 s at 1 and 16,204 s
+at 0.1, within the noise of the actions' times under load, as almost all of them
+are bounded by their `max_step`, not by the step control. The exception is the
+buck stage's, of a coarse bound over its periods, at 1.35 times its time at
+`trtol=1` and 1.83 at 0.1. Where the step control does bound the step, `trtol=1`
+is the nearer to the reference: the buck stage's overshoot of `lx` above the
+supply within 0.04 mV of it at the median, 0.9 mV at worst, against 8.3 and 61
+mV at 7, and its currents within about a thirtieth of 7's error; the current
+DAC's code transitions' settling, residual charge and reference excursion within
+a half to a quarter of 7's error. The comparators', switched-capacitor stages',
+delays' and energies' figures, bounded by `max_step`, moved by no more than the
+solvers' noise. The step bound remains what a measurement type states of a
+transient's accuracy (the measurement type API's `Tran`): `trtol=1` makes the
+step control hold the tolerance where the bound is coarser than the circuit
+needs, but a bound that skips a fast event still skips it. Where the step
+control bounds a step, a transient's times follow its solution's last digits, so
+that an RC's transient on SPARSE and on KLU agree in their times within 1e-12 of
+them, not to the bit (decks_ngspice_test.py). *Rejected:* ngspice's 7 (above);
+`trtol=0.1` (it bought the buck stage nothing that a figure needs beyond 1's, at
+1.83 times its time); a transient's tolerances as a measurement type's
+parameters, `Tran(..., trtol=...)` (one setting for every transient is simpler
+to state and to review, and no figure here needs another; a downstream 12-bit
+converter's codes wrong at a coarse bound, which asked for it, is not yet
+simulated at `trtol=1`); `trtol` on the method's line,
+`option method=trap trtol=1` (each option the compiler sets is a line of its
+own).
+
 **Every deck enables DC KLU residual refinement and nonlinear KCL checking
 (`klu_refine=apply klu_refine_kcl=on`), by a patch of ngspice that is adopted to
 make switched-capacitor circuits simulable now and is to be revisited before a
@@ -2356,10 +2393,10 @@ be blank or one that the compiler writes, whole, with no other whitespace: each
 line that it writes as it is (its setup, a seed's `mc_source`, `save ` of no
 vector, `destroy all`, `delete all`, `op`, a noise analysis's `unset sqrnoise`,
 `setplot previous` and `setplot next`, the options that it sets, `klu`,
-`sparse`, `method=trap`, `method=gear`, `reltol=1e-3`, `1e-6` and `1e-9`, and
-`vntol=1e-6` and `1e-12`, `set show_exact` and `unset show_exact`,
-`set plainwrite` and `unset plainwrite`, and the capture's lines);
-`setseed <n>`; `alterparam ledare_sign=1` or `=-1` and
+`sparse`, `method=trap`, `method=gear`, `reltol=1e-3`, `1e-6` and `1e-9`,
+`trtol=1`, and `vntol=1e-6` and `1e-12`, `set show_exact` and
+`unset show_exact`, `set plainwrite` and `unset plainwrite`, and the capture's
+lines); `setseed <n>`; `alterparam ledare_sign=1` or `=-1` and
 `alterparam ledare_mm_<i>=<value>`; `alter <source> dc = <value>`; a `save` of
 vectors, each a node's voltage, a source's current, a noise analysis's own or a
 device's noise total; the analyses of their own arguments,

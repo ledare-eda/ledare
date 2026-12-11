@@ -84,10 +84,10 @@ class ClkbTest(unittest.TestCase):
 def _transient(step_s: float, stop_s: float, method: str) -> str:
     """The commands of a transient of steps of `step_s`, and at most of
     `step_s`, stopping at `stop_s`, by the integration `method`, as a deck
-    writes them: the default tolerance, the method, and the analysis, each
-    number as Python spells the float."""
+    writes them: the default tolerance, the truncation-error factor, the
+    method, and the analysis, each number as Python spells the float."""
     return (
-        f"option reltol=1e-3\noption method={method}\n"
+        f"option reltol=1e-3\noption trtol=1\noption method={method}\n"
         f"tran {step_s!r} {stop_s!r} 0 {step_s!r}"
     )
 

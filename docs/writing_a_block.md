@@ -515,6 +515,14 @@ its bench's instances through them, give reusable examples:
   schematic convergence does not establish convergence of a stiff extracted RC
   network. The DAC's automated refinement tests use schematic DUTs; its nominal
   extracted characterization states its own method and step separately.
+- A transient's step bound, `max_step_s`, and its method are the accuracy
+  controls that a measurement type states. Its tolerances are the same for every
+  transient, `reltol=1e-3` and `trtol=1`, so that ngspice's step control holds
+  each step's truncation error within the tolerance and shortens the step where
+  the circuit moves fast. A bound coarser than a fast event, such as a latch's
+  decision, can still step over it without a warning. Check a result against a
+  finer bound at the condition where the circuit is fastest, such as the fast
+  corner, as well as at the typical one.
 - Keep one physical mismatch realization across all operating points of a
   transfer: give each point its own testbench at the sample's condition, with
   the DUT at one path of instances in each, as the DAC's transfer does each

@@ -113,7 +113,9 @@ class Ac:
 class Tran:
     """Transient analysis. `max_step_s` limits the internal time step.
 
-    `method` selects trapezoidal integration (the default) or Gear.
+    `method` selects trapezoidal integration (the default) or Gear. The
+    tolerances are the same for every transient, `reltol=1e-3` and
+    `trtol=1`: the bound and the method are a type's accuracy controls.
     """
 
     step_s: float

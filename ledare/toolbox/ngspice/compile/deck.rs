@@ -41,7 +41,7 @@ use crate::stored::{startup_line, stored};
 use crate::stress::{Mosfets, Stressed};
 use crate::tolerances::{
     DEFAULT_RELTOL, DEFAULT_RELTOL_OPTION, DEFAULT_VNTOL_OPTION, GRADIENT_STATIC_OPTIONS,
-    GRADIENT_STATIC_RELTOL, STATIC_RELTOL, STATIC_RELTOL_OPTION,
+    GRADIENT_STATIC_RELTOL, STATIC_RELTOL, STATIC_RELTOL_OPTION, TRANSIENT_TRTOL_OPTION,
 };
 
 /// Solver-kernel placeholder for the PDK models directory (`kernel.py`'s
@@ -186,7 +186,12 @@ impl Analysis {
                     *stop_s,
                     kept.max_step_s.map(|max_step| (kept.from_s, max_step)),
                 );
-                let options = format!("{DEFAULT_RELTOL_OPTION}\n{}", method.option());
+                // Its tolerance, its truncation-error factor, which nothing
+                // but a transient reads, and its method.
+                let options = format!(
+                    "{DEFAULT_RELTOL_OPTION}\n{TRANSIENT_TRTOL_OPTION}\n{}",
+                    method.option()
+                );
                 match solver {
                     MatrixSolver::Klu => format!("{options}\n{cmd}"),
                     MatrixSolver::Sparse => {

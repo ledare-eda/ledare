@@ -26,6 +26,7 @@ op
 write @LEDARE_OUTPUT@/0_0.raw all
 destroy all
 option reltol=1e-3
+option trtol=1
 option method=trap
 tran 0.0001 0.001
 write @LEDARE_OUTPUT@/0_1.raw all
