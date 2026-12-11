@@ -469,7 +469,7 @@ rust_test(
 # through solve, index, and view join), and 11 (real compiled and solved
 # mismatch condition skipped at the view's selection step), a look's save,
 # which leaves a type's results the same to the bit on both PDKs
-# (proposals/looks.md, step 9), and a look's meters of a MOSFET's, a PDK
+# (proposals/done/looks.md, step 9), and a look's meters of a MOSFET's, a PDK
 # resistor's and a PDK capacitor's terminals, whose currents sum to zero in a
 # transient, an AC and a DC analysis on both PDKs, and a metered deck's noise
 # analysis (step 15), each run through
@@ -580,7 +580,7 @@ rust_test(
 # draws, operating-point join, and `gf180mcuD` stress read-back; and a look's
 # meter of an extracted MOSFET whose fingers' drain and source the extraction
 # swapped, summed in the right sign, and the compile action's refusals of a
-# meter after layout (proposals/looks.md, step 15). Measured ~7.9 s at
+# meter after layout (proposals/done/looks.md, step 15). Measured ~7.9 s at
 # `--test-threads=1` (2026-12-11); small (60 s timeout).
 rust_test(
     name = "cards_monte_carlo_e2e_test",

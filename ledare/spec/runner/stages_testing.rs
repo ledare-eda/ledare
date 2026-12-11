@@ -9,7 +9,7 @@
 //! name its own path (`bindings`); and each session's directory, its result
 //! and its plots' Arrow files, each plot of its role and its vectors by
 //! label (`Plot`); and what a session records as failed (`Failing`), in its
-//! result, as a solve program records it (proposals/looks.md, "The
+//! result, as a solve program records it (proposals/done/looks.md, "The
 //! record"), each plot of a failed analysis marked. Test-only.
 
 use std::collections::BTreeMap;

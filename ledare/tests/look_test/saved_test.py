@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The tables of a look that saves a net that its type doesn't probe
-(proposals/looks.md, step 9), read without PyArrow, by the plots' package's
+(proposals/done/looks.md, step 9), read without PyArrow, by the plots' package's
 dumps: the look's own call's transient holds the saved net's column beside
 the fixture's, and its type's figures are the check's, of the same delay
 without the save, to the bit, as are the fixture's vectors that both

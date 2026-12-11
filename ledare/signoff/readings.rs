@@ -1089,7 +1089,7 @@ pub fn voltages(part: PoolPart) -> Result<VoltageReadings, Raised> {
 /// failure's words, which no FAILURES class holds, so that the check's
 /// action fails where it reads it, as a check that can't run does
 /// (decisions/signoff.md, "A report action fails where its check can't
-/// run; ..."; proposals/looks.md, step 11).
+/// run; ..."; proposals/done/looks.md, step 11).
 pub fn failed(at: &At, words: &str) -> Raised {
     Raised::new(
         Class::RuntimeError,

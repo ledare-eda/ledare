@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The calls that the buffer's look of its static levels' test chooses
-(proposals/looks.md, step 4), in its tables and in its plan's listing alike:
+(proposals/done/looks.md, step 4), in its tables and in its plan's listing alike:
 its `where`, `corners("ss") + temperatures(125)`, chooses by each branch's
 own axes, so each call at ss, at each temperature and supply that the test
 runs, and each at 125 degC, at each corner and supply, 12 of the test's 20,

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look's meter in a search's later stages (proposals/looks.md, step 15): the
+"""A look's meter in a search's later stages (proposals/done/looks.md, step 15): the
 StrongARM's decision threshold, a search of three stages, metered at M1's
 drain. `gather` gives every simulation of every stage the meter, and each
 stage's compile action binds it, so each stage's transients hold the

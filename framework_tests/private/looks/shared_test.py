@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look's pool of its own of the StrongARM (proposals/looks.md, step 8;
+"""A look's pool of its own of the StrongARM (proposals/done/looks.md, step 8;
 "What a look simulates"): its decisions at a condition that the check's test
 plans, and sample 17 of its offset's population of 30, the one sample that
 `seeds` keep, which the pool plans alone, by its place in the population.

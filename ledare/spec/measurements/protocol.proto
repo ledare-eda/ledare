@@ -61,12 +61,12 @@ message CompileCall {
   ledare.sim.Condition condition = 3;
   // The paths inside the block under test that a look's query saves in
   // each of the call's simulations, of every stage, beside its type's
-  // probes, `DUT/tail` (proposals/looks.md, step 9): `gather` gives each
+  // probes, `DUT/tail` (proposals/done/looks.md, step 9): `gather` gives each
   // simulation those that its type doesn't probe (`Simulation.saves`).
   // Empty of a spec's call, and then no request changes.
   repeated string saves = 4;
   // The terminals of devices inside the block under test whose currents a
-  // look's query reads, `DUT/M1.d`, each once, sorted (proposals/looks.md,
+  // look's query reads, `DUT/M1.d`, each once, sorted (proposals/done/looks.md,
   // step 15): `gather` gives each of the call's simulations, of every
   // stage, all of them (`Simulation.meters`). Empty of a spec's call, and
   // then no request changes.
@@ -167,7 +167,7 @@ message Planned {
   // position in `plans`: none where the type named none of them, else one
   // each, empty where it named that one not, and no two of one stage alike.
   // The runner carries each into the stage's simulations
-  // (`StageSimulation.name`); no request holds it (proposals/looks.md,
+  // (`StageSimulation.name`); no request holds it (proposals/done/looks.md,
   // step 10).
   repeated string names = 4;
 }

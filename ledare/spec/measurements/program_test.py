@@ -781,7 +781,7 @@ class DriveTest(unittest.TestCase):
         """A type's names of its simulations are written beside its plans,
         compiled into each simulation's stage file, and change neither the
         plans nor any request: a named stage's requests are the unnamed
-        one's, to the byte (proposals/looks.md, step 10)."""
+        one's, to the byte (proposals/done/looks.md, step 10)."""
         plan = (
             Simulation((Op(),), drives=(drive("VIN", 0.3),)),
             Simulation((Op(),), drives=(drive("VIN", 0.7),)),

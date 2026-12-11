@@ -535,8 +535,8 @@ conditions each stored entry stands for and each path's vector
 (signoff/electromigration/entries.proto; signoff.md, "A sign-off pool of a check
 of a layout plans, simulates and reads one stored entry ..."), which a look's
 tables and its `<name>_plan` read through `SimulationsInfo.entries`, linking the
-message's crate alone (ledare/spec/look/activities.rs; proposals/looks.md, step
-7; specs.md, "An activity's query reads the block's electromigration pool
+message's crate alone (ledare/spec/look/activities.rs; proposals/done/looks.md,
+step 7; specs.md, "An activity's query reads the block's electromigration pool
 through what its first round publishes of its entries, ..."). *Rejected:* a
 finalizer macro that every BUILD file of Ledare's called, `non_test_python`,
 gathering the package's files for one test (the user, 2026-11-05: a call in
@@ -3231,14 +3231,14 @@ native implementation for two callers).
 **PyArrow is pinned in Ledare's universal lock, `requirements.in` and
 `requirements_lock.txt`, beside its other wheels, and only a look's Python
 targets depend on it: `//ledare/spec/look:tables` and what a look's
-`<name>_python` runs (proposals/looks.md, step 5).** An agent reads a look's
-tables with a reader that it needn't install, and Ledare's Python 3.12 wheels
-for its three platforms give it one version everywhere. A project that builds no
-look doesn't fetch the wheel: the pip hub, `@pypi`, is a repository of aliases,
-and each wheel is a repository of its own that Bazel fetches only when a target
-that it builds depends on it. Its extension reads PyPI's index of every locked
-package when it is evaluated, which is metadata, not a wheel. Measured on macOS
-ARM64 with the pin: with PyArrow's wheel repository and its entry in the
+`<name>_python` runs (proposals/done/looks.md, step 5).** An agent reads a
+look's tables with a reader that it needn't install, and Ledare's Python 3.12
+wheels for its three platforms give it one version everywhere. A project that
+builds no look doesn't fetch the wheel: the pip hub, `@pypi`, is a repository of
+aliases, and each wheel is a repository of its own that Bazel fetches only when
+a target that it builds depends on it. Its extension reads PyPI's index of every
+locked package when it is evaluated, which is metadata, not a wheel. Measured on
+macOS ARM64 with the pin: with PyArrow's wheel repository and its entry in the
 repository cache removed, a build of targets that depend on numpy, SciPy,
 KLayout and protobuf (`//ledare/sim/waveforms:waveforms_test`,
 `//ledare/spec/look:look`, `//ledare/tests/look_test:tables_test`,

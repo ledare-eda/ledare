@@ -460,7 +460,7 @@ pub fn collecting(
 /// failing as Python's properties failed in that order. A calibration whose
 /// simulation failed (`SymmetryReadings.failed`) is a RuntimeError in its
 /// words, which fails the report's action, as a check that can't run does
-/// (proposals/looks.md, step 11).
+/// (proposals/done/looks.md, step 11).
 pub fn calibrated(readings: &SymmetryReadings) -> Result<Calibrated, Raised> {
     if !readings.failed.is_empty() {
         return Err(Raised::new(

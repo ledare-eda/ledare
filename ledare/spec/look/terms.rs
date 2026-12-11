@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What a query reads of each plot (proposals/looks.md, "Columns" and "The
+//! What a query reads of each plot (proposals/done/looks.md, "Columns" and "The
 //! window"): the terms that its columns read, each a vector of the plot that
 //! its simulation's bindings name (columns.rs), and its window, evaluated at
 //! a call's condition in s or in Hz, which the check and the tables hold
@@ -44,7 +44,7 @@ impl Term {
     /// spells it, or else a look's save's, by the save as the look spells
     /// it, each one vector; and of a device's terminal, the currents of the
     /// meters that a look's own pool adds of its pins, whose sum it is
-    /// (proposals/looks.md, step 15); or why the simulation saves none.
+    /// (proposals/done/looks.md, step 15); or why the simulation saves none.
     pub fn labels<'l>(&self, labels: &'l Labels) -> Result<Labelled<'l>, String> {
         match (self.word, self.inside()) {
             (VOLTAGE, false) => labels.net(&self.name).map(Labelled::One),
@@ -67,7 +67,7 @@ pub enum Labelled<'l> {
 /// probe, which its simulation doesn't save, as the check and the tables
 /// say it: of a test's query, a query that simulates can save it; of a
 /// query that simulates, `own`, whose pool saves each net that the query's
-/// columns read (proposals/looks.md, step 9), the pool is another look's.
+/// columns read (proposals/done/looks.md, step 9), the pool is another look's.
 pub fn unsaved(own: bool) -> &'static str {
     if own {
         "the look's own pool saves each net inside the block that a query's columns read, so this pool was planned of another look: build the look's pool again"
@@ -80,7 +80,7 @@ pub fn unsaved(own: bool) -> &'static str {
 /// doesn't meter, as the check and the tables say it: of a test's query, a
 /// query that simulates can meter it; of a query that simulates, `own`,
 /// whose pool meters each terminal that the query's columns read
-/// (proposals/looks.md, step 15), the pool is another look's.
+/// (proposals/done/looks.md, step 15), the pool is another look's.
 pub fn unmetered(own: bool) -> &'static str {
     if own {
         "the look's own pool meters each device's terminal that a query's columns read, so this pool was planned of another look: build the look's pool again"

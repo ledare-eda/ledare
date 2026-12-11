@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A look's tables read with PyArrow, through `@ledare//ledare/spec/look:tables`
-(proposals/looks.md, steps 5, 6 and 10): the block and the PDK that they
+(proposals/done/looks.md, steps 5, 6 and 10): the block and the PDK that they
 state, each table as PyArrow reads it, with its columns' types, a plot's
 table by its file and its columns' units, each plot of a call and its
 simulation's name, and a capture's devices."""
@@ -88,7 +88,7 @@ class PyArrowTest(unittest.TestCase):
 
     def test_a_plots_name_is_a_string_and_null_where_its_type_gave_none(self) -> None:
         # The library's operating point names no simulation, so each plot
-        # is known by its place (proposals/looks.md, step 10); the look's own
+        # is known by its place (proposals/done/looks.md, step 10); the look's own
         # pool's tests read a named one (own_test).
         plots = tables().plots
         self.assertEqual(plots.schema.field("name").type, pa.string())

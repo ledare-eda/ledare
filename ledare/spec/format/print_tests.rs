@@ -1925,7 +1925,7 @@ impl Maker {
         let mut names = Vec::new();
         let mut formulas = self.formulas(&mut names, true);
         // Now and then a column formula, which reads a plot's vectors
-        // (proposals/looks.md, step 13).
+        // (proposals/done/looks.md, step 13).
         if self.chance(30) {
             let name = self.name(&mut names, &[]);
             formulas.push(Formula {
@@ -1986,7 +1986,7 @@ impl Maker {
 
     /// A column's bare term, untidy: `v( "out" )`, `i('VDD')`, a path inside
     /// the block; now and then a computed one, a difference or a complex
-    /// value's phase (proposals/looks.md, step 13).
+    /// value's phase (proposals/done/looks.md, step 13).
     fn term(&mut self) -> String {
         let word = *self.random.pick(&["v", "i"]);
         let name = if self.chance(90) {

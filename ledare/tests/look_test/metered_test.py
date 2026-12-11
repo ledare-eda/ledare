@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The tables of a look that meters devices' terminals (proposals/looks.md,
+"""The tables of a look that meters devices' terminals (proposals/done/looks.md,
 step 15), read without PyArrow, by the plots' package's dumps: the look's
 own call's transient holds each terminal's current, the sum of its meters',
 whose terminals' currents sum to zero at every row, the lower NMOS's and

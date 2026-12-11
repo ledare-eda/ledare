@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Legs 1 and 4 of the looks proposal's worked exploration, "Read what the
-check judged" (proposals/looks.md, step 4) and "Change the calculation"
+check judged" (proposals/done/looks.md, step 4) and "Change the calculation"
 (step 13): the tables of the StrongARM's test `decisions` at ss and 125
 degC on gf180mcuD, read without PyArrow. Each call that the test runs
 there, each cycle's figures as the type extracted them, and each call's

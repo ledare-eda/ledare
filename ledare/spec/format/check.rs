@@ -82,11 +82,11 @@ use crate::schema::{
 use crate::structure;
 use crate::transient;
 
-/// A look's checker, with this module's (proposals/looks.md, step 3).
+/// A look's checker, with this module's (proposals/done/looks.md, step 3).
 #[path = "look_check.rs"]
 mod look_check;
 
-/// A look's computed columns typed, with this module's (proposals/looks.md,
+/// A look's computed columns typed, with this module's (proposals/done/looks.md,
 /// step 13).
 #[path = "look_columns.rs"]
 mod look_columns;
@@ -1179,7 +1179,7 @@ struct Checker<'s> {
 /// of one altered, the parameters of its type and of its fixture and the
 /// condition of its own that it replaces. The rest is the bench's, which
 /// reads the bench's. The runner evaluates each part by its file's formulas
-/// when it plans a pool of the look's own (`spec_lowered`; proposals/looks.md,
+/// when it plans a pool of the look's own (`spec_lowered`; proposals/done/looks.md,
 /// step 9).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Owned {
@@ -2300,7 +2300,7 @@ impl Checker<'_> {
         // read, never its layout, which an expectation reads in place; a
         // look's formula, column or window none of what a spec's
         // expectations alone read, which a look's tables read no block of
-        // (proposals/looks.md, step 13).
+        // (proposals/done/looks.md, step 13).
         let spec_formula = formula && file == File::Spec;
         let look_formula = formula && file == File::Look;
         if let Some((name, unit, _)) = FRAMEWORK.iter().find(|(name, _, spec_only)| {

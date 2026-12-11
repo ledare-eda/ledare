@@ -8,7 +8,7 @@ use std::fmt::Write;
 use crate::model::Place;
 
 /// The file that a diagnostic is of: a check reads a bench and a spec, and
-/// a look's a look besides (proposals/looks.md, step 3).
+/// a look's a look besides (proposals/done/looks.md, step 3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum File {
     /// The bench file.

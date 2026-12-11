@@ -396,7 +396,7 @@ look(
 }
 
 /// A query that simulates meters each device's terminal whose current a
-/// column reads, itself or through a column formula (proposals/looks.md,
+/// column reads, itself or through a column formula (proposals/done/looks.md,
 /// step 15): sorted, each once, whatever the columns' order, beside the
 /// nets that it saves, of which a terminal's net, `v("DUT/M1.d")`, is one;
 /// none of the bias point's, which the look's check refuses, and none of a

@@ -82,7 +82,7 @@
 //! recursing.
 //!
 //! A look's column is a second walk of a checked tree, over a plot's rows
-//! (`rows`; proposals/looks.md, step 13): its names are a plot's vectors,
+//! (`rows`; proposals/done/looks.md, step 13): its names are a plot's vectors,
 //! each row's value, and the scope's values, which every row reads alike.
 //! An AC plot's vectors are complex, which a scope's `Units::complex` says
 //! of a name and the checked tree carries of each node (`Checked::complex`):
@@ -467,7 +467,7 @@ pub const FUNCTIONS: &[&str] = &[
 /// doesn't list, so that a bench's and a spec's expressions refuse them as
 /// any name of no function: a value's phase in degrees and its two parts,
 /// each of a complex value, as an AC plot's vectors are, or of a real one,
-/// a complex value of no imaginary part (proposals/looks.md, step 13).
+/// a complex value of no imaginary part (proposals/done/looks.md, step 13).
 pub const PARTS: &[&str] = &["imag", "phase", "real"];
 
 /// The unit of a phase, `phase(x)`'s.

@@ -605,7 +605,7 @@ fn mapped<'a>(
 /// name, as a break after layout finds them ([`cut`]), each its card's
 /// position among the cards and its terminal's among the card's nets, in
 /// their order: what a look's meter after layout meters
-/// (proposals/looks.md, "A device's terminal current"). Refuses what the
+/// (proposals/done/looks.md, "A device's terminal current"). Refuses what the
 /// break's mapping refuses, and a drain or a source of a device whose drain
 /// and source share a net, which no finger's pins tell apart.
 pub fn fingers(

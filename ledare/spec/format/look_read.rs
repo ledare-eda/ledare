@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Reading a look file's text to its model (proposals/looks.md, step 3): its
+//! Reading a look file's text to its model (proposals/done/looks.md, step 3): its
 //! formulas, bound at its top as a spec's are, and then its one call,
 //! `look(queries = {...})`, each query a call of `query(...)` that states
 //! one source, `test`, `activity` or `simulate`. A child of the reader's

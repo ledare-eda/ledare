@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A look's computed columns typed (proposals/looks.md, step 13), as the
+//! A look's computed columns typed (proposals/done/looks.md, step 13), as the
 //! checker types a formula: by the evaluator's checker, before anything
 //! simulates, so that `vod := v("outp") - v("outn")` is in V and
 //! `power := -v("vdd") * i("VDD")` in V*A. A child of the checker's module,
@@ -116,7 +116,7 @@ impl Checker<'_> {
     /// diagnostics. Of an activity's query, each that reads an axis of the
     /// block's own, itself or through a formula or a column, is refused:
     /// its calls are at its block's use's conditions, which state none
-    /// (proposals/looks.md, step 7).
+    /// (proposals/done/looks.md, step 7).
     pub(super) fn query_columns(
         &mut self,
         look: &Look,

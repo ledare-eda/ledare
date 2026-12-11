@@ -1552,7 +1552,7 @@ fn a_failing_stored_entry_is_named_by_its_logical_entry() {
 /// that every other entry is read as it was, and a check that reads the DC
 /// states alone reads no activity's failure. A check that reads it fails
 /// its action, a RuntimeError of its state and condition, which no class of
-/// the readings' failures holds (proposals/looks.md, step 11).
+/// the readings' failures holds (proposals/done/looks.md, step 11).
 #[test]
 fn a_failed_stored_entry_is_read_failed_at_each_condition_that_it_stands_for() {
     use signoff_readings::{PoolPart, holding};

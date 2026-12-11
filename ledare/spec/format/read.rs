@@ -49,7 +49,7 @@ use crate::roles::{EMPTY_CHILD, ElementKind};
 use crate::transient::{self, PULSE_TIMES};
 
 /// A look file's reading, which reads with this module's reader
-/// (proposals/looks.md, step 3).
+/// (proposals/done/looks.md, step 3).
 #[path = "look_read.rs"]
 mod look_read;
 
@@ -513,7 +513,7 @@ impl<'t> Reader<'t> {
             }))
         } else if self.file == File::Look {
             // A look's formula may read a plot's vectors, as its columns
-            // do, which names a column's (proposals/looks.md, step 13).
+            // do, which names a column's (proposals/done/looks.md, step 13).
             formula::Value::Expression(Box::new(self.look_expression(value)?))
         } else {
             formula::Value::Expression(Box::new(self.expression(value, false)?))

@@ -979,7 +979,7 @@ fn meant_bindings(
             // Of a simulation that meters a look's terminals, a node that a
             // meter carries up to the testbench is the testbench's net of
             // the meter's positive side, which ngspice names as the
-            // testbench's (proposals/looks.md, step 15).
+            // testbench's (proposals/done/looks.md, step 15).
             if !simulation.meters.is_empty()
                 && names
                     .deck

@@ -19,7 +19,7 @@
 //! An operating point gives none. Sampled calls give none: a statistic's
 //! samples are its own tab. A call whose simulation failed, as its session
 //! records it, gives its error in place of its curves
-//! (proposals/looks.md, "What reads it").
+//! (proposals/done/looks.md, "What reads it").
 //!
 //! Nothing here knows the measurement's type: which vector a line reads,
 //! and how, are the type's to say, later.

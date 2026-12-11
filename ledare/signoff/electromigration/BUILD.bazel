@@ -82,7 +82,7 @@ proto_library(
 # conditions each stored entry stands for and each path's vector
 # (entries.proto), which its planner writes in the pool's first round
 # (ledare/toolbox/signoff/pools/em_plan.rs) and a look reads
-# (proposals/looks.md, step 7).
+# (proposals/done/looks.md, step 7).
 proto_library(
     name = "entries_proto",
     srcs = ["entries.proto"],

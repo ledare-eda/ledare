@@ -37,7 +37,7 @@
 //! its values. A stored entry whose simulation failed, as its session
 //! records it, is read as failed, its failure's words its reading at each
 //! condition that it stands for (readings.proto's `Reading.failed`), and
-//! the walk goes on (proposals/looks.md, step 11). What the action decides in the pool's order, it decides in
+//! the walk goes on (proposals/done/looks.md, step 11). What the action decides in the pool's order, it decides in
 //! the logical entries': which reading failed first, that nothing is at one
 //! condition twice, and an activity's failure that the checks that read
 //! the DC states alone take. The encoded records of

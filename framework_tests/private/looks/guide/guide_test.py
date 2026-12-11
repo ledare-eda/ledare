@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The guide's examples are this package's files (docs/looks.md;
-proposals/looks.md, step 5): each fenced block that a comment
+proposals/done/looks.md, step 5): each fenced block that a comment
 `<!-- example: <file> -->` marks is the file's text after its SPDX header,
 and each file is marked once, so that what `<name>_check` holds to the
 checker is what the guide shows."""

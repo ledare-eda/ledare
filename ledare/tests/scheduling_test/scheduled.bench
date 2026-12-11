@@ -98,7 +98,8 @@ bench(
             doc = """
                 A transient of n's growth, which aborts where ngspice's time step falls too small;
                 no test measures it: a look's pool of its own plans it, to read what ngspice stored
-                of an analysis that it aborted (proposals/looks.md, "A worked exploration", leg 5).
+                of an analysis that it aborted (proposals/done/looks.md, "A worked exploration", leg
+                5).
             """,
         ),
         "named_current": named_operating_point(

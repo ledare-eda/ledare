@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A look's structure (proposals/looks.md, step 3), which the checker holds
+//! A look's structure (proposals/done/looks.md, step 3), which the checker holds
 //! a look's model to before it checks its meaning, as it holds a bench's and
 //! a spec's (structure.rs, of which this module is a child): each query of
 //! one source, with the keywords that its source takes; each name of its

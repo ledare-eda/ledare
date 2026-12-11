@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The look's program's crate, `spec_look` (proposals/looks.md, step 3; "How
+//! The look's program's crate, `spec_look` (proposals/done/looks.md, step 3; "How
 //! the code is laid out"): a look checked against its block, apart from the
 //! runner, `spec_runner`, which every spec pool's planning runs, so that an
 //! edit of it runs no pool again.
@@ -36,7 +36,7 @@
 //!   that simulates, whose pool reads a netlist that the schematic isn't, an
 //!   extracted one after layout or the block's with its children's forms
 //!   spliced into it, a net's path that the schematic lacks is left to the
-//!   look's tables, which read that netlist (proposals/looks.md, step 4), and
+//!   look's tables, which read that netlist (proposals/done/looks.md, step 4), and
 //!   the check says so; an activity's, whose circuit is never extracted, is
 //!   refused.
 //!
@@ -45,12 +45,12 @@
 //! simulations that the round plans of its calls (round.rs), and gives
 //! `<name>_plan` its listing of them; and the tables of a look's test's
 //! queries are written of the spec's pool (tables.rs), each query's calls
-//! chosen alike (calls.rs) (proposals/looks.md, step 4), of a query of the
+//! chosen alike (calls.rs) (proposals/done/looks.md, step 4), of a query of the
 //! bias point each simulation's capture and its listing's devices (bias.rs,
 //! step 6).
 //!
 //! A query that simulates is planned in a pool of the look's own
-//! (proposals/looks.md, steps 8 and 9), as `spec_lowered` lowers it to a
+//! (proposals/done/looks.md, steps 8 and 9), as `spec_lowered` lowers it to a
 //! test with no expectations, which `spec_runner plan --look` plans, its
 //! measures of the bench with the instances that it alters or writes whole
 //! held beside the bench's own, and its calls saving the nets inside the
@@ -63,7 +63,7 @@
 //! in the block's check's first round; the tables read the look's own pool.
 //!
 //! An activity's query reads the block's electromigration pool
-//! (proposals/looks.md, step 7; activities.rs): its calls are the
+//! (proposals/done/looks.md, step 7; activities.rs): its calls are the
 //! activity's conditions of the block's use, as the pool's first round
 //! publishes them with the stored entry that simulates each, chosen by its
 //! `where`, which the check can't prove, as they are the pool's own
@@ -370,7 +370,7 @@ fn searches(
 /// as `context` reads it: an axis of the block's own that the test of a
 /// test's query, or the conditions of a query that simulates, don't sweep
 /// at that call, or a case of a table that it lacks, read itself or through
-/// a formula (proposals/looks.md, step 13). The format's check types a
+/// a formula (proposals/done/looks.md, step 13). The format's check types a
 /// column of the axes that the test or the query sweeps, and this holds
 /// each call that a query exports a plot of to them, once a query, at its
 /// first such call. Of a query's `named`, that is a call whose first

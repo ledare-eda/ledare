@@ -580,7 +580,7 @@ class DecoderParityTest(unittest.TestCase):
         ledare/sim/simulator.py's walk did (recorded before step 8 deleted
         it; framework_tests/private/pool_views_test.py holds it to them on
         real blocks' fixtures), of paths that a slash joins since
-        proposals/looks.md, step 1, the last part the net."""
+        proposals/done/looks.md, step 1, the last part the net."""
         halves, nested, wrapper = _halves().name, _nested_dut().name, _wrapper().name
         top = "top_extracted"
         port = "'y' is a port of {}; probe the net that it is connected to"

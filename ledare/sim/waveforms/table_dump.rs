@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Prints an Arrow IPC table that `waveforms_table` writes, for the tests
-//! that read a look's tables without PyArrow (proposals/looks.md, step 4):
+//! that read a look's tables without PyArrow (proposals/done/looks.md, step 4):
 //!
 //! ```text
 //! table_dump <file.arrow>

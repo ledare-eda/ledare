@@ -7,7 +7,7 @@ load("//ledare/spec/look:look.bzl", "ledare_look")
 load("//ledare/tests/look_test:look_test.bzl", "look_draws_nothing_test")
 load("//LICENSES:lint.bzl", "license_check")
 
-# A look of a real block (proposals/looks.md, step 4; "A worked exploration",
+# A look of a real block (proposals/done/looks.md, step 4; "A worked exploration",
 # leg 1, "Read what the check judged"): the StrongARM's decisions at ss and
 # 125 degC on gf180mcuD, the clock and both outputs of each call's
 # transients, beside each cycle's figures; and leg 4, "Change the
@@ -55,7 +55,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# Leg 2 of the worked exploration, "Ask where it sits" (proposals/looks.md,
+# Leg 2 of the worked exploration, "Ask where it sits" (proposals/done/looks.md,
 # step 6): the same calls with keep_bias_point = True, the operating point
 # that each of their simulations kept, the tail inside the block, which the
 # decisions' type doesn't probe, and an output, and each device's
@@ -92,7 +92,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# A pool of the look's own of the same block (proposals/looks.md, step 8;
+# A pool of the look's own of the same block (proposals/done/looks.md, step 8;
 # "What a look simulates"): `bench().decisions` at ss, 125 degC and a common
 # mode of 0.8 of the supply, a condition that the check's test `decisions`
 # plans, and sample 17 of `monte_carlo(bench().offset, samples = 30)`, the
@@ -139,7 +139,7 @@ py_test(
 )
 
 # Leg 3 of the worked exploration, "Ask what the tail did"
-# (proposals/looks.md, step 9): the StrongARM's decisions at ss, 125 degC and
+# (proposals/done/looks.md, step 9): the StrongARM's decisions at ss, 125 degC and
 # a common mode of 0.8 of the supply, in a pool of the look's own, with the
 # tail inside the block, which the decisions' type doesn't probe, so that
 # the look saves it; a column computed of the tail alone, which saves it
@@ -182,7 +182,7 @@ py_test(
 )
 
 # Leg 6 of the worked exploration, its first half, "Read what sign-off
-# simulated" (proposals/looks.md, step 7): the StrongARM's activity
+# simulated" (proposals/done/looks.md, step 7): the StrongARM's activity
 # `positive_at_0_8_of_supply`, which draws the most, at ff, out of its
 # electromigration pool, with an output, the tail inside the block and the
 # current into M1's drain, which the pool's metered testbench saves. Its
@@ -234,7 +234,7 @@ py_test(
 )
 
 # A query's `named` decides where its columns and window are held
-# (proposals/looks.md, steps 10 and 13): the current DAC's code_transition
+# (proposals/done/looks.md, steps 10 and 13): the current DAC's code_transition
 # at tt, 27 degC and the nominal supply keeps the plot of "code 0 to 7"
 # alone, of four transitions, and its column reads a formula that divides
 # by 0 where `before` is 7, and its window starts at `before` nanoseconds,
@@ -250,7 +250,7 @@ ledare_look(
     reads = ["spec"],
 )
 
-# The OTA's loop gain on gf180mcuD (proposals/looks.md, step 13), of its
+# The OTA's loop gain on gf180mcuD (proposals/done/looks.md, step 13), of its
 # test frequency_response's measure `loop` at tt and 27 degC: computed
 # columns of an AC plot's complex vectors, T / (1 - T) of the follower's
 # response, its magnitude, in dB and its phase. Its check plans the first
@@ -286,7 +286,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# A meter that carries a probed node up to the testbench (proposals/looks.md,
+# A meter that carries a probed node up to the testbench (proposals/done/looks.md,
 # step 15): the resistor preamplifier's `recovery` measure at its nominal
 # condition on sky130A, its one PDK, metered at its tail source's drain, `DUT/M0.d`,
 # which sits on the tail that the measure probes, and the same measure
@@ -362,7 +362,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# A meter in a search's later stages (proposals/looks.md, step 15): the
+# A meter in a search's later stages (proposals/done/looks.md, step 15): the
 # StrongARM's decision threshold at ss, 125 degC and a common mode of 0.8, a
 # search of three stages, metered at M1's drain, in a pool of the look's own
 # of the stages that the search needs. Its check plans the pool's first

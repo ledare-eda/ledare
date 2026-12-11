@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What a pool stored, as the look's tables read it (proposals/looks.md,
+//! What a pool stored, as the look's tables read it (proposals/done/looks.md,
 //! "The tables"): its last round's plan, with each invocation's history;
 //! each stage's simulations and index, and its results' directories
 //! (`spec_runner::stages`); and of a spec pool or the look's own, each

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A look's tables of its test's queries (proposals/looks.md, step 4; "The
+//! A look's tables of its test's queries (proposals/done/looks.md, step 4; "The
 //! tables"), of its queries that simulate, of its own pool (step 8), and of
 //! its activities' queries, of the block's electromigration pool (step 7,
 //! activity_rows.rs): a directory of Arrow IPC files, the metadata of each,
@@ -21,7 +21,7 @@
 //!   as the spec, the query or the use writes it and as its pool simulated
 //!   it, its seed, and its status, `measured`, `refused`, or, where its
 //!   session records an analysis of a simulation of it as failed, `aborted`
-//!   or `failed after` (proposals/looks.md, step 11), with the error's
+//!   or `failed after` (proposals/done/looks.md, step 11), with the error's
 //!   words, of a failure the log's tail, and of `failed after` the plot of
 //!   the abort that it followed;
 //! - `figures.arrow`, a row for each field of each measured call's result,
@@ -35,7 +35,7 @@
 //!   `noise_totals`, and a simulation that breaks a loop two of its AC
 //!   analysis, its series run's, `ac`, and its shunt run's, `shunt`, each
 //!   with what became of it (step 11): the name that its simulation's type
-//!   gave it, none where it gave none (proposals/looks.md, step 10), its
+//!   gave it, none where it gave none (proposals/done/looks.md, step 10), its
 //!   seed, its session's digest, its rows, what became of its analysis,
 //!   `completed`, `aborted` or `failed after` (step 11), and its file,
 //!   which a noise analysis's plots and the plots of a query without
@@ -47,13 +47,13 @@
 //!   column, as float64 in its unit, a bare term's its vector as the plot
 //!   stores it, of its kind, and a computed one's its rows as the
 //!   evaluator's row walk gives them, of kind `computed` (columns.rs;
-//!   proposals/looks.md, step 13); of an AC plot, which is complex, each
+//!   proposals/done/looks.md, step 13); of an AC plot, which is complex, each
 //!   column as its two parts, a real one's imaginary part 0, as the
 //!   frequency's is; calls of one query that read one stored plot in one
 //!   range of rows name one file;
 //! - `devices.arrow`, a row for each quantity of each device that each
 //!   capture of a query of the bias point lists (bias.rs), none of a look
-//!   without one (proposals/looks.md, step 6).
+//!   without one (proposals/done/looks.md, step 6).
 //!
 //! A query of the bias point, `keep_bias_point = True`, reads the operating
 //! point that each of its calls' simulations keeps, its capture, in place of
@@ -165,7 +165,7 @@ struct CallRow<'c> {
 /// or its analyses only followed an abort in the same reading of the
 /// circuit; ngspice's words of the abort, the tail of the log, and of one
 /// that followed, the abort's plot, `<session>/<file>`, which may be
-/// another call's or another test's (proposals/looks.md, "The tables").
+/// another call's or another test's (proposals/done/looks.md, "The tables").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct CallFailure {
     pub aborted: bool,
@@ -652,7 +652,7 @@ fn query_rows<'c>(
         // The window, of a transient's time or an AC analysis's frequency,
         // evaluated at the call's condition where a plot that `named` keeps
         // is of one, and not of a call that `named` keeps none of, whose
-        // condition it may not be of (proposals/looks.md, steps 10 and 13).
+        // condition it may not be of (proposals/done/looks.md, steps 10 and 13).
         let windowed = !query.keep_bias_point
             && every.iter().any(|(_, _, simulated)| {
                 simulated
@@ -1085,7 +1085,7 @@ impl Reading<'_> {
             };
             // Each vector that the term reads, and of a device's terminal
             // that a look meters, the sum of its pins' meters' currents, in
-            // their order, complex of an AC plot (proposals/looks.md, step
+            // their order, complex of an AC plot (proposals/done/looks.md, step
             // 15). One that the plot lacks fails the tables' build, as a
             // meter of the deck is saved by every analysis that it runs.
             let mut summed: Option<(Evaluated, usize)> = None;
@@ -1233,7 +1233,7 @@ impl Reading<'_> {
     /// terms' rows, at the condition that the call simulated at; or why one
     /// doesn't check: of a complex plot, where it checks of real vectors,
     /// that it refuses a complex value, with the fix of narrowing the query
-    /// (proposals/looks.md, "Columns").
+    /// (proposals/done/looks.md, "Columns").
     fn computed(
         &self,
         read: &BTreeMap<String, Read>,

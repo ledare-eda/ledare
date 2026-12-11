@@ -11,7 +11,7 @@
 //! `declared_part` and `netlist_part`), refused in read.py's order. A
 //! calibration whose simulation failed, as its session records it, is
 //! recorded as failed, in ngspice's words, which the report's action fails
-//! on (proposals/looks.md, step 11).
+//! on (proposals/done/looks.md, step 11).
 
 use std::collections::BTreeMap;
 

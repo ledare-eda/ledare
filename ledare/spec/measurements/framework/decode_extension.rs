@@ -90,7 +90,7 @@ mod _decode {
 
     /// kernel.py's `SimulationError` of `why`, of a simulation that its
     /// session records as failed, as a session that failed raised it before
-    /// a session recorded its failure (proposals/looks.md, "What reads it").
+    /// a session recorded its failure (proposals/done/looks.md, "What reads it").
     fn failed(py: Python<'_>, why: String) -> PyErr {
         match py
             .import("ledare.sim.kernel")

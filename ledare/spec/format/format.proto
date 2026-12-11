@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The model of a bench file, a spec file and a look file
-// (proposals/done/measurements.md, "Expressions"; proposals/looks.md, step 3;
+// (proposals/done/measurements.md, "Expressions"; proposals/done/looks.md, step 3;
 // decisions/specs.md, "The format of benches and specs"): what the format's
 // reader (ledare/spec/format/read.rs, look_read.rs) reads a file into, what
 // its checker (check.rs, look_check.rs) checks, and what a GUI would edit as
@@ -774,7 +774,7 @@ message Tolerance {
 }
 
 // ---------------------------------------------------------------------------
-// A look file (proposals/looks.md, step 3): its formulas, each bound at the
+// A look file (proposals/done/looks.md, step 3): its formulas, each bound at the
 // top, as a spec's, then `look(queries = {...})`. Nothing reads a look: no
 // spec, no bench and no measurement type, so a look changes no verdict.
 // ---------------------------------------------------------------------------
@@ -889,7 +889,7 @@ message Altered {
 }
 
 // A column of a query's tables: an expression over the vectors of one plot,
-// evaluated row by row (proposals/looks.md, step 13). A bare term names one
+// evaluated row by row (proposals/done/looks.md, step 13). A bare term names one
 // vector and is named by it: `v("outp")`, a net's voltage, `v("DUT/tail")`,
 // a net's inside the block by its path, `i("VDD")`, a voltage source's
 // current, and of an activity's query `i("DUT/M1.d")`, the current into a

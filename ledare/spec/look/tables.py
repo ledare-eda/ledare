@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look's tables as PyArrow tables (proposals/looks.md, step 5; "PyArrow"),
+"""A look's tables as PyArrow tables (proposals/done/looks.md, step 5; "PyArrow"),
 for a project's own Python targets and for the scripts that a look's
 `<name>_python` runs: `calls.arrow`, `figures.arrow`, `plots.arrow` and
 `devices.arrow`, and each plot's table, `plots/<n>.arrow`, as `plots.arrow`'s
@@ -58,14 +58,14 @@ class Tables:
     # and as simulated, its seed and its status, `measured`, `refused`,
     # `aborted` or `failed after`, with its error, and of a failure the log's
     # tail and of `failed after` the plot of the abort that it followed
-    # (proposals/looks.md, step 11).
+    # (proposals/done/looks.md, step 11).
     calls: pa.Table
     # A row for each field of each call's result, as its measurement type
     # extracted it.
     figures: pa.Table
     # A row for each plot of each call: its stage, its simulation and the
     # name that the simulation's type gave it, null where it gave none
-    # (proposals/looks.md, step 10), its analysis and its role, its seed,
+    # (proposals/done/looks.md, step 10), its analysis and its role, its seed,
     # its session, its rows, what became of its analysis, `completed`,
     # `aborted` or `failed after` (step 11), and its file;
     # of a query of the bias point, each simulation's capture, of role
@@ -75,7 +75,7 @@ class Tables:
     # A row for each quantity of each device that each capture of a query of
     # the bias point lists: its call, stage, simulation and seed, the device
     # by its schematic path where it is the block's, its card, piece and
-    # class, and the quantity, its value and its unit (proposals/looks.md,
+    # class, and the quantity, its value and its unit (proposals/done/looks.md,
     # step 6). No row of a look without such a query.
     devices: pa.Table
 

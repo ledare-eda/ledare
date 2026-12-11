@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! An activity's query (proposals/looks.md, step 7; "A query of what the
+//! An activity's query (proposals/done/looks.md, step 7; "A query of what the
 //! block simulates"): what sign-off simulated of an activity of the block's
 //! spec, out of the block's electromigration pool, read through what the
 //! pool's first round publishes of its entries (`ElectromigrationEntries`,

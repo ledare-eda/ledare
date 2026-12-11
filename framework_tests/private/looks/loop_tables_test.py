@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The OTA's loop gain as a look's computed columns (proposals/looks.md, step
+"""The OTA's loop gain as a look's computed columns (proposals/done/looks.md, step
 13), of an AC plot, whose vectors are complex: T / (1 - T) of the
 follower's response T, as LoopGain computes it, written as its two parts,
 and its magnitude, its level in dB and its phase, each real, written with

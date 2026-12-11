@@ -45,7 +45,7 @@ its first round published of its activities' entries, `<pool>/entries.binpb`
 entries.proto): which conditions each stored entry stands for, and each
 path's vector, which every later round carries, a copied one too, so that a
 reader finds a row's plot and its columns without the planner's code
-(proposals/looks.md, step 7); None of every other pool, and of one that its
+(proposals/done/looks.md, step 7); None of every other pool, and of one that its
 PDK does not list.""",
         "listed": """Whether the pool is active for its PDK: True for spec,
 symmetry, and listed layout pools; False for a layout pool that the PDK does
@@ -1462,7 +1462,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
     inputs: of the spec's tests that the check runs, or of a pool of a
     look's own, given `look`, of the look's queries that simulate, each
     lowered to a test with no expectations, with none of a check's filters
-    (proposals/looks.md, step 8).
+    (proposals/done/looks.md, step 8).
 
     Args:
       ctx: The round's rule's context, with `circuit`, optional `dut` and
@@ -1811,7 +1811,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
 
     # The calls whose last stage's simulation failed, which the advance
     # asks no type of and the round's plan marks failed, the other calls
-    # going on (proposals/looks.md, step 11).
+    # going on (proposals/done/looks.md, step 11).
     failed = None
     if stage > 0 and calls:
         failed = ctx.actions.declare_file("%s/round_%d/failed.binpb" % (name, stage))
@@ -2016,7 +2016,7 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # (`spec_cells`), but a test's own check of a block under test of its
     # own.
     "layout": attr.label(providers = [LedareLayoutInfo]),
-    # Of a pool of a look's own (proposals/looks.md, step 8; ledare/look.bzl),
+    # Of a pool of a look's own (proposals/done/looks.md, step 8; ledare/look.bzl),
     # the look's file, `<name>.look`, whose queries that simulate the
     # runner plans in place of the spec's tests (`spec_runner plan
     # --look`), in the stages that the look's target states; none of a
@@ -2394,7 +2394,7 @@ def _layout_pool(ctx, schedule, answers_flag, of, kind):
         of = of,
         pdk_info = planned.pdk_info,
         # The electromigration check's pool publishes its activities'
-        # entries, which a look reads (proposals/looks.md, step 7).
+        # entries, which a look reads (proposals/done/looks.md, step 7).
         publishes_entries = kind == "electromigration",
     )
 

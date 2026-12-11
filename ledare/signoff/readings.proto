@@ -201,7 +201,7 @@ message PoolReadings {
       // (spec_decode's `stages::failure`), which the readings action writes
       // at each condition that the stored entry stands for, a group's later
       // ones naming it (`same_as`), where it once recorded one failure of
-      // the pool's part (proposals/looks.md, step 11). A check that reads it
+      // the pool's part (proposals/done/looks.md, step 11). A check that reads it
       // fails its action, as a check that can't run does
       // (signoff/readings.rs's `failed`).
       string failed = 7;

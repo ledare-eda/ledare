@@ -852,7 +852,7 @@ fn a_simulations_name_travels_to_its_readers() {
 }
 
 /// A look's save stands beside the type's probes and reaches no type
-/// (proposals/looks.md, step 9): a simulation of a net saved by a look,
+/// (proposals/done/looks.md, step 9): a simulation of a net saved by a look,
 /// whose plot holds its vector beside the fixture's, decodes for its type to
 /// what the same simulation without the save decodes to of a plot without
 /// it, each series named and of the same values, and no probe; and the

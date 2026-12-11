@@ -24,7 +24,7 @@
 //!    mismatch parameters, schematic net `DUT/mid` and internal cloned-Cards net
 //!    `DUT/X1/a_g` both probe cleanly, DUT operating-point devices join cleanly,
 //!    and stress read-back passes on `gf180mcuD` (12 instances, 12 fingers).
-//! 4. A look's meter after layout (proposals/looks.md, step 15): an extracted
+//! 4. A look's meter after layout (proposals/done/looks.md, step 15): an extracted
 //!    inverter whose NMOS's second finger has its drain and source swapped
 //!    meters the NMOS's drain at one finger's drain and the other's source,
 //!    whose sum is the current that the supply gives, on both PDKs; and the
@@ -1449,7 +1449,7 @@ fn cards_clone_avoids_loaded_pdk_model_subcircuits_sky130() {
 
 /// An extracted inverter whose NMOS `MN` is two fingers, `X0A` and `X0B`,
 /// the second with its drain and source swapped by the extraction, as an
-/// extraction swaps some fingers' (proposals/looks.md, step 15), its PMOS
+/// extraction swaps some fingers' (proposals/done/looks.md, step 15), its PMOS
 /// `MP` one, `X1`, their gates on the gate wire's piece of `a`, `a.n1`; with
 /// the places that name them and its schematic. Where `shared`, the
 /// schematic's `MN` has its drain and source on one net.
@@ -1567,7 +1567,7 @@ fn metered_inverter(
     }
 }
 
-/// A look's meter after layout (proposals/looks.md, step 15) attributes
+/// A look's meter after layout (proposals/done/looks.md, step 15) attributes
 /// each finger's drain or source by the net of its channel pin, as the
 /// extraction swaps some fingers' drain and source: on each PDK, the
 /// extracted inverter whose NMOS's second finger is swapped, its input at
@@ -1714,7 +1714,7 @@ fn compile_refused(pdk: RealPdk, stage_sims: &StageSimulations, root: &Path) -> 
 }
 
 /// After layout the compile action fails of a meter that it can't
-/// attribute, naming the path and the reason (proposals/looks.md, step 15):
+/// attribute, naming the path and the reason (proposals/done/looks.md, step 15):
 /// of a device whose drain and source share a net, every finger's channel
 /// pins are on it; and of a passive, whose extracted cards no place names.
 #[test]

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The guide's script, second_period.py, run by the look's
-`second_period_python` as `bazel run` runs it (docs/looks.md; proposals/looks.md,
+`second_period_python` as `bazel run` runs it (docs/looks.md; proposals/done/looks.md,
 step 5): a line for each of the look's calls, with the time that the outputs
 part after the clock rises, the type's decision time and the energy drawn."""
 

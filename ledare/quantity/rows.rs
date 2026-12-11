@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A checked expression evaluated over a plot's rows: a look's column
-//! (proposals/looks.md, step 13; "Columns"), the evaluator's second walk of
+//! (proposals/done/looks.md, step 13; "Columns"), the evaluator's second walk of
 //! a checked tree beside `evaluate`, of the same checked tree, so that a
 //! column's units are a formula's.
 //!

@@ -55,7 +55,7 @@ fn a_finished_plan_is_copied_in_the_planners_order() {
 }
 
 /// An invocation that ended failed is complete, so that the round after it
-/// is copied, its mark kept (proposals/looks.md, step 11).
+/// is copied, its mark kept (proposals/done/looks.md, step 11).
 #[test]
 fn a_plan_whose_invocation_ended_failed_is_copied_with_its_mark() {
     let mut failed = invocation("test/0/0", true);

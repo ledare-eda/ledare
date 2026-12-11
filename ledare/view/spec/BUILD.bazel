@@ -362,7 +362,7 @@ rust_test(
 # Writes the Schematic tab's module, js/tab_schematic.mjs, of its template:
 # each placeholder of a listed quantity's unit the unit that
 # `sim_capture::LISTED` states, which a look's devices.arrow states too
-# (proposals/looks.md, step 6), so that the module is the text that it was
+# (proposals/done/looks.md, step 6), so that the module is the text that it was
 # written as and the bundle the bytes that it was.
 rust_binary(
     name = "tab_units",

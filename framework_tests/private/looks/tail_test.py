@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Leg 3 of the worked exploration, "Ask what the tail did"
-(proposals/looks.md, step 9): the StrongARM's decisions at ss, 125 degC and
+(proposals/done/looks.md, step 9): the StrongARM's decisions at ss, 125 degC and
 a common mode of 0.8 of the supply, in a pool of the look's own, with the
 tail inside the block, which the decisions' type doesn't probe, so that the
 look saves it. Its plan's listing shows one session, of a digest that the

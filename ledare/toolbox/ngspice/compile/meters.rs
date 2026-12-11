@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A look's meters of devices' terminals (proposals/looks.md, step 15, "A
+//! A look's meters of devices' terminals (proposals/done/looks.md, step 15, "A
 //! device's terminal current"; decisions/netlists_and_simulation.md, "A
 //! look's meter of a device's terminal is a 0 V source in the testbench,
 //! ..."): the deck compiler moves each pin that makes up a terminal onto a

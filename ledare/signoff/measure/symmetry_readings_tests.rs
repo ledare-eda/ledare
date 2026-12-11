@@ -901,7 +901,7 @@ fn the_terminal_stages_sessions_are_read_first() {
 /// the readings record the failure in ngspice's words in place of the
 /// calibration, and are still written, the netlist read; the report's
 /// reading of the calibration raises it, so that its action fails, as a
-/// check that can't run does (proposals/looks.md, step 11).
+/// check that can't run does (proposals/done/looks.md, step 11).
 #[test]
 fn a_calibration_whose_simulation_failed_is_recorded_and_raised() {
     let (_, spice) = bank(&pdk("gf180mcuD"));

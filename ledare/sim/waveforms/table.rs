@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Writes a table of strings, numbers and nulls as an Arrow IPC file: the
-//! look's tables of calls, figures and plots (proposals/looks.md, "The
+//! look's tables of calls, figures and plots (proposals/done/looks.md, "The
 //! tables"; decisions/netlists_and_simulation.md, "A simulated series is an
 //! Arrow IPC file, ...").
 //!

@@ -8,7 +8,7 @@
 // conditions each stored entry stands for, and of each stored entry the
 // vector of each path into the block. A reader of the pool's plots finds a
 // row's plot and its columns by these, and runs no planner
-// (proposals/looks.md, "A query of what the block simulates").
+// (proposals/done/looks.md, "A query of what the block simulates").
 syntax = "proto3";
 
 package ledare;

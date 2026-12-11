@@ -46,7 +46,7 @@ use crate::read::{self, read_bench, read_spec};
 use crate::transient;
 use crate::walk;
 
-/// A look file's printing, with this module's layout (proposals/looks.md,
+/// A look file's printing, with this module's layout (proposals/done/looks.md,
 /// step 3).
 #[path = "look_print.rs"]
 mod look_print;

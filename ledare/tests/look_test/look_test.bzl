@@ -352,7 +352,7 @@ def _own_pool_impl(ctx):
     return analysistest.end(env)
 
 # Tests that the first round of the pool of a look's own that `checked`, the
-# look's `<name>_check`, names (proposals/looks.md, step 8) plans the look
+# look's `<name>_check`, names (proposals/done/looks.md, step 8) plans the look
 # `look`, its file's basename, in `stages`, the stages that the look's
 # target states, with none of a check's filters; and, of a variant that
 # carries child forms, splices into its block under test each of

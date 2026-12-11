@@ -38,7 +38,7 @@ message StageSimulation {
   // What its type named it when it planned it, such as "code 7", unique
   // among its invocation's simulations of the stage; empty where its type
   // named it not. Its readers' alone: a compile program puts it in no deck
-  // and no request, so a name changes no session (proposals/looks.md,
+  // and no request, so a name changes no session (proposals/done/looks.md,
   // step 10).
   string name = 7;
 }

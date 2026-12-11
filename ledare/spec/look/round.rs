@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What a pool's first planning round shows of a look's queries
-//! (proposals/looks.md, steps 4, 8 and 9; "The target"): each call's
+//! (proposals/done/looks.md, steps 4, 8 and 9; "The target"): each call's
 //! simulations of the first stage, by its id, of the schematic's spec pool
 //! of a test's query, or of the look's own pool of a query that simulates,
 //! with their analyses, their probes and a look's saves and meters beside
@@ -14,7 +14,7 @@
 //! typed again of each kind of analysis that a call runs, of complex vectors
 //! where it runs an AC analysis (step 13).
 //!
-//! Of a query's `named` (proposals/looks.md, step 10), the round holds the
+//! Of a query's `named` (proposals/done/looks.md, step 10), the round holds the
 //! names against its calls' simulations of the first stage, each by the
 //! name that its type gave it, and the terms, the kinds and the window
 //! against those that the names keep: a name that none has is refused where
@@ -129,7 +129,7 @@ pub fn held<'c, 'l: 'c>(
         // A query of the bias point reads the operating point that every
         // simulation keeps, which holds more nets than an analysis's plot,
         // by a rule of its own, found by the stage's index's bindings,
-        // which the tables hold when they are written (proposals/looks.md,
+        // which the tables hold when they are written (proposals/done/looks.md,
         // step 6): the round's analyses don't hold it.
         if query.keep_bias_point {
             continue;
@@ -182,7 +182,7 @@ pub fn held<'c, 'l: 'c>(
                 }
                 for term in columns.terms.iter().filter(|term| term.inside()) {
                     // A device's terminal, of a look's meter of it
-                    // (proposals/looks.md, step 15).
+                    // (proposals/done/looks.md, step 15).
                     if term.word == spec_format::CURRENT {
                         if !simulation.meters.contains(&term.name) {
                             let meters = if simulation.meters.is_empty() {
@@ -474,7 +474,7 @@ pub fn listing<'c, 'l: 'c>(
 /// of the same digest and set of models: what the listing knows, and no
 /// more. Whether a build solves a session is a cache's to say, which any
 /// build's session of the same request can answer where the build maps
-/// paths, the check's or an earlier look's (proposals/looks.md, "What a look
+/// paths, the check's or an earlier look's (proposals/done/looks.md, "What a look
 /// simulates"). A search's later stages aren't planned yet.
 pub fn sessions(
     simulations: &StageSimulations,

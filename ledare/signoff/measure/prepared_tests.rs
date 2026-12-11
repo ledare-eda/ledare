@@ -541,7 +541,7 @@ fn a_later_stage_keeps_what_the_earlier_ones_did() {
 /// session records it, is marked failed and complete, its history and its
 /// state kept, and isn't advanced, as the runner ends a call; the pool's
 /// last stage accepts it and still refuses an entry that isn't finished;
-/// and a later stage copies it as it was (proposals/looks.md, step 11).
+/// and a later stage copies it as it was (proposals/done/looks.md, step 11).
 #[test]
 fn an_entry_whose_stage_failed_is_marked_failed_and_not_advanced() {
     let scratch = Scratch::new("failed_stage");

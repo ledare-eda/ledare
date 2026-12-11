@@ -9,8 +9,8 @@ look(
             columns = [v("n"), v("k")],
             doc = """
                 The fixture's node n growing until ngspice aborts its transient, in a pool of the
-                look's own (proposals/looks.md, "A worked exploration", leg 5): the call is aborted,
-                and its plot holds the rows that ngspice stored, to where it stopped.
+                look's own (proposals/done/looks.md, "A worked exploration", leg 5): the call is
+                aborted, and its plot holds the rows that ngspice stored, to where it stopped.
             """,
         ),
     },
