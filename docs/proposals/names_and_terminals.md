@@ -12,7 +12,7 @@ this rests on ([What is built](#what-is-built)). The design choices under
 [Decided](#decided) are the user's, of 2026-12-10 and 2026-12-11, made in a
 discussion that ran beside those two proposals and didn't know of them; those
 under [Open](#open) are not settled, the first because of that. Revised on
-2026-12-11 after two reviews. Nothing of this proposal is built.
+2026-12-11 after three reviews. Nothing of this proposal is built.
 
 A downstream report, "A spec can't read a net at a device's terminal after
 layout" (the ADC's `latch_amp`), asked for a probe that names a device's
@@ -293,13 +293,17 @@ A look's `v` of a terminal follows where the query reads from
 
 | The query | A terminal's voltage |
 | -- | -- |
-| Of the look's own, `simulate` | planned as a bench's is, of any terminal that a probe takes |
+| Of the look's own, `simulate` | planned as a bench's is, of any terminal that a probe takes; none of a simulation that breaks a loop, which saves no probe, save or meter today and no terminal's voltage with this |
 | Of a test | read where the call's type probes that terminal, of its probe; else refused, the check saying to `simulate` it, as of a net that the type doesn't save |
-| Of an activity | the voltage of the net that the terminal is on, which the stored entry then publishes of the terminal's path beside its meter, as it publishes a net's of a net's path today: the pool's metered testbench is the block's schematic with each terminal on its net through a 0 V source ([transform.rs](../../ledare/signoff/measure/transform.rs), `metered`), so the two are one there |
-| Of the bias point, `keep_bias_point` | refused, as a terminal's current is: the capture holds the block's nets, each at its named node, and no unit's |
+| Of an activity, its transient's plots or, with `keep_bias_point`, its capture | the voltage of the net that the terminal is on, 0 V where that is the testbench's ground, as a net's is there today, which the stored entry then publishes of the terminal's path beside its meter, as it publishes a net's of a net's path today: the pool's metered testbench is the block's schematic with each terminal on its net through a 0 V source ([transform.rs](../../ledare/signoff/measure/transform.rs), `metered`), so the two are one there |
+| Of the bias point, `keep_bias_point`, of a test or of the look's own | refused, as a terminal's current is there: the capture holds the block's nets, each at its named node, and no unit's |
 
 So the StrongARM's activity look's `v("DUT/M1.d")` reads what it read, and
-`v("DUT/M1.g")` there reads the gate's net.
+`v("DUT/M1.g")` there reads the gate's net. An activity's capture reads its
+terms through the paths that its transient's plots do
+([bias.rs](../../ledare/spec/look/bias.rs)), so the NAND2's look of an
+activity's bias point, which reads `i("DUT/MNA.d")` today, reads
+`v("DUT/MNA.d")` by the same path.
 
 ### A terminal of several units
 
@@ -402,8 +406,15 @@ checks find a strip's or a plate's device by its ends' nets
   the two files' records by cell and corner, then the netlist's cards by cell,
   terminal nodes and size, and the cards and corners that share all of those
   each sorted, by name and by corner, and paired in that order. A resistor's is
-  that join. A card whose device the resistance extraction wrote no line for, as
-  it gave it no other node, has no point by it.
+  a join of its own: a record and a card are of one size by the class's
+  parameters as the PDK's descriptor names them and in its units, the width the
+  class's fixed one where it names no width parameter, as SKY130's `poly_high`
+  of the voltage divider has it, whose record and card give a length alone; the
+  typed sizes' reader takes a card's so today
+  ([sizes.rs](../../ledare/toolbox/extraction/sizes.rs)). A record's terminals
+  are put in the card's order before they are compared. A card whose device the
+  resistance extraction wrote no line for, as it gave it no other node, has no
+  point by it.
 - **The places give each card its device** by the strip or plate that holds its
   point. A card with no point, or whose point no strip or plate holds, has no
   device by its place: a terminal of its key's pool is refused as before, naming
@@ -441,6 +452,10 @@ and stay.
 - **Layout statements and intents**, whose paths are slashes already
   (`same_metal(["X1/M1", "X1/M2"])`, `X1/clk`).
 - **Ledare's own modules' dotted nets**, which no author writes.
+- **A card's name in a look's table of devices**, the deck's own, its parts
+  joined by dots, in `card` and, of a device that no schematic device is joined
+  to, in `device` ([bias.rs](../../ledare/spec/look/bias.rs)): it is ngspice's
+  name of a card, not a path of the block's.
 
 ## Where the code stands
 
@@ -551,6 +566,15 @@ circuit has, a dotted net's name among them, whatever step 1 holds an author to.
 - The same file, "A placed block's groups are measured in the parent, ..." and
   "Shortfalls are listed by PDK, `matching` and item, a group and a rule, ...":
   a group is `M1+M2`, a placed block's `X1/M1+M2`.
+- The same file, "The symmetry test reads `symmetry` and `drops`, ...": its
+  items' groups are spelled so too.
+- [decisions/routing.md](../internal/decisions/routing.md), "A statement of the
+  same metal over a matched group's gates, ...", which names the matching test's
+  group of a placed block's members `X1:M1/M2`: it is `X1/M1+M2`; the
+  statement's own paths, `X1/M1`, stay.
+- [decisions/layout_library.md](../internal/decisions/layout_library.md), "A
+  host page drives the layout view's focus through ...": a placed block's device
+  in a focus is `X1/M3`.
 - The same file, "A finding keeps every node that may put it where it is worst,
   ..." and "A sign-off report's findings are flat, ...": a node and a device of
   a placed block are `X1/mid` and `X1/M3`, in a finding's item and in its `nets`
