@@ -552,7 +552,8 @@ it, and converts into `out/` what the run wrote:
   `combined.2.arrow`, and the program says which plots were an earlier run's.
 
 The program tracks the run's directory alone: a raw file that a deck writes
-after it changes directory, with `cd`, is neither tracked nor converted.
+outside it, as into a subdirectory or after a `cd` elsewhere, is neither tracked
+nor converted.
 
 The columns are ngspice's vectors by ngspice's names (`time`, `v(out)`,
 `i(vvdd)`), with no units, and a complex plot's are two columns of each vector,
