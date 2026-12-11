@@ -95,7 +95,13 @@ _DEVICES = {
 # driven `sky130A` `0_0.raw` kept their exact bytes, while KLU-refined DC
 # operating points (and subsequent AC/tran/capture outputs) moved by at most
 # 4.92e-10 on sky130A (`samples` `2_op.raw`) and 3.97e-11 on gf180mcuD
-# (`samples` `2_1.raw`).
+# (`samples` `2_1.raw`). Recorded again on x86_64 when every transient took
+# `option trtol=1` (ledare/toolbox/ngspice/docs/decisions.md, "A transient
+# holds each step's local truncation error to its tolerance itself ..."):
+# only sky130A's `tran from other values` `0_0.raw` moved, from 68 to 69 time
+# points, its series' means over the transient within 4.6e-5 of their peaks
+# and its final values within 1.5e-4 of them; every other output kept its
+# bytes.
 _RECORDED: dict[tuple[str, str], dict[str, str]] = {
     ("sky130A", "op and ac"): {
         "0_0.raw": "94f35896864d69b675782426ea1a08b68a4bad0cec712c829c7c65e3bd3e3ef5",
@@ -120,7 +126,7 @@ _RECORDED: dict[tuple[str, str], dict[str, str]] = {
         "0_op.raw": "1e998ea07cfcb4fd3960b582fc2c13e2f63ddf8dc8269abf63e4e5fceec4d090",
     },
     ("sky130A", "tran from other values"): {
-        "0_0.raw": "2c536d1335c768944b3d1271ab1f73bf4c76ccc8b6167f0af4b2b0b74e69a8f3",
+        "0_0.raw": "705e6dc6dd5ba4b6db99289d29736da92710984908b2645b57a86db55a3177e4",
         "0_devices.show": "db7bfd139c570570bdbedcf002673f5c93993fb089a0948e8aac6682fbc48d9f",
         "0_op.raw": "21353926034cb2538ee2ec6902ac642a07a15455d1d13ef01c7321c50a8c3210",
     },
