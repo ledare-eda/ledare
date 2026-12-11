@@ -3061,6 +3061,51 @@ view, as a message of the protocol's own (the deck compiler would convert it to
 `SourceValue`, and a test would hold the two alike, for a name:
 proposals/done/measurement_api.md, Decided 2).
 
+**A type's simulation may carry a name, which travels with the stage's
+simulations to their readers and is in no deck and no request.** What a call's
+simulation 3 is, code 7 or the level at 3.06 V, only its type knows, so a type
+states it as it plans the simulation (`Simulation.name`, optional,
+`measurement_type.py`). The program writes each stage's names beside its plans
+(`Planned.names`, protocol.proto), none where the type named none, so that a
+type that names nothing writes its responses as before, and refuses an empty
+name and two simulations of one stage of a call of one name (protocol.py,
+`planned_proto`); the runner, and an in-process caller of a call alone, carry
+each name into the stage's file of simulations (`StageSimulation.name`,
+ledare/sim/simulations.proto; `stages::names`, `gathered` and `stages::alone`),
+refusing names that aren't one a plan or two alike there too, and
+`stages::Simulated` gives it to every reader of a stage. The PDK's compile
+program decodes the stage's file, the name with it, and ignores the name as it
+lowers each simulation: the name is no field of `ledare.sim.Simulation`, which
+it lowers, so a named stage compiles to the unnamed one's requests, index, state
+and plots' markers to the byte (batch_tests.rs,
+`a_simulations_name_changes_no_request`; the runner's and the program's tests).
+The file is the compile action's input, so naming or renaming a simulation can
+run `LedareCompile` again, and the planning rounds and readers after it, while
+every solver action, keyed by its request, is reused: a name simulates nothing
+again. The pool gate holds this: it lists each stage's file of simulations also
+by the digest of the file decoded with every name cleared
+(`unnamed_simulations_sha256`, ledare/spec/gate/gate.proto), and `compare`
+reports a file that differs only there apart and passes it, while any other
+difference of the file fails. A base listed by an older tool has no such digest;
+the file's own digest there, of a base of no names, equal to the other listing's
+digest with names cleared passes too, and where neither listing has it, any
+difference fails; the older tool's `compare` refuses a listing with the new
+field, so a comparison with a listing of this tool uses this tool
+(docs/internal/simulations.md, "Comparing pools across commits"). The
+StrongARM's decision threshold names its scans and the current DAC's transfer
+and transition their codes, and their pools compare with no request, plan or
+index that differs (proposals/looks.md, step 10). *Rejected:* a name in
+`ledare.sim.Simulation` (the compile program's input, which would then have to
+leave it out of the request by a rule of its own, of every PDK's program); a
+name in the deck, as a comment (every request of a named simulation would
+change, and its sessions simulate again); names of a look's own (a look can't
+know what a type chose a simulation to be); a stage's position alone (what a
+reader of a call's plots must then know of the type's code); a gate that fails
+on any change of a stage's file (a name, which no compile program reads, would
+hold every type that names its simulations at the merge); a gate that ignores
+the file of simulations (a change of what is compiled that leaves the requests
+alike, as a fixture's position, would pass unseen).
+
 **`ledare_measurement` makes a type's description at build time,
 `<name>_description`, its program run with `--describe`, a
 `ledare.measurements.Description` (description.proto) of its parameters' and its

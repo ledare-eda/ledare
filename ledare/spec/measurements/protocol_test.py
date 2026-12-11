@@ -49,8 +49,10 @@ from ledare.spec.measurements.measurement_type import (
 from ledare.spec.measurements.protocol import (
     ProtocolError,
     pack,
+    planned_proto,
     results_of,
     simulation_proto,
+    taken,
     unpack,
 )
 from ledare.spec.measurements.testing import testing
@@ -415,6 +417,50 @@ class SimulationPlanTest(unittest.TestCase):
             simulation_proto(Simulation(()))
         with self.assertRaisesRegex(ProtocolError, "outside uint32"):
             simulation_proto(Simulation((Ac(1.0, 1e3, -1),)))
+
+
+class SimulationNameTest(unittest.TestCase):
+    """A type's name of a simulation (`Simulation.name`) is taken with it
+    and written beside the plans (`Planned.names`), never into a plan, so
+    that what a compile program reads of a named simulation is the unnamed
+    one's (proposals/looks.md, step 10)."""
+
+    def test_a_name_is_written_beside_the_plans_and_in_no_plan(self) -> None:
+        point = Simulation((Op(),), probes=("DUT/mid",))
+        sweep = Simulation((Dc("VIN", 0.0, 1.8, 0.1),))
+        named = planned_proto(
+            (replace(point, name="code 3071"), sweep, replace(point, name="code 7"))
+        )
+        unnamed = planned_proto((point, sweep, point))
+        self.assertEqual(list(named.names), ["code 3071", "", "code 7"])
+        self.assertEqual(list(named.plans), list(unnamed.plans))
+        # A stage that names none writes no names, as before names were.
+        self.assertEqual(list(unnamed.names), [])
+        self.assertEqual(
+            unnamed.SerializeToString(deterministic=True),
+            protocol_pb2.Planned(
+                plans=[
+                    simulation_proto(point),
+                    simulation_proto(sweep),
+                    simulation_proto(point),
+                ]
+            ).SerializeToString(deterministic=True),
+        )
+        self.assertEqual(taken(replace(point, name="code 3071")).name, "code 3071")
+        self.assertIsNone(taken(point).name)
+
+    def test_an_empty_name_another_kind_or_two_alike_are_refused(self) -> None:
+        point = Simulation((Op(),))
+        with self.assertRaisesRegex(ProtocolError, "name is empty"):
+            planned_proto((replace(point, name=""),))
+        with self.assertRaisesRegex(ProtocolError, "name is a int, not a str"):
+            planned_proto((replace(point, name=cast(Any, 3071)),))
+        with self.assertRaisesRegex(
+            ProtocolError, "two simulations of a stage are named 'fine scan'"
+        ):
+            planned_proto(
+                (replace(point, name="fine scan"), replace(point, name="fine scan"))
+            )
 
 
 if __name__ == "__main__":

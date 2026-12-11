@@ -75,6 +75,14 @@ message Stage {
   string compiled_sha256 = 10;
   string state_sha256 = 11;
   repeated RequestDigest plots = 12;
+  // The SHA-256 hex digest of the canonical encoding of the stage's file of
+  // simulations, decoded, with every `StageSimulation.name` cleared, a name
+  // that a type gave a simulation (ledare/sim/simulations.proto). Equal on
+  // both sides where `simulations_sha256` differs, the files differ only in
+  // their names, which no compile program reads, and `compare` reports
+  // them apart and passes (proposals/looks.md, step 10). Empty in a
+  // listing written before it, and of the last stage.
+  string unnamed_simulations_sha256 = 13;
 }
 
 message RequestDigest {

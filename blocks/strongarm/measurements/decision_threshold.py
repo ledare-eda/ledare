@@ -327,9 +327,10 @@ class DecisionThreshold:
         parameters: DecisionThresholdParameters,
         fixture: Fixture,
         differences: Sequence[float],
+        name: str,
     ) -> Simulation:
         """The scan at `differences`, after a warm-up cycle at its highest
-        input."""
+        input, named `name`, which scan of the search it is."""
         timing = _reading(parameters, fixture).timing
         cycles = [differences[-1], *differences]
         return Simulation(
@@ -350,6 +351,7 @@ class DecisionThreshold:
                 cycles,
                 timing,
             ),
+            name=name,
         )
 
     def plan(
@@ -359,7 +361,7 @@ class DecisionThreshold:
     ) -> Step:
         """The coarse scan, the search's first stage."""
         return Step(
-            simulations=(self._scan(parameters, fixture, _COARSE),),
+            simulations=(self._scan(parameters, fixture, _COARSE, "coarse scan"),),
             state=DecisionThresholdState(differences=_COARSE),
         )
 
@@ -398,8 +400,8 @@ class DecisionThreshold:
             lower, upper = edge_scans(found)
             return Step(
                 simulations=(
-                    self._scan(parameters, fixture, lower),
-                    self._scan(parameters, fixture, upper),
+                    self._scan(parameters, fixture, lower, "lower end's scan"),
+                    self._scan(parameters, fixture, upper, "upper end's scan"),
                 ),
                 state=DecisionThresholdState(
                     fine=True,
@@ -411,7 +413,7 @@ class DecisionThreshold:
             )
         fine = fine_scan(found)
         return Step(
-            simulations=(self._scan(parameters, fixture, fine),),
+            simulations=(self._scan(parameters, fixture, fine, "fine scan"),),
             state=DecisionThresholdState(differences=fine, fine=True),
         )
 

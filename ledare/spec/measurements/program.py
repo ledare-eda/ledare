@@ -73,9 +73,9 @@ from ledare.spec.measurements.protocol import (
     ProtocolError,
     is_transient,
     pack,
+    planned_proto,
     portable_error,
     results_of,
-    simulation_proto,
     state_proto,
     unpack,
 )
@@ -108,9 +108,9 @@ def _simulations(
 ) -> protocol_pb2.Planned:
     """What a plan or an advance gave, written as plan messages without
     compiling any deck: a search's `Step`, or a type's simulations. Each
-    simulation and the state are taken at once (`simulation_proto`,
-    `state_proto`), so that nothing that the type holds or calls changes
-    the plan."""
+    simulation, with its name, and the state are taken at once
+    (`planned_proto`, `state_proto`), so that nothing that the type holds
+    or calls changes the plan."""
     if type(plan) is Step:
         if not search:
             raise ProtocolError(
@@ -126,10 +126,9 @@ def _simulations(
             )
         given = plan if isinstance(plan, tuple) else (plan,)
         state = None
-    plans = [simulation_proto(simulation) for simulation in given]
-    if not plans:
+    found = planned_proto(given)
+    if not found.plans:
         raise ProtocolError("a stage must plan simulations")
-    found = protocol_pb2.Planned(plans=plans)
     if state is not None:
         found.state.CopyFrom(state)
     return found

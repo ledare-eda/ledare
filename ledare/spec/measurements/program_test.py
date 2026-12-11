@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
 
@@ -766,6 +767,46 @@ class DriveTest(unittest.TestCase):
         self.assertEqual(
             second, _undriven(parts.vsource(0.7, ac=1.0, transient=pulsed))
         )
+
+    def test_a_name_travels_with_its_simulation_and_changes_no_request(
+        self,
+    ) -> None:
+        """A type's names of its simulations are written beside its plans,
+        compiled into each simulation's stage file, and change neither the
+        plans nor any request: a named stage's requests are the unnamed
+        one's, to the byte (proposals/looks.md, step 10)."""
+        plan = (
+            Simulation((Op(),), drives=(drive("VIN", 0.3),)),
+            Simulation((Op(),), drives=(drive("VIN", 0.7),)),
+        )
+        named = (replace(plan[0], name="level 0.3 V"), plan[1])
+        found = _answer(_Gives(AmplifierOffsetResult(), named), _request(_offset()))
+        bare = _answer(_Gives(AmplifierOffsetResult(), plan), _request(_offset()))
+        self.assertEqual(list(found.planned.names), ["level 0.3 V", ""])
+        self.assertEqual(list(found.planned.plans), list(bare.planned.plans))
+        compiled, unnamed = (
+            _answer(
+                _Gives(AmplifierOffsetResult(), given),
+                _request(_offset()),
+                compile_plans=True,
+            ).planned.simulations
+            for given in (named, plan)
+        )
+        self.assertEqual(
+            [s.simulation.simulations[0].name for s in compiled],
+            ["level 0.3 V", ""],
+        )
+        self.assertEqual(
+            [_request_of(s).SerializeToString(deterministic=True) for s in compiled],
+            [_request_of(s).SerializeToString(deterministic=True) for s in unnamed],
+        )
+        error = _error(
+            _answer(
+                _Gives(AmplifierOffsetResult(), (named[0], named[0])),
+                _request(_offset()),
+            )
+        )
+        self.assertIn("two simulations of a stage are named 'level 0.3 V'", error)
 
     def test_a_drive_is_its_own(self) -> None:
         value = circuit_pb2.SourceValue(dc=0.3)

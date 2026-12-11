@@ -308,7 +308,8 @@ class CodeTransition:
         fixture: Fixture,
     ) -> tuple[Simulation, Simulation]:
         """The update's transient, from the start through the observation
-        after the later edges, and the final code's operating point; raises
+        after the later edges, and the final code's operating point, named
+        by their codes, as "code 0 to 7" and "code 7"; raises
         RoleError where a role names what the fixture lacks, and ValueError
         for codes that are the same or of no code, a ramp or an observation
         that isn't positive, or a longest step that isn't."""
@@ -367,10 +368,12 @@ class CodeTransition:
                     ),
                 ),
                 drives=tuple(ramps),
+                name=f"code {parameters.before} to {parameters.after}",
             ),
             Simulation(
                 analyses=(Op(),),
                 drives=driven(parameters.controls, parameters.after, level),
+                name=f"code {parameters.after}",
             ),
         )
 
