@@ -248,7 +248,7 @@ pub fn expand_freeing(
     let mut aligned = opposing::Aligned::default();
     loop {
         match expand_pass(variant, rows, facts, free, &aligned) {
-            Pass::Done(result) => return result,
+            Pass::Done(result) => return *result,
             Pass::Again(more) => aligned.extend(more),
         }
     }
@@ -257,7 +257,7 @@ pub fn expand_freeing(
 /// What a pass of the expansion ends in: its result, or the aligned pairs
 /// that another pass opens or keeps plain.
 enum Pass {
-    Done(Result<Expanded, Vec<Diagnostic>>),
+    Done(Box<Result<Expanded, Vec<Diagnostic>>>),
     Again(opposing::Aligned),
 }
 
@@ -324,7 +324,7 @@ fn expand_pass(
     };
     expander.find_stations();
     if !expander.diagnostics.is_empty() {
-        return Pass::Done(Err(expander.diagnostics));
+        return Pass::Done(Box::new(Err(expander.diagnostics)));
     }
     for entry in entries(variant) {
         match entry {
@@ -340,7 +340,7 @@ fn expand_pass(
     let upright = expander.upright_stands();
     expander.continue_upright(upright);
     if !expander.diagnostics.is_empty() {
-        return Pass::Done(Err(expander.diagnostics));
+        return Pass::Done(Box::new(Err(expander.diagnostics)));
     }
     expander.orders();
     expander.feet_orders();
@@ -356,7 +356,7 @@ fn expand_pass(
     let refused = !expander.diagnostics.is_empty();
     let mut written = expander.written();
     if !refused && !expander.diagnostics.is_empty() {
-        return Pass::Done(Err(expander.diagnostics));
+        return Pass::Done(Box::new(Err(expander.diagnostics)));
     }
     // The pairs' constructions, once every statement that may name their
     // vias is written (opposing.rs).
@@ -370,7 +370,7 @@ fn expand_pass(
         expander
             .diagnostics
             .sort_by_key(|d| (d.range.start, d.range.end));
-        return Pass::Done(Err(expander.diagnostics));
+        return Pass::Done(Box::new(Err(expander.diagnostics)));
     }
     written.statements.extend(expander.alike());
     let frame_fills = expander.frame_fills();
@@ -390,7 +390,7 @@ fn expand_pass(
         objects,
     ]
     .concat();
-    Pass::Done(Ok(Expanded {
+    Pass::Done(Box::new(Ok(Expanded {
         graph: MessageField::some(expander.graph),
         provenance,
         statements: written.statements,
@@ -419,7 +419,7 @@ fn expand_pass(
             }),
         },
         ..Default::default()
-    }))
+    })))
 }
 
 /// What the expansion expands, in the order of the text.

@@ -10,7 +10,7 @@ use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::Site;
 use placed_rust_proto::ledare::rows::Rows;
 
-use super::super::tests::{closed, expanded_on_edited_facts, window_named};
+use super::super::tests::{closed, expanded_on_edited_facts};
 use super::nearest;
 
 #[test]
