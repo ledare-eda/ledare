@@ -889,13 +889,18 @@ message Altered {
 }
 
 // A column of a query's tables: an expression over the vectors of one plot,
-// evaluated row by row. Until computed columns are built
-// (proposals/looks.md, step 13), a bare term: `v("outp")`, a net's voltage,
-// `v("DUT/tail")`, a net's inside the block by its path, `i("VDD")`, a
-// voltage source's current, and of an activity's query `i("DUT/M1.d")`, the
-// current into a device's terminal.
+// evaluated row by row (proposals/looks.md, step 13). A bare term names one
+// vector and is named by it: `v("outp")`, a net's voltage, `v("DUT/tail")`,
+// a net's inside the block by its path, `i("VDD")`, a voltage source's
+// current, and of an activity's query `i("DUT/M1.d")`, the current into a
+// device's terminal. A computed one is labelled with its name,
+// `vod := v("outp") - v("outn")`.
 message Column {
   Expression value = 1;
+  // Its label, which names a computed column; empty of a bare term.
+  string name = 2;
+  // Where its label is.
+  Place place = 3;
 }
 
 // The range of a plot's axis that a query exports, `window = (start,

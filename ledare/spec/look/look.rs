@@ -80,6 +80,7 @@ use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::conditions::{Condition, resolve};
 use spec_fixtures::load::{Block, Loaded, Text, loaded};
 use spec_format::axes::TestAxes;
+use spec_format::columns::value_formulas;
 use spec_format::model::Axis;
 use spec_format::model::{Look, Spec, measure, query};
 use spec_format::{
@@ -90,6 +91,7 @@ use spec_runner::plan::{checked, effective_test};
 
 pub mod activities;
 pub mod calls;
+pub mod columns;
 pub mod pool;
 pub mod round;
 pub mod tables;
@@ -280,21 +282,42 @@ pub fn check(
     };
     let walk = walked(&found.inside, schematic, &elsewhere);
     faults.extend(walk.faults);
-    // Each query's to the first round of the pool that it reads.
-    let formulas = Formulas::of(&read.formulas, look.path).map_err(|why| vec![why])?;
+    // Each query's to the first round of the pool that it reads. The
+    // formulas of values, which a window and a column read.
+    let formulas =
+        Formulas::of(&value_formulas(&read.formulas), look.path).map_err(|why| vec![why])?;
     let window = |query: &_, condition: &_| {
         terms::window(query, condition, &loaded, &formulas, look.path, pdk)
     };
-    for (given, own) in [(round, false), (own_round, true)] {
-        if let Some(simulations) = given {
+    let context = columns::Context {
+        loaded: &loaded,
+        formulas: &formulas,
+        look_file: look.path,
+        pdk,
+    };
+    let typed = |found: &columns::Columns, condition: &_, complex| {
+        let alone = columns::typed_alone(&found.terms, complex);
+        columns::Evaluate::evaluate(&context, found, &alone, 0, condition).map(|_| ())
+    };
+    let rounds = (round.map(round::Round::of), own_round.map(round::Round::of));
+    for (given, own) in [(&rounds.0, false), (&rounds.1, true)] {
+        if let Some(given) = given {
             faults.extend(round::held(
+                &read,
                 selected.iter().filter(|asked| asked.own == own),
-                &round::Round::of(simulations),
+                given,
                 window,
                 |asked, call| searches(&loaded, asked, call),
+                typed,
             ));
         }
     }
+    faults.extend(read_at_each_call(
+        &read,
+        &selected,
+        &context,
+        (rounds.0.as_ref(), rounds.1.as_ref()),
+    ));
     if faults.is_empty() {
         return Ok(rendered_faults(walk.left, look, bench, spec));
     }
@@ -325,6 +348,67 @@ fn searches(loaded: &Loaded, asked: &calls::Chosen, call: &calls::Call) -> bool 
                 .find(|found| found.name == instance.r#type.name)
         })
         .is_none_or(|found| found.search)
+}
+
+/// Each fault of `chosen`'s queries, of `look`, whose columns read what a
+/// call's condition has no value of, at the condition that it simulated at,
+/// as `context` reads it: an axis of the block's own that the test of a
+/// test's query, or the conditions of a query that simulates, don't sweep
+/// at that call, or a case of a table that it lacks, read itself or through
+/// a formula (proposals/looks.md, step 13). The format's check types a
+/// column of the axes that the test or the query sweeps, and this holds
+/// each call that a query exports a plot of to them, once a query, at its
+/// first such call. Of a query's `named`, that is a call whose first
+/// planning round, of `rounds`, the spec pool's and the look's own, shows a
+/// simulation that the names keep: a call that the round doesn't plan, or
+/// that it shows none of the names of, which a search's later stage may
+/// have, is left to the tables, which read what the names kept (step 10).
+pub(crate) fn read_at_each_call(
+    look: &Look,
+    chosen: &[calls::Chosen],
+    context: &dyn columns::Evaluate,
+    rounds: (Option<&round::Round>, Option<&round::Round>),
+) -> Vec<Fault> {
+    let mut faults = Vec::new();
+    for asked in chosen {
+        if asked.query.columns.is_empty() {
+            continue;
+        }
+        let named: Vec<String> = asked
+            .query
+            .named
+            .iter()
+            .map(|found| found.name.clone())
+            .collect();
+        let round = if asked.own { rounds.1 } else { rounds.0 };
+        let found = columns::Columns::of(look, asked.query);
+        for call in &asked.calls {
+            if !named.is_empty() {
+                let keeps =
+                    round
+                        .and_then(|round| round.of_call(&call.id))
+                        .is_some_and(|simulations| {
+                            simulations
+                                .iter()
+                                .any(|(_, name)| round::kept(&named, *name))
+                        });
+                if !keeps {
+                    continue;
+                }
+            }
+            if let Err(why) = context.scalars(&found, &call.simulated) {
+                faults.push((
+                    At::of(&asked.query.place),
+                    format!(
+                        "query {}: at call {}, its columns read what has no value at its condition: {why}",
+                        asked.query.name, call.id
+                    ),
+                ));
+                break;
+            }
+        }
+    }
+    faults
 }
 
 /// `bench`, `spec` and `block` loaded and `look` read and checked by the

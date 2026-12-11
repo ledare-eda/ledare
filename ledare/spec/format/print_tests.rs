@@ -1923,7 +1923,22 @@ impl Maker {
     /// that its source doesn't take, which the structure refuses.
     fn look(&mut self) -> Look {
         let mut names = Vec::new();
-        let formulas = self.formulas(&mut names, true);
+        let mut formulas = self.formulas(&mut names, true);
+        // Now and then a column formula, which reads a plot's vectors
+        // (proposals/looks.md, step 13).
+        if self.chance(30) {
+            let name = self.name(&mut names, &[]);
+            formulas.push(Formula {
+                name,
+                place: self.place(),
+                value: Some(formula::Value::Expression(Box::new(Expression {
+                    text: self.term(),
+                    place: self.place(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            });
+        }
         let conditions: Vec<String> = formulas
             .iter()
             .filter(|f| matches!(f.value, Some(formula::Value::Conditions(_))))
@@ -1970,7 +1985,8 @@ impl Maker {
     }
 
     /// A column's bare term, untidy: `v( "out" )`, `i('VDD')`, a path inside
-    /// the block; now and then a computed one, which the structure refuses.
+    /// the block; now and then a computed one, a difference or a complex
+    /// value's phase (proposals/looks.md, step 13).
     fn term(&mut self) -> String {
         let word = *self.random.pick(&["v", "i"]);
         let name = if self.chance(90) {
@@ -1994,8 +2010,10 @@ impl Maker {
             self.literal(&name),
             self.space()
         );
-        if self.chance(2) {
+        if self.chance(10) {
             format!("{term} - v(\"out\")")
+        } else if self.chance(5) {
+            format!("phase({term})")
         } else {
             term
         }
@@ -2032,15 +2050,33 @@ impl Maker {
         } else {
             MessageField::none()
         };
+        // A computed column labelled but now and then, which the structure
+        // refuses, and a bare term now and then.
         let columns = (0..self.below(4))
-            .map(|_| Column {
-                value: Expression {
-                    text: self.term(),
-                    place: self.place(),
+            .map(|_| {
+                let text = self.term();
+                let computed = !text.starts_with(['v', 'i']) || text.contains(" - ");
+                let labelled = if computed {
+                    !self.chance(5)
+                } else {
+                    self.chance(10)
+                };
+                let (name, place) = if labelled {
+                    (format!("column_{}", self.below(1000)), self.place())
+                } else {
+                    (String::new(), MessageField::none())
+                };
+                Column {
+                    value: Expression {
+                        text,
+                        place: self.place(),
+                        ..Default::default()
+                    }
+                    .into(),
+                    name,
+                    place,
                     ..Default::default()
                 }
-                .into(),
-                ..Default::default()
             })
             .collect();
         let window = if self.chance(30) {

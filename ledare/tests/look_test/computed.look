@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+drawn = -i("VA")
+half = q("0.5 V")
+
+look(
+    queries = {
+        "computed": query(
+            test = "keyed_statistic",
+            where = temperatures(40),
+            measure = "nominal",
+            columns = [
+                v("a"),
+                resistance := to(v("a") / drawn, "ohm"),
+                power := v("a") * drawn,
+                above := to(v("a") - half, "mV"),
+                gain_db := amplitude_db(v("a") / q("1 V")),
+            ],
+            doc = """
+                The resistor's operating point at 40 degC, computed: its resistance, the power that
+                it draws, a formula of values read at every row, and a level in dB.
+            """,
+        ),
+        "sits": query(
+            test = "keyed_statistic",
+            where = temperatures(40),
+            measure = "nominal",
+            columns = [power := v("a") * drawn],
+            keep_bias_point = True,
+            doc = "The power that the resistor draws at the bias point, of its one row.",
+        ),
+    },
+)

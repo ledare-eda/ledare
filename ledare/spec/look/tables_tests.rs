@@ -26,8 +26,12 @@ use entries_rust_proto::ledare::electromigration_entries::Stored as Entry;
 use super::bias::DeviceRow;
 use super::{Files, PlotRow, Reading, plots_table, rows_of};
 use crate::calls::Call;
+use crate::columns::{Columns, Computed, Evaluate, Scalar, Scalars};
 use crate::pool::Stored;
-use crate::terms::{Axis, Term, Window};
+use crate::terms::{Axis, Window};
+use quantity::evaluator::rows::Given;
+use quantity::evaluator::{Expr, Value};
+use quantity_from_python::Location;
 use waveforms_table::Values;
 
 #[test]
@@ -130,13 +134,99 @@ fn seconds(start: f64, stop: f64) -> Option<Window> {
 /// file.
 type Row = (&'static str, usize, Option<String>);
 
+/// A look's columns of a query, each as the look writes it, with the look's
+/// formulas `formulas`, each `name = expression`.
+fn columns_with(formulas: &[&str], columns: &[&str]) -> Columns {
+    let text = format!(
+        "{}look(queries = {{\"q\": query(test = \"t\", columns = [{}])}})\n",
+        formulas
+            .iter()
+            .map(|formula| format!("{formula}\n"))
+            .collect::<String>(),
+        columns.join(", ")
+    );
+    let look = spec_format::read_look(&text).expect("the look reads");
+    Columns::of(&look, &look.queries[0])
+}
+
+/// A look's columns of a query, each as the look writes it.
+fn columns_of(columns: &[&str]) -> Columns {
+    columns_with(&[], columns)
+}
+
+/// What a column reads beside a plot's vectors in these tests: its
+/// literals alone, and a value of the condition's supply, `vdd`, 3.3 V.
+struct Plain;
+
+impl Scalars for Plain {
+    fn in_place(&self, _: &mut Expr<Location>) {}
+
+    fn value(&self, path: &[String]) -> Result<Value, String> {
+        match path {
+            [name] if name == "vdd" => Ok(Value::new(3.3, "V")),
+            _ => Err(format!("nothing is named {} here", path.join("."))),
+        }
+    }
+}
+
+impl Evaluate for Plain {
+    fn evaluate(
+        &self,
+        columns: &Columns,
+        vectors: &BTreeMap<String, Given>,
+        rows: usize,
+        _: &Condition,
+    ) -> Result<Vec<Computed>, String> {
+        columns.evaluate(vectors, rows, self, "look")
+    }
+
+    fn scalars(&self, columns: &Columns, _: &Condition) -> Result<Scalar, String> {
+        columns.scalars(self, "look")
+    }
+}
+
+/// A column's `vdd` at a condition: 3.3 V scaled by its supply, as the
+/// runner's scope gives a supply.
+struct AtSupply(f64);
+
+impl Scalars for AtSupply {
+    fn in_place(&self, _: &mut Expr<Location>) {}
+
+    fn value(&self, path: &[String]) -> Result<Value, String> {
+        match path {
+            [name] if name == "vdd" => Ok(Value::new(3.3 * self.0, "V")),
+            _ => Err(format!("nothing is named {} here", path.join("."))),
+        }
+    }
+}
+
+/// What a column reads beside a plot's vectors at the condition that its
+/// call simulated at: `vdd` of its supply.
+struct BySupply;
+
+impl Evaluate for BySupply {
+    fn evaluate(
+        &self,
+        columns: &Columns,
+        vectors: &BTreeMap<String, Given>,
+        rows: usize,
+        condition: &Condition,
+    ) -> Result<Vec<Computed>, String> {
+        columns.evaluate(vectors, rows, &AtSupply(condition.supply_scale), "look")
+    }
+
+    fn scalars(&self, columns: &Columns, condition: &Condition) -> Result<Scalar, String> {
+        columns.scalars(&AtSupply(condition.supply_scale), "look")
+    }
+}
+
 /// The rows of `plots.arrow` of the call's simulation, `(role, rows, file)`,
-/// of `columns` within `window`, of a call that also runs an AC analysis
-/// where `with_ac`; or why the tables refuse it.
+/// of `columns` within `window`, each as the look writes it, of a call that
+/// also runs an AC analysis where `with_ac`; or why the tables refuse it.
 fn read(
     name: &str,
     with_ac: bool,
-    columns: &[Term],
+    columns: &[&str],
     window: Option<Window>,
 ) -> Result<Vec<Row>, String> {
     read_of(name, with_ac, columns, window, false)
@@ -146,21 +236,24 @@ fn read(
 fn read_of(
     name: &str,
     with_ac: bool,
-    columns: &[Term],
+    columns: &[&str],
     window: Option<Window>,
     own: bool,
 ) -> Result<Vec<Row>, String> {
     let (stored, root) = stored(name, with_ac);
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
+    let columns = columns_of(columns);
     let reading = Reading {
         call: &call.id,
+        condition: &call.simulated,
         entry: None,
         own,
         stage: 0,
         place: 0,
         simulated: &simulated,
-        columns,
+        columns: &columns,
+        context: &Plain,
         window,
     };
     let directory = root.join("plots");
@@ -176,19 +269,12 @@ fn read_of(
         .collect())
 }
 
-fn term(name: &str) -> Term {
-    Term {
-        word: "v",
-        name: name.to_string(),
-    }
-}
-
 #[test]
 fn a_net_inside_the_block_that_no_probe_saves_is_refused_with_what_to_do() {
     // Of a query that simulates, in the look's own pool, step 9's, which
     // the check says of the first stage too; of a test's query, a query
     // that simulates can save it.
-    let own = read_of("unsaved_own", false, &[term("DUT/tail")], None, true).unwrap_err();
+    let own = read_of("unsaved_own", false, &["v(\"DUT/tail\")"], None, true).unwrap_err();
     assert!(
         own.starts_with("call t/0/m/0's simulation 0 of stage 0 saves no v(DUT/tail): ")
             && own.ends_with(
@@ -196,7 +282,7 @@ fn a_net_inside_the_block_that_no_probe_saves_is_refused_with_what_to_do() {
             ),
         "{own}"
     );
-    let test = read_of("unsaved_test", false, &[term("DUT/tail")], None, false).unwrap_err();
+    let test = read_of("unsaved_test", false, &["v(\"DUT/tail\")"], None, false).unwrap_err();
     assert!(
         test.ends_with(
             "; its type probes none; a query that simulates can save it (proposals/looks.md, step 9)"
@@ -204,17 +290,17 @@ fn a_net_inside_the_block_that_no_probe_saves_is_refused_with_what_to_do() {
         "{test}"
     );
     // A fixture's net that no plot holds says nothing of step 9.
-    let fixture = read_of("unsaved_net", false, &[term("nowhere")], None, true).unwrap_err();
+    let fixture = read_of("unsaved_net", false, &["v(\"nowhere\")"], None, true).unwrap_err();
     assert!(!fixture.contains("step 9"), "{fixture}");
 }
 
 #[test]
 fn a_window_keeps_the_rows_around_it_of_a_transient() {
     // From the last at or before 1.5 ns to the first at or after 2.5 ns.
-    let found = read("rows", false, &[term("out")], seconds(1.5e-9, 2.5e-9)).unwrap();
+    let found = read("rows", false, &["v(\"out\")"], seconds(1.5e-9, 2.5e-9)).unwrap();
     assert_eq!(found, [("tran", 3, Some("plots/0.arrow".to_string()))]);
     // The AC analysis's frequency isn't a window in s.
-    let refused = read("axis", true, &[term("out")], seconds(0.0, 1e-9)).unwrap_err();
+    let refused = read("axis", true, &["v(\"out\")"], seconds(0.0, 1e-9)).unwrap_err();
     assert!(
         refused.contains(
             "its window is in s, and call t/0/m/0's simulation 0 of stage 0 has a ac plot"
@@ -226,7 +312,7 @@ fn a_window_keeps_the_rows_around_it_of_a_transient() {
 #[test]
 fn a_query_without_columns_is_held_to_its_window_as_one_with_them() {
     // Outside what the transient stored, with or without columns.
-    for columns in [vec![], vec![term("out")]] {
+    for columns in [vec![], vec!["v(\"out\")"]] {
         let refused = read("outside", false, &columns, seconds(1e-6, 2e-6)).unwrap_err();
         assert!(
             refused.contains("lies outside what call t/0/m/0's simulation 0 of stage 0's tran plot stored, 0.0 s to 4e-09 s"),
@@ -259,15 +345,17 @@ fn a_plots_table_is_its_axis_and_its_columns_within_the_window() {
     let (stored, root) = stored("table", true);
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
-    let columns = [term("out")];
+    let columns = columns_of(&["v(\"out\")"]);
     let reading = Reading {
         call: &call.id,
+        condition: &call.simulated,
         entry: None,
         own: false,
         stage: 0,
         place: 0,
         simulated: &simulated,
         columns: &columns,
+        context: &Plain,
         window: None,
     };
     let directory = root.join("plots");
@@ -391,19 +479,22 @@ fn captured(name: &str, solved: bool) -> (Stored, std::path::PathBuf) {
 fn capture_of(
     name: &str,
     solved: bool,
-    columns: &[Term],
+    columns: &[&str],
 ) -> Result<(PlotRow, Vec<DeviceRow>, std::path::PathBuf), String> {
     let (stored, root) = captured(name, solved);
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
+    let columns = columns_of(columns);
     let reading = Reading {
         call: &call.id,
+        condition: &call.simulated,
         entry: None,
         own: false,
         stage: 0,
         place: 0,
         simulated: &simulated,
-        columns,
+        columns: &columns,
+        context: &Plain,
         window: seconds(0.0, 1.0),
     };
     let directory = root.join("plots");
@@ -436,14 +527,7 @@ fn values_of(directory: &std::path::Path, file: &str) -> Vec<(String, String, f6
 
 #[test]
 fn a_query_of_the_bias_point_reads_each_term_of_its_capture_by_the_bindings() {
-    let columns = [
-        term("out"),
-        term("DUT/tail"),
-        Term {
-            word: "i",
-            name: "VDD".to_string(),
-        },
-    ];
+    let columns = ["v(\"out\")", "v(\"DUT/tail\")", "i(\"VDD\")"];
     let (row, _, directory) = capture_of("bias", true, &columns).unwrap();
     assert_eq!(
         (
@@ -469,14 +553,14 @@ fn a_query_of_the_bias_point_reads_each_term_of_its_capture_by_the_bindings() {
 #[test]
 fn a_term_that_the_capture_lacks_is_refused_by_its_name() {
     // No binding names it.
-    let refused = capture_of("bias_unbound", true, &[term("DUT/nowhere")]).unwrap_err();
+    let refused = capture_of("bias_unbound", true, &["v(\"DUT/nowhere\")"]).unwrap_err();
     assert_eq!(
         refused,
         "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/nowhere): its bindings name no such net or voltage source of what the capture keeps"
     );
     // A binding names it, and the capture's plot hasn't it, as of a path too
     // long for ngspice.
-    let refused = capture_of("bias_unsaved", true, &[term("DUT/far")]).unwrap_err();
+    let refused = capture_of("bias_unsaved", true, &["v(\"DUT/far\")"]).unwrap_err();
     assert_eq!(
         refused,
         "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/far): its plot has no vector v(DUT.far)"
@@ -575,7 +659,8 @@ fn devices_are_named_by_the_schematic_where_the_bindings_join_them() {
 
 #[test]
 fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
-    let (row, devices, directory) = capture_of("bias_unfound", false, &[term("DUT/tail")]).unwrap();
+    let (row, devices, directory) =
+        capture_of("bias_unfound", false, &["v(\"DUT/tail\")"]).unwrap();
     // Its row of plots.arrow says that it wasn't found, so that its NaN,
     // a placeholder, isn't taken for a value that the solver gave.
     assert_eq!(
@@ -591,7 +676,7 @@ fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
     assert!(values[0].2.is_nan());
     assert!(devices.is_empty());
     // A term that no binding names is refused all the same.
-    assert!(capture_of("bias_unfound_unbound", false, &[term("DUT/nowhere")]).is_err());
+    assert!(capture_of("bias_unfound_unbound", false, &["v(\"DUT/nowhere\")"]).is_err());
     // Without columns, the row still says so, where nothing else would.
     let (bare, _, _) = capture_of("bias_unfound_bare", false, &[]).unwrap();
     assert_eq!((bare.file.as_deref(), bare.solved), (None, Some(false)));
@@ -747,20 +832,24 @@ fn activity_stored(name: &str) -> (Stored, std::path::PathBuf) {
 /// simulation, of `columns`; with what it writes into its directory.
 fn activity_read<T>(
     name: &str,
-    columns: &[Term],
+    columns: &[&str],
     read: impl FnOnce(&Reading, &Stored, &mut Files) -> T,
 ) -> (T, std::path::PathBuf) {
     let (stored, root) = activity_stored(name);
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let entry = activity_entry();
+    let columns = columns_of(columns);
+    let condition = Condition::default();
     let reading = Reading {
         call: "swing/2",
+        condition: &condition,
         own: false,
         entry: Some(&entry),
         stage: 0,
         place: 0,
         simulated: &simulated,
-        columns,
+        columns: &columns,
+        context: &Plain,
         window: None,
     };
     let directory = root.join("plots");
@@ -772,24 +861,17 @@ fn activity_read<T>(
     (read(&reading, &stored, &mut files), directory)
 }
 
-fn current(name: &str) -> Term {
-    Term {
-        word: "i",
-        name: name.to_string(),
-    }
-}
-
 #[test]
 fn an_activitys_terms_are_what_its_stored_entry_publishes_of_their_paths() {
     // A fixture's net, a net inside the block, M1's drain as a net and as
     // the current into its terminal, which the word tells apart, and the
     // ground, which no vector holds, at 0 V.
     let columns = [
-        term("outp"),
-        term("DUT/tail"),
-        term("DUT/M1.d"),
-        current("DUT/M1.d"),
-        term("DUT/vss"),
+        "v(\"outp\")",
+        "v(\"DUT/tail\")",
+        "v(\"DUT/M1.d\")",
+        "i(\"DUT/M1.d\")",
+        "v(\"DUT/vss\")",
     ];
     let (rows, directory) = activity_read("activity_plot", &columns, |reading, stored, files| {
         reading.plots(stored, files, &mut HashMap::new(), "q")
@@ -835,7 +917,7 @@ fn an_activitys_terms_are_what_its_stored_entry_publishes_of_their_paths() {
 fn an_activitys_term_that_its_stored_entry_lacks_is_refused_by_its_name() {
     let (refused, _) = activity_read(
         "activity_unpublished",
-        &[term("DUT/far")],
+        &["v(\"DUT/far\")"],
         |reading, stored, files| reading.plots(stored, files, &mut HashMap::new(), "q"),
     );
     assert_eq!(
@@ -845,7 +927,7 @@ fn an_activitys_term_that_its_stored_entry_lacks_is_refused_by_its_name() {
     // Published and bound, and not in the plot.
     let (refused, _) = activity_read(
         "activity_lost",
-        &[term("DUT/lost")],
+        &["v(\"DUT/lost\")"],
         |reading, stored, files| reading.plots(stored, files, &mut HashMap::new(), "q"),
     );
     assert_eq!(
@@ -856,7 +938,7 @@ fn an_activitys_term_that_its_stored_entry_lacks_is_refused_by_its_name() {
 
 #[test]
 fn an_activitys_capture_holds_its_terms_by_its_stored_entrys_paths() {
-    let columns = [term("DUT/tail"), current("DUT/M1.d"), term("DUT/vss")];
+    let columns = ["v(\"DUT/tail\")", "i(\"DUT/M1.d\")", "v(\"DUT/vss\")"];
     let (found, directory) =
         activity_read("activity_capture", &columns, |reading, stored, files| {
             reading.capture(stored, files, &mut HashMap::new(), "q", "DUT")
@@ -914,16 +996,19 @@ fn a_plots_row_holds_the_name_that_its_type_gave_its_simulation() {
         next: 0,
     };
     let mut rows = Vec::new();
+    let columns = columns_of(&[]);
     for place in 0..2 {
         let simulated = stored.stages.simulated(0, place).expect("the simulation");
         let reading = Reading {
             call: &call.id,
+            condition: &call.simulated,
             entry: None,
             own: false,
             stage: 0,
             place: place as usize,
             simulated: &simulated,
-            columns: &[],
+            columns: &columns,
+            context: &Plain,
             window: None,
         };
         rows.extend(
@@ -947,5 +1032,391 @@ fn a_plots_row_holds_the_name_that_its_type_gave_its_simulation() {
     assert_eq!(
         column.values,
         Values::Strings(vec![Some("fine scan".to_string()), None])
+    );
+}
+
+/// The plots of the call's simulation of `columns`, each as the look writes
+/// it, with the look's `formulas`, written into a directory of the test's
+/// own, which it gives; or why the tables refuse them.
+fn tables_of(
+    name: &str,
+    with_ac: bool,
+    formulas: &[&str],
+    columns: &[&str],
+    window: Option<Window>,
+) -> Result<std::path::PathBuf, String> {
+    let (stored, root) = stored(name, with_ac);
+    let simulated = stored.stages.simulated(0, 0).expect("the simulation");
+    let call = call();
+    let columns = columns_with(formulas, columns);
+    let reading = Reading {
+        call: &call.id,
+        condition: &call.simulated,
+        own: false,
+        entry: None,
+        stage: 0,
+        place: 0,
+        simulated: &simulated,
+        columns: &columns,
+        context: &Plain,
+        window,
+    };
+    let directory = root.join("plots");
+    std::fs::create_dir_all(&directory).expect("the plots' directory");
+    let mut files = Files {
+        directory: &directory,
+        next: 0,
+    };
+    reading.plots(&stored, &mut files, &mut HashMap::new(), "q")?;
+    Ok(directory)
+}
+
+/// Each vector of the plot's table `file` in `directory`: its name, its
+/// kind, its unit and its values, a complex vector's real parts and its
+/// imaginary parts.
+type Written = (String, String, String, Vec<f64>, Option<Vec<f64>>);
+
+fn written(directory: &std::path::Path, file: &str) -> Vec<Written> {
+    // SAFETY: the test's own file, which nothing else writes.
+    let plot = unsafe { Waveforms::open(&directory.join(file)) }.expect("the plot's table");
+    plot.vectors()
+        .iter()
+        .enumerate()
+        .map(|(index, vector)| {
+            let (real, imaginary) = match plot.vector(index).expect("its values") {
+                waveforms_read::Values::Real(series) => (series.to_vec(), None),
+                waveforms_read::Values::Complex { real, imaginary } => {
+                    (real.to_vec(), Some(imaginary.to_vec()))
+                }
+            };
+            (
+                vector.name.clone(),
+                vector.kind.clone(),
+                vector.unit.clone(),
+                real,
+                imaginary,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_computed_column_is_evaluated_over_a_transients_rows() {
+    // The StrongARM's leg 4 of this fixture: a difference from a value that
+    // every row reads, a column that reads one before it and a formula,
+    // within the window, beside a bare term, which keeps its vector's kind.
+    let directory = tables_of(
+        "computed_tran",
+        false,
+        &["scaled = 2 * v(\"out\")"],
+        &[
+            "v(\"out\")",
+            "below := v(\"out\") - vdd",
+            "both := below + scaled",
+        ],
+        seconds(1.5e-9, 2.5e-9),
+    )
+    .unwrap();
+    let outs = [1e-10, 2e-10, 3e-10];
+    assert_eq!(
+        written(&directory, "0.arrow"),
+        [
+            (
+                "time".to_string(),
+                "time".to_string(),
+                "s".to_string(),
+                vec![1e-9, 2e-9, 3e-9],
+                None
+            ),
+            (
+                "v(out)".to_string(),
+                "voltage".to_string(),
+                "V".to_string(),
+                outs.to_vec(),
+                None
+            ),
+            (
+                "below".to_string(),
+                "computed".to_string(),
+                "V".to_string(),
+                outs.iter().map(|out| out - 3.3).collect(),
+                None
+            ),
+            (
+                "both".to_string(),
+                "computed".to_string(),
+                "V".to_string(),
+                outs.iter().map(|out| (out - 3.3) + 2.0 * out).collect(),
+                None
+            ),
+        ]
+    );
+}
+
+#[test]
+fn an_ac_plots_columns_are_each_two_parts() {
+    // The AC plot's out is f/10 + i: a complex column, a real one of no
+    // imaginary part, as the frequency's, and a phase in degrees.
+    let directory = tables_of(
+        "computed_ac",
+        true,
+        &[],
+        &[
+            "gain := v(\"out\") / q(\"1 V\")",
+            "magnitude := abs(v(\"out\"))",
+            "angle := phase(v(\"out\"))",
+        ],
+        None,
+    )
+    .unwrap();
+    let found = written(&directory, "1.arrow");
+    let frequencies = [1.0, 10.0, 100.0, 1000.0];
+    let names: Vec<(&str, &str, &str)> = found
+        .iter()
+        .map(|(name, kind, unit, _, _)| (name.as_str(), kind.as_str(), unit.as_str()))
+        .collect();
+    assert_eq!(
+        names,
+        [
+            ("frequency", "frequency", "Hz"),
+            ("gain", "computed", "V/V"),
+            ("magnitude", "computed", "V"),
+            ("angle", "computed", "deg"),
+        ]
+    );
+    let real: Vec<f64> = frequencies.iter().map(|f| f / 10.0).collect();
+    assert_eq!(found[1].3, real);
+    assert_eq!(found[1].4, Some(vec![1.0; 4]));
+    let magnitudes: Vec<f64> = real.iter().map(|re| re.hypot(1.0)).collect();
+    assert_eq!(found[2].3, magnitudes);
+    assert_eq!(found[2].4, Some(vec![0.0; 4]));
+    let angles: Vec<f64> = real.iter().map(|re| 1f64.atan2(*re).to_degrees()).collect();
+    assert_eq!(found[3].3, angles);
+}
+
+#[test]
+fn a_column_that_refuses_a_complex_value_is_refused_of_an_ac_plot() {
+    let refused = tables_of(
+        "computed_refused",
+        true,
+        &[],
+        &["big := max(v(\"out\"), q(\"1 V\"))"],
+        None,
+    )
+    .unwrap_err();
+    assert!(
+        refused.starts_with("call t/0/m/0's simulation 0 of stage 0's ac plot is complex, as an AC analysis's is, and a column refuses a complex value: look:1:58: max takes a real value")
+            && refused.ends_with("; narrow the query to the measures of one kind of analysis, usually with measure"),
+        "{refused}"
+    );
+    // A name that nothing gives says where it is, of the call, as what a
+    // call's columns read alike at every row keys its tables.
+    let refused = tables_of(
+        "computed_unnamed",
+        false,
+        &[],
+        &["far := v(\"out\") - nowhere"],
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(
+        refused,
+        "call t/0/m/0: look:1:69: nothing is named nowhere here"
+    );
+}
+
+#[test]
+fn a_computed_column_of_the_bias_point_is_of_its_one_row() {
+    let columns = ["v(\"out\")", "power := -v(\"out\") * i(\"VDD\")"];
+    let (row, _, directory) = capture_of("bias_computed", true, &columns).unwrap();
+    assert_eq!(row.file.as_deref(), Some("plots/0.arrow"));
+    assert_eq!(
+        values_of(&directory, "0.arrow"),
+        [
+            ("v(out)".to_string(), "V".to_string(), 0.9),
+            ("power".to_string(), "V*A".to_string(), -0.9 * -1e-3),
+        ]
+    );
+    // Where the operating point wasn't found, a computed column's value is
+    // a placeholder too.
+    let (_, _, directory) = capture_of("bias_computed_unfound", false, &columns).unwrap();
+    let values = values_of(&directory, "0.arrow");
+    assert_eq!(values[1].0, "power");
+    assert!(values.iter().all(|(_, _, value)| value.is_nan()));
+}
+
+/// The plots' rows of `columns` of two calls of one stored plot, the first
+/// simulated at a supply of 0.9 of the nominal and the second at the
+/// nominal, as one session answers both where its deck reads no supply,
+/// through one map of the files that the query's calls wrote; and the
+/// directory of the plots' tables.
+fn two_supplies(
+    name: &str,
+    columns: &[&str],
+    bias: bool,
+) -> (Vec<Option<String>>, std::path::PathBuf) {
+    let (stored, root) = if bias {
+        captured(name, true)
+    } else {
+        stored(name, false)
+    };
+    let simulated = stored.stages.simulated(0, 0).expect("the simulation");
+    let columns = columns_of(columns);
+    let directory = root.join("plots");
+    std::fs::create_dir_all(&directory).expect("the plots' directory");
+    let mut files = Files {
+        directory: &directory,
+        next: 0,
+    };
+    let mut named = HashMap::new();
+    let mut found = Vec::new();
+    for (id, supply) in [("t/0/m/0", 0.9), ("t/1/m/0", 1.0)] {
+        let call = Call {
+            id: id.to_string(),
+            simulated: Condition {
+                supply_scale: supply,
+                ..Condition::default()
+            },
+            ..call()
+        };
+        let reading = Reading {
+            call: &call.id,
+            condition: &call.simulated,
+            own: false,
+            entry: None,
+            stage: 0,
+            place: 0,
+            simulated: &simulated,
+            columns: &columns,
+            context: &BySupply,
+            window: None,
+        };
+        if bias {
+            let (row, _) = reading
+                .capture(&stored, &mut files, &mut named, "q", "DUT")
+                .expect("the capture");
+            found.push(row.file);
+        } else {
+            let rows = reading
+                .plots(&stored, &mut files, &mut named, "q")
+                .expect("the plots");
+            found.extend(rows.into_iter().map(|row| row.file));
+        }
+    }
+    (found, directory)
+}
+
+#[test]
+fn calls_of_one_stored_plot_share_its_table_only_where_their_columns_read_alike() {
+    // Of one session at two supplies, a column of the condition's supply
+    // has two tables, each of its call's supply.
+    let (files, directory) = two_supplies(
+        "shared_by_supply",
+        &["normalized := v(\"out\") / vdd"],
+        false,
+    );
+    assert_eq!(
+        files,
+        [
+            Some("plots/0.arrow".to_string()),
+            Some("plots/1.arrow".to_string())
+        ]
+    );
+    let outs = [0.0, 1e-10, 2e-10, 3e-10, 4e-10];
+    for (file, vdd) in [("0.arrow", 3.3 * 0.9), ("1.arrow", 3.3)] {
+        let written = written(&directory, file);
+        assert_eq!(written[1].0, "normalized");
+        assert_eq!(
+            written[1].3,
+            outs.iter().map(|out| out / vdd).collect::<Vec<_>>()
+        );
+    }
+    // A column that reads no value of a call's condition is one table.
+    let (files, _) = two_supplies("shared_alike", &["v(\"out\")"], false);
+    assert_eq!(
+        files,
+        [
+            Some("plots/0.arrow".to_string()),
+            Some("plots/0.arrow".to_string())
+        ]
+    );
+    // And of the bias point alike.
+    let (files, directory) = two_supplies(
+        "shared_capture_by_supply",
+        &["normalized := v(\"out\") / vdd"],
+        true,
+    );
+    assert_eq!(
+        files,
+        [
+            Some("plots/0.arrow".to_string()),
+            Some("plots/1.arrow".to_string())
+        ]
+    );
+    assert_eq!(values_of(&directory, "0.arrow")[0].2, 0.9 / (3.3 * 0.9));
+    assert_eq!(values_of(&directory, "1.arrow")[0].2, 0.9 / 3.3);
+}
+
+#[test]
+fn a_columns_name_repeats_no_axis_of_its_plot() {
+    // The format's check refuses a label of an axis's name; the tables hold
+    // it of a plot's own axis.
+    let refused = tables_of("axis_named", false, &[], &["time := v(\"out\")"], None).unwrap_err();
+    assert_eq!(
+        refused,
+        "call t/0/m/0's simulation 0 of stage 0's tran plot's axis is named time, as is a column of it: label it otherwise"
+    );
+}
+
+#[test]
+fn a_computed_column_of_an_activity_is_of_its_stored_entrys_rows() {
+    // Of the terms that its stored entry publishes, the ground's 0 V among
+    // them, over its transient's rows, real, and of its capture's one row
+    // (proposals/looks.md, step 13).
+    let columns = [
+        "drop := v(\"DUT/tail\") - v(\"DUT/vss\")",
+        "power := v(\"DUT/M1.d\") * i(\"DUT/M1.d\")",
+    ];
+    let (rows, directory) =
+        activity_read("activity_computed", &columns, |reading, stored, files| {
+            reading.plots(stored, files, &mut HashMap::new(), "q")
+        });
+    assert_eq!(rows.expect("the plots").len(), 1);
+    let found = written(&directory, "0.arrow");
+    assert_eq!(
+        found
+            .iter()
+            .map(|(name, kind, unit, values, imaginary)| (
+                name.as_str(),
+                kind.as_str(),
+                unit.as_str(),
+                values.clone(),
+                imaginary.is_some()
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("time", "time", "s", vec![0.0, 1e-9, 2e-9], false),
+            ("drop", "computed", "V", vec![0.5, 0.4, 0.3], false),
+            (
+                "power",
+                "computed",
+                "V*A",
+                vec![0.9 * 1e-6, 0.8 * -2e-6, 0.7 * 3e-6],
+                false
+            ),
+        ]
+    );
+    let (found, directory) = activity_read(
+        "activity_computed_capture",
+        &columns,
+        |reading, stored, files| reading.capture(stored, files, &mut HashMap::new(), "q", "DUT"),
+    );
+    found.expect("the capture");
+    assert_eq!(
+        values_of(&directory, "0.arrow"),
+        [
+            ("drop".to_string(), "V".to_string(), 0.5),
+            ("power".to_string(), "V*A".to_string(), 0.9 * 1e-6),
+        ]
     );
 }

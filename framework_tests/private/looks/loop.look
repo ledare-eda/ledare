@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+t = v("out") / v("inp")
+
+look(
+    queries = {
+        "loop": query(
+            test = "frequency_response",
+            where = corners("tt") * temperatures(27),
+            measure = "loop",
+            columns = [
+                v("out"),
+                loop_gain := t / (q("1 V/V") - t),
+                magnitude := abs(loop_gain),
+                gain_db := amplitude_db(abs(loop_gain)),
+                angle := phase(loop_gain),
+            ],
+            doc = """
+                The OTA's loop gain, T / (1 - T) of the follower's closed response T, as its type
+                computes it, with its magnitude, in dB, and its phase: of a complex value, an AC
+                plot's.
+            """,
+        ),
+    },
+)

@@ -9,8 +9,9 @@ pool's, its condition as written and as its stored entry simulated it; the
 conditions that differ only in their passive corner one plot; its transient
 stored from two of its greatest steps before its last period, in its own
 time; a net inside the block and the currents into the terminals on it, the
-current into a terminal in ngspice's sign; and the operating point that a
-stored entry's session kept, its devices by their cards."""
+current into a terminal in ngspice's sign; the operating point that a
+stored entry's session kept, its devices by their cards; and columns
+computed of a stored entry's transient and of its capture (step 13)."""
 
 import sys
 import unittest
@@ -154,6 +155,55 @@ class ActivityTest(unittest.TestCase):
                 if not m.startswith('"METERED')
             ),
             mosfets,
+        )
+
+    def test_a_computed_column_of_an_activitys_transient(self) -> None:
+        # The conditions that one stored entry simulates share its table,
+        # as their columns read the same supply (proposals/looks.md, step
+        # 13).
+        plots = plots_of("computed")
+        self.assertEqual(len(plots), 5)
+        files = {p["file"].strip('"') for p in plots}
+        self.assertEqual(len(files), 1)
+        (file,) = files
+        plot = DUMPS.plot(file)
+        self.assertEqual(list(plot), ["time", "v(out)", "balance", "relative", "drawn"])
+        self.assertEqual(
+            DUMPS.kinds(file),
+            {
+                "time": "time",
+                "v(out)": "voltage",
+                "balance": "computed",
+                "relative": "computed",
+                "drawn": "computed",
+            },
+        )
+        # Of the same rows as the falling query's terms.
+        falling = DUMPS.plot("plots/0.arrow")
+        self.assertEqual(plot["time"], falling["time"])
+        self.assertEqual(
+            plot["balance"],
+            [
+                a + b
+                for a, b in zip(
+                    falling["i(DUT/MNA.d)"], falling["i(DUT/MNB.s)"], strict=True
+                )
+            ],
+        )
+        # 1.1 of gf180mcuD's nominal 3.3 V, at which the entry simulated.
+        self.assertEqual(
+            plot["relative"], [out / (3.3 * 1.1) for out in plot["v(out)"]]
+        )
+        # The supply delivers power, on average.
+        self.assertGreater(sum(plot["drawn"]), 0.0)
+
+    def test_a_computed_column_of_an_activitys_bias_point(self) -> None:
+        (row,) = plots_of("computed_sits")
+        self.assertEqual(row["role"], '"capture"')
+        capture = DUMPS.plot(row["file"].strip('"'))
+        self.assertEqual(list(capture), ["v(out)", "v(DUT/mid)", "above"])
+        self.assertEqual(
+            capture["above"], [capture["v(out)"][0] - capture["v(DUT/mid)"][0]]
         )
 
     def test_a_query_without_where_has_every_condition_of_the_use(self) -> None:

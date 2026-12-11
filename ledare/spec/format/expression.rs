@@ -32,9 +32,12 @@
 //! no functions of the evaluator's (`FUNCTIONS`), as a statistic is none:
 //! each becomes a name of the tree that no file can write, `v()` and the
 //! string as a key (`vector_of`), so that a spec's and a bench's expressions
-//! refuse them as any name of no function.
+//! refuse them as any name of no function. The mode alone admits too the
+//! three words of a complex value's, `phase(x)`, `real(x)` and `imag(x)`
+//! (`PARTS`; step 13), calls of the evaluator's that `FUNCTIONS` doesn't
+//! list.
 
-use quantity::evaluator::{Binary, Expr, FUNCTIONS, MOST_DEPTH, Node, Unary};
+use quantity::evaluator::{Binary, Expr, FUNCTIONS, MOST_DEPTH, Node, PARTS, Unary};
 use quantity_from_python::{CONVERT, Location, MOST_LENGTH, MOST_NESTING, QUANTITY, convert};
 use ruff_python_ast::{Expr as Py, Operator, UnaryOp};
 use ruff_python_parser::Mode;
@@ -431,7 +434,8 @@ struct Converter<'a> {
 /// axis or of the block's schematic, `schematic().mosfets["M0"]`; and with
 /// `statistics`, what only a spec's expectations read, a call of a
 /// statistic, or a map's key, as `currents["VDD"]`; of a look's, a call of
-/// a vector's word, `v("outp")`; at most `MOST_DEPTH` deep.
+/// a vector's word, `v("outp")`, or of a complex value's, `phase(x)`; at
+/// most `MOST_DEPTH` deep.
 fn holds_own(expr: &Py, mode: Reading, depth: usize) -> bool {
     if depth > MOST_DEPTH {
         return false;
@@ -456,7 +460,7 @@ fn holds_own(expr: &Py, mode: Reading, depth: usize) -> bool {
             matches!(&*call.func, Py::Name(name) if word(name.id.as_str()).is_some()
                 || collection_reduction(name.id.as_str()).is_some()
                 || (statistics && statistic(name.id.as_str()).is_some())
-                || (mode == Reading::Look && [VOLTAGE, CURRENT].contains(&name.id.as_str())))
+                || (mode == Reading::Look && looks_own(name.id.as_str())))
                 || call.arguments.args.iter().any(own)
         }
         Py::BinOp(binary) => own(&binary.left) || own(&binary.right),
@@ -468,6 +472,13 @@ fn holds_own(expr: &Py, mode: Reading, depth: usize) -> bool {
         }
         _ => false,
     }
+}
+
+/// Whether `name`, called, is a word that a look's columns and formulas
+/// alone read: a vector's, `v` or `i`, or a complex value's, `phase`,
+/// `real` or `imag`.
+fn looks_own(name: &str) -> bool {
+    [VOLTAGE, CURRENT].contains(&name) || PARTS.contains(&name)
 }
 
 /// The word that the path `expr` is of, its root with its brackets, where
@@ -893,7 +904,8 @@ impl Converter<'_> {
                 if function == CONVERT {
                     return self.to(call);
                 }
-                if !FUNCTIONS.contains(&function) || function == QUANTITY {
+                let complex_word = self.mode == Reading::Look && PARTS.contains(&function);
+                if !(FUNCTIONS.contains(&function) || complex_word) || function == QUANTITY {
                     let mut message = format!(
                         "no function is named {function}: the functions are {}",
                         FUNCTIONS.join(", ")
@@ -907,6 +919,9 @@ impl Converter<'_> {
                                 .collect::<Vec<_>>()
                                 .join(", ")
                         ));
+                    }
+                    if self.mode == Reading::Look {
+                        message.push_str(&format!(", and of a complex value {}", PARTS.join(", ")));
                     }
                     return self.fail(call.func.range(), message);
                 }

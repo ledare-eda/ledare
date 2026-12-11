@@ -85,6 +85,8 @@ rust_library(
         "rational.rs",
         "registry.rs",
         "registry_tests.rs",
+        "rows.rs",
+        "rows_tests.rs",
         "unit.rs",
     ],
     compile_data = [":registry_binpb"],

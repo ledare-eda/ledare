@@ -54,7 +54,7 @@ use crate::transient::{self, PULSE_TIMES};
 mod look_read;
 
 pub use look_read::read_look;
-pub(crate) use look_read::{COMPUTED, bare, column_name, named_refusal, simulated_name};
+pub(crate) use look_read::{UNLABELLED, named_refusal, simulated_name};
 
 /// The largest file that reading takes, in bytes, as it is written, which
 /// bounds the parser's work, and as the format writes it, which bounds the
@@ -511,8 +511,10 @@ impl<'t> Reader<'t> {
                 names: found,
                 ..Default::default()
             }))
-        } else if self.file == File::Look && self.reads_vectors(value) {
-            return self.fail(value.range(), look_read::VECTOR_FORMULA);
+        } else if self.file == File::Look {
+            // A look's formula may read a plot's vectors, as its columns
+            // do, which names a column's (proposals/looks.md, step 13).
+            formula::Value::Expression(Box::new(self.look_expression(value)?))
         } else {
             formula::Value::Expression(Box::new(self.expression(value, false)?))
         };

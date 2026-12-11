@@ -1,6 +1,8 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
+period = r().clock_period
+
 look(
     queries = {
         "slow_decision": query(
@@ -10,6 +12,29 @@ look(
             doc = """
                 The decisions at ss and 125 degC, where they are slowest: what the check simulated.
             """,
+        ),
+        "second_period": query(
+            test = "decisions",
+            where = corners("ss") * temperatures(125),
+            columns = [
+                v("clk"),
+                vod := v("outp") - v("outn"),
+                power := -v("vdd") * i("VDD"),
+                common_mode := condition()["common_mode"] * v("vdd"),
+            ],
+            window = (period, 2 * period),
+            doc = """
+                Leg 4, "Change the calculation": the outputs' difference, the power drawn from the
+                supply and the inputs' common mode, which the test sweeps, over the second clock
+                period, of the same calls.
+            """,
+        ),
+        "supply": query(
+            test = "decisions",
+            where = corners("ss") * temperatures(125),
+            columns = [v("vdd"), i("VDD")],
+            window = (period, 2 * period),
+            doc = "The supply's voltage and current that power reads, over the same period.",
         ),
     },
 )

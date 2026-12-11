@@ -7,8 +7,8 @@
 //! always broken, its queries a dict, always broken, and each query a call,
 //! always broken as a spec's test is, its keywords in their signature's
 //! order (look_read.rs) and its doc last. What says nothing is left out: a
-//! query's `columns = []`, `keep_bias_point = False`, and a measure's label
-//! where it has none.
+//! query's `columns = []`, `keep_bias_point = False`, and a measure's or a
+//! column's label where it has none.
 
 use super::{
     Keywords, P, Part, arguments, broken, call, dict, expression, faults, formula_parts,
@@ -80,7 +80,14 @@ fn query(asked: &Query) -> P {
             asked
                 .columns
                 .iter()
-                .map(|column| expression(&column.value))
+                .map(|column| {
+                    let value = expression(&column.value);
+                    if column.name.is_empty() {
+                        value
+                    } else {
+                        P::Label(column.name.clone(), Box::new(value))
+                    }
+                })
                 .collect(),
             false,
         )

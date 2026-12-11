@@ -120,16 +120,16 @@ canonical text keeps:
 | `where = corners("ss")` | Of a test's or an activity's query, which of its calls are exported. It chooses, and plans nothing. Without it, every call. |
 | `conditions = corners("ss")` | Of a query that simulates, where its pool plans its calls, as a test's conditions are written. Without it, the nominal condition. |
 | `measure = "cycles"` | Of a test's query, one of the test's measures, by the label that the test gives it. Without it, each. |
-| `columns = [v("outp"), ...]` | What each exported plot's table holds. Without it, no plot's table. |
+| `columns = [v("outp"), vod := ...]` | What each exported plot's table holds: terms, and columns computed of them ([Columns](#columns)). Without it, no plot's table. |
 | `window = (start, stop)` | The range of a transient's time or an AC analysis's frequency that a plot's table keeps. |
 | `keep_bias_point = True` | The operating point that each simulation kept, in place of its analyses' plots ([The bias point](#the-bias-point)). |
 | `seeds = [17]` | Which samples of each Monte Carlo population are kept: of a test's query exported, of a query that simulates planned. An activity's calls are of none. |
 | `named = ["fine scan"]` | Which simulations' plots are exported, by the names that their measurement types gave them ([Names](#names)). It chooses, and plans nothing. An activity's simulations have none. |
 | `doc = "..."` | The question that the query answers. |
 
-A look's words, `look`, `query`, `v` and `i` among them, are refused in a bench
-and a spec. A spec still refuses a test with no expectations: a question without
-a limit is a look's.
+A look's words, `look`, `query`, `v`, `i`, `phase`, `real` and `imag` among
+them, are refused in a bench and a spec. A spec still refuses a test with no
+expectations: a question without a limit is a look's.
 
 ### Which tests
 
@@ -457,6 +457,16 @@ ledare_look(
 - **It has no figures**, as what sign-off reads of it is in its report, and no
   seeds or measures, which `<name>_check` refuses.
 
+- **Its columns may be computed** ([Computed columns](#computed-columns)), of
+  its transient's rows, which are real, so no complex value arises. A column
+  reads the condition that its stored entry simulated, `calls.arrow`'s
+  `simulated_*`, and of the block's own axes none, which the use's conditions
+  don't state: `<name>_check` refuses a column or a window that reads one,
+  itself or through a formula, as `mode = condition()["common_mode"]`, which a
+  look that queries a test of the axis types. The conditions that share a stored
+  entry share one table where their columns read the same values: a column of
+  `condition().vdd` has one of each supply.
+
 - **`keep_bias_point = True`** reads the operating point that its simulation's
   session kept ([The bias point](#the-bias-point)), its terms found as its
   plot's are. Its devices are named by their cards in the metered testbench,
@@ -486,7 +496,10 @@ layout where it isn't built.
 
 ## Columns
 
-A column is a **bare term**: one vector of a plot, as ngspice saved it.
+A column is an expression over the vectors of one plot, evaluated row by row: a
+**bare term**, one vector of a plot as ngspice saved it, or a column
+**computed** of terms, which a label names
+([Computed columns](#computed-columns)).
 
 - **`v("outp")`** is a net's voltage, and **`i("VDD")`** a voltage source's
   current, each of the fixture by its name. The fixture's ground is refused: it
@@ -502,8 +515,7 @@ A column is a **bare term**: one vector of a plot, as ngspice saved it.
 - **A term is the vector as ngspice saved it.** A source's current is the
   current into its positive terminal, so a supply's is negative while it sources
   ([simulations.md](simulations.md#what-every-simulation-keeps-of-its-operating-point)):
-  the power that the StrongARM draws is `-v("vdd") * i("VDD")`, computed in a
-  script.
+  the power that the StrongARM draws is `-v("vdd") * i("VDD")`.
 
 A test's query reads what its pool saved: the fixture's nets and sources, and
 the nets inside the block that the measure's type probes. A net inside the block
@@ -515,20 +527,174 @@ query tail: call decisions/10/cycles/0's simulation 0 of stage 0 saves no v(DUT/
 probes none
 ```
 
-A column is named by its term, without its quotes: `v(outp)`, `v(DUT/tail)`,
-`i(VDD)`. A complex vector of an AC plot is two columns, its real and its
-imaginary parts, `real(v(out))` and `imag(v(out))`, as a simulated plot writes
-one. Two columns of one name are refused.
+A bare term's column is named by its term, without its quotes: `v(outp)`,
+`v(DUT/tail)`, `i(VDD)`. A computed column is named by its label. A complex
+vector of an AC plot is two columns, its real and its imaginary parts,
+`real(v(out))` and `imag(v(out))`, as a simulated plot writes one. Two columns
+of one name are refused.
 
-Columns can't compute yet. `vod := v("outp") - v("outn")` is refused:
+### Computed columns
 
-```text
-a column is a bare term, as v("outp"), v("DUT/tail") or i("VDD"): a look doesn't compute columns
-yet, so export the terms and compute in a script
+A label names a column computed of a plot's terms, `vod := ...`:
+
+<!-- example: computed.look -->
+
+```python
+period = r().clock_period
+
+look(
+    queries = {
+        "computed": query(
+            test = "decisions",
+            where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [
+                v("clk"),
+                vod := v("outp") - v("outn"),
+                power := -v("vdd") * i("VDD"),
+                milliwatts := to(power, "mW"),
+            ],
+            window = (period, 2 * period),
+            doc = """
+                The second clock period of those decisions: the outputs' difference and the power
+                drawn from the supply, computed of each row.
+            """,
+        ),
+    },
+)
 ```
 
-Export the terms and compute with numpy
-([Reading the tables](#reading-the-tables)).
+Its plot's table has `time`, `v(clk)`, `vod` in V, `power` in `V*A` and
+`milliwatts` in mW, each of the 419 rows from 5 ns to 10 ns. `power` peaks at
+1.39 mW, and summed over the period it is the 1069.6 fJ that the script of
+[A window, and a script](#a-window-and-a-script) computes. With the block's
+check built, editing the columns runs no solver's action: only the tables are
+written again.
+
+- **The arithmetic is the formula language's**
+  ([bench_format.md](bench_format.md#formulas)): `+`, `-`, `*`, `/`, `**`,
+  `abs`, `exp`, `ln`, `log10`, `max`, `min`, `sqrt`, `to(...)` and the
+  conversions of decibels, and its units. `<name>_check` types each column
+  before anything simulates: `vod` in V, `power` in `V*A`, which
+  `to(power, "mW")` states in mW, and `v("out") + i("VDD")` refused. A unit is
+  what the operators give: `v("out") / v("inp")` is in `V/V`, which no unit of 1
+  cancels yet, so one less it is `q("1 V/V") - t`.
+- **Row *i* of a column reads row *i* of its operands and nothing else.** A
+  crossing, a settling time, an integral, a derivative, a filter, a spectrum and
+  an unwrapped phase read along the axis, so they are a script's
+  ([Reading the tables](#reading-the-tables)) or a measurement type's. Nothing
+  pairs two plots, as their solvers' rows differ.
+- **A column reads the formulas and the columns before it.** A formula that
+  reads a vector, `t = v("out") / v("inp")`, or another column's formula, as
+  `scaled = 2 * t`, or that calls `phase`, `real` or `imag`, is a column's
+  formula: a column reads it row by row, and no table exports it. Any other
+  formula, as `period = r().clock_period`, and the words' fields, `r()`, `p()`
+  and `condition()`, are one value that every row reads alike, at the condition
+  that the call simulated at, `calls.arrow`'s `simulated_*`. A label that a
+  formula names is refused, and so is a column that reads one after it.
+- **One formula can be one value in a window and another in a column.** A window
+  reads its formulas at the call's condition as its test writes it, and a column
+  at the condition that it simulated at. They differ where an instance states
+  `at = pvt(...)`: of a test at a supply of 0.9 whose measure is simulated at 1,
+  `vdd = condition().vdd` is 0.9 of the nominal supply in a window and the
+  nominal in a column.
+- **A column reads an axis of the block's own that the test sweeps**, as
+  `condition()["common_mode"]` of the StrongARM's `decisions`, whether or not
+  the query's `where` names it, a query that simulates reads those that its
+  `conditions` sweep, and an activity's query none. `<name>_check` refuses a
+  call that a query exports whose condition has no value of one.
+- **A label names no plot's axis**, `time`, `frequency` or `sweep`, which a
+  plot's table holds beside its columns.
+- **A look reads none of a spec's own words**, `process()`, `pdk()` or
+  `layout()`, of the block that a check reads: `<name>_check` refuses them in a
+  column, a formula and a window.
+- **A computed column is labelled, and a bare term needn't be.** A computed
+  column without a label is refused; `out := v("out")` names a term's column
+  `out`.
+- **A row out of an operation's domain is what IEEE arithmetic gives it**, as
+  numpy gives it: a quotient by 0 is infinite or NaN, a logarithm of 0 is −∞. A
+  transient that starts from rest has `v("out") / v("inp")` NaN at its first
+  row, and the column the rest.
+- **A computed column's kind is `computed`** in its plot's table, where a bare
+  term's is its vector's, `voltage` or `current`. A column of the bias point is
+  of its one row ([The bias point](#the-bias-point)).
+
+A column that reads one after it is refused so:
+
+```text
+later is a column after this one: a column reads the formulas and the columns before it
+```
+
+### Complex values
+
+An AC analysis's vectors are complex. Of the OTA's loop gain
+([ota.bench](../blocks/ota/ota.bench)), on gf180mcuD:
+
+<!-- example: loop.look -->
+
+```python
+t = v("out") / v("inp")
+
+look(
+    queries = {
+        "loop": query(
+            test = "frequency_response",
+            where = corners("tt") * temperatures(27),
+            measure = "loop",
+            columns = [
+                loop_gain := t / (q("1 V/V") - t),
+                gain_db := amplitude_db(abs(loop_gain)),
+                angle := phase(loop_gain),
+            ],
+            doc = """
+                The OTA's loop gain, T / (1 - T) of the follower's response T, as its type computes
+                it, in dB and its phase.
+            """,
+        ),
+    },
+)
+```
+
+- **`+`, `-`, `*`, `/` and a whole power take complex values.** `loop_gain` is
+  `T / (1 - T)` of the follower's response, as the `loop_gain` type computes it,
+  and in `(V/V)/(V/V)`, which the operators give.
+- **Four words take a complex value and give a real one**: `abs(x)`, its
+  magnitude, as numpy's `abs` and the gain types compute it; `phase(x)`, its
+  phase in degrees, within −180 and 180; `real(x)` and `imag(x)`, its parts. Of
+  a real value, `phase` is 0 or 180, `real` the value and `imag` 0.
+- **Every other function refuses a complex value**: `min`, `max`, `exp`, `ln`,
+  `log10`, `sqrt`, the conversions of decibels, and `to(...)` but by a scale, as
+  `mV` to `V`. Take `abs(x)` first.
+- **In dB,** a ratio's magnitude is `amplitude_db(abs(x))`
+  ([bench_format.md](bench_format.md#ratios-in-decibels)). `20 * log10(abs(x))`
+  is refused, as `log10` takes a number and `abs(loop_gain)` is a ratio's unit;
+  `to(abs(v("out")), "dBV")` is a voltage's level against 1 V. A value in dB
+  composes by ratio at each row, as a formula's does: `gain_db * q("6 dB")` is 6
+  dB more, and `gain_db ** 2` twice its dB.
+- **A complex column is two fields**, `real(loop_gain)` and `imag(loop_gain)`. A
+  real column of an AC plot is two too, its imaginary part 0, as the frequency's
+  is ([The tables](#the-tables)).
+- **Here they are the type's figures, where they correspond.** At 1 Hz,
+  `abs(loop_gain)` is 404.9, the figure `dc_gain` to the bit. `gain_db` falls
+  through 0 dB between 15.8 and 17.8 MHz, and where it crosses, interpolated
+  against the frequency's logarithm, it is the type's `unity_gain_frequency`,
+  16.0 MHz, and 180 degrees plus `angle` there its `phase_margin`, 82.2 degrees.
+  The type unwraps the phase, which is the same while it hasn't passed −180
+  degrees.
+
+A query's columns are held to every kind of analysis that its calls run, of the
+simulations that `named` keeps where it states one ([Names](#names)): a column
+that refuses a complex value, to an AC analysis's plot. `<name>_check` refuses
+it where it plans the first round, and the tables' build otherwise, by the
+query's name. A call that the names keep no plot of is held to neither its
+columns nor its window, whose values its condition may not give. A first column
+`big := max(v("out"), v("inp"))` here is refused so:
+
+```text
+query loop: call frequency_response/1/loop/0 runs an AC analysis, whose vectors are complex, and
+a column refuses a complex value: loop.look:13:24: max takes a real value, and V (at 13:28) is
+complex, as an AC plot's vectors are: take it of abs(x), its magnitude, phase(x), real(x) or
+imag(x); narrow the query to the measures of one kind of analysis, usually with measure
+```
 
 ### Which plots
 
@@ -540,8 +706,10 @@ plots: a search runs several stages, a stage several simulations, and a
 simulation several analyses, and each plot has its row. A noise analysis's two
 plots, its spectrum, `noise`, and its totals, `noise_totals`, are listed with no
 file, as no term names a vector of them. Where a query's calls run more than one
-kind of analysis, its columns and its window are held to every kind; narrow the
-query, usually with `measure`, where they don't fit.
+kind of analysis, of the simulations that `named` keeps where it states one, its
+columns and its window are held to every kind; narrow the query, usually with
+`measure` or `named`, where they don't fit. A window is evaluated where a kept
+plot is a transient's or an AC analysis's, whose axis it is of.
 
 A query **without columns**, or with `columns = []`, gives its calls and their
 figures, and each plot's row with its rows' count and no file. It is how a look
@@ -615,6 +783,9 @@ look(
   Its plot's row is there with NaN in each column, a placeholder, as a plot's
   table holds no null, and `devices.arrow` has none of its devices. Read
   `solved` before a capture's values: a NaN there is no value of the solver's.
+- **A computed column is of the capture's one row**, which holds no complex
+  value ([Computed columns](#computed-columns)), and NaN where the operating
+  point wasn't found.
 - **Without columns**, a query of the bias point gives its calls, their figures
   and `devices.arrow`, and no plot's table. A window keeps a capture whole.
 - **A query that simulates reads it too**, of its own pool's sessions
@@ -1128,9 +1299,6 @@ Of a query that simulates, the file reads these, and they are refused:
 
 And these aren't read by the file at all yet:
 
-- **Computed columns**: an expression over a plot's vectors, `vod := ...`, a
-  formula at the top of the file that reads a vector, and the complex words
-  `phase`, `real` and `imag`. Export the terms and compute in a script.
 - **A failed call's status.** A simulation that fails fails its pool's build,
   and so the look's ([What a look builds](#what-a-look-builds)); a status that
   keeps what ngspice stored of the analysis, and a window over a cut-short plot,

@@ -1,0 +1,24 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+period = r().clock_period
+
+look(
+    queries = {
+        "computed": query(
+            test = "decisions",
+            where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [
+                v("clk"),
+                vod := v("outp") - v("outn"),
+                power := -v("vdd") * i("VDD"),
+                milliwatts := to(power, "mW"),
+            ],
+            window = (period, 2 * period),
+            doc = """
+                The second clock period of those decisions: the outputs' difference and the power
+                drawn from the supply, computed of each row.
+            """,
+        ),
+    },
+)

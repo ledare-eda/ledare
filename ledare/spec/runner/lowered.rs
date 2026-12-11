@@ -32,7 +32,9 @@
 //!
 //! The lowered spec's formulas are the look's of values and of conditions,
 //! which its tests' conditions and the planner's expressions read, and none
-//! that reads a plot's vector, a column's. The lowered tests are never read
+//! of a column's, which reads a plot's vector, a complex value's word or
+//! another column's formula (`spec_format::columns`; proposals/looks.md,
+//! step 13). The lowered tests are never read
 //! or checked as a spec's, whose reader and structure refuse a test with no
 //! expectations: the look's check holds the look before it is lowered.
 //!
@@ -41,10 +43,9 @@
 
 use std::collections::BTreeMap;
 
-use spec_format::model::{
-    Formula, Look, Measure, Reference, Seeds, Spec, Test, formula, measure, query, simulated,
-};
-use spec_format::{At, tree};
+use spec_format::At;
+use spec_format::columns::value_formulas;
+use spec_format::model::{Look, Measure, Reference, Seeds, Spec, Test, measure, query, simulated};
 
 /// A place in a look and what is refused there.
 pub type Refusal = (Option<At>, String);
@@ -59,15 +60,6 @@ pub struct Lowered {
     /// it keeps, in its order: the samples of each Monte Carlo population
     /// that the pool plans, which a query without them plans each of.
     pub seeds: BTreeMap<String, Vec<u32>>,
-}
-
-/// Whether `bound`, a look's formula, is one that a spec's formulas hold:
-/// of conditions, or of a value that no plot's vector reads.
-fn of_a_spec(bound: &Formula) -> bool {
-    match &bound.value {
-        Some(formula::Value::Expression(expression)) => tree(expression, false).is_ok(),
-        _ => true,
-    }
 }
 
 /// Each refusal of `seeds`, those of the query named `query`, of the Monte
@@ -196,12 +188,7 @@ pub fn lowered(look: &Look) -> Result<Lowered, Vec<Refusal>> {
         return Err(refusals);
     }
     let spec = Spec {
-        formulas: look
-            .formulas
-            .iter()
-            .filter(|bound| of_a_spec(bound))
-            .cloned()
-            .collect(),
+        formulas: value_formulas(&look.formulas),
         tests,
         ..Default::default()
     };

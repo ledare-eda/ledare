@@ -9,11 +9,12 @@
 //! model and a file are refused alike.
 
 use super::Structure;
+use crate::columns::{AXES, bare, read_as};
 use crate::diagnostic::{Diagnostic, File};
 use crate::model::{Argument, Conditions, Look, Place, Query, query, simulated};
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
-use crate::read::{COMPUTED, bare, column_name, named_refusal, simulated_name};
+use crate::read::{UNLABELLED, named_refusal, simulated_name};
 
 /// The words of a query's `simulate`, which a measure written whole names no
 /// type by, as a file reads each as itself.
@@ -38,15 +39,17 @@ pub fn look(look: &Look) -> Vec<Diagnostic> {
         true,
         look.queries.iter().map(|q| (q.name.as_str(), &*q.place)),
     );
+    let formulas: Vec<&str> = look.formulas.iter().map(|f| f.name.as_str()).collect();
     for asked in &look.queries {
-        structure.query(asked);
+        structure.query(asked, &formulas);
     }
     structure.canonical(print::faults_look(look));
     structure.diagnostics
 }
 
 impl Structure {
-    fn query(&mut self, asked: &Query) {
+    /// `asked`'s structure, of a look whose formulas are named `formulas`.
+    fn query(&mut self, asked: &Query, formulas: &[&str]) {
         let place = &asked.place;
         let name = &asked.name;
         self.doc(place, &asked.doc);
@@ -104,22 +107,42 @@ impl Structure {
         }
         let mut columns: Vec<String> = Vec::new();
         for column in &asked.columns {
-            match column.value.as_option() {
-                None => self.error(place, format!("a column of query {name} has no value")),
-                Some(value) => {
-                    let at = value.place.as_option().unwrap_or(place);
-                    match bare(value) {
-                        None => self.error(at, COMPUTED),
-                        // Named by its vector, once among its query's columns.
-                        Some(term) => {
-                            let named = column_name(&term);
-                            if columns.contains(&named) {
-                                self.error(at, names::twice("columns", &named));
-                            }
-                            columns.push(named);
-                        }
-                    }
+            let Some(value) = column.value.as_option() else {
+                self.error(place, format!("a column of query {name} has no value"));
+                continue;
+            };
+            let at = value.place.as_option().unwrap_or(place);
+            if !column.name.is_empty() {
+                let label_at = column.place.as_option().unwrap_or(at);
+                self.identifier(label_at, &column.name);
+                if formulas.contains(&column.name.as_str()) {
+                    self.error(
+                        label_at,
+                        format!(
+                            "{} is a formula's name, and a label names a column that a later one reads by it: label it otherwise",
+                            column.name
+                        ),
+                    );
                 }
+                if AXES.contains(&column.name.as_str()) {
+                    self.error(
+                        label_at,
+                        format!(
+                            "{} names a plot's axis, which its table holds beside its columns, as time, frequency and sweep: label it otherwise",
+                            column.name
+                        ),
+                    );
+                }
+            } else if bare(value).is_none() {
+                self.error(at, UNLABELLED);
+            }
+            // Named by its label or by its vector, once among its query's
+            // columns.
+            if let Some(named) = read_as(column) {
+                if columns.contains(&named) {
+                    self.error(at, names::twice("columns", &named));
+                }
+                columns.push(named);
             }
         }
         if let Some(window) = asked.window.as_option()

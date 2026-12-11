@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+settle = q("14 ns") / (7 - condition()["before"])
+
+look(
+    queries = {
+        "rising": query(
+            test = "code_transition",
+            where = corners("tt") * temperatures(27) * supplies(1.0),
+            columns = [i("AP"), scaled := i("AP") * settle / q("1 ns")],
+            window = (condition()["before"] * q("1 ns"), q("2 ns")),
+            named = ["code 0 to 7"],
+            doc = """
+                The update from code 0 to 7 alone, of the four transitions of its condition: a
+                column of a formula that has no value where before is 7, and a window that is one
+                where before is 0 alone, which the calls that the names keep no plot of aren't held
+                to.
+            """,
+        ),
+    },
+)

@@ -23,32 +23,39 @@
 //!   publishes of their paths** (`Reading::label`, `activities::published`),
 //!   and of the bias point by the same, in its capture
 //!   (`Reading::captured`).
+//! - **A computed column is evaluated over the stored entry's plot's rows**,
+//!   or over its capture's one row (columns.rs; proposals/looks.md, step
+//!   13), at the condition that the entry simulated, its call's
+//!   `simulated_*`; an activity's plot is a transient's, which holds no
+//!   complex value.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use pdk_rust_proto::ledare::Pdk;
 use spec_fixtures::load::Loaded;
-use spec_format::model::element;
+use spec_format::model::{Look, element};
 use spec_format::{At, Formulas};
 
 use super::bias::DeviceRow;
-use super::{CallRow, Files, Given, PlotRow, Reading};
+use super::{CallRow, Files, Given, PlotRow, Reading, Shared};
 use crate::Fault;
 use crate::activities::{ChosenActivity, stored as stored_entry};
+use crate::columns::{Columns, Context};
 use crate::pool::Stored;
-use crate::terms::{terms, window};
+use crate::terms::window;
 
 /// An activity's query's rows of `calls.arrow`, `plots.arrow` and
 /// `devices.arrow`.
 pub(super) type ActivityRows<'c> = (Vec<CallRow<'c>>, Vec<PlotRow>, Vec<DeviceRow>);
 
-/// The rows of `asked`, an activity's query, of what the electromigration
-/// pool stored, `stored`, and published of its entries, `entries`, its
-/// plots' files written into `files`; or its first fault, by its name.
+/// The rows of `asked`, an activity's query of `look`, of what the
+/// electromigration pool stored, `stored`, and published of its entries,
+/// `entries`, its plots' files written into `files`; or its first fault, by
+/// its name.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn rows<'c>(
+    look: &Look,
     asked: &'c ChosenActivity,
     loaded: &Loaded,
     stored: &Stored,
@@ -62,14 +69,21 @@ pub(super) fn rows<'c>(
     let name = &query.name;
     let place = At::of(&query.place);
     let fault = |why: String| (place, format!("query {name}: {why}"));
-    let columns = terms(query);
+    let columns = Columns::of(look, query);
+    let context = Context {
+        loaded,
+        formulas,
+        look_file: given.look_file,
+        pdk,
+    };
     let dut = dut_of(loaded, asked.activity);
     let mut calls = Vec::new();
     let mut plots = Vec::new();
     let mut devices = Vec::new();
-    // Each stored plot's file, by its path and its rows, which the
-    // conditions that share a stored entry share.
-    let mut named: HashMap<(PathBuf, usize, usize), String> = HashMap::new();
+    // Each stored plot's file, by its path, its rows and what its columns
+    // read alike at every row, which the conditions that share a stored
+    // entry share where those are the same.
+    let mut named: Shared = HashMap::new();
     for call in &asked.calls {
         let entry = stored_entry(entries, &call.stored).ok_or_else(|| {
             vec![fault(format!(
@@ -94,12 +108,14 @@ pub(super) fn rows<'c>(
                     .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
                 let read = Reading {
                     call: &call.id,
+                    condition: &call.simulated,
                     own: false,
                     entry: Some(entry),
                     stage: history.stage,
                     place,
                     simulated: &simulated,
                     columns: &columns,
+                    context: &context,
                     window,
                 };
                 if query.keep_bias_point {

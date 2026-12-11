@@ -609,75 +609,77 @@ are expressions of quantities, which a spec computes in Python today, by hand
 a value and a unit, names and attribute paths, unary `+` and `-`, binary
 `+ - * / **`, calls of `log10`, `ln`, `exp`, `sqrt`, `abs`, `min` and `max`, and
 of the conversions between a ratio and dB, `amplitude_db`, `power_db`,
-`amplitude_ratio` and `power_ratio` (the entry below), by their names, and an
-operand stated in a unit of its dimension, `to(x, "m")` (`Node::Convert`),
-converted as the crate's `convert` converts and refused for a unit of another
-dimension, as `dB` is of none of a linear unit's; each node at a location `L`
-that its parser chooses and that displays as a reader finds it, `3:9`. Names
-resolve through scopes that the caller gives, `Units` for a check, a name's unit
-as its file states it or a measurement's dimension, and `Values` for an
-evaluation. A check walks the whole tree and reports each error once, at its
-node: a node whose operand failed reports nothing of its own, and independent
-operands are each checked, so that a checker or a GUI shows every error of a
-spec at once, before anything simulates. An error names each operand's unit and
-location and, where there is one, what to write instead: "can't add V (at 3:9)
-to A (at 3:15): an addition's operands are of one dimension". The `Checked` tree
-holds each node's unit and the conversions that its operators apply to their
-operands' values, the crate's, exact by powers of ten, so that what checks
-evaluates in the checked unit with nothing left to check of units: evaluation
-fails only where a value is out of an operation's domain (a logarithm of 0, a
-negative value as a level, a negative ratio's level in dB, a negative value's
-fractional power, a division by 0, a value in dB's or a level's of -inf too),
-where a result isn't finite (but -inf of a value in dB or a level, the level of
-0, which a conversion gives, a name holds and the ratio's arithmetic composes,
-the entry below; and except in `evaluate_allowing_nonfinite`, which collection
-reductions use so `NaN` and infinite member figures reach the reduction and its
-record), or where its scope lacks a name's value or gives one that doesn't
-convert to the unit that the name was checked in. A value of another unit that
-converts, as 1800 mV of a name checked in V, is converted, as the check's unit
-is what the expression means and the conversion is exact. `check` refuses a node
-deeper than 64 (`MOST_DEPTH`), once, so that neither it nor `evaluate` recurses
-deeply, and a tree of any depth drops without recursing. A reader of a
-Starlark-like file, of specs or of benches, parses it with Ruff, as Stick's
-front end does, and converts each expression by `//ledare/quantity:from_python`
-(crate `quantity_from_python`), which depends on `quantity` and Ruff's crates,
-so that `quantity` holds no parser and one piece of code reads expressions for
-every format: `parse(text)` or `convert(expr, text)` gives the tree, each node
-at a `Location`, its range in bytes and the line and column where it starts, or
-every error of converting it, at its place. It takes numbers, quantities, names
-and attribute paths, unary `+` and `-`, binary `+ - * / **`, parentheses, calls
-of the evaluator's functions by position, `to` of an expression and a string of
-a unit, and `pi()`, the constant, a number, and refuses anything else, as a
-comparison, `and`, a subscript, a lambda, a comprehension, an f-string, a bytes
-literal, a keyword argument or an unknown function, saying what an expression
-holds. A text longer than 1000 bytes or nesting brackets deeper than 32 is
-refused before Ruff parses it, and a node deeper than the evaluator's
-`MOST_DEPTH` before it is converted, so that a valid but long expression,
-100,000 additions, is an error, never a crash. A quantity is `q` of one string
-literal of a number, whitespace and a unit that the crate's grammar reads,
-`q("0.95 V")`, `q("-40 degC")`, `q("5 1/K")`, `q("10 mV/(%/mm)")`, its value the
-double that the decimal reads as. `q`, `to` and `pi` are words, each written
-before `(` alone, as Stick's words are, so that a bare name, `pi` too, is always
-a scope's ("The format of benches and specs", below). A string without a unit
-(`q("0.95")`, which is the number `0.95`), without a number, or side by side
-with another, `q` of anything else, and a bare string are refused, and an
-unknown unit at its place in the string, or at the string where an escape hides
-that. A bench's call mixes expressions with names of nets, which are plain
-strings, `amplifier_offset(follower, inp = "inp", span = q("0.2 V"))`, so `q`
-keeps the two apart where a reader sees them. *Rejected:* a parser of
-expressions in the crate (each format would have two parsers, its own and the
-crate's, for one text, and the crate's errors couldn't name the file's
-locations); arithmetic carried by Python quantity objects (the user's decision
-of 2026-11-16; proposals/done/units.md, "Expectations"); units checked as
-evaluation goes (an error would show only on the path that a run reaches, one at
-a time, after a simulation, without the other operand's unit and location); a
-value of another unit than the checked one refused (a check that reads a field's
-dimension, as `V`, would refuse every file that states the field in `mV`); the
-conversion from Ruff's tree in `quantity` (every user of quantities would link a
-Python parser); a quantity as a bare string, `"0.95 V"` (shorter, but in a
-bench's call it reads as a net's name does); a quantity as `quantity(0.95, "V")`
-(longer, for one literal); units as names, `0.95 * V` (a unit would collide with
-the names in scope, as `F`, `s` or `m`).
+`amplitude_ratio` and `power_ratio` (the entry below), and of a look's columns
+alone `phase`, `real` and `imag` (`PARTS`; "A look's column is a second walk of
+a checked expression, ...", below), by their names, and an operand stated in a
+unit of its dimension, `to(x, "m")` (`Node::Convert`), converted as the crate's
+`convert` converts and refused for a unit of another dimension, as `dB` is of
+none of a linear unit's; each node at a location `L` that its parser chooses and
+that displays as a reader finds it, `3:9`. Names resolve through scopes that the
+caller gives, `Units` for a check, a name's unit as its file states it or a
+measurement's dimension, and `Values` for an evaluation. A check walks the whole
+tree and reports each error once, at its node: a node whose operand failed
+reports nothing of its own, and independent operands are each checked, so that a
+checker or a GUI shows every error of a spec at once, before anything simulates.
+An error names each operand's unit and location and, where there is one, what to
+write instead: "can't add V (at 3:9) to A (at 3:15): an addition's operands are
+of one dimension". The `Checked` tree holds each node's unit and the conversions
+that its operators apply to their operands' values, the crate's, exact by powers
+of ten, so that what checks evaluates in the checked unit with nothing left to
+check of units: evaluation fails only where a value is out of an operation's
+domain (a logarithm of 0, a negative value as a level, a negative ratio's level
+in dB, a negative value's fractional power, a division by 0, a value in dB's or
+a level's of -inf too), where a result isn't finite (but -inf of a value in dB
+or a level, the level of 0, which a conversion gives, a name holds and the
+ratio's arithmetic composes, the entry below; and except in
+`evaluate_allowing_nonfinite`, which collection reductions use so `NaN` and
+infinite member figures reach the reduction and its record), or where its scope
+lacks a name's value or gives one that doesn't convert to the unit that the name
+was checked in. A value of another unit that converts, as 1800 mV of a name
+checked in V, is converted, as the check's unit is what the expression means and
+the conversion is exact. `check` refuses a node deeper than 64 (`MOST_DEPTH`),
+once, so that neither it nor `evaluate` recurses deeply, and a tree of any depth
+drops without recursing. A reader of a Starlark-like file, of specs or of
+benches, parses it with Ruff, as Stick's front end does, and converts each
+expression by `//ledare/quantity:from_python` (crate `quantity_from_python`),
+which depends on `quantity` and Ruff's crates, so that `quantity` holds no
+parser and one piece of code reads expressions for every format: `parse(text)`
+or `convert(expr, text)` gives the tree, each node at a `Location`, its range in
+bytes and the line and column where it starts, or every error of converting it,
+at its place. It takes numbers, quantities, names and attribute paths, unary `+`
+and `-`, binary `+ - * / **`, parentheses, calls of the evaluator's functions by
+position, `to` of an expression and a string of a unit, and `pi()`, the
+constant, a number, and refuses anything else, as a comparison, `and`, a
+subscript, a lambda, a comprehension, an f-string, a bytes literal, a keyword
+argument or an unknown function, saying what an expression holds. A text longer
+than 1000 bytes or nesting brackets deeper than 32 is refused before Ruff parses
+it, and a node deeper than the evaluator's `MOST_DEPTH` before it is converted,
+so that a valid but long expression, 100,000 additions, is an error, never a
+crash. A quantity is `q` of one string literal of a number, whitespace and a
+unit that the crate's grammar reads, `q("0.95 V")`, `q("-40 degC")`,
+`q("5 1/K")`, `q("10 mV/(%/mm)")`, its value the double that the decimal reads
+as. `q`, `to` and `pi` are words, each written before `(` alone, as Stick's
+words are, so that a bare name, `pi` too, is always a scope's ("The format of
+benches and specs", below). A string without a unit (`q("0.95")`, which is the
+number `0.95`), without a number, or side by side with another, `q` of anything
+else, and a bare string are refused, and an unknown unit at its place in the
+string, or at the string where an escape hides that. A bench's call mixes
+expressions with names of nets, which are plain strings,
+`amplifier_offset(follower, inp = "inp", span = q("0.2 V"))`, so `q` keeps the
+two apart where a reader sees them. *Rejected:* a parser of expressions in the
+crate (each format would have two parsers, its own and the crate's, for one
+text, and the crate's errors couldn't name the file's locations); arithmetic
+carried by Python quantity objects (the user's decision of 2026-11-16;
+proposals/done/units.md, "Expectations"); units checked as evaluation goes (an
+error would show only on the path that a run reaches, one at a time, after a
+simulation, without the other operand's unit and location); a value of another
+unit than the checked one refused (a check that reads a field's dimension, as
+`V`, would refuse every file that states the field in `mV`); the conversion from
+Ruff's tree in `quantity` (every user of quantities would link a Python parser);
+a quantity as a bare string, `"0.95 V"` (shorter, but in a bench's call it reads
+as a net's name does); a quantity as `quantity(0.95, "V")` (longer, for one
+literal); units as names, `0.95 * V` (a unit would collide with the names in
+scope, as `F`, `s` or `m`).
 
 **Arithmetic on quantities follows its operands' kinds, by one set of rules: a
 linear value adds a value of its dimension, converted into its unit, and
@@ -848,6 +850,36 @@ comparisons fell); a float exponent of a dimensioned value (its unit needs an
 exact one, and `V^0.5` isn't a unit); products and quotients reduced to a named
 unit (`A*ohm` to `V`: a choice that an expectation makes, converting to its
 limit's unit); `1` kept in a product (`1*V` is `V`, spelled longer).
+
+**A look's column is a second walk of a checked expression, over a plot's rows,
+`rows::evaluate_rows` beside `evaluate`, of the same `Checked` tree: the tree
+carries whether each node is complex, which a scope's `Units::complex` says of a
+name, and one dispatch of each function, `dispatch`, serves both walks, each of
+which holds its own domain (proposals/looks.md, step 13).** A name gives the row
+walk a value that every row reads alike or its rows, real or of an AC plot
+complex (`rows::Given`), and a node's rows are its operands' row by row: complex
+`+`, `-` and `*` of both parts, a quotient by Smith's method, as numpy divides,
+and a whole power by repeated squaring. A complex value is linear: it combines
+with linear values alone, converts by a scale alone, as `mV` to `V`, takes a
+whole power written as a number, and gives a real one of `abs`, its magnitude,
+and of three words that a look's columns alone call, `phase`, in degrees within
+-180 and 180, `real` and `imag` (`PARTS`, which `FUNCTIONS` doesn't list), each
+of which takes a real value as a complex one of no imaginary part; every other
+function refuses it, `sqrt` before it is lowered to a power, saying to take
+`abs(x)`. A row out of an operation's domain is what IEEE arithmetic gives it,
+as numpy gives it, where `evaluate` refuses the value; the row walk fails only
+where its scope lacks a name or gives one of another length, of another kind or
+of a unit that doesn't convert. `evaluate` refuses a complex name, which no
+spec's scope gives, so that a spec's evaluation, whose scopes say no name is
+complex and whose trees hold no word of `PARTS`, checks and gives what it did,
+to the bit: the crate's tests and every spec's pass unchanged. *Rejected:* a
+second evaluator of a look's own (two typings of one arithmetic); complex values
+in `evaluate` (every spec's evaluation would carry a part that none has);
+`phase`, `real` and `imag` in `FUNCTIONS` (a spec would read them); a refusal of
+a real argument to them (numpy's `angle`, `real` and `imag` take one, and a
+column of an operating point is real); an unwrapped phase (it reads along the
+axis, which no column does); a refusal of a whole column at its first row out of
+a domain (a transient from rest has `0 / 0` at its first row).
 
 ## Expectations
 
@@ -5930,36 +5962,147 @@ themselves. Two measures known by one name are refused, as each names its calls.
 activity's query, whose calls are of no population (proposals/looks.md, step 7);
 `named`, simulations' names, each once, one or more; `columns = []` reads as no
 columns, which the printer writes as none; `keep_bias_point = False`, as none. A
-column is a bare term until columns are computed (proposals/looks.md, step 13),
-`v("outp")`, `v("DUT/X1/mid")`, `i("VDD")` and, of an activity's query,
-`i("DUT/M1.d")`, each named by its vector, as the format writes it, `v("outp")`,
-so that two columns of one name, which the proposal refuses, are refused by the
-reader and the structure alike; a label, an operation and a formula that reads a
-vector are refused in words that say to export the terms and compute in a
-script. *Rejected:* one keyword for choosing and for planning (they are two
-things, one choosing among calls that exist and the other planning calls, which
-the reading test's readers told apart by their words); a query without a source,
-of the target's (a look of several kinds of query, as the proposal's example,
-would then be several files); `analysis`, a word that chose a kind of plot (a
-query exports every kind that its calls' types planned, and the bias point is
-read with `keep_bias_point`).
+column is a bare term, `v("outp")`, `v("DUT/X1/mid")`, `i("VDD")` and, of an
+activity's query, `i("DUT/M1.d")`, named by its vector, as the format writes it,
+`v("outp")`, or a column computed of terms and labelled with its name,
+`vod := v("outp") - v("outn")` (proposals/looks.md, step 13; "A look's column is
+an expression over the rows of one plot, ...", below), so that two columns of
+one name, which the proposal refuses, are refused by the reader and the
+structure alike, and a computed column without a label is refused. *Rejected:*
+one keyword for choosing and for planning (they are two things, one choosing
+among calls that exist and the other planning calls, which the reading test's
+readers told apart by their words); a query without a source, of the target's (a
+look of several kinds of query, as the proposal's example, would then be several
+files); `analysis`, a word that chose a kind of plot (a query exports every kind
+that its calls' types planned, and the bias point is read with
+`keep_bias_point`).
 
 **A look's columns and formulas are converted in a mode of their own of an
 expression's conversion (`expression::look_tree`), which alone admits `v` and
-`i`: each takes one string and names a vector of a plot, a name of the
+`i`, each of which takes one string and names a vector of a plot, a name of the
 evaluator's tree, `v()` and the string as a key (`vector_of`), as a statistic is
-a name of it; neither is a function of the evaluator's (`FUNCTIONS`), which
-stays as it is, so that a bench's and a spec's expressions refuse them as any
-name of no function (proposals/looks.md, "How the code is laid out").** The mode
-is a conversion's, in its conversion of calls and in `holds_own`, as a statistic
-is admitted by the mode that a spec's tests' own expressions set; a look's other
-expressions, its window's and its formulas', are converted as a spec's formulas
-are, and a formula of a look's that reads a vector is refused, as only a
-computed column would. The printer lays a term out as an atom, as `q(...)`,
-never broken. *Rejected:* `v` and `i` as functions of the evaluator's (every
-file's expressions would read them, and a spec's would type a vector that no
-spec has); a look's own expression language (two languages of one arithmetic,
-which a computed column's checker would type apart).
+a name of it, and the three words of a complex value's, `phase(x)`, `real(x)`
+and `imag(x)`, calls of the evaluator's that its list of a look's alone names
+(`PARTS`); none is a function of `FUNCTIONS`, which stays as it is, so that a
+bench's and a spec's expressions refuse them as any name of no function
+(proposals/looks.md, "How the code is laid out", and step 13).** The mode is a
+conversion's, in its conversion of calls and in `holds_own`, as a statistic is
+admitted by the mode that a spec's tests' own expressions set. A look's formulas
+are converted in it too, and one that reads a vector, calls a complex value's
+word or reads such a formula above it is a column's (`spec_format::columns`),
+which a column reads and no table exports; a look's window is converted as a
+spec's formula is, and reads its formulas of values alone. The printer lays a
+term out as an atom, as `q(...)`, never broken. *Rejected:* `v`, `i`, `phase`,
+`real` and `imag` as functions of the evaluator's `FUNCTIONS` (every file's
+expressions would read them, and a spec's would type a vector that no spec has);
+a look's own expression language (two languages of one arithmetic, which a
+computed column's checker would type apart); a formula of a look's that reads a
+vector refused (the proposal names one, `t = v("out") / v("inp")`, which a
+column `loop := t / (1 - t)` reads).
+
+**A look's column is an expression over the rows of one plot, evaluated row by
+row by the evaluator's second walk (`quantity::evaluator::rows`), whose one rule
+admits a word: row *i* of its result reads row *i* of its operands and nothing
+else; it is a bare term, or computed and labelled, and reads the look's formulas
+and the query's columns before it, each typed by the checker that types a
+formula before anything simulates and typed again of each kind of analysis that
+a call runs, complex of an AC analysis (proposals/looks.md, step 13).** The
+arithmetic is the formula language's as it stands: its operators, `abs`, `exp`,
+`ln`, `log10`, `max`, `min`, `sqrt`, `to(...)` and the conversions of decibels,
+`amplitude_db`, `power_db`, `amplitude_ratio` and `power_ratio` (decibels and
+ratios, steps 1, 2, 3, 4 and 6), a value in dB and a level composing by ratio as
+its step 4 states, a product's dB added, a quotient's subtracted and a power's
+scaled, at each row as of a value (`Step::Binary`'s and `Step::Power`'s
+`logarithmic`), and its units, which like units don't cancel in yet (its step
+5): `v("out") / v("inp")` is in `V/V`, which no number of unit `1` adds to, so
+`1 - t` is `q("1 V/V") - t`, and `t / (q("1 V/V") - t)` is in `(V/V)/(V/V)`; a
+ratio's level in dB is `amplitude_db(abs(x))`, `20 * log10(abs(x))` refused as
+`log10` of a ratio's unit is, and a voltage's level against 1 V is
+`to(abs(v("out")), "dBV")`. A crossing, a settling time, an integral, a
+derivative, a filter, a spectrum and an unwrapped phase read along the axis and
+are no word of a column's, and nothing pairs two plots. Of an AC plot each
+vector is complex: `+`, `-`, `*`, `/` and a whole power take complex values, and
+`abs(x)`, its magnitude, as numpy's and the gain types' is, `phase(x)`, its
+phase in degrees within -180 and 180, and `real(x)` and `imag(x)` give a real
+one; every other function, a level and a conversion but by a scale refuse one
+("A look's column is a second walk of a checked expression, ...", in Quantities
+and units). The format's checker types each column and each column formula of
+real vectors, a net's voltage in V and a current in A, as a plot stores them
+(`look_columns.rs`): whether a vector is complex is a plot's, which the look's
+program types again of, of each kind of analysis that a call's first stage runs
+where the check plans the first round (round.rs), and always of each plot that
+the tables write (`spec_look::columns`), a column that refuses a complex value
+refused of an AC plot by the query's name with the fix of narrowing the query,
+usually with `measure`. A name of one part that a column reads is a column
+formula, a column before it, or else a formula of values or a word's field,
+`r()`, `p()` or `condition()`, which every row reads as one value, at the
+condition that the call simulated at, as the plot is of it, where a window reads
+its formulas at the condition as the test writes it, so that one formula may be
+one value in a window and another in a column where an instance's `at` sets
+another condition than its test's. A column of a test's query reads the axes of
+the block's own that its test sweeps, which the format's check sweeps beside the
+look's conditions, whether or not its `where` names them, a query that simulates
+those that its `conditions` sweep, and an activity's query none, as its calls
+are at its block's use's conditions, which state none: the format's check
+refuses its column, and its window's bound, that reads one, itself or through a
+formula of values or of columns, which carries the axes that it reads
+(look_columns.rs, `Typed`; step 7), though a look that also queries a test that
+sweeps the axis types the read. The look's program holds each call of a test's
+query and of one that simulates to them, refusing one whose condition has no
+value of an axis that its columns read, itself or through a formula
+(`read_at_each_call`). Of a query's `named`, the check holds a call to its
+columns where its first round shows a simulation that the names keep, and leaves
+a call that the round doesn't plan, or shows none of the names of, to the
+tables, which read what the names keep; and the check and the tables evaluate a
+window where a plot that the names keep is a transient's or an AC analysis's,
+whose axis it is of, as a call that the names keep no plot of may have no value
+of what its columns or its window read (steps 10 and 13). An activity's column
+is of its stored entry's transient, whose rows are real, at the condition that
+the entry simulated, and the conditions that share the entry share its table
+where their columns read the same values (activity_rows.rs). A column formula
+reads the formulas above it, of values and of columns alike, a column every
+formula, and a label that a formula names is refused, and so is one that a
+plot's axis's name is, `time`, `frequency` or `sweep`
+(`spec_format::columns::AXES`), which the tables hold of each plot's own axis
+too. Calls of one query that read one stored plot in one range of rows name one
+file where their columns read the same values alike at every row, which the
+tables key the file by, so that a column of a call's condition,
+`v("a") / condition().vdd`, has a table of each supply of one session that two
+supplies share. The lowered spec of a pool of the look's own takes the look's
+formulas but its columns' (`spec_format::columns::value_formulas`; step 8),
+which its planning reads none of. A row out of an operation's domain is what
+IEEE arithmetic gives it, as numpy gives it. A look's formula, column and window
+read none of what a spec's expectations and formulas alone read, `process()`,
+`pdk()` and `layout()`, of the block that a check reads and a look's tables read
+none of, which the checker refuses at each, as a call's scope has no block
+(`look_formula`, check.rs). In a plot's table a computed column is named by its
+label, of kind `computed`, in the unit that its operators give, a bare term's
+keeping its vector's kind, and of an AC plot, whose every vector is two fields,
+a real column's imaginary part is 0, as the frequency's is; a capture's column
+is of its one row, NaN where its operating point wasn't found. Changing a
+query's columns solves nothing, as leg 4 of the proposal's worked exploration
+showed of the StrongARM: a column added ran the tables' action alone
+(framework_tests/private/looks, `decisions`), and the OTA's loop gain,
+`T / (1 - T)` of its follower's response, is at its lowest frequency the type's
+`dc_gain` to the bit and, interpolated as the type interpolates, its unity-gain
+frequency and phase margin (`loop`). *Rejected:* the condition as the spec
+writes it, as a window's (an instance's `at` would divide a plot's rows by a
+supply that it wasn't simulated at); a column's kinds of analysis held by the
+format's check (it plans nothing and knows no analysis); a computed column named
+by its text (a reader names the columns that it reads, and the proposal labels
+them); a refusal of the whole column at a row out of a domain (a transient that
+starts from rest has `v("out") / v("inp")` of 0 over 0 at its first row); a
+computed column's kind the registry's name of its dimension (most units of a
+column, `V*A` or `(V/V)/(V/V)`, are a product that the registry names no
+dimension of); a real column of an AC plot as one field (the plot's format
+writes every vector of a complex plot as two, and an edit of its writer, which
+the solver's kernel links, would simulate every session again); a test's query
+that repeats its test's sweep in its `where` to read an axis (the test's
+conditions say what its calls are at); a label of an axis's name refused only of
+a query whose calls run that axis's analysis (a label names a column of every
+plot of the query, and which a call runs the format's check doesn't know); a
+plot's file shared by its stored plot and rows alone (two calls' columns of one
+session read their own conditions).
 
 **A look's check holds it to the bench and the spec of its block, the schema
 that a spec check checks them against, and its target's stated sources
@@ -5975,38 +6118,41 @@ the target's each among those that a query reads, both ways, `postlayout` where
 a query reads a test or simulates; each name, a test or an activity of the spec,
 a test's measure by its label, a bench's instance; each axis of a `where` or a
 `conditions` of a value that it has, expanded through the look's formulas; each
-column's bare term of each fixture whose plots its query reads, a net's voltage
-of a net but the fixture's ground, which is 0 V by definition and which no
-simulation binds (proposals/looks.md, step 4), a source's current of a voltage
-source, a path inside the block of the fixture's element of the block under
-test, and a terminal's current of an activity's query alone, which the test's
-pool and a pool of the look's own don't save yet; a window's two bounds of one
-axis's unit, s or Hz; and of an activity's query, a window in s, as its one plot
-is its transient's, and a `where` of the condition's own axes alone, as its
-calls are at its block's use's conditions, which state no axis of the block's
-own (proposals/looks.md, step 7). The look's program then holds each test's
-query, with a `where` or without one, to the tests that the pool that it reads
-runs, the spec pool before layout or, of a look after layout, the pool after
-layout, as the pool's target gives the runner them (`spec_runner::plan::checked`
-on the tests that the pool's `RunnerPoolInfo.tests` name, the runner's
-`--test`): a query of a test that a sweep's variant's `tests` don't name, of one
-that measures a simulation that the block's `unsimulated` leaves out, or, before
-layout, of one that needs the drawn layout, which the pool before layout leaves
-out (`defers_layout`), is refused, the last naming `postlayout = True` where the
-block has a layout, whose check after layout runs it. It matches each test's
-query's `where` against the test's conditions as the runner resolves them
-(`conditions::resolve`), from the spec and the PDK's conditions, its sign-off
-voltage limits among them, whose cap on a supply can drop or merge conditions,
-and of a look after layout against those that its check after layout runs, a
-subset where the test's `after_layout` narrows them, by the runner's own
-selection (`spec_runner::plan::effective_test`, whose indices into the full list
-a call's id keeps): a `where` that names an axis that the test's conditions
-don't state is refused, so that a test of no conditions, which runs at one
-condition, the nominal one, however many calls a population gives it there,
-refuses any, and each condition of each branch of a `where`, a product that its
-sum adds, a formula that adds products distributed over the product's other
-factors, agrees with a call that the pool runs on each axis that the branch
-names, a value of the block's own axis in either's unit, so that
+term that a column reads, itself or through a column formula, of each fixture
+whose plots its query reads, a net's voltage of a net but the fixture's ground,
+which is 0 V by definition and which no simulation binds (proposals/looks.md,
+step 4), a source's current of a voltage source, a path inside the block of the
+fixture's element of the block under test, and a terminal's current of an
+activity's query alone, which the test's pool and a pool of the look's own don't
+save yet; each column and column formula typed as a formula is, of real vectors
+(look_columns.rs; step 13), and of an activity's query, a column that reads no
+axis of the block's own; a window's two bounds of one axis's unit, s or Hz; and
+of an activity's query, a window in s, as its one plot is its transient's, and a
+`where` of the condition's own axes alone, as its calls are at its block's use's
+conditions, which state no axis of the block's own (proposals/looks.md, step 7).
+The look's program then holds each test's query, with a `where` or without one,
+to the tests that the pool that it reads runs, the spec pool before layout or,
+of a look after layout, the pool after layout, as the pool's target gives the
+runner them (`spec_runner::plan::checked` on the tests that the pool's
+`RunnerPoolInfo.tests` name, the runner's `--test`): a query of a test that a
+sweep's variant's `tests` don't name, of one that measures a simulation that the
+block's `unsimulated` leaves out, or, before layout, of one that needs the drawn
+layout, which the pool before layout leaves out (`defers_layout`), is refused,
+the last naming `postlayout = True` where the block has a layout, whose check
+after layout runs it. It matches each test's query's `where` against the test's
+conditions as the runner resolves them (`conditions::resolve`), from the spec
+and the PDK's conditions, its sign-off voltage limits among them, whose cap on a
+supply can drop or merge conditions, and of a look after layout against those
+that its check after layout runs, a subset where the test's `after_layout`
+narrows them, by the runner's own selection
+(`spec_runner::plan::effective_test`, whose indices into the full list a call's
+id keeps): a `where` that names an axis that the test's conditions don't state
+is refused, so that a test of no conditions, which runs at one condition, the
+nominal one, however many calls a population gives it there, refuses any, and
+each condition of each branch of a `where`, a product that its sum adds, a
+formula that adds products distributed over the product's other factors, agrees
+with a call that the pool runs on each axis that the branch names, a value of
+the block's own axis in either's unit, so that
 `corners("ss") + temperatures(125)` chooses each call at ss and each at 125
 degC; and it walks each path inside the block on the block's source schematic, a
 net's by the walk of a probe's path (`sim_names::probed`) and a terminal's by
@@ -6050,35 +6196,37 @@ through a child's own forms, whose round would draw, it plans none
 the round plans, chosen as the tables choose them (calls.rs), it holds that each
 simulation that runs an analysis other than noise saves each path inside the
 block that a column reads, among its type's probes; that a query that states
-columns has calls that run more than noise; and that its window, evaluated at
-the call's condition, is of the axis of each transient or AC analysis that it
-runs (round.rs); and of each query, that each of its `seeds` is a sample of a
-population of its calls. Of a query's `named` (proposals/looks.md, step 10), it
-holds the names against the round's simulations of its calls, each by the name
-that its type gave it (`StageSimulation.name`), and the terms, the kinds and the
-window against those that the names keep, of a query of the bias point the names
-alone: a name that none has is refused, with the names that their types gave,
-where each call is planned in the round and none is of a type that searches (its
-description's `search`), as the first stage is then every stage. Of a query of
-the bias point, `keep_bias_point = True`, it holds none of the analyses' rules,
-as such a query reads the operating point that every simulation keeps, which
-holds more nets by a rule of its own, found by the stage's index's bindings,
-which only the tables read and hold ("A look's query of the bias point, ...",
-below; proposals/looks.md, step 6). What the round doesn't show the tables hold
-when they are written, each by the query's name: a test that the check before
-layout leaves to the check after it, as the StrongARM's `gradient`, which the
-round doesn't plan, a term or a window of what a search plans after its first
-stage, a name of a query of a search, which its later stages may have, as the
-StrongARM's `"fine scan"`, and a query of a variant whose round would draw. Of a
-query that simulates it plans the first round of the look's own pool on the
-schematic alike (`<name>_simulations_plan_0`'s simulations), which builds the
-block under test and plans, through each type's program, and solves nothing,
-where the round draws no layout, as the spec pool's, and holds its terms and its
-window to it as a test's query's: a term inside the block that its type doesn't
-probe is refused, as a look saves no net of its own before step 9 of the
-proposal, which the refusal names, as the tables' does of such a term in any
-stage (`terms::unsaved`). `<name>_plan`, `manual`, lists each query's calls of
-the first round of the pool that it reads, the spec's or the look's own, after
+columns has calls that run more than noise; that its window, evaluated at the
+call's condition, is of the axis of each transient or AC analysis that it runs;
+and that its columns type of the vectors of each kind of analysis that it runs,
+complex of an AC analysis (round.rs; step 13); and of each query, that each of
+its `seeds` is a sample of a population of its calls. Of a query's `named`
+(proposals/looks.md, step 10), it holds the names against the round's
+simulations of its calls, each by the name that its type gave it
+(`StageSimulation.name`), and the terms, the kinds and the window against those
+that the names keep, of a query of the bias point the names alone: a name that
+none has is refused, with the names that their types gave, where each call is
+planned in the round and none is of a type that searches (its description's
+`search`), as the first stage is then every stage. Of a query of the bias point,
+`keep_bias_point = True`, it holds none of the analyses' rules, as such a query
+reads the operating point that every simulation keeps, which holds more nets by
+a rule of its own, found by the stage's index's bindings, which only the tables
+read and hold ("A look's query of the bias point, ...", below;
+proposals/looks.md, step 6). What the round doesn't show the tables hold when
+they are written, each by the query's name: a test that the check before layout
+leaves to the check after it, as the StrongARM's `gradient`, which the round
+doesn't plan, a term or a window of what a search plans after its first stage, a
+name of a query of a search, which its later stages may have, as the StrongARM's
+`"fine scan"`, and a query of a variant whose round would draw. Of a query that
+simulates it plans the first round of the look's own pool on the schematic alike
+(`<name>_simulations_plan_0`'s simulations), which builds the block under test
+and plans, through each type's program, and solves nothing, where the round
+draws no layout, as the spec pool's, and holds its terms and its window to it as
+a test's query's: a term inside the block that its type doesn't probe is
+refused, as a look saves no net of its own before step 9 of the proposal, which
+the refusal names, as the tables' does of such a term in any stage
+(`terms::unsaved`). `<name>_plan`, `manual`, lists each query's calls of the
+first round of the pool that it reads, the spec's or the look's own, after
 layout the extracted pool's, each with its id, its condition as written and as
 simulated, its seed and its first stage's simulations, their names, analyses and
 probes, and of the look's own pool, its sessions ("A query of a look's that
@@ -6165,20 +6313,24 @@ spectrum, `noise`, and totals, `noise_totals`, don't have, as no term names a
 vector of them, and neither does any plot of a query without columns, which
 gives its calls and figures alone, and is held to its window as one with columns
 is, its plots' rows those that the window keeps. A plot's table is its axis, of
-a transient, an AC analysis and a DC sweep, and then each column, named by its
-term as the look writes it without its quotes, `v(outp)`, `v(DUT/tail)`,
-`i(VDD)`, its vector as the plot stores it, found by the simulation's bindings
-in the stage's index, a fixture's net's, a voltage source's, or a probe's by the
-probe as its type spells it (`stages::Labels`), as float64 in its unit, a
+a transient, an AC analysis and a DC sweep, and then each column, a bare term's
+named by its term as the look writes it without its quotes, `v(outp)`,
+`v(DUT/tail)`, `i(VDD)`, its vector as the plot stores it, found by the
+simulation's bindings in the stage's index, a fixture's net's, a voltage
+source's, or a probe's by the probe as its type spells it (`stages::Labels`), or
+of an activity's by what its stored entry publishes, and a computed one's by its
+label, of the vectors that it reads so (step 13; "A look's column is an
+expression over the rows of one plot, ...", above), as float64 in its unit, a
 complex vector as its two parts, in the format of a simulated plot, which
 `waveforms_write` writes; calls of one query that read one stored plot in one
-range of rows name one file, and two queries never share one. A plot's table
-doesn't state the block and the PDK, as `waveforms_write` writes a plot's
-schema's metadata alone, and an edit of it would simulate every session again,
-as the kernel links it; it is deferred to step 12, which changes those files
-anyway. No row is thinned: a window keeps the solver's rows from the last at or
-before its start to the first at or after its stop, of a transient's time or an
-AC analysis's frequency, and a plot of neither, a DC sweep's or an operating
+range of rows name one file where their columns read the same values alike at
+every row (step 13), and two queries never share one. A plot's table doesn't
+state the block and the PDK, as `waveforms_write` writes a plot's schema's
+metadata alone, and an edit of it would simulate every session again, as the
+kernel links it; it is deferred to step 12, which changes those files anyway. No
+row is thinned: a window keeps the solver's rows from the last at or before its
+start to the first at or after its stop, of a transient's time or an AC
+analysis's frequency, and a plot of neither, a DC sweep's or an operating
 point's, is exported whole. The action holds what the check can't, each by the
 query's name: a call that the pool didn't plan; a term that a call's simulation
 doesn't save, in any stage; a window of another axis than a plot's, or outside

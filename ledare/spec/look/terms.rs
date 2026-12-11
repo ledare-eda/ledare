@@ -2,25 +2,24 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What a query reads of each plot (proposals/looks.md, "Columns" and "The
-//! window"): its columns' bare terms, each a vector of the plot that its
-//! simulation's bindings name, and its window, evaluated at a call's
-//! condition in s or in Hz, which the check and the tables hold alike to
-//! the kinds of analysis that a call runs.
+//! window"): the terms that its columns read, each a vector of the plot that
+//! its simulation's bindings name (columns.rs), and its window, evaluated at
+//! a call's condition in s or in Hz, which the check and the tables hold
+//! alike to the kinds of analysis that a call runs.
 
 use std::collections::BTreeMap;
 
 use pdk_rust_proto::ledare::Pdk;
-use quantity::evaluator::Node;
 use spec_fixtures::conditions::Condition;
 use spec_fixtures::load::Loaded;
 use spec_fixtures::scope::{Scope, evaluated};
 use spec_format::model::Query;
-use spec_format::{CURRENT, Formulas, VOLTAGE, Values, look_tree, vector_of};
+use spec_format::{CURRENT, Formulas, VOLTAGE, Values};
 use spec_runner::stages::Labels;
 
-/// A column's bare term: its word, `v` or `i`, and what it names, a net or
-/// a voltage source of the fixture, `outp` or `VDD`, or a path inside the
-/// block under test, `DUT/tail`.
+/// A term that a column reads: its word, `v` or `i`, and what it names, a
+/// net or a voltage source of the fixture, `outp` or `VDD`, or a path
+/// inside the block under test, `DUT/tail`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Term {
     pub word: &'static str,
@@ -67,25 +66,6 @@ pub fn unsaved(own: bool) -> &'static str {
     } else {
         "a query that simulates can save it (proposals/looks.md, step 9)"
     }
-}
-
-/// The bare terms of `query`'s columns, in their order; a column that isn't
-/// one, which the format's check refuses, left out.
-pub fn terms(query: &Query) -> Vec<Term> {
-    query
-        .columns
-        .iter()
-        .filter_map(|column| {
-            let converted = look_tree(column.value.as_option()?).ok()?;
-            let Node::Name(path) = &converted.tree.node else {
-                return None;
-            };
-            vector_of(path).map(|(word, name)| Term {
-                word,
-                name: name.to_string(),
-            })
-        })
-        .collect()
 }
 
 /// The axis that a window is of.

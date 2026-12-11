@@ -18,12 +18,15 @@
 //! - the names that each query reads: a test or an activity of the spec, a
 //!   test's measure by its label, and of a query that simulates, the
 //!   bench's instances;
-//! - each column's term on each fixture whose plots the query reads: a
-//!   net's voltage, a voltage source's current, and of a path inside the
-//!   block under test, its first part the fixture's element of the block,
-//!   which the look's program walks on the block's schematic (`Inside`); a
-//!   terminal's current of an activity's query alone, as no other pool
-//!   saves one;
+//! - each vector that a column reads, itself or through the column formulas
+//!   that it reads (columns.rs), on each fixture whose plots the query
+//!   reads: a net's voltage, a voltage source's current, and of a path
+//!   inside the block under test, its first part the fixture's element of
+//!   the block, which the look's program walks on the block's schematic
+//!   (`Inside`); a terminal's current of an activity's query alone, as no
+//!   other pool saves one;
+//! - each column and column formula typed, as a formula is
+//!   (look_columns.rs; proposals/looks.md, step 13);
 //! - a window's bounds, of a plot's axis's unit, s or Hz, both of one;
 //! - of each query that simulates, the bench as far as its measures reach
 //!   it: their instances, the bench's or written in the look, those that
@@ -48,7 +51,9 @@ use buffa::MessageField;
 
 use super::{Checker, FixtureFacts, Owned, Scope, at, converts};
 use crate::axes::TestAxes;
+use crate::columns::{self, value_formulas};
 use crate::diagnostic::{At, Diagnostic, File, listed};
+use crate::expression::{self, vector_of};
 use crate::expression::{CURRENT, VOLTAGE};
 use crate::formulas::{Expanded, Formulas, read_in_bench, read_in_look};
 use crate::model::{
@@ -56,7 +61,7 @@ use crate::model::{
     formula, query, simulated,
 };
 use crate::names::OWN_AXES;
-use crate::read::{bare, simulated_name};
+use crate::read::simulated_name;
 use crate::roles::ElementKind;
 use crate::schema::Schema;
 use crate::structure;
@@ -119,15 +124,20 @@ pub fn check_look(
         spec_file: File::Look,
         ..Checker::new(schema)
     };
-    // The axes of the block's own that the look's conditions assign, each
-    // checked once where it is written, as a spec's are.
-    checker.sweeps(&lowered(look));
-    checker.formulas(File::Look, &look.formulas);
+    // The axes of the block's own that the tests of its queries of tests
+    // sweep, which their columns read, and that the look's conditions
+    // assign, each checked once where it is written, as a spec's are.
+    checker.sweeps(&lowered(look, spec));
+    // The formulas of values, of the spec's language; the column formulas,
+    // which read a plot's vectors, are typed as columns are.
+    checker.formulas(File::Look, &value_formulas(&look.formulas));
+    let column_formulas = checker.column_formulas(look);
     let fixtures = fixtures(bench, schema);
     checker.sources(look, sources);
     let mut inside = Vec::new();
     for asked in &look.queries {
         checker.query(look, asked, bench, spec, &fixtures, &mut inside);
+        checker.query_columns(look, asked, &column_formulas);
     }
     checker.unused(File::Look, &look.formulas, &read_in_look(look));
     let mut diagnostics = checker.sorted();
@@ -152,24 +162,53 @@ pub fn check_look(
 }
 
 /// The look's conditions as a spec's tests' and formulas', of which the
-/// checker takes the axes that they assign (`Checker::sweeps`): its formulas
-/// of conditions, and each query's `where` or `conditions` as a test's.
-fn lowered(look: &Look) -> Spec {
+/// checker takes the axes that they assign (`Checker::sweeps`): first the
+/// conditions of the tests of `spec` that its queries of tests read, and
+/// the spec's formulas of conditions, whose axes a test's query's columns
+/// read at its calls (proposals/looks.md, step 13), then its formulas of
+/// conditions and each query's `where` or `conditions` as a test's, so that
+/// a fault of a unit that both sweep stands at the look's. Whether a call
+/// that a query exports has a value of an axis that its columns read the
+/// look's program holds (ledare/spec/look).
+fn lowered(look: &Look, spec: &Spec) -> Spec {
+    let read: BTreeSet<&str> = look
+        .queries
+        .iter()
+        .filter_map(|asked| match &asked.source {
+            Some(query::Source::Test(test)) => Some(test.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    let mut tests: Vec<Test> = spec
+        .tests
+        .iter()
+        .filter(|test| read.contains(test.name.as_str()))
+        .map(|test| Test {
+            name: test.name.clone(),
+            conditions: test.conditions.clone(),
+            added: test.added.clone(),
+            after_layout: test.after_layout.clone(),
+            ..Default::default()
+        })
+        .collect();
+    tests.extend(look.queries.iter().filter_map(|asked| {
+        let written = asked.r#where.as_option().or(asked.conditions.as_option())?;
+        Some(Test {
+            name: asked.name.clone(),
+            conditions: written.axes.clone(),
+            added: written.added.clone(),
+            ..Default::default()
+        })
+    }));
+    let mut formulas = if read.is_empty() {
+        Vec::new()
+    } else {
+        conditions_of(&spec.formulas)
+    };
+    formulas.extend(conditions_of(&look.formulas));
     Spec {
-        formulas: conditions_of(&look.formulas),
-        tests: look
-            .queries
-            .iter()
-            .filter_map(|asked| {
-                let written = asked.r#where.as_option().or(asked.conditions.as_option())?;
-                Some(Test {
-                    name: asked.name.clone(),
-                    conditions: written.axes.clone(),
-                    added: written.added.clone(),
-                    ..Default::default()
-                })
-            })
-            .collect(),
+        formulas,
+        tests,
         ..Default::default()
     }
 }
@@ -413,17 +452,26 @@ impl Checker<'_> {
                 _ => {}
             }
         }
-        // Its columns, each a term of each fixture that it reads.
+        // Each vector that its columns read, themselves or through the
+        // column formulas that they read, a term of each fixture that it
+        // reads, at its place.
+        let mut read_vectors: Vec<(&'static str, String, Option<At>)> = Vec::new();
+        for step in columns::computed(look, asked) {
+            let Ok(converted) = expression::look_tree(step.value) else {
+                continue;
+            };
+            for (path, location) in expression::names(&converted.tree) {
+                if let Some((word, term)) = vector_of(path) {
+                    read_vectors.push((
+                        word,
+                        term.to_string(),
+                        expression::at(step.value, location),
+                    ));
+                }
+            }
+        }
         let mut walked: BTreeSet<(&'static str, String)> = BTreeSet::new();
-        for column in &asked.columns {
-            let Some(value) = column.value.as_option() else {
-                continue;
-            };
-            // A term that isn't bare its structure refuses.
-            let Some((word, term)) = bare(value) else {
-                continue;
-            };
-            let place = at(&value.place);
+        for (word, term, place) in read_vectors {
             let written = format!("{word}({})", crate::print::quote(&term));
             let Some((element, path)) = term.split_once('/') else {
                 for fixture in &read {
@@ -507,7 +555,45 @@ impl Checker<'_> {
                 let Some(bound) = bound.as_option() else {
                     continue;
                 };
-                let Some(unit) = self.expression(file, bound, &scope) else {
+                // An activity's bound that reads an axis of the block's own
+                // itself is refused as such, whatever sweeps it.
+                if kind == Kind::Activity
+                    && let Ok(converted) = expression::tree(bound, false)
+                {
+                    let axes: BTreeSet<String> = expression::names(&converted.tree)
+                        .into_iter()
+                        .filter_map(|(path, _)| expression::axis_of(path).map(str::to_string))
+                        .collect();
+                    if !axes.is_empty() {
+                        self.error(
+                            file,
+                            at(&bound.place),
+                            super::look_columns::use_axes_refusal(name, "window", &axes),
+                        );
+                        continue;
+                    }
+                }
+                let read_before = self.reads.len();
+                let unit = self.expression(file, bound, &scope);
+                // An activity's calls are at its block's use's conditions,
+                // which state no axis of the block's own: a bound reads
+                // none, itself or through a formula (proposals/looks.md,
+                // steps 7 and 13).
+                if kind == Kind::Activity {
+                    let axes: BTreeSet<String> = self.reads[read_before..]
+                        .iter()
+                        .map(|read| read.axis.clone())
+                        .collect();
+                    if !axes.is_empty() {
+                        self.error(
+                            file,
+                            at(&bound.place),
+                            super::look_columns::use_axes_refusal(name, "window", &axes),
+                        );
+                        continue;
+                    }
+                }
+                let Some(unit) = unit else {
                     continue;
                 };
                 if !converts(&unit, "s") && !converts(&unit, "Hz") {
@@ -784,9 +870,10 @@ fn reached(
     };
     kept.formulas = read_formulas(bench, &kept);
     checker.formulas(File::Bench, &kept.formulas);
-    // What the look writes reads the look's formulas, by the file that its
-    // diagnostics stand in (`Owned`), which the look's own typing types too.
-    checker.formulas(File::Look, &look.formulas);
+    // What the look writes reads the look's formulas of values, by the file
+    // that its diagnostics stand in (`Owned`), which the look's own typing
+    // types too.
+    checker.formulas(File::Look, &value_formulas(&look.formulas));
     let mut facts: BTreeMap<String, FixtureFacts> = BTreeMap::new();
     for fixture in &kept.fixtures {
         let found = checker.fixture(fixture);

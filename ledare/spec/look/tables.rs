@@ -38,9 +38,13 @@
 //! - `plots/<n>.arrow`, a query's columns of one stored plot within its
 //!   window, in the format of a simulated plot (`waveforms_write`): the
 //!   plot's axis, of a transient, an AC analysis and a DC sweep, then each
-//!   column, its vector as the plot stores it, as float64 in its unit, a
-//!   complex vector as its two parts; calls of one query that read one
-//!   stored plot in one range of rows name one file;
+//!   column, as float64 in its unit, a bare term's its vector as the plot
+//!   stores it, of its kind, and a computed one's its rows as the
+//!   evaluator's row walk gives them, of kind `computed` (columns.rs;
+//!   proposals/looks.md, step 13); of an AC plot, which is complex, each
+//!   column as its two parts, a real one's imaginary part 0, as the
+//!   frequency's is; calls of one query that read one stored plot in one
+//!   range of rows name one file;
 //! - `devices.arrow`, a row for each quantity of each device that each
 //!   capture of a query of the bias point lists (bias.rs), none of a look
 //!   without one (proposals/looks.md, step 6).
@@ -77,6 +81,7 @@ use pdk_rust_proto::ledare::Pdk;
 use spec_fields::leaves;
 use spec_fixtures::conditions::Condition;
 use spec_fixtures::load::Loaded;
+use spec_format::columns::value_formulas;
 use spec_format::model::{Look, Spec};
 use spec_format::{At, Formulas};
 use spec_runner::figures::{ExpectedResults, decode_result};
@@ -89,10 +94,12 @@ use waveforms_write::{Plot, Vector, write_columns};
 use crate::Fault;
 use crate::activities::{ActivityCall, ChosenActivity, Published, published, unpublished};
 use crate::calls::{Call, Chosen, gradient};
+use crate::columns::{COMPUTED_KIND, Columns, Context, Evaluate, given, typed_alone};
 use crate::pool::Stored;
 use crate::round::{kept, refused_names};
-use crate::terms::{Term, Window, terms, unsaved, window};
+use crate::terms::{Term, Window, unsaved, window};
 use bias::DeviceRow;
+use quantity::evaluator::rows::{Given as Read, Series as Evaluated};
 
 /// A field's metadata key of its unit, as a plot's.
 const UNIT: &str = "ledare.waveforms.unit";
@@ -274,8 +281,10 @@ pub fn tables(
         .as_option()
         .ok_or_else(|| vec![(None, "the block under test names no PDK".to_string())])?;
     let mut faults = Vec::new();
-    let formulas =
-        Formulas::of(&look.formulas, given.look_file).map_err(|why| vec![(None, why)])?;
+    // The formulas of values, which a window and a column read; a column
+    // formula is a column's (spec_format::columns).
+    let formulas = Formulas::of(&value_formulas(&look.formulas), given.look_file)
+        .map_err(|why| vec![(None, why)])?;
     // The results that each pool's calls declare: the spec's tests', and
     // the look's own pool's, of what its queries that simulate lower to.
     let expected = ExpectedResults::from_loaded(loaded);
@@ -310,7 +319,7 @@ pub fn tables(
             continue;
         };
         let found = query_rows(
-            asked, loaded, stored, given, pdk, &formulas, expected, &mut files,
+            look, asked, loaded, stored, given, pdk, &formulas, expected, &mut files,
         );
         match found {
             Ok((call_rows, figure_rows, plot_rows, device_rows)) => {
@@ -334,7 +343,7 @@ pub fn tables(
             continue;
         };
         let found = activity_rows::rows(
-            asked, loaded, stored, entries, given, pdk, &formulas, &mut files,
+            look, asked, loaded, stored, entries, given, pdk, &formulas, &mut files,
         );
         match found {
             Ok((call_rows, plot_rows, device_rows)) => {
@@ -372,12 +381,13 @@ pub fn tables(
     Ok(())
 }
 
-/// The rows of a query, `asked`, of a test's or one that simulates, of what
-/// its pool stored, `stored`, the spec's or the look's own, whose calls'
-/// results `expected` declares, its plots' files written into `files`; or
-/// its first fault, by its name.
+/// The rows of a query, `asked`, of `look`, of a test's or one that
+/// simulates, of what its pool stored, `stored`, the spec's or the look's
+/// own, whose calls' results `expected` declares, its plots' files written
+/// into `files`; or its first fault, by its name.
 #[allow(clippy::too_many_arguments)]
 fn query_rows<'c>(
+    look: &Look,
     asked: &'c Chosen,
     loaded: &Loaded,
     stored: &Stored,
@@ -406,13 +416,20 @@ fn query_rows<'c>(
             ))])
         };
     }
-    let columns = terms(query);
+    let columns = Columns::of(look, query);
+    let context = Context {
+        loaded,
+        formulas,
+        look_file: given.look_file,
+        pdk,
+    };
     let mut calls = Vec::new();
     let mut figures = Vec::new();
     let mut plots = Vec::new();
     let mut devices = Vec::new();
-    // Each stored plot's file, by its path and its rows.
-    let mut named: HashMap<(PathBuf, usize, usize), String> = HashMap::new();
+    // Each stored plot's file, by its path, its rows and what its columns
+    // read alike at every row.
+    let mut named: Shared = HashMap::new();
     // The names that a query keeps, and those that its calls' types gave
     // their simulations, of every stage.
     let keeps: Vec<String> = query.named.iter().map(|found| found.name.clone()).collect();
@@ -454,10 +471,6 @@ fn query_rows<'c>(
             given.extracted,
             error,
         ));
-        let window = match window(query, &call.written, loaded, formulas, given.look_file, pdk) {
-            Ok(window) => window,
-            Err(why) => return Err(vec![fault(format!("at call {}, {why}", call.id))]),
-        };
         let mut every = Vec::new();
         for entry in &invocation.history {
             for (place, &position) in entry.simulations.iter().enumerate() {
@@ -475,6 +488,26 @@ fn query_rows<'c>(
                 }
             }
         }
+        // The window, of a transient's time or an AC analysis's frequency,
+        // evaluated at the call's condition where a plot that `named` keeps
+        // is of one, and not of a call that `named` keeps none of, whose
+        // condition it may not be of (proposals/looks.md, steps 10 and 13).
+        let windowed = !query.keep_bias_point
+            && every.iter().any(|(_, _, simulated)| {
+                simulated
+                    .simulation
+                    .analyses
+                    .iter()
+                    .any(|analysis| matches!(role(analysis), Ok("tran" | "ac")))
+            });
+        let window = if windowed {
+            match window(query, &call.written, loaded, formulas, given.look_file, pdk) {
+                Ok(window) => window,
+                Err(why) => return Err(vec![fault(format!("at call {}, {why}", call.id))]),
+            }
+        } else {
+            None
+        };
         if query.keep_bias_point {
             // The capture of each simulation, in place of its analyses'
             // plots, which has no axis, so that the window keeps it whole.
@@ -482,12 +515,14 @@ fn query_rows<'c>(
             for (stage, place, simulated) in &every {
                 let read = Reading {
                     call: &call.id,
+                    condition: &call.simulated,
                     own: asked.own,
                     entry: None,
                     stage: *stage,
                     place: *place,
                     simulated,
                     columns: &columns,
+                    context: &context,
                     window,
                 };
                 let (row, listed) = read
@@ -517,12 +552,14 @@ fn query_rows<'c>(
         for (stage, place, simulated) in &every {
             let read = Reading {
                 call: &call.id,
+                condition: &call.simulated,
                 own: asked.own,
                 entry: None,
                 stage: *stage,
                 place: *place,
                 simulated,
                 columns: &columns,
+                context: &context,
                 window,
             };
             plots.extend(
@@ -585,6 +622,9 @@ fn dut_of(loaded: &Loaded, asked: &Chosen, measure: &str) -> String {
 struct Reading<'r> {
     /// The call's id.
     call: &'r str,
+    /// The condition that the call simulated at, which its columns read
+    /// (columns.rs).
+    condition: &'r Condition,
     /// Whether the call is of the look's own pool, of a query that
     /// simulates.
     own: bool,
@@ -597,7 +637,9 @@ struct Reading<'r> {
     /// The simulation's place among the call's simulations of its stage.
     place: usize,
     simulated: &'r Simulated<'r>,
-    columns: &'r [Term],
+    columns: &'r Columns,
+    /// What the columns read beside the plot's vectors.
+    context: &'r dyn Evaluate,
     window: Option<Window>,
 }
 
@@ -612,12 +654,13 @@ impl Reading<'_> {
 
     /// The rows of the simulation's plots, each of its query, `query`, its
     /// files written into `files`, each stored plot's in a range of rows
-    /// once, by `named`; or why it can't be read.
+    /// once of what its columns read alike at every row, by `named`; or why
+    /// it can't be read.
     fn plots(
         &self,
         stored: &Stored,
         files: &mut Files,
-        named: &mut HashMap<(PathBuf, usize, usize), String>,
+        named: &mut Shared,
         query: &str,
     ) -> Result<Vec<PlotRow>, String> {
         let simulated = self.simulated;
@@ -678,7 +721,12 @@ impl Reading<'_> {
                 rows.push(row(role, end - first, None));
                 continue;
             }
-            let key = (session.directory().join(file), first, end);
+            let key = (
+                session.directory().join(file),
+                first,
+                end,
+                self.scalar_key()?,
+            );
             let written = match named.get(&key) {
                 Some(found) => found.clone(),
                 None => {
@@ -759,7 +807,9 @@ impl Reading<'_> {
 
     /// Writes the query's columns of `plot`, of `role`, its rows `range`,
     /// into a new file of `files`, its axis first where it has one: the
-    /// file's path within the tables; or why a column's term isn't in it.
+    /// file's path within the tables; or why a column's term isn't in it,
+    /// or a column doesn't check of its rows. A term on the testbench's
+    /// ground, of an activity's call, is 0 V at each row.
     fn write(
         &self,
         plot: &Waveforms,
@@ -769,25 +819,39 @@ impl Reading<'_> {
         files: &mut Files,
     ) -> Result<String, String> {
         let stored = plot.vectors();
-        // Each column's vector, by its index in the plot; none of the
-        // testbench's ground, which no vector holds.
-        let mut indices: Vec<Option<usize>> = Vec::new();
         let mut vectors = Vec::new();
+        let mut columns: Vec<Vec<f64>> = Vec::new();
         if matches!(role, "tran" | "ac" | "dc") {
             let axis = stored
                 .first()
                 .ok_or_else(|| format!("{}: its {role} plot has no vectors", self.named()))?;
-            indices.push(Some(0));
             vectors.push(axis.clone());
+            match self.rows_of(plot, 0, range)? {
+                Evaluated::Real(values) => columns.push(values),
+                Evaluated::Complex { real, imaginary } => {
+                    columns.push(real);
+                    columns.push(imaginary);
+                }
+            }
         }
-        for term in self.columns {
+        // Each term's rows within the range, by its column's name.
+        let mut read: BTreeMap<String, Read> = BTreeMap::new();
+        let mut kinds: BTreeMap<String, String> = BTreeMap::new();
+        for term in &self.columns.terms {
             let Some(label) = self.label(term, labels)? else {
-                indices.push(None);
-                vectors.push(Vector {
-                    name: term.column(),
-                    kind: "voltage".to_string(),
-                    unit: "V".to_string(),
-                });
+                // The testbench's ground, 0 V at each row, of each part of
+                // a complex plot.
+                let zeros = vec![0.0; range.1 - range.0];
+                let series = if plot.complex() {
+                    Evaluated::Complex {
+                        real: zeros.clone(),
+                        imaginary: zeros,
+                    }
+                } else {
+                    Evaluated::Real(zeros)
+                };
+                kinds.insert(term.column(), "voltage".to_string());
+                read.insert(term.column(), given(series, "V"));
                 continue;
             };
             let index = plot.last(label).ok_or_else(|| {
@@ -797,33 +861,50 @@ impl Reading<'_> {
                     term.column()
                 )
             })?;
-            indices.push(Some(index));
-            vectors.push(Vector {
-                name: term.column(),
-                kind: stored[index].kind.clone(),
-                unit: stored[index].unit.clone(),
-            });
+            kinds.insert(term.column(), stored[index].kind.clone());
+            read.insert(
+                term.column(),
+                given(self.rows_of(plot, index, range)?, &stored[index].unit),
+            );
         }
-        let mut columns: Vec<Vec<f64>> = Vec::new();
-        for &index in &indices {
-            let Some(index) = index else {
-                // The ground, 0 V at each row, of each part of a complex
-                // plot.
-                let zeros = vec![0.0; range.1 - range.0];
-                if plot.complex() {
-                    columns.push(zeros.clone());
-                }
-                columns.push(zeros);
-                continue;
-            };
-            match plot
-                .vector(index)
-                .map_err(|why| format!("{}: {}", self.named(), why.0))?
-            {
-                Vectors::Real(series) => columns.push(sliced(&series, range)),
-                Vectors::Complex { real, imaginary } => {
-                    columns.push(sliced(&real, range));
-                    columns.push(sliced(&imaginary, range));
+        let computed = self.computed(&read, range.1 - range.0, role, plot.complex())?;
+        // A column's name repeats no field of the table, its axis's, which
+        // the format's check refuses of a label of the axes' names.
+        let axis = vectors.first().map(|axis| axis.name.clone());
+        for column in &computed {
+            if axis.as_deref() == Some(column.name.as_str()) {
+                return Err(format!(
+                    "{}'s {role} plot's axis is named {}, as is a column of it: label it otherwise",
+                    self.named(),
+                    column.name
+                ));
+            }
+        }
+        for column in computed {
+            let kind = column
+                .term
+                .as_ref()
+                .and_then(|term| kinds.get(&term.column()))
+                .cloned()
+                .unwrap_or_else(|| COMPUTED_KIND.to_string());
+            vectors.push(Vector {
+                name: column.name,
+                kind,
+                unit: column.unit,
+            });
+            if plot.complex() {
+                let (real, imaginary) = column.series.parts();
+                columns.push(real);
+                columns.push(imaginary);
+            } else {
+                match column.series {
+                    Evaluated::Real(values) => columns.push(values),
+                    Evaluated::Complex { .. } => {
+                        return Err(format!(
+                            "{}'s {role} plot is real, and a column of it complex",
+                            self.named()
+                        ));
+                    }
                 }
             }
         }
@@ -840,6 +921,93 @@ impl Reading<'_> {
         write_columns(&table, &slices, output)
             .map_err(|error| format!("{}: {error}", path.display()))?;
         Ok(name)
+    }
+}
+
+/// Each plot's table that a query's calls wrote, by its stored plot's path,
+/// its first row and its end, and what its columns read alike at every row,
+/// a key of their values (`scalar_key`): calls that read one stored plot in
+/// one range of rows name one file where their columns read the same
+/// values, as a computed column of a call's condition, `v("a") /
+/// condition().vdd`, has other rows at another supply of one session.
+pub(crate) type Shared = HashMap<(PathBuf, usize, usize, String), String>;
+
+impl Reading<'_> {
+    /// A key of what the query's columns read alike at every row of the
+    /// call's plots, each name with its value's bits and its unit; or why
+    /// one has no value at the condition that the call simulated at.
+    fn scalar_key(&self) -> Result<String, String> {
+        let read = self
+            .context
+            .scalars(self.columns, self.condition)
+            .map_err(|why| format!("call {}: {why}", self.call))?;
+        Ok(read
+            .iter()
+            .map(|(path, value)| {
+                format!(
+                    "{}={:016x} {}",
+                    path.join("."),
+                    value.value.to_bits(),
+                    value.unit
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; "))
+    }
+
+    /// The rows `range` of `plot`'s vector at `index`: real, or of a
+    /// complex plot its two parts.
+    fn rows_of(
+        &self,
+        plot: &Waveforms,
+        index: usize,
+        range: (usize, usize),
+    ) -> Result<Evaluated, String> {
+        Ok(
+            match plot
+                .vector(index)
+                .map_err(|why| format!("{}: {}", self.named(), why.0))?
+            {
+                Vectors::Real(series) => Evaluated::Real(sliced(&series, range)),
+                Vectors::Complex { real, imaginary } => Evaluated::Complex {
+                    real: sliced(&real, range),
+                    imaginary: sliced(&imaginary, range),
+                },
+            },
+        )
+    }
+
+    /// The query's columns of a plot of `role`, of `rows` rows, `read` its
+    /// terms' rows, at the condition that the call simulated at; or why one
+    /// doesn't check: of a complex plot, where it checks of real vectors,
+    /// that it refuses a complex value, with the fix of narrowing the query
+    /// (proposals/looks.md, "Columns").
+    fn computed(
+        &self,
+        read: &BTreeMap<String, Read>,
+        rows: usize,
+        role: &str,
+        complex: bool,
+    ) -> Result<Vec<crate::columns::Computed>, String> {
+        let condition = self.condition;
+        self.context
+            .evaluate(self.columns, read, rows, condition)
+            .map_err(|why| {
+                let real = typed_alone(&self.columns.terms, false);
+                if complex
+                    && self
+                        .context
+                        .evaluate(self.columns, &real, 0, condition)
+                        .is_ok()
+                {
+                    format!(
+                        "{}'s {role} plot is complex, as an AC analysis's is, and a column refuses a complex value: {why}; narrow the query to the measures of one kind of analysis, usually with measure",
+                        self.named()
+                    )
+                } else {
+                    format!("{}'s {role} plot: {why}", self.named())
+                }
+            })
     }
 }
 

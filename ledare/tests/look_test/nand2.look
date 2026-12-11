@@ -30,5 +30,26 @@ look(
             activity = "cycling_b",
             doc = "Each condition of the use, and no plot's table.",
         ),
+        "computed": query(
+            activity = "cycling_a",
+            where = corners("ff") * supplies(1.1),
+            columns = [
+                v("out"),
+                balance := i("DUT/MNA.d") + i("DUT/MNB.s"),
+                relative := v("out") / condition().vdd,
+                drawn := -v("vdd") * i("VDD"),
+            ],
+            doc = """
+                Columns computed of the stored entry's transient: the currents into mid's terminals,
+                which cancel, the output as a fraction of the supply, and the power drawn.
+            """,
+        ),
+        "computed_sits": query(
+            activity = "cycling_b",
+            where = corners("tt") * passive_corners("tt") * supplies(1.0),
+            columns = [v("out"), v("DUT/mid"), above := v("out") - v("DUT/mid")],
+            keep_bias_point = True,
+            doc = "A column computed of the operating point that the stored entry's session kept.",
+        ),
     },
 )
