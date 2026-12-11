@@ -3751,7 +3751,7 @@ nodes:
   pin loads.outn.sd.2 source loads.outn.sd.2 native_area auto
   pin pair.outn.sd.2 source pair.outn.sd.2 native_area auto
   via kept.via m1 to m2
-  junction reached.turn on m1 joint
+  junction reached.turn on m1
   via lift m2 to m3 on kept.via kept.via
   boundary top_edge on m3 side TOP
 segments:
@@ -3761,13 +3761,15 @@ segments:
   column on m3: lift up to top_edge
 accesses:
   kept of loads.outn.sd.2 at kept.via down, envelope []
+copper groups:
+  reached.group of "outn" on m1: [kept.escape, reached.escape, reached.piece, kept.via], covered at reached.turn from kept.via's left to reached.escape's right, kept.via's bottom to reached.escape's top, area of [reached.piece] waived
 exports:
   outn at column
 provenance:
   loads.outn.sd.2: reach.stk.star:20:15: one of the contacts of `loads` on "outn"
   pair.outn.sd.2: reach.stk.star:21:15: one of the contacts of `pair` on "outn"
   kept.via: reach.stk.star:22:12: the via `kept.via`, the landing of the access `kept`
-  reached.turn: reach.stk.star:23:5: the junction `reached.turn` on m1, the turn of the reach `reached`, whose region joins its escape, its piece and the via's pad
+  reached.turn: reach.stk.star:23:5: the junction `reached.turn` on m1, the turn of the reach `reached`, whose cover joins its escape, its piece and the via's pad in its copper group
   lift: reach.stk.star:24:12: the via `lift`, m2 to m3, landing on the track of `kept.via` alone
   top_edge: reach.stk.star:25:11: the boundary `top_edge` on m3, at the cell's top edge
   kept.escape: reach.stk.star:22:12: the segment `kept.escape`, the escape of the access `kept`
@@ -3775,6 +3777,7 @@ provenance:
   reached.piece: reach.stk.star:23:5: the segment `reached.piece`, the piece of the reach `reached` along the track to the via `kept.via`
   column: reach.stk.star:26:20: the segment `column` on m3, from `lift` up to `top_edge`
   kept: reach.stk.star:22:12: the access `kept` of `loads.outn.sd.2`, down to m2
+  reached.group: reach.stk.star:23:5: the copper group `reached.group` of the reach `reached` on m1, `kept.escape`, `reached.escape`, `reached.piece`, `kept.via` as one conductor with the cover of its turn
   row.top: reach.stk.star:14:9: the bound of the row `top`, as the rows place it
   row.loads: reach.stk.star:15:9: the bound of the row `loads`, as the rows place it
   row.pair: reach.stk.star:16:9: the bound of the row `pair`, as the rows place it

@@ -170,24 +170,31 @@ fn reached(rows: &str, routing: &str) -> String {
 }
 
 #[test]
-fn a_reach_writes_its_marked_turn_its_escape_and_its_piece_towards_the_via() {
+fn a_reach_writes_its_turn_its_escape_its_piece_towards_the_via_and_its_copper_group() {
     let shown = reached(
         CROSSED,
         "r = reach(\"r\", po, landing = kept.landing, side = \"up\")",
     );
     for line in [
-        "junction r.turn on m1 joint",
+        "junction r.turn on m1\n",
         "r.escape on m1: pair.outn.sd.2 up to r.turn",
         "r.piece on m1: r.turn left to kept.via",
+        // The lower terminal reaches up and left: the catalogue's
+        // `reach_upper_left`'s group.
+        "r.group of \"outn\" on m1: [kept.escape, r.escape, r.piece, kept.via], covered at \
+         r.turn from kept.via's left to r.escape's right, kept.via's bottom to r.escape's top, \
+         area of [r.piece] waived",
     ] {
         assert!(shown.contains(line), "{line}:\n{shown}");
     }
     // Its parts' provenance says what each is.
-    assert!(
-        shown
-            .contains("the junction `r.turn` on m1, the turn of the reach `r`, whose region joins"),
-        "{shown}"
-    );
+    for said in [
+        "the junction `r.turn` on m1, the turn of the reach `r`, whose cover joins",
+        "the copper group `r.group` of the reach `r` on m1, `kept.escape`, `r.escape`, \
+         `r.piece`, `kept.via` as one conductor",
+    ] {
+        assert!(shown.contains(said), "{said}:\n{shown}");
+    }
 }
 
 #[test]
@@ -277,7 +284,7 @@ fn a_reach_is_refused_where_its_landing_or_its_terminals_dont_make_a_joint() {
 }
 
 #[test]
-fn an_image_of_a_reach_is_a_reach_whose_turn_is_marked() {
+fn an_image_of_a_reach_is_a_reach_whose_copper_group_is_reflected() {
     let shown = reached(
         CROSSED,
         &format!(
@@ -288,8 +295,12 @@ fn an_image_of_a_reach_is_a_reach_whose_turn_is_marked() {
         ),
     );
     for line in [
-        "junction side.r.turn on m1 joint",
+        "junction side.r.turn on m1\n",
         "side.r.piece on m1: side.r.turn right to side.kept.via",
+        // Mirrored across x, the reach turns right: `reach_upper_right`'s.
+        "side.r.group of \"outp\" on m1: [side.kept.escape, side.r.escape, side.r.piece, \
+         side.kept.via], covered at side.r.turn from side.r.escape's left to side.kept.via's \
+         right, side.kept.via's bottom to side.r.escape's top, area of [side.r.piece] waived",
     ] {
         assert!(shown.contains(line), "{line}:\n{shown}");
     }
@@ -340,23 +351,24 @@ fn a_reach_is_refused_where_an_escape_leaves_its_contact_against_its_native_esca
 }
 
 #[test]
-fn an_image_of_part_of_a_joint_is_refused_however_its_parts_are_named() {
-    let whole = ": an image copies a reach's joint whole, the turn, its escape, its piece, the via \
-                 that the piece reaches and the access that lands on it, as the lowering takes \
-                 them as one joint";
+fn an_image_of_part_of_a_reach_is_refused_however_its_parts_are_named() {
+    let whole = ": an image copies a reach whole, the reach, its turn, its escape, its piece, the \
+                 via that the piece reaches and the access that lands on it, whose copper group \
+                 the lowering takes as one conductor";
     for (things, attach, lacking) in [
         // The reach without the access whose via it reaches.
         (
             "[r]",
             "{po: outp}",
-            "the access `kept`, the segment `kept.escape`",
+            "the reach `r` without the access `kept`, the segment `kept.escape`",
         ),
         // A part of it by a component's handle: the piece holds the turn and
-        // the via, and neither escape nor the access.
+        // the via, and neither the reach, its escape nor the access.
         (
             "[r.piece]",
             "{}",
-            "the segment `r.escape`, the access `kept`, the segment `kept.escape`",
+            "the junction `r.turn` of the reach `r` without the reach `r`, the segment \
+             `r.escape`, the access `kept`, the segment `kept.escape`",
         ),
     ] {
         assert_eq!(
@@ -369,7 +381,7 @@ fn an_image_of_part_of_a_joint_is_refused_however_its_parts_are_named() {
                      about = (lo, lp))"
                 )
             ),
-            format!("`things` holds the turn `r.turn` of a reach without {lacking}{whole}"),
+            format!("`things` holds {lacking}{whole}"),
             "{things}"
         );
     }

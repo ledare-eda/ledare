@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // The parameters and requirements of drains_reached, Ledare's fixture of two
-// rows' contacts joined on one via by a joint (graph.proto's
-// `Junction.joint`): two NMOS, one a row, whose drains of `out` face each
+// rows' contacts joined on one via as the construction catalogue offers
+// (graph.proto's `Site`): two NMOS, one a row, whose drains of `out` face each
 // other on one wire between the rows. The rows are centred, so that the two
 // lengths place the drains apart across.
 

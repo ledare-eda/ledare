@@ -22,9 +22,9 @@ use buffa::{EnumValue, MessageField};
 use cell_rust_proto::ledare::Rect;
 use expansion_rust_proto::ledare::stick::{Caller, Origin};
 use graph_rust_proto::ledare::routing::{
-    self as graph, Correspondence, Graph, HeadPairs, Junction, Landing, NativeAccess, Node, Pair,
-    Pin, Segment as SegmentMessage, Via as ViaMessage, correspondence, native_access, node, pin,
-    segment,
+    self as graph, CopperGroup, Correspondence, CoverEdge, CoverRect, Graph, HeadPairs, Junction,
+    Landing, NativeAccess, Node, Pair, Pin, Segment as SegmentMessage, Via as ViaMessage,
+    correspondence, cover_edge, native_access, node, pin, segment,
 };
 use placed_rust_proto::ledare::rows::object::Role;
 use procedural_host::Place;
@@ -81,6 +81,27 @@ impl Way {
             Way::Up if along => Way::Down,
             Way::Down if along => Way::Up,
             way => way,
+        }
+    }
+
+    /// The way opposite it.
+    pub fn opposite(self) -> Way {
+        match self {
+            Way::Right => Way::Left,
+            Way::Left => Way::Right,
+            Way::Up => Way::Down,
+            Way::Down => Way::Up,
+        }
+    }
+
+    /// The side of a shape that faces it, as a copper group's cover names
+    /// an edge (graph.proto's `CoverEdge.Side`).
+    fn side(self) -> cover_edge::Side {
+        match self {
+            Way::Right => cover_edge::Side::RIGHT,
+            Way::Left => cover_edge::Side::LEFT,
+            Way::Up => cover_edge::Side::TOP,
+            Way::Down => cover_edge::Side::BOTTOM,
         }
     }
 
@@ -308,9 +329,10 @@ pub(crate) struct Access {
 
 /// A terminal's join that reaches another's via along the track on its
 /// metal (`reach`): its escape on its terminal's metal, leaving it on
-/// `side`, to its turn, a junction marked as a joint's (graph.proto's
-/// `Junction.joint`), and the piece from the turn to `landing`, the via
-/// that the other terminal's access lands on.
+/// `side`, to its turn, a junction, and the piece from the turn to
+/// `landing`, the via that the other terminal's access, `kept`, lands on.
+/// The graph holds it as its parts and a copper group of its own
+/// ([`copper_group`]).
 #[derive(Clone, Debug)]
 pub(crate) struct Reach {
     pub terminal: Arc<Thing>,
@@ -319,6 +341,77 @@ pub(crate) struct Reach {
     pub escape: Arc<Thing>,
     pub piece: Arc<Thing>,
     pub side: Way,
+    /// The access that lands on `landing`, whose escape the copper group
+    /// holds; no part of the reach's, as an image copies it with the reach
+    /// rather than for it (images.rs, `reaches_whole`).
+    pub kept: Arc<Thing>,
+}
+
+/// The name of the copper group of the reach named `reach`.
+pub(crate) fn group_name(reach: &str) -> String {
+    format!("{reach}.group")
+}
+
+/// The copper group (graph.proto's `CopperGroup`) of the reach `r`, named
+/// `name`, as the construction catalogue's reaches state theirs
+/// (routing/constructions.txtpb, `reach_upper_right` and the others): on
+/// its terminal's net and metal, its members the kept access's escape, the
+/// reach's escape, its piece and the via, the piece's least length waived
+/// for the group's other metal, and one cover owned by the turn, between
+/// the reaching escape's outer edge and the via's pad's far edge along the
+/// track and between the pad's edge on the escape's side and the escape's
+/// end across it, each edge the member's as the solve places it. None
+/// where its things aren't what a reach makes, which `reach` never gives.
+pub(crate) fn copper_group(name: &str, r: &Reach) -> Option<CopperGroup> {
+    let (Kind::Terminal(terminal), Kind::Segment(piece), Kind::Access(kept)) =
+        (&r.terminal.kind, &r.piece.kind, &r.kept.kind)
+    else {
+        return None;
+    };
+    let edge = |member: &Arc<Thing>, way: Way| {
+        MessageField::some(CoverEdge {
+            member: member.name.clone(),
+            side: EnumValue::from(way.side()),
+            ..Default::default()
+        })
+    };
+    // Along the track the piece runs `piece.way` from the escape to the
+    // via; across it the escape runs `r.side` from its terminal to the
+    // track, where the via's pad stands beyond the escape's end.
+    let along = (
+        edge(&r.escape, piece.way.opposite()),
+        edge(&r.landing, piece.way),
+    );
+    let across = (edge(&r.landing, r.side.opposite()), edge(&r.escape, r.side));
+    let (left, right) = if piece.way == Way::Right {
+        along
+    } else {
+        (along.1, along.0)
+    };
+    let (bottom, top) = if r.side == Way::Up {
+        across
+    } else {
+        (across.1, across.0)
+    };
+    Some(CopperGroup {
+        name: name.to_string(),
+        net: terminal.net.clone(),
+        layer: terminal.layer.clone(),
+        members: [&kept.escape, &r.escape, &r.piece, &r.landing]
+            .iter()
+            .map(|t| t.name.clone())
+            .collect(),
+        covers: vec![CoverRect {
+            owner: r.turn.name.clone(),
+            left,
+            bottom,
+            right,
+            top,
+            ..Default::default()
+        }],
+        area_waived: vec![r.piece.name.clone()],
+        ..Default::default()
+    })
 }
 
 /// Terminals gathered, in their order, on one track.
@@ -357,12 +450,9 @@ pub(crate) struct Image {
 #[derive(Clone, Debug)]
 pub(crate) enum Kind {
     Terminal(Terminal),
-    /// A junction; `joint`, the turn of a reach (graph.proto's
-    /// `Junction.joint`).
     Junction {
         layer: String,
         reaching: bool,
-        joint: bool,
     },
     Via(Via),
     Boundary {
@@ -419,7 +509,7 @@ fn moved_parts(kind: Kind) -> Vec<Arc<Thing>> {
             .into_iter()
             .chain(a.envelope)
             .collect(),
-        Kind::Reach(r) => vec![r.terminal, r.landing, r.turn, r.escape, r.piece],
+        Kind::Reach(r) => vec![r.terminal, r.landing, r.turn, r.escape, r.piece, r.kept],
         Kind::Collector(c) => c
             .contacts
             .into_iter()
@@ -563,6 +653,7 @@ pub(crate) struct Routing {
     pub same_metals: Vec<Origin>,
     pub withins: Vec<Origin>,
     pub distances: Vec<Origin>,
+    pub copper_groups: Vec<Origin>,
 }
 
 /// The provenance of `name`, made at `place`, which is `what`.
@@ -596,6 +687,9 @@ impl Routing {
     /// `place`, after its parts, and gives it. Its name must be free: the
     /// caller checks it first ([`Routing::named`]).
     pub fn make(&mut self, name: String, place: &Place, what: String, kind: Kind) -> Arc<Thing> {
+        if matches!(kind, Kind::Reach(_)) {
+            self.names.insert(group_name(&name), place.clone());
+        }
         let thing = Arc::new(Thing {
             index: self.things.len(),
             name: name.clone(),
@@ -630,8 +724,8 @@ impl Routing {
     }
 
     /// The graph's item of `thing`, with its provenance: a node, a segment,
-    /// an access or a correspondence; nothing of a reach, a collector or a
-    /// bound, whose parts are the graph's.
+    /// an access, a correspondence, or a reach's copper group; nothing of a
+    /// collector or a bound, whose parts are the graph's.
     fn emit(&mut self, thing: &Thing) {
         let name = thing.name.clone();
         let origin = origin(&name, &thing.place, &thing.what);
@@ -654,18 +748,13 @@ impl Routing {
                 }))));
                 self.nodes.push(origin);
             }
-            Kind::Junction {
-                layer,
-                reaching,
-                joint,
-            } => {
+            Kind::Junction { layer, reaching } => {
                 self.graph
                     .nodes
                     .push(node(node::Kind::Junction(Box::new(Junction {
                         name,
                         layer: layer.clone(),
                         reaching: *reaching,
-                        joint: *joint,
                         ..Default::default()
                     }))));
                 self.nodes.push(origin);
@@ -773,7 +862,27 @@ impl Routing {
                 }
                 self.correspondences.push(origin);
             }
-            Kind::Reach(_) | Kind::Collector(_) | Kind::Bound { .. } => {}
+            Kind::Reach(r) => {
+                let group = group_name(&name);
+                let Some(found) = copper_group(&group, r) else {
+                    return;
+                };
+                let what = format!(
+                    "the copper group `{group}` of the reach `{name}` on {}, {} as one conductor \
+                     with the cover of its turn",
+                    found.layer,
+                    found
+                        .members
+                        .iter()
+                        .map(|m| format!("`{m}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                );
+                self.graph.copper_groups.push(found);
+                self.copper_groups
+                    .push(crate::things::origin(&group, &thing.place, &what));
+            }
+            Kind::Collector(_) | Kind::Bound { .. } => {}
         }
     }
 
@@ -784,9 +893,9 @@ impl Routing {
 
     /// The provenance of every name of the graph, in the graph's order:
     /// nodes, segments, accesses, orders, correspondences, spacings, widths,
-    /// same metals, withins and distances; the rows' objects, which the
-    /// recorder traces from the placed rows (`recorder::row_objects`), after
-    /// them.
+    /// same metals, withins, distances and copper groups; the rows'
+    /// objects, which the recorder traces from the placed rows
+    /// (`recorder::row_objects`), after them.
     pub fn provenance(&self) -> Vec<Origin> {
         [
             &self.nodes,
@@ -799,6 +908,7 @@ impl Routing {
             &self.same_metals,
             &self.withins,
             &self.distances,
+            &self.copper_groups,
         ]
         .into_iter()
         .flatten()

@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The parameters of gates_reached, Ledare's fixture of a joint
-// (graph.proto's `Junction.joint`): two inverters side by side, each of a
-// 4-finger PMOS over a 2-finger NMOS, whose two gate straps its script joins
-// on one via. The rows are centred, so that each PMOS's strap stands two of
+// The parameters of gates_reached, Ledare's fixture of a reach, whose copper
+// group (graph.proto's `CopperGroup`) joins two rows' gate straps on one via:
+// two inverters side by side, each of a 4-finger PMOS over a 2-finger NMOS,
+// whose two gate straps its script joins on one via. The rows are centred, so that each PMOS's strap stands two of
 // its fingers' pitches from the cell's middle and each NMOS's one of its
 // own: the two lengths place the straps apart across, a short piece and, in
 // its variants, a long one. And whether its outputs are stated

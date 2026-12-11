@@ -140,7 +140,7 @@ fn handles<'v>(things: &[Arc<Thing>], heap: Heap<'v>) -> Value<'v> {
 fn attributes(thing: &Thing) -> &'static [&'static str] {
     match &thing.kind {
         Kind::Terminal(_) => &["name", "source", "net", "layer", "rect"],
-        Kind::Junction { .. } => &["name", "layer", "reaching", "joint"],
+        Kind::Junction { .. } => &["name", "layer", "reaching"],
         Kind::Via(_) => &["name", "bottom", "top", "at"],
         Kind::Boundary { .. } => &["name", "layer", "side"],
         Kind::Segment(_) => &[
@@ -175,7 +175,6 @@ fn attribute_of<'v>(thing: &Thing, attribute: &str, heap: Heap<'v>) -> Option<Va
         (Kind::Terminal(t), "rect") => rect_value(&t.rect, heap),
         (Kind::Junction { layer, .. }, "layer") => text(layer),
         (Kind::Junction { reaching, .. }, "reaching") => Value::new_bool(*reaching),
-        (Kind::Junction { joint, .. }, "joint") => Value::new_bool(*joint),
         (Kind::Via(v), "bottom") => text(&v.bottom),
         (Kind::Via(v), "top") => text(&v.top),
         (Kind::Via(v), "at") => match &v.at {

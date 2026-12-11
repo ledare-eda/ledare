@@ -1194,12 +1194,12 @@ its ties by:
   that another terminal's access lands on, where the two face each other from
   two rows but stand too far apart across for one via over both and too near for
   a via each: its escape on the terminal's metal leaves it on `side` to its
-  turn, `<name>.turn`, a junction that the graph marks as a joint's, and its
-  piece runs from the turn along the track on that metal to the via, towards the
-  other terminal as the rows place the two, `<name>.escape` and `<name>.piece`.
-  The lowering takes the two escapes, the piece and the via's pad as one
-  conductor with one shape more, a region that the turn owns between them, and
-  refuses another net's escape across the piece or the region
+  turn, `<name>.turn`, a junction, and its piece runs from the turn along the
+  track on that metal to the via, towards the other terminal as the rows place
+  the two, `<name>.escape` and `<name>.piece`. Its copper group, `<name>.group`,
+  holds the two escapes, the piece and the via, with a cover that the turn owns
+  between them, which the lowering draws as one conductor once it proves it one,
+  and it refuses another net's escape across the piece or the cover
   ([lowering.md](lowering.md#the-graphs-things)). A reach is refused at its call
   where `landing` is no via from the terminal's metal, or one that stands at a
   node or on a track; where no access lands on it, or more than one, or a reach
@@ -1211,8 +1211,9 @@ its ties by:
   `access(..., landing = ...)`; and where the reach's escape or the access's
   leaves its contact another way than the rows place its native escape. An
   access onto a via that a reach lands on is refused, and so is an image that
-  copies a reach without the access whose via it reaches, which would copy a
-  turn and a piece to a via that no escape keeps; a correspondence makes
+  copies a reach without the access whose via it reaches, or a reach's turn,
+  escape or piece without the reach, which would copy a turn and a piece to a
+  via that no escape keeps or that no copper group joins; a correspondence makes
   nothing, so it pairs a reach's nodes as they stand. The host's fixture
   `reach.stk.star` joins the pair's contact of `outn` to the via of the loads'
   above it, which stands across from it as the pair's devices are written the

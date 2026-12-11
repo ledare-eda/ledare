@@ -376,11 +376,10 @@ fn node_line(n: &Node) -> String {
             format!("pin {} source {} native_area {area}", p.name, p.source)
         }
         Some(node::Kind::Junction(j)) => format!(
-            "junction {} on {}{}{}",
+            "junction {} on {}{}",
             j.name,
             j.layer,
-            if j.reaching { " reaching" } else { "" },
-            if j.joint { " joint" } else { "" }
+            if j.reaching { " reaching" } else { "" }
         ),
         Some(node::Kind::Via(v)) => {
             let mut line = format!("via {} {} to {}", v.name, v.bottom, v.top);

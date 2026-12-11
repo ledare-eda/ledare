@@ -46,8 +46,7 @@ fn decodes_every_kind_of_node() {
     else {
         panic!("the fourth and fifth nodes are not junctions");
     };
-    assert_eq!((turn.joint, turn.reaching), (true, false));
-    assert_eq!((far.joint, far.reaching), (false, true));
+    assert_eq!((turn.reaching, far.reaching), (false, true));
     let Some(node::Kind::Via(w)) = &graph.nodes[6].kind else {
         panic!("the seventh node is not a via");
     };

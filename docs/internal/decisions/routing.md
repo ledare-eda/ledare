@@ -4951,43 +4951,46 @@ run's length, which the solve chooses, and need orders of their own against what
 faces the pads); pads sized to the area at every run's ends (larger wherever the
 run is long).
 
-**A joint of two rows' joins on one via is drawn as one region, which its turn
-owns, and the proof takes its members as one conductor by the graph's mark
-alone.** Since step 4 of proposals/lowering_construction_choices.md the
-expansion makes no joint, its reaches a site's alternatives' copper groups
-instead; the lowering reads the mark until step 4b retires it. A joint is one
-row's join reaching another row's via along the track on the escapes' metal,
-where the two stand too far apart across for one via over both and too near for
-a via each (proposals/done/shared_via_any_offset.md, step 2). Its turn is a
-junction marked `joint` (graph.proto's `Junction.joint`), and the reading
-(proofs.rs, `joints_checked`) refuses a mark of any other pattern, in its words:
-the turn ends two segments of its layer, at which no via stands, a vertical
-escape from a native pin, a row's contact or gate strap, the way that its native
-escape leaves it (`Contact.up`), and a horizontal piece to a via from that
-layer, which stands at no node and on no track and ends one other segment of
-that layer, an escape from another native pin the other way. The lowering adds
-one footprint, the region, owned by the turn (graph_footprints.rs,
-`joint_regions`): along the track from the reaching escape's outer edge to the
-far edge of the via's pad on that layer, and across it from the pad's edge on
-the reaching escape's side to the escape's end; its edges are the escape's and
-the pad's own expressions, which follow the solve. The two escapes' runs, the
-piece's run, the via's pads on that layer and the region share one name among
-their joins (`Joint::token`), so the separation proof takes them as one
-conductor (`one_conductor`), and nothing else is joined by it. Taken as one,
-they are read as any one conductor's shapes are: the fills close a gap between
-two of them narrower than the layer's space that the net's metal leaves open,
-the proof lacks one that no fill closes, and `finish` names one that nothing
-fills ("The lowering fills the gap between two shapes of one net that its proof
-takes as one conductor, ..."). The region spans what lies between the reaching
-escape, the piece and the pad on the escape's side of the pad, where a notch of
-the escape and the pad opens without it, narrower than a fill: 5 by 255 nm on
-gf180mcuD and 50 by 150 nm on sky130A with the via's two cuts one above the
-other, as review found by drawing a case without it. A piece wider than the
-escape stands past it across the track, as its edges there are the pad's and the
-escape's. The piece's run takes no least length for its layer's area
-(`run_footprints`): the joint's metal holds the other escape's run, sized for
-the area by its own pads, or native metal that meets it, and only grows with the
-piece. An unmarked turn keeps its drawing, as every new rule reads the mark.
+**A reach of two rows' joins on one via is drawn with one cover, the region,
+which its turn owns, in a copper group that the lowering proves one conductor;
+the graph's joint mark that drew it before is retired.** A reach is one row's
+join reaching another row's via along the track on the escapes' metal, where the
+two stand too far apart across for one via over both and too near for a via each
+(proposals/done/shared_via_any_offset.md, step 2). Its turn is a junction, and
+its copper group ("A copper group is drawn as one conductor only where the
+lowering proves it one, ...") holds the two escapes, the piece and the via, the
+piece in `area_waived`, with one cover owned by the turn, the region: along the
+track from the reaching escape's outer edge to the far edge of the via's pad on
+that layer, and across it from the pad's edge on the reaching escape's side to
+the escape's end; its edges are the escape's and the pad's own, which follow the
+solve. The construction catalogue's reaches state it so
+(routing/constructions.txtpb, `reach_upper_right` and its three images), and a
+script's `reach` writes the same group ("A script writes a reach with one word,
+`reach`, ..."). Taken as one, the members and the region are read as any one
+conductor's shapes are: the fills close a gap between two of them narrower than
+the layer's space that the net's metal leaves open, the proof lacks one that no
+fill closes, and `finish` names one that nothing fills ("The lowering fills the
+gap between two shapes of one net that its proof takes as one conductor, ...").
+The region spans what lies between the reaching escape, the piece and the pad on
+the escape's side of the pad, where a notch of the escape and the pad opens
+without it, narrower than a fill: 5 by 255 nm on gf180mcuD and 50 by 150 nm on
+sky130A with the via's two cuts one above the other, as review found by drawing
+a case without it. A piece wider than the escape stands past it across the
+track, as its edges there are the pad's and the escape's. The piece takes its
+least area from the group's other metal, the other escape's run, sized for the
+area by its own pads, or native metal that meets it, where the lowering proves
+that metal meets the area.
+
+Until step 4b of proposals/lowering_construction_choices.md the graph marked the
+turn instead (graph.proto's `Junction.joint`): the reading (proofs.rs,
+`joints_checked`) refused a mark of any other pattern than the one above, the
+lowering added the region from the mark (graph_footprints.rs, `joint_regions`),
+joined the members by a name of its own (`Joint::token`) by the mark alone, and
+held the piece's run a grid step long whatever the other metal's area. Step 4a
+moved Stick's expansion to the catalogue's copper groups and step 4b moved a
+script's `reach` to one, after which nothing marked a turn; the mark, its
+reading, its region and the piece's exemption were deleted, and graph.proto
+reserves `Junction`'s field 4 and its name, `joint`.
 
 The construction was chosen by prototypes of the three that the proposal named,
 on gates_offset.stk with a column beside both joins, 60 placements each:
@@ -5023,14 +5026,18 @@ orders and their completion read it. Owned by the piece, a segment, 8 of 60 were
 refused at G13's relaxed space against the other row's vss or bias metal, as the
 extents that the completion reads leave out footprints owned by a segment; a
 region as tall as the whole pad drew too, but pushed the track off the other
-row's metal.
+row's metal. Those tests, draw/lowering_cases' joints.rs and joints_tests.rs,
+went with the mark in step 4b, as they built the marked graph by hand: step 3's
+`construction_qualification_test`, `opposing_joins_tests.rs` and the fixture's
+four procedural blocks draw the region as a cover now.
 
-The mark is a field of the junction, as the turn owns the region and names it in
-failures, the reading finds the whole pattern from it, a correspondence's image
-of a marked junction is a marked junction, and it adds no record or name to the
-graph. A script writes a joint with `reach` ("A script writes a joint with one
-word, `reach`, ..."). *Rejected:* the turn's members taken as one conductor with
-no region, the fills left to close the notches: it drew 49 of 60, and the eleven
+*Rejected:* the mark kept beside the copper groups once nothing wrote it (two
+ways of one construction, the mark's own reading, region and area exemption kept
+for no producer, and a group with a marked piece credited with no area of its
+own); a field of the junction, as the mark was, rather than a copper group (the
+lowering's word for one pattern, which it checks by that pattern rather than by
+proving its metal one piece). The turn's members taken as one conductor with no
+region, the fills left to close the notches: it drew 49 of 60, and the eleven
 that it refused, all on gf180mcuD, were notches between the kept via's m1 pad
 and the reaching row's own strap metal of 120 to 210 nm common extent, under
 m1's least width of 230 nm, corners 192 nm apart, and notches against a fill,
@@ -5064,8 +5071,8 @@ shapes.** A copper group (graph.proto's `CopperGroup`) names a net, a metal and
 its members, segments of that metal and vias that reach it, with covers,
 rectangles each of whose edges is a member's edge on the layer and each owned by
 a node of the net, so that the orders and their completion read it as they read
-a joint's region ("A joint of two rows' joins on one via is drawn as one region,
-..."). It generalizes the joint's one pattern
+a joint's region ("A reach of two rows' joins on one via is drawn with one
+cover, ..."). It generalizes the joint's one pattern
 ([lowering_construction_choices.md](../../proposals/lowering_construction_choices.md),
 step 1): a construction's alternatives state which metal is one conductor, and
 the lowering checks it rather than trusting a mark. As `one_conductor` takes a
@@ -5092,14 +5099,15 @@ covers) and the cuts that a contact refuses (proofs.rs, `no_cuts_checked`) join
 the members on the layer, as a cover may join what nothing else of the graph
 does. A member segment named in `area_waived` takes its run's minimum area from
 the group's other metal where some of it meets the area alone, a member run with
-an independent area guarantee (never another waived run or a legacy
-`Junction.joint` piece), a member via's pads in every option, native metal that
-a member stands on or a cover proved as large; the run is then held a grid step
-long, and otherwise as long as its own pads need. A union proved one is as large
-as any of its parts, so the bound is sound, and a waiver that the proof doesn't
-grant only keeps the run's own length. `Junction.joint` keeps its drawing until
-nothing emits it. *Rejected:* the group's members taken as one by the graph's
-word alone, as the joint's mark is (a member of another layer or net, or a cover
+an independent area guarantee (never another waived run), a member via's pads in
+every option, native metal that a member stands on or a cover proved as large;
+the run is then held a grid step long, and otherwise as long as its own pads
+need. A union proved one is as large as any of its parts, so the bound is sound,
+and a waiver that the proof doesn't grant only keeps the run's own length. The
+joint's mark (`Junction.joint`) that the groups generalize is retired, as
+nothing writes it ("A reach of two rows' joins on one via is drawn with one
+cover, ..."). *Rejected:* the group's members taken as one by the graph's word
+alone, as the joint's mark was (a member of another layer or net, or a cover
 whose edges cross, would be one conductor to the proof while the drawing leaves
 a gap or a short); connectivity by the graph's topology alone, as the prototype
 checked (a cover's edges from members that the solve may move apart pass it);
@@ -13773,17 +13781,28 @@ name); refusing two terminals whose windows overlap across, as the pictures'
 draws, where the places stand apart); orders between such vias, added for the
 script (above).
 
-**A script writes a joint with one word, `reach`, which writes its turn, marked,
-its escape and its piece, refused at its call where its terminals don't make a
-joint.** `reach(name, terminal, landing = via, side =)` (procedural/routing.rs)
-writes `<name>.turn`, a junction marked as a joint's, `<name>.escape` from the
-terminal on its metal to the turn, leaving it on `side`, and `<name>.piece` from
-the turn along the track to `landing`, towards the other terminal as the rows
-place the two, which is the one graph that the lowering takes as a joint ("A
-joint of two rows' joins on one via is drawn as one region, ..."). It is a
-composite, as `access` is, named as `access` names its parts, so that a script
-that writes a diagram's graph names them as the diagram's expansion names an
-access's, after the wire's join. Its call refuses what would make no joint
+**A script writes a reach with one word, `reach`, which writes its turn, its
+escape, its piece and the copper group that the construction catalogue's reach
+of its ways states, refused at its call where its terminals don't make a
+reach.** `reach(name, terminal, landing = via, side =)` (procedural/routing.rs)
+writes `<name>.turn`, a junction, `<name>.escape` from the terminal on its metal
+to the turn, leaving it on `side`, `<name>.piece` from the turn along the track
+to `landing`, towards the other terminal as the rows place the two, and
+`<name>.group`, the copper group of the keeping access's escape, the reach's
+escape, its piece and `landing` on the terminal's net and metal, the piece in
+`area_waived`, with the turn's cover ("A reach of two rows' joins on one via is
+drawn with one cover, ..."). The group is the catalogue's own for the reach's
+ways (things.rs, `copper_group`): the reach leaving its terminal up and its
+piece running right is `reach_upper_right`'s, and so on for the other three, the
+cover's edges along the track the reaching escape's outer one and the pad's far
+one, and across it the pad's on the escape's side and the escape's end. An image
+of a reach is a reach whose ways are its original's under the transform, so its
+group is the catalogue's image of the original's, as the catalogue's symmetries
+map them (things_tests.rs). It is a composite, as `access` is, named as `access`
+names its parts, so that a script that writes a diagram's graph names them as
+the diagram's expansion names an access's, after the wire's join; the group is
+no thing of the script's, as no handle names it, and takes its name from the
+reach, which reserves it at the call. Its call refuses what would make no reach
 (procedural/landings.rs, `check_reach`): a landing that is no via from the
 terminal's metal, or one at a node or on a track; one that no access lands on,
 or more than one, or a reach already; two terminals that don't face each other
@@ -13791,16 +13810,23 @@ as two that share a landing do, but wherever across their windows stand; windows
 whose middles stand at one x, where the piece has no way to run and the two
 share the via by `access(..., landing = ...)`; and an escape, the reach's or the
 access's, that leaves its contact another way than the rows place its native
-escape (placed.proto's `Contact.up`), as the joint's reading refuses it later.
-An access onto a via that a reach lands on is refused, as the joint takes the
+escape (placed.proto's `Contact.up`), as the catalogue's reaches leave theirs.
+An access onto a via that a reach lands on is refused, as the group takes the
 keeping access and the reach alone; so is an image of a reach without that
-access (images.rs), whose copy would be a turn and a piece to a via that no
-escape keeps. A correspondence makes no things, so it pairs a reach's nodes as
-the words made them and leaves no joint incomplete. *Rejected:*
-`junction(name, layer =, joint = True)` beside `segment`: three calls, which
-only the lowering would check, the piece's way the script's to know; an `access`
-whose landing stands beside its pin, the word of the via's pad drawn out to the
-reaching escape, which the construction that the user chose doesn't take.
+access, or of a reach's turn, escape or piece without the reach (images.rs,
+`reaches_whole`), whose copy would be a turn and a piece to a via that no escape
+keeps or that no group joins. A correspondence makes no things, so it pairs a
+reach's nodes as the words made them and leaves no reach incomplete. Until step
+4b of proposals/lowering_construction_choices.md the call marked its turn as a
+joint's (graph.proto's `Junction.joint`) in place of the group; the words, their
+checks and their names are as they were, and the group is the one graph that the
+lowering now takes as a reach. *Rejected:*
+`junction(name, layer =, joint = True)` beside `segment`, or a `copper_group`
+word: three calls or more, which only the lowering would check, the piece's way
+and the cover's edges the script's to know; a handle of the group, which nothing
+a script writes reads; an `access` whose landing stands beside its pin, the word
+of the via's pad drawn out to the reaching escape, which the construction that
+the user chose doesn't take.
 
 **A row of capacitor units is a script's word, `capacitor_units`, and a
 diagram's, whose feet a wire of a track in the row's channel takes; a script's

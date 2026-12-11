@@ -171,16 +171,16 @@ pub(crate) fn check_shared(
     }
 }
 
-/// The terminal whose access lands on `landing`, which `terminal`'s reach
-/// named `name`, leaving it on `side`, lands on too (`check_reach`):
-/// refused unless one access lands on it already and no reach does, and
-/// the two terminals face each other as two rows' joins that one via joins
-/// do (`facing`), wherever across their windows stand: one a contact, or a
+/// The access that lands on `landing`, which `terminal`'s reach named
+/// `name`, leaving it on `side`, lands on too (`check_reach`): refused
+/// unless one access lands on it already and no reach does, and the two
+/// terminals face each other as two rows' joins that one via joins do
+/// (`facing`), wherever across their windows stand: one a contact, or a
 /// gate strap, of a row, escaping up, and the other one of the same kind
-/// and net of another row, escaping down, above it, as the lowering's joint
-/// joins them (graph.proto's `Junction.joint`); and each escape, the
-/// reach's and the access's, leaves its contact the way that the rows place
-/// its native escape.
+/// and net of another row, escaping down, above it, as the construction
+/// catalogue's reaches join them; and each escape, the reach's and the
+/// access's, leaves its contact the way that the rows place its native
+/// escape.
 pub(crate) fn check_reach(
     call: &Call,
     routing: &Routing,
@@ -227,8 +227,8 @@ pub(crate) fn check_reach(
         )));
     }
     // Each escape leaves its contact the way that the rows place its native
-    // escape (placed.proto's `Contact.up`), which the lowering's joint asks
-    // of both (proofs.rs, `joints_checked`).
+    // escape (placed.proto's `Contact.up`), as Stick's expansion leaves a
+    // row's join that a construction's reach takes.
     if let Some(placed) = placed {
         for (what, escaping, way) in [
             (format!("the reach `{name}`"), terminal, side),
@@ -252,7 +252,7 @@ pub(crate) fn check_reach(
             }
         }
     }
-    Ok(first.terminal.clone())
+    Ok(other.clone())
 }
 
 /// The way that the rows of `placed` place the native escape of the
