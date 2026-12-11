@@ -18,7 +18,7 @@ use constructions_rust_proto::ledare::routing::construction::Intent;
 use constructions_rust_proto::ledare::routing::construction_envelope::Axis;
 use constructions_rust_proto::ledare::routing::{
     Construction, ConstructionCatalogue, ConstructionFamily, ConstructionImage,
-    ConstructionSegment, ConstructionSymmetry,
+    ConstructionSegment, ConstructionSymmetry, ConstructionVia,
 };
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
@@ -1152,8 +1152,10 @@ pub fn opens(family: &ConstructionFamily, pitch_nm: i64, apart_nm: i64) -> bool 
 }
 
 /// The access that a writer gives a pin of a site: its envelope, the
-/// graph's vias, and, where `own_vias` is set, the alternative's own vias
-/// after them, as a contact's access lists every via of its wire.
+/// graph's vias on the collector track, and, where `own_vias` is set, the
+/// alternative's own vias that share its access landing's horizontal line
+/// (and `envelope` itself only where that landing sits on the track, as
+/// `graph_rows` requires every envelope via to share the landing's y).
 #[derive(Clone, Debug, Default)]
 pub struct Access {
     pub envelope: Vec<String>,
@@ -1287,7 +1289,7 @@ fn items(
     namer: &Namer<'_>,
 ) -> Result<Items, String> {
     let mut found = Items::default();
-    let mut own_vias = Vec::new();
+    let mut own_vias: Vec<(&str, String)> = Vec::new();
     for v in &alternative.vias {
         let on = match v.on.as_option() {
             Some(on) => MessageField::some(graph::Landing {
@@ -1299,7 +1301,7 @@ fn items(
             None => MessageField::none(),
         };
         let name = namer.of(&v.id)?;
-        own_vias.push(name.clone());
+        own_vias.push((v.id.as_str(), name.clone()));
         found.nodes.push(graph::Node {
             kind: Some(Kind::Via(Box::new(graph::Via {
                 name,
@@ -1333,14 +1335,74 @@ fn items(
             ..Default::default()
         });
     }
+    // Vias that share a given access landing's horizontal line (connected
+    // through horizontal segments or landed on the same track), and whether
+    // that line is a collector track (contains a track-landed via). Lifted
+    // landings off the track must not include collector-track vias in their
+    // envelope (`graph_rows` requires every envelope via to share `landing.y`).
+    let same_y_vias = |landing: &str| -> (bool, Vec<String>) {
+        let mut same: BTreeSet<&str> = BTreeSet::from([landing]);
+        fn track_of(v: &ConstructionVia) -> Option<([&str; 2], &str)> {
+            let on = v.on.as_option()?;
+            let mut ends = [on.first.as_str(), on.second.as_str()];
+            ends.sort();
+            Some((ends, on.layer.as_str()))
+        }
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for s in &alternative.segments {
+                let horiz = matches!(
+                    s.direction.as_known(),
+                    Some(Direction::LEFT | Direction::RIGHT)
+                );
+                if horiz {
+                    if same.contains(s.start.as_str()) {
+                        changed |= same.insert(s.end.as_str());
+                    }
+                    if same.contains(s.end.as_str()) {
+                        changed |= same.insert(s.start.as_str());
+                    }
+                }
+            }
+            let tracks: Vec<([&str; 2], &str)> = alternative
+                .vias
+                .iter()
+                .filter(|v| same.contains(v.id.as_str()))
+                .filter_map(track_of)
+                .collect();
+            if !tracks.is_empty() {
+                for v in &alternative.vias {
+                    if track_of(v).is_some_and(|t| tracks.contains(&t)) {
+                        changed |= same.insert(v.id.as_str());
+                    }
+                }
+            }
+        }
+        let on_track = alternative
+            .vias
+            .iter()
+            .any(|v| v.on.as_option().is_some() && same.contains(v.id.as_str()));
+        let vias = own_vias
+            .iter()
+            .filter(|(id, _)| same.contains(id))
+            .map(|(_, name)| name.clone())
+            .collect();
+        (on_track, vias)
+    };
     for a in &alternative.accesses {
         let slot = a.pin.trim_start_matches('$');
         let Some(access) = bindings.accesses.get(slot) else {
             continue;
         };
-        let mut envelope = access.envelope.clone();
+        let (on_track, same_vias) = same_y_vias(&a.landing);
+        let mut envelope = if on_track {
+            access.envelope.clone()
+        } else {
+            Vec::new()
+        };
         if access.own_vias {
-            envelope.extend(own_vias.iter().cloned());
+            envelope.extend(same_vias);
         }
         found.accesses.push(graph::NativeAccess {
             name: namer.of(&a.id)?,

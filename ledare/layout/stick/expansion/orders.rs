@@ -361,6 +361,68 @@ impl<'a> Expander<'a> {
                     what,
                 );
             }
+            // For unlayered `above(a, b)`, excluding `low_via` lets a stepped
+            // stack lift its lower via over a crossing wire, but if the other
+            // unit only has metal on that bottom layer (e.g. an edge-to-edge
+            // m1 wire with no column landing) the plain layer intersection is
+            // empty. Preserve the track order against the track-bound
+            // `high_via` unlayered so the crossing stays above/below the track
+            // while `low_via` stays free to lift.
+            if !across && layers.is_none() {
+                let mut track_pairs: Vec<(String, String)> = Vec::new();
+                for ua in self.order_units(a) {
+                    let plain_a = self.thing_layers(ua, false);
+                    for ub in self.order_units(b) {
+                        let plain_b = self.thing_layers(ub, false);
+                        if !plain_a.is_disjoint(&plain_b) {
+                            continue;
+                        }
+                        let stepped_both: BTreeSet<String> = self
+                            .thing_layers(ua, true)
+                            .intersection(&self.thing_layers(ub, true))
+                            .cloned()
+                            .collect();
+                        for layer in self.bottom_up(stepped_both) {
+                            let side_items = |u: Id, side: Side| -> Vec<String> {
+                                let plain: Vec<String> = self
+                                    .facing(u, side, &layer, false)
+                                    .into_iter()
+                                    .map(|m| m.name)
+                                    .collect();
+                                if !plain.is_empty() {
+                                    return plain;
+                                }
+                                self.stepped_vias(u)
+                                    .into_iter()
+                                    .filter(|(_, _, bottom)| bottom == &layer)
+                                    .map(|(_, high, _)| high)
+                                    .collect()
+                            };
+                            let xs = side_items(ua, from);
+                            let ys = side_items(ub, to);
+                            for x in &xs {
+                                for y in &ys {
+                                    if !track_pairs.iter().any(|p| p.0 == *x && p.1 == *y) {
+                                        track_pairs.push((x.clone(), y.clone()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                for (x, y) in track_pairs {
+                    let what = format!("the order that the statement {} states", statement.text);
+                    self.order(
+                        direction,
+                        &statement.text,
+                        [x, y],
+                        &[],
+                        false,
+                        statement.range,
+                        what,
+                    );
+                }
+            }
         }
         self.check_explicit_left_of_conflicts(&bound_l2r, &explicit_l2r);
     }
@@ -2505,19 +2567,28 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// The lower via slots of stepped via stacks on `id` (a wire or track) on
-    /// their bottom metal alone.
-    fn stepped_low_vias(&self, id: Id) -> Vec<(String, String)> {
+    /// The individual units of `id` for authored orders: each wire of a track,
+    /// or `id` itself.
+    fn order_units(&self, id: Id) -> Vec<Id> {
+        match &self.variant.thing(id).def {
+            Def::Track(track) => track.wires.clone(),
+            _ => vec![id],
+        }
+    }
+
+    /// The via slots of stepped via stacks on `id` (a wire or track):
+    /// `(low_via, high_via, bottom_layer)`.
+    fn stepped_vias(&self, id: Id) -> Vec<(String, String, String)> {
         match &self.variant.thing(id).def {
             Def::Wire(_) => self
                 .wires_made
                 .get(&id)
-                .map(|made| made.low_vias.clone())
+                .map(|made| made.stepped_vias.clone())
                 .unwrap_or_default(),
             Def::Track(track) => track
                 .wires
                 .iter()
-                .flat_map(|&w| self.stepped_low_vias(w))
+                .flat_map(|&w| self.stepped_vias(w))
                 .collect(),
             _ => Vec::new(),
         }
@@ -2530,7 +2601,7 @@ impl<'a> Expander<'a> {
         let (nodes, pieces) = self.parts(id);
         let mut layers: BTreeSet<String> = nodes.iter().flat_map(|n| self.node_layers(n)).collect();
         if include_stepped_low {
-            for (_, bottom) in self.stepped_low_vias(id) {
+            for (_, _, bottom) in self.stepped_vias(id) {
                 layers.insert(bottom);
             }
         }
@@ -2566,7 +2637,7 @@ impl<'a> Expander<'a> {
             .filter(|m| m.layers.contains(layer))
             .collect();
         if include_stepped_low {
-            for (slot, bottom) in self.stepped_low_vias(id) {
+            for (slot, _, bottom) in self.stepped_vias(id) {
                 if bottom == layer && !found.iter().any(|m| m.name == slot) {
                     found.push(Metal {
                         name: slot,

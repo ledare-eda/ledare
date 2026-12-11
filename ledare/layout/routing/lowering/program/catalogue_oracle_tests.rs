@@ -1304,7 +1304,13 @@ fn stack_site(
     );
     bindings.pin_below = below;
     if access {
-        bindings.accesses.insert("pin".into(), Access::default());
+        bindings.accesses.insert(
+            "pin".into(),
+            Access {
+                envelope: vec![left.into()],
+                own_vias: true,
+            },
+        );
     }
     constructions::site(family, &bindings).expect("a site")
 }

@@ -169,11 +169,12 @@ pub(super) struct Made {
     /// lowering finds them ([`straight`]).
     pub runs: Vec<Vec<usize>>,
     pub metal: BTreeSet<String>,
-    /// The lower via slots of stepped via stacks on this run, each with the
-    /// stack's bottom metal, included by authored horizontal or layer-specific
-    /// orders (`orders.rs`) without pinning the lower via vertically against a
-    /// crossing wire on the bottom metal.
-    pub low_vias: Vec<(String, String)>,
+    /// The via slots of stepped via stacks on this run — `(low_via, high_via,
+    /// bottom_layer)` — so authored horizontal or layer-specific orders include
+    /// `low_via` on `bottom_layer` and unlayered `above` preserves track order
+    /// via `high_via` without pinning `low_via` vertically against a crossing
+    /// wire (`orders.rs`).
+    pub stepped_vias: Vec<(String, String, String)>,
     pub pins: BTreeMap<String, Id>,
     /// The columns landed among the sets in its brackets, each with the
     /// two stops that it lands between (`Via.on`).
@@ -883,7 +884,7 @@ impl<'a> Expander<'a> {
                 .items
                 .iter()
                 .flat_map(|(_, ps)| ps)
-                .any(|p| matches!(p, Part::Column(_) | Part::Rail(..)));
+                .any(|p| matches!(p, Part::Column(_) | Part::End(_) | Part::Rail(..)));
         if let (Some(_), Some(track)) = (run.wire, run.track) {
             for (k, t) in taken.iter().enumerate() {
                 let layer = layer_of(t.contact);
@@ -2067,11 +2068,12 @@ impl<'a> Expander<'a> {
             .iter()
             .map(|(via, a, b)| (self.variant.via(*via).column, a.clone(), b.clone()))
             .collect();
-        let low_vias: Vec<(String, String)> = stacks
+        let stepped_vias: Vec<(String, String, String)> = stacks
             .iter()
             .map(|(k, site)| {
                 (
                     constructions::slot_name(site, "low_via"),
+                    constructions::slot_name(site, "high_via"),
                     layer_of(taken[*k].contact).to_string(),
                 )
             })
@@ -2081,7 +2083,7 @@ impl<'a> Expander<'a> {
             runs: straight(&sized),
             pieces,
             metal: on_metal,
-            low_vias,
+            stepped_vias,
             pins,
             landed: columns_landed,
         };

@@ -1298,3 +1298,47 @@ fn a_stepped_via_stacks_fallback_is_its_stacked_via_which_its_writer_keeps_plain
         "{refusal}"
     );
 }
+
+#[test]
+fn a_lifted_stepped_via_stack_keeps_off_track_vias_out_of_its_access_envelope() {
+    for below in [false, true] {
+        let mut bindings = stack_bindings(below);
+        bindings.accesses.insert(
+            "pin".into(),
+            Access {
+                envelope: vec!["other_sd".into()],
+                own_vias: true,
+            },
+        );
+        let made = site(stack(), &bindings).expect("a site");
+        let suffix = if below { "up" } else { "down" };
+        let env = |alt: &str| -> &[String] {
+            &made
+                .alternatives
+                .iter()
+                .find(|a| a.name == alt)
+                .expect("alternative")
+                .accesses[0]
+                .envelope
+        };
+        let stacked = format!("stacked_{suffix}");
+        assert_eq!(
+            env(&stacked),
+            &[
+                "other_sd".to_string(),
+                item_name(&bindings.site, &stacked, "v")
+            ]
+        );
+        let right = format!("step_right_{suffix}");
+        assert_eq!(
+            env(&right),
+            &[
+                "other_sd".to_string(),
+                item_name(&bindings.site, &right, "v_low"),
+                item_name(&bindings.site, &right, "v_high"),
+            ]
+        );
+        let lifted = format!("lifted_{suffix}");
+        assert_eq!(env(&lifted), &[item_name(&bindings.site, &lifted, "v_low")]);
+    }
+}
