@@ -176,9 +176,11 @@ them, as the extracted block's node of exactly that name, which the cards' walk
 finds as it does today ([probed.rs](../../ledare/sim/compile/probed.rs)). No
 device's pin is spelled as a piece's suffix, a lower-case letter and digits (a
 MOSFET's `d`, `g`, `s`, `b`, a resistor's `a`, `b`, `body`, a capacitor's `a`,
-`b`), so the order decides only for an instance with a port named so in a module
-that has a net of the instance's name. A bench and a look before layout take no
-such node, as today.
+`b`), so the order decides where an instance has a port named so in a module
+that has a net of the instance's name, or where an extracted flat name,
+`XX1.mid`, is also the pin of a sibling instance named `XX1`; the schematic's
+reading comes first in both. A bench and a look before layout take no such node,
+as today.
 
 A group's members are of one module, as today's `X1:M1/M2` holds them. A bench's
 first part is the fixture's element, as today, and a pin of a fixture's element
@@ -413,7 +415,9 @@ So step 4:
 - **Patches Magic to carry points through its network**: a point and a conductor
   that the extraction's script gives, as it gives `extresist modelheads` its
   resistor cells, with a name of its own, which changes nothing that Magic does
-  with the network and is written at its end as a node of it or as unbound;
+  with the network and is reported at its end as a node of the network, as a
+  resistor and the point's share of its resistance, or as unbound, from which
+  Ledare finds the final node after its own folds and its choices of names;
   neither a pin of the subcircuit nor merged with the net's ports. Ledare
   carries 13 patches of Magic's source, seven of which change its resistance
   extraction ([third_party/magic/README.md](../../third_party/magic/README.md)).
@@ -459,10 +463,13 @@ So step 4:
     piece of a split is under the 1 mΩ at which the extraction joins a
     resistor's two nodes
     ([decisions/signoff.md](../internal/decisions/signoff.md), "Extraction joins
-    the two nodes of a resistor that Magic leaves under 1 mΩ"): a point that
-    would make one binds to that piece's other end, the resistor's node or
-    another point's, as the extraction would join them, in the order of the
-    points along the resistor;
+    the two nodes of a resistor that Magic leaves under 1 mΩ"): the step
+    coalesces the points' places along the resistor, in one stable order of the
+    resistor's for every pin's points, so that no two places that it keeps, the
+    resistor's two ends among them, are under 1 mΩ apart; a point that would
+    make a shorter piece binds to the kept place beside it, and the pieces are
+    the differences between the kept places, so that both ends stay and the
+    pieces sum to the resistor's figure;
   - of a net that the extraction doesn't split, the net's node.
 
   A point that none of these stands for, as one on a resistor that the reduction
