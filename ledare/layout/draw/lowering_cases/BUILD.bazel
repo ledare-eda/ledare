@@ -1057,8 +1057,11 @@ _OPPOSING_DEPS = [
 # cramped neighbour of two marked straps stating `cuts = "two_x"`, each way
 # round, its cell checked by DRC, a `mirror_x` of two pairs' upper joins
 # alone, and one of two wires of two joins alone, then of one of them
-# ordered, which the expansion refuses. Medium: each case is placed,
-# expanded, lowered and finished, 34 of them, and four DRC runs.
+# ordered, which the expansion refuses; and of aligned straps, `cuts` two
+# ways, which the lowering refuses, a crowded wire of the two alone, each
+# way it keeps its run, and a `mirror_x` of two such wires, one crowded,
+# each on each PDK. Medium: each case is placed, expanded, lowered and
+# finished, 42 of them, and ten DRC runs.
 rust_test(
     name = "opposing_joins_test",
     size = "medium",

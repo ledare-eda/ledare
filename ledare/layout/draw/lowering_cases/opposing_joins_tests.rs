@@ -19,7 +19,13 @@
 //! `mirror_x` that maps two pairs' upper joins alone, whose fallbacks' upper
 //! vias alone it pairs; and one of two wires of the two joins alone, whose
 //! fallbacks' vias it pairs, and which it refuses where an order keeps one
-//! wire's run.
+//! wire's run. Of two straps that stand aligned (decisions/routing.md, "Two
+//! rows' contacts, or two rows' gate straps, that face each other on one wire
+//! are joined as the construction catalogue offers, ..."): `cuts` two ways,
+//! which open a site of a via each that the lowering finds no room for at one
+//! window; a wire of the two alone beside another net's strap, which opens
+//! and joins them on metal 1; and a `mirror_x` of two such wires, one beside
+//! it, which opens both.
 
 use std::ffi::OsStr;
 
@@ -953,5 +959,256 @@ fn a_mirror_y_about_a_track_of_mirror_x_paired_opposing_wires_draws() {
         );
         let (chosen, _) = drawn(&label, placed);
         assert_eq!(chosen.len(), 2, "{label}: {chosen:?}");
+    }
+}
+
+/// A track of "h" whose wire takes the lower row's strap of "h", which
+/// escapes up into the gap between the rows, to the cell's right edge, on
+/// metal 3, which orders nothing of "g"'s wire on metal 2.
+const H_TRACK: &str = "                h := track(wire(\"h\", gate(lower, \"h\"), to = [\"right\"], \
+                       pin = \"right\", layer = \"m3\")),\n";
+
+/// The upper row's spacer and gate over the lower row's spacer, gate and
+/// MH0 of "h" beside it, the spacers' lengths `a` and `b` in nm.
+fn beside_h(a: i64, b: i64) -> Vec<Device> {
+    vec![
+        ("MSA", "bias", a),
+        ("MSB", "bias", b),
+        ("MG1", "g", 500),
+        ("MG0", "g", 500),
+        ("MH0", "h", 500),
+    ]
+}
+
+/// `text`, of rows `MSA MG1` over `MSB MG0 MH0`, placed on `pdk` with the
+/// two straps of "g" of one window, aligned, and tagged by `label`.
+fn aligned_beside_h(label: &str, pdk: &str, text: &str) -> PlacedFixture {
+    let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+    // The lower strap's place right of the upper one with the spacers even,
+    // from which the spacers move the upper strap, twice over as the row is
+    // centred.
+    let even = {
+        let block = reaching::block(pdk, &beside_h(500, 500), &[], &[]);
+        let placed = reaching::placed(&format!("{tag}_even"), pdk, text, &block);
+        left(&straps(&placed.rows, "lower")[0].1) - left(&straps(&placed.rows, "upper")[0].1)
+    };
+    let (a, b) = if even >= 0 {
+        (500 + 2 * even, 500)
+    } else {
+        (500, 500 - 2 * even)
+    };
+    let block = reaching::block(pdk, &beside_h(a, b), &[], &[]);
+    let placed = reaching::placed(&tag, pdk, text, &block);
+    let across = |row: &str| {
+        let strap = &straps(&placed.rows, row)[0].1;
+        strap.rect.as_option().map(|r| (r.x0, r.x1))
+    };
+    assert_eq!(
+        across("upper"),
+        across("lower"),
+        "{label}: one window across"
+    );
+    placed
+}
+
+#[test]
+fn aligned_straps_whose_cuts_differ_open_a_site_for_the_lowering_to_judge() {
+    // The latch's straps of one window, their joins' `cuts` two ways, which
+    // one via can't be: the expansion, which refused them as one shared via
+    // stated two ways, opens a site whose slots each take their join's cuts,
+    // offering a via each alone (`vias_distinct`). Of one window, the two
+    // vias stand at one place across, which no order keeps apart, so the
+    // lowering finds no construction, as step 3's qualification finds of
+    // conflicting cuts under 775 nm on gf180mcuD and 555 nm on sky130A, and
+    // its conflict names the site's two vias.
+    let wire =
+        "wire(\"g\", c, gate(upper, \"g\", cuts = \"one\"), gate(lower, \"g\", cuts = \"two_y\"))";
+    for pdk in PDKS {
+        let label = format!("{pdk} aligned with conflicting cuts");
+        let text = diagram("MSA MG1", "MSB MG0 MH0", COLUMN, &track(wire), "", "");
+        let placed = aligned_beside_h(&label, pdk, &text);
+        let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
+        let graph = expanded.graph.as_option().expect("a graph");
+        assert_eq!(graph.sites.len(), 1, "{label}: {:?}", sites(&expanded));
+        let offered: Vec<&str> = graph.sites[0]
+            .alternatives
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect();
+        assert_eq!(offered, ["two_vias"], "{label}");
+        let site = graph.sites[0].name.clone();
+        let refused = reaching::lowered(placed, expanded)
+            .err()
+            .unwrap_or_else(|| panic!("{label}: drawn"));
+        let said = refused.refusal.failure.said();
+        assert!(
+            said.contains("contradictory geometry constraints")
+                && said.contains(&format!("{site}.two_vias.vl and {site}.two_vias.vu"))
+                && said.contains("no order keeps them apart"),
+            "{label}: {said}"
+        );
+    }
+}
+
+#[test]
+fn a_crowded_wire_of_two_aligned_straps_alone_joins_them_on_metal_1() {
+    // A wire of the two straps alone, of one window, and MH0's strap of
+    // "h" beside the lower one, escaping up into their gap: on gf180mcuD,
+    // 790 nm off, within twice metal 1's least width and space (920 nm),
+    // the construction whole opens, and the lowering joins the straps on
+    // metal 1 with no via (`aligned_m1`), where they shared one plain via
+    // of metal 1 to metal 2 before; on sky130A, 640 nm off, beyond twice
+    // its pitch (560 nm), they keep it. And a wire that keeps its run, by
+    // its column, keeps it of one window however near "h" stands. Each cell
+    // passes the repository's DRC.
+    let alone = "wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"))";
+    let latch = track(LATCH);
+    for pdk in PDKS {
+        for (name, columns, tracks, opens) in [
+            (
+                "alone",
+                "",
+                format!("{H_TRACK}{}", track(alone)),
+                pdk == "gf180mcuD",
+            ),
+            ("with its run", COLUMN, format!("{H_TRACK}{latch}"), false),
+        ] {
+            let label = format!("{pdk} crowded aligned wire {name}");
+            let text = diagram("MSA MG1", "MSB MG0 MH0", columns, &tracks, "", "");
+            let placed = aligned_beside_h(&label, pdk, &text);
+            let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+            let (chosen, constructions, lowered) = drawn_whole(&label, placed);
+            let (cuts, _) = vias_of_g(&lowered);
+            if opens {
+                assert_eq!(constructions.len(), 1, "{label}: {constructions:?}");
+                assert_eq!(chosen.len(), 1, "{label}: {chosen:?}");
+                assert_eq!(chosen[0].1, "aligned_m1", "{label}: {chosen:?}");
+                assert_eq!(cuts, [], "{label}: no via of \"g\"");
+            } else {
+                assert_eq!(constructions, Vec::<String>::new(), "{label}");
+                assert_ne!(cuts, [], "{label}: one plain via");
+            }
+            assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+        }
+    }
+}
+
+#[test]
+fn a_mirror_x_opens_an_aligned_pair_whose_image_alone_is_crowded() {
+    // Two wires of two straps alone, each half's, each of one window and
+    // each the other's image under a `mirror_x` of their track, and MH0's
+    // strap of "h" beside the left lower strap alone, its spacer's image
+    // MSE of "bias", which no wire takes. On gf180mcuD the left pair is
+    // crowded and its image isn't: the statement opens both, each the
+    // other's image, rather than pairing a construction's vias with a plain
+    // one's, which it refused; the lowering joins both alike, and the cell
+    // passes DRC. On sky130A neither is crowded, and both keep a plain via.
+    let devices = [
+        ("MSX", "bias", 500),
+        ("MSA", "bias", 500),
+        ("MSB", "bias", 500),
+        ("MSY", "bias", 500),
+        ("MG1", "g", 500),
+        ("MG2", "g", 500),
+        ("MH0", "h", 500),
+        ("MSC", "bias", 500),
+        ("MSD", "bias", 500),
+        ("MSE", "bias", 500),
+        ("MG0", "g", 500),
+        ("MG3", "g", 500),
+    ];
+    let pairs = [
+        ("MG1", "MG2"),
+        ("MSA", "MSB"),
+        ("MSX", "MSY"),
+        ("MG0", "MG3"),
+        ("MSC", "MSD"),
+    ];
+    let mirrored = [("MH0", "MSE")];
+    let tracks = "                t := track(wire(\"g\", gate(left(upper), \"g\"), \
+                  gate(left(lower), \"g\")), wire(\"g\", gate(right(upper), \"g\"), \
+                  gate(right(lower), \"g\"))),\n                \
+                  h := track(wire(\"h\", gate(left(lower), \"h\"), to = [\"left\"], \
+                  pin = \"left\", layer = \"m3\")),\n";
+    for pdk in PDKS {
+        let label = format!("{pdk} mirror_x of an aligned pair crowded on one side");
+        let text = diagram(
+            "MSX MG1 MSA | MSB MG2 MSY",
+            "MH0 MG0 MSC | MSD MG3 MSE",
+            "",
+            tracks,
+            "                mirror_x(within = [t, t]),\n",
+            "",
+        );
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let block = reaching::block_with_mirrored(pdk, &devices, &[], &pairs, &mirrored);
+        let placed = reaching::placed(&tag, pdk, &text, &block);
+        let mid = |s: &(String, cell_rust_proto::ledare::Shape)| middle(&s.1);
+        let u: Vec<i64> = straps(&placed.rows, "upper").iter().map(mid).collect();
+        let l: Vec<i64> = straps(&placed.rows, "lower").iter().map(mid).collect();
+        assert_eq!(u, l, "{label}: each half's straps aligned");
+        let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
+        let graph = expanded.graph.as_option().expect("a graph");
+        let opens = pdk == "gf180mcuD";
+        assert_eq!(
+            graph.sites.len(),
+            if opens { 2 } else { 0 },
+            "{label}: {:?}",
+            sites(&expanded)
+        );
+        for site in &graph.sites {
+            assert_eq!(site.family, constructions::DIRECT, "{label}: {}", site.name);
+            assert_eq!(site.images.len(), 1, "{label}: {}", site.name);
+        }
+        drop(expanded);
+        let (chosen, _, lowered) = drawn_whole(&label, placed);
+        if opens {
+            assert_eq!(chosen.len(), 2, "{label}: {chosen:?}");
+            let family = constructions::family(constructions::DIRECT).expect("the family");
+            let image = constructions::mapped(
+                family,
+                graph_rust_proto::ledare::routing::correspondence::Transform::MIRROR_X,
+                &chosen[0].1,
+            )
+            .expect("an image");
+            assert_eq!(image.to, chosen[1].1, "{label}: {chosen:?}");
+        }
+        assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+    }
+}
+
+#[test]
+fn out_of_stack_no_end_pads_keeps_shared_via_alternatives_through_lowering() {
+    // A one-sided `no_end_pads(layers = ["m3"], at = [u])` on an m1-m2 pair
+    // has no effect on the via stack. For an aligned pair (0 nm), expansion
+    // keeps one plain shared via and lowering draws it; for a tight offset
+    // pair (260 nm, where two_vias cannot fit), expansion and lowering's
+    // `Sites::excluded` both keep the single-via reach alternatives so the
+    // pair draws with a shared via and passes DRC on both PDKs.
+    let wire = "wire(\"g\", c, u := gate(upper, \"g\"), gate(lower, \"g\"))";
+    let stmts = "        no_end_pads(layers = [\"m3\"], at = [u], why = \"above stack\"),\n";
+    let text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(wire), "", stmts);
+    for pdk in PDKS {
+        // Aligned (offset = 0): stays one plain shared via, zero sites.
+        let label = format!("{pdk} out-of-stack no_end_pads aligned");
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place(&tag, pdk, &text, &two_rows(0, false), &[]);
+        let (chosen, constructions, lowered) = drawn_whole(&label, placed);
+        assert!(constructions.is_empty(), "{label}: {constructions:?}");
+        assert!(chosen.is_empty(), "{label}: {chosen:?}");
+        assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+
+        // Tight offset (260 nm): single-via reach stays eligible and is chosen.
+        let label = format!("{pdk} out-of-stack no_end_pads offset");
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place(&tag, pdk, &text, &two_rows(260, false), &[]);
+        let (chosen, constructions, lowered) = drawn_whole(&label, placed);
+        assert_eq!(constructions.len(), 1, "{label}: {constructions:?}");
+        assert_eq!(chosen.len(), 1, "{label}: {chosen:?}");
+        assert!(
+            chosen[0].1.starts_with("reach_"),
+            "{label}: expected single-via reach alternative, got {chosen:?}"
+        );
+        assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
     }
 }

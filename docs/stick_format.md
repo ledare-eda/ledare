@@ -1796,7 +1796,15 @@ pair: a diode's gate strap joins its drain by a `strap`. Where one via can stand
 on both, their windows overlapping across by at least the width of an escape,
 they share it, the upper one's, as the inverter's two rows' gates join on one
 via between the rows: `wire("a", a_pin, gate(pmos, "a"), gate(nmos, "a"))`.
-Several joins of the row below may share one of the row above's so.
+Several joins of the row below may share one of the row above's so. Two that
+stand aligned each with the other alone are joined as the next paragraph says
+instead, with one via that both share among the choices, where their joins'
+`cuts` or `no_end_pads` ask their vias two ways (see **Cuts** below), or where
+another net's contact or gate strap of either row, escaping into their gap on
+their layer, stands within twice the pitch of the escapes' metal of where their
+windows overlap, and their windows differ across or the wire is the two joins
+alone. A pair that a symmetry statement maps to such a pair is joined so too, as
+its image.
 
 Two that face each other and can't share one via, each the other's nearest
 across of the other row's and neither in brackets with a column, are joined as

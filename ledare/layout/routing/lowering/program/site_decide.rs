@@ -2004,8 +2004,9 @@ fn combo_base_option_rows<S: Solver + Clone>(
         .iter()
         .flat_map(|&n| locals[n].choice.iter().cloned())
         .collect();
+    let release = crate::release_context(given.tech, given.pins);
     let (mut graph, stated) =
-        match sites::materialized(sites, &given.request.stated, &choice, false) {
+        match sites::materialized(sites, &given.request.stated, &choice, false, Some(&release)) {
             Ok(found) => found,
             Err(_) => return Ok(None),
         };

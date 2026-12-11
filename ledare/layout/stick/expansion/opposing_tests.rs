@@ -472,3 +472,516 @@ fn a_pair_beside_a_pin_on_the_wires_own_metal_keeps_ordinary_vias() {
     assert_eq!(graph.sites.len(), 1, "{:?}", graph.sites);
     assert_eq!(graph.sites[0].family, "opposing_joins_on_track");
 }
+
+/// A layout of one frame whose rows are the fixtures' M9 over M0, their
+/// sources and drains facing the tracks `tracks` between them, each a line
+/// of `rows`, the frame's columns `columns` between its ends.
+fn facing(columns: &str, tracks: &str) -> String {
+    format!(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+{columns}                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row(\"M9\", sd = \"down\"),
+{tracks}                lower := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+)
+"
+    )
+}
+
+/// The track `t_tail` of the wire `wire`.
+fn track(wire: &str) -> String {
+    format!("                t_tail := track({wire}),\n")
+}
+
+/// The column of "tail" to the top edge, which keeps the drains' wire's run.
+const COLUMN: &str = "                c := column(\"tail\", to = \"top\", pin = True),\n";
+
+/// A track of "vss" whose wire takes M9's source, which escapes down into
+/// the gap that the drains' escapes cross, on `layer`.
+fn vss_track(layer: &str) -> String {
+    format!(
+        "                t_vss := track(wire(\"vss\", contacts(upper, \"vss\"), layer = \"{layer}\")),\n"
+    )
+}
+
+/// `rows` with the contact named `name`'s window across set to `x0` and
+/// `width`, its own width where `None`.
+fn set_window(rows: &mut Rows, name: &str, x0: i64, width: Option<i64>) {
+    for c in rows.rows.iter_mut().flat_map(|r| r.contacts.iter_mut()) {
+        if c.name != name {
+            continue;
+        }
+        let rect = c.shape.get_or_insert_default().rect.get_or_insert_default();
+        let width = width.unwrap_or(rect.x1 - rect.x0);
+        rect.x0 = x0;
+        rect.x1 = x0 + width;
+    }
+}
+
+/// M9's source, of "vss", the drains' neighbour in its row.
+const SOURCE: &str = "upper.vss.sd.2";
+
+/// `text` expanded with the drains' windows across at `upper` and
+/// `lower`, each its left edge and its width, and M9's source's left edge
+/// at `source`.
+fn aligned_at(text: &str, upper: (i64, i64), lower: (i64, i64), source: i64) -> Expanded {
+    let edit = |rows: &mut Rows| {
+        set_window(rows, UPPER_D, upper.0, Some(upper.1));
+        set_window(rows, LOWER_D, lower.0, Some(lower.1));
+        set_window(rows, SOURCE, source, None);
+    };
+    let (found, _) =
+        expanded_on_edited_facts(text, edit, |_| {}).unwrap_or_else(|said| panic!("{said:?}"));
+    closed(&found);
+    found
+}
+
+/// Whether `expanded`'s graph holds a via named `name`.
+fn has_via(expanded: &Expanded, name: &str) -> bool {
+    expanded.graph.as_option().unwrap().nodes.iter().any(|n| {
+        matches!(&n.kind, Some(graph_rust_proto::ledare::routing::node::Kind::Via(v))
+            if v.name == name)
+    })
+}
+
+/// The sites of `expanded`'s graph, by name and family.
+fn sites(expanded: &Expanded) -> Vec<(&str, &str)> {
+    let graph = expanded.graph.as_option().unwrap();
+    graph
+        .sites
+        .iter()
+        .map(|s| (s.name.as_str(), s.family.as_str()))
+        .collect()
+}
+
+/// M9's source as near the drains as twice metal 1's least width and space
+/// (920 nm on gf180mcuD), and far from them.
+const NEAR: i64 = 600;
+const FAR: i64 = 20000;
+
+/// A contact's window as placed on gf180mcuD, as wide as an escape, so
+/// that two of them stand aligned only where they stand alike; and twice
+/// as wide, which one via spans 100 nm off.
+const ONE: (i64, i64) = (0, 230);
+const WIDE: (i64, i64) = (0, 460);
+const WIDE_OFF: (i64, i64) = (100, 460);
+
+/// The drains' shared via, which the upper one's escape makes.
+const SHARED: &str = "t_tail.tail/upper.tail.sd.1.via";
+
+#[test]
+fn an_uncrowded_aligned_pair_or_one_of_one_window_keeps_one_plain_via() {
+    // The drains' windows 100 nm apart across, which one via spans, with
+    // M9's source, of "vss", far from them; and of one window, with the
+    // source beside them: one plain via that both share, no site.
+    let text = facing(COLUMN, &format!("{}{}", track(DRAINS), vss_track("m2")));
+    for (upper, lower, source) in [(WIDE, WIDE_OFF, FAR), (ONE, ONE, NEAR), (WIDE, WIDE, NEAR)] {
+        let found = aligned_at(&text, upper, lower, source);
+        let label = format!("{upper:?} {lower:?} {source}");
+        assert_eq!(sites(&found), [], "{label}");
+        assert!(
+            found.constructions.is_empty(),
+            "{label}: {:?}",
+            found.constructions
+        );
+        assert!(has_via(&found, SHARED), "{label}");
+    }
+}
+
+#[test]
+fn a_crowded_aligned_pair_whose_windows_differ_opens_on_its_track() {
+    // The drains' windows 100 nm apart across and M9's source of "vss",
+    // escaping down into their gap, 140 nm right of where they overlap: a
+    // site on the wire's track, which offers every way, the aligned one
+    // too, so that the lowering may set either via outside the overlap.
+    let text = facing(COLUMN, &format!("{}{}", track(DRAINS), vss_track("m2")));
+    let found = aligned_at(&text, WIDE, WIDE_OFF, NEAR);
+    assert_eq!(sites(&found), [(SITE, "opposing_joins_on_track")]);
+    assert_eq!(offered(site(&found)).len(), 6);
+    assert!(!has_via(&found, SHARED));
+}
+
+#[test]
+fn aligned_joins_whose_cuts_differ_open_with_a_via_each() {
+    // The drains of one window, their joins' `cuts` two ways, which one via
+    // can't be (the shared via's statements refused it): a site whose
+    // slots each take their join's cuts, binding two vias, so that it
+    // offers a via each alone.
+    let wire = "wire(\"tail\", c, contacts(upper, \"tail\", cuts = \"two_x\"), \
+                contacts(lower, \"tail\", cuts = \"two_y\"))";
+    let found = aligned_at(&facing(COLUMN, &track(wire)), ONE, ONE, FAR);
+    assert_eq!(sites(&found), [(SITE, "opposing_joins_on_track")]);
+    assert_eq!(offered(site(&found)), ["two_vias"]);
+    let said: Vec<String> = found
+        .statements
+        .iter()
+        .map(expanded_text::statement_text)
+        .collect();
+    assert_eq!(
+        said,
+        [
+            format!("two cuts along x at [{SITE}.upper_via]"),
+            format!("two cuts along y at [{SITE}.lower_via]")
+        ]
+    );
+}
+
+#[test]
+fn a_crowded_wire_of_two_aligned_joins_alone_opens_whole() {
+    // A wire of the drains alone, of one window, and M9's source on a
+    // track whose wire is on metal 3, which orders nothing of metal 2's:
+    // beside them, the construction whole, which may join them on metal 1
+    // with no via; far from them, one plain via.
+    let wire = "wire(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\"))";
+    let text = facing("", &format!("{}{}", track(wire), vss_track("m3")));
+    let found = aligned_at(&text, ONE, ONE, NEAR);
+    assert_eq!(sites(&found), [(SITE, "opposing_joins_direct")]);
+    assert!(offered(site(&found)).contains(&"aligned_m1"));
+    let found = aligned_at(&text, ONE, ONE, FAR);
+    assert_eq!(sites(&found), []);
+    assert!(has_via(&found, SHARED));
+}
+
+#[test]
+fn several_joins_aligned_with_one_keep_its_plain_via() {
+    // M0's two sources of "vss" both under M9's one, each of whose windows
+    // one via spans with M9's, the one 100 nm off across, and M9's drain of
+    // "tail" escaping down beside them: no pair of one to one, so both
+    // share the upper source's via, as before; with M0's other source far
+    // off, the first and M9's pair, and open.
+    let tracks = "                t_vss := track(wire(\"vss\", c, contacts(upper, \"vss\"), \
+                  contacts(lower, \"vss\"))),\n                \
+                  t_tail := track(wire(\"tail\", contacts(upper, \"tail\"), layer = \"m3\")),\n";
+    let text = facing(
+        "                c := column(\"vss\", to = \"top\", pin = True),\n",
+        tracks,
+    );
+    let expand = |other: (i64, i64)| {
+        let edit = |rows: &mut Rows| {
+            set_window(rows, SOURCE, WIDE.0, Some(WIDE.1));
+            set_window(rows, "lower.vss.sd.2", WIDE_OFF.0, Some(WIDE_OFF.1));
+            set_window(rows, "lower.vss.sd.3", other.0, Some(other.1));
+            set_window(rows, UPPER_D, NEAR, None);
+        };
+        let (found, _) =
+            expanded_on_edited_facts(&text, edit, |_| {}).unwrap_or_else(|said| panic!("{said:?}"));
+        closed(&found);
+        found
+    };
+    let found = expand(WIDE);
+    assert_eq!(sites(&found), []);
+    let via = "t_vss.vss/upper.vss.sd.2.via";
+    assert!(has_via(&found, via));
+    let mut escapes: Vec<&str> = found
+        .graph
+        .as_option()
+        .unwrap()
+        .segments
+        .iter()
+        .filter(|s| s.end == via && s.layer == "m1")
+        .map(|s| s.start.as_str())
+        .collect();
+    escapes.sort_unstable();
+    assert_eq!(escapes, ["lower.vss.sd.2", "lower.vss.sd.3", SOURCE]);
+    let found = expand((FAR, 230));
+    assert_eq!(
+        sites(&found),
+        [(
+            "t_vss.vss/upper.vss.sd.2-lower.vss.sd.2",
+            "opposing_joins_on_track"
+        )]
+    );
+}
+
+/// A layout of the fixtures' loads over their pair, M3 | M4 over M1 | M2,
+/// their drains, of one window each, facing a track of a wire of each
+/// half's two alone, each the other's image under `mirror_x`, and a track
+/// of the loads' sources of "vdd" on metal 3, which escape down into the
+/// drains' gap, each 790 nm from the drain beside it.
+const HALVES: &str = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(roof, load, pair, ground),
+                right_end(roof, load, pair, ground),
+            ],
+            rows = [
+                roof := rail(\"vdd\"),
+                load := row(\"M3 | M4\", sd = \"down\"),
+                t_vdd := track(wire(\"vdd\", contacts(load, \"vdd\"), layer = \"m3\")),
+                t_out := track(
+                    wire(\"outn\", contacts(left(load), \"outn\"), contacts(left(pair), \"outn\")),
+                    wire(\"outp\", contacts(right(load), \"outp\"), contacts(right(pair), \"outp\")),
+                ),
+                pair := row(\"M1 | M2\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+            symmetry = [mirror_x(nets = {\"outp\": \"outn\"})],
+        ),
+    ],
+)
+";
+
+/// HALVES expanded with the loads' sources `moved` far right of the rows:
+/// the outer one left of the axis, the one on it and the outer one right
+/// of it.
+fn halves_moved(moved: &[&str]) -> Expanded {
+    let edit = |rows: &mut Rows| {
+        for (i, name) in moved.iter().enumerate() {
+            set_window(rows, name, FAR + 2000 * i as i64, None);
+        }
+    };
+    let (found, _) =
+        expanded_on_edited_facts(HALVES, edit, |_| {}).unwrap_or_else(|said| panic!("{said:?}"));
+    closed(&found);
+    found
+}
+
+#[test]
+fn a_mirror_x_opens_an_aligned_pair_with_its_crowded_image() {
+    // The loads' sources beside the left drains alone, the one on the axis
+    // and the right one moved 20 um out: the left pair is crowded, its
+    // image isn't, and the `mirror_x` opens both, each the other's image,
+    // so that no site pairs with a plain via, which a direct construction's
+    // fallback couldn't; and so with the right one crowded alone. With
+    // every source moved out, both keep a plain via.
+    let left = "t_out.outn/load.outn.sd.1-pair.outn.sd.2";
+    let right = "t_out.outp/load.outp.sd.2-pair.outp.sd.3";
+    let direct = "opposing_joins_direct";
+    for moved in [
+        ["load.vdd.sd.4", "load.vdd.sd.5"],
+        ["load.vdd.sd.4", "load.vdd.sd.3"],
+    ] {
+        let found = halves_moved(&moved);
+        assert_eq!(
+            sites(&found),
+            [(left, direct), (right, direct)],
+            "{moved:?}"
+        );
+        for site in &found.graph.as_option().unwrap().sites {
+            let peer = if site.name == left { right } else { left };
+            let peers: Vec<&str> = site.images.iter().map(|i| i.site.as_str()).collect();
+            assert_eq!(peers, [peer], "{moved:?}: {}", site.name);
+        }
+    }
+    let found = halves_moved(&["load.vdd.sd.3", "load.vdd.sd.4", "load.vdd.sd.5"]);
+    assert_eq!(sites(&found), []);
+}
+
+#[test]
+fn aligned_joins_no_end_pads_respects_effective_stack_layers() {
+    let layout_with = |label_l: bool, stmts: &str| {
+        let lower_join = if label_l {
+            "l := contacts(lower, \"tail\")"
+        } else {
+            "contacts(lower, \"tail\")"
+        };
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                c := column(\"tail\", to = \"top\", pin = True),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row(\"M9\", sd = \"down\"),
+                t_tail := track(wire(\"tail\", c, u := contacts(upper, \"tail\"), {lower_join})),
+                lower := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+    statements = [{stmts}],
+)
+"
+        )
+    };
+    // Out-of-stack release on an m1-m2 pair (layers = ["m3"]) has no effect on
+    // the shared via: keep one plain via rather than opening a two-via site
+    // that cannot fit on identical one-escape-wide windows.
+    let out_of_stack = layout_with(
+        false,
+        "no_end_pads(layers = [\"m3\"], at = [u], why = \"above stack\")",
+    );
+    let found = aligned_at(&out_of_stack, ONE, ONE, FAR);
+    assert_eq!(sites(&found), []);
+    assert!(has_via(&found, SHARED));
+
+    // Same effective stack layers (empty layers vs explicit ["m1", "m2"]) also
+    // keep one plain shared via.
+    let same_effective = layout_with(
+        true,
+        "no_end_pads(at = [u], why = \"all\"), \
+         no_end_pads(layers = [\"m1\", \"m2\"], at = [l], why = \"stack\")",
+    );
+    let found = aligned_at(&same_effective, ONE, ONE, FAR);
+    assert_eq!(sites(&found), []);
+    assert!(has_via(&found, SHARED));
+
+    // Different in-stack layer scopes on the two joins open a site with
+    // vias_distinct (offering two_vias alone).
+    for (label_l, stmts) in [
+        (
+            true,
+            "no_end_pads(layers = [\"m1\"], at = [u], why = \"m1\"), \
+             no_end_pads(layers = [\"m2\"], at = [l], why = \"m2\")",
+        ),
+        (
+            false,
+            "no_end_pads(layers = [\"m1\"], at = [u], why = \"m1\")",
+        ),
+    ] {
+        let found = aligned_at(&layout_with(label_l, stmts), ONE, ONE, FAR);
+        assert_eq!(
+            sites(&found),
+            [(SITE, "opposing_joins_on_track")],
+            "{stmts}"
+        );
+        assert_eq!(offered(site(&found)), ["two_vias"], "{stmts}");
+    }
+
+    // On an already-open offset site, an out-of-stack release does not set
+    // vias_distinct, so single-via alternatives remain offered.
+    let found = aligned_at(&out_of_stack, (0, 230), (300, 230), FAR);
+    assert_eq!(sites(&found), [(SITE, "opposing_joins_on_track")]);
+    assert!(offered(site(&found)).len() > 1);
+}
+
+#[test]
+fn aligned_axis_contact_checks_both_half_occurrences() {
+    // M1 | M2 places pair.tail.sd.5 on the mirror axis, so both left(pair)
+    // and right(pair) take it; the second authored join lands in `twice`.
+    // Statements on that second occurrence still govern Trigger A regardless
+    // of which half is written first.
+    let axis_layout = |wire: &str, stmts: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"down\"),
+                t_tail := track({wire}),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+    statements = [{stmts}],
+)
+"
+        )
+    };
+    let axis_site = "t_tail.tail/pair.tail.sd.5-tail.tail.sd.1";
+    for (wire, two_x) in [
+        (
+            "wire(\"tail\", contacts(left(pair), \"tail\"), \
+             contacts(right(pair), \"tail\", cuts = \"two_x\"), \
+             contacts(tail, \"tail\", cuts = \"two_y\"))",
+            format!("two cuts along x at [{axis_site}.upper_via, t_tail.tail/pair.tail.sd.6.via]"),
+        ),
+        (
+            "wire(\"tail\", contacts(right(pair), \"tail\"), \
+             contacts(left(pair), \"tail\", cuts = \"two_x\"), \
+             contacts(tail, \"tail\", cuts = \"two_y\"))",
+            format!("two cuts along x at [t_tail.tail/pair.tail.sd.4.via, {axis_site}.upper_via]"),
+        ),
+    ] {
+        let (found, _) = expanded_on_edited_facts(&axis_layout(wire, ""), |_| {}, |_| {})
+            .unwrap_or_else(|said| panic!("{wire}: {said:?}"));
+        closed(&found);
+        assert_eq!(
+            sites(&found),
+            [(axis_site, "opposing_joins_on_track")],
+            "{wire}"
+        );
+        assert_eq!(offered(site(&found)), ["two_vias"], "{wire}");
+        let said: Vec<String> = found
+            .statements
+            .iter()
+            .map(expanded_text::statement_text)
+            .collect();
+        assert_eq!(
+            said,
+            [
+                two_x,
+                format!("two cuts along y at [{axis_site}.lower_via]"),
+            ],
+            "{wire}"
+        );
+    }
+
+    // Same for no_end_pads naming only the second half occurrence of the axis
+    // contact.
+    let wire = "wire(\"tail\", contacts(left(pair), \"tail\"), \
+                second := contacts(right(pair), \"tail\"), \
+                contacts(tail, \"tail\"))";
+    let (found, _) = expanded_on_edited_facts(
+        &axis_layout(
+            wire,
+            "no_end_pads(layers = [\"m2\"], at = [second], why = \"right half\")",
+        ),
+        |_| {},
+        |_| {},
+    )
+    .unwrap_or_else(|said| panic!("{said:?}"));
+    closed(&found);
+    assert_eq!(sites(&found), [(axis_site, "opposing_joins_on_track")]);
+    assert_eq!(offered(site(&found)), ["two_vias"]);
+}
+
+#[test]
+fn a_promoted_aligned_orbit_that_cannot_open_demotes_to_plain_vias() {
+    // Left pair is crowded (opens as DIRECT); right wire has an explicit
+    // `above` statement naming it, so once mirror_x promotes the right pair it
+    // opens as ON_TRACK. That family mismatch marks the orbit unopenable and
+    // demotes both back to plain shared vias with no error.
+    let text = HALVES
+        .replace(
+            "wire(\"outp\", contacts(right(load), \"outp\")",
+            "w_outp := wire(\"outp\", contacts(right(load), \"outp\")",
+        )
+        .replace(
+            "    ],\n)\n",
+            "    ],\n    statements = [above(t_vdd, w_outp, layers = [\"m2\"])],\n)\n",
+        );
+    let edit = |rows: &mut Rows| {
+        for (i, name) in ["load.vdd.sd.4", "load.vdd.sd.5"].iter().enumerate() {
+            set_window(rows, name, FAR + 2000 * i as i64, None);
+        }
+    };
+    let (found, _) =
+        expanded_on_edited_facts(&text, edit, |_| {}).unwrap_or_else(|said| panic!("{said:?}"));
+    closed(&found);
+    assert_eq!(sites(&found), []);
+    let left_via = "t_out.outn/load.outn.sd.1.via";
+    let right_via = "w_outp/load.outp.sd.2.via";
+    assert!(has_via(&found, left_via));
+    assert!(has_via(&found, right_via));
+    let paired = found
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .iter()
+        .flat_map(|c| c.pairs.iter())
+        .any(|p| {
+            (p.first == left_via && p.second == right_via)
+                || (p.first == right_via && p.second == left_via)
+        });
+    assert!(paired, "mirror_x must pair the demoted plain shared vias");
+}
