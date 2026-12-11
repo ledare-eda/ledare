@@ -454,15 +454,28 @@ So step 4:
   - a node that survives, or the node that it was merged into: that node;
   - a resistor that the reduction made in series of the point's segment or
     through the node that the point is on: a node added on that resistor, which
-    splits it at the point's share of its resistance, holds no capacitance, and
-    is no candidate of any choice above;
+    splits it at the point's share of its resistance, of the resistor's final
+    figure, holds no capacitance, and is no candidate of any choice above. No
+    piece of a split is under the 1 mΩ at which the extraction joins a
+    resistor's two nodes
+    ([decisions/signoff.md](../internal/decisions/signoff.md), "Extraction joins
+    the two nodes of a resistor that Magic leaves under 1 mΩ"): a point that
+    would make one binds to that piece's other end, the resistor's node or
+    another point's, as the extraction would join them, in the order of the
+    points along the resistor;
   - of a net that the extraction doesn't split, the net's node.
 
   A point that none of these stands for, as one on a resistor that the reduction
   merged in parallel with another, or that is on no conductor of its net, is
   recorded unbound, with why, and a probe of its pin is refused, naming the pin
-  and the point. So the network with the points, each added node folded into the
-  resistor that it splits, is the network without them.
+  and the point. A point is carried by what each merge does to the network, not
+  by which of Magic's objects outlives it, as Magic reuses a resistor's object
+  in a parallel or a delta-to-wye merge; and a point whose place a merge loses,
+  as Magic's fold of a small resistor (`ResScrunchNet`) moves its resistance to
+  a neighbour at a branch, is unbound. A point on a contact that Magic dissolves
+  into a node of each layer is on the node of its own conductor. So the network
+  with the points, each added node folded into the resistor that it splits, is
+  the network without them.
 
 - **Records which node each point of each block's pin is bound to**, or why it
   is unbound, in the extraction's typed result
@@ -738,8 +751,8 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
   reduced network runs through the point, and changes nothing else of the
   network.
 - The same file, "Each net keeps the capacitance Magic extracts for it, spread
-  over its resistor network.": a placed block's pin's node takes no part in
-  where the coupling goes.
+  over its resistor network.": a node added for a placed block's pin takes no
+  part in where the coupling goes.
 - The same file, "A net that wire resistance splits has a node with its name":
   stands for a net, a placed block's pin's node taking no part in choosing it;
   its rejected alternative, a device's terminal as the net's node, stays
