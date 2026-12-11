@@ -68,24 +68,25 @@ spec runs into four problems:
    target.
 
 A look has none of these problems. No spec, bench or measurement type reads a
-look, so it changes no verdict ([looks.md](../looks.md#looks)). Its query states
-its own measure and conditions, so it measures `runs.offset` without
-`raw_offset` or `loop_gain`. It records no statistic, so a group that adds no
-spread is a result. Its pool is `manual` and builds on demand, from a file in
-the block's package or a scratch package
-([looks.md](../looks.md#keeping-a-look)).
+look, so it changes no verdict ([looks.md](../looks.md#looks)). It judges
+nothing: its query's type extracts every field of a call, `raw_offset` and
+`loop_gain` among them, and a script reads `offset` alone, so a field that a
+mask leaves without spread, or that the type leaves unset, fails nothing. It
+records no statistic, so a group that adds no spread is a result. Its pool is
+`manual` and builds on demand, from a file in the block's package or a scratch
+package ([looks.md](../looks.md#keeping-a-look)).
 
 A look also has what a budget target of its own would have to build:
 
 - a pool of its own that plans `monte_carlo(...)` before and after layout, of
   blocks, variants with child forms and sweeps' variants;
 - `seeds` to choose samples;
-- call ids by query, and each call's status;
-- each measured call's figures, with its seed, in `figures.arrow`.
+- call ids by query, with each call's seed and status in `calls.arrow`;
+- each measured call's fields in `figures.arrow`.
 
-Its query in which every device varies plans the check's requests, so its
-sessions are the check's where their whole request is
-([looks.md](../looks.md#what-a-look-builds)).
+Its query in which every device varies plans the check's requests at the check's
+conditions. Where the build maps paths and a cache holds the check's sessions, a
+cache answers them ([looks.md](../looks.md#what-a-look-builds)).
 
 ## The model
 
@@ -182,11 +183,14 @@ A query's `seeds` choose the samples that its pool plans
 keeps the same samples, so that each seed has each group's call.
 
 The baseline deals nothing. Where the bench reads nothing of a sample's number,
-its samples are alike, so it can keep one, `seeds = [1]`, which gives one call
-for each condition, and the script reads its `y_0` at every seed. A bench whose
-fixture or measurement parameters read `condition().sample` gives each seed its
-own baseline. Its baseline query keeps every seed, and the script subtracts
-`y_0(k)` seed by seed. No checked-in bench reads `condition().sample`.
+its samples are alike, so it can keep one, `seeds = [1]`: one call for each
+condition, whose figure the script reads as `y_0` at every seed. Its session is
+still the PDK's chunk of seeds that holds seed 1, eight seeds on `gf180mcuD` and
+`sky130A`, which the solver runs whole: `seeds` chooses the calls, not the seeds
+that a session runs ([Sessions and cache reuse](#sessions-and-cache-reuse)). A
+bench whose fixture or measurement parameters read `condition().sample` gives
+each seed its own baseline. Its baseline query keeps every seed, and the script
+subtracts `y_0(k)` seed by seed. No checked-in bench reads `condition().sample`.
 
 The baseline runs on the mismatch model set with the same per-instance cloning,
 `par` unit counts and stress read-back as the masked queries
@@ -196,31 +200,41 @@ differences between the ordinary and mismatch model sets therefore can't enter
 
 ### Reading a budget
 
-A look's `calls.arrow` gives each call's query, condition index, `seed` and
-`status`, and `figures.arrow` gives each measured call's fields, each with its
-value and unit ([looks.md](../looks.md#the-tables)). A script that
+A look's `calls.arrow` gives each call's query, call id, measure, condition
+index, `seed` and `status`. `figures.arrow` gives each measured call's fields,
+each with its value and unit, by query and call id, with no seed
+([looks.md](../looks.md#the-tables)). The queries of one budget state the same
+conditions, so a condition has one index in all of them. A script that
 `<name>_python` runs ([looks.md](../looks.md#name_python)):
 
-1. pairs the calls by condition and seed across the queries;
-2. computes each sample's figure as the expectation writes it, such as the
-   charge pump's `vbp.at[2] - vbp.at[1] - (vbn.at[2] - vbn.at[1])`;
-3. computes the budget's figures from them.
+1. joins the two tables on query and call, and keeps the calls of the budget's
+   measure, `runs`;
+2. pairs the calls by condition index and seed across the queries;
+3. computes each sample's figure from its fields as the expectation writes it,
+   such as the charge pump's `vbp.at[2] - vbp.at[1] - (vbn.at[2] - vbn.at[1])`.
+   A measured call may still leave a field unset (`value` null), which gives
+   that sample no figure;
+4. computes the budget's figures from them.
 
-Every standard deviation, variance and covariance below divides by `N - 1`.
+Every standard deviation, variance and covariance below is of at least two
+paired values and divides by `N - 1`. A share whose denominator is 0 is
+undefined, and the script reports it so, beside the spreads and the residual,
+which stay defined.
 
 | Figure | Definition | Notes |
 | -- | -- | -- |
 | Full spread | `sigma(y_full)`, times the expectation's factor | At the check's samples and conditions, the check's estimate; its 95% bound is the check's report's |
 | Isolated spread | `sigma(dy_g)`, and the mean shift `mean(dy_g)` | Equals `sigma(y_g)` where the baseline is alike at every seed; the mean shift surfaces second-order rectification |
-| Isolated share | `sigma(dy_g)^2 / sum_j sigma(dy_j)^2`, over a cover | Never over `sigma(dy_full)^2`: on 8–40 samples, cross terms make the two differ even in a linear circuit |
-| Projection share | `cov(dy_g, dy_full) / var(dy_full)`, over a cover | Can be negative or above 100%; the shares sum to `1 - cov(r, dy_full) / var(dy_full)`, so read them beside the residual |
+| Isolated share | `sigma(dy_g)^2 / sum_j sigma(dy_j)^2`, over a cover | Undefined where `sum_j sigma(dy_j)^2` is 0. Never over `sigma(dy_full)^2`: on 8–40 samples, cross terms make the two differ even in a linear circuit |
+| Projection share | `cov(dy_g, dy_full) / var(dy_full)`, over a cover | Undefined where `var(dy_full)` is 0. Can be negative or above 100%; the shares sum to `1 - cov(r, dy_full) / var(dy_full)`, so read them beside the residual |
 | Residual | `max_k abs(r(k))`, `rms(r)`, and `sqrt(sum_g sigma(dy_g)^2)` against `sigma(dy_full)` | Separates finite-sample cross terms from nonlinearity |
 | Spread without g | `sigma(y_without_g)` | `0` where g covers every varying device and the baseline is alike at every seed |
 | Marginal effect | `sigma(d_g)` and `rms(d_g)` | g's effect at the full mismatched operating point |
 
-A call that failed has no figures. A script reports each group's failed seeds
-and leaves out a figure that needs one, rather than dropping the seed from one
-group alone, which would break the pairing.
+A call that failed has no figures, and a measured call that left a field unset
+gives no figure of it. A script reports each group's seeds without a figure and
+leaves out every budget figure that needs one, rather than dropping the seed
+from one group alone, which would break the pairing.
 
 ## Compiler and simulation semantics
 
@@ -370,23 +384,30 @@ are identical under the same solver action inputs: the model set, the solver
 binary and its inputs
 ([decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel)).
 A sample's session is its PDK's chunk of seeds that holds it, whichever samples
-a query keeps ([looks.md](../looks.md#a-query-of-the-looks-own)), and the mask
-is part of its request.
+a query keeps ([looks.md](../looks.md#a-query-of-the-looks-own)), and the solver
+runs every seed of the chunk. The mask is an input of the compile action. It
+reaches a session's final request only through the deck that it compiles, as the
+final request holds the deck, its `.spiceinit` and its outputs (`batch.rs`).
 
 - **Analyses that share no session (`Tran`, `Dc`, `Noise`):** `deck::shares` is
   false, so each chunk of seeds is a session of its own:
   - The unmasked query's requests are the check's, at the check's conditions.
-  - Editing group B's paths leaves every other query's requests unchanged.
-  - Two masks that deal alike, such as `without` covering every varying device
-    and `only = []` on the same seeds, compile to one deck and deduplicate by
-    `deck::request_digest`.
+    Where the build maps paths and a cache holds the check's sessions, a cache
+    answers them.
+  - Editing group B's paths changes no other query's requests.
+  - Masks that deal alike compile to one deck, and their requests deduplicate by
+    `deck::request_digest`: `without` of every varying device and `only = []` on
+    the same seeds, or, of a fixture with two varying devices, `only` of one and
+    `without` of the other.
 - **Analyses that share sessions (`Op`, `Ac`):** `deck::shares` is true, and
   `batch.rs` merges a stage's fresh members that share a `preparation_merge`
-  key, which hashes the shared `.subckt` prefix, the seed seams and
-  `.spiceinit`. Distinct masks bind distinct `mm_*` in their `.subckt`s, so they
-  never merge into one session, and editing group B leaves every other query's
-  sessions unchanged. The unmasked query shares the check's session only where
-  its merged members are the check's, which `<name>_plan` reports
+  key, which hashes their shared deck lines (the `.subckt` prefix), the seed
+  seams and `.spiceinit`. Masks that deal differently bind different `mm_*` in
+  their `.subckt`s, so their members never merge. Masks that deal alike compile
+  to the same shared lines, so their members can merge. Editing group B
+  therefore changes another query's session only where B comes to deal as that
+  query does, or stops doing so. The unmasked query shares the check's session
+  only where its merged members are the check's, which `<name>_plan` reports
   ([looks.md](../looks.md#a-query-of-the-looks-own)).
 
 ## The look's part
@@ -410,8 +431,16 @@ is part of its request.
   compiles nothing, so whether a path names a device is the compile action's
   check, when the look's pool builds.
 - **`<name>_plan`** lists each call and first-round session as it does now, with
-  the mask among a call's condition as simulated.
+  the mask among a call's condition as simulated. `calls::chosen_calls`
+  (`ledare/spec/look/calls.rs`), which rebuilds each call's condition as
+  simulated apart from the planner, gains the mask too.
 - **The tables** need no new column: the query names the group.
+- **A `_library` target.** `ledare_look` names the block's checks, its check's
+  pool and its post-layout targets from `block.name` (`checks_name`,
+  `ledare/look.bzl`). The block's macro declares them under the block's name, so
+  a look of `:charge_pump_library` finds none today. Step 3 resolves a
+  `_library` target's companions by the block's name, so that a budget of an
+  unfinished block, a primary use, builds.
 
 ## Worked examples
 
@@ -492,13 +521,15 @@ ledare_look(
 
 `bazel run :skew_budget_python -- skew_budget.py` builds the schematic's tables
 and runs the script on them. The `_postlayout` target does the same on the
-extracted netlist. `full` plans the check's 40 samples, whose sessions are the
-check's, so only the four masked queries and the single baseline sample solve.
-The script computes each sample's skew from the four `signals` fields, then the
-isolated spreads, the shares over the cover of `feet`, `first_gates`, `caps` and
-`rest`, and the residual. Comparing the two netlists' tables shows how each
-group's spread moved from schematic to extracted. If the residual grows after
-layout, the same file with `without` queries added shows the interactions.
+extracted netlist. `full` plans the check's 40 samples, whose requests are the
+check's: where the build maps paths and a cache holds the check's sessions, a
+cache answers them. The four masked queries solve 40 samples each, in their
+PDK's chunks of seeds, and the baseline one chunk. The script computes each
+sample's skew from the four `signals` fields, then the isolated spreads, the
+shares over the cover of `feet`, `first_gates`, `caps` and `rest`, and the
+residual. Comparing the two netlists' tables shows how each group's spread moved
+from schematic to extracted. If the residual grows after layout, the same file
+with `without` queries added shows the interactions.
 
 ### Comparator, by leaving each child out
 
@@ -535,7 +566,8 @@ look(
 
 `without_pump` keeps `XA`'s raw offset driving the cancellation, so
 `d_XC(k) = y_full(k) - y_without_pump(k)` is the pump's share at the real
-excursion, read from `runs.offset` alone.
+excursion. The type extracts every field of each call; the script reads the
+`offset` field of measure `runs` and ignores the rest.
 
 ## Where the code stands
 
@@ -570,8 +602,11 @@ Read at commit `71ca6043e`.
   to a test with no expectations, which `plan.rs` plans with each sample's
   condition from `conditions::monte_carlo`, `mismatch = true`, and
   `Condition::proto` crosses to the compiler. A look's own pool is a spec pool's
-  rule given the look (`ledare/spec/simulation.bzl`); `ledare_look`
-  (`ledare/look.bzl`) takes any block target with a spec.
+  rule given the look (`ledare/spec/simulation.bzl`). `ledare_look`
+  (`ledare/look.bzl`) takes a block target with a spec, and names the block's
+  checks and pools from the target's name (`checks_name`). `calls::chosen_calls`
+  (`ledare/spec/look/calls.rs`) rebuilds each call's condition as simulated for
+  `<name>_plan`.
 - **By hand.** Each ngspice PDK's `ngspice_session_deck` lists a pool's
   sessions, writes one's deck and runs it with the bundled ngspice
   ([simulations.md](../simulations.md#running-a-sessions-deck-by-hand)).
@@ -609,28 +644,35 @@ existing simulation request, session digest or spec report.
    - `gf180mcuD`'s stress read-back verified in both sign passes, of selected
      and of excluded stressed MOSFETs;
    - a transient cohort whose unmasked requests equal the check's and whose
-     other groups' requests don't change when one group's paths do, and an OP or
-     AC cohort in which distinct masks never merge into one session.
+     other groups' requests don't change when one group's paths do;
+   - an OP or AC cohort in which masks that deal differently never merge into
+     one session, and masks that deal alike (`only` of one device and `without`
+     of the other, in a fixture with two varying devices) compile to the same
+     shared lines.
 
    Record the mask in the decisions (below).
 
 3. **`only` and `without` on a look's `monte_carlo(...)`.** The reader, the
    printer and the format's `MonteCarlo` message; the spec reader's refusal;
-   lowering; and the runner's condition and its proto. Tests:
+   lowering; the runner's condition and its proto; `calls::chosen_calls`; and
+   `ledare_look`'s resolution of a `_library` target's companions. Tests:
 
    - the reader's and printer's round trip and refusals (both keywords,
      `without = []`, a duplicate, a path under another, a path's syntax), and a
      spec's refusal of either keyword;
    - `spec_lowered` and the planner: a masked population's conditions carry the
-     mask to the compiler, and a check's plans are unchanged (the solver gate's
-     `pool_gate` comparison against main);
+     mask to the compiler. A check's plans are unchanged: the solver gate's
+     `pool_gate` compares the pools that exist on both revisions, as the new
+     looks' pools exist on one alone and the look tests below cover them;
    - in `ledare/tests/look_test`, cheap enough for `//...`, a look of a fixture
-     with two varying devices: a full query, the baseline at `seeds = [1]`, each
-     device alone, and `without` each. The test reads the tables and shows a
-     baseline without spread; each device alone equal, seed for seed, to
-     `without` the other, as the two deal alike; and the full query's sessions
-     in the check's first round;
-   - a look of an unfinished block's `_library` target.
+     with two varying devices: a full query, a baseline at `seeds = [1]` and
+     another at every seed, each device alone, and `without` each. The test
+     reads the tables and shows the one-seed baseline's single call for each
+     condition, the every-seed baseline's equal figures, each device alone
+     equal, seed for seed, to `without` the other, as the two deal alike, and
+     the full query's sessions in the check's first round;
+   - a look of an unfinished block's `_library` target through the public macro,
+     of the schematic and with `postlayout = True`.
 
    Document a budget in [looks.md](../looks.md), in a section of its own with a
    checked example of the StrongARM's offset: the input pair (`DUT/M1`,
@@ -651,9 +693,12 @@ existing simulation request, session digest or spec report.
 - **[decisions/specs.md](../internal/decisions/specs.md#monte-carlo-statistics)
   (step 3):** a look's `monte_carlo(...)` may say which devices vary, and a
   spec's may not, for the reasons in [Why a look](#why-a-look). The look entries
-  on a query that simulates gain the mask. *"Monte Carlo statistics are checked
-  by their confidence bounds"* and qualification's zero-spread refusal are
-  unchanged.
+  on a query that simulates gain the mask, and so do the entry on a look's file
+  (*"A look is a third kind of file of the format's, ..."*), which gives looks
+  the spec's `monte_carlo(...)`, and the condition protocol's (*"A condition
+  crosses as every field of `Condition` in `CompileInputs.calls`, ..."*).
+  *"Monte Carlo statistics are checked by their confidence bounds"* and
+  qualification's zero-spread refusal are unchanged.
 
 ## Decided
 
