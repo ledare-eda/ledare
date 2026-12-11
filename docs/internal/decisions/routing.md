@@ -11844,13 +11844,15 @@ one via can stand on both: their windows overlap across by an escape's width at
 least (expansion/opposing.rs, `aligned`: each escape holds the via at its own
 place across, which the lowering keeps within its window shrunk by half the
 layer's least width each side). Of the rest, the expansion pairs two that are in
-no brackets with a column, each the other's nearest across of the other row's
-(`nearest`), as a construction; a join that pairs with none, as one in brackets
-with a column (the proposal's v1 scope keeps bracketed joins unconditional) or
-one whose two nearest stand alike or whose nearest prefers another, takes a via
-of its own. It names no PDK figure to pair them: whether the two join on one via
-aligned, on one via at one join that the other's escape reaches along the track,
-or on a via each, is the lowering's choice, by the PDK's own rules
+no brackets with a column and in no group holding a terminal on the wire's own
+metal (`Pin` stop, which `Via.on` cannot name), each the other's nearest across
+of the other row's (`nearest`), as a construction; a join that pairs with none,
+as one in brackets with a column (the proposal's v1 scope keeps bracketed joins
+unconditional), one sharing a group with a pin stop, or one whose two nearest
+stand alike or whose nearest prefers another, takes a via of its own. It names
+no PDK figure to pair them: whether the two join on one via aligned, on one via
+at one join that the other's escape reaches along the track, or on a via each,
+is the lowering's choice, by the PDK's own rules
 (proposals/lowering_construction_choices.md, step 4; "Where a routing topology
 is a design choice, ..." and "A site's writer instantiates it from the
 construction catalogue, ..."). A wire of the two joins alone, with no column,

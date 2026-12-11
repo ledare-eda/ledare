@@ -1463,6 +1463,15 @@ impl Expander<'_> {
                 single_y.insert(seg.name.clone());
             }
         }
+        // An `ON_TRACK` opposing pair's via slots land on its horizontal run
+        // via `Via.on`, so `mirror_x` pairs naming them hold the two runs at
+        // one height even before `constructions()` builds the sites/fallbacks.
+        for o in &self.opposing {
+            if o.family == constructions::ON_TRACK && o.track.is_some() {
+                single_y.insert(constructions::slot_name(&o.site, "upper_via"));
+                single_y.insert(constructions::slot_name(&o.site, "lower_via"));
+            }
+        }
         let mut parent: BTreeMap<String, String> =
             single_y.iter().map(|n| (n.clone(), n.clone())).collect();
         let find = |parent: &mut BTreeMap<String, String>, start: &str| -> String {
@@ -1543,6 +1552,23 @@ impl Expander<'_> {
                     }
                 }
                 _ => {}
+            }
+        }
+        for o in &self.opposing {
+            if o.family == constructions::ON_TRACK
+                && let Some((left, right)) = &o.track
+            {
+                for slot in [
+                    constructions::slot_name(&o.site, "upper_via"),
+                    constructions::slot_name(&o.site, "lower_via"),
+                ] {
+                    if single_y.contains(left) {
+                        unite(&mut parent, &slot, left);
+                    }
+                    if single_y.contains(right) {
+                        unite(&mut parent, &slot, right);
+                    }
+                }
             }
         }
         for d in &self.graph.distances {

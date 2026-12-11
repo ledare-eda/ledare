@@ -536,10 +536,36 @@ impl<'a> Expander<'a> {
                 }
             }
         }
+        // A group that holds a terminal on the wire's own metal (which enters
+        // the run as a `Pin` stop, not a via, junction or boundary): `Via.on`
+        // cannot name a `Pin` endpoint (`proofs.rs`), so pairs in such a group
+        // keep ordinary vias rather than landing via a construction site.
+        let pin_groups: BTreeSet<Option<usize>> = taken
+            .iter()
+            .enumerate()
+            .filter(|&(k, t)| {
+                if t.side.is_some() || t.foot.is_some() {
+                    return false;
+                }
+                let bottom = self.metal(layer_of(t.contact));
+                match rises.get(&k) {
+                    None => top.is_some() && top == bottom,
+                    Some(&via) => {
+                        let column = self.variant.via(via).column;
+                        bottom.is_some() && self.metal(&self.variant.column(column).layer) == bottom
+                    }
+                }
+            })
+            .map(|(_, t)| group_of(t))
+            .collect();
         let mut candidates: Vec<(usize, usize, i64)> = Vec::new();
         if run.wire.is_some() {
-            let free =
-                |k: usize| !in_brackets(k) && !rises.contains_key(&k) && !aligned.contains(&k);
+            let free = |k: usize| {
+                !in_brackets(k)
+                    && !rises.contains_key(&k)
+                    && !aligned.contains(&k)
+                    && !pin_groups.contains(&group_of(&taken[k]))
+            };
             for (k, lower) in taken.iter().enumerate() {
                 if !free(k) || !below_wire(lower) {
                     continue;

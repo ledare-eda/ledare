@@ -893,3 +893,65 @@ fn a_mirror_x_of_a_direct_pair_and_an_aligned_shared_via_is_refused() {
         drawn(&label, placed);
     }
 }
+
+#[test]
+fn a_mirror_y_about_a_track_of_mirror_x_paired_opposing_wires_draws() {
+    // Two `ON_TRACK` opposing-join wires on `t_mid`, kept as `ON_TRACK`
+    // because `mirror_y(..., about = t_mid)` names `t_mid`, whose heights
+    // `mirror_x()` ties through their construction via slots: `anchor_about_track`
+    // must unite each slot with its run so `t_mid` resolves as one height
+    // rather than being refused as two separate runs, and the diagram lowers
+    // and draws cleanly on both PDKs.
+    let (devices, pairs) = halves();
+    let columns = "\
+                vss_c := column(\"vss\"),\n\
+                a := column(\"vss\"),\n\
+                c := column(\"vss\"),\n";
+    let tracks = "\
+                ta := track(wire(\"vss\", vss_c, a, layer = \"m4\")),\n\
+                t_mid := track(wire(\"g\", gate(left(upper), \"g\"), gate(left(lower), \"g\")), \
+                 wire(\"g\", gate(right(upper), \"g\"), gate(right(lower), \"g\"))),\n\
+                tc := track(wire(\"vss\", vss_c, c, layer = \"m4\")),\n";
+    let symmetry = "\
+                mirror_x(),\n\
+                mirror_y(columns = {a: c}, within = [ta, tc], about = t_mid),\n";
+    for pdk in PDKS {
+        let label = format!("{pdk} mirror_y about track of mirror_x-paired opposing wires");
+        let text = format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                right_end(upper, lower, ground),
+{columns}            ],
+            rows = [
+                upper := row(\"MG1 MSA | MSB MG2\", sd = \"up\"),
+{tracks}                lower := row(\"MG0 MSC | MSD MG3\", sd = \"down\"),
+                ground := rail(\"vss\", vss_c),
+            ],
+            symmetry = [
+{symmetry}            ],
+        ),
+    ],
+)
+"
+        );
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place(&tag, pdk, &text, &devices, &pairs);
+        let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
+        assert_eq!(sites(&expanded).len(), 2, "{label}: {:?}", sites(&expanded));
+        let graph = expanded.graph.as_option().unwrap();
+        assert!(
+            graph.correspondences.iter().any(|corr| {
+                corr.pairs
+                    .iter()
+                    .any(|p| p.first == p.second && p.first.starts_with("t_mid."))
+            }),
+            "{label}: expected self-pair anchoring mirror_y to t_mid in {:?}",
+            graph.correspondences
+        );
+        let (chosen, _) = drawn(&label, placed);
+        assert_eq!(chosen.len(), 2, "{label}: {chosen:?}");
+    }
+}

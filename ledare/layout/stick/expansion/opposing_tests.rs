@@ -371,3 +371,104 @@ fn an_order_of_the_wires_track_keeps_its_run() {
         }
     }
 }
+
+#[test]
+fn a_pair_beside_a_pin_on_the_wires_own_metal_keeps_ordinary_vias() {
+    // A wire taking two offset transistor joins on m1 and a neighbouring
+    // frame's passive terminal on the wire's own metal, m2 (`Pin` stop):
+    // `Via.on` cannot name a `Pin`, so when the passive terminal shares a
+    // group with the pair, the pair keeps ordinary vias instead of forming a
+    // site or fallback landing on the `Pin`. Separating them with a column
+    // puts the pair in its own group, where it still opens a site.
+    let layout_with = |wire: &str, col: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+{col}                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row(\"M9\", sd = \"down\"),
+                t_vss := track({wire}),
+                lower := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(cap),
+                right_end(cap),
+            ],
+            rows = [
+                cap := capacitors(\"C1\", contacts = \"left\"),
+            ],
+        ),
+    ],
+    align = \"top\",
+)
+"
+        )
+    };
+    let edit_rows = |rows: &mut Rows| {
+        for c in rows.rows.iter_mut().flat_map(|r| r.contacts.iter_mut()) {
+            let rect = c.shape.get_or_insert_default().rect.get_or_insert_default();
+            let width = rect.x1 - rect.x0;
+            match c.name.as_str() {
+                "upper.vss.sd.0" => {
+                    rect.x0 = 0;
+                    rect.x1 = width;
+                }
+                "lower.vss.sd.0" => {
+                    rect.x0 = 300;
+                    rect.x1 = 300 + width;
+                }
+                name if name.starts_with("cap.C1.") => {
+                    c.shape.get_or_insert_default().layer = "m2".into();
+                }
+                _ => {}
+            }
+        }
+    };
+    let same_group = layout_with(
+        "wire(\"vss\", contacts(upper, \"vss\"), contacts(lower, \"vss\"), contacts(cap, \"vss\"))",
+        "",
+    );
+    let (found, _) = expanded_on_edited_facts(&same_group, edit_rows, |_| {})
+        .unwrap_or_else(|said| panic!("{said:?}"));
+    closed(&found);
+    let graph = found.graph.as_option().unwrap();
+    assert!(
+        graph.segments.iter().any(|s| {
+            s.layer == "m2" && (s.start.starts_with("cap.C1.") || s.end.starts_with("cap.C1."))
+        }),
+        "expected cap.C1 Pin stop directly on the m2 run: {:?}",
+        graph.segments
+    );
+    assert!(
+        graph.sites.is_empty(),
+        "pair sharing a group with a Pin stop must keep ordinary vias: {:?}",
+        graph.sites
+    );
+    assert!(found.constructions.is_empty(), "{:?}", found.constructions);
+    for n in &graph.nodes {
+        if let Some(graph_rust_proto::ledare::routing::node::Kind::Via(v)) = &n.kind {
+            assert!(
+                v.on.as_option().is_none(),
+                "unexpected Via.on naming a Pin: {v:?}"
+            );
+        }
+    }
+
+    let separated = layout_with(
+        "wire(\"vss\", contacts(upper, \"vss\"), contacts(lower, \"vss\"), c, contacts(cap, \"vss\"))",
+        "                c := column(\"vss\", to = \"top\"),\n",
+    );
+    let (found, _) = expanded_on_edited_facts(&separated, edit_rows, |_| {})
+        .unwrap_or_else(|said| panic!("{said:?}"));
+    closed(&found);
+    let graph = found.graph.as_option().unwrap();
+    assert_eq!(graph.sites.len(), 1, "{:?}", graph.sites);
+    assert_eq!(graph.sites[0].family, "opposing_joins_on_track");
+}

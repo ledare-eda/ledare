@@ -13,8 +13,10 @@
 //! share the upper one's via, unconditionally, where their windows stand
 //! aligned for one via over both ([`aligned`]): the one via fits by the
 //! lowering's own rule of an escape's place. Of the rest, a run pairs two in
-//! no brackets with a column, each the other's nearest across of the other
-//! row's ([`nearest`]); a join that pairs with none takes a via of its own.
+//! no brackets with a column and in no group that holds a terminal on the
+//! wire's own metal (`Pin` stop, which `Via.on` cannot name), each the other's
+//! nearest across of the other row's ([`nearest`]); a join that pairs with none
+//! takes a via of its own.
 //! The run names no PDK figure to pair them: whether the two join on one via
 //! that the other's escape reaches along the track or on a via each is the
 //! lowering's to choose, by the PDK's own rules.
