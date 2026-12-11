@@ -89,6 +89,8 @@ fn cross_held_keeps_same_layer_orders_independent_when_cross_layer_clears() {
         site: "s1",
         shapes: vec![(&a_l1, false), (&a_l2, false)],
         boxes: &a_boxes,
+        order_shapes: vec![(&a_l1, false), (&a_l2, false)],
+        order_boxes: &a_boxes,
         clusters: &clusters,
         widths: &widths,
     };
@@ -97,6 +99,8 @@ fn cross_held_keeps_same_layer_orders_independent_when_cross_layer_clears() {
         site: "s2",
         shapes: vec![(&b_l1, false), (&b_l2, false)],
         boxes: &b_boxes,
+        order_shapes: vec![(&b_l1, false), (&b_l2, false)],
+        order_boxes: &b_boxes,
         clusters: &clusters,
         widths: &widths,
     };
@@ -140,10 +144,12 @@ fn cross_held_keeps_same_layer_orders_independent_when_cross_layer_clears() {
     let b_boxes_f = precompute_boxes(&mut free_c, &b_shapes).expect("b boxes");
     let first_f = Side {
         boxes: &a_boxes_f,
+        order_boxes: &a_boxes_f,
         ..first
     };
     let second_f = Side {
         boxes: &b_boxes_f,
+        order_boxes: &b_boxes_f,
         ..second
     };
     let mut out_f = Ordering::default();
@@ -279,6 +285,8 @@ fn cross_held_unlayered_order_matches_draw_grid_floor_on_zero_spacing_pairs() {
         site: "s1",
         shapes: vec![(&a_l1, false), (&a_l3, false)],
         boxes: &a_boxes_t,
+        order_shapes: vec![(&a_l1, false), (&a_l3, false)],
+        order_boxes: &a_boxes_t,
         clusters: &clusters,
         widths: &widths,
     };
@@ -287,6 +295,8 @@ fn cross_held_unlayered_order_matches_draw_grid_floor_on_zero_spacing_pairs() {
         site: "s2",
         shapes: vec![(&b_l2, false)],
         boxes: &b_boxes_t,
+        order_shapes: vec![(&b_l2, false)],
+        order_boxes: &b_boxes_t,
         clusters: &clusters,
         widths: &widths,
     };
@@ -352,10 +362,12 @@ fn cross_held_unlayered_order_matches_draw_grid_floor_on_zero_spacing_pairs() {
     let b_boxes_w = precompute_boxes(&mut c_wide, &b_shapes).expect("b boxes");
     let first_w = Side {
         boxes: &a_boxes_w,
+        order_boxes: &a_boxes_w,
         ..first_t
     };
     let second_w = Side {
         boxes: &b_boxes_w,
+        order_boxes: &b_boxes_w,
         ..second_t
     };
     let mut out_w = Ordering::default();
@@ -426,6 +438,8 @@ fn cross_held_skips_same_layer_group_when_each_pair_already_clears_on_its_own_si
         site: "s1",
         shapes: vec![(&a_left, false), (&a_right, false)],
         boxes: &a_boxes,
+        order_shapes: vec![(&a_left, false), (&a_right, false)],
+        order_boxes: &a_boxes,
         clusters: &clusters,
         widths: &widths,
     };
@@ -434,6 +448,8 @@ fn cross_held_skips_same_layer_group_when_each_pair_already_clears_on_its_own_si
         site: "s2",
         shapes: vec![(&b_mid, false)],
         boxes: &b_boxes,
+        order_shapes: vec![(&b_mid, false)],
+        order_boxes: &b_boxes,
         clusters: &clusters,
         widths: &widths,
     };
@@ -453,6 +469,336 @@ fn cross_held_skips_same_layer_group_when_each_pair_already_clears_on_its_own_si
         constraints.sums()
     );
     assert!(out.taken.is_empty());
+}
+
+#[test]
+fn cross_held_uses_assembled_order_extents_including_wire_caps() {
+    // Exercise REAL `graph_footprints::assembled` (`OrderSpaces`) for both
+    // Decide (`own_order_shapes` + `cross_held`) and Draw
+    // (`graph_rows::order_differences`).
+    // Via `a` (`l1` -> `l2`, centered at (20, 20)) has 40x40 physical pads
+    // ending at x = 40, plus an incident 180 nm wide `l2` segment whose wire
+    // cap in `OrderSpaces.extents["a"]` reaches x = 110. Junction `b` on `l3`
+    // (40 nm wires, y in [0, 40]) has left edge `b.x - 20`. With 20 nm l1-l3
+    // spacing and 0 nm l2-l3 spacing on a 5 nm grid, Draw's unlayered order
+    // requires `b.x - 20 >= 115` (`b.x >= 135`), not `b.x - 20 >= 60`.
+    use geometry::Rect;
+    use graph_rust_proto::ledare::routing::{
+        Junction, Pin, Segment, Via, node::Kind as NodeKind, pin::NativeArea,
+        segment::Direction as SegDir,
+    };
+    use request::Request;
+
+    let pdk = Pdk {
+        name: "synthetic".into(),
+        grid_nm: 5,
+        layout: MessageField::some(LayoutRules {
+            layers: vec![
+                Layer {
+                    name: "l1".into(),
+                    min_width_nm: 40,
+                    min_space_nm: 50,
+                    ..Default::default()
+                },
+                Layer {
+                    name: "l2".into(),
+                    min_width_nm: 40,
+                    min_space_nm: 50,
+                    ..Default::default()
+                },
+                Layer {
+                    name: "l3".into(),
+                    min_width_nm: 40,
+                    min_space_nm: 50,
+                    ..Default::default()
+                },
+            ],
+            metals: vec!["l1".into(), "l2".into(), "l3".into()],
+            cuts: vec![
+                Cut {
+                    name: "v12".into(),
+                    below: vec!["l1".into()],
+                    above: "l2".into(),
+                    size_nm: 20,
+                    space_nm: 20,
+                    ..Default::default()
+                },
+                Cut {
+                    name: "v23".into(),
+                    below: vec!["l2".into()],
+                    above: "l3".into(),
+                    size_nm: 20,
+                    space_nm: 20,
+                    ..Default::default()
+                },
+            ],
+            rules: vec![
+                Rule {
+                    layer: "l1".into(),
+                    other: "v12".into(),
+                    enclosure_nm: Some(10),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "l2".into(),
+                    other: "v12".into(),
+                    enclosure_nm: Some(10),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "l2".into(),
+                    other: "v23".into(),
+                    enclosure_nm: Some(10),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "l3".into(),
+                    other: "v23".into(),
+                    enclosure_nm: Some(10),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "l1".into(),
+                    other: "l3".into(),
+                    space_nm: Some(20),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let tech = Tech::new(pdk.clone()).expect("synthetic assembled tech");
+
+    let run_case = |pb_x1: i64| {
+        let mut pins = Ordered::new();
+        pins.insert(
+            "pa".into(),
+            Shape::new("l1", Rect::checked(0, 0, 40, 40).unwrap(), "na"),
+        );
+        pins.insert(
+            "pa_top".into(),
+            Shape::new("l2", Rect::checked(-70, 300, 110, 500).unwrap(), "na"),
+        );
+        pins.insert(
+            "pb_bot".into(),
+            Shape::new("l3", Rect::checked(55, -200, pb_x1, -160).unwrap(), "nb"),
+        );
+        pins.insert(
+            "pb_right".into(),
+            Shape::new("l3", Rect::checked(400, 0, 440, 40).unwrap(), "nb"),
+        );
+        let pin_node = |name: &str| Node {
+            kind: Some(NodeKind::Pin(Box::new(Pin {
+                name: name.into(),
+                source: name.into(),
+                native_area: EnumValue::from(NativeArea::OFF),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let graph = Graph {
+            nodes: vec![
+                pin_node("pa"),
+                pin_node("pa_top"),
+                pin_node("pb_bot"),
+                pin_node("pb_right"),
+                Node {
+                    kind: Some(NodeKind::Via(Box::new(Via {
+                        name: "a".into(),
+                        bottom: "l1".into(),
+                        top: "l2".into(),
+                        at: Some("pa".into()),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Node {
+                    kind: Some(NodeKind::Junction(Box::new(Junction {
+                        name: "b".into(),
+                        layer: "l3".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            segments: vec![
+                Segment {
+                    name: "sa".into(),
+                    layer: "l2".into(),
+                    start: "a".into(),
+                    end: "pa_top".into(),
+                    direction: EnumValue::from(SegDir::UP),
+                    width: 180,
+                    ..Default::default()
+                },
+                Segment {
+                    name: "sb_up".into(),
+                    layer: "l3".into(),
+                    start: "pb_bot".into(),
+                    end: "b".into(),
+                    direction: EnumValue::from(SegDir::UP),
+                    width: 40,
+                    ..Default::default()
+                },
+                Segment {
+                    name: "sb_right".into(),
+                    layer: "l3".into(),
+                    start: "b".into(),
+                    end: "pb_right".into(),
+                    direction: EnumValue::from(SegDir::RIGHT),
+                    width: 40,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let req = Request {
+            rules: pdk.clone(),
+            circuit: request::Circuit {
+                name: "test".into(),
+                module: Default::default(),
+                edges: Ordered::new(),
+                cut: false,
+            },
+            stated: Vec::new(),
+            placed: request::Placed {
+                shapes: Vec::new(),
+                extent: None,
+                abutting: BTreeSet::new(),
+                pin_positions: Ordered::new(),
+                matched_terminals: HashSet::new(),
+                frozen: false,
+                native_rows: None,
+            },
+            graph: graph.clone(),
+            pins: pins.clone(),
+            objects: None,
+            widen: false,
+            completion: request::Rule::Rule,
+            parts: Default::default(),
+        };
+        let objects = Ordered::new();
+        let mut read = reading::read(&req, &graph, &pins, Some(&objects), &tech).expect("read");
+        let held_rows =
+            reading::rows_held(&req, &read.graph, &pins, &read.objects, true).expect("rows");
+        let mut asm = graph_footprints::assembled(
+            &mut read,
+            &held_rows,
+            &pins,
+            &[],
+            None,
+            true,
+            false,
+            false,
+            None,
+            metric::Native,
+        )
+        .expect("assembled");
+        // Verify physical footprints of `a` only reach x1 = 40, while assembled
+        // `OrderSpaces.extents["a"]` reaches x1 = 110 via `sa`'s l3 wire cap.
+        let a_phys: Vec<(Footprint, bool)> = asm
+            .footprints
+            .iter()
+            .filter(|f| f.object() == "a")
+            .map(|f| (f.clone(), false))
+            .collect();
+        let a_phys_boxes = precompute_boxes(&mut asm.constraints, &a_phys).expect("a phys");
+        assert_eq!(
+            a_phys_boxes.iter().filter_map(|b| b[2].1).max(),
+            Some(40),
+            "physical footprints of `a` alone end at x = 40"
+        );
+        let a_ord = own_order_shapes(&asm.order_spaces, &BTreeSet::from(["a".into()]));
+        let a_ord_boxes = precompute_boxes(&mut asm.constraints, &a_ord).expect("a ord");
+        assert_eq!(
+            a_ord_boxes.iter().filter_map(|b| b[2].1).max(),
+            Some(110),
+            "assembled extents of `a` must include sa's l3 wire cap reaching x = 110"
+        );
+        let b_ord = own_order_shapes(&asm.order_spaces, &BTreeSet::from(["b".into()]));
+        let b_ord_boxes = precompute_boxes(&mut asm.constraints, &b_ord).expect("b ord");
+        let spacing = Spacing {
+            tech: &tech,
+            spaced: &asm.read.spaced,
+        };
+        let clusters = Clusters::default();
+        let widths = &asm.order_spaces.widths;
+        let mut c = asm.constraints.copy_of_differences();
+        for g in ["$site.s1.0", "$site.s2.0"] {
+            c.add_row(row(vec![(g.into(), 1)], 1, Some(1), "active", &[], "", "").expect("row"));
+        }
+        c.objective.insert("b.x".into(), 1);
+        let first = Side {
+            guard: "$site.s1.0",
+            site: "s1",
+            shapes: a_phys.iter().map(|(f, r)| (f, *r)).collect(),
+            boxes: &a_phys_boxes,
+            order_shapes: a_ord.iter().map(|(f, r)| (f, *r)).collect(),
+            order_boxes: &a_ord_boxes,
+            clusters: &clusters,
+            widths,
+        };
+        let second = Side {
+            guard: "$site.s2.0",
+            site: "s2",
+            shapes: b_ord.iter().map(|(f, r)| (f, *r)).collect(),
+            boxes: &b_ord_boxes,
+            order_shapes: b_ord.iter().map(|(f, r)| (f, *r)).collect(),
+            order_boxes: &b_ord_boxes,
+            clusters: &clusters,
+            widths,
+        };
+        let mut out = Ordering::default();
+        cross_held(&mut c, &spacing, &first, &second, &clusters, &mut out).expect("cross_held");
+        let decide_res = c.solve().map(|v| v.into_iter().collect::<HashMap<_, _>>());
+        let l2r = SpatialOrder {
+            direction: EnumValue::from(Direction::LEFT_TO_RIGHT),
+            items: vec!["a".into(), "b".into()],
+            layers: Vec::new(),
+            own: true,
+            ..Default::default()
+        };
+        let draw_diffs =
+            graph_rows::order_differences(&asm.order_spaces, &l2r, "draw").expect("draw diffs");
+        let mut draw_c = asm.constraints.copy_of_differences();
+        for d in &draw_diffs {
+            draw_c
+                .add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")
+                .expect("draw diff");
+        }
+        if let Ok(ref pts) = decide_res {
+            let bx = pts["b.x"];
+            draw_c
+                .add("$zero", "b.x", bx, "at decide", &[], "")
+                .expect("pin bx");
+            draw_c
+                .add("b.x", "$zero", -bx, "at decide", &[], "")
+                .expect("pin bx");
+        }
+        let draw_res = draw_c.solve();
+        (out.taken.len(), decide_res, draw_res)
+    };
+
+    // Case 1: pb_bot in [55, 145] => b.x in [75, 125], b.x0 in [55, 105].
+    // Both Decide and Draw must reject coexistence because `a`'s assembled l3
+    // wire cap ends at 110 (needing b.x0 >= 115, i.e. b.x >= 135).
+    let (taken_tight, decide_tight, draw_tight) = run_case(145);
+    assert_eq!(taken_tight, 0, "Decide must not emit an infeasible order");
+    assert!(decide_tight.is_err(), "Decide must reject b.x in [75, 125]");
+    assert!(draw_tight.is_err(), "Draw must reject b.x in [75, 125]");
+
+    // Case 2: pb_bot in [55, 175] => b.x in [75, 155], b.x0 in [55, 135].
+    // Decide must emit the unlayered order and place b.x = 135 (b.x0 = 115),
+    // which Draw's order_differences accepts.
+    let (taken_wide, decide_wide, draw_wide) = run_case(175);
+    assert_eq!(taken_wide, 1, "Decide must emit unlayered LEFT_TO_RIGHT");
+    let pts = decide_wide.expect("Decide solves wide case");
+    assert_eq!(
+        pts["b.x"], 135,
+        "Decide must enforce Draw's 115 nm wire-cap floor (b.x = 135)"
+    );
+    draw_wide.expect("Draw must accept Decide's solved point");
 }
 
 fn synthetic_arrayed_cut_tech() -> Tech {
@@ -540,6 +886,7 @@ fn minimal_local(
         ties: Vec::new(),
         footprints,
         rooms: Vec::new(),
+        order_shapes: Vec::new(),
         choices: Vec::new(),
         coupled: Vec::new(),
         targets: Ordered::new(),

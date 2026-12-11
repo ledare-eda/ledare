@@ -1347,8 +1347,13 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             spaced: &read.spaced,
         };
         let mut live_boxes: Vec<Vec<Boxed>> = Vec::with_capacity(live.len());
+        let mut live_order_boxes: Vec<Vec<Boxed>> = Vec::with_capacity(live.len());
         for (x, &n) in live.iter().enumerate() {
             live_boxes.push(precompute_boxes(&mut probes[probe_of[&n]], &owned[x].1)?);
+            live_order_boxes.push(precompute_boxes(
+                &mut probes[probe_of[&n]],
+                &locals[n].order_shapes,
+            )?);
         }
         for (x, &n) in live.iter().enumerate() {
             for (y, &m) in live.iter().enumerate().skip(x + 1) {
@@ -1359,11 +1364,23 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                     owned[x].1.iter().map(|(f, r)| (f, *r)).collect();
                 let shapes_m: Vec<(&Footprint, bool)> =
                     owned[y].1.iter().map(|(f, r)| (f, *r)).collect();
+                let order_shapes_n: Vec<(&Footprint, bool)> = locals[n]
+                    .order_shapes
+                    .iter()
+                    .map(|(f, r)| (f, *r))
+                    .collect();
+                let order_shapes_m: Vec<(&Footprint, bool)> = locals[m]
+                    .order_shapes
+                    .iter()
+                    .map(|(f, r)| (f, *r))
+                    .collect();
                 let first = Side {
                     guard: &locals[n].guard,
                     site: &locals[n].choice[0].0,
                     shapes: shapes_n,
                     boxes: &live_boxes[x],
+                    order_shapes: order_shapes_n,
+                    order_boxes: &live_order_boxes[x],
                     clusters: &locals[n].clusters,
                     widths: locals[n].widths.as_ref().expect("live widths"),
                 };
@@ -1372,6 +1389,8 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                     site: &locals[m].choice[0].0,
                     shapes: shapes_m,
                     boxes: &live_boxes[y],
+                    order_shapes: order_shapes_m,
+                    order_boxes: &live_order_boxes[y],
                     clusters: &locals[m].clusters,
                     widths: locals[m].widths.as_ref().expect("live widths"),
                 };

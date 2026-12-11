@@ -312,15 +312,49 @@ pub fn offered_held<S: Solver + Clone>(
 }
 
 /// What one alternative brings to the pairs of two orbits' (`Side`): its
-/// binary, its site, its shapes and rooms with their precomputed bounds
-/// (`boxes`), its arrays' selection and its pieces' widths.
+/// binary, its site, its own shapes and rooms with their precomputed bounds
+/// (`boxes`), its assembled Draw own-order extents (`order_shapes` and
+/// `order_boxes`, matching `graph_rows::order_differences` for `own: true`),
+/// its arrays' selection and its pieces' widths.
 pub struct Side<'a> {
     pub guard: &'a str,
     pub site: &'a str,
     pub shapes: Vec<(&'a Footprint, bool)>,
     pub boxes: &'a [Boxed],
+    pub order_shapes: Vec<(&'a Footprint, bool)>,
+    pub order_boxes: &'a [Boxed],
     pub clusters: &'a Clusters,
     pub widths: &'a PieceWidths,
+}
+
+/// Extract Draw's own-order footprints and rooms (`SpatialOrder { own: true }`)
+/// for `items` directly from `spaces` (`own` if present, else `extents` +
+/// `rooms`), matching `graph_rows::order_differences`.
+pub(crate) fn own_order_shapes(
+    spaces: &OrderSpaces<'_>,
+    items: &BTreeSet<String>,
+) -> Vec<(Footprint, bool)> {
+    let mut out = Vec::new();
+    for (name, ext) in spaces.extents.iter() {
+        if !items.contains(name) {
+            continue;
+        }
+        if let Some(own) = spaces.own.get(name) {
+            for f in own {
+                out.push((f.clone(), false));
+            }
+        } else {
+            for f in ext {
+                out.push((f.clone(), false));
+            }
+            if let Some(rs) = spaces.rooms.get(name) {
+                for f in rs {
+                    out.push((f.clone(), true));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// A footprint's box, each edge's least and most from the origin.
@@ -473,36 +507,71 @@ pub fn cross_held<S: Solver + Clone>(
     for (j, &(b, _)) in second.shapes.iter().enumerate() {
         second_by_obj.setdefault(b.object(), Vec::new).push(j);
     }
+    let mut first_order_by_obj: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, &(a, _)) in first.order_shapes.iter().enumerate() {
+        first_order_by_obj.entry(a.object()).or_default().push(i);
+    }
+    let mut second_order_by_obj: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (j, &(b, _)) in second.order_shapes.iter().enumerate() {
+        second_order_by_obj.entry(b.object()).or_default().push(j);
+    }
     const DIRS: [(Direction, bool); 4] = [
         (Direction::LEFT_TO_RIGHT, true),
         (Direction::LEFT_TO_RIGHT, false),
         (Direction::BOTTOM_TO_TOP, true),
         (Direction::BOTTOM_TO_TOP, false),
     ];
-    let dir_edges = |d: usize, i: usize, j: usize| -> (&Expr, Bounds, &Expr, Bounds) {
-        let a = first.shapes[i].0;
-        let b = second.shapes[j].0;
-        let ab = &boxes_first[i];
-        let bb = &boxes_second[j];
+    fn dir_edges_of<'a>(
+        d: usize,
+        a: &'a Footprint,
+        ab: &Boxed,
+        b: &'a Footprint,
+        bb: &Boxed,
+    ) -> (&'a Expr, Bounds, &'a Expr, Bounds) {
         match d {
             0 => (&a.x1, ab[2], &b.x0, bb[0]),
             1 => (&b.x1, bb[2], &a.x0, ab[0]),
             2 => (&a.y1, ab[3], &b.y0, bb[1]),
             _ => (&b.y1, bb[3], &a.y0, ab[1]),
         }
-    };
+    }
     let pair_holds = |d: usize, i: usize, j: usize, gap: i128| -> bool {
-        let (_, (_, low_most), _, (high_least, _)) = dir_edges(d, i, j);
+        let (_, (_, low_most), _, (high_least, _)) = dir_edges_of(
+            d,
+            first.shapes[i].0,
+            &boxes_first[i],
+            second.shapes[j].0,
+            &boxes_second[j],
+        );
         high_least.zip(low_most).is_some_and(|(h, l)| h - l >= gap)
     };
-    let pair_can = |d: usize, i: usize, j: usize, gap: i128| -> bool {
-        let (_, (low_least, _), _, (_, high_most)) = dir_edges(d, i, j);
+    let order_holds = |d: usize, i: usize, j: usize, gap: i128| -> bool {
+        let (_, (_, low_most), _, (high_least, _)) = dir_edges_of(
+            d,
+            first.order_shapes[i].0,
+            &first.order_boxes[i],
+            second.order_shapes[j].0,
+            &second.order_boxes[j],
+        );
+        high_least.zip(low_most).is_some_and(|(h, l)| h - l >= gap)
+    };
+    let order_can = |d: usize, i: usize, j: usize, gap: i128| -> bool {
+        let (_, (low_least, _), _, (_, high_most)) = dir_edges_of(
+            d,
+            first.order_shapes[i].0,
+            &first.order_boxes[i],
+            second.order_shapes[j].0,
+            &second.order_boxes[j],
+        );
         high_most.zip(low_least).is_none_or(|(h, l)| h - l >= gap)
     };
     let clusters = [first.clusters, second.clusters, cross];
     let widths = [first.widths, second.widths];
     for (&obj_a, idxs_a) in first_by_obj.iter() {
         for (&obj_b, idxs_b) in second_by_obj.iter() {
+            if obj_a == obj_b {
+                continue;
+            }
             let mut same_layer: Ordered<String, Vec<ShapeGap>> = Ordered::new();
             let mut cross_layer: Vec<ShapeGap> = Vec::new();
             for &i in idxs_a {
@@ -546,15 +615,19 @@ pub fn cross_held<S: Solver + Clone>(
                     .map(|(layer, _)| vec![layer.clone()])
                     .collect()
             };
+            let order_a = first_order_by_obj.get(obj_a).map_or(&[][..], Vec::as_slice);
+            let order_b = second_order_by_obj
+                .get(obj_b)
+                .map_or(&[][..], Vec::as_slice);
             for layers in candidate_layers {
                 let mut enforced: Vec<ShapeGap> = Vec::new();
-                for &i in idxs_a {
-                    for &j in idxs_b {
+                for &i in order_a {
+                    for &j in order_b {
                         if let Some(kept) = order_draw_gap(
                             spacing,
                             &layers,
-                            first.shapes[i],
-                            second.shapes[j],
+                            first.order_shapes[i],
+                            second.order_shapes[j],
                             &clusters,
                             widths,
                         )? {
@@ -563,7 +636,7 @@ pub fn cross_held<S: Solver + Clone>(
                     }
                 }
                 let open: Vec<usize> = (0..4)
-                    .filter(|&d| enforced.iter().all(|&(i, j, gap)| pair_can(d, i, j, gap)))
+                    .filter(|&d| enforced.iter().all(|&(i, j, gap)| order_can(d, i, j, gap)))
                     .collect();
                 let what = if layers.is_empty() {
                     format!("{obj_a} and {obj_b}")
@@ -600,10 +673,16 @@ pub fn cross_held<S: Solver + Clone>(
                         format!("{OWN}order.{n}.{k}")
                     };
                     for &(i, j, gap) in &enforced {
-                        if pair_holds(d_idx, i, j, gap) {
+                        if order_holds(d_idx, i, j, gap) {
                             continue;
                         }
-                        let (low, _, high, _) = dir_edges(d_idx, i, j);
+                        let (low, _, high, _) = dir_edges_of(
+                            d_idx,
+                            first.order_shapes[i].0,
+                            &first.order_boxes[i],
+                            second.order_shapes[j].0,
+                            &second.order_boxes[j],
+                        );
                         let d = Wide::new(
                             &low.variable,
                             &high.variable,
