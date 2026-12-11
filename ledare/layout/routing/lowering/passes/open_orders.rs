@@ -1100,6 +1100,13 @@ pub struct Candidating<'a> {
     /// segment may run on out of the plate's reach from a leg's foot, which
     /// the proof lets it, but a via's pad, wider, seldom does.
     pub vias: &'a BTreeSet<String>,
+    /// Whether `kept_spaces` skips a netless bound's rectangle when
+    /// `constraints` prove the routing shape overlaps it in every admitted
+    /// placement. Enabled for site alternatives (`offered_pairs`), where an
+    /// offered pair with no feasible relation rules the alternative out; left
+    /// disabled for plain graphs (`opened_orders`), which preserve the
+    /// ruled-out relations for failure diagnostics (`plate_reach_words`).
+    pub skip_overlapping_netless_bounds: bool,
 }
 
 /// Two shapes that the separation proof lacks apart, by their owners and
@@ -1563,10 +1570,11 @@ fn order_candidates<S: Solver + Clone>(
         &routing,
         given.one,
         |a, object, space| {
-            if given
-                .objects
-                .get(object.object())
-                .is_some_and(|o| o.net.is_empty())
+            if given.skip_overlapping_netless_bounds
+                && given
+                    .objects
+                    .get(object.object())
+                    .is_some_and(|o| o.net.is_empty())
                 && proven(constraints, &object.x1, &a.x0, 1, false)?
                 && proven(constraints, &a.x1, &object.x0, 1, false)?
                 && proven(constraints, &object.y1, &a.y0, 1, false)?
@@ -1717,7 +1725,7 @@ pub fn opened_orders<S: Solver + Clone>(
         .filter(|o| !held.iter().any(|h| same_order(h, o)))
         .cloned()
         .collect();
-    let (mut forced, mut pairs, run_ends) = candidates_found(constraints, given, &others)?;
+    let (mut forced, mut pairs, run_ends) = candidates_found(constraints, given, &others, false)?;
     opened_found(
         constraints,
         given,
@@ -1735,6 +1743,7 @@ fn candidates_found<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     given: &Opening<'_>,
     others: &[SpatialOrder],
+    skip_overlapping_netless_bounds: bool,
 ) -> Result<
     (
         Vec<SpatialOrder>,
@@ -1851,6 +1860,7 @@ fn candidates_found<S: Solver + Clone>(
             widths: &given.order_spaces.widths,
             deck: &deck,
             vias: &vias,
+            skip_overlapping_netless_bounds,
         },
     )?;
     Ok((forced, pairs, run_ends))
@@ -2027,7 +2037,7 @@ pub fn offered_pairs<S: Solver + Clone>(
     keep: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<Offered>, Error> {
     let others = given.graph.orders.clone();
-    let (forced, pairs, _) = candidates_found(constraints, given, &others)?;
+    let (forced, pairs, _) = candidates_found(constraints, given, &others, true)?;
     let mut found = Vec::new();
     for relations in forced
         .into_iter()

@@ -1217,6 +1217,7 @@ fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none
                 widths: &PieceWidths::default(),
                 deck: &[],
                 vias: &BTreeSet::new(),
+                skip_overlapping_netless_bounds: false,
             },
         )
         .unwrap();
@@ -1306,6 +1307,7 @@ fn completion_forces_the_held_old_array_relation_and_leaves_unheld_cuts_alone() 
                 widths: &PieceWidths::default(),
                 deck: &[],
                 vias: &BTreeSet::new(),
+                skip_overlapping_netless_bounds: false,
             },
         )
         .unwrap();
@@ -1377,6 +1379,7 @@ fn completion_holds_an_end_pads_room_off_the_grown_plate_whatever_its_net() {
                 widths: &PieceWidths::default(),
                 deck: &[(part.clone(), 1200)],
                 vias: &BTreeSet::from(["v".to_string()]),
+                skip_overlapping_netless_bounds: false,
             },
         )
         .unwrap();
@@ -2131,6 +2134,7 @@ fn order_candidates_skips_given_orders_with_empty_or_matching_layers() {
                 widths: &PieceWidths::default(),
                 deck: &[],
                 vias: &BTreeSet::new(),
+                skip_overlapping_netless_bounds: false,
             },
         )
         .expect("candidates");
@@ -2232,6 +2236,7 @@ fn opposing_rail_straps_need_no_order_while_same_side_straps_still_do() {
             widths: &PieceWidths::default(),
             deck: &[],
             vias: &BTreeSet::new(),
+            skip_overlapping_netless_bounds: false,
         },
     )
     .unwrap();
@@ -2330,6 +2335,7 @@ fn thin_cell_rail_below_wide_metal_space_keeps_opposing_straps_ordered() {
             widths: &PieceWidths::default(),
             deck: &[],
             vias: &BTreeSet::new(),
+            skip_overlapping_netless_bounds: false,
         },
     )
     .unwrap();
@@ -2474,7 +2480,10 @@ fn netless_bound_overlap_skips_bound_only_when_always_overlapping_and_keeps_base
         f
     };
 
-    let run_case = |stub: Footprint, bound: Footprint, base: &[Footprint]| {
+    let run_case = |stub: Footprint,
+                    bound: Footprint,
+                    base: &[Footprint],
+                    skip_overlapping_netless_bounds: bool| {
         let mut extents = Ordered::new();
         extents.insert("row.upper".into(), vec![bound]);
         let mut cs = Constraints::new(tech.grid(), &[], metric::Native);
@@ -2500,6 +2509,7 @@ fn netless_bound_overlap_skips_bound_only_when_always_overlapping_and_keeps_base
                 widths: &PieceWidths::default(),
                 deck: &[],
                 vias: &BTreeSet::new(),
+                skip_overlapping_netless_bounds,
             },
         )
         .expect("candidates");
@@ -2507,7 +2517,8 @@ fn netless_bound_overlap_skips_bound_only_when_always_overlapping_and_keeps_base
     };
 
     // Case 1: stub inside netless bound, both moving with ($frame.f, $row.r)
-    // and no physical base shape -> skipped cleanly.
+    // and no physical base shape -> skipped for sites (`true`), kept for plain
+    // graphs (`false`, preserving ruled-out diagnostics such as plate_reach).
     let bound_f = moving_box(
         "row.upper",
         "",
@@ -2522,7 +2533,8 @@ fn netless_bound_overlap_skips_bound_only_when_always_overlapping_and_keeps_base
         "$frame.f",
         "$row.r",
     );
-    assert_eq!(run_case(stub_same.clone(), bound_f.clone(), &[]), 0);
+    assert_eq!(run_case(stub_same.clone(), bound_f.clone(), &[], true), 0);
+    assert_eq!(run_case(stub_same.clone(), bound_f.clone(), &[], false), 1);
 
     // Case 2: same always-overlapping stub and bound, PLUS a physical
     // different-net base shape held by `row.upper` -> pair is STILL offered.
@@ -2533,7 +2545,7 @@ fn netless_bound_overlap_skips_bound_only_when_always_overlapping_and_keeps_base
         "$frame.f",
         "$row.r",
     );
-    assert_eq!(run_case(stub_same, bound_f.clone(), &[phys]), 1);
+    assert_eq!(run_case(stub_same, bound_f.clone(), &[phys], true), 1);
 
     // Case 3: stub moves with a different frame `$frame.other` than the bound
     // `$frame.f` -> overlap is NOT invariant under frame motion, so offered.
@@ -2544,5 +2556,5 @@ fn netless_bound_overlap_skips_bound_only_when_always_overlapping_and_keeps_base
         "$frame.other",
         "$row.r",
     );
-    assert_eq!(run_case(stub_other_frame, bound_f, &[]), 1);
+    assert_eq!(run_case(stub_other_frame, bound_f, &[], true), 1);
 }

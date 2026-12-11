@@ -12080,22 +12080,24 @@ via's height within its pad; base stubs completed by a site are checked in each
 alternative of that site, and each alternative's own stubs are read on the base
 graph with its items, an order of a slot that it binds holding its node, the
 expansion holding its graph to the rule once the constructions are sites
-(expand.rs). In `open_orders::order_candidates`, `kept_spaces` skips a netless
-bound's own rectangle when `constraints` prove the routing shape overlaps it in
-every admitted placement (while still offering any physical base shape held by
-that bound and keeping any pair whose overlap can break under row or frame
-motion), matching the proof's rule that keeps no space between a route's shape
-and a netless bound that it overlaps; without it a stub from a foot inside its
-row's bound had no separating relation and ruled every feet construction out on
-sky130A. Fixtures: draw/lowering_cases' `facing_feet_test`, feet 600 nm apart
-reaching one via, 1500 nm apart taking a via each, 4000 nm apart a via each
-outside the catalogue, 300 nm apart opened, aligned with `cuts` two ways opened
-and refused for want of room, matched capacitors' feet offered no reach, and a
-`mirror_x` of two sites, each the other's image, each drawn cell clean by DRC on
-both PDKs; the catalogue oracle's feet sites at three offsets, two on one track,
-a pair under each transform and cuts two ways. *Rejected:* opening every aligned
-pair of feet (binaries on every array's solve for drawings that drew before, as
-for contacts); the catalogue's `two_vias` fallback beyond the envelope (its vias
+(expand.rs). For site alternatives (`open_orders::offered_pairs`), `kept_spaces`
+skips a netless bound's own rectangle when `constraints` prove the routing shape
+overlaps it in every admitted placement (while still offering any physical base
+shape held by that bound, keeping any pair whose overlap can break under row or
+frame motion, and leaving plain graphs' `opened_orders` unchanged so ruled-out
+failure diagnostics such as `plate_reach_words` keep every relation), matching
+the proof's rule that keeps no space between a route's shape and a netless bound
+that it overlaps; without it a stub from a foot inside its row's bound had no
+separating relation and ruled every feet construction out on sky130A. Fixtures:
+draw/lowering_cases' `facing_feet_test`, feet 600 nm apart reaching one via,
+1500 nm apart taking a via each, 4000 nm apart a via each outside the catalogue,
+300 nm apart opened, aligned with `cuts` two ways opened and refused for want of
+room, matched capacitors' feet offered no reach, and a `mirror_x` of two sites,
+each the other's image, each drawn cell clean by DRC on both PDKs; the catalogue
+oracle's feet sites at three offsets, two on one track, a pair under each
+transform and cuts two ways. *Rejected:* opening every aligned pair of feet
+(binaries on every array's solve for drawings that drew before, as for
+contacts); the catalogue's `two_vias` fallback beyond the envelope (its vias
 land on the run between stops, renaming and reordering every array's feet, for
 the same two vias); a site of feet in brackets with a column (the column lands
 among its brackets' sets, which a construction's vias, not stops, can't order);
