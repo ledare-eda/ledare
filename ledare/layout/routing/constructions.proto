@@ -55,18 +55,20 @@ message ConstructionSlots {
   repeated string vias = 4;
 }
 
-// Where a writer opens a site of the family: only where the two joins
-// stand within `pitch_multiple` times the escape layer's pitch of each
-// other along `axis`, a coarse bound that keeps the solve lean, and no
+// Where a writer opens a site of the family: for a two-join family, only where
+// the two joins stand within `pitch_multiple` times the escape layer's pitch of
+// each other along `axis`, a coarse bound that keeps the solve lean, and no
 // rule of legality. Elsewhere the writer emits `fallback_alternative`
-// unconditionally, as a plain part of the graph: the alternative named
-// where the upper pin stands left of the lower one, or above it at the
-// same place along the axis, and its image under MIRROR_X where the upper
-// pin stands right of it. Of a family of one join, only where another
-// net's metal stands within `pitch_multiple` times the escape layer's pitch
-// of the join along `axis`; its fallback is the alternative named where the
-// pin stands above its track, and its image under MIRROR_Y where it stands
-// below.
+// unconditionally, as a plain part of the graph: the alternative named where
+// the upper pin stands left of the lower one, or above it at the same place
+// along the axis, and its image under MIRROR_X where the upper pin stands right
+// of it. For a single-join family (`stepped_via_stack`), Stick opens a site on
+// its crowding trigger (another net's wire on the contact's metal written on a
+// track of the same frame between the row and the join's track) rather than on
+// a `pitch_multiple` distance cutoff; `axis` and `pitch_multiple` remain valid
+// envelope fields for direct callers, and `fallback_alternative` names the
+// plain fallback for a pin above its track (its image under MIRROR_Y when the
+// pin stands below).
 message ConstructionEnvelope {
   enum Axis {
     AXIS_UNSPECIFIED = 0;

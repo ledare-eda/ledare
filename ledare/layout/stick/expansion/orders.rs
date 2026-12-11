@@ -321,12 +321,13 @@ impl<'a> Expander<'a> {
             } else {
                 (Side::Bottom, Side::Top, Direction::TOP_TO_BOTTOM)
             };
+            let include_stepped_low = across || layers.is_some();
             let on: Vec<String> = match layers {
                 Some(named) => named.clone(),
                 None => {
                     let both = self
-                        .thing_layers(a)
-                        .intersection(&self.thing_layers(b))
+                        .thing_layers(a, include_stepped_low)
+                        .intersection(&self.thing_layers(b, include_stepped_low))
                         .cloned()
                         .collect();
                     self.bottom_up(both)
@@ -334,8 +335,8 @@ impl<'a> Expander<'a> {
             };
             let mut pairs: Pairs = Vec::new();
             for layer in &on {
-                for x in self.facing(a, from, layer) {
-                    for y in self.facing(b, to, layer) {
+                for x in self.facing(a, from, layer, include_stepped_low) {
+                    for y in self.facing(b, to, layer, include_stepped_low) {
                         add(&mut pairs, (x.name.clone(), y.name.clone()), layer);
                     }
                 }
@@ -2504,10 +2505,35 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// The layers that thing `id` has metal on: its joins' and its pieces'.
-    fn thing_layers(&self, id: Id) -> BTreeSet<String> {
+    /// The lower via slots of stepped via stacks on `id` (a wire or track) on
+    /// their bottom metal alone.
+    fn stepped_low_vias(&self, id: Id) -> Vec<(String, String)> {
+        match &self.variant.thing(id).def {
+            Def::Wire(_) => self
+                .wires_made
+                .get(&id)
+                .map(|made| made.low_vias.clone())
+                .unwrap_or_default(),
+            Def::Track(track) => track
+                .wires
+                .iter()
+                .flat_map(|&w| self.stepped_low_vias(w))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The layers that thing `id` has metal on: its joins' and its pieces',
+    /// plus the bottom metal of any stepped via stack's `low_via` when
+    /// `include_stepped_low` holds.
+    fn thing_layers(&self, id: Id, include_stepped_low: bool) -> BTreeSet<String> {
         let (nodes, pieces) = self.parts(id);
         let mut layers: BTreeSet<String> = nodes.iter().flat_map(|n| self.node_layers(n)).collect();
+        if include_stepped_low {
+            for (_, bottom) in self.stepped_low_vias(id) {
+                layers.insert(bottom);
+            }
+        }
         for p in &pieces {
             if let Some(s) = self.graph.segments.iter().find(|s| s.name == *p) {
                 layers.insert(s.layer.clone());
@@ -2522,13 +2548,15 @@ impl<'a> Expander<'a> {
     /// continued rail parts into runs, ordered left or right, the first
     /// piece on the layer of each run, as each stands where its rail does;
     /// and every other join of it with metal on the layer, an interior
-    /// one's too; of a track, each wire's.
-    fn facing(&self, id: Id, side: Side, layer: &str) -> Vec<Metal> {
+    /// one's too; of a track, each wire's. When `include_stepped_low` holds,
+    /// stepped via stacks' `low_via` slots are also included on their bottom
+    /// metal.
+    fn facing(&self, id: Id, side: Side, layer: &str, include_stepped_low: bool) -> Vec<Metal> {
         if let Def::Track(track) = &self.variant.thing(id).def {
             return track
                 .wires
                 .iter()
-                .flat_map(|&w| self.facing(w, side, layer))
+                .flat_map(|&w| self.facing(w, side, layer, include_stepped_low))
                 .collect();
         }
         let (nodes, pieces) = self.parts(id);
@@ -2537,6 +2565,16 @@ impl<'a> Expander<'a> {
             .map(|n| self.node_metal(n))
             .filter(|m| m.layers.contains(layer))
             .collect();
+        if include_stepped_low {
+            for (slot, bottom) in self.stepped_low_vias(id) {
+                if bottom == layer && !found.iter().any(|m| m.name == slot) {
+                    found.push(Metal {
+                        name: slot,
+                        layers: [bottom].into(),
+                    });
+                }
+            }
+        }
         let on: Vec<&String> = pieces
             .iter()
             .filter(|p| {

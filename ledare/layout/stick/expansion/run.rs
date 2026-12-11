@@ -169,6 +169,11 @@ pub(super) struct Made {
     /// lowering finds them ([`straight`]).
     pub runs: Vec<Vec<usize>>,
     pub metal: BTreeSet<String>,
+    /// The lower via slots of stepped via stacks on this run, each with the
+    /// stack's bottom metal, included by authored horizontal or layer-specific
+    /// orders (`orders.rs`) without pinning the lower via vertically against a
+    /// crossing wire on the bottom metal.
+    pub low_vias: Vec<(String, String)>,
     pub pins: BTreeMap<String, Id>,
     /// The columns landed among the sets in its brackets, each with the
     /// two stops that it lands between (`Via.on`).
@@ -873,10 +878,22 @@ impl<'a> Expander<'a> {
         // and its construction's name. One that could open but doesn't keeps
         // its plain via, whose name maps to its construction's.
         let mut stacks: Vec<(usize, String)> = Vec::new();
+        let has_fixed_stop = !run.to.is_empty()
+            || run
+                .items
+                .iter()
+                .flat_map(|(_, ps)| ps)
+                .any(|p| matches!(p, Part::Column(_) | Part::Rail(..)));
         if let (Some(_), Some(track)) = (run.wire, run.track) {
             for (k, t) in taken.iter().enumerate() {
                 let layer = layer_of(t.contact);
-                let eligible = t.side.is_some()
+                let has_run_span = has_fixed_stop
+                    || taken
+                        .iter()
+                        .enumerate()
+                        .any(|(j, other)| j != k && middle(other.contact) != middle(t.contact));
+                let eligible = has_run_span
+                    && t.side.is_some()
                     && t.foot.is_none()
                     && !sited.contains_key(&k)
                     && !aligned.contains(&k)
@@ -885,6 +902,7 @@ impl<'a> Expander<'a> {
                     && !pin_groups.contains(&group_of(t))
                     && !twice.iter().any(|(_, u)| *u == k)
                     && self.stack_mid(layer, &wire_layer).is_some()
+                    && !self.facts.resistance_critical.contains(&t.net)
                     && (t.gate || !self.excepted(t));
                 if !eligible {
                     continue;
@@ -1048,6 +1066,7 @@ impl<'a> Expander<'a> {
                         constructions::slot_name(site, "high_via"),
                     );
                     stop_of[k] = None;
+                    self.vias.insert(low.clone());
                     self.vias.insert(high.clone());
                     self.join_vias
                         .entry(t.range)
@@ -2048,11 +2067,21 @@ impl<'a> Expander<'a> {
             .iter()
             .map(|(via, a, b)| (self.variant.via(*via).column, a.clone(), b.clone()))
             .collect();
+        let low_vias: Vec<(String, String)> = stacks
+            .iter()
+            .map(|(k, site)| {
+                (
+                    constructions::slot_name(site, "low_via"),
+                    layer_of(taken[*k].contact).to_string(),
+                )
+            })
+            .collect();
         let made = Made {
             stops: Vec::new(),
             runs: straight(&sized),
             pieces,
             metal: on_metal,
+            low_vias,
             pins,
             landed: columns_landed,
         };

@@ -12147,38 +12147,44 @@ the objective may still prefer a step (a step along a track whose end is free
 shortens the track; the lifted via's two pads may stand within a smaller box),
 so the writer opens a site only where the stack may be crowded. Stick's
 expansion (stick/expansion/stepped.rs) opens a wire's join that escapes from its
-row to a track two metals or more above its contact's metal, in no pair,
-bracket, column or group holding a pin on the wire's metal, and taken once by
-the run, where another net's wire on the contact's metal stands on a track of
-the frame written between the row and the join's track
-(`Expander::stack_crowded`). The written order of two tracks holds only on a
-metal where both have wires (stick_format.md, "What the order binds"), so the
-lowering may stand that wire elsewhere and draw the stacked via; an `above` that
-holds it between leaves it no way but a step. The site's upper via lands on the
-run between its nearest stops, as a pair's do, the join's `cuts` and
-`no_end_pads` name both slots, and the join's access is the site's. A contact
-whose net is resistance-critical or whose row's MOSFET on its net is a matched
-group's member keeps its stacked via (`Expander::excepted`), as an asymmetric
-step on its net would leave matched devices unalike. A site opens with its
-symmetry orbit: one that a correspondence maps onto another open site, the
-transform taking each pin to its image's side of its track, is its image (a site
-its own image under `mirror_x`); one that it maps onto a join that could open
-opens that one in another pass (opposing.rs, `Aligned`); one that it maps
-otherwise keeps its stacked via with its orbit, in another pass. No block's or
-fixture's expansion moved, as none writes another net's wire on a contact's
-metal between a row and a track two metals above it; draw/lowering_cases'
-`stepped_via_stack_test` draws a gate strap crossed by another net's m1 held
-between by `above` (the lifted via, its step on m2), the same written between
-alone, a `mirror_x` of two, each the other's image, each clean by DRC on both
-PDKs, and the join without the other wire, which opens no site. *Rejected:* two
-families, one of each side of the track (a symmetry maps a family onto itself,
-so a `mirror_y` would map between families that the catalogue can't relate); the
-pin's side as a design intent (it is geometry, which the escape's direction
-already states); opening every tall stack (binaries on every such join's solve,
-and a step where the objective ranks one first moves layouts that drew); a
-fallback of the stacked via beyond the trigger (it binds both slots to one via,
-which no plain via can be named for, so the writer keeps its own plain via);
-covers on the step (nothing turns, so no corner needs one).
+row to a track two metals or more above its contact's metal, on a wire with at
+least one other stop, column, rail or boundary so the track has a
+positive-length run, in no pair, bracket, column or group holding a pin on the
+wire's metal, and taken once by the run, where another net's wire on the
+contact's metal stands on a track of the frame written between the row and the
+join's track (`Expander::stack_crowded`). The written order of two tracks holds
+only on a metal where both have wires (stick_format.md, "What the order binds"),
+so the lowering may stand that wire elsewhere and draw the stacked via; an
+`above` that holds it between leaves it no way but a step. The site's upper via
+lands on the run between its nearest stops, as a pair's do, the join's `cuts`
+and `no_end_pads` name both slots, `low_via` is also exposed on the stack's
+bottom metal for horizontal (`left_of`) and explicit layer-scoped
+(`layers = [...]`) authored orders (while unlayered vertical `above` keeps
+ordering the track's `high_via` so `lifted_*` can lift `low_via` past the
+crossing wire), and the join's access is the site's. Any join whose net is
+resistance-critical (contacts and gate straps alike), or a source or drain
+contact whose row's MOSFET on its net is a matched group's member
+(`Expander::excepted`), keeps its stacked via, as an asymmetric step on its net
+would leave matched devices unalike. A site opens with its symmetry orbit: one
+that a correspondence maps onto another open site, the transform taking each pin
+to its image's side of its track, is its image (a site its own image under
+`mirror_x`); one that it maps onto a join that could open opens that one in
+another pass (opposing.rs, `Aligned`); one that it maps otherwise keeps its
+stacked via with its orbit, in another pass. No block's or fixture's expansion
+moved, as none writes another net's wire on a contact's metal between a row and
+a track two metals above it; draw/lowering_cases' `stepped_via_stack_test` draws
+a gate strap crossed by another net's m1 held between by `above` (the lifted
+via, its step on m2), the same written between alone, a `mirror_x` of two, each
+the other's image, each clean by DRC on both PDKs, and the join without the
+other wire, which opens no site. *Rejected:* two families, one of each side of
+the track (a symmetry maps a family onto itself, so a `mirror_y` would map
+between families that the catalogue can't relate); the pin's side as a design
+intent (it is geometry, which the escape's direction already states); opening
+every tall stack (binaries on every such join's solve, and a step where the
+objective ranks one first moves layouts that drew); a fallback of the stacked
+via beyond the trigger (it binds both slots to one via, which no plain via can
+be named for, so the writer keeps its own plain via); covers on the step
+(nothing turns, so no corner needs one).
 
 **A contact's image under a symmetry statement is the partner net's contact at
 its mirror place as the rows place them, on its layer, its window the same

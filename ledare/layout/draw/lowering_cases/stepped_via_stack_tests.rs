@@ -280,3 +280,79 @@ fn a_mirror_x_of_two_crossed_straps_steps_each_as_the_others_image() {
         assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
     }
 }
+
+#[test]
+fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
+    let devices: Vec<Device> = vec![
+        ("MSA", "bias", 500),
+        ("MG1", "g", 500),
+        ("MSB", "bias", 500),
+        ("MH0", "h", 500),
+    ];
+    for pdk in PDKS {
+        // 1. Round-1 P1: a wire with one stepped-eligible gate join and NO
+        // column, boundary or second stop has no track run span; it must keep
+        // its stacked via (no zero-length synthetic run) and draw cleanly.
+        let label = format!("{pdk} stepped single join");
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let single_tracks = "                h := track(wire(\"h\", hc, layer = \"m1\", to = \
+                             [\"left\", \"right\"], pin = \"right\")),\n                \
+                             t := track(wire(\"g\", gate(upper, \"g\"), layer = \"m3\")),\n";
+        let single_cols = "                hc := column(\"h\", to = \"top\", pin = True),\n";
+        let text = diagram("MSA MG1", "MSB MH0", single_cols, single_tracks, "", "");
+        let placed = place(&tag, pdk, &text, &devices, &[]);
+        let (_, expanded, lowered) = drawn(&label, placed);
+        assert!(
+            sites(&expanded).is_empty(),
+            "{label}: single-join wire must not open a stepped site: {:?}",
+            sites(&expanded)
+        );
+        assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+
+        // 2. Round-1 P2: an explicit m1-only authored order naming the stepped
+        // wire (`left_of(hc, t, layers = ["m1"])`) must emit an m1 order on
+        // `low_via` rather than silently dropping it, and draw cleanly.
+        let label = format!("{pdk} stepped m1 order");
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let cols_left_hc = "                hc := column(\"h\", to = \"top\", pin = True),\n\
+                            \x20               c := column(\"g\", to = \"top\", pin = True),\n";
+        let stmts = "        above(h, t),\n        left_of(hc, t, layers = [\"m1\"]),\n";
+        let text = diagram("MSA MG1", "MSB MH0", cols_left_hc, &tracks(true), "", stmts);
+        let placed = place(&tag, pdk, &text, &devices, &[]);
+        let (chosen, expanded, lowered) = drawn(&label, placed);
+        let found = sites(&expanded);
+        let [(site, _)] = found.as_slice() else {
+            panic!("{label}: one site: {found:?}");
+        };
+        let low_slot = constructions::slot_name(site, "low_via");
+        let graph = expanded.graph.as_option().expect("a graph");
+        assert!(
+            graph.orders.iter().any(|o| {
+                o.layers.iter().any(|l| l == "m1") && o.items.iter().any(|i| i == &low_slot)
+            }),
+            "{label}: expected m1 order naming {low_slot} in {:?}",
+            graph.orders
+        );
+        assert_eq!(
+            chosen,
+            [(site.clone(), "lifted_down".to_string())],
+            "{label}"
+        );
+        assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+
+        // 3. Round-1 P2: a resistance-critical gate net must NOT open a
+        // stepped site even when crossed on m1.
+        let label = format!("{pdk} stepped critical gate");
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let text = diagram("MSA MG1", "MSB MH0", COLUMNS, &tracks(true), "", "");
+        let block = reaching::block(pdk, &devices, &["MG1"], &[]);
+        let placed = reaching::placed(&tag, pdk, &text, &block);
+        let expanded =
+            reaching::expanded(&placed).unwrap_or_else(|said| panic!("{label}: refused: {said}"));
+        assert!(
+            sites(&expanded).is_empty(),
+            "{label}: resistance-critical gate must not open a site: {:?}",
+            sites(&expanded)
+        );
+    }
+}

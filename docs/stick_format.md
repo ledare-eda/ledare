@@ -1896,10 +1896,10 @@ upper via on the track, or step along the track, whichever its objective ranks
 first; the join's `cuts` and `no_end_pads` name both vias. Tracks on different
 metals keep their written order only where they share a metal (see
 [What the order binds](#what-the-order-binds)), so an `above` holds that wire
-between where it must stand there. A join whose net is stated
-resistance-critical, or of a row whose transistor on its net is in a matched
-group, keeps its stacked via, as do joins that a symmetry statement maps onto a
-join that can't step alike.
+between where it must stand there. A join on a net stated resistance-critical, a
+source or drain contact of a row whose transistor on its net is in a matched
+group, or a wire with no run span beyond that one join, keeps its stacked via,
+as do joins that a symmetry statement maps onto a join that can't step alike.
 
 A join lands on its contact, terminal or pin by one via, or one stack of vias at
 one place (but for such a step), whose `cuts` is its room; two joins of
