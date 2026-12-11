@@ -8998,7 +8998,7 @@ fn a_key_that_some_conditions_lack_keeps_its_records_unit() {
 }
 
 // ---------------------------------------------------------------------------
-// A spread by ratio, `greatest_to_least_ratio(...)` (decibels_and_ratios.md,
+// A spread by ratio, `greatest_to_least_ratio(...)` (proposals/done/decibels_and_ratios.md,
 // step 6): the greatest over the least, beside `peak_to_peak`.
 // ---------------------------------------------------------------------------
 

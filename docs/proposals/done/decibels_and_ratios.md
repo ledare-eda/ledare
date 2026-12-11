@@ -6,13 +6,13 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: decibels, ratios and tolerances that mean one thing
 
 Status: accepted on 2026-12-10, from a design discussion with the lead, and
-built on 2026-12-11: steps 0 to 8 are built, each below, the last in #435, and
-the durable decisions are recorded in `docs/internal/decisions/specs.md` and
-`docs/internal/decisions/signoff.md`. Both open questions were settled by step 0
-([below](#open-questions)). The sections below keep the proposal's text as
-written before and during the work, its citations of the code as they stood
-then. It replaces the guard on a difference of levels that #305 drafted and #389
-built, both closed unmerged.
+built on 2026-12-11, then closed: steps 0 to 8 are built, each below, the last
+in #435, and the durable decisions are recorded in
+`docs/internal/decisions/specs.md` and `docs/internal/decisions/signoff.md`.
+Both open questions were settled by step 0 ([below](#open-questions)). The
+sections below keep the proposal's text as written before and during the work,
+its citations of the code as they stood then. It replaces the guard on a
+difference of levels that #305 drafted and #389 built, both closed unmerged.
 
 - **Proposal** (#395, `f98498ba9`).
 - **Step 0, the agent half** (2026-12-10, no PR): two agents, one Claude Opus
@@ -49,7 +49,7 @@ built, both closed unmerged.
   spec that wants another unit in its report states it with `to(...)`. No record
   of a checked-in block changes but for its typed unit, and nothing
   re-simulates.
-- **Step 2, the four conversions**: `amplitude_db`, `power_db`,
+- **Step 2, the four conversions** (#411): `amplitude_db`, `power_db`,
   `amplitude_ratio` and `power_ratio` in the quantity crate's evaluator, the
   checker, the runner and the verification view, each refusal naming the word
   that converts what it refuses. Zero's −∞ dB reaches a comparison as it stands;
@@ -69,27 +69,27 @@ built, both closed unmerged.
   states no level. The OTA's two `min_dc_gain` and the two preamplifiers'
   `min_gain` are fields of `dB`, which every file that states them already
   wrote, so no verdict or record changes.
-- **Step 4, decibels and linear values never mix unasked**: the quantity crate's
-  conversion takes dB to and from no linear unit, so that the evaluator's
-  `to()`, the checker's comparisons, collections and bench values, the runner
-  and the core refuse a mix at one place; the evaluator composes values in dB
-  and levels by ratio alone, a level by its three operations, and no arithmetic
-  of a compound logarithmic unit; −∞ composes as zero. `mean`, `sigma` and the
-  sensitivities refuse samples in dB and levels, `sum` and `peak_to_peak` values
-  in dB and levels, in one wording that the checker, the runner and the core
-  share (`bounds`); the Python statistics lose `unit`, and the core's guard on a
-  spread of levels goes. The view ranks a margin in dB by a level's power degree
-  or a conversion's name, and an axis swept in dB is read in dB. A figure still
-  draws a type's gain on its own axis in dB, at its unit's power degree
-  (`quantity::plotted`), which no spec reaches. Every report that builds, 743 of
-  the 744 (the other is a layout meant not to draw), is the same to the byte,
-  and no simulation's deck changes.
-- **Step 5, like units cancel**: the quantity crate forms no ratio, so that a
-  quotient of like units is of no dimension, `V*(V/V)` is `V`'s and `sq` is a
-  number (`unit.rs`). A unit keeps its text, which two rules of presentation
-  alone read: a table writes a value of no dimension as recorded, as a prefix
-  would read as another unit, and a type's figure draws a gain on its axis in dB
-  at the power degree of what its unit is written as a ratio of
+- **Step 4, decibels and linear values never mix unasked** (#421): the quantity
+  crate's conversion takes dB to and from no linear unit, so that the
+  evaluator's `to()`, the checker's comparisons, collections and bench values,
+  the runner and the core refuse a mix at one place; the evaluator composes
+  values in dB and levels by ratio alone, a level by its three operations, and
+  no arithmetic of a compound logarithmic unit; −∞ composes as zero. `mean`,
+  `sigma` and the sensitivities refuse samples in dB and levels, `sum` and
+  `peak_to_peak` values in dB and levels, in one wording that the checker, the
+  runner and the core share (`bounds`); the Python statistics lose `unit`, and
+  the core's guard on a spread of levels goes. The view ranks a margin in dB by
+  a level's power degree or a conversion's name, and an axis swept in dB is read
+  in dB. A figure still draws a type's gain on its own axis in dB, at its unit's
+  power degree (`quantity::plotted`), which no spec reaches. Every report that
+  builds, 743 of the 744 (the other is a layout meant not to draw), is the same
+  to the byte, and no simulation's deck changes.
+- **Step 5, like units cancel** (#426): the quantity crate forms no ratio, so
+  that a quotient of like units is of no dimension, `V*(V/V)` is `V`'s and `sq`
+  is a number (`unit.rs`). A unit keeps its text, which two rules of
+  presentation alone read: a table writes a value of no dimension as recorded,
+  as a prefix would read as another unit, and a type's figure draws a gain on
+  its axis in dB at the power degree of what its unit is written as a ratio of
   (`quantity::plotted`), as before. The conversions take any value of no
   dimension, a field of `V/V` takes any unit of one, read in its declared unit,
   and a statistic still tells a bare number from a quantity in `1` by the
@@ -104,7 +104,7 @@ built, both closed unmerged.
   draw), is the same to the byte as step 4's, and no simulation re-runs: the
   decks that the step compiles again are the same, so every simulation keeps its
   key.
-- **Step 6, `greatest_to_least_ratio`**: the spread by ratio beside
+- **Step 6, `greatest_to_least_ratio`** (#424): the spread by ratio beside
   `peak_to_peak` in the format's model, the reader, the printer, the checker,
   the runner, the report's records (`ReductionKind.GREATEST_TO_LEAST_RATIO`) and
   the verification view, its rules of members one module that the checker and
@@ -115,8 +115,8 @@ built, both closed unmerged.
   table of the two columns but for the statistics' two rows, which step 7 adds.
   No checked-in spec computes a spread by ratio, none changes, and nothing
   re-simulates.
-- **Step 7, `geometric_mean` and `geometric_sigma`**: the statistics of the
-  samples' logarithms in the core, the checker and the runner, past step 4's
+- **Step 7, `geometric_mean` and `geometric_sigma`** (#430): the statistics of
+  the samples' logarithms in the core, the checker and the runner, past step 4's
   gate on samples in dB and levels, which refuses their kinds alike
   (`bounds::statistic_unit`); of levels against two references in the first's
   unit, as levels compose. Each is an estimate of a kind of its own, whose
@@ -161,6 +161,16 @@ built, both closed unmerged.
   step 8's of one whose figures aren't are one rule. Every report that builds,
   748 of the 749 (the other is the layout meant not to draw), is the same to the
   byte as step 7's, and nothing re-simulates.
+- **After the steps, one definition of a statistic's arithmetic** (#444): the
+  checker and the core had decided a statistic's arithmetic apart, kept in step
+  by tests alone, which gave five disagreements in this work.
+  `bounds::arithmetic` now defines every operation once, its kind, unit,
+  difference, refusal and the refusals' order, the samples' unit and mode, and a
+  guideline's eligibility, and both call it, so the checker no longer types a
+  statistic's units as a quantity's, as step 8 above says it did. A conformance
+  test (`//ledare/spec/runner:runner_arithmetic_test`) runs every operation on
+  every kind of operand through both and holds them to one answer. No report
+  changes, and nothing re-simulates.
 
 A spec is where a user has to trust Ledare most: a check that means something
 other than what its writer believes can pass a design that fails on silicon.
@@ -244,7 +254,7 @@ spec that uses a computed ratio as a factor carries a workaround:
 - `target = q("1 A/A") * p().ratio` in the current mirror;
 - `target_ratio = q("1 V/V") * target` in the voltage divider.
 
-Both agents of the [spec reductions](done/spec_reductions.md) reading test wrote
+Both agents of the [spec reductions](spec_reductions.md) reading test wrote
 `to(x * (a / b), "V")`, which is refused.
 
 ### A tolerance's kind hangs on a suffix
@@ -685,12 +695,12 @@ stay `mean`'s and `sigma`'s.
 
 ## What it gives up
 
-- **The unit that chose 20 log10 or 10 log10.**
-  [The units proposal](done/units.md) rejected two conversions, as the writer of
-  a limit would choose and a voltage gain of 100 would pass a limit of 20 dB of
-  power. Here the writer of the conversion chooses, at the value that it
-  converts, so the choice stands beside the figure's name, where a review reads
-  it. Nothing checks it: `power_db` of a voltage gain gives half its dB.
+- **The unit that chose 20 log10 or 10 log10.** [The units proposal](units.md)
+  rejected two conversions, as the writer of a limit would choose and a voltage
+  gain of 100 would pass a limit of 20 dB of power. Here the writer of the
+  conversion chooses, at the value that it converts, so the choice stands beside
+  the figure's name, where a review reads it. Nothing checks it: `power_db` of a
+  voltage gain gives half its dB.
 - **A current's ratio told from a voltage's.** A ratio in `A/A` held to a limit
   in `V/V` is accepted, as in SI. No case is known where the check found a
   mistake.
@@ -832,7 +842,7 @@ statistic's samples are presented is for the step's review to check.
 
 ## What it changes of the decisions
 
-In [decisions/specs.md](../internal/decisions/specs.md), each by its first
+In [decisions/specs.md](../../internal/decisions/specs.md), each by its first
 words:
 
 - "Two units are of one dimension where a value converts from one to the other;
@@ -863,7 +873,7 @@ words:
   units (8): it rejected `to(...)` of an estimate converting it, as a statistic
   over a quantity had no unit to convert from, and now it has one. A spread
   takes no negative factor and no negation there.
-- The entries of [Expectations](../internal/decisions/specs.md#expectations)
+- The entries of [Expectations](../../internal/decisions/specs.md#expectations)
   that state `within`'s and `within_relative`'s units, and "The checker checks a
   bench and a spec that reads it against the descriptors ...", which holds a
   range's bounds and a tolerance to one unit's text (1).

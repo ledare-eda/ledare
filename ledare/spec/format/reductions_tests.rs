@@ -6,7 +6,7 @@
 //! (proposals/done/spec_reductions.md, step 5): the proposal's worked examples,
 //! the comparator's kickback and a spread over temperature, as fixtures,
 //! and each rule's refusal at its place; and of a spread by ratio,
-//! `greatest_to_least_ratio(...)` (proposals/decibels_and_ratios.md, step
+//! `greatest_to_least_ratio(...)` (proposals/done/decibels_and_ratios.md, step
 //! 6), its kinds of member and what it refuses.
 
 use bounds::arithmetic::Operand;

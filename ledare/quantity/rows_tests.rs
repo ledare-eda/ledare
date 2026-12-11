@@ -232,7 +232,7 @@ fn a_loop_gain_of_a_closed_response_and_its_magnitude_phase_and_parts() {
         op(Binary::Subtract, q(1.0, "V/V"), t()),
     );
     // In the formula language's units, which don't cancel like units yet
-    // (proposals/decibels_and_ratios.md, step 5).
+    // (proposals/done/decibels_and_ratios.md, step 5).
     let (rows, unit) = rows_of(&looped, &names, 2);
     assert_eq!(unit, "(V/V)/(V/V)");
     assert_eq!(

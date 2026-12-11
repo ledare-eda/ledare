@@ -482,39 +482,39 @@ every .proto file of the source tree; a file's quantity is of its field's kind,
 which the loader holds it to where it reads it.** A field's `(ledare.dimension)`
 is a linear unit (`"V/V"`, `"F"`), `"dB"`, a level (`"dBm"`), or a compound with
 a logarithmic part (`"dB/K"`, `"dBm/Hz"`), and takes units of that kind alone
-that convert to it (`quantity::of_dimension`; proposals/decibels_and_ratios.md,
-"A field declares its kind"): a field of `"V/V"` takes `mV/V` and not `dB`, one
-of `"dB"` takes `dB` alone, one of `"dBm"` takes `dBm` and `dBW` and not `W`,
-one of `"dB/K"` takes `dB/mK` and not `1/K`. Within its kind a file still
-chooses its unit, `mV` for `V`. Every reader of a file's quantity holds it so,
-as each calls `of_dimension` ("parameters.py calls the loader's checks wherever
-..."): a block's or a variant's parameters or requirements file, a BUILD file's
-or a `.bzl` macro's dict (the SAR ADC's `preamplifier_min_gain`,
-`{"unit": "dB", ...}`, for the preamplifiers' field of `"dB"`), a sweep's
-variants and the values of its axes (a `grid()`'s, which merge as a variant's
-dict does), and a snippet. The other files whose figures a spec reads by name
-are held so where the build compiles them, by `//ledare/params:check_quantities`
-(ledare/checked_quantities.bzl), which writes the file that their readers read,
-the compiled bytes unchanged, once each quantity passes, so that no reader reads
-one that it refused: a PDK's descriptor, `pdk()`, by `ledare_pdk_descriptor`,
-the producer that every reader of a PDK package's descriptor names,
-`ledare_pdk`, its pool answers, its models' and its sign-off configurations
-alike, which compiles the textproto to a path of its own and has the check write
-the public `<pdk>.binpb`, its path and bytes as before, so that nothing that
-reads it reruns, and `ledare_pdk` itself of a descriptor that no such target
-checked; and a verification's process gradients, `process()`, its public
-`<name>.binpb` of a textproto and a path of its own of a `.binpb` given, so that
-no producer's file meets the check's, and the gradients that a bench's own tool
-reads outside a verification, by `ledare_process_gradients`,
-`//blocks:process_binpb`'s, at its path and with its bytes as before. A PDK's
-sign-off configurations are read by their tools in units that the tools name,
-never by a spec's expression, and aren't held so. So what an expression of a
-field computes doesn't hang on the unit that a file states, and the checker,
-which types a field by its dimension (below), knows the kind of every name
-before anything is simulated. The OTA's two `min_dc_gain` and the preamplifiers'
-two `min_gain` are of `"dB"`, as every file that states them writes them; no
-other block's file writes a field in a logarithmic unit. A measurement type's
-result field states no level, alone or of a density
+that convert to it (`quantity::of_dimension`;
+proposals/done/decibels_and_ratios.md, "A field declares its kind"): a field of
+`"V/V"` takes `mV/V` and not `dB`, one of `"dB"` takes `dB` alone, one of
+`"dBm"` takes `dBm` and `dBW` and not `W`, one of `"dB/K"` takes `dB/mK` and not
+`1/K`. Within its kind a file still chooses its unit, `mV` for `V`. Every reader
+of a file's quantity holds it so, as each calls `of_dimension` ("parameters.py
+calls the loader's checks wherever ..."): a block's or a variant's parameters or
+requirements file, a BUILD file's or a `.bzl` macro's dict (the SAR ADC's
+`preamplifier_min_gain`, `{"unit": "dB", ...}`, for the preamplifiers' field of
+`"dB"`), a sweep's variants and the values of its axes (a `grid()`'s, which
+merge as a variant's dict does), and a snippet. The other files whose figures a
+spec reads by name are held so where the build compiles them, by
+`//ledare/params:check_quantities` (ledare/checked_quantities.bzl), which writes
+the file that their readers read, the compiled bytes unchanged, once each
+quantity passes, so that no reader reads one that it refused: a PDK's
+descriptor, `pdk()`, by `ledare_pdk_descriptor`, the producer that every reader
+of a PDK package's descriptor names, `ledare_pdk`, its pool answers, its models'
+and its sign-off configurations alike, which compiles the textproto to a path of
+its own and has the check write the public `<pdk>.binpb`, its path and bytes as
+before, so that nothing that reads it reruns, and `ledare_pdk` itself of a
+descriptor that no such target checked; and a verification's process gradients,
+`process()`, its public `<name>.binpb` of a textproto and a path of its own of a
+`.binpb` given, so that no producer's file meets the check's, and the gradients
+that a bench's own tool reads outside a verification, by
+`ledare_process_gradients`, `//blocks:process_binpb`'s, at its path and with its
+bytes as before. A PDK's sign-off configurations are read by their tools in
+units that the tools name, never by a spec's expression, and aren't held so. So
+what an expression of a field computes doesn't hang on the unit that a file
+states, and the checker, which types a field by its dimension (below), knows the
+kind of every name before anything is simulated. The OTA's two `min_dc_gain` and
+the preamplifiers' two `min_gain` are of `"dB"`, as every file that states them
+writes them; no other block's file writes a field in a logarithmic unit. A
+measurement type's result field states no level, alone or of a density
 (`quantity::check_result_dimension`), as a type gives a figure in its linear
 unit ("Every measurement type — library and block-specific alike — gives each
 figure in one unit, ..."): the type's description refuses such a field where it
@@ -568,22 +568,23 @@ linear unit that takes `dB` or a level of its dimension (a file's unit would
 choose what an expression of the field computes, `0.9 * r().min_dc_gain` 90 % of
 the gain in `V/V` and 0.9 of its dB in `dB`, and the checker, which reads no
 file, would type the field in a kind that the run doesn't give;
-proposals/decibels_and_ratios.md, "A file's unit changes what a spec computes");
-a file's value converted to its field's unit as it is read (a tolerance of 0.05
-dB in a field of `V/V` would become 1.0058, and a report's limit would no longer
-be the figure that its file states); a level's dimension stated by its linear
-unit's alone, `"W"` for a field in `dBm` (the field couldn't say which kind it
-takes); the PDK's descriptor checked by a validation action of `ledare_pdk`, as
-its name is (the readers would run beside the check, `--norun_validations` and a
-reader in the exec configuration would skip it, and the pool answers and the
-models' and sign-off configurations read the descriptor's own target, not
-`ledare_pdk`'s); the checked descriptor at a new path of `ledare_pdk`'s (the
-path, which every PDK's manifest records, would change, and with it everything
-that reads the manifest); a result field's level refused by the proto lint (it
-reads protos apart from the types that name them, so it can't tell a result's
-field from a requirement's); a result's schema checked only where its type
-describes itself (a standalone run asks for no description, and would plan and
-simulate before its extraction refused the result).
+proposals/done/decibels_and_ratios.md, "A file's unit changes what a spec
+computes"); a file's value converted to its field's unit as it is read (a
+tolerance of 0.05 dB in a field of `V/V` would become 1.0058, and a report's
+limit would no longer be the figure that its file states); a level's dimension
+stated by its linear unit's alone, `"W"` for a field in `dBm` (the field
+couldn't say which kind it takes); the PDK's descriptor checked by a validation
+action of `ledare_pdk`, as its name is (the readers would run beside the check,
+`--norun_validations` and a reader in the exec configuration would skip it, and
+the pool answers and the models' and sign-off configurations read the
+descriptor's own target, not `ledare_pdk`'s); the checked descriptor at a new
+path of `ledare_pdk`'s (the path, which every PDK's manifest records, would
+change, and with it everything that reads the manifest); a result field's level
+refused by the proto lint (it reads protos apart from the types that name them,
+so it can't tell a result's field from a requirement's); a result's schema
+checked only where its type describes itself (a standalone run asks for no
+description, and would plan and simulate before its extraction refused the
+result).
 
 **A report's condition records its temperature, its supply and the block's own
 dimensions as quantities, and prints each as recorded, its unit after its value;
@@ -1119,8 +1120,8 @@ conditions. Where a requirement instead bounds a collection's greatest value,
 least value, peak-to-peak spread or greatest-to-least ratio as a single figure
 of its own, `greatest(...)`, `least(...)` and `peak_to_peak(...)`
 (proposals/done/spec_reductions.md, step 3) and `greatest_to_least_ratio(...)`
-(proposals/decibels_and_ratios.md, step 6) reduce the collection and record the
-member or members that set the figure in `Measurement.collection_reduction`
+(proposals/done/decibels_and_ratios.md, step 6) reduce the collection and record
+the member or members that set the figure in `Measurement.collection_reduction`
 (`CollectionReduction`, shared with condition reductions in step 5), while
 `worst(...)` continues to hold every member to the limit and record
 `Measurement.every`. How a test reduces a measurement's values is the spec's,
@@ -1174,7 +1175,7 @@ a test's conditions by `greatest`, `least`, `peak_to_peak` and
 those that they keep, `per`, unless they keep none; what the table leaves out is
 refused, and what needs an algorithm is a measurement type's
 (proposals/done/spec_reductions.md, "The model"; the spread by ratio of
-proposals/decibels_and_ratios.md, step 6, an entry of the table's row).** A
+proposals/done/decibels_and_ratios.md, step 6, an entry of the table's row).** A
 downstream comparator's contract bounds its kickback's input-dependent part, the
 most less the least over its inputs, and its request proposed one word,
 `spread(value, over = "common_mode")`; the proposal answers the class instead, a
@@ -1293,8 +1294,8 @@ has no unit).
 which it takes, the value converts into the target's unit and is recorded in it,
 a tolerance converts within its kind into the unit that the band reads it in,
 and the band's domain is held before the band is formed
-(proposals/decibels_and_ratios.md, "A band about a target says its kind", step
-1).** `within(value, target, tolerance)` and
+(proposals/done/decibels_and_ratios.md, "A band about a target says its kind",
+step 1).** `within(value, target, tolerance)` and
 `within_relative(value, target, fraction)` differed by a suffix, and about a
 target that is a number their third arguments looked alike: leaving the suffix
 out turned a relative tolerance of 2 % into an absolute one of 0.02, which only
@@ -1356,7 +1357,7 @@ converts every record where it assembles the label's records and again where a
 check's shards merge; each measurement records the checker's unit
 (`Measurement.typed_unit`), and a label whose records the checker types in two
 units is refused, by the checker where it knows the labels and by the report
-where it assembles them (proposals/decibels_and_ratios.md, "What a report
+where it assembles them (proposals/done/decibels_and_ratios.md, "What a report
 keeps", step 1).** A report refused a label that two conditions recorded in two
 units, so that an axis written `500 mV` and `1 V`, two requirements that a file
 spells in `mV` and in `V`, or a table whose cases it so spells decided whether a
@@ -1381,13 +1382,13 @@ requirement stated in `mV` for a field of `V` records in `mV`; a shard alone
 records a label as its own records give it, and so does a key of `each(...)`
 that some conditions lack where its records take one, even after a whole merge,
 so that the recorded unit can differ from what a decision of the whole test
-would record, as proposals/decibels_and_ratios.md's "What a report keeps" has
-it, while no verdict and no report's acceptance does. Two expectations may share
-a label where the checker types their limits in one unit, and are refused where
-it doesn't, however a file spells them: the checker refuses them where it knows
-the labels, by its first typing alone, as a retyping at an axis's other written
-units checks the expressions and their bounds and not the unit that the run
-records; where only a run's results show that two share one, as a key of
+would record, as proposals/done/decibels_and_ratios.md's "What a report keeps"
+has it, while no verdict and no report's acceptance does. Two expectations may
+share a label where the checker types their limits in one unit, and are refused
+where it doesn't, however a file spells them: the checker refuses them where it
+knows the labels, by its first typing alone, as a retyping at an axis's other
+written units checks the expressions and their bounds and not the unit that the
+run records; where only a run's results show that two share one, as a key of
 `each(...)` that a measurement names beside a label written out, the report
 does, as each record carries its typed unit (`reports.unit_problems`). Records
 of two kinds, as `V/V` and `dB`, are refused, as they were. A merge holds its
@@ -4511,7 +4512,7 @@ to its tolerance's kind (an expression's arithmetic of an axis that the spec
 writes in two units can give another kind at each: times `q("10 dB/%")`, an axis
 written `q("0.1 %")` and `q("0.001 1")` is in dB at the one and in dB/% at the
 other, which the checker types at each written unit and planning holds as the
-run gives it, until step 4 of proposals/decibels_and_ratios.md refuses
+run gives it, until step 4 of proposals/done/decibels_and_ratios.md refuses
 arithmetic on a slope).
 
 **When a target's checks are planned (`spec_runner::plan::plan`),
@@ -4889,45 +4890,45 @@ many figures would be written once a figure, its limit too).
 least, a reduction of its own kind beside `peak_to_peak(...)` of its operands,
 across a collection or over a test's conditions, whose members are of one kind,
 linear ones positive and finite and those in dB or levels finite, each that
-isn't refused naming it (proposals/decibels_and_ratios.md, "A spread by ratio",
-step 6).** A gain's variation over temperature is a ratio, and `amplitude_db` of
-its `peak_to_peak` is the level of an amount, −38.4 dB of a difference of 0.012,
-which passes any limit above it: the word that means the ratio is what a review
-tells from that. It is the flag `greatest_to_least_ratio` on `Expectation` and
-`Derived` (format.proto), as `peak_to_peak` is, and its record is
-`ReductionKind.GREATEST_TO_LEAST_RATIO`, a collection's `CollectionReduction`
-and a group's `ConditionReduction` with the two members that set it, which a
-report's words and the verification view say as "the greatest-to-least ratio".
-Of linear members it is their quotient, in the unit that the evaluator gives a
-quotient of their unit by itself (`quantity::quotient`; `1` of `1`, a number of
-numbers), so `A/A` of currents, the quotient as written, which is of no
-dimension since like units cancel (step 5), as `(V/V)/(V/V)` of gains is; of
-members in dB or levels it is the greatest less the least, in dB
-(`quantity::difference_unit`), which is their ratio. What it takes and gives is
-one module, `spec_format::ratios` (`RatioOf`, `member_refusal`,
-`mixed_refusal`), by which the checker types it and the runner evaluates it, so
-that a refusal says the same before a run and in it. The checker refuses at its
-argument a temperature in `degC`, whose ratio depends on where its zero is, and
-a compound unit with a logarithmic part (`quantity::compound_logarithmic`),
-which takes no arithmetic, as every kind is known before a run. The runner
-refuses a member's value, a linear one that isn't positive and finite and one in
-dB or a level that isn't finite, -inf dB of a ratio of 0 among them, and a
-member of another kind than the first's, a level among linear figures, which the
-other reductions convert into the first's unit, as the first would decide
-between a quotient and a difference in dB; each refusal names the member as
-given, a collection's by its key and a group's by its point and sample, as a
-member that gives no value is named. So it records no member that is no number,
-where the other three do (`CollectionReduction.nan`), and its value is never
-one; a spread past the doubles' range of finite members is refused. In the
-verification view a margin in dB of one is written beside the percentage of the
-ratio that its members say (`results::spread_ratio`): a power's of members that
-`power_db(...)` gives, itself or through a derived value that it reads alone, or
-of levels of a power, as `to(..., "dBm")` states them or a group's record has
-their unit (`ConditionReduction.member_unit`), and an amplitude's alike; where
-nothing says which, the margin is written in dB alone and ranked as an
-amplitude's, as a margin in dB that nothing names is. A cell of any reduction
-across a collection says the members that set it, in the report's words
-(`Cell.reduced`), as a cell of `worst(...)` says its member. *Rejected:* a
+isn't refused naming it (proposals/done/decibels_and_ratios.md, "A spread by
+ratio", step 6).** A gain's variation over temperature is a ratio, and
+`amplitude_db` of its `peak_to_peak` is the level of an amount, −38.4 dB of a
+difference of 0.012, which passes any limit above it: the word that means the
+ratio is what a review tells from that. It is the flag `greatest_to_least_ratio`
+on `Expectation` and `Derived` (format.proto), as `peak_to_peak` is, and its
+record is `ReductionKind.GREATEST_TO_LEAST_RATIO`, a collection's
+`CollectionReduction` and a group's `ConditionReduction` with the two members
+that set it, which a report's words and the verification view say as "the
+greatest-to-least ratio". Of linear members it is their quotient, in the unit
+that the evaluator gives a quotient of their unit by itself
+(`quantity::quotient`; `1` of `1`, a number of numbers), so `A/A` of currents,
+the quotient as written, which is of no dimension since like units cancel (step
+5), as `(V/V)/(V/V)` of gains is; of members in dB or levels it is the greatest
+less the least, in dB (`quantity::difference_unit`), which is their ratio. What
+it takes and gives is one module, `spec_format::ratios` (`RatioOf`,
+`member_refusal`, `mixed_refusal`), by which the checker types it and the runner
+evaluates it, so that a refusal says the same before a run and in it. The
+checker refuses at its argument a temperature in `degC`, whose ratio depends on
+where its zero is, and a compound unit with a logarithmic part
+(`quantity::compound_logarithmic`), which takes no arithmetic, as every kind is
+known before a run. The runner refuses a member's value, a linear one that isn't
+positive and finite and one in dB or a level that isn't finite, -inf dB of a
+ratio of 0 among them, and a member of another kind than the first's, a level
+among linear figures, which the other reductions convert into the first's unit,
+as the first would decide between a quotient and a difference in dB; each
+refusal names the member as given, a collection's by its key and a group's by
+its point and sample, as a member that gives no value is named. So it records no
+member that is no number, where the other three do (`CollectionReduction.nan`),
+and its value is never one; a spread past the doubles' range of finite members
+is refused. In the verification view a margin in dB of one is written beside the
+percentage of the ratio that its members say (`results::spread_ratio`): a
+power's of members that `power_db(...)` gives, itself or through a derived value
+that it reads alone, or of levels of a power, as `to(..., "dBm")` states them or
+a group's record has their unit (`ConditionReduction.member_unit`), and an
+amplitude's alike; where nothing says which, the margin is written in dB alone
+and ranked as an amplitude's, as a margin in dB that nothing names is. A cell of
+any reduction across a collection says the members that set it, in the report's
+words (`Cell.reduced`), as a cell of `worst(...)` says its member. *Rejected:* a
 member that is no number recorded as `peak_to_peak` records it (the proposal
 holds every member that a ratio doesn't take to one rule, refused naming it, and
 a negative member, which `abs` mends, can't be recorded as one that fails, as
@@ -4937,10 +4938,11 @@ spec's text); a quotient's unit reduced to a number (step 5's, which keeps a
 unit's text); a member over conditions named by its position among the group's
 (a point is what the author reads); the kinds' rules in the runner alone (a spec
 of a temperature in `degC` would simulate before it was refused); the name
-`spread_factor` ("spread" is `sigma`'s word, proposals/decibels_and_ratios.md,
-"Open questions"); every margin in dB of a spread written as an amplitude's
-percentage (a spread of powers 3 dB under its ceiling would read +41.3 %, where
-it is +99.5 %, and could rank another line tighter than it).
+`spread_factor` ("spread" is `sigma`'s word,
+proposals/done/decibels_and_ratios.md, "Open questions"); every margin in dB of
+a spread written as an amplitude's percentage (a spread of powers 3 dB under its
+ceiling would read +41.3 %, where it is +99.5 %, and could rank another line
+tighter than it).
 
 **A test's intermediate figures are `derived = [name := expression, ...]`
 (`Test.derived` / `message Derived` in `format.proto`;
@@ -5025,15 +5027,15 @@ which name each axis that its argument varies over once, and no other; what
 reads its result varies over none of the axes that it collapsed; and the runner
 holds its groups to cover the same points of the collapsed axes, at least two,
 where it plans, before any solve (proposals/done/spec_reductions.md, step 5; the
-spread by ratio, proposals/decibels_and_ratios.md, step 6).** The comparator's
-kickback asked for a spread over its input, and the proposal answers a class: a
-declared set of a test's points reduced to a figure. What is implicit may only
-make a check stricter, so a reduction names every axis that its argument varies
-over in one of its two lists, `per` left out only where it keeps none, one value
-of the whole test, and a test that later sweeps another axis that the argument
-varies over, as a measure's figure varies over every axis of its test's, makes
-the reduction an error until its author says which list the axis is in; a
-reduction of what doesn't vary over the new axis, as of
+spread by ratio, proposals/done/decibels_and_ratios.md, step 6).** The
+comparator's kickback asked for a spread over its input, and the proposal
+answers a class: a declared set of a test's points reduced to a figure. What is
+implicit may only make a check stricter, so a reduction names every axis that
+its argument varies over in one of its two lists, `per` left out only where it
+keeps none, one value of the whole test, and a test that later sweeps another
+axis that the argument varies over, as a measure's figure varies over every axis
+of its test's, makes the reduction an error until its author says which list the
+axis is in; a reduction of what doesn't vary over the new axis, as of
 `condition().temperature` beside an added supply, stays as it was. The model
 holds `AxisNames over` and `AxisNames per` on `Expectation` and `Derived` beside
 the four words' flags (format.proto), each its names written in place,
@@ -6150,9 +6152,9 @@ step 1): it holds no slash, so it gets the error that a probe without a path
 gets, which shows the form to write. Reductions across a collection are a closed
 table (`sum`, `greatest`, `least`, `peak_to_peak`;
 proposals/done/spec_reductions.md, step 3; `greatest_to_least_ratio`,
-proposals/decibels_and_ratios.md, step 6; "A spec reduces a figure along four
-kinds of axis, ...") rather than ad-hoc per-block words, each standing as an
-expectation's or derived value's whole value (step 4) and refused inside
+proposals/done/decibels_and_ratios.md, step 6; "A spec reduces a figure along
+four kinds of axis, ...") rather than ad-hoc per-block words, each standing as
+an expectation's or derived value's whole value (step 4) and refused inside
 arithmetic, another reduction, a statistic, a limit or a formula; over a test's
 conditions, `greatest`, `least`, `peak_to_peak` and `greatest_to_least_ratio`
 take `over` and `per` (step 5), and a spec's formula may be a list of axes'
