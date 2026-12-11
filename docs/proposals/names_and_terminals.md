@@ -243,7 +243,7 @@ an instance's pin:
 | -- | -- | -- |
 | An identifier, `DUT/gp` | the net | the net's named node, as today |
 | A device's terminal, `DUT/MNAP1.g` | the net that the terminal is on, through a port to the parent's net | the mean of the voltages at that terminal of the device's units |
-| An instance's pin, `DUT/X1.out` | the net that the pin is on | the node that the extraction keeps at the pin ([below](#an-instances-pin)) |
+| An instance's pin, `DUT/X1.out` | the net that the pin is on | the mean of the voltages at the nodes that the extraction keeps at the pin's shapes ([below](#an-instances-pin)) |
 
 A figure is keyed by the reference inside the instance, `gp`, `MNAP1.g`,
 `X1/mid`, the same before layout and after. A terminal on a port's net is taken,
@@ -379,55 +379,81 @@ model has the head
 ### An instance's pin
 
 `DUT/X1.out` is where X1's pin `out` is: before layout, the net that the pin is
-on; after layout, a node of that net's wiring that the extraction keeps at the
-pin. It is where X1's own extraction puts its port, so it reads the voltage that
-X1's own post-layout spec drives ideally there: a supply's drop at a block's
-`vdd`, an edge's arrival at a block's input. A pin of an instance at any depth
-is read so, `DUT/X1/X3.out`, and a pin left open with `no_connect()` as any.
+on; after layout, the voltage at the pin's shapes, at nodes of that net's wiring
+that the extraction keeps there. It is where X1's own extraction puts its port,
+so it reads the voltage that X1's own post-layout spec drives ideally there: a
+supply's drop at a block's `vdd`, an edge's arrival at a block's input. A pin of
+an instance at any depth is read so, `DUT/X1/X3.out`, and a pin left open with
+`no_connect()` as any.
 
-No extraction keeps such a node today. A parent's resistive extraction is of a
-flattened copy that holds the top cell's pins alone
-([flat.rs](../../ledare/toolbox/extraction/flat.rs)), and Magic 8.3.703 makes a
-node of a net's network at a port, a device's terminal or a contact, and at no
-other label: "Only ports are connection points. Other labels are annotations"
-(`resis/ResMain.c`, `ResMakeLabelPorts`). A block's pin can't be made a port of
-the copy: it would be a pin of the extracted subcircuit, which is why the copy
-leaves the blocks' pins out, and Magic merges a net's ports of one name into one
-node, which would short the wiring between the block's pin and the parent's.
-Magic's own mode for subcells that aren't flattened names their ports
-`instance/pin` (`resis/ResRex.c`, `resPortFunc`), but Ledare extracts flat.
+**A pin of several shapes reads their mean**, as a terminal of several units
+does ([decision 6](#decided)). The resistor preamp has two shapes of each of its
+supplies' pins, and its supply parent joins both
+([resistor_preamp_supply_parent.stk.star](../../blocks/resistor_preamp/resistor_preamp_supply_parent.stk.star));
+X1's own extraction makes them one node, its port, which says nothing of which a
+parent should read.
+
+No extraction keeps such a node today. Magic 8.3.703 makes a node of a net's
+network where a device's terminal, a contact, a port or a junction of its wiring
+needs one, and a label that is no port asks for none: "Only ports are connection
+points. Other labels are annotations" (`resis/ResMain.c`, `ResMakeLabelPorts`).
+A parent's resistive extraction is of a flattened copy that holds its blocks'
+shapes, their pins' among them, and the top cell's pin labels alone
+([flat.rs](../../ledare/toolbox/extraction/flat.rs)). A block's pin can't be
+made a port of the copy: it would be a pin of the extracted subcircuit, and
+Magic merges a net's ports of one name into one node, which would short the
+wiring between the block's pin and the parent's. Magic's black-box extraction,
+of subcells that aren't flattened, makes a drivepoint named `instance/pin` of a
+subcell's signal and clock ports (`resis/ResRex.c`, `resPortFunc`), but Ledare
+extracts flat.
 
 So step 4:
 
 - **Patches Magic with a point to keep**: a node of a net's network at a point
-  that the extraction's script gives, as it gives `extresist modelheads` its
-  cells, by a name of its own, kept through the simplification as a port's node
-  is (`resis/ResSimple.c`), and neither a pin of the subcircuit nor merged with
-  the net's ports. Ledare carries 13 patches of Magic's source, six of them of
-  its resistance extraction
+  and on a conductor that the extraction's script gives, as it gives
+  `extresist modelheads` its resistor cells, by a name of its own, kept through
+  the simplification as a port's node is (`resis/ResSimple.c`), and neither a
+  pin of the subcircuit nor merged with the net's ports. Ledare carries 13
+  patches of Magic's source, seven of which change its resistance extraction
   ([third_party/magic/README.md](../../third_party/magic/README.md)).
-- **Gives each placed block's pin, at every level, one point**: its label's,
-  where the copy for naming puts a label already
-  ([decisions/signoff.md](../internal/decisions/signoff.md), "A parent's net
-  that the parent's cell doesn't label is named at its blocks' pins on it"). One
-  point and not the pin's shape: a shape made one node would take the resistance
-  across it out of the parent's network. Pins at one point share its node, and a
-  block's pin at the parent's own pin is that pin's node.
-- **Records which node is which block's pin** in the extraction's typed result
-  ([extraction.proto](../../ledare/circuit/extraction.proto)), by the pin's
-  instance path and name, which the probe's walk reads.
-- **Leaves the parent's other figures as they were.** A point adds a node to its
-  wire between the nodes that it had, and takes a share of its tile's area, and
-  so of the net's capacitance; the net's named node is its node of the most
-  capacitance, where its coupling goes
-  ([decisions/signoff.md](../internal/decisions/signoff.md), "A net that wire
-  resistance splits has a node with its name"). So a pin's node takes no part in
-  choosing the named node or where the coupling goes. The step measures, on each
-  block here that places another and on the downstream ADC's, that the parents'
-  other post-layout figures stay within the solver's tolerance, and says why
-  where one doesn't: labels moved the StrongARM's decision time by 2.6 % where
-  they moved its networks (the same file, "Nets are extracted with only the pins
-  labelled, then renamed").
+- **Gives each shape of each placed block's pin, at every level, one point**:
+  its label's, on its layer's conductor, in the top cell's frame, as the
+  flattening places the blocks' labels already. One point and not the shape: a
+  shape made one node would take the resistance across it out of the parent's
+  network. Points at one place of one conductor share a node, as a block's pin
+  that its parent passes through as its own does with the parent's port; a net
+  that the extraction doesn't split is its own node; a point on no conductor of
+  its net is the extraction's error, naming the pin.
+- **Records which node is which shape of which block's pin** in the extraction's
+  typed result ([extraction.proto](../../ledare/circuit/extraction.proto)), by
+  the pin's instance path and name, through Ledare's own folds of the network,
+  as the sub-milliohm one
+  ([small_resistors.rs](../../ledare/toolbox/extraction/small_resistors.rs)),
+  which the probe's walk reads.
+- **Leaves every other part of the network as it was.** A point that split its
+  wire and nothing more would still move things. It would take a share of its
+  tile's area from the nodes beside it, and so of the net's capacitance; Magic
+  puts the coupling of a net whose own node is gone on the subnode of the
+  largest share (`resis/ResPrint.c`, `ResPrintExtCaps`); Ledare then moves a
+  portless net's coupling to the node that its resistances centre on
+  ([coupling_center.rs](../../ledare/toolbox/extraction/coupling_center.rs));
+  and the net's named node is its node of the most capacitance
+  ([named.rs](../../ledare/toolbox/extraction/named.rs)). Each of those choices
+  reads the nodes' areas and the network. So a kept point holds no area of its
+  own and has no part in how its tile is cut, and splits the resistance between
+  the nodes beside it in series; and neither Magic's choices nor Ledare's take
+  it as a candidate or count it. The network with the points, each folded into
+  the wire that it splits, is the network without them.
+- **Holds that by comparing each parent's extraction with and without the
+  points**, of each block here that places another and of the downstream ADC's:
+  the same named node of each net; the same coupling capacitors on the same
+  nodes, and the same total between each pair of nets; the same resistance
+  between every two nodes of the extraction without the points, to the rounding
+  of its digits; and the parents' post-layout figures, each within a budget in
+  its own unit that the step states, as a solver's tolerance bounds no delay or
+  offset. Labels moved the StrongARM's decision time by 2.6 % where they moved
+  its networks ([decisions/signoff.md](../internal/decisions/signoff.md), "Nets
+  are extracted with only the pins labelled, then renamed").
 
 A current into an instance's pin, `i("DUT/X1.out")`, stays refused, as today
 ([Not proposed](#not-proposed)).
@@ -553,7 +579,7 @@ steps rest on.
 | A probe's result and its hold | one vector of the analysis's plot; the gate holds each probe and each save to one vector of the deck | [protocol.proto](../../ledare/spec/measurements/protocol.proto), [spec/runner/stages.rs](../../ledare/spec/runner/stages.rs), [spec/gate/held.rs](../../ledare/spec/gate/held.rs) |
 | A terminal's path and its fingers | `DUT/X1/M3.g`, a MOSFET's | [sim/compile/terminal.rs](../../ledare/sim/compile/terminal.rs), [sim/compile/cut.rs](../../ledare/sim/compile/cut.rs) |
 | Whose card a passive's is | by a key, of the cells that vary alone; a pool's dealt in the netlist's order | [spec/dut/places/places.rs](../../ledare/spec/dut/places/places.rs) |
-| A placed block's pin after layout | no node of its own: the resistive extraction's flattened copy holds the top cell's pins alone, and Magic makes a node at a port, a device's terminal or a contact alone | [toolbox/extraction/flat.rs](../../ledare/toolbox/extraction/flat.rs), [toolbox/extraction/extract.rs](../../ledare/toolbox/extraction/extract.rs), [third_party/magic](../../third_party/magic/README.md) |
+| A placed block's pin after layout | no node of its own: the resistive extraction's flattened copy holds the blocks' pin shapes and the top cell's pin labels alone, and Magic makes no node at a label that is no port | [toolbox/extraction/flat.rs](../../ledare/toolbox/extraction/flat.rs), [toolbox/extraction/extract.rs](../../ledare/toolbox/extraction/extract.rs), [third_party/magic](../../third_party/magic/README.md) |
 | A vector's label | dots, escaped | [sim/names/label.rs](../../ledare/sim/names/label.rs), its callers, and the plots' readers ([sim/waveforms](../../ledare/sim/waveforms/read.rs)) |
 
 One thing read here isn't confirmed: that an extraction writes every passive as
@@ -596,9 +622,10 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
    readers, the verification views, the pool gate's listing and the Python
    writer's tests.
 4. **A node at each placed block's pin.** The Magic patch, the points in the
-   extraction's script, the typed result's record of them, and the measure of
-   the parents' other figures ([An instance's pin](#an-instances-pin)). No
-   reading changes: a probe reads no instance's pin until step 5.
+   extraction's script, the typed result's record of them, and the comparison of
+   each parent's extraction with and without the points
+   ([An instance's pin](#an-instances-pin)). No reading changes: a probe reads
+   no instance's pin until step 5.
 5. **A terminal's voltage.** Of every kind of device in
    [Which terminals](#which-terminals), a passive that is its key's only one
    among them, and of an instance's pin. Its pull requests build first what no
@@ -615,8 +642,8 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
    diode-connected device's gate and drain, held apart; a terminal on a port's
    net; a source on the fixture's ground; a look's `v` of a terminal in each
    kind of query; a passive alone of its key and the refusal of one that isn't;
-   an instance's pin at two levels and one left open, held to the node that step
-   4 keeps.
+   an instance's pin at two levels, one left open and one of two shapes, the
+   resistor preamp's supply parent's, held to the nodes that step 4 keeps.
 6. **A passive's cards by their places.** The drawn cell records each strip's
    and plate's device and place; the extraction keeps a point of each passive;
    the places match by position; a terminal of a passive in a pool is read, and
@@ -627,20 +654,21 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
 ## What it changes of the decisions
 
 - [decisions/specs.md](../internal/decisions/specs.md), "A type's roles are the
-  fields of its parameters message ...": `ledare.Probe` is a net or a device's
-  terminal inside the block under test, at which a voltage is read; its name
-  stays and its meaning widens, which the entry's "their meanings stay as they
-  are" forbade ([Open](#open), 1).
+  fields of its parameters message ...": `ledare.Probe` is a net, a device's
+  terminal or an instance's pin inside the block under test, at which a voltage
+  is read; its name stays and its meaning widens, which the entry's "their
+  meanings stay as they are" forbade ([Open](#open), 1).
 - The same file, "A look's query that simulates saves each net inside the block
-  that its columns read ...": a column's `v` of a pin's form is a terminal's
-  voltage, which travels apart from the saves; the saves stay nets.
+  that its columns read ...": a column's `v` of a pin's form is a terminal's or
+  an instance's pin's voltage, which travels apart from the saves; the saves
+  stay nets.
 - The same file, "An activity's query reads the block's electromigration pool
   ...", which tells the StrongARM's net `DUT/M1.d` from its terminal by `v` and
   `i`: both name the terminal, and `v` reads the net that it is on.
 - [decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
   "Probes walk the circuit.": a probe's path as an author writes it ends in a
-  net's identifier or a device's terminal; the walk of a net by its name, dotted
-  or not, stays the compile contract's.
+  net's identifier, a device's terminal or an instance's pin; the walk of a net
+  by its name, dotted or not, stays the compile contract's.
 - The same file, "A break moves a device's terminal onto a node of its own,
   ...", which sets the terminal's walk apart from the probe's and reads
   `DUT/M1.d` as a net in a probe: a probe reads it as the terminal.
@@ -713,7 +741,7 @@ The user's, of 2026-12-10 and 2026-12-11:
     gets the error that its place gives a text of no form.
 11. No migration page: the public guides state the spellings, and the one
     downstream project moves by the commits.
-12. An instance's pin is read at the pin, after layout at a node that the
+12. An instance's pin is read at the pin, after layout at nodes that the
     extraction keeps there by a patch to Magic, rather than refused.
 
 ## Open
