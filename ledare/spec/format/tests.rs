@@ -4093,7 +4093,7 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
         // A peak-to-peak of levels, which compose by ratio.
         (
             "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"3 dB\"), label = \"dbv_spread\")",
-            "spec:48:44: peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB, as is the quotient of two derived values, top / bottom of top := greatest(...) and bottom := least(...)",
+            "spec:48:44: peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB",
         ),
         (
             "at_most(sum(to(step.levels, \"dBV\")), q(\"3 dBV\"), label = \"dbv_sum\")",
@@ -4157,11 +4157,11 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
         // whatever its limit.
         (
             "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 dBV\"), label = \"spread\")",
-            "spec:48:44: peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB, as is the quotient of two derived values, top / bottom of top := greatest(...) and bottom := least(...)",
+            "spec:48:44: peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB",
         ),
         (
             "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 V\"), label = \"spread\")",
-            "spec:48:44: peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB, as is the quotient of two derived values, top / bottom of top := greatest(...) and bottom := least(...)",
+            "spec:48:44: peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB",
         ),
         (
             "at_most(peak_to_peak(condition().temperature + step.errors * q(\"1 K\")), q(\"5 degC\"), label = \"spread\")",

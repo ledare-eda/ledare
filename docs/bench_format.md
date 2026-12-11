@@ -977,20 +977,20 @@ spec(
   logarithmic part, which compose by ratio or take no arithmetic
   ([Ratios in decibels](#ratios-in-decibels)); `greatest` and `least`, which
   only order, take each, and `greatest_to_least_ratio` is the spread of values
-  in dB and of levels.
-  When written directly as an expectation's value, each records the member or
-  members that set the value in `Measurement.collection_reduction`, ordered by
-  the collection's order (map keys sorted by Unicode code points, list or slice
-  elements in list order keyed by their position in the whole list from 0,
-  repeated named messages in list order keyed by `name`): on a tie, the first
-  member in that order is named; if any member is NaN, `greatest`, `least` and
-  `peak_to_peak` return NaN (failing the expectation) and record the first NaN
-  member in that order, where `greatest_to_least_ratio` refuses it; if all
-  members are the same infinity (`inf - inf`), `peak_to_peak` returns NaN and
-  names the first member as both ends. (A scalar expectation reading a derived
-  collection reduction leaves `Measurement.collection_reduction` unset.) A
-  formula's dict by key weighs each element by its own key's value,
-  `sum(abs(layout().coupling["inp"]) * swings)` ([Formulas](#formulas)).
+  in dB and of levels. When written directly as an expectation's value, each
+  records the member or members that set the value in
+  `Measurement.collection_reduction`, ordered by the collection's order (map
+  keys sorted by Unicode code points, list or slice elements in list order keyed
+  by their position in the whole list from 0, repeated named messages in list
+  order keyed by `name`): on a tie, the first member in that order is named; if
+  any member is NaN, `greatest`, `least` and `peak_to_peak` return NaN (failing
+  the expectation) and record the first NaN member in that order, where
+  `greatest_to_least_ratio` refuses it; if all members are the same infinity
+  (`inf - inf`), `peak_to_peak` returns NaN and names the first member as both
+  ends. (A scalar expectation reading a derived collection reduction leaves
+  `Measurement.collection_reduction` unset.) A formula's dict by key weighs each
+  element by its own key's value, `sum(abs(layout().coupling["inp"]) * swings)`
+  ([Formulas](#formulas)).
 - A reduction over the test's conditions is `greatest(...)`, `least(...)`,
   `peak_to_peak(...)` or `greatest_to_least_ratio(...)` with `over`, the axes of
   the conditions that it collapses, and `per`, those that it keeps, left out
@@ -1192,30 +1192,31 @@ spec(
   unit, but one of a field of no dimension, which reads in its field's declared
   unit, `0.001` of a field of `%` as `0.1 %`. When the target's checks are
   planned, a `between` or `within` (including over `each`, `worst`, `sum`,
-  `greatest`, `least`, `peak_to_peak` or `greatest_to_least_ratio`) whose required operands have exact
-  scalar units fixed by the target's files (`p()`, `r()`, `pdk()`, `process()`,
-  `layout()` from the target's `BlockUnderTest`, and `schematic()`), its planned
-  sweeps (`condition()["<axis>"]`), non-population measures' declared fields
-  (typed from each field's declared unit, or `nm` for `ledare.Length`), plain
-  value formulas of those and plain scalar `derived` values of those is checked
-  before anything simulates — both bounds for `between`, and for `within` its
-  target, with its tolerance too where that is known (so a band with a scalar
-  target and a crossing tolerance such as `each(...)` is still checked). The
-  exclusions — tables, keyed dicts, crossing bounds, statistics, collection
-  reductions in `derived` and unset file fields — apply only to the operands
-  each rule needs. A plan refusal establishes a mismatch in those resolved bound
-  units before simulating (even if a run would have stopped earlier for another
-  reason before reaching that expectation), naming the source of any file,
-  sweep, layout or declared-field unit in parentheses (such as
-  `(r().min_dc_gain is in dB)`); under `each(...)`, a plan refusal names the
-  label as written (its template) rather than expanding `{}`. The same plan-time
-  refusal applies where bench tests and characterization scripts plan a spec's
-  tests in process (`data_run.calls`, through `runner_extension.rs`). Whenever a
-  run records cleanly, planning accepts. Every unit check that neither the
-  static checker nor planning makes — including required operands that read a
-  table, keyed dict, crossing bound, statistic or unset file field, and
-  `at_least` and `at_most` runtime unit checks — is deferred to recording after
-  simulating, where it is checked if the expectation is reached.
+  `greatest`, `least`, `peak_to_peak` or `greatest_to_least_ratio`) whose
+  required operands have exact scalar units fixed by the target's files (`p()`,
+  `r()`, `pdk()`, `process()`, `layout()` from the target's `BlockUnderTest`,
+  and `schematic()`), its planned sweeps (`condition()["<axis>"]`),
+  non-population measures' declared fields (typed from each field's declared
+  unit, or `nm` for `ledare.Length`), plain value formulas of those and plain
+  scalar `derived` values of those is checked before anything simulates — both
+  bounds for `between`, and for `within` its target, with its tolerance too
+  where that is known (so a band with a scalar target and a crossing tolerance
+  such as `each(...)` is still checked). The exclusions — tables, keyed dicts,
+  crossing bounds, statistics, collection reductions in `derived` and unset file
+  fields — apply only to the operands each rule needs. A plan refusal
+  establishes a mismatch in those resolved bound units before simulating (even
+  if a run would have stopped earlier for another reason before reaching that
+  expectation), naming the source of any file, sweep, layout or declared-field
+  unit in parentheses (such as `(r().min_dc_gain is in dB)`); under `each(...)`,
+  a plan refusal names the label as written (its template) rather than expanding
+  `{}`. The same plan-time refusal applies where bench tests and
+  characterization scripts plan a spec's tests in process (`data_run.calls`,
+  through `runner_extension.rs`). Whenever a run records cleanly, planning
+  accepts. Every unit check that neither the static checker nor planning makes —
+  including required operands that read a table, keyed dict, crossing bound,
+  statistic or unset file field, and `at_least` and `at_most` runtime unit
+  checks — is deferred to recording after simulating, where it is checked if the
+  expectation is reached.
 - A label is recorded in one unit ([A label's unit](#a-labels-unit)).
 
 ### By difference and by ratio
@@ -1238,22 +1239,8 @@ two columns don't mirror each other: find a word's partner by this table.
 
 ### Ratios in decibels
 
-Two values compare in one of two ways, by their difference or by their ratio,
-and each way has its own words:
-
-| What the spec says | By difference | By ratio |
-| -- | -- | -- |
-| Combine two values | `a + b` | `a * b` |
-| How two values differ | `a - b` | `a / b` |
-| Repeat n times | `n * a` | `a ** n` |
-| A band about a target | `within(..., absolute = t)` | `within(..., factor = f)` |
-
-`within(..., relative = r)` is a third band, by difference, whose width is a
-fraction of its target ([Bands](#bands)). Comparisons, `greatest`, `least`,
-`min` and `max` only order values, and are the same either way. The names in the
-two columns don't mirror each other: find a word's partner by this table.
-
-There are three kinds of value:
+Which column of [By difference and by ratio](#by-difference-and-by-ratio) a
+value takes depends on its kind, of which there are three:
 
 - **A linear value**, in `V`, `F`, `V/V`, `1` or `%`, takes both columns.
 - **A value in dB** is a ratio written as its logarithm, and takes the ratio
@@ -1354,12 +1341,11 @@ written, compared with another in it, and held to a limit or a range in it,
 `between(supply.gain_slope, q("-0.002 dB/K"), q("0.002 dB/K"), ...)`.
 `greatest`, `least`, `min` and `max`, which only order, take one; no statistic,
 sensitivity, `sum`, `peak_to_peak` or `greatest_to_least_ratio` does, and no
-band ([Bands](#bands)). A
-density against a reference, as `dBm/Hz`, converts to and from its linear unit
-with `to()`, as a level does: `to(q("-140 dBm/Hz"), "W/Hz")` is 1e-17 W/Hz, and
-a density of none, `to(noise.density, "dBm/Hz")` of 0 W/Hz, is −∞ dBm/Hz, which
-compares and orders as a level's −∞ does. One of a ratio, as `dB/Hz`, converts
-to no other unit.
+band ([Bands](#bands)). A density against a reference, as `dBm/Hz`, converts to
+and from its linear unit with `to()`, as a level does:
+`to(q("-140 dBm/Hz"), "W/Hz")` is 1e-17 W/Hz, and a density of none,
+`to(noise.density, "dBm/Hz")` of 0 W/Hz, is −∞ dBm/Hz, which compares and orders
+as a level's −∞ does. One of a ratio, as `dB/Hz`, converts to no other unit.
 
 ### Bands
 

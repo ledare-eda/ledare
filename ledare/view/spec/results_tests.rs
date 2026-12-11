@@ -5377,13 +5377,13 @@ mod groups {
             ("to(gain.high, \"dBV\")", "dBV", true, amplitude),
             // The record's unit says it where the text doesn't.
             (
-                "to(gain.high * q(\"1 mA\"), \"dBm\") + q(\"0 dB\")",
+                "to(gain.high * q(\"1 mA\"), \"dBm\") * q(\"0 dB\")",
                 "dBm",
                 true,
                 power,
             ),
             (
-                "amplitude_db(gain.gain) + q(\"0 dB\")",
+                "amplitude_db(gain.gain) * q(\"0 dB\")",
                 "dB",
                 false,
                 amplitude,

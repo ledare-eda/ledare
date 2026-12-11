@@ -670,7 +670,7 @@ fn a_peak_to_peak_or_a_sum_of_levels_is_refused_where_the_run_reduces_it() {
     for (expectation, words) in [
         (
             r#"at_most(peak_to_peak(to(gain.tracks.voltages["tail"], "dBV")), q("20 dB"), label = "dbv_pp"),"#,
-            "peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB, as is the quotient of two derived values, top / bottom of top := greatest(...) and bottom := least(...)",
+            "peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB",
         ),
         (
             r#"at_most(sum(to(gain.tracks.voltages["tail"], "dBV")), q("20 dBV"), label = "dbv_sum"),"#,
@@ -691,38 +691,6 @@ fn a_peak_to_peak_or_a_sum_of_levels_is_refused_where_the_run_reduces_it() {
             found.errors
         );
     }
-}
-
-#[test]
-fn the_quotient_of_a_greatest_and_a_least_in_db_is_the_spread_that_a_refusal_names() {
-    // What the refusal of a peak-to-peak of values in dB names: the
-    // greatest over the least, a quotient of two derived values, which the
-    // checker and the run take, their dB subtracted.
-    let tests = r#"
-        "spread": test(
-            measures = [gain := bench().gain],
-            derived = [
-                top := greatest(amplitude_db(gain.fractions)),
-                bottom := least(amplitude_db(gain.fractions)),
-            ],
-            expect = [at_most(top / bottom, q("7 dB"), label = "spread")],
-        ),
-"#;
-    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
-    let pool = pool();
-    let gains: BTreeMap<String, f64> = [("spread/0/gain/0".to_string(), 1.0)].into();
-    let found = simple_report(tests, &extracted(&pool, &gains));
-    assert_eq!(found.errors, Vec::new());
-    let [spread] = labelled(&found, "spread")[..] else {
-        panic!("one spread: {:?}", found.measurements);
-    };
-    // Fractions of 0.5 and 1: 0 dB over -6.02 dB.
-    assert!(
-        (spread.value - 20.0 * 2f64.log10()).abs() < 1e-9,
-        "{}",
-        spread.value
-    );
-    assert_eq!((spread.unit.as_str(), spread.passed), ("dB", true));
 }
 
 #[test]

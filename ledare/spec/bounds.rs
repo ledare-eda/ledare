@@ -377,15 +377,11 @@ pub fn reduction_unit(word: &str, unit: &str) -> Result<(), Refused> {
         ),
         ("peak_to_peak", Logarithmic::Decibels) => format!(
             "peak_to_peak(...) is the greatest less the least, and values in {unit} compose by \
-             ratio: greatest_to_least_ratio(...) is the greatest over the least, in {unit}, as \
-             is the quotient of two derived values, top / bottom of top := greatest(...) and \
-             bottom := least(...)"
+             ratio: greatest_to_least_ratio(...) is the greatest over the least, in {unit}"
         ),
         ("peak_to_peak", Logarithmic::Level(_)) => format!(
             "peak_to_peak(...) is the greatest less the least, and levels, as in {unit}, compose \
-             by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in \
-             dB, as is the quotient of two derived values, top / bottom of top := greatest(...) \
-             and bottom := least(...)"
+             by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB"
         ),
         (_, Logarithmic::Decibels) => format!(
             "sum(...) adds, and values in {unit} compose by ratio: write their product, a * b, \

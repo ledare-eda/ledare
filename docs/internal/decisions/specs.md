@@ -798,21 +798,21 @@ Carlo statistics, which takes no value in dB or level:
   a spread and a statistic take no value in dB or level at all, so step 2's
   refusals of -inf in their members and operands went with them;
   `greatest_to_least_ratio`, the greatest over the least, takes no member that
-  isn't finite, -inf neither ("Beside `sum(...)`, ..."). A reduction
-  over conditions of each Monte Carlo sample, which fails its group for a member
-  that isn't finite, spares -inf of a value in dB or a level where it is
-  `greatest` or `least`, which only order it (`is_level_of_zero`), so that a
-  sample's gain of none at one point leaves its greatest the other points'.
-  `amplitude_ratio` and `power_ratio` refuse a ratio past the doubles' range of
-  a finite value in either evaluation, which a reduction's member would
-  otherwise carry as +inf. A density of a level, as `dBm/Hz`, takes -inf as a
-  level does, `to(q("0 W/Hz"), "dBm/Hz")` of a noise density of none, which
-  compares and orders as the least in a value and in a collection alike, though
-  no arithmetic takes a density; a slope's, `dB/K`, is no level of 0 and is
-  refused. A node of a value in dB or a level may give -inf, overflowing finite
-  operands' too, which is the 0 that their ratio rounds to; +inf and NaN are
-  refused. A band about it is refused as one with an infinite edge ("A band
-  about a target states its kind by one keyword of `within`, ...").
+  isn't finite, -inf neither ("Beside `sum(...)`, ..."). A reduction over
+  conditions of each Monte Carlo sample, which fails its group for a member that
+  isn't finite, spares -inf of a value in dB or a level where it is `greatest`
+  or `least`, which only order it (`is_level_of_zero`), so that a sample's gain
+  of none at one point leaves its greatest the other points'. `amplitude_ratio`
+  and `power_ratio` refuse a ratio past the doubles' range of a finite value in
+  either evaluation, which a reduction's member would otherwise carry as +inf. A
+  density of a level, as `dBm/Hz`, takes -inf as a level does,
+  `to(q("0 W/Hz"), "dBm/Hz")` of a noise density of none, which compares and
+  orders as the least in a value and in a collection alike, though no arithmetic
+  takes a density; a slope's, `dB/K`, is no level of 0 and is refused. A node of
+  a value in dB or a level may give -inf, overflowing finite operands' too,
+  which is the 0 that their ratio rounds to; +inf and NaN are refused. A band
+  about it is refused as one with an infinite edge ("A band about a target
+  states its kind by one keyword of `within`, ...").
 
 *Rejected:* a quantity in `dB` as a difference of levels, which adds, scales by
 a number and converts to a ratio's unit, as before step 4 (a spec's arithmetic
@@ -6632,7 +6632,9 @@ which the report gives none of, the ratio that it stands for less 1, by the
 decibels a decade of the ratio that the line states (`ratio_of`): of a level
 against a reference, alone or of a density, as `dBm` or `dBm/Hz`, its linear
 unit's power degree, 10 of `W` and `W/Hz`, 20 of `V`; of a line that converts
-its field, the conversion's, 20 of `amplitude_db` and 10 of `power_db`; which
+its field, the conversion's, 20 of `amplitude_db` and 10 of `power_db`; of a
+spread by ratio, the one that its members say, written where they say it ("A
+spread by ratio is `greatest_to_least_ratio(...)`, ...", `spread_margin`); which
 the page writes beside other lines' percentages as "≈ +6.7%", the margin itself
 still in dB. A margin in plain dB that no conversion names, of a field that its
 type declares in dB, has no percentage, as dB doesn't say whether its ratio is
