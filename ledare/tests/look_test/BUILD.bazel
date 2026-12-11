@@ -117,6 +117,41 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
+# A look's computed columns (proposals/looks.md, step 13) of the same
+# block's spec pool before layout: a column formula, labelled columns in the
+# units that their operators give or that `to(...)` states, a formula of
+# values read at every row, a level in dB, and a computed column of the bias
+# point.
+ledare_look(
+    name = "computed",
+    src = "computed.look",
+    block = "//ledare/tests/scheduling_test:scheduled",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+
+# The computed columns' values, read by the plots' package's dumps. Not
+# `manual`: it reads the spec pool that `tables_test` reads, which the
+# block's own spec check builds in `//...`, so it adds no simulation to a
+# wildcard. About a second once the pool is built.
+py_test(
+    name = "computed_test",
+    size = "small",
+    srcs = ["computed_test.py"],
+    args = [
+        "$(rlocationpath :computed)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":computed",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 # A look of the same block with a pool of its own (proposals/looks.md, step
 # 8): the resistor's current at 40 degC, which the block's check measures
 # too, in keyed_statistic, and of the 12 samples of the current's population
@@ -181,8 +216,10 @@ py_test(
 # chooses, the conditions that differ only in their passive corner one
 # stored entry and one plot; the fixture's nets and source, the net inside
 # the block between its NMOS in series, `mid`, and the currents into their
-# terminals on it; a window in the transient's own time; and the operating
-# point that a stored entry's session kept.
+# terminals on it; a window in the transient's own time; the operating
+# point that a stored entry's session kept; columns computed of a stored
+# entry's transient and of its capture; and a window of its capture, which
+# isn't evaluated (proposals/looks.md, step 13).
 ledare_look(
     name = "nand2",
     src = "nand2.look",

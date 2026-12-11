@@ -79,6 +79,22 @@
 //! `check` refuses a node deeper than `MOST_DEPTH`, so that neither it nor
 //! `evaluate` recurses deeply, and a tree of any depth drops without
 //! recursing.
+//!
+//! A look's column is a second walk of a checked tree, over a plot's rows
+//! (`rows`; proposals/looks.md, step 13): its names are a plot's vectors,
+//! each row's value, and the scope's values, which every row reads alike.
+//! An AC plot's vectors are complex, which a scope's `Units::complex` says
+//! of a name and the checked tree carries of each node (`Checked::complex`):
+//! `+`, `-`, `*`, `/`, a whole power and a scale's conversion take a
+//! complex value and give one; `abs(x)` gives its magnitude and three words
+//! that a look's columns alone call, `phase(x)`, `real(x)` and `imag(x)`
+//! (`PARTS`), its phase in degrees and its parts; every other function, a
+//! level and a conversion that isn't a scale refuse one, `sqrt` before it
+//! is lowered to a power. A real value is a complex one of no imaginary
+//! part to those three words. One dispatch of each function, `dispatch`,
+//! serves both walks, which each hold their own domains: `evaluate` refuses
+//! a value out of an operation's domain, and the row walk gives that row
+//! what IEEE arithmetic gives it, as numpy does.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -221,6 +237,13 @@ fn children<L>(node: &mut Node<L>, stack: &mut Vec<Expr<L>>) {
 /// as a unit. None for a name that it lacks.
 pub trait Units {
     fn unit(&self, name: &[String]) -> Option<String>;
+
+    /// Whether the name's value is complex, as an AC plot's vector is,
+    /// which only a look's column reads (`rows`): never, unless a scope
+    /// says so.
+    fn complex(&self, _name: &[String]) -> bool {
+        false
+    }
 }
 
 /// The values of the names that an evaluation reads, by their paths. None
@@ -299,6 +322,8 @@ impl<L: fmt::Display + fmt::Debug> std::error::Error for Error<L> {}
 pub struct Checked<L> {
     at: L,
     unit: String,
+    /// Whether its value is complex, of a row of an AC plot (`rows`).
+    complex: bool,
     step: Step<L>,
 }
 
@@ -306,6 +331,12 @@ impl<L> Checked<L> {
     /// The unit of the expression's value.
     pub fn unit(&self) -> &str {
         &self.unit
+    }
+
+    /// Whether the expression's value is complex, as a row of an AC plot's
+    /// vector is: a look's column writes it as its two parts.
+    pub fn complex(&self) -> bool {
+        self.complex
     }
 
     /// Where the expression is.
@@ -382,6 +413,12 @@ enum Function {
     ToDecibels(Of),
     /// `amplitude_ratio` and `power_ratio`: the ratio of a value in dB.
     FromDecibels(Of),
+    /// `phase`, `real` and `imag`, which a look's columns alone call
+    /// (`PARTS`): a value's phase in degrees, within -180 and 180, its real
+    /// part and its imaginary part.
+    Phase,
+    Real,
+    Imag,
 }
 
 /// What a ratio that a conversion names is of, which no unit says.
@@ -424,6 +461,16 @@ pub const FUNCTIONS: &[&str] = &[
     "power_ratio",
     "sqrt",
 ];
+
+/// The functions that only a look's columns call, which `FUNCTIONS`
+/// doesn't list, so that a bench's and a spec's expressions refuse them as
+/// any name of no function: a value's phase in degrees and its two parts,
+/// each of a complex value, as an AC plot's vectors are, or of a real one,
+/// a complex value of no imaginary part (proposals/looks.md, step 13).
+pub const PARTS: &[&str] = &["imag", "phase", "real"];
+
+/// The unit of a phase, `phase(x)`'s.
+pub const PHASE_UNIT: &str = "deg";
 
 /// What arithmetic on a value means (the module's documentation).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -687,6 +734,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
         let made = |unit: String, step: Step<L>| Checked {
             at: at.clone(),
             unit,
+            complex: false,
             step,
         };
         match &expr.node {
@@ -735,19 +783,31 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                         let message = format!("can't negate {}: {why}", side(&checked));
                         self.fail(at, message)
                     }
-                    None => Some(made(checked.unit.clone(), Step::Negate(Box::new(checked)))),
+                    None => {
+                        let complex = checked.complex;
+                        Some(Checked {
+                            complex,
+                            ..made(checked.unit.clone(), Step::Negate(Box::new(checked)))
+                        })
+                    }
                 }
             }
             Node::Binary(op, left, right) => {
                 let (left_checked, right_checked) = (self.check(left), self.check(right));
                 let (left_checked, right_checked) = (left_checked?, right_checked?);
+                if *op == Binary::Power {
+                    return self.power(at, left_checked, right_checked, constant(right));
+                }
+                if left_checked.complex || right_checked.complex {
+                    return self.complex_binary(at, *op, left_checked, right_checked);
+                }
                 match op {
                     Binary::Add | Binary::Subtract => {
                         self.shift(at, *op, left_checked, right_checked)
                     }
                     Binary::Multiply => self.product(at, left_checked, right_checked),
                     Binary::Divide => self.quotient(at, left_checked, right_checked),
-                    Binary::Power => self.power(at, left_checked, right_checked, constant(right)),
+                    Binary::Power => unreachable!("a power is checked above"),
                 }
             }
             Node::Call(name, args) => self.call(at, name, args),
@@ -767,9 +827,18 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
         }
         let checked = checked?;
         match conversion(&checked.unit, unit) {
+            Ok(convert) if checked.complex && !scales(convert) => {
+                let message = format!(
+                    "can't state {}, which is complex, in {unit}: {}",
+                    side(&checked),
+                    COMPLEX_SCALES
+                );
+                self.fail(at, message)
+            }
             Ok(convert) => Some(Checked {
                 at: at.clone(),
                 unit: unit.to_string(),
+                complex: checked.complex,
                 step: Step::Convert {
                     operand: Box::new(checked),
                     convert,
@@ -823,11 +892,19 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
         let made = |unit: String, step: Step<L>| Checked {
             at: at.clone(),
             unit,
+            complex: self.units.complex(path),
             step,
         };
         match self.units.unit(path) {
             None => self.fail(at, format!("nothing is named {dotted} here")),
             Some(unit) => match crate::check_unit(&unit) {
+                Ok(()) if self.units.complex(path) && class(&unit) != Class::Linear => self.fail(
+                    at,
+                    format!(
+                        "{dotted} is complex in {unit}, which is {}: a complex value is linear",
+                        what(class(&unit))
+                    ),
+                ),
                 Ok(()) => Some(made(unit, Step::Name(path.to_vec()))),
                 Err(error) => self.fail(
                     at,
@@ -993,8 +1070,59 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
         }
     }
 
+    /// `left op right`, `+`, `-`, `*` or `/`, of which one is complex or
+    /// both: of linear values alone, as an AC plot's vectors are, combined
+    /// as two real values' units are, each converted by a scale, and
+    /// complex.
+    fn complex_binary(
+        &mut self,
+        at: &L,
+        op: Binary,
+        left: Checked<L>,
+        right: Checked<L>,
+    ) -> Option<Checked<L>> {
+        let (first, joined, second) = match op {
+            Binary::Add => (&left, "add", &right),
+            Binary::Subtract => (&right, "subtract", &left),
+            Binary::Multiply => (&left, "multiply", &right),
+            _ => (&left, "divide", &right),
+        };
+        let word = match op {
+            Binary::Add => "to",
+            Binary::Subtract => "from",
+            _ => "by",
+        };
+        for operand in [&left, &right] {
+            let class = class(&operand.unit);
+            if class != Class::Linear {
+                let message = format!(
+                    "can't {joined} {} {word} {}: {} is {}, and a complex value combines with \
+                     linear values alone",
+                    side(first),
+                    side(second),
+                    side(operand),
+                    what(class)
+                );
+                return self.fail(at, message);
+            }
+        }
+        let mut checked = match op {
+            Binary::Add | Binary::Subtract => self.shift(at, op, left, right),
+            Binary::Multiply => self.product(at, left, right),
+            _ => self.quotient(at, left, right),
+        }?;
+        if let Step::Binary { convert, .. } = &checked.step
+            && !convert.iter().all(|found| scales(*found))
+        {
+            return self.fail(at, COMPLEX_SCALES.to_string());
+        }
+        checked.complex = true;
+        Some(checked)
+    }
+
     /// `base ** exponent`: a number's to any number; a linear value's to a
-    /// constant, `constant`, the exponent read exactly.
+    /// constant, `constant`, the exponent read exactly; a complex value's
+    /// to a whole number alone.
     fn power(
         &mut self,
         at: &L,
@@ -1002,6 +1130,17 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
         exponent: Checked<L>,
         constant: Option<Rational>,
     ) -> Option<Checked<L>> {
+        if exponent.complex {
+            let message = format!(
+                "can't raise {} to {}, which is complex: an exponent is a real number, of unit 1",
+                side(&base),
+                side(&exponent)
+            );
+            return self.fail(at, message);
+        }
+        if base.complex {
+            return self.complex_power(at, base, exponent, constant);
+        }
         let Some(to_one) = converts(&exponent.unit, "1") else {
             let message = format!(
                 "can't raise {} to {}: an exponent is a number, of unit 1",
@@ -1024,6 +1163,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             return Some(Checked {
                 at: at.clone(),
                 unit,
+                complex: false,
                 step: Step::Power {
                     base: Box::new(base),
                     convert,
@@ -1046,6 +1186,45 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
         self.raised(at, base, constant, Some(&exponent_at))
     }
 
+    /// `base ** exponent` of a complex `base`: to a whole number,
+    /// `constant`, alone, which multiplication gives, of a linear value, and
+    /// complex.
+    fn complex_power(
+        &mut self,
+        at: &L,
+        base: Checked<L>,
+        exponent: Checked<L>,
+        constant: Option<Rational>,
+    ) -> Option<Checked<L>> {
+        let whole = constant.filter(|found| found.is_integer());
+        let (Some(whole), Some(_)) = (whole, converts(&exponent.unit, "1")) else {
+            let message = format!(
+                "can't raise {}, which is complex, to the power at {}: a complex value takes a \
+                 whole power, written as a number, as 2 or -1",
+                side(&base),
+                exponent.at
+            );
+            return self.fail(at, message);
+        };
+        if let Some(convert) = converts(&base.unit, "1") {
+            return Some(Checked {
+                at: at.clone(),
+                unit: "1".to_string(),
+                complex: true,
+                step: Step::Power {
+                    base: Box::new(base),
+                    convert,
+                    exponent: Exponent::Constant(whole),
+                    logarithmic: false,
+                },
+            });
+        }
+        let exponent_at = exponent.at.clone();
+        let mut checked = self.raised(at, base, whole, Some(&exponent_at))?;
+        checked.complex = true;
+        Some(checked)
+    }
+
     /// `base`, of a dimension, to the power `exponent`, written at
     /// `exponent_at` where the expression writes it.
     fn raised(
@@ -1060,6 +1239,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             return Some(Checked {
                 at: at.clone(),
                 unit: base.unit.clone(),
+                complex: false,
                 step: Step::Power {
                     base: Box::new(base),
                     convert: Conversion::Identity,
@@ -1088,6 +1268,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             Ok(unit) => Some(Checked {
                 at: at.clone(),
                 unit,
+                complex: false,
                 step: Step::Power {
                     base: Box::new(base),
                     convert: Conversion::Identity,
@@ -1120,6 +1301,9 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             "power_db" => Some(Function::ToDecibels(Of::Powers)),
             "amplitude_ratio" => Some(Function::FromDecibels(Of::Amplitudes)),
             "power_ratio" => Some(Function::FromDecibels(Of::Powers)),
+            "phase" => Some(Function::Phase),
+            "real" => Some(Function::Real),
+            "imag" => Some(Function::Imag),
             "sqrt" => None,
             _ => {
                 return self.fail(
@@ -1142,10 +1326,25 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             return self.fail(at, format!("{name} takes one argument, not {}", args.len()));
         }
         let mut args: Vec<Checked<L>> = checked.into_iter().collect::<Option<_>>()?;
+        // Of a complex value, its magnitude, its phase and its parts alone,
+        // each real; `sqrt` refuses one before it is lowered to a power.
+        let takes_complex = matches!(
+            function,
+            Some(Function::Abs | Function::Phase | Function::Real | Function::Imag)
+        );
+        if !takes_complex && let Some(complex) = args.iter().find(|arg| arg.complex) {
+            let message = format!(
+                "{name} takes a real value, and {} is complex, as an AC plot's vectors are: take \
+                 it of abs(x), its magnitude, phase(x), real(x) or imag(x)",
+                side(complex)
+            );
+            return self.fail(at, message);
+        }
         let made =
             |unit: String, function: Function, args: Vec<(Checked<L>, Conversion)>| Checked {
                 at: at.clone(),
                 unit,
+                complex: false,
                 step: Step::Call { function, args },
             };
         let Some(function) = function else {
@@ -1155,6 +1354,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 return Some(Checked {
                     at: at.clone(),
                     unit: "1".to_string(),
+                    complex: false,
                     step: Step::Power {
                         base: Box::new(arg),
                         convert,
@@ -1218,6 +1418,25 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                     return self.fail(at, message);
                 }
                 let unit = arg.unit.clone();
+                Some(made(unit, function, vec![(arg, Conversion::Identity)]))
+            }
+            Function::Phase | Function::Real | Function::Imag => {
+                let arg = args.remove(0);
+                let class = class(&arg.unit);
+                if class != Class::Linear {
+                    let message = format!(
+                        "can't take {name} of {}: {} has no phase and no parts, which are of a \
+                         linear value's, as an AC plot's vectors are",
+                        side(&arg),
+                        what(class)
+                    );
+                    return self.fail(at, message);
+                }
+                let unit = if function == Function::Phase {
+                    PHASE_UNIT.to_string()
+                } else {
+                    arg.unit.clone()
+                };
                 Some(made(unit, function, vec![(arg, Conversion::Identity)]))
             }
             Function::Min | Function::Max => {
@@ -1382,6 +1601,7 @@ fn binary<L: Clone>(
     Checked {
         at: at.clone(),
         unit,
+        complex: false,
         step: Step::Binary {
             op,
             logarithmic,
@@ -1542,6 +1762,13 @@ fn value<L: Clone + fmt::Display>(
     };
     let result = match &node.step {
         Step::Constant(value) => *value,
+        Step::Name(path) if node.complex => {
+            return Err(fail(format!(
+                "{} is complex, and a value's evaluation is of real values: a look's column is \
+                 evaluated over its plot's rows",
+                path.join(".")
+            )));
+        }
         Step::Name(path) => {
             let dotted = path.join(".");
             let given = values
@@ -1711,41 +1938,15 @@ fn value<L: Clone + fmt::Display>(
             for (arg, convert) in args {
                 xs.push(converted(arg, *convert, values, allow_nonfinite)?);
             }
-            match function {
-                Function::Log10 | Function::Ln => {
-                    let x = xs[0];
-                    if x <= 0.0 {
-                        return Err(fail(format!(
-                            "{x} {} has no logarithm: a logarithm is of a positive value",
-                            args[0].0.unit
-                        )));
-                    }
-                    if *function == Function::Log10 {
-                        x.log10()
-                    } else {
-                        x.ln()
-                    }
-                }
-                Function::Exp => xs[0].exp(),
-                Function::Abs => xs[0].abs(),
-                Function::Min => {
-                    if allow_nonfinite && xs.iter().any(|x| x.is_nan()) {
-                        f64::NAN
-                    } else {
-                        xs.into_iter().fold(f64::INFINITY, f64::min)
-                    }
-                }
-                Function::Max => {
-                    if allow_nonfinite && xs.iter().any(|x| x.is_nan()) {
-                        f64::NAN
-                    } else {
-                        xs.into_iter().fold(f64::NEG_INFINITY, f64::max)
-                    }
-                }
-                Function::ToDecibels(_) | Function::FromDecibels(_) => {
-                    unreachable!("a conversion is a step of its own")
-                }
+            if matches!(function, Function::Log10 | Function::Ln) && xs[0] <= 0.0 {
+                return Err(fail(format!(
+                    "{} {} has no logarithm: a logarithm is of a positive value",
+                    xs[0], args[0].0.unit
+                )));
             }
+            // A NaN argument of `min` and `max` reaches here only where the
+            // evaluation carries what isn't finite.
+            dispatch(*function, Arguments::Real(&xs))
         }
     };
     // -inf of a value in dB, of a level or of a density of either is the
@@ -1816,6 +2017,56 @@ fn converted<L: Clone + fmt::Display>(
     })
 }
 
+/// The arguments of a function's call, each converted as its call takes it:
+/// real values, or one complex value, its real and its imaginary parts, of
+/// a row of an AC plot (`rows`).
+#[derive(Clone, Copy)]
+enum Arguments<'a> {
+    Real(&'a [f64]),
+    Complex(f64, f64),
+}
+
+/// What `function` gives of `args`, by IEEE arithmetic: the one dispatch of
+/// each function that the scalar walk (`evaluate`) and the row walk (`rows`)
+/// share, each of which holds its own domain first. A real value is a
+/// complex one of no imaginary part to `phase`, `real` and `imag`; the
+/// checker gives every other function but `abs` real arguments alone, and
+/// `amplitude_db`, `power_db`, `amplitude_ratio` and `power_ratio` are their
+/// conversions (`Conversion::apply`).
+fn dispatch(function: Function, args: Arguments) -> f64 {
+    let (re, im) = match args {
+        Arguments::Real(xs) => match function {
+            Function::Min if xs.iter().any(|x| x.is_nan()) => return f64::NAN,
+            Function::Max if xs.iter().any(|x| x.is_nan()) => return f64::NAN,
+            Function::Min => return xs.iter().copied().fold(f64::INFINITY, f64::min),
+            Function::Max => return xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            Function::Log10 => return xs[0].log10(),
+            Function::Ln => return xs[0].ln(),
+            Function::Exp => return xs[0].exp(),
+            Function::Abs => return xs[0].abs(),
+            _ => (xs[0], 0.0),
+        },
+        Arguments::Complex(re, im) => (re, im),
+    };
+    match function {
+        Function::Abs => re.hypot(im),
+        Function::Phase => im.atan2(re).to_degrees(),
+        Function::Real => re,
+        Function::Imag => im,
+        _ => unreachable!("the checker gives {function:?} real arguments alone"),
+    }
+}
+
+/// Whether `convert` scales a value, as a complex value's two parts both
+/// convert, rather than taking its logarithm or shifting it.
+fn scales(convert: Conversion) -> bool {
+    matches!(convert, Conversion::Identity | Conversion::Scale(_))
+}
+
+/// Why a complex value converts by a scale alone.
+const COMPLEX_SCALES: &str = "a complex value converts by a scale alone, as mV to V: take \
+                              abs(x), its magnitude, first";
+
 /// `base` to the power `exponent`: a square root exactly, a whole power by
 /// multiplication.
 fn raise(base: f64, exponent: Rational) -> f64 {
@@ -1827,6 +2078,9 @@ fn raise(base: f64, exponent: Rational) -> f64 {
         _ => base.powf(exponent.to_f64()),
     }
 }
+
+#[path = "rows.rs"]
+pub mod rows;
 
 #[cfg(test)]
 #[path = "evaluator_tests.rs"]

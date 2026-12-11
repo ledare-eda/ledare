@@ -7,12 +7,13 @@ load("//ledare/spec/look:look.bzl", "ledare_look")
 load("//LICENSES:lint.bzl", "license_check")
 
 # The looks of the guide's examples (docs/looks.md; proposals/looks.md, step
-# 5), each of the StrongARM on gf180mcuD, each held to the checker by its
-# `<name>_check`, which isn't `manual` and plans the first round of the
-# StrongARM's spec pool before layout, which solves nothing, but of an
-# activity's look, which reads nothing of its pool; and the guide's
-# text held to these files by `guide_test`. Their tables, their plans and
-# their `<name>_python` are `manual`, as they build the StrongARM's pool.
+# 5), each of the StrongARM on gf180mcuD but one of the OTA's, each held to
+# the checker by its `<name>_check`, which isn't `manual` and plans the
+# first round of its block's spec pool before layout, which solves nothing,
+# but of an activity's look, which reads nothing of its pool; and the
+# guide's text held to these files by `guide_test`. Their tables, their
+# plans and their `<name>_python` are `manual`, as they build the block's
+# pool.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_testonly = True,
@@ -123,6 +124,27 @@ ledare_look(
     reads = ["electromigration"],
 )
 
+# Computed columns (proposals/looks.md, step 13): the outputs' difference
+# and the power drawn over the second clock period, each of its rows.
+ledare_look(
+    name = "computed",
+    src = "computed.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+
+# Computed columns of an AC plot, whose vectors are complex: the OTA's loop
+# gain, in dB and its phase. Its check plans the first round of the OTA's
+# spec pool, which solves nothing.
+ledare_look(
+    name = "loop",
+    src = "loop.look",
+    block = "//blocks/ota",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+
 # The guide's examples are these files: each block of the guide that a
 # comment `<!-- example: <file> -->` marks is the file's text after its
 # SPDX header, and each file here is marked. Small: reads text.
@@ -135,7 +157,9 @@ py_test(
         for example in [
             ":activity.look",
             ":bias.look",
+            ":computed.look",
             ":fine_scan.look",
+            ":loop.look",
             ":own.look",
             ":sample.look",
             ":second_period.look",
@@ -147,7 +171,9 @@ py_test(
     data = [
         ":activity.look",
         ":bias.look",
+        ":computed.look",
         ":fine_scan.look",
+        ":loop.look",
         ":own.look",
         ":sample.look",
         ":second_period.look",

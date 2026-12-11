@@ -6,7 +6,7 @@ look(
         "warm": query(
             simulate = [bench().current],
             conditions = temperatures(40),
-            columns = [v("a"), i("VA")],
+            columns = [v("a"), i("VA"), power := -v("a") * i("VA")],
             doc = """
                 The resistor's current at 40 degC, in a pool of the look's own: the session that the
                 block's check plans for its test keyed_statistic's nominal current there.
@@ -25,7 +25,7 @@ look(
         "named": query(
             simulate = [bench().current, bench().named_current],
             conditions = temperatures(40),
-            columns = [i("VA")],
+            columns = [i("VA"), drawn := -v("a") * i("VA")],
             named = ["biased"],
             doc = """
                 The plot of the simulation that its type named biased, of named_current's call;
@@ -40,6 +40,22 @@ look(
             keep_bias_point = True,
             named = ["biased"],
             doc = "The capture of the simulation named biased alone, and its devices.",
+        ),
+        "supplies": query(
+            simulate = [bench().current],
+            conditions = temperatures(40) * supplies(0.9, 1.0),
+            columns = [normalized := v("a") / condition().vdd],
+            doc = """
+                The resistor's 1 V over the supply at two supplies, which its fixture's deck doesn't
+                read, so that one session answers both: a table of each supply.
+            """,
+        ),
+        "supplies_sits": query(
+            simulate = [bench().current],
+            conditions = temperatures(40) * supplies(0.9, 1.0),
+            columns = [normalized := v("a") / condition().vdd],
+            keep_bias_point = True,
+            doc = "The same of the bias point.",
         ),
         "sample": query(
             simulate = [currents := monte_carlo(bench().current, samples = 12)],

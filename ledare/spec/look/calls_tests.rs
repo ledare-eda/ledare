@@ -17,6 +17,7 @@ use spec_format::{Formulas, read_look, read_spec};
 use spec_runner::compile::{Analysis, Simulation, analysis};
 
 use crate::calls::{Chosen, Read, chosen_calls};
+use crate::columns::{Columns, Scalars, typed_alone};
 use crate::round::{Round, held, listing, sessions};
 use crate::terms::{Axis, Window};
 use crate::tests::{messages, pdk};
@@ -58,6 +59,52 @@ fn chosen_with<T>(
     extracted: bool,
     with: impl FnOnce(&[Chosen]) -> T,
 ) -> (T, Vec<String>) {
+    chosen_of(look, extracted, |_, chosen| with(chosen))
+}
+
+/// A column's scalar names in these tests: none.
+struct NoScalars;
+
+impl Scalars for NoScalars {
+    fn in_place(&self, _: &mut quantity::evaluator::Expr<quantity_from_python::Location>) {}
+
+    fn value(&self, path: &[String]) -> Result<quantity::evaluator::Value, String> {
+        Err(format!("nothing is named {} here", path.join(".")))
+    }
+}
+
+/// `columns` typed alone, of complex vectors where `complex`, as the look's
+/// check types them of a call's first round.
+fn typed(
+    columns: &Columns,
+    _: &spec_fixtures::conditions::Condition,
+    complex: bool,
+) -> Result<(), String> {
+    let alone = typed_alone(&columns.terms, complex);
+    columns.evaluate(&alone, 0, &NoScalars, "look").map(|_| ())
+}
+
+/// The faults that `round` shows of `look`'s queries, a window `window`.
+fn held_by(look: &str, round: &StageSimulations, window: Option<Window>) -> Vec<String> {
+    chosen_of(look, false, |read, chosen| {
+        messages(held(
+            read,
+            chosen,
+            &Round::of(round),
+            |_, _| Ok(window),
+            |_, _| false,
+            typed,
+        ))
+    })
+    .0
+}
+
+/// As `chosen_with`, of `with` that reads the look too.
+fn chosen_of<T>(
+    look: &str,
+    extracted: bool,
+    with: impl FnOnce(&Look, &[Chosen]) -> T,
+) -> (T, Vec<String>) {
     let spec = read_spec(SPEC).expect("the spec reads");
     let formulas = Formulas::of(&spec.formulas, "spec").expect("its formulas");
     let bench = Bench::default();
@@ -72,7 +119,7 @@ fn chosen_with<T>(
         own: lowered.own(),
     };
     let (chosen, faults) = chosen_calls(&look, read, &pdk(), extracted, &Pool::default());
-    (with(&chosen), messages(faults))
+    (with(&look, &chosen), messages(faults))
 }
 
 /// Each call's id and seed of `look`'s queries, after layout where
@@ -206,15 +253,7 @@ fn held_of(keywords: &str, round: &StageSimulations, window: Option<Window>) -> 
     let look = query(&format!(
         "where = temperatures(40), measure = \"nominal\", {keywords}"
     ));
-    chosen_with(&look, false, |chosen| {
-        messages(held(
-            chosen,
-            &Round::of(round),
-            |_, _| Ok(window),
-            |_, _| false,
-        ))
-    })
-    .0
+    held_by(&look, round, window)
 }
 
 #[test]
@@ -255,6 +294,19 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
     // An operating point is exported whole, whatever the window.
     let op = round_of(vec![analysis(analysis::Kind::Op(Default::default()))], &[]);
     assert!(held_of("columns = [v(\"a\")]", &op, Some(seconds)).is_empty());
+    // A column that refuses a complex value, of a call that runs an AC
+    // analysis, whose vectors are complex (proposals/looks.md, step 13); of
+    // an operating point, real, it checks.
+    let biggest =
+        "columns = [big := max(v(\"a\"), q(\"1 V\")), gain := abs(v(\"a\") / q(\"1 V\"))]";
+    assert_eq!(
+        held_of(biggest, &ac, None),
+        [
+            "query q: call keyed/1/nominal/0 runs an AC analysis, whose vectors are complex, and a column refuses a complex value: look:1:109: max takes a real value, and V (at 1:113) is complex, as an AC plot's vectors are: take it of abs(x), its magnitude, phase(x), real(x) or imag(x); narrow the query to the measures of one kind of analysis, usually with measure"
+        ]
+    );
+    assert!(held_of(biggest, &op, None).is_empty());
+    assert!(held_of("columns = [gain := abs(v(\"a\") / q(\"1 V\"))]", &ac, None).is_empty());
 }
 
 #[test]
@@ -306,12 +358,14 @@ fn held_named(keywords: &str, round: &StageSimulations, search: bool) -> Vec<Str
     let look = query(&format!(
         "where = temperatures(40), measure = \"nominal\", {keywords}"
     ));
-    chosen_with(&look, false, |chosen| {
+    chosen_of(&look, false, |read, chosen| {
         messages(held(
+            read,
             chosen,
             &Round::of(round),
             |_, _| Ok(None),
             |_, _| search,
+            typed,
         ))
     })
     .0
@@ -506,42 +560,21 @@ fn own_round(probes: &[&str]) -> StageSimulations {
 #[test]
 fn a_query_that_simulates_reads_what_its_type_saves_until_step_9() {
     let look = simulating("simulate = [bench().current], columns = [v(\"DUT/tail\")]");
-    let (held_faults, _) = chosen_with(&look, false, |chosen| {
-        messages(held(
-            chosen,
-            &Round::of(&own_round(&[])),
-            |_, _| Ok(None),
-            |_, _| false,
-        ))
-    });
+    let held_faults = held_by(&look, &own_round(&[]), None);
     assert_eq!(
         held_faults,
         [
             "query own: call own/0/current/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes none; a look's save of a net that its type doesn't probe comes in step 9 of proposals/looks.md: read a net that its type probes, or the fixture's"
         ]
     );
-    let (held_faults, _) = chosen_with(&look, false, |chosen| {
-        messages(held(
-            chosen,
-            &Round::of(&own_round(&["DUT/tail"])),
-            |_, _| Ok(None),
-            |_, _| false,
-        ))
-    });
+    let held_faults = held_by(&look, &own_round(&["DUT/tail"]), None);
     assert!(held_faults.is_empty(), "{held_faults:?}");
     // Of the bias point, the capture holds the net, which needs no save:
     // the round holds none of an analysis's rules of it.
     let bias = simulating(
         "simulate = [bench().current], columns = [v(\"DUT/tail\")], keep_bias_point = True",
     );
-    let (held_faults, _) = chosen_with(&bias, false, |chosen| {
-        messages(held(
-            chosen,
-            &Round::of(&own_round(&[])),
-            |_, _| Ok(None),
-            |_, _| false,
-        ))
-    });
+    let held_faults = held_by(&bias, &own_round(&[]), None);
     assert!(held_faults.is_empty(), "{held_faults:?}");
     let (listed, _) = chosen_with(&look, false, |chosen| {
         listing(chosen, &Round::of(&own_round(&["DUT/tail"])), "schematic")
@@ -609,4 +642,194 @@ fn the_plans_listing_gives_each_own_session_and_whether_the_check_plans_it() {
     );
     let short = index_of(&[("ordinary", "aa11")], &[0]);
     assert!(sessions(&simulations, &short, &checked, "schematic").is_err());
+}
+
+/// What a column reads of a call's condition in these tests: an axis of the
+/// block's own, `condition()["level"]`, where the condition has a value of
+/// it.
+struct AxisOf<'c>(&'c spec_fixtures::conditions::Condition);
+
+impl Scalars for AxisOf<'_> {
+    fn in_place(&self, _: &mut quantity::evaluator::Expr<quantity_from_python::Location>) {}
+
+    fn value(&self, path: &[String]) -> Result<quantity::evaluator::Value, String> {
+        let axis = spec_format::axis_of(path)
+            .ok_or_else(|| format!("nothing is named {} here", path.join(".")))?;
+        self.0
+            .values
+            .iter()
+            .find(|(name, _, _)| name == axis)
+            .map(|(_, value, unit)| quantity::evaluator::Value::new(*value, unit))
+            .ok_or_else(|| format!("the condition has no value of {axis}"))
+    }
+}
+
+/// Columns evaluated at a call's condition through `AxisOf`.
+struct Axes;
+
+impl crate::columns::Evaluate for Axes {
+    fn evaluate(
+        &self,
+        columns: &Columns,
+        vectors: &std::collections::BTreeMap<String, quantity::evaluator::rows::Given>,
+        rows: usize,
+        condition: &spec_fixtures::conditions::Condition,
+    ) -> Result<Vec<crate::columns::Computed>, String> {
+        columns.evaluate(vectors, rows, &AxisOf(condition), "look")
+    }
+
+    fn scalars(
+        &self,
+        columns: &Columns,
+        condition: &spec_fixtures::conditions::Condition,
+    ) -> Result<crate::columns::Scalar, String> {
+        columns.scalars(&AxisOf(condition), "look")
+    }
+}
+
+#[test]
+fn each_exported_call_is_held_to_the_axes_that_its_columns_read() {
+    // Of a sum of conditions, the branch that sweeps no level has calls
+    // whose condition has no value of it, which a column reads; the format's
+    // check types it of the axes that the query sweeps (proposals/looks.md,
+    // step 13).
+    let look = simulating(
+        "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")) + temperatures(40), columns = [shifted := v(\"a\") - condition()[\"level\"]]",
+    );
+    let (faults, _) = chosen_of(&look, false, |read, chosen| {
+        messages(crate::read_at_each_call(read, chosen, &Axes, (None, None)))
+    });
+    assert_eq!(
+        faults,
+        [
+            "query own: at call own/2/current/0, its columns read what has no value at its condition: look:1:159: the condition has no value of level"
+        ]
+    );
+    // Where every call sweeps it, none.
+    let swept = simulating(
+        "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")), columns = [shifted := v(\"a\") - condition()[\"level\"]]",
+    );
+    let (faults, _) = chosen_of(&swept, false, |read, chosen| {
+        messages(crate::read_at_each_call(read, chosen, &Axes, (None, None)))
+    });
+    assert!(faults.is_empty(), "{faults:?}");
+}
+
+#[test]
+fn a_column_is_held_to_the_analyses_of_the_simulations_that_named_keeps() {
+    // An AC analysis named "small signal" beside an operating point named
+    // "bias": a column that refuses a complex value is held to the AC
+    // analysis's complex vectors where the names keep it alone, and raises
+    // nothing where they leave it out (proposals/looks.md, steps 10 and 13).
+    let mut round = named_round(Some("small signal"), Some("bias"));
+    round.simulations[0].simulation = Simulation {
+        analyses: vec![analysis(analysis::Kind::Ac(Default::default()))],
+        probes: vec!["DUT/tail".to_string()],
+        ..Default::default()
+    }
+    .into();
+    let biggest = "columns = [big := max(v(\"a\"), q(\"1 V\"))]";
+    let faults = held_named(&format!("{biggest}, named = [\"bias\"]"), &round, false);
+    assert!(faults.is_empty(), "{faults:?}");
+    let faults = held_named(
+        &format!("{biggest}, named = [\"small signal\"]"),
+        &round,
+        false,
+    );
+    assert_eq!(faults.len(), 1, "{faults:?}");
+    assert!(
+        faults[0].contains(
+            "runs an AC analysis, whose vectors are complex, and a column refuses a complex value"
+        ),
+        "{faults:?}"
+    );
+}
+
+/// A first round of `calls`, each one transient named as given.
+fn round_named(calls: &[(&str, &str)]) -> StageSimulations {
+    StageSimulations {
+        simulations: calls
+            .iter()
+            .map(|(id, name)| StageSimulation {
+                invocation: id.to_string(),
+                simulation: Simulation {
+                    analyses: vec![analysis(analysis::Kind::Tran(Default::default()))],
+                    ..Default::default()
+                }
+                .into(),
+                name: name.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_call_that_named_keeps_nothing_of_is_held_to_no_column() {
+    // The call at 40 degC has no level, which a column reads: where its
+    // first round shows none of the names, it exports no plot, and is left
+    // to the tables (proposals/looks.md, steps 10 and 13).
+    let look = simulating(
+        "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")) + temperatures(40), columns = [shifted := v(\"a\") - condition()[\"level\"]], named = [\"swept\"]",
+    );
+    let held = |round: &StageSimulations| {
+        chosen_of(&look, false, |read, chosen| {
+            let round = Round::of(round);
+            messages(crate::read_at_each_call(
+                read,
+                chosen,
+                &Axes,
+                (None, Some(&round)),
+            ))
+        })
+        .0
+    };
+    let kept = round_named(&[
+        ("own/0/current/0", "swept"),
+        ("own/1/current/0", "swept"),
+        ("own/2/current/0", "warm"),
+    ]);
+    assert_eq!(held(&kept), Vec::<String>::new());
+    // Where the names keep its plot, it is held.
+    let all = round_named(&[
+        ("own/0/current/0", "swept"),
+        ("own/1/current/0", "swept"),
+        ("own/2/current/0", "swept"),
+    ]);
+    assert_eq!(held(&all).len(), 1, "{:?}", held(&all));
+    // Where the round doesn't show the call, the tables hold it.
+    assert_eq!(held(&StageSimulations::default()), Vec::<String>::new());
+}
+
+#[test]
+fn a_window_is_evaluated_where_a_simulation_that_named_keeps_runs_its_axis() {
+    // A transient named "rising" and an operating point named "settled":
+    // a window that doesn't evaluate at the call's condition is refused
+    // where the names keep the transient, and not where they keep the
+    // operating point alone, whose plot is exported whole.
+    let round = named_round(Some("rising"), Some("settled"));
+    let windowed = |named: &str| {
+        let look = query(&format!(
+            "where = temperatures(40), measure = \"nominal\", columns = [v(\"a\")], named = [\"{named}\"]"
+        ));
+        chosen_of(&look, false, |read, chosen| {
+            messages(held(
+                read,
+                chosen,
+                &Round::of(&round),
+                |_, _| Err("its window starts at 7e-09 s after it stops at 2e-09 s".to_string()),
+                |_, _| false,
+                typed,
+            ))
+        })
+        .0
+    };
+    assert_eq!(windowed("settled"), Vec::<String>::new());
+    assert_eq!(
+        windowed("rising"),
+        [
+            "query q: at call keyed/1/nominal/0, its window starts at 7e-09 s after it stops at 2e-09 s"
+        ]
+    );
 }

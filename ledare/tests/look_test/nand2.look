@@ -30,5 +30,38 @@ look(
             activity = "cycling_b",
             doc = "Each condition of the use, and no plot's table.",
         ),
+        "computed": query(
+            activity = "cycling_a",
+            where = corners("ff") * supplies(1.1),
+            columns = [
+                v("out"),
+                balance := i("DUT/MNA.d") + i("DUT/MNB.s"),
+                relative := v("out") / condition().vdd,
+                drawn := -v("vdd") * i("VDD"),
+            ],
+            doc = """
+                Columns computed of the stored entry's transient: the currents into mid's terminals,
+                which cancel, the output as a fraction of the supply, and the power drawn.
+            """,
+        ),
+        "computed_sits": query(
+            activity = "cycling_b",
+            where = corners("tt") * passive_corners("tt") * supplies(1.0),
+            columns = [v("out"), v("DUT/mid"), above := v("out") - v("DUT/mid")],
+            keep_bias_point = True,
+            doc = "A column computed of the operating point that the stored entry's session kept.",
+        ),
+        "sits_windowed": query(
+            activity = "cycling_b",
+            where = corners("tt") * passive_corners("tt") * supplies(1.0),
+            columns = [v("DUT/mid")],
+            window = (q("13 ns"), q("12 ns")),
+            keep_bias_point = True,
+            doc = """
+                The operating point with a window, which a capture's one row has no axis for: the
+                tables export the capture whole and don't evaluate the window, so this one, which
+                stops before it starts, isn't refused.
+            """,
+        ),
     },
 )

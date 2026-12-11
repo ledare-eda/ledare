@@ -319,6 +319,7 @@ impl Walk<'_> {
             self.conditions(&mut query.conditions);
             self.reference(&mut query.measure);
             for column in &mut query.columns {
+                unplace(&mut column.place);
                 self.field(&mut column.value);
             }
             if let Some(window) = query.window.as_option_mut() {

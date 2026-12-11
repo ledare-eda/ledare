@@ -86,7 +86,13 @@ use crate::transient;
 #[path = "look_check.rs"]
 mod look_check;
 
+/// A look's computed columns typed, with this module's (proposals/looks.md,
+/// step 13).
+#[path = "look_columns.rs"]
+mod look_columns;
+
 pub use look_check::{Inside, LookChecked, Sources, check_look};
+pub use look_columns::vector_unit;
 
 /// The figures that the framework gives expressions beside the block's
 /// messages, the condition's fields and a test's measures, each with its
@@ -2232,8 +2238,12 @@ impl Checker<'_> {
         let test = matches!(scope, Scope::Test(_));
         let formula = matches!(scope, Scope::Formula(_));
         // A spec's formula reads the gradients that a spec's expectations
-        // read, never its layout, which an expectation reads in place.
-        let spec_formula = formula && file != File::Bench;
+        // read, never its layout, which an expectation reads in place; a
+        // look's formula, column or window none of what a spec's
+        // expectations alone read, which a look's tables read no block of
+        // (proposals/looks.md, step 13).
+        let spec_formula = formula && file == File::Spec;
+        let look_formula = formula && file == File::Look;
         if let Some((name, unit, _)) = FRAMEWORK.iter().find(|(name, _, spec_only)| {
             *name == dotted && (test || !spec_only || (spec_formula && !name.starts_with(LAYOUT)))
         }) {
@@ -2267,6 +2277,11 @@ impl Checker<'_> {
             PARAMETERS => return read(&self.schema.parameters),
             REQUIREMENTS => return read(&self.schema.requirements),
             SCHEMATIC => return self.schematic(rest),
+            LAYOUT | PROCESS | PDK if look_formula => {
+                return Err(Some(format!(
+                    "a spec's expectations and formulas alone read {root}, of the block that its check reads, and a look's formulas, columns and windows read what was simulated: of the block's parameters, its requirements, the condition and its schematic"
+                )));
+            }
             PDK if test || spec_formula => {
                 if pool.message_by_name(PDK_MESSAGE).is_none() {
                     return Err(Some(format!(

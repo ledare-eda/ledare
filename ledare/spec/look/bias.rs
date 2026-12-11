@@ -9,7 +9,9 @@
 //! - **A plot of one row with no axis**, `plots/<n>.arrow`, of the query's
 //!   columns, a row of `plots.arrow` of role `capture` and of no analysis:
 //!   one for each simulation and seed, so that a call of several
-//!   simulations has several.
+//!   simulations has several. A computed column is evaluated over its one
+//!   row (columns.rs; proposals/looks.md, step 13), which holds no complex
+//!   value.
 //! - **A term is found as the pool binds it**, by the stage's index's
 //!   bindings of the schematic's nets (`Bindings.nets`, `part_nets` and
 //!   `sources`, through `sim_capture::Join`): a net of the testbench's own,
@@ -39,13 +41,15 @@
 //!   so, `solved` 0, where a found one's is 1, so that a reader tells a
 //!   capture that holds no value from one whose solver gave NaN, with
 //!   columns or without; its plot's row is there and holds no value, NaN in
-//!   each column, a placeholder, as a plot's table holds no null; and the
-//!   listing lists no device. Its terms are still found by the bindings.
+//!   each column, a computed one's too, a placeholder, as a plot's table
+//!   holds no null; and the listing lists no device. Its terms are still
+//!   found by the bindings.
 //!
 //! The marking of a capture that follows an aborted analysis is step 12's.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
 
+use quantity::evaluator::rows::Series;
 use result_rust_proto::ledare::sim::Devices;
 use sim_capture::Join;
 use spec_format::{CURRENT, VOLTAGE};
@@ -56,6 +60,7 @@ use waveforms_write::{Plot, Vector};
 
 use super::{Files, PlotRow, Reading, grounded, real};
 use crate::activities::{Published, published, unpublished};
+use crate::columns::{COMPUTED_KIND, given};
 use crate::terms::Term;
 
 /// The role of a capture's row in `plots.arrow`.
@@ -159,7 +164,7 @@ impl Reading<'_> {
         &self,
         stored: &crate::pool::Stored,
         files: &mut Files,
-        named: &mut std::collections::HashMap<(PathBuf, usize, usize), String>,
+        named: &mut super::Shared,
         query: &str,
         dut: &str,
     ) -> Result<(PlotRow, Vec<DeviceRow>), String> {
@@ -183,8 +188,8 @@ impl Reading<'_> {
         let join =
             Join::of(simulated.bindings, dut).map_err(|why| format!("{}: {why}", self.named()))?;
         let labels = Labels::of(simulated).map_err(|why| format!("{}: {why}", self.named()))?;
-        let mut found_labels = Vec::with_capacity(self.columns.len());
-        for term in self.columns {
+        let mut found_labels = Vec::with_capacity(self.columns.terms.len());
+        for term in &self.columns.terms {
             found_labels.push(self.captured(term, &join, &labels)?);
         }
         let devices: &Devices = session.devices(listing).ok_or_else(|| {
@@ -198,7 +203,7 @@ impl Reading<'_> {
         let file = if self.columns.is_empty() {
             None
         } else {
-            let key = (session.directory().join(capture), 0, 1);
+            let key = (session.directory().join(capture), 0, 1, self.scalar_key()?);
             Some(match named.get(&key) {
                 Some(found) => found.clone(),
                 None => {
@@ -255,11 +260,12 @@ impl Reading<'_> {
     }
 
     /// Writes the query's columns of the capture of `session`'s file
-    /// `file`, their vectors labelled `labels`, none of the testbench's
-    /// ground, into a new file of `files`: one row, of each vector's one
-    /// value, the ground's 0 V, NaN of each where its operating point wasn't
-    /// found, as `solved` says; the file's path within the tables; or why
-    /// the capture can't be read or lacks a vector.
+    /// `file`, the vectors of their terms labelled `labels`, none of the
+    /// testbench's ground, into a new file of `files`: one row, each column
+    /// of its terms' one value, the ground's 0 V, NaN of each where its
+    /// operating point wasn't found, as `solved` says; the file's path
+    /// within the tables; or why the capture can't be read or lacks a
+    /// vector, or a column doesn't check.
     fn write_capture(
         &self,
         session: &Session,
@@ -268,22 +274,22 @@ impl Reading<'_> {
         labels: &[Option<&str>],
         files: &mut Files,
     ) -> Result<String, String> {
-        let mut vectors = Vec::with_capacity(labels.len());
-        let mut values = Vec::with_capacity(labels.len());
         let plot = if solved {
             Some(self.opened_capture(session, file)?)
         } else {
             None
         };
-        for (term, label) in self.columns.iter().zip(labels) {
+        // Each term's one value and its vector's kind, by its column's name.
+        let mut read = BTreeMap::new();
+        let mut kinds: BTreeMap<String, String> = BTreeMap::new();
+        for (term, label) in self.columns.terms.iter().zip(labels) {
             let (kind, unit) = kind_of(term);
             let (Some(plot), Some(label)) = (&plot, label) else {
-                vectors.push(Vector {
-                    name: term.column(),
-                    kind: kind.to_string(),
-                    unit: unit.to_string(),
-                });
-                values.push(if plot.is_some() { 0.0 } else { f64::NAN });
+                // The testbench's ground, 0 V, or a placeholder where the
+                // capture holds no value.
+                let value = if plot.is_some() { 0.0 } else { f64::NAN };
+                kinds.insert(term.column(), kind.to_string());
+                read.insert(term.column(), given(Series::Real(vec![value]), unit));
                 continue;
             };
             let index = plot.last(label).ok_or_else(|| {
@@ -294,16 +300,41 @@ impl Reading<'_> {
                 )
             })?;
             let stored = &plot.vectors()[index];
-            vectors.push(Vector {
-                name: term.column(),
-                kind: stored.kind.clone(),
-                unit: stored.unit.clone(),
-            });
             let series = real(plot, index).map_err(|why| format!("{}: {why}", self.named()))?;
             let value = series
                 .first()
                 .copied()
                 .ok_or_else(|| format!("{}: its capture's plot stored no row", self.named()))?;
+            kinds.insert(term.column(), stored.kind.clone());
+            read.insert(
+                term.column(),
+                given(Series::Real(vec![value]), &stored.unit),
+            );
+        }
+        let computed = self
+            .context
+            .evaluate(self.columns, &read, 1, self.condition)
+            .map_err(|why| format!("{}'s capture: {why}", self.named()))?;
+        let mut vectors = Vec::with_capacity(computed.len());
+        let mut values = Vec::with_capacity(computed.len());
+        for column in computed {
+            let kind = column
+                .term
+                .as_ref()
+                .and_then(|term| kinds.get(&term.column()))
+                .cloned()
+                .unwrap_or_else(|| COMPUTED_KIND.to_string());
+            let value = match &column.series {
+                // A placeholder of each column where the capture holds no
+                // value, a computed one's too.
+                Series::Real(found) if solved => found.first().copied().unwrap_or(f64::NAN),
+                _ => f64::NAN,
+            };
+            vectors.push(Vector {
+                name: column.name,
+                kind,
+                unit: column.unit,
+            });
             values.push(value);
         }
         let table = Plot {

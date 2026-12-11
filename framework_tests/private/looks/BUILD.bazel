@@ -10,7 +10,10 @@ load("//LICENSES:lint.bzl", "license_check")
 # A look of a real block (proposals/looks.md, step 4; "A worked exploration",
 # leg 1, "Read what the check judged"): the StrongARM's decisions at ss and
 # 125 degC on gf180mcuD, the clock and both outputs of each call's
-# transients, beside each cycle's figures. Its check isn't `manual` and
+# transients, beside each cycle's figures; and leg 4, "Change the
+# calculation" (step 13), the outputs' difference and the power drawn,
+# computed over the second clock period, which no solver's action runs
+# again for. Its check isn't `manual` and
 # plans the first round of the StrongARM's spec pool before layout, which
 # solves nothing; its tables and their test are, as they build the whole
 # pool, whose sessions a disk cache answers where the block's check built
@@ -29,8 +32,10 @@ ledare_look(
 )
 
 # The tables hold each call of the test at ss and 125 degC, each cycle's
-# figures, and each call's transient with the clock and both outputs, read
-# by the plots' package's dumps. Seconds once the pool is built.
+# figures, and each call's transient with the clock and both outputs, and of
+# the second period the computed columns, each of the same rows as the
+# terms that it reads, read by the plots' package's dumps. Seconds once the
+# pool is built.
 py_test(
     name = "decisions_tables_test",
     size = "small",
@@ -177,6 +182,59 @@ py_test(
     data = [
         ":heaviest",
         ":heaviest_plan",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+# A query's `named` decides where its columns and window are held
+# (proposals/looks.md, steps 10 and 13): the current DAC's code_transition
+# at tt, 27 degC and the nominal supply keeps the plot of "code 0 to 7"
+# alone, of four transitions, and its column reads a formula that divides
+# by 0 where `before` is 7, and its window starts at `before` nanoseconds,
+# after its stop but where `before` is 0. Its check, not
+# `manual`, plans the first round of the DAC's spec pool before layout,
+# which solves nothing, and holds neither to the calls that the names keep
+# no plot of.
+ledare_look(
+    name = "dac_named",
+    src = "dac_named.look",
+    block = "//blocks/current_dac",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+
+# The OTA's loop gain on gf180mcuD (proposals/looks.md, step 13), of its
+# test frequency_response's measure `loop` at tt and 27 degC: computed
+# columns of an AC plot's complex vectors, T / (1 - T) of the follower's
+# response, its magnitude, in dB and its phase. Its check plans the first
+# round of the OTA's spec pool before layout, which solves nothing.
+ledare_look(
+    name = "loop",
+    src = "loop.look",
+    block = "//blocks/ota",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+
+# The loop gain's columns against the type's figures of the same call: its
+# magnitude at the lowest frequency is the DC gain, it falls to 1 at the
+# unity-gain frequency, and 180 degrees plus its phase there is the phase
+# margin. Seconds once the OTA's spec pool is built.
+py_test(
+    name = "loop_tables_test",
+    size = "small",
+    srcs = ["loop_tables_test.py"],
+    args = [
+        "$(rlocationpath :loop)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":loop",
         "//ledare/sim/waveforms:table_dump",
         "//ledare/sim/waveforms:waveforms_dump",
     ],

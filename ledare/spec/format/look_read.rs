@@ -13,6 +13,7 @@ use ruff_python_ast::{Expr as Py, ExprCall, Number};
 use ruff_text_size::{Ranged, TextRange};
 
 use super::{Reader, Signature, signature, word_of};
+use crate::columns::{bare, term_name};
 use crate::diagnostic::{Diagnostic, File};
 use crate::expression;
 use crate::model::{
@@ -52,31 +53,11 @@ pub fn read_look(text: &str) -> Result<Look, Vec<Diagnostic>> {
     Ok(look)
 }
 
-/// A column that a look doesn't take yet, in its words: a computed one, or
-/// a label, which names one.
-pub(crate) const COMPUTED: &str = "a column is a bare term, as v(\"outp\"), v(\"DUT/tail\") or i(\"VDD\"): a look doesn't compute columns yet, so export the terms and compute in a script";
-
-/// A formula of a look's that reads a vector, which names a computed
-/// column, in its words.
-pub(crate) const VECTOR_FORMULA: &str = "a formula reads no vector, v(...) or i(...): a look doesn't compute columns yet, so export the terms and compute in a script";
+/// A computed column without a label, in its words: a bare term is named
+/// by its vector, and a computed column by its label.
+pub(crate) const UNLABELLED: &str = "a computed column is labelled with its name, as vod := v(\"outp\") - v(\"outn\"): a bare term, as v(\"outp\"), is named by its vector";
 
 impl Reader<'_> {
-    /// Whether `value`, a formula's of a look's, reads a vector,
-    /// `v("outp")` or `i("VDD")`, which only a computed column would.
-    pub(super) fn reads_vectors(&self, value: &Py) -> bool {
-        let range = value.range();
-        let expression = Expression {
-            text: self.text[range.start().to_usize()..range.end().to_usize()].to_string(),
-            ..Default::default()
-        };
-        expression::look_tree(&expression).is_ok_and(|converted| {
-            converted
-                .names()
-                .iter()
-                .any(|(path, _)| expression::vector_of(path).is_some())
-        })
-    }
-
     /// A look file: its formulas, each bound to its name at the top, and
     /// then its one call of `look`.
     fn look_file(&mut self) -> Option<Look> {
@@ -240,9 +221,10 @@ impl Reader<'_> {
         })
     }
 
-    /// `expr` as a look's expression, a column's, which converts in the
-    /// look's mode, where `v` and `i` name vectors (`expression::look_tree`).
-    fn look_expression(&mut self, expr: &Py) -> Option<Expression> {
+    /// `expr` as a look's expression, a column's or a formula's, which
+    /// converts in the look's mode, where `v` and `i` name vectors and
+    /// `phase`, `real` and `imag` are called (`expression::look_tree`).
+    pub(super) fn look_expression(&mut self, expr: &Py) -> Option<Expression> {
         let range = expr.range();
         let expression = Expression {
             text: self.text[range.start().to_usize()..range.end().to_usize()].to_string(),
@@ -261,44 +243,69 @@ impl Reader<'_> {
         }
     }
 
-    /// A query's columns, `[v("clk"), i("VDD")]`, each a bare term, which
-    /// names one vector; none of `[]`, as of no `columns`.
+    /// A query's columns, `[v("clk"), vod := v("outp") - v("outn")]`: each
+    /// a bare term, named by the vector that it names, or labelled with its
+    /// name, each name once; none of `[]`, as of no `columns`.
     fn columns(&mut self, expr: &Py) -> Option<Vec<Column>> {
         let Py::List(list) = expr else {
             return self.fail(
                 expr.range(),
-                "columns is a list of terms, as [v(\"outp\"), i(\"VDD\")]",
+                "columns is a list of terms and labelled expressions, as [v(\"outp\"), vod := v(\"outp\") - v(\"outn\")]",
             );
         };
         let mut columns = Vec::new();
         let mut named: Vec<String> = Vec::new();
         let mut ok = true;
         for item in &list.elts {
-            if let Py::Named(named) = item {
-                self.error(named.range, COMPUTED);
-                ok = false;
-                continue;
-            }
-            let Some(value) = self.look_expression(item) else {
+            let (label, value) = match item {
+                Py::Named(labelled) => {
+                    let Py::Name(name) = &*labelled.target else {
+                        self.error(labelled.target.range(), "`:=` labels with a name");
+                        ok = false;
+                        continue;
+                    };
+                    let id = name.id.to_string();
+                    if let Some(why) = self
+                        .identifier_refusal(&id, name.range)
+                        .or_else(|| names::refusal(&id, "columns", Key::Name, false))
+                    {
+                        self.error(name.range, why);
+                        ok = false;
+                        continue;
+                    }
+                    (Some((id, name.range)), &*labelled.value)
+                }
+                other => (None, other),
+            };
+            let Some(value) = self.look_expression(value) else {
                 ok = false;
                 continue;
             };
-            let Some(term) = bare(&value) else {
-                self.error(item.range(), COMPUTED);
-                ok = false;
-                continue;
+            // A bare term is named by its vector, a computed column by its
+            // label, and two columns of one name are one.
+            let name = match (&label, bare(&value)) {
+                (Some((id, _)), _) => id.clone(),
+                (None, Some(term)) => term_name(&term),
+                (None, None) => {
+                    self.error(item.range(), UNLABELLED);
+                    ok = false;
+                    continue;
+                }
             };
-            // A bare term is named by its vector, and two columns of one
-            // name are one.
-            let name = column_name(&term);
             if named.contains(&name) {
                 self.error(item.range(), names::twice("columns", &name));
                 ok = false;
                 continue;
             }
             named.push(name);
+            let (name, place) = match label {
+                Some((id, at)) => (id, Some(self.place(at))),
+                None => (String::new(), None),
+            };
             columns.push(Column {
                 value: value.into(),
+                name,
+                place: place.into(),
                 ..Default::default()
             });
         }
@@ -657,24 +664,6 @@ impl Reader<'_> {
             ..Default::default()
         })
     }
-}
-
-/// The vector that `value`, a column, names where it is a bare term: its
-/// word, `v` or `i`, and its string.
-pub(crate) fn bare(value: &Expression) -> Option<(&'static str, String)> {
-    let converted = expression::look_tree(value).ok()?;
-    match &converted.tree.node {
-        quantity::evaluator::Node::Name(path) => {
-            expression::vector_of(path).map(|(word, name)| (word, name.to_string()))
-        }
-        _ => None,
-    }
-}
-
-/// The name that a column of a bare term, `term`, is known by: its vector,
-/// as its canonical text writes it, `v("outp")`.
-pub(crate) fn column_name(term: &(&'static str, String)) -> String {
-    format!("{}({})", term.0, print::quote(&term.1))
 }
 
 /// The name that a measure of a query that simulates is known by: its

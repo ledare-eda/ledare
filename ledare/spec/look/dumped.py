@@ -66,18 +66,31 @@ class Dumps:
     def plot(self, path: str) -> dict[str, list[float]]:
         """Each vector of the plot at `path` within the tables, by its name,
         its real values."""
-        out = subprocess.run(
-            [located(self.waveforms_dump), f"{located(self.tables)}/{path}"],
-            check=True,
-            capture_output=True,
-            text=True,
-        ).stdout
         vectors: dict[str, list[float]] = {}
         current: list[float] = []
-        for line in out.splitlines():
+        for line in self._dumped(path).splitlines():
             parts = line.split(" ")
             if parts[0] == "vector":
                 current = vectors.setdefault(parts[3], [])
             elif parts[0].isdigit():
                 current.append(struct.unpack(">d", bytes.fromhex(parts[1]))[0])
         return vectors
+
+    def kinds(self, path: str) -> dict[str, str]:
+        """Each vector of the plot at `path` within the tables, by its name,
+        its kind: a bare term's, `voltage` or `current`, or `computed`."""
+        return {
+            parts[3]: parts[2]
+            for parts in (line.split(" ") for line in self._dumped(path).splitlines())
+            if parts[0] == "vector"
+        }
+
+    def _dumped(self, path: str) -> str:
+        """What `waveforms_dump` prints of the plot at `path` within the
+        tables."""
+        return subprocess.run(
+            [located(self.waveforms_dump), f"{located(self.tables)}/{path}"],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout

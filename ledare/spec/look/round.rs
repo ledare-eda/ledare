@@ -9,7 +9,9 @@
 //! query's columns and window to, and which `<name>_plan` lists; and of the
 //! look's own pool, each session of the first stage, by its request's
 //! digest, and whether the block's spec pool of the same netlist plans it
-//! too, which `<name>_plan` lists.
+//! too, which `<name>_plan` lists. A column is typed again of each kind
+//! of analysis that a call runs, of complex vectors where it runs an AC
+//! analysis (step 13).
 //!
 //! Of a query's `named` (proposals/looks.md, step 10), the round holds the
 //! names against its calls' simulations of the first stage, each by the
@@ -30,14 +32,15 @@ use quantity_rust_proto::ledare::Quantity;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_fixtures::conditions::Condition;
 use spec_format::At;
-use spec_format::model::Query;
+use spec_format::model::{Look, Query};
 use spec_runner::compile::analysis::Kind;
 use spec_runner::compile::{Analysis, Simulation};
 use spec_runner::stages::role;
 
 use crate::Fault;
 use crate::calls::{Call, Chosen, shown};
-use crate::terms::{Window, terms, unsaved};
+use crate::columns::Columns;
+use crate::terms::{Window, unsaved};
 
 /// A first round's simulations, by the call that planned them, each with
 /// its place among its call's and the name that its type gave it, none
@@ -94,21 +97,26 @@ pub fn kept(named: &[String], name: Option<&str>) -> bool {
     named.is_empty() || name.is_some_and(|name| named.iter().any(|found| found == name))
 }
 
-/// Each fault of `chosen`'s queries that `round`, the first planning round
-/// of the pool that they read on the schematic, the spec's or the look's
-/// own, shows: a name of `named` that no simulation of its calls has, where
-/// each is planned in the round and none of a type that `searches`; and of
-/// the simulations that `named` keeps, a term inside the block that a
-/// call's simulation doesn't save, columns of calls that run noise alone,
-/// and a window of another axis than a call's analysis's, each at its
-/// query; a query's window at a call's condition as `window` gives it. Of a
-/// query of the bias point, none of an analysis's rules, as it reads no
-/// analysis's plot.
+/// Each fault of `chosen`'s queries, of `look`, that `round`, the first
+/// planning round of the pool that they read on the schematic, the spec's
+/// or the look's own, shows: a name of `named` that no simulation of its
+/// calls has, where each is planned in the round and none of a type that
+/// `searches`; and of the simulations that `named` keeps, a term inside the
+/// block that a call's simulation doesn't save, columns of calls that run
+/// noise alone, a window of another axis than a call's analysis's, and a
+/// column that doesn't check of the vectors of an analysis that a call
+/// runs, complex of an AC analysis, each at its query; a query's window at a
+/// call's condition as `window` gives it, and its columns, typed alone of
+/// complex vectors or of real ones at a call's condition as simulated, as
+/// `typed` types them. Of a query of the bias point, none of an analysis's
+/// rules, as it reads no analysis's plot.
 pub fn held<'c, 'l: 'c>(
+    look: &Look,
     chosen: impl IntoIterator<Item = &'c Chosen<'l>>,
     round: &Round,
     window: impl Fn(&Query, &Condition) -> Result<Option<Window>, String>,
     searches: impl Fn(&Chosen, &Call) -> bool,
+    typed: impl Fn(&Columns, &Condition, bool) -> Result<(), String>,
 ) -> Vec<Fault> {
     let mut faults = Vec::new();
     for asked in chosen {
@@ -132,7 +140,7 @@ pub fn held<'c, 'l: 'c>(
                 faults.push((place, format!("query {}: {why}", query.name)));
             }
         };
-        let columns = terms(query);
+        let columns = Columns::of(look, query);
         for call in &asked.calls {
             let Some(simulations) = round.of_call(&call.id) else {
                 continue;
@@ -150,7 +158,7 @@ pub fn held<'c, 'l: 'c>(
                 .flat_map(|(_, simulation)| simulation.analyses.iter())
                 .filter_map(|analysis| role(analysis).ok())
                 .collect();
-            if !columns.is_empty()
+            if !query.columns.is_empty()
                 && !roles.is_empty()
                 && roles.iter().all(|found| *found == "noise")
             {
@@ -171,7 +179,7 @@ pub fn held<'c, 'l: 'c>(
                 if !reads {
                     continue;
                 }
-                for term in columns.iter().filter(|term| term.inside()) {
+                for term in columns.terms.iter().filter(|term| term.inside()) {
                     if !simulation.probes.contains(&term.name) {
                         let probes = if simulation.probes.is_empty() {
                             "none".to_string()
@@ -191,6 +199,41 @@ pub fn held<'c, 'l: 'c>(
                         );
                     }
                 }
+            }
+            // Each column of each kind of plot that the call's analyses
+            // write that a column reads: complex of an AC analysis, real of
+            // a transient, a DC sweep or an operating point.
+            if !query.columns.is_empty() {
+                for complex in [false, true] {
+                    let runs = roles.iter().any(|found| {
+                        if complex {
+                            *found == "ac"
+                        } else {
+                            matches!(*found, "tran" | "dc" | "op")
+                        }
+                    });
+                    if !runs {
+                        continue;
+                    }
+                    if let Err(why) = typed(&columns, &call.simulated, complex) {
+                        let why = if complex && typed(&columns, &call.simulated, false).is_ok() {
+                            format!(
+                                "call {} runs an AC analysis, whose vectors are complex, and a column refuses a complex value: {why}; narrow the query to the measures of one kind of analysis, usually with measure",
+                                call.id
+                            )
+                        } else {
+                            format!("at call {}, {why}", call.id)
+                        };
+                        fault(format!("columns {complex}"), why);
+                    }
+                }
+            }
+            // The window, evaluated where a simulation that `named` keeps
+            // runs a transient or an AC analysis, whose axis it is of, and
+            // not at a call that `named` keeps none of, whose condition it
+            // may not be of.
+            if !roles.iter().any(|found| matches!(*found, "tran" | "ac")) {
+                continue;
             }
             match window(query, &call.written) {
                 Ok(Some(found)) => {

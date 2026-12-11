@@ -364,33 +364,33 @@ fn a_query_states_one_source_and_the_keywords_that_its_source_takes() {
 }
 
 #[test]
-fn a_column_is_a_bare_term_until_columns_are_computed() {
-    let computed = "a column is a bare term, as v(\"outp\"), v(\"DUT/tail\") or i(\"VDD\"): a look doesn't compute columns yet, so export the terms and compute in a script";
-    for (column, at) in [
-        ("v(\"out\") - v(\"inp\")", 3),
-        ("vod := v(\"out\") - v(\"inp\")", 3),
-        ("abs(i(\"VDD\"))", 3),
-        ("q(\"1 V\")", 3),
+fn a_computed_column_is_labelled_and_a_bare_term_is_named_by_its_vector() {
+    let read = read_look(&of_one(
+        "query(test = \"response\", columns = [v(\"out\"), gain := v(\"out\") / v(\"inp\"), inp := v(\"inp\")])",
+    ))
+    .expect("the look reads");
+    let columns = &read.queries[0].columns;
+    let labels: Vec<&str> = columns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(labels, ["", "gain", "inp"]);
+    assert_eq!(
+        columns[1].value.text, "v(\"out\") / v(\"inp\")",
+        "the label is the column's, not its expression's"
+    );
+    let unlabelled = "a computed column is labelled with its name, as vod := v(\"outp\") - v(\"outn\"): a bare term, as v(\"outp\"), is named by its vector";
+    for column in [
+        "v(\"out\") - v(\"inp\")",
+        "abs(i(\"VDD\"))",
+        "q(\"1 V\")",
+        "phase(v(\"out\"))",
     ] {
         assert_eq!(
             read_refusals(&of_one(&format!(
                 "query(test = \"response\", columns = [{column}])"
             ))),
-            [format!("look:{at}:50: {computed}")],
+            [format!("look:3:50: {unlabelled}")],
             "{column}"
         );
     }
-    // A column follows the formula language as it stands, whose functions
-    // its own steps can add to.
-    refused_listing(
-        &read_refusals(&of_one(
-            "query(test = \"response\", columns = [phase(v(\"out\"))])",
-        )),
-        &[(
-            "look:3:50: no function is named phase: the functions are ",
-            &["abs", "sqrt"],
-        )],
-    );
     assert_eq!(
         read_refusals(&of_one(
             "query(test = \"response\", columns = [v(\"out\", \"inp\")])"
@@ -399,13 +399,141 @@ fn a_column_is_a_bare_term_until_columns_are_computed() {
             "look:3:50: v takes one string, a net's name or its path inside the block, as v(\"outp\") or v(\"DUT/tail\")"
         ]
     );
+    // A function that neither the formula language nor a look's columns
+    // have.
+    refused_listing(
+        &read_refusals(&of_one(
+            "query(test = \"response\", columns = [x := angle(v(\"out\"))])",
+        )),
+        &[(
+            "look:3:55: no function is named angle: the functions are ",
+            &["abs", "sqrt", "phase", "real"],
+        )],
+    );
+    // A formula reads a plot's vectors as a column does: a column's.
+    let read = read_look(
+        "t = v(\"out\") / v(\"inp\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [g := t])})\n",
+    )
+    .expect("the look reads");
+    assert_eq!(read.formulas[0].name, "t");
+    // Two of one name, by label or by vector, and a label that a formula
+    // names, which a later column would read ambiguously.
     assert_eq!(
-        read_refusals(
-            "t = v(\"out\") / v(\"inp\")\n\nlook(queries = {\"q\": query(test = \"response\")})\n"
-        ),
+        read_refusals(&of_one(
+            "query(test = \"response\", columns = [g := v(\"out\"), g := v(\"inp\")])"
+        )),
+        ["look:3:65: columns has g twice"]
+    );
+    let (found, _) = checked(
+        "t = q(\"1 V\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [t := v(\"out\") - t])})\n",
+        SPEC_ONLY,
+    );
+    assert_eq!(
+        found,
         [
-            "look:1:5: a formula reads no vector, v(...) or i(...): a look doesn't compute columns yet, so export the terms and compute in a script"
+            "look:3:58: t is a formula's name, and a label names a column that a later one reads by it: label it otherwise"
         ]
+    );
+}
+
+#[test]
+fn a_column_is_typed_as_a_formula_is() {
+    // The StrongARM's leg 4, on the buffer: a difference in V, a power in
+    // V*A, a formula of values read as one value at every row, and a
+    // column formula, which no table exports.
+    let look = r#"half = q("0.5 V")
+t = v("out") / v("inp")
+
+look(
+    queries = {
+        "q": query(
+            test = "response",
+            columns = [
+                vod := v("out") - v("inp"),
+                power := -v("out") * i("VDD"),
+                above := vod - half,
+                closed := t / (q("1 V/V") - t),
+                gain_db := amplitude_db(abs(t)),
+                angle := phase(closed),
+                parts := real(t) - imag(t),
+            ],
+        ),
+    },
+)
+"#;
+    let (found, _) = checked(look, SPEC_ONLY);
+    assert_eq!(found, Vec::<String>::new());
+    let refusals = [
+        (
+            "sum := v(\"out\") + i(\"VDD\")",
+            "look:3:57: can't add V (at 3:57) to A (at 3:68): an addition's operands are of one dimension",
+        ),
+        (
+            "ahead := later + v(\"out\"), later := v(\"inp\")",
+            "look:3:59: later is a column after this one: a column reads the formulas and the columns before it",
+        ),
+        (
+            "itself := itself + v(\"out\")",
+            "look:3:60: itself is a column and this one: a column reads the formulas and the columns before it",
+        ),
+        (
+            "level := log10(v(\"out\"))",
+            "look:3:59: log10 takes a number, of unit 1, % or ppm, not V (at 3:65)",
+        ),
+    ];
+    for (columns, refusal) in refusals {
+        let (found, _) = checked(
+            &of_one(&format!(
+                "query(test = \"response\", columns = [{columns}])"
+            )),
+            SPEC_ONLY,
+        );
+        assert_eq!(found, [refusal], "{columns}");
+    }
+    // A column formula reads the formulas above it, and one that no column
+    // reads is a formula that nothing reads.
+    let (found, _) = checked(
+        "a = b * v(\"out\")\nb = v(\"inp\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [g := a])})\n",
+        SPEC_ONLY,
+    );
+    assert_eq!(
+        found,
+        ["look:1:5: b is bound below a: a formula reads the formulas bound above it"]
+    );
+    let (found, _) = checked(
+        "t = v(\"out\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [v(\"inp\")])})\n",
+        SPEC_ONLY,
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].starts_with("look:1:1: "), "{found:?}");
+}
+
+#[test]
+fn a_column_formulas_vectors_are_its_querys_terms() {
+    // A vector that a column reads through a column formula is held to the
+    // fixtures that the query reads, at its place in the formula, and a
+    // path inside the block is walked as a bare term's is.
+    let (found, inside) = checked(
+        "t = v(\"mid\") - v(\"DUT/X1/mid\")\n\nlook(queries = {\"q\": query(test = \"response\", columns = [g := t])})\n",
+        SPEC_ONLY,
+    );
+    refused_listing(
+        &found,
+        &[(
+            "look:1:5: fixture buffer has no net mid, where v(\"mid\") reads a net's voltage: its nets are ",
+            &["inp", "out"],
+        )],
+    );
+    assert_eq!(
+        inside
+            .iter()
+            .map(|found| (
+                found.query.as_str(),
+                found.term.as_str(),
+                found.path.as_str()
+            ))
+            .collect::<Vec<_>>(),
+        [("q", "v(\"DUT/X1/mid\")", "X1/mid")]
     );
 }
 
@@ -544,6 +672,9 @@ fn a_looks_words_are_refused_in_a_spec_and_a_bench() {
     let words = [
         ("v(\"out\")", "no function is named v"),
         ("i(\"VDD\")", "no function is named i"),
+        ("phase(r().max_area)", "no function is named phase"),
+        ("real(r().max_area)", "no function is named real"),
+        ("imag(r().max_area)", "no function is named imag"),
     ];
     for (word, refusal) in words {
         let spec = replaced(
@@ -1038,5 +1169,233 @@ fn a_query_that_simulates_types_what_its_measures_reach_of_the_bench() {
             "look:3:39: no measurement type is named missing_type: the bench's types are ",
             &["amplifier_swing", "operating_point"],
         )],
+    );
+}
+
+#[test]
+fn a_test_querys_columns_read_the_axes_that_its_test_sweeps() {
+    // The test centred sweeps common_mode: its query reads the axis without
+    // a where that sweeps it again (proposals/looks.md, step 13).
+    let (found, _) = checked(
+        &of_one(
+            "query(test = \"centred\", columns = [shifted := v(\"out\") - condition()[\"common_mode\"]])",
+        ),
+        SPEC_ONLY,
+    );
+    assert_eq!(found, Vec::<String>::new());
+    // The test response sweeps none, and no test that the look reads does.
+    let (found, _) = checked(
+        &of_one(
+            "query(test = \"response\", columns = [shifted := v(\"out\") - condition()[\"common_mode\"]])",
+        ),
+        SPEC_ONLY,
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].contains("common_mode"), "{found:?}");
+}
+
+#[test]
+fn a_label_names_no_plots_axis() {
+    for axis in ["time", "frequency", "sweep"] {
+        let (found, _) = checked(
+            &of_one(&format!(
+                "query(test = \"response\", columns = [{axis} := v(\"out\")])"
+            )),
+            SPEC_ONLY,
+        );
+        assert_eq!(
+            found,
+            [format!(
+                "look:3:50: {axis} names a plot's axis, which its table holds beside its columns, as time, frequency and sweep: label it otherwise"
+            )]
+        );
+    }
+}
+
+#[test]
+fn a_column_formula_reads_no_formula_bound_below_it() {
+    let (found, _) = checked(
+        "normalized = v(\"out\") / supply\nsupply = condition().vdd\n\nlook(queries = {\"q\": query(test = \"response\", columns = [n := normalized])})\n",
+        SPEC_ONLY,
+    );
+    assert_eq!(
+        found,
+        [
+            "look:1:25: supply is bound below normalized: a formula reads the formulas bound above it"
+        ]
+    );
+}
+
+#[test]
+fn an_activitys_column_reads_no_axis_of_the_blocks_own() {
+    // Its calls are at the block's use's conditions; a computed column of
+    // its terms and the condition's own fields checks.
+    let mut sources = SPEC_ONLY;
+    sources.spec = false;
+    sources.electromigration = true;
+    let (found, _) = checked(
+        &of_one(
+            "query(activity = \"swinging\", columns = [scaled := v(\"out\") / condition().vdd])",
+        ),
+        sources,
+    );
+    assert_eq!(found, Vec::<String>::new());
+    let (found, _) = checked(
+        &of_one(
+            "query(activity = \"swinging\", columns = [shifted := v(\"out\") - condition()[\"common_mode\"]])",
+        ),
+        sources,
+    );
+    // Refused as an activity's, though no test that the look reads sweeps
+    // it, as no sweep would answer it.
+    let refused = "query q reads an activity, whose conditions are its block's use's, of corner, passive_corner, temperature and supply, and its column reads common_mode, itself or through a formula, which they don't state";
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].ends_with(refused), "{found:?}");
+    let (found, _) = checked(
+        &of_one(
+            "query(activity = \"swinging\", columns = [v(\"out\")], window = (q(\"5 ns\"), q(\"5 ns\") * condition()[\"common_mode\"] / q(\"0.5 V\")))",
+        ),
+        sources,
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].ends_with(&refused.replace("its column", "its window")),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn a_looks_expressions_read_none_of_a_specs_own_words() {
+    // process(), pdk() and layout() are of the block that a spec's check
+    // reads, which a look's tables read none of: refused in a column,
+    // through a formula and in a window, of every kind of query
+    // (proposals/looks.md, step 13).
+    let refused = |root: &str| {
+        format!(
+            "a spec's expectations and formulas alone read {root}, of the block that its check reads, and a look's formulas, columns and windows read what was simulated: of the block's parameters, its requirements, the condition and its schematic"
+        )
+    };
+    let activity = Sources {
+        spec: false,
+        electromigration: true,
+        plans: false,
+        postlayout: false,
+    };
+    for (source, all) in [
+        ("test = \"response\"", SPEC_ONLY),
+        ("activity = \"swinging\"", activity),
+        ("simulate = [bench().levels]", PLANS),
+    ] {
+        let (found, _) = checked(
+            &format!(
+                "budget = q(\"1 mV\") / process().threshold_gradient\n\nlook(queries = {{\"q\": query({source}, columns = [far := v(\"out\") * budget])}})\n"
+            ),
+            all,
+        );
+        assert!(
+            !found.is_empty()
+                && found
+                    .iter()
+                    .all(|found| found.ends_with(&refused("process()"))),
+            "{source}: {found:?}"
+        );
+        let (found, _) = checked(
+            &of_one(&format!(
+                "query({source}, columns = [far := v(\"out\") / process().threshold_gradient])"
+            )),
+            all,
+        );
+        assert_eq!(found.len(), 1, "{source}: {found:?}");
+        assert!(found[0].ends_with(&refused("process()")), "{found:?}");
+    }
+    let (found, _) = checked(
+        &of_one(
+            "query(test = \"response\", columns = [v(\"out\")], window = (q(\"0 s\"), q(\"1 ns\") * pdk().nominal_supply / q(\"1 V\")))",
+        ),
+        SPEC_ONLY,
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].ends_with(&refused("pdk()")), "{found:?}");
+}
+
+/// A look of the test centred, which sweeps common_mode, and of the
+/// activity swinging, whose conditions state no axis of the block's own,
+/// its formulas `formulas` and the activity's query's keywords `keywords`;
+/// every diagnostic of checking it.
+fn beside_centred(formulas: &str, keywords: &str) -> Vec<String> {
+    let sources = Sources {
+        spec: true,
+        electromigration: true,
+        plans: false,
+        postlayout: false,
+    };
+    checked(
+        &format!(
+            "{formulas}look(\n    queries = {{\n        \"centred\": query(test = \"centred\", columns = [v(\"out\")]),\n        \"swinging\": query(activity = \"swinging\", {keywords}),\n    }},\n)\n"
+        ),
+        sources,
+    )
+    .0
+}
+
+#[test]
+fn an_activity_reads_no_axis_that_a_test_sweeps_through_any_formula() {
+    // The test centred sweeps common_mode, so the look's check types a read
+    // of it; an activity's calls have none of it, read itself, through a
+    // formula of values or through a column's formula (proposals/looks.md,
+    // steps 7 and 13).
+    let refused = |what: &str| {
+        format!(
+            "query swinging reads an activity, whose conditions are its block's use's, of corner, passive_corner, temperature and supply, and its {what} reads common_mode, itself or through a formula, which they don't state"
+        )
+    };
+    for (formulas, keywords) in [
+        (
+            "",
+            "columns = [scaled := v(\"out\") * condition()[\"common_mode\"]]",
+        ),
+        (
+            "mode = condition()[\"common_mode\"]\n\n",
+            "columns = [scaled := v(\"out\") * mode]",
+        ),
+        (
+            "scaled = v(\"out\") * condition()[\"common_mode\"]\n\n",
+            "columns = [again := scaled]",
+        ),
+        (
+            "mode = condition()[\"common_mode\"]\nscaled = v(\"out\") * mode\n\n",
+            "columns = [first := scaled, second := first]",
+        ),
+    ] {
+        let found = beside_centred(formulas, keywords);
+        assert!(
+            !found.is_empty()
+                && found
+                    .iter()
+                    .all(|found| found.ends_with(&refused("column"))),
+            "{keywords}: {found:?}"
+        );
+    }
+    for (formulas, keywords) in [
+        (
+            "",
+            "columns = [v(\"out\")], window = (q(\"5 ns\"), q(\"5 ns\") * condition()[\"common_mode\"] / q(\"0.5 V\"))",
+        ),
+        (
+            "stop = q(\"5 ns\") * condition()[\"common_mode\"] / q(\"0.5 V\")\n\n",
+            "columns = [v(\"out\")], window = (q(\"5 ns\"), stop)",
+        ),
+    ] {
+        let found = beside_centred(formulas, keywords);
+        assert_eq!(found.len(), 1, "{keywords}: {found:?}");
+        assert!(found[0].ends_with(&refused("window")), "{found:?}");
+    }
+    // Of the condition's own fields, a column and a window check.
+    assert_eq!(
+        beside_centred(
+            "",
+            "columns = [scaled := v(\"out\") / condition().vdd], window = (q(\"5 ns\"), q(\"10 ns\"))",
+        ),
+        Vec::<String>::new()
     );
 }
