@@ -379,12 +379,12 @@ model has the head
 ### An instance's pin
 
 `DUT/X1.out` is where X1's pin `out` is: before layout, the net that the pin is
-on; after layout, the voltage at the pin's points, nodes of that net's wiring
-that the extraction keeps where X1's own extraction puts its port's. So it reads
-the voltage that X1's own post-layout spec drives ideally there: a supply's drop
-at a block's `vdd`, an edge's arrival at a block's input. A pin of an instance
-at any depth is read so, `DUT/X1/X3.out`, and a pin left open with
-`no_connect()` as any.
+on; after layout, the voltage at the pin's points, where Magic would put the
+pin's port's nodes in the parent's extraction, at the nodes of that net's wiring
+that stand for them. It is X1's boundary, where X1's own post-layout spec drives
+its port ideally: a supply's drop at a block's `vdd`, an edge's arrival at a
+block's input. A pin of an instance at any depth is read so, `DUT/X1/X3.out`,
+and a pin left open with `no_connect()` as any.
 
 **A pin of several points reads their mean**, as a terminal of several units
 does ([decision 6](#decided)), whether of several shapes or of a shape over
@@ -410,62 +410,64 @@ extracts flat.
 
 So step 4:
 
-- **Patches Magic with a point to keep**: a node of a net's network at a point
-  and on a conductor that the extraction's script gives, as it gives
-  `extresist modelheads` its resistor cells, by a name of its own, kept through
-  the simplification as a port's node is (`resis/ResSimple.c`), and neither a
-  pin of the subcircuit nor merged with the net's ports. Ledare carries 13
-  patches of Magic's source, seven of which change its resistance extraction
-  ([third_party/magic/README.md](../../third_party/magic/README.md)).
+- **Patches Magic to carry points through its network**: a point and a conductor
+  that the extraction's script gives, as it gives `extresist modelheads` its
+  resistor cells, with a name of its own, which changes nothing that Magic does
+  with the network and is written at its end as a node of it or as unbound;
+  neither a pin of the subcircuit nor merged with the net's ports. Ledare
+  carries 13 patches of Magic's source, seven of which change its resistance
+  extraction ([third_party/magic/README.md](../../third_party/magic/README.md)).
 
-- **Puts a placed block's pin's points where Magic puts a port's nodes**: each
-  shape's lower left corner, at the point nearest it of each tile of its
-  conductor that the shape covers (`ResAddPortFunc`, with Ledare's
-  `extresist_port_in_tile.patch`), at every level, in the top cell's frame. So a
-  pin is read where its block's own extraction puts its port, and a pin that its
-  parent passes through as its own, as the resistor preamp's supply parent
-  passes `ibias`, has its points on the parent's port's and reads that port. A
-  point at each tile and not the shape as one node: a shape made one node would
-  take the resistance across it out of the parent's network.
+- **Puts a placed block's pin's points where Magic would put the pin's port in
+  the parent's extraction**: each shape's lower left corner as it stands in the
+  parent's frame, which a mirrored block's turns (the DAC comparator mirrors
+  `XP`), at the point nearest it of each tile of its conductor that the shape
+  covers in the parent's extraction (`ResAddPortFunc`, with Ledare's
+  `extresist_port_in_tile.patch`), at every level. So a pin that its parent
+  passes through as its own, as the resistor preamp's supply parent passes
+  `ibias`, has its points on the parent's port's and reads that port. A point at
+  each tile and not the shape as one node: a shape made one node would take the
+  resistance across it out of the parent's network.
 
-- **Binds each point to the node of Magic's model that stands for it**, adding
-  as few as it can:
+- **Leaves Magic's network as it is, and finds each point in it.** Magic cuts
+  each tile, shares its area and reduces the network as it does without the
+  points, and every choice of a net's is made of that network: Magic's of where
+  the coupling of a net whose own node is gone goes, the subnode of the largest
+  share (`resis/ResPrint.c`, `ResPrintExtCaps`); Ledare's move of a portless
+  net's coupling to the node that its resistances centre on, where the coupling
+  sits on one node and the network is within the size that it centres
+  ([coupling_center.rs](../../ledare/toolbox/extraction/coupling_center.rs));
+  and the net's named node, its node of the most capacitance
+  ([named.rs](../../ledare/toolbox/extraction/named.rs)). A point keeps no node
+  from the reduction: a junction that a point lies on and that the reduction
+  takes out gives its area to its neighbours as it does without the point, as
+  the diagram parent's `ibias` has one. Each point starts where it lies, on a
+  breakpoint, on a segment of a cut tile at its share of the segment's
+  resistance, or on a tile that Magic cuts no resistor of, a stub of one
+  breakpoint, whose whole area that breakpoint takes (the SKY130 resistor
+  preamp's `vdd` pin, which its supply parent leaves unported beyond a via), at
+  that breakpoint; and is carried through the reduction and Ledare's own folds
+  of the network, as the sub-milliohm one
+  ([small_resistors.rs](../../ledare/toolbox/extraction/small_resistors.rs)), to
+  what stands for that place at the end:
 
-  - on a tile that Magic cuts into resistors along one axis, a node between the
-    two breakpoints beside the point, which splits their resistor in series and
-    is added after Magic has chosen the axis and shared the tile's area, so that
-    it has no part in either and holds no area of its own;
-  - on a tile with one breakpoint, as a stub that carries no current, whose
-    whole area Magic gives that breakpoint and which it cuts no resistor of,
-    that breakpoint's node: the SKY130 resistor preamp's `vdd` pin, which its
-    supply parent leaves unported beyond a via, is one;
-  - on a breakpoint already, as a port's, that breakpoint's node;
+  - a node that survives, or the node that it was merged into: that node;
+  - a resistor that the reduction made in series of the point's segment or
+    through the node that the point is on: a node added on that resistor, which
+    splits it at the point's share of its resistance, holds no capacitance, and
+    is no candidate of any choice above;
   - of a net that the extraction doesn't split, the net's node.
 
-  A point that binds to none of these, or that is on no conductor of its net, is
+  A point that none of these stands for, as one on a resistor that the reduction
+  merged in parallel with another, or that is on no conductor of its net, is
   recorded unbound, with why, and a probe of its pin is refused, naming the pin
-  and the point.
+  and the point. So the network with the points, each added node folded into the
+  resistor that it splits, is the network without them.
 
-- **Records which node each point of each block's pin is bound to** in the
-  extraction's typed result
+- **Records which node each point of each block's pin is bound to**, or why it
+  is unbound, in the extraction's typed result
   ([extraction.proto](../../ledare/circuit/extraction.proto)), by the pin's
-  instance path and name, through Ledare's own folds of the network, as the
-  sub-milliohm one
-  ([small_resistors.rs](../../ledare/toolbox/extraction/small_resistors.rs)),
-  which the probe's walk reads.
-
-- **Leaves every other part of the network as it was.** Each choice that Magic
-  and Ledare make of a net reads its nodes' areas and its network: Magic puts
-  the coupling of a net whose own node is gone on the subnode of the largest
-  share (`resis/ResPrint.c`, `ResPrintExtCaps`); Ledare then moves a portless
-  net's coupling to the node that its resistances centre on, where it sits on
-  one node and the network is within the size that it centres
-  ([coupling_center.rs](../../ledare/toolbox/extraction/coupling_center.rs));
-  and the net's named node is its node of the most capacitance
-  ([named.rs](../../ledare/toolbox/extraction/named.rs)). A point binds as
-  above, changing no node's area and no resistance between other nodes, and no
-  choice takes a point's node as a candidate or counts it. The network with the
-  points, each folded into the wire that it splits, is the network without them.
+  instance path and name, which the probe's walk reads.
 
 - **Holds that by comparing each parent's extraction with and without the
   points**, of each block here that places another and of the downstream ADC's:
@@ -479,8 +481,9 @@ So step 4:
   ([decisions/signoff.md](../internal/decisions/signoff.md), "Nets are extracted
   with only the pins labelled, then renamed"). The comparison can't tell a point
   bound to the right node of its net from one bound to a wrong one, so the step
-  holds each point's binding by itself as well, the supply parent's `vdd` stub
-  and its passed-through `ibias` among them.
+  holds each point's binding by itself as well: the supply parent's `vdd` stub
+  and its passed-through `ibias`, and the diagram parent's `ibias`, on a
+  junction that the reduction takes out, among them.
 
 A current into an instance's pin, `i("DUT/X1.out")`, stays refused, as today
 ([Not proposed](#not-proposed)).
@@ -730,8 +733,10 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
   findings are flat, ...": a node and a device of a placed block are `X1/mid`
   and `X1/M3`, in a finding's item and in its `nets` and `devices`.
 - The same file, "Nets are extracted with only the pins labelled, then
-  renamed.": the resistive extraction also keeps a node at each placed block's
-  pin, which no label makes.
+  renamed.": the resistive extraction also finds a node at each point of each
+  placed block's pin, which no label makes, adding one where a resistor of the
+  reduced network runs through the point, and changes nothing else of the
+  network.
 - The same file, "Each net keeps the capacitance Magic extracts for it, spread
   over its resistor network.": a placed block's pin's node takes no part in
   where the coupling goes.
