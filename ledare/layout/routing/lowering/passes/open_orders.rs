@@ -1550,7 +1550,12 @@ fn order_candidates<S: Solver + Clone>(
         }
     }
     // An object's space of its own on a routing shape's layer, from its
-    // rectangle, which faces the shape as a shape of that layer would.
+    // rectangle, which faces the shape as a shape of that layer would. A shape
+    // that overlaps a netless bound in every placement `constraints` admit (as
+    // a capacitor-unit foot's stub overlaps its own row's bound, both moving
+    // with the row) is skipped by the proof (`proofs.rs`), so do not offer the
+    // bound's rectangle as an open order while still offering any physical
+    // shape held by that bound from `base`.
     kept_spaces(
         given.objects,
         given.extents,
@@ -1558,6 +1563,17 @@ fn order_candidates<S: Solver + Clone>(
         &routing,
         given.one,
         |a, object, space| {
+            if given
+                .objects
+                .get(object.object())
+                .is_some_and(|o| o.net.is_empty())
+                && proven(constraints, &object.x1, &a.x0, 1, false)?
+                && proven(constraints, &a.x1, &object.x0, 1, false)?
+                && proven(constraints, &object.y1, &a.y0, 1, false)?
+                && proven(constraints, &a.y1, &object.y0, 1, false)?
+            {
+                return Ok(());
+            }
             offer(
                 constraints,
                 a,

@@ -1064,13 +1064,14 @@ slots, below the upper row's bound and above the lower row's on every layer and
 beyond the other row's on the plates' metal, and `unit_feet::check` holds every
 alternative, a reach's turn by the via that its piece reaches.
 
-The lowering needed one change: a site's completion ruled an alternative out
-where no order could separate one of its shapes from a netless bound, which a
-foot's stub, starting inside its row's bound, always overlaps; the plain
-completion leaves such a pair to the proof, which keeps no space between a shape
-and a netless bound that it overlaps, and so does a site's now for a segment
-that ends at a pin within the bound (`site_locals.rs`). Without it every
-construction of feet was refused.
+The lowering needed one change: in `open_orders::order_candidates`,
+`kept_spaces` now skips a netless bound's own rectangle when `constraints` prove
+the routing shape overlaps it in every admitted placement (while still offering
+any physical shape held by that bound and any pair whose overlap can break under
+row or frame motion), matching the proof's rule that keeps no space between a
+shape and a netless bound that it overlaps. Without it, a site's foot stub
+starting inside its row's bound had no separating relation and ruled every
+construction of feet out.
 
 Rows place units at their pattern's places, a unit's pitch apart, so a diagram
 offsets two facing feet by giving the rows' capacitors different widths; images

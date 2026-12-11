@@ -460,3 +460,109 @@ fn an_alternative_whose_slot_no_order_holds_is_refused_naming_it() {
     assert_eq!(stubs, ["s.one.su", "s.two.su"], "{own:?}");
     assert!(own[0].message.contains("own = True"), "{}", own[0].message);
 }
+
+#[test]
+fn a_base_stub_completed_by_a_site_is_checked_in_each_alternative() {
+    let bind = |slot: &str, node: &str| SlotBinding {
+        slot: slot.to_string(),
+        node: node.to_string(),
+        ..Default::default()
+    };
+    let mut turn = junction("j");
+    if let Some(node::Kind::Junction(j)) = turn.kind.as_mut() {
+        j.layer = "m3".to_string();
+    }
+    let make = |second_has_via: bool| Graph {
+        nodes: vec![pin("foot", "upper.C1.b.0"), turn.clone()],
+        segments: vec![segment("base_stub", "foot", "j")],
+        sites: vec![Site {
+            name: "s".to_string(),
+            slots: vec!["s.v".to_string()],
+            alternatives: vec![
+                Alternative {
+                    name: "direct".to_string(),
+                    nodes: vec![via("s.d.v", "m3", "m4", Some("j"))],
+                    bindings: vec![bind("s.v", "s.d.v")],
+                    ..Default::default()
+                },
+                if second_has_via {
+                    Alternative {
+                        name: "reach".to_string(),
+                        nodes: vec![via("s.r.v", "m3", "m4", None)],
+                        segments: vec![along("s.r.piece", "j", "s.r.v", Way::RIGHT)],
+                        copper_groups: vec![group("s.r.g", &["base_stub", "s.r.piece", "s.r.v"])],
+                        bindings: vec![bind("s.v", "s.r.v")],
+                        ..Default::default()
+                    }
+                } else {
+                    Alternative {
+                        name: "empty".to_string(),
+                        ..Default::default()
+                    }
+                },
+            ],
+            ..Default::default()
+        }],
+        orders: vec![order("held", &["row.upper", "s.v"], &[], false)],
+        ..Default::default()
+    };
+    assert_eq!(check(&make(true), &metals(), feet), Vec::new());
+    let bad = check(&make(false), &metals(), feet);
+    assert_eq!(bad.len(), 1, "{bad:?}");
+    assert_eq!(bad[0].stub, "base_stub");
+    assert!(
+        bad[0]
+            .message
+            .starts_with("where site `s` takes its alternative `empty`"),
+        "{}",
+        bad[0].message
+    );
+}
+
+#[test]
+fn a_reach_cover_whose_row_facing_edge_leaves_the_via_is_refused() {
+    use buffa::MessageField;
+    use graph_rust_proto::ledare::routing::cover_edge::Side as CoverSide;
+    use graph_rust_proto::ledare::routing::{CoverEdge, CoverRect};
+
+    let edge = |member: &str, side: CoverSide| {
+        MessageField::some(CoverEdge {
+            member: member.to_string(),
+            side: side.into(),
+            ..Default::default()
+        })
+    };
+    // Catalogue-valid lower-foot reach cover: bottom edge comes from `v`.
+    let mut good = reach_graph(Way::RIGHT, true, both_held("v"));
+    good.copper_groups[0].covers.push(CoverRect {
+        owner: "turn".to_string(),
+        left: edge("sl", CoverSide::LEFT),
+        bottom: edge("v", CoverSide::BOTTOM),
+        right: edge("v", CoverSide::RIGHT),
+        top: edge("sl", CoverSide::TOP),
+        ..Default::default()
+    });
+    assert_eq!(check(&good, &metals(), both), Vec::new());
+
+    // Unsafe lower-foot cover: bottom edge comes from `sl` (extending back
+    // into the row) even though `v` is ordered above `row.lower`.
+    let mut bad = reach_graph(Way::RIGHT, true, both_held("v"));
+    bad.copper_groups[0].covers.push(CoverRect {
+        owner: "turn".to_string(),
+        left: edge("sl", CoverSide::LEFT),
+        bottom: edge("sl", CoverSide::BOTTOM),
+        right: edge("v", CoverSide::RIGHT),
+        top: edge("sl", CoverSide::TOP),
+        ..Default::default()
+    });
+    let found = check(&bad, &metals(), both);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].stub, "sl");
+    assert!(
+        found[0]
+            .message
+            .contains("cover whose bottom edge comes from `sl`"),
+        "{}",
+        found[0].message
+    );
+}

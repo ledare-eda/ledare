@@ -43,10 +43,11 @@
 
 use std::collections::HashMap;
 
+use graph_rust_proto::ledare::routing::cover_edge::Side as CoverSide;
 use graph_rust_proto::ledare::routing::segment::Direction as Way;
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
 use graph_rust_proto::ledare::routing::{
-    Alternative, CopperGroup, Graph, Node, Segment, Site, SpatialOrder, Via, node,
+    Alternative, CopperGroup, CoverRect, Graph, Node, Segment, Site, SpatialOrder, Via, node,
 };
 
 /// A foot of a row of capacitor units, as the caller finds it of a pin's
@@ -244,25 +245,67 @@ impl<'g> View<'g> {
     }
 }
 
+/// Whether any alternative of `site` attaches a via (`Via.at`) or segment to
+/// the base node `node`, so that a base foot stub ending at `node` must be
+/// checked in each alternative of `site` rather than on the bare base graph.
+fn site_completes(site: &Site, node: &str) -> bool {
+    site.alternatives.iter().any(|a| {
+        a.nodes
+            .iter()
+            .any(|n| matches!(&n.kind, Some(node::Kind::Via(v)) if v.at.as_deref() == Some(node)))
+            || a.segments.iter().any(|s| s.start == node || s.end == node)
+    })
+}
+
 /// Each stub of `graph` that leaves a foot, a pin whose source `foot` finds
 /// one of, whose via no order holds beyond the row's bound, and each that
 /// ends at no via, nor at a point that one stands at with a pad on the
 /// plates' metal, nor at a turn that a piece on the plates' metal joins to
 /// such a via in one copper group (a reach), in the graph's order of its
 /// segments, each with why; of `metals`, the PDK's from the bottom up. Of a
-/// graph of sites, the base graph's stubs, then each alternative's own, in
-/// the sites' order and their alternatives', each read on the base graph
-/// with the alternative's items, an order that names a slot that the
+/// graph of sites, base stubs not completed by any site are checked on the
+/// base graph, and each site's alternatives check both their own stubs and
+/// any base stub whose non-pin end that site attaches to, read on the base
+/// graph with the alternative's items, an order that names a slot that the
 /// alternative binds naming its node.
 pub fn check(graph: &Graph, metals: &[String], foot: impl Fn(&str) -> Option<Foot>) -> Vec<Unheld> {
     let mut failures = Vec::new();
     let base = View::new(graph, None);
-    checked(&base, &base.segments, metals, &foot, &mut failures);
-    for site in &graph.sites {
+    let mut base_only: Vec<&Segment> = Vec::new();
+    let mut completed_by: Vec<Vec<&Segment>> = vec![Vec::new(); graph.sites.len()];
+    for segment in &base.segments {
+        let mut sites_for_stub: Vec<usize> = Vec::new();
+        for (at, other) in [
+            (segment.start.as_str(), segment.end.as_str()),
+            (segment.end.as_str(), segment.start.as_str()),
+        ] {
+            let Some(node::Kind::Pin(pin)) = base.node(at).and_then(|n| n.kind.as_ref()) else {
+                continue;
+            };
+            if foot(&pin.source).is_none() {
+                continue;
+            }
+            for (idx, site) in graph.sites.iter().enumerate() {
+                if site_completes(site, other) && !sites_for_stub.contains(&idx) {
+                    sites_for_stub.push(idx);
+                }
+            }
+        }
+        if sites_for_stub.is_empty() {
+            base_only.push(segment);
+        } else {
+            for idx in sites_for_stub {
+                completed_by[idx].push(segment);
+            }
+        }
+    }
+    checked(&base, &base_only, metals, &foot, &mut failures);
+    for (idx, site) in graph.sites.iter().enumerate() {
         for alternative in &site.alternatives {
             let view = View::new(graph, Some((site, alternative)));
-            let own: Vec<&Segment> = alternative.segments.iter().collect();
-            checked(&view, &own, metals, &foot, &mut failures);
+            let mut segs: Vec<&Segment> = completed_by[idx].clone();
+            segs.extend(alternative.segments.iter());
+            checked(&view, &segs, metals, &foot, &mut failures);
         }
     }
     failures
@@ -317,7 +360,7 @@ fn checked(
                 && let Some(node::Kind::Junction(j)) = other_node.kind.as_ref()
                 && j.layer == found.layer
             {
-                match reached(view, segment, other, metals, &found.layer) {
+                match reached(view, segment, other, metals, &found.layer, down) {
                     Ok(reaches) => vias = reaches,
                     Err(why) => {
                         refuse(format!(
@@ -367,19 +410,50 @@ fn checked(
     }
 }
 
+/// Why `cover` in `group` does not guarantee clearance on the row-facing side
+/// (`top` when `down`, `bottom` when `!down`) from the order holding `via`
+/// (and `piece` at its height); `None` when the row-facing edge is taken from
+/// `via` or `piece` on a vertical side (`TOP` or `BOTTOM`).
+fn bad_cover(group: &str, cover: &CoverRect, via: &str, piece: &str, down: bool) -> Option<String> {
+    let (side_name, edge) = if down {
+        ("top", cover.top.as_option())
+    } else {
+        ("bottom", cover.bottom.as_option())
+    };
+    match edge {
+        Some(e)
+            if (e.member == via || e.member == piece)
+                && matches!(e.side.as_known(), Some(CoverSide::TOP | CoverSide::BOTTOM)) =>
+        {
+            None
+        }
+        Some(e) => Some(format!(
+            "the copper group `{group}` has a cover whose {side_name} edge comes from `{}` rather \
+             than the via `{via}` or piece `{piece}`, so the cover can extend toward the row",
+            e.member
+        )),
+        None => Some(format!(
+            "the copper group `{group}` has a cover with no {side_name} edge from the via `{via}` \
+             or piece `{piece}`"
+        )),
+    }
+}
+
 /// The vias that a reach at the turn `turn`, a junction on `layer`, the
 /// plates' metal, that the stub `stub` ends at, joins it to: each via at
 /// the other end of a piece on `layer`, along the row (right or left), that
 /// ends at the turn, of a copper group of `layer` with the stub, the piece
-/// and the via, so that the piece and its cover stand at the via's height,
-/// within its pad; or why a piece that reaches a via there fails, where
-/// none qualifies (none where no piece reaches a via at all).
+/// and the via whose covers keep their row-facing edge on the via or piece,
+/// so that the piece and its cover stand at the via's height, within its pad;
+/// or why a piece that reaches a via there fails, where none qualifies (none
+/// where no piece reaches a via at all).
 fn reached<'g>(
     view: &View<'g>,
     stub: &Segment,
     turn: &str,
     metals: &[String],
     layer: &str,
+    down: bool,
 ) -> Result<Vec<(&'g Via, &'g str)>, String> {
     let mut found = Vec::new();
     let mut why: Vec<String> = Vec::new();
@@ -407,18 +481,48 @@ fn reached<'g>(
             ));
             continue;
         }
-        let grouped = view.groups.iter().any(|g| {
-            g.layer == layer
-                && [stub.name.as_str(), piece.name.as_str(), far]
-                    .iter()
-                    .all(|m| g.members.iter().any(|x| x == m))
-        });
-        if !grouped {
+        let matching_groups: Vec<&CopperGroup> = view
+            .groups
+            .iter()
+            .copied()
+            .filter(|g| {
+                g.layer == layer
+                    && [stub.name.as_str(), piece.name.as_str(), far]
+                        .iter()
+                        .all(|m| g.members.iter().any(|x| x == m))
+            })
+            .collect();
+        if matching_groups.is_empty() {
             why.push(format!(
                 "the piece `{}` joins to the via `{far}` in no copper group of {layer} with the \
                  stub and the via, which holds their metal one",
                 piece.name
             ));
+            continue;
+        }
+        let mut cover_ok = false;
+        let mut cover_reason: Option<String> = None;
+        for g in matching_groups {
+            match g
+                .covers
+                .iter()
+                .find_map(|c| bad_cover(&g.name, c, far, &piece.name, down))
+            {
+                None => {
+                    cover_ok = true;
+                    break;
+                }
+                Some(reason) => {
+                    if cover_reason.is_none() {
+                        cover_reason = Some(reason);
+                    }
+                }
+            }
+        }
+        if !cover_ok {
+            if let Some(reason) = cover_reason {
+                why.push(reason);
+            }
             continue;
         }
         found.push((via.as_ref(), via.name.as_str()));
