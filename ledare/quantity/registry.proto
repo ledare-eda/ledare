@@ -77,7 +77,8 @@ message Level {
   oneof of {
     // Against a stated reference, `factor` times this unit: "mW" for dBm.
     string reference = 1;
-    // Of a ratio of a unit to itself, as "V/V" or "W/W", against 1: dB.
+    // Of a ratio, a value of no dimension, against 1, at whichever of the
+    // two that a conversion names: dB.
     Ratio ratio = 2;
   }
   // The reference's factor; 0 reads as 1.

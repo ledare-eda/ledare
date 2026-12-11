@@ -176,86 +176,117 @@ would be `1` where `V/V` isn't); products by juxtaposition, `V A` (a symbol
 could be read as two); refusing redundant parentheses for one spelling per unit
 (a product's order would still give two).
 
-**Two units are of one dimension where a value converts from one to the other; a
-quotient of two units of one dimension is a ratio of it, which doesn't cancel to
-`1` nor lose its power degree; and a ratio, once formed, is a dimension of its
-own, whose powers add and cancel as a base's do, by the user's decision of
-2026-11-19.** A dimension is a product of base dimensions and of ratios, each to
-a rational power, so that `V/V`, `A/A`, `W/W` and `1` are four dimensions, and
-`mV/V` is `V/V`'s; a ratio stays in a compound, as a gain's gradient sensitivity
-in `(V/V)/(%/mm)`. The rule that a ratio doesn't cancel is of forming one from
-units: `V` over `V` is `V/V`, not `1`. Once formed, its powers add and cancel as
-a base's: `(V/V)/(V/V)` is `1`, `sq/sq` is `1` and `(ohm/sq)*sq` is `ohm`
-(quantity_tests.rs, `a_ratios_powers_cancel_as_a_bases_do`), so that a gain's
-relative error, a difference of gains over a gain, is a number. The cost is that
-a ratio of two gains is a number, whose level in dB a conversion states. A ratio
-is keyed by its dimension over the greatest common divisor of its exponents,
-which becomes the ratio's power, so that `V^2/V^2` is `(V/V)^2`: a dimension of
-its own, which a field of dimension `V/V` or `W/W` doesn't take, as no
-conversion of the three kinds takes a square root. `dB` converts to no linear
-unit, a ratio's or another, as it doesn't say whether its ratio is of amplitudes
-or of powers ("Arithmetic on quantities follows its operands' kinds, ..."):
-`amplitude_db` and `power_db` state a ratio in dB, each naming which. `degC`
-alone is a dimension apart from `K`; in a compound it is `K`. A field states its
-dimension with its kind, a linear unit, `"dB"`, a level or a compound with a
-logarithmic part, or `"any"` ("Every Quantity field of every proto states its
-dimension and its kind, ..."). *Rejected:* dimensions as base exponents alone
-(`V/V` would be `1`, which step 5 of the decibels and ratios proposal makes it,
-once a conversion names 20 log10 or 10 log10); `V^2/V^2` taken where `V/V` is (a
-conversion by a square root, which the proposal's kinds don't hold); nested
-ratios, a quotient of two ratios a ratio of a ratio, which `dB` would take at 20
-log10 (a new kind of dimension, and a gain's relative error would not be a
-number).
+**Two units are of one dimension where a value converts from one to the other,
+and like units cancel, as in SI: a quotient of two units of one dimension,
+`V/V`, `A/A`, `W/W`, `F/F` or `m/m`, is of none, `1`'s, by step 5 of the
+decibels and ratios proposal, which replaced the user's decision of 2026-11-19
+that a ratio is a dimension of its own.** A dimension is a product of base
+dimensions, each to a rational power, so that `V/V`, `A/A`, `W/W`, `%` and `1`
+are one dimension, `V*(V/V)` is `V`'s and a feedback factor, `Cf / (Cs + Cf)`,
+scales a gain into a limit of its own unit (quantity_tests.rs,
+`like_units_cancel`). A unit keeps the text that it is written or computed in,
+so that a gain's field, its limit and its report still say `V/V` and a reader
+sees what was divided; no rule of a value reads that text, as no rule reads `%`
+but as 0.01. Two rules of presentation do: a table writes a value of no
+dimension as recorded, as a prefix on its leading symbol would read as another
+unit, `mV/V` of `V/V` ("A table writes a quantity's figure with the prefix that
+the library chooses, ..."); and a measurement type's figure draws a gain on its
+axis in dB at the power degree of what its unit is written as a ratio of, 20
+log10 of `V/V` and 10 log10 of `W/W`, as the type's own plot computes its dB
+(`quantity::plotted`), since a type's figure has no other word for which a gain
+is, where a spec's conversion names it. The language's bare number, one written,
+a numeric field's or `condition().supply_scale`, stays apart from a quantity in
+`1` where a statistic's arithmetic tells them apart, as it reads the
+expression's tree and no unit ("An expression of a Monte Carlo statistic is the
+estimate's arithmetic, ..."). `dB` converts to no linear unit, as it doesn't say
+whether its ratio is of amplitudes or of powers ("Arithmetic on quantities
+follows its operands' kinds, ..."): `amplitude_db` and `power_db` state a ratio
+in dB, each naming which, of any value of no dimension, `A/A` and `F/F` as `V/V`
+and `1`. A quotient divides its units' factors, so that like units' cancel
+exactly, `deg/deg` to 1. `degC` alone is a dimension apart from `K`; in a
+compound it is `K`. A field states its dimension with its kind, a linear unit,
+`"dB"`, a level or a compound with a logarithmic part, or `"any"` ("Every
+Quantity field of every proto states its dimension and its kind, ..."), and a
+field of `V/V` takes any linear unit of no dimension, which is read in the
+field's declared unit, `500 mV/V` as `0.5 V/V` ("A computed value is in the unit
+that its operators give, ..."). A ratio of currents held to a limit in `V/V` is
+accepted, as in SI, and so is a sheet resistance compared with a resistance ("A
+square, `sq`, is a number, ..."): the proposal's "What it gives up", where no
+case is known in which the check found a mistake. *Rejected:* a ratio a
+dimension of its own, the user's decision of 2026-11-19 (`V/V`, `A/A`, `W/W` and
+`1` four dimensions, so that `dB` read its factor from them, `(V/V)/(V/V)` 1, so
+that a relative error was a number, and `V*(V/V)` no `V`: each rule had its
+reason and together they surprised, every spec that used a computed ratio as a
+factor carried a workaround, `/ q("1 F/F")`, and both agents of the spec
+reductions' reading test wrote `to(x * (a / b), "V")`, which was refused; once a
+conversion names 20 log10 or 10 log10, no unit needs to); `V/V` kept apart from
+`1` to tell a signal's ratio from a relative amount (it protected a `within`
+that lost its suffix, which the keyword now states, by a rule that no engineer
+reads into the unit); a conversion checked against its argument's unit,
+`power_db` refusing a value in `V/V` (a rule that read a unit's text would keep
+`V/V` apart from `1` by another door, and would hold only where a value's text
+survives its arithmetic); a figure's degree declared by its type (one more thing
+to declare, for a figure alone, which no spec reaches).
 
-**A square, `sq`, is the ratio of two lengths, `m/m`, a scale of no prefix, and
-a sheet resistance is per square, `ohm/sq`, by the user's decision of
-2026-11-19: so that a strip's squares, its length over its width, a quotient of
-two lengths, times a sheet resistance is a resistance in `ohm`, as the ratio's
-powers sum to none.** A spec of data reads an exact length as a quantity of
-length (bench_format.md), so a count of squares, `p().unit_length / width`, is
-`m/m` by the entry above, never a number; `ohm/sq` times it is `ohm`, the values
-multiplied and nothing converted, where `ohm` times it would be `ohm*(m/m)`,
-which no resistance adds to. `sq` is `m/m`'s, not `1`'s, as no ratio is formed
-as `1`, and its powers cancel as a base's do (the entry above): a sheet
-resistance's `1/sq` times it leaves none of it. So the PDK's descriptor states
-both of its sheet resistances, a resistor class's `sheet_resistance` and the
-models' `diffusion_sheet_resistance`, in `ohm/sq`, and every reader reads them
-in `ohm/sq` (quantity_tests.rs, `a_square_is_a_ratio_of_lengths`). *Rejected:*
+**A square, `sq`, is a number, a scale of `1` of no prefix, and a sheet
+resistance is per square, `ohm/sq`, of a resistance's dimension, by step 5 of
+the decibels and ratios proposal: so that a strip's squares, its length over its
+width, a quotient of two lengths, times a sheet resistance is a resistance in
+`ohm`, as like units cancel.** A spec of data reads an exact length as a
+quantity of length (bench_format.md), so a count of squares,
+`p().unit_length / width`, is `nm/nm`, of no dimension (the entry above);
+`ohm/sq` times it is `ohm`, the values multiplied and nothing converted. The
+PDK's descriptor states both of its sheet resistances, a resistor class's
+`sheet_resistance` and the models' `diffusion_sheet_resistance`, in `ohm/sq`,
+and every reader reads them in `ohm/sq`, which converts to `ohm` and back, the
+value unchanged, as a table writes one with a prefix, `kohm/sq`
+(quantity_tests.rs, `a_square_is_a_number`). What is given up is a sheet
+resistance told from a resistance: one compared with a resistance is no longer
+refused, and sheet resistances are the PDK descriptor's, which Ledare's code
+reads. *Rejected:* `sq` the ratio of two lengths, `m/m`, a dimension of its own,
+the user's decision of 2026-11-19 (no ratio is a dimension of its own since step
+5, so that `ohm/sq` was `ohm` over a ratio that no other unit wrote);
 `ohm/(m/m)` written out (the same dimension, which a reader of a descriptor
 reads less readily than the conventional symbol); a length read as a number of
-nanometres (the user's choice was a quantity of length); a sheet resistance in
-`ohm` with squares as a number (a quotient of lengths is a ratio, not a number,
-by the entry above).
+nanometres (the user's choice was a quantity of length).
 
 **A ratio of two quantities of one dimension is stated in that ratio's unit,
-`V/V` or `A/A`, never in `1`, and so is a requirement on it, by the user's
-decision of 2026-11-19.** It follows from the entry above it but one: `V/V`,
-`A/A` and `1` are three dimensions, so a ratio that a spec of data computes, the
-voltage divider's output over its supply,
-`divider.voltages["out"] / condition().vdd`, is in `V/V`, where its Python bench
-wrote it in `1`, a shortcut that the typed format exposes; its spread's limit,
-`max_ratio_3sigma`, is a field of dimension `V/V`, and a target that is a ratio
-of counts, a number, is stated in `V/V` where a ratio is held to it,
-`q("1 V/V") * target`. Over a target in `V/V` the spread would cancel to `1`, so
-the target stays a number and `3 * sigma(ratio) / target` stays in `V/V`. A
-relative tolerance, `max_ratio_error`, stays a number. So the divider's `ratio`
-and `ratio_3sigma` moved from `1` to `V/V`, every value the same
-(proposals/done/measurements.md, step 6); the current mirror's ratio of currents
-was in `A/A` already, as its port kept it, and its spread over its target, which
-is a ratio of currents in `A/A` too, `(A/A)/(A/A)`, is of dimension `1`, a ratio
-of ratios, so its limit stays in `1`; the mirror bank's ratios follow in `A/A`
-at its port. A fraction that scales a quantity into a limit of its dimension is
-a number, in `1`, as the OTA's `*_per_supply` are: the power switch's drop per
-supply, which its spec multiplies by the supply, would make `(V/V)*V`, which is
-no `V`, where its budget holds a guideline of a drop in V (`SUPPLY_WIRING`), so
-its port kept it, and its off current per load, in `1`. A ratio that a spec
-computes of two quantities of one dimension and uses as a number, as the
-amplifiers' feedback factor, the feedback capacitance over the sum of both, in
-`F/F`, by which a gain in `V/V` is scaled, is made one over a ratio of one,
-`/ q("1 F/F")`, which cancels its unit and divides its value by 1, exactly.
-*Rejected:* a function that states a ratio of one dimension in `1` (the collapse
-of `V/V` to `1` that the units decision rejects, by another door); a custom
-measurement type that gives the ratio in `1` (it hides the same choice in
+`V/V` or `A/A`, and so is a requirement on it, so that a report records the unit
+that says what was divided, by the user's decision of 2026-11-19, which step 5
+of the decibels and ratios proposal keeps as a convention of records where like
+units cancel.** Since step 5 a ratio of like units is of `1`'s dimension ("Two
+units are of one dimension where a value converts from one to the other, ..."),
+so the rule no longer holds a spec to anything: a ratio in `V/V` compares with a
+number, and a ratio of capacitances scales a gain. It keeps what a record says.
+A ratio that a spec of data computes, the voltage divider's output over its
+supply, `divider.voltages["out"] / condition().vdd`, is in `V/V`, where its
+Python bench wrote it in `1`; its spread's limit, `max_ratio_3sigma`, is a field
+of `V/V`; and a target that is a ratio of counts, a number, is stated in its
+ratio's unit where a ratio is held to it, the divider's `q("1 V/V") * target`
+and the current mirror's `q("1 A/A") * p().ratio`, so that their reports record
+`V/V` and `A/A`, as they did before step 5, which dropped neither. The mirror's
+target is a quantity for its spread too: a statistic over a quantity is an
+estimate of a number, which its spec states in `1`,
+`to(3 * sigma(...) / target, "1")`, where over a number a statistic keeps its
+unit, which `to(...)` doesn't state; the divider's spread is over its target as
+a number, so it stays in `V/V`, a spread, which holds `RESISTOR_SIZE`. So the
+divider's `ratio` and `ratio_3sigma` moved from `1` to `V/V` at its port, every
+value the same (proposals/done/measurements.md, step 6), and the mirror's
+spread's limit stays in `1`; the mirror bank's ratios follow in `A/A` at its
+port. A relative tolerance, `max_ratio_error`, and a fraction that scales a
+quantity into a limit of its dimension are numbers, in `1`, as the OTA's
+`*_per_supply` are, and the power switch's drop per supply and its off current
+per load. A ratio that a spec computes of two quantities of one dimension and
+uses as a factor, as the amplifiers' feedback factor, the feedback capacitance
+over the sum of both, scales a gain as it is: the three amplifiers' specs
+dropped the quotient by `q("1 F/F")` that it took before step 5, and the fully
+differential OTA's bench keeps its product by `q("1 V/V")` and its quotient
+`feedback / q("1 V/V")`, by 1 each, as rewriting it would re-run its
+simulations. *Rejected:* the two targets written as numbers (their reports would
+record `1`, and the mirror's spread would divide by a number, in its unit, which
+its `to(..., "1")` doesn't state); a function that states a ratio of one
+dimension in `1` (`to(x, "1")` states it, as a ratio is of `1`'s dimension); a
+custom measurement type that gives the ratio in `1` (it hides the same choice in
 Python).
 
 **What the proposal leaves open of levels: a level over a unit of `Hz`'s
@@ -293,51 +324,53 @@ doesn't print as 500 mdBm (proposals/done/units.md, "What stays out").
 `with_prefix(value, unit)` puts the engineering prefix on the unit's leading
 symbol that brings the value into \[1, 1000), or \[1, 1000^n) under a whole
 exponent n, converting it straight from the recorded unit, where that symbol
-takes a prefix, its exponent is whole and the unit is linear without a ratio;
-the candidate unit must parse and be of the recorded unit's dimension. Anything
-else, a level, a slope, `degC`, a ratio (`V/V`, of which `mV/V` reads as another
-unit), `LSB`, `m^(1/2)`, a candidate past the registry's bounds or prefixes, a
-subnormal value, gives the figure as recorded. A measurement says that it is a
-quantity's (`Measurement.quantity`), and the datasheet and a sweep's table write
-it through `prefixes.quantity_text`. The one measurement that isn't, a
-functional check's (`is_true(...)`), records 1 or 0 of no unit, which tables
-print as recorded. Every reader of reports that a build runs, the tables, the
-merges of shards and the spec test, reads reports that its own build wrote, so
-none keeps the prefixes that tables chose for a number with its spec's unit
-string, which the core no longer takes (step 3 of proposals/done/units.md); a
-report that an earlier revision saved, which the datasheet's command line reads
-by its path, prints such a number as recorded, with its unit. Reports and tables
-leave out a number's unit, `1`, and set a unit that starts with a digit, `1/K`,
-apart from its value (`prefixes.joined`), as "0.0251" would misread 0.025 in 1.
-*Rejected:* the prefix on every unit, as before (`mdBm`, `mmV`, `2 mm^(1/2)` of
-0.002 m^(1/2), 32 times too large); the choice in Python, by a regular
-expression of the unit (unit logic is the library's, and it overflowed and
-printed units that don't parse); the tables' own prefixes kept for a number with
-a unit string (no report that a reader reads holds one, and the path would stay
-untested).
+takes a prefix, its exponent is whole and the unit is linear of a dimension; the
+candidate unit must parse and be of the recorded unit's dimension. Anything
+else, a level, a slope, `degC`, a unit of no dimension (`V/V`, of which `mV/V`
+reads as another unit, as like units cancel), `LSB`, `m^(1/2)`, a candidate past
+the registry's bounds or prefixes, a subnormal value, gives the figure as
+recorded; a sheet resistance, of a resistance's dimension, takes one, `kohm/sq`.
+A measurement says that it is a quantity's (`Measurement.quantity`), and the
+datasheet and a sweep's table write it through `prefixes.quantity_text`. The one
+measurement that isn't, a functional check's (`is_true(...)`), records 1 or 0 of
+no unit, which tables print as recorded. Every reader of reports that a build
+runs, the tables, the merges of shards and the spec test, reads reports that its
+own build wrote, so none keeps the prefixes that tables chose for a number with
+its spec's unit string, which the core no longer takes (step 3 of
+proposals/done/units.md); a report that an earlier revision saved, which the
+datasheet's command line reads by its path, prints such a number as recorded,
+with its unit. Reports and tables leave out a number's unit, `1`, and set a unit
+that starts with a digit, `1/K`, apart from its value (`prefixes.joined`), as
+"0.0251" would misread 0.025 in 1. *Rejected:* the prefix on every unit, as
+before (`mdBm`, `mmV`, `2 mm^(1/2)` of 0.002 m^(1/2), 32 times too large); the
+choice in Python, by a regular expression of the unit (unit logic is the
+library's, and it overflowed and printed units that don't parse); the tables'
+own prefixes kept for a number with a unit string (no report that a reader reads
+holds one, and the path would stay untested).
 
 **A dimension's normative unit is the one that the registry names for it, else
 its composition from the registry's composing units, the same for every spelling
 of the dimension.** So `V*A`, `kg*m^2/s^3` and `W` are `W`, `uA` is `A`, `mV/V`
-is `V/V`, and `V/(%/mm)` and `V*m` are both `V*m`: statistics are of samples in
-it (proposals/done/units.md, "Expectations"). A named unit is a base dimension's
-(`K` for a temperature's differences), or a normative unit's. Any other
-dimension is written as its ratios, each `X/X`, then the powers of
-`composition`, `LSB`, `V`, `A`, `s`, `m`, `K` and `rad`, in that order, a
-negative power in the denominator and a positive power of `s` as `Hz` in it, as
-the unit whose dimension is its inverse: `LSB*m/V`, `(V/V)*m`, `V/Hz^(1/2)`,
-`V^2/Hz`, `V/s`, `1/K`. The volt stands in for the gram, which no analog figure
-states. The composing units are symbols without prefixes, which the registry
-checks, so that each writes one factor. A dimension that the grammar's bounds
-can't write, as `g^34`'s `V^34*A^34/(Hz^102*m^68)`, has no normative unit:
-`normative` says so. A level's normative unit is its linear unit's (`dBm` `W`;
-`dBm/Hz` `J`, which is W/Hz's dimension), a slope's is `dB` over its
-denominator's, and `degC`'s is itself. *Rejected:* the unit as written with each
-symbol in its normative unit (`V*A` would stay `V*A`, and `V/(%/mm)` would be
-`V/(1/m)`); the base units alone (`V*m` would be `g*m^3/(s^3*A)`, a thousandth
-of it); a search for the shortest product of named units (its ties need an order
-of preference, and none writes both `V/s` and `Hz/V`, which the composition
-writes `1/(V*s)`).
+and `%` are `1`, as like units cancel, and `V/(%/mm)` and `V*m` are both `V*m`:
+statistics are of samples in it (proposals/done/units.md, "Expectations"), so
+that one of gains in `V/V` is in `1`, which a record states in its limit's unit,
+`V/V`, the figure unconverted. A named unit is a base dimension's (`K` for a
+temperature's differences), or a normative unit's. Any other dimension is
+written as the powers of `composition`, `LSB`, `V`, `A`, `s`, `m`, `K` and
+`rad`, in that order, a negative power in the denominator and a positive power
+of `s` as `Hz` in it, as the unit whose dimension is its inverse: `LSB*m/V`, `m`
+of `(V/V)*m`, `V/Hz^(1/2)`, `V^2/Hz`, `V/s`, `1/K`. The volt stands in for the
+gram, which no analog figure states. The composing units are symbols without
+prefixes, which the registry checks, so that each writes one factor. A dimension
+that the grammar's bounds can't write, as `g^34`'s `V^34*A^34/(Hz^102*m^68)`,
+has no normative unit: `normative` says so. A level's normative unit is its
+linear unit's (`dBm` `W`; `dBm/Hz` `J`, which is W/Hz's dimension), a slope's is
+`dB` over its denominator's, and `degC`'s is itself. *Rejected:* the unit as
+written with each symbol in its normative unit (`V*A` would stay `V*A`, and
+`V/(%/mm)` would be `V/(1/m)`); the base units alone (`V*m` would be
+`g*m^3/(s^3*A)`, a thousandth of it); a search for the shortest product of named
+units (its ties need an order of preference, and none writes both `V/s` and
+`Hz/V`, which the composition writes `1/(V*s)`).
 
 **A unit's factor keeps its power of ten apart, exactly; a conversion scales a
 value's shortest decimal by adding to its exponent and reads the result, which
@@ -754,26 +787,32 @@ Carlo statistics, which takes no value in dB or level:
   exponent, as `K` where the power would leave it alone (the square root of
   `4 degC^2` is `2 K`); its result is of the unit's dimension to the exponent,
   or an error. `sqrt` is the power 1/2.
-- **`log10`, `ln` and `exp`** take a dimensionless value, of unit `1`, `%` or
-  `ppm`, and give a number, and refuse a ratio's unit, as `V/V`, naming
-  `amplitude_db` and `power_db`; `abs` keeps its argument's unit; `min` and
-  `max` take arguments of one dimension, in the first one's unit, of levels too,
-  as every conversion keeps their order, and values in dB alone, as `dB`
-  converts to no linear unit.
+- **`log10`, `ln` and `exp`** take a value of no dimension, of unit `1`, `%`,
+  `ppm` or, as like units cancel since the proposal's step 5, a ratio of like
+  units, `V/V` or `F/F`, and give a value in `1`: `log10(q("100 V/V"))` is 2, as
+  no rule reads a ratio's spelling, and the conversions to dB are the words that
+  name 20 or 10 log10. Their value is a bare number, to a statistic's
+  arithmetic, only where their arguments are bare numbers, and a quantity in `1`
+  where one is a quantity (spec_format's `estimates`, "An expression of a Monte
+  Carlo statistic is the estimate's arithmetic, ..."). They refuse a value in
+  dB, naming `amplitude_ratio` and `power_ratio`; `abs` keeps its argument's
+  unit; `min` and `max` take arguments of one dimension, in the first one's
+  unit, of levels too, as every conversion keeps their order, and values in dB
+  alone, as `dB` converts to no linear unit.
 - **The conversions between a ratio and dB**, by the decibels and ratios
   proposal's step 2, each naming what no unit says, whether the ratio is of
   amplitudes or of powers: `amplitude_db(x)` and `power_db(x)` give the level in
   `dB`, at 20 and 10 log10, of a ratio, a number or a quantity of no dimension
-  (`1`, `%`, `ppm`) or of ratios alone (`V/V`, `mV/V`, `F/F`, `(V/V)*(A/A)`),
-  whatever that unit's own power degree; `amplitude_ratio(g)` and
-  `power_ratio(g)` give the ratio, in `1`, of a value in `dB`. Each scales its
-  argument as the crate converts its unit to `dB` (`Conversion::ratio_to_level`
-  beside `plan`), so that `amplitude_db` of a gain in `V/V` is to the bit the
-  figure that `V/V` converts to, and every spec that moved from a gain held to a
-  limit in dB to its conversion records what it did. Nothing checks the choice
-  against the argument's unit. Each refuses what it doesn't convert with what
-  does: a value in dB to `amplitude_db` (it is one already), a number or a ratio
-  to `amplitude_ratio` (a ratio already), a level, which `to()` converts to and
+  (`1`, `%`, `ppm`, `V/V`, `mV/V`, `A/A`, `F/F`, `(V/V)*(A/A)`), whatever its
+  unit's spelling; `amplitude_ratio(g)` and `power_ratio(g)` give the ratio, in
+  `1`, of a value in `dB`. Each scales its argument as the crate converts its
+  unit to `dB` (`Conversion::ratio_to_level` beside `plan`), so that
+  `amplitude_db` of a gain in `V/V` is to the bit the figure that `V/V` converts
+  to, and every spec that moved from a gain held to a limit in dB to its
+  conversion records what it did. Nothing checks the choice against the
+  argument's unit. Each refuses what it doesn't convert with what does: a value
+  in dB to `amplitude_db` (it is one already), a number or a ratio to
+  `amplitude_ratio` (a ratio already), a level, which `to()` converts to and
   from its linear unit, and a linear value of another dimension, whose level
   against a reference `to(x, "dBV")` states (the registry's levels of its
   dimension, the first by code point); `to()` of a ratio to `dB`'s, or the other
@@ -785,9 +824,9 @@ Carlo statistics, which takes no value in dB or level:
   unit. A ratio of 0 is -inf dB, and a negative ratio's level is refused, naming
   `abs`; NaN is carried where an evaluation carries what isn't finite
   (`evaluate_allowing_nonfinite`), as every function there carries it, and
-  refused elsewhere, as any figure that isn't finite is. Until like units cancel
-  (the proposal's step 5), a ratio's unit is of no dimension or of ratios alone,
-  which that step makes one dimension.
+  refused elsewhere, as any figure that isn't finite is. A ratio's unit is any
+  linear unit of no dimension, `1`, `%`, `V/V`, `A/A` or `F/F`, which are one
+  dimension as like units cancel (the proposal's step 5).
 - **-inf**, of a value in dB or a level, the level of 0, a ratio's or a
   magnitude's, is the one value that isn't finite that an evaluation gives: a
   conversion to dB or to a level gives it, `amplitude_db(0)` or
@@ -837,19 +876,21 @@ path that a rule could miss, where `plan` refusing the conversion closes every
 path at once); `gain * level` refused for `level * gain` (a product commutes,
 and its result is the same level); a flag on each value saying whether it is a
 level or a difference (a file states a unit, not a flag, and a gain in dB is
-both readings at once); a ratio, as `V/V`, taken by `log10` (a number of
-decibels that no unit marks, its 20 or 10 a factor beside it; the conversions
-name the choice and give `dB`); a conversion that reads its argument's unit,
-`power_db` refusing `V/V` (`V/V` is to be a spelling of `1`, as the proposal's
-"Not proposed" says); -inf dB composed by IEEE arithmetic (a gain over a dead
-reference's, `amplitude_db(out) / amplitude_db(ref)`, their dB subtracted, would
-be +inf, over any floor); -inf refused as an operand, as step 2 did until this
-step (a cascade of a dead stage would stop where its gain of 0 fails); every
-value that isn't finite let through (+inf and NaN would pass or fail as their
-comparisons fell); a float exponent of a dimensioned value (its unit needs an
-exact one, and `V^0.5` isn't a unit); products and quotients reduced to a named
-unit (`A*ohm` to `V`: a choice that an expectation makes, converting to its
-limit's unit); `1` kept in a product (`1*V` is `V`, spelled longer).
+both readings at once); a ratio, as `V/V`, refused by `log10` (step 4 refused
+it, as a number of decibels that no unit marks, its 20 or 10 a factor beside it;
+since step 5 a ratio of like units is a number, which `log10` takes as it takes
+any, and a refusal by its spelling would read a unit's text); a conversion that
+reads its argument's unit, `power_db` refusing `V/V` (`V/V` is to be a spelling
+of `1`, as the proposal's "Not proposed" says); -inf dB composed by IEEE
+arithmetic (a gain over a dead reference's,
+`amplitude_db(out) / amplitude_db(ref)`, their dB subtracted, would be +inf,
+over any floor); -inf refused as an operand, as step 2 did until this step (a
+cascade of a dead stage would stop where its gain of 0 fails); every value that
+isn't finite let through (+inf and NaN would pass or fail as their comparisons
+fell); a float exponent of a dimensioned value (its unit needs an exact one, and
+`V^0.5` isn't a unit); products and quotients reduced to a named unit (`A*ohm`
+to `V`: a choice that an expectation makes, converting to its limit's unit); `1`
+kept in a product (`1*V` is `V`, spelled longer).
 
 **A look's column is a second walk of a checked expression, over a plot's rows,
 `rows::evaluate_rows` beside `evaluate`, of the same `Checked` tree: the tree
@@ -2378,93 +2419,100 @@ unsliced placed path — and of no expression of fields, as `abs(...)` or
 field that the line converts to dB, `amplitude_db(open_loop.dc_gain)` or
 `each(power_db(...))`, is judged as that field is, and the line's limit, in dB
 of the ratio that the conversion names, stands where the field's own figure
-would (results_html.rs, `field_figure`): of a field of a ratio's unit, at the
-field's figure in dB as the type's plot draws it, at its unit's own power
-degree, the same figure where the conversion's decibels a decade are the unit's,
-as `amplitude_db` of a gain in `V/V` on a figure of its dB, so that a spec that
-converts its gain draws what it drew when the expectation converted it, and
-twice it of `power_db` of one; of any other field, at the ratio that the
-conversion gives, in the field's unit; the line carries the field's unit
-(`Line.converted_from`), which the type's result declares. A ratio's figure
-stands on an axis in dB, and a figure in dB on a ratio's axis, by the quantity
-crate's `plotted`, which converts a value of a unit of ratios alone to and from
-`dB`, and a density of one, as `(W/W)/Hz`, to and from `dB` over the same
-denominator, `dB/Hz`, at the ratio's power degree, 20 log10 of `V/V` and 10
-log10 of `W/W`, and which figures alone call, the view's and a measurement
-type's (`quantity.plotted_in`, figure.py), as a type plots a gain that it
-computes in dB itself; no expression's arithmetic, comparison or `to()` converts
-so, since the decibels and ratios proposal's step 4 ("Arithmetic on quantities
-follows its operands' kinds, ..."). *Rejected* for it: the conversion's figure
-on the field's axis as it is (`power_db` of a gain in `V/V` would stand at half
-its dB); no limit on the figure of a converted line (every spec that holds a
-gain in dB converts it, and its figure would lose what it showed); a type's
-figure of a gain in `V/V` on an axis in `V/V` once dB stopped converting (every
-type that plots a gain plots it in dB, and its figures would change); `plan`
-converting a ratio's unit to dB for figures (every expression would then mix
-them as before). A `FieldPlace` names the path once without the free
-collection's member key or slice (every member of that collection shares the
-axis; an index `[n]` is allowed only on unnamed repeated fields after the free
-collection, never before it or on a singular, map, or named-list field); a
-`Marker` adds an optional `key` with explicit presence (the map key, including
-an empty string, a repeated named message's `name` field where its message
-carries a singular `string name`, or an unnamed repeated field's index in the
-whole list as a decimal string, matching `proto::Line.key` and
-`proto::Cell.every_key`), which the view draws only when the line (`each(...)`
-or a constant-member line) or condition (`worst(...)`) judging that member is
-open so that many members on one panel do not clutter it. A `Curve` may likewise
-bind itself to a collection member with both `collection` (the result path up to
-and including the free collection, implicit presence so unkeyed curves add no
-wire bytes) and optional `key`, plus optional `more_collections` where one curve
-serves several collections with the same key (each collection and member
-verified by `figure.check` against the result, refusing either without the
-other): when the open line or `worst(...)` cell judges a path crossing any of
-the curve's collections for that member (matched in Rust when writing the page's
-data, never by string surgery in the script), the view draws that member's curve
-as chosen with hover readout priority wherever it stands among the panel's
-curves, every other curve on that panel in the quiet plain role (no new ink),
-and filters other conditions' faint curves and the other stage's dashed curve to
-that member; where a keyed panel lacks a curve for the judged member, all curves
-stay quiet with no readout and a note under the figure says so, and a line of
-another collection leaves the panel as unkeyed. A type keeps all of its data and
-never crops curves to make a crowded panel readable; instead it may state an
-opening range per axis (`Figure.open_x` when `shared_x`, else `Panel.open_x`,
-and `Panel.open_y`, in the axis's unit) chosen from the data
-(`figure.open_around`). `figure.check` holds each opening range finite, ordered,
-positive on a log axis, overlapping the panel's drawable data (a point inside or
-a line-curve segment crossing the opening window on drawn scales; point series
-have no segments), requiring all panels' x axes to have the same unit and scale
-when `Figure.open_x` is used with `shared_x`, and containing every marker of a
-field placed on that panel with no float tolerance (limits may lie outside, and
-an opening range that covers everything determining the panel's unpadded whole
-range on that axis is allowed and left unzoomed by the view). When an opening
-range is narrower than the panel's unpadded whole range on that axis — whether
-drawn data, own or sibling limits, reference lines, markers, or an explicit
-domain extend beyond it — the view opens zoomed to that range (never for a
-fallback figure shown for a budget-dropped condition, which opens on its whole
-range with no chip), places a toggle chip in the panel's title row ("Zoomed in ·
-show all" / "Whole range · zoom to reading"), and draws every edge that drawn
-data or the line's own limit continues past torn in the accent colour with a
-note giving the extreme in that direction and naming any off-panel own limit (on
-a shared x axis, the left and right tears appear on every panel and the note
-once on the last; a note that does not fit inside the frame without covering an
-earlier label drops the limit's name and then drops the note while the tear
-stays and the chip's accessible name and `title` always carry the full notes; a
-sibling's limit or reference line beyond an edge tears nothing and gets no
-note). `figure.check` holds every field path (at most one unindexed collection,
-with optional constant non-negative decimal indices on unnamed repeated fields
-after it; non-empty when placed, every member set for an unindexed path, or for
-an indexed path at least one member holding the indexed element and every
-present element set — skipping members where the indexed element is absent
-because its repeated field is shorter or an intermediate message before the last
-index is unset — and convertible to the axis's unit) and every field marker
-(singular or keyed, requiring its named member and every field and indexed
-element along its path to exist and be set) to the result's quantity on its
-placed axis or explicit `value` within float round-trip tolerance
-(`rel_tol=1e-9, abs_tol=1e-15`), and refuses one on a panel that places its
-field on no axis and gives no value. Sibling limits from multiple lines of one
-`each(...)` expectation that share identical bounds on one field and axis
-collapse into one sibling line. The call is the protocol's `Show`, beside plan,
-advance and extract, made by the view's rule (`_view_figures`,
+would (results_html.rs, `field_figure`): on an axis in dB, of a field of a
+ratio's unit, at the field's figure in dB as the type's plot draws it, at the
+power degree of what its unit is written as a ratio of, the same figure where
+the conversion's decibels a decade are the unit's, as `amplitude_db` of a gain
+in `V/V` on a figure of its dB, so that a spec that converts its gain draws what
+it drew when the expectation converted it, and twice it of `power_db` of one; on
+a linear axis, and of any other field, at the ratio that the conversion gives,
+the conversion inverted, in the axis's unit, 40 dB of `amplitude_db` at 100 on
+an axis in `W/W` as in `V/V`. A line that judges a field as it is, on an axis in
+dB, has its bound in the field's unit before it is placed (results_html.rs,
+`field_limits`), as like units cancel since the proposal's step 5 and a limit of
+`100 W/W` or `10000 %` on a gain in `V/V` is the gain's 100, at 40 dB, which the
+limit's own spelling, read by `plotted`, would draw at 20 dB or not at all.
+Every line that judges a field, converted or not, carries the field's unit
+(`Line.field_unit`), which the type's result declares. A ratio's figure stands
+on an axis in dB, and a figure in dB on a ratio's axis, by the quantity crate's
+`plotted`, which converts a value of a unit of no dimension written as a ratio
+of like units to and from `dB`, and a density of one, as `(W/W)/Hz`, to and from
+`dB` over the same denominator, `dB/Hz`, at the power degree of what it is
+written as a ratio of, 20 log10 of `V/V` and 10 log10 of `W/W`, and which
+figures alone call, the view's and a measurement type's (`quantity.plotted_in`,
+figure.py), as a type plots a gain that it computes in dB itself; no
+expression's arithmetic, comparison or `to()` converts so, since the decibels
+and ratios proposal's step 4 ("Arithmetic on quantities follows its operands'
+kinds, ..."). *Rejected* for it: the conversion's figure on the field's axis as
+it is (`power_db` of a gain in `V/V` would stand at half its dB); no limit on
+the figure of a converted line (every spec that holds a gain in dB converts it,
+and its figure would lose what it showed); a type's figure of a gain in `V/V` on
+an axis in `V/V` once dB stopped converting (every type that plots a gain plots
+it in dB, and its figures would change); `plan` converting a ratio's unit to dB
+for figures (every expression would then mix them as before). A `FieldPlace`
+names the path once without the free collection's member key or slice (every
+member of that collection shares the axis; an index `[n]` is allowed only on
+unnamed repeated fields after the free collection, never before it or on a
+singular, map, or named-list field); a `Marker` adds an optional `key` with
+explicit presence (the map key, including an empty string, a repeated named
+message's `name` field where its message carries a singular `string name`, or an
+unnamed repeated field's index in the whole list as a decimal string, matching
+`proto::Line.key` and `proto::Cell.every_key`), which the view draws only when
+the line (`each(...)` or a constant-member line) or condition (`worst(...)`)
+judging that member is open so that many members on one panel do not clutter it.
+A `Curve` may likewise bind itself to a collection member with both `collection`
+(the result path up to and including the free collection, implicit presence so
+unkeyed curves add no wire bytes) and optional `key`, plus optional
+`more_collections` where one curve serves several collections with the same key
+(each collection and member verified by `figure.check` against the result,
+refusing either without the other): when the open line or `worst(...)` cell
+judges a path crossing any of the curve's collections for that member (matched
+in Rust when writing the page's data, never by string surgery in the script),
+the view draws that member's curve as chosen with hover readout priority
+wherever it stands among the panel's curves, every other curve on that panel in
+the quiet plain role (no new ink), and filters other conditions' faint curves
+and the other stage's dashed curve to that member; where a keyed panel lacks a
+curve for the judged member, all curves stay quiet with no readout and a note
+under the figure says so, and a line of another collection leaves the panel as
+unkeyed. A type keeps all of its data and never crops curves to make a crowded
+panel readable; instead it may state an opening range per axis (`Figure.open_x`
+when `shared_x`, else `Panel.open_x`, and `Panel.open_y`, in the axis's unit)
+chosen from the data (`figure.open_around`). `figure.check` holds each opening
+range finite, ordered, positive on a log axis, overlapping the panel's drawable
+data (a point inside or a line-curve segment crossing the opening window on
+drawn scales; point series have no segments), requiring all panels' x axes to
+have the same unit and scale when `Figure.open_x` is used with `shared_x`, and
+containing every marker of a field placed on that panel with no float tolerance
+(limits may lie outside, and an opening range that covers everything determining
+the panel's unpadded whole range on that axis is allowed and left unzoomed by
+the view). When an opening range is narrower than the panel's unpadded whole
+range on that axis — whether drawn data, own or sibling limits, reference lines,
+markers, or an explicit domain extend beyond it — the view opens zoomed to that
+range (never for a fallback figure shown for a budget-dropped condition, which
+opens on its whole range with no chip), places a toggle chip in the panel's
+title row ("Zoomed in · show all" / "Whole range · zoom to reading"), and draws
+every edge that drawn data or the line's own limit continues past torn in the
+accent colour with a note giving the extreme in that direction and naming any
+off-panel own limit (on a shared x axis, the left and right tears appear on
+every panel and the note once on the last; a note that does not fit inside the
+frame without covering an earlier label drops the limit's name and then drops
+the note while the tear stays and the chip's accessible name and `title` always
+carry the full notes; a sibling's limit or reference line beyond an edge tears
+nothing and gets no note). `figure.check` holds every field path (at most one
+unindexed collection, with optional constant non-negative decimal indices on
+unnamed repeated fields after it; non-empty when placed, every member set for an
+unindexed path, or for an indexed path at least one member holding the indexed
+element and every present element set — skipping members where the indexed
+element is absent because its repeated field is shorter or an intermediate
+message before the last index is unset — and convertible to the axis's unit) and
+every field marker (singular or keyed, requiring its named member and every
+field and indexed element along its path to exist and be set) to the result's
+quantity on its placed axis or explicit `value` within float round-trip
+tolerance (`rel_tol=1e-9, abs_tol=1e-15`), and refuses one on a panel that
+places its field on no axis and gives no value. Sibling limits from multiple
+lines of one `each(...)` expectation that share identical bounds on one field
+and axis collapse into one sibling line. The call is the protocol's `Show`,
+beside plan, advance and extract, made by the view's rule (`_view_figures`,
 `ledare/view/spec/figure_requests.rs`) from the pool's last plan, first round,
 simulated stages' plans (`RunnerPoolInfo.plans`), results (each analysis's
 result naming its plot in the pool's results and each series its vector there,
@@ -3512,16 +3560,17 @@ which takes `dB` alone ("Every Quantity field of every proto states its
 dimension and its kind, ..."), so the checker types it in `dB` too, and no
 file's unit decides what an expression of it computes; within a kind the two may
 still differ by a unit's scale, `mV` of a field of `V`, which converts exactly,
-but not where the field is of no dimension: `1`, `%` and `ppm` differ to the
-evaluator by more than a scale, as a number scales a slope and a fraction
-cancels its denominator, so `q("10 mV/%") * r().fraction_pct` of a field of `%`
-is 1 mV where its file states `0.1 %` and, read in the file's unit, a slope of
-0.01 mV/% where it states `0.001`, which a limit in mV refuses (a slope in dB/%
-takes no arithmetic, by the decibels and ratios proposal's step 4); so such a
-figure reads in its field's declared unit (`scope::declared`), the checker's,
-and every product and quotient of it, alone, in a formula or in a table's case,
-computes what the checker typed; a measure's quantity figure is always returned
-in its field's stated `(ledare.dimension)` unit (enforced by
+but not where the field is of no dimension: `1`, `%`, `ppm` and, as like units
+cancel since the proposal's step 5, a ratio's spellings, `V/V`, `mV/V` and
+`A/A`, differ to the evaluator by more than a scale, as a number scales a slope
+and a fraction cancels its denominator, so `q("10 mV/%") * r().fraction_pct` of
+a field of `%` is 1 mV where its file states `0.1 %` and, read in the file's
+unit, a slope of 0.01 mV/% where it states `0.001`, which a limit in mV refuses
+(a slope in dB/% takes no arithmetic, by the decibels and ratios proposal's step
+4); so such a figure reads in its field's declared unit (`scope::declared`), the
+checker's, and every product and quotient of it, alone, in a formula or in a
+table's case, computes what the checker typed; a measure's quantity figure is
+always returned in its field's stated `(ledare.dimension)` unit (enforced by
 `quantity.check_result` in `program.py` and at the runner's extraction boundary
 in `figures.rs`), so the checker knows its runtime unit directly. `to` is a node
 of the evaluator's tree rather than the format's, so that the runner evaluates
@@ -3547,29 +3596,31 @@ shifts it, either side; a number shifts an estimate of a number; it negates and
 takes its absolute value; and nothing else of it means anything.** A number is
 one written, a figure of a number's field or the condition's supply scale, as a
 Python spec reads a float, and arithmetic of numbers alone; any other value is a
-quantity, of the unit `1` too, which its unit can't tell from a number
-(spec_format's `estimates`, which the checker and the runner share, so that both
-read an expression alike). A statistic divided by a quantity is an estimate of a
-number, whose unit the division cleared, and the checker refuses one that
-reaches an expectation's value without `to(..., "<unit>")`, at the division,
-naming the unit that it computed; `to(...)` of an estimate in its unit is
-refused, as `.stated(...)` raises; and a limit is a quantity, of no statistic.
-No statistic is of samples in dB, levels or compound units with a logarithmic
-part ("A statistic is of quantities, ..."), so the estimate's arithmetic is a
-linear unit's or an absolute temperature's, and `to(..., "<unit>")` of an
-estimate of a number states no unit in dB, a level or a compound unit with a
-logarithmic part, as an estimate of a number is linear: the checker's analysis
-of the estimate refuses one before anything simulates, in the core's words
-(`bounds::stated_unit`), though the quantity crate would convert its unit, as
-`J/s` to `dBm`; a level's refusal names its linear unit, in which the estimate
-is held to a limit in the level. The runner takes each step as the expectation
-core's estimate does, which refuses what means nothing of its unit in its words,
-and refuses a division by a number of zero as Python's `1 / divisor` raises,
-before the estimate scales. *Rejected:* a value of the unit `1` as a number
-(`mean(fractions) + q("0.1 1")` would shift by a number, which Python's `plus`
-of a quantity doesn't refuse); `to(...)` of an estimate converting it (a
-statistic over a quantity has no unit to convert from); an estimate of a number
-recorded as one in `1` (its value depends on the units that it was divided in).
+quantity, of the unit `1` too, or of a ratio of like units, which is of `1`'s
+dimension since the decibels and ratios proposal's step 5, and which its unit
+can't tell from a number (spec_format's `estimates`, which the checker and the
+runner share, so that both read an expression alike). A statistic divided by a
+quantity is an estimate of a number, whose unit the division cleared, and the
+checker refuses one that reaches an expectation's value without
+`to(..., "<unit>")`, at the division, naming the unit that it computed;
+`to(...)` of an estimate in its unit is refused, as `.stated(...)` raises; and a
+limit is a quantity, of no statistic. No statistic is of samples in dB, levels
+or compound units with a logarithmic part ("A statistic is of quantities, ..."),
+so the estimate's arithmetic is a linear unit's or an absolute temperature's,
+and `to(..., "<unit>")` of an estimate of a number states no unit in dB, a level
+or a compound unit with a logarithmic part, as an estimate of a number is
+linear: the checker's analysis of the estimate refuses one before anything
+simulates, in the core's words (`bounds::stated_unit`), though the quantity
+crate would convert its unit, as `J/s` to `dBm`; a level's refusal names its
+linear unit, in which the estimate is held to a limit in the level. The runner
+takes each step as the expectation core's estimate does, which refuses what
+means nothing of its unit in its words, and refuses a division by a number of
+zero as Python's `1 / divisor` raises, before the estimate scales. *Rejected:* a
+value of the unit `1` as a number (`mean(fractions) + q("0.1 1")` would shift by
+a number, which Python's `plus` of a quantity doesn't refuse); `to(...)` of an
+estimate converting it (a statistic over a quantity has no unit to convert
+from); an estimate of a number recorded as one in `1` (its value depends on the
+units that it was divided in).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
@@ -4362,12 +4413,12 @@ a key of the path as a map's is; a key that names no element is refused where it
 is read, as a Python reader raises. Every field of pdk.proto named `*_nm` is a
 length, 61 of them (`min_area_nm2`, an area, isn't so named), so that the units'
 squares, a length over a width, are a ratio of lengths, by the user's decision
-of 2026-11-19 ("A square, `sq`, is the ratio of two lengths, ..."). A bench
-reads no `pdk()`, as it reads no `process()`: a bench measures what is
-simulated, and the checks that read a spec's hooks build its fixtures without
-the descriptor. So a figure of a fixture's that a Python spec chose by the PDK's
-name is the block's requirement on each PDK, as the folded cascode's inputs'
-level, the stage's virtual ground as a fraction of the supply
+of 2026-11-19, a number as like units cancel ("A square, `sq`, is a number,
+..."). A bench reads no `pdk()`, as it reads no `process()`: a bench measures
+what is simulated, and the checks that read a spec's hooks build its fixtures
+without the descriptor. So a figure of a fixture's that a Python spec chose by
+the PDK's name is the block's requirement on each PDK, as the folded cascode's
+inputs' level, the stage's virtual ground as a fraction of the supply
 (`input_level_per_supply`), which its Python spec took of a table by PDK and
 reads of its requirements since its port. Where the Python spec read a class's
 width as `fixed_width_nm or min_width_nm`, the spec of data reads both as the
@@ -4457,10 +4508,10 @@ reaches a sweep's layout reads as the area does).
 nm, its whole nanometres as `units.length_nm` reads them, nm as stated and um
 times 1000 rounded half to even and refused off a whole nm, by the user's
 decision of 2026-11-19.** The voltage divider's units' length is one, which its
-estimate divides by the width; a quotient of two lengths is a ratio of them,
-`m/m`, which a sheet resistance in `ohm/sq` makes a resistance ("A square, `sq`,
-..."). The checker types it in `m`, its dimension, and refuses reading its
-fields, `p().unit_length.um`, which would read 0 of a length stated in nm. A
+estimate divides by the width; a quotient of two lengths is a number, of `m/m`,
+which a sheet resistance in `ohm/sq` makes a resistance ("A square, `sq`, is a
+number, ..."). The checker types it in `m`, its dimension, and refuses reading
+its fields, `p().unit_length.um`, which would read 0 of a length stated in nm. A
 `ledare.Ratio` reads as nothing yet. *Rejected:* a number of nanometres (the
 user's choice: a length as a quantity, which its dimension types); `.nm` read as
 its whole nanometres (a path of the message's own field that would mean more
@@ -4637,8 +4688,9 @@ and a group's `ConditionReduction` with the two members that set it, which a
 report's words and the verification view say as "the greatest-to-least ratio".
 Of linear members it is their quotient, in the unit that the evaluator gives a
 quotient of their unit by itself (`quantity::quotient`; `1` of `1`, a number of
-numbers), so `A/A` of currents until like units cancel (step 5); of members in
-dB or levels it is the greatest less the least, in dB
+numbers), so `A/A` of currents, the quotient as written, which is of no
+dimension since like units cancel (step 5), as `(V/V)/(V/V)` of gains is; of
+members in dB or levels it is the greatest less the least, in dB
 (`quantity::difference_unit`), which is their ratio. What it takes and gives is
 one module, `spec_format::ratios` (`RatioOf`, `member_refusal`,
 `mixed_refusal`), by which the checker types it and the runner evaluates it, so
@@ -6019,43 +6071,43 @@ arithmetic is the formula language's as it stands: its operators, `abs`, `exp`,
 ratios, steps 1, 2, 3, 4 and 6), a value in dB and a level composing by ratio as
 its step 4 states, a product's dB added, a quotient's subtracted and a power's
 scaled, at each row as of a value (`Step::Binary`'s and `Step::Power`'s
-`logarithmic`), and its units, which like units don't cancel in yet (its step
-5): `v("out") / v("inp")` is in `V/V`, which no number of unit `1` adds to, so
-`1 - t` is `q("1 V/V") - t`, and `t / (q("1 V/V") - t)` is in `(V/V)/(V/V)`; a
-ratio's level in dB is `amplitude_db(abs(x))`, `20 * log10(abs(x))` refused as
-`log10` of a ratio's unit is, and a voltage's level against 1 V is
-`to(abs(v("out")), "dBV")`. A crossing, a settling time, an integral, a
-derivative, a filter, a spectrum and an unwrapped phase read along the axis and
-are no word of a column's, and nothing pairs two plots. Of an AC plot each
-vector is complex: `+`, `-`, `*`, `/` and a whole power take complex values, and
-`abs(x)`, its magnitude, as numpy's and the gain types' is, `phase(x)`, its
-phase in degrees within -180 and 180, and `real(x)` and `imag(x)` give a real
-one; every other function, a level and a conversion but by a scale refuse one
-("A look's column is a second walk of a checked expression, ...", in Quantities
-and units). The format's checker types each column and each column formula of
-real vectors, a net's voltage in V and a current in A, as a plot stores them
-(`look_columns.rs`): whether a vector is complex is a plot's, which the look's
-program types again of, of each kind of analysis that a call's first stage runs
-where the check plans the first round (round.rs), and always of each plot that
-the tables write (`spec_look::columns`), a column that refuses a complex value
-refused of an AC plot by the query's name with the fix of narrowing the query,
-usually with `measure`. A name of one part that a column reads is a column
-formula, a column before it, or else a formula of values or a word's field,
-`r()`, `p()` or `condition()`, which every row reads as one value, at the
-condition that the call simulated at, as the plot is of it, where a window reads
-its formulas at the condition as the test writes it, so that one formula may be
-one value in a window and another in a column where an instance's `at` sets
-another condition than its test's. A column of a test's query reads the axes of
-the block's own that its test sweeps, which the format's check sweeps beside the
-look's conditions, whether or not its `where` names them, a query that simulates
-those that its `conditions` sweep, and an activity's query none, as its calls
-are at its block's use's conditions, which state none: the format's check
-refuses its column, and its window's bound, that reads one, itself or through a
-formula of values or of columns, which carries the axes that it reads
-(look_columns.rs, `Typed`; step 7), though a look that also queries a test that
-sweeps the axis types the read. The look's program holds each call of a test's
-query and of one that simulates to them, refusing one whose condition has no
-value of an axis that its columns read, itself or through a formula
+`logarithmic`), and its units, in which like units cancel since its step 5:
+`v("out") / v("inp")` is in `V/V`, of no dimension, so `1 - t` is in `1` and
+`q("1 V/V") - t` in `V/V`, and `t / (q("1 V/V") - t)` is in `(V/V)/(V/V)`; a
+ratio's level in dB is `amplitude_db(abs(x))`, where `20 * log10(abs(x))` is the
+same figure as a number, in `1`, not a value in dB, and a voltage's level
+against 1 V is `to(abs(v("out")), "dBV")`. A crossing, a settling time, an
+integral, a derivative, a filter, a spectrum and an unwrapped phase read along
+the axis and are no word of a column's, and nothing pairs two plots. Of an AC
+plot each vector is complex: `+`, `-`, `*`, `/` and a whole power take complex
+values, and `abs(x)`, its magnitude, as numpy's and the gain types' is,
+`phase(x)`, its phase in degrees within -180 and 180, and `real(x)` and
+`imag(x)` give a real one; every other function, a level and a conversion but by
+a scale refuse one ("A look's column is a second walk of a checked expression,
+...", in Quantities and units). The format's checker types each column and each
+column formula of real vectors, a net's voltage in V and a current in A, as a
+plot stores them (`look_columns.rs`): whether a vector is complex is a plot's,
+which the look's program types again of, of each kind of analysis that a call's
+first stage runs where the check plans the first round (round.rs), and always of
+each plot that the tables write (`spec_look::columns`), a column that refuses a
+complex value refused of an AC plot by the query's name with the fix of
+narrowing the query, usually with `measure`. A name of one part that a column
+reads is a column formula, a column before it, or else a formula of values or a
+word's field, `r()`, `p()` or `condition()`, which every row reads as one value,
+at the condition that the call simulated at, as the plot is of it, where a
+window reads its formulas at the condition as the test writes it, so that one
+formula may be one value in a window and another in a column where an instance's
+`at` sets another condition than its test's. A column of a test's query reads
+the axes of the block's own that its test sweeps, which the format's check
+sweeps beside the look's conditions, whether or not its `where` names them, a
+query that simulates those that its `conditions` sweep, and an activity's query
+none, as its calls are at its block's use's conditions, which state none: the
+format's check refuses its column, and its window's bound, that reads one,
+itself or through a formula of values or of columns, which carries the axes that
+it reads (look_columns.rs, `Typed`; step 7), though a look that also queries a
+test that sweeps the axis types the read. The look's program holds each call of
+a test's query and of one that simulates to them, refusing one whose condition
+has no value of an axis that its columns read, itself or through a formula
 (`read_at_each_call`). Of a query's `named`, the check holds a call to its
 columns where its first round shows a simulation that the names keep, and leaves
 a call that the round doesn't plan, or shows none of the names of, to the

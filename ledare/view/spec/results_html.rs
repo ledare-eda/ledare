@@ -1026,9 +1026,16 @@ pub(crate) type Bounds = (u32, &'static str, Option<f64>, Option<f64>);
 /// on its own call's figure (`places`), each in that place's axis's unit,
 /// from the line's unit by way of `unit`, the page's: none of a cell whose
 /// call placed no field; a place whose axis isn't of the limit's dimension
-/// none; none at all where no call placed it. Of a line that converts the
-/// field to dB (`judged_decibels`), each bound stands where the field's own
-/// figure would (`field_figure`), the field's unit `line.converted_from`.
+/// none; none at all where no call placed it. Each bound stands where the
+/// field's own figure would, the field's unit `line.field_unit`: of a line
+/// that judges the field as it is, on an axis in a level of a ratio, `dB`
+/// or a density of one, as `dB/Hz` (`ratio_level_axis`), the bound in the
+/// field's unit, whose spelling says what the type's plot draws it at
+/// (`quantity::plotted`), so that a limit of `100 W/W` or `10000 %` on a
+/// gain in `V/V` stands at 40 dB, as one of `100 V/V` does, and one of
+/// `100 (V/V)/Hz` or `100 1/Hz` on a gain density in `(W/W)/Hz` at 20
+/// dB/Hz, as one of `100 (W/W)/Hz` does; of a line that converts the field
+/// to dB (`judged_decibels`), as `field_figure` places it.
 pub(crate) fn field_limits(
     line: &proto::Line,
     unit: &str,
@@ -1052,12 +1059,17 @@ pub(crate) fn field_limits(
         Some(decibels) => field_figure(
             converted(b?, &line.unit, "dB")?,
             decibels,
-            &line.converted_from,
+            &line.field_unit,
             axis,
         ),
         None => {
             let shown = converted(b?, &line.unit, unit).unwrap_or(b?);
-            plotted(shown, unit, axis)
+            match converted(shown, unit, &line.field_unit) {
+                Some(in_field) if ratio_level_axis(axis) => {
+                    plotted(in_field, &line.field_unit, axis)
+                }
+                _ => plotted(shown, unit, axis),
+            }
         }
     };
     Some(
@@ -1081,15 +1093,32 @@ pub(crate) fn field_limits(
     )
 }
 
+/// Whether `axis` is in dB, the level of a ratio, on which a figure draws a
+/// ratio at the power degree that its unit's spelling says
+/// (`quantity::plotted`).
+fn decibel_axis(axis: &str) -> bool {
+    converted(0.0, "dB", axis).is_some()
+}
+
+/// Whether `axis` is in a level of a ratio, `dB` or a density of one, as
+/// `dB/Hz`, which says neither a power nor an amplitude, so that a figure
+/// draws a ratio, or a ratio's density, on it at the power degree that its
+/// unit's spelling says (`quantity::plotted`).
+fn ratio_level_axis(axis: &str) -> bool {
+    quantity::unspecified_ratio_level(axis) == Ok(true)
+}
+
 /// Where a figure in dB, `decibels`, of a field in `from` that a spec
 /// converts to dB by `conversion` stands on an axis in `axis`, as the field's
-/// own figure would: of a field of a ratio's unit that a type's plot in dB
-/// draws at its own power degree (`quantity::plotted`), the field's figure
-/// in dB, which is the same figure where the conversion's decibels a decade
-/// are the unit's (`amplitude_db` of a gain in `V/V`) and twice it of
-/// `power_db` of one; of any other field, the ratio that the conversion
-/// gives the figure of, in the field's normative unit; none where `from` is
-/// no unit.
+/// own figure would: on an axis in dB, of a field written as a ratio of like
+/// units, which a type's plot in dB draws at the power degree of what it is
+/// a ratio of (`quantity::plotted`), the field's figure in dB, which is the
+/// same figure where the conversion's decibels a decade are the unit's
+/// (`amplitude_db` of a gain in `V/V`) and twice it of `power_db` of one; on
+/// any other axis, and of any other field, the ratio that the conversion
+/// gives the figure of, the conversion inverted, in the axis's unit, so that
+/// 40 dB of `amplitude_db` stands at 100 on an axis in `W/W` as on one in
+/// `V/V`; none where `from` is no unit.
 pub(crate) fn field_figure(
     decibels: f64,
     conversion: Decibels,
@@ -1097,9 +1126,15 @@ pub(crate) fn field_figure(
     axis: &str,
 ) -> Option<f64> {
     let normative = quantity::normative(from).ok()?;
-    match quantity::plotted(10.0, &normative, "dB") {
-        Ok(own) => plotted(decibels * (own / conversion.multiplier()), "dB", axis),
-        Err(_) => plotted(
+    // The field's own decibels a decade, of its unit as written, whatever
+    // its scale: of mV/V as of V/V.
+    let own = quantity::plotted(10.0, from, "dB")
+        .and_then(|ten| Ok(ten - quantity::plotted(1.0, from, "dB")?));
+    match own {
+        Ok(own) if decibel_axis(axis) => {
+            plotted(decibels * (own / conversion.multiplier()), "dB", axis)
+        }
+        _ => plotted(
             10f64.powf(decibels / conversion.multiplier()),
             &normative,
             axis,

@@ -9,11 +9,12 @@ this module imports; this module walks messages and names their fields.
 
 A unit is an expression of the registry's units (registry.txtpb): "V",
 "A/V", "V/Hz^(1/2)", "dBm". Two units are of the same dimension where a value
-converts from one to the other: "dBm" and "W", not "V/V" and "1", nor "V/V"
-and "dB", which doesn't say whether its ratio is of amplitudes or of powers,
-nor "degC" and "K". A field's dimension states its kind too, linear, "dB", a
-level or a compound with a logarithmic part, and takes units of that kind
-alone: a field of "V/V" takes "mV/V" and not "dB"."""
+converts from one to the other: "dBm" and "W", and, as like units cancel,
+"V/V", "A/A" and "1"; not "V/V" and "dB", which doesn't say whether its ratio
+is of amplitudes or of powers, nor "degC" and "K". A field's dimension states
+its kind too, linear, "dB", a level or a compound with a logarithmic part, and
+takes units of that kind alone: a field of "V/V" takes "mV/V" and "1" and not
+"dB"."""
 
 from __future__ import annotations
 
@@ -74,10 +75,11 @@ def value_in(quantity: Quantity, unit: str) -> float:
 def plotted_in(quantity: Quantity, unit: str) -> float:
     """The value of `quantity` where a figure on an axis in `unit` draws
     it: converted as `value_in` converts it, and a ratio, as a gain in V/V,
-    onto an axis in dB at its own unit's power degree, 20 log10 of V/V and
-    10 log10 of W/W, as a measurement type's plot of a gain in dB, which the
-    type computes itself, draws it. Only figures draw so: a spec's value in
-    dB and a linear value share no conversion."""
+    onto an axis in dB at the power degree of what its unit is written as a
+    ratio of, 20 log10 of V/V and 10 log10 of W/W, as a measurement type's
+    plot of a gain in dB, which the type computes itself, draws it. Only
+    figures draw so: a spec's value in dB and a linear value share no
+    conversion."""
     for name in ("value", "unit"):
         if not quantity.HasField(name):
             raise QuantityError(f"a quantity without its {name}")
@@ -105,11 +107,11 @@ def has_true_zero(unit: str) -> bool:
 
 def normative(unit: str) -> str:
     """The normative unit of `unit`'s values, the same for every unit of its
-    dimension: the unit that the registry names for it ("W" of "V*A",
-    "A" of "uA"), else its composition ("V/V" of "mV/V", "V*m" of
+    dimension: "1" of none ("%", "mV/V"), the unit that the registry names
+    for it ("W" of "V*A", "A" of "uA"), else its composition ("V*m" of
     "V/(%/mm)", "1/K" of "ppm/degC"); a level's linear unit's ("W" of
-    "dBm"). Raises QuantityError for "dB", a level of a ratio whose unit it
-    doesn't say."""
+    "dBm"). Raises QuantityError for "dB", a level of a ratio that doesn't
+    say whether it is of amplitudes or of powers."""
     return _call(_quantity.normative, unit)
 
 
@@ -129,7 +131,7 @@ def with_prefix(value: float, unit: str) -> tuple[float, str]:
     "uV") of (0.5, "mV"). Where none applies, the value and `unit` as they
     are: of a unit whose leading symbol takes no prefix or has an exponent
     that isn't whole, of a level, a slope, an absolute temperature or a
-    ratio ("dBm", "dB/K", "degC", "V/V", "LSB"), or where the prefixed unit
+    unit of no dimension ("dBm", "dB/K", "degC", "V/V", "LSB"), or where the prefixed unit
     doesn't parse or doesn't put the value there. Never raises."""
     return _quantity.with_prefix(value, unit)
 

@@ -138,19 +138,19 @@ fn the_bench_and_the_spec_check() {
 
 #[test]
 fn the_feedback_factor_is_a_number() {
-    // A ratio of capacitances is in F/F, over which the least unity-gain
-    // frequency isn't in Hz (decisions/specs.md, "Two units are of one
-    // dimension where a value converts from one to the other; ..."), where
-    // amplitude_db takes it as the ratio that it is.
-    let refused = spec_with(
-        "(r().sampling_capacitance + r().feedback_capacitance) / q(\"1 F/F\")",
-        "(r().sampling_capacitance + r().feedback_capacitance)",
-    );
-    assert!(!refused.is_empty(), "{refused:?}");
-    assert!(
-        refused.iter().any(|error| error.contains("F/F")),
-        "{refused:?}"
-    );
+    // A ratio of capacitances is a number, as like units cancel
+    // (decisions/specs.md, "Two units are of one dimension where a value
+    // converts from one to the other; ..."): the least unity-gain frequency
+    // over it is in Hz and amplitude_db takes it, as the spec writes it, and
+    // a quotient by 1 F/F, which the spec once needed, divides it by 1.
+    let beta =
+        "beta = r().feedback_capacitance / (r().sampling_capacitance + r().feedback_capacitance)\n";
+    for written in [
+        "beta = r().feedback_capacitance / (r().sampling_capacitance + r().feedback_capacitance) / q(\"1 F/F\")\n",
+        "beta = to(r().feedback_capacitance / (r().sampling_capacitance + r().feedback_capacitance), \"1\")\n",
+    ] {
+        assert_eq!(spec_with(beta, written), Vec::<String>::new(), "{written}");
+    }
 }
 
 #[test]

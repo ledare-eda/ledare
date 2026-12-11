@@ -144,8 +144,9 @@ fn quantiles_of(n: usize, statistic: &str) -> Result<quantiles::Quantile, Refusa
 /// n - 1 degrees of freedom: exact for a normal population, as mismatch is
 /// to first order. It is of their values in their normative unit
 /// (`samples`), and in that unit's differences (`difference_unit`), a spread
-/// and a difference: a spread of gains in V/V is in V/V, and one of
-/// temperatures in degC is in K.
+/// and a difference: a spread of gains in V/V is in 1, as like units
+/// cancel, which a report records in its limit's unit, V/V where the limit
+/// is, and one of temperatures in degC is in K.
 pub fn sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
     let (values, stated) = self::samples(samples, "sigma")?;
     let n = values.len();

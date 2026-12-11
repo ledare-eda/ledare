@@ -195,8 +195,8 @@ spec(
   once, `bit2 = {0: 0, 1: 0, ..., 7: 1}[condition()["code"]]`, and a test sweeps
   the codes that it needs, its top one alone or four of eight. Its values are
   expressions all numbers or all quantities, each two of one dimension and one
-  kind, as an axis's units are, so that `dB` stands beside no `V/V` or `W/W`,
-  and a use reads the one that the condition chooses, typed at each case's unit,
+  kind, as an axis's units are, so that `dB` stands beside no `V/V` or `1`, and
+  a use reads the one that the condition chooses, typed at each case's unit,
   whether or not its test reaches the case, as a read of an axis is at each of
   its units: a table of a case in `V` and one in `yV` can't be raised to the
   20th power. What a case reads is read where its case is chosen alone: a test
@@ -1132,21 +1132,28 @@ spec(
   netlist. It reads a MOSFET by its device's name and its multiplier, a number,
   `schematic().mosfets["M3"].multiplier`; a name that the schematic lacks, and
   any other field or device, is refused.
+- Like units cancel, as in SI: a ratio of two quantities of one dimension,
+  `V/V`, `A/A`, `W/W`, `F/F` or `m/m`, is of no dimension, one with `1`, `%` and
+  `ppm`. So `V*(V/V)` is a voltage, a feedback factor `Cf / (Cs + Cf)` scales a
+  gain that is held to a limit in `V/V`, and a ratio of currents may be held to
+  a limit in `V/V`. A ratio keeps the unit that it is written or computed in,
+  the divider's output over its supply in `V/V`, which its report records and a
+  reader reads as what was divided; nothing reads more into it, as nothing reads
+  more into `%` than 0.01. A spec that wants its report to say `V/V` of a ratio
+  held to a number states the number in it, `q("1 V/V") * target`.
 - An exact length, a block's `ledare.Length`, as `p().unit_length`, or an
   element of a list or a map of them, `p().unit_lengths[0]`, is a quantity of
-  length in nm, its whole nanometres. A length over a length is a ratio of them,
-  `m/m`, never a number, so a strip's squares, `p().unit_length / width`, times
-  a sheet resistance in `ohm/sq` is a resistance in `ohm`.
-- A ratio of two quantities of one dimension is in that ratio's unit, the
-  divider's output over its supply in `V/V`, never `1`, and so is a requirement
-  on it; a ratio of counts, a number, is stated in it where a ratio is held to
-  it, `q("1 V/V") * target`.
+  length in nm, its whole nanometres. A length over a length is of no dimension,
+  and a square, `sq`, is a number, so a strip's squares,
+  `p().unit_length / width`, times a sheet resistance in `ohm/sq` is a
+  resistance in `ohm`, as `ohm/sq` is.
 - A Monte Carlo statistic is an estimate with its confidence bounds: a number
   scales it, `3 * sigma(...)`, and divides it; a quantity shifts it,
   `mean(...) - q("5 mV")`, and divides it; `abs` and `-` take it. A number is
   one written, a number's field or `condition().supply_scale`; a quantity is any
-  other value, in `1` too. A statistic divided by a quantity is an estimate of a
-  number, which the value states in a linear unit,
+  other value, in `1` or a ratio of like units too, which a statistic tells from
+  a number by how it is written, never by its unit. A statistic divided by a
+  quantity is an estimate of a number, which the value states in a linear unit,
   `to(sigma(gains.gain) / r().target, "V/V")`; the checker refuses it without
   one, and in dB, a level or a compound unit with a logarithmic part. A
   statistic takes no samples in dB, no levels and no compound unit with a
@@ -1190,33 +1197,33 @@ spec(
   other swept units in combination), leaving exact-unit checks to planning and
   run time. A requirement, parameter or PDK quantity read alone keeps its file's
   unit, but one of a field of no dimension, which reads in its field's declared
-  unit, `0.001` of a field of `%` as `0.1 %`. When the target's checks are
-  planned, a `between` or `within` (including over `each`, `worst`, `sum`,
-  `greatest`, `least`, `peak_to_peak` or `greatest_to_least_ratio`) whose
-  required operands have exact scalar units fixed by the target's files (`p()`,
-  `r()`, `pdk()`, `process()`, `layout()` from the target's `BlockUnderTest`,
-  and `schematic()`), its planned sweeps (`condition()["<axis>"]`),
-  non-population measures' declared fields (typed from each field's declared
-  unit, or `nm` for `ledare.Length`), plain value formulas of those and plain
-  scalar `derived` values of those is checked before anything simulates — both
-  bounds for `between`, and for `within` its target, with its tolerance too
-  where that is known (so a band with a scalar target and a crossing tolerance
-  such as `each(...)` is still checked). The exclusions — tables, keyed dicts,
-  crossing bounds, statistics, collection reductions in `derived` and unset file
-  fields — apply only to the operands each rule needs. A plan refusal
-  establishes a mismatch in those resolved bound units before simulating (even
-  if a run would have stopped earlier for another reason before reaching that
-  expectation), naming the source of any file, sweep, layout or declared-field
-  unit in parentheses (such as `(r().min_dc_gain is in dB)`); under `each(...)`,
-  a plan refusal names the label as written (its template) rather than expanding
-  `{}`. The same plan-time refusal applies where bench tests and
-  characterization scripts plan a spec's tests in process (`data_run.calls`,
-  through `runner_extension.rs`). Whenever a run records cleanly, planning
-  accepts. Every unit check that neither the static checker nor planning makes —
-  including required operands that read a table, keyed dict, crossing bound,
-  statistic or unset file field, and `at_least` and `at_most` runtime unit
-  checks — is deferred to recording after simulating, where it is checked if the
-  expectation is reached.
+  unit, `0.001` of a field of `%` as `0.1 %` and `500 mV/V` of a field of `V/V`
+  as `0.5 V/V`. When the target's checks are planned, a `between` or `within`
+  (including over `each`, `worst`, `sum`, `greatest`, `least`, `peak_to_peak` or
+  `greatest_to_least_ratio`) whose required operands have exact scalar units
+  fixed by the target's files (`p()`, `r()`, `pdk()`, `process()`, `layout()`
+  from the target's `BlockUnderTest`, and `schematic()`), its planned sweeps
+  (`condition()["<axis>"]`), non-population measures' declared fields (typed
+  from each field's declared unit, or `nm` for `ledare.Length`), plain value
+  formulas of those and plain scalar `derived` values of those is checked before
+  anything simulates — both bounds for `between`, and for `within` its target,
+  with its tolerance too where that is known (so a band with a scalar target and
+  a crossing tolerance such as `each(...)` is still checked). The exclusions —
+  tables, keyed dicts, crossing bounds, statistics, collection reductions in
+  `derived` and unset file fields — apply only to the operands each rule needs.
+  A plan refusal establishes a mismatch in those resolved bound units before
+  simulating (even if a run would have stopped earlier for another reason before
+  reaching that expectation), naming the source of any file, sweep, layout or
+  declared-field unit in parentheses (such as `(r().min_dc_gain is in dB)`);
+  under `each(...)`, a plan refusal names the label as written (its template)
+  rather than expanding `{}`. The same plan-time refusal applies where bench
+  tests and characterization scripts plan a spec's tests in process
+  (`data_run.calls`, through `runner_extension.rs`). Whenever a run records
+  cleanly, planning accepts. Every unit check that neither the static checker
+  nor planning makes — including required operands that read a table, keyed
+  dict, crossing bound, statistic or unset file field, and `at_least` and
+  `at_most` runtime unit checks — is deferred to recording after simulating,
+  where it is checked if the expectation is reached.
 - A label is recorded in one unit ([A label's unit](#a-labels-unit)).
 
 ### By difference and by ratio
@@ -1269,10 +1276,12 @@ functions convert, each naming which:
 | `amplitude_ratio(g)` | a value in dB | `10^(g/20)`, in `1` |
 | `power_ratio(g)` | a value in dB | `10^(g/10)`, in `1` |
 
-A ratio is a number, or a quantity of a ratio's unit, as `V/V`, `A/A`, `W/W` or
-`F/F`, or of `1`, `%` or `ppm`. A gain that a measurement gives in `V/V` is held
-to a limit in dB through the conversion that the spec writes, and a least gain
-that the spec computes as a ratio is stated in dB alike:
+A ratio is a number or a quantity of no dimension, as `V/V`, `A/A`, `W/W`,
+`F/F`, `1`, `%` or `ppm`, which are one dimension, and no conversion reads which
+of them its unit is written in: `power_db` of a gain in `V/V` is half its
+amplitude's dB, which the writer chose. A gain that a measurement gives in `V/V`
+is held to a limit in dB through the conversion that the spec writes, and a
+least gain that the spec computes as a ratio is stated in dB alike:
 
 ```python
 min_dc_gain = amplitude_db(0.5 / (accuracy * beta))
@@ -1314,7 +1323,7 @@ linear. Each refusal says what converts them.
   parameter may be a level of the field's linear unit, converted as a comparison
   converts it, `span = q("-20 dBV")` for a parameter in `V`; a value in dB is of
   no linear unit's dimension: a gain of 20 dB for a parameter in `V/V` is
-  `amplitude_ratio(q("20 dB")) * q("1 V/V")`.
+  `amplitude_ratio(q("20 dB"))`.
 - A ratio of 0 is −∞ dB, which compares: a response of no gain fails a least
   gain or a band about 0 dB, and stops no test. A negative ratio has no level
   and is refused; `amplitude_db(abs(x))` is its magnitude's. −∞ dB, and a level
@@ -1405,9 +1414,11 @@ rounding of an edge may fall either side of it.
 `peak_to_peak(...)` is the greatest less the least. It takes `peak_to_peak`'s
 operands, across a collection or over a test's conditions with `over` and `per`,
 and records the two members that set it as `peak_to_peak` does. Of linear values
-it is their quotient, in the quotient of their unit by itself, `A/A` of currents
-in `A`, `1` of values in `1` and a number of numbers; of values in dB or of
-levels it is the greatest less the least, in dB, which is their ratio:
+it is their quotient, in the quotient of their unit by itself, which is of no
+dimension as like units cancel, `A/A` of currents in `A`, `(V/V)/(V/V)` of gains
+in `V/V`, `1` of values in `1` and a number of numbers, held to a limit in any
+unit of no dimension; of values in dB or of levels it is the greatest less the
+least, in dB, which is their ratio:
 
 ```python
 at_most(greatest_to_least_ratio(mirror.currents), q("1.02 A/A"), label = "output_match")
@@ -1522,11 +1533,11 @@ spec(
 - A test sweeps a name once. Every unit of every sweep of it in a spec is of one
   dimension and one kind with every other: `A` and `uA` together, but not `dBm`
   and `mW`, of one dimension, as a read is typed in one of them and a level's
-  arithmetic isn't a linear value's; nor `V/V` and `W/W`, nor `dB` and either.
-  An axis swept in `dB` is read in dB. Each read is typed at each of the axis's
-  units, as the runner reads each condition's value in its own: an axis swept in
-  `V/V` and `yV/V` can't be raised to the 20th power, as `(yV/V)^20` is past the
-  bounds of a unit's expression.
+  arithmetic isn't a linear value's; nor `dB` and `V/V` or `1`, while `V/V` and
+  `1` are one dimension. An axis swept in `dB` is read in dB. Each read is typed
+  at each of the axis's units, as the runner reads each condition's value in its
+  own: an axis swept in `V` and `yV` can't be raised to the 20th power, as
+  `yV^20` is past the bounds of a unit's expression.
 
 A bench reads an axis where what it measures depends on it, as an instance's
 fixture's parameter, which a test then sweeps: the mirror's bench has an

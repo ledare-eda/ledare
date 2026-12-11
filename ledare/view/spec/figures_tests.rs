@@ -13,6 +13,7 @@ use spec_fixtures::protocol::{Response, Responses};
 use crate::figures::{along, thinned, thinned_with_open};
 use crate::testing::{Netlist, check, made_with};
 use crate::{html, proto};
+use measurement_rust_proto::ledare::{Limit, limit};
 
 /// The figure of response/gain's call at condition `i`: its gain in dB
 /// against frequency, the gain's field on its y axis.
@@ -61,7 +62,12 @@ fn checked() -> proto::BenchView {
 
 /// `checked`'s view of the spec `spec`.
 fn checked_of(spec: &'static str) -> proto::BenchView {
-    let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+    with_figures(spec, check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]))
+}
+
+/// The view of the spec `spec` and the check `found`, with response/gain's
+/// figures at the test's conditions, and an error at the last.
+fn with_figures(spec: &'static str, mut found: crate::results::Check) -> proto::BenchView {
     found.extracted = crate::testing::extracted(
         (0..4)
             .map(|i| {
@@ -171,7 +177,7 @@ fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stand
         )
     };
     let (amplitude, line) = page("amplitude_db(gain.gain)");
-    assert_eq!(line.converted_from, "V/V");
+    assert_eq!(line.field_unit, "V/V");
     assert!(
         amplitude.contains("\"bf\":[\"gain\",\"gain\"]"),
         "{amplitude}"
@@ -184,8 +190,61 @@ fn a_line_that_converts_a_placed_field_to_db_has_its_limit_where_the_field_stand
     assert!(power.contains(&limits(60.0)), "{power}");
     // Of any other expression of the field, none.
     let (other, line) = page("amplitude_db(abs(gain.gain))");
-    assert_eq!(line.converted_from, "");
+    assert_eq!(line.field_unit, "");
     assert!(!other.contains("\"bf\":[\"gain\",\"gain\"]"), "{other}");
+}
+
+#[test]
+fn a_bare_limit_of_no_dimension_stands_where_the_fields_figure_would() {
+    // gain.gain, a gain in V/V that the figure draws in dB, held as it is
+    // to a least of 100, which the limit may write in V/V, W/W or %, as like
+    // units cancel, and in which the report records it: the line carries the
+    // field's unit, and its limit stands at 40 dB in each, where the field's
+    // figure of 100 V/V would.
+    let page = |limit: f64, unit: &str| {
+        let text = crate::testing::SPEC.replace(
+            "at_least(amplitude_db(gain.gain), r().min_gain",
+            &format!("at_least(gain.gain, q(\"{limit} {unit}\")"),
+        );
+        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        let report = &mut found.reports[0];
+        let summary = report.expectations[0]
+            .worst
+            .as_option_mut()
+            .expect("a worst");
+        for measurement in report.measurements.iter_mut().chain([summary]) {
+            measurement.unit = unit.to_string();
+            measurement.value *= limit / 30.0;
+            measurement.margin = measurement.value - limit;
+            measurement.limit = MessageField::some(Limit {
+                kind: Some(limit::Kind::AtLeast(limit)),
+                ..Default::default()
+            });
+        }
+        let view = with_figures(Box::leak(text.into_boxed_str()), found);
+        let line = view
+            .schematic
+            .as_option()
+            .expect("results")
+            .lines
+            .iter()
+            .find(|line| line.label == "gain")
+            .expect("the gain's line")
+            .clone();
+        (
+            html::render(&view, &html::Options::default(), true, "results"),
+            line,
+        )
+    };
+    let at = ",\"fl\":{\"m\":\"gain\",\"f\":\"gain\",\"at\":[[[0,\"y\",40,null]],[[0,\"y\",40,null]],[[0,\"y\",40,null]],[]]}";
+    for (limit, unit) in [(100.0, "V/V"), (100.0, "W/W"), (10_000.0, "%")] {
+        let (found, line) = page(limit, unit);
+        assert_eq!(
+            (line.field_unit.as_str(), line.unit.as_str()),
+            ("V/V", unit)
+        );
+        assert!(found.contains(at), "{unit}: {found}");
+    }
 }
 
 #[test]

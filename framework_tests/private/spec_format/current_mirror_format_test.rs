@@ -5,11 +5,11 @@
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against current_mirror.proto's messages, the condition's,
 //! OperatingPoint's schemas and the ports of the block's schematic; and that
-//! what its port holds is refused where it would fail: a ratio of currents,
-//! in A/A, held to a target in 1, its spread over its target unstated, and
-//! the input current that the ratio's test sweeps, an axis of the block's
-//! own, read where no condition has it, by a test that sweeps none or by the
-//! DC state.
+//! what its port holds is refused where it would fail: its spread over a
+//! target that is a number stated in 1, as a statistic over a number keeps
+//! its unit, its spread over its target unstated, and the input current
+//! that the ratio's test sweeps, an axis of the block's own, read where no
+//! condition has it, by a test that sweeps none or by the DC state.
 
 use std::path::PathBuf;
 
@@ -124,21 +124,23 @@ fn the_bench_and_the_spec_check() {
 }
 
 #[test]
-fn a_ratio_of_currents_is_in_a_per_a_never_1() {
-    // The ratio parameter, a count of the input's copies, is a number,
-    // which the ratio, of currents, isn't (decisions/specs.md, "A ratio of
-    // two quantities of one dimension is stated in that ratio's unit, ...").
+fn the_ratios_target_is_stated_in_a_per_a_for_its_spread() {
+    // The ratio parameter, a count of the input's copies, is a number, to
+    // which the ratio of currents is held as well as to its statement in
+    // A/A, as like units cancel; the spec states it in A/A, the unit that
+    // its report records (decisions/specs.md, "A ratio of two quantities of
+    // one dimension is stated in that ratio's unit, ..."), and so that the
+    // spread over it is an estimate of a number, as a statistic over a
+    // quantity is, where over a number it keeps its unit, which to(...)
+    // doesn't state.
     let refused = spec_with("target = q(\"1 A/A\") * p().ratio", "target = p().ratio");
-    for (index, found) in [
-        "current_ratio's value is in A/A and its target in 1, two dimensions",
-        "can't state A/A (at 62:24) in 1",
-        "ratio_mean's value is in A/A and its target in 1, two dimensions",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        assert!(refused[index].contains(found), "{refused:?}");
-    }
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(
+        refused[0].contains(
+            "to(...) of an estimate states the unit of an estimate of a number, which a division by a quantity leaves, and this one is in its unit"
+        ),
+        "{refused:?}"
+    );
 }
 
 #[test]

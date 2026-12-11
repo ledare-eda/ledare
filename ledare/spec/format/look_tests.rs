@@ -440,7 +440,8 @@ fn a_computed_column_is_labelled_and_a_bare_term_is_named_by_its_vector() {
 fn a_column_is_typed_as_a_formula_is() {
     // The StrongARM's leg 4, on the buffer: a difference in V, a power in
     // V*A, a formula of values read as one value at every row, and a
-    // column formula, which no table exports.
+    // column formula, which no table exports; and, as like units cancel, a
+    // number less a ratio in V/V, and the log10 of one's magnitude.
     let look = r#"half = q("0.5 V")
 t = v("out") / v("inp")
 
@@ -456,6 +457,8 @@ look(
                 gain_db := amplitude_db(abs(t)),
                 angle := phase(closed),
                 parts := real(t) - imag(t),
+                one_less := 1 - t,
+                gain_figure := 20 * log10(abs(t)),
             ],
         ),
     },
@@ -478,7 +481,7 @@ look(
         ),
         (
             "level := log10(v(\"out\"))",
-            "look:3:59: log10 takes a number, of unit 1, % or ppm, not V (at 3:65)",
+            "look:3:59: log10 takes a value of no dimension, as 2, 50 % or 2 V/V, not V (at 3:65)",
         ),
     ];
     for (columns, refusal) in refusals {

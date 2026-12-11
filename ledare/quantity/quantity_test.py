@@ -83,7 +83,10 @@ class UnitsTest(unittest.TestCase):
         self.assertFalse(quantity.same_dimension("V/V", "dB"))
         self.assertTrue(quantity.same_dimension("W", "dBm"))
         self.assertTrue(quantity.same_dimension("mV/degC", "V/K"))
-        self.assertFalse(quantity.same_dimension("V/V", "1"))
+        # Like units cancel: a ratio of them is a number.
+        self.assertTrue(quantity.same_dimension("V/V", "1"))
+        self.assertTrue(quantity.same_dimension("A/A", "V/V"))
+        self.assertTrue(quantity.same_dimension("V*(V/V)", "V"))
         self.assertFalse(quantity.same_dimension("LSB", "A"))
         with self.assertRaisesRegex(quantity.QuantityError, "no unit"):
             quantity.same_dimension("V", "volt")
@@ -99,7 +102,7 @@ class UnitsTest(unittest.TestCase):
 
     def test_normative_units(self) -> None:
         self.assertEqual(quantity.normative("uA"), "A")
-        self.assertEqual(quantity.normative("mV/V"), "V/V")
+        self.assertEqual(quantity.normative("mV/V"), "1")
         self.assertEqual(quantity.normative("dBm"), "W")
         with self.assertRaisesRegex(quantity.QuantityError, "no normative unit"):
             quantity.normative("dB")
@@ -156,6 +159,12 @@ class CheckTest(unittest.TestCase):
         )
         quantity.check(requirements(""), "empty.txtpb")
         quantity.check(requirements('min_gain { value: 100 unit: "V/V" }'), "v.txtpb")
+        # Like units cancel, so a field of V/V takes any unit of no
+        # dimension, as one of 1 does.
+        for unit in ("1", "A/A", "mV/V", "%"):
+            quantity.check(
+                requirements(f'min_gain {{ value: 100 unit: "{unit}" }}'), "v.txtpb"
+            )
 
     def test_refuses_a_unit_of_another_dimension(self) -> None:
         for text, problem in [
@@ -163,11 +172,6 @@ class CheckTest(unittest.TestCase):
                 'min_gain { value: 40 unit: "dBm" }',
                 'min_gain: "dBm" is no unit of dimension "V/V"',
             ),
-            (
-                'min_gain { value: 1 unit: "1" }',
-                'min_gain: "1" is no unit of dimension "V/V"',
-            ),
-            ('min_gain { value: 1 unit: "A/A" }', 'min_gain: "A/A" is no unit'),
             ('load { value: 1 unit: "V" }', 'load: "V" is no unit of dimension "F"'),
             (
                 'currents { value: 1 unit: "A" } currents { value: 1 unit: "LSB" }',

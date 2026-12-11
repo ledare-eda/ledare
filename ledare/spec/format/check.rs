@@ -1235,28 +1235,17 @@ fn converts(unit: &str, dimension: &str) -> bool {
 
 /// Why an expression in `unit` doesn't stand where a value of `dimension`
 /// does (`converts`): of a value in dB for a ratio's, what states it as
-/// one, in the dimension's unit where it has one, `amplitude_ratio(x) *
-/// q("1 V/V")` for a parameter of `V/V`, as a conversion gives a number.
+/// one, `amplitude_ratio(x)` for a parameter of `V/V` as of `1`, as like
+/// units cancel and a conversion's number is of every ratio's dimension.
 fn no_dimension(what: &str, dimension: &str, unit: &str) -> String {
     let hint = if quantity::unspecified_ratio_level(unit) == Ok(true)
         && bounds::logarithmic_compound(unit) == Ok(false)
         && quantity::is_ratio(dimension) == Ok(true)
     {
-        let stated = |function: &str| {
-            if quantity::convert(1.0, dimension, "1").is_ok() {
-                format!("{function}(x)")
-            } else {
-                format!("{function}(x) * q(\"1 {dimension}\")")
-            }
-        };
-        format!(
-            ": a value in dB converts to no linear unit, and {} or {} states it as a ratio, of \
-             amplitudes or of powers",
-            stated("amplitude_ratio"),
-            stated("power_ratio")
-        )
+        ": a value in dB converts to no linear unit, and amplitude_ratio(x) or power_ratio(x) \
+         states it as a ratio, of amplitudes or of powers"
     } else {
-        String::new()
+        ""
     };
     format!("{what} is of dimension {dimension}, and this is in {unit}{hint}")
 }
@@ -3089,8 +3078,8 @@ impl Checker<'_> {
     /// `condition()["output_case"]`, read alone; its cases' values all
     /// numbers or all quantities, and of one dimension and one kind, each
     /// two, as an axis's units are (`unlike`): `dB`, a level of a ratio that
-    /// doesn't say which, of one dimension with `V/V` and with `W/W` but of
-    /// another kind, and of none with another level, is beside `dB` alone;
+    /// doesn't say which, of the dimension of no linear unit, `V/V` and `1`
+    /// alike, nor of another level, is beside `dB` alone;
     /// its unit its first case's, or, as `check` retypes its uses, the
     /// case's that the choice names (`Choice`), of its cases' units, which
     /// it records, each with whether it depends on another choice
@@ -4513,10 +4502,10 @@ impl Checker<'_> {
                         continue;
                     }
                     let earlier = found.entry(name.clone()).or_default();
-                    // Each two units, not each against the first: a level, as
-                    // dB, is of the dimension of both V/V and W/W, which
-                    // aren't of one. A fault of dimension before one of kind,
-                    // which says more.
+                    // Each two units, not each against the first: a unit of
+                    // one kind with the first and of another with a later
+                    // one is a fault of its own. A fault of dimension before
+                    // one of kind, which says more.
                     let mut faults: Vec<(bool, String)> = Vec::new();
                     for (index, unit) in units.iter().enumerate() {
                         for (other, place) in earlier.iter() {

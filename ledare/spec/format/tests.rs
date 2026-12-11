@@ -1798,7 +1798,7 @@ fn a_ratio_converts_to_db_and_back_where_the_spec_says_which() {
     assert_eq!(
         spec_with(gain, "at_least(amplitude_db(response.dc_gain), 60"),
         [
-            "spec:10:58: gain's value is in dB and its limit in 1, two dimensions: a bare number is linear, which a value in dB isn't compared with: state the limit in dB, as q(\"60 dB\")"
+            "spec:10:58: gain's value is in dB and its limit in 1, two dimensions: a number, or any value of no dimension, is linear, which a value in dB isn't compared with: state the limit in dB, as q(\"60 dB\"), or convert a ratio, as amplitude_db(x) or power_db(x) states one in dB, of amplitudes or of powers"
         ]
     );
     let found = spec_with(
@@ -1815,6 +1815,25 @@ fn a_ratio_converts_to_db_and_back_where_the_spec_says_which() {
         spec_with(
             "at_least(response.dc_gain, r().min_gain, label = \"gain\")",
             "at_most(q(\"1 mW\"), r().max_power, label = \"gain\")"
+        ),
+        Vec::<String>::new()
+    );
+    // Like units cancel: a ratio of currents is held to a limit in V/V, a
+    // number to a gain's, a gain times a ratio of capacitances to it, and a
+    // voltage times a ratio of voltages to a limit in V.
+    for value in [
+        "at_least(levels.currents[\"VDD\"] / levels.currents[\"VIN\"], r().min_gain",
+        "at_least(response.dc_gain, 100",
+        "at_least(response.dc_gain, q(\"100 A/A\")",
+        "at_least(response.dc_gain * (q(\"1 pF\") / q(\"4 pF\")), r().min_gain",
+        "at_least(to(response.dc_gain * (q(\"1 pF\") / q(\"4 pF\")), \"V/V\"), r().min_gain",
+    ] {
+        assert_eq!(spec_with(gain, value), Vec::<String>::new(), "{value}");
+    }
+    assert_eq!(
+        spec_with(
+            "within(levels.voltages[\"out\"], condition().vdd / 2,",
+            "within(levels.voltages[\"out\"] * response.dc_gain, condition().vdd / 2,"
         ),
         Vec::<String>::new()
     );
@@ -1854,7 +1873,7 @@ fn a_ratio_converts_to_db_and_back_where_the_spec_says_which() {
             "at_least(amplitude_db(levels.voltages[\"out\"]), r().min_gain"
         ),
         [
-            "spec:10:26: can't take amplitude_db of V (at 10:39): amplitude_db takes a ratio, a number or a quantity of a ratio's unit, as 2, 50 % or 2 V/V; to(x, \"dBV\") states a value of V's dimension as a level against its reference"
+            "spec:10:26: can't take amplitude_db of V (at 10:39): amplitude_db takes a ratio, a number or a quantity of no dimension, as 2, 50 % or 2 V/V; to(x, \"dBV\") states a value of V's dimension as a level against its reference"
         ]
     );
     assert_eq!(
@@ -1871,7 +1890,7 @@ fn a_ratio_converts_to_db_and_back_where_the_spec_says_which() {
         assert_eq!(found.len(), 1, "{found:?}");
         assert!(
             found[0].contains(
-                "it takes a value in dB, as q(\"6 dB\"), and a number or a quantity of a ratio's unit is a ratio already"
+                "it takes a value in dB, as q(\"6 dB\"), and a number or a quantity of no dimension is a ratio already"
             ),
             "{found:?}"
         );
@@ -5165,6 +5184,32 @@ fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
         ),
         "spec:32:25: a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., \"V/V\")"
     );
+    // Like units cancel, and the estimate's arithmetic still tells a bare
+    // number from a quantity in 1: over a number, the statistic keeps its
+    // unit, and over a quantity of no dimension, in 1 or V/V alike, it is
+    // an estimate of a number, whose unit the spec states.
+    assert_eq!(
+        with("3 * sigma(offsets.offset) / 2", "r().max_offset"),
+        Vec::<String>::new()
+    );
+    for by in ["q(\"2 1\")", "q(\"2 V/V\")", "(q(\"2 pF\") / q(\"1 pF\"))"] {
+        assert!(
+            refused(
+                &format!("3 * sigma(offsets.offset) / {by}"),
+                "r().max_offset"
+            )
+            .contains("a statistic divided by a quantity is an estimate of a number"),
+            "{by}"
+        );
+        assert_eq!(
+            with(
+                &format!("to(3 * sigma(offsets.offset) / {by}, \"V\")"),
+                "r().max_offset"
+            ),
+            Vec::<String>::new(),
+            "{by}"
+        );
+    }
     assert_eq!(
         refused("to(3 * sigma(offsets.offset), \"mV\")", "r().max_offset"),
         "spec:32:25: to(...) of an estimate states the unit of an estimate of a number, which a division by a quantity leaves, and this one is in its unit"
@@ -6722,8 +6767,8 @@ fn every_unit_of_an_axis_is_of_one_dimension_and_one_kind_with_every_other() {
     assert_eq!(
         two_sweeps("q(\"0 dB\"), q(\"6 dB\")", "q(\"3 dB\")"),
         [
-            "spec:8:31: can't state dB (at 8:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value in dB as a ratio, of amplitudes or of powers",
-            "spec:12:31: can't state dB (at 12:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value in dB as a ratio, of amplitudes or of powers",
+            "spec:8:31: can't state dB (at 8:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio, of amplitudes or of powers",
+            "spec:12:31: can't state dB (at 12:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio, of amplitudes or of powers",
         ]
     );
 }
@@ -6741,12 +6786,12 @@ fn one_axis(formulas: &str, conditions: &str, value: &str, limit: &str) -> Vec<S
 fn every_read_of_an_axis_types_at_each_of_its_units() {
     // Linear units of one dimension, each valid, and their powers past a
     // unit expression's bounds at the second, where the runner reads it:
-    // (yV/V)^20 is a power of ten of -480.
-    let swept = "sweep(\"x\", q(\"1 V/V\"), q(\"1 yV/V\"))";
+    // yV^20 is a power of ten of -480.
+    let swept = "sweep(\"x\", q(\"1 V\"), q(\"1 yV\"))";
     assert_eq!(
-        one_axis("", swept, "condition()[\"x\"] ** 20", "q(\"2 (V/V)^20\")"),
+        one_axis("", swept, "condition()[\"x\"] ** 20", "q(\"2 V^20\")"),
         [
-            "spec:8:31: where condition()[\"x\"] is in yV/V, as a sweep of it states: can't raise yV/V (at 8:31) to the power 20 (at 8:51): unit \"(yV/V)^20\": an exponent or a power of ten past range; an exponent of a dimensioned value is a fraction of whole numbers up to 99, as (1/3)"
+            "spec:8:31: where condition()[\"x\"] is in yV, as a sweep of it states: can't raise yV (at 8:31) to the power 20 (at 8:51): unit \"yV^20\": an exponent or a power of ten past range; an exponent of a dimensioned value is a fraction of whole numbers up to 99, as (1/3)"
         ]
     );
     // Through a formula, at the formula, which no read of it repeats.
@@ -6755,19 +6800,19 @@ fn every_read_of_an_axis_types_at_each_of_its_units() {
             "twenty = condition()[\"x\"] ** 20\n\n",
             swept,
             "twenty",
-            "q(\"2 (V/V)^20\")"
+            "q(\"2 V^20\")"
         ),
         [
-            "spec:1:10: where condition()[\"x\"] is in yV/V, as a sweep of it states: can't raise yV/V (at 1:10) to the power 20 (at 1:30): unit \"(yV/V)^20\": an exponent or a power of ten past range; an exponent of a dimensioned value is a fraction of whole numbers up to 99, as (1/3)"
+            "spec:1:10: where condition()[\"x\"] is in yV, as a sweep of it states: can't raise yV (at 1:10) to the power 20 (at 1:30): unit \"yV^20\": an exponent or a power of ten past range; an exponent of a dimensioned value is a fraction of whole numbers up to 99, as (1/3)"
         ]
     );
     // Each unit's power within them: fine.
     assert_eq!(
         one_axis(
             "",
-            "sweep(\"x\", q(\"1 V/V\"), q(\"500 mV/V\"))",
+            "sweep(\"x\", q(\"1 V\"), q(\"500 mV\"))",
             "condition()[\"x\"] ** 2",
-            "q(\"2 (V/V)^2\")"
+            "q(\"2 V^2\")"
         ),
         Vec::<String>::new()
     );
@@ -7176,7 +7221,7 @@ fn a_switchs_and_a_controlled_sources_values_are_of_their_dimensions() {
             SPEC
         ),
         [
-            "bench:9:22: EBUF's gain, of a voltage-controlled voltage source, is of dimension V/V, and this is in dB: a value in dB converts to no linear unit, and amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states it as a ratio, of amplitudes or of powers"
+            "bench:9:22: EBUF's gain, of a voltage-controlled voltage source, is of dimension V/V, and this is in dB: a value in dB converts to no linear unit, and amplitude_ratio(x) or power_ratio(x) states it as a ratio, of amplitudes or of powers"
         ]
     );
     assert_eq!(
@@ -7194,6 +7239,18 @@ fn a_switchs_and_a_controlled_sources_values_are_of_their_dimensions() {
         ),
         Vec::<String>::new()
     );
+    // A ratio in 1, or a number, stands for a gain in V/V, as like units
+    // cancel.
+    for gain in ["amplitude_ratio(q(\"20 dB\"))", "10", "q(\"10 A/A\")"] {
+        assert_eq!(
+            diagnostics(
+                &replaced(&switched(), "vcvs(q(\"1 V/V\")", &format!("vcvs({gain}")),
+                SPEC
+            ),
+            Vec::<String>::new(),
+            "{gain}"
+        );
+    }
 }
 
 #[test]
@@ -7421,18 +7478,14 @@ fn points_structural_and_semantic_refusals() {
 
     // Column unit choices retyped across all units (`Choice` handles columns as sweeps).
     let extreme = replaced(
-        &replaced(
-            &replaced(base, "q(\"1 V\")", "q(\"1 V/V\")"),
-            "q(\"2 mV\")",
-            "q(\"1 yV/V\")",
-        ),
+        &replaced(base, "q(\"2 mV\")", "q(\"1 yV\")"),
         "at_least(gain.dc_gain, r().min_gain, label = \"dc_gain\")",
-        "at_least(condition()[\"b\"] ** 20, q(\"1 (V/V)^20\"), label = \"p\")",
+        "at_least(condition()[\"b\"] ** 20, q(\"1 V^20\"), label = \"p\")",
     );
     let extreme_diags = diagnostics(BENCH, &extreme);
     assert_eq!(extreme_diags.len(), 1, "{extreme_diags:?}");
     assert!(
-        extreme_diags[0].contains("condition()[\"b\"] is in yV/V")
+        extreme_diags[0].contains("condition()[\"b\"] is in yV")
             && extreme_diags[0].contains("past range"),
         "{extreme_diags:?}"
     );

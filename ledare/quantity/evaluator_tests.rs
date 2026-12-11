@@ -226,12 +226,13 @@ fn an_addition_converts_its_right_operand_into_its_left_ones_unit() {
         ],
     );
     // A value in dB and a linear value share no arithmetic, and a refusal
-    // names the conversions where the linear value is a ratio.
+    // names the conversions where the linear value is a ratio, of no
+    // dimension, whatever its text.
     for expr in [
         add(q(100.0, "V/V"), q(3.0, "dB")),
         sub(q(3.0, "dB"), q(100.0, "V/V")),
-        mul(q(100.0, "V/V"), q(3.0, "dB")),
-        div(q(3.0, "dB"), q(2.0, "F/F")),
+        add(q(100.0, "A/A"), q(3.0, "dB")),
+        sub(q(3.0, "dB"), n(100.0)),
     ] {
         refused_saying(
             &expr,
@@ -240,6 +241,21 @@ fn an_addition_converts_its_right_operand_into_its_left_ones_unit() {
                 "a value in dB and a linear value share no arithmetic",
                 "amplitude_db(x) or power_db(x) states a ratio in dB",
                 "amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio",
+            ],
+        );
+    }
+    // Nor does a value of no dimension scale one, a ratio's text alike.
+    for expr in [
+        mul(q(100.0, "V/V"), q(3.0, "dB")),
+        div(q(3.0, "dB"), q(2.0, "F/F")),
+        mul(n(100.0), q(3.0, "dB")),
+    ] {
+        refused_saying(
+            &expr,
+            &[],
+            &[
+                "a number never scales a value in dB",
+                "a ratio r composes with it in dB, amplitude_db(r) * x or power_db(r) * x",
             ],
         );
     }
@@ -641,11 +657,10 @@ fn exponents() {
         &["can't raise V (at 1:1) to the power 333/1000", "as (1/3)"],
     );
     refused_saying(&pow(n(2.0), x("v")), &names, &["an exponent is a number"]);
-    refused_saying(
-        &pow(n(2.0), q(1.0, "V/V")),
-        &[],
-        &["an exponent is a number"],
-    );
+    // A ratio of like units is a number, as an exponent and as a base.
+    is(eval(&pow(n(2.0), q(3.0, "V/V")), &[]), 8.0, "1");
+    is(eval(&pow(q(3.0, "A/A"), n(2.0)), &[]), 9.0, "1");
+    is(eval(&pow(x("v"), q(2.0, "V/V")), &names), 9.0, "V^2");
     // Domain errors at evaluation.
     let error = failed(&pow(q(-8.0, "V"), div(n(1.0), n(3.0))), &[]);
     assert!(
@@ -706,29 +721,29 @@ fn each_function() {
     refused_saying(
         &call("log10", vec![q(1.0, "V")]),
         &[],
-        &["log10 takes a number, of unit 1, % or ppm, not V (at 1:1)"],
+        &["log10 takes a value of no dimension, as 2, 50 % or 2 V/V, not V (at 1:1)"],
     );
-    refused_saying(
-        &call("ln", vec![q(100.0, "V/V")]),
-        &[],
-        &["a ratio's logarithm is its level, in dB, which amplitude_db(x) or power_db(x) states"],
+    // A ratio of like units is a number, whose logarithm and exponential
+    // are numbers, as of any other.
+    is(
+        eval(&call("ln", vec![q(100.0, "V/V")]), &[]),
+        100f64.ln(),
+        "1",
     );
-    refused_saying(
-        &call("log10", vec![q(100.0, "F/F")]),
-        &[],
-        &["amplitude_db(x) or power_db(x)"],
+    is(eval(&call("log10", vec![q(100.0, "F/F")]), &[]), 2.0, "1");
+    is(
+        eval(&call("exp", vec![q(2.0, "A/A")]), &[]),
+        2f64.exp(),
+        "1",
     );
+    is(eval(&call("sqrt", vec![q(4.0, "W/W")]), &[]), 2.0, "1");
     refused_saying(
         &call("exp", vec![q(1.0, "dB")]),
         &[],
-        &["exp takes a number"],
-    );
-    // A ratio's exponential is no level, so exp names no conversion.
-    let errors = refused(&call("exp", vec![q(2.0, "V/V")]), &[]);
-    assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(
-        errors[0].contains("exp takes a number") && !errors[0].contains("amplitude_db"),
-        "{errors:?}"
+        &[
+            "exp takes a value of no dimension",
+            "amplitude_ratio(x) or power_ratio(x) states its ratio",
+        ],
     );
     // A value in dB beside a ratio or a number: what converts them.
     for other in [q(2.0, "V/V"), n(2.0)] {
@@ -1115,7 +1130,6 @@ fn min_and_max_take_arguments_of_one_dimension_pairwise() {
     for args in [
         vec![q(3.0, "dB"), q(2.0, "V/V")],
         vec![q(2.0, "V/V"), q(3.0, "dB")],
-        vec![q(2.0, "V/V"), q(2.0, "W/W")],
         vec![q(3.0, "dB"), q(-10.0, "dBm")],
     ] {
         let errors = refused(&call("min", args), &[]);
@@ -1125,6 +1139,12 @@ fn min_and_max_take_arguments_of_one_dimension_pairwise() {
             "{errors:?}"
         );
     }
+    // Ratios of like units, of one dimension, in the first's unit.
+    is(
+        eval(&call("min", vec![q(2.0, "V/V"), q(1500.0, "mA/A")]), &[]),
+        1.5,
+        "V/V",
+    );
     // A level and a linear value of its dimension, in the first's unit.
     is(
         eval(&call("min", vec![q(2.0, "mW"), q(0.0, "dBm")]), &[]),
@@ -1194,14 +1214,20 @@ fn to_states_a_value_in_a_unit_of_its_dimension() {
             "amplitude_db(x) or power_db(x) states a ratio in dB",
         ],
     );
-    // A conversion gives a ratio in 1, which V/V takes by a product.
+    // A conversion gives a ratio in 1, of V/V's dimension, as like units
+    // cancel, which it is stated in as it is.
     refused_saying(
         &to(q(40.0, "dB"), "V/V"),
         &[],
-        &[
-            "amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value \
-             in dB as a ratio",
-        ],
+        &["; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio"],
+    );
+    is(
+        eval(
+            &to(call("amplitude_ratio", vec![q(40.0, "dB")]), "V/V"),
+            &[],
+        ),
+        100.0,
+        "V/V",
     );
     refused_saying(
         &to(q(1.0, "V"), "A"),
@@ -1375,10 +1401,52 @@ fn evaluate_allowing_nonfinite_propagates_nan_and_infinities_and_refuses_domain_
     );
 }
 
+/// Like units cancel (decisions/specs.md, "Two units are of one dimension
+/// where a value converts from one to the other, ..."): a ratio of them
+/// scales a quantity into its own dimension, and a product keeps the text
+/// that it is made of.
+#[test]
+fn a_ratio_of_like_units_scales_a_quantity_into_its_dimension() {
+    // V*(V/V) is of V's dimension, written as it is made.
+    is(eval(&mul(q(2.0, "V"), q(3.0, "V/V")), &[]), 6.0, "V*(V/V)");
+    is(
+        eval(&add(q(1.0, "V"), mul(q(2.0, "V"), q(3.0, "V/V"))), &[]),
+        7.0,
+        "V",
+    );
+    is(
+        eval(&Expr::to(HERE, mul(q(2.0, "mV"), q(3.0, "V/V")), "V"), &[]),
+        0.006,
+        "V",
+    );
+    // A feedback factor, a ratio of capacitances, scales a gain, which a
+    // limit in V/V holds, and a ratio of currents compares with it.
+    let names = [("cf", 1.0, "pF"), ("cs", 3.0, "pF"), ("a", 1000.0, "V/V")];
+    let beta = div(x("cf"), add(x("cs"), x("cf")));
+    is(eval(&beta, &names), 0.25, "pF/pF");
+    is(
+        eval(&mul(x("a"), beta.clone()), &names),
+        250.0,
+        "(V/V)*(pF/pF)",
+    );
+    is(
+        eval(
+            &call("min", vec![mul(x("a"), beta), q(300.0, "A/A")]),
+            &names,
+        ),
+        250.0,
+        "(V/V)*(pF/pF)",
+    );
+    is(eval(&sub(q(2.0, "V/V"), q(500.0, "mA/A")), &[]), 1.5, "V/V");
+    // A number shifts a ratio as the quantity in 1 that it is.
+    is(eval(&add(q(2.0, "V/V"), n(1.0)), &[]), 3.0, "V/V");
+    is(eval(&add(n(1.0), q(50.0, "%")), &[]), 1.5, "1");
+}
+
 #[test]
 fn a_ratio_converts_to_its_level_in_db_and_back() {
-    // Of amplitudes 20 log10, of powers 10 log10, of a number or of a
-    // ratio's unit, whatever that unit's own power degree.
+    // Of amplitudes 20 log10, of powers 10 log10, of a number or of any
+    // quantity of no dimension, whatever its unit is written as.
     let db = |function: &str, arg: E| eval(&call(function, vec![arg]), &[]);
     is(db("amplitude_db", n(100.0)), 40.0, "dB");
     is(db("power_db", n(100.0)), 20.0, "dB");
@@ -1386,6 +1454,21 @@ fn a_ratio_converts_to_its_level_in_db_and_back() {
     is(db("power_db", q(1e5, "ppm")), -10.0, "dB");
     is(db("amplitude_db", q(10000.0, "mV/V")), 20.0, "dB");
     is(db("amplitude_db", q(10.0, "F/F")), 20.0, "dB");
+    // A ratio of currents, as of any like units.
+    is(db("amplitude_db", q(100.0, "A/A")), 40.0, "dB");
+    is(db("power_db", q(100.0, "A/A")), 20.0, "dB");
+    is(db("amplitude_db", q(10000.0, "mA/A")), 20.0, "dB");
+    is(
+        db("amplitude_db", div(q(2.0, "mA"), q(20.0, "uA"))),
+        40.0,
+        "dB",
+    );
+    // A product of a gain and a ratio of capacitances, a feedback factor.
+    is(
+        db("amplitude_db", mul(q(1000.0, "V/V"), q(0.1, "F/F"))),
+        40.0,
+        "dB",
+    );
     is(
         db("amplitude_db", div(q(2.0, "A"), q(20.0, "mA"))),
         40.0,
@@ -1446,7 +1529,7 @@ fn a_conversion_refuses_what_it_doesnt_convert_naming_what_does() {
         &conversion("amplitude_db", q(1.0, "mV")),
         &[],
         &[
-            "amplitude_db takes a ratio, a number or a quantity of a ratio's unit",
+            "amplitude_db takes a ratio, a number or a quantity of no dimension",
             "to(x, \"dBV\") states a value of mV's dimension as a level",
         ],
     );
@@ -1463,14 +1546,16 @@ fn a_conversion_refuses_what_it_doesnt_convert_naming_what_does() {
         &[],
         &[
             "can't take amplitude_ratio of 1 (at 1:14): it takes a value in dB, as q(\"6 dB\"), \
-             and a number or a quantity of a ratio's unit is a ratio already",
+             and a number or a quantity of no dimension is a ratio already",
         ],
     );
-    refused_saying(
-        &conversion("power_ratio", q(2.0, "V/V")),
-        &[],
-        &["is a ratio already"],
-    );
+    for unit in ["V/V", "A/A"] {
+        refused_saying(
+            &conversion("power_ratio", q(2.0, unit)),
+            &[],
+            &["is a ratio already"],
+        );
+    }
     refused_saying(
         &conversion("amplitude_ratio", q(-10.0, "dBm")),
         &[],

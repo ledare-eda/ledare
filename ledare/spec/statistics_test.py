@@ -163,14 +163,15 @@ class QuantityStatisticsTest(unittest.TestCase):
         self.assertFalse((mean(_SAMPLES) / _v(1)).stated("1").difference)
 
     def test_an_estimate_takes_no_value_in_db(self) -> None:
-        """A statistic of gains in V/V shifts by no value in dB and divides
-        by none, which share no arithmetic with a linear value; an estimate
-        made by hand in dB, which no statistic gives, takes no arithmetic."""
+        """A statistic of gains in V/V, which is in their normative unit, 1,
+        as like units cancel, shifts by no value in dB and divides by none,
+        which share no arithmetic with a linear value; an estimate made by
+        hand in dB, which no statistic gives, takes no arithmetic."""
         spread = sigma(_GAINS)
         with self.assertRaisesRegex(
             ValueError,
-            r"^an estimate in V/V, a difference, shifts by a difference of its unit, "
-            r"in V/V, not by a value in dB$",
+            r"^an estimate in 1, a difference, shifts by a difference of its unit, "
+            r"in 1, not by a value in dB$",
         ):
             spread + _q(1, "dB")
         with self.assertRaisesRegex(ValueError, "has no ratio to a quantity in dB"):

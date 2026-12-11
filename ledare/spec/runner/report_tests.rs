@@ -2082,15 +2082,16 @@ fn a_populations_statistics_are_the_expectation_cores() {
         assert_eq!(found, expected);
     }
     // The gradients' worst, in the unit of the gains' differences over
-    // the gradient's.
+    // the gradient's: of their normative unit, 1, as like units cancel, and
+    // recorded in its limit's unit, (V/V)/(V/m), the same figure.
     let cases = sampled(&gains, "slopes/0/gains", 16);
     let (numbers, stated) = samples(&cases, "gradient_sensitivities").expect("numbers");
     let per = sensitivity(&numbers.try_into().expect("sixteen"), &stated)
         .expect("a sensitivity")
         .threshold;
     let slope = found.measurements.last().expect("the slope");
-    assert_eq!(per.unit, "(V/V)/(V/m)");
-    assert_eq!(slope.unit, per.unit);
+    assert_eq!(per.unit, "1/(V/m)");
+    assert_eq!(slope.unit, "(V/V)/(V/m)");
     assert_eq!(slope.value, per.sensitivity.worst());
 }
 
@@ -8554,6 +8555,38 @@ fn a_slopes_product_with_a_field_of_no_dimension_is_the_same_whatever_its_file_w
 }
 
 #[test]
+fn a_ratio_of_like_units_reads_in_its_fields_declared_unit_whatever_its_file_writes() {
+    // A field declared V/V, which a file may state in any unit of no
+    // dimension, as like units cancel: 500 mV/V, 0.5, 50 % and 0.5 A/A each
+    // read as 0.5 V/V (`scope::declared`), held alone and through a
+    // product, which is recorded in the unit that its operators give of the
+    // declared one, mV*(V/V), whatever the file writes.
+    let tests = r#"
+        "t": test(
+            expect = [
+                at_most(q("0.25 V/V"), r().gain_tol, label = "ratio"),
+                at_most(q("1 mV"), q("10 mV") * r().gain_tol, label = "scaled"),
+            ],
+        ),
+    "#;
+    let empty = protocol::Responses::default();
+    let report = |value: f64, unit: &str| {
+        let found = typed_report(tests, &[("gain_tol", value, unit)], &empty, Shard::WHOLE);
+        assert_eq!(found.errors, Vec::new(), "{unit}");
+        found
+    };
+    let declared = report(0.5, "V/V");
+    assert_eq!(held_at_most(&declared.measurements[0]), ("V/V", "V/V", 0.5));
+    assert_eq!(held_at_most(&declared.measurements[1]).2, 5.0);
+    assert_eq!(declared.measurements[1].unit, "mV*(V/V)");
+    for (value, unit) in [(500.0, "mV/V"), (0.5, "1"), (50.0, "%"), (0.5, "A/A")] {
+        let found = report(value, unit);
+        assert_eq!(found.measurements, declared.measurements, "{unit}");
+        assert_eq!(found.expectations, declared.expectations, "{unit}");
+    }
+}
+
+#[test]
 fn a_label_whose_limits_take_one_unit_is_recorded_in_it_whatever_its_typing() {
     // A requirement declared in V, which its file states in mV, at every
     // condition: recorded in mV, as before, typed in V.
@@ -8973,6 +9006,48 @@ fn a_spread_by_ratio_over_conditions_names_the_member_that_it_refuses_by_its_poi
         error.message
     );
     assert_eq!(error.condition.corner, "ss");
+}
+
+#[test]
+fn a_spread_by_ratio_of_ratios_is_of_no_dimension() {
+    // Members in V/V, whose greatest over least is in (V/V)/(V/V), of no
+    // dimension, as like units cancel: held to a limit in 1, in V/V, in A/A
+    // or in % alike, and recorded in each limit's unit, the same figures as
+    // in (V/V)/(V/V), but scaled into %.
+    let report = |limit: &str| {
+        let tests = gain_over_temperature(
+            "",
+            &format!(
+                r#"at_most(greatest_to_least_ratio(gain.gain, over = "temperature", per = ["corner", "supply"]), {limit}, label = "variation")"#
+            ),
+        );
+        assert_eq!(checker_diagnostics(&tests), Vec::<String>::new(), "{limit}");
+        let pool = pool();
+        let found = simple_report(&tests, &extracted(&pool, &gains_over_temperature()));
+        assert_eq!(found.errors, Vec::new(), "{limit}");
+        labelled(&found, "variation")
+            .iter()
+            .map(|m| (m.unit.clone(), m.value, m.passed))
+            .collect::<Vec<_>>()
+    };
+    let written = report("q(\"1.1 (V/V)/(V/V)\")");
+    assert!(!written.is_empty());
+    for (limit, unit, scale) in [
+        ("q(\"1.1 1\")", "1", 1.0),
+        ("q(\"1.1 V/V\")", "V/V", 1.0),
+        ("q(\"1.1 A/A\")", "A/A", 1.0),
+        ("q(\"110 %\")", "%", 100.0),
+    ] {
+        let found = report(limit);
+        assert_eq!(found.len(), written.len(), "{limit}");
+        for ((found_unit, value, passed), (_, of, was)) in found.iter().zip(&written) {
+            assert_eq!((found_unit.as_str(), passed), (unit, was), "{limit}");
+            assert!(
+                (value - of * scale).abs() <= 1e-12 * of * scale,
+                "{limit}: {value} {of}"
+            );
+        }
+    }
 }
 
 #[test]

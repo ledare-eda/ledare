@@ -1191,32 +1191,32 @@ field's name doesn't give its unit, which the quantity states: a class's supply,
 a resistor class's sheet and end resistances (`ohm/sq` and `ohm`), a MIM's
 `density` (`F/m^2`, stated in `fF/um^2`), the models' temperature and their
 diffusion's `diffusion_sheet_resistance` (`ohm/sq`, as a sheet resistance is per
-square, decisions/specs.md, "A square, `sq`, is the ratio of two lengths, ..."),
-a mismatch's `coefficient` and `pair_coefficient` (`%*um`; GF's `par_r`,
-`0.021 um`, as GF writes it, is 2.1 % µm), each voltage figure's `at_most`, each
-electromigration column's temperature, its limits (the next entry) and its
-resistances `typical`, `high` and `low` (Ω, of a square or of a cut alike, which
-one field states of either), a resistor's and poly's current `at_most` (`A/m`,
-stated in `mA/um`), the narrow poly's `drop` (mV), the hot carriers'
-`per_square` (nA), the MOS capacitors' `at_most` (`um^2`), the high-voltage
-wells' `above`, and a stress estimate's `kvth0` (`V*m`), `ku0`, `wkvth0`, `wku0`
-and `reference` (m). Each file states each figure in the unit that it stated it
-in, and each reader reads it through `value_in` in the unit that it read before,
-which is then exactly the stated double, so no figure, layout or report moved
-but where a report holds the PDK's message itself (the high-voltage wells'
-report holds the rule). A figure that a source doesn't give, as SKY130's
-bidirectional limits, is unset, where it was 0. `//ledare/pdk:pdk_files_test`
-calls `quantity.py`'s `check` on every compiled PDK binary proto (and holds
-conditionally required figures and misplaced descriptor hazards), so that a
-figure without its value or its unit, or in a unit of another dimension or kind,
-fails the PDK test suite, naming the textproto and the field's path, while
-keeping the compile itself on C++ `//tools/proto:binary_proto` with no Python on
-the build path; the PDK's files are no block's parameters, which parameters.py
-checks where they are read (specs.md, "parameters.py calls the loader's checks
-..."). The descriptor, whose figures a spec reads by name, is also checked where
-the build compiles it: `ledare_pdk_descriptor` compiles it to a path of its own,
-and `LedareCheckQuantities`, in Rust, writes the public `<pdk>.binpb` from it,
-the same bytes at the same path, once each quantity is of its field's kind and
+square, decisions/specs.md, "A square, `sq`, is a number, ..."), a mismatch's
+`coefficient` and `pair_coefficient` (`%*um`; GF's `par_r`, `0.021 um`, as GF
+writes it, is 2.1 % µm), each voltage figure's `at_most`, each electromigration
+column's temperature, its limits (the next entry) and its resistances `typical`,
+`high` and `low` (Ω, of a square or of a cut alike, which one field states of
+either), a resistor's and poly's current `at_most` (`A/m`, stated in `mA/um`),
+the narrow poly's `drop` (mV), the hot carriers' `per_square` (nA), the MOS
+capacitors' `at_most` (`um^2`), the high-voltage wells' `above`, and a stress
+estimate's `kvth0` (`V*m`), `ku0`, `wkvth0`, `wku0` and `reference` (m). Each
+file states each figure in the unit that it stated it in, and each reader reads
+it through `value_in` in the unit that it read before, which is then exactly the
+stated double, so no figure, layout or report moved but where a report holds the
+PDK's message itself (the high-voltage wells' report holds the rule). A figure
+that a source doesn't give, as SKY130's bidirectional limits, is unset, where it
+was 0. `//ledare/pdk:pdk_files_test` calls `quantity.py`'s `check` on every
+compiled PDK binary proto (and holds conditionally required figures and
+misplaced descriptor hazards), so that a figure without its value or its unit,
+or in a unit of another dimension or kind, fails the PDK test suite, naming the
+textproto and the field's path, while keeping the compile itself on C++
+`//tools/proto:binary_proto` with no Python on the build path; the PDK's files
+are no block's parameters, which parameters.py checks where they are read
+(specs.md, "parameters.py calls the loader's checks ..."). The descriptor, whose
+figures a spec reads by name, is also checked where the build compiles it:
+`ledare_pdk_descriptor` compiles it to a path of its own, and
+`LedareCheckQuantities`, in Rust, writes the public `<pdk>.binpb` from it, the
+same bytes at the same path, once each quantity is of its field's kind and
 dimension, so that every reader of the descriptor reads only a checked one and
 none reruns; `ledare_pdk` checks one that no such target did, for its own
 readers. The sign-off file, cell-devices file and estimates, which their tools

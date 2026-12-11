@@ -16,8 +16,10 @@
 //! number is one written, a figure of a number's field or the condition's
 //! supply scale, as Python reads a float, and arithmetic of numbers
 //! alone, but a conversion between a ratio and dB; a quantity is any other
-//! value, of the unit `1` too, which its unit can't tell from a number. A sensitivity to a gradient is a
-//! quantity, as `Sensitivity.worst` is.
+//! value, of the unit `1` too, or of a ratio of like units, which is of
+//! `1`'s dimension, as like units cancel, and which its unit can't tell from
+//! a number: the analysis reads the tree, never a unit. A sensitivity to a
+//! gradient is a quantity, as `Sensitivity.worst` is.
 
 use std::collections::BTreeSet;
 

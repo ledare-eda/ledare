@@ -154,14 +154,19 @@ fn the_gain_in_v_per_v_is_held_in_db() {
         ]
     );
     // Its band is a factor in dB, which a target in dB or a level takes, as
-    // the run holds it; a target in V/V a value in dB isn't compared with,
-    // and the refusal names the conversions.
-    assert_eq!(
-        spec_with("q(\"0 dB\")", "q(\"1 V/V\")"),
-        [
-            "rc_lowpass.spec:28:21: passband_gain's value is in dB and its target in V/V, two dimensions: a value in dB and a linear value aren't compared: amplitude_db(x) or power_db(x) states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio, of amplitudes or of powers"
-        ]
-    );
+    // the run holds it; a target in V/V, as one that is a number, of one
+    // dimension as like units cancel, a value in dB isn't compared with, and
+    // the refusal names the conversions.
+    for target in ["q(\"1 V/V\")", "1"] {
+        assert_eq!(
+            spec_with("q(\"0 dB\")", target),
+            [format!(
+                "rc_lowpass.spec:28:21: passband_gain's value is in dB and its target in {}, two dimensions: a number, or any value of no dimension, is linear, which a value in dB isn't compared with: state the limit in dB, as q(\"60 dB\"), or convert a ratio, as amplitude_db(x) or power_db(x) states one in dB, of amplitudes or of powers",
+                if target == "1" { "1" } else { "V/V" }
+            )],
+            "{target}"
+        );
+    }
     assert_eq!(
         spec_with("q(\"0.05 dB\")", "q(\"0.05 Hz\")"),
         [

@@ -14,10 +14,10 @@
 //! refuses one that the grammar or the registry doesn't read. Two units are
 //! of the same dimension where a value converts from one to the other: `V`
 //! and `mV`, `dBm` and `W`, `dBm/Hz` and `W/Hz`, `mK` and `K`, `dB/K` and
-//! `dB/mK`; not `V/V` and `1`, `V/V` and `W/W`, `V/V` and `dB`, which
-//! doesn't say whether its ratio is of amplitudes or of powers, `degC` and
-//! `K`, `LSB` and `A`. Every conversion increases with the value, so that a
-//! comparison in one unit holds in the other.
+//! `dB/mK`, and, as like units cancel, `V/V`, `A/A`, `%` and `1`; not `V/V`
+//! and `dB`, which doesn't say whether its ratio is of amplitudes or of
+//! powers, `degC` and `K`, `LSB` and `A`. Every conversion increases with
+//! the value, so that a comparison in one unit holds in the other.
 
 pub mod evaluator;
 mod expression;
@@ -81,12 +81,13 @@ pub fn convert(value: f64, from: &str, to: &str) -> Result<f64, Error> {
 }
 
 /// `value` in `from` where a figure on an axis in `to` draws it: converted
-/// as `convert` converts it, and else a ratio's value, of a unit of ratios
-/// alone, onto an axis in `dB`, or back, at the ratio's own power degree,
-/// 20 log10 of `V/V` and 10 log10 of `W/W`, as a measurement type's plot of
-/// a gain in dB, which the type computes itself, draws it
-/// (docs/measurement_types.md). Only figures draw so: a spec's value in dB
-/// and a linear value share no conversion (`convert`).
+/// as `convert` converts it, and else a ratio's value, of a unit written as
+/// a ratio of like units, onto an axis in `dB`, or back, at the power degree
+/// of what it is a ratio of as written, 20 log10 of `V/V` and 10 log10 of
+/// `W/W`, as a measurement type's plot of a gain in dB, which the type
+/// computes itself, draws it (docs/measurement_types.md). Only figures draw
+/// so, and read a unit's text so: a spec's value in dB and a linear value
+/// share no conversion (`convert`).
 pub fn plotted(value: f64, from: &str, to: &str) -> Result<f64, Error> {
     let (from, to) = (parse(from)?, parse(to)?);
     let registry = registry();
@@ -194,7 +195,8 @@ impl FieldKind {
 
 /// Ok where a quantity in `unit` may stand in a field of `dimension`: a
 /// unit of the field's kind (`FieldKind`) that converts to it, or any unit
-/// where it is `any`. So a field of `V/V` takes `V/V` and `mV/V`, not `dB`;
+/// where it is `any`. So a field of `V/V` takes `V/V`, `mV/V`, `%` and `1`,
+/// not `dB`;
 /// one of `dB` takes `dB` alone; one of `dBm` takes `dBm` and `dBW`, not
 /// `W`; and one of `dB/K` takes `dB/mK`, not `1/K`. Within its kind a file
 /// chooses the unit, and nothing converts between kinds when it is read.
@@ -225,8 +227,8 @@ pub fn of_dimension(unit: &str, dimension: &str) -> Result<(), Error> {
 }
 
 /// Whether a value in `unit` is a ratio's, which `amplitude_db` and
-/// `power_db` convert to dB: of no dimension, as `1` or `%`, or of ratios
-/// alone, as `V/V`, `F/F` or `(V/V)*(A/A)`.
+/// `power_db` convert to dB: a linear unit of no dimension, as `1`, `%`,
+/// `V/V`, `F/F` or `(V/V)*(A/A)`.
 pub fn is_ratio(unit: &str) -> Result<bool, Error> {
     Ok(unit::Conversion::ratio_to_level(&parse(unit)?, 20.0).is_some())
 }
@@ -283,9 +285,10 @@ pub fn compound_logarithmic(unit: &str) -> Result<bool, Error> {
 
 /// The normative unit of `unit`'s values, the same for every unit of its
 /// dimension (`unit::normative`): the unit that the registry names for it,
-/// as `W` of `V*A` and of `kg*m^2/s^3`, `A` of `uA`, `1` of `%`, `K` of
-/// `mK`; else its composition, `V/V` of `mV/V`, `V*m` of `V/(%/mm)`,
-/// `1/K` of `ppm/degC`, `V/Hz^(1/2)` of `nV/Hz^(1/2)`. A level's is its
+/// as `W` of `V*A` and of `kg*m^2/s^3`, `A` of `uA`, `K` of `mK`, `1` of
+/// `%` and of `mV/V`; else its composition, `V*m` of `V/(%/mm)` and of
+/// `(V/V)*V*m`, `1/K` of `ppm/degC`, `V/Hz^(1/2)` of `nV/Hz^(1/2)`. A
+/// level's is its
 /// linear unit's, `W` of `dBm`; a slope's is over its denominator's,
 /// `dB/K` of `dB/mK`; `degC` is its own. `dB`, the level of a ratio whose
 /// unit it doesn't say, has none, nor a unit whose composition the grammar's
@@ -303,8 +306,8 @@ pub fn normative(unit: &str) -> Result<String, Error> {
             Some(dimension) => of(dimension)?,
             None => {
                 return Err(Error(format!(
-                    "{unit:?} has no normative unit: it is a level of a ratio, whose unit \
-                     says which, as V/V or W/W"
+                    "{unit:?} has no normative unit: it is a level of a ratio, which doesn't \
+                     say whether the ratio is of amplitudes or of powers"
                 )));
             }
         },
@@ -328,7 +331,7 @@ pub fn normative(unit: &str) -> Result<String, Error> {
 }
 
 /// Whether `unit` is a level of a ratio that doesn't say which, `dB`: of
-/// `V/V`'s dimension and of `W/W`'s, so that it has no normative unit
+/// amplitudes or of powers, so that it has no normative unit
 /// (`normative`), where a level of a reference, `dBm`, has its linear
 /// unit's, and a unit whose normative spelling passes the grammar's bounds,
 /// as `g^34`, is still a dimension's. An error where `unit` isn't one.
@@ -486,7 +489,7 @@ fn factor(unit: &Unit) -> String {
 /// without a prefix itself. None where its leading symbol takes no prefix
 /// (`LSB`, `%`, `deg`, `1`) or its exponent isn't whole (`m^(1/2)`, whose
 /// prefix the exponent would take a root of), or it is a level, a slope, an absolute
-/// temperature or has a ratio (`V/V`, `mV/V`), on which a prefix would read
+/// temperature or of no dimension (`V/V`, `mV/V`), on which a prefix would read
 /// as another unit, as `mdBm` or `mV/V` of `V/V`, so that a table writes
 /// those as recorded. The leading symbol is the expression's first, alone,
 /// under an exponent, first in a product or of a quotient's numerator,
@@ -494,7 +497,7 @@ fn factor(unit: &Unit) -> String {
 pub fn unprefixed(unit: &str) -> Result<Option<String>, Error> {
     let parsed = parse(unit)?;
     match &parsed.kind {
-        Kind::Linear(linear) if !linear.dimension.has_ratio() => {}
+        Kind::Linear(linear) if !linear.dimension.is_none() => {}
         _ => return Ok(None),
     }
     let mut expr = parsed.expr;
@@ -533,7 +536,7 @@ fn leading(expr: &mut expression::Expr) -> Option<(&mut expression::Atom, Ration
 /// [1, 1000), or [1, 1000^n) where the symbol's whole exponent n is above 1,
 /// as 430 um^2 is, converted straight from `unit`. Where the symbol takes no
 /// prefix, its exponent isn't whole, the unit is a level, a slope, an
-/// absolute temperature or has a ratio, or the prefixed unit doesn't parse,
+/// absolute temperature or of no dimension, or the prefixed unit doesn't parse,
 /// isn't of `unit`'s dimension, or doesn't put the value there, as past the
 /// registry's prefixes or bounds, the value and `unit` as they are: 0.5 dBm
 /// stays 0.5 dBm, 2 m^(1/2) stays 2 m^(1/2), and 1e308 km stays so.
@@ -547,7 +550,7 @@ fn prefixed(value: f64, unit: &str) -> Option<(f64, String)> {
     }
     let parsed = parse(unit).ok()?;
     match &parsed.kind {
-        Kind::Linear(linear) if !linear.dimension.has_ratio() => {}
+        Kind::Linear(linear) if !linear.dimension.is_none() => {}
         _ => return None,
     }
     let registry = registry();

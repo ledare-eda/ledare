@@ -5,7 +5,7 @@ pvt = corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1)
 idle = (r().lowest_output_per_supply + r().highest_output_per_supply) / 2 * condition().vdd
 full_scale = (r().highest_output_per_supply - r().lowest_output_per_supply) * condition().vdd
 accuracy = 2 ** -(r().converter_bits + 1)
-beta = r().feedback_capacitance / (r().sampling_capacitance + r().feedback_capacitance) / q("1 F/F")
+beta = r().feedback_capacitance / (r().sampling_capacitance + r().feedback_capacitance)
 min_dc_gain = amplitude_db(0.5 / (accuracy * beta))
 min_unity_gain_frequency = to(ln(1 / accuracy) / (2 * pi() * beta * r().max_settling_time), "Hz")
 gradient_budget = 0.1 * r().max_offset_3sigma_per_full_scale * full_scale
@@ -60,8 +60,8 @@ spec(
                         which its report records: the stage's static error is 1 / (A beta) of the
                         output's distance from where the amplifier idles, at most half the full
                         scale over A beta, within half an LSB where the gain is at least 0.5 /
-                        (accuracy beta), 54.2 dB. The feedback factor, a ratio of capacitances in
-                        F/F, is a number over 1 F/F.
+                        (accuracy beta), 54.2 dB. The feedback factor, a ratio of capacitances, is a
+                        number, as like units cancel.
                     """,
                 ),
                 at_least(

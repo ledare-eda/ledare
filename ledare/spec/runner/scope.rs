@@ -579,7 +579,9 @@ fn quantity_of(found: &DynamicMessage, named: &str) -> Result<Value, String> {
 
 /// `value`, a quantity of `field`, in the unit that its field declares
 /// where both are of no dimension and its file states another: `0.001` of a
-/// field of `%` reads as `0.1 %`. A file chooses among `1`, `%` and `ppm`
+/// field of `%` reads as `0.1 %`, and `500 mV/V` of a field of `V/V` as
+/// `0.5 V/V`, as like units cancel. A file chooses among `1`, `%`, `ppm`
+/// and the spellings of a ratio of like units, `mV/V` and `A/A`
 /// (`quantity::of_dimension`), but an expression's arithmetic tells a
 /// number from a fraction by its unit: a slope per % scales by a number,
 /// `2 * q("10 dB/%")` is in dB/%, and times its denominator's dimension is a

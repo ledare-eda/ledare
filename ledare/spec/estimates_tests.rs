@@ -148,6 +148,31 @@ fn a_division_by_a_quantity_is_an_estimate_of_a_number() {
     );
 }
 
+/// Like units cancel, and a statistic still tells a bare number from a
+/// quantity in `1`: a spread of ratios over a number keeps its unit, as the
+/// voltage divider's over its target does, and over a quantity of no
+/// dimension, `1` or `A/A` alike, is an estimate of a number, as the current
+/// mirror's over its target is, of the same figures.
+#[test]
+fn a_bare_number_and_a_quantity_in_one_divide_a_statistic_apart() {
+    let spread = spread(0.02, 0.018, 0.025, "1");
+    let over_number = spread.scaled(1.0 / 2.0).unwrap();
+    assert_eq!(over_number.0.unit, "1");
+    assert!(over_number.0.spread && over_number.0.difference);
+    for unit in ["1", "A/A", "V/V"] {
+        let over_quantity = spread.divided(&quantity(2.0, unit)).unwrap();
+        assert_eq!(over_quantity.0.unit, "", "{unit}");
+        assert!(
+            over_quantity.0.spread && !over_quantity.0.difference,
+            "{unit}"
+        );
+        assert_eq!(figures(&over_quantity), figures(&over_number), "{unit}");
+    }
+    // Over a ratio of another scale, by its value converted.
+    let over_milli = spread.divided(&quantity(2000.0, "mA/A")).unwrap();
+    assert_eq!(figures(&over_milli), figures(&over_number));
+}
+
 #[test]
 fn a_division_that_means_nothing_is_refused() {
     assert_eq!(

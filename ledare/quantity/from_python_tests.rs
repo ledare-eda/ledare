@@ -337,7 +337,8 @@ fn the_checks_errors_point_into_the_text() {
             "1:1: can't multiply 1 (at 1:1) by dB (at 1:7): a number never scales a value in dB, \
              as 0.9 * x could mean 0.9 of its dB, 90 % of its amplitude or 90 % of its power: \
              write x ** 0.9 for 0.9 of its dB, or amplitude_db(0.9 * amplitude_ratio(x)) or \
-             power_db(0.9 * power_ratio(x)) for 90 % of its amplitude or of its power"
+             power_db(0.9 * power_ratio(x)) for 90 % of its amplitude or of its power; a ratio r \
+             composes with it in dB, amplitude_db(r) * x or power_db(r) * x"
         ]
     );
     let errors = mistyped("q(\"4 V\") ** 0.333", &[]);
