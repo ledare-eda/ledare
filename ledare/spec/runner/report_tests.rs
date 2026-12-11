@@ -9009,6 +9009,48 @@ fn a_spread_by_ratio_over_conditions_names_the_member_that_it_refuses_by_its_poi
 }
 
 #[test]
+fn a_spread_by_ratio_of_ratios_is_of_no_dimension() {
+    // Members in V/V, whose greatest over least is in (V/V)/(V/V), of no
+    // dimension, as like units cancel: held to a limit in 1, in V/V, in A/A
+    // or in % alike, and recorded in each limit's unit, the same figures as
+    // in (V/V)/(V/V), but scaled into %.
+    let report = |limit: &str| {
+        let tests = gain_over_temperature(
+            "",
+            &format!(
+                r#"at_most(greatest_to_least_ratio(gain.gain, over = "temperature", per = ["corner", "supply"]), {limit}, label = "variation")"#
+            ),
+        );
+        assert_eq!(checker_diagnostics(&tests), Vec::<String>::new(), "{limit}");
+        let pool = pool();
+        let found = simple_report(&tests, &extracted(&pool, &gains_over_temperature()));
+        assert_eq!(found.errors, Vec::new(), "{limit}");
+        labelled(&found, "variation")
+            .iter()
+            .map(|m| (m.unit.clone(), m.value, m.passed))
+            .collect::<Vec<_>>()
+    };
+    let written = report("q(\"1.1 (V/V)/(V/V)\")");
+    assert!(!written.is_empty());
+    for (limit, unit, scale) in [
+        ("q(\"1.1 1\")", "1", 1.0),
+        ("q(\"1.1 V/V\")", "V/V", 1.0),
+        ("q(\"1.1 A/A\")", "A/A", 1.0),
+        ("q(\"110 %\")", "%", 100.0),
+    ] {
+        let found = report(limit);
+        assert_eq!(found.len(), written.len(), "{limit}");
+        for ((found_unit, value, passed), (_, of, was)) in found.iter().zip(&written) {
+            assert_eq!((found_unit.as_str(), passed), (unit, was), "{limit}");
+            assert!(
+                (value - of * scale).abs() <= 1e-12 * of * scale,
+                "{limit}: {value} {of}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_spread_by_ratios_shards_merge_to_the_whole_runs_report() {
     // Typed as a check types it, over the conditions and across a
     // collection, dealt to two and three shards: merged, the whole check's

@@ -758,7 +758,12 @@ impl Level {
     /// of (`written_degree`), 20 of `V/V` and of `(V/V)/Hz^(1/2)`'s
     /// amplitude, 10 of `W/W` and `(W/W)/Hz`; None otherwise, as of `1`, `%`
     /// or `F/F`, of no degree.
-    fn drawn_multiplier(&self, dimension: &Dimension, expr: &Expr, registry: &Registry) -> Option<f64> {
+    fn drawn_multiplier(
+        &self,
+        dimension: &Dimension,
+        expr: &Expr,
+        registry: &Registry,
+    ) -> Option<f64> {
         if !dimension.times(&self.per, Rational::ONE)?.is_none() {
             return None;
         }

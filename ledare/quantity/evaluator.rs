@@ -860,20 +860,11 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 } else if Conversion::level_to_ratio(&parsed, 20.0).is_some()
                     && Conversion::ratio_to_level(&target, 20.0).is_some()
                 {
-                    // A conversion gives a ratio in 1, which a ratio's unit
-                    // of a dimension, as V/V, takes by a product.
-                    let stated = |function: &str| {
-                        if dimensionless(unit) {
-                            format!("{function}(x)")
-                        } else {
-                            format!("{function}(x) * q(\"1 {unit}\")")
-                        }
-                    };
-                    format!(
-                        "; {} or {} states a value in dB as a ratio, of amplitudes or of powers",
-                        stated("amplitude_ratio"),
-                        stated("power_ratio")
-                    )
+                    // A conversion gives a ratio in 1, of every ratio's
+                    // dimension, V/V's too, as like units cancel.
+                    "; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio, of \
+                     amplitudes or of powers"
+                        .to_string()
                 } else {
                     String::new()
                 };

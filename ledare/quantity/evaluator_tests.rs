@@ -1214,14 +1214,20 @@ fn to_states_a_value_in_a_unit_of_its_dimension() {
             "amplitude_db(x) or power_db(x) states a ratio in dB",
         ],
     );
-    // A conversion gives a ratio in 1, which V/V takes by a product.
+    // A conversion gives a ratio in 1, of V/V's dimension, as like units
+    // cancel, which it is stated in as it is.
     refused_saying(
         &to(q(40.0, "dB"), "V/V"),
         &[],
-        &[
-            "amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value \
-             in dB as a ratio",
-        ],
+        &["; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio"],
+    );
+    is(
+        eval(
+            &to(call("amplitude_ratio", vec![q(40.0, "dB")]), "V/V"),
+            &[],
+        ),
+        100.0,
+        "V/V",
     );
     refused_saying(
         &to(q(1.0, "V"), "A"),

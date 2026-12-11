@@ -2435,30 +2435,29 @@ on an axis in dB, and a figure in dB on a ratio's axis, by the quantity crate's
 of like units to and from `dB`, and a density of one, as `(W/W)/Hz`, to and from
 `dB` over the same denominator, `dB/Hz`, at the power degree of what it is
 written as a ratio of, 20 log10 of `V/V` and 10 log10 of `W/W`, and which
-figures alone call,
-the view's and a measurement type's (`quantity.plotted_in`, figure.py), as a
-type plots a gain that it computes in dB itself; no expression's arithmetic,
-comparison or `to()` converts so, since the decibels and ratios proposal's step
-4 ("Arithmetic on quantities follows its operands' kinds, ..."). *Rejected* for
-it: the conversion's figure on the field's axis as it is (`power_db` of a gain
-in `V/V` would stand at half its dB); no limit on the figure of a converted line
-(every spec that holds a gain in dB converts it, and its figure would lose what
-it showed); a type's figure of a gain in `V/V` on an axis in `V/V` once dB
-stopped converting (every type that plots a gain plots it in dB, and its figures
-would change); `plan` converting a ratio's unit to dB for figures (every
-expression would then mix them as before). A `FieldPlace` names the path once
-without the free collection's member key or slice (every member of that
-collection shares the axis; an index `[n]` is allowed only on unnamed repeated
-fields after the free collection, never before it or on a singular, map, or
-named-list field); a `Marker` adds an optional `key` with explicit presence (the
-map key, including an empty string, a repeated named message's `name` field
-where its message carries a singular `string name`, or an unnamed repeated
-field's index in the whole list as a decimal string, matching `proto::Line.key`
-and `proto::Cell.every_key`), which the view draws only when the line
-(`each(...)` or a constant-member line) or condition (`worst(...)`) judging that
-member is open so that many members on one panel do not clutter it. A `Curve`
-may likewise bind itself to a collection member with both `collection` (the
-result path up to and including the free collection, implicit presence so
+figures alone call, the view's and a measurement type's (`quantity.plotted_in`,
+figure.py), as a type plots a gain that it computes in dB itself; no
+expression's arithmetic, comparison or `to()` converts so, since the decibels
+and ratios proposal's step 4 ("Arithmetic on quantities follows its operands'
+kinds, ..."). *Rejected* for it: the conversion's figure on the field's axis as
+it is (`power_db` of a gain in `V/V` would stand at half its dB); no limit on
+the figure of a converted line (every spec that holds a gain in dB converts it,
+and its figure would lose what it showed); a type's figure of a gain in `V/V` on
+an axis in `V/V` once dB stopped converting (every type that plots a gain plots
+it in dB, and its figures would change); `plan` converting a ratio's unit to dB
+for figures (every expression would then mix them as before). A `FieldPlace`
+names the path once without the free collection's member key or slice (every
+member of that collection shares the axis; an index `[n]` is allowed only on
+unnamed repeated fields after the free collection, never before it or on a
+singular, map, or named-list field); a `Marker` adds an optional `key` with
+explicit presence (the map key, including an empty string, a repeated named
+message's `name` field where its message carries a singular `string name`, or an
+unnamed repeated field's index in the whole list as a decimal string, matching
+`proto::Line.key` and `proto::Cell.every_key`), which the view draws only when
+the line (`each(...)` or a constant-member line) or condition (`worst(...)`)
+judging that member is open so that many members on one panel do not clutter it.
+A `Curve` may likewise bind itself to a collection member with both `collection`
+(the result path up to and including the free collection, implicit presence so
 unkeyed curves add no wire bytes) and optional `key`, plus optional
 `more_collections` where one curve serves several collections with the same key
 (each collection and member verified by `figure.check` against the result,
@@ -3595,29 +3594,29 @@ one written, a figure of a number's field or the condition's supply scale, as a
 Python spec reads a float, and arithmetic of numbers alone; any other value is a
 quantity, of the unit `1` too, or of a ratio of like units, which is of `1`'s
 dimension since the decibels and ratios proposal's step 5, and which its unit
-can't tell from a number
-(spec_format's `estimates`, which the checker and the runner share, so that both
-read an expression alike). A statistic divided by a quantity is an estimate of a
-number, whose unit the division cleared, and the checker refuses one that
-reaches an expectation's value without `to(..., "<unit>")`, at the division,
-naming the unit that it computed; `to(...)` of an estimate in its unit is
-refused, as `.stated(...)` raises; and a limit is a quantity, of no statistic.
-No statistic is of samples in dB, levels or compound units with a logarithmic
-part ("A statistic is of quantities, ..."), so the estimate's arithmetic is a
-linear unit's or an absolute temperature's, and `to(..., "<unit>")` of an
-estimate of a number states no unit in dB, a level or a compound unit with a
-logarithmic part, as an estimate of a number is linear: the checker's analysis
-of the estimate refuses one before anything simulates, in the core's words
-(`bounds::stated_unit`), though the quantity crate would convert its unit, as
-`J/s` to `dBm`; a level's refusal names its linear unit, in which the estimate
-is held to a limit in the level. The runner takes each step as the expectation
-core's estimate does, which refuses what means nothing of its unit in its words,
-and refuses a division by a number of zero as Python's `1 / divisor` raises,
-before the estimate scales. *Rejected:* a value of the unit `1` as a number
-(`mean(fractions) + q("0.1 1")` would shift by a number, which Python's `plus`
-of a quantity doesn't refuse); `to(...)` of an estimate converting it (a
-statistic over a quantity has no unit to convert from); an estimate of a number
-recorded as one in `1` (its value depends on the units that it was divided in).
+can't tell from a number (spec_format's `estimates`, which the checker and the
+runner share, so that both read an expression alike). A statistic divided by a
+quantity is an estimate of a number, whose unit the division cleared, and the
+checker refuses one that reaches an expectation's value without
+`to(..., "<unit>")`, at the division, naming the unit that it computed;
+`to(...)` of an estimate in its unit is refused, as `.stated(...)` raises; and a
+limit is a quantity, of no statistic. No statistic is of samples in dB, levels
+or compound units with a logarithmic part ("A statistic is of quantities, ..."),
+so the estimate's arithmetic is a linear unit's or an absolute temperature's,
+and `to(..., "<unit>")` of an estimate of a number states no unit in dB, a level
+or a compound unit with a logarithmic part, as an estimate of a number is
+linear: the checker's analysis of the estimate refuses one before anything
+simulates, in the core's words (`bounds::stated_unit`), though the quantity
+crate would convert its unit, as `J/s` to `dBm`; a level's refusal names its
+linear unit, in which the estimate is held to a limit in the level. The runner
+takes each step as the expectation core's estimate does, which refuses what
+means nothing of its unit in its words, and refuses a division by a number of
+zero as Python's `1 / divisor` raises, before the estimate scales. *Rejected:* a
+value of the unit `1` as a number (`mean(fractions) + q("0.1 1")` would shift by
+a number, which Python's `plus` of a quantity doesn't refuse); `to(...)` of an
+estimate converting it (a statistic over a quantity has no unit to convert
+from); an estimate of a number recorded as one in `1` (its value depends on the
+units that it was divided in).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax

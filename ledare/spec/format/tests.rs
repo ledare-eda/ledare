@@ -6767,8 +6767,8 @@ fn every_unit_of_an_axis_is_of_one_dimension_and_one_kind_with_every_other() {
     assert_eq!(
         two_sweeps("q(\"0 dB\"), q(\"6 dB\")", "q(\"3 dB\")"),
         [
-            "spec:8:31: can't state dB (at 8:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value in dB as a ratio, of amplitudes or of powers",
-            "spec:12:31: can't state dB (at 12:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value in dB as a ratio, of amplitudes or of powers",
+            "spec:8:31: can't state dB (at 8:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio, of amplitudes or of powers",
+            "spec:12:31: can't state dB (at 12:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) or power_ratio(x) states a value in dB as a ratio, of amplitudes or of powers",
         ]
     );
 }
@@ -7221,7 +7221,7 @@ fn a_switchs_and_a_controlled_sources_values_are_of_their_dimensions() {
             SPEC
         ),
         [
-            "bench:9:22: EBUF's gain, of a voltage-controlled voltage source, is of dimension V/V, and this is in dB: a value in dB converts to no linear unit, and amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states it as a ratio, of amplitudes or of powers"
+            "bench:9:22: EBUF's gain, of a voltage-controlled voltage source, is of dimension V/V, and this is in dB: a value in dB converts to no linear unit, and amplitude_ratio(x) or power_ratio(x) states it as a ratio, of amplitudes or of powers"
         ]
     );
     assert_eq!(

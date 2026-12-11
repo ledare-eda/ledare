@@ -1198,33 +1198,32 @@ spec(
   run time. A requirement, parameter or PDK quantity read alone keeps its file's
   unit, but one of a field of no dimension, which reads in its field's declared
   unit, `0.001` of a field of `%` as `0.1 %` and `500 mV/V` of a field of `V/V`
-  as `0.5 V/V`. When the target's checks are
-  planned, a `between` or `within` (including over `each`, `worst`, `sum`,
-  `greatest`, `least`, `peak_to_peak` or `greatest_to_least_ratio`) whose
-  required operands have exact scalar units fixed by the target's files (`p()`,
-  `r()`, `pdk()`, `process()`, `layout()` from the target's `BlockUnderTest`,
-  and `schematic()`), its planned sweeps (`condition()["<axis>"]`),
-  non-population measures' declared fields (typed from each field's declared
-  unit, or `nm` for `ledare.Length`), plain value formulas of those and plain
-  scalar `derived` values of those is checked before anything simulates — both
-  bounds for `between`, and for `within` its target, with its tolerance too
-  where that is known (so a band with a scalar target and a crossing tolerance
-  such as `each(...)` is still checked). The exclusions — tables, keyed dicts,
-  crossing bounds, statistics, collection reductions in `derived` and unset file
-  fields — apply only to the operands each rule needs. A plan refusal
-  establishes a mismatch in those resolved bound units before simulating (even
-  if a run would have stopped earlier for another reason before reaching that
-  expectation), naming the source of any file, sweep, layout or declared-field
-  unit in parentheses (such as `(r().min_dc_gain is in dB)`); under `each(...)`,
-  a plan refusal names the label as written (its template) rather than expanding
-  `{}`. The same plan-time refusal applies where bench tests and
-  characterization scripts plan a spec's tests in process (`data_run.calls`,
-  through `runner_extension.rs`). Whenever a run records cleanly, planning
-  accepts. Every unit check that neither the static checker nor planning makes —
-  including required operands that read a table, keyed dict, crossing bound,
-  statistic or unset file field, and `at_least` and `at_most` runtime unit
-  checks — is deferred to recording after simulating, where it is checked if the
-  expectation is reached.
+  as `0.5 V/V`. When the target's checks are planned, a `between` or `within`
+  (including over `each`, `worst`, `sum`, `greatest`, `least`, `peak_to_peak` or
+  `greatest_to_least_ratio`) whose required operands have exact scalar units
+  fixed by the target's files (`p()`, `r()`, `pdk()`, `process()`, `layout()`
+  from the target's `BlockUnderTest`, and `schematic()`), its planned sweeps
+  (`condition()["<axis>"]`), non-population measures' declared fields (typed
+  from each field's declared unit, or `nm` for `ledare.Length`), plain value
+  formulas of those and plain scalar `derived` values of those is checked before
+  anything simulates — both bounds for `between`, and for `within` its target,
+  with its tolerance too where that is known (so a band with a scalar target and
+  a crossing tolerance such as `each(...)` is still checked). The exclusions —
+  tables, keyed dicts, crossing bounds, statistics, collection reductions in
+  `derived` and unset file fields — apply only to the operands each rule needs.
+  A plan refusal establishes a mismatch in those resolved bound units before
+  simulating (even if a run would have stopped earlier for another reason before
+  reaching that expectation), naming the source of any file, sweep, layout or
+  declared-field unit in parentheses (such as `(r().min_dc_gain is in dB)`);
+  under `each(...)`, a plan refusal names the label as written (its template)
+  rather than expanding `{}`. The same plan-time refusal applies where bench
+  tests and characterization scripts plan a spec's tests in process
+  (`data_run.calls`, through `runner_extension.rs`). Whenever a run records
+  cleanly, planning accepts. Every unit check that neither the static checker
+  nor planning makes — including required operands that read a table, keyed
+  dict, crossing bound, statistic or unset file field, and `at_least` and
+  `at_most` runtime unit checks — is deferred to recording after simulating,
+  where it is checked if the expectation is reached.
 - A label is recorded in one unit ([A label's unit](#a-labels-unit)).
 
 ### By difference and by ratio
@@ -1418,8 +1417,8 @@ and records the two members that set it as `peak_to_peak` does. Of linear values
 it is their quotient, in the quotient of their unit by itself, which is of no
 dimension as like units cancel, `A/A` of currents in `A`, `(V/V)/(V/V)` of gains
 in `V/V`, `1` of values in `1` and a number of numbers, held to a limit in any
-unit of no dimension; of values in dB or of
-levels it is the greatest less the least, in dB, which is their ratio:
+unit of no dimension; of values in dB or of levels it is the greatest less the
+least, in dB, which is their ratio:
 
 ```python
 at_most(greatest_to_least_ratio(mirror.currents), q("1.02 A/A"), label = "output_match")

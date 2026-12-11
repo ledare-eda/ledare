@@ -1235,28 +1235,17 @@ fn converts(unit: &str, dimension: &str) -> bool {
 
 /// Why an expression in `unit` doesn't stand where a value of `dimension`
 /// does (`converts`): of a value in dB for a ratio's, what states it as
-/// one, in the dimension's unit where it has one, `amplitude_ratio(x) *
-/// q("1 V/V")` for a parameter of `V/V`, as a conversion gives a number.
+/// one, `amplitude_ratio(x)` for a parameter of `V/V` as of `1`, as like
+/// units cancel and a conversion's number is of every ratio's dimension.
 fn no_dimension(what: &str, dimension: &str, unit: &str) -> String {
     let hint = if quantity::unspecified_ratio_level(unit) == Ok(true)
         && bounds::logarithmic_compound(unit) == Ok(false)
         && quantity::is_ratio(dimension) == Ok(true)
     {
-        let stated = |function: &str| {
-            if quantity::convert(1.0, dimension, "1").is_ok() {
-                format!("{function}(x)")
-            } else {
-                format!("{function}(x) * q(\"1 {dimension}\")")
-            }
-        };
-        format!(
-            ": a value in dB converts to no linear unit, and {} or {} states it as a ratio, of \
-             amplitudes or of powers",
-            stated("amplitude_ratio"),
-            stated("power_ratio")
-        )
+        ": a value in dB converts to no linear unit, and amplitude_ratio(x) or power_ratio(x) \
+         states it as a ratio, of amplitudes or of powers"
     } else {
-        String::new()
+        ""
     };
     format!("{what} is of dimension {dimension}, and this is in {unit}{hint}")
 }
