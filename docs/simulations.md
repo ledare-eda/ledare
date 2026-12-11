@@ -148,7 +148,9 @@ named as the output with `.raw` replaced by `.arrow`: a float64 column of each
 vector, its name in lower case as ngspice writes it and its kind in the field's
 metadata, two columns, its real and its imaginary parts, of each vector of a
 complex plot, and the plot's name in the schema's metadata. Tools that read
-Arrow, as pyarrow, open it.
+Arrow, as pyarrow, open it. To read a pool's waveforms, don't look for these
+files in Bazel's output tree: write a look, whose tables name each call, its
+condition and its figures beside the plots that it read ([looks.md](looks.md)).
 
 What it is: the DC solution of the circuit with every independent source at its
 DC value, at the request's condition (its corner, temperature and, of a Monte

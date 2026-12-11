@@ -10,6 +10,10 @@ ty==0.0.84
 # Must match the protobuf bazel_dep in MODULE.bazel, whose protoc generates the
 # Python protos: 7.35.x for 35.x. Update both together.
 protobuf==7.35.0
+# Reading a look's tables (ledare_look's <name>_python and
+# //ledare/spec/look:tables), which alone depend on it. 25 is the last that
+# reads numpy 1.26: 26 requires numpy 2 when it is imported.
+pyarrow==25.0.1
 
 # Writing and reading GDS files (ledare/layout/gds.py, eda.py).
 gdstk==0.9.62

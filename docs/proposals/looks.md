@@ -157,7 +157,8 @@ netlist's where the target says `postlayout = True`.
   them, and not against what a call simulated at. They differ where an instance
   states `at = pvt(...)`: a test at `ss` whose measure states
   `at = pvt(corner = "tt", ...)` is found by `corners("ss")`. A test without
-  conditions has one call, at the nominal condition, which any `where` misses.
+  conditions runs at one condition, the nominal one, which any `where` misses,
+  however many calls a population gives it there.
 - **The pool's outputs don't hold a test's conditions.** Its plan holds each
   call's id, which counts the condition's place in the test's full list, and its
   simulations hold what each simulated at. So the check and the tables' action
@@ -578,7 +579,10 @@ For either kind of query:
 - **Changing `columns` or `window` solves nothing** while the nets that it saves
   stay the same. Only the action that writes the tables runs again.
 - **The tables are the target's declared outputs**, so a build that names the
-  look downloads them from a remote executor, and nothing else.
+  look downloads them from a remote executor, and no plot or session result of
+  the pool. What an action that runs locally reads still arrives: the removal of
+  a pool's stale results runs locally and reads the pool's requests, which step
+  5 measured at 164 files and 1.47 MB of the StrongARM's spec pool.
 
 `<name>_plan` shows a pool's sharing before anything solves: a session whose
 digest the block's check also plans is one that a cache can answer.
@@ -1370,8 +1374,18 @@ second half stays (12).
    `not-started` is said of, and what a start with no outcome means, weren't
    read. Each is recorded once a test shows what ngspice does, and fails its
    action until then.
-2. **Whether a project that builds no look fetches PyArrow's wheel.** Not
-   determined. If it does, the wheel goes in a lock of its own.
+2. **Whether a project that builds no look fetches PyArrow's wheel.** It
+   doesn't, so PyArrow is in Ledare's one lock (answered by step 5). The pip
+   hub, `@pypi`, is a repository of aliases, and each wheel is a repository of
+   its own that Bazel fetches only when a target that it builds depends on it;
+   the extension reads PyPI's index of each locked package when it is evaluated,
+   which is metadata and not a wheel. On macOS ARM64 with `pyarrow==25.0.1`
+   pinned, and PyArrow's wheel repository and its entry in the repository cache
+   removed, a build of targets that use numpy, SciPy, KLayout and protobuf
+   fetched those wheels and not PyArrow's: its repository wasn't materialized
+   and its wheel's SHA-256 wasn't in the repository cache. A build of a target
+   that depends on PyArrow then fetched both, a 35.9 MB wheel. The pin is 25.0.1
+   and not 26, which refuses to import below numpy 2, where Ledare keeps 1.26.
 
 ## Not proposed
 

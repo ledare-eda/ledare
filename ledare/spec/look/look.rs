@@ -476,7 +476,7 @@ pub fn selected(
             .collect();
         if !missing.is_empty() {
             let states = if stated_axes.is_empty() {
-                "they state none, and it has one call, at the nominal condition".to_string()
+                "they state none, and it runs at one condition, the nominal one, which no where matches".to_string()
             } else {
                 format!("they state {}", listed(&stated_axes))
             };

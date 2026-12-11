@@ -1,0 +1,23 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "late_clkb": query(
+            test = "late_clkb",
+            doc = """
+                Each call's figures of the decisions with clkb late, at every condition, and no
+                plot's table.
+            """,
+        ),
+        "slow_or_hot": query(
+            test = "decisions",
+            where = corners("ss") + temperatures(125),
+            measure = "cycles",
+            doc = """
+                Each call's figures of the decisions at ss, at any temperature, and at 125 degC, at
+                any corner.
+            """,
+        ),
+    },
+)

@@ -735,11 +735,12 @@ depend on where its action ran).
 and `waveforms_read` of ledare/sim/waveforms write and read, and which no other
 code of Ledare names an Arrow type of but a third crate of that package,
 `waveforms_table`, which writes a table of strings, numbers and nulls, a look's
-(proposals/looks.md, step 4).** A plot is one file: a float64 column for each
-vector, or two of a complex plot, its real part and then its imaginary part, in
-the plot's order; never null, without compression or dictionaries; its messages
-and buffers aligned to 64 bytes. The schema's metadata holds
-`ledare.waveforms.plot`, the plot's name, its role, and
+(proposals/looks.md, step 4), and the look's Python targets, which read a look's
+tables with PyArrow (proposals/looks.md, step 5).** A plot is one file: a
+float64 column for each vector, or two of a complex plot, its real part and then
+its imaginary part, in the plot's order; never null, without compression or
+dictionaries; its messages and buffers aligned to 64 bytes. The schema's
+metadata holds `ledare.waveforms.plot`, the plot's name, its role, and
 `ledare.waveforms.version`, `2`; a field's, `ledare.waveforms.name`,
 `ledare.waveforms.kind` and `ledare.waveforms.unit`, its vector's label, kind
 and unit as the next entry gives them, and, of a complex plot,
@@ -850,10 +851,18 @@ that read a look's tables without PyArrow. A look's table of a plot,
 `plots/<n>.arrow`, is a plot, which `waveforms_write` writes, so that one reader
 reads both. The table's writer is a crate of its own, as the kernel links the
 plot's writer, and in the plots' package, as it is the third thing of Ledare's
-that writes Arrow (proposals/looks.md, "How the code is laid out"). *Rejected:*
-a file of Ledare's own, an index and raw columns (about a hundred lines, nothing
-in the kernel's closure, but no other tool reads it, where an agent or a person
-may want to); Parquet (its pages are encoded and compressed, so a reader decodes
+that writes Arrow (proposals/looks.md, "How the code is laid out"). The look's
+Python targets alone import PyArrow: the library `//ledare/spec/look:tables`,
+which maps each of a look's files and gives it as a `pyarrow.Table`, and what a
+look's `<name>_python` runs; a measurement type's program and every other reader
+of a plot of Ledare's read through `waveforms_read`, so that a type's results
+stay the Rust reader's, which holds a file to what the writer writes, and an
+agent's script reads a look's tables with the reader that the Arrow waveforms
+proposal held to them bit for bit ("PyArrow is pinned in Ledare's universal
+lock, ..." in [PDKs and tools](pdks_and_tools.md)). *Rejected:* a file of
+Ledare's own, an index and raw columns (about a hundred lines, nothing in the
+kernel's closure, but no other tool reads it, where an agent or a person may
+want to); Parquet (its pages are encoded and compressed, so a reader decodes
 them into memory: a format for storage, not for mapping); compression (a
 compressed buffer is decoded into memory, and simulated doubles compress little:
 the prototype's plot by 5%); one table for every result, a row for each vector

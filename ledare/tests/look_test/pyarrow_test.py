@@ -1,0 +1,100 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+"""A look's tables read with PyArrow, through `@ledare//ledare/spec/look:tables`
+(proposals/looks.md, step 5): the block and the PDK that they state, each
+table as PyArrow reads it, with its columns' types, a plot's table by its
+file and its columns' units, and each plot of a call."""
+
+import sys
+import unittest
+
+import numpy as np
+import pyarrow as pa
+
+from ledare.spec.look.tables import Tables, open_runfile, open_tables, unit
+
+TABLES: Tables | None = None
+
+
+def tables() -> Tables:
+    """The look's tables, which the test's argument names."""
+    assert TABLES is not None
+    return TABLES
+
+
+class PyArrowTest(unittest.TestCase):
+    def test_the_tables_state_the_block_and_the_pdk(self) -> None:
+        self.assertEqual(tables().block, "//ledare/tests/scheduling_test:scheduled")
+        self.assertEqual(tables().pdk, "gf180mcuD")
+
+    def test_calls_are_a_table_of_strings_numbers_and_nulls(self) -> None:
+        calls = tables().calls
+        self.assertEqual(calls.schema.field("call").type, pa.string())
+        self.assertEqual(calls.schema.field("index").type, pa.int64())
+        self.assertEqual(calls.schema.field("seed").type, pa.int64())
+        self.assertEqual(calls.schema.field("temperature").type, pa.float64())
+        self.assertEqual(unit(calls, "temperature"), "degC")
+        self.assertIsNone(unit(calls, "call"))
+        self.assertEqual(
+            [
+                (c["query"], c["call"], c["seed"], c["status"])
+                for c in calls.to_pylist()
+            ],
+            [
+                ("warm", "keyed_statistic/1/nominal/0", None, "measured"),
+                ("figures", "keyed_statistic/0/nominal/0", None, "measured"),
+                ("figures", "keyed_statistic/2/nominal/0", None, "measured"),
+                ("samples", "statistic/0/currents/2", 3, "measured"),
+                ("samples", "statistic/0/currents/6", 7, "measured"),
+            ],
+        )
+
+    def test_figures_hold_each_fields_value_and_unit(self) -> None:
+        figures = tables().figures.to_pylist()
+        self.assertEqual(len(figures), 5)
+        self.assertEqual({f["field"] for f in figures}, {'currents["VA"]'})
+        self.assertEqual({(f["kind"], f["unit"]) for f in figures}, {("quantity", "A")})
+
+    def test_a_plots_table_is_its_columns_with_their_units(self) -> None:
+        plot = tables().plot("plots/0.arrow")
+        self.assertEqual(plot.column_names, ["v(a)", "i(VA)"])
+        self.assertEqual(unit(plot, "v(a)"), "V")
+        self.assertEqual(unit(plot, "i(VA)"), "A")
+        np.testing.assert_array_equal(plot["v(a)"].to_numpy(), np.array([1.0]))
+        figure = next(
+            f
+            for f in tables().figures.to_pylist()
+            if f["call"] == "keyed_statistic/1/nominal/0"
+        )
+        # The source's current into its positive terminal, which the type's
+        # figure gives the other sign of.
+        self.assertEqual(plot["i(VA)"].to_pylist(), [-figure["value"]])
+
+    def test_each_plot_of_a_call_has_its_table_but_without_columns(self) -> None:
+        found = tables().plots_of("samples", "statistic/0/currents/6")
+        self.assertEqual(len(found), 1)
+        row, table = found[0]
+        self.assertEqual(
+            (row["role"], row["seed"], row["file"]), ("op", 7, "plots/2.arrow")
+        )
+        assert table is not None
+        self.assertEqual(table.column_names, ["i(VA)"])
+        found = tables().plots_of("figures", "keyed_statistic/0/nominal/0")
+        self.assertEqual([(row["file"], table) for row, table in found], [(None, None)])
+
+    def test_a_plot_outside_the_tables_is_refused(self) -> None:
+        for file in ("", "/etc/hosts", "../calls.arrow"):
+            with self.assertRaises(ValueError):
+                tables().plot(file)
+
+    def test_a_directory_of_no_tables_is_refused(self) -> None:
+        with self.assertRaisesRegex(FileNotFoundError, "no calls.arrow"):
+            open_tables(tables().directory / "plots")
+
+
+if __name__ == "__main__":
+    # The tables' runfiles path.
+    TABLES = open_runfile(sys.argv[1])
+    del sys.argv[1:]
+    unittest.main()

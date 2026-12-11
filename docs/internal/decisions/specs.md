@@ -5839,11 +5839,12 @@ and of a look after layout against those that its check after layout runs, a
 subset where the test's `after_layout` narrows them, by the runner's own
 selection (`spec_runner::plan::effective_test`, whose indices into the full list
 a call's id keeps): a `where` that names an axis that the test's conditions
-don't state is refused, so that a test of no conditions, of one call at the
-nominal condition, refuses any, and each condition of each branch of a `where`,
-a product that its sum adds, a formula that adds products distributed over the
-product's other factors, agrees with a call that the pool runs on each axis that
-the branch names, a value of the block's own axis in either's unit, so that
+don't state is refused, so that a test of no conditions, which runs at one
+condition, the nominal one, however many calls a population gives it there,
+refuses any, and each condition of each branch of a `where`, a product that its
+sum adds, a formula that adds products distributed over the product's other
+factors, agrees with a call that the pool runs on each axis that the branch
+names, a value of the block's own axis in either's unit, so that
 `corners("ss") + temperatures(125)` chooses each call at ss and each at 125
 degC; and it walks each path inside the block on the block's source schematic, a
 net's by the walk of a probe's path (`sim_names::probed`) and a terminal's by
@@ -5998,18 +5999,59 @@ test, the pool's last round's plan, each stage's index and simulations, its
 results' directories and its collected extractions, ordered after the removal of
 its stale results through the last plan, as every reader outside a pool is, and
 maps each plot as the runner's readers do; a look whose target reads no spec
-pool is given none. Its tests read the tables without PyArrow, through the
-plots' package's dumps (ledare/tests/look_test, of a fixture's pool cheap enough
-for a wildcard, and framework_tests/private/looks, `manual`, of the
-StrongARM's). *Rejected:* a call's condition as simulated alone (a `where` reads
-the condition that the spec writes, which an instance's `at` changes); a plot's
-table's column named by its vector's label, `v(DUT.tail)` (a reader writes the
-term, and a label's escaping is the deck's); a query without columns' plots left
-out of `plots.arrow` (their sessions and rows say where the call's data is); the
-window applied in the solver's request (it would give a type's extraction
-another plot than its own: proposals/looks.md, "Not proposed"); the walk of a
-result's fields in `spec_runner` (every spec pool would plan again at each edit
-of it).
+pool is given none. The tables are the target's declared outputs, so a build
+that names the look with `--remote_download_outputs=toplevel` downloads them and
+no plot or session result of the pool where the tables' action is a hit of the
+remote cache or runs remotely, as leg 7 of the proposal's worked exploration
+showed against an HTTP remote cache (proposals/looks.md, step 5). Where the
+tables' action runs locally, as a new or edited look's first build against a
+cache alone does, it reads the pool's results' directories, plots and sessions'
+results among them, and they arrive. It also downloads what any other action
+that runs locally reads, and the removal of a pool's stale results runs locally
+(`no-remote`, `no-cache`, ledare/spec/stale_results/stale_results.bzl) and reads
+the pool's requests, 164 files and 1.47 MB of the StrongARM's spec pool; a
+switch for that removal belongs with remote execution (proposals/looks.md, "Not
+proposed"). Its tests read the tables without PyArrow, through the plots'
+package's dumps (ledare/tests/look_test, of a fixture's pool cheap enough for a
+wildcard, and framework_tests/private/looks, `manual`, of the StrongARM's).
+*Rejected:* a call's condition as simulated alone (a `where` reads the condition
+that the spec writes, which an instance's `at` changes); a plot's table's column
+named by its vector's label, `v(DUT.tail)` (a reader writes the term, and a
+label's escaping is the deck's); a query without columns' plots left out of
+`plots.arrow` (their sessions and rows say where the call's data is); the window
+applied in the solver's request (it would give a type's extraction another plot
+than its own: proposals/looks.md, "Not proposed"); the walk of a result's fields
+in `spec_runner` (every spec pool would plan again at each edit of it).
+
+**A look's tables are read in Python with PyArrow, through
+`@ledare//ledare/spec/look:tables`, a public library that opens a look's
+directory as PyArrow tables, and through `<name>_python`, a `manual` and
+`testonly` target of `ledare_look` that runs a Python script, or a line given
+with `-c`, with PyArrow and numpy, and the tables' directory, absolute, as its
+first argument (proposals/looks.md, step 5).** The library maps `calls.arrow`,
+`figures.arrow` and `plots.arrow`, gives the block and the PDK that their
+metadata states, a plot's table by the file that `plots.arrow` names, refusing
+one outside the directory, each plot of a call with its row, and a column's
+unit; `open_runfile` finds the tables by a target's runfiles path, for a
+project's own test or binary that takes them as data. `<name>_python` is a
+`py_binary` whose main the macro generates to name the tables by their runfiles
+path, so that it needs no argument of its own under `bazel run`, as a test's
+data, or from bazel-bin with its runfiles built, and depends on the tables, so
+that one command builds and reads them. `bazel run` runs a program in its
+runfiles, so a script's relative path is resolved against the directory that
+`bazel run` started in, `BUILD_WORKING_DIRECTORY`, as the datasheet's and the
+tables' renderer resolve their outputs, and the script runs there, its own
+directory first on its path, as `python script.py` runs it: a file that it
+writes lands beside the user, and it imports a module beside it. Its tests are
+of the fixture look that a wildcard builds (ledare/tests/look_test,
+`pyarrow_test` and `python_test`); the guide's examples are held to the checker
+by their `<name>_check` and to the guide's text by a test that compares them
+(framework_tests/private/looks/guide). *Rejected:* the tables' path as the
+binary's `args` (lost where the binary runs as data or from bazel-bin); a
+script's path resolved in the runfiles (`bazel run`'s working directory, where
+no user's script is); the script run in the runfiles (what it writes would land
+in Bazel's output tree); a reader of the look's own in the library (PyArrow
+reads the format).
 
 ## The runner
 
