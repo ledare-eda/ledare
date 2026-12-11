@@ -341,9 +341,10 @@ Steps 1 to 3 don't depend on each other beyond step 0.
    first pin's is refused with the name to write.
 2. **Sign-off's items.** `X1/M3`, `X1/mid`, `X1/M1+M2`, in the items' crate, the
    exceptions' validator, the checks, their reports and goldens, the tables and
-   the sign-off and layout views. An item of the former spelling gets the error
-   of an item of no form, which shows the form to write, as a dotted probe does
-   since #410. This repository's exceptions files are rewritten.
+   the sign-off and layout views. An item of the former spelling has no refusal
+   of its own: it gets the error of an item of no form, which shows the form to
+   write, as a dotted probe does since #410. This repository's exceptions files
+   are rewritten.
 3. **Vector labels.** `v(DUT/X1/mid)`, the plot format's version, the pool
    gate's listing.
 4. **A MOSFET's terminal's voltage.** A probe and a look's `v` take a terminal;
@@ -358,10 +359,8 @@ Steps 1 to 3 don't depend on each other beyond step 0.
    and plate's device; the extraction keeps a point of each passive; the places
    match by position; a terminal of a passive that shares its nets is read, and
    a look's meter takes a passive's terminal after layout.
-7. **The docs and a migration note.** Every public guide; one page that gives
-   each former spelling and its new one, for a downstream project's bump (the
-   ADC's `bump-no-migration-guide-for-symbolic-block-macros` asked for one of an
-   earlier break). This file moves to `done/`.
+7. **The docs.** Every public guide that a step hasn't already brought along.
+   This file moves to `done/`.
 
 ## What it changes of the decisions
 
@@ -390,19 +389,23 @@ Steps 1 to 3 don't depend on each other beyond step 0.
 
 The user's, of 2026-12-10 and 2026-12-11:
 
-1. What makes a good design decides, not how much text changes; breaks of the
-   authored formats are accepted.
-2. The dot is no separator of instances, as a net's name holds it (built since,
-   as #410).
-3. `/` for "inside", `.` for "terminal of", no colon in a name.
-4. One name for a net everywhere, stricter than one per file.
-5. A voltage is read where it is named, with the change of an unlabelled net's
-   reading that it brings.
-6. A terminal of several units reads their mean without the author asking.
-7. Vector labels follow the same spelling.
-8. `+` between a group's members ("that sounds better" than a comma; a colon was
-   considered).
-9. The whole of it is built, passives among it, not the gates first.
+01. What makes a good design decides, not how much text changes; breaks of the
+    authored formats are accepted.
+02. The dot is no separator of instances, as a net's name holds it (built since,
+    as #410).
+03. `/` for "inside", `.` for "terminal of", no colon in a name.
+04. One name for a net everywhere, stricter than one per file.
+05. A voltage is read where it is named, with the change of an unlabelled net's
+    reading that it brings.
+06. A terminal of several units reads their mean without the author asking.
+07. Vector labels follow the same spelling.
+08. `+` between a group's members ("that sounds better" than a comma; a colon
+    was considered).
+09. The whole of it is built, passives among it, not the gates first.
+10. No former spelling gets a refusal of its own, for a time or for good: each
+    gets the error that its place gives a text of no form.
+11. No migration page: the public guides state the spellings, and the one
+    downstream project moves by the commits.
 
 ## Open
 
