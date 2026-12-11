@@ -1121,6 +1121,44 @@ a name and refusing collisions (rejects existing fixtures such as `Ckeep` beside
 letters such as `XDUT` and `VVDD` and PDK MOSFET forms `XM1`/`MM1` into every
 label).
 
+**A session's deck is run by hand by a tool of its own, each ngspice PDK's
+`<simulator>_session_deck`, outside every build and every solver action's key:
+it finds a session's request on disk, writes its deck with the PDK's models, and
+runs the bundled ngspice on the deck as edited, writing each raw file's plots as
+Arrow files with ngspice's names.** Agents of a downstream project unpacked
+requests by hand, again and again, to perturb a simulation: coupling capacitors
+removed, `.ic` and `uic`, `reltol`, `method=gear` or SPARSE, floating nodes tied
+through 1 GΩ, a transient extended, an aborted activity run again from time 0.
+Each found its request by size, decoded its protobuf with a varint reader of its
+own, built the PDK's models with `--remote_download_outputs=all` and ran
+ngspice outside its environment. The tool
+(ledare/toolbox/ngspice/session_deck, docs/simulations.md, "Running a session's
+deck by hand") does that once: `list` walks a directory for pools' directories
+of requests, `<pool>/<set>_requests_<stage>/<digest>.binpb`, which every kind of
+pool shares (ledare/spec/simulation.bzl, `_compiled_stage`), and reads each
+pool's indexes and simulations for what each session holds; `deck` fills the
+placeholders as the kernel does; `run` gives ngspice the kernel's environment
+and converts every raw file of the directory, whatever its name, through the
+writer that the kernel uses (`waveforms_write`). The program is built per PDK by
+`ngspice_simulator` (ledare/toolbox/ngspice/defs.bzl), with the runfiles paths
+of the bundled ngspice and the PDK's sets of models, so that building it brings
+the models to disk however a cache answered the pools; a pool's requests that a
+cache answered come to disk by the pool's build with `--remote_download_regex`,
+which the tool prints. It links the kernel's crates of protobufs, words and
+writing as they are and changes none, so no solver action's key holds it
+(//ledare/toolbox/ngspice:kernel_closure_test), and nothing reads or caches what
+it writes: its results find a cause and are no evidence for a spec or sign-off.
+*Rejected:* loosening the kernel to run an edited deck (the kernel is in every
+solver action's key, and its strictness, the compiler's commands alone, each
+plot held to its request's table, each statement bound to the request's
+analyses, is what makes a pool's results trustworthy); Ledare's names and units
+in the tool's Arrow files (an edited deck's saves are in no request's table, so
+they have none, and one rule for every vector reads more plainly than names that
+change with the edit); one program for every PDK given the models' directory
+(the models of a cached pool aren't on disk, which was the downstream agents'
+second step by hand); and a proposal (the tool changes nothing that a build
+reads, and its design fits in this entry).
+
 ## Running bench measurements in Bazel
 
 Decisions on the toolbox's ngspice compile program (`ngspice_compile`, on the

@@ -1,0 +1,467 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! The session's lookup by a digest's prefix, the deck's placeholders, the
+//! raw files' conversion, of any name, of several plots and of text, and a
+//! run's deadline, with a stand-in for ngspice.
+
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use arrow_array::Float64Array;
+use arrow_ipc::reader::FileReader;
+
+use super::find::{Request, requests_directory};
+use super::raw::{self, SOURCE_KEY};
+use super::run::{Ngspice, run};
+use super::{Bundle, Failure, Lookup, command, filled, lookup, model_files, spiceinit};
+
+/// A directory of the test's own, empty.
+fn scratch(name: &str) -> PathBuf {
+    let base = std::env::var_os("TEST_TMPDIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    let directory = base.join(format!("session_deck_{name}"));
+    let _ = fs::remove_dir_all(&directory);
+    fs::create_dir_all(&directory).unwrap();
+    directory
+}
+
+fn request(digest: &str, set: &str, pool: &str) -> Request {
+    Request {
+        digest: digest.to_string(),
+        path: PathBuf::from(format!("{pool}/{set}_requests_0/{digest}.binpb")),
+        pool: PathBuf::from(pool),
+        set: set.to_string(),
+        stage: 0,
+        size: 1,
+    }
+}
+
+fn digest(start: &str) -> String {
+    format!("{start}{}", "0".repeat(64 - start.len()))
+}
+
+#[test]
+fn a_prefix_of_one_digest_finds_its_session() {
+    let requests = [
+        request(&digest("ab12"), "ordinary", "a"),
+        request(&digest("ab34"), "ordinary", "a"),
+        request(&digest("cd"), "mismatch", "a"),
+    ];
+    assert_eq!(lookup(&requests, "ab1"), Ok(&requests[0]));
+    assert_eq!(lookup(&requests, "c"), Ok(&requests[2]));
+    assert_eq!(lookup(&requests, &digest("ab34")), Ok(&requests[1]));
+}
+
+#[test]
+fn a_prefix_of_one_digest_in_several_pools_is_one_session() {
+    // The same request in two pools holds the same bytes.
+    let requests = [
+        request(&digest("ab12"), "ordinary", "a"),
+        request(&digest("ab12"), "ordinary", "b"),
+    ];
+    assert_eq!(lookup(&requests, "ab"), Ok(&requests[0]));
+}
+
+#[test]
+fn a_prefix_of_several_digests_or_sets_is_refused_naming_each() {
+    let requests = [
+        request(&digest("ab12"), "ordinary", "a"),
+        request(&digest("ab12"), "ordinary", "b"),
+        request(&digest("ab34"), "ordinary", "a"),
+        request(&digest("ab12"), "mismatch", "a"),
+    ];
+    assert_eq!(
+        lookup(&requests, "ab"),
+        Err(Lookup::Ambiguous(vec![
+            &requests[0],
+            &requests[2],
+            &requests[3]
+        ]))
+    );
+}
+
+#[test]
+fn a_prefix_of_no_digest_is_unknown() {
+    let requests = [request(&digest("ab12"), "ordinary", "a")];
+    assert_eq!(lookup(&requests, "ac"), Err(Lookup::Unknown));
+    assert_eq!(lookup(&[], "a"), Err(Lookup::Unknown));
+}
+
+#[test]
+fn a_directory_of_requests_names_its_set_and_stage() {
+    assert_eq!(
+        requests_directory("ordinary_requests_0"),
+        Some(("ordinary".to_string(), 0))
+    );
+    assert_eq!(
+        requests_directory("mismatch2_requests_13"),
+        Some(("mismatch2".to_string(), 13))
+    );
+    for name in [
+        "ordinary_requests",
+        "ordinary_requests_",
+        "_requests_0",
+        "Ordinary_requests_0",
+        "2x_requests_0",
+        "ordinary_requests_0a",
+    ] {
+        assert_eq!(requests_directory(name), None, "{name}");
+    }
+}
+
+#[test]
+fn the_placeholders_are_filled_as_the_kernel_fills_them() {
+    let deck = "title\n.include \"@LEDARE_MODELS@/design.ngspice\"\n\
+                .lib \"@LEDARE_MODELS@/sm141064.ngspice\" typical\n\
+                .control\nwrite @LEDARE_OUTPUT@/0_0.raw v(out)\n\
+                op >& @LEDARE_OUTPUT@/ledare_capture.log\n.endc\n.end\n";
+    assert_eq!(
+        filled(deck, Path::new("/models/ordinary")),
+        "title\n.include \"/models/ordinary/design.ngspice\"\n\
+         .lib \"/models/ordinary/sm141064.ngspice\" typical\n\
+         .control\nwrite ./0_0.raw v(out)\n\
+         op >& ./ledare_capture.log\n.endc\n.end\n"
+    );
+    assert_eq!(
+        model_files(deck),
+        vec!["design.ngspice".to_string(), "sm141064.ngspice".to_string()]
+    );
+    assert_eq!(
+        spiceinit(&[
+            "set ngbehavior=hsa".to_string(),
+            "set num_threads=1".to_string()
+        ]),
+        "set ngbehavior=hsa\nset num_threads=1\n"
+    );
+}
+
+/// A binary raw plot: its header and its points' values.
+fn binary_plot(name: &str, complex: bool, vectors: &[(&str, &str)], values: &[f64]) -> Vec<u8> {
+    let width = vectors.len() * if complex { 2 } else { 1 };
+    let mut data = format!(
+        "Title: a deck\nDate: today\nPlotname: {name}\nFlags: {}\nNo. Variables: {}\n\
+         No. Points: {}\nVariables:\n",
+        if complex { "complex" } else { "real" },
+        vectors.len(),
+        values.len() / width
+    )
+    .into_bytes();
+    for (index, (vector, kind)) in vectors.iter().enumerate() {
+        data.extend_from_slice(format!("\t{index}\t{vector}\t{kind}\n").as_bytes());
+    }
+    data.extend_from_slice(b"Binary:\n");
+    for value in values {
+        data.extend_from_slice(&value.to_le_bytes());
+    }
+    data
+}
+
+/// An Arrow file's columns' names, its values by column, and its schema's
+/// metadata's value of `key`.
+fn read_back(path: &Path, key: &str) -> (Vec<String>, Vec<Vec<f64>>, Option<String>) {
+    let reader = FileReader::try_new(File::open(path).unwrap(), None).unwrap();
+    let schema = reader.schema();
+    let names: Vec<String> = schema.fields().iter().map(|f| f.name().clone()).collect();
+    let metadata = schema.metadata().get(key).cloned();
+    let mut columns = vec![Vec::new(); names.len()];
+    for batch in reader {
+        let batch = batch.unwrap();
+        for (column, values) in columns.iter_mut().enumerate() {
+            let array = batch
+                .column(column)
+                .as_any()
+                .downcast_ref::<Float64Array>()
+                .unwrap();
+            values.extend(array.values().iter().copied());
+        }
+    }
+    (names, columns, metadata)
+}
+
+#[test]
+fn a_raw_file_of_any_name_and_of_several_plots_is_converted_plot_by_plot() {
+    let directory = scratch("several");
+    let mut data = binary_plot(
+        "Transient Analysis",
+        false,
+        &[
+            ("time", "time"),
+            ("v(out)", "voltage"),
+            ("i(vdd)", "current"),
+        ],
+        &[0.0, 1.0, -1e-3, 1e-9, 0.5, f64::from_bits(1)],
+    );
+    data.extend(binary_plot(
+        "AC Analysis",
+        true,
+        &[("frequency", "frequency"), ("v(out)", "voltage")],
+        &[1e3, 0.0, 0.25, -0.5],
+    ));
+    fs::write(directory.join("my own name.raw"), &data).unwrap();
+    let mut written = HashSet::new();
+    let converted = raw::convert(&directory, "my own name.raw", &mut written).unwrap();
+    assert_eq!(
+        converted
+            .iter()
+            .map(|file| (file.arrow.as_str(), file.plot.as_str(), file.points))
+            .collect::<Vec<_>>(),
+        vec![
+            ("my own name.0.arrow", "Transient Analysis", 2),
+            ("my own name.1.arrow", "AC Analysis", 1),
+        ]
+    );
+    let (names, columns, source) = read_back(&directory.join("my own name.0.arrow"), SOURCE_KEY);
+    assert_eq!(names, ["time", "v(out)", "i(vdd)"]);
+    assert_eq!(source.as_deref(), Some("my own name.raw, plot 0"));
+    assert_eq!(columns[0], [0.0, 1e-9]);
+    assert_eq!(columns[1], [1.0, 0.5]);
+    // Bit for bit, a subnormal too.
+    assert_eq!(columns[2][1].to_bits(), 1);
+    let (names, columns, _) = read_back(&directory.join("my own name.1.arrow"), SOURCE_KEY);
+    assert_eq!(
+        names,
+        [
+            "real(frequency)",
+            "imag(frequency)",
+            "real(v(out))",
+            "imag(v(out))"
+        ]
+    );
+    assert_eq!(columns, [[1e3], [0.0], [0.25], [-0.5]]);
+}
+
+#[test]
+fn a_raw_file_of_one_plot_is_its_name_as_arrow() {
+    let directory = scratch("one");
+    fs::write(
+        directory.join("op.raw"),
+        binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]),
+    )
+    .unwrap();
+    let converted = raw::convert(&directory, "op.raw", &mut HashSet::new()).unwrap();
+    assert_eq!(converted[0].arrow, "op.arrow");
+    assert_eq!(
+        read_back(&directory.join("op.arrow"), SOURCE_KEY).1,
+        [[0.7]]
+    );
+}
+
+#[test]
+fn a_raw_file_cut_short_gives_its_whole_points() {
+    let directory = scratch("cut");
+    let mut data = binary_plot(
+        "Transient Analysis",
+        false,
+        &[("time", "time"), ("v(out)", "voltage")],
+        &[0.0, 1.0, 1e-9, 2.0, 2e-9, 3.0],
+    );
+    // Within the third point's second value.
+    data.truncate(data.len() - 4);
+    fs::write(directory.join("cut.raw"), &data).unwrap();
+    let converted = raw::convert(&directory, "cut.raw", &mut HashSet::new()).unwrap();
+    assert_eq!((converted[0].points, converted[0].declared), (2, 3));
+    assert_eq!(
+        read_back(&directory.join("cut.arrow"), SOURCE_KEY).1,
+        [vec![0.0, 1e-9], vec![1.0, 2.0]]
+    );
+}
+
+#[test]
+fn a_raw_file_written_as_text_is_converted() {
+    let directory = scratch("text");
+    // Each point's index after a space, each value after a tab, and an
+    // empty line after each point, as ngspice writes them.
+    let text = concat!(
+        "Title: a deck\nPlotname: AC Analysis\nFlags: complex\nNo. Variables: 2\n",
+        "No. Points: 2\nVariables:\n\t0\tfrequency\tfrequency grid=3\n",
+        "\t1\tv(out)\tvoltage\nValues:\n",
+        " 0\t1.0e+03,0.0e+00\n\t5.0e-01,-2.5e-01\n\n",
+        " 1\t1.0e+04,0.0e+00\n\t1.0e-01,-3.0e-01\n\n",
+        "Title: a deck\nPlotname: Operating Point\nFlags: real\nNo. Variables: 1\n",
+        "No. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\nValues:\n 0\t7.0e-01\n\n",
+    );
+    fs::write(directory.join("text.raw"), text).unwrap();
+    let converted = raw::convert(&directory, "text.raw", &mut HashSet::new()).unwrap();
+    assert_eq!(converted.len(), 2);
+    let (_, columns, _) = read_back(&directory.join("text.0.arrow"), SOURCE_KEY);
+    assert_eq!(
+        columns,
+        [
+            vec![1e3, 1e4],
+            vec![0.0, 0.0],
+            vec![0.5, 0.1],
+            vec![-0.25, -0.3]
+        ]
+    );
+    assert_eq!(
+        read_back(&directory.join("text.1.arrow"), SOURCE_KEY).1,
+        [[0.7]]
+    );
+}
+
+#[test]
+fn a_plot_whose_file_another_raw_file_takes_is_refused() {
+    let directory = scratch("taken");
+    let plot = binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]);
+    let mut two = plot.clone();
+    two.extend(&plot);
+    fs::write(directory.join("a.raw"), two).unwrap();
+    fs::write(directory.join("a.0.raw"), &plot).unwrap();
+    let mut written = HashSet::new();
+    raw::convert(&directory, "a.0.raw", &mut written).unwrap();
+    let error = raw::convert(&directory, "a.raw", &mut written).unwrap_err();
+    assert!(
+        error.contains("a.0.arrow is another raw file's too"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_header_that_lists_other_than_it_declares_is_refused() {
+    let mut data = binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]);
+    let text = String::from_utf8_lossy(&data).replace("No. Variables: 1", "No. Variables: 2");
+    data = text.into_bytes();
+    let error = raw::read(&data).unwrap_err();
+    assert!(
+        error.contains("declares 2 variables and lists 1"),
+        "{error}"
+    );
+}
+
+/// The deadlines of a run of a stand-in that doesn't end, each tried after
+/// the one before ran out before the stand-in wrote its file.
+const DEADLINES: [Duration; 4] = [
+    Duration::from_millis(500),
+    Duration::from_secs(2),
+    Duration::from_secs(8),
+    Duration::from_secs(16),
+];
+
+/// A stand-in for ngspice, a shell script of `body`.
+fn stand_in(directory: &Path, body: &str) -> Ngspice {
+    let program = directory.join("ngspice");
+    fs::write(&program, format!("#!/bin/sh\n{body}\n")).unwrap();
+    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    Ngspice {
+        program,
+        environment: vec![("PATH".into(), "/usr/bin:/bin".into())],
+    }
+}
+
+#[test]
+fn a_run_past_its_deadline_is_killed_and_its_raw_files_converted() {
+    let directory = scratch("deadline");
+    let bin = scratch("deadline_bin");
+    let plot = bin.join("plot.raw");
+    fs::write(
+        &plot,
+        binary_plot(
+            "Transient Analysis",
+            false,
+            &[("time", "time"), ("v(out)", "voltage")],
+            &[0.0, 1.0, 1e-9, 2.0],
+        ),
+    )
+    .unwrap();
+    // It states the analysis's start, writes a raw file and doesn't end.
+    let ngspice = stand_in(
+        &bin,
+        &format!(
+            "echo \"ledare-status: tran started $LEDARE_STATUS $HOME\" >&2\n\
+             echo partial; cp '{}' ./partial.raw\nexec sleep 60",
+            plot.display()
+        ),
+    );
+    fs::write(directory.join("deck.cir"), "a deck\n.end\n").unwrap();
+    // A raw and an Arrow file of an earlier run are removed.
+    fs::write(directory.join("earlier.raw"), b"").unwrap();
+    fs::write(directory.join("earlier.arrow"), b"").unwrap();
+    // The stand-in writes its file before the deadline unless the machine is
+    // loaded, when the run is tried again with a longer one.
+    let mut ran = None;
+    for deadline in DEADLINES {
+        let begun = Instant::now();
+        let tried = run(&ngspice, &directory, Some(deadline)).unwrap();
+        assert!(begun.elapsed() < deadline + Duration::from_secs(30));
+        let wrote = !tried.converted.is_empty();
+        ran = Some(tried);
+        if wrote {
+            break;
+        }
+    }
+    let ran = ran.unwrap();
+    assert_eq!(ran.status, None);
+    assert_eq!(
+        ran.statements,
+        [format!(
+            "ledare-status: tran started 1 {}",
+            directory.display()
+        )]
+    );
+    assert!(ran.unconverted.is_empty(), "{:?}", ran.unconverted);
+    assert_eq!(
+        ran.converted
+            .iter()
+            .map(|file| file.arrow.as_str())
+            .collect::<Vec<_>>(),
+        ["partial.arrow"]
+    );
+    assert!(!directory.join("earlier.raw").exists());
+    assert!(!directory.join("earlier.arrow").exists());
+    let log = fs::read_to_string(directory.join("ngspice.log")).unwrap();
+    assert!(log.contains("partial\n"), "{log}");
+}
+
+#[test]
+fn a_run_that_ngspice_ends_gives_its_exit_status() {
+    let directory = scratch("ended");
+    let bin = scratch("ended_bin");
+    let ngspice = stand_in(
+        &bin,
+        "[ \"$1\" = -b ] && [ \"$2\" = deck.cir ] || exit 9\n\
+         echo 'ledare-status: tran aborted 106' >&2\n\
+         echo 'doAnalyses: TRAN:  Timestep too small' >&2\nexit 1",
+    );
+    fs::write(directory.join("deck.cir"), "a deck\n.end\n").unwrap();
+    let ran = run(&ngspice, &directory, None).unwrap();
+    assert_eq!(ran.status.and_then(|status| status.code()), Some(1));
+    assert_eq!(ran.statements, ["ledare-status: tran aborted 106"]);
+    assert_eq!(ran.errors, ["doAnalyses: TRAN:  Timestep too small"]);
+    assert!(ran.converted.is_empty());
+}
+
+#[test]
+fn a_directory_without_a_deck_runs_nothing() {
+    let directory = scratch("no_deck");
+    let ngspice = stand_in(&scratch("no_deck_bin"), "exit 0");
+    let error = run(&ngspice, &directory, None).unwrap_err();
+    assert!(error.to_string().contains("holds no deck.cir"), "{error}");
+}
+
+#[test]
+fn a_wrong_command_line_is_a_usage_error() {
+    let bundle = Bundle {
+        ngspice: "",
+        model_sets: "",
+        simulator: "//pdk:ngspice",
+    };
+    let usage = |arguments: &[&str]| {
+        matches!(
+            command(&bundle, arguments.iter().map(|a| a.into()).collect()),
+            Err(Failure::Usage(_))
+        )
+    };
+    assert!(usage(&[]));
+    assert!(usage(&["simulate"]));
+    assert!(usage(&["run"]));
+    assert!(usage(&["deck", "ab12"]));
+    assert!(usage(&["deck", "not hexadecimal", "directory"]));
+    for timeout in ["0", "-1", "nan", "1e400", "1e300", "soon"] {
+        assert!(usage(&["run", "--timeout-s", timeout, "directory"]), "{timeout}");
+    }
+}

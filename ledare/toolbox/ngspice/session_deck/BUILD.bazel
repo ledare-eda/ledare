@@ -1,0 +1,136 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+# A session's deck by hand (docs/simulations.md, "Running a session's deck by
+# hand"; decisions/netlists_and_simulation.md, "A session's deck is run by
+# hand by a tool of its own, ..."): the crate `session_deck`, which each PDK's
+# `<simulator>_session_deck` builds with the PDK's sets of models
+# (ledare/toolbox/ngspice/defs.bzl), and a Python of Ledare's PyArrow and
+# numpy to read what it writes. No solver action's key holds any of it: the
+# kernel links none of it (//ledare/toolbox/ngspice:kernel_closure_test).
+
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+load("//ledare:language_versions.bzl", "PYTHON_VERSION", "RUST_EDITION")
+load("//ledare/spec:simulation.bzl", "compiled_pool")
+load("//LICENSES:lint.bzl", "license_check")
+load("//tools/proto:binary_proto.bzl", "binary_proto")
+
+package(default_package_metadata = ["//LICENSES:gpl_3_0_only"])
+
+# The program's main, which each PDK's `<simulator>_session_deck` compiles
+# with its own runfiles paths (defs.bzl).
+exports_files(
+    ["main.rs"],
+    visibility = ["//visibility:public"],
+)
+
+rust_library(
+    name = "session_deck",
+    srcs = [
+        "find.rs",
+        "lib.rs",
+        "raw.rs",
+        "run.rs",
+        "tests.rs",
+    ],
+    crate_root = "lib.rs",
+    edition = RUST_EDITION,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare/sim:index_rust_proto",
+        "//ledare/sim:simulations_rust_proto",
+        "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/waveforms:writer",
+        "//ledare/toolbox/ngspice:request_rust_proto",
+        "//ledare/toolbox/ngspice/words",
+        "@crates//:buffa",
+        "@crates//:lexopt",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
+# The lookup by a digest's prefix, the placeholders, the command line, the
+# raw files' conversion and a run's deadline, with a stand-in for ngspice.
+# About 1 s, half a second of it the deadline's; on a loaded machine the
+# deadline's run is tried again at 2, 8 and 16 s (tests.rs, `DEADLINES`),
+# 27 s at most, which small's 60 s holds.
+rust_test(
+    name = "session_deck_unit_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":session_deck",
+    edition = RUST_EDITION,
+    deps = [
+        "@arrow_crates//:arrow-array",
+        "@arrow_crates//:arrow-ipc",
+    ],
+)
+
+# A Python of Ledare's PyArrow and numpy, which runs a script or a line on a
+# run's directory, as a look's `<name>_python` runs one on its tables.
+# Public: `@ledare//ledare/toolbox/ngspice/session_deck:python`.
+py_binary(
+    name = "python",
+    srcs = ["python.py"],
+    python_version = PYTHON_VERSION,
+    visibility = ["//visibility:public"],
+    deps = [
+        "//ledare/spec/look:python",
+        "@pypi//numpy",
+        "@pypi//pyarrow",
+    ],
+)
+
+# A pool of an RC filter's transient and AC sweep, two sessions, compiled and
+# solved by gf180mcuD's programs, for session_deck_test: its directory as a
+# pool's, `pool/`, its simulations' file in it too.
+binary_proto(
+    name = "simulations_0",
+    testonly = True,
+    src = "simulations_0.txtpb",
+    out = "pool/simulations_0.binpb",
+    message = "ledare.sim.StageSimulations",
+    proto = "//ledare/sim:simulations_proto",
+)
+
+compiled_pool(
+    name = "pool",
+    pdk = "//pdks/gf180mcuD",
+    simulations = [":simulations_0"],
+)
+
+# gf180mcuD's program, run as a build leaves it, on the pool above: `list`
+# names each session's simulations; an unedited deck's run gives its
+# session's plots bit for bit; a deck of a control section of its own runs;
+# an aborted transient's partial plot is converted; and the program finds
+# ngspice and the models beside itself, as when it is run from bazel-bin.
+# About 2 s, most of it ngspice's.
+py_test(
+    name = "session_deck_test",
+    size = "small",
+    srcs = ["session_deck_test.py"],
+    data = [
+        ":pool_plan_0",
+        ":pool_results_0",
+        ":python",
+        ":simulations_0",
+        "//pdks/gf180mcuD:ngspice_session_deck",
+    ],
+    env = {
+        "PYTHON_RLOCATION": "$(rlocationpath :python)",
+        "SESSION_DECK_RLOCATION": "$(rlocationpath //pdks/gf180mcuD:ngspice_session_deck)",
+    },
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/toolbox/ngspice:request_py_pb2",
+        "@pypi//numpy",
+        "@pypi//pyarrow",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+license_check(name = "license_query")

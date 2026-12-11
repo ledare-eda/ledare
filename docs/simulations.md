@@ -295,7 +295,9 @@ In an extracted netlist, the usual cause of an operating-point failure is a net
 with no DC path in that bias state — for example a node isolated between two off
 switches, or the inner node of a NAND or NOR stack whose series devices are cut
 off. Inspect the bias state, switch configuration or floating subcircuit rather
-than relying on a transient fallback.
+than relying on a transient fallback. To try a net tied through 1 GΩ, an `.ic`
+or another solver, run the session's deck by hand
+([Running a session's deck by hand](#running-a-sessions-deck-by-hand)).
 
 ## When an analysis doesn't complete
 
@@ -355,6 +357,207 @@ A call of a seed's transient that aborted gives ngspice's words as its error:
 session 5997f0bf0878...: doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.
 tran simulation(s) aborted
 ```
+
+To find why it aborted, run its session's deck by hand with
+[a tool of its own](#running-a-sessions-deck-by-hand): the session is the
+digest that the error names.
+
+## Running a session's deck by hand
+
+A failed, aborted or surprising simulation often needs its deck perturbed to
+find a cause: a coupling capacitor removed, an `.ic` and `uic` added, another
+`reltol`, `method=gear` or SPARSE tried, a floating node tied through 1 GΩ, a
+transient extended, or an aborted analysis run again from time 0. Each PDK of
+the ngspice simulator has a program for that, `<simulator>_session_deck`, which
+`ngspice_simulator` declares beside the simulator ([pdks.md](pdks.md#simulator)):
+`@ledare//pdks/gf180mcuD:ngspice_session_deck` and
+`@ledare//pdks/sky130A:ngspice_session_deck`. It finds a session's request on
+disk, writes the request's deck into a directory with the PDK's models, and runs
+Ledare's own ngspice on that deck, edited however you like, reading its raw
+files as Arrow files.
+
+Its results are for finding a cause, not evidence for a spec or sign-off.
+Nothing reads them, no build caches them, and the solver's checks don't apply to
+what it runs. A cause found by hand becomes a change of the block, its bench or
+its spec, which the block's check then simulates. A look reads what a pool
+simulated and never runs a session ([looks.md](looks.md)).
+
+### Building it once
+
+Build the program once with its runfiles, then call the built binary, so that a
+loop of edits doesn't wait for the Bazel lock that a long `bazel test` holds:
+
+```sh
+bazel build --build_runfile_links @ledare//pdks/gf180mcuD:ngspice_session_deck
+SD=$PWD/bazel-bin/external/ledare+/pdks/gf180mcuD/ngspice_session_deck
+```
+
+In Ledare's own repository the program is
+`bazel-bin/pdks/gf180mcuD/ngspice_session_deck`. Its runfiles hold the bundled
+ngspice and the PDK's sets of models, `ordinary` and `mismatch`, so building it
+brings the models to disk, though a disk or remote cache answered every pool
+that uses them. Built without `--build_runfile_links`, it doesn't find ngspice,
+and says so. `bazel run @ledare//pdks/gf180mcuD:ngspice_session_deck -- ...`
+works too, and
+`bazel run --script_path=sd.sh @ledare//pdks/gf180mcuD:ngspice_session_deck`
+writes a script that runs it without Bazel; that script reads a relative path
+from the directory where `bazel run` wrote it, so give it absolute paths.
+
+### Finding a session
+
+A session is named by its request's digest, 64 hexadecimal digits:
+
+- **A look's tables** name each call's session (`calls.arrow`'s `session`
+  column, and `abort`, `<session>/<file>`), and `<name>_plan` lists the first
+  round's sessions ([looks.md](looks.md#the-tables)).
+- **A failing build** names it: a call of an aborted analysis gives
+  `session 5997f0bf0878...:` before ngspice's words, and a solver action's
+  progress and failure name its request, `<digest>.binpb`.
+- **`list`** lists the sessions on disk, under `bazel-bin` or under a directory
+  that you name, a pool's, a look's, or a block's package. Each with its pool,
+  its set of models and its stage, its request's size, whether its result is on
+  disk and which analyses ngspice aborted, and the simulations that the pool's
+  indexes name it for:
+
+```text
+$ $SD list bazel-bin/blocks/inverter
+pool blocks/inverter/inverter_gf180mcuD_simulations
+  0262affd1b2e3842069d98699c7a8ff234cd9739c7c480e32489ba156c0b344c  ordinary stage 0  2897 bytes  result
+      static_levels/12/curve/0 #0
+  2080774638190feafa5ec2958a46f8ab817323e3cf1290e70eb03823503fec4c  ordinary stage 0  2911 bytes  result
+      delay/0/delay/0 #0
+      delay/0/energy/0 #0
+...
+```
+
+It reaches every kind of pool alike: a block's spec pools, a look's own pool and
+sign-off's electromigration, hot-carrier and symmetry pools. A simulation is
+named by its invocation and its position, and by its name where its type gave
+one.
+
+A pool whose compile action a disk or remote cache answered leaves its requests
+in the cache: Bazel downloads only what a build asks for. `list` and `deck` then
+find nothing and print the command that brings them to disk, the pool's target
+built again with its requests, indexes and results' protobufs downloaded:
+
+```sh
+bazel build --remote_download_regex='.*/([a-z][a-z0-9]*_requests_[0-9]+/[0-9a-f]{64}\.binpb|(compiled|simulations)_[0-9]+\.binpb|solve/[a-z][a-z0-9]*_results/[0-9a-f]{64}/session\.binpb)$' //blocks/inverter:inverter_gf180mcuD_simulations
+```
+
+The pool's target is its directory under `bazel-bin/<package>/`: a block's
+`<block>_<pdk>_simulations` and `<block>_<pdk>_postlayout_simulations`, a
+sign-off pool such as `<block>_<pdk>_electromigration_simulations`, or a look's
+`<look>_simulations`. Building the test or the look that reads the pool, with
+the same flag, works too. No simulation runs again: the cache answers each one.
+
+### Writing the deck
+
+```sh
+$SD deck 2080774638 runs/delay0
+```
+
+`deck` finds the request whose digest begins with the prefix, under `bazel-bin`
+or the directory given with `--in`, and refuses a prefix that begins none or
+several, listing those. A request's path works in place of a prefix, as does a
+look's `abort`. It writes `deck.cir` and `.spiceinit` into the directory, which
+must be empty or absent unless you give `--force`. The deck's models are the
+absolute path of the session's set in the program's runfiles, and its outputs
+are written to `.`, where ngspice runs, as the solver writes them for the
+session. A session of another PDK is refused, naming the model files that the
+program's PDK lacks; `--models <directory>` names a set of models yourself.
+
+### Editing the deck
+
+Edit anything: the netlist, the control section, or a control section entirely
+of your own, `tran 1n 20n` and `write mine.raw v(out)`. Nothing holds the deck
+to the commands that Ledare's compiler writes, its file names or its plots.
+
+The control section sets ngspice's options after the netlist is read: before
+each analysis it sets `option reltol=...`, `option method=trap` or `gear`, and
+`option sparse` or `option klu`. A `.options` line that you add to the netlist
+is read first, so the control section's `option` lines override it. Edit those
+lines, or add your own `option` before the analysis. The deck's `.spiceinit`,
+the PDK's startup lines such as `set ngbehavior=hsa`, applies as it does for the
+solver.
+
+### Running it
+
+```sh
+$SD run runs/delay0
+$SD run --timeout-s 600 runs/delay0
+```
+
+`run` runs the bundled ngspice on the directory's `deck.cir` in that directory,
+with the environment that the solver gives it: cleared, `HOME` the directory, so
+that ngspice reads its `.spiceinit`, and the bundled ngspice's statements of
+each analysis on. It first removes the `*.raw` and `*.arrow` files of an earlier
+run, keeps what ngspice writes in `ngspice.log`, and prints ngspice's
+statements, its error lines and its exit status:
+
+```text
+ledare-status: tran started
+ledare-status: tran completed
+ledare-status: write ./0_0.raw
+ledare-status: end
+ledare-status: write ./0_op.raw
+ngspice exited with status 0; its log: ngspice.log
+wrote 0_0.arrow of 0_0.raw: "Transient Analysis", 6 vectors, 1622 points
+wrote 0_op.arrow of 0_op.raw: "Operating Point", 5 vectors, 1 points
+```
+
+Then every `*.raw` file in the directory, whatever its name, is written as Arrow
+files, `<name>.arrow` of a file of one plot and `<name>.<n>.arrow` of each plot
+of a file of several. Their columns are ngspice's vectors by ngspice's names
+(`time`, `v(out)`, `i(vvdd)`), with no units, and a complex plot's are two
+columns of each vector, `real(v(out))` and `imag(v(out))`, as in a pool's.
+
+An aborted analysis is a result, not a failure of the program: its statement
+says so (`ledare-status: tran aborted 106`), ngspice exits with status 1, and
+the plot that the deck wrote of it holds what ngspice stored. `--timeout-s`
+kills ngspice past its deadline and converts the raw files that it wrote by
+then, of a file cut short its whole points. The program exits with status 1
+only where it can't run ngspice or convert a raw file, and 2 on a wrong command
+line.
+
+An unedited deck gives the session's own values, bit for bit. A pool's Arrow
+files hold the same columns in the same order, named by Ledare's names
+(`i(VDD)` for ngspice's `i(vvdd)`), which the request's tables map.
+
+### Reading the results
+
+Ledare pins PyArrow and numpy, so reading the Arrow files needs nothing
+installed. `@ledare//ledare/toolbox/ngspice/session_deck:python` runs a Python
+script, or a line given with `-c`, with both, and the run's directory, absolute,
+as `sys.argv[1]`, as a look's `<name>_python` does
+([looks.md](looks.md#name_python)):
+
+```sh
+bazel run @ledare//ledare/toolbox/ngspice/session_deck:python -- runs/delay0 -c '
+import sys, pyarrow.ipc as ipc
+t = ipc.open_file(sys.argv[1] + "/0_0.arrow").read_all()
+print(t.column("v(out)").to_numpy()[-1])'
+```
+
+A relative path, the directory's or a script's, is the directory's where the
+command started, and a script runs there. Built once with
+`--build_runfile_links`, it runs without Bazel, as
+`bazel-bin/external/ledare+/ledare/toolbox/ngspice/session_deck/python runs/delay0 read.py`.
+
+### Its limits
+
+- **It is not a build.** Its results are on disk only, and they are no evidence
+  for a spec, a sign-off check or a report.
+- **It runs what you give it.** The solver refuses commands that Ledare's
+  compiler doesn't write and holds each plot to its request's table; this
+  program checks neither, so a deck that the solver would refuse runs here.
+- **Its names are ngspice's.** A vector that you save is in no request's table,
+  so no Ledare name or unit is given to any.
+- **Its models are the program's build's.** The deck names the models' absolute
+  path under `bazel-out`; a build that changes the PDK's models changes them
+  under the deck. Write the deck again after such a build.
+- **A session is all its members.** A session of several operating points,
+  merged ([Bazel ownership and caching](#bazel-ownership-and-caching)), or of a
+  Monte Carlo chunk's seeds, runs every member's analyses in its one deck.
 
 ## Bazel ownership and caching
 
