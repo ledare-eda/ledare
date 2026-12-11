@@ -1791,8 +1791,10 @@ pub struct Comparison {
     /// index, its state or a plot's marker, in words.
     pub compile_diffs: Vec<String>,
     /// Each stage's file of simulations that differs only in its
-    /// simulations' names (`unnamed_simulations_sha256` equal on both
-    /// sides), in words: no compile program reads a name, so it passes.
+    /// simulations' names, in words: `unnamed_simulations_sha256` equal on
+    /// both sides, or, where exactly one listing gives none, that listing's
+    /// raw digest equal to the other's unnamed digest. No compile program
+    /// reads a name, so it passes.
     pub name_diffs: Vec<String>,
 }
 

@@ -493,9 +493,11 @@ fn inspect_pool_lists_each_stages_plan_and_compile_actions_files() {
 
 /// A stage's files of simulations that differ only in their simulations'
 /// names, which no compile program reads, pass the gate and are reported
-/// apart; files that differ otherwise fail it, and so does a name-only
-/// change against a listing written before the unnamed digest was
-/// (proposals/looks.md, step 10).
+/// apart: where both listings give the unnamed digest and it is equal, or
+/// where one listing, written before the unnamed digest was, gives none and
+/// its raw digest equals the other's unnamed digest, its file holding no
+/// name. Files that differ otherwise fail it, and so does a change where
+/// neither listing gives the unnamed digest (proposals/looks.md, step 10).
 #[test]
 fn files_of_simulations_that_differ_only_in_names_pass_and_others_fail() {
     let dir = TestDir::new("names");
