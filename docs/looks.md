@@ -893,6 +893,9 @@ exported whole.
 - **Without a window, every stored row is exported.**
 - **A window outside what a plot stored is refused** when the table is written,
   with the range that was stored, as is a window in seconds over an AC plot.
+- **Of a plot that is cut short**, of an analysis that aborted or followed an
+  abort, the window keeps the rows that were stored within it, and none where
+  the abort came before its start; it isn't refused.
 - **A window changes no simulation.** It is applied when the table is written;
   ngspice simulated from 0 whatever a look exports.
 
@@ -1086,8 +1089,13 @@ block, `ledare.look.block`, as `//blocks/strongarm:strongarm`, and the PDK,
 | `corner`, `passive_corner`, `temperature`, `supply`, each axis of the block's own, `gradient` | The condition as the spec wrote it: the temperature in degC, the supply as a fraction of the nominal, an axis in the unit that its field states. `gradient` is a gradient's case, else null. |
 | `simulated_corner`, `simulated_passive_corner`, `simulated_temperature`, `simulated_supply`, `simulated_<axis>`, `simulated_gradient` | The condition as it was simulated, which differs where an instance states `at = pvt(...)`, and of an activity's in the passive corner where one simulation stands for several conditions. |
 | `seed` | The Monte Carlo sample's seed, or null. |
-| `status` | `measured`, or `refused` where the type's extraction refused the call; an activity's, which no type extracts, is `measured`. |
-| `error` | The refusal's words, or null. |
+| `status` | `measured`; `refused` where the type's extraction refused the call; `aborted` where an analysis of one of the call's simulations aborted; or `failed after` where its analyses only followed an abort in the same reading of the circuit, which may be another call's. A call of several simulations is `aborted` where any of them is. An activity's, which no type extracts, is `measured` where its simulation completed. `aborted` and `failed after` come once the simulator records a failed analysis in its session: until then a simulation that fails fails its pool's build ([What a look builds](#what-a-look-builds)). |
+| `error` | The refusal's words, ngspice's of an abort, or null. |
+| `log` | Of `aborted` and `failed after`, the tail of the simulator's log; else null. |
+| `abort` | Of `failed after`, the plot of the analysis that aborted, `<session>/<file>`, its session's digest and its file there; else null. |
+
+A call that failed has no figures: its type isn't asked to measure what a failed
+simulation stored.
 
 **`figures.arrow`.** A row for each field of each measured call's result, as its
 measurement type extracted it, so that `decision_time` stands beside the
@@ -1111,11 +1119,12 @@ waveform that it was read of.
 | `simulation` | The simulation's place among the call's simulations of that stage. |
 | `name` | The name that the simulation's type gave it, `"fine scan"`, or null where it gave none ([Names](#names)). |
 | `analysis` | The analysis's place among the simulation's, or null of a capture. |
-| `role` | `tran`, `ac`, `dc`, `op`, `noise` or `noise_totals`, or `capture`, the operating point that a simulation kept, of a query of the bias point. |
+| `role` | `tran`, `ac`, `dc`, `op`, `noise` or `noise_totals`; `shunt`, the second run of the AC analysis of a type that breaks a loop, beside its first run's `ac`, both of one analysis; or `capture`, the operating point that a simulation kept, of a query of the bias point. |
 | `seed` | The plot's Monte Carlo seed, or null. |
 | `session` | Its solver session's digest. |
 | `rows` | Its rows, within the query's window. |
-| `file` | Its table, `plots/<n>.arrow`, or null of a noise analysis's plots and of a query without columns. |
+| `outcome` | What became of its analysis: `completed`, `aborted`, or `failed after`, as of a call's status. Of a capture, of the reading of the circuit that kept it. |
+| `file` | Its table, `plots/<n>.arrow`, or null of a noise analysis's plots, of a query without columns and of a plot of no rows. |
 | `solved` | Of a capture, 1 where its operating point was found and 0 where it wasn't, its table's values then NaN; null of an analysis's plot. |
 
 **`plots/<n>.arrow`.** One query's columns and window of one stored plot, in the
@@ -1259,8 +1268,10 @@ A test's query reads the block's spec pool, which the block's spec check builds:
   about 1.5 MB of files for the StrongARM's spec pool.
 - **A simulation that fails fails the pool's build, and so the look's**, as it
   fails the check
-  ([simulations.md](simulations.md#when-an-analysis-doesnt-complete)). A look
-  can't show what ngspice stored of an aborted analysis yet.
+  ([simulations.md](simulations.md#when-an-analysis-doesnt-complete)), until the
+  simulator records a failed analysis in its session. Then the call is `aborted`
+  or `failed after` in `calls.arrow`, with ngspice's words and the log's tail,
+  and its plots hold what ngspice stored ([The tables](#the-tables)).
 
 ## Keeping a look
 
@@ -1466,10 +1477,11 @@ search's later stages have it.
 
 A look doesn't do these yet:
 
-- **A failed call's status.** A simulation that fails fails its pool's build,
-  and so the look's ([What a look builds](#what-a-look-builds)); a status that
-  keeps what ngspice stored of the analysis, and a window over a cut-short plot,
-  come with it.
+- **A failed call's tables.** The tables read a failed call's status and what
+  ngspice stored of its analyses, `aborted` and `failed after`, but the
+  simulator doesn't record a failed analysis in its session yet: a simulation
+  that fails fails its pool's build, and so the look's
+  ([What a look builds](#what-a-look-builds)).
 - **A device's terminal current in a test's query or a query that simulates**,
   which no check saves.
 - **The block and the PDK in a plot's table's metadata**, which `calls.arrow`,

@@ -44,8 +44,11 @@
 //!   each column, a computed one's too, a placeholder, as a plot's table
 //!   holds no null; and the listing lists no device. Its terms are still
 //!   found by the bindings.
-//!
-//! The marking of a capture that follows an aborted analysis is step 12's.
+//! - **A capture that follows an aborted analysis in its reading of the
+//!   circuit**, which its session records as failed after it, is read as
+//!   stored, NaN in each column where ngspice stored none of it, and its row
+//!   of `plots.arrow` says what became of it, `failed after`
+//!   (proposals/looks.md, step 11); a session records it from step 12.
 
 use std::collections::BTreeMap;
 
@@ -54,7 +57,7 @@ use result_rust_proto::ledare::sim::Devices;
 use sim_capture::Join;
 use spec_format::{CURRENT, VOLTAGE};
 use spec_runner::results::Opened;
-use spec_runner::stages::{Labels, Session};
+use spec_runner::stages::{Labels, Outcome, Session};
 use waveforms_read::Waveforms;
 use waveforms_write::{Plot, Vector};
 
@@ -200,6 +203,14 @@ impl Reading<'_> {
             )
         })?;
         let seed = (simulated.located.seed > 0).then_some(simulated.located.seed);
+        // A capture that followed an abort in its reading of the circuit is
+        // read as stored, its row saying so (proposals/looks.md, "A failed
+        // simulation is its call's status").
+        let cut = session.cut_short(capture);
+        let outcome = super::outcome_of(match cut {
+            Some(failed) => Outcome::Failed(failed),
+            None => Outcome::Completed,
+        });
         let file = if self.columns.is_empty() {
             None
         } else {
@@ -211,6 +222,7 @@ impl Reading<'_> {
                         &session,
                         capture,
                         devices.solved,
+                        cut.is_some(),
                         &found_labels,
                         files,
                     )?;
@@ -230,6 +242,7 @@ impl Reading<'_> {
             seed,
             session: session.name().to_string(),
             rows: 1,
+            outcome,
             file,
             solved: Some(devices.solved),
         };
@@ -263,19 +276,21 @@ impl Reading<'_> {
     /// `file`, the vectors of their terms labelled `labels`, none of the
     /// testbench's ground, into a new file of `files`: one row, each column
     /// of its terms' one value, the ground's 0 V, NaN of each where its
-    /// operating point wasn't found, as `solved` says; the file's path
-    /// within the tables; or why the capture can't be read or lacks a
-    /// vector, or a column doesn't check.
+    /// operating point wasn't found, as `solved` says, or, of a capture
+    /// `cut` short, where ngspice stored none of it; the file's path within
+    /// the tables; or why the capture can't be read or lacks a vector, or a
+    /// column doesn't check.
     fn write_capture(
         &self,
         session: &Session,
         file: &str,
         solved: bool,
+        cut: bool,
         labels: &[Option<&str>],
         files: &mut Files,
     ) -> Result<String, String> {
         let plot = if solved {
-            Some(self.opened_capture(session, file)?)
+            self.opened_capture(session, file, cut)?
         } else {
             None
         };
@@ -301,10 +316,16 @@ impl Reading<'_> {
             })?;
             let stored = &plot.vectors()[index];
             let series = real(plot, index).map_err(|why| format!("{}: {why}", self.named()))?;
-            let value = series
-                .first()
-                .copied()
-                .ok_or_else(|| format!("{}: its capture's plot stored no row", self.named()))?;
+            let value = match (series.first(), cut) {
+                (Some(&value), _) => value,
+                (None, true) => f64::NAN,
+                (None, false) => {
+                    return Err(format!(
+                        "{}: its capture's plot stored no row",
+                        self.named()
+                    ));
+                }
+            };
             kinds.insert(term.column(), stored.kind.clone());
             read.insert(
                 term.column(),
@@ -354,20 +375,28 @@ impl Reading<'_> {
         Ok(name)
     }
 
-    /// The capture's plot in `session`'s file `file`; or why there is none.
-    fn opened_capture(&self, session: &Session, file: &str) -> Result<Waveforms, String> {
-        match session.plot(file) {
-            Ok(Some(Opened::Plot(plot))) => Ok(plot),
-            Ok(Some(Opened::Empty)) => Err(format!(
+    /// The capture's plot in `session`'s file `file`, as stored where it is
+    /// `cut` short, none where ngspice stored none of it; or why there is
+    /// none.
+    fn opened_capture(
+        &self,
+        session: &Session,
+        file: &str,
+        cut: bool,
+    ) -> Result<Option<Waveforms>, String> {
+        match (session.plot_as_stored(file), cut) {
+            (Ok(Some(Opened::Plot(plot))), _) => Ok(Some(plot)),
+            (Ok(Some(Opened::Empty) | None), true) => Ok(None),
+            (Ok(Some(Opened::Empty)), false) => Err(format!(
                 "{}: its capture {file} is of no bytes",
                 self.named()
             )),
-            Ok(None) => Err(format!(
+            (Ok(None), false) => Err(format!(
                 "{}: {} has no capture {file}",
                 self.named(),
                 session.name()
             )),
-            Err(why) => Err(format!("{}: {why}", self.named())),
+            (Err(why), _) => Err(format!("{}: {why}", self.named())),
         }
     }
 }

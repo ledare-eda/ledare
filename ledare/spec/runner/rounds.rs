@@ -13,15 +13,20 @@
 //! an extraction after what its session read back of each finger's stress
 //! is found to be what its netlist states, as `data_of` finds it.
 //!
+//! A call whose last stage's simulation failed, as its session records it
+//! (`stages::failure`), is failed (proposals/looks.md, step 11): its type
+//! isn't asked; its search's advance ends it failed, keeping its history,
+//! which the next round's plan marks (`PreparedInvocation.failed`) while
+//! the round's other calls go on; and its extraction is its error, in
+//! ngspice's words.
+//!
 //! A call is named by its id, `<test>/<index>/<measure>/<sample>`, its
 //! plan's invocation's; the first round's calls (`Requests`) hold each call's
 //! parameters, fixture name and view, and its compile inputs (`CompileInputs`)
 //! hold the PDK, full fixtures and per-call conditions, which advances,
 //! extractions, decoding and the deck compiler read.
 
-use std::collections::BTreeMap;
-
-use std::collections::HashMap;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use buffa::{Message, MessageField};
 use preparation_rust_proto::ledare::spec::{Preparation, PreparedInvocation, Simulated};
@@ -33,7 +38,7 @@ use crate::compile;
 use crate::lookup::LookupCache;
 use crate::protocol::{self, request::Call, response::Outcome};
 use crate::readback;
-use crate::results::Unread;
+use crate::results::{Failed, Unread};
 use crate::stages::{self, Stages, decoded, read_back};
 
 /// The error that the last round gives where a measurement isn't done or a
@@ -242,8 +247,12 @@ pub fn saving(
 /// (`stages::read_back`), and each plot opened of its Arrow file and named
 /// by the labels that its bindings give its fixture's names and its planned
 /// probes (`stages::decoded`), naming the plot and each series' vector's
-/// position there; or why they can't be given: the data's, or the
-/// machine's, which no call's refusal may hold.
+/// position there; or why they can't be given: the data's; the
+/// simulation's, where a session records an analysis of one of them as
+/// failed (`stages::failure`), in its words, an abort's before those of an
+/// analysis that followed one (`stages::worse`), so that the call is
+/// failed whatever its other simulations read; or the machine's, which no
+/// call's refusal may hold.
 pub fn stage_results(
     invocation: &PreparedInvocation,
     first: &First,
@@ -257,8 +266,20 @@ pub fn stage_results(
         .ok_or_else(|| Unread::Data(format!("{} simulated no stage", invocation.id)))?;
     let simulated = stages.each(last.stage, &last.simulations)?;
     let mut found = Vec::with_capacity(simulated.len());
-    for simulation in &simulated {
+    // The failure that the call's error gives, and the simulation of it.
+    let mut failed: Option<(usize, Failed)> = None;
+    for (at, simulation) in simulated.iter().enumerate() {
         let session = stages.session(simulation.member, false)?;
+        if let Some(failure) = stages::failure(simulation, &session) {
+            let kept = failed.as_ref().map(|(_, kept)| kept.clone());
+            if stages::worse(kept.clone(), failure) != kept {
+                failed = Some((at, failure.clone()));
+            }
+            continue;
+        }
+        if failed.is_some() {
+            continue;
+        }
         let problems = read_back(simulation, &session)?;
         let label = format!("{}: session {}", invocation.id, simulation.member.key);
         if let Some(why) = readback::refusal(&problems, &label) {
@@ -274,33 +295,65 @@ pub fn stage_results(
             .map_err(Unread::Data)?;
         found.push(decoded(simulation, &session, &lookup)?);
     }
+    if let Some((at, failure)) = failed {
+        return Err(Unread::Failed(stages::failed_error(
+            &simulated[at],
+            &failure,
+        )));
+    }
     Ok(found)
+}
+
+/// A round's advances (`advances`): each type's calls, by its name, and
+/// the calls that ended failed, each with its error, in ngspice's words,
+/// as `Responses`, which the round's plan marks failed (`gathered`).
+#[derive(Debug, Default)]
+pub struct Advanced {
+    pub calls: BTreeMap<String, protocol::Requests>,
+    pub failed: protocol::Responses,
 }
 
 /// The round after `previous`'s calls: of each of its invocations that
 /// isn't complete, a search's, an advance of its last stage, from its state
 /// and its last stage's decoded results (`stage_results`), by
-/// each type's name; none of a type that has none. Fails where a result
-/// can't be read, doesn't decode, or doesn't read back what its netlist
-/// states, as a Python pool's planning fails.
+/// each type's name; none of a type that has none; and of each whose last
+/// stage's simulation failed, which its type isn't asked of, its error
+/// (`Advanced::failed`), the round's other calls going on. Fails where a
+/// result can't be read, doesn't decode, or doesn't read back what its
+/// netlist states, as a Python pool's planning fails.
 pub fn advances(
     previous: &Preparation,
     first: &First,
     stages: &Stages,
-) -> Result<BTreeMap<String, protocol::Requests>, String> {
-    let mut calls = BTreeMap::new();
+) -> Result<Advanced, String> {
+    let mut found = Advanced::default();
     let mut lookups = LookupCache::new();
     for invocation in previous.invocations.iter().filter(|i| !i.complete) {
+        let results = match stage_results(invocation, first, stages, &mut lookups) {
+            Ok(results) => results,
+            Err(Unread::Failed(why)) => {
+                found.failed.responses.push(protocol::Response {
+                    id: invocation.id.clone(),
+                    outcome: Some(Outcome::Error(why)),
+                    ..Default::default()
+                });
+                continue;
+            }
+            Err(why) => return Err(why.to_string()),
+        };
         let advance = protocol::Advance {
             state: invocation.state.clone(),
-            results: stage_results(invocation, first, stages, &mut lookups)
-                .map_err(|why| why.to_string())?,
+            results,
             stage: invocation.stages,
             ..Default::default()
         };
-        first.add(&mut calls, &invocation.id, Call::Advance(Box::new(advance)))?;
+        first.add(
+            &mut found.calls,
+            &invocation.id,
+            Call::Advance(Box::new(advance)),
+        )?;
     }
-    Ok(calls)
+    Ok(found)
 }
 
 /// A round's plan and its stage's simulations, which the PDK's compile
@@ -325,15 +378,20 @@ pub struct Round {
 /// and each saving the nets of a look's that the call's compile inputs name
 /// and its type doesn't probe ([`saving`]), none of a spec's call, each
 /// invocation's history given the stage and its simulations' positions.
-/// The invocations are sorted by their ids, and the identity of `first`
-/// carried on. With `last`, the pool's last round, it refuses a measurement
-/// that isn't done and a simulation planned. Fails with every call's error,
-/// as a Python pool's planning fails.
+/// An invocation of `failed`, whose last stage's simulation failed, which
+/// the advance asked its type nothing of, ends failed: complete, marked
+/// failed and its history kept, advanced no further (proposals/looks.md,
+/// step 11). The invocations are sorted by their ids, and the identity of
+/// `first` carried on. With `last`, the pool's last round, it refuses a
+/// measurement that isn't done and a simulation planned, and accepts one
+/// that ended failed. Fails with every call's error, as a Python pool's
+/// planning fails.
 pub fn gathered(
     previous: Option<&Preparation>,
     first: &First,
     types: &[MeasurementType],
     responses: &BTreeMap<String, protocol::Response>,
+    failed: &BTreeSet<String>,
     last: bool,
     stage: u32,
 ) -> Result<Round, Vec<String>> {
@@ -348,6 +406,26 @@ pub fn gathered(
         return Err(vec![
             "the previous plan is another pool's, of other calls".to_string(),
         ]);
+    }
+    // Each call that ended failed is one that the previous plan advances.
+    let advanced: BTreeSet<&str> = previous
+        .map(|previous| {
+            previous
+                .invocations
+                .iter()
+                .filter(|invocation| !invocation.complete)
+                .map(|invocation| invocation.id.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    for id in failed {
+        if !advanced.contains(id.as_str()) {
+            errors.push(format!(
+                "{id} ended failed, and the previous plan advances no such call"
+            ));
+        } else if responses.contains_key(id) {
+            errors.push(format!("{id} ended failed, and its type answered it"));
+        }
     }
     let max_stages = |id: &str| -> Result<(bool, u32), String> {
         let (name, _) = first.call(id)?;
@@ -412,6 +490,14 @@ pub fn gathered(
             for invocation in &previous.invocations {
                 let mut invocation = invocation.clone();
                 if invocation.complete {
+                    invocations.push((invocation, None));
+                    continue;
+                }
+                if failed.contains(&invocation.id) {
+                    // Its last stage's simulation failed: it ends there,
+                    // complete, as nothing advances it, its history kept.
+                    invocation.failed = true;
+                    invocation.complete = true;
                     invocations.push((invocation, None));
                     continue;
                 }
@@ -579,7 +665,11 @@ fn planned<'r>(
 /// its last stage's results (`stage_results`), a search's with its end's
 /// state; and the calls refused, each with why, as `Responses`, of a result
 /// that the data doesn't give or that doesn't read back what its netlist
-/// states, which the report records as the test's error. Fails where the filesystem fails to give a result
+/// states, and of a simulation that failed, in ngspice's words, whose type
+/// isn't asked, which the report records as the test's error. A call that
+/// ended failed (`PreparedInvocation.failed`) is refused so, its last
+/// stage being the one that failed; one whose sessions record no failure is
+/// refused as the data's. Fails where the filesystem fails to give a result
 /// (`Unread::Io`), so that Bazel caches no refusal of the machine's.
 pub fn extractions(
     plan: &Preparation,
@@ -593,7 +683,16 @@ pub fn extractions(
         if !invocation.complete {
             return Err(format!("{}: {EXCEEDED}", invocation.id));
         }
+        let refuse = |why: String| protocol::Response {
+            id: invocation.id.clone(),
+            outcome: Some(Outcome::Error(why)),
+            ..Default::default()
+        };
         match stage_results(invocation, first, stages, &mut lookups) {
+            Ok(_) if invocation.failed => refused.responses.push(refuse(format!(
+                "{} ended failed, and its last stage's sessions record no failure",
+                invocation.id
+            ))),
             Ok(found) => {
                 let state = MessageField::from(
                     invocation
@@ -609,11 +708,7 @@ pub fn extractions(
                 };
                 first.add(&mut calls, &invocation.id, Call::Extract(Box::new(extract)))?;
             }
-            Err(Unread::Data(why)) => refused.responses.push(protocol::Response {
-                id: invocation.id.clone(),
-                outcome: Some(Outcome::Error(why)),
-                ..Default::default()
-            }),
+            Err(Unread::Data(why) | Unread::Failed(why)) => refused.responses.push(refuse(why)),
             Err(Unread::Io(why)) => return Err(format!("{}: {why}", invocation.id)),
         }
     }

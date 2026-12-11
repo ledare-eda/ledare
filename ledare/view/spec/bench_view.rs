@@ -413,6 +413,7 @@ fn run() -> Result<(), String> {
                     simulations: pending.simulations,
                     results: pending.results,
                     compile_inputs: pending.first,
+                    failed: Default::default(),
                 }),
                 figures: pending.figures,
                 block_under_test: match pending.block_under_test {

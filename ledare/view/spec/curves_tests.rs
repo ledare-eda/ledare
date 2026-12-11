@@ -160,6 +160,7 @@ fn pool_of(name: &str, calls: Vec<Planned>) -> Pool {
         simulations,
         results,
         compile_inputs: Vec::new(),
+        failed: Default::default(),
     }
 }
 
@@ -388,6 +389,7 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
         simulations: Vec::new(),
         results: Vec::new(),
         compile_inputs: Vec::new(),
+        failed: Default::default(),
     };
     assert!(
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
@@ -1736,6 +1738,7 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
         simulations: simulations_files,
         results,
         compile_inputs: Vec::new(),
+        failed: Default::default(),
     };
 
     // 1. Direct check of the selection step (`Reader::shown`).
@@ -1905,4 +1908,44 @@ spec(
     let named: Vec<String> = all.iter().map(Call::id).collect();
     assert_eq!(named, ["response/0/gain/0", "response/1/gain/0"]);
     assert!(first.contains(&call("response", 1, "gain")));
+}
+
+/// A call whose simulation failed, as its session records it, gives its
+/// error in place of its curves, in ngspice's words, whatever its plot
+/// stored; a call that ran beside it in its session, which completed, gives
+/// its curves (proposals/looks.md, "What reads it").
+#[test]
+fn a_failed_call_gives_its_error_in_place_of_its_curves() {
+    use spec_runner::results::{Failed, Fate};
+
+    let aborted = "doAnalyses: TRAN:  Timestep too small; time = 3e-09";
+    let mut pool = pool_of(
+        "curves_failed",
+        vec![
+            tran_call("t/0/m/0", "shared", transient(10, 1.0)),
+            tran_call("t/1/m/0", "shared", transient(4, 2.0)),
+        ],
+    );
+    pool.failed.insert(
+        "shared".to_string(),
+        vec![Failed {
+            plots: vec![stages_testing::file(1, 0, "tran")],
+            fate: Fate::Aborted,
+            words: aborted.to_string(),
+            log: String::new(),
+        }],
+    );
+    // SAFETY: the test's own directories, which nothing else writes while it reads them.
+    let found = unsafe {
+        read(
+            &pool,
+            &[call("t", 0, "m"), call("t", 1, "m")],
+            &BTreeSet::new(),
+            usize::MAX,
+        )
+    };
+    assert_eq!(found.calls[0].error, "");
+    assert_eq!(found.calls[0].analyses.len(), 1);
+    assert_eq!(found.calls[1].error, format!("session shared: {aborted}"));
+    assert!(found.calls[1].analyses.is_empty());
 }

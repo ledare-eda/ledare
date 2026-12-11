@@ -19,8 +19,11 @@
 //!   its netlist, its test, none but of a test's query, its measure, none of
 //!   an activity's, its activity, none but of an activity's, its condition
 //!   as the spec, the query or the use writes it and as its pool simulated
-//!   it, its seed, and its status, `measured` or `refused`, with the
-//!   error's words;
+//!   it, its seed, and its status, `measured`, `refused`, or, where its
+//!   session records an analysis of a simulation of it as failed, `aborted`
+//!   or `failed after` (proposals/looks.md, step 11), with the error's
+//!   words, of a failure the log's tail, and of `failed after` the plot of
+//!   the abort that it followed;
 //! - `figures.arrow`, a row for each field of each measured call's result,
 //!   as `spec_fields` walks it: its path as a spec writes it, its
 //!   kind, its value, a quantity's number and unit, a number, a boolean as
@@ -29,9 +32,12 @@
 //!   stage, its simulation's place among the call's simulations of that
 //!   stage, its analysis's place among the simulation's and its role, as a
 //!   noise analysis writes two plots, its spectrum, `noise`, and its totals,
-//!   `noise_totals`: the name that its simulation's type gave it, none where
-//!   it gave none (proposals/looks.md, step 10), its seed, its session's
-//!   digest, its rows, and its file,
+//!   `noise_totals`, and a simulation that breaks a loop two of its AC
+//!   analysis, its series run's, `ac`, and its shunt run's, `shunt`, each
+//!   with what became of it (step 11): the name that its simulation's type
+//!   gave it, none where it gave none (proposals/looks.md, step 10), its
+//!   seed, its session's digest, its rows, what became of its analysis,
+//!   `completed`, `aborted` or `failed after` (step 11), and its file,
 //!   which a noise analysis's plots and the plots of a query without
 //!   columns don't have; and of a capture, whether its operating point was
 //!   found, `solved`, 1 or 0, none of an analysis's plot;
@@ -64,6 +70,10 @@
 //! No row is thinned. A window keeps the solver's rows from the last at or
 //! before its start to the first at or after its stop, of a transient's
 //! time or an AC analysis's frequency; a plot of neither is exported whole.
+//! Of a plot that is cut short, of an analysis that failed, a table holds
+//! the rows that were stored within the window, none where the abort came
+//! before its start, and none where ngspice wrote none (a walk of the
+//! simulation's analyses, `stages::walk`, which goes on past each).
 //! What the look's check can't prove it holds here, each by the query's
 //! name: a term that a call's simulation doesn't save, a window of another
 //! axis than a call's plot's or outside what the plot stored, columns of
@@ -78,6 +88,7 @@ use std::path::{Path, PathBuf};
 use entries_rust_proto::ledare::ElectromigrationEntries;
 use entries_rust_proto::ledare::electromigration_entries::Stored as Entry;
 use pdk_rust_proto::ledare::Pdk;
+use preparation_rust_proto::ledare::spec::Simulated as History;
 use spec_fields::leaves;
 use spec_fixtures::conditions::Condition;
 use spec_fixtures::load::Loaded;
@@ -85,8 +96,8 @@ use spec_format::columns::value_formulas;
 use spec_format::model::{Bench, Look, Spec};
 use spec_format::{At, Formulas};
 use spec_runner::figures::{ExpectedResults, decode_result};
-use spec_runner::results::Opened;
-use spec_runner::stages::{Labels, Session, Simulated, role};
+use spec_runner::results::{Failed, Fate, Opened};
+use spec_runner::stages::{self, Labels, Outcome, Session, Simulated, role};
 use waveforms_read::{Series, Values as Vectors, Waveforms};
 use waveforms_table::{Column, Table, Values, write_table};
 use waveforms_write::{Plot, Vector, write_columns};
@@ -145,6 +156,95 @@ struct CallRow<'c> {
     simulated: &'c Condition,
     seed: Option<u32>,
     error: Option<String>,
+    /// Where its session records an analysis of one of its simulations as
+    /// failed, what failed, which its status is.
+    failed: Option<CallFailure>,
+}
+
+/// What failed of a call: whether an analysis of its simulations aborted,
+/// or its analyses only followed an abort in the same reading of the
+/// circuit; ngspice's words of the abort, the tail of the log, and of one
+/// that followed, the abort's plot, `<session>/<file>`, which may be
+/// another call's or another test's (proposals/looks.md, "The tables").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CallFailure {
+    pub aborted: bool,
+    pub words: String,
+    pub log: String,
+    pub abort: Option<String>,
+}
+
+impl CallFailure {
+    /// Of `failed`, an analysis of a simulation of the call in the session
+    /// `session`.
+    fn of(failed: &Failed, session: &str) -> CallFailure {
+        let (aborted, abort) = match &failed.fate {
+            Fate::Aborted => (true, None),
+            Fate::After { abort } => (false, abort.first().map(|file| format!("{session}/{file}"))),
+        };
+        CallFailure {
+            aborted,
+            words: failed.words.clone(),
+            log: failed.log.clone(),
+            abort,
+        }
+    }
+
+    /// Its status in `calls.arrow`.
+    fn status(&self) -> &'static str {
+        if self.aborted { ABORTED } else { FAILED_AFTER }
+    }
+}
+
+/// What became of an analysis, as `plots.arrow` and `calls.arrow` say it.
+const COMPLETED: &str = "completed";
+const ABORTED: &str = "aborted";
+const FAILED_AFTER: &str = "failed after";
+
+/// What became of an analysis of `outcome`, as `plots.arrow` says it.
+fn outcome_of(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Completed => COMPLETED,
+        Outcome::Failed(Failed {
+            fate: Fate::Aborted,
+            ..
+        }) => ABORTED,
+        Outcome::Failed(_) => FAILED_AFTER,
+    }
+}
+
+/// What failed of a call whose simulations are those of each stage of
+/// `history`, in `stored`'s stages: of the first analysis that a session
+/// records as failed (`stages::failure`), an abort before an analysis that
+/// followed one (`stages::worse`), as a call of several simulations is
+/// aborted where any of them is; none where each completed. Of the data or
+/// the machine, why its stages or sessions can't be read.
+pub(crate) fn call_failure(
+    stored: &Stored,
+    history: &[History],
+) -> Result<Option<CallFailure>, String> {
+    let mut failed: Option<Failed> = None;
+    let mut found = None;
+    for entry in history {
+        for simulated in stored
+            .stages
+            .each(entry.stage, &entry.simulations)
+            .map_err(|why| why.to_string())?
+        {
+            let session = stored
+                .stages
+                .session(simulated.member, false)
+                .map_err(|why| why.to_string())?;
+            if let Some(failure) = stages::failure(&simulated, &session) {
+                let chosen = stages::worse(failed.clone(), failure);
+                if chosen != failed {
+                    found = Some(CallFailure::of(failure, session.name()));
+                    failed = chosen;
+                }
+            }
+        }
+    }
+    Ok(found)
 }
 
 impl<'c> CallRow<'c> {
@@ -173,6 +273,7 @@ impl<'c> CallRow<'c> {
             simulated: &call.simulated,
             seed: call.seed,
             error,
+            failed: None,
         }
     }
 
@@ -192,6 +293,26 @@ impl<'c> CallRow<'c> {
             simulated: &call.simulated,
             seed: None,
             error: None,
+            failed: None,
+        }
+    }
+
+    /// Its status: of what failed of it, `aborted` or `failed after`; else
+    /// `refused` where its extraction was, and `measured`.
+    fn status(&self) -> &'static str {
+        match (&self.failed, &self.error) {
+            (Some(failed), _) => failed.status(),
+            (None, Some(_)) => "refused",
+            (None, None) => "measured",
+        }
+    }
+
+    /// Its error's words: of what failed of it, ngspice's; else its
+    /// extraction's refusal.
+    fn error(&self) -> Option<String> {
+        match &self.failed {
+            Some(failed) => Some(failed.words.clone()),
+            None => self.error.clone(),
         }
     }
 }
@@ -240,6 +361,9 @@ struct PlotRow {
     seed: Option<u32>,
     session: String,
     rows: usize,
+    /// What became of its analysis, or of a capture, of the reading that
+    /// it keeps (`outcome_of`).
+    outcome: &'static str,
     file: Option<String>,
     /// Of a capture, whether its operating point was found, as its listing
     /// says; none of an analysis's plot.
@@ -469,13 +593,10 @@ fn query_rows<'c>(
             }
             Err(why) => Some(why),
         };
-        calls.push(CallRow::of_call(
-            name,
-            call,
-            asked.own,
-            given.extracted,
-            error,
-        ));
+        let mut row = CallRow::of_call(name, call, asked.own, given.extracted, error);
+        row.failed = call_failure(stored, &invocation.history)
+            .map_err(|why| vec![fault(format!("call {}: {why}", call.id))])?;
+        calls.push(row);
         let mut every = Vec::new();
         for entry in &invocation.history {
             for (place, &position) in entry.simulations.iter().enumerate() {
@@ -657,8 +778,10 @@ impl Reading<'_> {
 
     /// The rows of the simulation's plots, each of its query, `query`, its
     /// files written into `files`, each stored plot's in a range of rows
-    /// once of what its columns read alike at every row, by `named`; or why
-    /// it can't be read.
+    /// once of what its columns read alike at every row, by `named`, each
+    /// analysis's as a walk of them reaches it (`stages::walk`), with what
+    /// became of it: of one that failed, the rows that were stored, none
+    /// where ngspice wrote none; or why it can't be read.
     fn plots(
         &self,
         stored: &Stored,
@@ -673,21 +796,18 @@ impl Reading<'_> {
             .map_err(|why| format!("{}: {why}", self.named()))?;
         let labels = Labels::of(simulated).map_err(|why| format!("{}: {why}", self.named()))?;
         let outputs = simulated.located.outputs.as_option();
-        let analyses_files: &[String] = outputs.map_or(&[], |found| found.analyses.as_slice());
         let totals: &[String] = outputs.map_or(&[], |found| found.noise_totals.as_slice());
-        let analyses = &simulated.simulation.analyses;
-        if analyses.len() != analyses_files.len() {
-            return Err(format!(
-                "{}: {} analyses, of which its index names {} plots",
-                self.named(),
-                analyses.len(),
-                analyses_files.len()
-            ));
-        }
+        let walked =
+            stages::walk(simulated, &session).map_err(|why| format!("{}: {why}", self.named()))?;
         let seed = (simulated.located.seed > 0).then_some(simulated.located.seed);
         let mut rows = Vec::new();
-        for (index, (analysis, file)) in analyses.iter().zip(analyses_files).enumerate() {
-            let role = role(analysis).map_err(|why| format!("{}: {why}", self.named()))?;
+        for found in walked {
+            let (index, role, file) = (found.index, found.role, found.file.as_str());
+            // A break's second run's plot is an AC analysis's, read and
+            // windowed as one, under a role of its own.
+            let kind = if role == stages::SHUNT { "ac" } else { role };
+            let outcome = outcome_of(found.outcome);
+            let cut = found.outcome != Outcome::Completed;
             let row = |role: &'static str, rows_of: usize, file: Option<String>| PlotRow {
                 query: query.to_string(),
                 call: self.call.to_string(),
@@ -699,28 +819,45 @@ impl Reading<'_> {
                 seed,
                 session: session.name().to_string(),
                 rows: rows_of,
+                outcome,
                 file,
                 solved: None,
             };
             if role == "noise" {
                 // Its spectrum's and its totals' plots, listed with no file,
                 // as they hold no vector that a term names.
-                let total = totals.get(index).filter(|total| !total.is_empty());
-                for (part, stored) in [("noise", Some(file)), ("noise_totals", total)] {
-                    let Some(stored) = stored else {
-                        continue;
-                    };
-                    let points = self.opened(&session, stored, part)?.points();
-                    rows.push(row(part, points, None));
+                let total = totals
+                    .get(index)
+                    .map(String::as_str)
+                    .filter(|total| !total.is_empty());
+                let spectrum = self.stored(found.plot, &session, file, "noise", cut)?;
+                rows.push(row("noise", spectrum.map_or(0, |plot| plot.points()), None));
+                if let Some(total) = total {
+                    let opened = session.plot_as_stored(total).map_err(|why| why.to_string());
+                    let totals = self.stored(opened?, &session, total, "noise_totals", cut)?;
+                    rows.push(row(
+                        "noise_totals",
+                        totals.map_or(0, |plot| plot.points()),
+                        None,
+                    ));
                 }
                 continue;
             }
-            let plot = self.opened(&session, file, role)?;
+            let Some(plot) = self.stored(found.plot, &session, file, role, cut)? else {
+                // A failed analysis's plot that ngspice never wrote.
+                rows.push(row(role, 0, None));
+                continue;
+            };
             // The window is held to the plot whether the query reads it or
             // not, so that a query without columns refuses what one with
-            // them does.
-            let (first, end) = self.rows(&plot, role)?;
-            if self.columns.is_empty() {
+            // them does; of a plot cut short, it keeps what was stored
+            // within it.
+            let (first, end) = if cut {
+                self.cut_rows(&plot, kind)?
+            } else {
+                self.rows(&plot, kind)?
+            };
+            if self.columns.is_empty() || first == end {
                 rows.push(row(role, end - first, None));
                 continue;
             }
@@ -733,7 +870,7 @@ impl Reading<'_> {
             let written = match named.get(&key) {
                 Some(found) => found.clone(),
                 None => {
-                    let found = self.write(&plot, role, &labels, (first, end), files)?;
+                    let found = self.write(&plot, kind, &labels, (first, end), files)?;
                     named.insert(key, found.clone());
                     found
                 }
@@ -743,21 +880,79 @@ impl Reading<'_> {
         Ok(rows)
     }
 
-    /// The plot of `role` in `session`'s file `file`; or why there is none.
-    fn opened(&self, session: &Session, file: &str, role: &str) -> Result<Waveforms, String> {
-        match session.plot(file) {
-            Ok(Some(Opened::Plot(plot))) => Ok(plot),
-            Ok(Some(Opened::Empty)) => Err(format!(
+    /// The plot of `role` in `session`'s file `file`, `opened` as stored
+    /// (`Session::plot_as_stored`): of an analysis that completed, its plot,
+    /// or why there is none; of one that failed, where `cut`, its plot cut
+    /// short, or none where ngspice wrote none.
+    fn stored(
+        &self,
+        opened: Option<Opened>,
+        session: &Session,
+        file: &str,
+        role: &str,
+        cut: bool,
+    ) -> Result<Option<Waveforms>, String> {
+        match (opened, cut) {
+            (Some(Opened::Plot(plot)), _) => Ok(Some(plot)),
+            (Some(Opened::Empty) | None, true) => Ok(None),
+            (Some(Opened::Empty), false) => Err(format!(
                 "{}: its {role} plot {file} is of no bytes",
                 self.named()
             )),
-            Ok(None) => Err(format!(
+            (None, false) => Err(format!(
                 "{}: {} has no plot {file}",
                 self.named(),
                 session.name()
             )),
-            Err(why) => Err(format!("{}: {why}", self.named())),
         }
+    }
+
+    /// The rows of `plot`, cut short, of `role`, that the window keeps: of
+    /// a transient's or an AC analysis's, those stored within it, from the
+    /// last at or before its start, none where the abort came before its
+    /// start; of a plot of no such axis, or without a window, every row
+    /// that was stored. A window of another axis than the plot's is refused,
+    /// as of a plot that completed (`rows`), and none outside what was
+    /// stored.
+    fn cut_rows(&self, plot: &Waveforms, role: &str) -> Result<(usize, usize), String> {
+        let points = plot.points();
+        let Some(window) = self.window else {
+            return Ok((0, points));
+        };
+        if role != "tran" && role != "ac" {
+            return Ok((0, points));
+        }
+        if let Some(why) = self.other_axis(&window, role) {
+            return Err(why);
+        }
+        let axis = real(plot, 0).map_err(|why| format!("{}: {why}", self.named()))?;
+        match (axis.first(), axis.last()) {
+            (Some(&low), Some(&high)) if high >= window.start && low <= window.stop => {}
+            _ => return Ok((0, 0)),
+        }
+        let first = axis
+            .partition_point(|x| *x <= window.start)
+            .saturating_sub(1);
+        let last = axis.partition_point(|x| *x < window.stop).min(points - 1);
+        Ok((first, last + 1))
+    }
+
+    /// The refusal of `window`, of another axis than the plot of `role`'s,
+    /// a transient's or an AC analysis's; none of one of its axis.
+    fn other_axis(&self, window: &Window, role: &str) -> Option<String> {
+        if window.axis.role() == role {
+            return None;
+        }
+        let unit = window.axis.unit();
+        let (axis, of) = if role == "tran" {
+            ("s", "a transient's time")
+        } else {
+            ("Hz", "an AC analysis's frequency")
+        };
+        Some(format!(
+            "its window is in {unit}, and {} has a {role} plot, whose axis is {of}, in {axis}: narrow the query to the measures of one kind of analysis, usually with measure",
+            self.named()
+        ))
     }
 
     /// The rows of `plot`, of `role`, that the window keeps, from the first
@@ -775,16 +970,8 @@ impl Reading<'_> {
             return Ok((0, points));
         }
         let unit = window.axis.unit();
-        if window.axis.role() != role {
-            let (axis, of) = if role == "tran" {
-                ("s", "a transient's time")
-            } else {
-                ("Hz", "an AC analysis's frequency")
-            };
-            return Err(format!(
-                "its window is in {unit}, and {} has a {role} plot, whose axis is {of}, in {axis}: narrow the query to the measures of one kind of analysis, usually with measure",
-                self.named()
-            ));
+        if let Some(why) = self.other_axis(&window, role) {
+            return Err(why);
         }
         let axis = real(plot, 0).map_err(|why| format!("{}: {why}", self.named()))?;
         let (Some(&low), Some(&high)) = (axis.first(), axis.last()) else {
@@ -1226,18 +1413,17 @@ fn calls_table(rows: &[CallRow]) -> Result<Table, String> {
     ));
     columns.push(Column::new(
         "status",
-        strings(&|row| {
-            Some(
-                if row.error.is_some() {
-                    "refused"
-                } else {
-                    "measured"
-                }
-                .to_string(),
-            )
-        }),
+        strings(&|row| Some(row.status().to_string())),
     ));
-    columns.push(Column::new("error", strings(&|row| row.error.clone())));
+    columns.push(Column::new("error", strings(&|row| row.error())));
+    columns.push(Column::new(
+        "log",
+        strings(&|row| row.failed.as_ref().map(|failed| failed.log.clone())),
+    ));
+    columns.push(Column::new(
+        "abort",
+        strings(&|row| row.failed.as_ref().and_then(|failed| failed.abort.clone())),
+    ));
     Ok(Table {
         metadata: Vec::new(),
         columns,
@@ -1316,6 +1502,14 @@ fn plots_table(rows: &[PlotRow]) -> Table {
                 Values::Strings(rows.iter().map(|row| Some(row.session.clone())).collect()),
             ),
             Column::new("rows", integers(&|row| Some(row.rows as i64))),
+            Column::new(
+                "outcome",
+                Values::Strings(
+                    rows.iter()
+                        .map(|row| Some(row.outcome.to_string()))
+                        .collect(),
+                ),
+            ),
             Column::new(
                 "file",
                 Values::Strings(rows.iter().map(|row| row.file.clone()).collect()),

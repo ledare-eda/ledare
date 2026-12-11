@@ -1808,7 +1808,13 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             found.name: ctx.actions.declare_file("%s/round_%d/%s_requests.binpb" % (name, stage, found.name))
             for found in types
         }
+
+    # The calls whose last stage's simulation failed, which the advance
+    # asks no type of and the round's plan marks failed, the other calls
+    # going on (proposals/looks.md, step 11).
+    failed = None
     if stage > 0 and calls:
+        failed = ctx.actions.declare_file("%s/round_%d/failed.binpb" % (name, stage))
         single_cpu_action(
             ctx,
             runner = runner,
@@ -1818,9 +1824,9 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             ] + first_args + read.args + [
                 "--requests=%s=%s" % (found_name, file.path)
                 for found_name, file in calls.items()
-            ],
+            ] + ["--failed=" + failed.path],
             inputs = [previous] + first_files + read.files + round.stale,
-            outputs = calls.values(),
+            outputs = calls.values() + [failed],
             mnemonic = "LedareRunnerAdvance",
             progress_message = "Advancing round %d of %%{label}" % stage,
         )
@@ -1860,6 +1866,9 @@ def _runner_round(ctx, info, of_data, pdk, cells):
         "--simulation-stage=%d" % stage,
     ]
     inputs = first_files + [found.description for found in types] + plans.values()
+    if failed:
+        gathering.append("--failed=" + failed.path)
+        inputs.append(failed)
     if previous:
         gathering.append("--simulation-previous=" + previous.path)
         inputs.append(previous)

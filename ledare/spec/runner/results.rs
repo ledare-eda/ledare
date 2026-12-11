@@ -3,8 +3,9 @@
 
 //! What the readers of a pool's results share (`stages`): the file of a
 //! session's protobuf in its directory, why a result isn't given (`Unread`),
-//! the data's or the machine's, a plot's Arrow file opened (`Opened`), a
-//! name that is one entry's of a directory
+//! the data's, the simulation's or the machine's, an analysis that its
+//! session records as failed (`Failed`), a plot's Arrow file opened
+//! (`Opened`), a name that is one entry's of a directory
 //! (`component`), and a plot in memory as the readers that read one whole
 //! take it (`raw_plot_of`).
 
@@ -18,21 +19,71 @@ pub const SESSION: &str = "session.binpb";
 /// Why a result isn't given: of the data, a result missing, of another
 /// request or that doesn't decode, or what it read back, which a call's
 /// extraction records as its refusal, as a Python check's test records a
-/// reader's error; or of the machine, what the filesystem failed to give, as
-/// too many open files or an I/O error, which fails the action, as
-/// block.py's `raise_transient` fails dut's, so that Bazel caches no fault
-/// of the machine's.
+/// reader's error; of the simulation, an analysis of it that its session
+/// records as failed (`Failed`), in ngspice's words, which a call's
+/// extraction records as its refusal and after which a search's advance
+/// ends the call failed (proposals/looks.md, "What reads it"); or of the
+/// machine, what the filesystem failed to give, as too many open files or
+/// an I/O error, which fails the action, as block.py's `raise_transient`
+/// fails dut's, so that Bazel caches no fault of the machine's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unread {
     Data(String),
+    Failed(String),
     Io(String),
 }
 
 impl fmt::Display for Unread {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Unread::Data(why) | Unread::Io(why) => f.write_str(why),
+            Unread::Data(why) | Unread::Failed(why) | Unread::Io(why) => f.write_str(why),
         }
+    }
+}
+
+/// What became of an analysis that its session records as failed: that
+/// ngspice aborted it, or that it followed an abort in the same reading of
+/// the circuit, `After`, the abort's plots by their files' names in the
+/// session's directory (proposals/looks.md, "What the solve program
+/// writes").
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Fate {
+    Aborted,
+    After { abort: Vec<String> },
+}
+
+/// An analysis that its session records as failed: the plots that are its
+/// own, by their files' names in the session's directory, as a stage's
+/// index names them (`Outputs`), what became of it, ngspice's words of the
+/// abort and the tail of the session's log. A session's result records
+/// them from step 12 of proposals/looks.md ("The record"); until then a
+/// test gives them to the readers (`stages::Stages::recording`). A plot of
+/// one is cut short: it holds the rows that ngspice wrote of it, or none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Failed {
+    pub plots: Vec<String>,
+    pub fate: Fate,
+    pub words: String,
+    pub log: String,
+}
+
+impl Failed {
+    /// Its error, as a call's records it, in ngspice's words: the abort's,
+    /// of an analysis that followed it naming its plots.
+    pub fn error(&self) -> String {
+        match &self.fate {
+            Fate::Aborted => self.words.clone(),
+            Fate::After { abort } => format!(
+                "it followed an analysis that aborted in the same reading of the circuit, {}: {}",
+                abort.join(", "),
+                self.words
+            ),
+        }
+    }
+
+    /// Whether it is the analysis whose plot is `file`.
+    pub fn holds(&self, file: &str) -> bool {
+        self.plots.iter().any(|found| found == file)
     }
 }
 

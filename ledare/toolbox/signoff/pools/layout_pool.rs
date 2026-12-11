@@ -894,11 +894,13 @@ pub unsafe fn planned(
 /// What a pool's readers couldn't read of its stages, as a fault: what the
 /// filesystem failed to give, the machine's, an `OSError`; else a
 /// ValueError, as a plan held to stages that don't place its simulations
-/// is refused.
+/// is refused; and a simulation that failed, which a reader that reaches it
+/// unasked fails with (`signoff_prepared::unread`).
 pub fn unread_stages(why: Unread) -> Fault {
     match why {
         Unread::Io(words) => Fault::Io(words),
         Unread::Data(words) => value_error(words),
+        Unread::Failed(words) => Fault::Simulation(words),
     }
 }
 

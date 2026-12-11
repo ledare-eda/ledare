@@ -1545,6 +1545,129 @@ fn a_failing_stored_entry_is_named_by_its_logical_entry() {
     );
 }
 
+/// A stored entry whose simulation failed, as its session records it, is
+/// read as failed at each condition that it stands for, its group's later
+/// logical entries naming its reading, in ngspice's words, where the
+/// readings once held one failure of the pool's part; the walk goes on, so
+/// that every other entry is read as it was, and a check that reads the DC
+/// states alone reads no activity's failure. A check that reads it fails
+/// its action, a RuntimeError of its state and condition, which no class of
+/// the readings' failures holds (proposals/looks.md, step 11).
+#[test]
+fn a_failed_stored_entry_is_read_failed_at_each_condition_that_it_stands_for() {
+    use signoff_readings::{PoolPart, holding};
+    use stages_testing::Failing;
+
+    let given = given(None);
+    let hooks = Fixed::of(&["rest"], &["cycling"]);
+    let tech = given.tech().expect("the limits");
+    let checks: Vec<String> = READERS.iter().map(|(name, _)| name.to_string()).collect();
+    let words = "doAnalyses: TRAN:  Timestep too small; time = 1.25e-08";
+    let read = |failing: bool| -> Vec<Vec<u8>> {
+        let scratch = Scratch::new(if failing {
+            "failed_entry"
+        } else {
+            "whole_entry"
+        });
+        let directory = scratch.0.join("results");
+        let found = written(
+            &given,
+            Some(&hooks as &dyn signoff_measure::hooks::HooksSource),
+            &tech,
+            &checks,
+            |catalog| {
+                // The first activity's stored entry, a group's own.
+                let first = (0..catalog.ids().len())
+                    .find(|&k| matches!(catalog.own(k).measure, Measure::Period(_)))
+                    .expect("an activity");
+                let built = pool_with(
+                    &catalog,
+                    "pool",
+                    &directory,
+                    &hooks,
+                    &transient,
+                    &|sessions| {
+                        if failing {
+                            sessions[first].failed = vec![Failing::aborted(0, words)];
+                        }
+                    },
+                );
+                Ok(built.read_as("pool", catalog))
+            },
+            |_| None,
+            &PlacedChildren::default(),
+        )
+        .expect("the readings");
+        unkinded_all(&found)
+    };
+    let (failed, whole) = (read(true), read(false));
+    let pool = |bytes: &[u8]| PoolReadings::decode_from_slice(bytes).expect("the readings");
+    let electromigration = pool(&failed[1]);
+    assert_eq!(electromigration.failure, "");
+    assert_eq!(electromigration.error, "");
+    let currents = &electromigration.currents;
+    let failed_at: Vec<(usize, &str)> = (0..currents.len())
+        .filter(|&k| {
+            matches!(
+                holding(currents, k).expect("its values").measured,
+                Some(Measured::Failed(_))
+            )
+        })
+        .map(|k| (k, currents[k].state.as_str()))
+        .collect();
+    // The group's five conditions, each its passive corner, the activity's
+    // own first.
+    assert_eq!(failed_at.len(), 5, "{failed_at:?}");
+    assert!(failed_at.iter().all(|(_, state)| *state == "cycling"));
+    let (own, _) = failed_at[0];
+    let session = match &currents[own].measured {
+        Some(Measured::Failed(found)) => found
+            .strip_suffix(&format!(": {words}"))
+            .expect("ngspice's words")
+            .to_string(),
+        other => panic!("{other:?}"),
+    };
+    assert!(session.starts_with("session s"), "{session}");
+    assert!(
+        failed_at[1..]
+            .iter()
+            .all(|(k, _)| currents[*k].measured == Some(Measured::SameAs(own as u32)))
+    );
+    // Every other reading is as it was.
+    let kept = pool(&whole[1]);
+    assert_eq!(currents.len(), kept.currents.len());
+    for (k, (found, was)) in currents.iter().zip(&kept.currents).enumerate() {
+        if !failed_at.iter().any(|(at, _)| *at == k) {
+            assert_eq!(found, was, "reading {k}");
+        }
+    }
+    // The checks that read the DC states alone read no activity's failure.
+    let poly = READERS
+        .iter()
+        .position(|(name, _)| *name == "poly_currents")
+        .expect("the poly current check");
+    assert_eq!(failed[poly], whole[poly]);
+    // A check that reads it fails, in its words.
+    let raised = signoff_readings::currents(PoolPart::of(&electromigration))
+        .expect_err("a reading of a failed simulation");
+    assert_eq!(raised.class, Class::RuntimeError);
+    assert_eq!(
+        raised.words,
+        format!(
+            "cycling at {}: its simulation failed: {session}: {words}",
+            currents[own].condition
+        )
+    );
+    // So does one that reads its voltages.
+    let voltages = READERS
+        .iter()
+        .position(|(name, _)| *name == "voltages")
+        .expect("the voltage check");
+    let raised = signoff_readings::voltages(PoolPart::of(&pool(&failed[voltages])))
+        .expect_err("a reading of a failed simulation");
+    assert_eq!(raised.class, Class::RuntimeError);
+}
+
 /// Replaces channel_readings_test.py's `CommandLineTest` and
 /// `MalformedChannelsTest`: what fails to read the pool of channels, its
 /// manifest not given, or another pool's, is the hot carrier check's

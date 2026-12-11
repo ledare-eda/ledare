@@ -174,6 +174,7 @@ fn points_altered(
         simulations,
         results,
         compile_inputs: Vec::new(),
+        failed: Default::default(),
     };
     let call = Call {
         test: "t".into(),
@@ -1335,6 +1336,7 @@ fn a_calls_condition_is_the_one_its_own_request_ran_at_in_full() {
             ]),
             first_round(vec![("t/2/n/0", recorded("ff", "tt", -40.0, 1.0))]),
         ],
+        failed: Default::default(),
     };
     let call = |condition: u32, measure: &str| Call {
         test: "t".into(),

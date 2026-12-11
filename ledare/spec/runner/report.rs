@@ -716,7 +716,7 @@ fn record_read_back(
         return Ok(());
     }
     let words = |unread: Unread| match unread {
-        Unread::Data(why) | Unread::Io(why) => why,
+        Unread::Data(why) | Unread::Failed(why) | Unread::Io(why) => why,
     };
     let mut seen = BTreeSet::new();
     let mut sessions = 0u32;

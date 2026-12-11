@@ -28,11 +28,11 @@ use simulation_rust_proto::ledare::toolbox::ngspice::Simulation as SimulatorConf
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_decode::results::Unread;
 use spec_decode::stages::Stages;
-use stages_testing::{Plot, Pool, Session as Made, problems};
+use stages_testing::{Failing, Plot, Pool, Session as Made, problems};
 
 use super::{
-    Fault, Measurement, Next, Simulation, Stage, Start, check_read_back, last_stage, plan_stage,
-    unread, validate, write_simulations,
+    Fault, Measurement, Next, Simulation, Stage, Start, check_read_back, failure_of, last_stage,
+    plan_stage, unread, validate, write_simulations,
 };
 use crate::stage_testing::{Scratch, runfile};
 use crate::testing::{bench, dc, fed, mirror, package, vsource};
@@ -535,6 +535,67 @@ fn a_later_stage_keeps_what_the_earlier_ones_did() {
             complete,
         ]
     );
+}
+
+/// An entry of several stages whose stage's simulation failed, as its
+/// session records it, is marked failed and complete, its history and its
+/// state kept, and isn't advanced, as the runner ends a call; the pool's
+/// last stage accepts it and still refuses an entry that isn't finished;
+/// and a later stage copies it as it was (proposals/looks.md, step 11).
+#[test]
+fn an_entry_whose_stage_failed_is_marked_failed_and_not_advanced() {
+    let scratch = Scratch::new("failed_stage");
+    let words = "doAnalyses: OP:  Iteration limit reached; gmin stepping failed";
+    let failing = point_in(
+        &scratch,
+        "failing",
+        Made {
+            failed: vec![Failing::aborted(0, words)],
+            ..Made::of(vec![mirror_point()])
+        },
+    );
+    assert_eq!(
+        failure_of(&waiting(1), &failing),
+        Ok(Some(format!("session k0_0: {words}")))
+    );
+    let complete = PreparedInvocation {
+        history: vec![simulated(0, &[9])],
+        ..bare("b", true)
+    };
+    let previous = Preparation {
+        identity: "pool".to_string(),
+        invocations: vec![complete.clone(), waiting(1)],
+        ..Default::default()
+    };
+    let stepped = || {
+        two(Ok(Next::Step {
+            simulations: vec![at(27.0)],
+            state: b"s1".to_vec(),
+        }))
+    };
+    let fake = stepped();
+    let stage = planned(&fake, Some(&previous), &failing, 2).expect("the stage");
+    assert!(
+        fake.advanced.borrow().is_empty(),
+        "its measurement isn't asked"
+    );
+    let failed = PreparedInvocation {
+        failed: true,
+        complete: true,
+        ..waiting(1)
+    };
+    assert_eq!(stage.plan.invocations, [failed.clone(), complete.clone()]);
+    assert_eq!(stage.simulations, StageSimulations::default());
+    assert_eq!(last_stage(&stage, "exceeded"), Ok(()));
+    // Of a stage that completed, the entry advances, and the last stage
+    // refuses it, unfinished.
+    let completed = point_in(&scratch, "completed", Made::of(vec![mirror_point()]));
+    assert_eq!(failure_of(&waiting(1), &completed), Ok(None));
+    let unfinished = planned(&stepped(), Some(&previous), &completed, 2).expect("the stage");
+    assert!(last_stage(&unfinished, "exceeded").is_err());
+    // A later stage copies the entry that ended failed as it was.
+    let later = planned(&stepped(), Some(&stage.plan), &failing, 2).expect("the stage");
+    assert_eq!(later.plan.invocations, [failed, complete]);
 }
 
 /// What preparation.py's `plan_stage` refused, in its words: a pool of no

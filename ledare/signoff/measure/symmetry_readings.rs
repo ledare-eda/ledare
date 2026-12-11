@@ -8,7 +8,10 @@
 //! populations in sample order (calibration.py's `reduce`, `reduced`); what
 //! the block's spec declares of its typical DC state; and the extracted
 //! netlist parsed (symmetry_readings.py's `calibration_part`,
-//! `declared_part` and `netlist_part`), refused in read.py's order.
+//! `declared_part` and `netlist_part`), refused in read.py's order. A
+//! calibration whose simulation failed, as its session records it, is
+//! recorded as failed, in ngspice's words, which the report's action fails
+//! on (proposals/looks.md, step 11).
 
 use std::collections::BTreeMap;
 
@@ -27,7 +30,7 @@ use symmetry_readings_rust_proto::ledare::SymmetryReadings;
 use symmetry_readings_rust_proto::ledare::symmetry_readings::{Sigma, Unit};
 
 use buffa::{Message, MessageField};
-use signoff_prepared::{Fault, Measurement, data_of, validate, value_error};
+use signoff_prepared::{Fault, Measurement, data_of, failure_of, validate, value_error};
 use signoff_readings::Class;
 
 use crate::symmetry_plan::{
@@ -253,9 +256,11 @@ fn declared(calibration: &Calibration, given: &Given) -> Result<Option<DeclaredS
 /// pool's terminal plan `planned`, whose simulations `stages` places and
 /// reads, each held to what it read back, in the order that read.py's
 /// `written` refused them: the plan, held to the catalog and to be complete; every
-/// session of its measurement's last stage read; the calibration reduced;
-/// then the spec's declarations, the symmetry intents and the extracted
-/// netlist parsed.
+/// session of its measurement's last stage read; the calibration reduced,
+/// or, where its last stage's simulation failed (`failure_of`), the
+/// failure's words recorded in its place (`SymmetryReadings.failed`), which
+/// the report's action fails on; then the spec's declarations, the symmetry
+/// intents and the extracted netlist parsed.
 pub fn written(
     calibration: &Calibration,
     given: &Given,
@@ -269,17 +274,23 @@ pub fn written(
     // program reduced it before it measured the netlist. Its measurement's
     // sessions are read first, as binding its bench read them.
     if let Some(invocation) = found.get(BENCH) {
-        data_of(invocation, stages, &invocation.id)?;
-        let state = calibration_state(&invocation.state.as_option().cloned().unwrap_or_default())?;
-        let batch = state.batch.as_option().cloned().unwrap_or_default();
-        let reduced = reduce(
-            &state.plan,
-            &[batch],
-            &calibration.pdk,
-            &calibration.package,
-            &calibration.extraction,
-        )?;
-        calibration_part(&reduced, &mut readings);
+        match failure_of(invocation, stages)? {
+            Some(words) => readings.failed = words,
+            None => {
+                data_of(invocation, stages, &invocation.id)?;
+                let state =
+                    calibration_state(&invocation.state.as_option().cloned().unwrap_or_default())?;
+                let batch = state.batch.as_option().cloned().unwrap_or_default();
+                let reduced = reduce(
+                    &state.plan,
+                    &[batch],
+                    &calibration.pdk,
+                    &calibration.package,
+                    &calibration.extraction,
+                )?;
+                calibration_part(&reduced, &mut readings);
+            }
+        }
     }
     let declared = declared(calibration, given)?;
     // The symmetry intents refused before the netlist is parsed, as the

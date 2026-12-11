@@ -218,5 +218,6 @@ pub unsafe fn stages(files: &Files) -> Result<Stages, Fault> {
     unsafe { Stages::read(&files.compiled, &files.simulations, named) }.map_err(|why| match why {
         Unread::Io(words) => Fault::Io(words),
         Unread::Data(words) => signoff_prepared::value_error(words),
+        Unread::Failed(words) => Fault::Simulation(words),
     })
 }

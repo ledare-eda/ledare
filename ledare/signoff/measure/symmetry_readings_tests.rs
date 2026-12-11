@@ -895,3 +895,65 @@ fn the_terminal_stages_sessions_are_read_first() {
         ("ValueError", "missing simulation result k0_0")
     );
 }
+
+/// A calibration whose nominal operating point aborted, as its session
+/// records it, which the planner ended failed (prepared.rs's `plan_stage`):
+/// the readings record the failure in ngspice's words in place of the
+/// calibration, and are still written, the netlist read; the report's
+/// reading of the calibration raises it, so that its action fails, as a
+/// check that can't run does (proposals/looks.md, step 11).
+#[test]
+fn a_calibration_whose_simulation_failed_is_recorded_and_raised() {
+    let (_, spice) = bank(&pdk("gf180mcuD"));
+    let state = CalibrationState {
+        phase: 1,
+        ..Default::default()
+    };
+    let (calibration, mut planned) = terminal(&spice, &state);
+    planned.invocations[0].failed = true;
+    planned.invocations[0].stages = 1;
+    planned.invocations[0].history = vec![preparation_rust_proto::ledare::spec::Simulated {
+        stage: 0,
+        simulations: vec![0],
+        ..Default::default()
+    }];
+    let directory = std::env::var_os("TEST_TMPDIR")
+        .map_or_else(std::env::temp_dir, std::path::PathBuf::from)
+        .join("failed_calibration");
+    let _ = std::fs::remove_dir_all(&directory);
+    let mut pool = stages_testing::Pool::new(&directory);
+    let words = "doAnalyses: OP:  Iteration limit reached; gmin stepping failed";
+    pool.stage(
+        stages_testing::simulations(&[(
+            BENCH,
+            Default::default(),
+            stages_testing::simulation(&[stages_testing::op()], &[]),
+        )]),
+        vec![stages_testing::Session {
+            plots: vec![None],
+            failed: vec![stages_testing::Failing::aborted(0, words)],
+            ..Default::default()
+        }],
+    );
+    let found = written(
+        &calibration,
+        &given(&calibration.pdk, &calibration.package, &spice, vec![]),
+        &planned,
+        &pool.stages(),
+    )
+    .expect("the readings, written");
+    assert_eq!(found.failed, format!("session k0_0: {words}"));
+    assert!(!found.calibrated && !found.has_operating_point);
+    assert!(found.sigmas.is_empty() && found.units.is_empty());
+    assert!(found.netlist.is_set());
+    let Err(raised) = signoff_symmetry::calibration::calibrated(&found) else {
+        panic!("the report's reading of it, refused");
+    };
+    assert_eq!(
+        (raised.class.as_str(), raised.words.as_str()),
+        (
+            "RuntimeError",
+            format!("the symmetry check's calibration failed: session k0_0: {words}").as_str()
+        )
+    );
+}

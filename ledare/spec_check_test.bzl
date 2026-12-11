@@ -370,6 +370,19 @@ def _runner_simulations_test_impl(ctx):
     # answers a call or compiles a deck.
     advances = [action for action in actions if action.mnemonic == "LedareRunnerAdvance"]
     asserts.equals(env, ctx.attr.stages if ctx.attr.measures else 0, len(advances), "%s's advances" % target.label)
+
+    # Each advance writes the calls that ended failed, which its round's
+    # planning alone reads.
+    for advance in advances:
+        failed = [output.path for output in advance.outputs.to_list() if output.basename == "failed.binpb"]
+        asserts.equals(env, 1, len(failed), "%s's advance writes the calls that ended failed" % target.label)
+        if len(failed) == 1:
+            readers = [
+                action
+                for action in actions
+                if action.mnemonic != "LedareRunnerAdvance" and action.argv and ("--failed=" + failed[0]) in action.argv
+            ]
+            asserts.equals(env, ["LedarePlan"], [action.mnemonic for action in readers], "%s's round reads the calls that ended failed" % target.label)
     asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic == "LedareMeasurementCompile"])
     if not ctx.attr.measures:
         asserts.equals(env, [], [action.mnemonic for action in actions if action.mnemonic == "LedareMeasurementCalls"])

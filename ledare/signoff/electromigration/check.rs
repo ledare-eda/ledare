@@ -239,6 +239,9 @@ pub fn currents(
             },
             PartMeasured::Stored { .. } => Measured::Stored(stored(k)?),
             PartMeasured::Unset => Measured::Held(Dict::new()),
+            PartMeasured::Failed(words) => {
+                return Err(Failure::Raised(signoff_readings::failed(&at, words)));
+            }
         };
         found.insert(at, measured);
     }

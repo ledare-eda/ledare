@@ -645,8 +645,9 @@ pub struct PartReading {
 /// waveforms the check fetches by their indices; or of a period that names
 /// its plot's rows (readings.proto's `Stored`), its devices' names alone,
 /// whose times a check that holds them reads (`PoolPart::timed`) and whose
-/// waveforms it fetches or reads where it needs them; or nothing, a DC
-/// state of no values.
+/// waveforms it fetches or reads where it needs them; or the words of its
+/// simulation's failure, which a check that reads it fails with
+/// (`failed`); or nothing, a DC state of no values.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PartMeasured {
     Held(Result<Voltages, Raised>),
@@ -657,6 +658,7 @@ pub enum PartMeasured {
     Stored {
         devices: Vec<String>,
     },
+    Failed(String),
     Unset,
 }
 
@@ -766,6 +768,7 @@ fn part_readings(readings: &[Reading]) -> Vec<PartReading> {
                 Ok(Some(Measured::Stored(stored))) => PartMeasured::Stored {
                     devices: stored.devices.iter().map(|d| d.name.clone()).collect(),
                 },
+                Ok(Some(Measured::Failed(words))) => PartMeasured::Failed(words.clone()),
                 Ok(Some(Measured::SameAs(_))) => unreachable!("`holding` gives values"),
                 Ok(None) => PartMeasured::Unset,
             },
@@ -1076,9 +1079,25 @@ pub fn voltages(part: PoolPart) -> Result<VoltageReadings, Raised> {
             PartMeasured::Held(held) => found.states.insert(at, held?),
             PartMeasured::Unset => found.states.insert(at, Voltages::default()),
             PartMeasured::Stored { .. } => return Err(untimed(index)),
+            PartMeasured::Failed(words) => return Err(failed(&at, &words)),
         }
     }
     Ok(found)
+}
+
+/// The RuntimeError of a reading whose simulation failed, `at`, in its
+/// failure's words, which no FAILURES class holds, so that the check's
+/// action fails where it reads it, as a check that can't run does
+/// (decisions/signoff.md, "A report action fails where its check can't
+/// run; ..."; proposals/looks.md, step 11).
+pub fn failed(at: &At, words: &str) -> Raised {
+    Raised::new(
+        Class::RuntimeError,
+        format!(
+            "{} at {}: its simulation failed: {words}",
+            at.state, at.condition
+        ),
+    )
 }
 
 /// The ValueError of a period that names its plot's rows, the `index`th
@@ -1136,6 +1155,7 @@ pub fn currents(part: PoolPart) -> Result<Dict<At, Currents>, Raised> {
             PartMeasured::Held(held) => Currents::Held(held?),
             PartMeasured::Unset => Currents::Held(Voltages::default()),
             PartMeasured::Stored { .. } => return Err(untimed(index)),
+            PartMeasured::Failed(words) => return Err(failed(&at, &words)),
         };
         found.insert(at, measured);
     }

@@ -457,8 +457,20 @@ pub fn collecting(
 
 /// The calibration that `readings` record, as the report reads it: its
 /// operating point first, then the drops' reason, then its units, each
-/// failing as Python's properties failed in that order.
+/// failing as Python's properties failed in that order. A calibration whose
+/// simulation failed (`SymmetryReadings.failed`) is a RuntimeError in its
+/// words, which fails the report's action, as a check that can't run does
+/// (proposals/looks.md, step 11).
 pub fn calibrated(readings: &SymmetryReadings) -> Result<Calibrated, Raised> {
+    if !readings.failed.is_empty() {
+        return Err(Raised::new(
+            "RuntimeError",
+            format!(
+                "the symmetry check's calibration failed: {}",
+                readings.failed
+            ),
+        ));
+    }
     let without = drops_unchecked(readings.spec, readings.no_operating_point.as_deref());
     if !readings.calibrated {
         return Ok(Calibrated {

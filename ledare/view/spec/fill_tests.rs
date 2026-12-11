@@ -886,6 +886,7 @@ spec(
             simulations: simulations.clone(),
             results: results.clone(),
             compile_inputs: Vec::new(),
+            failed: Default::default(),
         }),
         figures: vec![make_figures(with_panel)],
         block_under_test: None,
