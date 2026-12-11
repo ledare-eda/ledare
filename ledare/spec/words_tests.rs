@@ -95,7 +95,8 @@ fn a_value_is_its_six_digits_with_its_unit() {
         describe_value(&statistic),
         "0.0169 V (the 95% bound of 50 samples' estimate 0.01407 V; the worst of 8, at [3])"
     );
-    // Collection reductions: greatest, least, peak_to_peak, NaN, and empty key "".
+    // Collection reductions: greatest, least, peak_to_peak,
+    // greatest_to_least_ratio, NaN, and empty key "".
     let mut reduced = measured(0.012, "V");
     reduced.collection_reduction = MessageField::some(CollectionReduction {
         kind: EnumValue::from(ReductionKind::GREATEST),
@@ -124,6 +125,18 @@ fn a_value_is_its_six_digits_with_its_unit() {
     assert_eq!(
         describe_value(&reduced),
         "0.012 V (the peak-to-peak of 6, [outa] to [outb])"
+    );
+    let mut ratio = measured(1.25, "A/A");
+    ratio.collection_reduction = MessageField::some(CollectionReduction {
+        kind: EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO),
+        count: 4,
+        greatest: Some("outc".to_owned()),
+        least: Some("outa".to_owned()),
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_value(&ratio),
+        "1.25 A/A (the greatest-to-least ratio of 4, [outa] to [outc])"
     );
     let mut nan_reduced = measured(f64::NAN, "V");
     nan_reduced.collection_reduction = MessageField::some(CollectionReduction {
@@ -776,6 +789,25 @@ fn a_groups_expectation_says_its_reductions_back_in_words() {
         [
             "at each corner (1 group)",
             "drift, of each sample the peak-to-peak over temperature"
+        ]
+    );
+    // A spread by ratio is a reduction of its own kind.
+    let ratio = Group {
+        kept: vec!["corner".to_owned(), "supply".to_owned()],
+        reductions: vec![ConditionReduction {
+            kind: EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO),
+            over: vec!["temperature".to_owned()],
+            per: vec!["corner".to_owned(), "supply".to_owned()],
+            members: vec![member(0, &[]); 3],
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    assert_eq!(
+        describe_group(&ratio, 2),
+        [
+            "at each corner and supply (2 groups)",
+            "the greatest-to-least ratio over 3 points of temperature"
         ]
     );
     // The spec test's summary says it in place of its conditions' count.

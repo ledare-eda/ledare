@@ -1096,6 +1096,8 @@ impl Filler<'_> {
             format!("least({inner}{over})")
         } else if found.peak_to_peak {
             format!("peak_to_peak({inner}{over})")
+        } else if found.greatest_to_least_ratio {
+            format!("greatest_to_least_ratio({inner}{over})")
         } else {
             inner
         };

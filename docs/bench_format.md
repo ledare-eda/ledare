@@ -209,7 +209,8 @@ spec(
   `swings = {"outp": condition().vdd * 0.05, "fn": q("0.0225 V"), "clk": condition().vdd}`.
   A derived value's or expectation's value across a collection reads it by its
   bare name, in `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`,
-  `least(...)` or `peak_to_peak(...)`, or a limit of each key's own:
+  `least(...)`, `peak_to_peak(...)` or `greatest_to_least_ratio(...)`, or a
+  limit of each key's own:
   `at_most(sum(abs(layout().coupling["inp"]) * swings), r().max_input_coupling, label = "inp_coupling")`
   is each aggressor's coupling times its own swing, F times V a charge, added.
   Its keys are strings, as a map's are, each once, at least one, and exactly the
@@ -837,17 +838,18 @@ spec(
   formulas and framework words (`p()`, `r()`, `pdk()`, `process()`, `layout()`,
   `schematic()`, `condition()`), and is a single figure — either a plain
   expression or a whole collection reduction (`sum(...)`, `greatest(...)`,
-  `least(...)` or `peak_to_peak(...)`, never `each(...)` or `worst(...)`). A
-  derived name may not duplicate another derived name, a measure of the same
-  test or a formula of the spec, may not refer to itself or a later derived
-  value, and must be read somewhere in the test. Another test may reuse the same
-  derived name. Each derived value holds at most one reduction (a collection
-  reduction or a statistic; never both, and never two statistics; a second
-  reduction reads a derived value from the first, and nothing reduces a Monte
-  Carlo estimate). Outside `derived`, expectations keep every form accepted
-  without `derived` — including arithmetic combining gradient sensitivities, and
-  `each(...)`, `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` or
-  `peak_to_peak(...)` around a gradient sensitivity.
+  `least(...)`, `peak_to_peak(...)` or `greatest_to_least_ratio(...)`, never
+  `each(...)` or `worst(...)`). A derived name may not duplicate another derived
+  name, a measure of the same test or a formula of the spec, may not refer to
+  itself or a later derived value, and must be read somewhere in the test.
+  Another test may reuse the same derived name. Each derived value holds at most
+  one reduction (a collection reduction or a statistic; never both, and never
+  two statistics; a second reduction reads a derived value from the first, and
+  nothing reduces a Monte Carlo estimate). Outside `derived`, expectations keep
+  every form accepted without `derived` — including arithmetic combining
+  gradient sensitivities, and `each(...)`, `worst(...)`, `sum(...)`,
+  `greatest(...)`, `least(...)`, `peak_to_peak(...)` or
+  `greatest_to_least_ratio(...)` around a gradient sensitivity.
 - Optional
   `after_layout = after_layout(conditions = ..., samples = ..., pdks = [...], why = "...")`
   narrows a test's post-layout check (on the extracted netlist) to a stated
@@ -922,23 +924,23 @@ spec(
   an expectation reads one aggressor's, `layout().coupling["ibias"]["outa"]`;
   the run refuses a net that isn't sensitive.
 - Several figures are `each(...)` and `worst(...)` as an expectation's whole
-  value, and `sum(...)`, `greatest(...)`, `least(...)` and `peak_to_peak(...)`
-  as an expectation's or derived value's whole value (never inside arithmetic,
-  another reduction, a statistic or a formula, nor in a limit, but for
-  `each(...)` as a bound of an `each(...)` expectation, below): `each` holds
-  each key's figure to the limit as a measurement of its own, labelled by its
-  key in the label's `{}`; `worst` holds every one to it as one measurement of
-  the one nearest failing, which records its key, how many there are, and every
-  member's key and value (and point estimate for a statistic of Monte Carlo
-  samples) in `Measurement.every`, its label without `{}`. Their figures are an
-  expression with one path of a measure's result across a collection, every
-  element's figure: across a map, `each(headroom.voltages)`, by its keys, sorted
-  by their code points; across a list, `worst(curve.current_budget)`, by its
-  positions from 0; across a range of a list's positions,
-  `worst(cycles.cycles[1:].decision_time)`, by their positions in the whole
-  list, as a slice keeps them; and through the elements to each one's field,
-  `each(step.outputs.settling[0])`. In a statistic it crosses each sample's
-  figure, each key's statistic of its samples,
+  value, and `sum(...)`, `greatest(...)`, `least(...)`, `peak_to_peak(...)` and
+  `greatest_to_least_ratio(...)` as an expectation's or derived value's whole
+  value (never inside arithmetic, another reduction, a statistic or a formula,
+  nor in a limit, but for `each(...)` as a bound of an `each(...)` expectation,
+  below): `each` holds each key's figure to the limit as a measurement of its
+  own, labelled by its key in the label's `{}`; `worst` holds every one to it as
+  one measurement of the one nearest failing, which records its key, how many
+  there are, and every member's key and value (and point estimate for a
+  statistic of Monte Carlo samples) in `Measurement.every`, its label without
+  `{}`. Their figures are an expression with one path of a measure's result
+  across a collection, every element's figure: across a map,
+  `each(headroom.voltages)`, by its keys, sorted by their code points; across a
+  list, `worst(curve.current_budget)`, by its positions from 0; across a range
+  of a list's positions, `worst(cycles.cycles[1:].decision_time)`, by their
+  positions in the whole list, as a slice keeps them; and through the elements
+  to each one's field, `each(step.outputs.settling[0])`. In a statistic it
+  crosses each sample's figure, each key's statistic of its samples,
   `each(3 * sigma(curves.linearity))`. An index is an integer, `[0]`, `[-1]`; a
   slice a range of them without a step, `[1:]`; a map is read by its key. The
   expression's other operands are figures, `each(headroom.voltages / 2)`, each
@@ -957,31 +959,33 @@ spec(
   `sum` adds floats, one measurement, its label without `{}`,
   `at_most(sum(abs(layout().coupling["ibias"])), r().max_ibias_coupling, label = "ibias_coupling")`;
   it adds no statistic of Monte Carlo samples (and inside `derived`, no
-  statistic at all), and none of a collection of none. `greatest`, `least` and
-  `peak_to_peak` take `sum`'s operands, one measurement whose label names no
-  key, refusing a dict literal, a statistic of Monte Carlo samples (and inside
-  `derived`, any statistic), `is_true(...)`, and (at run time) an empty
-  collection: `greatest` and `least` return the greatest and least figures in
-  their operand's unit, and `peak_to_peak` returns the greatest less the least
-  in the unit of its operand's differences (`K` of `degC`, `dB` of a level, the
-  operand's own unit otherwise), converting mixed-unit members into the first
-  member's unit before comparing. When written directly as an expectation's
-  value, each records the member or members that set the value in
-  `Measurement.collection_reduction`, ordered by the collection's order (map
-  keys sorted by Unicode code points, list or slice elements in list order keyed
-  by their position in the whole list from 0, repeated named messages in list
-  order keyed by `name`): on a tie, the first member in that order is named; if
-  any member is NaN, all three return NaN (failing the expectation) and record
-  the first NaN member in that order; if all members are the same infinity
-  (`inf - inf`), `peak_to_peak` returns NaN and names the first member as both
-  ends. (A scalar expectation reading a derived collection reduction leaves
-  `Measurement.collection_reduction` unset.) A formula's dict by key weighs each
-  element by its own key's value, `sum(abs(layout().coupling["inp"]) * swings)`
-  ([Formulas](#formulas)).
-- A reduction over the test's conditions is `greatest(...)`, `least(...)` or
-  `peak_to_peak(...)` with `over`, the axes of the conditions that it collapses,
-  and `per`, those that it keeps, left out where it keeps none, as an
-  expectation's or a derived value's whole value:
+  statistic at all), and none of a collection of none. `greatest`, `least`,
+  `peak_to_peak` and `greatest_to_least_ratio` take `sum`'s operands, one
+  measurement whose label names no key, refusing a dict literal, a statistic of
+  Monte Carlo samples (and inside `derived`, any statistic), `is_true(...)`, and
+  (at run time) an empty collection: `greatest` and `least` return the greatest
+  and least figures in their operand's unit, `peak_to_peak` returns the greatest
+  less the least in the unit of its operand's differences (`K` of `degC`, `dB`
+  of a level, the operand's own unit otherwise), and `greatest_to_least_ratio`
+  the greatest over the least ([A spread by ratio](#a-spread-by-ratio)),
+  converting mixed-unit members into the first member's unit before comparing.
+  When written directly as an expectation's value, each records the member or
+  members that set the value in `Measurement.collection_reduction`, ordered by
+  the collection's order (map keys sorted by Unicode code points, list or slice
+  elements in list order keyed by their position in the whole list from 0,
+  repeated named messages in list order keyed by `name`): on a tie, the first
+  member in that order is named; if any member is NaN, `greatest`, `least` and
+  `peak_to_peak` return NaN (failing the expectation) and record the first NaN
+  member in that order, where `greatest_to_least_ratio` refuses it; if all
+  members are the same infinity (`inf - inf`), `peak_to_peak` returns NaN and
+  names the first member as both ends. (A scalar expectation reading a derived
+  collection reduction leaves `Measurement.collection_reduction` unset.) A
+  formula's dict by key weighs each element by its own key's value,
+  `sum(abs(layout().coupling["inp"]) * swings)` ([Formulas](#formulas)).
+- A reduction over the test's conditions is `greatest(...)`, `least(...)`,
+  `peak_to_peak(...)` or `greatest_to_least_ratio(...)` with `over`, the axes of
+  the conditions that it collapses, and `per`, those that it keeps, left out
+  where it keeps none, as an expectation's or a derived value's whole value:
   `peak_to_peak(op.currents["VDD"], over = "temperature", per = ["corner", "supply"])`
   is, at each corner and supply, the spread over the temperatures. The
   conditions alike in every axis of `per` form a group, which gives one value.
@@ -1023,57 +1027,58 @@ spec(
   and an expectation's value and its bounds together, so that
   `at_most(spread, condition().vdd * ...)` of a spread over the supply is
   refused, and a bound may read a spread as a value may. `greatest` and `least`
-  give their argument's unit and `peak_to_peak` its differences', and the label
-  names no key. Where the check is planned, before anything simulates, the
-  groups are of the conditions as they resolve, a supply above the PDK's cap at
-  the cap: two values equal in one unit are one point, and a table of points'
-  row is one by its columns' values. Every group covers the same points of the
-  collapsed axes, by their values, not their count, and at least two, so that a
-  spread over unlike sets is a test of its own each; and a test whose resolved
-  conditions hold one point twice holds no reduction over conditions. An
-  expectation whose value or a bound reads a reduction over conditions, itself
-  or through derived values, is held at each group of the axes that its value
-  and its bounds keep, a case of the check of its own after its test's
-  conditions' cases, which run the test's other expectations, if it has any. Its
-  measurement a group, of `each` one a key, records the group's condition, of
-  its test's axes those that it keeps, those that a reduction collapsed absent,
-  and of the condition's own axes that the test doesn't state the nominal
-  values, which every condition of it has; and its record (`Measurement.group`):
-  the axes that it keeps, its conditions by their indices, and each reduction
-  over conditions that it reads, each group of each once, appended when it is
-  first read, before its members are read, and reused by its position when read
-  again, so that a member names the records that it reads by their positions,
-  earlier or later ones, with the axes that it collapses and keeps, its group's
-  values, its value in its unit, and every member, a point of the collapsed axes
-  in the order of its first condition, with the conditions that have it, its
-  value in the members' unit, the first's (`degC` of a spread in `K`), of a
-  derived value of a collection's reduction read alone the members that set
-  that, and the earlier reductions that it reads; the greatest and the least, of
-  those that tie the first in the members' order, or the first member that is no
-  number, which makes the value none. A key of `each({...})` keeps the records
-  that its value and the bounds read, with those that their members read, and
-  not another key's. Of a reduction of each sample, the record keeps its kind,
-  derived value, axes and group, marked `each_sample`, and no value or member,
-  as a sample's value isn't kept; a member that gives no value at a sample, or a
-  value that is no number or no finite one, fails the group, naming the sample
-  too. A member that gives no value, as of a call that failed, fails its group,
-  which records the test's error at the group's condition, naming the
-  reduction's group and the member's point, with the label of the expectation
-  held at the group, the group's conditions and the expectation's position among
-  its test's (`TestError.label`, `TestError.group_conditions`,
-  `TestError.expectation`), by which a reader tells it from another
-  expectation's error at the same group; a group's measurement records the
-  expectation's position too, and of `each(...)` its member's key, run-time keys
-  too (`Group.expectation`, `Group.key`), as a label is no expectation's
-  identity. A report's words say a group's measurement by its record, the axes
-  that it keeps and then every axis that its reductions collapse,
-  `ss, vdd 1.98 V, over temperature`, `over input`; an error at a group's
-  condition, which holds no record, is said by the corner, the temperature and
-  the supply that its condition lacks, as the datasheet and the sign-off table
-  say it; and the datasheet and a sweep's table count a group's expectation's
-  evaluations in groups, its diagnostics too, `falls short at 1 of 3 group(s)`;
-  the spec test's summary and the verification view say what it reduces back in
-  words, which count its groups,
+  give their argument's unit, `peak_to_peak` its differences' and
+  `greatest_to_least_ratio` its ratio's
+  ([A spread by ratio](#a-spread-by-ratio)), and the label names no key. Where
+  the check is planned, before anything simulates, the groups are of the
+  conditions as they resolve, a supply above the PDK's cap at the cap: two
+  values equal in one unit are one point, and a table of points' row is one by
+  its columns' values. Every group covers the same points of the collapsed axes,
+  by their values, not their count, and at least two, so that a spread over
+  unlike sets is a test of its own each; and a test whose resolved conditions
+  hold one point twice holds no reduction over conditions. An expectation whose
+  value or a bound reads a reduction over conditions, itself or through derived
+  values, is held at each group of the axes that its value and its bounds keep,
+  a case of the check of its own after its test's conditions' cases, which run
+  the test's other expectations, if it has any. Its measurement a group, of
+  `each` one a key, records the group's condition, of its test's axes those that
+  it keeps, those that a reduction collapsed absent, and of the condition's own
+  axes that the test doesn't state the nominal values, which every condition of
+  it has; and its record (`Measurement.group`): the axes that it keeps, its
+  conditions by their indices, and each reduction over conditions that it reads,
+  each group of each once, appended when it is first read, before its members
+  are read, and reused by its position when read again, so that a member names
+  the records that it reads by their positions, earlier or later ones, with the
+  axes that it collapses and keeps, its group's values, its value in its unit,
+  and every member, a point of the collapsed axes in the order of its first
+  condition, with the conditions that have it, its value in the members' unit,
+  the first's (`degC` of a spread in `K`), of a derived value of a collection's
+  reduction read alone the members that set that, and the earlier reductions
+  that it reads; the greatest and the least, of those that tie the first in the
+  members' order, or the first member that is no number, which makes the value
+  none. A key of `each({...})` keeps the records that its value and the bounds
+  read, with those that their members read, and not another key's. Of a
+  reduction of each sample, the record keeps its kind, derived value, axes and
+  group, marked `each_sample`, and no value or member, as a sample's value isn't
+  kept; a member that gives no value at a sample, or a value that is no number
+  or no finite one, fails the group, naming the sample too. A member that gives
+  no value, as of a call that failed, fails its group, which records the test's
+  error at the group's condition, naming the reduction's group and the member's
+  point, with the label of the expectation held at the group, the group's
+  conditions and the expectation's position among its test's (`TestError.label`,
+  `TestError.group_conditions`, `TestError.expectation`), by which a reader
+  tells it from another expectation's error at the same group; a group's
+  measurement records the expectation's position too, and of `each(...)` its
+  member's key, run-time keys too (`Group.expectation`, `Group.key`), as a label
+  is no expectation's identity. A report's words say a group's measurement by
+  its record, the axes that it keeps and then every axis that its reductions
+  collapse, `ss, vdd 1.98 V, over temperature`, `over input`; an error at a
+  group's condition, which holds no record, is said by the corner, the
+  temperature and the supply that its condition lacks, as the datasheet and the
+  sign-off table say it; and the datasheet and a sweep's table count a group's
+  expectation's evaluations in groups, its diagnostics too,
+  `falls short at 1 of 3 group(s)`; the spec test's summary and the verification
+  view say what it reduces back in words, which count its groups,
   `at each corner and supply (15 groups): the peak-to-peak over 3 points of temperature`,
   and the view gives each group a place of its own in its line, named by its
   record, with the conditions whose calls its members read. A label is of one
@@ -1173,10 +1178,10 @@ spec(
   which reads in its field's declared unit, `0.001` of a field of `%` as
   `0.1 %`, so that `q("10 dB/%") * r().fraction` is 1 dB whichever the file
   writes. When the target's checks are planned, a `between` or `within`
-  (including over `each`, `worst`, `sum`, `greatest`, `least` or `peak_to_peak`)
-  whose required operands have exact scalar units fixed by the target's files
-  (`p()`, `r()`, `pdk()`, `process()`, `layout()` from the target's
-  `BlockUnderTest`, and `schematic()`), its planned sweeps
+  (including over `each`, `worst`, `sum`, `greatest`, `least`, `peak_to_peak` or
+  `greatest_to_least_ratio`) whose required operands have exact scalar units
+  fixed by the target's files (`p()`, `r()`, `pdk()`, `process()`, `layout()`
+  from the target's `BlockUnderTest`, and `schematic()`), its planned sweeps
   (`condition()["<axis>"]`), non-population measures' declared fields (typed
   from each field's declared unit, or `nm` for `ledare.Length`), plain value
   formulas of those and plain scalar `derived` values of those is checked before
@@ -1199,6 +1204,24 @@ spec(
   `at_most` runtime unit checks — is deferred to recording after simulating,
   where it is checked if the expectation is reached.
 - A label is recorded in one unit ([A label's unit](#a-labels-unit)).
+
+### By difference and by ratio
+
+Two values compare in one of two ways, by their difference or by their ratio.
+Each way has its own words:
+
+| What the spec says | By difference | By ratio |
+| -- | -- | -- |
+| Combine two values | `a + b` | `a * b` |
+| How two values differ | `a - b` | `a / b` |
+| Repeat n times | `n * a` | `a ** n` |
+| Spread of several | `peak_to_peak(...)` | `greatest_to_least_ratio(...)` |
+| A band about a target | `within(..., absolute = t)` | `within(..., factor = f)` |
+
+`within(..., relative = r)` is a third band, by difference, whose width is a
+fraction of its target ([Bands](#bands)). Comparisons, `greatest`, `least`,
+`min` and `max` only order values, and are the same either way. The names in the
+two columns don't mirror each other: find a word's partner by this table.
 
 ### Ratios in decibels
 
@@ -1244,9 +1267,10 @@ within(amplitude_db(response.gain), q("0 dB"), factor = q("0.05 dB"), label = "p
   it. What only orders takes it too, `min`, `max`, `greatest` and `least`, and
   so do `amplitude_ratio` and `power_ratio`, whose ratio of it is 0. Every other
   operation refuses it, in a reduction's members and a statistic's arithmetic
-  too, as `sum` and `peak_to_peak` do of a member that holds it: a difference
-  with a dead reference's level would otherwise be +∞, which `greatest` would
-  pick. A band about it is refused, as its edges would be infinite.
+  too, as `sum`, `peak_to_peak` and `greatest_to_least_ratio` do of a member
+  that holds it: a difference with a dead reference's level would otherwise be
+  +∞, which `greatest` would pick. A band about it is refused, as its edges
+  would be infinite.
 
 ### Bands
 
@@ -1298,6 +1322,60 @@ is recorded, `between(swing, q("100 mV"), r().max_swing)` with a requirement in
 convert into each other, as `dB/Hz` and `dB/kHz`, are refused. Two spellings of
 one band or range are the same but for floating-point rounding: a value within a
 rounding of an edge may fall either side of it.
+
+### A spread by ratio
+
+`greatest_to_least_ratio(...)` is the greatest over the least, where
+`peak_to_peak(...)` is the greatest less the least. It takes `peak_to_peak`'s
+operands, across a collection or over a test's conditions with `over` and `per`,
+and records the two members that set it as `peak_to_peak` does. Of linear values
+it is their quotient, in the quotient of their unit by itself, `A/A` of currents
+in `A`, `1` of values in `1` and a number of numbers; of values in dB or of
+levels it is the greatest less the least, in dB, which is their ratio:
+
+```python
+at_most(greatest_to_least_ratio(mirror.currents), q("1.02 A/A"), label = "output_match")
+at_most(
+    greatest_to_least_ratio(
+        amplitude_db(open_loop.dc_gain),
+        over = "temperature",
+        per = ["corner", "supply"],
+    ),
+    q("0.1 dB"),
+    label = "gain_variation",
+)
+```
+
+Of a gain from 10.000 to 10.012 over temperature, the second records 0.0104 dB
+and the two temperatures that set it. `amplitude_db` of a derived `peak_to_peak`
+of the gain would record −38.4 dB, the level of a difference of 0.012, and pass
+any difference of gains up to 1.01: a difference is an amount, not a ratio, and
+converts to nonsense that still checks.
+
+- Over conditions it is an expectation's or a derived value's whole value, as
+  every reduction is, so a conversion goes inside it:
+  `greatest_to_least_ratio(amplitude_db(response.gain), over = "supply")`.
+- Its linear members are positive and finite, and its members in dB and its
+  levels finite. A member that isn't is refused, naming it, where the other
+  reductions take it: of currents of −2 mA and −1 mA the greatest over the least
+  would be 0.5, under any limit of a spread, so write
+  `greatest_to_least_ratio(abs(...))` where their magnitudes are meant. −∞ dB,
+  the level of a ratio of 0, as `amplitude_db` gives of a zero, is refused too,
+  and so is a member that is no number.
+- A temperature in `degC` is no member, as a ratio of temperatures in `degC`
+  depends on where their zero is: their spread is `peak_to_peak(...)`, in `K`.
+  Nor is a figure in a compound unit with a logarithmic part, as `dB/K` or
+  `dBm/Hz`, which takes no arithmetic.
+- Its members are of one kind. A collection that mixes a level with linear
+  values, which the other reductions convert into its first member's unit, is
+  refused, as the first member would decide between their quotient and their
+  difference in dB.
+- A quotient of currents is in `A/A`, as a ratio of two quantities of one
+  dimension is, so its limit is stated in one, `q("1.02 A/A")`.
+
+Its record is a reduction of its own kind, which a report's words and the
+verification view say by its name: "the greatest-to-least ratio of 4, [outa] to
+[outc]", "the greatest-to-least ratio over 3 points of temperature".
 
 ### A label's unit
 

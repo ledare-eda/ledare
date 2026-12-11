@@ -56,6 +56,7 @@ mod geometry;
 mod names;
 mod print;
 mod prose;
+pub mod ratios;
 mod read;
 mod roles;
 mod schema;

@@ -499,10 +499,16 @@ fn word(name: &str) -> Option<&'static str> {
 }
 
 /// The words that reduce a collection to one figure (`sum`, `greatest`,
-/// `least`, `peak_to_peak`), which stand as an expectation's whole value
-/// alone, never inside arithmetic, another reduction, a statistic, a limit
-/// or a formula.
-const COLLECTION_REDUCTIONS: &[&str] = &["sum", "greatest", "least", "peak_to_peak"];
+/// `least`, `peak_to_peak`, `greatest_to_least_ratio`), which stand as an
+/// expectation's whole value alone, never inside arithmetic, another
+/// reduction, a statistic, a limit or a formula.
+const COLLECTION_REDUCTIONS: &[&str] = &[
+    "sum",
+    "greatest",
+    "least",
+    "peak_to_peak",
+    "greatest_to_least_ratio",
+];
 
 fn collection_reduction(name: &str) -> Option<&'static str> {
     COLLECTION_REDUCTIONS

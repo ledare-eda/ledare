@@ -111,13 +111,16 @@ pub fn describe_value(measurement: &Measurement) -> String {
 }
 
 /// Which member or members of a collection set a measurement's value for
-/// `greatest`, `least` or `peak_to_peak`: "the greatest of 8, at [3]",
-/// "the peak-to-peak of 8, [outa] to [outb]", or "the greatest of 8, NaN at [2]".
+/// `greatest`, `least`, `peak_to_peak` or `greatest_to_least_ratio`: "the
+/// greatest of 8, at [3]", "the peak-to-peak of 8, [outa] to [outb]", "the
+/// greatest-to-least ratio of 4, [outc] to [outa]", or "the greatest of 8,
+/// NaN at [2]".
 fn describe_collection_reduction(reduction: &CollectionReduction) -> String {
     let kind = match reduction.kind.as_known() {
         Some(ReductionKind::GREATEST) => "greatest",
         Some(ReductionKind::LEAST) => "least",
         Some(ReductionKind::PEAK_TO_PEAK) => "peak-to-peak",
+        Some(ReductionKind::GREATEST_TO_LEAST_RATIO) => "greatest-to-least ratio",
         _ => "reduction",
     };
     let count = reduction.count;
@@ -272,7 +275,8 @@ pub fn describe_group_condition(condition: &Condition, group: &Group) -> Result<
 /// axes that it keeps, "at each corner and supply (15 groups)", "of the
 /// whole test (1 group)", then each reduction over conditions that the
 /// expectation reads itself, "spread, the peak-to-peak over 3 points of
-/// temperature", "the greatest over 4 points of corner and supply", and of
+/// temperature", "the greatest over 4 points of corner and supply", "the
+/// greatest-to-least ratio over 2 points of temperature", and of
 /// each sample, whose record keeps no member, "drift, of each sample the
 /// peak-to-peak over temperature".
 pub fn describe_group(group: &Group, groups: i32) -> Vec<String> {
@@ -311,6 +315,7 @@ pub fn describe_group(group: &Group, groups: i32) -> Vec<String> {
         let kind = match reduction.kind.as_known() {
             Some(ReductionKind::GREATEST) => "greatest",
             Some(ReductionKind::LEAST) => "least",
+            Some(ReductionKind::GREATEST_TO_LEAST_RATIO) => "greatest-to-least ratio",
             _ => "peak-to-peak",
         };
         let points = reduction.members.len();

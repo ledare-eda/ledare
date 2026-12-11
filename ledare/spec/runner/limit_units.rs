@@ -471,8 +471,9 @@ fn prepare_formulas(spec: &Spec) -> PreparedFormulas<'_> {
 
 /// Pre-converted plain scalar `test.derived` entries of one test, indexed by
 /// first-seen name. Collection reductions (`sum`, `greatest`, `least`,
-/// `peak_to_peak`), statistics, and unconvertible expressions stay `None`
-/// (`Unknown`), preserving the one-sided guarantee.
+/// `peak_to_peak`, `greatest_to_least_ratio`), statistics, and
+/// unconvertible expressions stay `None` (`Unknown`), preserving the
+/// one-sided guarantee.
 struct PreparedDerived<'a> {
     indices: BTreeMap<&'a str, usize>,
     trees: Vec<Option<Expr<Location>>>,
@@ -498,7 +499,12 @@ fn prepare_derived<'a>(
         let mut d_reads = Vec::new();
         let mut f_reads = Vec::new();
         let mut axes = Vec::new();
-        let tree = if entry.sum || entry.greatest || entry.least || entry.peak_to_peak {
+        let tree = if entry.sum
+            || entry.greatest
+            || entry.least
+            || entry.peak_to_peak
+            || entry.greatest_to_least_ratio
+        {
             None
         } else {
             prepare_bound(

@@ -54,6 +54,17 @@ and #389 built, both closed unmerged.
   step 4. The eight block specs that hold a gain and the four framework tests'
   copies of the low-pass convert through them: their reports are the same to the
   byte, and nothing re-simulates.
+- **Step 6, `greatest_to_least_ratio`**: the spread by ratio beside
+  `peak_to_peak` in the format's model, the reader, the printer, the checker,
+  the runner, the report's records (`ReductionKind.GREATEST_TO_LEAST_RATIO`) and
+  the verification view, its rules of members one module that the checker and
+  the runner share (`spec_format::ratios`). Of linear members it is in the
+  quotient of their unit by itself, `A/A` of currents until step 5. A member
+  that it doesn't take is refused naming it, by its key or its point, one that
+  is no number too, which `peak_to_peak` records. `docs/bench_format.md` has the
+  table of the two columns but for the statistics' two rows, which step 7 adds.
+  No checked-in spec computes a spread by ratio, none changes, and nothing
+  re-simulates.
 
 A spec is where a user has to trust Ledare most: a check that means something
 other than what its writer believes can pass a design that fails on silicon.

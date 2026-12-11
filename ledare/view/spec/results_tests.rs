@@ -5260,6 +5260,69 @@ mod groups {
     }
 
     #[test]
+    fn a_spread_by_ratio_is_a_reduction_of_its_own_kind_in_its_line() {
+        // The proposal's gain over temperature at each corner, in dB: the
+        // line writes its word, says what it reduces by its kind, and holds
+        // each corner's group, tt's under its limit and ss's over it.
+        let spec = spec(
+            "",
+            "                at_most(greatest_to_least_ratio(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"0.1 dB\"), label = \"variation\"),\n",
+        );
+        let by_ratio = |mut m: Measurement, greatest: i32, least: i32| {
+            let reduction = &mut m.group.as_option_mut().expect("a group").reductions[0];
+            reduction.kind = EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO);
+            reduction.unit = "dB".into();
+            reduction.member_unit = "dB".into();
+            reduction.greatest = Some(greatest);
+            reduction.least = Some(least);
+            m
+        };
+        let tt = by_ratio(spread("variation", "tt", 1.8, &[0, 1], 0.0104, 0.1), 0, 1);
+        let ss = by_ratio(spread("variation", "ss", 1.8, &[2, 3], 0.172, 0.1), 1, 0);
+        let found = view(
+            spec,
+            vec![tt.clone(), ss.clone()],
+            vec![summary("variation", &[tt, ss])],
+            Vec::new(),
+            Vec::new(),
+        );
+        let written: Vec<&str> = found
+            .tests
+            .iter()
+            .flat_map(|test| test.expectations.iter())
+            .filter(|e| e.label == "variation")
+            .map(|e| e.value.as_str())
+            .collect();
+        assert_eq!(
+            written,
+            [
+                "greatest_to_least_ratio(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\")"
+            ]
+        );
+        let (_, variation) = line(&found, "variation");
+        assert_eq!(
+            variation.reduced,
+            [
+                "at each corner (2 groups)",
+                "the greatest-to-least ratio over 2 points of temperature"
+            ]
+        );
+        let groups: Vec<(&str, bool)> = variation
+            .groups
+            .iter()
+            .map(|g| (g.name.as_str(), g.cell.measured))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                ("tt, over temperature", true),
+                ("ss, over temperature", true)
+            ]
+        );
+        assert_eq!(variation.worst_group, Some(1));
+    }
+
+    #[test]
     fn a_group_of_a_test_left_to_layout_is_missing_never_failed() {
         // The area's greatest over the supply, which reads the drawn layout:
         // the check before layout leaves its test out, so its one group has

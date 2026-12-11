@@ -1355,7 +1355,12 @@ fn inline_derived_statistics(spec_test: &Test, converted: &mut spec_format::Conv
         Vec::with_capacity(spec_test.derived.len());
     let mut next_marker = 0usize;
     for (idx, entry) in spec_test.derived.iter().enumerate() {
-        if entry.sum || entry.greatest || entry.least || entry.peak_to_peak {
+        if entry.sum
+            || entry.greatest
+            || entry.least
+            || entry.peak_to_peak
+            || entry.greatest_to_least_ratio
+        {
             stat_derived.push(None);
             continue;
         }
@@ -2892,6 +2897,7 @@ impl Filler<'_> {
                 || entry.greatest
                 || entry.least
                 || entry.peak_to_peak
+                || entry.greatest_to_least_ratio
             {
                 break;
             }

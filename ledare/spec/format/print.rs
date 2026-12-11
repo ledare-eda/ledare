@@ -1560,6 +1560,8 @@ fn derived_value(entry: &Derived) -> P {
         call("least", vec![inner], over)
     } else if entry.peak_to_peak {
         call("peak_to_peak", vec![inner], over)
+    } else if entry.greatest_to_least_ratio {
+        call("greatest_to_least_ratio", vec![inner], over)
     } else {
         inner
     }
@@ -1743,6 +1745,12 @@ fn expectation(expectation: &Expectation) -> P {
     } else if expectation.peak_to_peak {
         call(
             "peak_to_peak",
+            vec![expression(&expectation.value)],
+            reduced_over(expectation.over.as_option(), expectation.per.as_option()),
+        )
+    } else if expectation.greatest_to_least_ratio {
+        call(
+            "greatest_to_least_ratio",
             vec![expression(&expectation.value)],
             reduced_over(expectation.over.as_option(), expectation.per.as_option()),
         )

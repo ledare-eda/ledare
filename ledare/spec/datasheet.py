@@ -52,6 +52,7 @@ def _describe_collection_reduction(
         measurement_pb2.GREATEST: "greatest",
         measurement_pb2.LEAST: "least",
         measurement_pb2.PEAK_TO_PEAK: "peak-to-peak",
+        measurement_pb2.GREATEST_TO_LEAST_RATIO: "greatest-to-least ratio",
     }.get(reduction.kind, "reduction")
     count = reduction.count
     if reduction.HasField("nan"):

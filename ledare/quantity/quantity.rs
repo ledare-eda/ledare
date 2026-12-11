@@ -242,6 +242,14 @@ pub fn kind(unit: &str) -> Result<&'static str, Error> {
     })
 }
 
+/// Whether `unit` is a compound with a logarithmic part, a slope, `dB/K`,
+/// or a density, `dBm/Hz` and `dB/Hz`, which takes no arithmetic where a
+/// level alone, `dB` or `dBm`, takes some: as a field's kind is
+/// (`of_dimension`).
+pub fn compound_logarithmic(unit: &str) -> Result<bool, Error> {
+    Ok(FieldKind::of(&parse(unit)?.kind) == FieldKind::Compound)
+}
+
 /// The normative unit of `unit`'s values, the same for every unit of its
 /// dimension (`unit::normative`): the unit that the registry names for it,
 /// as `W` of `V*A` and of `kg*m^2/s^3`, `A` of `uA`, `1` of `%`, `K` of
