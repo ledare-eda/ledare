@@ -376,10 +376,28 @@ impl Estimate {
     /// refused where it isn't finite (`made`). An estimate of a dimension
     /// shifts by a quantity.
     pub fn plus_number(&self, offset: f64) -> Result<Estimate, Refusal> {
-        let gives = self.take(Step::PlusNumber, With::Number, None)?;
-        let by = quantity::convert(offset, "1", reads(&gives))?;
-        self.moved(by, &gives, || {
-            format!("a statistic plus {}", python_format::format_g(offset))
+        self.number_shift(Step::PlusNumber, offset)
+    }
+
+    /// Less `offset`, a number, as plus its negative, which Python's
+    /// `self + -offset` is (`plus_number`): the step of a number's
+    /// subtraction (`Step::MinusNumber`), whose negation is the figures'.
+    pub fn minus_number(&self, offset: f64) -> Result<Estimate, Refusal> {
+        self.number_shift(Step::MinusNumber, offset)
+    }
+
+    /// Shifted by `offset`, a number, of `step`, `Step::PlusNumber` or
+    /// `Step::MinusNumber`, which negates it before it converts.
+    fn number_shift(&self, step: Step, offset: f64) -> Result<Estimate, Refusal> {
+        let gives = self.take(step, With::Number, None)?;
+        let by = if step == Step::MinusNumber {
+            -offset
+        } else {
+            offset
+        };
+        let shifted = quantity::convert(by, "1", reads(&gives))?;
+        self.moved(shifted, &gives, || {
+            format!("a statistic plus {}", python_format::format_g(by))
         })
     }
 

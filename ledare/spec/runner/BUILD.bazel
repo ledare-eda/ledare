@@ -471,7 +471,7 @@ descriptor_set(
 _FORMULAS_AT_RANDOM = "formulas_tests::a_part_of_any_expression_bound_to_a_formula_reads_as_it_does_in_place"
 
 # arithmetic_tests.rs's conformance of a statistic's arithmetic, its
-# guidelines and its reductions over conditions, 3,486 expressions and the
+# guidelines and its reductions over conditions, 3,984 expressions and the
 # guidelines of those that both take, each spec checked and evaluated,
 # which runner_arithmetic_test runs apart, by its module's prefix.
 _ARITHMETIC = "arithmetic_tests::"
@@ -488,7 +488,7 @@ _ARITHMETIC = "arithmetic_tests::"
 #   two conditions and the tests' descriptors and pool built once a thread,
 #   which at a load of 37 could pass the 60 s of a small test.
 # - runner_arithmetic_test, the conformance of a statistic's arithmetic, its
-#   guidelines and its reductions over conditions alone. Medium: 14.7 s at a
+#   guidelines and its reductions over conditions alone. Medium: 16.4 s at a
 #   load of 2 on 2026-12-11, each spec read once for the checker and the
 #   run, which at the shared machine's loads could pass the 60 s of a small
 #   test.

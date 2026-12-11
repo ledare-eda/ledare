@@ -1998,40 +1998,11 @@ impl Reading<'_> {
             }
             figures.push(quantity(&value));
         }
+        // What the samples' units refuse, a kind that the statistic takes
+        // none of (`bounds::statistic_unit`) or no unit to read them in
+        // (`bounds::arithmetic::samples_unit`), the core says as it reads
+        // them, in the words that the checker says where it knows them.
         let refused = |refusal: Refusal| fail(refusal.to_string());
-        // Samples in dB, levels or a compound unit with a logarithmic part,
-        // which no arithmetic statistic or sensitivity takes, in the
-        // checker's words (`bounds::statistic_unit`), where only a run's
-        // figures show it, as of a field of "any"; a geometric statistic
-        // takes samples in dB and levels, which are logarithms, and refuses
-        // a temperature in degC and a compound unit with a logarithmic part
-        // there. Then samples of no normative unit, but in dB or levels,
-        // which a geometric statistic takes in their first's unit.
-        for f in &figures {
-            let unit = f.unit.as_deref().unwrap_or("");
-            if quantity::check_unit(unit).is_ok()
-                && let Err(why) = bounds::statistic_unit(name, unit)
-            {
-                return Err(fail(why.to_string()));
-            }
-        }
-        if !figures.is_empty()
-            && figures.iter().all(|f| {
-                let unit = f.unit.as_deref().unwrap_or("");
-                quantity::check_unit(unit).is_ok()
-                    && quantity::kind(unit) != Ok("level")
-                    && quantity::normative(unit).is_err()
-            })
-        {
-            let mut units: Vec<&str> = Vec::new();
-            for f in &figures {
-                let unit = f.unit.as_deref().unwrap_or("");
-                if !units.contains(&unit) {
-                    units.push(unit);
-                }
-            }
-            return Err(fail(spec_format::no_normative_unit(name, &units)));
-        }
         match *name {
             "sigma" => sigma(&figures).map(Figure::Estimate).map_err(refused),
             "mean" => mean(&figures).map(Figure::Estimate).map_err(refused),
@@ -2186,7 +2157,7 @@ impl Arithmetic<'_> {
             Step::Plus => estimate.plus(&held()),
             Step::PlusNumber => estimate.plus_number(number()),
             Step::Minus => estimate.minus(&held()),
-            Step::MinusNumber => estimate.plus_number(-number()),
+            Step::MinusNumber => estimate.minus_number(number()),
             Step::Negate => estimate.negated(),
             Step::Absolute => estimate.absolute(),
             Step::Convert => estimate.converted(unit.unwrap_or_default()),

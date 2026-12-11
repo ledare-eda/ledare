@@ -87,8 +87,8 @@ pub use bands::{Band, band, band_mut};
 pub use check::{
     COUPLING, FRAMEWORK, Inside, LAYOUT_SIZE, LookChecked, Owned, PDK_MESSAGE, Sources,
     TypedDerived, TypedLimits, altered, check, check_bench, check_derived, check_look, check_typed,
-    expectation_expressions, expectation_reads_layout_size, no_normative_unit,
-    reachable_expressions, reads_layout_size, test_reads_layout_size, vector_unit,
+    expectation_expressions, expectation_reads_layout_size, reachable_expressions,
+    reads_layout_size, test_reads_layout_size, vector_unit,
 };
 pub use diagnostic::{At, Diagnostic, File};
 pub use elements::{

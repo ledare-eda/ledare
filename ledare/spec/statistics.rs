@@ -17,7 +17,7 @@
 //! crate holds (`quantiles`). And Python's own `sum` of floats, which a
 //! spec's `sum(...)` adds by (`builtin_sum`).
 
-use bounds::arithmetic;
+use bounds::arithmetic::{self, Mode, Samples, Undefined};
 use expectations_rust_proto::ledare::Statistic;
 use numpy_statistics::pairwise;
 use quantity_rust_proto::ledare::Quantity;
@@ -69,7 +69,9 @@ pub fn deviation(values: &[f64]) -> f64 {
 /// none has one, as a unit whose normative spelling passes the grammar's
 /// bounds, or where they disagree, as V and A do.
 pub fn normative(units: &[&str], statistic: &str) -> Result<String, Refusal> {
-    Ok(arithmetic::samples_unit(statistic, units)?.0)
+    Ok(arithmetic::samples_unit(statistic, units)
+        .map_err(Undefined::from)?
+        .unit)
 }
 
 /// `samples`, quantities, as numbers in one unit, and that unit, their
@@ -245,18 +247,19 @@ fn refused_sample(
 }
 
 /// Samples of a geometric statistic, `statistic`, as their logarithms, and
-/// their unit, and whether they are in dB or levels: of linear samples, the
-/// natural logarithms of their values in their normative unit
-/// (`normative`); of samples in dB or of levels, which are logarithms,
-/// their values in the first's unit, as two levels against different
-/// references, `dBm` and `dBW`, compose in the first's, the same quantities
-/// either way. Refused for a sample in a unit that a geometric statistic
+/// their unit, and what they are, linear, in dB or levels, as the one
+/// definition of a statistic's arithmetic says of their units for the
+/// checker and the core (`arithmetic::samples_unit`): of linear samples, the
+/// natural logarithms of their values in their normative unit; of samples
+/// in dB or of levels, which are logarithms, their values in the first's
+/// unit, as two levels against different references, `dBm` and `dBW`,
+/// compose in the first's, the same quantities either way. Refused for a sample in a unit that a geometric statistic
 /// takes none of (`bounds::statistic_unit`), samples of two kinds, a linear
 /// sample and a level, or levels of two dimensions, and a sample that isn't
 /// one (`refused_sample`), each naming the first such sample by its position;
 /// for a sample that lacks its value or its unit or doesn't convert; and for
 /// fewer than two, as `samples` refuses them.
-fn logarithms(samples: &[Quantity], statistic: &str) -> Result<(Vec<f64>, String, bool), Refusal> {
+fn logarithms(samples: &[Quantity], statistic: &str) -> Result<(Vec<f64>, String, Mode), Refusal> {
     let units: Vec<&str> = samples
         .iter()
         .map(|sample| sample.unit.as_deref().unwrap_or(""))
@@ -268,13 +271,10 @@ fn logarithms(samples: &[Quantity], statistic: &str) -> Result<(Vec<f64>, String
         }
     }
     let level = |unit: &str| quantity::kind(unit).map(|kind| kind == "level");
-    // Their first's kind, which the one definition of a statistic's
-    // arithmetic reads their unit by too.
-    let logarithmic = match units.first() {
-        None => false,
-        Some(first) => level(first)?,
-    };
-    let stated = normative(&units, statistic)?;
+    let Samples {
+        unit: stated, mode, ..
+    } = arithmetic::samples_unit(statistic, &units).map_err(Undefined::from)?;
+    let logarithmic = mode != Mode::Linear;
     let mut logarithms = Vec::with_capacity(samples.len());
     for (position, (sample, unit)) in samples.iter().zip(&units).enumerate() {
         let of_kind = level(unit)? == logarithmic
@@ -308,7 +308,7 @@ fn logarithms(samples: &[Quantity], statistic: &str) -> Result<(Vec<f64>, String
             logarithms.len()
         )));
     }
-    Ok((logarithms, stated, logarithmic))
+    Ok((logarithms, stated, mode))
 }
 
 /// `figure`, a logarithm of a geometric statistic of samples that are
@@ -337,8 +337,8 @@ fn level_nepers(value: f64, unit: &str) -> Result<f64, Refusal> {
 }
 
 /// Whether a geometric statistic, `statistic`, of `samples`, whose
-/// logarithms are `logs` in `stated`, `logarithmic` where they are in dB or
-/// levels, and whose figures in its logarithms are `figures`, its estimate
+/// logarithms are `logs` in `stated`, of samples that `mode` says are
+/// linear, in dB or levels, and whose figures in its logarithms are `figures`, its estimate
 /// and its bounds, is of samples that don't spread: their logarithms'
 /// standard deviation about their mean is within `UNSPREAD_LOGARITHMS`, in
 /// nepers, decided once of the samples, before any conversion or power, so
@@ -356,24 +356,22 @@ fn unspread(
     statistic: &str,
     samples: &[Quantity],
     logs: &[f64],
-    stated: &str,
-    logarithmic: bool,
+    mode: Mode,
     figures: [f64; 3],
 ) -> Result<bool, Refusal> {
-    let mut nepers: Vec<f64> = if !logarithmic {
-        logs.to_vec()
-    } else if quantity::normative(stated).is_ok() {
-        samples
+    let mut nepers: Vec<f64> = match mode {
+        Mode::Linear => logs.to_vec(),
+        Mode::Level => samples
             .iter()
             .map(|sample| {
                 let unit = sample.unit.as_deref().unwrap_or("");
                 level_nepers(quantity::value_in(sample, unit)?, unit)
             })
-            .collect::<Result<_, _>>()?
-    } else {
-        logs.iter()
+            .collect::<Result<_, _>>()?,
+        Mode::Decibels => logs
+            .iter()
             .map(|decibels| decibels * std::f64::consts::LN_10 / 20.0)
-            .collect()
+            .collect(),
     };
     nepers.sort_by(f64::total_cmp);
     let deviation = deviation(&nepers);
@@ -396,19 +394,13 @@ fn unspread(
 /// mean of their values, in the first's unit.
 pub fn geometric_mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
     let statistic = bounds::GEOMETRIC_MEAN;
-    let (logs, stated, logarithmic) = logarithms(samples, statistic)?;
+    let (logs, stated, mode) = logarithms(samples, statistic)?;
+    let logarithmic = mode != Mode::Linear;
     let n = logs.len();
     let m = sum(&logs) / n as f64;
     let quantiles = quantiles_of(n, statistic)?;
     let half = quantiles.student_t * deviation(&logs) / (n as f64).sqrt();
-    let unspread = unspread(
-        statistic,
-        samples,
-        &logs,
-        &stated,
-        logarithmic,
-        [m, m - half, m + half],
-    )?;
+    let unspread = unspread(statistic, samples, &logs, mode, [m, m - half, m + half])?;
     Ok(Estimate(Statistic {
         estimate: delogged(m, logarithmic),
         lower: delogged(m - half, logarithmic),
@@ -430,7 +422,8 @@ pub fn geometric_mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
 /// the samples' unit.
 pub fn geometric_sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
     let statistic = bounds::GEOMETRIC_SIGMA;
-    let (logs, stated, logarithmic) = logarithms(samples, statistic)?;
+    let (logs, stated, mode) = logarithms(samples, statistic)?;
+    let logarithmic = mode != Mode::Linear;
     let n = logs.len();
     let s = deviation(&logs);
     let quantiles = quantiles_of(n, statistic)?;
@@ -453,14 +446,7 @@ pub fn geometric_sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         upper: delogged(upper, logarithmic),
         samples: count(n),
         confidence: CONFIDENCE,
-        unspread: unspread(
-            statistic,
-            samples,
-            &logs,
-            &stated,
-            logarithmic,
-            [s, lower, upper],
-        )?,
+        unspread: unspread(statistic, samples, &logs, mode, [s, lower, upper])?,
         log_estimate,
         log_lower,
         log_upper,

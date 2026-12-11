@@ -318,18 +318,19 @@ impl Expectation {
         named(&self.label, self.every, key)
     }
 
-    /// Checks `value` against what the limit holds: one that holds a
-    /// supply's wiring read in V where it is of a voltage's dimension, as
-    /// it is, in its own unit, else.
+    /// Checks `value` against what the limit holds: its kind, in its own
+    /// unit, as the one definition of a statistic's arithmetic says
+    /// (`holding`), and, of one that holds a supply's wiring, which is of a
+    /// voltage's dimension once its kind holds it, its drop's sign, read in
+    /// V (`drop_sign`).
     fn check_holding(&self, key: &str, value: &Value) -> Result<(), Refusal> {
-        let wiring = self.holds == Holds::SUPPLY_WIRING
-            && quantity::same_dimension(value.unit(), "V").map_err(Refusal::unit)?;
-        let (held, unit) = if wiring {
-            (value.converted("V", None).map_err(Refusal::unit)?, "V")
-        } else {
-            (value.held(), value.unit())
-        };
-        Ok(holding(&held, &self.named(key), unit, self.holds)?)
+        let named = self.named(key);
+        holding(&value.held(), &named, value.unit(), self.holds)?;
+        if self.holds == Holds::SUPPLY_WIRING {
+            let held = value.converted("V", None).map_err(Refusal::unit)?;
+            drop_sign(&held, &named)?;
+        }
+        Ok(())
     }
 
     /// `limit`, a bound of a limit, which is a quantity: its value and its
@@ -752,20 +753,15 @@ fn holds_name(holds: EnumValue<Holds>) -> Result<&'static str, Error> {
     }
 }
 
-/// Refuses `value`, in `unit`, of the expectation `named`, where it can't
-/// hold what `holds` says that it holds: where its kind can't, as the one
+/// Refuses `value`, in its own unit `unit`, of the expectation `named`,
+/// where its kind can't hold what `holds` says that it holds, as the one
 /// definition of a statistic's arithmetic says for the checker and the core
-/// alike (`arithmetic::holds`), a guideline on resistors' size held by an
+/// alike (`arithmetic::holds`): a guideline on resistors' size held by an
 /// arithmetic spread's bound alone (`Statistic.spread`), not by a mean, a
 /// shifted statistic or a plain value, one on a supply's wiring by a value
-/// in V, a sanity check of its unit only, and neither by a geometric
-/// spread, a factor, until sign-off reads one; and, what only its value
-/// shows, the latter by a drop that isn't negative, which its limit's upper
-/// bound bounds: a drop stated from the load's side would pass any such
-/// limit, however large. A spread is never negative, as its arithmetic
-/// refuses whatever would negate it (`estimates`). A drop below zero by no
-/// more than the simulator's noise (`DROP_NOISE`) is a drop of zero. The
-/// table trusts what a report records.
+/// of a voltage's dimension, a sanity check of its unit only, and neither
+/// by a geometric spread, a factor, until sign-off reads one. The table
+/// trusts what a report records.
 fn holding(value: &Held, named: &str, unit: &str, holds: EnumValue<Holds>) -> Result<(), Error> {
     let operand = match value {
         Held::Statistic(statistic) => estimates::operand_of(statistic),
@@ -784,11 +780,22 @@ fn holding(value: &Held, named: &str, unit: &str, holds: EnumValue<Holds>) -> Re
             EnumValue::Unknown(_) => {}
         }
     }
+    Ok(())
+}
+
+/// Refuses `value`, in V, of the expectation `named`, which holds a
+/// supply's wiring, where it is a drop below zero, which only its value
+/// shows: its limit's upper bound bounds it, and a drop stated from the
+/// load's side would pass any such limit, however large. A spread is never
+/// negative, as its arithmetic refuses whatever would negate it
+/// (`estimates`). A drop below zero by no more than the simulator's noise
+/// (`DROP_NOISE`) is a drop of zero.
+fn drop_sign(value: &Held, named: &str) -> Result<(), Error> {
     let drop = match value {
         Held::Statistic(statistic) => statistic.estimate,
         Held::Number(value) => *value,
     };
-    if holds == Holds::SUPPLY_WIRING && drop < -DROP_NOISE {
+    if drop < -DROP_NOISE {
         return Err(Error(format!(
             "{named}: a drop that holds a supply's wiring (holds=SUPPLY_WIRING) isn't negative, \
              as its limit's upper bound bounds it, and this is {} V, below zero by more than \

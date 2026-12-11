@@ -342,26 +342,127 @@ pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
     })
 }
 
+/// What samples are to a statistic, by their first's kind: linear values,
+/// ratios written in dB, or levels against a reference, the last two of
+/// which a geometric statistic alone takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Linear,
+    Decibels,
+    Level,
+}
+
+/// The unit that a statistic reads its samples in, what they are (`Mode`),
+/// and what that unit is made of (`UnitOf`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Samples {
+    pub unit: String,
+    pub mode: Mode,
+    pub unit_of: UnitOf,
+}
+
+/// Why samples' units give the statistic `statistic` no unit to read them
+/// in, in the words that the checker, the runner and the core say alike
+/// (`Display`): none of their units, `units`, each once in their order,
+/// has a normative unit, as of one whose normative spelling passes the
+/// grammar's bounds, `g^34`; or their normative units, `normative`,
+/// disagree, as V's and A's do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unitless {
+    None {
+        statistic: String,
+        units: Vec<String>,
+    },
+    Disagree {
+        statistic: String,
+        units: Vec<String>,
+        normative: Vec<String>,
+    },
+}
+
+impl fmt::Display for Unitless {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Unitless::None { statistic, units } => {
+                let shown = units.join(", ");
+                // Of units that the registry reads, of a dimension whose
+                // normative spelling the grammar's bounds don't hold.
+                let bounded = !units.is_empty()
+                    && units.iter().all(|unit| {
+                        quantity::check_unit(unit).is_ok()
+                            && quantity::normative(unit).is_err()
+                            && quantity::unspecified_ratio_level(unit) == Ok(false)
+                    });
+                if bounded {
+                    let subject = if units.len() == 1 { "its" } else { "their" };
+                    write!(
+                        f,
+                        "{statistic}: samples in {shown} establish no normative unit: {subject} \
+                         normative spelling exceeds the unit grammar's bounds"
+                    )
+                } else {
+                    write!(
+                        f,
+                        "{statistic}: samples in {shown} establish no normative unit"
+                    )
+                }
+            }
+            Unitless::Disagree {
+                statistic,
+                units,
+                normative,
+            } => write!(
+                f,
+                "{statistic}: samples in {} disagree on their normative unit, {}",
+                units.join(", "),
+                normative.join(" or ")
+            ),
+        }
+    }
+}
+
+impl std::error::Error for Unitless {}
+
+/// A unit's refusal, as Python's `QuantityError`.
+impl From<Unitless> for Undefined {
+    fn from(unitless: Unitless) -> Undefined {
+        Undefined::Quantity(unitless.to_string())
+    }
+}
+
 /// The unit that the statistic `statistic` reads samples in `units` in, in
-/// their order, and what it is made of: of samples in dB or of levels,
-/// which only a geometric statistic takes, the first's own (`UnitOf::Own`),
-/// as two levels against different references compose in the first's; of
-/// linear samples, the normative unit that those whose units have one
-/// establish, whatever their order, `V` of samples in `1 V` and `500 mV`
-/// either way and `1` of gains in `V/V`, the same for every unit of their
-/// dimension (`UnitOf::Fixed`); of none, none. Refused, as a
-/// `QuantityError`, where no sample's unit has a normative unit, as one
-/// whose normative spelling passes the grammar's bounds, or where they
-/// disagree, as V and A do. The checker reads the one unit that it types
-/// the samples in, and the core every sample's; whether each is of the
-/// first's kind and dimension, and of a geometric statistic positive and
-/// finite, the core holds of the values (`statistics`).
-pub fn samples_unit(statistic: &str, units: &[&str]) -> Result<(String, UnitOf), Undefined> {
+/// their order, what they are and what that unit is made of (`Samples`): of
+/// samples in dB or of levels, by their first's kind, which only a geometric
+/// statistic takes, the first's own (`UnitOf::Own`), as two levels against
+/// different references compose in the first's; of linear samples, the
+/// normative unit that those whose units have one establish, whatever their
+/// order, `V` of samples in `1 V` and `500 mV` either way and `1` of gains in
+/// `V/V`, the same for every unit of their dimension (`UnitOf::Fixed`); of
+/// none, none. Refused where no sample's unit has a normative unit or they
+/// disagree (`Unitless`). The checker reads the one unit that it types the
+/// samples in, and refuses where it is the run's; the core reads every
+/// sample's, and holds their values: of a geometric statistic, each of the
+/// first's kind and dimension, finite, and of linear samples positive
+/// (`statistics`).
+pub fn samples_unit(statistic: &str, units: &[&str]) -> Result<Samples, Unitless> {
     let Some(first) = units.first() else {
-        return Ok((String::new(), UnitOf::Fixed));
+        return Ok(Samples {
+            unit: String::new(),
+            mode: Mode::Linear,
+            unit_of: UnitOf::Fixed,
+        });
     };
     if quantity::kind(first) == Ok("level") {
-        return Ok((first.to_string(), UnitOf::Own));
+        let mode = if quantity::unspecified_ratio_level(first) == Ok(true) {
+            Mode::Decibels
+        } else {
+            Mode::Level
+        };
+        return Ok(Samples {
+            unit: first.to_string(),
+            mode,
+            unit_of: UnitOf::Own,
+        });
     }
     let mut established: Vec<String> = Vec::new();
     for unit in units {
@@ -372,24 +473,31 @@ pub fn samples_unit(statistic: &str, units: &[&str]) -> Result<(String, UnitOf),
         }
     }
     if let [one] = established.as_slice() {
-        return Ok((one.clone(), UnitOf::Fixed));
+        return Ok(Samples {
+            unit: one.clone(),
+            mode: Mode::Linear,
+            unit_of: UnitOf::Fixed,
+        });
     }
-    let mut named: Vec<&str> = Vec::new();
+    let mut named: Vec<String> = Vec::new();
     for unit in units {
-        if !named.contains(unit) {
-            named.push(unit);
+        if !named.iter().any(|seen| seen == unit) {
+            named.push(unit.to_string());
         }
     }
-    let units = named.join(", ");
-    let why = if established.is_empty() {
-        format!("samples in {units} establish no normative unit")
+    let statistic = statistic.to_string();
+    Err(if established.is_empty() {
+        Unitless::None {
+            statistic,
+            units: named,
+        }
     } else {
-        format!(
-            "samples in {units} disagree on their normative unit, {}",
-            established.join(" or ")
-        )
-    };
-    Err(Undefined::Quantity(format!("{statistic}: {why}")))
+        Unitless::Disagree {
+            statistic,
+            units: named,
+            normative: established,
+        }
+    })
 }
 
 /// What kind of value an estimate in `unit` is (`quantity::kind`),

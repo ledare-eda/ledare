@@ -4709,7 +4709,9 @@ fn spec_statistics_of_db_samples_or_levels_are_refused_in_the_checkers_words() {
     );
     assert!(g34.measurements.is_empty());
     assert_eq!(g34.errors.len(), 1, "{:?}", g34.errors);
-    let expected_g34 = spec_format::no_normative_unit("sigma", &["g^34"]);
+    let expected_g34 = bounds::arithmetic::samples_unit("sigma", &["g^34"])
+        .expect_err("no normative unit")
+        .to_string();
     assert!(
         g34.errors[0].message.ends_with(&expected_g34),
         "got {:?}, want suffix {:?}",

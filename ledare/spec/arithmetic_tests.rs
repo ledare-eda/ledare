@@ -111,35 +111,60 @@ fn a_statistic_of_samples_is_of_their_unit_or_of_their_differences() {
         Ok((typed(Operand::GeometricMean, "dBm", false), UnitOf::Own))
     );
     // Their normative unit, of linear samples, whatever their order, which
-    // their dimension fixes; their first's own of levels.
+    // their dimension fixes; their first's own of levels and of values in
+    // dB, which says what they are.
+    let samples = |units: &[&str]| {
+        samples_unit("mean", units).map(|samples| (samples.unit, samples.mode, samples.unit_of))
+    };
     for units in [["mV", "V"], ["V", "mV"]] {
         assert_eq!(
-            samples_unit("mean", &units),
-            Ok(("V".to_string(), UnitOf::Fixed))
+            samples(&units),
+            Ok(("V".to_string(), Mode::Linear, UnitOf::Fixed))
         );
     }
     assert_eq!(
-        samples_unit("sigma", &["V/V"]),
-        Ok(("1".to_string(), UnitOf::Fixed))
+        samples(&["V/V"]),
+        Ok(("1".to_string(), Mode::Linear, UnitOf::Fixed))
     );
     assert_eq!(
-        samples_unit(crate::GEOMETRIC_MEAN, &["dBm", "dBW"]),
-        Ok(("dBm".to_string(), UnitOf::Own))
+        samples(&["dBm", "dBW"]),
+        Ok(("dBm".to_string(), Mode::Level, UnitOf::Own))
     );
     assert_eq!(
-        samples_unit("mean", &[]),
-        Ok((String::new(), UnitOf::Fixed))
+        samples(&["dB"]),
+        Ok(("dB".to_string(), Mode::Decibels, UnitOf::Own))
     );
     assert_eq!(
-        samples_unit("mean", &["V", "mA", "V"]),
-        Err(Undefined::Quantity(
-            "mean: samples in V, mA disagree on their normative unit, V or A".to_string()
-        ))
+        samples(&[]),
+        Ok((String::new(), Mode::Linear, UnitOf::Fixed))
     );
-    assert!(matches!(
-        samples_unit("mean", &["g^34"]),
-        Err(Undefined::Quantity(words)) if words.contains("establish no normative unit")
-    ));
+    // Refused in one wording, of each unit once.
+    let disagree = samples_unit("mean", &["V", "mA", "V"]).unwrap_err();
+    assert_eq!(
+        disagree,
+        Unitless::Disagree {
+            statistic: "mean".to_string(),
+            units: vec!["V".to_string(), "mA".to_string()],
+            normative: vec!["V".to_string(), "A".to_string()],
+        }
+    );
+    assert_eq!(
+        disagree.to_string(),
+        "mean: samples in V, mA disagree on their normative unit, V or A"
+    );
+    assert_eq!(
+        samples_unit("sigma", &["g^34"]).unwrap_err().to_string(),
+        "sigma: samples in g^34 establish no normative unit: its normative spelling exceeds the \
+         unit grammar's bounds"
+    );
+    assert_eq!(
+        Undefined::from(samples_unit("sigma", &["g^34", "g^34"]).unwrap_err()),
+        Undefined::Quantity(
+            "sigma: samples in g^34 establish no normative unit: its normative spelling exceeds \
+             the unit grammar's bounds"
+                .to_string()
+        )
+    );
 }
 
 /// A spread stays one as it scales, multiplies, divides, converts and takes

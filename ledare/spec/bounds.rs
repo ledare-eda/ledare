@@ -532,6 +532,14 @@ fn geometric_unit(statistic: &str, unit: &str) -> Result<(), Refused> {
     Ok(())
 }
 
+/// The label of the member of an expectation of several values, `each`,
+/// whose key is `key`, of its label `label`, which holds `{}` once: the key
+/// in its place, `held_b` of `held_{}`, as the core records the member and
+/// the checker names it in a refusal of it.
+pub fn keyed_label(label: &str, key: &str) -> String {
+    label.replacen("{}", key, 1)
+}
+
 /// Why a spread of Monte Carlo samples (`Statistic.spread`) is refused
 /// `what`, its negation or a negative number or quantity that scales,
 /// multiplies or divides it, as `"a negative quantity, -0.001 A,"`: a

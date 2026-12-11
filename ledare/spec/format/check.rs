@@ -1131,8 +1131,14 @@ struct TypedExpression {
 }
 
 /// What a limit that holds a guideline reads of the values that it holds:
-/// their unit, the first's, and each one's kind.
-type Held = (String, Vec<Operand>);
+/// their unit, the first's, which its bounds are held to, and each one,
+/// a member (`Member`).
+type Held = (String, Vec<Member>);
+
+/// A value that a limit holds, as a guideline reads it: its key, of a
+/// member of `each({...})`, which its label names (`bounds::keyed_label`),
+/// its own unit and its kind.
+type Member = (Option<String>, String, Operand);
 
 /// A checked expectation or derived expression's value facts.
 struct Valued {
@@ -1170,7 +1176,10 @@ impl Valued {
     /// one definition of a statistic's arithmetic holds to the guideline
     /// (`arithmetic::holds`).
     fn held(&self) -> Held {
-        (self.unit.clone(), vec![self.operand])
+        (
+            self.unit.clone(),
+            vec![(None, self.unit.clone(), self.operand)],
+        )
     }
 }
 
@@ -1691,15 +1700,20 @@ impl Checker<'_> {
         entries: &[Binding],
         scope: &Scope,
     ) -> Option<Held> {
-        let mut found: Option<(&str, String, Vec<Operand>)> = None;
+        let mut found: Option<(&str, String, Vec<Member>)> = None;
         let mut typed = true;
         for entry in entries {
-            let Some((unit, operands)) = self.value(file, &entry.value, scope) else {
+            let Some((unit, members)) = self.value(file, &entry.value, scope) else {
                 typed = false;
                 continue;
             };
+            // Each a member of its key.
+            let members: Vec<Member> = members
+                .into_iter()
+                .map(|(_, unit, operand)| (Some(entry.name.clone()), unit, operand))
+                .collect();
             match &mut found {
-                None => found = Some((&entry.name, unit, operands)),
+                None => found = Some((&entry.name, unit, members)),
                 Some((first, first_unit, all)) => {
                     if !quantity::same_dimension(first_unit, &unit).unwrap_or(false) {
                         self.error(
@@ -1712,12 +1726,12 @@ impl Checker<'_> {
                         );
                         typed = false;
                     }
-                    all.extend(operands);
+                    all.extend(members);
                 }
             }
         }
-        let (_, unit, operands) = found?;
-        typed.then_some((unit, operands))
+        let (_, unit, members) = found?;
+        typed.then_some((unit, members))
     }
 
     /// The unit of an expectation's value of several figures, `each(...)`,
@@ -2996,36 +3010,34 @@ impl Checker<'_> {
             self.error(file, read.at, why.to_string());
             return None;
         }
-        // Samples whose exact unit has no normative unit (as `g^34`) are
-        // refused at run time (`ledare/spec/runner/evaluation.rs`); refuse
-        // them here only when the samples' unit is exact statically. Samples
-        // in dB or levels, which only a geometric statistic takes, are in
-        // their first's unit, which `dB` is too.
-        let logarithmic = quantity::kind(&unit) == Ok("level");
-        if expression_exact(&read.argument, &named_fixed)
-            && !logarithmic
-            && quantity::normative(&unit).is_err()
-        {
-            self.error(
-                file,
-                read.at,
-                no_normative_unit(statistic.name, &[unit.as_str()]),
-            );
-            return None;
-        }
+        // The unit that the statistic reads its samples in, as the one
+        // definition of a statistic's arithmetic says for the checker and
+        // the core alike (`arithmetic::samples_unit`), of the one unit that
+        // the samples are typed in; refused where that unit is the run's,
+        // as of samples in `g^34`, which have no normative unit, in the
+        // core's words, and else left to the run, which reads their own
+        // units, and typed in the samples' unit here.
+        let argument_exact = expression_exact(&read.argument, &named_fixed);
+        let samples = match arithmetic::samples_unit(statistic.name, &[unit.as_str()]) {
+            Ok(samples) => Some(samples),
+            Err(unitless) if argument_exact => {
+                self.error(file, read.at, unitless.to_string());
+                return None;
+            }
+            Err(_) => None,
+        };
         // A statistic of Monte Carlo samples is what the core makes of them:
         // a mean in the unit that it reads them in, their normative unit, a
         // standard deviation a spread in the unit of its differences, `K` of
         // temperatures in `degC`, so that `to(sigma(t), "mK")` converts and
         // `to(sigma(t), "degC")` is refused, as the run does, and a
         // geometric sigma a factor, in `1` of linear samples and in dB of
-        // samples in dB or of levels. Samples of no normative unit that the
-        // run may type otherwise, the run refuses, and are typed in their
-        // own unit here.
+        // samples in dB or of levels.
         if statistic.population == Population::MonteCarlo {
-            let argument_exact = expression_exact(&read.argument, &named_fixed);
-            let (stated, samples_of) = arithmetic::samples_unit(statistic.name, &[&unit])
-                .unwrap_or((unit, arithmetic::UnitOf::Own));
+            let (stated, samples_of) = match samples {
+                Some(samples) => (samples.unit, samples.unit_of),
+                None => (unit, arithmetic::UnitOf::Own),
+            };
             return match arithmetic::of_samples(statistic.name, &stated) {
                 Ok(gives) => Some(Found {
                     exact: gives
@@ -5290,13 +5302,13 @@ impl Checker<'_> {
                 )
                 .and_then(|(valued, _)| {
                     let unit = self.reduced_unit(word, &expectation.value, &valued)?;
-                    Some((unit, vec![valued.reduced()]))
+                    Some((unit.clone(), vec![(None, unit, valued.reduced())]))
                 })
             } else if let Some(word) = ordered_reduction(expectation) {
                 self.crossed_value(file, word, &expectation.value, &scope, false)
                     .and_then(|valued| {
                         let unit = self.reduced_unit(word, &expectation.value, &valued)?;
-                        Some((unit, vec![valued.reduced()]))
+                        Some((unit.clone(), vec![(None, unit, valued.reduced())]))
                     })
             } else {
                 self.value(file, &expectation.value, &scope)
@@ -5525,7 +5537,7 @@ impl Checker<'_> {
         };
         Some(
             keys.iter()
-                .map(|key| label.replacen("{}", key, 1))
+                .map(|key| bounds::keyed_label(label, key))
                 .collect(),
         )
     }
@@ -6100,15 +6112,18 @@ impl Checker<'_> {
     }
 
     /// What `label`'s limit holds, `holds`, a value's name of `ledare.Holds`
-    /// but its unset one, of the values that it holds, `valued`, their unit
-    /// and each one's kind, where they check: each held to the guideline as
-    /// the one definition of a statistic's arithmetic says, for the checker
-    /// and the core alike (`arithmetic::holds`), a guideline on resistors'
-    /// size by an arithmetic spread alone and one on a supply's wiring by a
-    /// value in V, as the expectation core holds them when it records one,
-    /// which refuses what else it can't hold (decisions/signoff.md, "A
-    /// guideline of the PDK's that only a limit of the block's spec can hold
-    /// ..."); the first that can't is refused.
+    /// but its unset one, of the values that it holds, `valued`, each
+    /// member's key, unit and kind, where they check: each held to the
+    /// guideline, named as the core names it, by its key in the label of a
+    /// member of `each({...})`, as the one definition of a statistic's
+    /// arithmetic says, for the checker and the core alike
+    /// (`arithmetic::holds`), a guideline on resistors' size by an
+    /// arithmetic spread alone and one on a supply's wiring by a value in V,
+    /// as the expectation core holds them when it records one, which refuses
+    /// what else it can't hold (decisions/signoff.md, "A guideline of the
+    /// PDK's that only a limit of the block's spec can hold ..."); the first
+    /// that can't is refused. A member of a collection across which `each`
+    /// reads is named by the label alone, as only the run knows its keys.
     fn holds(&mut self, label: &str, holds: &Reference, valued: Option<&Held>) {
         let file = File::Spec;
         let names: Vec<&str> = self
@@ -6136,11 +6151,15 @@ impl Checker<'_> {
             );
             return;
         }
-        let Some((unit, operands)) = valued else {
+        let Some((_, members)) = valued else {
             return;
         };
-        for operand in operands {
-            if let Err(why) = arithmetic::holds(label, &holds.name, *operand, unit) {
+        for (key, unit, operand) in members {
+            let named = match key {
+                Some(key) => bounds::keyed_label(label, key),
+                None => label.to_string(),
+            };
+            if let Err(why) = arithmetic::holds(&named, &holds.name, *operand, unit) {
                 self.error(file, at(&holds.place), why);
                 return;
             }
@@ -6637,28 +6656,4 @@ fn argument_at(argument: &crate::model::Argument) -> Option<At> {
         None => &argument.place,
     };
     at(place)
-}
-
-/// Diagnostic wording when a `.spec` statistic (`sigma`, `mean`,
-/// `threshold_sensitivity`, or `current_factor_sensitivity`) reads samples in
-/// units with no normative unit, as `g^34`, whose normative spelling passes
-/// the unit grammar's bounds; samples in dB, levels and compound units with
-/// a logarithmic part are refused before, in words of their own
-/// (`bounds::statistic_unit`). Shared between static checking and
-/// `ledare/spec/runner/evaluation.rs`.
-pub fn no_normative_unit(statistic: &str, units: &[&str]) -> String {
-    let shown = units.join(", ");
-    if !units.is_empty()
-        && units.iter().all(|u| {
-            quantity::check_unit(u).is_ok()
-                && quantity::normative(u).is_err()
-                && quantity::unspecified_ratio_level(u) == Ok(false)
-        })
-    {
-        let subject = if units.len() == 1 { "its" } else { "their" };
-        return format!(
-            "{statistic}: samples in {shown} establish no normative unit: {subject} normative spelling exceeds the unit grammar's bounds"
-        );
-    }
-    format!("{statistic}: samples in {shown} establish no normative unit")
 }

@@ -415,7 +415,7 @@ impl Expectations {
         let labels: Vec<String> = each
             .keys
             .iter()
-            .map(|key| label.replacen("{}", key, 1))
+            .map(|key| bounds::keyed_label(label, key))
             .collect();
         let mut sorted: Vec<&String> = labels.iter().collect();
         sorted.sort_unstable();

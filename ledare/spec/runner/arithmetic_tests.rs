@@ -42,7 +42,8 @@ use crate::tests::{
 /// some; a mean of temperatures in degC, their spread in K and a difference
 /// of their mean, in K; the geometric mean and spread of linear samples, of
 /// samples in dB and of levels, whose mean is in their first's unit; and a
-/// mean of samples in dB, which is refused.
+/// mean of samples in dB and a spread of samples whose unit has no
+/// normative unit, which are refused.
 const STATISTICS: &[&str] = &[
     "sigma(gains.errors[0])",
     "mean(gains.errors[0])",
@@ -54,10 +55,12 @@ const STATISTICS: &[&str] = &[
     r#"(mean(condition().temperature + gains.errors[0] * q("1 K/V")) - q("25 degC"))"#,
     "geometric_mean(gains.errors[0])",
     "geometric_sigma(gains.errors[0])",
+    "geometric_mean(amplitude_db(gains.gain))",
     "geometric_sigma(amplitude_db(gains.gain))",
     r#"geometric_mean(to(gains.errors[0], "dBV"))"#,
     r#"geometric_sigma(to(gains.errors[0], "dBV"))"#,
     "mean(amplitude_db(gains.gain))",
+    r#"sigma(gains.fraction * q("1 g^34"))"#,
 ];
 
 /// The operands beside a statistic: a number, a negative one, zero and a
@@ -164,49 +167,59 @@ enum Said {
 
 /// The fields that an operand reads whose file states another unit of
 /// their dimension than the field's declared one, which the checker types
-/// them in: so that the checker knows their unit's dimension and kind
-/// alone, and its refusal names their declared unit where the run's names
-/// the file's.
-const RESTATED: &[&str] = &["p().bias_current"];
+/// them in, each with that declared unit and the file's: so that the
+/// checker knows their unit's dimension and kind alone.
+const RESTATED: &[(&str, &str, &str)] = &[("p().bias_current", "A", "uA")];
 
-/// Whether the words `checker` and `run` say the same but, where `restated`
-/// says that the value reads a field of `RESTATED`, the spelling of a unit
-/// of one dimension and kind: each word the same, or both units that
-/// convert into each other within their kind.
-fn same_words(checker: &str, run: &str, restated: bool) -> bool {
+/// The field of `RESTATED` that `value` reads, if any.
+fn restated(value: &str) -> Option<(&'static str, &'static str)> {
+    RESTATED
+        .iter()
+        .find(|(field, _, _)| value.contains(field))
+        .map(|(_, declared, stated)| (*declared, *stated))
+}
+
+/// Whether the words `checker` and `run` say the same, byte for byte, but
+/// where the value reads a field of `RESTATED`, `restated`, its declared
+/// unit and the file's: each word the same, or the checker's the field's
+/// declared unit where the run's is the file's, as a refusal names the
+/// field's unit, before what ends the word.
+fn same_words(checker: &str, run: &str, restated: Option<(&str, &str)>) -> bool {
     if checker == run {
         return true;
     }
-    let words = |text: &str| -> Vec<String> {
-        text.split_whitespace()
-            .map(|word| word.trim_end_matches([',', ':', ';']).to_string())
-            .collect()
+    let Some((declared, stated)) = restated else {
+        return false;
     };
-    let (a, b) = (words(checker), words(run));
-    restated
-        && a.len() == b.len()
-        && a.iter()
-            .zip(&b)
-            .all(|(a, b)| a == b || bounds::converts_within_kind(a, b) == Ok(true))
+    let (a, b): (Vec<&str>, Vec<&str>) = (checker.split(' ').collect(), run.split(' ').collect());
+    a.len() == b.len()
+        && a.iter().zip(&b).all(|(a, b)| {
+            a == b || {
+                let ends = a.trim_start_matches(declared);
+                a.starts_with(declared)
+                    && ends.chars().all(|c| matches!(c, ',' | ':' | ';'))
+                    && *b == format!("{stated}{ends}")
+            }
+        })
 }
 
 impl Said {
     /// Whether `self`, the checker's, of a value that reads a field of
-    /// `RESTATED` where `restated` says, says what `run`, the run's, says:
-    /// the same refusal (`same_words`), or a statistic of one kind and
-    /// difference and of the run's unit, its spelling where the checker's
-    /// is exact and its dimension and kind where it isn't.
-    fn agrees(&self, run: &Said, restated: bool) -> bool {
+    /// `RESTATED`, `restated`, if any, says what `run`, the run's, says: the
+    /// same refusal (`same_words`); or a statistic of one kind and
+    /// difference and of the run's unit, its spelling, which, where the
+    /// checker's isn't exact and the value reads a field restated, may
+    /// differ in it alone, of its dimension and kind.
+    fn agrees(&self, run: &Said, restated: Option<(&str, &str)>) -> bool {
         match (self, run) {
             (Said::Refuses(a), Said::Refuses(b)) => same_words(a, b, restated),
             (Said::Gives(kind, unit, difference, exact), Said::Gives(of, its, differs, _)) => {
                 kind == of
                     && difference == differs
-                    && if *exact {
-                        unit == its
-                    } else {
-                        bounds::converts_within_kind(unit, its) == Ok(true)
-                    }
+                    && (unit == its
+                        || (!exact
+                            && restated.is_some()
+                            && bounds::converts_within_kind(unit, its) == Ok(true)))
             }
             _ => false,
         }
@@ -227,18 +240,22 @@ fn diagnosed(
     line: u32,
 ) -> (Vec<(u32, String)>, Derived) {
     let (diagnostics, derived) = check_derived(bench, spec, schema);
-    let others: Vec<&Diagnostic> = diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.at.is_none_or(|at| at.line != line))
-        .collect();
-    assert_eq!(others, Vec::<&Diagnostic>::new(), "{spec:?}");
-    let on_line = diagnostics
+    // That `d` is read nowhere, which no test reads, says nothing of it.
+    let said: Vec<&Diagnostic> = diagnostics
         .iter()
         .filter(|diagnostic| {
             !diagnostic
                 .message
                 .starts_with("the derived value d of test")
         })
+        .collect();
+    let others: Vec<&&Diagnostic> = said
+        .iter()
+        .filter(|diagnostic| diagnostic.at.is_none_or(|at| at.line != line))
+        .collect();
+    assert_eq!(others, Vec::<&&Diagnostic>::new(), "{spec:?}");
+    let on_line = said
+        .iter()
         .filter_map(|diagnostic| {
             diagnostic
                 .at
@@ -399,8 +416,7 @@ fn the_checker_and_the_run_agree_on_a_statistics_arithmetic() {
                 Said::Refuses(_) => "refuses",
             };
             *said.entry(answer).or_default() += 1;
-            let restated = RESTATED.iter().any(|field| value.contains(field));
-            if !checker.agrees(&run, restated) {
+            if !checker.agrees(&run, restated(&value)) {
                 disagree.push(format!(
                     "{value}\n  checker: {checker:?}\n  run:     {run:?}"
                 ));
@@ -579,4 +595,157 @@ fn a_refusal_of_a_written_value_stands_at_the_value() {
         );
         assert_eq!(at, Some((line, node)), "{value}");
     }
+}
+
+/// What the checker knows of a statistic's unit, case by case: the run's
+/// own spelling where what the unit is made of is (`Found::exact`), as a
+/// ratio over a divisor of its own dimension is in `1` whatever the
+/// divisor's spelling, and a statistic of samples that read a restated field
+/// is in their normative unit; else of its dimension and kind, as a
+/// quotient by a field stated in `uA` where it is declared in `A`.
+#[test]
+fn the_checker_knows_a_units_spelling_where_it_is_the_runs() {
+    let fixture = Fixture::new();
+    for (value, exact, checker_unit, run_unit) in [
+        (
+            r#"sigma(gains.errors[0] * q("1 mA/V")) / p().bias_current"#,
+            true,
+            "1",
+            "1",
+        ),
+        (
+            "sigma(gains.errors[0]) / p().bias_current",
+            false,
+            "V/A",
+            "V/uA",
+        ),
+        (
+            "mean(gains.errors[0]) * p().bias_current",
+            false,
+            "V*A",
+            "V*uA",
+        ),
+        (
+            r#"to(sigma(gains.errors[0]) * p().bias_current, "mW")"#,
+            true,
+            "mW",
+            "mW",
+        ),
+        (
+            r#"sigma(gains.errors[0] * q("1 mA/V")) + p().bias_current"#,
+            true,
+            "A",
+            "A",
+        ),
+        (
+            r#"mean(gains.errors[0] * p().bias_current / q("1 V"))"#,
+            true,
+            "A",
+            "A",
+        ),
+        (r#"sigma(gains.errors[0]) / q("2 mV")"#, true, "1", "1"),
+        ("mean(gains.errors[0]) * r().load", false, "V*F", "V*F"),
+        (
+            r#"geometric_mean(to(gains.errors[0], "dBV"))"#,
+            true,
+            "dBV",
+            "dBV",
+        ),
+        ("geometric_sigma(gains.errors[0]) ** 2", true, "1", "1"),
+        ("geometric_mean(amplitude_db(gains.gain))", true, "dB", "dB"),
+    ] {
+        let (checker, run) = fixture.said(value);
+        assert!(
+            matches!(&checker, Said::Gives(_, unit, _, found) if unit == checker_unit && *found == exact),
+            "{value}: {checker:?}"
+        );
+        assert!(
+            matches!(&run, Said::Gives(_, unit, _, _) if unit == run_unit),
+            "{value}: {run:?}"
+        );
+    }
+}
+
+/// A member of `each({...})` that can't hold its limit's guideline is
+/// refused by the checker and the run alike, named by its key in the label,
+/// `held_b` of `held_{}`, each member held in its own unit.
+#[test]
+fn a_keyed_members_guideline_is_named_by_its_key() {
+    let fixture = Fixture::new();
+    for (entries, limit, guideline, refused) in [
+        (
+            r#"{"a": 3 * sigma(gains.errors[0]), "b": mean(gains.errors[0])}"#,
+            "1e9 V",
+            "RESISTOR_SIZE",
+            Some("held_b holds resistors' size"),
+        ),
+        (
+            r#"{"a": sigma(gains.gain), "b": geometric_sigma(gains.errors[0])}"#,
+            "1e9 1",
+            "RESISTOR_SIZE",
+            Some("held_b holds RESISTOR_SIZE, and a geometric spread"),
+        ),
+        (
+            r#"{"a": mean(gains.errors[0]), "b": to(mean(gains.errors[0]), "mV")}"#,
+            "1e9 V",
+            "SUPPLY_WIRING",
+            None,
+        ),
+        (
+            r#"{"a": to(mean(gains.fraction), "%"), "b": mean(gains.fraction)}"#,
+            "1e9 1",
+            "SUPPLY_WIRING",
+            Some(
+                "held_a holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in %",
+            ),
+        ),
+    ] {
+        let expect = format!(
+            "\n                at_most(each({entries}), q(\"{limit}\"), label = \"held_{{}}\", holds = \"{guideline}\"),"
+        );
+        let (text, _) = spec_of("sigma(gains.gain)", &expect);
+        let spec = read_spec(&text).expect("the spec reads");
+        let line = line_of(&text, "at_most(each(");
+        let (on_line, _) = diagnosed(&fixture.schema, &fixture.bench, &spec, line);
+        let checker = match on_line.as_slice() {
+            [] => None,
+            [(_, one)] => Some(one.clone()),
+            more => panic!("{entries}: one refusal, not {more:?}"),
+        };
+        let recorded = fixture
+            .evaluation()
+            .test(&spec.tests[0], 0, &Condition::default(), 1.8);
+        let run = recorded.error.map(|why| placed(&why).1);
+        assert_eq!(checker, run, "{entries}");
+        match refused {
+            Some(words) => assert!(
+                checker
+                    .as_deref()
+                    .is_some_and(|found| found.starts_with(words)),
+                "{entries}: {checker:?}"
+            ),
+            None => assert_eq!(checker, None, "{entries}"),
+        }
+    }
+}
+
+/// A refusal of a value that reads a restated field may name its declared
+/// unit where the run names the file's, and differ in nothing else: not in
+/// the statistic's own unit beside it, nor at a word that is no unit of the
+/// field's.
+#[test]
+fn a_restated_fields_unit_alone_may_differ_in_a_refusal() {
+    let restated = Some(("A", "uA"));
+    let words = |statistic: &str, field: &str| {
+        format!(
+            "an estimate in {statistic}, a difference, shifts by a difference of its unit, in \
+             {statistic}, not by a value in {field}"
+        )
+    };
+    assert!(same_words(&words("V", "A"), &words("V", "uA"), restated));
+    assert!(!same_words(&words("mV", "A"), &words("V", "uA"), restated));
+    assert!(!same_words(&words("V", "A"), &words("V", "mA"), restated));
+    assert!(!same_words(&words("V", "A"), &words("V", "uA"), None));
+    assert!(same_words("in A, as", "in uA, as", restated));
+    assert!(!same_words("in V*A", "in V*uA", restated));
 }
