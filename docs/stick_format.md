@@ -1887,17 +1887,31 @@ anywhere along the run. So two wires of different nets on one track whose ends
 face each other, each ending at such a pair, may find no room for both: give one
 of them a column beyond its pair, or each wire a track of its own.
 
+A contact or gate strap that escapes from its row to a wire on a track two
+metals or more above its own metal stands on one stacked via there. Where
+another net's wire on the contact's metal stands on a track written between the
+row and that track, the lowering may instead lift the stack's lower via toward
+the contact and step on the metal above it, down or up, over that wire to the
+upper via on the track, or step along the track, whichever its objective ranks
+first; the join's `cuts` and `no_end_pads` name both vias. Tracks on different
+metals keep their written order only where they share a metal (see
+[What the order binds](#what-the-order-binds)), so an `above` holds that wire
+between where it must stand there. A join whose net is stated
+resistance-critical, or of a row whose transistor on its net is in a matched
+group, keeps its stacked via, as do joins that a symmetry statement maps onto a
+join that can't step alike.
+
 A join lands on its contact, terminal or pin by one via, or one stack of vias at
-one place, whose `cuts` is its room; two joins of different things on one
-terminal land by a via each, as a passive row's terminal that a strap to a
-terminal above and a strap to a column both take. So one join can't land at two
-places on its terminal, as the voltage divider's heads land once with two cuts'
-room where its pictures landed twice, and a second landing waits for a terminal
-whose one landing fails the electromigration test, as none does (the resistor
-preamp's README, "Electromigration"); nor can a join step, a via at one height
-and the next layer's via higher up its column. A script writes either with a
-`via` for each landing or step, and a `segment` between the steps
-([procedural_layouts.md](procedural_layouts.md#the-routing)).
+one place (but for such a step), whose `cuts` is its room; two joins of
+different things on one terminal land by a via each, as a passive row's terminal
+that a strap to a terminal above and a strap to a column both take. So one join
+can't land at two places on its terminal, as the voltage divider's heads land
+once with two cuts' room where its pictures landed twice, and a second landing
+waits for a terminal whose one landing fails the electromigration test, as none
+does (the resistor preamp's README, "Electromigration"); nor can a join step
+otherwise, a via at one height and the next layer's via higher up its column. A
+script writes either with a `via` for each landing or step, and a `segment`
+between the steps ([procedural_layouts.md](procedural_layouts.md#the-routing)).
 
 Which rows a wire may name: a track in a row's `above` names that row, and may
 name the nearest row above it too; a track in a row's `below` names that row,

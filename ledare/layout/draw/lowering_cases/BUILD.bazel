@@ -1091,6 +1091,33 @@ rust_test(
     ],
 )
 
+# A gate strap's join to a wire on m3 that another net's wire on m1 crosses
+# between the strap's row and the wire's track, which Stick's expansion makes
+# a construction of the catalogue's `stepped_via_stack`
+# (stepped_via_stack_tests.rs; proposals/lowering_construction_choices.md,
+# "Step 5, family 5a"), placed on real rows, expanded, lowered through
+# production `draw_lowering`, finished and checked by DRC on each PDK: one
+# strap crossed and clear, and a `mirror_x` of two. Medium: six cases placed,
+# expanded and lowered, four finished and DRC runs.
+rust_test(
+    name = "stepped_via_stack_test",
+    size = "medium",
+    srcs = ["stepped_via_stack_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "stepped_via_stack_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA + _DRC_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV | _DRC_ENV,
+    deps = _OPPOSING_DEPS + [
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/routing:constructions_rust",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+    ],
+)
+
 # Two rows of capacitor units' feet facing each other across a channel, one
 # wire taking them, that the expansion makes a construction of the
 # catalogue's `facing_feet_on_track` (facing_feet_tests.rs;

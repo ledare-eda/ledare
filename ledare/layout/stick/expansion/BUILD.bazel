@@ -131,6 +131,7 @@ rust_library(
         "run.rs",
         "statements.rs",
         "stations.rs",
+        "stepped.rs",
         "symmetry.rs",
         "upright.rs",
         "written.rs",

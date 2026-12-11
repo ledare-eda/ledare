@@ -23,6 +23,10 @@ fn feet() -> &'static ConstructionFamily {
     family(FEET_ON_TRACK).expect("the feet family")
 }
 
+fn stack() -> &'static ConstructionFamily {
+    family(STEPPED_VIA_STACK).expect("the stepped via stack's family")
+}
+
 fn names(family: &ConstructionFamily) -> Vec<&str> {
     family
         .alternatives
@@ -375,7 +379,7 @@ fn malformed_symmetries_are_refused() {
 
 #[test]
 fn every_symmetry_is_its_own_inverse_node_for_node() {
-    for f in [on_track(), direct(), feet()] {
+    for f in [on_track(), direct(), feet(), stack()] {
         for t in TRANSFORMS {
             for a in &f.alternatives {
                 let there = mapped(f, t, &a.name).expect("a map");
@@ -460,12 +464,19 @@ fn realized(a: &Construction, ux: i64, lx: i64) -> Option<HashMap<String, P>> {
             parent.insert(ra, rb);
         }
     };
+    // A family of one join's pin, `$pin`, above the track where its escape
+    // leaves down, else below.
+    let one = a.segments.iter().find(|s| s.start == "$pin");
+    let pins: Vec<String> = match one {
+        Some(_) => vec!["$pin".into()],
+        None => vec!["$upper_pin".into(), "$lower_pin".into()],
+    };
     let names: Vec<String> = a
         .vias
         .iter()
         .map(|v| v.id.clone())
         .chain(a.junctions.iter().map(|j| j.id.clone()))
-        .chain(["$upper_pin".to_string(), "$lower_pin".to_string()])
+        .chain(pins)
         .collect();
     for s in &a.segments {
         let axis = match s.direction.as_known() {
@@ -483,10 +494,22 @@ fn realized(a: &Construction, ux: i64, lx: i64) -> Option<HashMap<String, P>> {
         let r = root(parent, &var);
         *fixed.entry(r).or_insert(value) == value
     };
-    let mut ok = fix(&parent, "$upper_pin.x".into(), ux)
-        && fix(&parent, "$upper_pin.y".into(), PIN_Y)
-        && fix(&parent, "$lower_pin.x".into(), lx)
-        && fix(&parent, "$lower_pin.y".into(), -PIN_Y);
+    let mut ok = match one {
+        Some(e) => {
+            let y = if e.direction.as_known() == Some(Direction::DOWN) {
+                PIN_Y
+            } else {
+                -PIN_Y
+            };
+            fix(&parent, "$pin.x".into(), ux) && fix(&parent, "$pin.y".into(), y)
+        }
+        None => {
+            fix(&parent, "$upper_pin.x".into(), ux)
+                && fix(&parent, "$upper_pin.y".into(), PIN_Y)
+                && fix(&parent, "$lower_pin.x".into(), lx)
+                && fix(&parent, "$lower_pin.y".into(), -PIN_Y)
+        }
+    };
     for v in &a.vias {
         if v.on.is_set() {
             ok &= fix(&parent, format!("{}.y", v.id), TRACK_Y);
@@ -603,7 +626,7 @@ fn covers(a: &Construction, points: &HashMap<String, P>) -> Vec<(String, [i64; 4
 
 #[test]
 fn every_image_holds_the_transformed_points_of_its_alternative() {
-    for f in [on_track(), direct(), feet()] {
+    for f in [on_track(), direct(), feet(), stack()] {
         for t in TRANSFORMS {
             for a in &f.alternatives {
                 let map = mapped(f, t, &a.name).expect("a map");
@@ -612,7 +635,8 @@ fn every_image_holds_the_transformed_points_of_its_alternative() {
                 // The image's points: each pin slot's the transformed point
                 // of the slot that maps onto it, each node's its pair's.
                 let mut image: HashMap<String, P> = HashMap::new();
-                for pin in ["upper_pin", "lower_pin"] {
+                let pins = &f.slots.as_option().expect("slots").pins;
+                for pin in pins.iter().map(String::as_str) {
                     let from = slot_under(f, t, pin);
                     image.insert(format!("${pin}"), moved(t, points[&format!("${from}")]));
                 }
@@ -1043,4 +1067,234 @@ fn the_envelope_is_a_multiple_of_the_pitch_that_the_writer_gives() {
     assert!(opens(on_track(), 280, 1680));
     assert!(opens(on_track(), 280, -1680));
     assert!(!opens(on_track(), 280, 1685));
+}
+
+/// The stepped via stack's bindings for the site `s` of `g`, the pin `p`
+/// below its track from `c` to `e` where `below`, from m1 past m2 to m3.
+fn stack_bindings(below: bool) -> Bindings {
+    let mut b = Bindings::new(
+        "s",
+        "g",
+        &[
+            ("pin", "p"),
+            ("track_left", "c"),
+            ("track_right", "e"),
+            ("bottom", "m1"),
+            ("mid", "m2"),
+            ("top", "m3"),
+        ],
+    );
+    b.pin_below = below;
+    b
+}
+
+#[test]
+fn a_stepped_via_stack_offers_the_alternatives_of_its_pins_side() {
+    assert_eq!(
+        names(stack()),
+        [
+            "stacked_down",
+            "lifted_down",
+            "step_right_down",
+            "step_left_down",
+            "stacked_up",
+            "lifted_up",
+            "step_right_up",
+            "step_left_up"
+        ]
+    );
+    let slots = stack().slots.as_option().expect("slots");
+    assert_eq!(slots.pins, ["pin"]);
+    assert_eq!(slots.vias, ["low_via", "high_via"]);
+    // The stacked via first, then the steps, which design intent allows.
+    for a in &stack().alternatives {
+        let stacked = a.name.starts_with("stacked");
+        assert_eq!(a.preference_tier, i32::from(!stacked), "{}", a.name);
+        assert_eq!(a.requires_intent.is_empty(), stacked, "{}", a.name);
+        let bound: Vec<(&str, &str)> = a
+            .bindings
+            .iter()
+            .map(|b| (b.slot.as_str(), b.node.as_str()))
+            .collect();
+        if stacked {
+            assert_eq!(bound, [("low_via", "v"), ("high_via", "v")], "{}", a.name);
+            assert!(a.copper_groups.is_empty());
+            continue;
+        }
+        assert_eq!(
+            bound,
+            [("low_via", "v_low"), ("high_via", "v_high")],
+            "{}",
+            a.name
+        );
+        // The lower via on the middle metal, the upper one onto the track,
+        // one copper group on the middle metal whose step takes its area
+        // from the group.
+        let via = |id: &str| a.vias.iter().find(|v| v.id == id).expect(id);
+        assert_eq!(
+            (via("v_low").bottom.as_str(), via("v_low").top.as_str()),
+            ("$bottom", "$mid")
+        );
+        assert!(!via("v_low").on.is_set());
+        let on = via("v_high").on.as_option().expect("a landing");
+        assert_eq!(on.layer, "$top");
+        let [g] = a.copper_groups.as_slice() else {
+            panic!("{}: one group", a.name)
+        };
+        assert_eq!(g.layer, "$mid");
+        assert_eq!(g.members, ["v_low", "step", "v_high"]);
+        assert_eq!(g.area_waived, ["step"]);
+        assert!(g.covers.is_empty());
+    }
+    let envelope = stack().envelope.as_option().expect("an envelope");
+    assert_eq!(envelope.fallback_alternative, "stacked_down");
+    // A pin above its track: the alternatives that escape down; below it,
+    // up.
+    let above = site(stack(), &stack_bindings(false)).expect("a site");
+    assert_eq!(
+        alternatives(&above),
+        [
+            "stacked_down",
+            "lifted_down",
+            "step_right_down",
+            "step_left_down"
+        ]
+    );
+    assert_eq!(above.slots, ["s.low_via", "s.high_via"]);
+    let below = site(stack(), &stack_bindings(true)).expect("a site");
+    assert_eq!(
+        alternatives(&below),
+        ["stacked_up", "lifted_up", "step_right_up", "step_left_up"]
+    );
+    for a in &below.alternatives {
+        assert_eq!(a.accesses.len(), 0, "{}: no access given", a.name);
+        let e = a.segments.iter().find(|s| s.start == "p").expect("escape");
+        assert_eq!(e.direction.as_known(), Some(Direction::UP));
+    }
+    // Without the intent, the stacked via alone; the pin's access where the
+    // writer gives one.
+    let mut b = stack_bindings(false);
+    b.allowed.retain(|i| *i != Intent::STEP_ALLOWED);
+    b.accesses.insert("pin".into(), Access::default());
+    let s = site(stack(), &b).expect("a site");
+    assert_eq!(alternatives(&s), ["stacked_down"]);
+    assert_eq!(s.alternatives[0].accesses[0].landing, "s.stacked_down.v");
+    // Statements that ask the two levels apart leave out the stacked via.
+    let mut b = stack_bindings(true);
+    b.vias_distinct = true;
+    let s = site(stack(), &b).expect("a site");
+    assert_eq!(
+        alternatives(&s),
+        ["lifted_up", "step_right_up", "step_left_up"]
+    );
+    // No transform exchanges the stack's levels, as it does two joins'.
+    for t in TRANSFORMS {
+        assert_eq!(slot_under(stack(), t, "low_via"), "low_via");
+        assert_eq!(slot_under(stack(), t, "high_via"), "high_via");
+        assert_eq!(slot_under(stack(), t, "pin"), "pin");
+    }
+    assert_eq!(
+        slot_under(on_track(), Transform::MIRROR_Y, "upper_via"),
+        "lower_via"
+    );
+}
+
+#[test]
+fn a_stepped_via_stacks_images_take_its_pin_across_the_track() {
+    let to = |t: Transform, n: &str| mapped(stack(), t, n).expect(n).to.clone();
+    assert_eq!(to(Transform::MIRROR_X, "stacked_down"), "stacked_down");
+    assert_eq!(to(Transform::MIRROR_X, "lifted_up"), "lifted_up");
+    assert_eq!(to(Transform::MIRROR_X, "step_right_down"), "step_left_down");
+    assert_eq!(to(Transform::MIRROR_Y, "stacked_down"), "stacked_up");
+    assert_eq!(to(Transform::MIRROR_Y, "lifted_down"), "lifted_up");
+    assert_eq!(to(Transform::MIRROR_Y, "step_right_down"), "step_right_up");
+    assert_eq!(to(Transform::HALF_TURN, "step_right_down"), "step_left_up");
+    assert_eq!(to(Transform::HALF_TURN, "stacked_up"), "stacked_down");
+    // Two sites whose pins stand on either side of their tracks are images
+    // under a mirror across y; under a mirror across x, two on one side.
+    for (t, below) in [
+        (Transform::MIRROR_X, false),
+        (Transform::MIRROR_Y, true),
+        (Transform::HALF_TURN, true),
+    ] {
+        let mut a = site(stack(), &stack_bindings(false)).expect("a site");
+        let mut b = stack_bindings(below);
+        b.site = "t".into();
+        let mut b = site(stack(), &b).expect("a site");
+        images(stack(), t, "c", &mut a, &mut b).expect("images");
+        assert!(inverse(&a.images[0], &b.images[0]), "{t:?}");
+        // A site on the wrong side has no image of its alternatives.
+        let mut c = stack_bindings(!below);
+        c.site = "u".into();
+        let mut c = site(stack(), &c).expect("a site");
+        assert!(image(stack(), t, "c", &a, &c).is_err(), "{t:?}");
+        let _ = &mut c;
+    }
+    // A site can't be its own image under a transform that takes its pin
+    // across the track.
+    let mut s = site(stack(), &stack_bindings(false)).expect("a site");
+    assert!(self_image(stack(), Transform::MIRROR_Y, "c", &mut s).is_err());
+    self_image(stack(), Transform::MIRROR_X, "c", &mut s).expect("its own image");
+}
+
+#[test]
+fn a_one_join_family_is_refused_where_its_pins_side_is_unclear() {
+    refused_with(
+        STEPPED_VIA_STACK,
+        |f| f.slots.get_or_insert_default().pins.push("other".into()),
+        "its segments and landings leave",
+    );
+    refused_with(
+        STEPPED_VIA_STACK,
+        |f| {
+            let a = alt(f, "lifted_down");
+            for s in &mut a.segments {
+                if s.id == "e" {
+                    s.direction = EnumValue::from(Direction::RIGHT);
+                }
+            }
+            a.accesses.clear();
+        },
+        "leaves its one pin by other than one segment up or down",
+    );
+    refused_with(
+        STEPPED_VIA_STACK,
+        |f| f.envelope.get_or_insert_default().fallback_alternative = "stacked_up".into(),
+        "a one-join family's fallback is its pin's above the track",
+    );
+    refused_with(
+        STEPPED_VIA_STACK,
+        |f| {
+            let m = symmetry(f, Transform::MIRROR_Y)
+                .maps
+                .iter_mut()
+                .find(|m| m.from == "lifted_down")
+                .expect("a map");
+            m.to = "step_right_up".into();
+        },
+        "maps",
+    );
+    refused_with(
+        STEPPED_VIA_STACK,
+        |f| {
+            f.slots.get_or_insert_default().pins = vec!["a".into(), "b".into(), "c".into()];
+        },
+        "3 pin slots",
+    );
+}
+
+#[test]
+fn a_stepped_via_stacks_fallback_is_its_stacked_via_which_its_writer_keeps_plain() {
+    // The stacked via binds both levels to one via, which no plain via can
+    // be named for both: its writer keeps its own plain via instead.
+    let refusal = fallback(stack(), &stack_bindings(false), false).expect_err("two slots");
+    assert!(
+        refusal.contains("'stacked_down' binds two slots"),
+        "{refusal}"
+    );
+    let refusal = fallback(stack(), &stack_bindings(true), false).expect_err("two slots");
+    assert!(
+        refusal.contains("'stacked_up' binds two slots"),
+        "{refusal}"
+    );
 }

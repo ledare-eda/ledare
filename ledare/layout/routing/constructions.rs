@@ -43,6 +43,10 @@ pub const DIRECT: &str = "opposing_joins_direct";
 /// bottom plates' metal.
 pub const FEET_ON_TRACK: &str = "facing_feet_on_track";
 
+/// One join's escape up to a track two metals or more above its pin, by one
+/// stacked via or by two that step on the metal between.
+pub const STEPPED_VIA_STACK: &str = "stepped_via_stack";
+
 /// The transforms of which each family states its map onto itself.
 pub const TRANSFORMS: [Transform; 3] = [
     Transform::MIRROR_X,
@@ -76,6 +80,28 @@ pub fn family(name: &str) -> Result<&'static ConstructionFamily, String> {
 /// Whether `name` is plain: nonempty and without a `$`, which marks a slot.
 fn plain(name: &str) -> bool {
     !name.is_empty() && !name.contains('$')
+}
+
+/// Of a family of one join, the way that `alternative`'s one segment at the
+/// pin leaves it: `DOWN` of a pin above its track, `UP` of one below it.
+/// `None` where the family joins two, or the alternative has no such one
+/// segment.
+pub fn pin_escape(family: &ConstructionFamily, alternative: &Construction) -> Option<Direction> {
+    let slots = family.slots.as_option()?;
+    let [pin] = slots.pins.as_slice() else {
+        return None;
+    };
+    let pin = format!("${pin}");
+    let mut at = alternative
+        .segments
+        .iter()
+        .filter(|s| s.start == pin || s.end == pin);
+    let s = at.next()?;
+    if at.next().is_some() {
+        return None;
+    }
+    let d = s.direction.as_known()?;
+    Some(if s.start == pin { d } else { reversed(d) })
 }
 
 /// `catalogue` refused where any family is (`validate_family`) or two
@@ -156,13 +182,15 @@ pub fn intent_under(transform: Transform, intent: Intent) -> Intent {
 /// A slot of `family` under `transform`: the pins' and the via slots' first
 /// two (upper, lower) exchanged where it exchanges the rows, the tracks'
 /// (left, right) where it exchanges the sides; any other slot, a layer's,
-/// itself.
+/// itself. Of a family of one join, whose via slots are its stack's levels,
+/// no transform exchanges them.
 pub fn slot_under<'f>(
     family: &'f ConstructionFamily,
     transform: Transform,
     slot: &'f str,
 ) -> &'f str {
     let slots = family.slots.as_option();
+    let two_joins = slots.is_some_and(|s| s.pins.len() == 2);
     let swap = |list: &'f [String], on: bool| -> Option<&'f str> {
         if !on || list.len() < 2 {
             return None;
@@ -178,7 +206,7 @@ pub fn slot_under<'f>(
     slots
         .and_then(|s| {
             swap(&s.pins, swaps_rows(transform))
-                .or_else(|| swap(&s.vias, swaps_rows(transform)))
+                .or_else(|| swap(&s.vias, two_joins && swaps_rows(transform)))
                 .or_else(|| swap(&s.tracks, swaps_sides(transform)))
         })
         .unwrap_or(slot)
@@ -296,9 +324,9 @@ fn slot_kinds(family: &ConstructionFamily) -> Result<SlotKinds<'_>, String> {
             set.insert(slot.as_str());
         }
     }
-    if kinds.pins.len() != 2 {
+    if !(kinds.pins.len() == 1 || kinds.pins.len() == 2) {
         return Err(format!(
-            "{of}: {} pin slots, where a family joins two, upper then lower",
+            "{of}: {} pin slots, where a family joins two, upper then lower, or one",
             kinds.pins.len()
         ));
     }
@@ -310,7 +338,8 @@ fn slot_kinds(family: &ConstructionFamily) -> Result<SlotKinds<'_>, String> {
     }
     if !(kinds.vias.is_empty() || kinds.vias.len() == 2) {
         return Err(format!(
-            "{of}: {} via slots, where a family's via slots are its two joins', upper then lower",
+            "{of}: {} via slots, where a family's via slots are its two joins', upper then \
+             lower, or its one join's stack's, lower then higher",
             kinds.vias.len()
         ));
     }
@@ -349,6 +378,18 @@ pub fn validate_family(family: &ConstructionFamily) -> Result<(), String> {
             ));
         }
         alternative_checked(family, &kinds, alternative)?;
+        if kinds.pins.len() == 1
+            && !matches!(
+                pin_escape(family, alternative),
+                Some(Direction::UP | Direction::DOWN)
+            )
+        {
+            return Err(format!(
+                "{of}: its alternative {} leaves its one pin by other than one segment up or \
+                 down, which says the pin's side of the track",
+                quoted(&alternative.name)
+            ));
+        }
     }
     let Some(envelope) = family.envelope.as_option() else {
         return Err(format!("{of}: states no envelope"));
@@ -377,6 +418,15 @@ pub fn validate_family(family: &ConstructionFamily) -> Result<(), String> {
             return Err(format!(
                 "{of}: its envelope's fallback {} requires an intent, where a fallback takes \
                  every placement",
+                quoted(&fallback.name)
+            ));
+        }
+        Some(fallback)
+            if kinds.pins.len() == 1 && pin_escape(family, fallback) != Some(Direction::DOWN) =>
+        {
+            return Err(format!(
+                "{of}: its envelope's fallback {} leaves its pin otherwise than down, where a \
+                 one-join family's fallback is its pin's above the track",
                 quoted(&fallback.name)
             ));
         }
@@ -1116,7 +1166,10 @@ pub struct Access {
 /// design allows, and what the statements ask of the via slots: that some
 /// statement names one (`vias_named`), which leaves out an alternative that
 /// binds none, and that the two slots' statements conflict
-/// (`vias_distinct`), which leaves out one that binds both to one via.
+/// (`vias_distinct`), which leaves out one that binds both to one via. Of a
+/// family of one join, whether its pin stands below its track
+/// (`pin_below`), which leaves out the alternatives of a pin above it, and
+/// else those of a pin below it (`pin_escape`).
 #[derive(Clone, Debug, Default)]
 pub struct Bindings {
     pub site: String,
@@ -1126,6 +1179,7 @@ pub struct Bindings {
     pub allowed: Vec<Intent>,
     pub vias_named: bool,
     pub vias_distinct: bool,
+    pub pin_below: bool,
 }
 
 impl Bindings {
@@ -1144,9 +1198,11 @@ impl Bindings {
                 Intent::SHARED_VIA_ALLOWED,
                 Intent::REACH_FROM_UPPER_ALLOWED,
                 Intent::REACH_FROM_LOWER_ALLOWED,
+                Intent::STEP_ALLOWED,
             ],
             vias_named: false,
             vias_distinct: false,
+            pin_below: false,
         }
     }
 }
@@ -1163,7 +1219,8 @@ pub fn slot_name(site: &str, slot: &str) -> String {
 
 /// Whether `bindings` offer `alternative`: the intents that it requires
 /// allowed, a via slot bound where a statement names one, two distinct
-/// vias where the slots' statements conflict.
+/// vias where the slots' statements conflict, and of a family of one join,
+/// its pin on the side of the track that `bindings` say.
 pub fn offered(
     family: &ConstructionFamily,
     alternative: &Construction,
@@ -1184,7 +1241,11 @@ pub fn offered(
             .collect::<HashSet<_>>()
             .len()
             == alternative.bindings.len();
-    intents && named && distinct
+    let side = match pin_escape(family, alternative) {
+        Some(d) => (d == Direction::UP) == bindings.pin_below,
+        None => true,
+    };
+    intents && named && distinct && side
 }
 
 /// A construction's items as the graph names them: `name` of each of its
@@ -1487,10 +1548,12 @@ pub fn self_image(
 /// The plain construction that a placement outside `family`'s envelope
 /// takes unconditionally, its items the graph's own: the envelope's
 /// fallback alternative, or its image under MIRROR_X where `upper_right`,
-/// the upper pin standing right of the lower one; a via bound to one slot
-/// named `slot_name` of it, so that the statements that name the slot name
-/// it, every other item `<site>.<id>`. Refused where it binds two slots to
-/// one via, which no plain via can be named for both.
+/// the upper pin standing right of the lower one, and of a family of one
+/// join its image under MIRROR_Y where `bindings.pin_below`; a via bound to
+/// one slot named `slot_name` of it, so that the statements that name the
+/// slot name it, every other item `<site>.<id>`. Refused where it binds two
+/// slots to one via, which no plain via can be named for both, as a family
+/// of one join's stacked via does: its writer keeps its own plain via there.
 pub fn fallback(
     family: &ConstructionFamily,
     bindings: &Bindings,
@@ -1505,6 +1568,12 @@ pub fn fallback(
         mapped(family, Transform::MIRROR_X, named)?.to.as_str()
     } else {
         named
+    };
+    let one_join = family.slots.as_option().is_some_and(|s| s.pins.len() == 1);
+    let chosen = if one_join && bindings.pin_below {
+        mapped(family, Transform::MIRROR_Y, chosen)?.to.as_str()
+    } else {
+        chosen
     };
     let alternative = alternative(family, chosen)
         .ok_or_else(|| format!("family {} has no {}", quoted(&family.name), quoted(chosen)))?;

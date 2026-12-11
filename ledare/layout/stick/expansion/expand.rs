@@ -151,6 +151,8 @@ mod orders;
 mod run;
 #[path = "stations.rs"]
 mod stations;
+#[path = "stepped.rs"]
+mod stepped;
 #[path = "symmetry.rs"]
 mod symmetry;
 #[path = "upright.rs"]
@@ -288,6 +290,8 @@ fn expand_pass(
         aligned,
         aligned_more: opposing::Aligned::default(),
         aligned_plain: BTreeMap::new(),
+        stepped: Vec::new(),
+        stepped_plain: BTreeMap::new(),
         escaping: None,
         site_provenance: Vec::new(),
         constructions_made: Vec::new(),
@@ -361,6 +365,9 @@ fn expand_pass(
     }
     // The pairs' constructions, once every statement that may name their
     // vias is written (opposing.rs).
+    // The stepped via stacks first, as the pairs' constructions take the
+    // links that both read (stepped.rs).
+    expander.stepped_constructions(&written.statements);
     expander.constructions(&written.statements);
     if !expander.aligned_more.is_empty() {
         return Pass::Again(expander.aligned_more);
@@ -535,6 +542,14 @@ pub(crate) struct Expander<'a> {
     /// name: its construction's name where it could open as a site
     /// (`run.rs`), else `None`.
     aligned_plain: BTreeMap<String, Option<String>>,
+    /// The runs' joins that open as stepped via stacks, which
+    /// [`Expander::stepped_constructions`] makes sites once every statement
+    /// is written ([`stepped`]).
+    stepped: Vec<stepped::Stepped>,
+    /// The plain via of each join that could open as a stepped via stack
+    /// but keeps its stacked via, by the via's name: its construction's
+    /// name (`run.rs`).
+    stepped_plain: BTreeMap<String, Option<String>>,
     /// The contacts and gate straps that the wires' joins take from rows of
     /// transistors, found once a run needs them ([`opposing::Escaping`]).
     escaping: Option<Vec<opposing::Escaping>>,

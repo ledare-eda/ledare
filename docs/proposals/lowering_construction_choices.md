@@ -31,7 +31,9 @@ aligned pairs where a trigger says one plain via may be wrong or crowded
 native access, so that a window wider than the escape's end takes its landing
 anywhere across it that native metal beside it leaves clear
 ([Step 5, family 2](#step-5-family-2)); its third joins two rows of capacitor
-units' facing feet ([Step 5, family 3](#step-5-family-3)).
+units' facing feet ([Step 5, family 3](#step-5-family-3)); and family 5a lets a
+join's via stack two metals or more tall step on the metal between
+([Step 5, family 5a](#step-5-family-5a)).
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules
@@ -828,8 +830,8 @@ touches `stick/expansion/` until Steps 0–3 pass.
    Plug additional local-interconnect families into the same catalogue without
    new expansion heuristics: facing capacitor-unit feet (`feet.rs`;
    [family 3](#step-5-family-3)), wider windows (with interval `access_lane`),
-   taller multi-metal via stacks (`m2 -> m3`+), rail-end/strap joins
-   (`frame_fill.md` Step 5b), and local m1 jogs.
+   taller multi-metal via stacks (`m2 -> m3`+; [family 5a](#step-5-family-5a)),
+   rail-end/strap joins (`frame_fill.md` Step 5b), and local m1 jogs.
 
 ## Step 3's qualification
 
@@ -1118,6 +1120,51 @@ whose vias fit nearer, a via each throughout. No block's expansion or layout
 golden moved (`//blocks/cdac/...`, Stick's suites and `units_feet_cases_test`
 among them), as no block's facing feet stand within the envelope apart or partly
 overlapping.
+
+## Step 5, family 5a
+
+Step 5's family 5a (2026-12-11) is the catalogue's first family of one join,
+`stepped_via_stack` ([decisions/routing.md](../internal/decisions/routing.md),
+"A join's escape up to a track two metals or more above its contact stacks its
+vias, ..."): an escape from `$pin` on `$bottom` to a track on `$top`, two metals
+or more above, past `$mid`, by one stacked via (`stacked_down`, tier 0) or by
+two vias, the lower onto `$mid` and the upper onto the track, joined by a step
+on `$mid`: the lower via lifted toward the pin and the step running on to the
+track (`lifted_down`), or both vias on the track and the step along it
+(`step_right_down`, `step_left_down`), each step a copper group on `$mid` with
+the step in `area_waived` and no cover, and requiring the new intent
+`STEP_ALLOWED`. Each comes again for a pin below its track (`*_up`). The
+catalogue's checks gained what one join needs: one pin slot, via slots that are
+a stack's levels, which no transform exchanges, the pin's side said by its
+escape's direction (`constructions::pin_escape`), which the writer chooses by
+`Bindings::pin_below`, and a fallback of the pin above its track, its `MIRROR_Y`
+image below.
+
+The lowering needed no change. The oracle holds the family on both PDKs, m1 to
+m3 and m2 to m4: clear; another net's wire on `$bottom` between the pin and the
+track, which only the lifted via passes, its step on `$mid` over it; the track's
+run held short of the pin, which only a step along it reaches, left or right;
+two cuts along x at `low_via` and along y at `high_via`, drawn so, two vias each
+with its own cuts; `no_end_pads` at `low_via` alone, which leaves the stacked
+via out; a pair of sites under each transform, each the other's image; and a
+clean conflict where no alternative fits. Where nothing crowds the stack the
+objective may still prefer a step, a shorter track or a smaller box, so a writer
+opens a site only where the stack may be crowded.
+
+Stick opens a wire's join that escapes from its row to a track two metals or
+more above its contact's metal as a site where another net's wire on the
+contact's metal is written on a track between the row and the join's track
+(stick/expansion/stepped.rs), keeping its stacked via otherwise, where its net
+is resistance-critical or its row's MOSFET is matched, and where its symmetry
+orbit can't open whole. The written order of two tracks on different metals
+doesn't hold their places, so the lowering may stand the other wire elsewhere;
+an `above` that holds it between leaves only a step. `stepped_via_stack_test`
+(draw/lowering_cases) draws a gate strap so crossed, the lifted via's step on
+m2, the same written between alone, and a `mirror_x` of two, each the other's
+image, each cell clean by DRC on both PDKs. No block's layout golden moved (the
+33 `*_layout_golden` targets, their expansions byte for byte), nor any of
+Stick's fixtures, as none writes another net's wire on a contact's metal between
+a row and a track two metals above it.
 
 ## Decided
 

@@ -648,16 +648,20 @@ impl Expander<'_> {
     /// The bottom and top metal of an `ON_TRACK` or `FEET_ON_TRACK` pair's
     /// via slot `name`, which holds a via from its escapes' layer, or its
     /// feet's, up to its wire's layer whichever alternative or fallback the
-    /// pair takes.
+    /// pair takes; or of a stepped via stack's (stepped.rs), its lower via's
+    /// metals or its upper one's, which the stacked via spans.
     pub(super) fn slot_stack(&self, name: &str) -> Option<(String, String)> {
-        self.opposing.iter().find_map(|o| {
-            if !lands_on_track(o.family) {
-                return None;
-            }
-            let matches = name == constructions::slot_name(&o.site, "upper_via")
-                || name == constructions::slot_name(&o.site, "lower_via");
-            matches.then(|| (o.escape.clone(), o.wire.clone()))
-        })
+        self.opposing
+            .iter()
+            .find_map(|o| {
+                if !lands_on_track(o.family) {
+                    return None;
+                }
+                let matches = name == constructions::slot_name(&o.site, "upper_via")
+                    || name == constructions::slot_name(&o.site, "lower_via");
+                matches.then(|| (o.escape.clone(), o.wire.clone()))
+            })
+            .or_else(|| self.stepped_slot_stack(name))
     }
 
     /// Each pair of the runs made a site of the graph or its family's
@@ -893,7 +897,7 @@ impl Expander<'_> {
                 .collect();
         }
         if !more.is_empty() {
-            self.aligned_more = more;
+            self.aligned_more.extend(more);
             return;
         }
         // Two `DIRECT` fallbacks linked by one join alone (or against the
