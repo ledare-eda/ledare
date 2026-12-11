@@ -18,7 +18,7 @@ use expansion_rust_proto::ledare::stick::Expanded;
 use pdk_classes::{MosfetSize, Pdk};
 use placement_rust_proto::ledare::rows::Placed;
 use procedural_finish::netlist::Netlist;
-use rows_cases::declared::{ground, input, output};
+use rows_cases::declared::{ground, inout, input, output};
 use rows_cases::descriptor;
 
 use crate::{LoweredFixture, LoweringFailed, PlacedFixture, mos_pins};
@@ -113,6 +113,81 @@ pub fn block_with_mirrored(
         .collect();
     ports.extend([output("tail"), ground("vss")]);
     netlist.build("stick_reaching", &ports).expect("the block")
+}
+
+/// A capacitor of [`units_block`]: its name, its units' width across and
+/// length along, in nm, its multiplier and its bottom plate's net.
+pub type Unit = (&'static str, i64, i64, i64, &'static str);
+
+/// A block of `pdk`'s MIM capacitors `units`, each its top plate on "top"
+/// and its bottom plate on its own net, a port each, beside "vss", a ground
+/// that nothing connects, for a diagram's rows of capacitor units and its
+/// substrate tie's rail; each of `pairs` declared symmetric, as a mirrored
+/// row asks, and `matched` stated moderately matched where it names any.
+pub fn units_block(pdk: &str, units: &[Unit], pairs: &[(&str, &str)], matched: &[&str]) -> Package {
+    let groups: Vec<&[&str]> = if matched.is_empty() {
+        Vec::new()
+    } else {
+        vec![matched]
+    };
+    units_block_with(pdk, units, pairs, &groups)
+}
+
+/// [`units_block`] of `groups` each stated moderately matched, and no pair.
+pub fn units_block_matched(pdk: &str, units: &[Unit], groups: &[&[&str]]) -> Package {
+    units_block_with(pdk, units, &[], groups)
+}
+
+fn units_block_with(
+    pdk: &str,
+    units: &[Unit],
+    pairs: &[(&str, &str)],
+    groups: &[&[&str]],
+) -> Package {
+    let classes = Pdk::new(descriptor(pdk)).expect("pdk classes");
+    let mim = classes.capacitor_class("mim").expect("its MIM class");
+    let mut netlist = Netlist::default();
+    let mut nets: Vec<&str> = vec!["top"];
+    for &(name, width, length, multiplier, net) in units {
+        let kind = mim
+            .capacitor(
+                width,
+                length,
+                multiplier.try_into().expect("a multiplier within 32 bits"),
+            )
+            .expect("a MIM capacitor");
+        let pins = [("a", "top"), ("b", net)]
+            .into_iter()
+            .map(|(pin, net)| {
+                (
+                    pin.to_string(),
+                    procedural_finish::netlist::Connected::Net(net.to_string()),
+                )
+            })
+            .collect();
+        netlist.place_device(name, kind, &pins).expect(name);
+        if !nets.contains(&net) {
+            nets.push(net);
+        }
+    }
+    for &(a, b) in pairs {
+        let expanded =
+            procedural_finish::intents::expand(&crate::symmetric_intent(a, b)).expect("a pair");
+        netlist.add_intents(&expanded);
+    }
+    for group in groups {
+        let expanded =
+            procedural_finish::intents::expand(&rows_cases::declared::moderate_match(group))
+                .expect("a match");
+        netlist.add_intents(&expanded);
+    }
+    let mut ports: Vec<_> = nets.iter().map(|&net| inout(net)).collect();
+    let mut vss = ground("vss");
+    vss.no_connect = true;
+    ports.push(vss);
+    netlist
+        .build("stick_facing_feet", &ports)
+        .expect("the block")
 }
 
 /// The working directory's file `name`.

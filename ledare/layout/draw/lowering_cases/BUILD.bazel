@@ -1091,6 +1091,33 @@ rust_test(
     ],
 )
 
+# Two rows of capacitor units' feet facing each other across a channel, one
+# wire taking them, that the expansion makes a construction of the
+# catalogue's `facing_feet_on_track` (facing_feet_tests.rs;
+# proposals/lowering_construction_choices.md, "Step 5, family 3"), placed on
+# real rows of MIM units, expanded, lowered through production
+# `draw_lowering`, finished and checked by DRC on each PDK. Medium: twelve
+# cases placed, expanded, lowered and finished, and ten DRC runs, 10.3 s alone
+# (2026-12-11).
+rust_test(
+    name = "facing_feet_test",
+    size = "medium",
+    srcs = ["facing_feet_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate_root = "facing_feet_tests.rs",
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA + _DRC_DATA,
+    edition = RUST_EDITION,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV | _DRC_ENV,
+    deps = _OPPOSING_DEPS + [
+        "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/routing:constructions_rust",
+        "//ledare/layout/routing/lowering:lowering_rust_proto",
+        "//ledare/layout/stick/expansion:expansion_rust_proto",
+    ],
+)
+
 # Each case lowered by the drawing's own lowering and applied, held to what
 # its Python test held of the pads, to the refusal's words whole and to no
 # order found stated, and the drawn cell checked by the DRC package's

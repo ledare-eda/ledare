@@ -777,6 +777,43 @@ pub(crate) fn local<S: Solver + Clone>(
             Err(e) => return classify(Error::from(e)),
         }
     };
+    // A pair of a netless object, a row's bound, and one of the
+    // alternative's segments that ends at a pin whose window the bound
+    // holds whole is the proof's alone, which keeps no space between a
+    // route's shape and a netless bound that it overlaps, as the plain
+    // completion leaves a pair whose every relation is ruled out
+    // (`open_orders`): the segment's end stands in the window, so its shape
+    // overlaps the bound wherever the point is. So a stub from a capacitor
+    // unit's foot, which its row's bound holds, of `facing_feet_on_track`.
+    let inside = |relations: &Offered| -> bool {
+        let Some((order, _)) = relations.first() else {
+            return false;
+        };
+        let bound = order.items.iter().find_map(|i| {
+            read.objects
+                .get(i.as_str())
+                .filter(|o| o.net.is_empty())
+                .map(|o| o.rect)
+        });
+        let Some(bound) = bound else {
+            return false;
+        };
+        order.items.iter().any(|i| {
+            read.graph
+                .segments
+                .iter()
+                .filter(|s| s.name == *i && private.contains(&s.name))
+                .flat_map(|s| [&s.start, &s.end])
+                .filter_map(|end| read.terminals.get(end.as_str()))
+                .any(|pin| {
+                    bound.x0 <= pin.rect.x0
+                        && pin.rect.x1 <= bound.x1
+                        && bound.y0 <= pin.rect.y0
+                        && pin.rect.y1 <= bound.y1
+                })
+        })
+    };
+    let offered: Vec<Offered> = offered.into_iter().filter(|r| !inside(r)).collect();
     // Its pads near other shapes, of its own vias or near its own shapes,
     // with the sides that each may take, and those that the layout states.
     let base = crate::base_footprints(read, &held_rows, &asm);

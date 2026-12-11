@@ -74,6 +74,13 @@ use stick_frontend::{DeviceKind, PdkLayers, Span};
 use super::{Expander, Taken, origin};
 use crate::contacts::{layer_of, window};
 
+/// Whether `family`'s vias land on a run of the wire's track between two of
+/// its nodes: `constructions::ON_TRACK`'s and `FEET_ON_TRACK`'s, each binding
+/// the two via slots, unlike `DIRECT`'s.
+pub(super) fn lands_on_track(family: &str) -> bool {
+    family == constructions::ON_TRACK || family == constructions::FEET_ON_TRACK
+}
+
 /// Of `candidates`, each a lower join's index, an upper one's and how far
 /// apart across their windows' middles stand, the pairs of which each is the
 /// other's one nearest: a join whose nearest two stand alike takes none.
@@ -190,15 +197,18 @@ pub(super) struct Opposing {
     /// The construction's name, `<wire>/<upper contact>-<lower contact>`,
     /// which its slots' and items' names start with.
     pub site: String,
-    /// Its family, `constructions::ON_TRACK` or `constructions::DIRECT`.
+    /// Its family, `constructions::ON_TRACK`, `constructions::DIRECT` or,
+    /// of two rows of capacitor units' feet, `constructions::FEET_ON_TRACK`.
     pub family: &'static str,
     pub net: String,
     pub upper: End,
     pub lower: End,
-    /// The escapes' layer and the wire's.
+    /// The escapes' layer, the feet's stubs' of `FEET_ON_TRACK`, the bottom
+    /// plates' metal, and the wire's.
     pub escape: String,
     pub wire: String,
-    /// Of `ON_TRACK`, the run's two nodes that its vias land between.
+    /// Of `ON_TRACK` and `FEET_ON_TRACK`, the run's two nodes that its vias
+    /// land between.
     pub track: Option<(String, String)>,
     /// The upper join's window's middle less the lower one's, as placed, in
     /// nm.
@@ -341,10 +351,10 @@ fn ordered_apart(statements: &[Statement], graph: &graph::Graph, a: &str, b: &st
 }
 
 /// The id of a family's item whose name a construction gives it: an item of
-/// the lower join's is `vl`, `el`, `al` or `jl`, any other the upper one's
-/// or both joins'.
+/// the lower join's is `vl`, `el`, `al`, `jl` or `sl`, any other the upper
+/// one's or both joins'.
 fn lower_own(id: &str) -> bool {
-    matches!(id, "vl" | "el" | "al" | "jl")
+    matches!(id, "vl" | "el" | "al" | "jl" | "sl")
 }
 
 /// What a construction's item `id` is, in the diagram's words.
@@ -360,6 +370,8 @@ fn item_words(id: &str) -> &'static str {
         "turn" => "the turn of the reaching join's escape",
         "piece" => "the piece along the track",
         "group" => "the copper of the joins on the escapes' metal",
+        "su" => "the upper foot's stub on the plates' metal",
+        "sl" => "the lower foot's stub on the plates' metal",
         "w" => "the escapes' metal between the two joins",
         "ju" => "the turn of the upper join's escape",
         "jl" => "the turn of the lower join's escape",
@@ -633,12 +645,13 @@ impl Expander<'_> {
             + self.pdk.min_spaces.get(layer).copied().unwrap_or(0)
     }
 
-    /// The bottom and top metal of an `ON_TRACK` pair's via slot `name`,
-    /// which holds a via from its escapes' layer up to its wire's layer
-    /// whichever alternative or fallback the pair takes.
+    /// The bottom and top metal of an `ON_TRACK` or `FEET_ON_TRACK` pair's
+    /// via slot `name`, which holds a via from its escapes' layer, or its
+    /// feet's, up to its wire's layer whichever alternative or fallback the
+    /// pair takes.
     pub(super) fn slot_stack(&self, name: &str) -> Option<(String, String)> {
         self.opposing.iter().find_map(|o| {
-            if o.family != constructions::ON_TRACK {
+            if !lands_on_track(o.family) {
                 return None;
             }
             let matches = name == constructions::slot_name(&o.site, "upper_via")
@@ -934,7 +947,7 @@ impl Expander<'_> {
         let mut vias_named = vec![false; n];
         let mut vias_distinct = vec![false; n];
         for (i, o) in opposing.iter().enumerate() {
-            if o.family != constructions::ON_TRACK {
+            if !lands_on_track(o.family) {
                 continue;
             }
             let (up, low) = (
@@ -987,10 +1000,17 @@ impl Expander<'_> {
                     continue;
                 }
             };
+            // The feet's family names the stubs' layer, the bottom plates'
+            // metal, `plate`.
+            let lower_layer = if o.family == constructions::FEET_ON_TRACK {
+                "plate"
+            } else {
+                "escape"
+            };
             let mut slots: Vec<(&str, &str)> = vec![
                 ("upper_pin", &o.upper.pin),
                 ("lower_pin", &o.lower.pin),
-                ("escape", &o.escape),
+                (lower_layer, &o.escape),
                 ("wire", &o.wire),
             ];
             if let Some((left, right)) = &o.track {

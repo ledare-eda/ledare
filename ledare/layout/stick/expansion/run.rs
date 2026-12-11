@@ -662,6 +662,97 @@ impl<'a> Expander<'a> {
                 }
             }
         }
+        // Two rows of capacitor units' feet that face each other across the
+        // wire, the upper row's legs leaving down and the lower one's up, on
+        // one metal and in one group (decisions/routing.md, "Two rows of
+        // capacitor units' feet that face each other on one wire are joined
+        // as the construction catalogue offers, ..."): a foot in no brackets
+        // with a column, under no column, below the wire's layer and in no
+        // group that holds a terminal on the wire's own metal may pair. Two
+        // whose windows overlap, each with the other alone, share one plain
+        // via, the first written's (feet.rs), but where their windows differ
+        // across, so that the one via may not fit where they overlap, where
+        // their statements ask their vias two ways, or where a pass opens
+        // them for their symmetry's sake, when they pair as any two do;
+        // else, each the other's nearest across, they pair within the
+        // family's envelope, a site of `facing_feet_on_track`, and beyond it
+        // each keeps a via of its own, a stop of the run, as it did before
+        // the catalogue.
+        let facing_feet = |lower: &Taken, upper: &Taken| {
+            lower.foot == Some(Side::Up)
+                && upper.foot == Some(Side::Down)
+                && upper.band != lower.band
+                && group_of(upper) == group_of(lower)
+                && layer_of(upper.contact) == layer_of(lower.contact)
+        };
+        let overlapping = |a: &Taken, b: &Taken| {
+            let (w, v) = (window(a.contact), window(b.contact));
+            w.x0 < v.x1 && v.x0 < w.x1
+        };
+        let foot_free = |k: usize| {
+            run.track.is_some()
+                && !in_brackets(k)
+                && !rises.contains_key(&k)
+                && below_wire(&taken[k])
+                && !pin_groups.contains(&group_of(&taken[k]))
+        };
+        let mut feet_partners: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        if run.wire.is_some() {
+            for (k, lower) in taken.iter().enumerate() {
+                for (u, upper) in taken.iter().enumerate() {
+                    if facing_feet(lower, upper) && overlapping(lower, upper) {
+                        feet_partners.entry(k).or_default().push(u);
+                        feet_partners.entry(u).or_default().push(k);
+                    }
+                }
+            }
+        }
+        let mut promoted_feet: Vec<(usize, usize)> = Vec::new();
+        if let Some(wire) = run.wire {
+            for (&k, us) in &feet_partners {
+                let &[u] = us.as_slice() else { continue };
+                if taken[k].foot != Some(Side::Up)
+                    || feet_partners.get(&u).is_none_or(|ks| ks.len() != 1)
+                {
+                    continue;
+                }
+                let (lower, upper) = (&taken[k], &taken[u]);
+                // The via that the two share, the first written's.
+                let first = &taken[k.min(u)];
+                let via = format!("{name}/{}.via", first.contact.name);
+                let site = format!("{name}/{}-{}", upper.contact.name, lower.contact.name);
+                if !(foot_free(k) && foot_free(u)) || self.aligned.demote.contains(&site) {
+                    plain.push((via, None));
+                    continue;
+                }
+                let ranges_of = |j: usize| -> Vec<Span> {
+                    std::iter::once(taken[j].range)
+                        .chain(
+                            twice
+                                .iter()
+                                .filter(|(_, idx)| *idx == j)
+                                .map(|(t, _)| t.range),
+                        )
+                        .collect()
+                };
+                let (w, v) = (window(lower.contact), window(upper.contact));
+                let opens = self.aligned.promote.contains(&site)
+                    || (w.x0, w.x1) != (v.x0, v.x1)
+                    || self.asks_apart(
+                        wire,
+                        &ranges_of(k),
+                        &ranges_of(u),
+                        &run.net,
+                        layer_of(lower.contact),
+                        &wire_layer,
+                    );
+                if opens {
+                    promoted_feet.push((k, u));
+                } else {
+                    plain.push((via, Some(site)));
+                }
+            }
+        }
         let mut candidates: Vec<(usize, usize, i64)> = Vec::new();
         if run.wire.is_some() {
             let free = |k: usize| {
@@ -691,18 +782,59 @@ impl<'a> Expander<'a> {
                     candidates.push((k, u, apart));
                 }
             }
+            // Feet: an opened aligned pair of its two alone, and two that
+            // face each other apart, each free and of no aligned pair.
+            for &(k, u) in &promoted_feet {
+                let apart = (middle(taken[u].contact) - middle(taken[k].contact)).abs();
+                candidates.push((k, u, apart));
+            }
+            let lone = |k: usize| foot_free(k) && !feet_partners.contains_key(&k);
+            for (k, lower) in taken.iter().enumerate() {
+                if !lone(k) {
+                    continue;
+                }
+                for (u, upper) in taken.iter().enumerate() {
+                    if lone(u) && facing_feet(lower, upper) {
+                        let apart = (middle(upper.contact) - middle(lower.contact)).abs();
+                        candidates.push((k, u, apart));
+                    }
+                }
+            }
         }
-        let pairs = opposing::nearest(&candidates);
-        let alone = match pairs.as_slice() {
+        let mut pairs = opposing::nearest(&candidates);
+        // Two feet that pair stand within the feet's family's envelope, its
+        // pitch the plates' metal's; beyond it each keeps its own via.
+        let feet_family = constructions::family(constructions::FEET_ON_TRACK);
+        pairs.retain(|&(k, u)| {
+            taken[k].foot.is_none()
+                || promoted_feet.contains(&(k, u))
+                || feet_family.as_ref().is_ok_and(|f| {
+                    let apart = middle(taken[u].contact) - middle(taken[k].contact);
+                    constructions::opens(f, self.pitch(layer_of(taken[k].contact)), apart)
+                })
+        });
+        let joins: Vec<(usize, usize)> = (pairs.iter().copied())
+            .filter(|&(k, _)| taken[k].foot.is_none())
+            .collect();
+        let alone = match joins.as_slice() {
             [(k, u)] => alone_of(*k, *u),
             _ => false,
         };
         self.aligned_plain.extend(plain);
-        let family = if alone {
-            constructions::DIRECT
-        } else {
-            constructions::ON_TRACK
-        };
+        // Each pair's family: the feet's, else of a wire of the two alone
+        // the direct one, else the on-track one.
+        let families: Vec<&'static str> = pairs
+            .iter()
+            .map(|&(k, _)| {
+                if taken[k].foot.is_some() {
+                    constructions::FEET_ON_TRACK
+                } else if alone {
+                    constructions::DIRECT
+                } else {
+                    constructions::ON_TRACK
+                }
+            })
+            .collect();
         // Each paired join, with its pair's place among `pairs` and whether
         // it is the upper one.
         let mut sited: BTreeMap<usize, (usize, bool)> = BTreeMap::new();
@@ -712,7 +844,7 @@ impl<'a> Expander<'a> {
         for (p, &(k, u)) in pairs.iter().enumerate() {
             let site = format!("{name}/{}-{}", taken[u].contact.name, taken[k].contact.name);
             let claimed = self.claim(&site, taken[u].range)
-                && (family == constructions::DIRECT
+                && (families[p] == constructions::DIRECT
                     || (self.claim(
                         &constructions::slot_name(&site, "upper_via"),
                         taken[u].range,
@@ -729,7 +861,7 @@ impl<'a> Expander<'a> {
         let slot_of = |k: usize| -> Option<String> {
             let &(p, upper) = sited.get(&k)?;
             let site = site_names[p].as_ref()?;
-            (family == constructions::ON_TRACK).then(|| {
+            (families[p] != constructions::DIRECT).then(|| {
                 constructions::slot_name(site, if upper { "upper_via" } else { "lower_via" })
             })
         };
@@ -970,6 +1102,22 @@ impl<'a> Expander<'a> {
                 // via beyond the row's bound, which an order holds there,
                 // never a via at the foot ([`Expander::foot`]).
                 if let Some(legs) = t.foot {
+                    // A paired foot's via is its construction's, whatever
+                    // the lowering chooses: its slot, which an order holds
+                    // beyond the row's bound and the join's `cuts` names.
+                    if sited.contains_key(&k) {
+                        stop_of[k] = None;
+                        vias[k] = slot_of(k);
+                        if let Some(slot) = &vias[k] {
+                            self.foot_sited(run, t, slot, legs, group_of(t));
+                            self.vias.insert(slot.clone());
+                            self.join_vias
+                                .entry(t.range)
+                                .or_default()
+                                .push(slot.clone());
+                        }
+                        continue;
+                    }
                     let via = match self.foot(run, t, &base, legs, group_of(t)) {
                         None => {
                             refused.insert(t.range.start);
@@ -1181,7 +1329,7 @@ impl<'a> Expander<'a> {
                         // the marks of its vias' left and right edges.
                         for (p, &(lower, upper)) in pairs.iter().enumerate() {
                             let t = &taken[upper];
-                            if family != constructions::ON_TRACK
+                            if families[p] == constructions::DIRECT
                                 || site_names[p].is_none()
                                 || t.item != i
                                 || t.part != j
@@ -1905,7 +2053,8 @@ impl<'a> Expander<'a> {
             let Some(site) = site_names[p].clone() else {
                 continue;
             };
-            let track = if family == constructions::ON_TRACK {
+            let family = families[p];
+            let track = if family != constructions::DIRECT {
                 let Some((Some(left), Some(right))) = beside.get(&p).cloned() else {
                     continue;
                 };
@@ -1931,8 +2080,9 @@ impl<'a> Expander<'a> {
                 set: taken[k].set.clone(),
             };
             let escape = layer_of(taken[upper].contact).to_string();
+            let feet = family == constructions::FEET_ON_TRACK;
             let access = |t: &Taken| {
-                if t.sd {
+                if t.sd && !feet {
                     constructions::Access {
                         envelope: envelope.clone(),
                         own_vias: true,
@@ -1952,14 +2102,23 @@ impl<'a> Expander<'a> {
                 wire: wire_layer.clone(),
                 track,
                 offset: middle(taken[upper].contact) - middle(taken[lower].contact),
-                allowed: self.allowed(&taken[upper], &taken[lower]),
-                accesses: [
-                    ("upper_pin".to_string(), access(&taken[upper])),
-                    ("lower_pin".to_string(), access(&taken[lower])),
-                ]
-                .into(),
+                allowed: if feet {
+                    self.feet_allowed(&taken[upper], &taken[lower])
+                } else {
+                    self.allowed(&taken[upper], &taken[lower])
+                },
+                accesses: if feet {
+                    BTreeMap::new()
+                } else {
+                    [
+                        ("upper_pin".to_string(), access(&taken[upper])),
+                        ("lower_pin".to_string(), access(&taken[lower])),
+                    ]
+                    .into()
+                },
                 words: words.clone(),
-                promoted: promoted.contains(&(lower, upper)),
+                promoted: promoted.contains(&(lower, upper))
+                    || promoted_feet.contains(&(lower, upper)),
             });
         }
         Some(Made {

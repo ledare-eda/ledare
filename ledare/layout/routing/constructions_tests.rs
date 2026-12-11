@@ -19,6 +19,10 @@ fn direct() -> &'static ConstructionFamily {
     family(DIRECT).expect("the direct family")
 }
 
+fn feet() -> &'static ConstructionFamily {
+    family(FEET_ON_TRACK).expect("the feet family")
+}
+
 fn names(family: &ConstructionFamily) -> Vec<&str> {
     family
         .alternatives
@@ -67,6 +71,37 @@ fn the_shipped_catalogue_reads_and_holds() {
         (0, 1)
     );
     assert_eq!(tier(direct(), "bridged_straight"), 2);
+    // The feet's family: the on-track family's alternatives and tiers, on
+    // the plates' metal, by stubs from the feet and no access.
+    assert_eq!(names(feet()), names(on_track()));
+    for a in &feet().alternatives {
+        assert_eq!(
+            tier(feet(), &a.name),
+            tier(on_track(), &a.name),
+            "{}",
+            a.name
+        );
+        assert!(a.accesses.is_empty(), "{}", a.name);
+        for s in &a.segments {
+            assert_eq!(s.layer, "$plate", "{}", a.name);
+        }
+        for v in &a.vias {
+            assert_eq!((v.bottom.as_str(), v.top.as_str()), ("$plate", "$wire"));
+            assert!(
+                v.on.is_set(),
+                "{}: a via of the feet lands on the run",
+                a.name
+            );
+        }
+    }
+    let envelope = feet().envelope.as_option().expect("an envelope");
+    assert_eq!(
+        (
+            envelope.pitch_multiple,
+            envelope.fallback_alternative.as_str()
+        ),
+        (6, "two_vias")
+    );
 }
 
 /// `edit` applied to a copy of the family `name`, and its refusal, which
@@ -340,7 +375,7 @@ fn malformed_symmetries_are_refused() {
 
 #[test]
 fn every_symmetry_is_its_own_inverse_node_for_node() {
-    for f in [on_track(), direct()] {
+    for f in [on_track(), direct(), feet()] {
         for t in TRANSFORMS {
             for a in &f.alternatives {
                 let there = mapped(f, t, &a.name).expect("a map");
@@ -372,6 +407,15 @@ fn every_symmetry_is_its_own_inverse_node_for_node() {
         to(on_track(), Transform::HALF_TURN, "reach_upper_right"),
         "reach_lower_left"
     );
+    for (t, reach) in [
+        (Transform::MIRROR_X, "reach_lower_right"),
+        (Transform::MIRROR_Y, "reach_upper_left"),
+        (Transform::HALF_TURN, "reach_upper_right"),
+    ] {
+        assert_eq!(to(feet(), t, "reach_lower_left"), reach);
+        assert_eq!(to(feet(), t, "aligned"), "aligned");
+        assert_eq!(to(feet(), t, "two_vias"), "two_vias");
+    }
     for t in TRANSFORMS {
         assert_eq!(to(on_track(), t, "aligned"), "aligned");
         assert_eq!(to(on_track(), t, "two_vias"), "two_vias");
@@ -559,7 +603,7 @@ fn covers(a: &Construction, points: &HashMap<String, P>) -> Vec<(String, [i64; 4
 
 #[test]
 fn every_image_holds_the_transformed_points_of_its_alternative() {
-    for f in [on_track(), direct()] {
+    for f in [on_track(), direct(), feet()] {
         for t in TRANSFORMS {
             for a in &f.alternatives {
                 let map = mapped(f, t, &a.name).expect("a map");
@@ -684,6 +728,103 @@ fn a_site_binds_its_slots_and_names_its_items_by_site_and_alternative() {
     let two = &s.alternatives[1];
     assert_eq!(two.bindings[0].node, "s.two_vias.vu");
     assert_eq!(two.bindings[1].node, "s.two_vias.vl");
+}
+
+/// The feet's family's bindings for the site `f` of `vss`, the feet `u`
+/// and `l` across the m5 track from `c` to `e`, their stubs on m4.
+fn feet_bindings() -> Bindings {
+    Bindings::new(
+        "f",
+        "vss",
+        &[
+            ("upper_pin", "u"),
+            ("lower_pin", "l"),
+            ("track_left", "c"),
+            ("track_right", "e"),
+            ("plate", "m4"),
+            ("wire", "m5"),
+        ],
+    )
+}
+
+#[test]
+fn a_feet_site_binds_the_plates_metal_and_its_stubs_reach_on_it() {
+    let s = site(feet(), &feet_bindings()).expect("a site");
+    assert_eq!(s.family, FEET_ON_TRACK);
+    assert_eq!(s.slots, ["f.upper_via", "f.lower_via"]);
+    assert_eq!(alternatives(&s), names(feet()));
+    assert!(s.alternatives.iter().all(|a| a.accesses.is_empty()));
+    let reach = s
+        .alternatives
+        .iter()
+        .find(|a| a.name == "reach_lower_left")
+        .expect("a reach");
+    let stubs: Vec<(&str, &str, &str, &str)> = reach
+        .segments
+        .iter()
+        .map(|x| {
+            (
+                x.name.as_str(),
+                x.layer.as_str(),
+                x.start.as_str(),
+                x.end.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        stubs,
+        [
+            (
+                "f.reach_lower_left.su",
+                "m4",
+                "u",
+                "f.reach_lower_left.turn"
+            ),
+            ("f.reach_lower_left.sl", "m4", "l", "f.reach_lower_left.v"),
+            (
+                "f.reach_lower_left.piece",
+                "m4",
+                "f.reach_lower_left.turn",
+                "f.reach_lower_left.v"
+            ),
+        ]
+    );
+    let group = &reach.copper_groups[0];
+    assert_eq!((group.net.as_str(), group.layer.as_str()), ("vss", "m4"));
+    let Some(Kind::Via(v)) = &reach.nodes[0].kind else {
+        panic!("a via");
+    };
+    assert_eq!((v.bottom.as_str(), v.top.as_str()), ("m4", "m5"));
+    assert_eq!(v.on.as_option().expect("landed").layer, "m5");
+    // A reach from a foot that intent keeps to its own stub is left out, and
+    // statements that ask two vias leave `two_vias` alone.
+    let mut b = feet_bindings();
+    b.allowed = vec![Intent::SHARED_VIA_ALLOWED, Intent::REACH_FROM_UPPER_ALLOWED];
+    assert_eq!(
+        alternatives(&site(feet(), &b).expect("a site")),
+        [
+            "aligned",
+            "two_vias",
+            "reach_lower_right",
+            "reach_lower_left"
+        ]
+    );
+    b.vias_distinct = true;
+    assert_eq!(
+        alternatives(&site(feet(), &b).expect("a site")),
+        ["two_vias"]
+    );
+    // Beyond the envelope, the fallback's vias are the slots themselves.
+    let items = fallback(feet(), &feet_bindings(), false).expect("a fallback");
+    let vias: Vec<&str> = items
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.kind {
+            Some(Kind::Via(v)) => Some(v.name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(vias, ["f.upper_via", "f.lower_via"]);
 }
 
 #[test]
