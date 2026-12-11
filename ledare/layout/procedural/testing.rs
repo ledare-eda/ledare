@@ -222,6 +222,46 @@ pub(crate) fn units_outcome(text: &str) -> String {
     rendered(text, &units_inputs(text))
 }
 
+/// The fixtures' inputs extended with a second diff-pair and diode-load
+/// quartet (`M5`, `M6` PMOS on `outn2`/`outp2`; `M7`, `M8` NMOS on
+/// `outn2`/`outp2`), so a 4-row script can place two opposing-join pairs
+/// for `mirror_x`, `mirror_y`, and `half_turn` image tests.
+pub(crate) fn two_pair_inputs(text: &str) -> Inputs {
+    use circuit_rust_proto::ledare::{device, module};
+    let mut package = package();
+    let fixture = (package.modules.iter_mut())
+        .find(|m| m.name == "fixture")
+        .expect("the fixture's module");
+    let Some(module::Body::Netlist(netlist)) = &mut fixture.body else {
+        panic!("the fixture's netlist");
+    };
+    netlist.nets.push("outn2".into());
+    netlist.nets.push("outp2".into());
+    let mut extra = Vec::new();
+    for (src, dst, drain, gate) in [
+        ("M3", "M5", "outn2", "outn2"),
+        ("M4", "M6", "outp2", "outp2"),
+        ("M1", "M7", "outn2", "inp"),
+        ("M2", "M8", "outp2", "inn"),
+    ] {
+        let mut dev = netlist
+            .devices
+            .iter()
+            .find(|d| d.name == src)
+            .expect("source MOSFET")
+            .clone();
+        dev.name = dst.into();
+        let Some(device::Kind::Mosfet(m)) = &mut dev.kind else {
+            panic!("{src} is a MOSFET");
+        };
+        m.d = drain.into();
+        m.g = gate.into();
+        extra.push(dev);
+    }
+    netlist.devices.extend(extra);
+    Inputs::new(NAME, text.to_string(), parameters(), package, pdk()).expect("the inputs")
+}
+
 /// What `text` gives with `inputs`, as `outcome` gives it.
 pub(crate) fn rendered(text: &str, inputs: &Inputs) -> String {
     match run(inputs) {

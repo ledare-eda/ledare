@@ -340,7 +340,6 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
             }
             // The copies, each after its parts' (a part's index is below
             // its whole's), named after the image.
-            let routing = &mut recorder.routing;
             let mut copies: BTreeMap<usize, Arc<Thing>> =
                 attach.iter().map(|(a, b)| (a.index, b.clone())).collect();
             let mut order: Vec<&Arc<Thing>> = members
@@ -352,22 +351,52 @@ pub(crate) fn image_words(builder: &mut GlobalsBuilder) {
                 let copy = format!("{name}.{}", thing.name);
                 free(
                     &call,
-                    routing,
+                    &recorder.routing,
                     &copy,
                     &format!(", the image `{name}`'s copy of `{}`,", thing.name),
                 )?;
-                if matches!(thing.kind, Kind::Reach(_)) {
+                if let Kind::Reach(r) = &thing.kind {
                     free(
                         &call,
-                        routing,
+                        &recorder.routing,
                         &group_name(&copy),
                         &format!(
                             ", the copper group of the image `{name}`'s copy of `{}`,",
                             thing.name
                         ),
                     )?;
+                    let Kind::Access(kept) = &r.kept.kind else {
+                        return Err(fault(&call, "a reach's kept access holds no access"));
+                    };
+                    let (Some(terminal), Some(kept_terminal)) = (
+                        copies.get(&r.terminal.index),
+                        copies.get(&kept.terminal.index),
+                    ) else {
+                        return Err(fault(
+                            &call,
+                            &format!(
+                                "the image `{name}` copies the reach `{}` without its terminals",
+                                thing.name
+                            ),
+                        ));
+                    };
+                    // Validate the copied reach's destination contacts and
+                    // transformed escape directions before mutating the
+                    // routing, just as `reach` checks the original.
+                    crate::landings::check_reach_escapes(
+                        &call,
+                        recorder.placed.as_ref(),
+                        (&copy, terminal, r.side.under(transform)),
+                        (
+                            &format!("{name}.{}", r.kept.name),
+                            kept_terminal,
+                            kept.side.under(transform),
+                        ),
+                        &format!("{name}.{}", r.landing.name),
+                    )?;
                 }
             }
+            let routing = &mut recorder.routing;
             let mut vias = Vec::new();
             for thing in order {
                 let kind = copy_of(&call, &name, transform, thing, &copies)?;

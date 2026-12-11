@@ -386,3 +386,92 @@ fn an_image_of_part_of_a_reach_is_refused_however_its_parts_are_named() {
         );
     }
 }
+
+#[test]
+fn an_image_of_a_reach_is_refused_where_destination_escapes_break_reach_rules() {
+    use crate::testing::{rendered, two_pair_inputs};
+
+    // 1. Attached to a non-row terminal (a rail) instead of a row contact or
+    // gate strap.
+    assert_eq!(
+        reached(
+            CROSSED,
+            "r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
+             [lp] = contacts(\"loads\", \"outp\")\n\
+             gnd = terminal(\"gnd\", source = \"ground.rail\")\n\
+             image(\"side\", [kept, r], kind = \"mirror_x\", attach = {lo: lp, po: gnd}, \
+             about = (lo, lp))"
+        ),
+        "the reach `side.r` lands on the via `side.kept.via`, which the access `side.kept` of \
+         `loads.outp.sd.3` lands on: a terminal reaches another's via where the two face each \
+         other, a row's contact or gate strap escaping down and the one of the same kind and net \
+         of the row below escaping up; `gnd` and `loads.outp.sd.3` aren't both a row's contacts \
+         or gate straps"
+    );
+
+    // 2. mirror_y onto rows where the transformed down-escaping reach does
+    // not stand above the up-escaping access.
+    assert_eq!(
+        reached(
+            CROSSED,
+            &format!(
+                "{OUTP}r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
+                 [lp] = contacts(\"loads\", \"outp\")\n\
+                 image(\"flip\", [kept, r], kind = \"mirror_y\", attach = {{lo: lp, po: outp}}, \
+                 about = (lo, lp))"
+            )
+        ),
+        "the reach `flip.r` lands on the via `flip.kept.via`, which the access `flip.kept` of \
+         `loads.outp.sd.3` lands on: a terminal reaches another's via where the two face each \
+         other, a row's contact or gate strap escaping down and the one of the same kind and net \
+         of the row below escaping up; the one that escapes down doesn't stand above the one that \
+         escapes up"
+    );
+
+    // 3. mirror_y onto rows whose native escape direction (`Contact.up`)
+    // disagrees with the copied reach's or copied kept access's transformed
+    // escape side.
+    let why = ": a reach's joint takes two escapes, each leaving its contact the way that its \
+               native escape does";
+    for (bot_upper_sd, bot_lower_sd, expected) in [
+        (
+            "up",
+            "up",
+            format!(
+                "the reach `flip.r` leaves `bot_upper.outn2.sd.2` down, whose native escape the \
+                 rows place up{why}"
+            ),
+        ),
+        (
+            "down",
+            "down",
+            format!(
+                "the access `flip.kept` leaves `bot_lower.outn2.sd.2` up, whose native escape the \
+                 rows place down{why}"
+            ),
+        ),
+    ] {
+        let script = program(&format!(
+            "place_rows([rail(\"top\", \"vdd\"), \
+             row(\"top_upper\", \"M3 M4\", sd = \"down\"), \
+             row(\"top_lower\", \"M2 M1\", sd = \"up\"), \
+             rail(\"mid_vss\", \"vss\"), \
+             rail(\"mid_vdd\", \"vdd\"), \
+             row(\"bot_upper\", \"M6 M5\", sd = {bot_upper_sd:?}), \
+             row(\"bot_lower\", \"M7 M8\", sd = {bot_lower_sd:?}), \
+             rail(\"ground\", \"vss\")])\n\
+             [tu] = contacts(\"top_upper\", \"outn\")\n\
+             [tl] = contacts(\"top_lower\", \"outn\")\n\
+             [bu] = contacts(\"bot_upper\", \"outn2\")\n\
+             [bl] = contacts(\"bot_lower\", \"outn2\")\n\
+             kept = access(\"kept\", tu, layer = \"m2\", side = \"down\")\n\
+             r = reach(\"r\", tl, landing = kept.landing, side = \"up\")\n\
+             image(\"flip\", [kept, r], kind = \"mirror_y\", attach = {{tu: bl, tl: bu}}, \
+             about = (tu, bl))\n"
+        ));
+        let shown = rendered(&script, &two_pair_inputs(&script));
+        let first = shown.lines().next().unwrap_or_default();
+        let message = first.split_once(": ").map_or(first, |(_, m)| m);
+        assert_eq!(message, expected, "sd=({bot_upper_sd}, {bot_lower_sd})");
+    }
+}
