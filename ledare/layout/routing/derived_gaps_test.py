@@ -15,15 +15,18 @@ from __future__ import annotations
 import unittest
 
 from ledare.layout import cell_pb2
+from ledare.layout.choices import Choices, RoomTaken, RoomVia
+from ledare.layout.routing import graph_pb2
 from ledare.layout.routing.derived_gaps import (
     CHOSEN,
     Gaps,
+    chosen,
     orders_within,
     pinned_declarations,
     unstated_alike,
 )
 from ledare.layout.rows.declarations_pb2 import Declarations, StatedGap
-from ledare.layout.statements import Ordered
+from ledare.layout.statements import Ordered, two_cuts
 
 
 def below(*layers: str) -> Ordered:
@@ -152,6 +155,59 @@ class UnstatedAlikeTest(unittest.TestCase):
         # A child's record that moved is a difference, whatever its name.
         derived, pinned = unstated_alike(_library(False, 100), _library(True, 200))
         self.assertNotEqual(derived, pinned)
+
+
+def _site_with_via(site_name: str, alt_name: str, via_name: str) -> graph_pb2.Site:
+    alt = graph_pb2.Alternative(
+        name=alt_name,
+        nodes=[graph_pb2.Node(via=graph_pb2.Via(name=via_name))],
+    )
+    return graph_pb2.Site(name=site_name, alternatives=[alt])
+
+
+def _room(choice: str, via: str, way: str) -> RoomTaken:
+    return RoomTaken(
+        choice,
+        (RoomVia(via, "n", frozenset({"via1"})),),
+        way,
+        "auto",
+        choice,
+        False,
+    )
+
+
+class ChosenTest(unittest.TestCase):
+    def test_each_lowering_uses_its_own_sites_for_private_items(self) -> None:
+        # Two lowerings both choose ("s", "alt"), but their graphs declare
+        # different private vias ("v_first" in the first, "v_second" in the
+        # second). Each lowering's own private via is omitted while the other
+        # lowering's name — public in this lowering — is pinned.
+        sites_first = (_site_with_via("s", "alt", "v_first"),)
+        sites_second = (_site_with_via("s", "alt", "v_second"),)
+        first = Choices(
+            rooms=(
+                _room("r1", "v_first", "x"),
+                _room("r2", "v_second", "x"),
+            ),
+            sites=(("s", "alt"),),
+        )
+        second = Choices(
+            rooms=(
+                _room("r3", "v_second", "y"),
+                _room("r4", "v_first", "y"),
+            ),
+            sites=(("s", "alt"),),
+        )
+        pins = chosen((first, second), sites=(sites_first, sites_second))
+        self.assertEqual(
+            pins.rooms,
+            (two_cuts("v_second", along="x"), two_cuts("v_first", along="y")),
+        )
+
+    def test_mismatched_sites_length_raises(self) -> None:
+        sites = (_site_with_via("s", "alt", "v_first"),)
+        with self.assertRaises(ValueError):
+            chosen((Choices(), Choices()), sites=(sites,))
 
 
 if __name__ == "__main__":

@@ -323,17 +323,28 @@ fn an_order_of_the_wires_track_keeps_its_run() {
     // Another track of the channel with a wire on m2, which the frame's
     // lines order below the drains' track; and one with a wire on m3, which
     // they don't, and an `above` that names the drains' track and it on
-    // m2, the m3 wire's via's pad: each keeps the wire's run on its track,
-    // whose orders name it, within the envelope and beyond it, where the
-    // pair takes its fallback's two vias on the run.
+    // m2 or on m1 (the via stacks' lower layer): each keeps the wire's run
+    // on its track, whose orders name it — including the pair's via slots
+    // on m1 — within the envelope and beyond it, where the pair takes its
+    // fallback's two vias on the run.
     let m2 = "                t_vss := track(wire(\"vss\", contacts(upper, \"vss\"))),\n";
     let m3 = "                t_vss := track(wire(\"vss\", contacts(upper, \"vss\"), layer = \"m3\")),\n";
-    let stated = "        above(t_tail, t_vss, layers = [\"m2\"]),\n";
+    let stated_m2 = "        above(t_tail, t_vss, layers = [\"m2\"]),\n";
+    let stated_m1 = "        above(t_tail, t_vss, layers = [\"m1\"]),\n";
     let cases = [
-        (alone(m2, ""), "above(t_tail, t_vss)"),
-        (alone(m3, stated), "above(t_tail, t_vss, layers = [\"m2\"])"),
+        (alone(m2, ""), "above(t_tail, t_vss)", None),
+        (
+            alone(m3, stated_m2),
+            "above(t_tail, t_vss, layers = [\"m2\"])",
+            Some("m2"),
+        ),
+        (
+            alone(m3, stated_m1),
+            "above(t_tail, t_vss, layers = [\"m1\"])",
+            Some("m1"),
+        ),
     ];
-    for (text, order) in &cases {
+    for (text, order, layer) in &cases {
         for apart in [300, 5000] {
             let found = alone_apart(text, apart);
             assert_eq!(family(&found), "on_track", "{order}, {apart} nm");
@@ -342,6 +353,21 @@ fn an_order_of_the_wires_track_keeps_its_run() {
                 orders.contains(&order.to_string()),
                 "{order}, {apart} nm: {orders:?}"
             );
+            if *layer == Some("m1") {
+                let graph = found.graph.as_option().unwrap();
+                for slot in ["upper_via", "lower_via"] {
+                    let expected = format!("{SITE}.{slot}");
+                    assert!(
+                        graph.orders.iter().any(|o| {
+                            o.label == *order
+                                && o.layers == ["m1"]
+                                && o.items.first().is_some_and(|i| i == &expected)
+                        }),
+                        "{order}, {apart} nm: missing m1 order for {expected} in {:?}",
+                        graph.orders
+                    );
+                }
+            }
         }
     }
 }

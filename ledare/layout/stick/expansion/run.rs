@@ -1470,12 +1470,22 @@ impl<'a> Expander<'a> {
             self.fail(taken[0].range, message);
             return None;
         }
-        // The landings among the sets in brackets.
+        // The landings among the sets in brackets, and the via slots of any
+        // `ON_TRACK` opposing pairs on this run, which carry metal on their
+        // via stacks for authored orders (`orders.rs`) and capacitor-foot
+        // orders (`feet.rs`).
         let mut on_metal: BTreeSet<String> = stops
             .iter()
             .filter(|s| s.rail.is_none())
             .map(|s| s.node.clone())
             .collect();
+        for (k, via) in vias.iter().enumerate() {
+            if sited.contains_key(&k)
+                && let Some(slot) = via
+            {
+                on_metal.insert(slot.clone());
+            }
+        }
         let mut landed: Vec<(Id, String, String)> = Vec::new();
         for (via, first, last) in landings {
             let (Some(a), Some(b)) = (node_of(first), node_of(last)) else {

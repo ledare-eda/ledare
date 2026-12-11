@@ -756,3 +756,140 @@ fn a_mirror_x_of_a_wire_that_keeps_its_run_and_one_that_doesnt_is_refused() {
         );
     }
 }
+
+#[test]
+fn an_authored_m1_order_on_an_opposing_pairs_via_slots_reaches_lowering() {
+    // A wire of two opposing gate straps on m2 ordered on m1 above a track
+    // on m3: `run_ordered` keeps the m2 run (`opposing_joins_on_track`) and
+    // exposes the pair's via slots in `Made.metal`, so the authored m1 order
+    // names both via slots and lowers cleanly both inside the coarse envelope
+    // (open site) and past it (`two_vias` fallback).
+    let tracks = "\
+                t := track(wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"))),\n\
+                h := track(wire(\"bias\", gate(lower, \"bias\"), layer = \"m3\")),\n";
+    let statements = "        above(t, h, layers = [\"m1\"]),\n";
+    for pdk in PDKS {
+        for offset in [300, 3500] {
+            let label = format!("{pdk} authored m1 order at {offset} nm");
+            let text = diagram("MSA MG1", "MSB MG0", "", tracks, "", statements);
+            let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+            let placed = place(&tag, pdk, &text, &two_rows(offset, false), &[]);
+            let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
+            let site = &expanded.constructions[0];
+            let graph = expanded.graph.as_option().unwrap();
+            for slot in ["upper_via", "lower_via"] {
+                let expected = format!("{site}.{slot}");
+                assert!(
+                    graph.orders.iter().any(|o| {
+                        o.label == "above(t, h, layers = [\"m1\"])"
+                            && o.layers == ["m1"]
+                            && o.items.first().is_some_and(|i| i == &expected)
+                    }),
+                    "{label}: missing m1 order for {expected} in {:?}",
+                    graph.orders
+                );
+            }
+            let (chosen, _) = drawn(&label, placed);
+            assert_eq!(
+                chosen.len(),
+                usize::from(offset == 300),
+                "{label}: {chosen:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_mirror_x_of_a_direct_pair_and_an_aligned_shared_via_is_refused() {
+    // Two wires on one track whose upper straps mirror under `mirror_x()`:
+    // the left wire's lower strap is offset (taking `DIRECT`), while the
+    // right wire's lower strap is aligned with its upper strap (taking a
+    // single shared plain via with no bridge overhang). Pairing the `DIRECT`
+    // fallback's bridge end with the plain via would fail lowering's overhang
+    // symmetry check, so expansion refuses `mirror_x()` directly. Keeping a
+    // run on the left wire (`above(gl, h, layers = ["m2"])`, `ON_TRACK`) lets
+    // its fallback's `upper_via` pair with the plain shared via and draw.
+    let devices = [
+        ("MSA", "bias", 500),
+        ("MG1", "g", 500),
+        ("MSB", "bias", 500),
+        ("MSC", "bias", 500),
+        ("MG2", "g", 500),
+        ("MSD", "bias", 500),
+        ("MG0", "g", 500),
+        ("ME1", "bias", 500),
+        ("ME2", "bias", 500),
+        ("ME4", "bias", 500),
+        ("MG3", "g", 500),
+        ("ME3", "bias", 500),
+    ];
+    let pairs = [
+        ("MG1", "MG2"),
+        ("MSA", "MSD"),
+        ("MSB", "MSC"),
+        ("ME2", "ME4"),
+    ];
+    let mirrored = [("ME1", "MG3"), ("ME3", "MG0")];
+    let place_mirrored = |tag: &str, pdk: &str, text: &str| {
+        let block = reaching::block_with_mirrored(pdk, &devices, &[], &pairs, &mirrored);
+        reaching::placed(tag, pdk, text, &block)
+    };
+    let tracks = |label: &str| {
+        format!(
+            "                t := track({label}wire(\"g\", gate(left(upper), \"g\"), \
+             gate(left(lower), \"g\")), wire(\"g\", gate(right(upper), \"g\"), \
+             gate(right(lower), \"g\"))),\n                \
+             h := track(wire(\"bias\", gate(left(lower), \"bias\"), \
+             gate(right(lower), \"bias\"), layer = \"m3\")),\n"
+        )
+    };
+    for pdk in PDKS {
+        let label = format!("{pdk} mirror_x of direct pair and aligned shared via");
+        let text = diagram(
+            "MSA MG1 MSB | MSC MG2 MSD",
+            "MG0 ME1 ME2 | ME4 MG3 ME3",
+            "",
+            &tracks(""),
+            "                mirror_x(),\n",
+            "",
+        );
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place_mirrored(&tag, pdk, &text);
+        let mid = |s: &(String, cell_rust_proto::ledare::Shape)| middle(&s.1);
+        let u: Vec<i64> = straps(&placed.rows, "upper").iter().map(mid).collect();
+        let l: Vec<i64> = straps(&placed.rows, "lower").iter().map(mid).collect();
+        assert_ne!(u[0], l[0], "{label}: left pair must be offset");
+        assert_eq!(u[1], l[1], "{label}: right pair must be aligned");
+        let said = reaching::expanded(&placed)
+            .err()
+            .unwrap_or_else(|| panic!("{label}: expanded"));
+        assert!(
+            said.contains("mirror_x()") && said.contains("plain join's via"),
+            "{label}: {said}"
+        );
+
+        let label = format!("{pdk} mirror_x of ordered pair and aligned shared via");
+        let text = diagram(
+            "MSA MG1 MSB | MSC MG2 MSD",
+            "MG0 ME1 ME2 | ME4 MG3 ME3",
+            "",
+            &tracks("gl := "),
+            "                mirror_x(),\n",
+            "        above(gl, h, layers = [\"m2\"]),\n",
+        );
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place_mirrored(&tag, pdk, &text);
+        let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
+        assert_eq!(sites(&expanded), Vec::<String>::new(), "{label}");
+        assert_eq!(expanded.constructions.len(), 1, "{label}");
+        let upper_slot = format!("{}.upper_via", expanded.constructions[0]);
+        let paired = correspondence_pairs(&expanded);
+        assert!(
+            paired
+                .iter()
+                .any(|(a, b)| *a == upper_slot || *b == upper_slot),
+            "{label}: {upper_slot} not paired in {paired:?}"
+        );
+        drawn(&label, placed);
+    }
+}

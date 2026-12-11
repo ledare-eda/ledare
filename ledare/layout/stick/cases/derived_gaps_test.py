@@ -161,7 +161,7 @@ class DerivedGapsTest(unittest.TestCase):
             checked += 1
             with self.subTest(fixture=fixture.name, pdk=pdk):
                 pins = chosen(
-                    (derived.lowered.choices,), sites=derived.expanded.graph.sites
+                    (derived.lowered.choices,), sites=(derived.expanded.graph.sites,)
                 )
                 gaps = pinned_gaps(pins, native)
                 pinned = fixture.edited(pdk, TestEdits(declarations=_pinning(gaps)))
@@ -220,7 +220,8 @@ class DerivedGapsTest(unittest.TestCase):
                 assert native is not None
                 gaps = pinned_gaps(
                     chosen(
-                        (derived.lowered.choices,), sites=derived.expanded.graph.sites
+                        (derived.lowered.choices,),
+                        sites=(derived.expanded.graph.sites,),
                     ),
                     native,
                 )
@@ -243,7 +244,7 @@ class DerivedGapsTest(unittest.TestCase):
         for fixture, pdk in _drawn(self.family, self.case, self.pdk):
             derived, _ = self.baselines[fixture.name, pdk]
             pins = chosen(
-                (derived.lowered.choices,), sites=derived.expanded.graph.sites
+                (derived.lowered.choices,), sites=(derived.expanded.graph.sites,)
             )
             if not pins.rooms:
                 continue

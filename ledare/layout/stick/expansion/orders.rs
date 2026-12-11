@@ -744,23 +744,24 @@ impl<'a> Expander<'a> {
     }
 
     /// The layers that node `name` of the graph has metal on: a via's from
-    /// its bottom to its top, a junction's and a boundary's own; none for a
-    /// pin, whose metal is the rows'.
+    /// its bottom to its top (including an `ON_TRACK` pair's via slot, whose
+    /// via spans its escapes' layer to its wire's), a junction's and a
+    /// boundary's own; none for a pin, whose metal is the rows'.
     fn node_layers(&self, name: &str) -> BTreeSet<String> {
+        let span = |bottom: &str, top: &str| match (self.metal(bottom), self.metal(top)) {
+            (Some(x), Some(y)) => self.metals[x.min(y)..=x.max(y)].iter().cloned().collect(),
+            _ => [bottom.to_string(), top.to_string()].into(),
+        };
         for n in &self.graph.nodes {
             match &n.kind {
-                Some(node::Kind::Via(v)) if v.name == name => {
-                    return match (self.metal(&v.bottom), self.metal(&v.top)) {
-                        (Some(x), Some(y)) => {
-                            self.metals[x.min(y)..=x.max(y)].iter().cloned().collect()
-                        }
-                        _ => [v.bottom.clone(), v.top.clone()].into(),
-                    };
-                }
+                Some(node::Kind::Via(v)) if v.name == name => return span(&v.bottom, &v.top),
                 Some(node::Kind::Junction(j)) if j.name == name => return [j.layer.clone()].into(),
                 Some(node::Kind::Boundary(b)) if b.name == name => return [b.layer.clone()].into(),
                 _ => {}
             }
+        }
+        if let Some((bottom, top)) = self.slot_stack(name) {
+            return span(&bottom, &top);
         }
         BTreeSet::new()
     }

@@ -40,7 +40,10 @@
 //! fallback with every pair of its orbit, so symmetry never pairs a site
 //! with a plain via, and the statement pairs each fallback's via with its
 //! join's image's alone; one that maps a pair of one family onto one of the
-//! other is refused, as no via of the one is the image of one of the other.
+//! other, maps a `DIRECT` pair onto a plain join's via, or pairs two
+//! `DIRECT` fallbacks whose bridge overhangs turn the wrong way under the
+//! transform is refused, as no via of the one is the image of one of the
+//! other.
 //! What a site offers follows from design intent alone:
 //! a contact whose net the block states resistance-critical, or of a row
 //! whose MOSFET on its net is a matched group's member, never reaches by its
@@ -387,6 +390,20 @@ impl Expander<'_> {
             + self.pdk.min_spaces.get(layer).copied().unwrap_or(0)
     }
 
+    /// The bottom and top metal of an `ON_TRACK` pair's via slot `name`,
+    /// which holds a via from its escapes' layer up to its wire's layer
+    /// whichever alternative or fallback the pair takes.
+    pub(super) fn slot_stack(&self, name: &str) -> Option<(String, String)> {
+        self.opposing.iter().find_map(|o| {
+            if o.family != constructions::ON_TRACK {
+                return None;
+            }
+            let matches = name == constructions::slot_name(&o.site, "upper_via")
+                || name == constructions::slot_name(&o.site, "lower_via");
+            matches.then(|| (o.escape.clone(), o.wire.clone()))
+        })
+    }
+
     /// Each pair of the runs made a site of the graph or its family's
     /// fallback, once `statements`, the layout's, are written (the module's
     /// documentation): the sites' images under the correspondences that the
@@ -420,13 +437,24 @@ impl Expander<'_> {
         // Of two pairs of different families that a correspondence links,
         // the two and the statement's place.
         let mut mixed: Vec<((String, usize, usize), Span)> = Vec::new();
+        // Of a `DIRECT` pair that a correspondence links onto a plain join's
+        // node: the correspondence, pair, plain node, whether the upper join
+        // was mapped, and the statement's place.
+        struct DirectPlain {
+            correspondence: String,
+            pair: usize,
+            plain: String,
+            upper: bool,
+            range: Span,
+        }
+        let mut direct_plain: Vec<DirectPlain> = Vec::new();
         let mut linked: BTreeMap<(String, usize, usize), (Transform, Ends)> = BTreeMap::new();
+        let place = |p: &Mapped| {
+            p.site
+                .as_ref()
+                .and_then(|e| index.get(e.site.as_str()).map(|&i| (i, e.upper)))
+        };
         for link in &self.site_links {
-            let place = |p: &Mapped| {
-                p.site
-                    .as_ref()
-                    .and_then(|e| index.get(e.site.as_str()).map(|&i| (i, e.upper)))
-            };
             match (place(&link.a), place(&link.b)) {
                 (Some((i, iu)), Some((j, ju))) => {
                     let (ri, rj) = (root(&mut parent, i), root(&mut parent, j));
@@ -452,7 +480,32 @@ impl Expander<'_> {
                         ends.insert((ju, iu));
                     }
                 }
-                (Some((i, _)), None) | (None, Some((i, _))) => mismatched[i] = true,
+                (Some((i, iu)), None) | (None, Some((i, iu))) => {
+                    mismatched[i] = true;
+                    let other = if place(&link.a).is_some() {
+                        &link.b
+                    } else {
+                        &link.a
+                    };
+                    if opposing[i].family == constructions::DIRECT
+                        && let Some(plain) = &other.node
+                    {
+                        let seen = direct_plain.iter().any(|d| {
+                            d.correspondence == link.correspondence
+                                && d.pair == i
+                                && d.plain == *plain
+                        });
+                        if !seen {
+                            direct_plain.push(DirectPlain {
+                                correspondence: link.correspondence.clone(),
+                                pair: i,
+                                plain: plain.clone(),
+                                upper: iu,
+                                range: link.range,
+                            });
+                        }
+                    }
+                }
                 (None, None) => {}
             }
         }
@@ -473,6 +526,7 @@ impl Expander<'_> {
                 mismatched[j] = true;
             }
         }
+        let mut refused_correspondences: BTreeSet<String> = BTreeSet::new();
         // A wire that keeps its run and one that is its two joins'
         // construction whole join their pairs' joins by vias of which
         // neither can be the other's image: the one's land on the run, which
@@ -499,7 +553,30 @@ impl Expander<'_> {
                 on_track.words,
                 direct.words,
             );
+            refused_correspondences.insert(c.clone());
             self.fail(*range, message);
+        }
+        // A two-join construction whole (`DIRECT`) taking its fallback joins
+        // its vias by a bridge whose wire stands past both ends, whereas a
+        // plain join's via (such as an aligned shared via) carries no such
+        // overhang, so the lowering refuses pairing them.
+        for d in &direct_plain {
+            let o = &opposing[d.pair];
+            let (mapped_set, other_set) = if d.upper {
+                (&o.upper.set, &o.lower.set)
+            } else {
+                (&o.lower.set, &o.upper.set)
+            };
+            let message = format!(
+                "{} maps one of {mapped_set}, which {} joins with one of {other_set}, onto \
+                 {}, a plain join's via, where {} is the two joins alone and their \
+                 construction whole (its fallback vias are a bridge's ends, whose wire stands \
+                 past them): no via of {} is the image of {}, so keep a run on {} (for \
+                 example with a `cuts` or an order on its track) or align both pairs alike",
+                d.correspondence, o.words, d.plain, o.words, o.words, d.plain, o.words,
+            );
+            refused_correspondences.insert(d.correspondence.clone());
+            self.fail(d.range, message);
         }
         // A correspondence gives a pair one image: two are no symmetry that
         // a site can state.
@@ -529,6 +606,41 @@ impl Expander<'_> {
         let open = |i: usize| -> bool {
             orbit_opens.contains(&roots[i]) && !orbit_mismatched.contains(&roots[i])
         };
+        // Two `DIRECT` fallbacks linked by one join alone (or against the
+        // transform) can have bridge overhangs that do not map onto each
+        // other under the correspondence's transform (`graph_rows.rs`).
+        let direct_compatible = |i: usize, iu: bool, j: usize, ju: bool, t: Transform| -> bool {
+            let reflects_x = matches!(t, Transform::MIRROR_X | Transform::HALF_TURN);
+            let high = |k: usize, upper: bool| (opposing[k].offset > 0) == upper;
+            opposing[i].wire == opposing[j].wire && high(j, ju) == (reflects_x ^ high(i, iu))
+        };
+        let mut direct_overhang: Vec<((String, usize, usize), Span)> = Vec::new();
+        for link in &self.site_links {
+            if let (Some((i, iu)), Some((j, ju))) = (place(&link.a), place(&link.b))
+                && !open(i)
+                && opposing[i].family == constructions::DIRECT
+                && opposing[j].family == constructions::DIRECT
+                && !direct_compatible(i, iu, j, ju, link.transform)
+            {
+                let key = (link.correspondence.clone(), i.min(j), i.max(j));
+                if !direct_overhang.iter().any(|(k, _)| *k == key) {
+                    direct_overhang.push((key, link.range));
+                }
+            }
+        }
+        for ((c, i, j), range) in &direct_overhang {
+            let (a, b) = (&opposing[*i], &opposing[*j]);
+            let message = format!(
+                "{c} maps one of {} and one of {}, which {} joins, onto one of {} and one of \
+                 {}, which {} joins, where both are two-join constructions whole taking their \
+                 bridges, whose ends stand past their vias in directions that {c} does not map \
+                 onto each other: keep a run on both (for example with a `cuts` or an order) or \
+                 mirror both joins of the pairs alike",
+                a.upper.set, a.lower.set, a.words, b.upper.set, b.lower.set, b.words,
+            );
+            refused_correspondences.insert(c.clone());
+            self.fail(*range, message);
+        }
         // What the statements ask of each pair's via slots, and the intents
         // that its orbit allows alike: each pair's, and its images' as the
         // transforms map them, until none changes.
@@ -694,9 +806,26 @@ impl Expander<'_> {
         // Fallbacks: each join that the correspondence maps paired by its
         // via with its image's, a pair's join's via or a plain join's node,
         // and nothing that it doesn't map. An `ON_TRACK` pair's via is its
-        // slot, which the correspondence pairs already.
+        // slot, which the correspondence pairs already. Links refused above
+        // for incompatible bridge overhangs emit no impossible pair.
         let links = std::mem::take(&mut self.site_links);
         for link in &links {
+            match (place(&link.a), place(&link.b)) {
+                (Some((i, iu)), Some((j, ju)))
+                    if opposing[i].family != opposing[j].family
+                        || (!open(i)
+                            && opposing[i].family == constructions::DIRECT
+                            && !direct_compatible(i, iu, j, ju, link.transform)) =>
+                {
+                    continue;
+                }
+                (Some((i, _)), None) | (None, Some((i, _)))
+                    if opposing[i].family == constructions::DIRECT =>
+                {
+                    continue;
+                }
+                _ => {}
+            }
             let via = |p: &Mapped| -> Option<Option<String>> {
                 let Some(end) = &p.site else {
                     return Some(p.node.clone());
@@ -732,7 +861,8 @@ impl Expander<'_> {
         }
         // A correspondence that pairs no node, nor any site with its image:
         // what it maps is joins of no node, on their contacts' own metal.
-        let mut refused: BTreeSet<&str> = BTreeSet::new();
+        let mut refused: BTreeSet<&str> =
+            refused_correspondences.iter().map(String::as_str).collect();
         for link in &links {
             let imaged = sites.iter().flatten().any(|s| {
                 s.images

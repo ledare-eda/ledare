@@ -1843,9 +1843,11 @@ diagram does say constrains the choice:
 - **Symmetry.** Two pairs are each other's images where a symmetry statement
   maps both joins of the one onto both of the other's. Where it maps one join
   alone, or one onto a join of no pair, both take a via each without a choice,
-  and only the joins that it maps are images. A statement that maps a wire that
-  keeps its run onto a wire of two joins alone that doesn't is refused: state of
-  both alike what keeps the one's run.
+  and only the joins that it maps are images. A statement that maps a wire of
+  two joins alone that keeps no run onto a wire that keeps its run, onto a plain
+  join's via (such as an aligned shared via), or onto another such bridge end
+  whose overhang turns the wrong way is refused: state of both alike what keeps
+  a run, or align both pairs alike.
 
 A wire of the two joins alone, with no column, free end, edge or pin, no `width`
 of its net on its layer, no `cuts` or `no_end_pads` that names either join, and

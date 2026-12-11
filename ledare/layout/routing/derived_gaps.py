@@ -95,7 +95,9 @@ CHOSEN = "the solve's choice"
 
 
 def chosen(
-    lowered_choices: Sequence[Choices], *, sites: Iterable[graph_pb2.Site] = ()
+    lowered_choices: Sequence[Choices],
+    *,
+    sites: Sequence[Iterable[graph_pb2.Site]] = (),
 ) -> Pins:
     """What pins the values that a layout's lowerings took, as each
     reported them, ``lowered_choices``, in the order lowered: the drawing
@@ -109,10 +111,22 @@ def chosen(
     states again when drawn again: so a test that states these pins whole
     choices at the value that the solve took, which keep every other choice
     (decisions/routing.md, "The lowering's input, the IR and the statements,
-    ..."). ``sites`` are the construction sites of the graphs that they
-    lowered, whose chosen alternatives' own items no pin names."""
-    sites = tuple(sites)
-    each = [pinning(c, why=CHOSEN, sites=sites) for c in lowered_choices]
+    ..."). ``sites``, when given, is one iterable of construction sites per
+    lowering in ``lowered_choices`` (same length), whose chosen alternatives'
+    own items no pin names."""
+    if sites:
+        if len(sites) != len(lowered_choices):
+            raise ValueError(
+                f"expected one site iterable per lowering ({len(lowered_choices)}), "
+                f"got {len(sites)}"
+            )
+        per_lowering: Sequence[Iterable[graph_pb2.Site]] = sites
+    else:
+        per_lowering = ((),) * len(lowered_choices)
+    each = [
+        pinning(c, why=CHOSEN, sites=s)
+        for c, s in zip(lowered_choices, per_lowering, strict=True)
+    ]
     last = each[-1] if each else Pins()
     return Pins(
         rooms=tuple(r for p in each for r in p.rooms),

@@ -11880,13 +11880,16 @@ pair, by one join alone, with its rows the wrong way for the transform, or to
 two pairs takes the fallback with its whole orbit, so a site is never paired
 with a plain via; the correspondence pairs each fallback via with its join's
 image's via or node and nothing more, so a join that it doesn't map gains no
-pair. A correspondence that maps a pair of one family onto one of the other is
-refused at its statement: the one's vias land on its run and the other's are a
-bridge's ends, and the lowering's symmetry check takes neither for the other's
-image. The orbit's intents are intersected under the transforms, and what the
-statements ask of its slots joined, so that each site offers its images' images.
-The expansion records each construction's name (`Expanded.constructions`), whose
-vias' cuts `stick_pin` leaves open.
+pair. A correspondence that maps a pair of one family onto one of the other,
+maps a `DIRECT` pair onto a plain join's via (such as an aligned shared via), or
+maps two `DIRECT` fallbacks whose bridge overhangs do not reflect onto each
+other under the correspondence's transform is refused at its statement: a
+`DIRECT` fallback's vias are a bridge's ends with overhangs on the wire's layer,
+whereas an `ON_TRACK` via or a plain join's via carries none, so the lowering's
+symmetry check refuses pairing them. The orbit's intents are intersected under
+the transforms, and what the statements ask of its slots joined, so that each
+site offers its images' images. The expansion records each construction's name
+(`Expanded.constructions`), whose vias' cuts `stick_pin` leaves open.
 
 What a site offers follows from design intent alone. One via that both share is
 always allowed. A join's escape may turn along the track to the other join's via

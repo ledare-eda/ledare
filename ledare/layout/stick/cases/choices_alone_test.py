@@ -130,7 +130,7 @@ class ChoicesAloneTest(unittest.TestCase):
         )
         cls.derived = cls.fixture.drawn(cls.pdk)
         lowered_choices = (cls.derived.lowered.choices,)
-        cls.pins = chosen(lowered_choices, sites=cls.derived.expanded.graph.sites)
+        cls.pins = chosen(lowered_choices, sites=(cls.derived.expanded.graph.sites,))
         cls.gaps = pinned_gaps(cls.pins, _rows_of(cls.derived))
         cls.ways = ways_taken(lowered_choices)
         cls.orders = orders_taken(lowered_choices)
