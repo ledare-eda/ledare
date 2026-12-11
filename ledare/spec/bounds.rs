@@ -14,7 +14,10 @@
 //! `sigma`, sensitivity, `sum` or `peak_to_peak` of values in dB, of levels
 //! or of a compound unit with a logarithmic part, and no `geometric_mean`
 //! or `geometric_sigma` of a temperature in `degC` or a compound unit with
-//! a logarithmic part (`statistic_unit`, `reduction_unit`).
+//! a logarithmic part (`statistic_unit`, `reduction_unit`); no statistic
+//! converted to one (`converted_unit`); no spread negated
+//! (`never_negated`); and what an arithmetic statistic takes
+//! (`NOTHING_ELSE`) and a geometric one (`GEOMETRIC_TAKES`).
 
 use std::fmt;
 
@@ -324,6 +327,12 @@ pub fn geometric(statistic: &str) -> bool {
     matches!(statistic, GEOMETRIC_MEAN | GEOMETRIC_SIGMA)
 }
 
+/// What an arithmetic statistic's arithmetic takes, `mean`'s and
+/// `sigma`'s, which the checker and the core refuse alike in these words:
+/// none of the others' meaning, nothing divided by one, and no two
+/// statistics combined.
+pub const NOTHING_ELSE: &str = "an estimate scales by a number, multiplies and divides by a number or a quantity, shifts by either, takes its absolute value and converts, to(..., \"<unit>\"): nothing else of it means anything, as nothing divides by it and no two statistics combine";
+
 /// What a geometric statistic's arithmetic takes, its list, which the
 /// checker and the core hold alike and every refusal of its arithmetic
 /// ends with: a geometric sigma's power by a positive number, and nothing
@@ -458,27 +467,31 @@ pub fn statistic_unit(statistic: &str, unit: &str) -> Result<(), Refused> {
     Err(Refused::Rule(why))
 }
 
-/// Refuses `unit` as the unit that an estimate of a number is stated in,
-/// `to(estimate / quantity, "unit")` or Python's `.stated(unit)`, where it
-/// is in dB, a level or a compound unit with a logarithmic part: an
-/// estimate of a number is linear, which none of them states. A level's
-/// refusal names its linear unit, which a limit in the level holds. The
-/// checker's analysis of an estimate and the core refuse alike.
-pub fn stated_unit(unit: &str) -> Result<(), Refused> {
+/// Refuses `unit` as the unit that a statistic of Monte Carlo samples is
+/// converted into, `to(statistic, "unit")`, where it is in dB, a level or a
+/// compound unit with a logarithmic part: a statistic's arithmetic is
+/// linear, of its estimate and its bounds, so that a spread converted to
+/// dBm would be the level of a difference, and a bound below zero would
+/// have none. A level's refusal names its linear unit, in which a limit in
+/// the level holds the statistic as it stands. The checker's analysis of an
+/// estimate and the core refuse alike, though the quantity crate would
+/// convert a value in `W` to `dBm`.
+pub fn converted_unit(unit: &str) -> Result<(), Refused> {
     let Some(kind) = logarithmic(unit)? else {
         return Ok(());
     };
     let instead = match kind {
         Logarithmic::Level(linear) => format!(
-            "state it in its linear unit, to(..., \"{linear}\"), which a limit in {unit} holds"
+            "hold it in its linear unit, {linear}, to a limit in {unit}, which holds it as it \
+             stands"
         ),
         Logarithmic::Decibels | Logarithmic::Compound => {
-            "state it in a linear unit, as \"1\" or \"%\"".to_string()
+            "convert it to a linear unit, as \"1\" or \"%\"".to_string()
         }
     };
     Err(Refused::Rule(format!(
-        "an estimate of a number is linear, and {unit}, which composes by ratio or takes no \
-         arithmetic, states none: {instead}"
+        "a statistic is linear, and converts to no unit that composes by ratio or takes no \
+         arithmetic, as {unit}: {instead}"
     )))
 }
 
@@ -513,6 +526,22 @@ fn geometric_unit(statistic: &str, unit: &str) -> Result<(), Refused> {
         )));
     }
     Ok(())
+}
+
+/// Why a spread of Monte Carlo samples (`Statistic.spread`) is refused
+/// `what`, its negation or a negative number or quantity that scales,
+/// multiplies or divides it, as `"a negative quantity, -0.001 A,"`: a
+/// spread is never negative, as one that was would pass any upper limit
+/// however large it is, at a limit, a range's upper bound, a member of
+/// `worst(...)` and a shift alike (decisions/specs.md, "An expression of a
+/// Monte Carlo statistic is the estimate's arithmetic, ..."). The words
+/// name `abs(...)`, which takes the size of what has a sign; the checker,
+/// the runner and the core refuse alike.
+pub fn never_negated(what: &str) -> String {
+    format!(
+        "a spread is never negated: {what} would make it negative, which passes any upper limit \
+         however large the spread is; take the size of what has a sign, abs(...)"
+    )
 }
 
 /// Refuses a reduction of several values, `word`, of values in `unit`:

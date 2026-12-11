@@ -25,6 +25,7 @@ use measurement_rust_proto::ledare::{Every, EveryMember, Limit, Measurement, Sam
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::Error;
+use crate::estimates;
 use crate::limits;
 use crate::values::{Given, Held, Value, whole};
 
@@ -247,9 +248,13 @@ impl Expectation {
     /// (`bounds::statistic_unit`), so that one made by hand reads as no
     /// level where it is a difference, but a geometric one, of samples'
     /// logarithms, in dB or a level (`Statistic.geometric`), which no
-    /// compound unit is either, and a geometric spread held to a factor's
-    /// domain (`factor_domain`); then each value checked against what
-    /// `holds` says that it holds (`holding`).
+    /// compound unit is either; each whose estimate or a bound isn't finite,
+    /// in its own unit, before any is converted into its limit's or ranked
+    /// among several (`estimates::not_finite`), so that a NaN never passes,
+    /// and a finite statistic in `W` held to a limit in `dBm` is still held,
+    /// though its bound of 0 W is -inf dBm; and a geometric spread held to a
+    /// factor's domain (`factor_domain`); then each value checked against
+    /// what `holds` says that it holds (`holding`).
     pub fn new(
         label: &str,
         every: bool,
@@ -282,6 +287,19 @@ impl Expectation {
                      logarithmic part; take it of the samples' values in their linear unit",
                     expectation.named(&key),
                     statistic.unit
+                ))));
+            }
+            if let Value::Statistic(statistic) = &value
+                && ![statistic.estimate, statistic.lower, statistic.upper]
+                    .iter()
+                    .all(|figure| figure.is_finite())
+            {
+                return Err(Refusal::Value(Error(estimates::not_finite(
+                    &format!("{}: its statistic", expectation.named(&key)),
+                    statistic.estimate,
+                    &statistic.unit,
+                    statistic.lower,
+                    statistic.upper,
                 ))));
             }
             if let Value::Statistic(statistic) = &value {
@@ -552,8 +570,8 @@ impl Made {
 /// spread, a factor, that isn't one: in a unit of no number's dimension and
 /// no ratio's level, or with a figure under 1 or under 0 dB, as one made by
 /// hand may be, which would pass any limit that a factor of at least 1
-/// passes. A figure that isn't a number is checked as any other, by its
-/// limit.
+/// passes. One whose figure isn't finite is refused before it
+/// (`Expectation::new`).
 fn factor_domain(named: &str, statistic: &Statistic) -> Result<(), Refusal> {
     if !(statistic.geometric && statistic.spread) {
         return Ok(());
@@ -630,11 +648,11 @@ fn holds_name(holds: EnumValue<Holds>) -> Result<&'static str, Error> {
 /// held by a spread's bound alone (`Statistic.spread`), not by a mean, a
 /// shifted statistic or a plain value, and one on a supply's wiring by a
 /// value in V, a sanity check of its unit only; neither by a geometric
-/// spread, a factor, until sign-off reads one; and either by a value that
-/// isn't negative, which its limit's upper bound bounds: a spread scaled by
-/// a negative number, as by a negative target (`Statistic.negated`), or a
-/// drop stated from the load's side, would pass any such limit, however
-/// large. A drop below zero by no more than the simulator's noise
+/// spread, a factor, until sign-off reads one; and the latter by a drop
+/// that isn't negative, which its limit's upper bound bounds: a drop stated
+/// from the load's side would pass any such limit, however large. A spread
+/// is never negative, as its arithmetic refuses whatever would negate it
+/// (`estimates`). A drop below zero by no more than the simulator's noise
 /// (`DROP_NOISE`) is a drop of zero. The table trusts what a report
 /// records.
 fn holding(value: &Held, named: &str, unit: &str, holds: EnumValue<Holds>) -> Result<(), Error> {
@@ -667,13 +685,6 @@ fn holding(value: &Held, named: &str, unit: &str, holds: EnumValue<Holds>) -> Re
              (holds=SUPPLY_WIRING), not a value in {unit}"
         )));
     }
-    if holds == Holds::RESISTOR_SIZE && statistic.is_some_and(|s| s.negated) {
-        return Err(Error(format!(
-            "{named}: a spread that holds resistors' size (holds=RESISTOR_SIZE) isn't negated, \
-             as its limit's upper bound bounds it, where one scaled by a negative number, as by \
-             a negative target, would pass it however large: take its size, abs(...)"
-        )));
-    }
     let drop = match value {
         Held::Statistic(statistic) => statistic.estimate,
         Held::Number(value) => *value,
@@ -701,9 +712,11 @@ fn holding(value: &Held, named: &str, unit: &str, holds: EnumValue<Holds>) -> Re
 /// the limit's ends in it: so that a statistic of powers held to a limit in
 /// dBm, whose bounds of 0 W would be -inf there, is held as one held to a
 /// limit in W, and `statistic` itself where the ends don't convert. A
-/// bound or a limit that isn't finite is checked as any other, so that a
-/// sample that isn't a number fails the check rather than reading as
-/// samples that don't spread. A geometric statistic's samples spread or
+/// statistic that isn't finite in its own unit is refused before it
+/// (`Expectation::new`), so that a sample that isn't a number never reads as
+/// samples that don't spread; a bound that only its conversion makes
+/// infinite, as 0 W in dBm, or a limit that isn't finite, is checked as any
+/// other. A geometric statistic's samples spread or
 /// don't as the core decided of their logarithms when it computed it, before
 /// any conversion or power (`Statistic.unspread`, statistics.rs), which
 /// nothing here derives again.

@@ -1148,20 +1148,41 @@ spec(
   and a square, `sq`, is a number, so a strip's squares,
   `p().unit_length / width`, times a sheet resistance in `ohm/sq` is a
   resistance in `ohm`, as `ohm/sq` is.
-- A Monte Carlo statistic is an estimate with its confidence bounds: a number
-  scales it, `3 * sigma(...)`, and divides it; a quantity shifts it,
-  `mean(...) - q("5 mV")`, and divides it; `abs` and `-` take it. A number is
-  one written, a number's field or `condition().supply_scale`; a quantity is any
-  other value, in `1` or a ratio of like units too, which a statistic tells from
-  a number by how it is written, never by its unit. A statistic divided by a
-  quantity is an estimate of a number, which the value states in a linear unit,
-  `to(sigma(gains.gain) / r().target, "V/V")`; the checker refuses it without
-  one, and in dB, a level or a compound unit with a logarithmic part. `mean` and
-  `sigma` take no samples in dB, no levels and no compound unit with a
-  logarithmic part ([Ratios in decibels](#ratios-in-decibels)); a geometric
-  statistic takes samples in dB and levels, and an arithmetic of its own
-  ([Statistics by ratio](#statistics-by-ratio)). A limit is a quantity, never a
-  Monte Carlo statistic (directly or through a derived value).
+- A Monte Carlo statistic is an estimate with its confidence bounds, whose
+  arithmetic carries units as a quantity's does. A number scales it,
+  `3 * sigma(...)`, and divides it. A quantity multiplies and divides it, in the
+  product or the quotient of their units: three sigma of drops in `V` over a
+  sense resistance is a current, the same whether the requirement says
+  `0.01 ohm` or `10 mohm`, and over a quantity of its own dimension, as a
+  target, it is their ratio, of no dimension. A quantity shifts it,
+  `mean(...) - q("5 mV")`; a number shifts one of no dimension as the quantity
+  that it is in `1`, so `to(mean(gains.gain) / target, "%") - 1` is the mean's
+  relative error, the ratio less 100 %. `to(...)` converts it as it converts a
+  quantity, a spread of 0.02 to 2 %, and refuses a unit of another dimension or
+  in dB, a level or a compound unit with a logarithmic part; no value needs one.
+  `abs` and `-` take it. A statistic that is infinite or not a number, of its
+  samples or of its arithmetic, is refused, as no limit holds one, and a NaN
+  never passes. A mean of temperatures in `degC` takes no product or quotient:
+  it shifts by a difference in `K`, and less a temperature is a difference in
+  `K`, which takes both. A statistic takes no product or quotient with a value
+  in dB, a level or a temperature in `degC`, nothing divides by it, and two
+  statistics don't combine. A number is one written, a number's field or
+  `condition().supply_scale`; a quantity is any other value, in `1` or a ratio
+  of like units too, which a statistic tells from a number by how it is written,
+  never by its unit.
+- A spread is never negated: `-sigma(...)`, and a negative number or quantity
+  that scales, multiplies or divides one, are refused, as a spread below zero
+  would pass any upper limit, however large it is. Over a branch current that
+  may be negative, write its size,
+  `3 * sigma(tails.current) / abs(nominal.current)`. The checker refuses what
+  the spec's text shows, a negation or a negative number written in place, and
+  the run a negative figure.
+- `mean` and `sigma` take no samples in dB, no levels and no compound unit with
+  a logarithmic part ([Ratios in decibels](#ratios-in-decibels)); a geometric
+  statistic takes samples in dB and levels, and an arithmetic of its own, which
+  none of the above widens ([Statistics by ratio](#statistics-by-ratio)). A
+  limit is a quantity, never a Monte Carlo statistic (directly or through a
+  derived value).
 - Parenthesize an expression as its steps are to round,
   `r * (condition().vdd / 2)`: each operation rounds, so the order of the steps
   is part of the double that it gives.

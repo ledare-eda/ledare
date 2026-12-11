@@ -23,16 +23,20 @@ message Statistic {
   int32 samples = 4;
   // The one-sided confidence of each bound: 0.95.
   double confidence = 5;
-  // Whether it is a spread of the samples, a standard deviation, scaled or
-  // its absolute value, which a shift makes it no longer: only a spread
-  // may hold resistors' size.
+  // Whether it is a spread of the samples, a standard deviation, scaled,
+  // multiplied, divided, converted or its absolute value, which a shift
+  // makes it no longer: only a spread may hold resistors' size. A spread is
+  // never negated, by a negative number or quantity or by `-x`
+  // (estimates.rs), so that no upper limit passes one below zero.
   bool spread = 6;
-  // Whether a spread was scaled by a negative number an odd number of
-  // times, which its absolute value undoes.
-  bool negated = 7;
+  // Number 7 was `negated`, whether a spread was scaled by a negative
+  // number, which its arithmetic refuses.
+  reserved 7;
+  reserved "negated";
   // The unit of its figures, an expression of the registry's units: its
   // samples' normative unit, or the one that the statistic names, and that
-  // unit's differences for a spread.
+  // unit's differences for a spread, then the unit that its arithmetic
+  // gives, as a quantity's.
   string unit = 8;
   // Whether it is a difference of values in `unit`, a spread or a
   // statistic less a value of its unit, so that one in dB, a difference of

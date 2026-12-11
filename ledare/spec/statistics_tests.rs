@@ -218,7 +218,7 @@ fn sigma_is_bounded_by_the_chi_square_distribution() {
     assert_eq!(found.lower, s * (4.0 / four.chi_square_high).sqrt());
     assert_eq!(found.upper, s * (4.0 / four.chi_square_low).sqrt());
     assert_eq!((found.samples, found.confidence), (5, CONFIDENCE));
-    assert!(found.spread && found.difference && !found.negated);
+    assert!(found.spread && found.difference);
     assert_eq!(found.unit, "V");
     // A spread of temperatures is in K.
     let warm = [quantity(25.0, "degC"), quantity(26.0, "degC")];
@@ -303,7 +303,7 @@ fn a_geometric_statistic_of_linear_samples_is_of_their_logarithms() {
     let spread = geometric_sigma(&of(&values, "A")).unwrap().0;
     assert_eq!(figures(&spread), s.map(f64::exp));
     assert_eq!(spread.unit, "1");
-    assert!(spread.geometric && spread.spread && !spread.difference && !spread.negated);
+    assert!(spread.geometric && spread.spread && !spread.difference);
     assert!(
         spread.lower >= 1.0 && spread.lower < spread.estimate && spread.estimate < spread.upper
     );

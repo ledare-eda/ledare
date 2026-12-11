@@ -60,7 +60,7 @@ const TESTS: &str = r#"
             expect = [
                 at_most(3 * sigma(gains.gain), q("1 V/V"), label = "spread"),
                 at_most(abs(mean(gains.gain) - q("5 V/V")), q("1 V/V"), label = "mean"),
-                at_most(-sigma(gains.gain) / 2, q("1 V/V"), label = "half"),
+                at_most(-mean(gains.gain) / 2, q("1 V/V"), label = "half"),
             ],
         ),
         "slopes": test(
@@ -2066,10 +2066,11 @@ fn a_populations_statistics_are_the_expectation_cores() {
         recorded_at_most(
             "half",
             statistic(
-                spread
-                    .scaled(-1.0)
+                mean(&samples_of)
+                    .expect("a mean")
+                    .negated()
                     .expect("negated")
-                    .scaled(1.0 / 2.0)
+                    .over(2.0)
                     .expect("halved"),
             ),
             limit,
@@ -3285,8 +3286,9 @@ fn sampled_test(expect: &str) -> crate::evaluation::Recorded {
 fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
     // As spec.py's `Estimate` takes each operator: of a number, written,
     // a number's field or the condition's supply scale; of a quantity, of
-    // the unit 1 too; each step the expectation core's, which refuses
-    // what means nothing of the estimate's unit in its words.
+    // the unit 1 too, in the product or the quotient of their units; each
+    // step the expectation core's, which refuses what means nothing of the
+    // estimate's unit, or would negate a spread, in its words.
     let gains = gains();
     let gain = sampled(&gains, "mismatch/0/gains", 3);
     let fraction: Vec<Quantity> = gain
@@ -3299,7 +3301,6 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
         found.expect_err("refused").to_string()
     };
     let nothing_else = spec_format::estimates::NOTHING_ELSE.to_string();
-    let by_hand = spec_format::estimates::BY_HAND.to_string();
     let ok = |found: Result<Estimate, expectations::estimates::Refusal>| {
         Ok::<Estimate, String>(found.expect("an estimate"))
     };
@@ -3312,17 +3313,44 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
             "sigma(gains.gain) * condition().supply_scale",
             ok(s.scaled(1.0)),
         ),
-        (r#"q("2 1") * sigma(gains.gain)"#, Err(by_hand.clone())),
-        (r#"sigma(gains.gain) * q("2 V")"#, Err(by_hand.clone())),
-        ("sigma(gains.gain) * r().load", Err(by_hand)),
-        ("sigma(gains.gain) / 2", ok(s.scaled(1.0 / 2.0))),
+        (
+            r#"q("2 1") * sigma(gains.gain)"#,
+            ok(s.multiplied(&q(2.0, "1"))),
+        ),
+        (
+            r#"sigma(gains.gain) * q("2 V")"#,
+            ok(s.multiplied(&q(2.0, "V"))),
+        ),
+        // Of a field's quantity, as of one written, in F over pF, their
+        // ratio.
+        (
+            r#"sigma(gains.gain) * r().load / q("1 pF")"#,
+            ok(s.multiplied(&q(1e-12, "F"))
+                .and_then(|e| e.divided(&q(1.0, "pF")))),
+        ),
+        ("sigma(gains.gain) / 2", ok(s.over(2.0))),
+        (
+            r#"sigma(gains.gain) / q("2 1")"#,
+            ok(s.divided(&q(2.0, "1"))),
+        ),
         (
             r#"to(sigma(gains.gain) / q("2 1"), "V/V")"#,
-            ok(s.divided(&q(2.0, "1")).and_then(|e| e.stated("V/V"))),
+            ok(s.divided(&q(2.0, "1")).and_then(|e| e.converted("V/V"))),
         ),
         (
             r#"to(sigma(gains.gain) / q("2 V"), "1/V")"#,
-            ok(s.divided(&q(2.0, "V")).and_then(|e| e.stated("1/V"))),
+            ok(s.divided(&q(2.0, "V")).and_then(|e| e.converted("1/V"))),
+        ),
+        (r#"to(sigma(gains.gain), "%")"#, ok(s.converted("%"))),
+        (
+            r#"to(sigma(gains.gain) / q("2 V"), "V")"#,
+            Err(refused(
+                s.divided(&q(2.0, "V")).and_then(|e| e.converted("V")),
+            )),
+        ),
+        (
+            r#"to(sigma(gains.gain), "dB")"#,
+            Err(refused(s.converted("dB"))),
         ),
         (
             r#"mean(gains.fraction) + q("0.1 1")"#,
@@ -3332,14 +3360,8 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
             r#"q("0.1 1") + mean(gains.fraction)"#,
             ok(m.plus(&q(0.1, "1"))),
         ),
-        (
-            "mean(gains.fraction) + 0.1",
-            Err(refused(m.plus_number(0.1))),
-        ),
-        (
-            "0.1 + mean(gains.fraction)",
-            Err(refused(m.plus_number(0.1))),
-        ),
+        ("mean(gains.fraction) + 0.1", ok(m.plus_number(0.1))),
+        ("0.1 + mean(gains.fraction)", ok(m.plus_number(0.1))),
         (
             r#"mean(gains.fraction) + q("0.1 V")"#,
             Err(refused(m.plus(&q(0.1, "V")))),
@@ -3348,16 +3370,27 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
             r#"mean(gains.fraction) - q("0.1 1")"#,
             ok(m.minus(&q(0.1, "1"))),
         ),
+        ("mean(gains.fraction) - 0.1", ok(m.plus_number(-0.1))),
+        // The relative error of a mean in %, its ratio less 100 %.
         (
-            "mean(gains.fraction) - 0.1",
-            Err(refused(m.plus_number(-0.1))),
+            r#"to(mean(gains.fraction) / q("0.5 1"), "%") - 1"#,
+            ok(m.divided(&q(0.5, "1"))
+                .and_then(|e| e.converted("%"))
+                .and_then(|e| e.plus_number(-1.0))),
+        ),
+        (
+            r#"mean(gains.fraction) * q("2 V") + 0.1"#,
+            Err(refused(
+                m.multiplied(&q(2.0, "V")).and_then(|e| e.plus_number(0.1)),
+            )),
         ),
         (
             r#"q("1 1") - mean(gains.fraction)"#,
             Err(nothing_else.clone()),
         ),
         ("1 - mean(gains.fraction)", Err(nothing_else.clone())),
-        ("-sigma(gains.gain)", ok(s.scaled(-1.0))),
+        (r#"q("1 V") / sigma(gains.gain)"#, Err(nothing_else.clone())),
+        ("-mean(gains.fraction)", ok(m.negated())),
         ("+sigma(gains.gain)", Err(nothing_else.clone())),
         (
             r#"abs(mean(gains.fraction) - q("1 1"))"#,
@@ -3365,9 +3398,61 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
         ),
         ("sigma(gains.gain) ** 2", Err(nothing_else.clone())),
         ("sigma(gains.gain) * sigma(gains.gain)", Err(nothing_else)),
+        // A spread is never negated, by its negation or a negative number
+        // or quantity, of the run's sign too.
+        ("-sigma(gains.gain)", Err(refused(s.negated()))),
+        ("sigma(gains.gain) * -2", Err(refused(s.scaled(-2.0)))),
+        ("sigma(gains.gain) / -2", Err(refused(s.over(-2.0)))),
         (
-            r#"to(sigma(gains.gain), "V/V")"#,
-            Err(refused(s.stated("V/V"))),
+            "sigma(gains.gain) / (condition().supply_scale - 2)",
+            Err(refused(s.over(-1.0))),
+        ),
+        (
+            r#"sigma(gains.gain) / (q("1 V") * (condition().supply_scale - 2))"#,
+            Err(refused(s.divided(&q(-1.0, "V")))),
+        ),
+        (
+            r#"sigma(gains.gain) / abs(q("1 V") * (condition().supply_scale - 2))"#,
+            ok(s.divided(&q(1.0, "V"))),
+        ),
+        (
+            r#"sigma(gains.gain) * q("-2 V")"#,
+            Err(refused(s.multiplied(&q(-2.0, "V")))),
+        ),
+        // A statistic takes neither a product nor a quotient with a level,
+        // a value in dB or a temperature in degC.
+        (
+            r#"sigma(gains.gain) * q("3 dB")"#,
+            Err(refused(s.multiplied(&q(3.0, "dB")))),
+        ),
+        (
+            r#"sigma(gains.gain) / q("-10 dBm")"#,
+            Err(refused(s.divided(&q(-10.0, "dBm")))),
+        ),
+        (
+            r#"sigma(gains.gain) / q("25 degC")"#,
+            Err(refused(s.divided(&q(25.0, "degC")))),
+        ),
+        // A NaN never counts as a pass: a product, a quotient, a conversion
+        // or a number's shift that gives a statistic that isn't finite is
+        // refused, here past the doubles' range.
+        (
+            r#"sigma(gains.gain) * q("1e308 V")"#,
+            Err(refused(s.multiplied(&q(1e308, "V")))),
+        ),
+        (
+            r#"sigma(gains.gain) / q("1e-308 V")"#,
+            Err(refused(s.divided(&q(1e-308, "V")))),
+        ),
+        (
+            r#"to(sigma(gains.gain) * q("1e300 V"), "nV")"#,
+            Err(refused(
+                s.multiplied(&q(1e300, "V")).and_then(|e| e.converted("nV")),
+            )),
+        ),
+        (
+            r#"to(mean(gains.fraction), "%") + 1e308"#,
+            Err(refused(m.converted("%").and_then(|e| e.plus_number(1e308)))),
         ),
     ];
     for (value, expected) in cases {
@@ -3542,6 +3627,69 @@ fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
         assert!(error.contains(words), "{expect}: {error}");
         assert_eq!(found.measurements, Vec::new(), "{expect}");
     }
+}
+
+/// The sense resistor's current: three sigma of drops in V over its
+/// resistance is in the quotient of their units, one current whether the
+/// resistance is written in ohm or in mohm, converted to A or held as it
+/// stands to a limit in uA, where a quotient by the divisor's figure alone
+/// gave one a thousand times the other. Over a negative current a spread is
+/// refused, naming abs(...), and over its size it is the spread over it.
+#[test]
+fn a_statistic_over_a_quantity_is_in_the_quotient_of_their_units() {
+    let gains = gains();
+    let drops: Vec<Quantity> = sampled(&gains, "mismatch/0/gains", 3)
+        .iter()
+        .map(|gain| q(gain.value.expect("a value"), "V"))
+        .collect();
+    let spread = sigma(&drops).and_then(|s| s.scaled(3.0)).expect("a spread");
+    let current = spread
+        .divided(&q(0.01, "ohm"))
+        .and_then(|e| e.converted("uA"))
+        .expect("a current");
+    for resistance in [r#"q("0.01 ohm")"#, r#"q("10 mohm")"#] {
+        for value in [
+            format!(r#"to(3 * sigma(gains.errors[0]) / {resistance}, "A")"#),
+            format!("3 * sigma(gains.errors[0]) / {resistance}"),
+        ] {
+            let found = sampled_test(&format!(
+                r#"at_most({value}, q("10 uA"), label = "current")"#
+            ));
+            assert_eq!(found.error, None, "{value}");
+            let recorded = &found.measurements[0];
+            assert_eq!(recorded.unit, "uA", "{value}");
+            assert!(!recorded.passed, "{value}");
+            let (bound, sampled) = (
+                recorded.value,
+                recorded.sampled.as_option().expect("sampled").estimate,
+            );
+            for (found, expected) in [(bound, current.0.upper), (sampled, current.0.estimate)] {
+                assert!(
+                    (found - expected).abs() <= 1e-12 * expected,
+                    "{value}: {found}, not {expected}"
+                );
+            }
+        }
+    }
+    // Over a negative quantity, its sign the run's, a spread is refused;
+    // over its size, abs(...), it is the spread over that.
+    let negative = sampled_test(
+        r#"at_most(3 * sigma(gains.errors[0]) / (q("-1 mA") * condition().supply_scale), q("10 kohm"), label = "x")"#,
+    );
+    let error = negative.error.expect("an error");
+    assert!(
+        error.ends_with(&bounds::never_negated("a negative quantity, -1 mA,")),
+        "{error}"
+    );
+    let size = sampled_test(
+        r#"at_most(3 * sigma(gains.errors[0]) / abs(q("-1 mA") * condition().supply_scale), q("10 kohm"), label = "x")"#,
+    );
+    assert_eq!(size.error, None);
+    let expected = spread
+        .divided(&q(1.0, "mA"))
+        .and_then(|e| e.converted("kohm"))
+        .expect("a resistance");
+    assert!((size.measurements[0].value - expected.0.upper).abs() <= 1e-12 * expected.0.upper);
 }
 
 #[test]
@@ -9310,4 +9458,93 @@ fn a_samples_member_that_isnt_positive_fails_its_spread_by_ratio_naming_the_samp
             found.errors
         );
     }
+}
+
+/// A NaN never counts as a pass: a statistic that isn't finite is refused,
+/// never recorded, alone, in `each(...)` and in `worst(...)`. The run
+/// refuses a sample that isn't a number before any statistic takes it, so
+/// here the arithmetic makes one, past the doubles' range: the review's
+/// example, a mean times 1e308 A, whose upper bound `at_least` would
+/// otherwise pass over, and each and every member's spread times as much.
+#[test]
+fn a_statistic_that_isnt_finite_is_refused_alone_in_each_and_in_worst() {
+    let pool = pool();
+    let tests = |expectation: &str| {
+        format!(
+            r#""mismatch": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [
+                {expectation},
+                at_least(q("1 V"), q("0 V"), label = "after"),
+            ],
+        ),"#
+        )
+    };
+    let words = "which isn't finite: no limit holds a statistic that isn't, as one that isn't a \
+                 number would pass or fail it by accident, and an infinite bound would pass a \
+                 limit on its side";
+    for expectation in [
+        r#"at_least(mean(gains.errors[0]) * q("1e308 A"), q("1 W"), label = "power")"#,
+        r#"at_most(each(3 * sigma(gains.levels) * q("1e308 A")), q("1 W"), label = "{}_power")"#,
+        r#"at_most(worst(3 * sigma(gains.errors) * q("1e308 A")), q("1 W"), label = "power")"#,
+    ] {
+        let found = simple_report(&tests(expectation), &extracted(&pool, &gains()));
+        let refused = errors_saying(&found, words);
+        assert_eq!(refused.len(), 1, "{expectation}: {:?}", found.errors);
+        assert!(
+            refused[0].contains("a statistic times 1e+308 A is"),
+            "{expectation}: {}",
+            refused[0]
+        );
+        assert!(
+            found.measurements.iter().all(|m| m.label == "after"),
+            "{expectation}: {:?}",
+            found.measurements
+        );
+    }
+}
+
+/// The checker types a spread of temperatures in `degC` in `K`, as the run
+/// gives it: converted to `mK` it checks and records, and to `degC`, an
+/// absolute temperature, the checker refuses it, as the run does.
+#[test]
+fn a_spread_of_temperatures_is_in_kelvin_to_the_checker_and_the_run() {
+    let pool = pool();
+    let tests = |value: &str| {
+        format!(
+            r#""mismatch": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most({value}, q("10 K"), label = "drift")],
+        ),"#
+        )
+    };
+    let temperatures = r#"condition().temperature + gains.errors[0] * q("1 K/V")"#;
+    let into_mk = tests(&format!(r#"to(sigma({temperatures}), "mK")"#));
+    assert_eq!(checker_diagnostics(&into_mk), Vec::<String>::new());
+    let found = simple_report(&into_mk, &extracted(&pool, &gains()));
+    assert_eq!(found.errors, Vec::new());
+    let [drift] = labelled(&found, "drift")[..] else {
+        panic!("one drift: {:?}", found.measurements);
+    };
+    let kelvins: Vec<Quantity> = [4.5, 5.25, 6.0]
+        .into_iter()
+        .map(|g| q(27.0 + g, "degC"))
+        .collect();
+    let spread = sigma(&kelvins)
+        .and_then(|s| s.converted("mK"))
+        .expect("a spread in mK");
+    assert_eq!(spread.0.unit, "mK");
+    assert_eq!(drift.unit, "K");
+    assert!((drift.value - spread.0.upper / 1000.0).abs() <= 1e-12 * drift.value);
+    let into_degc = tests(&format!(r#"to(sigma({temperatures}), "degC")"#));
+    let refused = checker_diagnostics(&into_degc);
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert!(refused[0].contains("in degC"), "{refused:?}");
+    let found = simple_report(&into_degc, &extracted(&pool, &gains()));
+    assert_eq!(
+        errors_saying(&found, "\"K\" doesn't convert to \"degC\"").len(),
+        1,
+        "{:?}",
+        found.errors
+    );
 }

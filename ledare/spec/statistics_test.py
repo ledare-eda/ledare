@@ -4,7 +4,8 @@
 """Tests of spec.py's statistics of Monte Carlo samples, `sigma` and `mean`,
 each an `Estimate` with its bounds at `CONFIDENCE`: the chi-square's and
 Student's t's bounds, the arithmetic that carries them, and the unit that a
-statistic of quantities is in as it scales, shifts and divides. How a limit
+statistic of quantities is in as it scales, shifts, multiplies, divides and
+converts. How a limit
 holds a statistic is the expectation core's, which its own tests hold
 (ledare/spec/limits_tests.rs, several_tests.rs), and the runner's."""
 
@@ -64,6 +65,7 @@ class EstimateTest(unittest.TestCase):
         self.assertEqual((3 * estimate).samples, 10)
         self.assertEqual(bounds(estimate / 2), (0.4, 0.5, 0.65))
         self.assertEqual(bounds(-estimate), (-1.3, -1.0, -0.8))
+        self.assertEqual(bounds(estimate * _q(2, "A")), (1.6, 2.0, 2.6))
         self.assertEqual(bounds(estimate - _v(1)), (-0.2, 0.0, 0.3))
         # |x| of an interval about 0 is at most its larger end's size.
         self.assertEqual(bounds(abs(estimate - _v(1))), (0.0, 0.0, 0.3))
@@ -123,44 +125,95 @@ class QuantityStatisticsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "samples in dB are ratios"):
             mean([_q(100, "V/V"), _q(40, "dB"), _q(10, "V/V")])
 
-    def test_an_estimate_of_a_number_states_its_unit_before_dividing(self) -> None:
-        """An estimate of a number, as a statistic divided by a quantity
-        is, has no unit to convert, so it divides by a quantity only once
-        the spec states its unit: a 3-sigma offset of 0.0015 V over 1 mV is
-        1.5, not 0.0015; then a divisor in dB is refused as it is of any
-        estimate."""
-        offset = Estimate(estimate=0.0015, lower=0.001, upper=0.002, samples=50)
-        with self.assertRaisesRegex(
-            TypeError, r"^an estimate of a number divides by a number: .*\.stated"
-        ):
-            offset / _q(1, "mV")
-        self.assertAlmostEqual((offset.stated("V") / _q(1, "mV")).estimate, 1.5)
-        gain = Estimate(estimate=100, lower=90, upper=110, samples=50)
-        with self.assertRaisesRegex(ValueError, "has no ratio to a quantity in dB"):
-            gain.stated("V/V") / _q(40, "dB")
+    def test_a_quotient_by_a_quantity_keeps_its_units(self) -> None:
+        """A statistic over a quantity is in the quotient of their units,
+        so that a sense resistor's current, three sigma of 30 uV over its
+        resistance, is 3 mA whether the resistance is written 0.01 ohm or
+        10 mohm; over a quantity of its own dimension, their ratio, in 1;
+        and over a value in dB, nothing."""
+        drops = Estimate(
+            estimate=30e-6, lower=25e-6, upper=36e-6, samples=50, spread=True, unit="V"
+        )
+        for resistance in (_q(0.01, "ohm"), _q(10, "mohm")):
+            with self.subTest(resistance=resistance.unit):
+                current = (drops / resistance).to("A")
+                self.assertEqual(current.unit, "A")
+                self.assertAlmostEqual(current.estimate, 3e-3, places=15)
+        self.assertEqual((drops / _q(10, "mohm")).unit, "V/mohm")
+        ratio = drops / _q(1, "mV")
+        self.assertEqual(ratio.unit, "1")
+        self.assertAlmostEqual(ratio.estimate, 0.03)
+        gain = Estimate(estimate=100, lower=90, upper=110, samples=50, unit="V/V")
+        with self.assertRaisesRegex(ValueError, "takes no quotient by a value in dB"):
+            gain / _q(40, "dB")
 
-    def test_a_spread_stated_in_a_unit_is_a_difference_of_it(self) -> None:
-        """A spread of a number, as a spread divided by a quantity is,
-        stated in a unit is a difference of it; one stated in degC is
-        refused, as its differences are in K, and one in dB or a level, as
-        an estimate of a number is linear."""
-        spread = 3 * sigma(_SAMPLES) / _v(1)
-        self.assertEqual((spread.unit, spread.spread), ("", True))
-        stated = spread.stated("%")
-        self.assertEqual((stated.unit, stated.difference), ("%", True))
-        with self.assertRaisesRegex(
-            ValueError, r"^a spread is a difference, whose unit is K"
-        ):
-            spread.stated("degC")
+    def test_to_converts_a_statistic_as_a_quantity(self) -> None:
+        """A spread of ratios of 0.03 is 3 %, still a spread and a
+        difference; a unit of another dimension raises, and one in dB or a
+        level, as a statistic is linear."""
+        spread = 3 * sigma(_SAMPLES) / _v(100)
+        self.assertEqual((spread.unit, spread.spread), ("1", True))
+        percent = spread.to("%")
+        self.assertEqual((percent.unit, percent.difference), ("%", True))
+        self.assertAlmostEqual(percent.estimate, 3.0)
+        with self.assertRaisesRegex(QuantityError, "they are of different dimensions"):
+            spread.to("V")
         for unit in ("dB", "dBm"):
             with (
                 self.subTest(unit),
                 self.assertRaisesRegex(
-                    ValueError, rf"^an estimate of a number is linear, and {unit}"
+                    ValueError, rf"^a statistic is linear, .* as {unit}:"
                 ),
             ):
-                spread.stated(unit)
-        self.assertFalse((mean(_SAMPLES) / _v(1)).stated("1").difference)
+                spread.to(unit)
+        # A number shifts it as the quantity that it is in 1: the relative
+        # error of a ratio in %, the ratio less 100 %.
+        error = (mean(_SAMPLES) / _v(0.1)).to("%") - 1
+        self.assertEqual(error.unit, "%")
+        self.assertAlmostEqual(error.estimate, 0.0)
+
+    def test_a_spread_is_never_negated(self) -> None:
+        """Its negation, and a negative number or quantity that scales,
+        multiplies or divides it, raise naming abs(...); of its size, it is
+        a spread."""
+        spread = sigma(_SAMPLES)
+        for name, operation in (
+            ("negation", lambda: -spread),
+            ("scale", lambda: -3 * spread),
+            ("quotient by a number", lambda: spread / -2),
+            ("product", lambda: spread * _q(-2, "V/V")),
+            ("quotient", lambda: spread / _q(-1, "mA")),
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(
+                    ValueError, r"^a spread is never negated: .* abs\(\.\.\.\)$"
+                ),
+            ):
+                operation()
+        self.assertTrue((spread / abs(-2)).spread)
+        self.assertEqual((-mean(_SAMPLES)).unit, "V")
+
+    def test_a_statistic_that_isnt_finite_raises(self) -> None:
+        """A NaN never counts as a pass: a product, a quotient, a
+        conversion or a number's shift that gives a statistic whose
+        estimate or a bound isn't finite raises, as no limit holds one."""
+        spread = sigma(_SAMPLES)
+        ratio = mean(_GAINS) / _q(100, "V/V")
+        nan = Estimate(estimate=math.nan, lower=0.5, upper=2.0, samples=5, unit="1")
+        for name, operation in (
+            ("product", lambda: spread * _q(1e308, "A")),
+            ("quotient", lambda: spread / _q(1e-308, "ohm")),
+            ("conversion", lambda: (spread * _q(1e300, "1")).to("nV")),
+            ("conversion of a NaN", lambda: nan.to("%")),
+            ("shift", lambda: ratio + 1e308 * 2),
+            ("shift of a NaN", lambda: nan - 1),
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(ValueError, "which isn't finite"),
+            ):
+                operation()
 
     def test_an_estimate_takes_no_value_in_db(self) -> None:
         """A statistic of gains in V/V, which is in their normative unit, 1,
@@ -174,7 +227,7 @@ class QuantityStatisticsTest(unittest.TestCase):
             r"in 1, not by a value in dB$",
         ):
             spread + _q(1, "dB")
-        with self.assertRaisesRegex(ValueError, "has no ratio to a quantity in dB"):
+        with self.assertRaisesRegex(ValueError, "takes no quotient by a value in dB"):
             mean(_GAINS) / _q(40, "dB")
         by_hand = Estimate(estimate=40, lower=39, upper=41, samples=50, unit="dB")
         for name, operation in (
@@ -189,7 +242,8 @@ class QuantityStatisticsTest(unittest.TestCase):
                 ),
             ):
                 operation()
-        # A spread in a linear unit divides by a linear quantity.
+        # A spread in a linear unit divides by a linear quantity, of its
+        # dimension their ratio.
         self.assertAlmostEqual(
             (sigma([_q(x, "mV") for x in _NUMBERS]) / _q(1, "mV")).estimate, 1.0
         )
@@ -202,6 +256,8 @@ class QuantityStatisticsTest(unittest.TestCase):
         for name, operation in (
             ("scale", lambda: 3 * centre),
             ("absolute value", lambda: abs(centre)),
+            ("product with a quantity", lambda: centre * _q(2, "1/K")),
+            ("quotient by a quantity", lambda: centre / _q(2, "K")),
         ):
             with (
                 self.subTest(name),
@@ -234,24 +290,21 @@ class QuantityStatisticsTest(unittest.TestCase):
         self.assertEqual((mean(offsets) - _q(1, "mV")).unit, "V")
         with self.assertRaisesRegex(TypeError, "shifts by a quantity, not by a number"):
             mean(offsets) + 1.0
+        self.assertEqual((spread * _q(2, "A")).unit, "V*A")
         with self.assertRaisesRegex(
             ValueError,
             r"^an estimate in V shifts by a difference of its unit, in V, not by a "
             r"value in A$",
         ):
             mean(offsets) + _q(1, "A")
-        # Divided by a quantity, an estimate of a number, whose unit the
-        # spec states.
+        # Divided by a quantity of its dimension, their ratio, in 1, a
+        # spread still; converted, in its own dimension.
         relative = 3 * spread / _q(10, "mV")
-        self.assertEqual(relative.unit, "")
+        self.assertEqual((relative.unit, relative.spread), ("1", True))
         self.assertAlmostEqual(relative.estimate, 0.3)
-        stated = relative.stated("1")
-        self.assertEqual(stated.unit, "1")
-        self.assertTrue(stated.spread)
-        with self.assertRaisesRegex(ValueError, "an estimate in V has its unit"):
-            spread.stated("mV")
+        self.assertAlmostEqual(spread.to("mV").estimate, 1.0)
         with self.assertRaisesRegex(
-            TypeError, "an estimate of a number shifts by a number"
+            ValueError, "an estimate in 1, a difference, shifts by a difference"
         ):
             relative + _q(1, "V")
         with self.assertRaisesRegex(

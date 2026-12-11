@@ -34,7 +34,7 @@ spec(
             expect = [
                 at_most(3 * sigma(currents.currents["VA"]), q("3e-5 A"), label = "spread_3sigma"),
                 within(
-                    to(mean(currents.currents["VA"]) / nominal.currents["VA"], "A/A"),
+                    mean(currents.currents["VA"]) / nominal.currents["VA"],
                     q("1 A/A"),
                     absolute = q("0.02 A/A"),
                     label = "mean",

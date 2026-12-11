@@ -391,3 +391,45 @@ fn a_geometric_refusal_names_what_it_takes() {
         format!("geometric_mean(...) takes no product or quotient: {GEOMETRIC_TAKES}")
     );
 }
+
+/// A statistic converts to no unit that composes by ratio, as its
+/// arithmetic is linear: the checker and the core refuse `to()` into one
+/// in one wording, and take any linear unit, whose dimension the units
+/// hold.
+#[test]
+fn a_statistic_converts_to_a_linear_unit_alone() {
+    for unit in ["1", "%", "V", "A", "degC", "K"] {
+        assert_eq!(converted_unit(unit), Ok(()), "{unit}");
+    }
+    assert_eq!(
+        converted_unit("dBV"),
+        Err(Refused::Rule(
+            "a statistic is linear, and converts to no unit that composes by ratio or takes no \
+             arithmetic, as dBV: hold it in its linear unit, V, to a limit in dBV, which holds it \
+             as it stands"
+                .to_string()
+        ))
+    );
+    for unit in ["dB", "dB/K", "dB/Hz"] {
+        assert_eq!(
+            converted_unit(unit),
+            Err(Refused::Rule(format!(
+                "a statistic is linear, and converts to no unit that composes by ratio or takes \
+                 no arithmetic, as {unit}: convert it to a linear unit, as \"1\" or \"%\""
+            ))),
+            "{unit}"
+        );
+    }
+    assert!(matches!(converted_unit("furlong"), Err(Refused::Unit(_))));
+}
+
+/// A spread's refusal names what would negate it and `abs(...)`.
+#[test]
+fn a_spread_is_never_negated_and_abs_says_what_to_write() {
+    assert_eq!(
+        never_negated("a negative quantity, -0.001 A,"),
+        "a spread is never negated: a negative quantity, -0.001 A, would make it negative, which \
+         passes any upper limit however large the spread is; take the size of what has a sign, \
+         abs(...)"
+    );
+}

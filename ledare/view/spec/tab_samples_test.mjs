@@ -661,7 +661,7 @@ test("worst(...) spread figure, click and keyboard select to inspect a member, w
   assert.equal(olderDetail.querySelector("select[data-member-select]"), null);
 });
 
-test("review findings 1, 2, 4 and 6 through the real Rust pipeline", async () => {
+test("review findings 1, 4 and 6 through the real Rust pipeline", async () => {
   const dom = await load(SAMPLES_FIXES_FIXTURE);
   const root = viewOf(dom.window.document, "fx");
   const detail = pane(root).querySelector(".rdetail");
@@ -670,7 +670,7 @@ test("review findings 1, 2, 4 and 6 through the real Rust pipeline", async () =>
   const histSvg = () => figs()[1].querySelector("svg.plot");
   const memberSelect = () => detail.querySelector("select[data-member-select]");
 
-  // Verify embedded JSON for every non-finite & missing-judged line: the
+  // Verify embedded JSON for the missing-judged line: the
   // judged member in `cell.em` agrees with the cell's own recorded measurement.
   const embedded = JSON.parse(
     Array.from(
@@ -719,9 +719,6 @@ test("review findings 1, 2, 4 and 6 through the real Rust pipeline", async () =>
     }
   };
   assertJudgedAgrees("missing_judged", "lin_missing", "4");
-  assertJudgedAgrees("nonfinite", "lin_nonfinite", "1");
-  assertJudgedAgrees("nonfinite", "all_nonfinite", "2");
-  assertJudgedAgrees("nonfinite", "ends_nonfinite", "1");
 
   // Finding 1: judged key [4] (recorded on 5-element evaluation) missing from
   // the view's extracted samples still draws the full 5-member spread, shows
@@ -746,54 +743,6 @@ test("review findings 1, 2, 4 and 6 through the real Rust pipeline", async () =>
   );
   assert.ok(m1Rows.includes("samples3"), m1Rows.join("|"));
   assert.ok(m1Rows.includes("mean0.12"), m1Rows.join("|"));
-
-  // Finding 2: real-recorder non-finite members:
-  // - [1] overflows sum -> estimate +∞ and lower bound NaN, judged first by the
-  //   recorder; omitted from plotting (heading "3 of 4"), marked with a vertical
-  //   line (no ring), clickable via its column hit target with data-tip.
-  // - [2] has finite mean 0 and overflowing sigma -> partial non-finite (bound
-  //   −∞, estimate 0), plotted at estimate 0 and noted as partially omitted.
-  // - finite member [3] remains inspectable with its histogram and accent ring.
-  await click(dom, row(root, "nonfinite/lin_nonfinite"));
-  assert.equal(
-    figs().length,
-    1,
-    "judged [1] has non-finite mean -> spread + note",
-  );
-  assert.equal(memberSelect().value, "1");
-  assert.equal(
-    figs()[0].querySelector(".ptitle > span").textContent,
-    "Spread across 3 of 4 members",
-  );
-  const nfNotes = Array.from(figs()[0].querySelectorAll(":scope > .fcap")).map(
-    (e) => e.textContent,
-  );
-  assert.ok(
-    nfNotes.some((t) => /Not plotted \(non-finite\): \[1\].*NaN.*∞/.test(t)),
-    nfNotes.join("|"),
-  );
-  assert.ok(
-    nfNotes.some((t) => /Non-finite figure omitted: \[2\].*−∞/.test(t)),
-    nfNotes.join("|"),
-  );
-  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring").length, 0);
-  assert.equal(spreadSvg().querySelectorAll("line.ref").length, 1);
-  const hit1 = spreadSvg().querySelector('rect.sphit[data-member="1"]');
-  assert.ok(hit1, "non-finite column still has a click target");
-  assert.match(hit1.getAttribute("data-tip"), /NaN.*∞/);
-  const nfRows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
-    (r) => r.textContent,
-  );
-  assert.ok(nfRows.includes("samplesunavailable"), nfRows.join("|"));
-  assert.ok(nfRows.includes("estimate∞"), nfRows.join("|"));
-  assert.ok(nfRows.includes("95% boundNaN"), nfRows.join("|"));
-  assert.match(detail.querySelector(".pane p.dim").textContent, /not finite/);
-  await click(dom, spreadSvg().querySelector('rect.sphit[data-member="3"]'));
-  assert.equal(figs().length, 2, "finite member [3] shows its histogram");
-  assert.equal(memberSelect().value, "3");
-  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 1);
-  assert.equal(spreadSvg().querySelectorAll("line.refh").length, 1);
-  assert.ok(histSvg().querySelectorAll("rect.barx").length > 0);
 
   // Finding 4: empty map key "" displays as "[]" on tick, hover, sentence,
   // markers and select option while keeping raw "" as its selection value.
@@ -869,9 +818,6 @@ test("review findings 1, 2, 4 and 6 through the real Rust pipeline", async () =>
   assert.match(wideNote, /^All 3 samples lie within 2e−13 of 1\.$/);
   assert.ok(!/rounding|equal/i.test(wideNote), wideNote);
 
-  // Re-check 1: numbered spreads with all members non-finite or non-finite
-  // members at the ends keep every member on the x axis (ticks and hit
-  // targets), and the axis does not shift when choosing another member.
   const chooseSelect = async (value) => {
     const sel = memberSelect();
     sel.focus();
@@ -881,76 +827,6 @@ test("review findings 1, 2, 4 and 6 through the real Rust pipeline", async () =>
     );
     await new Promise((r) => dom.window.setTimeout(r, 0));
   };
-  const xTickLayout = () =>
-    Array.from(spreadSvg().querySelectorAll("text"))
-      .filter(
-        (t) =>
-          Number(t.getAttribute("x")) >= 64 && /^[0-3]$/.test(t.textContent),
-      )
-      .map((t) => [t.textContent, t.getAttribute("x")]);
-  const hitMembers = () =>
-    Array.from(spreadSvg().querySelectorAll("rect.sphit")).map((r) =>
-      r.getAttribute("data-member"),
-    );
-
-  await click(dom, row(root, "nonfinite/all_nonfinite"));
-  assert.equal(figs().length, 1, "all non-finite -> spread + judged note");
-  assert.equal(memberSelect().value, "2");
-  assert.equal(
-    figs()[0].querySelector(".ptitle").textContent,
-    "Spread across 0 of 4 members",
-  );
-  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring").length, 0);
-  assert.equal(spreadSvg().querySelectorAll("line.ref").length, 1);
-  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
-  const allInitialTicks = xTickLayout();
-  assert.deepEqual(
-    allInitialTicks.map(([label]) => label),
-    ["0", "1", "2", "3"],
-  );
-  await chooseSelect("0");
-  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 0);
-  assert.equal(spreadSvg().querySelectorAll("line.refh").length, 1);
-  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
-  assert.deepEqual(xTickLayout(), allInitialTicks);
-  const all0Rows = Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
-    (r) => r.textContent,
-  );
-  assert.ok(all0Rows.includes("estimate−∞"), all0Rows.join("|"));
-  assert.ok(all0Rows.includes("95% bound−∞"), all0Rows.join("|"));
-  await chooseSelect("3");
-  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
-  assert.deepEqual(xTickLayout(), allInitialTicks);
-
-  await click(dom, row(root, "nonfinite/ends_nonfinite"));
-  assert.equal(figs().length, 2, "finite judged [1] opens with histogram");
-  assert.equal(memberSelect().value, "1");
-  assert.equal(
-    figs()[0].querySelector(".ptitle > span").textContent,
-    "Spread across 2 of 4 members",
-  );
-  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
-  const endsInitialTicks = xTickLayout();
-  assert.deepEqual(
-    endsInitialTicks.map(([label]) => label),
-    ["0", "1", "2", "3"],
-  );
-  await chooseSelect("0");
-  assert.equal(figs().length, 1, "non-finite end [0] shows note, no histogram");
-  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 0);
-  assert.equal(spreadSvg().querySelectorAll("line.refh").length, 1);
-  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
-  assert.deepEqual(xTickLayout(), endsInitialTicks);
-  await chooseSelect("3");
-  assert.equal(figs().length, 1);
-  assert.deepEqual(hitMembers(), ["0", "1", "2", "3"]);
-  assert.deepEqual(xTickLayout(), endsInitialTicks);
-  await chooseSelect("2");
-  assert.equal(figs().length, 2, "finite [2] draws histogram and accent ring");
-  assert.equal(spreadSvg().querySelectorAll("circle.mk.ring.pick").length, 1);
-  assert.equal(spreadSvg().querySelectorAll("line.refh").length, 1);
-  assert.deepEqual(xTickLayout(), endsInitialTicks);
-  assert.ok(histSvg().querySelectorAll("rect.barx").length > 0);
 
   // Re-check 2: unequal samples [0.10028 V, 0.10028000000000001 V] that round
   // to one float64 when scaled to mV draw one centered bar without falsely

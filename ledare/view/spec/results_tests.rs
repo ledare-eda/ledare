@@ -2634,17 +2634,19 @@ mod reading {
     fn condition_dependent_formula_does_not_leak_cached_value_across_conditions() {
         // `factor = condition().supply_scale - 0.75` is -0.25 at supply scale
         // 0.5 and +0.25 at supply scale 1.0. Each condition must get a fresh
-        // `Values` cache so neither `mean(m.high * factor)` nor `factor *
-        // sigma(m.high)` reuses condition 0's negative factor at condition 1.
+        // `Values` cache so that `mean(m.high * factor)` doesn't reuse
+        // condition 0's negative factor at condition 1. A spread takes no
+        // negative factor, which the run refuses, so `scale * sigma(m.high)`
+        // takes the supply scale, 0.5 and 1.0, a spread at each condition.
         let spec: &'static str = Box::leak(
             crate::testing::SPEC
                 .replace(
                     "reference = q(\"1 V\")",
-                    "reference = q(\"1 V\")\nfactor = condition().supply_scale - 0.75",
+                    "reference = q(\"1 V\")\nfactor = condition().supply_scale - 0.75\nscale = condition().supply_scale",
                 )
                 .replace(
                     "        \"area\": test(",
-                    "        \"signed_mc\": test(\n            conditions = corners(\"tt\") * supplies(0.5, 1.0),\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(mean(m.high * factor), q(\"1 V\"), label = \"mean_signed\"),\n                at_most(factor * sigma(m.high), q(\"1 V\"), label = \"spread_signed\"),\n            ],\n        ),\n        \"area\": test(",
+                    "        \"signed_mc\": test(\n            conditions = corners(\"tt\") * supplies(0.5, 1.0),\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(mean(m.high * factor), q(\"1 V\"), label = \"mean_signed\"),\n                at_most(scale * sigma(m.high), q(\"1 V\"), label = \"spread_scaled\"),\n            ],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -2683,13 +2685,13 @@ mod reading {
         assert!((m0.mean - (-75.0)).abs() < 1e-9, "cond 0 mean {}", m0.mean);
         assert!((m1.mean - 75.0).abs() < 1e-9, "cond 1 mean {}", m1.mean);
 
-        // factor * sigma(m.high): cond 0 has factor < 0 (no spread axis),
-        // cond 1 has factor > 0 (must classify as "spread", never suppressed by cond 0).
-        let s0 = sample_of("spread_signed", 0);
-        let s1 = sample_of("spread_signed", 1);
+        // scale * sigma(m.high): a positive factor at each condition, so a
+        // spread at each.
+        let s0 = sample_of("spread_scaled", 0);
+        let s1 = sample_of("spread_scaled", 1);
         assert_eq!(s0.error, "");
         assert_eq!(s1.error, "");
-        assert_eq!(s0.axis, "");
+        assert_eq!(s0.axis, "spread");
         assert_eq!(s1.axis, "spread");
     }
 

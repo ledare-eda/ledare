@@ -59,14 +59,13 @@ spec(
             measures = [mirrors := monte_carlo(bench().typical_input, samples = 40)],
             expect = [
                 at_most(
-                    to(3 * sigma(mirrors.currents["VOUT"] / typical) / target, "1"),
+                    3 * sigma(mirrors.currents["VOUT"] / typical) / target,
                     r().max_ratio_3sigma,
                     label = "ratio_3sigma",
                     doc = """
                         Each sample's ratio, its output's current over its input's, in A/A; their
-                        3-sigma spread over the target, in A/A too, a ratio of ratios, (A/A)/(A/A),
-                        of dimension 1, an estimate of a number, which the spec states in 1, as the
-                        Python spec's .stated("1") did.
+                        3-sigma spread over the target, in A/A too, their ratio, of no dimension,
+                        which the report records in its limit's unit, 1.
                     """,
                 ),
                 within(

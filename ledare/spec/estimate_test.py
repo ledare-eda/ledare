@@ -25,7 +25,6 @@ _NAMES = (
     "samples",
     "confidence",
     "spread",
-    "negated",
     "unit",
     "difference",
 )
@@ -41,7 +40,6 @@ class _Dataclass:
     samples: int
     confidence: float = CONFIDENCE
     spread: bool = False
-    negated: bool = False
     unit: str = ""
     difference: bool = False
 
@@ -52,8 +50,7 @@ class EstimateTest(unittest.TestCase):
         by_keyword = Estimate(estimate=1.0, lower=0.8, upper=1.3, samples=10, unit="V")
         self.assertEqual(by_position, by_keyword)
         self.assertEqual(
-            (by_position.confidence, by_position.spread, by_position.negated),
-            (CONFIDENCE, False, False),
+            (by_position.confidence, by_position.spread), (CONFIDENCE, False)
         )
         self.assertFalse(by_position.difference)
 
@@ -67,7 +64,7 @@ class EstimateTest(unittest.TestCase):
             del estimate.unit  # ty: ignore[invalid-assignment]
 
     def test_it_is_equal_hashed_and_written_as_the_dataclass(self) -> None:
-        fields = (1.0, 0.8, 1.3, 10, 0.95, True, True, "V", True)
+        fields = (1.0, 0.8, 1.3, 10, 0.95, True, "V", True)
         estimate, dataclass = Estimate(*fields), _Dataclass(*fields)
         self.assertEqual(estimate, Estimate(*fields))
         self.assertNotEqual(estimate, Estimate(*fields[:-1], False))
@@ -88,7 +85,7 @@ class EstimateTest(unittest.TestCase):
         self.assertEqual((widened.upper, widened.unit), (3.0, "V"))
         self.assertEqual(
             dataclasses.asdict(estimate),
-            dict(zip(_NAMES, (1.0, 0.0, 2.0, 2, CONFIDENCE, False, False, "V", False))),
+            dict(zip(_NAMES, (1.0, 0.0, 2.0, 2, CONFIDENCE, False, "V", False))),
         )
         match estimate:
             case Estimate(value, lower, upper, samples, unit="V"):
@@ -115,19 +112,32 @@ class EstimateTest(unittest.TestCase):
 
     def test_an_operation_keeps_the_fields_that_it_leaves(self) -> None:
         """As `dataclasses.replace` kept each field that it didn't replace:
-        so an estimate of a NaN that `abs` or `stated` leaves as it was is
-        equal to it, as it was."""
-        nan = Estimate(math.nan, 0.5, 2.0, 2, unit="V")
-        self.assertEqual(abs(nan), nan)
-        self.assertIs(abs(nan).estimate, nan.estimate)
-        number = Estimate(math.nan, 0.5, 2.0, 2)
-        stated = number.stated("1")
-        self.assertIs(stated.estimate, number.estimate)
-        self.assertEqual((stated.unit, stated.lower), ("1", 0.5))
-        scaled = 3 * nan
-        self.assertIs(scaled.confidence, nan.confidence)
+        so an estimate that `abs` or `to` leaves as it was is equal to it, of
+        its own objects, and one that an operation changes keeps those that
+        it leaves. An operation of a NaN raises, as no limit holds a
+        statistic that isn't finite."""
+        volts = Estimate(1.5, 0.5, 2.0, 2, unit="V")
+        self.assertEqual(abs(volts), volts)
+        self.assertIs(abs(volts).estimate, volts.estimate)
+        self.assertIs(volts.to("V").estimate, volts.estimate)
+        converted = volts.to("mV")
+        self.assertIs(converted.samples, volts.samples)
+        self.assertEqual((converted.unit, converted.lower), ("mV", 500.0))
+        scaled = 3 * volts
+        self.assertIs(scaled.confidence, volts.confidence)
         self.assertEqual((scaled.lower, scaled.upper), (0.5 * 3, 2.0 * 3))
         self.assertIsInstance(scaled, Estimate)
+        nan = Estimate(math.nan, 0.5, 2.0, 2, unit="V")
+        for name, operation in (
+            ("abs", lambda: abs(nan)),
+            ("to", lambda: nan.to("V")),
+            ("scale", lambda: 3 * nan),
+        ):
+            with (
+                self.subTest(name),
+                self.assertRaisesRegex(ValueError, "which isn't finite"),
+            ):
+                operation()
 
     def test_it_is_copied_and_pickled(self) -> None:
         estimate = Estimate(1.0, 0.8, 1.3, 10, spread=True, unit="mV")

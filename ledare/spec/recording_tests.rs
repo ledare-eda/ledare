@@ -730,7 +730,8 @@ fn every_handles_unspread_judged_nan_and_duplicate_keys() {
             .starts_with("inl_3sigma[0]: its 20 samples")
     );
 
-    // A NaN member is judged as failing; finite siblings keep their values.
+    // A NaN member is refused, naming it, as no limit holds a statistic
+    // that isn't finite, though its siblings are.
     let with_nan = vec![
         (
             "0".to_string(),
@@ -745,21 +746,10 @@ fn every_handles_unspread_judged_nan_and_duplicate_keys() {
             Given::Statistic(spread(0.08, 0.07, 0.1, "V")),
         ),
     ];
-    let failed = recorded(
-        Expectation::new("inl_3sigma", true, with_nan, none())
-            .unwrap()
-            .at_most(&q(0.25, "V")),
+    assert_eq!(
+        of_value(Expectation::new("inl_3sigma", true, with_nan, none())),
+        crate::estimates::not_finite("inl_3sigma[1]: its statistic", 0.1, "V", f64::NAN, f64::NAN)
     );
-    assert!(!failed.passed && failed.value.is_nan());
-    let which = failed.every.as_option().unwrap();
-    assert_eq!((which.key.as_str(), which.count), ("1", 3));
-    assert_eq!(which.members[0].value, 0.06);
-    assert_eq!(which.members[0].estimate, Some(0.05));
-    assert!(which.members[1].value.is_nan());
-    assert_eq!(which.members[1].estimate, Some(0.1));
-    assert_eq!(which.members[2].value, 0.1);
-    assert_eq!(which.members[2].estimate, Some(0.08));
-    check_every_invariants(&failed);
 
     // Duplicate keys are refused for both expectations and functional checks.
     let duplicate = vec![
@@ -814,15 +804,20 @@ fn samples_that_dont_spread_are_refused_where_recorded() {
             .to_string()
             .starts_with("inl[4]: its 20 samples")
     );
-    // A spread of 2e-8 of its limit is measured, and so is a bound that
-    // isn't a number, which fails.
+    // A spread of 2e-8 of its limit is measured; a bound that isn't a
+    // number is refused, as no limit holds it.
     assert!(
         recorded(of_statistic("small", spread(1e-8, 0.9e-8, 1.2e-8, "V")).at_most(&q(1.0, "V")))
             .passed
     );
-    let failed =
-        recorded(of_statistic("nan", spread(1.0, f64::NAN, f64::NAN, "V")).at_most(&q(1.0, "V")));
-    assert!(!failed.passed && failed.value.is_nan());
+    assert!(
+        of_value(stated(
+            "nan",
+            Given::Statistic(spread(1.0, f64::NAN, f64::NAN, "V")),
+            none()
+        ))
+        .ends_with("which isn't finite: no limit holds a statistic that isn't, as one that isn't a number would pass or fail it by accident, and an infinite bound would pass a limit on its side")
+    );
     // Powers that don't spread, whose bounds of 0 W are -inf dBm: refused
     // held to a limit in dBm as held to the same limit in W, as the samples
     // spread or don't in their own unit, whatever the limit's.
@@ -900,16 +895,6 @@ fn what_a_limit_holds_is_checked_when_it_is_stated() {
     );
     let mean = statistic(1.0, 0.8, 1.3, "V");
     assert!(stated("ratio_3sigma", Given::Statistic(mean), size).is_err());
-    let negated = Statistic {
-        negated: true,
-        ..spread(-3.0, -3.9, -2.4, "V")
-    };
-    assert_eq!(
-        of_value(stated("ratio_3sigma", Given::Statistic(negated), size)),
-        "ratio_3sigma: a spread that holds resistors' size (holds=RESISTOR_SIZE) isn't \
-         negated, as its limit's upper bound bounds it, where one scaled by a negative number, \
-         as by a negative target, would pass it however large: take its size, abs(...)"
-    );
     let held = stated(
         "ratio_3sigma",
         Given::Statistic(spread(3.0, 2.4, 3.9, "mV")),
@@ -1169,8 +1154,8 @@ fn a_geometric_statistics_samples_spread_as_their_logarithms_decide_once() {
 /// A NaN never counts as a pass: levels far below their reference, whose
 /// linear values underflow to 0, are of their figures in dB, so that equal
 /// ones don't spread, in either order of their references; a statistic
-/// whose logarithms' deviation or figures aren't finite is refused; and a
-/// bound that isn't a number fails its limit.
+/// whose logarithms' deviation or figures aren't finite is refused; and so
+/// is one whose bound isn't a number, where an expectation takes it.
 #[test]
 fn a_nan_is_never_a_pass() {
     use crate::statistics::{geometric_mean, geometric_sigma};
@@ -1202,26 +1187,20 @@ fn a_nan_is_never_a_pass() {
             assert!(why.contains("of these samples is no number"), "{why}");
         }
     }
-    // A factor, or a mean, whose bound isn't a number fails its limit,
-    // rather than passing it or its domain.
-    let fails = |statistic: Statistic, limit: Quantity| {
-        let found = recorded(of_statistic("figure", statistic).at_most(&limit));
-        assert!(!found.passed, "{found:?}");
-    };
-    fails(geometric(1.01, 1.008, f64::NAN, "1", true), q(1.05, "1"));
-    fails(geometric(1.01, f64::NAN, f64::NAN, "1", true), q(1.05, "1"));
-    fails(geometric(0.1, 0.08, f64::NAN, "dB", true), q(0.3, "dB"));
-    fails(
+    // A factor, or a mean, whose bound isn't a number is refused where an
+    // expectation takes it, rather than passing its limit or its domain
+    // (`a_statistic_that_isnt_finite_is_refused_where_an_expectation_takes_it`).
+    let refused =
+        |statistic: Statistic| of_value(stated("figure", Given::Statistic(statistic), none()));
+    for statistic in [
+        geometric(1.01, 1.008, f64::NAN, "1", true),
+        geometric(1.01, f64::NAN, f64::NAN, "1", true),
+        geometric(0.1, 0.08, f64::NAN, "dB", true),
         geometric(-10.0, -10.2, f64::NAN, "dBm", false),
-        q(0.0, "dBm"),
-    );
-    // And of a range, whichever bound isn't a number.
-    for (lower, upper) in [(f64::NAN, 1.02), (1.01, f64::NAN)] {
-        let found = recorded(
-            of_statistic("figure", geometric(1.015, lower, upper, "1", true))
-                .between(&q(1.0, "1"), &q(1.05, "1")),
-        );
-        assert!(!found.passed, "{found:?}");
+        geometric(1.015, f64::NAN, 1.02, "1", true),
+    ] {
+        let why = refused(statistic.clone());
+        assert!(why.contains("which isn't finite"), "{statistic:?}: {why}");
     }
 }
 
@@ -1260,4 +1239,57 @@ fn a_geometric_spread_is_held_to_a_factors_domain() {
         of_statistic("factor", geometric(102.0, 101.0, 104.0, "%", true)).at_most(&q(105.0, "%")),
     );
     recorded(of_statistic("mean", geometric(0.75, 0.7, 0.8, "V", false)).at_most(&q(1.0, "V")));
+}
+
+/// A NaN never counts as a pass: a statistic whose estimate or a bound
+/// isn't finite, in its own unit, is refused where an expectation takes it,
+/// alone or among several, before any is ranked; one whose bound converts
+/// to -inf of a level, as 0 W does to dBm, is finite in its own unit and is
+/// held, as a comparison takes it.
+#[test]
+fn a_statistic_that_isnt_finite_is_refused_where_an_expectation_takes_it() {
+    let words = |named: &str, statistic: &Statistic| {
+        crate::estimates::not_finite(
+            &format!("{named}: its statistic"),
+            statistic.estimate,
+            &statistic.unit,
+            statistic.lower,
+            statistic.upper,
+        )
+    };
+    // The review's example: a lower bound of 8e307 W, finite, and an upper
+    // one that isn't, which `at_least` alone would read and pass.
+    let infinite = statistic(1.2e308, 8e307, f64::INFINITY, "W");
+    assert_eq!(
+        of_value(stated("power", Given::Statistic(infinite.clone()), none())),
+        words("power", &infinite)
+    );
+    let nan_estimate = statistic(f64::NAN, 1.0, 2.0, "W");
+    assert_eq!(
+        of_value(stated(
+            "power",
+            Given::Statistic(nan_estimate.clone()),
+            none()
+        )),
+        words("power", &nan_estimate)
+    );
+    // Among several, as `worst(...)` and `each(...)` hold them, naming the
+    // member, whatever the others are.
+    let members = vec![
+        (
+            "a".to_string(),
+            Given::Statistic(statistic(1.0, 0.8, 1.2, "W")),
+        ),
+        ("b".to_string(), Given::Statistic(infinite.clone())),
+    ];
+    assert_eq!(
+        of_value(Expectation::new("power", true, members, none())),
+        words("power[b]", &infinite)
+    );
+    // A finite power whose lower bound is 0 W, -inf dBm, held to a limit in
+    // dBm: compared, and failed, as a level of 0 is under any.
+    let none_below = statistic(1e-3, 0.0, 2e-3, "W");
+    let low = recorded(of_statistic("power", none_below.clone()).at_least(&q(-100.0, "dBm")));
+    assert!(!low.passed && low.value == f64::NEG_INFINITY);
+    assert!(recorded(of_statistic("power", none_below).at_most(&q(10.0, "dBm"))).passed);
 }

@@ -718,38 +718,41 @@ class Estimate:
     `unit` is the unit of its figures, its samples being quantities
     (decisions/specs.md, "Monte Carlo statistics"): their normative unit
     for a mean, and that unit's differences (`difference_unit`) for a
-    spread, a standard deviation.
-    It scales by a number, shifts by a quantity, and takes its absolute
-    value as the statistic does, its bounds with it, keeping its unit;
-    divided by a quantity, as by a target, it is an estimate of a number,
-    of no unit, "", which the spec states where it computes it (`stated`)
-    before a limit holds it, and which shifts by a number until then.
-    What each means depends on its kind, never on a spelling
-    (decisions/specs.md, "A statistic of quantities is of their values in
-    one unit, ..."): it shifts by a difference of its unit, keeping its
-    unit; an absolute temperature less a value of its unit is a difference,
-    `mean(temperatures) - target` in K, and takes no scale nor absolute
-    value, which mean nothing of it. No statistic is in dB or a level, and
-    an estimate made in one takes no arithmetic.
+    spread, a standard deviation, then the unit that its arithmetic gives,
+    as a quantity's. It scales by a number, multiplies and divides by a
+    number or a quantity, shifts by a quantity, and takes its absolute
+    value as the statistic does, its bounds with it: a product or a
+    quotient with a quantity is in the product or the quotient of their
+    units, and a quotient by a quantity of its own dimension their ratio,
+    in 1, so that `3 * sigma(drops) / sense_resistance` is a current
+    whatever the resistance's prefix; `to` converts it, as a quantity
+    converts. A number shifts it where it is of no dimension, as the
+    quantity that the number is in 1. What each means depends on its kind,
+    never on a spelling (decisions/specs.md, "A statistic of quantities is
+    of their values in one unit, ..."): it shifts by a difference of its
+    unit, keeping its unit; an absolute temperature less a value of its
+    unit is a difference, `mean(temperatures) - target` in K, and takes no
+    scale, product, quotient nor absolute value, which mean nothing of it.
+    No statistic is in dB or a level, and an estimate made in one takes no
+    arithmetic.
 
     `spread` says whether it is a spread of the samples, a standard
-    deviation (`sigma`), scaled or its absolute value, which a shift, as a
-    mean's is, makes it no longer: only a spread may hold a guideline on
-    resistors' size (a limit's `holds = "RESISTOR_SIZE"`). `negated` says
-    whether a spread was scaled by a negative number, as by a negative
-    target, an odd number of times, which its absolute value undoes: a
-    spread is not negative by construction, so its sign is structural,
-    this, never read from its value, which a spread that rounds to zero
-    would leave in doubt. `difference` says whether it is a difference of
-    values in `unit`, a spread or a statistic less a value of its unit.
+    deviation (`sigma`), scaled, multiplied, divided, converted or its
+    absolute value, which a shift, as a mean's is, makes it no longer: only
+    a spread may hold a guideline on resistors' size (a limit's
+    `holds = "RESISTOR_SIZE"`). A spread is never negated: its negation,
+    and a negative number or quantity that scales, multiplies or divides
+    it, raise, as a spread below zero would pass any upper limit.
+    `difference` says whether it is a difference of values in `unit`, a
+    spread or a statistic less a value of its unit.
 
     Its arithmetic is the expectation core's (ledare/spec/estimates.rs),
     which raises `QuantityError` of a unit: each operation makes the core's
     value of its fields, and the estimate of the result's, which keeps
     each field of this one that the operation left as it was as this one's
     own object, as `dataclasses.replace` kept those that it didn't replace,
-    so that an estimate of a NaN that `abs` or `stated` leaves is still
-    equal to it."""
+    so that an estimate of a NaN that `abs` or `to` leaves is still equal
+    to it."""
 
     estimate: float
     lower: float
@@ -757,7 +760,6 @@ class Estimate:
     samples: int
     confidence: float = CONFIDENCE
     spread: bool = False
-    negated: bool = False
     unit: str = ""
     difference: bool = False
 
@@ -771,7 +773,6 @@ class Estimate:
             self.samples,
             self.confidence,
             bool(self.spread),
-            bool(self.negated),
             self.unit,
             bool(self.difference),
             QuantityError,
@@ -787,50 +788,42 @@ class Estimate:
             )
         )
 
-    def __mul__(self, factor: float) -> Estimate:
-        if isinstance(factor, Message):
-            raise TypeError(
-                "an estimate scales by a number; no arithmetic carries units, "
-                "so a product with a quantity is made by hand where the spec "
-                "computes it"
-            )
+    def __mul__(self, factor: float | Quantity) -> Estimate:
+        """Scaled by a number, keeping its unit; times a quantity, in the
+        product of their units."""
+        if isinstance(factor, Quantity):
+            return self._made(self._held().multiplied(factor.SerializeToString()))
         return self._made(self._held().scaled(factor))
 
-    def __rmul__(self, factor: float) -> Estimate:
+    def __rmul__(self, factor: float | Quantity) -> Estimate:
         return self * factor
 
     def __truediv__(self, divisor: float | Quantity) -> Estimate:
         """Divided by a number, keeping its unit; by a quantity, as by a
-        target, an estimate of a number, of no unit, as no arithmetic
-        carries units: the spec states its unit where it computes it,
-        `(3 * sigma(ratios) / target).stated("1")`. Defined where it means
-        something: an estimate in a linear unit by a linear quantity, of its
-        dimension (their ratio, the quantity in its unit) or of another (in
-        the estimate's unit over the quantity's); an absolute temperature
-        divides by nothing, nor anything by a level or a value in dB."""
-        if not isinstance(divisor, Quantity):
-            return self * (1 / divisor)
-        return self._made(self._held().divided(divisor.SerializeToString()))
+        target, in the quotient of their units, or their ratio, in 1, of a
+        quantity of its own dimension. Defined where it means something: a
+        linear estimate by a linear quantity; an absolute temperature
+        divides by nothing, nor anything by a level, a value in dB or a
+        temperature in degC."""
+        if isinstance(divisor, Quantity):
+            return self._made(self._held().divided(divisor.SerializeToString()))
+        return self._made(self._held().over(divisor))
 
     def __neg__(self) -> Estimate:
-        return self * -1
+        """Negated; a spread raises, as it is never negated."""
+        return self._made(self._held().negated())
 
-    def stated(self, unit: str) -> Estimate:
-        """This estimate of a number in `unit`, which the spec states where
-        it computes it, as it makes a computed limit a quantity by hand: an
-        estimate divided by a quantity, `(3 * sigma(ratios) /
-        target).stated("1")`. A spread, a standard deviation, so divided
-        is a difference, so it is stated in the unit of its differences
-        and recorded as one (`difference`): one in degC raises, as its unit
-        is K. Raises for an estimate that has a unit, which a unit stated by
-        hand would replace, and for a unit in dB or a level, as an estimate
-        of a number is linear."""
-        return self._made(self._held().stated(unit))
+    def to(self, unit: str) -> Estimate:
+        """In `unit`, converted as a quantity converts, as a spec's
+        `to(statistic, "unit")`: a spread of ratios of 0.02 is 2 %. Raises
+        for a unit of another dimension, and for one in dB or a level, as a
+        statistic's arithmetic is linear."""
+        return self._made(self._held().converted(unit))
 
     def __add__(self, offset: float | Quantity) -> Estimate:
         """Shifted by a difference of its unit, keeping its unit; or, of an
-        absolute temperature, less a value of its unit, a difference; or, an
-        estimate of a number, by a number."""
+        absolute temperature, less a value of its unit, a difference; or, of
+        no dimension, by a number, as the quantity that it is in 1."""
         if isinstance(offset, Quantity):
             return self._made(self._held().plus(offset.SerializeToString()))
         return self._made(self._held().plus_number(offset))
@@ -863,7 +856,6 @@ def _estimate_of(held: _expectations.Estimate) -> Estimate:
         held.samples,
         held.confidence,
         held.spread,
-        held.negated,
         held.unit,
         held.difference,
     )

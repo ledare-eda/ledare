@@ -32,7 +32,8 @@ mod _expectations {
     // (`statistics`, `estimates`): samples cross as `ledare.Quantity`'s
     // bytes, an estimate as the crate's value, which spec.py makes of an
     // `Estimate`'s fields for each operation and reads the result's fields
-    // of, and a quantity that one is shifted or divided by as its bytes. An
+    // of, and a quantity that one is shifted, multiplied or divided by as
+    // its bytes. An
     // error is a TypeError, a ValueError or a ZeroDivisionError in the
     // crate's words, or of a quantity the caller's `QuantityError`, which a
     // statistic is given, and an estimate when it is made, which passes it on
@@ -119,7 +120,6 @@ mod _expectations {
             samples: i32,
             confidence: f64,
             spread: bool,
-            negated: bool,
             unit: String,
             difference: bool,
             error: &Bound<'_, PyType>,
@@ -131,7 +131,6 @@ mod _expectations {
                 samples,
                 confidence,
                 spread,
-                negated,
                 unit,
                 difference,
                 ..Default::default()
@@ -173,11 +172,6 @@ mod _expectations {
         }
 
         #[getter]
-        fn negated(&self) -> bool {
-            self.value.0.negated
-        }
-
-        #[getter]
         fn unit(&self) -> &str {
             &self.value.0.unit
         }
@@ -206,15 +200,31 @@ mod _expectations {
             self.made(py, self.value.scaled(factor))
         }
 
+        /// Divided by `divisor`, a number.
+        fn over(&self, py: Python<'_>, divisor: f64) -> PyResult<Estimate> {
+            self.made(py, self.value.over(divisor))
+        }
+
+        /// Negated.
+        fn negated(&self, py: Python<'_>) -> PyResult<Estimate> {
+            self.made(py, self.value.negated())
+        }
+
+        /// Times `factor`, `ledare.Quantity`'s bytes.
+        fn multiplied(&self, py: Python<'_>, factor: &[u8]) -> PyResult<Estimate> {
+            let factor: Quantity = decoded(factor, "a factor")?;
+            self.made(py, self.value.multiplied(&factor))
+        }
+
         /// Divided by `divisor`, `ledare.Quantity`'s bytes.
         fn divided(&self, py: Python<'_>, divisor: &[u8]) -> PyResult<Estimate> {
             let divisor: Quantity = decoded(divisor, "a divisor")?;
             self.made(py, self.value.divided(&divisor))
         }
 
-        /// In `unit`, which the spec states of an estimate of a number.
-        fn stated(&self, py: Python<'_>, unit: &str) -> PyResult<Estimate> {
-            self.made(py, self.value.stated(unit))
+        /// Converted into `unit`.
+        fn converted(&self, py: Python<'_>, unit: &str) -> PyResult<Estimate> {
+            self.made(py, self.value.converted(unit))
         }
 
         /// Plus `offset`, `ledare.Quantity`'s bytes.

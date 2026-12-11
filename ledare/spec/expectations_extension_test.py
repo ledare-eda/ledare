@@ -39,7 +39,7 @@ class ExpectationsExtensionTest(unittest.TestCase):
 
 def _estimate(unit: str = "V", spread: bool = False) -> _expectations.Estimate:
     return _expectations.Estimate(
-        1.0, 0.8, 1.3, 10, 0.95, spread, False, unit, spread, _QuantityError
+        1.0, 0.8, 1.3, 10, 0.95, spread, unit, spread, _QuantityError
     )
 
 
@@ -56,21 +56,23 @@ class StatisticsExtensionTest(unittest.TestCase):
             (1.0, 0.8, 1.3, 10),
         )
         self.assertEqual(
-            (estimate.confidence, estimate.unit, estimate.spread, estimate.negated),
-            (0.95, "V", True, False),
+            (estimate.confidence, estimate.unit, estimate.spread, estimate.difference),
+            (0.95, "V", True, True),
         )
-        negated = estimate.scaled(-2.0)
-        self.assertEqual((negated.lower, negated.upper), (1.3 * -2.0, 0.8 * -2.0))
-        self.assertTrue(negated.negated)
-        self.assertFalse(negated.absolute().negated)
+        scaled = _estimate().scaled(-2.0)
+        self.assertEqual((scaled.lower, scaled.upper), (1.3 * -2.0, 0.8 * -2.0))
+        self.assertEqual(_estimate().negated().estimate, -1.0)
+        self.assertEqual(_estimate().over(4.0).estimate, 0.25)
 
     def test_a_quantity_crosses_as_its_bytes(self) -> None:
         shifted = _estimate().minus(_q(100, "mV"))
         self.assertEqual((shifted.unit, shifted.spread), ("V", False))
         divided = _estimate().divided(_q(2, "V"))
-        self.assertEqual((divided.unit, divided.estimate), ("", 0.5))
-        self.assertEqual(divided.stated("1").unit, "1")
-        self.assertEqual(_estimate("").plus_number(1.0).estimate, 2.0)
+        self.assertEqual((divided.unit, divided.estimate), ("1", 0.5))
+        self.assertEqual(divided.converted("%").unit, "%")
+        self.assertEqual(_estimate().divided(_q(2, "A")).unit, "V/A")
+        self.assertEqual(_estimate().multiplied(_q(2, "A")).unit, "V*A")
+        self.assertEqual(_estimate("1").plus_number(1.0).estimate, 2.0)
 
     def test_its_errors_are_spec_pys_and_the_callers(self) -> None:
         with self.assertRaisesRegex(
@@ -87,12 +89,16 @@ class StatisticsExtensionTest(unittest.TestCase):
             _estimate("dB").scaled(2.0)
         with self.assertRaisesRegex(ZeroDivisionError, "^float division by zero$"):
             _estimate().divided(_q(0, "V"))
+        with self.assertRaisesRegex(
+            ValueError, r"^a spread is never negated: .* abs\(\.\.\.\)$"
+        ):
+            _estimate(spread=True).divided(_q(-1, "mA"))
         # Of a unit, the caller's error, which an estimate's arithmetic
         # passes on to the estimates that it makes.
         with self.assertRaises(_QuantityError):
-            _estimate("").stated("furlong")
+            _estimate().converted("furlong")
         with self.assertRaises(_QuantityError):
-            _estimate("").scaled(2.0).stated("furlong")
+            _estimate().scaled(2.0).converted("A")
 
     def test_samples_cross_as_quantities_bytes(self) -> None:
         samples = [_q(1, "mV"), _q(2, "mV"), _q(0.003, "V")]
