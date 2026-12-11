@@ -192,6 +192,7 @@ rust_library(
         "site_diagnosis_tests.rs",
         "site_locals.rs",
         "site_orders.rs",
+        "site_orders_tests.rs",
         "site_symmetry.rs",
         "//ledare/layout/routing/lowering/testing:request_testing.rs",
     ],

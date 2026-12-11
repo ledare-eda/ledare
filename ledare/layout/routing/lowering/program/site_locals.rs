@@ -135,6 +135,8 @@ pub(crate) struct Local<S: Solver + Clone> {
     pub ties: Vec<String>,
     pub footprints: Vec<Footprint>,
     pub rooms: Vec<Footprint>,
+    pub order_shapes: Vec<(Footprint, bool)>,
+    pub run_ends: Ordered<String, (String, bool)>,
     pub choices: Vec<CutChoice>,
     pub coupled: Vec<CoupledGroup>,
     pub targets: Ordered<String, BTreeSet<String>>,
@@ -177,6 +179,8 @@ impl<S: Solver + Clone> Local<S> {
             ties: Vec::new(),
             footprints: Vec::new(),
             rooms: Vec::new(),
+            order_shapes: Vec::new(),
+            run_ends: Ordered::new(),
             choices: Vec::new(),
             coupled: Vec::new(),
             targets: Ordered::new(),
@@ -935,6 +939,12 @@ pub(crate) fn local<S: Solver + Clone>(
             slot_widened.insert(node.to_string(), w.clone());
         }
     }
+    let mut order_items: BTreeSet<String> = BTreeSet::new();
+    for f in footprints.iter().chain(rooms.iter()) {
+        order_items.insert(f.object().to_string());
+    }
+    let run_ends = crate::site_orders::run_ends_of(&read.runs, &mut order_items);
+    let order_shapes = crate::site_orders::own_order_shapes(&asm.order_spaces, &order_items);
     let default_space = asm.order_spaces.default_space;
     let widths = asm.order_spaces.widths.clone();
     let constraints = asm.constraints;
@@ -961,6 +971,8 @@ pub(crate) fn local<S: Solver + Clone>(
         probe: Some(constraints),
         footprints,
         rooms,
+        order_shapes,
+        run_ends,
         choices,
         coupled,
         targets,

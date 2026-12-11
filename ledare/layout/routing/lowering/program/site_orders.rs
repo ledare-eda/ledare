@@ -25,13 +25,14 @@ use constraints::{Constraints, row};
 use exact::{Ordered, floor_div_wide};
 use graph_rows::OrderSpaces;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::segment::Direction as SegDirection;
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
-use graph_rust_proto::ledare::routing::{Graph, Node, Pair, SpatialOrder};
+use graph_rust_proto::ledare::routing::{Graph, Node, Pair, Segment, SpatialOrder};
 use metric::Solver;
 use open_orders::Offered;
 use placing::{Expr, Footprint, PieceWidths, Wide};
 use reading::{Read, RowsHeld};
-use results::{Before, Clusters, CutChoice};
+use results::{Before, Clusters, CutChoice, Way};
 use shapes::Shape;
 use sites::Sites;
 use spacings::Asked;
@@ -312,15 +313,75 @@ pub fn offered_held<S: Solver + Clone>(
 }
 
 /// What one alternative brings to the pairs of two orbits' (`Side`): its
-/// binary, its site, its shapes and rooms with their precomputed bounds
-/// (`boxes`), its arrays' selection and its pieces' widths.
+/// binary, its site, its own shapes and rooms with their precomputed bounds
+/// (`boxes`), its assembled Draw own-order extents (`order_shapes` and
+/// `order_boxes`, matching `graph_rows::order_differences` for `own: true`),
+/// each multi-segment straight run's `(tail_name, is_horizontal)` keyed by its
+/// head segment (`run_ends`), its arrays' selection and its pieces' widths.
 pub struct Side<'a> {
     pub guard: &'a str,
     pub site: &'a str,
     pub shapes: Vec<(&'a Footprint, bool)>,
     pub boxes: &'a [Boxed],
+    pub order_shapes: Vec<(&'a Footprint, bool)>,
+    pub order_boxes: &'a [Boxed],
+    pub run_ends: &'a Ordered<String, (String, bool)>,
     pub clusters: &'a Clusters,
     pub widths: &'a PieceWidths,
+}
+
+/// Map each multi-segment straight run's head segment name to
+/// `(tail_segment_name, is_horizontal)` for items in `order_items`, inserting
+/// each tail segment into `order_items` so `own_order_shapes` includes the
+/// tail's own footprint for `facing_end` orders (`open_orders.rs:1615`).
+pub(crate) fn run_ends_of(
+    runs: &[Vec<Segment>],
+    order_items: &mut BTreeSet<String>,
+) -> Ordered<String, (String, bool)> {
+    let mut run_ends = Ordered::new();
+    for run in runs.iter().filter(|r| r.len() > 1) {
+        let head = &run[0].name;
+        if order_items.contains(head) {
+            let last = &run[run.len() - 1];
+            let horiz = matches!(
+                last.direction.as_known(),
+                Some(SegDirection::LEFT | SegDirection::RIGHT)
+            );
+            order_items.insert(last.name.clone());
+            run_ends.insert(head.clone(), (last.name.clone(), horiz));
+        }
+    }
+    run_ends
+}
+
+/// Extract Draw's own-order footprints and rooms (`SpatialOrder { own: true }`)
+/// for `items` directly from `spaces` (`own` if present, else `extents` +
+/// `rooms`), matching `graph_rows::order_differences`.
+pub(crate) fn own_order_shapes(
+    spaces: &OrderSpaces<'_>,
+    items: &BTreeSet<String>,
+) -> Vec<(Footprint, bool)> {
+    let mut out = Vec::new();
+    for (name, ext) in spaces.extents.iter() {
+        if !items.contains(name) {
+            continue;
+        }
+        if let Some(own) = spaces.own.get(name) {
+            for f in own {
+                out.push((f.clone(), false));
+            }
+        } else {
+            for f in ext {
+                out.push((f.clone(), false));
+            }
+            if let Some(rs) = spaces.rooms.get(name) {
+                for f in rs {
+                    out.push((f.clone(), true));
+                }
+            }
+        }
+    }
+    out
 }
 
 /// A footprint's box, each edge's least and most from the origin.
@@ -401,13 +462,64 @@ fn gap_of(
     Ok(gap)
 }
 
+/// The separation `cross_held` enforces between two footprints under an
+/// emitted `SpatialOrder` with `layers` (empty = unlayered, non-empty =
+/// same-layer only): `None` when Draw skips the pair (an unkept room pair or a
+/// layer mismatch against `layers`), else `Some(kept)` combining Draw's
+/// `order_differences` floor (`graph_rows.rs:1577`) with Draw's physical
+/// `shapes_space` clearance (`proofs.rs:3928`) for unjoined pairs.
+fn order_draw_gap(
+    spacing: &Spacing<'_>,
+    layers: &[String],
+    (a, a_room): (&Footprint, bool),
+    (b, b_room): (&Footprint, bool),
+    clusters: &[&Clusters],
+    widths: [&PieceWidths; 2],
+) -> Result<Option<i128>, Error> {
+    if (a_room || b_room) && (a.net == b.net || !spacing.spaced.room_kept(&a.net, &b.net)) {
+        return Ok(None);
+    }
+    if !layers.is_empty() && (a.layer != b.layer || !layers.contains(&a.layer)) {
+        return Ok(None);
+    }
+    let tech = spacing.tech;
+    let base_space = if a.net == b.net && !a.joins.is_disjoint(&b.joins) {
+        spacing::layer_space(tech, &a.layer, &b.layer)?
+    } else {
+        spacing::shapes_space(tech, &a.layer, &b.layer)?
+    };
+    let mut gap = i128::from(base_space);
+    if a.layer == b.layer && tech.is_conductor(&a.layer) {
+        for (f, piece) in [(a, widths[0]), (b, widths[1])] {
+            let width = piece.width(f);
+            if let Ok(width) = i64::try_from(width)
+                && width > 0
+            {
+                gap = gap.max(i128::from(tech.wide_space(&f.layer, width)?));
+            }
+        }
+    }
+    gap = gap.max(i128::from(spacings::least_distance(spacing.spaced, a, b)));
+    for c in clusters {
+        gap = gap.max(c.index().gap(a, b, None));
+    }
+    Ok(Some(gap.max(i128::from(tech.grid()))))
+}
+
 /// The pairs of `first`'s and `second`'s shapes, two orbits' alternatives',
-/// held apart where both are taken (`cross_held`): those that their own
-/// bounds bring within the space that they keep, each by one of the four
-/// relations that those bounds leave, one exactly where both binaries are
-/// (`b_both`), each held by its binary as its enforcement literal, the two
-/// ruled out together where none is left. Each relation taken is an order
-/// of their objects on their layers.
+/// held apart where both are taken (`cross_held`), grouped by
+/// `(object_a, object_b)` and layer (matching `graph_rows::order_differences`
+/// in `draw_pass`):
+/// - A group is skipped whenever every clearance-requiring pair (`gap_of > 0`)
+///   already clears in at least one direction (matching `open_orders`).
+/// - When every cross-layer pair already clears, each remaining same-layer
+///   group gets its own `[layer]` 4-way disjunction so pads, cuts, and end-pad
+///   rooms on one layer share one direction binary while distinct layers stay
+///   independent.
+/// - If any cross-layer pair does not already clear, one unlayered
+///   (`layers: []`) disjunction is tested and enforced against Draw's exact
+///   pair set and grid-floored gaps (`order_draw_gap`), including zero-spacing
+///   pairs that `graph_rows::order_differences` holds at one grid step.
 pub fn cross_held<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     spacing: &Spacing<'_>,
@@ -419,147 +531,267 @@ pub fn cross_held<S: Solver + Clone>(
     let boxes_first = first.boxes;
     let boxes_second = second.boxes;
     let names = vec![first.site.to_string(), second.site.to_string()];
-    for (i, &(a, a_room)) in first.shapes.iter().enumerate() {
-        for (j, &(b, b_room)) in second.shapes.iter().enumerate() {
-            let gap = gap_of(
-                spacing,
-                (a, a_room),
-                (b, b_room),
-                &[first.clusters, second.clusters, cross],
-                [first.widths, second.widths],
-            )?;
-            if gap == 0 {
+    type ShapeGap = (usize, usize, i128);
+    let mut first_by_obj: Ordered<&str, Vec<usize>> = Ordered::new();
+    for (i, &(a, _)) in first.shapes.iter().enumerate() {
+        first_by_obj.setdefault(a.object(), Vec::new).push(i);
+    }
+    let mut second_by_obj: Ordered<&str, Vec<usize>> = Ordered::new();
+    for (j, &(b, _)) in second.shapes.iter().enumerate() {
+        second_by_obj.setdefault(b.object(), Vec::new).push(j);
+    }
+    let mut first_order_by_obj: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, &(a, _)) in first.order_shapes.iter().enumerate() {
+        first_order_by_obj.entry(a.object()).or_default().push(i);
+    }
+    let mut second_order_by_obj: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (j, &(b, _)) in second.order_shapes.iter().enumerate() {
+        second_order_by_obj.entry(b.object()).or_default().push(j);
+    }
+    const DIRS: [(Direction, bool); 4] = [
+        (Direction::LEFT_TO_RIGHT, true),
+        (Direction::LEFT_TO_RIGHT, false),
+        (Direction::BOTTOM_TO_TOP, true),
+        (Direction::BOTTOM_TO_TOP, false),
+    ];
+    fn dir_edges_of<'a>(
+        d: usize,
+        a: &'a Footprint,
+        ab: &Boxed,
+        b: &'a Footprint,
+        bb: &Boxed,
+    ) -> (&'a Expr, Bounds, &'a Expr, Bounds) {
+        match d {
+            0 => (&a.x1, ab[2], &b.x0, bb[0]),
+            1 => (&b.x1, bb[2], &a.x0, ab[0]),
+            2 => (&a.y1, ab[3], &b.y0, bb[1]),
+            _ => (&b.y1, bb[3], &a.y0, ab[1]),
+        }
+    }
+    let pair_holds = |d: usize, i: usize, j: usize, gap: i128| -> bool {
+        let (_, (_, low_most), _, (high_least, _)) = dir_edges_of(
+            d,
+            first.shapes[i].0,
+            &boxes_first[i],
+            second.shapes[j].0,
+            &boxes_second[j],
+        );
+        high_least.zip(low_most).is_some_and(|(h, l)| h - l >= gap)
+    };
+    let order_holds = |d: usize, i: usize, j: usize, gap: i128| -> bool {
+        let (_, (_, low_most), _, (high_least, _)) = dir_edges_of(
+            d,
+            first.order_shapes[i].0,
+            &first.order_boxes[i],
+            second.order_shapes[j].0,
+            &second.order_boxes[j],
+        );
+        high_least.zip(low_most).is_some_and(|(h, l)| h - l >= gap)
+    };
+    let order_can = |d: usize, i: usize, j: usize, gap: i128| -> bool {
+        let (_, (low_least, _), _, (_, high_most)) = dir_edges_of(
+            d,
+            first.order_shapes[i].0,
+            &first.order_boxes[i],
+            second.order_shapes[j].0,
+            &second.order_boxes[j],
+        );
+        high_most.zip(low_least).is_none_or(|(h, l)| h - l >= gap)
+    };
+    let clusters = [first.clusters, second.clusters, cross];
+    let widths = [first.widths, second.widths];
+    for (&obj_a, idxs_a) in first_by_obj.iter() {
+        for (&obj_b, idxs_b) in second_by_obj.iter() {
+            if obj_a == obj_b {
                 continue;
             }
-            let (ab, bb) = (&boxes_first[i], &boxes_second[j]);
-            // a left of b, right of it, below it, above it: each `high -
-            // low >= gap`, by the two edges' bounds.
-            let sides: [(&Expr, Bounds, &Expr, Bounds, Direction, bool); 4] = [
-                (&a.x1, ab[2], &b.x0, bb[0], Direction::LEFT_TO_RIGHT, true),
-                (&b.x1, bb[2], &a.x0, ab[0], Direction::LEFT_TO_RIGHT, false),
-                (&a.y1, ab[3], &b.y0, bb[1], Direction::BOTTOM_TO_TOP, true),
-                (&b.y1, bb[3], &a.y0, ab[1], Direction::BOTTOM_TO_TOP, false),
-            ];
-            let mut open = Vec::new();
-            let mut apart = false;
-            for (low, (_, low_most), high, (high_least, _), direction, forward) in sides {
-                if let (Some(h), Some(l)) = (high_least, low_most)
-                    && h - l >= gap
-                {
-                    apart = true;
-                    break;
+            let mut same_layer: Ordered<String, Vec<ShapeGap>> = Ordered::new();
+            let mut cross_layer: Vec<ShapeGap> = Vec::new();
+            for &i in idxs_a {
+                for &j in idxs_b {
+                    let gap = gap_of(
+                        spacing,
+                        first.shapes[i],
+                        second.shapes[j],
+                        &clusters,
+                        widths,
+                    )?;
+                    if gap == 0 {
+                        continue;
+                    }
+                    let la = &first.shapes[i].0.layer;
+                    let lb = &second.shapes[j].0.layer;
+                    if la == lb {
+                        same_layer
+                            .setdefault(la.clone(), Vec::new)
+                            .push((i, j, gap));
+                    } else {
+                        cross_layer.push((i, j, gap));
+                    }
                 }
-                open.push((low, high, direction, forward));
             }
-            if apart {
+            if same_layer.is_empty() && cross_layer.is_empty() {
                 continue;
             }
-            // Those that their bounds can't hold.
-            let ab_most = |k: usize| ab[k].1;
-            let bb_most = |k: usize| bb[k].1;
-            let ab_least = |k: usize| ab[k].0;
-            let bb_least = |k: usize| bb[k].0;
-            let can = [
-                bb_most(0)
-                    .zip(ab_least(2))
-                    .is_none_or(|(h, l)| h - l >= gap),
-                ab_most(0)
-                    .zip(bb_least(2))
-                    .is_none_or(|(h, l)| h - l >= gap),
-                bb_most(1)
-                    .zip(ab_least(3))
-                    .is_none_or(|(h, l)| h - l >= gap),
-                ab_most(1)
-                    .zip(bb_least(3))
-                    .is_none_or(|(h, l)| h - l >= gap),
-            ];
-            let open: Vec<_> = open
-                .into_iter()
-                .zip(can)
-                .filter(|(_, can)| *can)
-                .map(|(o, _)| o)
-                .collect();
-            let what = format!("{} and {} on {}", a.object(), b.object(), a.layer);
-            if open.is_empty() {
-                constraints.add_row(row(
-                    vec![(first.guard.to_string(), 1), (second.guard.to_string(), 1)],
-                    0,
-                    Some(1),
-                    &format!("{what}: no order keeps them apart where both are drawn"),
-                    &names,
-                    "",
-                    "",
-                )?);
-                continue;
-            }
-            let guard = both(
-                constraints,
-                &mut out.boths,
-                first.guard,
-                second.guard,
-                &names,
-            )?;
-            let layers = if a.layer == b.layer {
-                vec![a.layer.clone()]
+            let needs_unlayered = cross_layer
+                .iter()
+                .any(|&(i, j, gap)| !(0..4).any(|d| pair_holds(d, i, j, gap)));
+            let candidate_layers: Vec<Vec<String>> = if needs_unlayered {
+                vec![Vec::new()]
             } else {
-                vec![a.layer.clone(), b.layer.clone()]
+                same_layer
+                    .iter()
+                    .filter(|(_, req)| {
+                        req.iter()
+                            .any(|&(i, j, gap)| !(0..4).any(|d| pair_holds(d, i, j, gap)))
+                    })
+                    .map(|(layer, _)| vec![layer.clone()])
+                    .collect()
             };
-            let n = out.made;
-            out.made += 1;
-            let mut one: Vec<(String, i128)> = Vec::new();
-            for (k, (low, high, direction, forward)) in open.iter().enumerate() {
-                let z = if open.len() == 1 {
-                    guard.clone()
-                } else {
-                    format!("{OWN}order.{n}.{k}")
-                };
-                let d = Wide::new(
-                    &low.variable,
-                    &high.variable,
-                    gap + low.offset - high.offset,
-                    &format!("{what}, {gap} nm apart"),
-                    &[a.object(), b.object()],
-                );
-                let (x, y, units) = constraints.unpinned(&d.before, &d.after, d.distance);
-                let terms = diff_terms(&x, &y);
-                constraints.add_row(
-                    row(terms, units, None, &d.reason, &d.names, "", "")?
-                        .with_enforcement(z.clone(), false),
-                );
-                let items = if *forward {
-                    vec![a.object().to_string(), b.object().to_string()]
-                } else {
-                    vec![b.object().to_string(), a.object().to_string()]
-                };
-                let mut guards = vec![first.guard.to_string(), second.guard.to_string()];
-                if open.len() > 1 {
-                    guards.push(z.clone());
-                    one.push((z, 1));
+            for layers in candidate_layers {
+                // Match `open_orders::facing_end`: when a multi-segment
+                // straight run comes BEFORE the other object along the run's
+                // own axis, name the run by its tail segment so Draw checks
+                // the run's facing end rather than only its head segment.
+                let mut open: Vec<(usize, &str, &str, Vec<ShapeGap>)> = Vec::new();
+                for (d_idx, &(direction, forward)) in DIRS.iter().enumerate() {
+                    let is_x = matches!(direction, Direction::LEFT_TO_RIGHT);
+                    let eff_a = if forward
+                        && let Some((last, horiz)) = first.run_ends.get(obj_a)
+                        && *horiz == is_x
+                    {
+                        last.as_str()
+                    } else {
+                        obj_a
+                    };
+                    let eff_b = if !forward
+                        && let Some((last, horiz)) = second.run_ends.get(obj_b)
+                        && *horiz == is_x
+                    {
+                        last.as_str()
+                    } else {
+                        obj_b
+                    };
+                    let order_a = first_order_by_obj.get(eff_a).map_or(&[][..], Vec::as_slice);
+                    let order_b = second_order_by_obj
+                        .get(eff_b)
+                        .map_or(&[][..], Vec::as_slice);
+                    let mut enforced: Vec<ShapeGap> = Vec::new();
+                    for &i in order_a {
+                        for &j in order_b {
+                            if let Some(kept) = order_draw_gap(
+                                spacing,
+                                &layers,
+                                first.order_shapes[i],
+                                second.order_shapes[j],
+                                &clusters,
+                                widths,
+                            )? {
+                                enforced.push((i, j, kept));
+                            }
+                        }
+                    }
+                    if enforced
+                        .iter()
+                        .all(|&(i, j, gap)| order_can(d_idx, i, j, gap))
+                    {
+                        open.push((d_idx, eff_a, eff_b, enforced));
+                    }
                 }
-                out.taken.push(Taken {
-                    guards,
-                    order: SpatialOrder {
-                        direction: EnumValue::from(*direction),
-                        items,
-                        layers: layers.clone(),
-                        own: true,
-                        ..Default::default()
-                    },
-                });
-            }
-            if one.len() > 1 {
-                out.ties
-                    .extend(one[1..].iter().rev().map(|(z, _)| z.clone()));
-                one.push((guard, -1));
-                constraints.add_row(row(
-                    one,
-                    0,
-                    Some(0),
-                    &format!("{what}: one order where both are drawn"),
+                let what = if layers.is_empty() {
+                    format!("{obj_a} and {obj_b}")
+                } else {
+                    format!("{obj_a} and {obj_b} on {}", layers.join(", "))
+                };
+                if open.is_empty() {
+                    constraints.add_row(row(
+                        vec![(first.guard.to_string(), 1), (second.guard.to_string(), 1)],
+                        0,
+                        Some(1),
+                        &format!("{what}: no order keeps them apart where both are drawn"),
+                        &names,
+                        "",
+                        "",
+                    )?);
+                    continue;
+                }
+                let guard = both(
+                    constraints,
+                    &mut out.boths,
+                    first.guard,
+                    second.guard,
                     &names,
-                    "",
-                    "",
-                )?);
+                )?;
+                let n = out.made;
+                out.made += 1;
+                let mut one: Vec<(String, i128)> = Vec::new();
+                for (k, (d_idx, eff_a, eff_b, enforced)) in open.iter().enumerate() {
+                    let (direction, forward) = DIRS[*d_idx];
+                    let z = if open.len() == 1 {
+                        guard.clone()
+                    } else {
+                        format!("{OWN}order.{n}.{k}")
+                    };
+                    for &(i, j, gap) in enforced {
+                        if order_holds(*d_idx, i, j, gap) {
+                            continue;
+                        }
+                        let (low, _, high, _) = dir_edges_of(
+                            *d_idx,
+                            first.order_shapes[i].0,
+                            &first.order_boxes[i],
+                            second.order_shapes[j].0,
+                            &second.order_boxes[j],
+                        );
+                        let d = Wide::new(
+                            &low.variable,
+                            &high.variable,
+                            gap + low.offset - high.offset,
+                            &format!("{what}, {gap} nm apart"),
+                            &[*eff_a, *eff_b],
+                        );
+                        let (x, y, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+                        let terms = diff_terms(&x, &y);
+                        constraints.add_row(
+                            row(terms, units, None, &d.reason, &d.names, "", "")?
+                                .with_enforcement(z.clone(), false),
+                        );
+                    }
+                    let items = if forward {
+                        vec![(*eff_a).to_string(), (*eff_b).to_string()]
+                    } else {
+                        vec![(*eff_b).to_string(), (*eff_a).to_string()]
+                    };
+                    let mut guards = vec![first.guard.to_string(), second.guard.to_string()];
+                    if open.len() > 1 {
+                        guards.push(z.clone());
+                        one.push((z, 1));
+                    }
+                    out.taken.push(Taken {
+                        guards,
+                        order: SpatialOrder {
+                            direction: EnumValue::from(direction),
+                            items,
+                            layers: layers.clone(),
+                            own: true,
+                            ..Default::default()
+                        },
+                    });
+                }
+                if one.len() > 1 {
+                    out.ties
+                        .extend(one[1..].iter().rev().map(|(z, _)| z.clone()));
+                    one.push((guard, -1));
+                    constraints.add_row(row(
+                        one,
+                        0,
+                        Some(0),
+                        &format!("{what}: one order where both are drawn"),
+                        &names,
+                        "",
+                        "",
+                    )?);
+                }
             }
         }
     }
@@ -1007,6 +1239,10 @@ fn merge_clusters(dst: &mut Clusters, more: &Clusters) {
     }
 }
 
+/// Relative `(anchor_idx, min_low, max_high)` of an axis interval against a
+/// `$row.*` or `$frame.*` anchor.
+type AnchorRel = (usize, Option<i128>, Option<i128>);
+
 /// One via or drawn-before-routing cut group on an arrayed cut layer, for
 /// cross-orbit array-cluster detection and active-set projection.
 struct ClusterVia {
@@ -1019,18 +1255,35 @@ struct ClusterVia {
     cut_count: i128,
     extent: usize,
     is_array: bool,
-    is_tight: bool,
+    /// Tight by its fixed cut footprints alone (matching `array_rule::tight`),
+    /// which `project` exports to `decided.clusters.tight`; open cut choices
+    /// are marked tight by `draw_pass`'s `Clusters::held(chosen_choices)` only
+    /// when Decide actually selects a 2-cut option.
+    fixed_tight: bool,
+    /// Tight either by fixed footprints or because an allowed 2-cut option of
+    /// its `CutChoice` can make it tight, used for sound enforcement of newly
+    /// triggered cross-orbit / bridged array pairs during Decide.
+    can_be_tight: bool,
     bbox: Footprint,
+    grown_bbox: Footprint,
     bbox_bounds: Boxed,
     grown_bounds: Boxed,
+    /// Relative bounds of `grown_bbox` on X against `$frame.*` anchors and on Y
+    /// against `$row.*` anchors, for proving cross-orbit separation across
+    /// moving rows/frames without CP-SAT.
+    x_rel: Vec<AnchorRel>,
+    y_rel: Vec<AnchorRel>,
 }
 
 struct LayerClusters {
     layer: String,
-    array_cuts: i128,
     array_space: i64,
     past: i128,
     vias: Vec<ClusterVia>,
+    /// Minimal non-empty active-alternative witness sets per triggered pair
+    /// `(i, j)`. Empty-witness `(base, base)` / `(base, before)` pairs are
+    /// already carried by `D_uncond`'s `orders.clustered`.
+    witnesses: Vec<(usize, usize, Vec<BTreeSet<usize>>)>,
 }
 
 /// Cross-orbit array-cluster selection (`CrossClusters`): holds the held
@@ -1085,6 +1338,99 @@ fn boxes_near(ab: &Boxed, bb: &Boxed, space: i128) -> bool {
         || bb[1].0.zip(ab[3].1).is_some_and(|(h, l)| h - l >= space)
         || ab[1].0.zip(bb[3].1).is_some_and(|(h, l)| h - l >= space);
     !apart
+}
+
+/// Whether the pure difference graph of `constraints` proves `a` and `b` at
+/// least `space` nm apart on some side (cancelling shared moving row/frame
+/// offsets without invoking CP-SAT on guarded sum rows).
+fn separated_by_diffs<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    a: &Footprint,
+    b: &Footprint,
+    space: i128,
+) -> Result<bool, metric::Error> {
+    for (low, high) in [
+        (&a.x1, &b.x0),
+        (&b.x1, &a.x0),
+        (&a.y1, &b.y0),
+        (&b.y1, &a.y0),
+    ] {
+        let (least, _) = constraints.between(&low.variable, &high.variable)?;
+        if least.is_some_and(|l| l + high.offset - low.offset >= space) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether relative bounds against shared `$row.*` or `$frame.*` anchors prove
+/// `a_rel` and `b_rel` at least `space` nm apart via the triangle inequality
+/// `b_min + (anchor_b - anchor_a)_min - a_max >= space` (or symmetric).
+fn anchors_apart(
+    a_rel: &[AnchorRel],
+    b_rel: &[AnchorRel],
+    diff: &[Vec<Option<i128>>],
+    space: i128,
+) -> bool {
+    for &(u, a_min, a_max) in a_rel {
+        for &(w, b_min, b_max) in b_rel {
+            if let (Some(am), Some(bm), Some(d)) = (a_max, b_min, diff[u][w])
+                && bm + d - am >= space
+            {
+                return true;
+            }
+            if let (Some(am), Some(bm), Some(d)) = (a_min, b_max, diff[w][u])
+                && am + d - bm >= space
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Precompute pairwise unconditional lower bounds `anchors[w] - anchors[u]` on
+/// `constraints`.
+fn anchor_diffs<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    anchors: &[&str],
+) -> Result<Vec<Vec<Option<i128>>>, metric::Error> {
+    let n = anchors.len();
+    let mut diff = vec![vec![None; n]; n];
+    for (u, &au) in anchors.iter().enumerate() {
+        diff[u][u] = Some(0);
+        for (w, &aw) in anchors.iter().enumerate() {
+            if u != w {
+                diff[u][w] = constraints.between(au, aw)?.0;
+            }
+        }
+    }
+    Ok(diff)
+}
+
+/// Precompute `(anchor_idx, min_low, max_high)` of `[low, high]` relative to
+/// each anchor in `anchors` on `probe`.
+fn anchor_rel<S: Solver + Clone>(
+    probe: &mut Constraints<S>,
+    anchors: &[&str],
+    low: &Expr,
+    high: &Expr,
+) -> Result<Vec<AnchorRel>, metric::Error> {
+    let mut out = Vec::new();
+    for (idx, &anchor) in anchors.iter().enumerate() {
+        let min_lo = probe
+            .between(anchor, &low.variable)?
+            .0
+            .map(|d| d + low.offset);
+        let max_hi = probe
+            .between(anchor, &high.variable)?
+            .1
+            .map(|d| d + high.offset);
+        if min_lo.is_some() || max_hi.is_some() {
+            out.push((idx, min_lo, max_hi));
+        }
+    }
+    Ok(out)
 }
 
 /// Emit a 4-side guarded separation disjunction between cut bboxes `a` and `b`
@@ -1214,6 +1560,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
     tech: &Tech,
     constraints: &mut Constraints<S>,
     uncond_probe: &mut Constraints<S>,
+    rows_at: &Ordered<String, i64>,
     base_footprints: &[Footprint],
     base_before: &[(Footprint, Shape)],
     base_clusters: &Clusters,
@@ -1240,16 +1587,36 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
     if arrayed_layers.is_empty() {
         return Ok(CrossClusters::default());
     }
-    let mut choice_tight: HashSet<(String, String)> = HashSet::new();
+    let mut choice_can_two: HashSet<(String, String)> = HashSet::new();
     for c in all_choices {
         for (v, cuts) in &c.members {
             for cut_name in cuts {
-                if array_rule::arrayed(tech, cut_name) {
-                    choice_tight.insert((v.clone(), cut_name.clone()));
+                if !array_rule::arrayed(tech, cut_name) {
+                    continue;
+                }
+                let can_two = c.options.iter().any(|opt| {
+                    opt.iter().any(|(cut, w)| {
+                        cut == cut_name && *w != Way::One && !c.left_out.contains(w)
+                    })
+                });
+                if can_two {
+                    choice_can_two.insert((v.clone(), cut_name.clone()));
                 }
             }
         }
     }
+    let x_anchors: Vec<&str> = rows_at
+        .iter()
+        .map(|(k, _)| k.as_str())
+        .filter(|k| k.starts_with("$frame."))
+        .collect();
+    let y_anchors: Vec<&str> = rows_at
+        .iter()
+        .map(|(k, _)| k.as_str())
+        .filter(|k| k.starts_with("$row."))
+        .collect();
+    let x_anchor_diff = anchor_diffs(uncond_probe, &x_anchors)?;
+    let y_anchor_diff = anchor_diffs(uncond_probe, &y_anchors)?;
     let mut result = CrossClusters::default();
     let mut and_id = 0usize;
     let mut and_cache: HashMap<Vec<usize>, String> = HashMap::new();
@@ -1288,8 +1655,9 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         let base_gb = precompute_boxes(uncond_probe, &base_grown_req)?;
         for (idx, (name, fs)) in base_meta.into_iter().enumerate() {
             let ext = cut_extent(&fs);
-            let is_tight = array_rule::tight(&fs, array_space)
-                || choice_tight.contains(&(name.clone(), layer.clone()));
+            let fixed_tight = array_rule::tight(&fs, array_space);
+            let can_be_tight =
+                fixed_tight || choice_can_two.contains(&(name.clone(), layer.clone()));
             vias.push(ClusterVia {
                 name,
                 owner_alt: None,
@@ -1300,10 +1668,14 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 cut_count: fs.len() as i128,
                 extent: ext,
                 is_array: ext as i128 >= array_cuts,
-                is_tight,
+                fixed_tight,
+                can_be_tight,
                 bbox: base_boxes_req[idx].0.clone(),
+                grown_bbox: base_grown_req[idx].0.clone(),
                 bbox_bounds: base_bb[idx],
                 grown_bounds: base_gb[idx],
+                x_rel: Vec::new(),
+                y_rel: Vec::new(),
             });
         }
         let drawn_offset = vias.len();
@@ -1320,10 +1692,14 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 cut_count: g.footprints.len() as i128,
                 extent: ext,
                 is_array: g.is_array,
-                is_tight: g.crowded,
+                fixed_tight: g.crowded,
+                can_be_tight: g.crowded,
                 bbox: base_boxes_req[idx].0.clone(),
+                grown_bbox: base_grown_req[idx].0.clone(),
                 bbox_bounds: base_bb[idx],
                 grown_bounds: base_gb[idx],
+                x_rel: Vec::new(),
+                y_rel: Vec::new(),
             });
         }
 
@@ -1353,8 +1729,12 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             let gb = precompute_boxes(probe, &req_gb)?;
             for (idx, (name, fs)) in meta.into_iter().enumerate() {
                 let ext = cut_extent(&fs);
-                let is_tight = array_rule::tight(&fs, array_space)
-                    || choice_tight.contains(&(name.clone(), layer.clone()));
+                let fixed_tight = array_rule::tight(&fs, array_space);
+                let can_be_tight =
+                    fixed_tight || choice_can_two.contains(&(name.clone(), layer.clone()));
+                let grown = &req_gb[idx].0;
+                let x_rel = anchor_rel(probe, &x_anchors, &grown.x0, &grown.x1)?;
+                let y_rel = anchor_rel(probe, &y_anchors, &grown.y0, &grown.y1)?;
                 vias.push(ClusterVia {
                     name,
                     owner_alt: Some(n),
@@ -1365,13 +1745,62 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     cut_count: fs.len() as i128,
                     extent: ext,
                     is_array: ext as i128 >= array_cuts,
-                    is_tight,
+                    fixed_tight,
+                    can_be_tight,
                     bbox: req_bb[idx].0.clone(),
+                    grown_bbox: grown.clone(),
                     bbox_bounds: bb[idx],
                     grown_bounds: gb[idx],
+                    x_rel,
+                    y_rel,
                 });
             }
         }
+
+        let in_base_clusters = |va: &ClusterVia, vb: &ClusterVia| -> bool {
+            if va.is_before || vb.is_before {
+                let (before_v, routed_v) = if va.is_before { (va, vb) } else { (vb, va) };
+                base_clusters
+                    .before
+                    .get(&(routed_v.name.clone(), layer.clone()))
+                    .is_some_and(|b| before_v.before_holders.is_subset(&b.holders))
+            } else {
+                base_clusters.pairs.contains(&(
+                    layer.clone(),
+                    BTreeSet::from([va.name.clone(), vb.name.clone()]),
+                ))
+            }
+        };
+        let mut vias_near = |i: usize, j: usize| -> Result<bool, Error> {
+            let (va, vb) = (&vias[i], &vias[j]);
+            if !via_compatible(va, vb) || !boxes_near(&va.grown_bounds, &vb.grown_bounds, past) {
+                return Ok(false);
+            }
+            match (va.owner_alt, vb.owner_alt) {
+                (None, None) => Ok(!separated_by_diffs(
+                    uncond_probe,
+                    &va.grown_bbox,
+                    &vb.grown_bbox,
+                    past,
+                )?),
+                (Some(a), Some(b)) if a == b => Ok(!separated_by_diffs(
+                    &mut probes[probe_of[&a]],
+                    &va.grown_bbox,
+                    &vb.grown_bbox,
+                    past,
+                )?),
+                (None, Some(a)) | (Some(a), None) => Ok(!separated_by_diffs(
+                    &mut probes[probe_of[&a]],
+                    &va.grown_bbox,
+                    &vb.grown_bbox,
+                    past,
+                )?),
+                (Some(_), Some(_)) => {
+                    Ok(!(anchors_apart(&va.x_rel, &vb.x_rel, &x_anchor_diff, past)
+                        || anchors_apart(&va.y_rel, &vb.y_rel, &y_anchor_diff, past)))
+                }
+            }
+        };
 
         let mut witnesses: Ordered<(usize, usize), Vec<BTreeSet<usize>>> = Ordered::new();
         let record_witness = |witnesses: &mut Ordered<(usize, usize), Vec<BTreeSet<usize>>>,
@@ -1379,6 +1808,13 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                               b: usize,
                               w: BTreeSet<usize>| {
             let key = if a < b { (a, b) } else { (b, a) };
+            // An empty witness whose pair is NOT in `D_uncond`'s
+            // `base_clusters` is unenforced in base lowering; never record it,
+            // lest `∅ ⊆ W` subsume real non-empty bridge witnesses before
+            // projection discards empty witnesses.
+            if w.is_empty() && !in_base_clusters(&vias[key.0], &vias[key.1]) {
+                return;
+            }
             let list = witnesses.setdefault(key, Vec::new);
             if list.iter().any(|existing| existing.is_subset(&w)) {
                 return;
@@ -1396,9 +1832,13 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 if i == j || (vias[i].is_before && vias[j].is_before) {
                     continue;
                 }
-                if via_compatible(&vias[i], &vias[j])
-                    && boxes_near(&vias[i].grown_bounds, &vias[j].grown_bounds, past)
+                if vias[i].owner_alt.is_none()
+                    && vias[j].owner_alt.is_none()
+                    && !in_base_clusters(&vias[i], &vias[j])
                 {
+                    continue;
+                }
+                if vias_near(i, j)? {
                     let mut w = BTreeSet::new();
                     if let Some(a) = vias[i].owner_alt {
                         w.insert(a);
@@ -1419,9 +1859,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
         let mut adj: Vec<Vec<usize>> = vec![Vec::new(); blocks.len()];
         for (bi, &vi) in blocks.iter().enumerate() {
             for (bj, &vj) in blocks.iter().enumerate().skip(bi + 1) {
-                if via_compatible(&vias[vi], &vias[vj])
-                    && boxes_near(&vias[vi].grown_bounds, &vias[vj].grown_bounds, past)
-                {
+                if vias_near(vi, vj)? {
                     adj[bi].push(bj);
                     adj[bj].push(bi);
                 }
@@ -1540,45 +1978,27 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             }
         }
 
-        if !witnesses.is_empty() {
-            result.held.gaps.insert(layer.clone(), (array_space, past));
-            for v in &vias {
-                if !v.is_before && v.is_tight {
-                    result.held.tight.insert((v.name.clone(), layer.clone()));
-                }
-            }
-        }
-
+        let mut held_vias: HashSet<String> = HashSet::new();
+        let mut projected_witnesses: Vec<(usize, usize, Vec<BTreeSet<usize>>)> = Vec::new();
         for (&(i, j), wlist) in witnesses.iter() {
             let (va, vb) = (&vias[i], &vias[j]);
-            let req_gap = if va.is_tight || vb.is_tight || va.before_crowded || vb.before_crowded {
-                past
-            } else {
-                i128::from(array_space)
-            };
+            let req_gap =
+                if va.can_be_tight || vb.can_be_tight || va.before_crowded || vb.before_crowded {
+                    past
+                } else {
+                    i128::from(array_space)
+                };
+            let mut non_empty: Vec<BTreeSet<usize>> = Vec::new();
             for w in wlist {
                 if w.is_empty() {
                     // Unconditional base/before pair: already held by `D_uncond`.
                     continue;
                 }
+                non_empty.push(w.clone());
                 // Check if already enforced in `D_uncond` or in a single local's
                 // own clusters (so we never duplicate an existing array order).
                 let already = match (va.owner_alt, vb.owner_alt) {
-                    (None, None) => {
-                        if va.is_before || vb.is_before {
-                            let (before_v, routed_v) =
-                                if va.is_before { (va, vb) } else { (vb, va) };
-                            base_clusters
-                                .before
-                                .get(&(routed_v.name.clone(), layer.clone()))
-                                .is_some_and(|b| before_v.before_holders.is_subset(&b.holders))
-                        } else {
-                            base_clusters.pairs.contains(&(
-                                layer.clone(),
-                                BTreeSet::from([va.name.clone(), vb.name.clone()]),
-                            ))
-                        }
-                    }
+                    (None, None) => in_base_clusters(va, vb),
                     (None, Some(a1)) | (Some(a1), None) => {
                         let (base_v, priv_v) = if va.owner_alt.is_none() {
                             (va, vb)
@@ -1620,6 +2040,8 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                         layer.clone(),
                         BTreeSet::from([va.name.clone(), vb.name.clone()]),
                     ));
+                    held_vias.insert(va.name.clone());
+                    held_vias.insert(vb.name.clone());
                     continue;
                 }
                 let w_alts: Vec<usize> = w.iter().copied().collect();
@@ -1689,14 +2111,25 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     out,
                 )?;
             }
+            if !non_empty.is_empty() {
+                projected_witnesses.push((i, j, non_empty));
+            }
+        }
+        if !held_vias.is_empty() {
+            result.held.gaps.insert(layer.clone(), (array_space, past));
+            for v in &vias {
+                if !v.is_before && v.can_be_tight && held_vias.contains(&v.name) {
+                    result.held.tight.insert((v.name.clone(), layer.clone()));
+                }
+            }
         }
 
         result.layers.push(LayerClusters {
             layer,
-            array_cuts,
             array_space,
             past,
             vias,
+            witnesses: projected_witnesses,
         });
     }
     Ok(result)
@@ -1707,80 +2140,25 @@ impl CrossClusters {
     /// so `decided.clusters` matches the materialized plain graph.
     pub(crate) fn project(&self, active_set: &HashSet<usize>, out: &mut Clusters) {
         for lc in &self.layers {
-            let active_idx: Vec<usize> = (0..lc.vias.len())
-                .filter(|&i| lc.vias[i].owner_alt.is_none_or(|a| active_set.contains(&a)))
-                .collect();
-            let mut active_pairs: BTreeSet<(usize, usize)> = BTreeSet::new();
-            for &i in &active_idx {
-                if !lc.vias[i].is_array {
-                    continue;
-                }
-                for &j in &active_idx {
-                    if i == j || (lc.vias[i].is_before && lc.vias[j].is_before) {
-                        continue;
-                    }
-                    if boxes_near(&lc.vias[i].grown_bounds, &lc.vias[j].grown_bounds, lc.past) {
-                        active_pairs.insert(if i < j { (i, j) } else { (j, i) });
-                    }
-                }
-            }
-            let blocks: Vec<usize> = active_idx
+            let active_pairs: Vec<(usize, usize)> = lc
+                .witnesses
                 .iter()
-                .copied()
-                .filter(|&i| lc.vias[i].extent >= 2)
+                .filter_map(|(i, j, wlist)| {
+                    wlist
+                        .iter()
+                        .any(|w| w.iter().all(|a| active_set.contains(a)))
+                        .then_some((*i, *j))
+                })
                 .collect();
-            let mut adj: Vec<Vec<usize>> = vec![Vec::new(); blocks.len()];
-            let mut edges: Vec<(usize, usize)> = Vec::new();
-            for (bi, &vi) in blocks.iter().enumerate() {
-                for (bj, &vj) in blocks.iter().enumerate().skip(bi + 1) {
-                    if boxes_near(
-                        &lc.vias[vi].grown_bounds,
-                        &lc.vias[vj].grown_bounds,
-                        lc.past,
-                    ) {
-                        adj[bi].push(bj);
-                        adj[bj].push(bi);
-                        edges.push((bi, bj));
-                    }
-                }
-            }
-            let mut comp_of: Vec<Option<usize>> = vec![None; blocks.len()];
-            let mut comp_counts: Vec<i128> = Vec::new();
-            for start in 0..blocks.len() {
-                if comp_of[start].is_some() {
-                    continue;
-                }
-                let cid = comp_counts.len();
-                let mut stack = vec![start];
-                comp_of[start] = Some(cid);
-                let mut count = 0i128;
-                while let Some(u) = stack.pop() {
-                    count += lc.vias[blocks[u]].cut_count;
-                    for &w in &adj[u] {
-                        if comp_of[w].is_none() {
-                            comp_of[w] = Some(cid);
-                            stack.push(w);
-                        }
-                    }
-                }
-                comp_counts.push(count);
-            }
-            for (bi, bj) in edges {
-                let cid = comp_of[bi].expect("assigned component");
-                if comp_counts[cid] >= lc.array_cuts * lc.array_cuts {
-                    let (vi, vj) = (blocks[bi], blocks[bj]);
-                    if !(lc.vias[vi].is_before && lc.vias[vj].is_before) {
-                        active_pairs.insert(if vi < vj { (vi, vj) } else { (vj, vi) });
-                    }
-                }
-            }
             if active_pairs.is_empty() {
                 continue;
             }
             out.gaps.insert(lc.layer.clone(), (lc.array_space, lc.past));
-            for &i in &active_idx {
-                let v = &lc.vias[i];
-                if !v.is_before && v.is_tight {
+            for v in &lc.vias {
+                if !v.is_before
+                    && v.fixed_tight
+                    && v.owner_alt.is_none_or(|a| active_set.contains(&a))
+                {
                     out.tight.insert((v.name.clone(), lc.layer.clone()));
                 }
             }
@@ -1809,3 +2187,7 @@ impl CrossClusters {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "site_orders_tests.rs"]
+mod tests;
