@@ -815,8 +815,8 @@ message RoomTaken {
   // What narrowed the choice's ways, by whether its options take all three
   // ways (`AUTO`) or fewer than three (`STATED`), as a layout statement
   // narrows it (`two_cuts`, `single_cuts`'s `at`) or as a drawing request's
-  // decision may restrict it with no statement (`stated` records whether a
-  // layout statement supplied the restriction). 2 was the retired heuristic
+  // decision may restrict it (`stated` is true when the first request's cut
+  // statements name every via drawn in the room). 2 was the retired heuristic
   // mode's two, which `cut_choices("heuristic")` stated.
   enum Mode {
     reserved 2;
