@@ -9,7 +9,8 @@
 //!         --descriptors=<FileDescriptorSet> --parameters-type=<full name>
 //!         --requirements-type=<full name> --block=<BlockUnderTest>
 //!         --stages=<n> [--unsimulated=<kind>]... [--defer-layout]
-//!         [--test=test_<name>]... (--type=<name>=<description>... --requests=<name>=<path>...
+//!         [--test=test_<name>]... [--look=<name.look>]
+//!         (--type=<name>=<description>... --requests=<name>=<path>...
 //!          --inputs=<name>=<path>...
 //!          | --checked=<path>)
 //!
@@ -26,6 +27,18 @@
 //! instantiates no type, plans no call: given no `--type`, it writes an
 //! empty file to `--checked` once the files check, so that its action has
 //! an output.
+//!
+//! Given a look, `--look=<name.look>`, it plans a pool of the look's own
+//! (proposals/looks.md, step 8): it reads and checks the bench and the spec
+//! as above, then the look against them as the look's check does
+//! (`spec_format::check_look`), which types the bench by what each query's
+//! measures reach and holds that its conditions sweep the axes that they
+//! read; it lowers each query that states `simulate` to a test with no
+//! expectations (`spec_lowered`), and plans those tests by the planner's
+//! code, each call `<query>/<index>/<measure>/<sample>`, in place of the
+//! spec's, of a query that states `seeds` only the samples that they keep,
+//! each by its place in the whole population (`plan::plan_kept`). The lowered tests are never read or checked as a spec's. It takes
+//! none of a check's filters, `--test`, `--unsimulated` and `--defer-layout`.
 //!
 //!     spec_runner advance --previous=<plan> --first=<name>=<requests>...
 //!         --first-inputs=<name>=<compile_inputs>...
@@ -98,11 +111,13 @@ use std::process::ExitCode;
 
 use buffa::Message;
 use preparation_rust_proto::ledare::spec::Preparation;
-use spec_format::MeasurementType;
+use spec_format::model::query;
+use spec_format::{Diagnostic, File, MeasurementType, Sources, check_look, read_look};
+use spec_lowered::Lowered;
 use spec_runner::encode::{calls_bytes, encoded};
 use spec_runner::figures::{ExpectedResults, Extracted};
 use spec_runner::load::{Block, Loaded, Text, loaded};
-use spec_runner::plan::{Check, plan, validate_block_pdks};
+use spec_runner::plan::{Check, is_extracted, plan_kept, validate_block_pdks};
 use spec_runner::protocol;
 use spec_runner::report::{Shard, report};
 use spec_runner::rounds::{First, advances, collected, extractions, gathered};
@@ -274,6 +289,64 @@ fn selected(loaded: &mut Loaded, flags: &Flags) -> Result<(), String> {
     Ok(())
 }
 
+/// The tests of a pool of a look's own (proposals/looks.md, step 8): the
+/// look at `path`, read and checked against `loaded`'s bench, spec and
+/// schema as the look's check does (`check_look`), which types the bench by
+/// what each query's measures reach and holds that its conditions sweep the
+/// axes that they read, and each of its queries that simulates lowered to a
+/// test with no expectations (`spec_lowered`), beside the look's formulas
+/// and the seeds that each keeps;
+/// or every diagnostic, each at its place in its file. The sources that the
+/// check holds are what the look reads, of a pool of its own, of the
+/// extracted netlist where the block under test is: the look's target's are
+/// its own check's to hold (`<name>_check`), so that the pool's planning
+/// reads nothing of them.
+fn lowered_look(loaded: &Loaded, path: &str) -> Result<Lowered, Vec<String>> {
+    let one = |why: String| vec![why];
+    let look_text = text(path).map_err(one)?;
+    let bench_text = text(&loaded.bench_file).map_err(one)?;
+    let spec_text = text(&loaded.spec_file).map_err(one)?;
+    let render = |diagnostics: &[Diagnostic]| -> Vec<String> {
+        diagnostics
+            .iter()
+            .map(|diagnostic| match diagnostic.file {
+                File::Bench => diagnostic.render(&loaded.bench_file, &bench_text),
+                File::Spec => diagnostic.render(&loaded.spec_file, &spec_text),
+                File::Look => diagnostic.render(path, &look_text),
+            })
+            .collect()
+    };
+    let look = read_look(&look_text).map_err(|errors| render(&errors))?;
+    let reads = |test: bool| {
+        look.queries.iter().any(|asked| match &asked.source {
+            Some(query::Source::Test(_)) => test,
+            Some(query::Source::Activity(_)) => !test,
+            _ => false,
+        })
+    };
+    let sources = Sources {
+        spec: reads(true),
+        electromigration: reads(false),
+        plans: true,
+        postlayout: is_extracted(&loaded.block),
+    };
+    let checked = check_look(&look, &loaded.bench, &loaded.spec, &loaded.schema, sources);
+    if !checked.diagnostics.is_empty() {
+        return Err(render(&checked.diagnostics));
+    }
+    spec_lowered::lowered(&look).map_err(|refused| {
+        let diagnostics: Vec<Diagnostic> = refused
+            .into_iter()
+            .map(|(at, message)| Diagnostic {
+                file: File::Look,
+                at,
+                message,
+            })
+            .collect();
+        render(&diagnostics)
+    })
+}
+
 /// The kinds of simulation that the target's checks leave out.
 fn unsimulated(flags: &Flags) -> Vec<String> {
     flags
@@ -319,26 +392,54 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
         ));
     }
     let mut loaded = read_checked(flags)?;
-    selected(&mut loaded, flags).map_err(one)?;
+    // A pool of a look's own plans the look's queries that simulate, in
+    // place of the spec's tests, and takes none of a check's filters.
+    let look = flags.optional("--look").map_err(one)?;
+    let lowered = match look {
+        Some(path) => {
+            if !flags.all("--test").is_empty()
+                || !flags.all("--unsimulated").is_empty()
+                || flags.switch(DEFER_LAYOUT)
+            {
+                return Err(one(
+                    "--look plans a pool of the look's own, which takes none of a check's filters: give no --test, --unsimulated or --defer-layout".to_string(),
+                ));
+            }
+            Some((lowered_look(&loaded, path)?, path))
+        }
+        None => {
+            selected(&mut loaded, flags).map_err(one)?;
+            None
+        }
+    };
     let block_pdks: Vec<String> = flags
         .all("--block-pdk")
         .into_iter()
         .map(str::to_string)
         .collect();
     validate_block_pdks(&loaded.spec, &block_pdks)?;
-    let planned = plan(&Check {
-        bench: &loaded.bench,
-        spec: &loaded.spec,
-        bench_file: &loaded.bench_file,
-        spec_file: &loaded.spec_file,
-        pool: loaded.pool.clone(),
-        types: &loaded.types,
-        block: &loaded.block,
-        messages: &loaded.messages,
-        stages,
-        unsimulated: &unsimulated(flags),
-        defers_layout: flags.switch(DEFER_LAYOUT),
-    })?;
+    // A look's queries' tests, each of the samples that its seeds keep.
+    let none = BTreeMap::new();
+    let (spec, spec_file, kept) = match &lowered {
+        Some((found, path)) => (&found.spec, *path, &found.seeds),
+        None => (&loaded.spec, loaded.spec_file.as_str(), &none),
+    };
+    let planned = plan_kept(
+        &Check {
+            bench: &loaded.bench,
+            spec,
+            bench_file: &loaded.bench_file,
+            spec_file,
+            pool: loaded.pool.clone(),
+            types: &loaded.types,
+            block: &loaded.block,
+            messages: &loaded.messages,
+            stages,
+            unsimulated: &unsimulated(flags),
+            defers_layout: flags.switch(DEFER_LAYOUT),
+        },
+        kept,
+    )?;
     for (name, planned_type) in planned {
         let requests = calls_bytes(&name, &planned_type.requests).map_err(one)?;
         write(&requested[&name], &requests).map_err(one)?;
@@ -572,6 +673,7 @@ fn run(arguments: &[String]) -> Result<(), Vec<String>> {
                     "--requests",
                     "--inputs",
                     "--checked",
+                    "--look",
                 ],
                 &[DEFER_LAYOUT],
             )
@@ -786,11 +888,57 @@ mod tests {
         ))
     }
 
-    /// `spec_runner report --extracted=<replayed.binpb>` validates every
-    /// replayed extraction against its call's declared result type and its
-    /// fields' stated units, both on the full spec and under `--test`.
-    #[test]
-    fn report_command_validates_replayed_extractions() {
+    /// The tests' spec: a test at the nominal condition and one at two
+    /// corners, each of the bench's one instance.
+    const SPEC: &str = r#"
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "good": test(
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, q("2 V/V"), label = "gain")],
+        ),
+        "bad": test(
+            conditions = corners("tt", "ss"),
+            measures = [gain := bench().gain],
+            expect = [at_least(gain.gain, q("2 V/V"), label = "gain")],
+        ),
+    },
+)
+"#;
+
+    /// What a check's command reads of its block, written into a directory
+    /// of its own, `name`'s: the bench, `spec`, the descriptors, the probe
+    /// type's description and the block under test; and the descriptors'
+    /// pool.
+    struct Written {
+        dir: std::path::PathBuf,
+        pool: Arc<DescriptorPool>,
+        bench_path: std::path::PathBuf,
+        spec_path: std::path::PathBuf,
+        desc_out: std::path::PathBuf,
+        type_out: std::path::PathBuf,
+        block_out: std::path::PathBuf,
+    }
+
+    impl Written {
+        /// The arguments that name them, of `plan` and `report` alike.
+        fn arguments(&self) -> Vec<String> {
+            vec![
+                format!("--bench={}", self.bench_path.display()),
+                format!("--spec={}", self.spec_path.display()),
+                format!("--descriptors={}", self.desc_out.display()),
+                "--parameters-type=ledare.runner_test.TestParameters".to_string(),
+                "--requirements-type=ledare.runner_test.TestRequirements".to_string(),
+                format!("--block={}", self.block_out.display()),
+                format!("--type=probe={}", self.type_out.display()),
+            ]
+        }
+    }
+
+    fn written(name: &str, spec: &str) -> Written {
         let runfiles = runfiles::Runfiles::create().expect("runfiles");
         let desc_path = runfiles
             .rlocation(std::env::var("RUNNER_TEST_DESCRIPTORS").expect("descriptors env"))
@@ -800,7 +948,7 @@ mod tests {
         let pool = Arc::new(DescriptorPool::new(fds).expect("pool"));
 
         let dir =
-            std::env::temp_dir().join(format!("ledare_spec_runner_replay_{}", std::process::id()));
+            std::env::temp_dir().join(format!("ledare_spec_runner_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("temp dir");
 
@@ -809,10 +957,6 @@ mod tests {
         let desc_out = dir.join("descriptors.binpb");
         let type_out = dir.join("probe.description.binpb");
         let block_out = dir.join("block.binpb");
-        let plan_out = dir.join("plan.binpb");
-        let extracted_out = dir.join("extracted.binpb");
-        let report_all_out = dir.join("report_all.txtpb");
-        let report_one_out = dir.join("report_one.txtpb");
 
         std::fs::write(
             &bench_path,
@@ -840,28 +984,7 @@ bench(
 "#,
         )
         .expect("bench");
-        std::fs::write(
-            &spec_path,
-            r#"
-spec(
-    no_dc_state = "none",
-    no_activity = "none",
-    no_steering = "none",
-    tests = {
-        "good": test(
-            measures = [gain := bench().gain],
-            expect = [at_least(gain.gain, q("2 V/V"), label = "gain")],
-        ),
-        "bad": test(
-            conditions = corners("tt", "ss"),
-            measures = [gain := bench().gain],
-            expect = [at_least(gain.gain, q("2 V/V"), label = "gain")],
-        ),
-    },
-)
-"#,
-        )
-        .expect("spec");
+        std::fs::write(&spec_path, spec).expect("spec");
         std::fs::write(&desc_out, &descriptors_bytes).expect("descriptors");
         std::fs::write(&type_out, description_bytes(&descriptors_bytes)).expect("description");
 
@@ -927,6 +1050,28 @@ spec(
             ..Default::default()
         };
         std::fs::write(&block_out, block.encode_to_vec()).expect("block");
+        Written {
+            dir,
+            pool,
+            bench_path,
+            spec_path,
+            desc_out,
+            type_out,
+            block_out,
+        }
+    }
+
+    /// `spec_runner report --extracted=<replayed.binpb>` validates every
+    /// replayed extraction against its call's declared result type and its
+    /// fields' stated units, both on the full spec and under `--test`.
+    #[test]
+    fn report_command_validates_replayed_extractions() {
+        let written = written("replay", SPEC);
+        let (dir, pool) = (written.dir.clone(), written.pool.clone());
+        let plan_out = dir.join("plan.binpb");
+        let extracted_out = dir.join("extracted.binpb");
+        let report_all_out = dir.join("report_all.txtpb");
+        let report_one_out = dir.join("report_one.txtpb");
         std::fs::write(&plan_out, Preparation::default().encode_to_vec()).expect("plan");
 
         let replayed = protocol::Responses {
@@ -1000,19 +1145,14 @@ spec(
         std::fs::write(&extracted_out, replayed.encode_to_vec()).expect("extracted");
 
         let base_args = |out: &std::path::Path| -> Vec<String> {
-            vec![
-                "report".to_string(),
-                format!("--bench={}", bench_path.display()),
-                format!("--spec={}", spec_path.display()),
-                format!("--descriptors={}", desc_out.display()),
-                "--parameters-type=ledare.runner_test.TestParameters".to_string(),
-                "--requirements-type=ledare.runner_test.TestRequirements".to_string(),
-                format!("--block={}", block_out.display()),
-                format!("--type=probe={}", type_out.display()),
+            let mut given = vec!["report".to_string()];
+            given.extend(written.arguments());
+            given.extend([
                 format!("--plan={}", plan_out.display()),
                 format!("--extracted={}", extracted_out.display()),
                 format!("--out={}", out.display()),
-            ]
+            ]);
+            given
         };
 
         run(&base_args(&report_all_out)).expect("report succeeds with errors recorded");
@@ -1044,5 +1184,129 @@ spec(
         assert!(!selected_text.contains("errors {"), "{selected_text}");
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// `spec_runner plan` of `look`'s pool of its own, of `written`'s check,
+    /// with `extra` arguments: the calls that it plans, by their ids, or
+    /// every error.
+    fn planned_look(written: &Written, look: &str, extra: &[&str]) -> Result<Vec<String>, String> {
+        let path = written.dir.join("own.look");
+        std::fs::write(&path, look).expect("look");
+        let requests = written.dir.join("requests.binpb");
+        let inputs = written.dir.join("inputs.binpb");
+        let mut given = vec!["plan".to_string()];
+        given.extend(written.arguments());
+        given.extend([
+            "--stages=1".to_string(),
+            format!("--look={}", path.display()),
+            format!("--requests=probe={}", requests.display()),
+            format!("--inputs=probe={}", inputs.display()),
+        ]);
+        given.extend(extra.iter().map(|found| found.to_string()));
+        run(&given).map_err(|errors| errors.join("\n"))?;
+        let bytes = std::fs::read(&requests).expect("requests");
+        let planned = protocol::Requests::decode_from_slice(&bytes).expect("decode");
+        Ok(planned.requests.into_iter().map(|found| found.id).collect())
+    }
+
+    /// Given a look, `plan` plans a pool of the look's own
+    /// (proposals/looks.md, step 8): each query that simulates lowered to a
+    /// test of its measures at its conditions, each call
+    /// `<query>/<index>/<measure>/<sample>`, a population's samples among
+    /// them, of a query's `seeds` those that they keep alone, and none of
+    /// the spec's tests or of the look's query of one.
+    #[test]
+    fn plan_of_a_look_plans_its_queries_that_simulate() {
+        let written = written("look", SPEC);
+        let look = r#"
+look(
+    queries = {
+        "read": query(test = "good", columns = [v("out")]),
+        "warm": query(
+            simulate = [bench().gain, spread := monte_carlo(bench().gain, samples = 2)],
+            conditions = temperatures(-40, 125),
+            columns = [v("out")],
+        ),
+        "nominal": query(simulate = [bench().gain]),
+        "kept": query(
+            simulate = [bench().gain, spread := monte_carlo(bench().gain, samples = 3)],
+            conditions = temperatures(-40, 125),
+            seeds = [2],
+        ),
+    },
+)
+"#;
+        // Of a query that keeps a seed, that sample alone of the
+        // population, by its place in it, and its call of no population.
+        assert_eq!(
+            planned_look(&written, look, &[]).expect("plans"),
+            [
+                "warm/0/gain/0",
+                "warm/0/spread/0",
+                "warm/0/spread/1",
+                "warm/1/gain/0",
+                "warm/1/spread/0",
+                "warm/1/spread/1",
+                "nominal/0/gain/0",
+                "kept/0/gain/0",
+                "kept/0/spread/1",
+                "kept/1/gain/0",
+                "kept/1/spread/1",
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&written.dir);
+    }
+
+    /// The look is checked as its check checks it before it is lowered, a
+    /// measure that a pool of the look's own plans from step 9 on is
+    /// refused, and so are a seed that no population has and a check's
+    /// filter.
+    #[test]
+    fn plan_of_a_look_refuses_what_it_cant_plan() {
+        let written = written("look_refused", SPEC);
+        let refused =
+            |look: &str, extra: &[&str]| planned_look(&written, look, extra).expect_err("refused");
+        let unknown = refused(
+            r#"look(queries = {"q": query(simulate = [bench().missing])})"#,
+            &[],
+        );
+        assert!(
+            unknown.contains("the bench has no measurement missing: its measurements are gain"),
+            "{unknown}"
+        );
+        let altered = refused(
+            r#"look(queries = {"q": query(simulate = [low := altered(bench().gain, output = "vdd")])})"#,
+            &[],
+        );
+        assert!(
+            altered.contains("own.look:1:")
+                && altered.contains("query q: low alters bench().gain, which a pool of the look's own plans from step 9 of proposals/looks.md on"),
+            "{altered}"
+        );
+        // A seed that no population has, which the look's check refuses
+        // alike, before anything plans.
+        let unmatched = refused(
+            r#"look(queries = {"q": query(simulate = [spread := monte_carlo(bench().gain, samples = 3)], seeds = [2, 9])})"#,
+            &[],
+        );
+        assert!(
+            unmatched.contains("own.look:1:")
+                && unmatched.contains(
+                    "query q's seeds keep sample 9, which no population of its calls has"
+                )
+                && !unmatched.contains("sample 2,"),
+            "{unmatched}"
+        );
+        let filtered = refused(
+            r#"look(queries = {"q": query(simulate = [bench().gain])})"#,
+            &["--test=test_good"],
+        );
+        assert!(
+            filtered.contains(
+                "--look plans a pool of the look's own, which takes none of a check's filters"
+            ),
+            "{filtered}"
+        );
+        let _ = std::fs::remove_dir_all(&written.dir);
     }
 }

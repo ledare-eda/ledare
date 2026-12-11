@@ -247,6 +247,34 @@ rust_test(
     ],
 )
 
+# The crate `spec_lowered`: a look's queries that simulate, lowered to a
+# spec's tests with no expectations (proposals/looks.md, step 8), which
+# `spec_runner plan` given a look plans in a pool of the look's own and the
+# look's program chooses the calls of (ledare/spec/look). Of the format's
+# crate alone, and apart from `spec_runner`, which sign-off's planners and
+# readers link, so that it changes none of them.
+rust_library(
+    name = "lowered",
+    srcs = [
+        "lowered.rs",
+        "lowered_tests.rs",
+    ],
+    crate_name = "spec_lowered",
+    edition = RUST_EDITION,
+    deps = ["//ledare/spec/format"],
+)
+
+# Milliseconds.
+rust_test(
+    name = "lowered_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":lowered",
+    edition = RUST_EDITION,
+)
+
 # The crate `spec_runner`: plans, rounds, extractions, expectations and
 # reports, on `spec_fixtures`' and `spec_decode`'s modules.
 rust_library(
@@ -305,12 +333,14 @@ rust_library(
     ],
 )
 
-# The runner as a spec check's actions run it.
+# The runner as a spec check's actions run it, and a pool of a look's own
+# (`spec_runner plan --look`).
 rust_binary(
     name = "spec_runner",
     srcs = ["main.rs"],
     edition = RUST_EDITION,
     deps = [
+        ":lowered",
         ":preparation_rust_proto",
         ":runner",
         "//ledare:build_decode_rust",

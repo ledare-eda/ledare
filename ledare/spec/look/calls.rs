@@ -6,6 +6,13 @@
 //! the check, the plan's listing and the tables choose alike, each through
 //! [`chosen_calls`], which refuses what the look's check refuses of its
 //! queries of tests and chooses by what it holds them to (`crate::selected`).
+//! And a query's calls that simulates, of the look's own pool (step 8): its
+//! test as `spec_lowered` lowers it, each condition of its conditions as the
+//! runner resolves them, each by its place among them, and each measure and
+//! sample of it as of a test's, `<query>/<index>/<measure>/<sample>`, which
+//! is the id that the pool's planner gives it; its `seeds` keep the samples
+//! that the pool plans (`spec_runner::plan::plan_kept`), as they keep those
+//! of a test's query that it exports.
 //!
 //! A test's calls are the conditions that `crate::selected` chooses: of
 //! those that the pool runs, on its netlist and its PDK
@@ -20,14 +27,13 @@
 //! case kept. Each call has its condition as written and as simulated,
 //! which differ where its instance states `at = pvt(...)`.
 
-use std::collections::HashMap;
-
 use pdk_rust_proto::ledare::Pdk;
 use spec_fixtures::conditions::{Condition, gradients, monte_carlo, overridden};
 use spec_fixtures::load::Loaded;
 use spec_format::model::{Bench, Look, Query, Spec, Test, measure, query};
 use spec_format::{At, Formulas};
-use spec_runner::plan::effective_samples;
+use spec_lowered::refused_seeds;
+use spec_runner::plan::{effective_samples, effective_test};
 
 use crate::{Fault, Pool, selected};
 
@@ -54,15 +60,33 @@ pub struct Call {
     pub seed: Option<u32>,
 }
 
-/// A test's query and the calls that it exports.
+/// A query and the calls that it exports: a test's query, of the spec's
+/// pool, or a query that simulates, of the look's own.
 #[derive(Clone, Debug)]
 pub struct Chosen<'l> {
     pub query: &'l Query,
+    /// The test whose calls it exports: of a test's query the spec's, and
+    /// of a query that simulates the test that it is lowered to
+    /// (`spec_lowered`), which is named as the query.
     pub test: &'l Test,
+    /// Whether its calls are of the look's own pool, of a query that
+    /// simulates.
+    pub own: bool,
     pub calls: Vec<Call>,
 }
 
-/// The spec and the bench that a look's test's queries read.
+/// What a look's queries that simulate are lowered to (`spec_lowered`): a
+/// test of each, of the look's formulas, and the look's file, as an error
+/// names it.
+#[derive(Clone, Copy)]
+pub struct Own<'l> {
+    pub spec: &'l Spec,
+    pub formulas: &'l Formulas,
+    pub file: &'l str,
+}
+
+/// The spec and the bench that a look's test's queries read, and its
+/// queries that simulate as they are lowered.
 #[derive(Clone, Copy)]
 pub struct Read<'l> {
     pub spec: &'l Spec,
@@ -70,26 +94,30 @@ pub struct Read<'l> {
     /// The spec's formulas, and its file as an error names it.
     pub formulas: &'l Formulas,
     pub spec_file: &'l str,
+    pub own: Own<'l>,
 }
 
 impl<'l> Read<'l> {
-    /// What `loaded` reads.
-    pub fn of(loaded: &'l Loaded) -> Read<'l> {
+    /// What `loaded` reads, and `own`, the look's queries that simulate.
+    pub fn of(loaded: &'l Loaded, own: Own<'l>) -> Read<'l> {
         Read {
             spec: &loaded.spec,
             bench: &loaded.bench,
             formulas: &loaded.spec_formulas,
             spec_file: &loaded.spec_file,
+            own,
         }
     }
 }
 
 /// The calls that each of `look`'s queries of a test exports, of the spec's
 /// pool that it reads, of `read`, on `pdk`, after layout where `extracted`,
-/// which runs what `pool` says of the spec's tests; and every fault of its
-/// queries of tests that the look's check gives (`crate::chosen`), and of a
-/// query's `seeds`, a sample that no population of its calls has. A query
-/// that faults is given no calls.
+/// which runs what `pool` says of the spec's tests; the calls of each of its
+/// queries that simulates, of the look's own pool, every condition of its
+/// test as `read.own` lowers it; and every fault of its queries of tests
+/// that the look's check gives (`crate::chosen`), of a query's conditions
+/// that don't resolve, and of a query's `seeds`, a sample that no
+/// population of its calls has. A query that faults is given no calls.
 pub fn chosen_calls<'l>(
     look: &'l Look,
     read: Read<'l>,
@@ -106,47 +134,75 @@ pub fn chosen_calls<'l>(
         extracted,
         pool,
     );
-    let (chosen, seeds) = calls_of(look, read, pdk, extracted, &found.conditions);
     let mut faults = found.faults;
+    let mut asked_calls = Vec::new();
+    for asked in &look.queries {
+        match &asked.source {
+            Some(query::Source::Test(named)) => {
+                let test = read
+                    .spec
+                    .tests
+                    .iter()
+                    .find(|found| found.name == named.name);
+                if let (Some(test), Some(conditions)) = (test, found.conditions.get(&asked.name)) {
+                    asked_calls.push((asked, test, false, conditions.clone()));
+                }
+            }
+            Some(query::Source::Simulate(_)) => {
+                // A query that `spec_lowered` refuses has no test.
+                let Some(test) = read
+                    .own
+                    .spec
+                    .tests
+                    .iter()
+                    .find(|found| found.name == asked.name)
+                else {
+                    continue;
+                };
+                // Every condition of its conditions, as its pool runs them,
+                // which no `after_layout` narrows.
+                match effective_test(test, read.own.formulas, read.own.file, pdk, extracted) {
+                    Ok(effective) => {
+                        let conditions = effective
+                            .run_indices
+                            .iter()
+                            .map(|&index| (index, effective.full_conditions[index].clone()))
+                            .collect();
+                        asked_calls.push((asked, test, true, conditions));
+                    }
+                    Err(why) => {
+                        faults.push((At::of(&asked.place), format!("query {}: {why}", asked.name)))
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let (chosen, seeds) = calls_of(read, pdk, extracted, asked_calls);
     faults.extend(seeds);
     (chosen, faults)
 }
 
-/// The calls of each of `look`'s queries of a test at each of its
-/// conditions in `conditions`, by the query's name, its index in the test's
-/// full list and the condition as the spec writes it (`crate::selected`):
-/// each measure's, `measure` keeping one, and each of its population's,
-/// `seeds` keeping those samples of a Monte Carlo population; and every
-/// fault of a query's `seeds`. A query that has none in `conditions` is
-/// skipped.
+/// The calls of each query of `asked`, its test, whether it is of the
+/// look's own pool, and each of its test's conditions that it exports, by
+/// its index in the test's full list and the condition as the test writes
+/// it (`crate::selected`, or every one of a query that simulates): each
+/// measure's, `measure` keeping one, and each of its population's, `seeds`
+/// keeping those samples of a Monte Carlo population; and every fault of a
+/// query's `seeds`.
+#[allow(clippy::type_complexity)]
 fn calls_of<'l>(
-    look: &'l Look,
     read: Read<'l>,
     pdk: &Pdk,
     extracted: bool,
-    conditions: &HashMap<String, Vec<(usize, Condition)>>,
+    asked: Vec<(&'l Query, &'l Test, bool, Vec<(usize, Condition)>)>,
 ) -> (Vec<Chosen<'l>>, Vec<Fault>) {
     let mut chosen = Vec::new();
     let mut faults = Vec::new();
-    for asked in &look.queries {
-        let Some(query::Source::Test(named)) = &asked.source else {
-            continue;
-        };
-        let Some(test) = read
-            .spec
-            .tests
-            .iter()
-            .find(|found| found.name == named.name)
-        else {
-            continue;
-        };
-        let Some(chosen_conditions) = conditions.get(&asked.name) else {
-            continue;
-        };
+    for (asked, test, own, chosen_conditions) in asked {
         let seeds: Option<&[u32]> = asked.seeds.as_option().map(|seeds| seeds.values.as_slice());
         let mut calls = Vec::new();
-        let mut populated = false;
-        for (index, written) in chosen_conditions {
+        for (index, written) in &chosen_conditions {
             let index = *index;
             for found in &test.measures {
                 if asked
@@ -163,7 +219,6 @@ fn calls_of<'l>(
                     .find(|instance| instance.name == found.instance.name);
                 let population = match &found.population {
                     Some(measure::Population::MonteCarlo(population)) => {
-                        populated = true;
                         let samples = effective_samples(test, found, extracted, &pdk.name)
                             .unwrap_or(population.samples);
                         monte_carlo(written, samples)
@@ -195,33 +250,42 @@ fn calls_of<'l>(
                 }
             }
         }
-        if let Some(seeds) = asked.seeds.as_option() {
-            let place = At::of(&seeds.place);
-            if !populated {
-                faults.push((
-                    place,
-                    format!(
-                        "query {}'s seeds keep samples of a Monte Carlo population, and test {}'s measures that it exports measure none",
-                        asked.name, test.name
+        // A test's query's seeds, held to the populations of the measures
+        // that it exports, as the pool runs them, by the check that
+        // `spec_lowered` holds a query's that simulates to before anything
+        // plans, so that a query of the look's own reaches here only where
+        // its seeds hold.
+        if let Some(seeds) = asked.seeds.as_option()
+            && !own
+        {
+            let samples: Vec<u32> = test
+                .measures
+                .iter()
+                .filter(|found| {
+                    asked
+                        .measure
+                        .as_option()
+                        .is_none_or(|kept| kept.name == found.name)
+                })
+                .filter_map(|found| match &found.population {
+                    Some(measure::Population::MonteCarlo(population)) => Some(
+                        effective_samples(test, found, extracted, &pdk.name)
+                            .unwrap_or(population.samples),
                     ),
-                ));
-            } else {
-                for seed in &seeds.values {
-                    if !calls.iter().any(|call| call.seed == Some(*seed)) {
-                        faults.push((
-                            place,
-                            format!(
-                                "query {}'s seeds keep sample {seed}, which no population of its calls has: a seed that matches no call is refused, so that a look can't come back empty by a misspelling",
-                                asked.name
-                            ),
-                        ));
-                    }
-                }
-            }
+                    _ => None,
+                })
+                .collect();
+            faults.extend(refused_seeds(
+                &asked.name,
+                seeds,
+                &samples,
+                &format!("test {}'s measures that it exports", test.name),
+            ));
         }
         chosen.push(Chosen {
             query: asked,
             test,
+            own,
             calls,
         });
     }

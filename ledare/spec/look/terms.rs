@@ -56,6 +56,19 @@ impl Term {
     }
 }
 
+/// What a look can do of a net inside the block that a call's type doesn't
+/// probe, which its simulation doesn't save, as the check and the tables
+/// say it: of a query that simulates, `own`, in the look's own pool, which
+/// saves none of its own before step 9 of the proposal, read another net;
+/// of a test's query, a query that simulates can save it.
+pub fn unsaved(own: bool) -> &'static str {
+    if own {
+        "a look's save of a net that its type doesn't probe comes in step 9 of proposals/looks.md: read a net that its type probes, or the fixture's"
+    } else {
+        "a query that simulates can save it (proposals/looks.md, step 9)"
+    }
+}
+
 /// The bare terms of `query`'s columns, in their order; a column that isn't
 /// one, which the format's check refuses, left out.
 pub fn terms(query: &Query) -> Vec<Term> {

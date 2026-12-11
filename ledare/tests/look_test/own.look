@@ -1,0 +1,26 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "warm": query(
+            simulate = [bench().current],
+            conditions = temperatures(40),
+            columns = [v("a"), i("VA")],
+            doc = """
+                The resistor's current at 40 degC, in a pool of the look's own: the session that the
+                block's check plans for its test keyed_statistic's nominal current there.
+            """,
+        ),
+        "sample": query(
+            simulate = [currents := monte_carlo(bench().current, samples = 12)],
+            columns = [i("VA")],
+            seeds = [3],
+            doc = """
+                One Monte Carlo sample of the resistor's current, the only one that the look's pool
+                plans: its session is the PDK's chunk of seeds that holds it, which the block's
+                check plans for its test statistic.
+            """,
+        ),
+    },
+)

@@ -386,6 +386,20 @@ pub fn effective_test(
 /// test reads it) and its compile inputs; or every reason that it can't plan
 /// them.
 pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
+    plan_kept(check, &BTreeMap::new())
+}
+
+/// As [`plan`], but of each test that `kept` names, by its name, of each
+/// Monte Carlo population only the samples whose seeds it lists, sample *k*
+/// seed *k*, each by its place in the whole population, which its call's id
+/// keeps, a call of no population planned whatever they are: a pool of a
+/// look's own, whose query's `seeds` choose the samples that it plans
+/// (proposals/looks.md, step 8; `spec_lowered`). A check's plan keeps every
+/// sample.
+pub fn plan_kept(
+    check: &Check,
+    kept: &BTreeMap<String, Vec<u32>>,
+) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
     // Each file's formulas, each converted or expanded once.
     let bench_formulas =
         Formulas::of(&check.bench.formulas, check.bench_file).map_err(|why| vec![why])?;
@@ -414,6 +428,7 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
             .collect(),
         lookups: LookupCache::new(),
         errors: Vec::new(),
+        kept,
     };
     let tests = checked(check.spec, check.unsimulated, check.defers_layout)
         .map_err(|why| vec![why])?
@@ -490,6 +505,9 @@ struct Planner<'c> {
     /// Memoized probe resolution across calls that share a fixture.
     lookups: LookupCache,
     errors: Vec<String>,
+    /// Of each test that keeps some samples alone, by its name, their seeds
+    /// (`plan_kept`).
+    kept: &'c BTreeMap<String, Vec<u32>>,
 }
 
 impl Planner<'_> {
@@ -520,13 +538,6 @@ impl Planner<'_> {
             ));
             return;
         };
-        if measurement.search && measurement.max_stages > check.stages {
-            self.errors.push(format!(
-                "{}/{index}/{}: {type_name} requires {} stages; BUILD allocates {}",
-                test.name, found.name, measurement.max_stages, check.stages
-            ));
-            return;
-        }
         let population = match &found.population {
             Some(measure::Population::MonteCarlo(population)) => {
                 monte_carlo(condition, mc_samples.unwrap_or(population.samples))
@@ -534,7 +545,30 @@ impl Planner<'_> {
             Some(measure::Population::Gradients(_)) => gradients(condition),
             None => vec![condition.clone()],
         };
-        for (sample, at) in population.iter().enumerate() {
+        // Each sample that the test keeps, by its place in the population:
+        // of a test that `kept` names, a call of no population, which has
+        // no seed, and each sample whose seed it lists; of any other, every
+        // one.
+        let kept = self.kept.get(&test.name);
+        let planned: Vec<(usize, &Condition)> = population
+            .iter()
+            .enumerate()
+            .filter(|(_, at)| kept.is_none_or(|seeds| at.sample == 0 || seeds.contains(&at.sample)))
+            .collect();
+        // A measure of which the test keeps no sample plans nothing, and
+        // takes no stage of the schedule; one that plans a call of a
+        // search takes its stages, whichever samples it plans.
+        if planned.is_empty() && kept.is_some() {
+            return;
+        }
+        if measurement.search && measurement.max_stages > check.stages {
+            self.errors.push(format!(
+                "{}/{index}/{}: {type_name} requires {} stages; BUILD allocates {}",
+                test.name, found.name, measurement.max_stages, check.stages
+            ));
+            return;
+        }
+        for (sample, at) in planned {
             let own = match instance.at.as_option() {
                 Some(over) => overridden(at, over),
                 None => at.clone(),

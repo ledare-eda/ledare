@@ -1,0 +1,27 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "slow": query(
+            simulate = [bench().decisions],
+            conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), v("outp"), v("outn")],
+            doc = """
+                The decisions at ss, 125 degC and a common mode of 0.8 of the supply, in a pool of
+                the look's own: a condition that the check's test decisions plans too, so that its
+                session is the check's.
+            """,
+        ),
+        "sample": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 30)],
+            columns = [v("clk"), v("outp"), v("outn")],
+            seeds = [17],
+            doc = """
+                Sample 17 of the check's test offset's population of 30, the only one that the
+                look's pool plans: its session is the PDK's chunk of seeds that holds it, which the
+                check plans too.
+            """,
+        ),
+    },
+)

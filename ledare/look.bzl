@@ -1,12 +1,13 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look as Bazel targets, `ledare_look` (proposals/looks.md, steps 3 to 5;
-"The target"): a look's file, which says which simulations of a block to read
-and which columns of their waveforms, checked against the block; the listing
-of its test's queries' calls of its pool's first planning round,
-`<name>_plan`; its tables, `<name>`; and `<name>_python`, which runs a
-script with PyArrow on them.
+"""A look as Bazel targets, `ledare_look` (proposals/looks.md, steps 3 to 5
+and 8; "The target"): a look's file, which says which simulations of a block
+to read and which columns of their waveforms, checked against the block; a
+pool of its own, of its queries that simulate, where its target `plans`; the
+listing of its queries' calls of each pool's first planning round, and of its
+own pool's sessions, `<name>_plan`; its tables, `<name>`; and
+`<name>_python`, which runs a script with PyArrow on them.
 
 It is a symbolic macro defined in package //ledare, beside ledare.bzl and not
 in it, as Bazel checks the references of a symbolic macro's targets from the
@@ -23,9 +24,9 @@ PDK's names, by the functions that ledare.bzl declares them by
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare:runfiles.bzl", "rlocationpath")
-load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "pool_files", "spec_data_of")
+load("//ledare/spec:simulation.bzl", "RunnerPoolInfo", "SimulationsInfo", "pool_files", "spec_data_of", "spec_pool")
 load(":block_info.bzl", "LedareBlockInfo", "check_process")
-load(":block_targets.bzl", "checks_name", "electromigration_pool_name", "postlayout_pool_name", "spec_pool_name")
+load(":block_targets.bzl", "block_under_test_files_name", "checks_name", "electromigration_pool_name", "extraction_name", "layout_name", "lvs_report_name", "postlayout_pool_name", "schematic_circuit_name", "spec_pool_name")
 load(":internal.bzl", "INTERNAL")
 load(":single_cpu.bzl", "single_cpu_action")
 
@@ -130,11 +131,17 @@ def _look_check_impl(ctx):
     given = _look_arguments(ctx, pool.unspliced_block_under_test)
 
     # The first planning round of the schematic's spec pool, its stage 0's
-    # simulations, where a test's query reads it and the round draws no
-    # layout: it plans, through each type's program, and solves nothing.
+    # simulations, where a test's query reads it, and of the look's own pool
+    # on the schematic, where the target plans one, each where the round
+    # draws no layout: it plans, through each type's program, and solves
+    # nothing.
     first = []
-    if "spec" in ctx.attr.reads and not _first_round_draws(info):
-        first = [ctx.attr.spec_pool[SimulationsInfo].simulations[0]]
+    own = []
+    if not _first_round_draws(info):
+        if "spec" in ctx.attr.reads:
+            first = [ctx.attr.spec_pool[SimulationsInfo].simulations[0]]
+        if ctx.attr.plans:
+            own = [ctx.attr.own_pool[SimulationsInfo].simulations[0]]
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
     single_cpu_action(
         ctx,
@@ -144,8 +151,11 @@ def _look_check_impl(ctx):
         ) + _selection_arguments(ctx, info) + [
             "--first-simulations=" + found.path
             for found in first
+        ] + [
+            "--own-first-simulations=" + found.path
+            for found in own
         ] + ["--out=" + out.path],
-        inputs = given.inputs + first,
+        inputs = given.inputs + first + own,
         outputs = [out],
         mnemonic = "LedareLookCheck",
         progress_message = "Checking %{label}",
@@ -166,6 +176,21 @@ def _read_pool(ctx):
     if "spec" not in ctx.attr.reads:
         return None
     return ctx.attr.postlayout_pool if ctx.attr.postlayout else ctx.attr.spec_pool
+
+def _own_pool(ctx):
+    """The pool of the look's own that its queries that simulate read, or None.
+
+    Args:
+      ctx: The rule's context, with `plans`, `postlayout`, `own_pool` and
+        `own_postlayout_pool`.
+
+    Returns:
+      The pool's target, of the extracted netlist where `postlayout`, else
+      of the schematic's; None of a look that plans no pool.
+    """
+    if not ctx.attr.plans:
+        return None
+    return ctx.attr.own_postlayout_pool if ctx.attr.postlayout else ctx.attr.own_pool
 
 def _selection_arguments(ctx, info):
     """The look's program's arguments that select the spec's tests that its pool runs.
@@ -199,20 +224,40 @@ def _selection_arguments(ctx, info):
 
 def _look_plan_impl(ctx):
     pool = _read_pool(ctx)
-    if not pool:
-        fail("%s: the look reads no test, and <name>_plan lists a test's query's calls: its other queries' listings come in later steps (proposals/looks.md, step 8)" % ctx.label)
-    runner = pool[RunnerPoolInfo]
+    own = _own_pool(ctx)
+    if not pool and not own:
+        fail("%s: the look reads no test and plans no pool, and <name>_plan lists the calls of a test's query and of a query that simulates: an activity's listing comes in a later step" % ctx.label)
+    runner = (pool or own)[RunnerPoolInfo]
     given = _look_arguments(ctx, runner.block_under_test)
-    first = pool[SimulationsInfo].simulations[0]
+
+    # Of each pool that a query reads, its first planning round's
+    # simulations, which plan and solve nothing; and of the look's own, its
+    # stage 0's index too, which its compile action writes, and the index
+    # of the block's spec pool's first round of the same netlist, against
+    # whose sessions the listing holds the look's.
+    first = [pool[SimulationsInfo].simulations[0]] if pool else []
+    owned = []
+    if own:
+        checked = ctx.attr.postlayout_pool if ctx.attr.postlayout else ctx.attr.spec_pool
+        owned = [
+            ("--own-first-simulations", own[SimulationsInfo].simulations[0]),
+            ("--own-first-compiled", own[SimulationsInfo].compiled[0]),
+            ("--check-first-compiled", checked[SimulationsInfo].compiled[0]),
+        ]
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
     single_cpu_action(
         ctx,
         runner = ctx.attr._look[DefaultInfo].files_to_run,
         args = ["plan"] + given.args + _selection_arguments(ctx, given.info) + [
-            "--first-simulations=" + first.path,
+            "--first-simulations=" + found.path
+            for found in first
+        ] + [
+            flag + "=" + found.path
+            for flag, found in owned
+        ] + [
             "--out=" + out.path,
         ],
-        inputs = given.inputs + [first],
+        inputs = given.inputs + first + [found for _, found in owned],
         outputs = [out],
         mnemonic = "LedareLookPlan",
         progress_message = "Listing the calls of %{label}",
@@ -222,22 +267,32 @@ def _look_plan_impl(ctx):
 def _look_tables_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pool = _read_pool(ctx)
+    own = _own_pool(ctx)
 
-    # The block under test of the pool that the tables read, else the
-    # schematic's, built alone, of a look that reads no test.
-    block = (pool or ctx.attr.spec_pool)[RunnerPoolInfo].block_under_test
+    # The block under test of the pool that the tables read, the spec's or
+    # the look's own, else the schematic's, built alone, of a look that
+    # reads neither.
+    block = (pool or own or ctx.attr.spec_pool)[RunnerPoolInfo].block_under_test
     given = _look_arguments(ctx, block)
     args = ["tables"] + given.args + _selection_arguments(ctx, info)
     inputs = list(given.inputs)
-    if pool:
-        found = pool[SimulationsInfo]
-        runner = pool[RunnerPoolInfo]
+
+    # Of the spec's pool that a test's query reads, `--manifest` and the
+    # others, and of the look's own, the same, each `--own-...`.
+    for read, prefix in [(pool, "--"), (own, "--own-")]:
+        if not read:
+            continue
+        found = read[SimulationsInfo]
+        runner = read[RunnerPoolInfo]
         files = pool_files(found)
 
         # The last round's plan orders the action after the removal of the
         # pool's stale results, as every reader outside the pool is
         # (stale_results.bzl).
-        args += ["--manifest=" + found.manifest.path, "--extracted=" + runner.extracted.path] + files.args
+        args += [prefix + "manifest=" + found.manifest.path, prefix + "extracted=" + runner.extracted.path] + [
+            prefix + argument.removeprefix("--")
+            for argument in files.args
+        ]
         inputs += [found.manifest, runner.extracted] + files.files
     out = ctx.actions.declare_directory(ctx.label.name)
     single_cpu_action(
@@ -290,6 +345,13 @@ _LOOK_ATTRS = {
     # The block's `<block>_<pdk>_electromigration_simulations`, of a look
     # that reads activities, whether the PDK lists its check.
     "electromigration_pool": attr.label(providers = [SimulationsInfo]),
+    # The look's own pool, `<name>_simulations`, of its queries that
+    # simulate, on the schematic, where its target plans one: the tables
+    # read it before layout, and the check its first planning round.
+    "own_pool": attr.label(providers = [RunnerPoolInfo, SimulationsInfo]),
+    # The look's own pool after layout, `<name>_postlayout_simulations`, of
+    # the extracted netlist, where its target plans one after layout.
+    "own_postlayout_pool": attr.label(providers = [RunnerPoolInfo, SimulationsInfo]),
     "pdk": attr.string(mandatory = True),
     "plans": attr.bool(),
     "postlayout": attr.bool(),
@@ -317,8 +379,10 @@ _LOOK_ATTRS = {
 # before layout, as it is before its children's forms are spliced into it,
 # its PDK's conditions and its schematic, and the sources that the target
 # states, and each test's query's terms and window against the first
-# planning round of the schematic's spec pool, where that round draws no
-# layout (ledare/spec/look). It solves nothing and draws nothing. What it
+# planning round of the schematic's spec pool, and each query's that
+# simulates against the look's own pool's on the schematic, each where that
+# round draws no layout (ledare/spec/look). It solves nothing and draws
+# nothing. What it
 # doesn't prove, the tables' action holds: a path inside the block that only
 # an extracted netlist has, the post-layout pool's or the spliced children's,
 # which it reports as left there, and what the round doesn't plan. Of the
@@ -333,11 +397,15 @@ _look_check_test = rule(
     attrs = _LOOK_ATTRS,
 )
 
-# A look's listing of its test's queries' calls, `<name>_plan`, `manual`:
-# each call with its id and its condition as written and as simulated, and
-# its first stage's simulations, of the first planning round of the spec
-# pool that the look reads. It solves nothing; after layout it builds what
-# that round needs, a layout, its extraction and its LVS.
+# A look's listing of its queries' calls, `<name>_plan`, `manual`: of its
+# test's queries and of its queries that simulate, each call with its id and
+# its condition as written and as simulated, and its first stage's
+# simulations, of the first planning round of the pool that it reads, the
+# block's spec pool or the look's own; and of the look's own pool, each of
+# its first round's sessions, by its request's digest, and whether its
+# digest and set of models are in the first round of the block's spec pool
+# of the same netlist. It solves nothing; after layout it builds what those rounds need,
+# a layout, its extraction and its LVS.
 _look_plan = rule(
     implementation = _look_plan_impl,
     executable = True,
@@ -345,8 +413,9 @@ _look_plan = rule(
 )
 
 # A look's tables, `<name>`, `manual`: a directory of Arrow IPC files of its
-# test's queries, of the spec pool that it reads, which it builds where it
-# isn't built (ledare/spec/look, tables.rs).
+# test's queries, of the spec pool that it reads, and of its queries that
+# simulate, of its own pool, each of which it builds where it isn't built
+# (ledare/spec/look, tables.rs).
 _look_tables = rule(
     implementation = _look_tables_impl,
     attrs = _LOOK_ATTRS,
@@ -361,6 +430,47 @@ def _ledare_look_impl(name, visibility, src, block, pdk, reads, plans, simulatio
     if simulation_stages < 1:
         fail("%s: simulation_stages is the stages of a pool of the look's own, 1 or more" % native.package_relative_label(name))
     checks = checks_name(block.name, pdk)
+
+    # A pool of the look's own, of its queries that simulate, where its
+    # target plans one: the spec pool's rule given the look, in the stages
+    # that the target states and with none of a check's filters, of what its
+    # block's check's pool takes, the circuit from the block's schematic, and
+    # the child forms of a variant that carries them, through the variant's
+    # `<name>_block_under_test_files`, which the rule reads where the
+    # variant carries forms alone (proposals/looks.md, step 8). The pool on
+    # the schematic is the check's first planning round's, and the tables'
+    # before layout; after layout, a second, of the extracted netlist, the
+    # block's layout, its extraction and its LVS, as its check after layout
+    # takes them, of which `<name>_plan` and the tables read.
+    own_pool = None
+    own_postlayout_pool = None
+    if plans:
+        own = dict(
+            stages = simulation_stages,
+            testonly = True,
+            block = block,
+            pdk = pdk,
+            look = src,
+            circuit = block.same_package_label(schematic_circuit_name(checks)),
+            tags = ["manual"],
+            visibility = visibility,
+        )
+        own_pool = name + "_simulations"
+        spec_pool(
+            name = own_pool,
+            base_block_under_test_files = block.same_package_label(block_under_test_files_name(block.name)),
+            splice = Label("//ledare/spec/dut:splice"),
+            **own
+        )
+        if postlayout:
+            own_postlayout_pool = name + "_postlayout_simulations"
+            spec_pool(
+                name = own_postlayout_pool,
+                layout = block.same_package_label(layout_name(checks)),
+                extraction = block.same_package_label(extraction_name(checks)),
+                lvs = block.same_package_label(lvs_report_name(checks)),
+                **own
+            )
     common = dict(
         testonly = True,
         src = src,
@@ -372,6 +482,8 @@ def _ledare_look_impl(name, visibility, src, block, pdk, reads, plans, simulatio
         spec_pool = block.same_package_label(spec_pool_name(checks)),
         postlayout_pool = block.same_package_label(postlayout_pool_name(checks)) if (postlayout and ("spec" in reads or plans)) else None,
         electromigration_pool = block.same_package_label(electromigration_pool_name(checks)) if "electromigration" in reads else None,
+        own_pool = ":" + own_pool if own_pool else None,
+        own_postlayout_pool = ":" + own_postlayout_pool if own_postlayout_pool else None,
         visibility = visibility,
     )
     _look_check_test(
@@ -416,15 +528,18 @@ ledare_look = macro(
     implementation = _ledare_look_impl,
     doc = """A look of a block on one of its PDKs: a `.look` file, which says which
 simulations to read and which columns of their waveforms (proposals/looks.md).
-Every target is `testonly`. `<name>_check`, a test that isn't `manual`, checks
-the file against the block, the sources that the target states and the first
-planning round of the block's spec pool, and solves and draws nothing;
-`<name>_plan`, `manual`, lists each test's query's calls of the first planning
-round of the pool that it reads; `<name>`, `manual`, is its tables, a
-directory of Arrow IPC files, which builds the pools that it reads; and
-`<name>_python`, `manual`, runs a Python script, or a line given with `-c`,
-with PyArrow and numpy and the tables' directory as its first argument
-(docs/looks.md).""",
+Every target is `testonly`. With `plans`, a pool of the look's own plans its
+queries that simulate, `<name>_simulations`, and after layout
+`<name>_postlayout_simulations`, each `manual`. `<name>_check`, a test that
+isn't `manual`, checks the file against the block, the sources that the target
+states and the first planning round of the block's spec pool and of the look's
+own, and solves and draws nothing; `<name>_plan`, `manual`, lists each query's
+calls of the first planning round of the pool that it reads, and the look's own
+pool's sessions, each with whether it is in the block's check's first round; `<name>`,
+`manual`, is its tables, a directory of Arrow IPC files, which builds the pools
+that it reads; and `<name>_python`, `manual`, runs a Python script, or a line
+given with `-c`, with PyArrow and numpy and the tables' directory as its first
+argument (docs/looks.md).""",
     attrs = {
         "block": attr.label(
             mandatory = True,

@@ -136,11 +136,23 @@ fn read(
     columns: &[Term],
     window: Option<Window>,
 ) -> Result<Vec<Row>, String> {
+    read_of(name, with_ac, columns, window, false)
+}
+
+/// `read`, of a call of the look's own pool where `own`.
+fn read_of(
+    name: &str,
+    with_ac: bool,
+    columns: &[Term],
+    window: Option<Window>,
+    own: bool,
+) -> Result<Vec<Row>, String> {
     let (stored, root) = stored(name, with_ac);
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
     let reading = Reading {
         call: &call,
+        own,
         stage: 0,
         place: 0,
         simulated: &simulated,
@@ -165,6 +177,31 @@ fn term(name: &str) -> Term {
         word: "v",
         name: name.to_string(),
     }
+}
+
+#[test]
+fn a_net_inside_the_block_that_no_probe_saves_is_refused_with_what_to_do() {
+    // Of a query that simulates, in the look's own pool, step 9's, which
+    // the check says of the first stage too; of a test's query, a query
+    // that simulates can save it.
+    let own = read_of("unsaved_own", false, &[term("DUT/tail")], None, true).unwrap_err();
+    assert!(
+        own.starts_with("call t/0/m/0's simulation 0 of stage 0 saves no v(DUT/tail): ")
+            && own.ends_with(
+                "; its type probes none; a look's save of a net that its type doesn't probe comes in step 9 of proposals/looks.md: read a net that its type probes, or the fixture's"
+            ),
+        "{own}"
+    );
+    let test = read_of("unsaved_test", false, &[term("DUT/tail")], None, false).unwrap_err();
+    assert!(
+        test.ends_with(
+            "; its type probes none; a query that simulates can save it (proposals/looks.md, step 9)"
+        ),
+        "{test}"
+    );
+    // A fixture's net that no plot holds says nothing of step 9.
+    let fixture = read_of("unsaved_net", false, &[term("nowhere")], None, true).unwrap_err();
+    assert!(!fixture.contains("step 9"), "{fixture}");
 }
 
 #[test]
@@ -221,6 +258,7 @@ fn a_plots_table_is_its_axis_and_its_columns_within_the_window() {
     let columns = [term("out")];
     let reading = Reading {
         call: &call,
+        own: false,
         stage: 0,
         place: 0,
         simulated: &simulated,

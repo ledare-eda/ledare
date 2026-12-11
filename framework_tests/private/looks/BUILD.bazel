@@ -86,4 +86,48 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# A pool of the look's own of the same block (proposals/looks.md, step 8;
+# "What a look simulates"): `bench().decisions` at ss, 125 degC and a common
+# mode of 0.8 of the supply, a condition that the check's test `decisions`
+# plans, and sample 17 of `monte_carlo(bench().offset, samples = 30)`, the
+# check's test `offset`'s population, which `seeds` keep, so that the pool
+# plans that one sample, each with the fixture's nets alone as columns:
+# each of its two sessions is the check's request, the second the PDK's
+# chunk of seeds that holds the sample. Its check plans its pool's first
+# round, which solves nothing. Its plan's listing says that the check plans
+# each session too, and with the check's pool built, building its tables
+# runs no `LedareSimulate`, as the build maps paths: a cache answers them.
+ledare_look(
+    name = "shared",
+    src = "shared.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+
+# The plan's listing says that the block's check plans the look's sessions
+# too, and the tables hold its two calls, of the look's own pool, with the
+# clock and both outputs of each transient. Seconds once the check's pool is
+# built, whose sessions a cache answers.
+py_test(
+    name = "shared_test",
+    size = "small",
+    srcs = ["shared_test.py"],
+    args = [
+        "$(rlocationpath :shared)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+        "$(rlocationpath :shared_plan)",
+    ],
+    data = [
+        ":shared",
+        ":shared_plan",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 license_check(name = "license_query")

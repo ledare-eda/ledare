@@ -408,11 +408,16 @@ programs through the Rust driver `//ledare/sim:driver` (`sim_driver`, bound via
 `_decode` for `kernel.py`), which links no simulator format or toolbox code. A
 spec check's pool is one name, a target of each planning round, which the runner
 plans, as a sign-off check's pool is its program's, declared by the number of
-stages that its block, or a variant of a block of more than one, states.
+stages that its block, or a variant of a block of more than one, states; a pool
+of a look's own is the spec pool's rule given the look, of its queries that
+simulate, declared by the number that the look's target states.
 [Details](decisions/netlists_and_simulation.md#running-bench-measurements-in-bazel)
 ("Bench measurements declare solver work before checks run.", "A solver session
-is keyed by its request: ..." and "In-process callers drive a PDK's two programs
-through a driver in Rust, `sim_driver`, ...");
+is keyed by its request: ...", "A pool's stages are declared by the number that
+its block or its variant states: ..." and "In-process callers drive a PDK's two
+programs through a driver in Rust, `sim_driver`, ...");
+[a look's own pool](decisions/specs.md#the-format-of-benches-and-specs) ("A
+query of a look's that simulates is planned in a pool of the look's own, ...");
 [vector names](decisions/netlists_and_simulation.md#the-simulator) ("A vector is
 identified by its plot's role, its quantity and its path; ...");
 [ngspice compile and solve programs](../../ledare/toolbox/ngspice/docs/decisions.md#compile-program-and-solve-program)

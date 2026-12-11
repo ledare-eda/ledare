@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The look's program (proposals/looks.md, steps 3 and 4): one binary of
+//! The look's program (proposals/looks.md, steps 3, 4 and 8): one binary of
 //! commands on one loading of a look's files, apart from the runner's. Each
 //! takes the look, its block's bench, spec, descriptors, messages' names,
 //! types and block under test, and the sources that its target states:
@@ -12,10 +12,14 @@
 //!     [--type=NAME=PATH ...] [--reads=spec] [--reads=electromigration]
 //!     [--plans] [--postlayout] [--test=test_<name> ...]
 //!     [--unsimulated=<kind> ...] [--defer-layout] [--layout] ...
-//! look check ... [--spliced] [--first-simulations=PATH] --out=PATH
-//! look plan ... --first-simulations=PATH --out=PATH
+//! look check ... [--spliced] [--first-simulations=PATH]
+//!     [--own-first-simulations=PATH] --out=PATH
+//! look plan ... [--first-simulations=PATH] [--own-first-simulations=PATH
+//!     --own-first-compiled=PATH --check-first-compiled=PATH] --out=PATH
 //! look tables ... [--manifest=PATH --compiled=PATH... --simulations=PATH...
 //!     --results=SET=DIR... --extracted=PATH]
+//!     [--own-manifest=PATH --own-compiled=PATH... --own-simulations=PATH...
+//!     --own-results=SET=DIR... --own-extracted=PATH]
 //!     --block-label=LABEL --pdk=NAME --out=DIR
 //! ```
 //!
@@ -30,14 +34,22 @@
 //!   block's spec pool before layout, before its children's forms are
 //!   spliced into it, which `--spliced` says its pool does, and, given the
 //!   first planning round of that pool, its stage 0's simulations, holds
-//!   each test's query's terms and window to them; it writes `--out`, a line
-//!   that says so and each path that it leaves to the look's tables.
-//! - `plan`, `<name>_plan`'s, writes `--out`, a listing of each test's
-//!   query's calls of the first planning round of the pool that it reads.
-//! - `tables`, `<name>`'s, writes the tables of the look's test's queries
-//!   into the directory `--out`, of the spec's pool that `--manifest`,
-//!   `--compiled`, `--simulations`, `--results` and `--extracted` give,
-//!   none of a look whose target reads no spec pool.
+//!   each test's query's terms and window to them, and given the look's own
+//!   pool's on the schematic (`--own-first-simulations`), each query's that
+//!   simulates to it; it writes `--out`, a line that says so and each path
+//!   that it leaves to the look's tables.
+//! - `plan`, `<name>_plan`'s, writes `--out`, a listing of each query's
+//!   calls of the first planning round of the pool that it reads, the
+//!   spec's or the look's own, and of the look's own pool's sessions of
+//!   that round, by its index (`--own-first-compiled`), each with whether
+//!   the index of the block's spec pool's first round of the same netlist
+//!   (`--check-first-compiled`) holds it too.
+//! - `tables`, `<name>`'s, writes the tables of the look's queries into the
+//!   directory `--out`: of its test's queries, of the spec's pool that
+//!   `--manifest`, `--compiled`, `--simulations`, `--results` and
+//!   `--extracted` give, none of a look whose target reads no spec pool;
+//!   and of its queries that simulate, of its own pool, which the same
+//!   flags give, each `--own-...`, none of a look that plans none.
 //!
 //! Each writes each diagnostic to stderr where it fails, and exits 1.
 
@@ -46,13 +58,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use buffa::Message;
+use index_rust_proto::ledare::sim::Compiled;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::load::{Block, Text};
 use spec_format::{MeasurementType, Sources};
 use spec_look::PoolFiles;
 use spec_look::tables::Given;
 
-const USAGE: &str = "usage: look check|plan|tables --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--test=test_<name> ...] [--unsimulated=<kind> ...] [--defer-layout] [--layout] [--spliced] [--first-simulations=PATH] [--manifest=PATH --compiled=PATH ... --simulations=PATH ... --results=SET=DIR ... --extracted=PATH --block-label=LABEL --pdk=NAME] --out=PATH";
+const USAGE: &str = "usage: look check|plan|tables --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--test=test_<name> ...] [--unsimulated=<kind> ...] [--defer-layout] [--layout] [--spliced] [--first-simulations=PATH] [--own-first-simulations=PATH] [--own-first-compiled=PATH --check-first-compiled=PATH] [--manifest=PATH --compiled=PATH ... --simulations=PATH ... --results=SET=DIR ... --extracted=PATH] [--own-manifest=PATH --own-compiled=PATH ... --own-simulations=PATH ... --own-results=SET=DIR ... --own-extracted=PATH] [--block-label=LABEL --pdk=NAME] --out=PATH";
 
 /// The flags that every command takes.
 const COMMON: &[&str] = &[
@@ -240,17 +253,25 @@ fn write(out: &str, contents: &str) -> Result<(), Vec<String>> {
     std::fs::write(out, contents).map_err(|error| vec![format!("{out}: {error}")])
 }
 
+/// The file that `flag` names, decoded, or none where it names none.
+fn optional_decoded<M: Message>(flags: &Flags, flag: &str) -> Result<Option<M>, String> {
+    flags.optional(flag)?.map(decoded).transpose()
+}
+
 fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
-    let flags = Flags::parse(arguments, &["--first-simulations"], &["--spliced"]).map_err(one)?;
+    let flags = Flags::parse(
+        arguments,
+        &["--first-simulations", "--own-first-simulations"],
+        &["--spliced"],
+    )
+    .map_err(one)?;
     let files = Files::of(&flags).map_err(one)?;
     let (look, bench, spec) = files.texts();
-    let round: Option<StageSimulations> = flags
-        .optional("--first-simulations")
-        .map_err(one)?
-        .map(decoded)
-        .transpose()
-        .map_err(one)?;
+    let round: Option<StageSimulations> =
+        optional_decoded(&flags, "--first-simulations").map_err(one)?;
+    let own_round: Option<StageSimulations> =
+        optional_decoded(&flags, "--own-first-simulations").map_err(one)?;
     let out = flags.one("--out").map_err(one)?;
     let left = spec_look::check(
         look,
@@ -261,11 +282,19 @@ fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
         flags.switch("--spliced"),
         &pool(&flags),
         round.as_ref(),
+        own_round.as_ref(),
     )?;
-    let planned = if round.is_some() {
-        ", and its test's queries against the first planning round of its spec pool"
-    } else {
-        ""
+    let planned = match (round.is_some(), own_round.is_some()) {
+        (true, true) => {
+            ", its test's queries against the first planning round of its spec pool, and its queries that simulate against its own pool's"
+        }
+        (true, false) => {
+            ", and its test's queries against the first planning round of its spec pool"
+        }
+        (false, true) => {
+            ", and its queries that simulate against the first planning round of its own pool"
+        }
+        (false, false) => "",
     };
     let mut written = format!(
         "{}: checked against its block's bench, spec and schematic{planned}\n",
@@ -282,11 +311,42 @@ fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
 
 fn plan_command(arguments: &[String]) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
-    let flags = Flags::parse(arguments, &["--first-simulations"], &[]).map_err(one)?;
+    let flags = Flags::parse(
+        arguments,
+        &[
+            "--first-simulations",
+            "--own-first-simulations",
+            "--own-first-compiled",
+            "--check-first-compiled",
+        ],
+        &[],
+    )
+    .map_err(one)?;
     let files = Files::of(&flags).map_err(one)?;
     let (look, bench, spec) = files.texts();
-    let round: StageSimulations =
-        decoded(flags.one("--first-simulations").map_err(one)?).map_err(one)?;
+    let round: Option<StageSimulations> =
+        optional_decoded(&flags, "--first-simulations").map_err(one)?;
+    // The look's own pool's first round, with its index and the block's
+    // check's of the same netlist, all three or none.
+    let own_simulations: Option<StageSimulations> =
+        optional_decoded(&flags, "--own-first-simulations").map_err(one)?;
+    let own_compiled: Option<Compiled> =
+        optional_decoded(&flags, "--own-first-compiled").map_err(one)?;
+    let checked: Option<Compiled> =
+        optional_decoded(&flags, "--check-first-compiled").map_err(one)?;
+    let own = match (&own_simulations, &own_compiled, &checked) {
+        (Some(simulations), Some(compiled), Some(checked)) => Some(spec_look::OwnRound {
+            simulations,
+            compiled,
+            checked,
+        }),
+        (None, None, None) => None,
+        _ => {
+            return Err(one(format!(
+                "--own-first-simulations, --own-first-compiled and --check-first-compiled are given together: {USAGE}"
+            )));
+        }
+    };
     let out = flags.one("--out").map_err(one)?;
     let listing = spec_look::plan(
         look,
@@ -295,7 +355,8 @@ fn plan_command(arguments: &[String]) -> Result<(), Vec<String>> {
         block(&flags).map_err(one)?,
         sources(&flags).map_err(one)?,
         &pool(&flags),
-        &round,
+        round.as_ref(),
+        own,
     )?;
     write(out, &listing)
 }
@@ -310,6 +371,11 @@ fn tables_command(arguments: &[String]) -> Result<(), Vec<String>> {
             "--simulations",
             "--results",
             "--extracted",
+            "--own-manifest",
+            "--own-compiled",
+            "--own-simulations",
+            "--own-results",
+            "--own-extracted",
             "--block-label",
             "--pdk",
         ],
@@ -318,25 +384,10 @@ fn tables_command(arguments: &[String]) -> Result<(), Vec<String>> {
     .map_err(one)?;
     let files = Files::of(&flags).map_err(one)?;
     let (look, bench, spec) = files.texts();
-    let paths = |flag: &str| flags.all(flag).into_iter().map(PathBuf::from).collect();
-    let mut results = Vec::new();
-    for value in flags.all("--results") {
-        let (set, directory) = value
-            .split_once('=')
-            .ok_or_else(|| one(format!("--results={value} isn't --results=<set>=<dir>")))?;
-        results.push((set.to_string(), PathBuf::from(directory)));
-    }
-    // A look that reads no test's pool is given none.
-    let stored = match flags.optional("--manifest").map_err(one)? {
-        Some(manifest) => Some(PoolFiles {
-            manifest: PathBuf::from(manifest),
-            compiled: paths("--compiled"),
-            simulations: paths("--simulations"),
-            results,
-            extracted: PathBuf::from(flags.one("--extracted").map_err(one)?),
-        }),
-        None => None,
-    };
+    // A look that reads no test's pool is given none, and one that plans
+    // none no pool of its own.
+    let stored = pool_files(&flags, "--").map_err(one)?;
+    let own_stored = pool_files(&flags, "--own-").map_err(one)?;
     let sources = sources(&flags).map_err(one)?;
     let selection = pool(&flags);
     let given = Given {
@@ -357,10 +408,47 @@ fn tables_command(arguments: &[String]) -> Result<(), Vec<String>> {
             block(&flags).map_err(one)?,
             sources,
             stored,
+            own_stored,
             &given,
             Path::new(out),
         )
     }
+}
+
+/// The files of a pool that `flags` give, each flag of `prefix`, `--` of the
+/// spec's pool and `--own-` of the look's own: its `manifest`, each stage's
+/// `compiled` index and `simulations`, its `results` by set and its
+/// `extracted` calls; none where it gives no manifest.
+fn pool_files(flags: &Flags, prefix: &str) -> Result<Option<PoolFiles>, String> {
+    let flag = |name: &str| format!("{prefix}{name}");
+    let Some(manifest) = flags.optional(&flag("manifest"))? else {
+        return Ok(None);
+    };
+    let paths = |name: &str| {
+        flags
+            .all(&flag(name))
+            .into_iter()
+            .map(PathBuf::from)
+            .collect()
+    };
+    let mut results = Vec::new();
+    for value in flags.all(&flag("results")) {
+        let (set, directory) = value.split_once('=').ok_or_else(|| {
+            format!(
+                "{}={value} isn't {}=<set>=<dir>",
+                flag("results"),
+                flag("results")
+            )
+        })?;
+        results.push((set.to_string(), PathBuf::from(directory)));
+    }
+    Ok(Some(PoolFiles {
+        manifest: PathBuf::from(manifest),
+        compiled: paths("compiled"),
+        simulations: paths("simulations"),
+        results,
+        extracted: PathBuf::from(flags.one(&flag("extracted"))?),
+    }))
 }
 
 fn main() -> ExitCode {

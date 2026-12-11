@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! What a pool's first planning round shows of a look's test's queries
-//! (proposals/looks.md, step 4; "The target"): each call's simulations of
-//! the first stage, by its id, of the schematic's spec pool, with their
-//! analyses and their probes, which the look's check holds each query's
-//! columns and window to, and which `<name>_plan` lists.
+//! What a pool's first planning round shows of a look's queries
+//! (proposals/looks.md, steps 4 and 8; "The target"): each call's
+//! simulations of the first stage, by its id, of the schematic's spec pool
+//! of a test's query, or of the look's own pool of a query that simulates,
+//! with their analyses and their probes, which the look's check holds each
+//! query's columns and window to, and which `<name>_plan` lists; and of the
+//! look's own pool, each session of the first stage, by its request's
+//! digest, and whether the block's spec pool of the same netlist plans it
+//! too, which `<name>_plan` lists.
 //!
 //! A call that the round doesn't plan, of a test that the check before
 //! layout leaves to the check after it, is held when the tables are
@@ -13,6 +17,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use index_rust_proto::ledare::sim::Compiled;
 use quantity_rust_proto::ledare::Quantity;
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 use spec_fixtures::conditions::Condition;
@@ -24,7 +29,7 @@ use spec_runner::stages::role;
 
 use crate::Fault;
 use crate::calls::{Chosen, shown};
-use crate::terms::{Window, terms};
+use crate::terms::{Window, terms, unsaved};
 
 /// A first round's simulations, by the call that planned them, each with
 /// its place among its call's.
@@ -59,14 +64,15 @@ impl<'r> Round<'r> {
     }
 }
 
-/// Each fault of `chosen`'s queries that `round`, the schematic's spec
-/// pool's first planning round, shows: a term inside the block that a
-/// call's simulation doesn't save, columns of calls that run noise alone,
-/// and a window of another axis than a call's analysis's, each at its
-/// query; a query's window at a call's condition as `window` gives it.
-/// Of a query of the bias point, none, as it reads no analysis's plot.
-pub fn held(
-    chosen: &[Chosen],
+/// Each fault of `chosen`'s queries that `round`, the first planning round
+/// of the pool that they read on the schematic, the spec's or the look's
+/// own, shows: a term inside the block that a call's simulation doesn't
+/// save, columns of calls that run noise alone, and a window of another
+/// axis than a call's analysis's, each at its query; a query's window at a
+/// call's condition as `window` gives it. Of a query of the bias point,
+/// none, as it reads no analysis's plot.
+pub fn held<'c, 'l: 'c>(
+    chosen: impl IntoIterator<Item = &'c Chosen<'l>>,
     round: &Round,
     window: impl Fn(&Query, &Condition) -> Result<Option<Window>, String>,
 ) -> Vec<Fault> {
@@ -123,10 +129,13 @@ pub fn held(
                         } else {
                             simulation.probes.join(", ")
                         };
+                        // A query that simulates reads only what its type
+                        // saves, until a look saves a net of its own.
+                        let save = unsaved(asked.own);
                         fault(
                             term.column(),
                             format!(
-                                "call {}'s simulation {position} of stage 0 saves no {}: its type probes {probes}; a query that simulates can save it (proposals/looks.md, step 9)",
+                                "call {}'s simulation {position} of stage 0 saves no {}: its type probes {probes}; {save}",
                                 call.id,
                                 term.column()
                             ),
@@ -206,18 +215,27 @@ fn analysis(found: &Analysis) -> String {
     }
 }
 
-/// `<name>_plan`'s listing of `chosen`'s queries of `round`, a pool's first
-/// planning round of `netlist`'s, `schematic` or `extracted`: each call
-/// with its id and its condition as written and as simulated, and its
-/// simulations of the first stage, their analyses and probes. A search's
-/// later stages are known only once it runs.
-pub fn listing(chosen: &[Chosen], round: &Round, netlist: &str) -> String {
+/// `<name>_plan`'s listing of `chosen`'s queries of `round`, the first
+/// planning round of the pool that they read, the spec's or the look's own,
+/// of `netlist`'s, `schematic` or `extracted`: each call with its id and its
+/// condition as written and as simulated, and its simulations of the first
+/// stage, their analyses and probes. A search's later stages are known only
+/// once it runs.
+pub fn listing<'c, 'l: 'c>(
+    chosen: impl IntoIterator<Item = &'c Chosen<'l>>,
+    round: &Round,
+    netlist: &str,
+) -> String {
     let mut out = String::new();
     for asked in chosen {
+        let pool = if asked.own {
+            "simulates in the look's own pool".to_string()
+        } else {
+            format!("test {}, the spec's pool", asked.test.name)
+        };
         out.push_str(&format!(
-            "query {}: test {}, the spec's pool of the {netlist} netlist, {} call{}\n",
+            "query {}: {pool} of the {netlist} netlist, {} call{}\n",
             asked.query.name,
-            asked.test.name,
             asked.calls.len(),
             if asked.calls.len() == 1 { "" } else { "s" }
         ));
@@ -253,4 +271,78 @@ pub fn listing(chosen: &[Chosen], round: &Round, netlist: &str) -> String {
         }
     }
     out
+}
+
+/// `<name>_plan`'s listing of the sessions of the look's own pool's first
+/// planning round of `netlist`'s, `schematic` or `extracted`: of its stage's
+/// simulations, `simulations`, and its index, `own`, which its compile
+/// action wrote, each session once, in the order of its first simulation,
+/// by its request's digest, which names it, with its set of models and the
+/// calls whose simulations it holds, and whether `checked`, the index of
+/// the block's spec pool's first round of the same netlist, holds a session
+/// of the same digest and set of models: what the listing knows, and no
+/// more. Whether a build solves a session is a cache's to say, which any
+/// build's session of the same request can answer where the build maps
+/// paths, the check's or an earlier look's (proposals/looks.md, "What a look
+/// simulates"). A search's later stages aren't planned yet.
+pub fn sessions(
+    simulations: &StageSimulations,
+    own: &Compiled,
+    checked: &Compiled,
+    netlist: &str,
+) -> Result<String, String> {
+    let planned: BTreeSet<(&str, &str)> = checked
+        .members
+        .iter()
+        .map(|member| (member.set.as_str(), member.session.as_str()))
+        .collect();
+    if own.simulations.len() != simulations.simulations.len() {
+        return Err(format!(
+            "the look's own pool's first round has {} simulations, of which its index locates {}",
+            simulations.simulations.len(),
+            own.simulations.len()
+        ));
+    }
+    // Each session, by its set and its digest, with its calls, in order.
+    let mut found: Vec<((&str, &str), Vec<&str>)> = Vec::new();
+    for (located, planned_one) in own.simulations.iter().zip(&simulations.simulations) {
+        let member = own.members.get(located.member as usize).ok_or_else(|| {
+            format!(
+                "the look's own pool's index has no member {}",
+                located.member
+            )
+        })?;
+        let key = (member.set.as_str(), member.session.as_str());
+        let call = planned_one.invocation.as_str();
+        match found.iter_mut().find(|(session, _)| *session == key) {
+            Some((_, calls)) => {
+                if !calls.contains(&call) {
+                    calls.push(call);
+                }
+            }
+            None => found.push((key, vec![call])),
+        }
+    }
+    let shared = found
+        .iter()
+        .filter(|(key, _)| planned.contains(key))
+        .count();
+    let mut out = format!(
+        "the look's own pool of the {netlist} netlist, stage 0: {} session{}, {shared} of them in the block's check's first round too, by its digest and set of models; a search's later stages are not yet planned\n",
+        found.len(),
+        if found.len() == 1 { "" } else { "s" }
+    );
+    for ((set, session), calls) in &found {
+        let checked = if planned.contains(&(*set, *session)) {
+            "in the block's check's first round too"
+        } else {
+            "not in the block's check's first round"
+        };
+        out.push_str(&format!(
+            "  session {session} ({set}), of call{} {}: {checked}\n",
+            if calls.len() == 1 { "" } else { "s" },
+            calls.join(", ")
+        ));
+    }
+    Ok(out)
 }

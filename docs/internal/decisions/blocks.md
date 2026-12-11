@@ -148,7 +148,10 @@ as a sweep's macro through //ledare/sweep:sweep.bzl (proposals/looks.md, step
 3): a look's `<name>_check` names its block's pools, private to the block's
 package, by labels that it derives from the block's and the PDK's names, by the
 functions of ledare/block_targets.bzl that ledare.bzl declares them by, which
-Bazel checks from //ledare; the block's own label, which the look's BUILD file
+Bazel checks from //ledare, and a look's pool of its own names so what it takes
+of the block, its circuit from its schematic, its
+`<name>_block_under_test_files` and after layout its layout, its extraction and
+its LVS report (step 8); the block's own label, which the look's BUILD file
 passes, it checks from that file's package, which the block's visibility grants
 (ledare/tests/look_test, whose analysis test holds that its look reaches a pool
 that a target of its own can't). Its `<name>_python` (step 5) is a `py_binary`
