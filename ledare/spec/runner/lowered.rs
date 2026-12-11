@@ -156,8 +156,9 @@ pub fn saved(look: &Look, asked: &Query) -> Vec<String> {
 /// sorted, so that the columns' order changes no simulation: each current
 /// of a path, `i("DUT/M1.d")`, that a column reads, itself or through the
 /// column formulas that it reads, a bare term or within an expression; none
-/// of a query of the bias point, whose capture no meter reaches, which the
-/// look's check refuses.
+/// of a query of the bias point, which plans no meter, as one would carry its
+/// pin's node out of the block's nets by which the capture's terms are bound;
+/// the look's check refuses it.
 pub fn metered(look: &Look, asked: &Query) -> Vec<String> {
     if asked.keep_bias_point {
         return Vec::new();

@@ -640,12 +640,14 @@ currents.
   PDKs. Sign-off's activities meter so (`em_plan.rs`, `metered_transient`).
 - **The meters reach the deck as a break's probe does**
   (decisions/netlists_and_simulation.md, "A break moves a device's terminal onto
-  a node of its own, ..."). The terminal is resolved to the pins that the deck
-  writes, after a device's fingers and a gradient's `_f<i>` cards are written.
-  Each module on the path gains each pin's node and, where it isn't a port
-  already, the node that the pin was on, as ports, in a copy of the module named
-  by its content, so that no instance off the path shares the edit; instances
-  whose edits are the same share one copy, which the break's `copied`
+  a node of its own, ..."). The meter is placed on the schematic device's
+  terminal before the writer expands a device under a gradient into its `_f<i>`
+  cards, which then draw through that one connection, each through its own
+  gate-shift source under a threshold gradient. Each module on the path gains
+  each pin's node and, where it isn't a port already, the node that the pin was
+  on, as ports, in a copy of the module named by its content, so that no
+  instance off the path shares the edit; instances whose edits are the same
+  share one copy, which the break's `copied`
   (`ledare/toolbox/ngspice/compile/adapt.rs`) refuses today. Instances' and
   devices' names stay as they were, so a Monte Carlo sample's draws, which
   `mismatch.rs` keys by the instance path, the device, the unit and the
@@ -688,14 +690,17 @@ currents.
   A pin's node is matched against the device's net as the block's schematic
   names it once its instances are flattened, as `net_names::net` strips the
   extraction's piece suffix and resolves no port through the instances. The term
-  is refused, by path and reason, of a finger that no place names, that two
-  places name, or whose pins don't match so, and of the drain or the source of a
-  device whose drain and source share a net (the StrongARM's MD7 to MD10), whose
-  gate and body are metered as any device's. A passive's cards are named by the
-  block's units (`Unit`), a record of which cards vary with it for mismatch: two
-  parallel passives of a kind take their cards by the order of their paths and
-  the cards', which says nothing of which card is whose, and a passive written
-  as cards in series would need a mapping of its ends. Of the StrongARM's M1's
+  is refused, by path and reason, of a device that no place names, of a finger
+  that two places name or whose pins don't match so, and of the drain or the
+  source of a device whose drain and source share a net (the StrongARM's MD7 to
+  MD10), whose gate and body are metered as any device's. That the places name
+  every finger of a device is checked where they are made from the block's
+  extraction (`ledare/spec/dut/places/places.rs`); the compile program meters
+  the fingers that they name. A passive's cards are named by the block's units
+  (`Unit`), a record of which cards vary with it for mismatch: two parallel
+  passives of a kind take their cards by the order of their paths and the
+  cards', which says nothing of which card is whose, and a passive written as
+  cards in series would need a mapping of its ends. Of the StrongARM's M1's
   drain at 1.6 ns, the attributed meters gave +1.54e-4 A, each card's own drain
   meter with the swaps ignored −5.3e-5 A, and the fingers' signed `[id]`
   +2.51e-4 A.

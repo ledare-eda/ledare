@@ -471,11 +471,13 @@ look(
   extracted block's places name: a gate and a body by their place in the
   finger's card, a drain and a source by the net that the finger's channel pin
   is on, as an extraction swaps some fingers' drain and source. The build of the
-  look's pool fails, naming the path and the reason, of a finger that no place
-  names or that two do, of a finger whose pins don't match the device's nets,
-  and of the drain or the source of a device whose drain and source share a net,
-  which no finger's pins tell apart; its gate and body are metered as any
-  device's.
+  look's pool fails, naming the path and the reason, of a device that no place
+  names, of a finger that two places name, of a finger whose pins don't match
+  the device's nets, and of the drain or the source of a device whose drain and
+  source share a net, which no finger's pins tell apart; its gate and body are
+  metered as any device's. That the places name every finger of a device is
+  checked where they are made from the block's extraction; the build meters the
+  fingers that they name.
 
 - **Each of the query's calls' simulations meters it**, in every stage of a
   search, beside the type's probes, so the type reads what it reads without the

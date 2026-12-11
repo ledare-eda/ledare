@@ -525,11 +525,13 @@ impl Checker<'_> {
                     Kind::Activity | Kind::Simulate if !terminal => Some(
                         "reads a current inside the block, which is the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")",
                     ),
-                    // A pool of the look's own meters it in its analyses,
-                    // and its capture is a plot of its own that no meter
-                    // reaches (proposals/looks.md, step 15).
+                    // A pool of the look's own meters it in its analyses;
+                    // a query of the bias point plans no meter, as one
+                    // carries its pin's node out of the block's nets by
+                    // which the capture's terms are bound
+                    // (proposals/looks.md, step 15).
                     Kind::Simulate if asked.keep_bias_point => Some(
-                        "reads the current into a device's terminal, which a query of the bias point can't: the operating point that every simulation keeps is a plot of its own, which the meters of a pool of the look's own don't reach; read it of the query's analyses, without keep_bias_point",
+                        "reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter carries its pin's node up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point",
                     ),
                     Kind::Simulate | Kind::Activity => None,
                 };

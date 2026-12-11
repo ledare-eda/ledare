@@ -6133,18 +6133,19 @@ whose plots its query reads, a net's voltage of a net but the fixture's ground,
 which is 0 V by definition and which no simulation binds (proposals/looks.md,
 step 4), a source's current of a voltage source, a path inside the block of the
 fixture's element of the block under test, and a terminal's current of an
-activity's query and of a query that simulates, but not of its bias point, whose
-capture no meter reaches (step 15), and of no test's query, whose pool meters
-nothing; each column and column formula typed as a formula is, of real vectors
-(look_columns.rs; step 13), and of an activity's query, a column that reads no
-axis of the block's own; a window's two bounds of one axis's unit, s or Hz; and
-of an activity's query, a window in s, as its one plot is its transient's, and a
-`where` of the condition's own axes alone, as its calls are at its block's use's
-conditions, which state no axis of the block's own (proposals/looks.md, step 7).
-The look's program then holds each test's query, with a `where` or without one,
-to the tests that the pool that it reads runs, the spec pool before layout or,
-of a look after layout, the pool after layout, as the pool's target gives the
-runner them (`spec_runner::plan::checked` on the tests that the pool's
+activity's query and of a query that simulates, but not of its bias point, which
+plans no meter, so that the block's nets keep their bindings in the capture
+(step 15), and of no test's query, whose pool meters nothing; each column and
+column formula typed as a formula is, of real vectors (look_columns.rs; step
+13), and of an activity's query, a column that reads no axis of the block's own;
+a window's two bounds of one axis's unit, s or Hz; and of an activity's query, a
+window in s, as its one plot is its transient's, and a `where` of the
+condition's own axes alone, as its calls are at its block's use's conditions,
+which state no axis of the block's own (proposals/looks.md, step 7). The look's
+program then holds each test's query, with a `where` or without one, to the
+tests that the pool that it reads runs, the spec pool before layout or, of a
+look after layout, the pool after layout, as the pool's target gives the runner
+them (`spec_runner::plan::checked` on the tests that the pool's
 `RunnerPoolInfo.tests` name, the runner's `--test`): a query of a test that a
 sweep's variant's `tests` don't name, of one that measures a simulation that the
 block's `unsimulated` leaves out, or, before layout, of one that needs the drawn

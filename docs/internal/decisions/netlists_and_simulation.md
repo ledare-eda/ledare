@@ -638,16 +638,16 @@ simulator's compile program meters them on the driven fixture's copy
   exactly one of the card's two channel pins on the terminal's net, as an
   extraction swaps some fingers' drain and source (4 of the StrongARM's M1's 8).
   A pin's node is matched against the block's schematic's net as flattened to
-  the block (`net_names::net`). It refuses, by the path and the reason, a finger
-  that no place names, that two name, or whose pins don't match so, a drain or a
-  source of a device whose drain and source share a net (the StrongARM's MD7 to
-  MD10), which no finger's pins tell apart, and any passive. The compile program
-  refuses these where it edits the cards, and the stage's compile action fails
-  with the words. That a device's places name each of its fingers is held where
-  the places are made from the extraction (ledare/spec/dut/places/places.rs);
-  the compile program holds only that it finds a finger, so a fixture whose
-  places were written otherwise and name some of a device's fingers would meter
-  those alone.
+  the block (`net_names::net`). It refuses, by the path and the reason, a device
+  that no place names, a finger that two name or whose pins don't match so, a
+  drain or a source of a device whose drain and source share a net (the
+  StrongARM's MD7 to MD10), which no finger's pins tell apart, and any passive.
+  The compile program refuses these where it edits the cards, and the stage's
+  compile action fails with the words. That a device's places name each of its
+  fingers is held where the places are made from the extraction
+  (ledare/spec/dut/places/places.rs); the compile program holds only that it
+  finds a finger, so a fixture whose places were written otherwise and name some
+  of a device's fingers would meter those alone.
 - **The edit**, as a break's (`broken`, the entry above): each pin moves onto a
   node of its own, `<device>_<terminal>` named apart from the module's nets or,
   of a module of cards, its nodes and cards; each module on its path, the one
@@ -681,9 +681,10 @@ simulator's compile program meters them on the driven fixture's copy
   which the probe walk refuses inside an instance, is the testbench's net of the
   meter's positive side, which the compiler saves and binds under the probe's or
   the save's own name (deck.rs, `saved_metered`; bindings.rs, `bound_path`); the
-  capture keeps no node so carried up, and no net inside an instance binds it,
-  as ngspice names it as the testbench's. The resistor preamplifier's `recovery`
-  probes `DUT/tail`, on which `M0.d` sits.
+  capture holds a node so carried up under its testbench name alone, and no net
+  inside an instance binds it (`Bindings.part_nets`), as ngspice names it as the
+  testbench's. The resistor preamplifier's `recovery` probes `DUT/tail`, on
+  which `M0.d` sits.
 - **A metered deck is a request of its own**: its meters are in its deck, so it
   never shares an unmetered session, and its operating points and AC analyses
   merge under the shared-deck rule (ledare/toolbox/ngspice/merge/lib.rs) only
@@ -717,34 +718,35 @@ finger has its drain and source swapped meters the drain at one finger's drain
 and the other's source, whose sum is the current that the supply gives,
 2.1658e-5 A of 2.1658e-5 A on sky130A and 9.2368e-5 of 9.2368e-5 on gf180mcuD,
 its four terminals summing to within 3.4e-21 A, and that the compile action
-refuses a meter of a device whose drain and source share a net and of a passive
-after layout. Of the research that chose it: of the StrongARM's M1's drain at
-1.6 ns, the attributed meters gave +1.54e-4 A, each card's own drain meter with
-the swaps ignored −5.3e-5 A, and the fingers' signed `[id]` +2.51e-4 A.
-*Rejected:* the models' saves (both pinned PDKs wrap a MOSFET in a subcircuit
-cell, and ngspice-47's BSIM4 names no gate, source or bulk current; its drain
-current, `[id]`, is the static channel current, unsigned, without the currents
-that charge the device's capacitances, 25 % from a meter's on the inverter's
-switching edges, 60 % on the StrongARM's input pair during a decision, and a
-constant in an AC analysis; a save of a name that a device hasn't loses every
-vector of its plot; and a resistor's or a capacitor's cell's pin current is a
-sum of its inner elements' in signs that no table records); the meters inside
-the block's subcircuit (an extracted block's cards hold no voltage source, and
-the deck's save grammar reads a source's current at the top level alone); a
-meter of each finger's card's drain position with its swap ignored (−5.3e-5 A
-above, of +1.54e-4); one meter of the terminal's net (it carries every terminal
-on the net, not the device's); a meter of each `_f<i>` card under a gradient (no
-look plans a gradient, and the meter of their shared pin is their sum exactly);
-probes resolved on the metered fixture (a node that a meter carries up is a port
-there, which the probe walk refuses); a passive's terminal after layout (its
-cards are named by the block's units, a record of which cards vary with it for
-mismatch: two parallel passives of a kind take their cards by the order of their
-paths and the cards', which says nothing of which card is whose, and a passive
-written as cards in series would need a mapping of its ends); a meter's own walk
-(two walks of one path would drift, and the break's already resolves a terminal
-through an extracted block's schematic); a copy for each instance whatever its
-edit (two instances of one module metered alike would be two modules of one
-content, which the copy's name, its content's, can't tell apart).
+refuses a meter of the drain of a device whose drain and source share a net, and
+of a passive after layout. Of the research that chose it: of the StrongARM's
+M1's drain at 1.6 ns, the attributed meters gave +1.54e-4 A, each card's own
+drain meter with the swaps ignored −5.3e-5 A, and the fingers' signed `[id]`
++2.51e-4 A. *Rejected:* the models' saves (both pinned PDKs wrap a MOSFET in a
+subcircuit cell, and ngspice-47's BSIM4 names no gate, source or bulk current;
+its drain current, `[id]`, is the static channel current, unsigned, without the
+currents that charge the device's capacitances, 25 % from a meter's on the
+inverter's switching edges, 60 % on the StrongARM's input pair during a
+decision, and a constant in an AC analysis; a save of a name that a device
+hasn't loses every vector of its plot; and a resistor's or a capacitor's cell's
+pin current is a sum of its inner elements' in signs that no table records); the
+meters inside the block's subcircuit (an extracted block's cards hold no voltage
+source, and the deck's save grammar reads a source's current at the top level
+alone); a meter of each finger's card's drain position with its swap ignored
+(−5.3e-5 A above, of +1.54e-4); one meter of the terminal's net (it carries
+every terminal on the net, not the device's); a meter of each `_f<i>` card under
+a gradient (no look plans a gradient, and the meter of their shared pin is their
+sum exactly); probes resolved on the metered fixture (a node that a meter
+carries up is a port there, which the probe walk refuses); a passive's terminal
+after layout (its cards are named by the block's units, a record of which cards
+vary with it for mismatch: two parallel passives of a kind take their cards by
+the order of their paths and the cards', which says nothing of which card is
+whose, and a passive written as cards in series would need a mapping of its
+ends); a meter's own walk (two walks of one path would drift, and the break's
+already resolves a terminal through an extracted block's schematic); a copy for
+each instance whatever its edit (two instances of one module metered alike would
+be two modules of one content, which the copy's name, its content's, can't tell
+apart).
 
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
 Arrow file of its session's directory, and otherwise by the tests alone, with
