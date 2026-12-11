@@ -242,8 +242,11 @@ pub struct Expectation {
 impl Expectation {
     /// The expectation of `values`: each quantity checked whole, its value
     /// and its unit, which the registry reads, an error of one that isn't
-    /// naming it; then each value checked against what `holds` says that it
-    /// holds (`holding`).
+    /// naming it, and each statistic refused in dB, a level or a compound
+    /// unit with a logarithmic part, which no statistic is
+    /// (`bounds::statistic_unit`), so that one made by hand reads as no
+    /// level where it is a difference; then each value checked against what
+    /// `holds` says that it holds (`holding`).
     pub fn new(
         label: &str,
         every: bool,
@@ -258,6 +261,21 @@ impl Expectation {
         };
         for (key, given) in values {
             let value = Value::of(given).map_err(|e| Refusal::of(&expectation.named(&key), e))?;
+            if let Value::Statistic(statistic) = &value
+                && !statistic.unit.is_empty()
+                && matches!(
+                    quantity::kind(&statistic.unit).map_err(Refusal::unit)?,
+                    "level" | "slope"
+                )
+            {
+                return Err(Refusal::Value(Error(format!(
+                    "{}: a statistic in {}, which composes by ratio or takes no arithmetic, is no \
+                     statistic's: no statistic is in dB, a level or a compound unit with a \
+                     logarithmic part; take it of the samples' values in their linear unit",
+                    expectation.named(&key),
+                    statistic.unit
+                ))));
+            }
             expectation.values.push((key, value));
         }
         for (key, value) in &expectation.values {
@@ -330,6 +348,7 @@ impl Expectation {
     /// value in dB is of a linear unit's (`bounds::decibels_apart`).
     fn made(&self, limit: Limit, unit: String) -> Result<Made, Refusal> {
         let mut values = Vec::with_capacity(self.values.len());
+        let mut own = Vec::with_capacity(self.values.len());
         for (key, value) in &self.values {
             let named = self.named(key);
             if !quantity::same_dimension(value.unit(), &unit).map_err(Refusal::unit)? {
@@ -345,6 +364,10 @@ impl Expectation {
                 .converted(&unit, Some(&limit))
                 .map_err(|e| Refusal::of(&named, e))?;
             values.push((key.clone(), held));
+            own.push(match value {
+                Value::Statistic(statistic) => Some(statistic.clone()),
+                Value::Quantity { .. } => None,
+            });
         }
         // A relative margin is recorded where 0 in the limit's unit is no
         // quantity, which isn't so of a level or degC (decisions/specs.md,
@@ -358,6 +381,7 @@ impl Expectation {
             limit,
             unit,
             values,
+            own,
             quantities: true,
             relative,
         })
@@ -375,6 +399,9 @@ pub struct Made {
     limit: Limit,
     unit: String,
     values: Vec<(String, Held)>,
+    // Each value's statistic in its own unit, before it was converted into
+    // the limit's, whose samples' spread `spread` checks; None of a number.
+    own: Vec<Option<Statistic>>,
     // Whether its values were quantities, which a table writes with the
     // prefix that the library chooses (`Measurement.quantity`).
     quantities: bool,
@@ -394,6 +421,7 @@ impl Made {
             holds: EnumValue::from(Holds::HOLDS_UNSPECIFIED),
             limit: limits::at_least(1.0),
             unit: String::new(),
+            own: vec![None; values.len()],
             values: values
                 .into_iter()
                 .map(|(key, value)| (key, Held::Number(value)))
@@ -428,7 +456,14 @@ impl Made {
         let (key, chosen) = &self.values[found.index];
         let mut sampled = MessageField::none();
         if let Held::Statistic(statistic) = chosen {
-            spread(statistic, limit, &named(&self.label, self.every, key))?;
+            let own = self.own.get(found.index).cloned().flatten();
+            spread(
+                statistic,
+                own.as_ref(),
+                limit,
+                &self.unit,
+                &named(&self.label, self.every, key),
+            )?;
             sampled = MessageField::some(Sampled {
                 estimate: statistic.estimate,
                 samples: statistic.samples,
@@ -591,19 +626,37 @@ fn holding(value: &Held, named: &str, unit: &str, holds: EnumValue<Holds>) -> Re
 }
 
 /// Refuses `statistic`, which the expectation `named` records against
-/// `limit`, where its samples don't spread: they measure no mismatch, and
-/// a check of them would pass measuring nothing (decisions/specs.md, "A
-/// statistic of samples that don't spread is refused"), as its bounds lie
-/// within `UNSPREAD` of the largest of their sizes and the limit's. A bound
-/// or a limit that isn't finite is checked as any other, so that a sample
-/// that isn't a number fails the check rather than reading as samples that
-/// don't spread.
-fn spread(statistic: &Statistic, limit: &Limit, named: &str) -> Result<(), Error> {
+/// `limit`, in `unit`, where its samples don't spread: they measure no
+/// mismatch, and a check of them would pass measuring nothing
+/// (decisions/specs.md, "A statistic of samples that don't spread is
+/// refused"), as its bounds lie within `UNSPREAD` of the largest of their
+/// sizes and the limit's. The samples spread or don't in their own unit,
+/// `own`, the statistic before it was converted into the limit's, against
+/// the limit's ends in it: so that a statistic of powers held to a limit in
+/// dBm, whose bounds of 0 W would be -inf there, is held as one held to a
+/// limit in W, and `statistic` itself where the ends don't convert. A
+/// bound or a limit that isn't finite is checked as any other, so that a
+/// sample that isn't a number fails the check rather than reading as
+/// samples that don't spread.
+fn spread(
+    statistic: &Statistic,
+    own: Option<&Statistic>,
+    limit: &Limit,
+    unit: &str,
+    named: &str,
+) -> Result<(), Error> {
     let ends = match &limit.kind {
         Some(Kind::Between(range)) => vec![range.low, range.high],
         Some(Kind::AtLeast(bound) | Kind::AtMost(bound)) => vec![*bound],
         None => vec![],
     };
+    let own_ends = own.and_then(|own| {
+        ends.iter()
+            .map(|end| quantity::convert(*end, unit, &own.unit).ok())
+            .collect::<Option<Vec<f64>>>()
+            .map(|converted| (own, converted))
+    });
+    let (statistic, ends) = own_ends.unwrap_or((statistic, ends));
     let mut figures = vec![statistic.lower, statistic.upper];
     figures.extend(ends);
     if !figures.iter().all(|figure| figure.is_finite()) {

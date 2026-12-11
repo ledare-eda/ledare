@@ -75,6 +75,9 @@ class UnitsTest(unittest.TestCase):
             quantity.plotted_in(quantity_pb2.Quantity(unit="V/V"), "dB")
         with self.assertRaises(quantity.QuantityError):
             quantity.plotted_in(quantity_pb2.Quantity(value=1, unit="1"), "dB")
+        # A density of a ratio on its axis of dB over the same denominator.
+        density = quantity_pb2.Quantity(value=100, unit="(W/W)/Hz")
+        self.assertEqual(quantity.plotted_in(density, "dB/Hz"), 20.0)
 
     def test_dimensions(self) -> None:
         self.assertFalse(quantity.same_dimension("V/V", "dB"))

@@ -730,6 +730,19 @@ fn each_function() {
         errors[0].contains("exp takes a number") && !errors[0].contains("amplitude_db"),
         "{errors:?}"
     );
+    // A value in dB beside a ratio or a number: what converts them.
+    for other in [q(2.0, "V/V"), n(2.0)] {
+        refused_saying(
+            &call("max", vec![q(3.0, "dB"), other]),
+            &[],
+            &[
+                "can't take max of dB (at 1:1)",
+                "a value in dB and a linear value aren't ordered: amplitude_db(x) or \
+                 power_db(x) states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a \
+                 value in dB as a ratio",
+            ],
+        );
+    }
     refused_saying(
         &call("min", vec![q(1.0, "V"), q(1.0, "A")]),
         &[],
@@ -1490,6 +1503,49 @@ fn a_conversion_refuses_what_it_doesnt_convert_naming_what_does() {
 /// -inf dB, a ratio of 0's level, and a level of no magnitude compare, and
 /// compose as the 0 that they are (decisions/specs.md, "Arithmetic on
 /// quantities follows its operands' kinds, ...").
+#[test]
+fn a_density_of_zero_is_minus_infinity_of_its_level_which_compares_and_orders() {
+    // A noise density of 0 W/Hz is -inf dBm/Hz, the level of 0, which a
+    // comparison takes and an ordering orders as the least, in either
+    // evaluation, as a level's is; it converts back to 0 W/Hz. A density
+    // takes no arithmetic, so nothing composes it.
+    let names = [("n", 0.0, "W/Hz"), ("s", f64::NEG_INFINITY, "dB/K")];
+    let level = || Expr::to(HERE, x("n"), "dBm/Hz");
+    assert_eq!(
+        eval(&level(), &names),
+        Value::new(f64::NEG_INFINITY, "dBm/Hz")
+    );
+    assert_eq!(
+        eval(&call("min", vec![level(), q(-120.0, "dBm/Hz")]), &names),
+        Value::new(f64::NEG_INFINITY, "dBm/Hz")
+    );
+    is(
+        eval(&call("max", vec![level(), q(-120.0, "dBm/Hz")]), &names),
+        -120.0,
+        "dBm/Hz",
+    );
+    assert_eq!(
+        eval(&Expr::to(HERE, level(), "W/Hz"), &names),
+        Value::new(0.0, "W/Hz")
+    );
+    let (units, values) = scopes(&names);
+    let checked = check(&level(), &units).expect("checks");
+    assert_eq!(
+        evaluate_allowing_nonfinite(&checked, &values)
+            .unwrap()
+            .value,
+        f64::NEG_INFINITY
+    );
+    refused_saying(
+        &mul(level(), q(3.0, "dB")),
+        &names,
+        &["dBm/Hz", "takes no arithmetic"],
+    );
+    // A slope's -inf is no level of 0, and isn't finite.
+    let error = failed(&x("s"), &names);
+    assert!(error.contains("isn't finite"), "{error}");
+}
+
 #[test]
 fn a_ratio_of_zero_is_minus_infinity_db_which_composes_as_zero() {
     let names = [

@@ -805,11 +805,14 @@ Carlo statistics, which takes no value in dB or level:
   sample's gain of none at one point leaves its greatest the other points'.
   `amplitude_ratio` and `power_ratio` refuse a ratio past the doubles' range of
   a finite value in either evaluation, which a reduction's member would
-  otherwise carry as +inf. A node of a value in dB or a level may give -inf,
-  overflowing finite operands' too, which is the 0 that their ratio rounds to;
-  +inf and NaN are refused. A band about it is refused as one with an infinite
-  edge ("A band about a target states its kind by one keyword of `within`,
-  ...").
+  otherwise carry as +inf. A density of a level, as `dBm/Hz`, takes -inf as a
+  level does, `to(q("0 W/Hz"), "dBm/Hz")` of a noise density of none, which
+  compares and orders as the least in a value and in a collection alike, though
+  no arithmetic takes a density; a slope's, `dB/K`, is no level of 0 and is
+  refused. A node of a value in dB or a level may give -inf, overflowing finite
+  operands' too, which is the 0 that their ratio rounds to; +inf and NaN are
+  refused. A band about it is refused as one with an infinite edge ("A band
+  about a target states its kind by one keyword of `within`, ...").
 
 *Rejected:* a quantity in `dB` as a difference of levels, which adds, scales by
 a number and converts to a ratio's unit, as before step 4 (a spec's arithmetic
@@ -2345,90 +2348,92 @@ conversion gives, in the field's unit; the line carries the field's unit
 (`Line.converted_from`), which the type's result declares. A ratio's figure
 stands on an axis in dB, and a figure in dB on a ratio's axis, by the quantity
 crate's `plotted`, which converts a value of a unit of ratios alone to and from
-`dB` at the ratio's power degree, 20 log10 of `V/V` and 10 log10 of `W/W`, and
-which figures alone call, the view's and a measurement type's
-(`quantity.plotted_in`, figure.py), as a type plots a gain that it computes in
-dB itself; no expression's arithmetic, comparison or `to()` converts so, since
-the decibels and ratios proposal's step 4 ("Arithmetic on quantities follows its
-operands' kinds, ..."). *Rejected* for it: the conversion's figure on the
-field's axis as it is (`power_db` of a gain in `V/V` would stand at half its
-dB); no limit on the figure of a converted line (every spec that holds a gain in
-dB converts it, and its figure would lose what it showed); a type's figure of a
-gain in `V/V` on an axis in `V/V` once dB stopped converting (every type that
-plots a gain plots it in dB, and its figures would change); `plan` converting a
-ratio's unit to dB for figures (every expression would then mix them as before).
-A `FieldPlace` names the path once without the free collection's member key or
-slice (every member of that collection shares the axis; an index `[n]` is
-allowed only on unnamed repeated fields after the free collection, never before
-it or on a singular, map, or named-list field); a `Marker` adds an optional
-`key` with explicit presence (the map key, including an empty string, a repeated
-named message's `name` field where its message carries a singular `string name`,
-or an unnamed repeated field's index in the whole list as a decimal string,
-matching `proto::Line.key` and `proto::Cell.every_key`), which the view draws
-only when the line (`each(...)` or a constant-member line) or condition
-(`worst(...)`) judging that member is open so that many members on one panel do
-not clutter it. A `Curve` may likewise bind itself to a collection member with
-both `collection` (the result path up to and including the free collection,
-implicit presence so unkeyed curves add no wire bytes) and optional `key`, plus
-optional `more_collections` where one curve serves several collections with the
-same key (each collection and member verified by `figure.check` against the
-result, refusing either without the other): when the open line or `worst(...)`
-cell judges a path crossing any of the curve's collections for that member
-(matched in Rust when writing the page's data, never by string surgery in the
-script), the view draws that member's curve as chosen with hover readout
-priority wherever it stands among the panel's curves, every other curve on that
-panel in the quiet plain role (no new ink), and filters other conditions' faint
-curves and the other stage's dashed curve to that member; where a keyed panel
-lacks a curve for the judged member, all curves stay quiet with no readout and a
-note under the figure says so, and a line of another collection leaves the panel
-as unkeyed. A type keeps all of its data and never crops curves to make a
-crowded panel readable; instead it may state an opening range per axis
-(`Figure.open_x` when `shared_x`, else `Panel.open_x`, and `Panel.open_y`, in
-the axis's unit) chosen from the data (`figure.open_around`). `figure.check`
-holds each opening range finite, ordered, positive on a log axis, overlapping
-the panel's drawable data (a point inside or a line-curve segment crossing the
-opening window on drawn scales; point series have no segments), requiring all
-panels' x axes to have the same unit and scale when `Figure.open_x` is used with
-`shared_x`, and containing every marker of a field placed on that panel with no
-float tolerance (limits may lie outside, and an opening range that covers
-everything determining the panel's unpadded whole range on that axis is allowed
-and left unzoomed by the view). When an opening range is narrower than the
-panel's unpadded whole range on that axis — whether drawn data, own or sibling
-limits, reference lines, markers, or an explicit domain extend beyond it — the
-view opens zoomed to that range (never for a fallback figure shown for a
-budget-dropped condition, which opens on its whole range with no chip), places a
-toggle chip in the panel's title row ("Zoomed in · show all" / "Whole range ·
-zoom to reading"), and draws every edge that drawn data or the line's own limit
-continues past torn in the accent colour with a note giving the extreme in that
-direction and naming any off-panel own limit (on a shared x axis, the left and
-right tears appear on every panel and the note once on the last; a note that
-does not fit inside the frame without covering an earlier label drops the
-limit's name and then drops the note while the tear stays and the chip's
-accessible name and `title` always carry the full notes; a sibling's limit or
-reference line beyond an edge tears nothing and gets no note). `figure.check`
-holds every field path (at most one unindexed collection, with optional constant
-non-negative decimal indices on unnamed repeated fields after it; non-empty when
-placed, every member set for an unindexed path, or for an indexed path at least
-one member holding the indexed element and every present element set — skipping
-members where the indexed element is absent because its repeated field is
-shorter or an intermediate message before the last index is unset — and
-convertible to the axis's unit) and every field marker (singular or keyed,
-requiring its named member and every field and indexed element along its path to
-exist and be set) to the result's quantity on its placed axis or explicit
-`value` within float round-trip tolerance (`rel_tol=1e-9, abs_tol=1e-15`), and
-refuses one on a panel that places its field on no axis and gives no value.
-Sibling limits from multiple lines of one `each(...)` expectation that share
-identical bounds on one field and axis collapse into one sibling line. The call
-is the protocol's `Show`, beside plan, advance and extract, made by the view's
-rule (`_view_figures`, `ledare/view/spec/figure_requests.rs`) from the pool's
-last plan, first round, simulated stages' plans (`RunnerPoolInfo.plans`),
-results (each analysis's result naming its plot in the pool's results and each
-series its vector there, holding no simulated value, as `extract` writes it) and
-extractions, of a type whose description says that it shows, and answered by
-`LedareMeasurementShow` through `simulation.bzl`'s `answered_calls`, taking the
-same results' directories in the same order as declared inputs (so show answers
-are keyed on the pool's results' directories, as extractions and advances are,
-and stale-results removal precedes them through the pool's last plan), so that
+`dB`, and a density of one, as `(W/W)/Hz`, to and from `dB` over the same
+denominator, `dB/Hz`, at the ratio's power degree, 20 log10 of `V/V` and 10
+log10 of `W/W`, and which figures alone call, the view's and a measurement
+type's (`quantity.plotted_in`, figure.py), as a type plots a gain that it
+computes in dB itself; no expression's arithmetic, comparison or `to()` converts
+so, since the decibels and ratios proposal's step 4 ("Arithmetic on quantities
+follows its operands' kinds, ..."). *Rejected* for it: the conversion's figure
+on the field's axis as it is (`power_db` of a gain in `V/V` would stand at half
+its dB); no limit on the figure of a converted line (every spec that holds a
+gain in dB converts it, and its figure would lose what it showed); a type's
+figure of a gain in `V/V` on an axis in `V/V` once dB stopped converting (every
+type that plots a gain plots it in dB, and its figures would change); `plan`
+converting a ratio's unit to dB for figures (every expression would then mix
+them as before). A `FieldPlace` names the path once without the free
+collection's member key or slice (every member of that collection shares the
+axis; an index `[n]` is allowed only on unnamed repeated fields after the free
+collection, never before it or on a singular, map, or named-list field); a
+`Marker` adds an optional `key` with explicit presence (the map key, including
+an empty string, a repeated named message's `name` field where its message
+carries a singular `string name`, or an unnamed repeated field's index in the
+whole list as a decimal string, matching `proto::Line.key` and
+`proto::Cell.every_key`), which the view draws only when the line (`each(...)`
+or a constant-member line) or condition (`worst(...)`) judging that member is
+open so that many members on one panel do not clutter it. A `Curve` may likewise
+bind itself to a collection member with both `collection` (the result path up to
+and including the free collection, implicit presence so unkeyed curves add no
+wire bytes) and optional `key`, plus optional `more_collections` where one curve
+serves several collections with the same key (each collection and member
+verified by `figure.check` against the result, refusing either without the
+other): when the open line or `worst(...)` cell judges a path crossing any of
+the curve's collections for that member (matched in Rust when writing the page's
+data, never by string surgery in the script), the view draws that member's curve
+as chosen with hover readout priority wherever it stands among the panel's
+curves, every other curve on that panel in the quiet plain role (no new ink),
+and filters other conditions' faint curves and the other stage's dashed curve to
+that member; where a keyed panel lacks a curve for the judged member, all curves
+stay quiet with no readout and a note under the figure says so, and a line of
+another collection leaves the panel as unkeyed. A type keeps all of its data and
+never crops curves to make a crowded panel readable; instead it may state an
+opening range per axis (`Figure.open_x` when `shared_x`, else `Panel.open_x`,
+and `Panel.open_y`, in the axis's unit) chosen from the data
+(`figure.open_around`). `figure.check` holds each opening range finite, ordered,
+positive on a log axis, overlapping the panel's drawable data (a point inside or
+a line-curve segment crossing the opening window on drawn scales; point series
+have no segments), requiring all panels' x axes to have the same unit and scale
+when `Figure.open_x` is used with `shared_x`, and containing every marker of a
+field placed on that panel with no float tolerance (limits may lie outside, and
+an opening range that covers everything determining the panel's unpadded whole
+range on that axis is allowed and left unzoomed by the view). When an opening
+range is narrower than the panel's unpadded whole range on that axis — whether
+drawn data, own or sibling limits, reference lines, markers, or an explicit
+domain extend beyond it — the view opens zoomed to that range (never for a
+fallback figure shown for a budget-dropped condition, which opens on its whole
+range with no chip), places a toggle chip in the panel's title row ("Zoomed in ·
+show all" / "Whole range · zoom to reading"), and draws every edge that drawn
+data or the line's own limit continues past torn in the accent colour with a
+note giving the extreme in that direction and naming any off-panel own limit (on
+a shared x axis, the left and right tears appear on every panel and the note
+once on the last; a note that does not fit inside the frame without covering an
+earlier label drops the limit's name and then drops the note while the tear
+stays and the chip's accessible name and `title` always carry the full notes; a
+sibling's limit or reference line beyond an edge tears nothing and gets no
+note). `figure.check` holds every field path (at most one unindexed collection,
+with optional constant non-negative decimal indices on unnamed repeated fields
+after it; non-empty when placed, every member set for an unindexed path, or for
+an indexed path at least one member holding the indexed element and every
+present element set — skipping members where the indexed element is absent
+because its repeated field is shorter or an intermediate message before the last
+index is unset — and convertible to the axis's unit) and every field marker
+(singular or keyed, requiring its named member and every field and indexed
+element along its path to exist and be set) to the result's quantity on its
+placed axis or explicit `value` within float round-trip tolerance
+(`rel_tol=1e-9, abs_tol=1e-15`), and refuses one on a panel that places its
+field on no axis and gives no value. Sibling limits from multiple lines of one
+`each(...)` expectation that share identical bounds on one field and axis
+collapse into one sibling line. The call is the protocol's `Show`, beside plan,
+advance and extract, made by the view's rule (`_view_figures`,
+`ledare/view/spec/figure_requests.rs`) from the pool's last plan, first round,
+simulated stages' plans (`RunnerPoolInfo.plans`), results (each analysis's
+result naming its plot in the pool's results and each series its vector there,
+holding no simulated value, as `extract` writes it) and extractions, of a type
+whose description says that it shows, and answered by `LedareMeasurementShow`
+through `simulation.bzl`'s `answered_calls`, taking the same results'
+directories in the same order as declared inputs (so show answers are keyed on
+the pool's results' directories, as extractions and advances are, and
+stale-results removal precedes them through the pool's last plan), so that
 building a check runs nothing more and no simulation reruns; a type without
 `show` describes itself as before. A curve's `kind` (`CurveKind`: line by
 default, `POINTS` for discrete samples) lets a figure draw discrete measurements
@@ -4140,32 +4145,38 @@ and a linear tolerance about a linear target in any unit of its kind, even for a
 level value), whereas a limit reading a file's quantity field (`r()`, `p()`,
 `pdk()`), an exact length, a `layout()` figure, a `process()` gradient, a swept
 axis, a multi-unit or unfixed table, or a statistic is held to its dimension
-(ledare/spec/bounds.rs). Because every `.spec` statistic (`sigma`, `mean`,
-`threshold_sensitivity`, `current_factor_sensitivity`) calls the core with
-`unit = None`, samples whose exact unit has no normative unit are refused at
-check time, and samples of any unit that establish no normative unit at run time
-(`ledare/spec/runner/evaluation.rs`), in a statistic's own name
-(`threshold_sensitivity`, not the core's `gradient_sensitivities`), with shared
-`spec_format::no_normative_unit` wording: for unspecified ratio levels (`dB`,
-`dB/Hz`, `dB/Hz^(1/2)`), it derives only converting linear suggestions keeping
-any density denominator (`{stat}(to(..., "V/V"))` or `{stat}(to(..., "W/W"))`,
-`(V/V)/Hz` or `(W/W)/Hz`, `(V/V)/Hz^(1/2)` or `(W/W)/Hz^(1/2)`), and for units
-whose normative spelling exceeds the unit grammar's bounds (such as `g^34`), it
-states that without suggesting a respelling, while `ledare/spec/statistics.rs`
-keeps its `unit=` guidance for direct core API callers outside `.spec` files;
-each error says what exists instead, and a name of an earlier version of the
-format, `parameters.x`, what to write now. An integer argument is a number, and
-a constant one, which the checker evaluates, is whole and within its field's
-width and signedness (`Integer`), and within 2^53 - 1 either way, beyond which a
-double may be another integer than the one written; the runner holds every value
-that it binds to the same (`Integer::refusal`). A repeated role left out binds
-nothing, as `[]` does, so that a spec's key of its map is refused. Before any of
-it, the checker holds the model to the reader's rules of structure
-(structure.rs, in the reader's words, names.rs): each name of its kind and once
-among its siblings, a bench's fixtures and measurements of one namespace, a
-file's formulas bound once, beside a bench's fixtures, and none named as a
-fixture's parameter or a test's measure, each doc none or not blank, each
-keyword once, of a type's parameters and of every use of a fixture, an
+(ledare/spec/bounds.rs). Every `.spec` statistic (`sigma`, `mean`,
+`threshold_sensitivity`, `current_factor_sensitivity`) refuses samples in dB, of
+levels or of a compound unit with a logarithmic part, by the kind that the
+checker types them in, whatever their unit's exactness, and the run and the core
+alike, in one wording (`bounds::statistic_unit`; "A statistic is of quantities,
+..."), in a statistic's own name (`threshold_sensitivity`, not the core's
+`gradient_sensitivities`), naming what to write: the statistic of their values
+in their linear unit, `mean(to(x, "W"))` of levels in dBm, or of their ratios,
+`mean(amplitude_ratio(x))` or `mean(power_ratio(x))` of values in dB, and
+`geometric_mean(x)` and `geometric_sigma(x)`, which the proposal's step 7 adds;
+a sensitivity of either would be in a compound unit with a logarithmic part,
+which no arithmetic makes. Of what remains, samples whose exact unit has no
+normative unit, as a unit whose normative spelling exceeds the unit grammar's
+bounds (`g^34`), are refused at check time, and samples that establish no
+normative unit, as `V` beside `A`, at run time
+(`ledare/spec/runner/evaluation.rs`), in the shared
+`spec_format::no_normative_unit` wording, which states the bound without
+suggesting a respelling; the core's statistics, which Python's `sigma` and
+`mean` call too, take no unit to compute in, as no statistic is of another than
+its samples' normative unit; each error says what exists instead, and a name of
+an earlier version of the format, `parameters.x`, what to write now. An integer
+argument is a number, and a constant one, which the checker evaluates, is whole
+and within its field's width and signedness (`Integer`), and within 2^53 - 1
+either way, beyond which a double may be another integer than the one written;
+the runner holds every value that it binds to the same (`Integer::refusal`). A
+repeated role left out binds nothing, as `[]` does, so that a spec's key of its
+map is refused. Before any of it, the checker holds the model to the reader's
+rules of structure (structure.rs, in the reader's words, names.rs): each name of
+its kind and once among its siblings, a bench's fixtures and measurements of one
+namespace, a file's formulas bound once, beside a bench's fixtures, and none
+named as a fixture's parameter or a test's measure, each doc none or not blank,
+each keyword once, of a type's parameters and of every use of a fixture, an
 instance's, a DC state's and an activity's, through one path, each oneof set,
 each count and reason one that a file could write, and each temperature and
 supply of a condition, an axis's or an override's, finite; a GUI edits the proto
@@ -9729,23 +9740,27 @@ sensitivity of one would be in a compound unit with a logarithmic part, which no
 arithmetic makes. Each refusal says what to write: `mean(to(x, "W"))` of levels
 in dBm, the statistic of `amplitude_ratio(x)` or `power_ratio(x)` of values in
 dB, and `geometric_mean(x)` and `geometric_sigma(x)`, which the proposal's step
-7 adds. Samples of one figure may come in several units, as a bench's choice
-(proposals/done/units.md, "Expectations"). So `sigma` and `mean` convert each
-sample into one unit, `V` of samples in `mV`, and give their `Estimate` its unit
-(`Estimate.unit`): a mean's is the samples', a spread's the unit of their
-differences (`difference_unit`). The normative unit is the one that the samples
-establish, whatever their order, V of 1 V and 500 mV either way; samples that
-disagree, V and A, establish none, and a statistic of them is refused. A spread
-of temperatures in degC is in K. What arithmetic means depends on the estimate's
-unit's kind (`quantity.kind`), never on a spelling: an absolute temperature
-(`degC`) or linear, a spread in V or K among the last; an estimate in dB, a
-level or a compound unit with a logarithmic part, which no statistic makes,
-takes none. An estimate keeps its unit as it scales by a number and takes an
-absolute value, as the specs' `3 * sigma(...)` and `abs(mean(...))` do, but an
-absolute temperature takes neither: 2 times a mean of 25 degC isn't 50 degC. It
-shifts by a difference of its unit, in the unit of its differences (K of degC),
-keeping its unit; an absolute temperature less a value of its unit is a
-difference, `mean(temperatures) - target` in K; a difference shifts by a
+7 adds. Where an expectation takes a statistic, the core refuses one in dB, a
+level or a compound unit with a logarithmic part (`Expectation::new`), so that
+one made by hand, as Python's `Estimate` may be, a difference in dBm, reads as
+no level against a reference, while a statistic in `W` is held to a limit in
+`dBm` as any value in `W` is. Samples of one figure may come in several units,
+as a bench's choice (proposals/done/units.md, "Expectations"). So `sigma` and
+`mean` convert each sample into one unit, `V` of samples in `mV`, and give their
+`Estimate` its unit (`Estimate.unit`): a mean's is the samples', a spread's the
+unit of their differences (`difference_unit`). The normative unit is the one
+that the samples establish, whatever their order, V of 1 V and 500 mV either
+way; samples that disagree, V and A, establish none, and a statistic of them is
+refused. A spread of temperatures in degC is in K. What arithmetic means depends
+on the estimate's unit's kind (`quantity.kind`), never on a spelling: an
+absolute temperature (`degC`) or linear, a spread in V or K among the last; an
+estimate in dB, a level or a compound unit with a logarithmic part, which no
+statistic makes, takes none. An estimate keeps its unit as it scales by a number
+and takes an absolute value, as the specs' `3 * sigma(...)` and `abs(mean(...))`
+do, but an absolute temperature takes neither: 2 times a mean of 25 degC isn't
+50 degC. It shifts by a difference of its unit, in the unit of its differences
+(K of degC), keeping its unit; an absolute temperature less a value of its unit
+is a difference, `mean(temperatures) - target` in K; a difference shifts by a
 difference alone, so a temperature plus a temperature raises. Divided by a
 quantity, as by a target, it is an estimate of a number, whose unit the spec
 states where it computes it, `(3 * sigma(ratios) / target).stated("1")`, as a
@@ -9790,16 +9805,21 @@ as the current DAC's linearity does its endpoints, or gives the devices that it
 depends on a mismatch. Of several statistics that an expectation holds to its
 limit (`worst`), the core refuses only the one that it records, which the check
 rests on: the CDAC holds every code's spread to its budget, those of its end
-codes 0 by the line through them, and its check measures the others. *Rejected:*
-a failed measurement with a reason (its margin, which sweeps and optimizers
-read, would be made up, as the bound is the estimate and passes, and
-`Measurement` would need a field that only this sets); refusing in `sigma` and
-`mean`, which also reduce statistics that no check rests on (the CDAC's spread
-at its end codes, and the drops' unit sigma in
-`signoff/measure/symmetry_readings.rs`); refusing every statistic of `worst`
-that doesn't spread (the CDAC's end codes would refuse a check that its other
-codes measure); a tolerance of the values' size alone, which misses rounding
-about a value that is 0 by construction; a warning, which passes.
+codes 0 by the line through them, and its check measures the others. The samples
+spread or don't in their own unit: the core checks the statistic as its samples
+gave it, before it is converted into its limit's unit, against the limit's ends
+converted into the samples', so that powers that don't spread, whose bounds of 0
+W would be -inf dBm, are refused held to `-60 dBm` as to `1 nW`; where the ends
+don't convert, the statistic in the limit's unit. *Rejected:* a failed
+measurement with a reason (its margin, which sweeps and optimizers read, would
+be made up, as the bound is the estimate and passes, and `Measurement` would
+need a field that only this sets); refusing in `sigma` and `mean`, which also
+reduce statistics that no check rests on (the CDAC's spread at its end codes,
+and the drops' unit sigma in `signoff/measure/symmetry_readings.rs`); refusing
+every statistic of `worst` that doesn't spread (the CDAC's end codes would
+refuse a check that its other codes measure); a tolerance of the values' size
+alone, which misses rounding about a value that is 0 by construction; a warning,
+which passes.
 
 **A test holds a statistic of Monte Carlo samples to what it expects within the
 interval that their number gives, at 99.9 %.** Samples are reproducible, so a

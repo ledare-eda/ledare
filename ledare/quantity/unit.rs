@@ -830,36 +830,39 @@ pub fn plan(from: &Unit, to: &Unit, registry: &Registry) -> Result<Conversion, E
 
 /// How a figure draws a value of `from` on an axis in `to` where `plan`
 /// converts none: a ratio's value, of a unit of ratios alone, as `V/V` or
-/// `W/W`, onto an axis in the level of a ratio, `dB`, or back, at the
+/// `W/W`, or a density of one, as `(W/W)/Hz`, onto an axis in the level of
+/// a ratio over the same denominator, `dB` or `dB/Hz`, or back, at the
 /// ratio's own power degree, 20 log10 of `V/V` and 10 log10 of `W/W`, as a
 /// measurement type's plot of a gain in dB, which the type computes itself,
 /// draws it. Only a figure draws so (`crate::plotted`); a spec's value in
 /// dB and a linear value share no conversion.
 pub fn plotted(from: &Unit, to: &Unit, registry: &Registry) -> Option<Conversion> {
-    let ratio_level = |kind: &Kind| matches!(kind, Kind::Level(level) if level.of.is_none() && level.per.is_none());
-    let of_ratio = |kind: &Kind| match kind {
-        Kind::Linear(linear) if linear.dimension.is_ratio() => Some(linear.clone()),
+    match (&from.kind, &to.kind) {
+        (Kind::Linear(a), Kind::Level(level)) if level.of.is_none() => Some(Conversion::ToLevel(
+            Scaling::between(a.factor, level.reference)?,
+            level.drawn_multiplier(&a.dimension, registry)?,
+        )),
+        (Kind::Level(level), Kind::Linear(b)) if level.of.is_none() => Some(Conversion::FromLevel(
+            Scaling::between(level.reference, b.factor)?,
+            level.drawn_multiplier(&b.dimension, registry)?,
+        )),
         _ => None,
-    };
-    if let Some(linear) = of_ratio(&from.kind)
-        && ratio_level(&to.kind)
-    {
-        let multiplier = multiplier(linear.dimension.degree(registry))?;
-        return Some(Conversion::ToLevel(
-            Scaling::between(linear.factor, Factor::ONE)?,
-            multiplier,
-        ));
     }
-    if let Some(linear) = of_ratio(&to.kind)
-        && ratio_level(&from.kind)
-    {
-        let multiplier = multiplier(linear.dimension.degree(registry))?;
-        return Some(Conversion::FromLevel(
-            Scaling::between(Factor::ONE, linear.factor)?,
-            multiplier,
-        ));
+}
+
+impl Level {
+    /// Decibels per decade at which a figure draws a linear value of
+    /// `dimension` on an axis in this level of a ratio (`plotted`): where
+    /// the value over this level's denominator is a ratio, its own power
+    /// degree's, 20 of `V/V` and of `(V/V)/Hz^(1/2)`'s amplitude, 10 of
+    /// `W/W` and `(W/W)/Hz`; None otherwise.
+    fn drawn_multiplier(&self, dimension: &Dimension, registry: &Registry) -> Option<f64> {
+        let ratio = dimension.times(&self.per, Rational::ONE)?;
+        if !ratio.is_ratio() {
+            return None;
+        }
+        multiplier(dimension.degree(registry))
     }
-    None
 }
 
 fn scale(scaling: Scaling) -> Conversion {

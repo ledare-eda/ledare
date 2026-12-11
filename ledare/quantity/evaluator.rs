@@ -455,12 +455,6 @@ fn class(unit: &str) -> Class {
     }
 }
 
-/// Whether a value in `unit` may compose by ratio: a value in dB or a
-/// level, whose arithmetic adds and subtracts their dB.
-fn logarithmic(class: Class) -> bool {
-    matches!(class, Class::Decibel | Class::Level)
-}
-
 /// The conversion from `from` to `to`, where a value of the one converts to
 /// the other.
 fn converts(from: &str, to: &str) -> Option<Conversion> {
@@ -1214,9 +1208,9 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 Some(made(unit, function, vec![(arg, Conversion::Identity)]))
             }
             Function::Min | Function::Max => {
-                // Every argument converts to every other, not to the
-                // first alone: dB converts to V/V and to W/W, which are
-                // two dimensions.
+                // Every argument converts to every other, which the first
+                // states: a level to its linear unit, and dB to nothing but
+                // dB.
                 let first = args[0].unit.clone();
                 let mut converted: Vec<(Checked<L>, Conversion)> = Vec::new();
                 let mut failed = false;
@@ -1231,9 +1225,10 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                             let other = other.unwrap_or(&converted[0].0);
                             let message = format!(
                                 "can't take {name} of {} and {}: its arguments are of one \
-                                 dimension",
+                                 dimension{}",
                                 side(other),
-                                side(&arg)
+                                side(&arg),
+                                unordered(&other.unit, &arg.unit)
                             );
                             self.fail(at, message);
                             failed = true;
@@ -1280,6 +1275,27 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
 /// alone, `V/V` or `F/F`, as `amplitude_db` and `power_db` take.
 fn ratio(unit: &str) -> bool {
     crate::is_ratio(unit).expect("a checked unit parses")
+}
+
+/// What converts two arguments of `min` or `max` in `a` and `b`, which
+/// don't convert to each other, where a conversion names it: of a value in
+/// dB beside a ratio or a number, the four that state one as the other.
+fn unordered(a: &str, b: &str) -> &'static str {
+    let (a, b) = (
+        parse(a).expect("a checked unit parses"),
+        parse(b).expect("a checked unit parses"),
+    );
+    let apart = |x: &crate::unit::Unit, y: &crate::unit::Unit| {
+        Conversion::ratio_to_level(x, 20.0).is_some()
+            && Conversion::level_to_ratio(y, 20.0).is_some()
+    };
+    if apart(&a, &b) || apart(&b, &a) {
+        "; a value in dB and a linear value aren't ordered: amplitude_db(x) or power_db(x) \
+         states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a \
+         ratio, of amplitudes or of powers"
+    } else {
+        ""
+    }
 }
 
 /// Whether `unit` is a level against a reference, alone, as `dBm` or `dBV`,
@@ -1719,10 +1735,12 @@ fn value<L: Clone + fmt::Display>(
             }
         }
     };
-    // -inf of a value in dB or of a level is the level of 0, of a ratio or
-    // of a magnitude, which a comparison takes and the operations compose
-    // as the 0 that it is.
-    let given = result == f64::NEG_INFINITY && logarithmic(class(&node.unit));
+    // -inf of a value in dB, of a level or of a density of either is the
+    // level of 0, of a ratio or of a magnitude, which a comparison takes,
+    // an ordering orders as the least and the operations compose as the 0
+    // that it is: `to(q("0 W/Hz"), "dBm/Hz")` too, though no arithmetic
+    // takes a density.
+    let given = result == f64::NEG_INFINITY && level_of_zero(&node.unit);
     if !allow_nonfinite && !result.is_finite() && !given {
         return Err(fail(format!(
             "the value is {result} {}, which isn't finite",
@@ -1732,15 +1750,25 @@ fn value<L: Clone + fmt::Display>(
     Ok(result)
 }
 
-/// Whether `value` is -inf of a value in dB or of a level, the level of 0,
-/// of a ratio or of a magnitude, which a comparison and an ordering take as
-/// it stands (the module's documentation): so that a reduction that only
-/// orders its members, as a sample's greatest and least over conditions,
-/// takes it as the evaluator's `min` and `max` do.
+/// Whether `value` is -inf of a value in dB, of a level or of a density of
+/// either, the level of 0, of a ratio or of a magnitude, which a comparison
+/// and an ordering take as it stands (the module's documentation): so that
+/// a reduction that only orders its members, as a sample's greatest and
+/// least over conditions, takes it as the evaluator's `min` and `max` do.
 pub fn is_level_of_zero(value: &Value) -> bool {
     value.value == f64::NEG_INFINITY
         && crate::check_unit(&value.unit).is_ok()
-        && logarithmic(class(&value.unit))
+        && level_of_zero(&value.unit)
+}
+
+/// Whether -inf in `unit` is the level of 0: of a unit of a level's kind,
+/// `dB`, `dBm` or a density of either, `dBm/Hz`; never a slope's, `dB/K`,
+/// nor a linear unit's.
+fn level_of_zero(unit: &str) -> bool {
+    matches!(
+        parse(unit).expect("a checked unit parses").kind,
+        Kind::Level(_)
+    )
 }
 
 /// `node`'s value converted by `convert`, as its operator takes it: 0 to a

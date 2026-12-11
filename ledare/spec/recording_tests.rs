@@ -805,6 +805,42 @@ fn samples_that_dont_spread_are_refused_where_recorded() {
     let failed =
         recorded(of_statistic("nan", spread(1.0, f64::NAN, f64::NAN, "V")).at_most(&q(1.0, "V")));
     assert!(!failed.passed && failed.value.is_nan());
+    // Powers that don't spread, whose bounds of 0 W are -inf dBm: refused
+    // held to a limit in dBm as held to the same limit in W, as the samples
+    // spread or don't in their own unit, whatever the limit's.
+    for limit in [q(-60.0, "dBm"), q(1.0, "nW")] {
+        let refused = of_statistic("spread", spread(0.0, 0.0, 0.0, "W"))
+            .at_most(&limit)
+            .unwrap()
+            .record()
+            .unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .starts_with("spread: its 20 samples don't spread"),
+            "{limit:?}: {refused}"
+        );
+    }
+    // A statistic made by hand in a level, a difference of dBm, as no
+    // statistic is, is refused where it is held, so that it reads as no
+    // level of a reference.
+    let by_hand = stated(
+        "spread",
+        Given::Statistic(spread(1.0, 0.5, 2.0, "dBm")),
+        none(),
+    );
+    assert_eq!(
+        of_value(by_hand),
+        "spread: a statistic in dBm, which composes by ratio or takes no arithmetic, is no \
+         statistic's: no statistic is in dB, a level or a compound unit with a logarithmic \
+         part; take it of the samples' values in their linear unit"
+    );
+    // Powers that spread, held to a limit in dBm, are measured there.
+    let measured = recorded(
+        of_statistic("spread", spread(1e-10, 0.5e-10, 2e-10, "W")).at_most(&q(-60.0, "dBm")),
+    );
+    assert!(measured.passed);
+    assert_eq!(measured.unit, "dBm");
 }
 
 #[test]

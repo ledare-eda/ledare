@@ -274,12 +274,15 @@ fn a_sum_or_a_peak_to_peak_takes_no_values_in_db_or_levels() {
     assert_eq!(
         refused(reduction_unit("peak_to_peak", "dB")),
         "peak_to_peak(...) is the greatest less the least, and values in dB compose by ratio: \
-         greatest_to_least_ratio(...) is the greatest over the least, in dB"
+         greatest_to_least_ratio(...) is the greatest over the least, in dB, as is the quotient \
+         of two derived values, top / bottom of top := greatest(...) and bottom := least(...)"
     );
     assert_eq!(
         refused(reduction_unit("peak_to_peak", "dBm")),
         "peak_to_peak(...) is the greatest less the least, and levels, as in dBm, compose by \
-         ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB"
+         ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB, as \
+         is the quotient of two derived values, top / bottom of top := greatest(...) and bottom \
+         := least(...)"
     );
     assert_eq!(
         refused(reduction_unit("sum", "dB")),

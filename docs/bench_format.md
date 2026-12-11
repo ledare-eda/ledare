@@ -1356,8 +1356,10 @@ written, compared with another in it, and held to a limit or a range in it,
 sensitivity, `sum`, `peak_to_peak` or `greatest_to_least_ratio` does, and no
 band ([Bands](#bands)). A
 density against a reference, as `dBm/Hz`, converts to and from its linear unit
-with `to()`, as a level does: `to(q("-140 dBm/Hz"), "W/Hz")` is 1e-17 W/Hz. One
-of a ratio, as `dB/Hz`, converts to no other unit.
+with `to()`, as a level does: `to(q("-140 dBm/Hz"), "W/Hz")` is 1e-17 W/Hz, and
+a density of none, `to(noise.density, "dBm/Hz")` of 0 W/Hz, is −∞ dBm/Hz, which
+compares and orders as a level's −∞ does. One of a ratio, as `dB/Hz`, converts
+to no other unit.
 
 ### Bands
 

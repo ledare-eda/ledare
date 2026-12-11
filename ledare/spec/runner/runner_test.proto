@@ -128,6 +128,10 @@ message ProbeResult {
   // A power, which a type gives in its linear unit and a spec holds to a
   // level.
   ledare.Quantity power = 13 [(ledare.dimension) = "W"];
+  // A noise power density and several, which a spec holds to a level of a
+  // density, `to(noise.density, "dBm/Hz")`.
+  ledare.Quantity density = 14 [(ledare.dimension) = "W/Hz"];
+  repeated ledare.Quantity densities = 15 [(ledare.dimension) = "W/Hz"];
 }
 
 message ProbeStep {

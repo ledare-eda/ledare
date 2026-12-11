@@ -932,4 +932,14 @@ fn a_figure_draws_a_ratio_on_an_axis_in_db_at_its_own_power_degree() {
     assert!(plotted(10.0, "V", "dB").is_err());
     assert!(plotted(-1.0, "V/V", "dB").is_err());
     assert!(convert(100.0, "V/V", "dB").is_err());
+    // A density of a ratio on an axis of dB over its denominator, as a
+    // type's noise figure of a gain per hertz, and back, over kHz too; a
+    // spec's `to()` converts none.
+    assert_eq!(plotted(100.0, "(W/W)/Hz", "dB/Hz").unwrap(), 20.0);
+    assert_eq!(plotted(20.0, "dB/Hz", "(W/W)/Hz").unwrap(), 100.0);
+    assert_eq!(plotted(10.0, "(V/V)/Hz", "dB/Hz").unwrap(), 20.0);
+    assert!((plotted(100.0, "(W/W)/Hz", "dB/kHz").unwrap() - 50.0).abs() < 1e-12);
+    assert!(plotted(100.0, "(W/W)/Hz", "dB").is_err());
+    assert!(plotted(100.0, "W/W", "dB/Hz").is_err());
+    assert!(convert(100.0, "(W/W)/Hz", "dB/Hz").is_err());
 }

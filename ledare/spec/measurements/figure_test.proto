@@ -24,6 +24,8 @@ message Span {
 message Nested {
   ledare.Quantity gain = 1 [(ledare.dimension) = "V/V"];
   map<string, Span> outputs = 2;
+  // A power gain per hertz, which a figure places on an axis in dB/Hz.
+  ledare.Quantity gain_density = 3 [(ledare.dimension) = "(W/W)/Hz"];
 }
 
 message Group {

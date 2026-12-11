@@ -670,7 +670,7 @@ fn a_peak_to_peak_or_a_sum_of_levels_is_refused_where_the_run_reduces_it() {
     for (expectation, words) in [
         (
             r#"at_most(peak_to_peak(to(gain.tracks.voltages["tail"], "dBV")), q("20 dB"), label = "dbv_pp"),"#,
-            "peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB",
+            "peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB, as is the quotient of two derived values, top / bottom of top := greatest(...) and bottom := least(...)",
         ),
         (
             r#"at_most(sum(to(gain.tracks.voltages["tail"], "dBV")), q("20 dBV"), label = "dbv_sum"),"#,
@@ -691,6 +691,38 @@ fn a_peak_to_peak_or_a_sum_of_levels_is_refused_where_the_run_reduces_it() {
             found.errors
         );
     }
+}
+
+#[test]
+fn the_quotient_of_a_greatest_and_a_least_in_db_is_the_spread_that_a_refusal_names() {
+    // What the refusal of a peak-to-peak of values in dB names: the
+    // greatest over the least, a quotient of two derived values, which the
+    // checker and the run take, their dB subtracted.
+    let tests = r#"
+        "spread": test(
+            measures = [gain := bench().gain],
+            derived = [
+                top := greatest(amplitude_db(gain.fractions)),
+                bottom := least(amplitude_db(gain.fractions)),
+            ],
+            expect = [at_most(top / bottom, q("7 dB"), label = "spread")],
+        ),
+"#;
+    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
+    let pool = pool();
+    let gains: BTreeMap<String, f64> = [("spread/0/gain/0".to_string(), 1.0)].into();
+    let found = simple_report(tests, &extracted(&pool, &gains));
+    assert_eq!(found.errors, Vec::new());
+    let [spread] = labelled(&found, "spread")[..] else {
+        panic!("one spread: {:?}", found.measurements);
+    };
+    // Fractions of 0.5 and 1: 0 dB over -6.02 dB.
+    assert!(
+        (spread.value - 20.0 * 2f64.log10()).abs() < 1e-9,
+        "{}",
+        spread.value
+    );
+    assert_eq!((spread.unit.as_str(), spread.passed), ("dB", true));
 }
 
 #[test]
@@ -2318,6 +2350,73 @@ fn a_gain_over_a_dead_references_stops_instead_of_passing() {
         .collect();
     assert!(recorded.iter().all(|m| m.value.is_finite()), "{recorded:?}");
     assert!(!recorded.iter().any(|m| m.value == f64::INFINITY));
+}
+
+#[test]
+fn a_density_of_zero_is_minus_infinity_of_its_level_in_a_value_and_a_collection() {
+    // A noise density of 0 W/Hz is -inf dBm/Hz, under any most, which a
+    // value held to a limit takes as it stands, as a level's -inf, and
+    // which the least of several orders as the least.
+    let tests = r#"
+        "noise": test(
+            measures = [noise := bench().gain],
+            expect = [
+                at_most(to(noise.density, "dBm/Hz"), q("-120 dBm/Hz"), label = "noise"),
+                at_most(least(to(noise.densities, "dBm/Hz")), q("-120 dBm/Hz"), label = "quietest"),
+                at_most(greatest(to(noise.densities, "dBm/Hz")), q("-120 dBm/Hz"), label = "noisiest"),
+            ],
+        ),
+"#;
+    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
+    let pool = pool();
+    let fields = vec![
+        ("gain", quantity(&pool, 1.0, "V/V")),
+        ("density", quantity(&pool, 0.0, "W/Hz")),
+        (
+            "densities",
+            Field::List(vec![
+                quantity(&pool, 0.0, "W/Hz"),
+                quantity(&pool, 1e-17, "W/Hz"),
+            ]),
+        ),
+    ];
+    let responses = protocol::Responses {
+        responses: vec![protocol::Response {
+            id: "noise/0/noise/0".to_string(),
+            outcome: Some(protocol::response::Outcome::Result(Box::new(
+                protocol::Packed {
+                    type_name: RESULT.to_string(),
+                    payload: message(&pool, RESULT, fields).encode_to_vec(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let found = simple_report(tests, &responses);
+    assert_eq!(found.errors, Vec::new());
+    let held = |label: &str| -> (f64, String, bool) {
+        let [measurement] = labelled(&found, label)[..] else {
+            panic!("one {label}: {:?}", found.measurements);
+        };
+        (
+            measurement.value,
+            measurement.unit.clone(),
+            measurement.passed,
+        )
+    };
+    assert_eq!(
+        held("noise"),
+        (f64::NEG_INFINITY, "dBm/Hz".to_string(), true)
+    );
+    assert_eq!(
+        held("quietest"),
+        (f64::NEG_INFINITY, "dBm/Hz".to_string(), true)
+    );
+    let (noisiest, unit, passed) = held("noisiest");
+    assert!((noisiest + 140.0).abs() < 1e-9, "{noisiest}");
+    assert_eq!((unit.as_str(), passed), ("dBm/Hz", true));
 }
 
 #[test]
