@@ -668,10 +668,11 @@ existing simulation request, session digest or spec report.
      spec's refusal of either keyword;
    - `spec_lowered` and the planner: a masked population's conditions carry the
      mask to the compiler. A check's plans are unchanged: `pool_gate list` on
-     main and on the step's head, in the same scope less the step's new look
-     pools, which its query takes as exclusions, then `pool_gate compare` of the
-     two listings, which fails on any pool added or removed. The look tests
-     below cover the new pools;
+     main in the default scope, and on the step's head in the same scope less
+     the step's new look pools (`-//<package>:<pool>`, which its query
+     subtracts, and which main, lacking those targets, couldn't resolve), then
+     `pool_gate compare` of the two listings, which fails on any pool added or
+     removed. The look tests below cover the new pools;
    - in `ledare/tests/look_test`, cheap enough for `//...`, a look of a fixture
      with two varying devices: a full query, a baseline at `seeds = [1]` and
      another at every seed, each device alone, and `without` each. The test
