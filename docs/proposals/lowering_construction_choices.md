@@ -916,7 +916,42 @@ and PR #320's cases through production `draw_lowering` and `finish`, supersede
 them.
 
 Step 4b, a separate change after this one, retires the lowering's
-`Junction.joint` mark and its `j.piece` checks, which no expansion makes now.
+`Junction.joint` mark and its `j.piece` checks, which no expansion makes now
+([Step 4b](#step-4b)).
+
+## Step 4b
+
+Step 4b (2026-12-11) retires the joint's mark
+([decisions/routing.md](../internal/decisions/routing.md), "A reach of two rows'
+joins on one via is drawn with one cover, ..."). A script's `reach`, the last
+word that marked a turn, writes a plain junction and the copper group of the
+catalogue's reach of its ways, `<name>.group` (procedural/things.rs,
+`copper_group`; decisions/routing.md, "A script writes a reach with one word,
+`reach`, ..."): the keeping access's escape, the reach's escape, its piece and
+the via, the piece in `area_waived`, and the turn's cover, whose edges are
+`reach_upper_right`'s, `reach_upper_left`'s, `reach_lower_right`'s or
+`reach_lower_left`'s as the reach leaves its terminal and turns. Its public
+words are unchanged; an image copies the group with the reach, its ways and so
+its cover's edges reflected as the catalogue's symmetries map the four, and
+refuses a reach's part without the reach as it refused one without its access.
+
+With no producer left, graph.proto reserves `Junction`'s field 4 and its name,
+`joint`, and graph.py, graph_messages.py and the expansion's text drop it. The
+lowering's `Joint`, `Checked.joints`, `joints_checked`, the region
+`joint_regions`, the overhang check's refusal at a marked turn and the piece's
+`pieced` area exemption are deleted, with the mark's own tests: draw's
+`joints.rs`, `joints_tests.rs` and their six targets, `reaching.rs`' helpers of
+the marked graph and the helpers that only those tests used, and the passes'
+test of a marked piece in a copper group. The group's piece now takes its least
+area from the other metal only where the lowering proves that metal meets it,
+where the mark took it whatever the other metal's area.
+
+The four procedural blocks of `framework_tests/private`'s `gates_reached`
+(`gates_reached`, `gates_reached_long`, `gates_reached_marked` and
+`gates_reached_long_marked`, on both PDKs) draw and sign off with the group,
+their drawn GDS byte for byte as with the mark (2026-12-11), and the host's
+fixture `reach.stk.star`'s expansion's golden gains the group and its provenance
+and loses the mark.
 
 ## Decided
 

@@ -170,24 +170,31 @@ fn reached(rows: &str, routing: &str) -> String {
 }
 
 #[test]
-fn a_reach_writes_its_marked_turn_its_escape_and_its_piece_towards_the_via() {
+fn a_reach_writes_its_turn_its_escape_its_piece_towards_the_via_and_its_copper_group() {
     let shown = reached(
         CROSSED,
         "r = reach(\"r\", po, landing = kept.landing, side = \"up\")",
     );
     for line in [
-        "junction r.turn on m1 joint",
+        "junction r.turn on m1\n",
         "r.escape on m1: pair.outn.sd.2 up to r.turn",
         "r.piece on m1: r.turn left to kept.via",
+        // The lower terminal reaches up and left: the catalogue's
+        // `reach_upper_left`'s group.
+        "r.group of \"outn\" on m1: [kept.escape, r.escape, r.piece, kept.via], covered at \
+         r.turn from kept.via's left to r.escape's right, kept.via's bottom to r.escape's top, \
+         area of [r.piece] waived",
     ] {
         assert!(shown.contains(line), "{line}:\n{shown}");
     }
     // Its parts' provenance says what each is.
-    assert!(
-        shown
-            .contains("the junction `r.turn` on m1, the turn of the reach `r`, whose region joins"),
-        "{shown}"
-    );
+    for said in [
+        "the junction `r.turn` on m1, the turn of the reach `r`, whose cover joins",
+        "the copper group `r.group` of the reach `r` on m1, `kept.escape`, `r.escape`, \
+         `r.piece`, `kept.via` as one conductor",
+    ] {
+        assert!(shown.contains(said), "{said}:\n{shown}");
+    }
 }
 
 #[test]
@@ -277,7 +284,7 @@ fn a_reach_is_refused_where_its_landing_or_its_terminals_dont_make_a_joint() {
 }
 
 #[test]
-fn an_image_of_a_reach_is_a_reach_whose_turn_is_marked() {
+fn an_image_of_a_reach_is_a_reach_whose_copper_group_is_reflected() {
     let shown = reached(
         CROSSED,
         &format!(
@@ -288,8 +295,12 @@ fn an_image_of_a_reach_is_a_reach_whose_turn_is_marked() {
         ),
     );
     for line in [
-        "junction side.r.turn on m1 joint",
+        "junction side.r.turn on m1\n",
         "side.r.piece on m1: side.r.turn right to side.kept.via",
+        // Mirrored across x, the reach turns right: `reach_upper_right`'s.
+        "side.r.group of \"outp\" on m1: [side.kept.escape, side.r.escape, side.r.piece, \
+         side.kept.via], covered at side.r.turn from side.r.escape's left to side.kept.via's \
+         right, side.kept.via's bottom to side.r.escape's top, area of [side.r.piece] waived",
     ] {
         assert!(shown.contains(line), "{line}:\n{shown}");
     }
@@ -340,23 +351,24 @@ fn a_reach_is_refused_where_an_escape_leaves_its_contact_against_its_native_esca
 }
 
 #[test]
-fn an_image_of_part_of_a_joint_is_refused_however_its_parts_are_named() {
-    let whole = ": an image copies a reach's joint whole, the turn, its escape, its piece, the via \
-                 that the piece reaches and the access that lands on it, as the lowering takes \
-                 them as one joint";
+fn an_image_of_part_of_a_reach_is_refused_however_its_parts_are_named() {
+    let whole = ": an image copies a reach whole, the reach, its turn, its escape, its piece, the \
+                 via that the piece reaches and the access that lands on it, whose copper group \
+                 the lowering takes as one conductor";
     for (things, attach, lacking) in [
         // The reach without the access whose via it reaches.
         (
             "[r]",
             "{po: outp}",
-            "the access `kept`, the segment `kept.escape`",
+            "the reach `r` without the access `kept`, the segment `kept.escape`",
         ),
         // A part of it by a component's handle: the piece holds the turn and
-        // the via, and neither escape nor the access.
+        // the via, and neither the reach, its escape nor the access.
         (
             "[r.piece]",
             "{}",
-            "the segment `r.escape`, the access `kept`, the segment `kept.escape`",
+            "the junction `r.turn` of the reach `r` without the reach `r`, the segment \
+             `r.escape`, the access `kept`, the segment `kept.escape`",
         ),
     ] {
         assert_eq!(
@@ -369,8 +381,97 @@ fn an_image_of_part_of_a_joint_is_refused_however_its_parts_are_named() {
                      about = (lo, lp))"
                 )
             ),
-            format!("`things` holds the turn `r.turn` of a reach without {lacking}{whole}"),
+            format!("`things` holds {lacking}{whole}"),
             "{things}"
         );
+    }
+}
+
+#[test]
+fn an_image_of_a_reach_is_refused_where_destination_escapes_break_reach_rules() {
+    use crate::testing::{rendered, two_pair_inputs};
+
+    // 1. Attached to a non-row terminal (a rail) instead of a row contact or
+    // gate strap.
+    assert_eq!(
+        reached(
+            CROSSED,
+            "r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
+             [lp] = contacts(\"loads\", \"outp\")\n\
+             gnd = terminal(\"gnd\", source = \"ground.rail\")\n\
+             image(\"side\", [kept, r], kind = \"mirror_x\", attach = {lo: lp, po: gnd}, \
+             about = (lo, lp))"
+        ),
+        "the reach `side.r` lands on the via `side.kept.via`, which the access `side.kept` of \
+         `loads.outp.sd.3` lands on: a terminal reaches another's via where the two face each \
+         other, a row's contact or gate strap escaping down and the one of the same kind and net \
+         of the row below escaping up; `gnd` and `loads.outp.sd.3` aren't both a row's contacts \
+         or gate straps"
+    );
+
+    // 2. mirror_y onto rows where the transformed down-escaping reach does
+    // not stand above the up-escaping access.
+    assert_eq!(
+        reached(
+            CROSSED,
+            &format!(
+                "{OUTP}r = reach(\"r\", po, landing = kept.landing, side = \"up\")\n\
+                 [lp] = contacts(\"loads\", \"outp\")\n\
+                 image(\"flip\", [kept, r], kind = \"mirror_y\", attach = {{lo: lp, po: outp}}, \
+                 about = (lo, lp))"
+            )
+        ),
+        "the reach `flip.r` lands on the via `flip.kept.via`, which the access `flip.kept` of \
+         `loads.outp.sd.3` lands on: a terminal reaches another's via where the two face each \
+         other, a row's contact or gate strap escaping down and the one of the same kind and net \
+         of the row below escaping up; the one that escapes down doesn't stand above the one that \
+         escapes up"
+    );
+
+    // 3. mirror_y onto rows whose native escape direction (`Contact.up`)
+    // disagrees with the copied reach's or copied kept access's transformed
+    // escape side.
+    let why = ": a reach's joint takes two escapes, each leaving its contact the way that its \
+               native escape does";
+    for (bot_upper_sd, bot_lower_sd, expected) in [
+        (
+            "up",
+            "up",
+            format!(
+                "the reach `flip.r` leaves `bot_upper.outn2.sd.2` down, whose native escape the \
+                 rows place up{why}"
+            ),
+        ),
+        (
+            "down",
+            "down",
+            format!(
+                "the access `flip.kept` leaves `bot_lower.outn2.sd.2` up, whose native escape the \
+                 rows place down{why}"
+            ),
+        ),
+    ] {
+        let script = program(&format!(
+            "place_rows([rail(\"top\", \"vdd\"), \
+             row(\"top_upper\", \"M3 M4\", sd = \"down\"), \
+             row(\"top_lower\", \"M2 M1\", sd = \"up\"), \
+             rail(\"mid_vss\", \"vss\"), \
+             rail(\"mid_vdd\", \"vdd\"), \
+             row(\"bot_upper\", \"M6 M5\", sd = {bot_upper_sd:?}), \
+             row(\"bot_lower\", \"M7 M8\", sd = {bot_lower_sd:?}), \
+             rail(\"ground\", \"vss\")])\n\
+             [tu] = contacts(\"top_upper\", \"outn\")\n\
+             [tl] = contacts(\"top_lower\", \"outn\")\n\
+             [bu] = contacts(\"bot_upper\", \"outn2\")\n\
+             [bl] = contacts(\"bot_lower\", \"outn2\")\n\
+             kept = access(\"kept\", tu, layer = \"m2\", side = \"down\")\n\
+             r = reach(\"r\", tl, landing = kept.landing, side = \"up\")\n\
+             image(\"flip\", [kept, r], kind = \"mirror_y\", attach = {{tu: bl, tl: bu}}, \
+             about = (tu, bl))\n"
+        ));
+        let shown = rendered(&script, &two_pair_inputs(&script));
+        let first = shown.lines().next().unwrap_or_default();
+        let message = first.split_once(": ").map_or(first, |(_, m)| m);
+        assert_eq!(message, expected, "sd=({bot_upper_sd}, {bot_lower_sd})");
     }
 }

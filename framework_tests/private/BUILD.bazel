@@ -1500,7 +1500,7 @@ py_proto_library(
     deps = [":gates_reached_proto"],
 )
 
-# Ledare's specimen of a joint (graph.proto's `Junction.joint`; lowering.md,
+# Ledare's specimen of a reach (graph.proto's `CopperGroup`; lowering.md,
 # "The graph's things"): two inverters side by side, each of a 4-finger PMOS
 # over a 2-finger NMOS, as a latch's output stages, whose two gate straps
 # stand apart across, drawn by a script of its own (gates_reached.stk.star)

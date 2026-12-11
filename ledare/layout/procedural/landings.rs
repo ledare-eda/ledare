@@ -171,16 +171,68 @@ pub(crate) fn check_shared(
     }
 }
 
-/// The terminal whose access lands on `landing`, which `terminal`'s reach
-/// named `name`, leaving it on `side`, lands on too (`check_reach`):
-/// refused unless one access lands on it already and no reach does, and
-/// the two terminals face each other as two rows' joins that one via joins
-/// do (`facing`), wherever across their windows stand: one a contact, or a
+/// Checks that the reach named `name`, leaving `terminal` on `side`, and
+/// the access named `kept_name`, leaving `kept_terminal` on `kept_side`,
+/// sharing the via named `landing_name`, face each other as two rows' joins
+/// that a reach joins (`facing`) and that each escape leaves its contact
+/// the way that the rows place its native escape (`Contact.up`). Called
+/// both by `reach` (`check_reach`) and by `image` for every copied reach.
+pub(crate) fn check_reach_escapes(
+    call: &Call,
+    placed: Option<&Placed>,
+    (name, terminal, side): (&str, &Thing, Way),
+    (kept_name, kept_terminal, kept_side): (&str, &Thing, Way),
+    landing_name: &str,
+) -> starlark::Result<()> {
+    let Some(placed) = placed else {
+        return Ok(());
+    };
+    if let Some(why) = facing(placed, (terminal, side), (kept_terminal, kept_side), false) {
+        return Err(call.fail(format!(
+            "the reach `{name}` lands on the via `{landing_name}`, which the access `{kept_name}` \
+             of `{}` lands on: a terminal reaches another's via where the two face each other, a \
+             row's contact or gate strap escaping down and the one of the same kind and net of the \
+             row below escaping up; {why}",
+            kept_terminal.name
+        )));
+    }
+    // Each escape leaves its contact the way that the rows place its native
+    // escape (placed.proto's `Contact.up`), as Stick's expansion leaves a
+    // row's join that a construction's reach takes.
+    for (what, escaping, way) in [
+        (format!("the reach `{name}`"), terminal, side),
+        (
+            format!("the access `{kept_name}`"),
+            kept_terminal,
+            kept_side,
+        ),
+    ] {
+        if let Some(native) = native_way(placed, escaping)
+            && native != way
+        {
+            return Err(call.fail(format!(
+                "{what} leaves `{}` {}, whose native escape the rows place {}: a reach's \
+                 joint takes two escapes, each leaving its contact the way that its native \
+                 escape does",
+                escaping.name,
+                way.word(),
+                native.word()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The access that lands on `landing`, which `terminal`'s reach named
+/// `name`, leaving it on `side`, lands on too (`check_reach`): refused
+/// unless one access lands on it already and no reach does, and the two
+/// terminals face each other as two rows' joins that one via joins do
+/// (`facing`), wherever across their windows stand: one a contact, or a
 /// gate strap, of a row, escaping up, and the other one of the same kind
-/// and net of another row, escaping down, above it, as the lowering's joint
-/// joins them (graph.proto's `Junction.joint`); and each escape, the
-/// reach's and the access's, leaves its contact the way that the rows place
-/// its native escape.
+/// and net of another row, escaping down, above it, as the construction
+/// catalogue's reaches join them; and each escape, the reach's and the
+/// access's, leaves its contact the way that the rows place its native
+/// escape.
 pub(crate) fn check_reach(
     call: &Call,
     routing: &Routing,
@@ -210,49 +262,14 @@ pub(crate) fn check_reach(
             "an access's thing holds no access",
         ));
     };
-    if let Some(placed) = placed
-        && let Some(why) = facing(
-            placed,
-            (terminal, side),
-            (&first.terminal, first.side),
-            false,
-        )
-    {
-        return Err(call.fail(format!(
-            "the reach `{name}` lands on the via `{}`, which the access `{}` of `{}` lands on: a \
-             terminal reaches another's via where the two face each other, a row's contact or \
-             gate strap escaping down and the one of the same kind and net of the row below \
-             escaping up; {why}",
-            landing.name, other.name, first.terminal.name
-        )));
-    }
-    // Each escape leaves its contact the way that the rows place its native
-    // escape (placed.proto's `Contact.up`), which the lowering's joint asks
-    // of both (proofs.rs, `joints_checked`).
-    if let Some(placed) = placed {
-        for (what, escaping, way) in [
-            (format!("the reach `{name}`"), terminal, side),
-            (
-                format!("the access `{}`", other.name),
-                &*first.terminal,
-                first.side,
-            ),
-        ] {
-            if let Some(native) = native_way(placed, escaping)
-                && native != way
-            {
-                return Err(call.fail(format!(
-                    "{what} leaves `{}` {}, whose native escape the rows place {}: a reach's \
-                     joint takes two escapes, each leaving its contact the way that its native \
-                     escape does",
-                    escaping.name,
-                    way.word(),
-                    native.word()
-                )));
-            }
-        }
-    }
-    Ok(first.terminal.clone())
+    check_reach_escapes(
+        call,
+        placed,
+        (name, terminal, side),
+        (&other.name, &first.terminal, first.side),
+        &landing.name,
+    )?;
+    Ok(other.clone())
 }
 
 /// The way that the rows of `placed` place the native escape of the

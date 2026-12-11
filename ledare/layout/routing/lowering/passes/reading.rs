@@ -21,7 +21,7 @@ use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::pin::NativeArea;
 use graph_rust_proto::ledare::routing::{Boundary, Graph, Junction, Node, Segment, Via};
 use lowered_rows::{Object, Rows};
-use proofs::{Checked, Joint, um};
+use proofs::{Checked, um};
 use request::Request;
 use shapes::Shape;
 use spacings::Asked;
@@ -87,9 +87,8 @@ impl From<tech::Error> for Error {
 /// segments and objects; each node by name; the pins' terminals; the
 /// metals that each node reaches; each point's alias; the landings on
 /// tracks; the segments that continue a rail; the boundaries and the
-/// reaching junctions; the joints, by their turns; each node's net; the
-/// graph's order (`Places`); the objects; what is drawn before the
-/// routing; the segments that widths
+/// reaching junctions; each node's net; the graph's order (`Places`); the
+/// objects; what is drawn before the routing; the segments that widths
 /// size and why each shape is as wide as it is; the straight runs and the
 /// landings' tracks; the vias whose pads a segment or a track joins; the
 /// rails' pins, a tap row's rail's and a row of cells' rail pins', and of
@@ -114,7 +113,6 @@ pub struct Read<'a> {
     pub continued: Ordered<String, String>,
     pub boundaries: Ordered<String, Boundary>,
     pub reaching: Ordered<String, Junction>,
-    pub joints: Ordered<String, Joint>,
     pub nets: Ordered<String, String>,
     pub places: Places,
     pub objects: Ordered<String, Object>,
@@ -202,7 +200,6 @@ pub fn read<'a>(
         continued,
         boundaries,
         reaching,
-        joints,
         nets,
     } = proofs::checked(request, graph, pins, &objects, tech)?;
     let base_shapes = request.placed.shapes.clone();
@@ -319,7 +316,6 @@ pub fn read<'a>(
         continued,
         boundaries,
         reaching,
-        joints,
         nets,
         places,
         objects,
@@ -499,8 +495,7 @@ fn check_parts(
 /// first segment's start or its last's end, of a segment that continues no
 /// rail, where a via or a junction ends the run that ends no other segment
 /// of its layer, at no pin, and that no boundary is, no reaching junction,
-/// which its counterparts hold, no joint's turn, which its region holds,
-/// and no access's landing or envelope, which its lane holds. So the wire's
+/// which its counterparts hold, and no access's landing or envelope, which its lane holds. So the wire's
 /// far end past it moves only with the run's own length, which the solve
 /// chooses (graph_footprints.rs, `overhang_end`).
 fn overhangs_checked(
@@ -549,9 +544,6 @@ fn overhangs_checked(
                         return refused(format!(
                             "{at} is a reaching junction, which its counterparts hold"
                         ));
-                    }
-                    Some(Kind::Junction(j)) if j.joint => {
-                        return refused(format!("{at} is a joint's turn, which its region holds"));
                     }
                     _ => {}
                 }

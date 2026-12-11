@@ -355,7 +355,11 @@ rust_test(
         "PROCEDURAL_LAYOUT_TEST_DESCRIPTORS": "$(rlocationpath :procedural_layout_test_descriptors)",
         "SKY130A": "$(rlocationpath //pdks/sky130A:sky130A_descriptor_binpb)",
     },
-    deps = ["@rules_rust//rust/runfiles"],
+    deps = [
+        "//ledare/layout/routing:constructions_rust",
+        "//ledare/layout/routing:constructions_rust_proto",
+        "@rules_rust//rust/runfiles",
+    ],
 )
 
 # The fixtures, each evaluated with fixtures/parameters.txtpb, or its own

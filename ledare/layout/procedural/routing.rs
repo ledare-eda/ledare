@@ -20,8 +20,9 @@
 //! - `access` and `collect`: `Design.access` and `Design.collect`, named as
 //!   they name their parts.
 //! - `reach`: a terminal's escape to a turn and a piece along the track to
-//!   the via that another terminal's access lands on, a joint of the two
-//!   (graph.proto's `Junction.joint`), named as an access names its parts.
+//!   the via that another terminal's access lands on, and the copper group
+//!   that joins the two (graph.proto's `CopperGroup`), named as an access
+//!   names its parts.
 //! - `image`, images.rs': `Design.transform`, the image of a list of things
 //!   under a transform, each of their terminals attached to its image.
 //! - `export`, `left_of` and `above`: a port's pin, a cell's pin passed
@@ -939,16 +940,10 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             Some(value) => bool_of(&call, "reaching", value)?,
         };
         let what = format!("the junction `{name}` on {layer}");
-        let thing = recorder.routing.make(
-            name,
-            &call.place,
-            what,
-            Kind::Junction {
-                layer,
-                reaching,
-                joint: false,
-            },
-        );
+        let thing =
+            recorder
+                .routing
+                .make(name, &call.place, what, Kind::Junction { layer, reaching });
         recorder.routing.write(std::slice::from_ref(&thing));
         drop(recorder);
         Ok(handle(&thing, eval.heap()))
@@ -1427,16 +1422,17 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
     }
 
     /// A reach named `name` of `terminal` onto `landing`, the via that
-    /// another terminal's access lands on, which faces it from another row
-    /// (graph.proto's `Junction.joint`): its escape on the terminal's metal
-    /// leaving it on `side` to its turn, a junction marked as a joint's, and
-    /// the piece from the turn along the track to the via, which runs
-    /// towards the other terminal, as the rows place the two: `turn`,
-    /// `<name>.turn`, `escape`, `<name>.escape`, and `piece`,
-    /// `<name>.piece`. The lowering draws the two escapes' ends, the piece
-    /// and the via's pad as one conductor, as Stick's expansion joins two
-    /// rows' gate straps too far apart across for one via and too near for
-    /// two.
+    /// another terminal's access lands on, which faces it from another row:
+    /// its escape on the terminal's metal leaving it on `side` to its turn,
+    /// a junction, and the piece from the turn along the track to the via,
+    /// which runs towards the other terminal, as the rows place the two:
+    /// `turn`, `<name>.turn`, `escape`, `<name>.escape`, and `piece`,
+    /// `<name>.piece`; and `<name>.group`, the copper group (graph.proto's
+    /// `CopperGroup`) of the two escapes, the piece and the via with the
+    /// turn's cover (things.rs, `copper_group`), which the lowering draws
+    /// as one conductor once it proves it one, as the construction
+    /// catalogue's reaches join two rows' joins too far apart across for one
+    /// via and too near for two.
     fn reach<'v>(
         #[starlark(require = pos)] name: Value<'v>,
         #[starlark(require = pos)] terminal: Value<'v>,
@@ -1492,8 +1488,11 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                 &[Way::Up, Way::Down],
                 SIDES,
             )?;
-            let parts = ["turn", "escape", "piece"].map(|part| format!("{name}.{part}"));
-            for (part, word) in parts.iter().zip(["turn", "escape", "piece"]) {
+            let parts = ["turn", "escape", "piece", "group"].map(|part| format!("{name}.{part}"));
+            for (part, word) in parts
+                .iter()
+                .zip(["turn", "escape", "piece", "copper group"])
+            {
                 free(
                     &call,
                     &recorder.routing,
@@ -1510,7 +1509,10 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
             )?;
             // Along the track towards the other terminal, by the middles of
             // the two windows as the rows place them.
-            let Kind::Terminal(other) = &kept.kind else {
+            let Kind::Access(access) = &kept.kind else {
+                return Err(fault(&call, "an access's thing holds no access"));
+            };
+            let Kind::Terminal(other) = &access.terminal.kind else {
                 return Err(fault(&call, "an access's terminal holds no terminal"));
             };
             let middle = |r: &Rect| i128::from(r.x0) + i128::from(r.x1);
@@ -1522,23 +1524,22 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                         "the windows of `{}` and `{}` stand at one x, so the reach `{name}` has no \
                          way along the track: two terminals whose windows overlap share their via \
                          by `access(..., landing = ...)`",
-                        terminal.name, kept.name
+                        terminal.name, access.terminal.name
                     )));
                 }
             };
-            let [turn, escape, piece] = parts;
+            let [turn, escape, piece, _] = parts;
             let routing = &mut recorder.routing;
             let turn = routing.make(
                 turn.clone(),
                 &call.place,
                 format!(
                     "the junction `{turn}` on {native}, the turn of the reach `{name}`, whose \
-                     region joins its escape, its piece and the via's pad"
+                     cover joins its escape, its piece and the via's pad in its copper group"
                 ),
                 Kind::Junction {
                     layer: native.clone(),
                     reaching: false,
-                    joint: true,
                 },
             );
             let escape = routing.make(
@@ -1589,6 +1590,7 @@ pub(crate) fn routing_words(builder: &mut GlobalsBuilder) {
                     escape,
                     piece,
                     side,
+                    kept,
                 }),
             );
             routing.write(std::slice::from_ref(&thing));

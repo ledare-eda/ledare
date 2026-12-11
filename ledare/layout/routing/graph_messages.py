@@ -572,7 +572,6 @@ def _node_message(node: Node) -> graph_pb2.Node:
                 name=node.name,
                 layer=node.layer,
                 reaching=node.reaching,
-                joint=node.joint,
             )
         )
     if isinstance(node, Via):
@@ -605,9 +604,7 @@ def _node_of(message: graph_pb2.Node, field: str) -> Node:
         return Pin(pin.name, pin.source, _AREAS[pin.native_area])
     if kind == "junction":
         junction = message.junction
-        return Junction(
-            junction.name, junction.layer, junction.reaching, junction.joint
-        )
+        return Junction(junction.name, junction.layer, junction.reaching)
     if kind == "via":
         via = message.via
         on = (via.on.first, via.on.second) if via.HasField("on") else None

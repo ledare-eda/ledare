@@ -387,7 +387,7 @@ fn a_mirror_y_of_four_rows_with_paired_columns_on_both_sides_draws() {
 }
 
 /// The mandatory DRC violations of the cell that `lowered` drew, as the
-/// repository's decks find them (joints_tests.rs's `violations`).
+/// repository's decks find them.
 fn violations(lowered: &LoweredFixture, name: &str) -> i64 {
     let tech = &lowered.inputs.tech;
     let library = cell_rust_proto::ledare::Library {
