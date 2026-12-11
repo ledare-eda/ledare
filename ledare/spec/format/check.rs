@@ -1986,7 +1986,7 @@ impl Checker<'_> {
     /// `q("0.1 %")` and `q("0.001 1")` is in dB at the one and in dB/% at the
     /// other, which the checker types at each written unit, and which step
     /// 4's refusal of arithmetic on a slope removes
-    /// (proposals/decibels_and_ratios.md). Planning holds such a band as the
+    /// (proposals/done/decibels_and_ratios.md). Planning holds such a band as the
     /// run gives it (`limit_units.rs`).
     fn band(
         &mut self,

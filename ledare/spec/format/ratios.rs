@@ -3,7 +3,7 @@
 
 //! A spread by ratio, `greatest_to_least_ratio(...)`, the greatest over the
 //! least where `peak_to_peak(...)` is the greatest less the least
-//! (proposals/decibels_and_ratios.md, "A spread by ratio";
+//! (proposals/done/decibels_and_ratios.md, "A spread by ratio";
 //! docs/bench_format.md): what its members may be and what it gives of
 //! them, which the checker types and the runner evaluates alike, so that a
 //! refusal says the same before a run and in it.

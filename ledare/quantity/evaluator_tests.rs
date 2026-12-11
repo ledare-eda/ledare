@@ -365,7 +365,7 @@ fn a_value_in_db_composes_by_ratio() {
 
 /// The confirmed bug: a requirement's field in dB, scaled by a number, has
 /// three readings, so it is refused when the spec is checked, as the
-/// field's dimension says that it is in dB (proposals/decibels_and_ratios.md,
+/// field's dimension says that it is in dB (proposals/done/decibels_and_ratios.md,
 /// "Worked examples").
 #[test]
 fn a_number_scaling_a_requirement_in_db_is_refused() {
