@@ -1,12 +1,13 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look as Bazel targets, `ledare_look` (proposals/looks.md, steps 3 to 5
-and 8; "The target"): a look's file, which says which simulations of a block
-to read and which columns of their waveforms, checked against the block; a
-pool of its own, of its queries that simulate, where its target `plans`; the
-listing of its queries' calls of each pool's first planning round, and of its
-own pool's sessions, `<name>_plan`; its tables, `<name>`; and
+"""A look as Bazel targets, `ledare_look` (proposals/looks.md, steps 3 to 5,
+7 and 8; "The target"): a look's file, which says which simulations of a
+block to read and which columns of their waveforms, checked against the
+block; a pool of its own, of its queries that simulate, where its target
+`plans`; the listing of its queries' calls of each pool's first planning
+round, the electromigration pool's of its activities' queries among them,
+and of its own pool's sessions, `<name>_plan`; its tables, `<name>`; and
 `<name>_python`, which runs a script with PyArrow on them.
 
 It is a symbolic macro defined in package //ledare, beside ledare.bzl and not
@@ -112,13 +113,36 @@ def _printed(ctx, out):
     ]), is_executable = True)
     return DefaultInfo(executable = run, files = depset([out]), runfiles = ctx.runfiles(files = [out]))
 
+def _electromigration(ctx):
+    """The electromigration pool that a look's activities' queries read, or None.
+
+    Its first round publishes which conditions each stored entry stands for
+    and each path's vector (`SimulationsInfo.entries`), which `<name>_plan`
+    and the tables read. Where the PDK doesn't list the electromigration
+    check, the pool is empty, and a look that reads it fails to build.
+
+    Args:
+      ctx: The rule's context, with `electromigration_pool` and `pdk`.
+
+    Returns:
+      The pool's SimulationsInfo, or None of a look that reads no activity.
+    """
+    if not ctx.attr.electromigration_pool:
+        return None
+    found = ctx.attr.electromigration_pool[SimulationsInfo]
+    if not found.listed:
+        fail("%s: %s doesn't list the electromigration check, so the block's pool of activities on it is empty, and a query of an activity reads nothing: remove \"electromigration\" from reads, and the queries of activities" % (ctx.label, ctx.attr.pdk))
+    return found
+
 def _look_check_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
 
     # An activity's pool is empty where the PDK doesn't list its check, so a
-    # query of an activity there reads nothing.
-    if ctx.attr.electromigration_pool and not ctx.attr.electromigration_pool[SimulationsInfo].listed:
-        fail("%s: %s doesn't list the electromigration check, so the block's pool of activities on it is empty, and a query of an activity reads nothing: remove \"electromigration\" from reads, and the queries of activities" % (ctx.label, ctx.attr.pdk))
+    # query of an activity there reads nothing. The check reads nothing of
+    # the pool, whose first round reads the layout's circuit of a block with
+    # a layout: it can't prove an activity's `where`, which the tables and
+    # `<name>_plan` hold.
+    _electromigration(ctx)
 
     # The block under test of the block's spec pool before layout, which its
     # first round writes before it plans, before its children's forms are
@@ -225,10 +249,18 @@ def _selection_arguments(ctx, info):
 def _look_plan_impl(ctx):
     pool = _read_pool(ctx)
     own = _own_pool(ctx)
-    if not pool and not own:
-        fail("%s: the look reads no test and plans no pool, and <name>_plan lists the calls of a test's query and of a query that simulates: an activity's listing comes in a later step" % ctx.label)
-    runner = (pool or own)[RunnerPoolInfo]
-    given = _look_arguments(ctx, runner.block_under_test)
+    electromigration = _electromigration(ctx)
+
+    # The block under test of the pool that the test's queries or those
+    # that simulate read, else, of a look of activities alone, the spec
+    # pool's before its children's forms are spliced into it, which draws
+    # nothing, as an activity's calls are read of the electromigration
+    # pool's entries.
+    if pool or own:
+        block = (pool or own)[RunnerPoolInfo].block_under_test
+    else:
+        block = ctx.attr.spec_pool[RunnerPoolInfo].unspliced_block_under_test
+    given = _look_arguments(ctx, block)
 
     # Of each pool that a query reads, its first planning round's
     # simulations, which plan and solve nothing; and of the look's own, its
@@ -243,6 +275,16 @@ def _look_plan_impl(ctx):
             ("--own-first-simulations", own[SimulationsInfo].simulations[0]),
             ("--own-first-compiled", own[SimulationsInfo].compiled[0]),
             ("--check-first-compiled", checked[SimulationsInfo].compiled[0]),
+        ]
+
+    # Of the electromigration pool, what its first round published of its
+    # entries and its stage's simulations, which its planning action writes
+    # of the layout's circuit of a block with a layout, which it builds:
+    # nothing solves.
+    if electromigration:
+        owned += [
+            ("--electromigration-entries", electromigration.entries),
+            ("--electromigration-first-simulations", electromigration.simulations[0]),
         ]
     out = ctx.actions.declare_file(ctx.label.name + ".txt")
     single_cpu_action(
@@ -268,11 +310,16 @@ def _look_tables_impl(ctx):
     info = ctx.attr.block[LedareBlockInfo]
     pool = _read_pool(ctx)
     own = _own_pool(ctx)
+    electromigration = _electromigration(ctx)
 
     # The block under test of the pool that the tables read, the spec's or
-    # the look's own, else the schematic's, built alone, of a look that
-    # reads neither.
-    block = (pool or own or ctx.attr.spec_pool)[RunnerPoolInfo].block_under_test
+    # the look's own, else, of a look of activities alone, the spec pool's
+    # before its children's forms are spliced into it, built alone, which
+    # draws nothing.
+    if pool or own:
+        block = (pool or own)[RunnerPoolInfo].block_under_test
+    else:
+        block = ctx.attr.spec_pool[RunnerPoolInfo].unspliced_block_under_test
     given = _look_arguments(ctx, block)
     args = ["tables"] + given.args + _selection_arguments(ctx, info)
     inputs = list(given.inputs)
@@ -294,6 +341,21 @@ def _look_tables_impl(ctx):
             for argument in files.args
         ]
         inputs += [found.manifest, runner.extracted] + files.files
+
+    # Of the electromigration pool that an activity's query reads, the
+    # same, each `--electromigration-...`, but its extractions, as no type
+    # extracts its activities, and with what its first round published of
+    # its entries.
+    if electromigration:
+        files = pool_files(electromigration)
+        args += [
+            "--electromigration-manifest=" + electromigration.manifest.path,
+            "--electromigration-entries=" + electromigration.entries.path,
+        ] + [
+            "--electromigration-" + argument.removeprefix("--")
+            for argument in files.args
+        ]
+        inputs += [electromigration.manifest, electromigration.entries] + files.files
     out = ctx.actions.declare_directory(ctx.label.name)
     single_cpu_action(
         ctx,
@@ -398,14 +460,18 @@ _look_check_test = rule(
 )
 
 # A look's listing of its queries' calls, `<name>_plan`, `manual`: of its
-# test's queries and of its queries that simulate, each call with its id and
-# its condition as written and as simulated, and its first stage's
-# simulations, of the first planning round of the pool that it reads, the
-# block's spec pool or the look's own; and of the look's own pool, each of
-# its first round's sessions, by its request's digest, and whether its
-# digest and set of models are in the first round of the block's spec pool
-# of the same netlist. It solves nothing; after layout it builds what those rounds need,
-# a layout, its extraction and its LVS.
+# test's queries, its queries that simulate and its activities' queries,
+# each call with its id and its condition as written and as simulated, and
+# its first stage's simulations, of the first planning round of the pool
+# that it reads, the block's spec pool, the look's own or the block's
+# electromigration pool, of whose first round it reads what it published of
+# its entries, an activity's call with its stored entry; and of the look's
+# own pool, each of its first round's sessions, by its request's digest, and
+# whether its digest and set of models are in the first round of the
+# block's spec pool of the same netlist. It solves nothing. It builds what
+# those rounds need: after layout a layout, its extraction and its LVS, and
+# of an activity's query of a block with a layout, the layout's circuit,
+# which the electromigration pool's first round reads.
 _look_plan = rule(
     implementation = _look_plan_impl,
     executable = True,
@@ -413,9 +479,11 @@ _look_plan = rule(
 )
 
 # A look's tables, `<name>`, `manual`: a directory of Arrow IPC files of its
-# test's queries, of the spec pool that it reads, and of its queries that
-# simulate, of its own pool, each of which it builds where it isn't built
-# (ledare/spec/look, tables.rs).
+# test's queries, of the spec pool that it reads, of its queries that
+# simulate, of its own pool, and of its activities' queries, of the block's
+# electromigration pool, with what its first round published of its
+# entries, each of which it builds where it isn't built (ledare/spec/look,
+# tables.rs, activity_rows.rs).
 _look_tables = rule(
     implementation = _look_tables_impl,
     attrs = _LOOK_ATTRS,
@@ -534,10 +602,11 @@ queries that simulate, `<name>_simulations`, and after layout
 isn't `manual`, checks the file against the block, the sources that the target
 states and the first planning round of the block's spec pool and of the look's
 own, and solves and draws nothing; `<name>_plan`, `manual`, lists each query's
-calls of the first planning round of the pool that it reads, and the look's own
-pool's sessions, each with whether it is in the block's check's first round; `<name>`,
-`manual`, is its tables, a directory of Arrow IPC files, which builds the pools
-that it reads; and `<name>_python`, `manual`, runs a Python script, or a line
+calls of the first planning round of the pool that it reads, the electromigration
+pool's of an activity's query among them, and the look's own pool's sessions,
+each with whether it is in the block's check's first round; `<name>`, `manual`,
+is its tables, a directory of Arrow IPC files, which builds the pools that it
+reads; and `<name>_python`, `manual`, runs a Python script, or a line
 given with `-c`, with PyArrow and numpy and the tables' directory as its first
 argument (docs/looks.md).""",
     attrs = {

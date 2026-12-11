@@ -182,8 +182,10 @@ fn quantity(found: Option<&Quantity>) -> String {
     }
 }
 
-/// An analysis as `<name>_plan` lists it.
-fn analysis(found: &Analysis) -> String {
+/// An analysis as `<name>_plan` lists it: of a transient read from a later
+/// time, an activity's, that time too, two of whose greatest steps before
+/// it ngspice stores from (ledare/toolbox/ngspice/compile/stored.rs).
+pub(crate) fn analysis(found: &Analysis) -> String {
     match &found.kind {
         Some(Kind::Op(_)) => "op".to_string(),
         Some(Kind::Dc(dc)) => format!(
@@ -199,11 +201,17 @@ fn analysis(found: &Analysis) -> String {
             quantity(ac.stop.as_option()),
             ac.points_per_decade
         ),
-        Some(Kind::Tran(tran)) => format!(
-            "tran to {} in steps of {}",
-            quantity(tran.stop.as_option()),
-            quantity(tran.step.as_option())
-        ),
+        Some(Kind::Tran(tran)) => {
+            let read = match tran.read_from.as_option() {
+                Some(from) => format!(", read from {}", quantity(Some(from))),
+                None => String::new(),
+            };
+            format!(
+                "tran to {} in steps of {}{read}",
+                quantity(tran.stop.as_option()),
+                quantity(tran.step.as_option())
+            )
+        }
         Some(Kind::Noise(noise)) => format!(
             "noise of {} from {}, {} to {}",
             noise.output,

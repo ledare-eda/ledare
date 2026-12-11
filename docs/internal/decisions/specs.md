@@ -5803,17 +5803,19 @@ conversion ("A look's columns and formulas are converted in a mode of their own,
 back, as a bench's and a spec's (print_tests.rs, by a maker of its own, so that
 the benches and the specs made are those of before). Since step 4 of
 proposals/looks.md the tables of a look's test's queries are built ("A look's
-tables are a directory of Arrow IPC files, ...", below), and since step 8 those
-of a query that simulates, of a pool of the look's own ("A query of a look's
-that simulates is planned in a pool of the look's own, ...", below); an
-activity's query's are refused by name until the step that builds them.
-*Rejected:* a look in the spec's file (a spec is an input of planning, reports
-and the datasheet, and a look is written where a spec isn't, in a scratch
-package, another module or of a sweep's variant); a look as BUILD attributes
-alone (no conditions' algebra, no formulas, no columns); its reader, printer and
-checker in read.rs, print.rs and check.rs themselves (check.rs is 6,000 lines);
-`trace`, `measures` and `analysis`, the reading test's earlier words, which both
-its readers misread (proposals/looks.md, "What the reading test found").
+tables are a directory of Arrow IPC files, ...", below), since step 8 those of a
+query that simulates, of a pool of the look's own ("A query of a look's that
+simulates is planned in a pool of the look's own, ...", below), and since step 7
+those of an activity's query, of the block's electromigration pool ("An
+activity's query reads the block's electromigration pool through what its first
+round publishes of its entries, ...", below). *Rejected:* a look in the spec's
+file (a spec is an input of planning, reports and the datasheet, and a look is
+written where a spec isn't, in a scratch package, another module or of a sweep's
+variant); a look as BUILD attributes alone (no conditions' algebra, no formulas,
+no columns); its reader, printer and checker in read.rs, print.rs and check.rs
+themselves (check.rs is 6,000 lines); `trace`, `measures` and `analysis`, the
+reading test's earlier words, which both its readers misread
+(proposals/looks.md, "What the reading test found").
 
 **A query of a look states one source: `test = "<name>"`, a test of the block's
 spec, whose calls the spec's pool holds, `activity = "<name>"`, an activity of
@@ -5840,10 +5842,11 @@ copied from the bench keeps, but names its fixture as a look reads the bench's,
 is bound in the bench alone; and it is of no type named as `simulate`'s words,
 `altered`, `bench`, `gradients` and `monte_carlo`, which a file reads as
 themselves. Two measures known by one name are refused, as each names its calls.
-`seeds` are samples' numbers, from 1, each once, one or more; `named`,
-simulations' names, each once, one or more; `columns = []` reads as no columns,
-which the printer writes as none; `keep_bias_point = False`, as none. A column
-is a bare term until columns are computed (proposals/looks.md, step 13),
+`seeds` are samples' numbers, from 1, each once, one or more, and refused of an
+activity's query, whose calls are of no population (proposals/looks.md, step 7);
+`named`, simulations' names, each once, one or more; `columns = []` reads as no
+columns, which the printer writes as none; `keep_bias_point = False`, as none. A
+column is a bare term until columns are computed (proposals/looks.md, step 13),
 `v("outp")`, `v("DUT/X1/mid")`, `i("VDD")` and, of an activity's query,
 `i("DUT/M1.d")`, each named by its vector, as the format writes it, `v("outp")`,
 so that two columns of one name, which the proposal refuses, are refused by the
@@ -5893,14 +5896,17 @@ of a net but the fixture's ground, which is 0 V by definition and which no
 simulation binds (proposals/looks.md, step 4), a source's current of a voltage
 source, a path inside the block of the fixture's element of the block under
 test, and a terminal's current of an activity's query alone, which the test's
-pool and a pool of the look's own don't save yet; and a window's two bounds of
-one axis's unit, s or Hz. The look's program then holds each test's query, with
-a `where` or without one, to the tests that the pool that it reads runs, the
-spec pool before layout or, of a look after layout, the pool after layout, as
-the pool's target gives the runner them (`spec_runner::plan::checked` on the
-tests that the pool's `RunnerPoolInfo.tests` name, the runner's `--test`): a
-query of a test that a sweep's variant's `tests` don't name, of one that
-measures a simulation that the block's `unsimulated` leaves out, or, before
+pool and a pool of the look's own don't save yet; a window's two bounds of one
+axis's unit, s or Hz; and of an activity's query, a window in s, as its one plot
+is its transient's, and a `where` of the condition's own axes alone, as its
+calls are at its block's use's conditions, which state no axis of the block's
+own (proposals/looks.md, step 7). The look's program then holds each test's
+query, with a `where` or without one, to the tests that the pool that it reads
+runs, the spec pool before layout or, of a look after layout, the pool after
+layout, as the pool's target gives the runner them (`spec_runner::plan::checked`
+on the tests that the pool's `RunnerPoolInfo.tests` name, the runner's
+`--test`): a query of a test that a sweep's variant's `tests` don't name, of one
+that measures a simulation that the block's `unsimulated` leaves out, or, before
 layout, of one that needs the drawn layout, which the pool before layout leaves
 out (`defers_layout`), is refused, the last naming `postlayout = True` where the
 block has a layout, whose check after layout runs it. It matches each test's
@@ -5985,10 +5991,15 @@ layout the extracted pool's, each with its id, its condition as written and as
 simulated, its seed and its first stage's simulations, their analyses and
 probes, and of the look's own pool, its sessions ("A query of a look's that
 simulates is planned in a pool of the look's own, ...", below), and solves
-nothing. *Rejected:* typing the whole bench at a query's conditions (a query's
-conditions needn't sweep what its measures don't read); a lowered spec of each
-query as a test of no expectations, checked as a spec (a test of no expectations
-is refused, and stays a spec's refusal); `where` matched against what a call
+nothing. Of an activity's query the check reads nothing of the electromigration
+pool, whose first round reads the layout's circuit of a block with a layout, so
+it doesn't prove its `where` or that the pool saves its paths, which the tables
+and `<name>_plan` hold ("An activity's query reads the block's electromigration
+pool through what its first round publishes of its entries, ...", below).
+*Rejected:* typing the whole bench at a query's conditions (a query's conditions
+needn't sweep what its measures don't read); a lowered spec of each query as a
+test of no expectations, checked as a spec (a test of no expectations is
+refused, and stays a spec's refusal); `where` matched against what a call
 simulated at (an instance's `at` would hide a test's own condition); a `where`
 matched on every axis that any of its branches names (a branch of a corner alone
 would be held to the nominal temperature, at which a test of -40 and 125 degC
@@ -6033,62 +6044,69 @@ the condition as the spec writes it; and of each, by the planner's own code
 calls.rs), `measure` keeping one measure, and `seeds` the samples of a Monte
 Carlo population, sample *k* seed *k*, a call of no population and a gradient's
 case kept; a seed that no call has is refused, as a `where` that matches none
-is. A call's row holds its pool, `spec`, or `look` of a query that simulates,
-whose id is `<query>/<index>/<measure>/<sample>` (below), its netlist,
-`schematic` or `extracted`, its test, none of a query that simulates, and its
-measure, its index and its sample, its condition as written and as simulated,
-which differ where its instance states `at = pvt(...)`, each its corner, its
-passive corner, its temperature in degC, its supply as a fraction of the
-nominal, each axis of the block's own in the unit that the first call names it
-in, which the field's metadata states, and its gradient; its seed; and its
-status, `measured`, or `refused` with the error's words where its extraction
-gave none or the runner refused it (`figures::decode_result`), as a failed
-call's statuses come in later steps (11 and 12). A figure's row is a leaf of the
-call's result as `spec_fields` walks it by its descriptor
-(ledare/spec/runner/fields.rs): its path as a spec writes it,
-`cycles[1].reset_low`, `voltages["tail"]`; its kind, `quantity`, `number`,
-`boolean` or `string`; and its value, a quantity's number and unit, a number, a
-boolean as 0 or 1, or a string's or an enum's text, none where its type left it
-unset. The walk is a crate apart from `spec_runner`, whose program every spec
-pool's planning runs, so that an edit of it runs no pool again; the verification
-view keeps its own walk (`results::flatten`), which shows a repeated field as
-one curve or one table and skips what isn't set, where the look's gives each
-element and each unset field apart. A plot's row holds its seed, its session's
-digest, its rows and its file, which a noise analysis's spectrum, `noise`, and
-totals, `noise_totals`, don't have, as no term names a vector of them, and
-neither does any plot of a query without columns, which gives its calls and
-figures alone, and is held to its window as one with columns is, its plots' rows
-those that the window keeps. A plot's table is its axis, of a transient, an AC
-analysis and a DC sweep, and then each column, named by its term as the look
-writes it without its quotes, `v(outp)`, `v(DUT/tail)`, `i(VDD)`, its vector as
-the plot stores it, found by the simulation's bindings in the stage's index, a
-fixture's net's, a voltage source's, or a probe's by the probe as its type
-spells it (`stages::Labels`), as float64 in its unit, a complex vector as its
-two parts, in the format of a simulated plot, which `waveforms_write` writes;
-calls of one query that read one stored plot in one range of rows name one file,
-and two queries never share one. A plot's table doesn't state the block and the
-PDK, as `waveforms_write` writes a plot's schema's metadata alone, and an edit
-of it would simulate every session again, as the kernel links it; it is deferred
-to step 12, which changes those files anyway. No row is thinned: a window keeps
-the solver's rows from the last at or before its start to the first at or after
-its stop, of a transient's time or an AC analysis's frequency, and a plot of
-neither, a DC sweep's or an operating point's, is exported whole. The action
-holds what the check can't, each by the query's name: a call that the pool
-didn't plan; a term that a call's simulation doesn't save, in any stage; a
-window of another axis than a plot's, or outside what a plot stored, with the
-range that it stored; and columns of calls that run noise alone. A query of an
-activity and `named` are refused by name until the steps that build them, step 7
-an activity's tables and step 10 `named`; a query of the bias point is built
-since step 6 ("A look's query of the bias point, ...", below), and a query that
-simulates since step 8 ("A query of a look's that simulates is planned in a pool
-of the look's own, ...", below). The action reads the look, the bench, the spec,
-the types' descriptions and a pool's block under test, the pool's last round's
-plan, each stage's index and simulations, its results' directories and its
-collected extractions, ordered after the removal of its stale results through
-the last plan, as every reader outside a pool is, and maps each plot as the
-runner's readers do: of the spec's pool, none of a look whose target reads no
-spec pool, and of the look's own, each flag `--own-...`, none of a look that
-plans none. The tables are the target's declared outputs, so a build that names
+is. A call's row holds its pool, `spec`, `look` of a query that simulates, whose
+id is `<query>/<index>/<measure>/<sample>` (below), or `electromigration` of an
+activity's, whose id is `<activity>/<index>` (below), its netlist, `schematic`
+or `extracted`, an activity's always `schematic`, its test, none of a query that
+simulates or of an activity's, its measure, none of an activity's, its activity,
+none but of an activity's, its index and its sample, none of an activity's, its
+condition as written and as simulated, which differ where its instance states
+`at = pvt(...)`, and of an activity's in the passive corner where its stored
+entry stands for several conditions, each its corner, its passive corner, its
+temperature in degC, its supply as a fraction of the nominal, each axis of the
+block's own in the unit that the first call names it in, which the field's
+metadata states, and its gradient; its seed; and its status, `measured`, or
+`refused` with the error's words where its extraction gave none or the runner
+refused it (`figures::decode_result`), as a failed call's statuses come in later
+steps (11 and 12). A figure's row is a leaf of the call's result as
+`spec_fields` walks it by its descriptor (ledare/spec/runner/fields.rs): its
+path as a spec writes it, `cycles[1].reset_low`, `voltages["tail"]`; its kind,
+`quantity`, `number`, `boolean` or `string`; and its value, a quantity's number
+and unit, a number, a boolean as 0 or 1, or a string's or an enum's text, none
+where its type left it unset. The walk is a crate apart from `spec_runner`,
+whose program every spec pool's planning runs, so that an edit of it runs no
+pool again; the verification view keeps its own walk (`results::flatten`), which
+shows a repeated field as one curve or one table and skips what isn't set, where
+the look's gives each element and each unset field apart. A plot's row holds its
+seed, its session's digest, its rows and its file, which a noise analysis's
+spectrum, `noise`, and totals, `noise_totals`, don't have, as no term names a
+vector of them, and neither does any plot of a query without columns, which
+gives its calls and figures alone, and is held to its window as one with columns
+is, its plots' rows those that the window keeps. A plot's table is its axis, of
+a transient, an AC analysis and a DC sweep, and then each column, named by its
+term as the look writes it without its quotes, `v(outp)`, `v(DUT/tail)`,
+`i(VDD)`, its vector as the plot stores it, found by the simulation's bindings
+in the stage's index, a fixture's net's, a voltage source's, or a probe's by the
+probe as its type spells it (`stages::Labels`), as float64 in its unit, a
+complex vector as its two parts, in the format of a simulated plot, which
+`waveforms_write` writes; calls of one query that read one stored plot in one
+range of rows name one file, and two queries never share one. A plot's table
+doesn't state the block and the PDK, as `waveforms_write` writes a plot's
+schema's metadata alone, and an edit of it would simulate every session again,
+as the kernel links it; it is deferred to step 12, which changes those files
+anyway. No row is thinned: a window keeps the solver's rows from the last at or
+before its start to the first at or after its stop, of a transient's time or an
+AC analysis's frequency, and a plot of neither, a DC sweep's or an operating
+point's, is exported whole. The action holds what the check can't, each by the
+query's name: a call that the pool didn't plan; a term that a call's simulation
+doesn't save, in any stage; a window of another axis than a plot's, or outside
+what a plot stored, with the range that it stored; and columns of calls that run
+noise alone. `named` is refused by name until step 10 builds it; a query of the
+bias point is built since step 6 ("A look's query of the bias point, ...",
+below), a query that simulates since step 8 ("A query of a look's that simulates
+is planned in a pool of the look's own, ...", below), and an activity's query
+since step 7 ("An activity's query reads the block's electromigration pool
+through what its first round publishes of its entries, ...", below). The action
+reads the look, the bench, the spec, the types' descriptions and a pool's block
+under test, the pool's last round's plan, each stage's index and simulations,
+its results' directories and its collected extractions, ordered after the
+removal of its stale results through the last plan, as every reader outside a
+pool is, and maps each plot as the runner's readers do: of the spec's pool, none
+of a look whose target reads no spec pool, of the look's own, each flag
+`--own-...`, none of a look that plans none, and of the electromigration pool,
+each flag `--electromigration-...`, but the extractions, which it has none of,
+with what its first round published of its entries, none of a look that reads no
+activity. The tables are the target's declared outputs, so a build that names
 the look with `--remote_download_outputs=toplevel` downloads them and no plot or
 session result of the pool where the tables' action is a hit of the remote cache
 or runs remotely, as leg 7 of the proposal's worked exploration showed against
@@ -6164,28 +6182,33 @@ nets that resolve to a node; so a term is found as the pool binds it, by the
 bindings of the testbench's own nets and sources and of the schematic's nets
 (`Bindings.nets`, `sources` and `part_nets`, a probe's `probes` where none of
 those names it), and needs no save: a term inside the block that no type probes
-is read here where an analysis's plot would refuse it. A term that no binding
-names, or that one names and the capture's plot hasn't, is refused at its call,
-its simulation and its stage, by the term, as the look's check plans no round
-that shows the capture and can't prove it. A row of `devices.arrow` holds its
-query, its call, its stage, its simulation's place, its seed, the device, its
-card and its piece, its class, the quantity, its value, none where the listing
-gives none, and its unit: the device by its schematic path inside the block
-under test, `DUT/M1` or `DUT/X1/MN`, the fixture's element of the block first,
-where the simulation's bindings join its card to one (`Bindings.parts`), after
-layout as the layout's places and units name it, and by its card's path
-otherwise, `VA` or `DUT.X9`, as the view names an unjoined card; its card and
-its piece stay, as several cards may be of one schematic device, its fingers.
-The session's result holds no unit, so each quantity that a listing can hold has
-one unit in one place, `sim_capture::LISTED` (ledare/sim/capture.rs), which a
-test holds to the ngspice simulator's listed words (`deck_words::LISTED`), and a
-quantity that it lacks has none. The join is the verification view's, moved
-below it into the crate `sim_capture`, which the view's Schematic tab and the
-look both read, the view reading its quantities' words there too, and the
-Schematic tab its units: js/tab_schematic.mjs is written at build time of its
-template, js/tab_schematic.template.mjs, each string `"@unit:<word>@"` the unit
-that `LISTED` states of the word (ledare/view/spec/tab_units.rs, which refuses a
-word that no listing holds), so that the module's tokens are those that it was
+is read here where an analysis's plot would refuse it. Of an activity's query, a
+term inside the block is found by what its stored entry publishes of its path,
+through the same bindings, as of its plot, and its devices are named by their
+cards, `METERED<k>`, as its metered testbench places the block's devices flat
+and no binding joins them to the schematic (proposals/looks.md, step 7). A term
+that no binding names, or that one names and the capture's plot hasn't, is
+refused at its call, its simulation and its stage, by the term, as the look's
+check plans no round that shows the capture and can't prove it. A row of
+`devices.arrow` holds its query, its call, its stage, its simulation's place,
+its seed, the device, its card and its piece, its class, the quantity, its
+value, none where the listing gives none, and its unit: the device by its
+schematic path inside the block under test, `DUT/M1` or `DUT/X1/MN`, the
+fixture's element of the block first, where the simulation's bindings join its
+card to one (`Bindings.parts`), after layout as the layout's places and units
+name it, and by its card's path otherwise, `VA` or `DUT.X9`, as the view names
+an unjoined card; its card and its piece stay, as several cards may be of one
+schematic device, its fingers. The session's result holds no unit, so each
+quantity that a listing can hold has one unit in one place,
+`sim_capture::LISTED` (ledare/sim/capture.rs), which a test holds to the ngspice
+simulator's listed words (`deck_words::LISTED`), and a quantity that it lacks
+has none. The join is the verification view's, moved below it into the crate
+`sim_capture`, which the view's Schematic tab and the look both read, the view
+reading its quantities' words there too, and the Schematic tab its units:
+js/tab_schematic.mjs is written at build time of its template,
+js/tab_schematic.template.mjs, each string `"@unit:<word>@"` the unit that
+`LISTED` states of the word (ledare/view/spec/tab_units.rs, which refuses a word
+that no listing holds), so that the module's tokens are those that it was
 written with and esbuild bundles it to the same bytes. The crate names no page's
 key, which stay the view's (op.rs, `net_key`), so that the view's bytes stay as
 they were: its tests hold that, and the bundle and the OTA's verification views
@@ -6324,6 +6347,78 @@ bytes, so the same requests); every sample of a query's population planned and
 its `seeds` filtering only what the tables export (a query of one sample of 30
 would plan and simulate every chunk of the population's seeds, the cost that
 `seeds` exist to avoid).
+
+**An activity's query reads the block's electromigration pool through what its
+first round publishes of its entries (`SimulationsInfo.entries`,
+signoff/electromigration/entries.proto): its calls are the activity's conditions
+of the block's use, each `<activity>/<index>` by its place among the pool's
+conditions of the activity, its condition as the use states it and as its stored
+entry simulated it; its plots are its stored entries', found by their
+invocations in the pool's plan, `bench/<k>`; and a term inside the block is the
+vector that its stored entry publishes of its path (proposals/looks.md, step
+7).** The look's program reads the published message and the pool's plan, stages
+and results, and runs no planner, as Ledare's non-test code names no PDK's
+(pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK package, ...");
+the electromigration pool extracts nothing, so it is read without extractions
+(pool.rs). `where` is matched as a test's query's is, each condition of each
+branch on the axes that the branch names (activities.rs, by the crate's
+`branches` and `agrees`), against the use's conditions as written, so a branch
+is resolved without the cap that a PDK's sign-off voltage limits put on a test's
+supplies, which the use's conditions don't take; a condition that matches no
+call is refused, naming the use's values on the branch's axes, and so is an
+activity that the pool plans at no condition. The use's conditions are the
+pool's outputs, so the check can't hold `where` to them: the tables and
+`<name>_plan` hold it, each by the query's name, and the format's check refuses
+what it can prove, a `where` that names an axis of the block's own, `seeds` and
+a window in Hz. Each condition that a query chooses has its row of
+`calls.arrow`, so that the conditions that differ only in their passive corner
+and share one stored entry each have their row, and their plots name one file,
+as calls of one query that read one stored plot do (tables.rs). A term inside
+the block is found by its word and its path: `v` reads the testbench's net that
+the stored entry publishes of the path, `i` the 0 V source that meters the
+terminal of the path, whose current is into the terminal, so that the
+StrongARM's `DUT/M1.d`, both a net and M1's drain, is told apart by the word; a
+path that the entry doesn't publish is refused by its name; and a path that it
+publishes on the testbench's ground, which no vector holds, is 0 V in the
+tables. Each such path is a port of the block, though, which the check refuses:
+it walks an activity's paths on the schematic strictly, as the pool simulates
+the schematic-level circuit, so a port of the block is the fixture's net,
+`v("outp")`, as for a test, and the fixture's ground is refused, 0 V by
+definition, as for any query. Its plot is its transient's, stored from two of
+its greatest steps before its last period or whole, in the transient's own time,
+and a window that it doesn't reach is refused as a test's is. An activity's call
+has no figures, as no type extracts it, and its status is `measured`; its
+netlist is `schematic`, whatever the target's `postlayout`.
+`keep_bias_point = True` reads its stored entry's session's capture, which every
+simulation keeps ("A look's query of the bias point, ...", above). Where the PDK
+doesn't list the electromigration check the pool is empty, and the look fails to
+build, as its check, its plan and its tables each say (`_electromigration`,
+ledare/look.bzl). `<name>_plan` reads the pool's published entries and its first
+round's simulations, the round's planning action's outputs, which read the
+layout's circuit of a block with a layout, so the plan draws the layout and
+solves nothing; the check reads neither, and draws nothing
+(`look_draws_nothing_test` of framework_tests/private/looks's `heaviest`). A
+look of activities alone reads the block under test of its spec pool before its
+children's forms are spliced into it, as it reads nothing of the spec pool. Its
+tests: activities_tests.rs and tables_tests.rs of the crate;
+ledare/tests/look_test's `nand2`, of a NAND whose electromigration pool the
+block's sign-off tables build in `//...`, a net inside the block and the
+currents into the terminals on it, a window and the bias point
+(`activity_test`); and framework_tests/private/looks's `heaviest`, leg 6's first
+half, the StrongARM's `positive_at_0_8_of_supply` at ff, whose tables' build,
+with the pool built, ran no `LedareSimulate`, and whose test is `manual`.
+*Rejected:* the conditions and the vectors rebuilt with the pool's planner (a
+look is the framework's, and the planner a PDK toolbox's; #418 made the pool
+publish them); the check holding `where` to the pool's first round (it reads the
+layout's circuit of a block with a layout, and the check draws nothing); a call
+of each stored entry rather than of each condition (`where` chooses conditions,
+and a condition is what sign-off's report names); a `where` resolved with a
+test's supply cap (the use's conditions don't take it, so a `where` of a use's
+supply above the cap would match none); a port of the block admitted as a path
+because the pool publishes it (two spellings of one net, and an activity's paths
+would differ from a test's); an activity's devices joined to the schematic by
+the meters' names (the published message names each meter, not each device's
+card, and a name's form is the planner's).
 
 ## The runner
 

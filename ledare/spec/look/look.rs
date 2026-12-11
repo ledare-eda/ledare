@@ -59,11 +59,21 @@
 //! and window to it as a test's query's to the spec pool's, and
 //! `<name>_plan` lists its calls and its sessions, each with whether it is
 //! in the block's check's first round; the tables read the look's own pool.
+//!
+//! An activity's query reads the block's electromigration pool
+//! (proposals/looks.md, step 7; activities.rs): its calls are the
+//! activity's conditions of the block's use, as the pool's first round
+//! publishes them with the stored entry that simulates each, chosen by its
+//! `where`, which the check can't prove, as they are the pool's own
+//! outputs: `<name>_plan`, given the pool's first round, and the tables
+//! hold it. Its paths inside the block the check walks on the schematic,
+//! strictly, as the pool simulates the schematic-level circuit.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use circuit_rust_proto::ledare::{Module, Package, module};
+use entries_rust_proto::ledare::ElectromigrationEntries;
 use index_rust_proto::ledare::sim::Compiled;
 use pdk_rust_proto::ledare::Pdk;
 use simulations_rust_proto::ledare::sim::StageSimulations;
@@ -78,12 +88,15 @@ use spec_format::{
 };
 use spec_runner::plan::{checked, effective_test};
 
+pub mod activities;
 pub mod calls;
 pub mod pool;
 pub mod round;
 pub mod tables;
 pub mod terms;
 
+#[cfg(test)]
+mod activities_tests;
 #[cfg(test)]
 mod calls_tests;
 #[cfg(test)]
@@ -318,17 +331,28 @@ pub struct OwnRound<'r> {
     pub checked: &'r Compiled,
 }
 
+/// The electromigration pool's first planning round, as `<name>_plan`
+/// lists a look's activities' queries of it: what it published of its
+/// entries and its stage's simulations.
+pub struct ActivityRound<'r> {
+    pub entries: &'r ElectromigrationEntries,
+    pub simulations: &'r StageSimulations,
+}
+
 /// `<name>_plan`'s listing of `look`'s queries, `block` the block under
 /// test of the pool that they read: of its test's queries, of `round`, the
 /// first planning round of the spec's pool that they read, `pool`, and of
 /// its queries that simulate, of `own`, its own pool's, each before layout
 /// or after it where `sources.postlayout`, each call with its id and its
 /// condition as written and as simulated, and its simulations of the first
-/// stage; and of its own pool, each session of its first round, by its
+/// stage; of its own pool, each session of its first round, by its
 /// request's digest, and whether it is in the block's check's first round,
-/// by its digest and set of models; or every
-/// diagnostic of the look, as its check gives them of a test that the pool
-/// doesn't run.
+/// by its digest and set of models; and of its activities' queries, of
+/// `activities`, the electromigration pool's first round, each call with
+/// its id, its condition as written and as simulated and its stored entry,
+/// and the entry's simulations; or every diagnostic of the look, as its
+/// check gives them of a test that the pool doesn't run, and as the tables
+/// give them of an activity's `where`.
 #[allow(clippy::too_many_arguments)]
 pub fn plan(
     look: Text,
@@ -339,16 +363,25 @@ pub fn plan(
     pool: &Pool,
     round: Option<&StageSimulations>,
     own: Option<OwnRound>,
+    activities: Option<ActivityRound>,
 ) -> Result<String, Vec<String>> {
     let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources)?;
     let pdk = pdk_of(&loaded)?;
-    let (selected, faults) = calls::chosen_calls(
+    let (selected, mut faults) = calls::chosen_calls(
         &read,
         calls::Read::of(&loaded, lowered.own()),
         pdk,
         sources.postlayout,
         pool,
     );
+    let chosen_activities = match &activities {
+        Some(given) => {
+            let (chosen, refused) = activities::chosen_activities(&read, given.entries, pdk);
+            faults.extend(refused);
+            chosen
+        }
+        None => Vec::new(),
+    };
     if !faults.is_empty() {
         return Err(rendered_faults(faults, look, bench, spec));
     }
@@ -376,28 +409,45 @@ pub fn plan(
                 .map_err(|why| vec![why])?,
         );
     }
+    if let Some(given) = activities {
+        listed.push_str(&activities::listing(
+            &chosen_activities,
+            &round::Round::of(given.simulations),
+        ));
+    }
     Ok(listed)
 }
 
-/// Where a look's tables read a pool, the spec's or the look's own: its last
-/// plan, each stage's index and simulations, its results' directories by
-/// set, and its extractions.
+/// Where a look's tables read a pool, the spec's, the look's own or the
+/// electromigration pool: its last plan, each stage's index and
+/// simulations, its results' directories by set, and its extractions, none
+/// of the electromigration pool's, whose activities no type extracts.
 pub struct PoolFiles {
     pub manifest: PathBuf,
     pub compiled: Vec<PathBuf>,
     pub simulations: Vec<PathBuf>,
     pub results: Vec<(String, PathBuf)>,
-    pub extracted: PathBuf,
+    pub extracted: Option<PathBuf>,
+}
+
+/// Where a look's tables read the electromigration pool: its files, and
+/// what its first round published of its entries.
+pub struct ElectromigrationFiles {
+    pub pool: PoolFiles,
+    pub entries: PathBuf,
 }
 
 /// Writes the tables of `look`'s queries into `out`: of its test's queries,
-/// of the spec's pool at `files`, none of a look that reads no test, and of
-/// its queries that simulate, of its own pool at `own_files`, none of a look
+/// of the spec's pool at `files`, none of a look that reads no test, of its
+/// queries that simulate, of its own pool at `own_files`, none of a look
 /// that plans none, each before layout or after it where
-/// `sources.postlayout`, `block` the block under test of a pool that it
-/// reads, which `given` states the label, the PDK and the tests of; or every
-/// diagnostic of the look, as its check gives them, and each refusal of a
-/// query by its name.
+/// `sources.postlayout`, and of its activities' queries, of the
+/// electromigration pool at `electromigration`, of the schematic-level
+/// circuit whatever `sources.postlayout`, none of a look that reads no
+/// activity; `block` the block under test of a pool that it reads, which
+/// `given` states the label, the PDK and the tests of; or every diagnostic
+/// of the look, as its check gives them, and each refusal of a query by its
+/// name, an activity's `where` among them.
 ///
 /// # Safety
 ///
@@ -413,18 +463,33 @@ pub unsafe fn write_tables(
     sources: Sources,
     files: Option<PoolFiles>,
     own_files: Option<PoolFiles>,
+    electromigration: Option<ElectromigrationFiles>,
     given: &tables::Given,
     out: &Path,
 ) -> Result<(), Vec<String>> {
     let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources)?;
     let pdk = pdk_of(&loaded)?;
-    let (selected, faults) = calls::chosen_calls(
+    let (selected, mut faults) = calls::chosen_calls(
         &read,
         calls::Read::of(&loaded, lowered.own()),
         pdk,
         sources.postlayout,
         given.pool,
     );
+    // What the electromigration pool published of its entries, which an
+    // activity's query's calls are chosen of.
+    let entries: Option<ElectromigrationEntries> = match &electromigration {
+        Some(found) => Some(decoded(&found.entries).map_err(|why| vec![why])?),
+        None => None,
+    };
+    let chosen_activities = match &entries {
+        Some(entries) => {
+            let (chosen, refused) = activities::chosen_activities(&read, entries, pdk);
+            faults.extend(refused);
+            chosen
+        }
+        None => Vec::new(),
+    };
     if !faults.is_empty() {
         return Err(rendered_faults(faults, look, bench, spec));
     }
@@ -439,18 +504,37 @@ pub unsafe fn write_tables(
                 &files.compiled,
                 &files.simulations,
                 files.results,
-                &files.extracted,
+                files.extracted.as_deref(),
             )
         };
         read.map(Some).map_err(|why| vec![why])
     };
+    let electromigration_stored = match electromigration {
+        Some(found) => stored(Some(found.pool))?,
+        None => None,
+    };
     let pools = tables::Pools {
         spec: stored(files)?,
         own: stored(own_files)?,
+        electromigration: electromigration_stored.zip(entries.as_ref()),
         lowered: &lowered.spec,
     };
-    tables::tables(&read, &loaded, &selected, &pools, given, out)
-        .map_err(|faults| rendered_faults(faults, look, bench, spec))
+    tables::tables(
+        &read,
+        &loaded,
+        &selected,
+        &chosen_activities,
+        &pools,
+        given,
+        out,
+    )
+    .map_err(|faults| rendered_faults(faults, look, bench, spec))
+}
+
+/// The message of the file `path`, decoded.
+fn decoded<M: buffa::Message>(path: &Path) -> Result<M, String> {
+    let bytes = std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    build_decode::decode(&bytes).map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// Each fault of `look`'s queries of a test: a test that `pool`, which they

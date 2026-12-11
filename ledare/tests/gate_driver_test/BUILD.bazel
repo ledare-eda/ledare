@@ -80,6 +80,9 @@ fixture_block(
     requirements_message = "ledare.tests.gate_driver_test.Nand2Requirements",
     schematic = "nand2.schi.star",
     verification = ":nand2_verification",
+    # A look of its activities reads its electromigration pool
+    # (ledare/tests/look_test, `nand2`).
+    visibility = ["//ledare/tests/look_test:__pkg__"],
     deps = [":gate_driver_py_pb2"],
 )
 

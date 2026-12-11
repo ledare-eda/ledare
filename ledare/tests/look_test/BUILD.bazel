@@ -174,4 +174,58 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# A look of an activity (proposals/looks.md, step 7): of a NAND's, a fixture
+# on gf180mcuD without a layout, what sign-off simulated, out of its
+# electromigration pool, which its check, which reads nothing of the pool,
+# doesn't build: a row for each condition of the block's use that a query
+# chooses, the conditions that differ only in their passive corner one
+# stored entry and one plot; the fixture's nets and source, the net inside
+# the block between its NMOS in series, `mid`, and the currents into their
+# terminals on it; a window in the transient's own time; and the operating
+# point that a stored entry's session kept.
+ledare_look(
+    name = "nand2",
+    src = "nand2.look",
+    block = "//ledare/tests/gate_driver_test:nand2",
+    pdk = "gf180mcuD",
+    reads = ["electromigration"],
+)
+
+# The look's check names the block's electromigration pool, private to its
+# package, beside its spec pool, whose block under test before its
+# children's forms are spliced into it it reads.
+look_reaches_test(
+    name = "nand2_reaches_test",
+    checked = ":nand2_check",
+    pools = {
+        "electromigration_pool": "//ledare/tests/gate_driver_test:nand2_gf180mcuD_electromigration_simulations",
+        "spec_pool": "//ledare/tests/gate_driver_test:nand2_gf180mcuD_simulations",
+    },
+    target_under_test = ":nand2_check",
+)
+
+# The activities' tables, read by the plots' package's dumps, without
+# PyArrow. Not `manual`: the tables read the fixture's electromigration pool,
+# `//ledare/tests/gate_driver_test:nand2_gf180mcuD_electromigration_simulations`,
+# which the block's sign-off tables build in `//...`
+# (`nand2_signoff_table_consistency_test`), so it adds no simulation to a
+# wildcard. About a second once the pool is built.
+py_test(
+    name = "activity_test",
+    size = "small",
+    srcs = ["activity_test.py"],
+    args = [
+        "$(rlocationpath :nand2)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":nand2",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 license_check(name = "license_query")

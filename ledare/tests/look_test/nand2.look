@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "falling": query(
+            activity = "cycling_a",
+            where = corners("ff") * supplies(1.1),
+            columns = [v("in"), v("out"), v("DUT/mid"), i("DUT/MNA.d"), i("DUT/MNB.s"), i("VDD")],
+            doc = """
+                The gate driven through a at ff and the highest supply, as sign-off simulated it:
+                each passive corner a call, which one stored entry simulates.
+            """,
+        ),
+        "edge": query(
+            activity = "cycling_a",
+            where = corners("ff") * passive_corners("tt") * supplies(1.1),
+            columns = [v("DUT/mid")],
+            window = (q("12 ns"), q("13 ns")),
+            doc = "The input's rising edge of the last period, in the transient's own time.",
+        ),
+        "sits": query(
+            activity = "cycling_b",
+            where = corners("tt") * passive_corners("tt") * supplies(1.0),
+            columns = [v("DUT/mid"), i("DUT/MNA.d")],
+            keep_bias_point = True,
+            doc = "The operating point that the stored entry's session kept.",
+        ),
+        "every": query(
+            activity = "cycling_b",
+            doc = "Each condition of the use, and no plot's table.",
+        ),
+    },
+)
