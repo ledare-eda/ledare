@@ -6671,3 +6671,83 @@ fn an_early_stages_edit_reruns_a_later_compile_whose_requests_keep_their_bytes()
         edited_one.next_state.encode_to_vec()
     );
 }
+
+/// A simulation's name, which its type gave it and its stage's file carries
+/// (`StageSimulation.name`), is no part of what the compile program writes:
+/// a stage of named simulations compiles to the requests, each by its
+/// digest and to the byte, the index, the state and the plots' markers of
+/// the same stage unnamed, on both PDKs, and no request holds a name's text
+/// (proposals/looks.md, step 10).
+#[test]
+fn a_simulations_name_changes_no_request() {
+    for pdk in RealPdk::BOTH {
+        let config = pdk.load_config();
+        let label = config.pdk.name.clone();
+        let fixture = rich_schematic_fixture(pdk, false);
+        let op = Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Op(Box::default())),
+                ..Default::default()
+            }],
+            drives: vec![Drive {
+                source: "VIN".to_string(),
+                value: MessageField::some(SourceValue {
+                    dc: 0.7,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            probes: vec!["DUT/X1/mid".to_string()],
+            ..Default::default()
+        };
+        let tran = Simulation {
+            analyses: vec![Analysis {
+                kind: Some(analysis::Kind::Tran(Box::new(Tran {
+                    step: qty(1e-9, "s"),
+                    stop: qty(10e-9, "s"),
+                    method: EnumValue::Known(tran::Method::TRAPEZOIDAL),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let stage = |names: [&str; 3]| StageSimulations {
+            fixtures: vec![fixture.clone()],
+            simulations: [op.clone(), tran.clone(), op.clone()]
+                .into_iter()
+                .zip(names)
+                .enumerate()
+                .map(|(position, (simulation, name))| StageSimulation {
+                    invocation: "t/0/a/0".to_string(),
+                    position: u32::try_from(position).expect("a test's positions"),
+                    fixture: 0,
+                    condition: MessageField::some(nominal_condition()),
+                    simulation: MessageField::some(simulation),
+                    name: name.to_string(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        };
+        let unnamed = compile_stage(&config, &stage(["", "", ""]), 0, None).expect("unnamed");
+        let named = compile_stage(&config, &stage(["level 3.06 V", "code 3071", ""]), 0, None)
+            .expect("named");
+        assert!(
+            unnamed.requests.values().any(|set| !set.is_empty()),
+            "{label}: the stage writes requests"
+        );
+        assert_eq!(named.requests, unnamed.requests, "{label}: requests");
+        assert_eq!(named.compiled, unnamed.compiled, "{label}: index");
+        assert_eq!(named.next_state, unnamed.next_state, "{label}: state");
+        assert_eq!(named.plots, unnamed.plots, "{label}: plots' markers");
+        for request in named.requests.values().flat_map(BTreeMap::values) {
+            for name in [&b"level 3.06 V"[..], &b"code 3071"[..]] {
+                assert!(
+                    !request.windows(name.len()).any(|found| found == name),
+                    "{label}: a request holds a name"
+                );
+            }
+        }
+    }
+}

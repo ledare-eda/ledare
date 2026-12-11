@@ -19,7 +19,7 @@ use circuit_rust_proto::ledare::{
 use spec_decode::compile;
 use spec_decode::lookup::Lookup;
 use spec_decode::results::Unread;
-use spec_decode::stages::{Stages, alone, batch, decoded, read_back, read_backs};
+use spec_decode::stages::{Stages, alone, batch, decoded, names, read_back, read_backs};
 use stages_testing::{Plot, Pool, Session, ac, noise, op, problems, simulation, simulations, tran};
 
 /// A directory of the test's own.
@@ -583,7 +583,7 @@ fn a_calls_simulations_are_written_alone_and_batched_once_each() {
         ..Default::default()
     };
     let plans = [simulation(&[op()], &[]), simulation(&[tran()], &[])];
-    let each = alone(&inputs, "c/0", &plans).expect("written");
+    let each = alone(&inputs, "c/0", &plans, &[]).expect("written");
     assert_eq!(each.len(), 2);
     for (position, file) in each.iter().enumerate() {
         let [placed] = file.simulations.as_slice() else {
@@ -591,20 +591,22 @@ fn a_calls_simulations_are_written_alone_and_batched_once_each() {
         };
         assert_eq!(placed.invocation, "c/0");
         assert_eq!(placed.position as usize, position);
+        // Its type named none.
+        assert_eq!(placed.name, "");
         // A Monte Carlo sample deals the block's choices.
         assert_eq!(placed.estimates, [0]);
         assert_eq!(file.estimates, std::slice::from_ref(&taken));
         assert_eq!(file.fixtures, std::slice::from_ref(&fixture));
     }
     assert_eq!(
-        alone(&inputs, "other", &plans),
+        alone(&inputs, "other", &plans, &[]),
         Err("the compile inputs have no call other".to_string())
     );
     // A nominal simulation deals none.
     condition.sample = 0;
     let mut nominal = inputs.clone();
     nominal.calls[0].condition = MessageField::some(condition);
-    let found = alone(&nominal, "c/0", &plans).expect("written");
+    let found = alone(&nominal, "c/0", &plans, &[]).expect("written");
     assert!(found[0].simulations[0].estimates.is_empty());
     // Batched, each fixture and choice once, each place apart.
     let joined = batch(&[each[0].clone(), each[1].clone(), found[0].clone()]).expect("batched");
@@ -777,4 +779,74 @@ fn a_break_without_its_second_run_or_its_vectors_is_refused() {
         refused(nameless),
         "a simulation that breaks a loop, of which its index names no shunt run's plot"
     );
+}
+
+/// A name that a type gave a simulation travels with it into its stage's
+/// file, of a call alone and of a pool, and a reader is given it as the
+/// simulation's (`Simulated::name`); a simulation that its type named not
+/// is known by its place alone.
+#[test]
+fn a_simulations_name_travels_to_its_readers() {
+    let fixture = fixture();
+    let inputs = spec_decode::protocol::CompileInputs {
+        fixtures: [("bench".to_string(), fixture.clone())]
+            .into_iter()
+            .collect(),
+        calls: vec![spec_decode::protocol::CompileCall {
+            id: "c/0".to_string(),
+            fixture: "bench".to_string(),
+            condition: MessageField::some(compile::Condition::default()),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let plans = [simulation(&[op()], &[]), simulation(&[tran()], &[])];
+    let given = ["code 3071".to_string(), String::new()];
+    let each = alone(&inputs, "c/0", &plans, &given).expect("written");
+    let found: Vec<&str> = each
+        .iter()
+        .map(|file| file.simulations[0].name.as_str())
+        .collect();
+    assert_eq!(found, ["code 3071", ""]);
+    // The simulation itself, which its compile program lowers, holds no
+    // name: a named simulation's is the unnamed one's to the byte.
+    let unnamed = alone(&inputs, "c/0", &plans, &[]).expect("written");
+    for (named, unnamed) in each.iter().zip(&unnamed) {
+        assert_eq!(
+            named.simulations[0].simulation,
+            unnamed.simulations[0].simulation
+        );
+    }
+    assert_eq!(
+        alone(&inputs, "c/0", &plans, &given[..1]),
+        Err(
+            "c/0: expected either no names or one entry per simulation, got 1 for 2 simulations"
+                .to_string()
+        )
+    );
+    assert_eq!(
+        names(2, &["fine scan".to_string(), "fine scan".to_string()]),
+        Err("two simulations of a stage are named 'fine scan'".to_string())
+    );
+    // Unnamed simulations may be several.
+    assert_eq!(names(2, &[String::new(), String::new()]), Ok(vec!["", ""]));
+    // A reader is given the name of each simulation that its type named.
+    let mut pool = Pool::new(&scratch("named"));
+    let mut first = simulations(&[
+        ("t/0", fixture.clone(), simulation(&[op()], &[])),
+        ("t/0", fixture.clone(), simulation(&[op()], &[])),
+    ]);
+    first.simulations[0].name = "code 3071".to_string();
+    pool.stage(
+        first,
+        vec![Session::of(vec![point()]), Session::of(vec![point()])],
+    );
+    let stages = pool.stages();
+    let read: Vec<Option<&str>> = stages
+        .each(0, &[0, 1])
+        .expect("placed")
+        .iter()
+        .map(|simulated| simulated.name)
+        .collect();
+    assert_eq!(read, [Some("code 3071"), None]);
 }

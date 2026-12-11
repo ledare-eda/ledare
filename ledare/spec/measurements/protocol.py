@@ -5,12 +5,12 @@
 reads and writes them.
 
 A type's program unpacks parameters (`unpack`), validates and writes planned
-simulations (`taken`, `simulation_proto`) and search states (`state_proto`,
-`state_of`), wraps decoded analysis results, which name their plots, into
-`Results` (`results_of`), read through a `PlotReader`, of the program's
-results' directories or of an in-process caller's memory, and packs results
-(`pack`). Deck compilation and fixture/condition builders
-live in `ledare.spec.measurements.framework.protocol`, keeping this API
+simulations with their names (`taken`, `simulation_proto`, `planned_proto`)
+and search states (`state_proto`, `state_of`), wraps decoded analysis
+results, which name their plots, into `Results` (`results_of`), read through
+a `PlotReader`, of the program's results' directories or of an in-process
+caller's memory, and packs results (`pack`). Deck compilation and
+fixture/condition builders live in `ledare.spec.measurements.framework.protocol`, keeping this API
 module free of Ledare's simulator, schematic, circuit and PDK Python.
 """
 
@@ -216,26 +216,30 @@ def taken(simulation: object) -> Simulation:
     type holds reaches: each of its analyses one of the API's `Op`, `Dc`,
     `Ac`, `Tran` or `Noise`, made again of its fields as plain values
     (`_rebuilt`); its probes, plain strings; its drives, each its source's
-    name and its value's bytes; and the terminal at which it breaks a loop,
-    a plain string, or None. Each of its fields is read once. Raises
-    ProtocolError for a simulation of another class, an analysis of another
-    or with a field of another kind, a probe or a break that isn't a plain
-    string, or a drive of another class."""
+    name and its value's bytes; the terminal at which it breaks a loop, a
+    plain string, or None; and its name, a plain string or None. Each of
+    its fields is read once. Raises ProtocolError for a simulation of
+    another class, an analysis of another or with a field of another kind,
+    a probe or a break that isn't a plain string, a drive of another class,
+    or a name that isn't a plain string or is empty."""
     if type(simulation) is not Simulation:
         raise ProtocolError(
             f"a {type(simulation).__name__} planned, where a Simulation is"
         )
-    analyses, probes, drives, broken = (
+    analyses, probes, drives, broken, name = (
         tuple(simulation.analyses),
         tuple(simulation.probes),
         tuple(simulation.drives),
         simulation.broken,
+        simulation.name,
     )
     copies = tuple(_rebuilt(analysis) for analysis in analyses)
     names = tuple(_text(probe, "a probe") for probe in probes)
     for found in drives:
         if type(found) is not Drive:
             raise ProtocolError(f"a {type(found).__name__} driven, where a Drive is")
+    if name is not None and not _text(name, "a simulation's name"):
+        raise ProtocolError("a simulation's name is empty")
     return Simulation(
         copies,
         names,
@@ -244,6 +248,7 @@ def taken(simulation: object) -> Simulation:
             for found in drives
         ),
         None if broken is None else _text(broken, "a break's terminal"),
+        name,
     )
 
 
@@ -313,6 +318,28 @@ def simulation_proto(simulation: object) -> compile_pb2.Simulation:
         ],
         broken=[] if checked.broken is None else [checked.broken],
     )
+
+
+def planned_proto(simulations: Sequence[object]) -> protocol_pb2.Planned:
+    """`simulations`, one stage of a call's, each taken as `taken` takes it,
+    as the plan messages of a `Planned` (`simulation_proto`) with their
+    names (`Planned.names`): none where no simulation is named, else one
+    each, empty where one isn't. Raises ProtocolError as `simulation_proto`
+    does, and where two simulations have one name."""
+    checked = [taken(simulation) for simulation in simulations]
+    seen: set[str] = set()
+    for found in checked:
+        if found.name is None:
+            continue
+        if found.name in seen:
+            raise ProtocolError(f"two simulations of a stage are named {found.name!r}")
+        seen.add(found.name)
+    planned = protocol_pb2.Planned(
+        plans=[simulation_proto(simulation) for simulation in checked]
+    )
+    if seen:
+        planned.names.extend(found.name or "" for found in checked)
+    return planned
 
 
 def _decoded_result(

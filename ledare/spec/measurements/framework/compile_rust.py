@@ -30,8 +30,9 @@ def _planned(
     simulator: kernel.Simulator,
 ) -> protocol_pb2.Response:
     """`response`, a call's plan of a stage, compiled: each of its plans as
-    a `PlannedSimulation` of it alone, or its `error`, in the compile
-    program's words, where the call's simulations don't compile."""
+    a `PlannedSimulation` of it alone, with its name, or its `error`, in
+    the compile program's words, where the call's simulations don't
+    compile."""
     planned = response.planned
     if planned.simulations:
         raise ProtocolError(
@@ -46,6 +47,7 @@ def _planned(
             compile_inputs.SerializeToString(deterministic=True),
             response.id,
             [plan.SerializeToString(deterministic=True) for plan in planned.plans],
+            list(planned.names),
         )
         batch = _decode.batch(list(alone))
     except ValueError as error:

@@ -335,6 +335,109 @@ fn a_round_refuses_what_plan_stage_refuses() {
     );
 }
 
+/// `response`, a plan, with its simulations named `names`, as a type's
+/// program writes them (`Planned.names`).
+fn named(mut response: protocol::Response, names: &[&str]) -> protocol::Response {
+    let Some(Outcome::Planned(planned)) = &mut response.outcome else {
+        panic!("a plan");
+    };
+    planned.names = names.iter().map(|name| name.to_string()).collect();
+    response
+}
+
+/// A name that a type gave a simulation travels with it into its stage's
+/// file of simulations, of a first round and of a search's next, beside the
+/// simulation as the type planned it, which holds none; a round of names
+/// that aren't one a simulation, or of two alike in a call's stage, is
+/// refused.
+#[test]
+fn a_rounds_simulations_carry_their_types_names() {
+    let first = first();
+    let mut given = responses();
+    given.insert(
+        "t/0/s/0".to_string(),
+        named(
+            planned(vec![simulation("s1"), simulation("s2")], Some("test.State")),
+            &["coarse scan", ""],
+        ),
+    );
+    let round = gathered(None, &first, &types(), &given, false, 0).expect("a round");
+    let unnamed = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+    let found: Vec<(&str, u32, &str)> = round
+        .simulations
+        .simulations
+        .iter()
+        .map(|found| {
+            (
+                found.invocation.as_str(),
+                found.position,
+                found.name.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("t/0/a/0", 0, ""),
+            ("t/0/s/0", 0, "coarse scan"),
+            ("t/0/s/0", 1, ""),
+            ("t/1/a/0", 0, "")
+        ]
+    );
+    // The plan and every simulation are the unnamed round's: the name
+    // alone is new.
+    assert_eq!(round.plan, unnamed.plan);
+    for (named, unnamed) in round
+        .simulations
+        .simulations
+        .iter()
+        .zip(&unnamed.simulations.simulations)
+    {
+        assert_eq!(named.simulation, unnamed.simulation);
+        assert_eq!(named.condition, unnamed.condition);
+    }
+    // A search's next stage names its own.
+    let next = BTreeMap::from([(
+        "t/0/s/0".to_string(),
+        named(
+            planned(
+                vec![simulation("s3"), simulation("s4")],
+                Some("test.State2"),
+            ),
+            &["lower end's scan", "upper end's scan"],
+        ),
+    )]);
+    let second = gathered(Some(&round.plan), &first, &types(), &next, false, 1).expect("a round");
+    let found: Vec<&str> = second
+        .simulations
+        .simulations
+        .iter()
+        .map(|found| found.name.as_str())
+        .collect();
+    assert_eq!(found, ["lower end's scan", "upper end's scan"]);
+    // Names that aren't one a simulation, or two alike, are refused.
+    let mut refused = responses();
+    refused.insert(
+        "t/0/a/0".to_string(),
+        named(planned(vec![simulation("a")], None), &["one", "two"]),
+    );
+    refused.insert(
+        "t/0/s/0".to_string(),
+        named(
+            planned(vec![simulation("s1"), simulation("s2")], Some("test.State")),
+            &["fine scan", "fine scan"],
+        ),
+    );
+    assert_eq!(
+        gathered(None, &first, &types(), &refused, false, 0).err(),
+        Some(vec![
+            "t/0/a/0: expected either no names or one entry per simulation, got 2 for 1 simulations"
+                .to_string(),
+            "t/0/s/0: two simulations of a stage are named 'fine scan'".to_string(),
+        ])
+    );
+}
+
 /// A search's next stage, after the round before's plan: its history gains
 /// the stage and its simulations' positions in the stage's file, which
 /// holds the advancing invocations' simulations alone, and the complete

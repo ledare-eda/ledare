@@ -12,9 +12,11 @@
 //! it to its identity either (`plan_without_bound_identity_sha256`), so that
 //! `compare` reports a plan that differs only there apart from other
 //! differences; and of each stage's compile action, the SHA-256 of its file
-//! of simulations, its index and its state, of every request of each of the
-//! simulator's sets, `ordinary_requests_<n>` and `mismatch_requests_<n>`, and
-//! each plot's marker. A compile action writes each directory whole, so no
+//! of simulations, and of that file with its simulations' names cleared
+//! (`unnamed_simulations_sha256`), so that `compare` passes files that differ
+//! only in names, which no compile program reads; its index and its state,
+//! of every request of each of the simulator's sets, `ordinary_requests_<n>`
+//! and `mismatch_requests_<n>`, and each plot's marker. A compile action writes each directory whole, so no
 //! stale file of an earlier build is among them. The pairing mode of the
 //! merged plans' Monte Carlo members (`list --pairing`) went with them at
 //! step 6 of `docs/proposals/done/pdk_packages.md`.
@@ -40,6 +42,7 @@ use preparation_rust_proto::ledare::spec::Preparation;
 use serde::Deserialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use simulations_rust_proto::ledare::sim::StageSimulations;
 use upb_maps::{delimited, double, map, varint};
 
 pub mod cli;
@@ -1064,6 +1067,20 @@ fn file_sha256(path: &Path) -> Result<String, String> {
     Ok(sha256_hex(&bytes))
 }
 
+/// The SHA-256 of the canonical encoding of `bytes`, a stage's file of
+/// simulations, decoded, with every simulation's name cleared
+/// (`StageSimulation.name`, which a type gave it and no compile program
+/// reads), so that two files that differ only in their names have one
+/// digest; or why `bytes` aren't a file of simulations.
+pub fn unnamed_simulations_sha256(bytes: &[u8]) -> Result<String, String> {
+    let mut simulations: StageSimulations = build_decode::decode(bytes)
+        .map_err(|err| format!("can't decode a file of simulations: {err}"))?;
+    for simulation in &mut simulations.simulations {
+        simulation.name.clear();
+    }
+    Ok(sha256_hex(&simulations.encode_to_vec()))
+}
+
 /// Inspects every stage `0..=final_stage` of pool `label` (of rule `kind`)
 /// in `pool_dir`: each stage's plan, `stage_<n>_plan.binpb`, and of each stage
 /// but the last, which compiles nothing, its compile action's outputs, its
@@ -1089,8 +1106,12 @@ pub fn inspect_pool(
             ..Default::default()
         };
         if stage < final_stage {
-            found.simulations_sha256 =
-                file_sha256(&pool_dir.join(format!("simulations_{stage}.binpb"))).map_err(at)?;
+            let path = pool_dir.join(format!("simulations_{stage}.binpb"));
+            let bytes = fs::read(&path)
+                .map_err(|err| at(format!("can't read {}: {err}", path.display())))?;
+            found.simulations_sha256 = sha256_hex(&bytes);
+            found.unnamed_simulations_sha256 = unnamed_simulations_sha256(&bytes)
+                .map_err(|err| at(format!("{}: {err}", path.display())))?;
             found.compiled_sha256 =
                 file_sha256(&pool_dir.join(format!("compiled_{stage}.binpb"))).map_err(at)?;
             found.state_sha256 =
@@ -1195,6 +1216,10 @@ pub fn format_listing(listing: &PoolListing) -> String {
             }
             for (field, value) in [
                 ("simulations_sha256", &stage.simulations_sha256),
+                (
+                    "unnamed_simulations_sha256",
+                    &stage.unnamed_simulations_sha256,
+                ),
                 ("compiled_sha256", &stage.compiled_sha256),
                 ("state_sha256", &stage.state_sha256),
             ] {
@@ -1565,7 +1590,10 @@ impl<'a> TextprotoParser<'a> {
                     }
                     plots.push(marker);
                 }
-                "simulations_sha256" | "compiled_sha256" | "state_sha256" => {
+                "simulations_sha256"
+                | "unnamed_simulations_sha256"
+                | "compiled_sha256"
+                | "state_sha256" => {
                     self.expect_byte(b':')?;
                     let value = self.parse_string()?;
                     if files.insert(field.clone(), value).is_some() {
@@ -1589,6 +1617,9 @@ impl<'a> TextprotoParser<'a> {
             requests,
             mismatch_requests,
             simulations_sha256: files.remove("simulations_sha256").unwrap_or_default(),
+            unnamed_simulations_sha256: files
+                .remove("unnamed_simulations_sha256")
+                .unwrap_or_default(),
             compiled_sha256: files.remove("compiled_sha256").unwrap_or_default(),
             state_sha256: files.remove("state_sha256").unwrap_or_default(),
             plots,
@@ -1759,13 +1790,21 @@ pub struct Comparison {
     /// Each stage's compile action's file that differs, its simulations, its
     /// index, its state or a plot's marker, in words.
     pub compile_diffs: Vec<String>,
+    /// Each stage's file of simulations that differs only in its
+    /// simulations' names, in words: `unnamed_simulations_sha256` equal on
+    /// both sides, or, where exactly one listing gives none, that listing's
+    /// raw digest equal to the other's unnamed digest. No compile program
+    /// reads a name, so it passes.
+    pub name_diffs: Vec<String>,
 }
 
 impl Comparison {
     /// Whether the comparison passes the solver gate: no pool, kind, stage,
     /// request, compile action's file or non-identity plan differences, and
     /// every pool-wide identity change, and every plan difference only where
-    /// a plan binds it, is permitted by `--allow-identity-changes`.
+    /// a plan binds it, is permitted by `--allow-identity-changes`. A file of
+    /// simulations that differs only in its simulations' names
+    /// (`name_diffs`) passes.
     pub fn passed(&self) -> bool {
         self.pools_removed.is_empty()
             && self.pools_added.is_empty()
@@ -1792,6 +1831,7 @@ impl Comparison {
             && self.plan_diffs.is_empty()
             && self.bound_plan_diffs.is_empty()
             && self.compile_diffs.is_empty()
+            && self.name_diffs.is_empty()
             && self.identity_changes.is_empty();
 
         if clean {
@@ -1876,6 +1916,12 @@ impl Comparison {
         for diff in &self.compile_diffs {
             let _ = writeln!(out, "compile action's file changed: {diff}");
         }
+        for diff in &self.name_diffs {
+            let _ = writeln!(
+                out,
+                "simulations changed only in their names (allowed): {diff}"
+            );
+        }
         for change in &self.identity_changes {
             let tag = if change.allowed {
                 "identity changed (allowed)"
@@ -1908,6 +1954,14 @@ impl Comparison {
                 self.compile_diffs.len()
             )
         };
+        let name_note = if self.name_diffs.is_empty() {
+            String::new()
+        } else {
+            format!(
+                ", {} file(s) of simulations changed only in their names (allowed)",
+                self.name_diffs.len()
+            )
+        };
         let bound_note = if self.bound_plan_diffs.is_empty() {
             String::new()
         } else {
@@ -1920,13 +1974,35 @@ impl Comparison {
         };
         let _ = writeln!(
             out,
-            "Summary: {pool_diffs} pool, {} kind, {stage_diffs} stage, {} request, {} plan, {} identity difference(s){id_note}{bound_note}{compile_note}.",
+            "Summary: {pool_diffs} pool, {} kind, {stage_diffs} stage, {} request, {} plan, {} identity difference(s){id_note}{bound_note}{compile_note}{name_note}.",
             self.kind_diffs.len(),
             self.request_diffs.len(),
             self.plan_diffs.len(),
             self.identity_changes.len()
         );
         out
+    }
+}
+
+/// Whether the files of simulations of `before` and `after`, one stage of a
+/// pool in two listings, are one with their simulations' names cleared,
+/// which no compile program reads: their `unnamed_simulations_sha256` are
+/// equal; or one listing, written by a tool before that digest, has none,
+/// and its file's own digest is the other's with names cleared, its file
+/// being the other's with no name, as a base of no names is listed by an
+/// older tool. Where neither listing has the digest, nothing tells a name
+/// apart, and they aren't.
+fn only_names_differ(before: &Stage, after: &Stage) -> bool {
+    let (b_raw, b_unnamed) = (
+        &before.simulations_sha256,
+        &before.unnamed_simulations_sha256,
+    );
+    let (a_raw, a_unnamed) = (&after.simulations_sha256, &after.unnamed_simulations_sha256);
+    match (b_unnamed.is_empty(), a_unnamed.is_empty()) {
+        (false, false) => b_unnamed == a_unnamed,
+        (true, false) => !b_raw.is_empty() && b_raw == a_unnamed,
+        (false, true) => !a_raw.is_empty() && a_raw == b_unnamed,
+        (true, true) => false,
     }
 }
 
@@ -1960,6 +2036,7 @@ pub fn compare_listings(
         bound_plan_diffs: Vec::new(),
         identity_changes: Vec::new(),
         compile_diffs: Vec::new(),
+        name_diffs: Vec::new(),
     };
 
     for &label in before_pools.keys() {
@@ -2043,10 +2120,17 @@ pub fn compare_listings(
                 ("index", &b_stage.compiled_sha256, &a_stage.compiled_sha256),
                 ("state", &b_stage.state_sha256, &a_stage.state_sha256),
             ] {
-                if b_value != a_value {
-                    cmp.compile_diffs.push(format!(
-                        "{label} stage_{stage_num}: its {what} {b_value:?} -> {a_value:?}"
-                    ));
+                if b_value == a_value {
+                    continue;
+                }
+                let said =
+                    format!("{label} stage_{stage_num}: its {what} {b_value:?} -> {a_value:?}");
+                // Files of simulations that are one with their names cleared
+                // differ only in what no compile program reads.
+                if what == "simulations" && only_names_differ(b_stage, a_stage) {
+                    cmp.name_diffs.push(said);
+                } else {
+                    cmp.compile_diffs.push(said);
                 }
             }
             let b_plots: BTreeMap<&str, &str> = b_stage
