@@ -2400,9 +2400,13 @@ or `no_end_pads(at = ...)` that names such a column's join on the rail names its
 via either way, so a column on the strap's own layer, which has no via there,
 then stays on the rail's metal. Where the strap's next join is in brackets with
 the rail, a column stands beyond it or the strap lists it too, or the rail runs
-on to the cell's edge at that end, the rail's metal is taken on as written, and
-where the lowering can't keep it apart from the strap's, its failure says so:
-list the column in the strap rather than the rail, as
+on to the cell's edge at that end, the rail's metal is taken on as written. So
+it is where the columns beyond one end, or beyond both ends of one strap, don't
+all stand on the strap's layer, all below it or all above it, as an m2 column at
+one end and an m4 column at the other under a strap on m3, and where the columns
+of the two ends interleave along the strap. In each of these cases, where the
+lowering can't keep the rail's metal apart from the strap's, its failure says
+so: list the column in the strap rather than the rail, as
 `strap("vss", ground_b, vss_ol, ground_o, layer = "m2")` with
 `ground_o := rail("vss", ...)` listing no `vss_ol`, or take the rail on to no
 column beyond that end.
