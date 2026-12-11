@@ -1370,8 +1370,18 @@ second half stays (12).
    `not-started` is said of, and what a start with no outcome means, weren't
    read. Each is recorded once a test shows what ngspice does, and fails its
    action until then.
-2. **Whether a project that builds no look fetches PyArrow's wheel.** Not
-   determined. If it does, the wheel goes in a lock of its own.
+2. **Whether a project that builds no look fetches PyArrow's wheel.** It
+   doesn't, so PyArrow is in Ledare's one lock (answered by step 5). The pip
+   hub, `@pypi`, is a repository of aliases, and each wheel is a repository of
+   its own that Bazel fetches only when a target that it builds depends on it;
+   the extension reads PyPI's index of each locked package when it is evaluated,
+   which is metadata and not a wheel. On macOS ARM64 with `pyarrow==25.0.1`
+   pinned, and PyArrow's wheel repository and its entry in the repository cache
+   removed, a build of targets that use numpy, SciPy, KLayout and protobuf
+   fetched those wheels and not PyArrow's: its repository wasn't materialized
+   and its wheel's SHA-256 wasn't in the repository cache. A build of a target
+   that depends on PyArrow then fetched both, a 35.9 MB wheel. The pin is 25.0.1
+   and not 26, which refuses to import below numpy 2, where Ledare keeps 1.26.
 
 ## Not proposed
 

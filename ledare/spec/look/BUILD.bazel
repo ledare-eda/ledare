@@ -9,8 +9,9 @@ load("//LICENSES:lint.bzl", "license_check")
 # A look (proposals/looks.md, step 3; decisions/specs.md, "A look is a third
 # kind of file of the format's, ..."): its program, a crate and one binary,
 # apart from the runner's, which every spec pool's planning runs, so that an
-# edit of it runs no pool again; and look.bzl, which gives any package
-# `ledare_look`, defined in //ledare (ledare/look.bzl).
+# edit of it runs no pool again; look.bzl, which gives any package
+# `ledare_look`, defined in //ledare (ledare/look.bzl); and, since step 5,
+# the Python that reads a look's tables with PyArrow.
 package(
     default_package_metadata = ["//LICENSES:gpl_3_0_only"],
     default_visibility = ["//ledare:internal"],
@@ -108,6 +109,36 @@ py_library(
     testonly = True,
     srcs = ["dumped.py"],
     deps = ["@rules_python//python/runfiles"],
+)
+
+# A look's tables as PyArrow tables, for a project's own Python targets and
+# the scripts that a look's `<name>_python` runs (proposals/looks.md, step
+# 5; docs/looks.md, "Reading the tables"). Public: `@ledare//ledare/spec/look:tables`.
+# The look's Python targets alone depend on PyArrow
+# (decisions/netlists_and_simulation.md, "A simulated series is an Arrow IPC
+# file, ...").
+py_library(
+    name = "tables",
+    srcs = ["tables.py"],
+    visibility = ["//visibility:public"],
+    deps = [
+        "@pypi//pyarrow",
+        "@rules_python//python/runfiles",
+    ],
+)
+
+# What a look's `<name>_python` runs, whose main ledare_look generates to
+# name the look's tables (ledare/look.bzl): a script or a line given with
+# -c, with PyArrow, numpy and `:tables`.
+py_library(
+    name = "python",
+    srcs = ["python.py"],
+    deps = [
+        ":tables",
+        "@pypi//numpy",
+        "@pypi//pyarrow",
+        "@rules_python//python/runfiles",
+    ],
 )
 
 license_check(name = "license_query")

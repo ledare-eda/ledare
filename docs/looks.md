@@ -1,0 +1,715 @@
+<!--
+SPDX-FileCopyrightText: Lumiary AB
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Looks
+
+A spec says whether a block meets its requirements. A **look** says what a node
+did: it reads chosen simulations of a block and writes chosen columns of their
+waveforms as Arrow tables, with each call's figures beside them. It is a file in
+the spec's format, `<name>.look`, and a Bazel target, `ledare_look`, that builds
+the tables as declared outputs. Nothing reads a look: no spec, bench or
+measurement type does, so a look can't change a verdict.
+
+Today a look reads **what a test of the block's spec simulated**, out of the
+block's own spec pool. It plans nothing and solves nothing of its own: with the
+block's check built, building a look runs no simulation. Use it to see the
+waveform that a figure was read of, a Monte Carlo sample's cycles, or every
+condition's figures side by side. Reading an activity of sign-off, the operating
+point that every simulation keeps, and a pool of the look's own come later
+([Not available yet](#not-available-yet)).
+
+A look reads and tables what was simulated. It doesn't measure: whatever reads
+along a waveform's axis, a crossing, a settling time or an integral, is a script
+on the table ([Reading the tables](#reading-the-tables)) or a measurement type
+([measurement_types.md](measurement_types.md)).
+
+## Quick start
+
+Write a look of the StrongARM in a package of your own, here
+`scratch/looks/strongarm/slow.look`:
+
+<!-- example: slow.look -->
+
+```python
+look(
+    queries = {
+        "slow": query(
+            test = "decisions",
+            where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), v("outp"), v("outn")],
+            doc = """
+                The decisions at ss, 125 degC and a common mode of 0.8 of the supply, as the check
+                simulated them.
+            """,
+        ),
+    },
+)
+```
+
+and its target, in `scratch/looks/strongarm/BUILD.bazel`:
+
+```starlark
+load("@ledare//ledare/spec/look:look.bzl", "ledare_look")
+
+ledare_look(
+    name = "slow",
+    src = "slow.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+```
+
+Then check it, build it and read it:
+
+```sh
+# The file's names, conditions and columns against the bench, the spec, the
+# PDK and the first planning round of the block's pool, before anything
+# simulates. Not `manual`: a wildcard test runs it.
+bazel test //scratch/looks/strongarm:slow_check
+
+# The tables, a directory, bazel-bin/scratch/looks/strongarm/slow/. With the
+# block's spec check built, this runs no simulation.
+timeout -k 60 -s INT 3600 bazel build //scratch/looks/strongarm:slow
+
+# Each call and its status, read with PyArrow. One command builds the tables
+# and reads them.
+bazel run //scratch/looks/strongarm:slow_python -- -c '
+import sys
+from ledare.spec.look.tables import open_tables
+
+tables = open_tables(sys.argv[1])
+print(tables.calls.select(["call", "corner", "temperature", "common_mode", "status"]))
+'
+```
+
+The look has one call, `decisions/11/cycles/0`, the test's condition at ss, 125
+°C and a common mode of 0.8, `measured`. `figures.arrow` has the 48 fields of
+its result, each cycle's `cycles[k].decision_time` among them, and its transient
+is a table of its own, `plots/0.arrow`: `time`, `v(clk)`, `v(outp)` and
+`v(outn)`, every one of the 1,668 rows that the solver stored, from 0 to 20 ns.
+
+## The file
+
+A look is written in the spec's format ([bench_format.md](bench_format.md)): the
+same syntax, formulas at the top, the condition words, `bench()`, `r()`, `p()`,
+`condition()`, `doc`, comments, canonical text and checker. Its root word is
+`look(...)`, whose one keyword, `queries`, is a dict from each query's name to a
+`query(...)`. `//:format` and a project's `ledare_format` format `.look` files
+as they do benches and specs.
+
+A query states one source and may state the rest, in this order, which the
+canonical text keeps:
+
+| Word | Says |
+| -- | -- |
+| `test = "decisions"` | The source: a test of the block's spec, as the spec keys it. |
+| `where = corners("ss")` | Which of the test's calls are exported. It chooses, and plans nothing. Without it, every call. |
+| `measure = "cycles"` | One of the test's measures, by the label that the test gives it. Without it, each. |
+| `columns = [v("outp"), ...]` | What each exported plot's table holds. Without it, no plot's table. |
+| `window = (start, stop)` | The range of a transient's time or an AC analysis's frequency that a plot's table keeps. |
+| `seeds = [17]` | Which samples of each Monte Carlo population are kept. |
+| `doc = "..."` | The question that the query answers. |
+
+The format also reads `activity`, `simulate`, `conditions`, `keep_bias_point`
+and `named`, and `<name>_check` checks them; building the tables refuses each,
+naming the query, until it is built ([Not available yet](#not-available-yet)).
+
+A look's words, `look`, `query`, `v` and `i` among them, are refused in a bench
+and a spec. A spec still refuses a test with no expectations: a question without
+a limit is a look's.
+
+### Which tests
+
+A test's query reads the spec's pool that the block's spec check builds: the
+schematic's, or the extracted netlist's where the target says
+`postlayout = True`. It can read a test that that pool runs:
+
+- **Before layout, not a test that needs the drawn layout**, which the pool
+  leaves to the check after layout. The StrongARM's `gradient` is one:
+
+  ```text
+  query gradient reads test gradient, which the block's pool before layout leaves to its check after
+  layout, as it measures cases under the gradients across the die, which shift each finger by its
+  place in the drawn cell: read it after layout, with postlayout = True
+  ```
+
+- **Not a test that the block's `unsimulated` leaves out**, nor, of a sweep's
+  variant, one that the sweep's `tests` don't name.
+
+### Where
+
+`where` is written as a test's conditions are, and chooses among the calls that
+the pool ran.
+
+- **A call is exported where its condition agrees with one of `where`'s, on each
+  axis that `where` names.** `corners("ss") * temperatures(125)` names a corner
+  and a temperature, so it exports both of the StrongARM's common modes at ss
+  and 125 °C. A block's own axis is matched in either's unit:
+  `sweep("common_mode", q("0.8 1"))`.
+
+- **Each product of a sum chooses by its own axes.**
+  `corners("ss") + temperatures(125)` exports each call at ss, at any
+  temperature, and each at 125 °C, at any corner.
+
+- **It is matched against the test's conditions as the spec writes them**, not
+  against what a call simulated at. They differ where a measure's instance
+  states `at = pvt(...)`: a test at ss whose measure states
+  `at = pvt(corner = "tt", ...)` is found by `corners("ss")`, and `calls.arrow`
+  gives both.
+
+- **The conditions are resolved as the check resolves them**, from the bench,
+  the spec and the PDK's conditions, its sign-off voltage limits among them,
+  whose cap on a supply can drop or merge conditions.
+
+- **A condition of `where` that matches no call is an error**, so that a look
+  can't come back empty by a misspelling:
+
+  ```text
+  query warm's where chooses 27 degC, at which test decisions has no call: a condition of where's
+  that matches no call is refused, so that a look can't come back empty by a misspelling
+  ```
+
+- **A test without conditions has one call, at the nominal condition**, which
+  any `where` misses: leave `where` out. The StrongARM's `offset` is one:
+
+  ```text
+  query nothing's where chooses by corner, which test offset's conditions don't state, as where is
+  matched against them: they state none, and it has one call, at the nominal condition
+  ```
+
+### A call's id
+
+Each call is named by the runner's id, `<test>/<index>/<measure>/<sample>`, as
+`decisions/11/cycles/0`. The index is the condition's place in the test's full
+list of conditions, from 0, also in a post-layout pool that runs a subset of
+them; the sample is a Monte Carlo sample's place, from 0, and 0 of a call of no
+population. So you can't easily predict an id from the file: build
+`<name>_plan`, which lists each call's id and condition and solves nothing
+([The target](#the-target)).
+
+### Seeds
+
+`seeds = [17]` keeps those samples of each Monte Carlo population. Sample *k* is
+seed *k*, from 1, as in a check: seed 17 is the call whose id ends in `/16`,
+`offset/0/offsets/16`, and its `seed` column is 17. It isn't `monte_carlo`'s
+`samples`, which is a count, and it filters nothing else: a call of no
+population is kept, and a gradient's cases aren't seeds. A seed that no call has
+is an error.
+
+## Columns
+
+A column is a **bare term**: one vector of a plot, as ngspice saved it.
+
+- **`v("outp")`** is a net's voltage, and **`i("VDD")`** a voltage source's
+  current, each of the fixture by its name. The fixture's ground is refused: it
+  is 0 V by definition, and no simulation saves it.
+- **`v("DUT/tail")`** is a net inside the block under test, by its path: the
+  instances from the fixture's, `DUT`, down, then the net, each joined by a
+  slash, so `v("DUT/X1/mid")` is net `mid` of the block's instance `X1`. A net's
+  name may hold a dot and never a slash, so the last part is always the net:
+  `v("DUT/M1.d")` is the net that the schematic names after pin `M1.d`, where it
+  names one. It is a voltage; a terminal's current is not a column of a test's
+  query.
+- **A term is the vector as ngspice saved it.** A source's current is the
+  current into its positive terminal, so a supply's is negative while it sources
+  ([simulations.md](simulations.md#what-every-simulation-keeps-of-its-operating-point)):
+  the power that the StrongARM draws is `-v("vdd") * i("VDD")`, computed in a
+  script.
+
+A test's query reads what its pool saved: the fixture's nets and sources, and
+the nets inside the block that the measure's type probes. A net inside the block
+that the type doesn't probe is refused by `<name>_check`. The StrongARM's
+`comparator_cycles` probes none:
+
+```text
+query tail: call decisions/10/cycles/0's simulation 0 of stage 0 saves no v(DUT/tail): its type
+probes none
+```
+
+A column is named by its term, without its quotes: `v(outp)`, `v(DUT/tail)`,
+`i(VDD)`. A complex vector of an AC plot is two columns, its real and its
+imaginary parts, `real(v(out))` and `imag(v(out))`, as a simulated plot writes
+one. Two columns of one name are refused.
+
+Columns can't compute yet. `vod := v("outp") - v("outn")` is refused:
+
+```text
+a column is a bare term, as v("outp"), v("DUT/tail") or i("VDD"): a look doesn't compute columns
+yet, so export the terms and compute in a script
+```
+
+Export the terms and compute with numpy
+([Reading the tables](#reading-the-tables)).
+
+### Which plots
+
+A query exports every plot that its calls' measurement types planned, each its
+own table: of a transient, an AC analysis, a DC sweep and an operating point.
+`plots.arrow` says of what, by its `role`: `tran`, `ac`, `dc` or `op`. A call is
+often several plots: a search runs several stages, a stage several simulations,
+and a simulation several analyses, and each plot has its row. A noise analysis's
+two plots, its spectrum, `noise`, and its totals, `noise_totals`, are listed
+with no file, as no term names a vector of them. Where a query's calls run more
+than one kind of analysis, its columns and its window are held to every kind;
+narrow the query, usually with `measure`, where they don't fit.
+
+A query **without columns**, or with `columns = []`, gives its calls and their
+figures, and each plot's row with its rows' count and no file. It is how a look
+reads every condition's figures of a test, or the figures of one whose plots it
+doesn't export, as a noise analysis's.
+
+### The window
+
+`window = (start, stop)` limits the exported rows to a range of the axis, in the
+axis's unit: a transient's time, in s, or an AC analysis's frequency, in Hz,
+which only rise. A plot of neither, a DC sweep's or an operating point's, is
+exported whole.
+
+- **The rows are the solver's own**, from the last at or before `start` to the
+  first at or after `stop`, so that a script can interpolate at either end.
+  Nothing is thinned or resampled.
+- **Without a window, every stored row is exported.**
+- **A window outside what a plot stored is refused** when the table is written,
+  with the range that was stored, as is a window in seconds over an AC plot.
+- **A window changes no simulation.** It is applied when the table is written;
+  ngspice simulated from 0 whatever a look exports.
+
+A formula at the top of the file can give a window's ends:
+`period = r().clock_period`, then `window = (period, 2 * period)`.
+
+## The target
+
+```starlark
+load("@ledare//ledare/spec/look:look.bzl", "ledare_look")
+
+ledare_look(
+    name = "slow",
+    src = "slow.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+```
+
+The file says what to read; the target says of what. Every target is `testonly`.
+
+| Attribute | Says |
+| -- | -- |
+| `src` | The look's file. |
+| `block` | A block, a variant or a sweep's variant. |
+| `pdk` | One of the block's PDKs. |
+| `reads` | The block's pools that the queries read: `["spec"]` for tests. |
+| `postlayout` | `True` reads the spec's pool after layout, of the extracted netlist. A block without a layout has none, and the look fails to build, naming the target that isn't there. |
+
+The target states its sources because Bazel must know a target's inputs before
+an action reads the file. The check holds the file to them both ways: a query
+whose source the target doesn't state is refused with what to add, and so is a
+stated source that no query uses, which would build a pool for nothing. To set
+the schematic's and the extracted netlist's tables side by side, declare two
+targets of one file, one with `postlayout = True`. A look needs no visibility of
+the block's pools, which stay private: a look in any package that can see the
+block reads them.
+
+| Target | Builds | Simulates | Tag |
+| -- | -- | -- | -- |
+| `<name>_check` | A test: the file's check, below. | No | none |
+| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their analyses and probes. A search's later stages are listed as planned as it runs. | No | `manual` |
+| `<name>` | The tables, `bazel-bin/<package>/<name>/`. | The block's spec pool, where it isn't built. | `manual` |
+| `<name>_python` | Runs a Python script on the tables, building them first ([Reading the tables](#reading-the-tables)). | As `<name>` | `manual` |
+
+`<name>_plan` answers what you can't learn from the file before building, which
+calls a query has and how many plots each starts with:
+
+```text
+query sample_17: test offset, the spec's pool of the schematic netlist, 1 call
+  call offset/0/offsets/16
+    as written: corner tt, passive corner tt, 27 degC, supply 1 of the nominal
+    as simulated: corner tt, passive corner tt, 27 degC, supply 1 of the nominal, sample 17
+    seed: 17
+    stage 0: 1 simulation; a search's later stages are planned as it runs
+      simulation 0: tran to 3e-07 s in steps of 1.25e-11 s; probes none
+```
+
+What a search adds after its first stage, as the StrongARM's `threshold`
+brackets its decision threshold in three stages, is known only once it runs: the
+tables have each stage's plots.
+
+### The check
+
+`<name>_check` is the one target that isn't `manual`, and it solves and draws
+nothing. It checks the file's structure and formulas; each name, of a test, a
+measure and a seed; each axis that `where` names, and that each of its
+conditions matches a call that the pool runs; each term, a net or a source of
+the fixture or a path that the block's schematic has; and, against the first
+planning round of the block's spec pool before layout, that each call's
+simulations save each term inside the block, and that the window is of each
+transient's or AC analysis's axis.
+
+What it can't prove the tables' action holds when the look is built, each by the
+query's name: a window outside what a plot stored, a term or a window of what a
+search plans after its first stage, the terms and the window of a query after
+layout of a test that the round before layout doesn't plan, as the StrongARM's
+`gradient`, and a path that only the extracted netlist has, a piece of a wire,
+which `<name>_check` names as left there.
+
+## The tables
+
+`<name>` is a directory of Arrow IPC files. The schema's metadata of
+`calls.arrow`, `figures.arrow` and `plots.arrow` states the block,
+`ledare.look.block`, as `//blocks/strongarm:strongarm`, and the PDK,
+`ledare.look.pdk`. A quantity's column states its unit in its field's metadata,
+`ledare.waveforms.unit`. Values are the solver's doubles; nothing is thinned.
+
+| File | A row for each |
+| -- | -- |
+| `calls.arrow` | Call that a query exports. |
+| `figures.arrow` | Field of each measured call's result. |
+| `plots.arrow` | Plot of each exported call. |
+| `plots/<n>.arrow` | Row of one stored plot, in one query's columns and window. |
+
+**`calls.arrow`.** Its key is the query and the call.
+
+| Column | Holds |
+| -- | -- |
+| `query` | The query's name. |
+| `call` | The call's id, `decisions/11/cycles/0`. |
+| `pool` | `spec`. |
+| `netlist` | `schematic` or `extracted`. |
+| `test`, `measure` | The test and the measure's label. |
+| `index`, `sample` | The condition's place in the test's full list, and the sample's, each from 0. |
+| `corner`, `passive_corner`, `temperature`, `supply`, each axis of the block's own, `gradient` | The condition as the spec wrote it: the temperature in degC, the supply as a fraction of the nominal, an axis in the unit that its field states. `gradient` is a gradient's case, else null. |
+| `simulated_corner`, `simulated_passive_corner`, `simulated_temperature`, `simulated_supply`, `simulated_<axis>`, `simulated_gradient` | The condition as it was simulated, which differs where an instance states `at = pvt(...)`. |
+| `seed` | The Monte Carlo sample's seed, or null. |
+| `status` | `measured`, or `refused` where the type's extraction refused the call. |
+| `error` | The refusal's words, or null. |
+
+**`figures.arrow`.** A row for each field of each measured call's result, as its
+measurement type extracted it, so that `decision_time` stands beside the
+waveform that it was read of.
+
+| Column | Holds |
+| -- | -- |
+| `query`, `call` | The call. |
+| `field` | The field's path as a spec writes it: `cycles[1].decision_time`, `voltages["tail"]`. |
+| `kind` | `quantity`, `number`, `boolean` or `string`. |
+| `value` | A quantity's or a number's value, a boolean as 0 or 1; null where the type left the field unset. |
+| `unit` | A quantity's unit. |
+| `text` | A string's or an enum's text. |
+
+**`plots.arrow`.** A row for each plot of each exported call.
+
+| Column | Holds |
+| -- | -- |
+| `query`, `call` | The call. |
+| `stage` | The stage of the call's search, from 0. |
+| `simulation` | The simulation's place among the call's simulations of that stage. |
+| `analysis` | The analysis's place among the simulation's. |
+| `role` | `tran`, `ac`, `dc`, `op`, `noise` or `noise_totals`. |
+| `seed` | The plot's Monte Carlo seed, or null. |
+| `session` | Its solver session's digest. |
+| `rows` | Its rows, within the query's window. |
+| `file` | Its table, `plots/<n>.arrow`, or null of a noise analysis's plots and of a query without columns. |
+
+**`plots/<n>.arrow`.** One query's columns and window of one stored plot: its
+axis first, as ngspice names it, `time` of a transient, `frequency` of an AC
+analysis or the swept value of a DC sweep, and none of an operating point; then
+each column, float64 in its unit, in the format of a simulated plot
+([simulations.md](simulations.md#what-every-simulation-keeps-of-its-operating-point)).
+Within a query, calls that read one stored plot in one range of rows name one
+file. Two queries never share one.
+
+## Reading the tables
+
+Ledare pins PyArrow, so a look's tables need nothing installed. Choosing and
+grouping calls is PyArrow's, and what a calculator does with a waveform is
+numpy's.
+
+### `<name>_python`
+
+`<name>_python` runs a Python script, or a line given with `-c`, with PyArrow
+and numpy, and the tables' directory, absolute, as `sys.argv[1]`; the arguments
+after the script follow it. It depends on the tables, so one command builds and
+reads them:
+
+```sh
+bazel run //scratch/looks/strongarm:second_period_python -- read.py
+bazel run //scratch/looks/strongarm:slow_python -- -c 'import sys; print(sys.argv[1])'
+```
+
+- **A script's relative path is the directory's that `bazel run` was started
+  in**, not the runfiles', where `bazel run` runs the program: `read.py` above
+  is the file beside you, as `python read.py` would find it. An absolute path
+  works too.
+- **The script runs in that directory**, so a file that it writes, a CSV or a
+  figure, lands there, and it can import a module beside it.
+- **`ledare.spec.look.tables`** is importable, as are `pyarrow` and `numpy`.
+
+### The library
+
+`@ledare//ledare/spec/look:tables` opens a look's tables as PyArrow tables, for
+a project's own Python targets:
+
+```python
+from ledare.spec.look.tables import open_tables, unit
+
+tables = open_tables(directory)
+tables.calls, tables.figures, tables.plots  # pyarrow.Table, each mapped
+tables.block, tables.pdk  # what the metadata states
+plot = tables.plot("plots/0.arrow")  # a plot's table, by plots.arrow's file
+unit(plot, "v(outp)")  # "V"
+for row, table in tables.plots_of("slow", "decisions/11/cycles/0"):
+    ...  # each plot of a call: its row of plots.arrow, and its table or None
+```
+
+A test or a binary of your own takes the tables as data and finds them by their
+runfiles path, with `open_runfile`:
+
+```starlark
+py_test(
+    name = "slow_test",
+    srcs = ["slow_test.py"],
+    args = ["$(rlocationpath :slow)"],
+    data = [":slow"],
+    tags = ["manual"],  # it builds the tables, which build the block's pool
+    deps = ["@ledare//ledare/spec/look:tables"],
+)
+```
+
+```python
+tables = open_runfile(sys.argv[1])
+```
+
+Each file is an Arrow IPC file, so `pyarrow.ipc.open_file(path).read_all()`
+reads it too, and any tool that reads Arrow opens it.
+
+## What a look builds
+
+A test's query reads the block's spec pool, which the block's spec check builds:
+
+- **With the check built, building the look runs no simulation**, with path
+  mapping or without: its sessions are the check's own.
+- **Changing `columns`, `window`, `where`, `measure` or `seeds` solves
+  nothing.** Only the action that writes the tables runs again.
+- **The tables are the target's declared outputs**, so a build that names the
+  look downloads them from a remote cache or executor and nothing else: with
+  `--remote_download_outputs=toplevel`, the tables arrive and the pool's plots
+  don't.
+- **A simulation that fails fails the pool's build, and so the look's**, as it
+  fails the check
+  ([simulations.md](simulations.md#when-an-analysis-doesnt-complete)). A look
+  can't show what ngspice stored of an aborted analysis yet.
+
+## Keeping a look
+
+Most looks are a debugging session's and go stale as the block changes: keep
+those in a scratch package, as this repository's git-ignored `scratch/`. A look
+that a block's README or a decision cites is worth keeping beside the block, in
+its package or one beside it, so that the figure quoted names the target that
+reproduces it. Three rules make a kept look safe:
+
+1. **Nothing that `bazel build //...` reaches simulates or draws.** A look's
+   `<name>`, `<name>_plan` and `<name>_python` are `manual`; build them by their
+   names.
+2. **One check isn't `manual`.** `<name>_check` solves nothing, so
+   `bazel test //...` keeps the look's names, conditions and columns true to the
+   block's bench and spec as they change.
+3. **It says what question it answers**, in each query's `doc`. Its results stay
+   build outputs: check in the look, never its tables.
+
+A sweep is kept the same way ([sweeps.md](sweeps.md#keeping-a-sweep)).
+
+## Examples
+
+The StrongARM's ([strongarm.bench](../blocks/strongarm/strongarm.bench),
+[strongarm.spec](../blocks/strongarm/strongarm.spec)) on gf180mcuD, each a file
+of `scratch/looks/strongarm/` with a target as the quick start's. Its
+`decisions` test runs at every corner, at −40 and 125 °C, and at a common mode
+of 0.5 and 0.8 of the supply, 20 calls; its measure, `cycles`, is a
+`comparator_cycles` of one 20 ns transient, four cycles of a 5 ns clock, which
+probes no net inside the block.
+
+### A window, and a script
+
+<!-- example: second_period.look -->
+
+```python
+period = r().clock_period
+
+look(
+    queries = {
+        "second_period": query(
+            test = "decisions",
+            where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), v("outp"), v("outn"), v("vdd"), i("VDD")],
+            window = (period, 2 * period),
+            doc = """
+                The second clock period of those decisions, with the supply's voltage and current,
+                for a script to compute the outputs' difference and the energy drawn.
+            """,
+        ),
+    },
+)
+```
+
+Editing the quick start's file into this runs no simulation: only the tables are
+written again. The plot's table has 419 rows, from 5 ns to 10 ns. A script,
+`read.py` beside you, reads along its time axis, which no column can, and sets
+the type's figure of the same cycle beside it:
+
+<!-- example: second_period.py -->
+
+```python
+"""Reads the look `second_period`'s tables: for each call, when the outputs
+part by half the supply after the clock rises, and the energy drawn from the
+supply over the period, beside the type's figures of the same cycle. Both
+read along the time axis, which a column can't: a script's to do."""
+
+import sys
+
+import numpy as np
+import pyarrow.compute as pc
+
+from ledare.spec.look.tables import open_tables
+
+tables = open_tables(sys.argv[1])
+figures = tables.figures
+for call in tables.calls.to_pylist():
+    for row, plot in tables.plots_of(call["query"], call["call"]):
+        if plot is None:
+            continue
+        time = plot["time"].to_numpy()
+        vod = plot["v(outp)"].to_numpy() - plot["v(outn)"].to_numpy()
+        vdd = plot["v(vdd)"].to_numpy()
+        clk = plot["v(clk)"].to_numpy()
+        # The supply's current is into its positive terminal: negative while
+        # it sources.
+        power = -vdd * plot["i(VDD)"].to_numpy()
+        energy = np.trapz(power, time)
+        # The clock's rising edge within the period: it is still high at
+        # the period's start, as the last period's evaluation ends there.
+        rising = np.flatnonzero((clk[:-1] <= vdd[:-1] / 2) & (clk[1:] > vdd[1:] / 2))
+        rose = time[rising[0] + 1]
+        parted = time[np.argmax((time > rose) & (np.abs(vod) > vdd / 2))]
+        # The type's figures of the period's cycle, the second, cycles[1].
+        own = figures.filter(pc.equal(figures["call"], call["call"]))
+        decision_time = own.filter(pc.equal(own["field"], "cycles[1].decision_time"))
+        print(
+            call["call"],
+            f"parted {(parted - rose) * 1e12:.1f} ps after the clock rose;",
+            f"the type's decision time {decision_time['value'][0].as_py() * 1e12:.1f} ps;",
+            f"{energy * 1e15:.1f} fJ drawn over {row['rows']} rows",
+        )
+```
+
+```sh
+bazel run //scratch/looks/strongarm:second_period_python -- read.py
+```
+
+```text
+decisions/11/cycles/0 parted 650.0 ps after the clock rose; the type's decision time 643.8 ps; 1069.6 fJ drawn over 419 rows
+```
+
+The two times differ by where each starts and ends; the type's figure is what
+the check judged.
+
+### Figures without plots
+
+<!-- example: survey.look -->
+
+```python
+look(
+    queries = {
+        "late_clkb": query(
+            test = "late_clkb",
+            doc = """
+                Each call's figures of the decisions with clkb late, at every condition, and no
+                plot's table.
+            """,
+        ),
+        "slow_or_hot": query(
+            test = "decisions",
+            where = corners("ss") + temperatures(125),
+            measure = "cycles",
+            doc = """
+                Each call's figures of the decisions at ss, at any temperature, and at 125 degC, at
+                any corner.
+            """,
+        ),
+    },
+)
+```
+
+`late_clkb` has no `where`, so it has each of its test's 20 calls, `late_clkb/0`
+to `late_clkb/19`. `slow_or_hot` has 12: the ten at 125 °C, of every corner and
+both common modes, and the two more at ss and −40 °C. Neither states columns, so
+`plots.arrow` lists each call's transient with its rows and no file, and
+`figures.arrow` holds every field of every call: a table of figures across
+conditions that PyArrow groups and sorts.
+
+### A Monte Carlo sample
+
+<!-- example: sample.look -->
+
+```python
+look(
+    queries = {
+        "sample_17": query(
+            test = "offset",
+            columns = [v("inp"), v("inn"), v("outp"), v("outn")],
+            seeds = [17],
+            doc = "The cycles that gave Monte Carlo sample 17 its offset.",
+        ),
+    },
+)
+```
+
+The offset test has no conditions, so the query has no `where`. Of its 30
+samples it keeps seed 17: one call, `offset/0/offsets/16`, whose `seed` is 17,
+its `offset` in `figures.arrow`, and its transient of 60 cycles, 300 ns and
+25,076 rows, in `plots/0.arrow`.
+
+## Not available yet
+
+A look's file and its check already read these words. Building the tables
+refuses each, naming the query, until it is built:
+
+- **A query of an activity**, `activity = "..."`, of what sign-off simulated in
+  the electromigration pool, with the block's inner nets and each device's
+  terminal currents, `i("DUT/M1.d")`.
+- **A pool of the look's own**, `simulate = [...]` with `conditions`, and the
+  target's `plans` and `simulation_stages`: other conditions, another instance
+  of a measurement, `altered(...)`, or a net inside the block that the type
+  doesn't probe.
+- **The operating point that every simulation keeps**, `keep_bias_point = True`,
+  with each device's quantities in `devices.arrow`.
+- **A type's names for its simulations**, and `named = [...]`, which chooses
+  plots by them.
+
+And these aren't read by the file at all yet:
+
+- **Computed columns**: an expression over a plot's vectors, `vod := ...`, a
+  formula at the top of the file that reads a vector, and the complex words
+  `phase`, `real` and `imag`. Export the terms and compute in a script.
+- **A failed call's status.** A simulation that fails fails its pool's build,
+  and so the look's ([What a look builds](#what-a-look-builds)); a status that
+  keeps what ngspice stored of the analysis, and a window over a cut-short plot,
+  come with it.
+- **A device's terminal current in a test's query**, which no check saves.
+- **The block and the PDK in a plot's table's metadata**, which `calls.arrow`,
+  `figures.arrow` and `plots.arrow` state.
+
+## Things to know
+
+- **A look reads what a pool saved and no more**: the fixture's nets and sources
+  and the type's probes.
+- **A look can't change an analysis**: its stimulus, stop and step are the
+  type's.
+- **A look of the extracted netlist builds the block's layout, LVS and
+  extraction** where they aren't built, as its pool does.
+- **A one-off question costs a file, a target and a build.** Keep it in a
+  scratch package.
+- **A look isn't in a spec's file**: a look is writable where a spec isn't, in a
+  scratch package, in another module, or of a sweep's variant.

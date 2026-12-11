@@ -86,4 +86,34 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# The same tables read with PyArrow, through the look's library
+# (proposals/looks.md, step 5): its tables, its units and a call's plots.
+# About a second once the pool is built.
+py_test(
+    name = "pyarrow_test",
+    size = "small",
+    srcs = ["pyarrow_test.py"],
+    args = ["$(rlocationpath :tables)"],
+    data = [":tables"],
+    python_version = PYTHON_VERSION,
+    deps = [
+        "//ledare/spec/look:tables",
+        "@pypi//numpy",
+        "@pypi//pyarrow",
+    ],
+)
+
+# The look's `tables_python`, which ledare_look declares, run as `bazel run`
+# runs it: a line given with -c, and a script by its path relative to where
+# `bazel run` started. A few seconds, each run a Python's start.
+py_test(
+    name = "python_test",
+    size = "small",
+    srcs = ["python_test.py"],
+    args = ["$(rlocationpath :tables_python)"],
+    data = [":tables_python"],
+    python_version = PYTHON_VERSION,
+    deps = ["@rules_python//python/runfiles"],
+)
+
 license_check(name = "license_query")

@@ -5966,6 +5966,36 @@ another plot than its own: proposals/looks.md, "Not proposed"); the walk of a
 result's fields in `spec_runner` (every spec pool would plan again at each edit
 of it).
 
+**A look's tables are read in Python with PyArrow, through
+`@ledare//ledare/spec/look:tables`, a public library that opens a look's
+directory as PyArrow tables, and through `<name>_python`, a `manual` and
+`testonly` target of `ledare_look` that runs a Python script, or a line given
+with `-c`, with PyArrow and numpy, and the tables' directory, absolute, as its
+first argument (proposals/looks.md, step 5).** The library maps `calls.arrow`,
+`figures.arrow` and `plots.arrow`, gives the block and the PDK that their
+metadata states, a plot's table by the file that `plots.arrow` names, refusing
+one outside the directory, each plot of a call with its row, and a column's
+unit; `open_runfile` finds the tables by a target's runfiles path, for a
+project's own test or binary that takes them as data. `<name>_python` is a
+`py_binary` whose main the macro generates to name the tables by their runfiles
+path, so that it needs no argument of its own under `bazel run`, as a test's
+data, or from bazel-bin with its runfiles built, and depends on the tables, so
+that one command builds and reads them. `bazel run` runs a program in its
+runfiles, so a script's relative path is resolved against the directory that
+`bazel run` started in, `BUILD_WORKING_DIRECTORY`, as the datasheet's and the
+tables' renderer resolve their outputs, and the script runs there, its own
+directory first on its path, as `python script.py` runs it: a file that it
+writes lands beside the user, and it imports a module beside it. Its tests are
+of the fixture look that a wildcard builds (ledare/tests/look_test,
+`pyarrow_test` and `python_test`); the guide's examples are held to the checker
+by their `<name>_check` and to the guide's text by a test that compares them
+(framework_tests/private/looks/guide). *Rejected:* the tables' path as the
+binary's `args` (lost where the binary runs as data or from bazel-bin); a
+script's path resolved in the runfiles (`bazel run`'s working directory, where
+no user's script is); the script run in the runfiles (what it writes would land
+in Bazel's output tree); a reader of the look's own in the library (PyArrow
+reads the format).
+
 ## The runner
 
 The runner of benches and specs as data, Rust in `ledare/spec/runner`

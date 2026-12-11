@@ -23,6 +23,7 @@ guides that apply to your task:
 | Write or edit a bench (`.bench`) or spec (`.spec`) | [bench_format.md](bench_format.md) |
 | Write a custom measurement type | [measurement_types.md](measurement_types.md) |
 | Understand simulation pools, populations, operating points, and caching | [simulations.md](simulations.md) |
+| Read a block's simulated waveforms and figures as tables with a look (`.look`) | [looks.md](looks.md) |
 | Write or edit a stick diagram (`.stk`) | [stick_format.md](stick_format.md) |
 | Write or edit a procedural layout (`.stk.star`) | [procedural_layouts.md](procedural_layouts.md) |
 | Understand rows, pins, passives, layout checks, failures, and goldens | [layout.md](layout.md) |
@@ -96,7 +97,8 @@ guides that apply to your task:
   (`@ledare//ledare:ledare.bzl`, `@ledare//ledare:pdk.bzl`,
   `@ledare//ledare/toolbox/signoff:tools.bzl`, `@ledare//ledare:values.bzl`,
   `@ledare//ledare/layout/stick/frontend:stick.bzl`,
-  `@ledare//ledare/spec/runner:runner.bzl`, `@ledare//ledare/tables:tables.bzl`,
+  `@ledare//ledare/spec/runner:runner.bzl`,
+  `@ledare//ledare/spec/look:look.bzl`, `@ledare//ledare/tables:tables.bzl`,
   `@ledare//ledare/layout/golden:spdx.bzl`), formatting and lint macros
   (`@ledare//ledare/format:defs.bzl`), measurement macros and built-in library
   (`@ledare//ledare/spec/measurements:measurement.bzl`,
@@ -110,5 +112,6 @@ guides that apply to your task:
   `@ledare//ledare/view/tabs:tab_view`, `@ledare//ledare/view/layout:gds_view`,
   `@ledare//ledare/view/layout:layout_view`, `@ledare//pdks/<pdk>:render`,
   `@ledare//ledare/view/layout:layout_view_png`,
-  `@ledare//ledare/view/spec:bench_view`) are publicly visible to downstream
-  Bazel modules.
+  `@ledare//ledare/view/spec:bench_view`), and the Python library that reads a
+  look's tables (`@ledare//ledare/spec/look:tables`) are publicly visible to
+  downstream Bazel modules.

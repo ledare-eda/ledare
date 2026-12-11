@@ -3225,6 +3225,32 @@ Linux and macOS. *Rejected:* total memory (ignores other uses of RAM),
 handwritten bindings to Darwin's structures (duplicates psutil's maintained
 native implementation for two callers).
 
+**PyArrow is pinned in Ledare's universal lock, `requirements.in` and
+`requirements_lock.txt`, beside its other wheels, and only a look's Python
+targets depend on it: `//ledare/spec/look:tables` and what a look's
+`<name>_python` runs (proposals/looks.md, step 5).** An agent reads a look's
+tables with a reader that it needn't install, and Ledare's Python 3.12 wheels
+for its three platforms give it one version everywhere. A project that builds no
+look doesn't fetch the wheel: the pip hub, `@pypi`, is a repository of aliases,
+and each wheel is a repository of its own that Bazel fetches only when a target
+that it builds depends on it. Its extension reads PyPI's index of every locked
+package when it is evaluated, which is metadata, not a wheel. Measured on macOS
+ARM64 with the pin: with PyArrow's wheel repository and its entry in the
+repository cache removed, a build of targets that depend on numpy, SciPy,
+KLayout and protobuf (`//ledare/sim/waveforms:waveforms_test`,
+`//ledare/spec/look:look`, `//ledare/tests/look_test:tables_test`,
+`//framework_tests/private/looks:decisions_check`) fetched those wheels' and not
+PyArrow's, whose repository and cached wheel stayed absent; a build of
+`//ledare/tests/look_test:pyarrow_test` then fetched both. The pin is 25.0.1,
+the last release that reads numpy 1.26, which Ledare keeps: 26 refuses to import
+below numpy 2. *Rejected:* a lock of its own (a second hub and a second lock for
+a wheel that the one hub already fetches only where it is used); a reader of
+Ledare's own in Python (a third reader of the format, where PyArrow is Arrow's
+own and read the prototype's plots bit for bit); an unpinned PyArrow that an
+agent installs (outside Bazel, and another version on each machine); 26 or later
+with numpy 2 (moving the benches to numpy 2 is checked on its own, as
+`requirements.in` says).
+
 **Adopting projects use `ledare/format` for block-source formatting and lint.**
 `ledare_format` declares `format` and `format.check` commands for drawn
 schematics, Stick, benches, specs, Starlark scripts and Bazel files, Python and

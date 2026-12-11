@@ -151,24 +151,27 @@ functions of ledare/block_targets.bzl that ledare.bzl declares them by, which
 Bazel checks from //ledare; the block's own label, which the look's BUILD file
 passes, it checks from that file's package, which the block's visibility grants
 (ledare/tests/look_test, whose analysis test holds that its look reaches a pool
-that a target of its own can't). Every target of a look's is `testonly`, and
-`<name>_check`, its one test that isn't `manual`, reads of the block's pools
-their providers at analysis, its pool after layout's where the look is after
-layout and reads a test or plans a pool of its own, so that a block without a
-layout fails to build it, naming the pool, and of its spec pool before layout
-the block under test as it is before its children's forms are spliced into it,
-which plans nothing and draws nothing (decisions/specs.md, "A look's check holds
-it to the bench and the spec of its block, ..."). *Rejected:* making
-`//ledare:internal` itself `//visibility:public` (would expose every internal
-helper, test fixture and implementation detail, let `third_party/drc/` depend on
-Ledare, and remove `framework_tests/public_api/`'s visibility boundary); keeping
-`ledare_block` and `ledare_variant` legacy macros, as they were until the
-proposal's step 9 (a legacy macro's targets are its package's, so every
-framework target that the macros bound had to be public and none that they made
-could be hidden; a symbolic macro can't call one that looks the package over or
-registers a finalizer, as a sweep's must; and its arguments were checked by
-hand-written type checks; it was the only way while the macros relied on what a
-symbolic macro refuses, Starlark `struct` arguments, which `spec_of_data` and
+that a target of its own can't). Its `<name>_python` (step 5) is a `py_binary`
+that it declares beside the look's rules, of a main that a rule of its own
+writes, its dependency on the look's Python named by `Label`, which Bazel checks
+from //ledare too. Every target of a look's is `testonly`, and `<name>_check`,
+its one test that isn't `manual`, reads of the block's pools their providers at
+analysis, its pool after layout's where the look is after layout and reads a
+test or plans a pool of its own, so that a block without a layout fails to build
+it, naming the pool, and of its spec pool before layout the block under test as
+it is before its children's forms are spliced into it, which plans nothing and
+draws nothing (decisions/specs.md, "A look's check holds it to the bench and the
+spec of its block, ..."). *Rejected:* making `//ledare:internal` itself
+`//visibility:public` (would expose every internal helper, test fixture and
+implementation detail, let `third_party/drc/` depend on Ledare, and remove
+`framework_tests/public_api/`'s visibility boundary); keeping `ledare_block` and
+`ledare_variant` legacy macros, as they were until the proposal's step 9 (a
+legacy macro's targets are its package's, so every framework target that the
+macros bound had to be public and none that they made could be hidden; a
+symbolic macro can't call one that looks the package over or registers a
+finalizer, as a sweep's must; and its arguments were checked by hand-written
+type checks; it was the only way while the macros relied on what a symbolic
+macro refuses, Starlark `struct` arguments, which `spec_of_data` and
 `simulation_schedule` were until `ledare_verification` and `simulation_stages`
 replaced them, `native.existing_rule`, `native.exports_files`, `native.glob`,
 and package test suites whose names the block's doesn't prefix, which the
