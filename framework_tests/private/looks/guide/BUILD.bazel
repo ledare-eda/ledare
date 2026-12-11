@@ -125,6 +125,19 @@ ledare_look(
     plans = True,
 )
 
+# A pool of the look's own that meters devices' terminals (proposals/looks.md,
+# step 15): the currents into M1's drain, gate and source in the decisions
+# at ss, 125 degC and a common mode of 0.8, and the tail, which the meter of
+# M1's source carries up. Its check plans the pool's first round, which
+# solves nothing.
+ledare_look(
+    name = "metered",
+    src = "metered.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+
 # Instances of the look's own (proposals/looks.md, step 9): the decisions
 # altered, of a parameter of their type's, one of their fixture's and their
 # corner, and an instance written whole. Its check plans the pool's first
@@ -185,6 +198,7 @@ py_test(
             ":computed.look",
             ":fine_scan.look",
             ":loop.look",
+            ":metered.look",
             ":own.look",
             ":sample.look",
             ":second_period.look",
@@ -201,6 +215,7 @@ py_test(
         ":computed.look",
         ":fine_scan.look",
         ":loop.look",
+        ":metered.look",
         ":own.look",
         ":sample.look",
         ":second_period.look",

@@ -164,14 +164,16 @@ from 4 V of a source of DC 2 V is at 2 V here. It is solved at the tolerance and
 on the matrix solver of the request's last analysis, as that analysis solved its
 own operating point: `reltol=1e-6` after an `Op` or a `Dc` (a gradient's
 tolerances under one), `reltol=1e-3` after an `Ac`, a `Tran` or a `Noise`, and
-on SPARSE after a `Noise` and after a layout check's transient of an activity,
-which solve on it.
+on SPARSE after a `Noise`, after a layout check's transient of an activity and
+after a transient that a look meters
+([looks.md](looks.md#a-devices-terminal-current)), which solve on it.
 
 - `<s>_op.raw`, kept as `<s>_op.arrow`: a plot named "Operating Point" (plot
   prefix `operating point`), of one point of real vectors: what the deck's
   analyses save, `v(<net>)` of the testbench's nets but its ground,
-  `i(v<source>)` of its voltage sources' currents, as `i(vvdd)`, the probed
-  nets, and the nets that a look saves
+  `i(v<source>)` of its voltage sources' currents, as `i(vvdd)`, a look's
+  meters' among them ([looks.md](looks.md#a-devices-terminal-current)), the
+  probed nets, and the nets that a look saves
   ([looks.md](looks.md#a-net-that-the-type-doesnt-probe)); and the voltage of
   every net inside the testbench's instances, at every level, but their ports,
   by the path of the instances' SPICE names, `x<instance>`: `v(xdut.mid)`,

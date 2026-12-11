@@ -33,6 +33,7 @@ use crate::adapt::{
 };
 use crate::body::Body;
 use crate::gradient::Place;
+use crate::meters::{Meters, metered};
 use crate::mismatch::{Dealer, SIGN};
 use crate::netlister::{self, CircuitContext};
 use crate::readback::{self, join_posix};
@@ -640,6 +641,45 @@ pub fn saved(
     pdk: Option<&Process>,
     cache: &mut SpiceCache,
 ) -> Result<Vec<String>, String> {
+    saved_metered(package, probes, look_saves, None, pdk, cache)
+}
+
+/// The vector of the node that `path`, a probe's or a look's save's, names
+/// in `package`, a testbench; of a testbench that `meters` metered, as the
+/// fixture is written (`Meters::written`), and where a meter carries the
+/// node up to the testbench, the testbench's net that it is, the meter's
+/// positive side (proposals/looks.md, step 15).
+fn probed_vector(
+    package: &Package,
+    path: &str,
+    meters: Option<&Meters>,
+    pdk: Option<&Process>,
+    cache: &mut SpiceCache,
+) -> Result<String, String> {
+    let walked = meters.map_or(package, |meters| &meters.written);
+    let found = crate::probed::probed_with(walked, path, |module| {
+        Ok(nodes_from(&*cache.body(module, pdk.map(Process::written))?))
+    })?;
+    Ok(
+        match meters.and_then(|meters| meters.lifted_vector(&found.vector)) {
+            Some(net) => deck_words::voltage(net),
+            None => found.vector,
+        },
+    )
+}
+
+/// As [`saved`], of a testbench that `meters` metered, where it is one: a
+/// probe or a look's save that names a node that a meter carries up keeps
+/// its name and saves the testbench's net that the node is
+/// ([`probed_vector`]).
+pub fn saved_metered(
+    package: &Package,
+    probes: &[String],
+    look_saves: &[String],
+    meters: Option<&Meters>,
+    pdk: Option<&Process>,
+    cache: &mut SpiceCache,
+) -> Result<Vec<String>, String> {
     let Some(top) = package.modules.iter().find(|m| m.name == package.top) else {
         return Err(format!(
             "the testbench has no module {}",
@@ -667,17 +707,11 @@ pub fn saved(
         }
     }
     for probe in probes {
-        let found = sim_compile_probed::probed_with(package, probe, |module| {
-            Ok(nodes_from(&*cache.body(module, pdk.map(Process::written))?))
-        })?;
-        vectors.push(found.vector);
+        vectors.push(probed_vector(package, probe, meters, pdk, cache)?);
     }
     let mut saved = BTreeSet::new();
     for save in look_saves {
-        let found = sim_compile_probed::probed_with(package, save, |module| {
-            Ok(nodes_from(&*cache.body(module, pdk.map(Process::written))?))
-        })?;
-        saved.insert(found.vector);
+        saved.insert(probed_vector(package, save, meters, pdk, cache)?);
     }
     for vector in saved {
         if !vectors.contains(&vector) {
@@ -1112,6 +1146,47 @@ pub fn emit_deck(
     stressed: &mut Vec<Stressed>,
     cache: &mut SpiceCache,
 ) -> Result<EmittedDeck, String> {
+    emit_metered_deck(
+        fixture,
+        sim,
+        analyses,
+        (probes, look_saves),
+        probe,
+        None,
+        device_currents,
+        directory,
+        root,
+        pdk,
+        read_back,
+        cell_devices,
+        stressed,
+        cache,
+    )
+}
+
+/// As [`emit_deck`], of `fixture` metered where `meters` say what its meters
+/// added (meters.rs, `metered`): its probes and a look's saves, `saving`,
+/// each resolved on the fixture as written, a node that a meter carries up
+/// saved as the testbench's net that it is, and its capture keeping no node
+/// that a meter carries up, which ngspice names as the testbench's.
+#[allow(clippy::too_many_arguments)]
+pub fn emit_metered_deck(
+    fixture: &ExtractedFixture,
+    sim: &SimulatorConfig,
+    analyses: &[Analysis],
+    saving: (&[String], &[String]),
+    probe: Option<&Probe>,
+    meters: Option<&Meters>,
+    device_currents: bool,
+    directory: &str,
+    root: &str,
+    pdk: Option<&Process>,
+    read_back: Option<readback::Source>,
+    cell_devices: Option<&HashMap<String, Vec<String>>>,
+    stressed: &mut Vec<Stressed>,
+    cache: &mut SpiceCache,
+) -> Result<EmittedDeck, String> {
+    let (probes, look_saves) = saving;
     if analyses.is_empty() {
         return Err("a simulation needs at least one analysis".to_string());
     }
@@ -1289,7 +1364,8 @@ pub fn emit_deck(
         check_noise_resistors(&fixture.testbench, pdk, cache)?;
     }
 
-    let mut saved_vectors = saved(&fixture.testbench, probes, look_saves, pdk, cache)?;
+    let mut saved_vectors =
+        saved_metered(&fixture.testbench, probes, look_saves, meters, pdk, cache)?;
     if has_noise {
         saved_vectors.extend(NOISE_VECTORS.iter().map(|s| (*s).to_string()));
     }
@@ -1298,7 +1374,13 @@ pub fn emit_deck(
     } else {
         Vec::new()
     };
-    let inner = inner_nets(fixture, pdk, cache)?;
+    let mut inner = inner_nets(fixture, pdk, cache)?;
+    // A node that a meter carries up is a port of each module on its way,
+    // which ngspice names as the testbench's net that it joins; that net the
+    // deck saves as the testbench's.
+    if let Some(meters) = meters {
+        inner.retain(|vector| meters.lifted_vector(vector).is_none());
+    }
     check_vectors(saved_vectors.iter().chain(&totals).chain(&inner))?;
     // No node saved by a name that ngspice's `save` reads as a word of its
     // own.
@@ -1544,6 +1626,37 @@ pub fn lowered(
     cell_devices: Option<&HashMap<String, Vec<String>>>,
     cache: &mut SpiceCache,
 ) -> Result<Lowered, String> {
+    lowered_metered(
+        fixture,
+        sim,
+        analyses,
+        (probes, look_saves),
+        probe,
+        None,
+        device_currents,
+        pdk,
+        read_back,
+        cell_devices,
+        cache,
+    )
+}
+
+/// As [`lowered`], of `fixture` metered where `meters` say what its meters
+/// added ([`emit_metered_deck`]).
+#[allow(clippy::too_many_arguments)]
+pub fn lowered_metered(
+    fixture: &ExtractedFixture,
+    sim: &SimulatorConfig,
+    analyses: &[Analysis],
+    saving: (&[String], &[String]),
+    probe: Option<&Probe>,
+    meters: Option<&Meters>,
+    device_currents: bool,
+    pdk: Option<&Process>,
+    read_back: Option<readback::Source>,
+    cell_devices: Option<&HashMap<String, Vec<String>>>,
+    cache: &mut SpiceCache,
+) -> Result<Lowered, String> {
     let Some(top) = fixture
         .testbench
         .modules
@@ -1563,13 +1676,13 @@ pub fn lowered(
     }
 
     let mut stressed: Vec<Stressed> = Vec::new();
-    let deck = emit_deck(
+    let deck = emit_metered_deck(
         fixture,
         sim,
         analyses,
-        probes,
-        look_saves,
+        saving,
         probe,
+        meters,
         device_currents,
         OUTPUT_PLACEHOLDER,
         MODELS_PLACEHOLDER,
@@ -1687,13 +1800,21 @@ pub fn compile_simulation(
         }
         None => (driven_fixture, None),
     };
-    let lowered = lowered(
+    // A look's meters edit the driven fixture's copy, their sources in the
+    // testbench (meters.rs).
+    let (driven_fixture, meters) = if simulation.meters.is_empty() {
+        (driven_fixture, None)
+    } else {
+        let (found, meters) = metered(&driven_fixture, &simulation.meters)?;
+        (found, Some(meters))
+    };
+    let lowered = lowered_metered(
         &driven_fixture,
         &sim_cfg,
         &simulation.analyses,
-        &simulation.probes,
-        &simulation.saves,
+        (&simulation.probes, &simulation.saves),
         probe.as_ref(),
+        meters.as_ref(),
         simulation.device_currents,
         Some(pdk),
         read_back,

@@ -53,7 +53,8 @@ message CompileInputs {
 
 // What the deck compiler and the spec view read of one call: its id, its
 // fixture's name in `CompileInputs.fixtures`, its condition, and of a call
-// of a look's own pool, the paths inside the block that the look saves.
+// of a look's own pool, the paths inside the block that the look saves and
+// the terminals that it meters.
 message CompileCall {
   string id = 1;
   string fixture = 2;
@@ -64,6 +65,12 @@ message CompileCall {
   // simulation those that its type doesn't probe (`Simulation.saves`).
   // Empty of a spec's call, and then no request changes.
   repeated string saves = 4;
+  // The terminals of devices inside the block under test whose currents a
+  // look's query reads, `DUT/M1.d`, each once, sorted (proposals/looks.md,
+  // step 15): `gather` gives each of the call's simulations, of every
+  // stage, all of them (`Simulation.meters`). Empty of a spec's call, and
+  // then no request changes.
+  repeated string meters = 5;
 }
 
 message Request {

@@ -122,7 +122,8 @@ fn a_net_that_another_netlist_has_is_left_to_the_tables() {
     // Of a query whose pool reads another netlist than the schematic, an
     // extracted one or one with its children's forms spliced in, a net's
     // path that the schematic lacks is left to the tables, which read that
-    // netlist; a terminal's current, an activity's alone, is walked still.
+    // netlist; a terminal's current is walked still, as it names a
+    // schematic device on any netlist.
     let schematic = schematic();
     let elsewhere = |_: &Inside| true;
     let found = [

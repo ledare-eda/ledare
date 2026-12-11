@@ -1948,6 +1948,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         analyses: vec![Analysis::Op],
         probes: vec![],
         saves: Vec::new(),
+        meters: Vec::new(),
         drives: vec![Drive {
             source: "control".to_string(),
             value: SourceValue {
@@ -2020,6 +2021,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         }],
         probes: vec![],
         saves: Vec::new(),
+        meters: Vec::new(),
         drives: vec![Drive {
             source: "control".to_string(),
             value: SourceValue {
@@ -2262,6 +2264,7 @@ fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
         analyses: vec![Analysis::Op],
         probes: Vec::new(),
         saves: Vec::new(),
+        meters: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: None,
@@ -3714,6 +3717,7 @@ fn a_breaks_deck_runs_its_ac_analysis_twice_and_the_kernel_runs_it() {
         }],
         probes: Vec::new(),
         saves: Vec::new(),
+        meters: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: Some("DUT/M1.g".to_string()),
@@ -3812,5 +3816,213 @@ fn a_breaks_deck_runs_its_ac_analysis_twice_and_the_kernel_runs_it() {
                 .iter()
                 .any(|line| line.starts_with("Ibroken_shunt 0 M1_g "))
         );
+    }
+}
+
+/// A testbench of `pdk`'s whose block under test holds a MOSFET `M1` of two
+/// fingers and two units and two instances, `X1` and `X2`, of a child that
+/// holds `M3`, its gate on the block's net `mid`.
+fn monte_carlo_block(pdk: &str) -> ExtractedFixture {
+    let (cell, supply) = match pdk {
+        "sky130A" => ("sky130_fd_pr__nfet_01v8", 1.8),
+        _ => ("nfet_03v3", 3.3),
+    };
+    let mosfet = |name: &str, d: &str, g: &str, s: &str, fingers: i32, multiplier: i32| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: "vss".to_string(),
+            polarity: EnumValue::Known(circuit_rust_proto::ledare::Polarity::NMOS),
+            device_class: "core".to_string(),
+            cell: cell.to_string(),
+            finger_width_nm: 1000,
+            length_nm: 500,
+            fingers,
+            multiplier,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let connection = |port: &str, net: &str| Connection {
+        port: port.to_string(),
+        net: net.to_string(),
+        ..Default::default()
+    };
+    let child = |name: &str| Instance {
+        name: name.to_string(),
+        module: "leaf".to_string(),
+        connections: vec![
+            connection("a", "mid"),
+            connection("vdd", "vdd"),
+            connection("vss", "vss"),
+        ],
+        ..Default::default()
+    };
+    let ports = |names: &[&str]| -> Vec<Port> {
+        names
+            .iter()
+            .map(|name| port_io(name, port::Direction::INOUT))
+            .collect()
+    };
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "testbench".to_string(),
+            modules: vec![
+                Module {
+                    name: "testbench".to_string(),
+                    kind: EnumValue::Known(module::Kind::TESTBENCH),
+                    ports: vec![ground_port("gnd")],
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: vec!["gnd".to_string(), "inp".to_string(), "vdd".to_string()],
+                        devices: vec![
+                            vsource("VDD", "vdd", "gnd", supply, 0.0, 0.0),
+                            vsource("VIN", "inp", "gnd", 0.5 * supply, 0.0, 0.0),
+                        ],
+                        instances: vec![Instance {
+                            name: "DUT".to_string(),
+                            module: "block".to_string(),
+                            connections: vec![
+                                connection("inp", "inp"),
+                                connection("vdd", "vdd"),
+                                connection("vss", "gnd"),
+                            ],
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "block".to_string(),
+                    kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                    ports: ports(&["inp", "vdd", "vss"]),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: ["inp", "mid", "vdd", "vss"].map(String::from).to_vec(),
+                        devices: vec![
+                            mosfet("M1", "mid", "inp", "vss", 2, 2),
+                            resistor("R1", "vdd", "mid", 1e4),
+                        ],
+                        instances: vec![child("X1"), child("X2")],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Module {
+                    name: "leaf".to_string(),
+                    kind: EnumValue::Known(module::Kind::MANUFACTURABLE),
+                    ports: ports(&["a", "vdd", "vss"]),
+                    body: Some(module::Body::Netlist(Box::new(Netlist {
+                        nets: ["a", "out", "vdd", "vss"].map(String::from).to_vec(),
+                        devices: vec![
+                            mosfet("M3", "out", "a", "vss", 1, 1),
+                            resistor("R3", "vdd", "out", 1e4),
+                        ],
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    extract_fixture(&fixture).unwrap()
+}
+
+/// A look's meters keep instances' and devices' names (proposals/looks.md,
+/// step 15), so that a Monte Carlo sample of a metered deck deals the draws
+/// that the check's deck deals, each unit by its identity: on each PDK, the
+/// deck of a sample's session metered at M1's drain and body and at the gate
+/// of X1's M3, whose module the meter copies apart from X2's, deals each
+/// draw of the same units the same value at each seed as the deck of no
+/// meters, and is another deck.
+#[test]
+fn a_metered_sample_deals_the_checks_draws() {
+    for (pdk_name, env) in [("sky130A", "SKY130A_PDK"), ("gf180mcuD", "GF180MCUD_PDK")] {
+        let pdk = load_pdk(env);
+        let fixture = monte_carlo_block(pdk_name);
+        let condition = Condition {
+            corner: "tt".to_string(),
+            passive_corner: "tt".to_string(),
+            temperature_c: 27.0,
+            supply_scale: 1.0,
+            supply_class: "core".to_string(),
+            sample: 3,
+            mismatch: true,
+            process: false,
+            values: Vec::new(),
+            gradient: None,
+            estimated: Vec::new(),
+            session_seeds: Vec::new(),
+        };
+        let sim = condition
+            .simulator_config(&pdk)
+            .expect("a sample's session");
+        assert!(sim.mismatch_models, "{pdk_name}");
+        let terminals: Vec<String> = ["DUT/M1.b", "DUT/M1.d", "DUT/X1/M3.g"]
+            .map(String::from)
+            .to_vec();
+        let (metered, meters) = crate::meters::metered(&fixture, &terminals).expect("metered");
+        let mut cache = SpiceCache::new();
+        let emitted = |fixture: &ExtractedFixture,
+                       meters: Option<&crate::meters::Meters>,
+                       cache: &mut SpiceCache| {
+            crate::deck::emit_metered_deck(
+                fixture,
+                &sim,
+                &[Analysis::Op],
+                (&[], &[]),
+                None,
+                meters,
+                false,
+                OUTPUT_PLACEHOLDER,
+                MODELS_PLACEHOLDER,
+                Some(&pdk),
+                Some(readback::Source::Shown),
+                None,
+                &mut Vec::new(),
+                cache,
+            )
+            .expect("a deck")
+        };
+        let plain = emitted(&fixture, None, &mut cache);
+        let with = emitted(&metered, Some(&meters), &mut cache);
+        assert_ne!(plain.text, with.text, "{pdk_name}");
+        let seeds = sim.seeds().expect("seeds");
+        assert!(
+            seeds.len() > 1 || pdk_name == "gf180mcuD",
+            "{pdk_name}: {seeds:?}"
+        );
+        let dealt = |deck: &crate::deck::EmittedDeck| {
+            let mut found: Vec<(Vec<String>, Vec<u64>)> = deck
+                .dealer
+                .as_ref()
+                .expect("a dealer")
+                .draws
+                .iter()
+                .map(|draw| {
+                    (
+                        draw.units.clone(),
+                        seeds
+                            .iter()
+                            .map(|&seed| draw.value(seed).to_bits())
+                            .collect(),
+                    )
+                })
+                .collect();
+            found.sort();
+            found
+        };
+        let (plain_draws, metered_draws) = (dealt(&plain), dealt(&with));
+        assert!(!plain_draws.is_empty(), "{pdk_name}");
+        assert!(
+            plain_draws
+                .iter()
+                .any(|(units, _)| units.iter().any(|unit| unit.starts_with("DUT/X1/M3"))),
+            "{pdk_name}: {plain_draws:?}"
+        );
+        assert_eq!(metered_draws, plain_draws, "{pdk_name}");
     }
 }

@@ -841,6 +841,14 @@ fn checked_bindings(at: &str, bindings: &Bindings, names: &SessionNames) -> Resu
                 .map_err(|why| refused(what, &found.path, why))?;
         }
     }
+    for meter in &bindings.meters {
+        for found in &meter.sources {
+            names
+                .deck
+                .card_at(&found.path)
+                .map_err(|why| refused("meter", &found.path, why))?;
+        }
+    }
     for kept in &bindings.kept {
         for vector in &kept.vectors {
             let named = names.tables.iter().any(|table| {
@@ -967,7 +975,36 @@ fn meant_bindings(
                 .iter()
                 .map(|step| step.instance.clone())
                 .collect();
-            meant(what, bound, &within(&instances, &found.node), "voltage")?;
+            let read = within(&instances, &found.node);
+            // Of a simulation that meters a look's terminals, a node that a
+            // meter carries up to the testbench is the testbench's net of
+            // the meter's positive side, which ngspice names as the
+            // testbench's (proposals/looks.md, step 15).
+            if !simulation.meters.is_empty()
+                && names
+                    .deck
+                    .vector(&cells, ResolvedRole::Capture, &read)
+                    .is_err()
+                && let [net] = bound.path.as_slice()
+            {
+                meant(what, bound, &format!("v({net})"), "voltage")?;
+                continue;
+            }
+            meant(what, bound, &read, "voltage")?;
+        }
+    }
+    // A look's meters, each source the testbench's own (step 15).
+    if simulation.meters.len() != bindings.meters.len() {
+        return Err(format!(
+            "{at}: it meters {} terminals, bound as {}",
+            simulation.meters.len(),
+            bindings.meters.len()
+        ));
+    }
+    for meter in &bindings.meters {
+        for bound in &meter.sources {
+            let source = one("meter", bound)?.to_ascii_lowercase();
+            meant("meter", bound, &format!("i(v{source})"), "current")?;
         }
     }
     for bound in &bindings.part_nets {

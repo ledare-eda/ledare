@@ -10,6 +10,7 @@
 
 pub mod adapt;
 pub mod deck;
+pub mod meters;
 pub mod mismatch;
 pub mod netlister;
 pub mod process;

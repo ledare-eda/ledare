@@ -300,6 +300,61 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# A look that meters devices' terminals (proposals/looks.md, step 15): the
+# same NAND's delay from a, in a pool of the look's own, metering the lower
+# NMOS's four terminals and the upper's source, so that the net between them,
+# `mid`, joins meters alone, and saving `mid`, which the meters carry up to
+# the testbench; and the same delay of the check's pool. Its check plans its
+# pool's first round, which solves nothing.
+ledare_look(
+    name = "metered",
+    src = "metered.look",
+    block = "//ledare/tests/gate_driver_test:nand2",
+    pdk = "gf180mcuD",
+    plans = True,
+    reads = ["spec"],
+)
+
+# The plan's listing names the look's meters and its save beside the delay's
+# probes, and its session, which the meters put apart from the check's. Not
+# `manual`: the plan compiles the two pools' first rounds and solves
+# nothing. Seconds.
+py_test(
+    name = "metered_plan_test",
+    size = "small",
+    srcs = ["metered_plan_test.py"],
+    args = ["$(rlocationpath :metered_plan)"],
+    data = [":metered_plan"],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+# The tables hold each terminal's current, the sum of its meters', whose
+# terminals' currents sum to zero at every row, the lower NMOS's and those
+# into `mid`; `mid`'s voltage, which the meters carry up, bound under its
+# own name; and the delay's figures of the look's own call, held to the
+# check's within the tolerances that the test states, as a meter changes the
+# circuit's matrix and its transient's solver. `manual`: the look's session
+# is one that `//...` doesn't solve, a transient of a few seconds.
+py_test(
+    name = "metered_test",
+    size = "small",
+    srcs = ["metered_test.py"],
+    args = [
+        "$(rlocationpath :metered)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":metered",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 # A look of an activity (proposals/looks.md, step 7): of a NAND's, a fixture
 # on gf180mcuD without a layout, what sign-off simulated, out of its
 # electromigration pool, which its check, which reads nothing of the pool,

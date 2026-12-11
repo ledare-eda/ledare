@@ -1728,6 +1728,34 @@ lines that it had: the measurement API's `Tran` has no such field, so no spec
 pool's request changes, and every electromigration and hot carrier pool's
 activities simulate again.
 
+A look's metered transient solves on SPARSE too (proposals/looks.md, step 15;
+netlists_and_simulation.md, "A look's meter of a device's terminal is a 0 V
+source ..."): the compile program sets `Tran.solver` of each transient of a
+simulation that meters a look's terminals (`Simulation.meters`; adapt.rs,
+`simulation_of`), as the measurement API's `Tran` names no solver, and the
+operating point kept after it follows the rule above; a metered simulation's
+operating points, DC sweeps, AC and noise analyses keep their solvers. A net
+whose every terminal is metered joins meters alone, and a look's meters cover
+every pin of a net of few terminals, as the NAND's `mid`, between its two NMOS
+in series, which a look of their drain and source meters alone: its meters'
+currents summed to exactly 0 there on SPARSE (ledare/tests/look_test,
+`metered_test`), and a MOSFET's, a PDK resistor's and a PDK capacitor's
+terminals' to within 1.4e-16 A of currents up to 7.6e-4 A in a transient, an AC
+and a DC analysis on both PDKs (acceptance_e2e_test.rs). A look meters an
+extracted netlist, where SPARSE is the dearer: the resistor preamplifier's
+extracted `recovery` transient on sky130A, metered at its tail source's 16
+fingers, took 2.13 s on SPARSE where the same transient unmetered took 1.72 s on
+KLU, each the kernel's alone, the least of three (2026-12-11). Whether KLU, with
+the refactorization's growth patched below, would do for a look's metered
+transient is a question for later, should that time call for it. *Rejected:* KLU
+for a look's metered transient (the metered nets that KLU's pivoting left up to
+59 nA from zero below are what a look's meters make; a look's figures of a
+metered transient are its type's, which read the plot); SPARSE for every
+analysis of a metered deck (an operating point, a DC sweep and an AC analysis
+solve no transient's refactorization, and the meters' sums held on KLU in them,
+to within 4.4e-18 A in the DC sweeps and 3.3e-19 A in the AC analyses of
+acceptance_e2e_test.rs).
+
 A metered testbench joins each terminal of the block's devices to its net
 through a 0 V source (signoff.md, "A switching block's wires are held over the
 period ..."), so a net inside the block joins sources alone, and its row of the
@@ -1756,14 +1784,14 @@ V. A metered testbench holds no extraction's wiring, where SPARSE takes twice
 KLU's time or more (below): the pools meter the block's schematic's devices in
 its activity's testbench. Nothing enforces that, as `metered` copies the
 testbench's other instances as they are, so a pool that came to meter an
-extracted netlist would pay SPARSE's time on it. ngspice gives KLU its `pivrel`,
-1e-3, as its pivot tolerance (klusmp.c's `SMPreorder`), by which KLU keeps a
-diagonal entry as its pivot where it is a thousandth of its column's largest,
-and it factors again on that order through the transient (`klu_refactor`, which
-chooses no pivot); beside a terminal's node's own conductance its column holds
-the source's 1. With `pivrel` at 0.1 or at 1 KLU left under 2e-14 A and under
-2e-17 A at those nets, so the pivots that the tolerance admits are what leaves
-the currents.
+extracted netlist would pay SPARSE's time on it, as a look's own pool after
+layout does (above). ngspice gives KLU its `pivrel`, 1e-3, as its pivot
+tolerance (klusmp.c's `SMPreorder`), by which KLU keeps a diagonal entry as its
+pivot where it is a thousandth of its column's largest, and it factors again on
+that order through the transient (`klu_refactor`, which chooses no pivot);
+beside a terminal's node's own conductance its column holds the source's 1. With
+`pivrel` at 0.1 or at 1 KLU left under 2e-14 A and under 2e-17 A at those nets,
+so the pivots that the tolerance admits are what leaves the currents.
 
 A planner's test simulates an activity's transient as planned, of a shift
 register of 10 flip-flops, 200 MOSFETs, and holds each net inside it to 1e-14 A

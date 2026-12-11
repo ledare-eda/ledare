@@ -426,7 +426,8 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
         .collect();
     validate_block_pdks(&loaded.spec, &block_pdks)?;
     // A look's queries' tests, each of the samples that its seeds keep, each
-    // call saving the nets that its query's columns read, and each measure
+    // call saving the nets and metering the terminals that its query's
+    // columns read, and each measure
     // of an instance that the look alters or writes whole of the bench held
     // in memory beside the bench's own.
     let held;
@@ -436,6 +437,7 @@ fn plan_command(flags: &Flags) -> Result<(), Vec<String>> {
             let own = Own {
                 seeds: found.seeds.clone(),
                 saves: found.saves.clone(),
+                meters: found.meters.clone(),
                 owned: found.owned.clone(),
             };
             (&held, &found.spec, *path, own)

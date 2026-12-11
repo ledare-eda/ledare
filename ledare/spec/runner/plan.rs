@@ -404,6 +404,12 @@ pub struct Own {
     /// (`CompileCall.saves`) and `gather` gives each of its simulations
     /// where its type doesn't probe them.
     pub saves: BTreeMap<String, Vec<String>>,
+    /// Of each test whose calls meter devices' terminals inside the block
+    /// under test, by its name, their paths, which each call's compile
+    /// inputs hold (`CompileCall.meters`) and `gather` gives each of its
+    /// simulations; each is walked of each call's fixture before any type
+    /// runs, and one that no look meters is refused there.
+    pub meters: BTreeMap<String, Vec<String>>,
     /// Of each instance of the check's bench that a look writes or alters,
     /// by its name, the parts that are the look's, which read the spec's
     /// formulas, the look's, at the call's condition, where the rest reads
@@ -598,7 +604,12 @@ impl Planner<'_> {
                 .saves
                 .get(&test.name)
                 .map_or(&[][..], Vec::as_slice);
-            match self.call(instance, measurement, &own, &id, saves) {
+            let meters = self
+                .own
+                .meters
+                .get(&test.name)
+                .map_or(&[][..], Vec::as_slice);
+            match self.call(instance, measurement, &own, &id, (saves, meters)) {
                 Ok(()) => {}
                 Err(why) => self.errors.push(format!("{id}: {why}")),
             }
@@ -606,17 +617,19 @@ impl Planner<'_> {
     }
 
     /// The plan's call `id` on `instance`, of `measurement`, at `condition`,
-    /// saving `saves`, a look's, beside its type's probes: the parts of the
-    /// instance that a look writes or alters evaluated by the spec's
-    /// formulas, the look's, and the rest by the bench's.
+    /// saving the nets and metering the terminals of `looked`, a look's,
+    /// beside its type's probes: the parts of the instance that a look
+    /// writes or alters evaluated by the spec's formulas, the look's, and the
+    /// rest by the bench's.
     fn call(
         &mut self,
         instance: &Instance,
         measurement: &MeasurementType,
         condition: &Condition,
         id: &str,
-        saves: &[String],
+        looked: (&[String], &[String]),
     ) -> Result<(), String> {
+        let (saves, meters) = looked;
         let check = self.check;
         let pdk = check.block.pdk.as_option().ok_or("no PDK")?;
         let vdd = condition.vdd(pdk)?;
@@ -670,6 +683,13 @@ impl Planner<'_> {
         // schematic of an extracted block (ledare/sim/compile/terminal.rs).
         for terminal in &terminals {
             resolved_terminal(&testbench, terminal)?;
+        }
+        // A look's meter's, before any type runs, by the walk that a
+        // break's shares, with the meter's rules: what it refuses after
+        // layout, inside a block extracted from its layout, the compile
+        // program refuses (proposals/looks.md, step 15).
+        for terminal in meters {
+            resolved_meter(&testbench, terminal)?;
         }
         if let Some(held) = self
             .planned
@@ -730,6 +750,7 @@ impl Planner<'_> {
             fixture: fixture_name,
             condition: MessageField::some(condition.proto()),
             saves: saves.to_vec(),
+            meters: meters.to_vec(),
             ..Default::default()
         });
         Ok(())
@@ -751,6 +772,25 @@ struct Bound {
 /// at which a break splits its net, of the fingers that the block's places
 /// name (ledare/sim/compile/cut.rs); or why it names none, or there is none,
 /// which is the call's error, before any type runs.
+/// That `path`, a terminal that a look meters, names one of `fixture`'s by
+/// the walk that a break's shares, with the meter's rules
+/// (`sim_compile_terminal::metered_with`), through the schematic of an
+/// extracted block; or why it doesn't, in its words.
+fn resolved_meter(fixture: &compile::Fixture, path: &str) -> Result<(), String> {
+    let package = fixture
+        .testbench
+        .as_option()
+        .ok_or("a fixture without its testbench")?;
+    sim_compile_terminal::metered_with(package, path, |module| {
+        fixture
+            .annotated
+            .iter()
+            .find(|annotated| annotated.module == module)
+            .and_then(|annotated| annotated.schematic.as_option())
+    })?;
+    Ok(())
+}
+
 fn resolved_terminal(fixture: &compile::Fixture, path: &str) -> Result<(), String> {
     let package = fixture
         .testbench

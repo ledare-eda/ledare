@@ -208,6 +208,14 @@ pub fn bindings(fixture: &compile::Fixture, simulation: &compile::Simulation) ->
         let path: Vec<&str> = save.split('/').collect();
         found.saves.push(bound(&path, &path));
     }
+    // Each meter one source, named after its terminal in the testbench.
+    for terminal in &simulation.meters {
+        let source = format!("meter_{}", terminal.replace(['/', '.'], "_"));
+        found.meters.push(index_rust_proto::ledare::sim::Meter {
+            sources: vec![bound(&[&source], &[&source])],
+            ..Default::default()
+        });
+    }
     for kept in &simulation.kept {
         found.kept.push(Vectors {
             vectors: vec![Identity {

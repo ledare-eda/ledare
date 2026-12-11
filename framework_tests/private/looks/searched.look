@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "threshold": query(
+            simulate = [bench().threshold],
+            conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), i("DUT/M1.d")],
+            doc = """
+                The decision threshold's search at ss, 125 degC and a common mode of 0.8 of the
+                supply, metering M1's drain in each of its scans: a coarse scan, a fine scan about
+                its bracket, and a scan about each end of the fine scan's.
+            """,
+        ),
+    },
+)

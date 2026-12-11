@@ -394,3 +394,49 @@ look(
         .collect()
     );
 }
+
+/// A query that simulates meters each device's terminal whose current a
+/// column reads, itself or through a column formula (proposals/looks.md,
+/// step 15): sorted, each once, whatever the columns' order, beside the
+/// nets that it saves, of which a terminal's net, `v("DUT/M1.d")`, is one;
+/// none of the bias point's, which the look's check refuses, and none of a
+/// test's query, which plans nothing.
+#[test]
+fn a_column_meters_the_terminals_whose_currents_it_reads() {
+    let look = read(
+        r#"
+drain = i("DUT/M1.d")
+
+look(
+    queries = {
+        "metered": query(
+            simulate = [bench().decisions],
+            columns = [i("DUT/X1/M3.g"), power := v("outp") * drain, v("DUT/M1.d"), i("VDD")],
+        ),
+        "sits": query(
+            simulate = [bench().decisions],
+            columns = [i("DUT/M1.d")],
+            keep_bias_point = True,
+        ),
+        "read": query(test = "decisions", columns = [i("DUT/M1.d")]),
+    },
+)
+"#,
+    );
+    let found = lowered(&look, &Bench::default()).expect("lowered");
+    assert_eq!(
+        found.meters,
+        [(
+            "metered".to_string(),
+            vec!["DUT/M1.d".to_string(), "DUT/X1/M3.g".to_string()]
+        )]
+        .into_iter()
+        .collect()
+    );
+    assert_eq!(
+        found.saves,
+        [("metered".to_string(), vec!["DUT/M1.d".to_string()])]
+            .into_iter()
+            .collect()
+    );
+}

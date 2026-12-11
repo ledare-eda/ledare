@@ -60,8 +60,37 @@ message Simulation {
   // alone reads, so that a type's program, given its probes alone, reads
   // what it read without them. Empty, as every simulation of a spec's or
   // sign-off's pool has it, it changes no request. A simulation that breaks
-  // a loop saves none.
+  // a loop saves none. They hold nets alone: a device's terminal's current
+  // is metered (`meters`).
   repeated string saves = 8;
+  // The terminals of devices inside instances whose currents a look's query
+  // reads, each written as a `ledare.Terminal` names one, `DUT/M1.d`
+  // (proposals/looks.md, step 15, "A device's terminal current"). The runner's,
+  // never a type's: each once, sorted, so that their order changes no request.
+  // A compile program meters each with 0 V sources in the testbench, one for
+  // each of the terminal's pins: a schematic device's, its fingers and units
+  // with it, whose cards under a gradient, which no look plans, share its pin's
+  // node; or after layout each finger's card's. Each pin moves onto a node of
+  // its own, which the instances on its path carry up as a port beside the node
+  // that it was on, in copies of their modules named by their content, so that
+  // instances' and devices' names stay as they were and a Monte Carlo sample
+  // deals the draws that it dealt without them; and each source, from the node
+  // that the pin was on to the pin's node, carries the current into the pin,
+  // saved as a fixture's source's is. It binds each terminal to its pins'
+  // sources, in their order, whose sum is the terminal's current, complex in an
+  // AC analysis (`Bindings.meters`), and binds a probe or a look's save of a
+  // node that a meter carries up under its own name to that node in the
+  // testbench. Before layout a terminal is a MOSFET's d, g, s or b, a PDK
+  // resistor's a, b or body, or a PDK capacitor's a or b; inside a block
+  // extracted from its layout, a MOSFET's alone, of every finger that the
+  // block's places name, a drain or a source by the net that the finger's
+  // channel pin is on. A metered transient, and the operating point kept after
+  // it where it is the last analysis, solve on SPARSE (`Tran.solver`), as a net
+  // that joins meters alone is the sum of their currents, which KLU's pivoting
+  // doesn't hold to its tolerance. Empty, as every simulation of a spec's or
+  // sign-off's pool has it, it changes no request. A simulation that breaks a
+  // loop meters none.
+  repeated string meters = 9;
 }
 
 message Analysis {
@@ -121,7 +150,9 @@ message Tran {
   // each and restores KLU after (deck.rs). Sign-off's planners' alone, of an
   // activity's metered testbench (signoff/measure/em_plan.rs), whose 0 V
   // sources at every device's terminals KLU doesn't solve to its tolerance;
-  // the measurement API's `Tran` has none.
+  // the measurement API's `Tran` has none. A compile program sets it of
+  // each transient of a simulation that meters a look's terminals
+  // (`Simulation.meters`), for the same reason.
   Solver solver = 6;
 }
 

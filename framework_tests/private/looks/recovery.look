@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+nominal = corners("tt") * temperatures(27) * supplies(1.0)
+
+look(
+    queries = {
+        "metered": query(
+            simulate = [bench().recovery],
+            conditions = nominal,
+            columns = [v("DUT/tail"), v("DUT/ref"), i("DUT/M0.d")],
+            doc = """
+                The preamplifier's recovery from a large input, metering the current into its tail
+                source's drain, M0's, which sits on the tail that the measure probes: the meter
+                carries the tail up to the testbench, and the probe keeps its name.
+            """,
+        ),
+        "plain": query(
+            simulate = [bench().recovery],
+            conditions = nominal,
+            columns = [v("DUT/tail"), v("DUT/ref")],
+            doc = "The same measure without the meter, the session that the block's check plans.",
+        ),
+    },
+)

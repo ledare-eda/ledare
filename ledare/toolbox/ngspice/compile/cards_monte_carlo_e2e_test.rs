@@ -24,6 +24,12 @@
 //!    mismatch parameters, schematic net `DUT/mid` and internal cloned-Cards net
 //!    `DUT/X1/a_g` both probe cleanly, DUT operating-point devices join cleanly,
 //!    and stress read-back passes on `gf180mcuD` (12 instances, 12 fingers).
+//! 4. A look's meter after layout (proposals/looks.md, step 15): an extracted
+//!    inverter whose NMOS's second finger has its drain and source swapped
+//!    meters the NMOS's drain at one finger's drain and the other's source,
+//!    whose sum is the current that the supply gives, on both PDKs; and the
+//!    compile action refuses a meter of a device whose drain and source share
+//!    a net, and of a passive.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -1439,4 +1445,316 @@ fn cards_clone_avoids_loaded_pdk_model_subcircuits_sky130() {
         op.voltages["y1"],
         op.voltages["y2"]
     );
+}
+
+/// An extracted inverter whose NMOS `MN` is two fingers, `X0A` and `X0B`,
+/// the second with its drain and source swapped by the extraction, as an
+/// extraction swaps some fingers' (proposals/looks.md, step 15), its PMOS
+/// `MP` one, `X1`, their gates on the gate wire's piece of `a`, `a.n1`; with
+/// the places that name them and its schematic. Where `shared`, the
+/// schematic's `MN` has its drain and source on one net.
+fn swapped_inverter(pdk: RealPdk, shared: bool) -> (Module, Annotated) {
+    let (mut module, mut annotated) = extracted_inverter(pdk, "inv_swapped", Some(1.0));
+    let Some(module::Body::Cards(cards)) = &mut module.body else {
+        unreachable!("a module of cards");
+    };
+    // The gate's wire a piece of `a`, as an extraction names one, which the
+    // fingers' gates are on.
+    for card in &mut cards.cards {
+        let nets = match &mut card.element {
+            Some(cards::card::Element::Device(device)) => &mut device.nets,
+            Some(
+                cards::card::Element::Resistor(ideal) | cards::card::Element::Capacitor(ideal),
+            ) => &mut ideal.nets,
+            None => continue,
+        };
+        for net in nets.iter_mut().filter(|net| *net == "a_g") {
+            *net = "a.n1".to_string();
+        }
+    }
+    let mut second = cards.cards[0].clone();
+    second.name = "X0B".to_string();
+    if let Some(cards::card::Element::Device(device)) = &mut second.element {
+        device.nets = ["vss", "a.n1", "y", "vss"].map(String::from).to_vec();
+    }
+    cards.cards[0].name = "X0A".to_string();
+    cards.cards.insert(1, second);
+    let places = annotated.places.as_option_mut().expect("places");
+    places.places[0].instance = "X0A".to_string();
+    let mut place = places.places[0].clone();
+    place.instance = "X0B".to_string();
+    places.places.insert(1, place);
+    let units = annotated.units.as_option_mut().expect("units");
+    units.units[0].instance = "X0A".to_string();
+    let mut unit = units.units[0].clone();
+    unit.instance = "X0B".to_string();
+    unit.index = 1;
+    units.units.insert(1, unit);
+    let schematic = annotated.schematic.as_option_mut().expect("a schematic");
+    let Some(module::Body::Netlist(netlist)) = &mut schematic.modules[0].body else {
+        unreachable!("a netlist");
+    };
+    let Some(device::Kind::Mosfet(mosfet)) = &mut netlist.devices[0].kind else {
+        unreachable!("MN");
+    };
+    mosfet.fingers = 2;
+    if shared {
+        mosfet.s = mosfet.d.clone();
+    }
+    (module, annotated)
+}
+
+/// A testbench of `inverter` with its input at half its supply, where both
+/// its MOSFETs conduct, and its stage's simulation of one operating point,
+/// metering `meters`.
+fn metered_inverter(
+    pdk: RealPdk,
+    inverter: (Module, Annotated),
+    meters: &[&str],
+) -> StageSimulations {
+    let (module, annotated) = inverter;
+    let tb = Module {
+        name: "tb_swapped_0000".to_string(),
+        kind: EnumValue::Known(module::Kind::TESTBENCH),
+        ports: vec![port_def("gnd", port::Direction::INOUT, port::Role::GROUND)],
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: ["a", "gnd", "vdd", "y"].map(String::from).to_vec(),
+            devices: vec![
+                vsource("VDD", "vdd", "gnd", pdk.vdd()),
+                vsource("VIN", "a", "gnd", 0.5 * pdk.vdd()),
+            ],
+            instances: vec![Instance {
+                name: "DUT".to_string(),
+                module: module.name.clone(),
+                connections: vec![
+                    conn("a", "a"),
+                    conn("y", "y"),
+                    conn("vdd", "vdd"),
+                    conn("vss", "gnd"),
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    StageSimulations {
+        fixtures: vec![Fixture {
+            testbench: MessageField::some(Package {
+                top: tb.name.clone(),
+                modules: vec![tb, module],
+                ..Default::default()
+            }),
+            annotated: vec![annotated],
+            ..Default::default()
+        }],
+        simulations: vec![StageSimulation {
+            invocation: "q/0/m/0".to_string(),
+            position: 0,
+            fixture: 0,
+            condition: MessageField::some(nominal_condition()),
+            simulation: MessageField::some(Simulation {
+                analyses: vec![Analysis {
+                    kind: Some(analysis::Kind::Op(Box::default())),
+                    ..Default::default()
+                }],
+                meters: meters.iter().map(|path| path.to_string()).collect(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// A look's meter after layout (proposals/looks.md, step 15) attributes
+/// each finger's drain or source by the net of its channel pin, as the
+/// extraction swaps some fingers' drain and source: on each PDK, the
+/// extracted inverter whose NMOS's second finger is swapped, its input at
+/// half its supply, compiled and solved on the pinned ngspice, meters the
+/// NMOS's drain at two pins, one finger's drain and the other's source,
+/// whose sum is the current into the drain, which the supply gives: the
+/// supply's current, into its positive side, is the drain's less the
+/// PMOS's body's and the gate's leakage. The NMOS's four terminals' currents
+/// sum to zero.
+#[test]
+fn an_extracted_mosfets_swapped_fingers_are_metered_in_the_right_sign() {
+    for pdk in RealPdk::BOTH {
+        let terminals = ["DUT/MN.b", "DUT/MN.d", "DUT/MN.g", "DUT/MN.s"];
+        let stage_sims = metered_inverter(pdk, swapped_inverter(pdk, false), &terminals);
+        let tmp = fresh_temp_dir(&format!("swapped_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        let stages = solved.stages();
+        let simulated = stages.simulated(0, 0).expect("simulated");
+        let session = stages
+            .session(simulated.member, false)
+            .expect("read solved session");
+        let labels = spec_decode::stages::Labels::of(&simulated).expect("labels");
+        assert_eq!(
+            labels.meter("DUT/MN.d").expect("a meter").len(),
+            2,
+            "{}",
+            pdk.name()
+        );
+        let lookup = Lookup::for_fixture(simulated.fixture, &[]).expect("lookup");
+        let mut currents: BTreeMap<String, f64> = BTreeMap::new();
+        let mut supply = 0.0;
+        decoded_reading(&simulated, &session, &lookup, |analysis, plot| {
+            let value = |label: &str| -> f64 {
+                let index = plot
+                    .last(label)
+                    .unwrap_or_else(|| panic!("no vector {label}"));
+                match plot.vector(index).expect("vector values") {
+                    Values::Real(series) => series.to_vec()[0],
+                    Values::Complex { .. } => panic!("a complex operating point"),
+                }
+            };
+            for terminal in &terminals {
+                let sum: f64 = labels
+                    .meter(terminal)
+                    .expect("a meter")
+                    .iter()
+                    .map(|label| value(label))
+                    .sum();
+                currents.insert((*terminal).to_string(), sum);
+            }
+            let vdd = analysis
+                .currents
+                .iter()
+                .find(|found| found.name == "VDD")
+                .expect("VDD's current");
+            let index = vdd
+                .values
+                .as_option()
+                .expect("a series")
+                .vector
+                .expect("an index");
+            supply = match plot.vector(index as usize).expect("vector values") {
+                Values::Real(series) => series.to_vec()[0],
+                Values::Complex { .. } => panic!("a complex operating point"),
+            };
+            Ok(())
+        })
+        .expect("decoded_reading");
+        let drain = currents["DUT/MN.d"];
+        let sum: f64 = currents.values().sum();
+        eprintln!(
+            "{}: the swapped NMOS's drain draws {drain:e} A, the supply gives {:e} A, and its terminals sum to {sum:e} A",
+            pdk.name(),
+            -supply
+        );
+        // The crowbar current, into the NMOS's drain, which the supply
+        // gives: had the swap been ignored, each finger's drain would cancel
+        // the other's.
+        assert!(drain > 1e-6, "{}: {drain:e} A", pdk.name());
+        assert!(
+            (drain + supply).abs() <= 1e-6 * drain,
+            "{}: the drain's {drain:e} A, the supply's {supply:e} A",
+            pdk.name()
+        );
+        // The source gives it back, less the body's junction's leakage.
+        assert!(
+            (currents["DUT/MN.s"] + drain).abs() <= 1e-4 * drain,
+            "{}: {currents:?}",
+            pdk.name()
+        );
+        assert!(sum.abs() <= 1e-15, "{}: {sum:e} A", pdk.name());
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}
+
+/// The compile program's refusal of `stage_sims`, its error stream, which
+/// it exits 1 of.
+fn compile_refused(pdk: RealPdk, stage_sims: &StageSimulations, root: &Path) -> String {
+    let simulations_path = root.join("simulations_0.binpb");
+    fs::write(&simulations_path, stage_sims.encode_to_vec()).expect("write simulations");
+    let mut cmd = Command::new(rlocation("NGSPICE_COMPILE_BIN"));
+    cmd.arg(format!("--descriptor={}", pdk.descriptor_path().display()))
+        .arg(format!("--simulation={}", pdk.simulation_path().display()))
+        .arg(format!(
+            "--spice-card-format={}",
+            pdk.card_format_path().display()
+        ))
+        .arg(format!(
+            "--cell-devices={}",
+            pdk.cell_devices_path().display()
+        ))
+        .arg(format!("--facts={}", pdk.facts_path().display()));
+    for est in pdk.estimate_paths() {
+        cmd.arg(format!("--estimate={}", est.display()));
+    }
+    cmd.arg(format!("--simulations={}", simulations_path.display()))
+        .arg("--stage=0")
+        .arg(format!(
+            "--compiled={}",
+            root.join("compiled_0.binpb").display()
+        ))
+        .arg(format!(
+            "--next-state={}",
+            root.join("compile_state_0.binpb").display()
+        ))
+        .arg(format!(
+            "--requests=ordinary={}",
+            root.join("ordinary_requests_0").display()
+        ))
+        .arg(format!(
+            "--requests=mismatch={}",
+            root.join("mismatch_requests_0").display()
+        ))
+        .arg(format!("--plots={}", root.join("plots_0").display()));
+    let out = cmd.output().expect("spawn ngspice_compile");
+    assert_eq!(
+        out.status.code(),
+        Some(1),
+        "{}: {:?}",
+        pdk.name(),
+        out.status
+    );
+    String::from_utf8_lossy(&out.stderr).into_owned()
+}
+
+/// After layout the compile action fails of a meter that it can't
+/// attribute, naming the path and the reason (proposals/looks.md, step 15):
+/// of a device whose drain and source share a net, every finger's channel
+/// pins are on it; and of a passive, whose extracted cards no place names.
+#[test]
+fn the_compile_action_refuses_a_meter_after_layout_that_it_cant_attribute() {
+    let pdk = RealPdk::Gf180McuD;
+    let tmp = fresh_temp_dir("refused_meters");
+    let shared = metered_inverter(pdk, swapped_inverter(pdk, true), &["DUT/MN.d"]);
+    let refused = compile_refused(pdk, &shared, &tmp);
+    assert!(
+        refused.contains(
+            "q/0/m/0 simulation 0: terminal 'DUT/MN.d': MN's drain and source are both on y, so \
+             that a finger's channel pin on it may be either, which the extraction doesn't say"
+        ),
+        "{refused}"
+    );
+    let (module, mut annotated) = swapped_inverter(pdk, false);
+    let schematic = annotated.schematic.as_option_mut().expect("a schematic");
+    let Some(module::Body::Netlist(netlist)) = &mut schematic.modules[0].body else {
+        unreachable!("a netlist");
+    };
+    netlist.devices.push(Device {
+        name: "RP".to_string(),
+        kind: Some(device::Kind::PdkResistor(Box::new(
+            circuit_rust_proto::ledare::PdkResistor {
+                a: "y".to_string(),
+                b: "vss".to_string(),
+                body: "vss".to_string(),
+                ..Default::default()
+            },
+        ))),
+        ..Default::default()
+    });
+    let passive = metered_inverter(pdk, (module, annotated), &["DUT/RP.a"]);
+    let refused = compile_refused(pdk, &passive, &tmp);
+    assert!(
+        refused.contains(
+            "terminal 'DUT/RP.a': 'RP', a PDK resistor, is inside a block extracted from its \
+             layout"
+        ),
+        "{refused}"
+    );
+    let _ = fs::remove_dir_all(&tmp);
 }

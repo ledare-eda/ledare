@@ -11,13 +11,14 @@ use std::collections::{HashMap, HashSet};
 use buffa::MessageField;
 use circuit_rust_proto::ledare::{Module, Netlist, Package, Polarity, device, module, port};
 use compile_rust_proto::ledare::sim as compile;
-use index_rust_proto::ledare::sim::{Bindings, Bound, Break, Vectors};
+use index_rust_proto::ledare::sim::{Bindings, Bound, Break, Meter, Vectors};
 use kept_rust_proto::ledare::sim::Kept;
 use ledare_literals::quoted;
 use sim_compile::adapt::{ExtractedFixture, Probe, Simulation};
 use sim_compile::gradient::{
     Gradient, Parameter as GradientParameter, Polarity as GradientPolarity,
 };
+use sim_compile::meters::Meters;
 use sim_compile::process::Process;
 use sim_compile::spice_writer;
 use sim_names::{Kind, cell_device_paths, probed, quantities};
@@ -176,12 +177,17 @@ pub fn validate_kept(
 /// lowered [`DeckModel`];
 /// of a fixture broken at a terminal, its break's `probe`, whose node and
 /// series source it binds as the break's and never as the fixture's, nor
-/// the net that the break adds.
+/// the net that the break adds; of a fixture that a look's `meters` meter,
+/// each terminal's sources, as its meters (`Bindings.meters`), and never as
+/// the fixture's, nor the nets that they add, a probe or a look's save of a
+/// node that a meter carries up to the testbench's net that it is, and no
+/// net inside an instance of such a node, which ngspice names as that net.
 #[allow(clippy::too_many_arguments)]
 pub fn build_bindings(
     fixture: &ExtractedFixture,
     simulation: &Simulation,
     probe: Option<&Probe>,
+    meters: Option<&Meters>,
     kept: &[Kept],
     gradient: Option<&Gradient>,
     deck: &DeckModel,
@@ -206,12 +212,12 @@ pub fn build_bindings(
     let bound_probes = simulation
         .probes
         .iter()
-        .map(|probe| bound_path(fixture, deck, probe))
+        .map(|probe| bound_path(fixture, deck, probe, meters))
         .collect::<Result<Vec<_>, _>>()?;
     let bound_saves = simulation
         .saves
         .iter()
-        .map(|save| bound_path(fixture, deck, save))
+        .map(|save| bound_path(fixture, deck, save, meters))
         .collect::<Result<Vec<_>, _>>()?;
 
     // 2 & 3. Top-level non-ground nets and top-level voltage sources.
@@ -224,9 +230,20 @@ pub fn build_bindings(
     let mut bound_nets = Vec::new();
     let mut bound_sources = Vec::new();
     let mut broken: Option<Break> = None;
-    let added: HashSet<&str> = probe
+    let mut added: HashSet<&str> = probe
         .map(|probe| probe.added.iter().map(String::as_str).collect())
         .unwrap_or_default();
+    added.extend(
+        meters
+            .iter()
+            .flat_map(|meters| meters.added.iter().map(String::as_str)),
+    );
+    let metering: HashSet<&str> = meters
+        .map(Meters::sources)
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    let mut meter_bounds: HashMap<&str, Bound> = HashMap::new();
     if let Some(module::Body::Netlist(netlist)) = &top.body {
         for net in &netlist.nets {
             if !grounds.contains(net.as_str()) && !added.contains(net.as_str()) {
@@ -258,6 +275,10 @@ pub fn build_bindings(
                     path: vec![comp.to_string()],
                     ..Default::default()
                 };
+                if metering.contains(dev.name.as_str()) {
+                    meter_bounds.insert(dev.name.as_str(), bound);
+                    continue;
+                }
                 match probe {
                     Some(probe) if probe.series == dev.name => {
                         let node = deck
@@ -285,6 +306,32 @@ pub fn build_bindings(
             "{} has no series source of its break",
             quoted(&fixture.testbench.top)
         ));
+    }
+    // Each metered terminal's sources, in its pins' order.
+    let mut bound_meters: Vec<Meter> = Vec::new();
+    if let Some(meters) = meters {
+        if meters.terms.len() != simulation.meters.len() {
+            return Err(format!(
+                "a simulation of {} meters, metered as {}",
+                simulation.meters.len(),
+                meters.terms.len()
+            ));
+        }
+        for (path, sources) in &meters.terms {
+            let mut found = Meter::default();
+            for source in sources {
+                let bound = meter_bounds.get(source.as_str()).ok_or_else(|| {
+                    format!(
+                        "{} has no source {} of the meter of {}",
+                        quoted(&fixture.testbench.top),
+                        quoted(source),
+                        quoted(path)
+                    )
+                })?;
+                found.sources.push(bound.clone());
+            }
+            bound_meters.push(found);
+        }
     }
 
     // 4. Kept device quantities (in simulation.kept order).
@@ -333,6 +380,25 @@ pub fn build_bindings(
         }
     }
 
+    // A node that a meter carries up is a port of each module on its way,
+    // which ngspice names as the testbench's net that it joins: no net
+    // inside an instance binds it.
+    if let Some(meters) = meters {
+        let mut lifted: HashSet<Vec<String>> = HashSet::new();
+        for found in &meters.lifted {
+            let mut scope = &deck.top;
+            let mut path = Vec::with_capacity(found.inside.len() + 1);
+            for instance in &found.inside {
+                let (comp, child) = descend_instance(deck, scope, instance)?;
+                path.push(comp);
+                scope = child;
+            }
+            path.push(found.node.clone());
+            lifted.insert(path);
+        }
+        bound_part_nets.retain(|bound| !lifted.contains(&bound.path));
+    }
+
     // Keep `probes` in `simulation.probes` order, `saves` in `simulation.saves`
     // order and `kept` in `simulation.kept` order (as `index.proto` requires). Sort `nets`, `sources`, `parts`
     // (stably by `name`, preserving finger order for split MOSFETs), and
@@ -353,6 +419,7 @@ pub fn build_bindings(
         part_nets: bound_part_nets,
         broken: broken.map_or_else(MessageField::none, MessageField::some),
         saves: bound_saves,
+        meters: bound_meters,
         ..Default::default()
     })
 }
@@ -360,9 +427,29 @@ pub fn build_bindings(
 /// The binding of `path`, a probe's or a look's save's, to the node of
 /// `deck` that the probe walk finds of it in `fixture`'s testbench: its
 /// instances from the testbench and then its net, as the fixture spells
-/// them, and its node's lowered path.
-fn bound_path(fixture: &ExtractedFixture, deck: &DeckModel, path: &str) -> Result<Bound, String> {
-    let resolved = probed(&fixture.testbench, path)?;
+/// them, and its node's lowered path. Of a fixture that `meters` meter, the
+/// walk is of the fixture as written, and a node that a meter carries up is
+/// the testbench's net that it is, the meter's positive side.
+fn bound_path(
+    fixture: &ExtractedFixture,
+    deck: &DeckModel,
+    path: &str,
+    meters: Option<&Meters>,
+) -> Result<Bound, String> {
+    let walked = meters.map_or(&fixture.testbench, |meters| &meters.written);
+    let resolved = probed(walked, path)?;
+    if let Some(net) =
+        meters.and_then(|meters| meters.lifted(&resolved.instances(), &resolved.node))
+    {
+        let node = deck.top.resolve_node(net)?.unwrap_or(net).to_string();
+        let mut name = resolved.inside;
+        name.push(resolved.net);
+        return Ok(Bound {
+            name,
+            path: vec![node],
+            ..Default::default()
+        });
+    }
     let mut scope = &deck.top;
     let mut lowered = Vec::with_capacity(resolved.steps.len() + 1);
     for step in &resolved.steps {

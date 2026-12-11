@@ -191,6 +191,7 @@ impl First {
             fixture,
             condition,
             saves: &call.saves,
+            meters: &call.meters,
             estimates: &inputs.estimates,
         })
     }
@@ -215,6 +216,9 @@ struct Compiled<'f> {
     /// The paths inside the block that a look saves in each of its
     /// simulations (`CompileCall.saves`).
     saves: &'f [String],
+    /// The terminals that a look meters in each of its simulations
+    /// (`CompileCall.meters`).
+    meters: &'f [String],
     estimates: &'f [simulations_rust_proto::ledare::sim::TakenEstimate],
 }
 
@@ -236,6 +240,30 @@ pub fn saving(
     for save in saves {
         if !simulation.probes.contains(save) && !found.saves.contains(save) {
             found.saves.push(save.clone());
+        }
+    }
+    Ok(found)
+}
+
+/// `simulation` with the meters of a look's, `meters`, each once, in their
+/// order, which the planner sorts (`Simulation.meters`; proposals/looks.md,
+/// step 15): a look's meters stand beside the type's probes, in every
+/// simulation of every stage, and a type's simulation states none. The
+/// compile program refuses them of a simulation that breaks a loop.
+pub fn metering(
+    simulation: &compile::Simulation,
+    meters: &[String],
+) -> Result<compile::Simulation, String> {
+    if !simulation.meters.is_empty() {
+        return Err(
+            "its type's simulation states meters, which are a look's alone: a type reads what its simulation saves"
+                .to_string(),
+        );
+    }
+    let mut found = simulation.clone();
+    for terminal in meters {
+        if !found.meters.contains(terminal) {
+            found.meters.push(terminal.clone());
         }
     }
     Ok(found)
@@ -562,6 +590,7 @@ pub fn gathered(
             fixture,
             condition,
             saves,
+            meters,
             estimates,
         } = match first.compiled(&invocation.id) {
             Ok(found) => found,
@@ -608,14 +637,16 @@ pub fn gathered(
         };
         let mut positions = Vec::with_capacity(planned.plans.len());
         for (position, (simulation, name)) in planned.plans.iter().zip(named).enumerate() {
-            // A look's saves, beside the type's probes, in every stage.
-            let simulation = match saving(simulation, saves) {
-                Ok(found) => found,
-                Err(why) => {
-                    errors.push(format!("{}: {why}", invocation.id));
-                    continue;
-                }
-            };
+            // A look's saves and meters, beside the type's probes, in every
+            // stage.
+            let simulation =
+                match saving(simulation, saves).and_then(|found| metering(&found, meters)) {
+                    Ok(found) => found,
+                    Err(why) => {
+                        errors.push(format!("{}: {why}", invocation.id));
+                        continue;
+                    }
+                };
             positions.push(
                 u32::try_from(simulations.simulations.len())
                     .expect("a stage's simulations fit in u32"),

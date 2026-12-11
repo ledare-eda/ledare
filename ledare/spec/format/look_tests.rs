@@ -890,16 +890,34 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
             SPEC_ONLY
         ),
         [
-            "look:3:50: i(\"DUT/M1.d\") reads the current into a device's terminal, which no test's pool saves: read it of an activity's query, whose testbench meters each terminal"
+            "look:3:50: i(\"DUT/M1.d\") reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query, whose testbench meters each terminal"
         ]
     );
+    // A pool of the look's own meters a device's terminal in its analyses
+    // (proposals/looks.md, step 15), and not in its capture.
     assert_eq!(
         one(
             "query(simulate = [bench().levels], columns = [i(\"DUT/M1.d\")])",
             PLANS
         ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [bench().levels], columns = [i(\"DUT/M1.d\")], keep_bias_point = True)",
+            PLANS
+        ),
         [
-            "look:3:60: i(\"DUT/M1.d\") reads the current into a device's terminal, which a pool of the look's own doesn't save yet: read it of an activity's query, whose testbench meters each terminal"
+            "look:3:60: i(\"DUT/M1.d\") reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(simulate = [bench().levels], columns = [i(\"DUT/M1\")])",
+            PLANS
+        ),
+        [
+            "look:3:60: i(\"DUT/M1\") reads a current inside the block, which is the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")"
         ]
     );
     assert_eq!(

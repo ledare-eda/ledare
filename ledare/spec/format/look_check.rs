@@ -23,8 +23,11 @@
 //!   reads: a net's voltage, a voltage source's current, and of a path
 //!   inside the block under test, its first part the fixture's element of
 //!   the block, which the look's program walks on the block's schematic
-//!   (`Inside`); a terminal's current of an activity's query alone, as no
-//!   other pool saves one;
+//!   (`Inside`); a terminal's current of an activity's query, whose
+//!   testbench meters each terminal, and of a query that simulates but not
+//!   of its bias point, as its pool meters what its analyses' columns read
+//!   (proposals/looks.md, step 15), and of no test's query, as no test's
+//!   pool meters one;
 //! - each column and column formula typed, as a formula is
 //!   (look_columns.rs; proposals/looks.md, step 13);
 //! - a window's bounds, of a plot's axis's unit, s or Hz, both of one;
@@ -511,24 +514,27 @@ impl Checker<'_> {
                 }
             }
             if word == CURRENT {
+                let terminal = path
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|last| last.contains('.'));
                 let refusal = match kind {
                     Kind::Test => Some(
-                        "reads the current into a device's terminal, which no test's pool saves: read it of an activity's query, whose testbench meters each terminal",
+                        "reads the current into a device's terminal, which no test's pool meters: query the test's measure with simulate, whose pool meters it, or read it of an activity's query, whose testbench meters each terminal",
                     ),
-                    Kind::Simulate => Some(
-                        "reads the current into a device's terminal, which a pool of the look's own doesn't save yet: read it of an activity's query, whose testbench meters each terminal",
+                    Kind::Activity | Kind::Simulate if !terminal => Some(
+                        "reads a current inside the block, which is the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")",
                     ),
-                    Kind::Activity
-                        if !path
-                            .rsplit('/')
-                            .next()
-                            .is_some_and(|last| last.contains('.')) =>
-                    {
-                        Some(
-                            "reads a current inside the block, which is the current into a device's terminal, the device by its path and the terminal as a pin is written, as i(\"DUT/M1.d\")",
-                        )
-                    }
-                    Kind::Activity => None,
+                    // A pool of the look's own meters it in its analyses;
+                    // a query of the bias point plans no meter, as one can
+                    // carry an internal node of the block, the one that its
+                    // pin was on, up to the testbench, out of the block's
+                    // nets by which the capture's terms are bound
+                    // (proposals/looks.md, step 15).
+                    Kind::Simulate if asked.keep_bias_point => Some(
+                        "reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point",
+                    ),
+                    Kind::Simulate | Kind::Activity => None,
                 };
                 if let Some(why) = refusal {
                     self.error(file, place, format!("{written} {why}"));

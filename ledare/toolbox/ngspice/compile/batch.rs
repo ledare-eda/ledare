@@ -43,6 +43,7 @@ use result_rust_proto::ledare::sim::{Count, Record, Values};
 use sha2::{Digest as _, Sha256};
 use sim_compile::adapt::{self, Analysis, ExtractedFixture};
 use sim_compile::deck;
+use sim_compile::meters;
 use sim_compile::mismatch::Estimated;
 use sim_compile::process::Process;
 use sim_compile::readback;
@@ -514,19 +515,28 @@ pub fn compile_stage(
                 }
                 None => (driven_fixture, None),
             };
+            // A look's meters edit it too, their sources in the testbench
+            // (meters.rs, `metered`); a simulation that breaks a loop meters
+            // none (adapt.rs, `simulation_of`).
+            let (driven_fixture, meters) = if simulation.meters.is_empty() {
+                (driven_fixture, None)
+            } else {
+                let (found, meters) = meters::metered(&driven_fixture, &simulation.meters)?;
+                (found, Some(meters))
+            };
             validate_kept(&driven_fixture, kept, &process)?;
 
             let mut seeds = sim_cfg.seeds()?;
             seeds.sort_unstable();
             seeds.dedup();
 
-            let lowered = deck::lowered(
+            let lowered = deck::lowered_metered(
                 &driven_fixture,
                 &sim_cfg,
                 &simulation.analyses,
-                &simulation.probes,
-                &simulation.saves,
+                (&simulation.probes, &simulation.saves),
                 probe.as_ref(),
+                meters.as_ref(),
                 simulation.device_currents,
                 Some(&process),
                 Some(readback::Source::Shown),
@@ -569,6 +579,7 @@ pub fn compile_stage(
                 &driven_fixture,
                 &simulation,
                 probe.as_ref(),
+                meters.as_ref(),
                 kept,
                 sim_cfg.gradient.as_ref(),
                 deck_model,

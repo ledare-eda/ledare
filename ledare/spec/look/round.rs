@@ -5,7 +5,8 @@
 //! (proposals/looks.md, steps 4, 8 and 9; "The target"): each call's
 //! simulations of the first stage, by its id, of the schematic's spec pool
 //! of a test's query, or of the look's own pool of a query that simulates,
-//! with their analyses, their probes and a look's saves beside them, which
+//! with their analyses, their probes and a look's saves and meters beside
+//! them, which
 //! the look's check holds each query's columns and window to, and which
 //! `<name>_plan` lists; and of the look's own pool, each session of the
 //! first stage, by its request's digest, and whether the block's spec pool
@@ -40,7 +41,7 @@ use spec_runner::stages::role;
 use crate::Fault;
 use crate::calls::{Call, Chosen, shown};
 use crate::columns::Columns;
-use crate::terms::{Window, unsaved};
+use crate::terms::{Window, unmetered, unsaved};
 
 /// A first round's simulations, by the call that planned them, each with
 /// its place among its call's and the name that its type gave it, none
@@ -180,6 +181,27 @@ pub fn held<'c, 'l: 'c>(
                     continue;
                 }
                 for term in columns.terms.iter().filter(|term| term.inside()) {
+                    // A device's terminal, of a look's meter of it
+                    // (proposals/looks.md, step 15).
+                    if term.word == spec_format::CURRENT {
+                        if !simulation.meters.contains(&term.name) {
+                            let meters = if simulation.meters.is_empty() {
+                                "none".to_string()
+                            } else {
+                                simulation.meters.join(", ")
+                            };
+                            fault(
+                                term.column(),
+                                format!(
+                                    "call {}'s simulation {position} of stage 0 meters no {}: it meters {meters}; {}",
+                                    call.id,
+                                    term.column(),
+                                    unmetered(asked.own)
+                                ),
+                            );
+                        }
+                        continue;
+                    }
                     // A probe of its type's, or a look's save beside them.
                     if !simulation.probes.contains(&term.name)
                         && !simulation.saves.contains(&term.name)
@@ -373,7 +395,7 @@ pub(crate) fn analysis(found: &Analysis) -> String {
 /// planning round of the pool that they read, the spec's or the look's own,
 /// of `netlist`'s, `schematic` or `extracted`: each call with its id and its
 /// condition as written and as simulated, and its simulations of the first
-/// stage, their analyses, probes and a look's saves. A search's later
+/// stage, their analyses, probes and a look's saves and meters. A search's later
 /// stages are known only once it runs.
 pub fn listing<'c, 'l: 'c>(
     chosen: impl IntoIterator<Item = &'c Chosen<'l>>,
@@ -425,8 +447,15 @@ pub fn listing<'c, 'l: 'c>(
                 } else {
                     format!("; the look saves {}", simulation.saves.join(", "))
                 };
+                // A look's meters, which put its session apart from the
+                // check's too, and its transients on SPARSE.
+                let meters = if simulation.meters.is_empty() {
+                    String::new()
+                } else {
+                    format!("; the look meters {}", simulation.meters.join(", "))
+                };
                 out.push_str(&format!(
-                    "      simulation {place}{named}: {}; probes {probes}{saves}\n",
+                    "      simulation {place}{named}: {}; probes {probes}{saves}{meters}\n",
                     analyses.join(", then ")
                 ));
             }

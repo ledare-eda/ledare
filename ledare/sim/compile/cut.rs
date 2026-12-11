@@ -45,7 +45,7 @@
 //!   one net, and a gate is no better where the gate's own net has none, as
 //!   at a mirror whose fingers interleave with another's.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt;
 
 use circuit_rust_proto::ledare::cards::{Card, card};
@@ -414,51 +414,87 @@ pub fn cut(
     Err(refused)
 }
 
-/// The cut of [`cut`], or why there is none, of no suggestion.
-fn search(
-    module: &Module,
+/// What the mapping of a schematic device's fingers finds in a module of
+/// cards: its cards, the terminal's net as the flat schematic names it, the
+/// flat schematic's nets, the names that a refusal reads, and the fingers'
+/// terminals,
+/// each its card's position among the cards and its terminal's among the
+/// card's nets.
+struct Mapped<'a> {
+    cards: &'a [Card],
+    net: String,
+    flat_nets: HashSet<String>,
+    named: Named<'a>,
+    fingers: BTreeSet<(usize, usize)>,
+}
+
+/// The fingers of the terminal at `position` of `device`, a schematic
+/// MOSFET's path in `schematic`, among its terminals, drain, gate, source
+/// and body (0 to 3), in `module`, a module of cards extracted from a layout
+/// of `schematic`, whose fingers `places` name, each a card's name and the
+/// schematic device that it is a finger of (`Place.instance` and
+/// `Place.device`), none where the block has no places: a finger's gate and
+/// body by their position in its card, each on the device's net; its drain
+/// or source by net, the one of its channel's two on the terminal's net, as
+/// an extraction swaps some fingers' drain and source. Or why its mapping is
+/// missing or ambiguous, naming the place and the finger; and, where
+/// `apart`, of a drain or a source of a device whose drain and source share
+/// a net, that no finger's pins tell them apart.
+fn mapped<'a>(
+    module: &'a Module,
     schematic: &Package,
-    places: Option<&[(&str, &str)]>,
+    places: Option<&'a [(&'a str, &'a str)]>,
     device: &str,
-    pin: Pin,
-) -> Result<Cut, Refusal> {
-    let mapping = |words: String| Refusal::Mapping(words);
+    position: usize,
+    apart: bool,
+) -> Result<Mapped<'a>, String> {
+    // Who finds the fingers, as a refusal names it: a break's cut, or a
+    // look's meter, which asks a drain and a source told apart.
+    let (who, finder) = if apart {
+        ("a meter after layout", "the meter")
+    } else {
+        ("a break after layout", "the break")
+    };
+    let word = terminal_word(position);
     let Some(module::Body::Cards(cards)) = &module.body else {
-        return Err(mapping(format!(
+        return Err(format!(
             "{} isn't a module of cards, a block extracted from its layout",
             module.name
-        )));
+        ));
     };
     let cards: &[Card] = &cards.cards;
     let Some(places) = places else {
-        return Err(mapping(format!(
+        return Err(format!(
             "{}, a block extracted from its layout, carries no places of its fingers \
-             (`Annotated.places`), by which a break after layout finds the cards that are \
-             {device}'s fingers",
+             (`Annotated.places`), by which {who} finds the cards that are {device}'s fingers",
             module.name
-        )));
+        ));
     };
-    let schematic_words = |raised: net_names::Raised| {
-        mapping(format!(
-            "the schematic of {}: {}",
-            module.name, raised.words
-        ))
-    };
+    let schematic_words =
+        |raised: net_names::Raised| format!("the schematic of {}: {}", module.name, raised.words);
     let devices = net_names::schematic_devices_with_paths(schematic).map_err(schematic_words)?;
     let Some(found) = devices.iter().find(|found| found.path == device) else {
-        return Err(mapping(format!(
+        return Err(format!(
             "the schematic of {} has no device {}",
             module.name,
             quoted(device)
-        )));
+        ));
     };
-    let Some(net) = found.device.nets.get(pin.position()).cloned() else {
-        return Err(mapping(format!(
-            "{device} of the schematic of {} has no {}",
-            module.name,
-            pin.word()
-        )));
+    let Some(net) = found.device.nets.get(position).cloned() else {
+        return Err(format!(
+            "{device} of the schematic of {} has no {word}",
+            module.name
+        ));
     };
+    let nets = &found.device.nets;
+    // A drain or a source of a device whose drain and source share a net,
+    // where `apart` asks it told apart: every finger has both on the net.
+    if apart && matches!(position, 0 | 2) && nets.first() == nets.get(2) {
+        return Err(format!(
+            "{device}'s drain and source are both on {net}, so that a finger's channel pin on it \
+             may be either, which the extraction doesn't say"
+        ));
+    }
     let flat_nets = net_names::flat_nets(schematic).map_err(schematic_words)?;
     let named = Named {
         cards,
@@ -486,74 +522,122 @@ fn search(
         let place = format!("the place of {device}'s finger {card_name}");
         let ofs = &of_card[card_name];
         if ofs.len() > 1 {
-            return Err(mapping(format!(
+            return Err(format!(
                 "{} places of {} name {card_name} (`Place.instance`), as a finger of {}, so \
                  which device it is a finger of isn't known",
                 ofs.len(),
                 module.name,
                 listed(&ofs.iter().map(|of| (*of).to_string()).collect::<Vec<_>>())
-            )));
+            ));
         }
         let Some(&at) = at_card.get(card_name) else {
-            return Err(mapping(format!(
+            return Err(format!(
                 "{place} (`Place.instance`) names a card that {} lacks",
                 module.name
-            )));
+            ));
         };
-        let nets = match &cards[at].element {
+        let card_nets = match &cards[at].element {
             Some(card::Element::Device(found)) if found.nets.len() == 4 => &found.nets,
             _ => {
-                return Err(mapping(format!(
+                return Err(format!(
                     "{place} (`Place.instance`) names no MOSFET's card of four terminals"
-                )));
+                ));
             }
         };
         let net_of = |node: &str| net_names::net(node, &flat_nets);
-        let position = match pin {
-            Pin::Gate => {
-                let node = &nets[pin.position()];
+        let at_terminal = match position {
+            // A gate and a body by their position.
+            1 | 3 => {
+                let node = &card_nets[position];
                 if net_of(node) != net {
-                    return Err(mapping(format!(
-                        "{place} names a card whose gate is on {node}, a node of {}, where \
-                         {device}'s gate is on {net}",
+                    return Err(format!(
+                        "{place} names a card whose {word} is on {node}, a node of {}, where \
+                         {device}'s {word} is on {net}",
                         net_of(node)
-                    )));
+                    ));
                 }
-                pin.position()
+                position
             }
-            Pin::Drain | Pin::Source => {
+            // A drain or a source by net.
+            _ => {
                 let on: Vec<usize> = [0, 2]
                     .into_iter()
-                    .filter(|&position| net_of(&nets[position]) == net)
+                    .filter(|&channel| net_of(&card_nets[channel]) == net)
                     .collect();
                 match on.as_slice() {
-                    [position] => *position,
+                    [channel] => *channel,
                     [] => {
-                        return Err(mapping(format!(
+                        return Err(format!(
                             "{place} names a card with neither its drain nor its source on \
-                             {net}, where {device}'s {} is",
-                            pin.word()
-                        )));
+                             {net}, where {device}'s {word} is"
+                        ));
                     }
                     _ => {
-                        return Err(mapping(format!(
+                        return Err(format!(
                             "{place} names a card with both its drain and its source on {net}, \
-                             so which of them is {device}'s {} isn't known",
-                            pin.word()
-                        )));
+                             so which of them is {device}'s {word} isn't known"
+                        ));
                     }
                 }
             }
         };
-        fingers.insert((at, position));
+        fingers.insert((at, at_terminal));
     }
     if fingers.is_empty() {
-        return Err(mapping(format!(
+        return Err(format!(
             "no place of {}, a block extracted from its layout, names a card as a finger of \
-             {device} (`Place.device`), so the break finds none of its fingers",
+             {device} (`Place.device`), so {finder} finds none of its fingers",
             module.name
-        )));
+        ));
     }
+    Ok(Mapped {
+        cards,
+        net,
+        flat_nets,
+        named,
+        fingers,
+    })
+}
+
+/// The pins of the fingers of the terminal at `position` of `device`, a
+/// MOSFET's drain, gate, source or body (0 to 3), in `module`, a module of
+/// cards extracted from a layout of `schematic`, whose fingers `places`
+/// name, as a break after layout finds them ([`cut`]), each its card's
+/// position among the cards and its terminal's among the card's nets, in
+/// their order: what a look's meter after layout meters
+/// (proposals/looks.md, "A device's terminal current"). Refuses what the
+/// break's mapping refuses, and a drain or a source of a device whose drain
+/// and source share a net, which no finger's pins tell apart.
+pub fn fingers(
+    module: &Module,
+    schematic: &Package,
+    places: Option<&[(&str, &str)]>,
+    device: &str,
+    position: usize,
+) -> Result<Vec<(usize, usize)>, String> {
+    Ok(mapped(module, schematic, places, device, position, true)?
+        .fingers
+        .into_iter()
+        .collect())
+}
+
+/// The cut of [`cut`], or why there is none, of no suggestion.
+fn search(
+    module: &Module,
+    schematic: &Package,
+    places: Option<&[(&str, &str)]>,
+    device: &str,
+    pin: Pin,
+) -> Result<Cut, Refusal> {
+    let Mapped {
+        cards,
+        net,
+        flat_nets,
+        named,
+        fingers,
+        ..
+    } = mapped(module, schematic, places, device, pin.position(), false)
+        .map_err(Refusal::Mapping)?;
 
     // The net's wiring.
     let is_on = |node: &str| -> bool { net_names::net(node, &flat_nets) == net };

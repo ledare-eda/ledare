@@ -38,22 +38,29 @@ impl Term {
         self.name.contains('/')
     }
 
-    /// The label of its vector in a plot of a simulation that `labels`
-    /// binds: a fixture's net's voltage, a voltage source's current, or of a
+    /// The labels of its vectors in a plot of a simulation that `labels`
+    /// binds: a fixture's net's voltage, a voltage source's current, of a
     /// net inside the block a probe's voltage, by the probe as its type
     /// spells it, or else a look's save's, by the save as the look spells
-    /// it; or why the simulation saves none.
-    pub fn label<'l>(&self, labels: &'l Labels) -> Result<&'l str, String> {
+    /// it, each one vector; and of a device's terminal, the currents of the
+    /// meters that a look's own pool adds of its pins, whose sum it is
+    /// (proposals/looks.md, step 15); or why the simulation saves none.
+    pub fn labels<'l>(&self, labels: &'l Labels) -> Result<Labelled<'l>, String> {
         match (self.word, self.inside()) {
-            (VOLTAGE, false) => labels.net(&self.name),
-            (VOLTAGE, true) => labels.inside(&self.name),
-            (CURRENT, false) => labels.source(&self.name),
-            _ => Err(format!(
-                "{} reads the current into a device's terminal, which no test's pool saves",
-                self.column()
-            )),
+            (VOLTAGE, false) => labels.net(&self.name).map(Labelled::One),
+            (VOLTAGE, true) => labels.inside(&self.name).map(Labelled::One),
+            (CURRENT, false) => labels.source(&self.name).map(Labelled::One),
+            _ => labels.meter(&self.name).map(Labelled::Sum),
         }
     }
+}
+
+/// The vectors that a term reads of a plot: one, or of a device's terminal
+/// that a look meters, its pins' meters', whose sum it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Labelled<'l> {
+    One(&'l str),
+    Sum(&'l [String]),
 }
 
 /// What a look can do of a net inside the block that a call's type doesn't
@@ -66,6 +73,19 @@ pub fn unsaved(own: bool) -> &'static str {
         "the look's own pool saves each net inside the block that a query's columns read, so this pool was planned of another look: build the look's pool again"
     } else {
         "a query that simulates saves it: query the test's measure with simulate"
+    }
+}
+
+/// What a look can do of a device's terminal that a call's simulation
+/// doesn't meter, as the check and the tables say it: of a test's query, a
+/// query that simulates can meter it; of a query that simulates, `own`,
+/// whose pool meters each terminal that the query's columns read
+/// (proposals/looks.md, step 15), the pool is another look's.
+pub fn unmetered(own: bool) -> &'static str {
+    if own {
+        "the look's own pool meters each device's terminal that a query's columns read, so this pool was planned of another look: build the look's pool again"
+    } else {
+        "a query that simulates meters it: query the test's measure with simulate"
     }
 }
 
