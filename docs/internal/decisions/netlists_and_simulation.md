@@ -1151,11 +1151,14 @@ contents that the record hashes, refusing a link, a foreign file or a changed
 one; so an agent's files, an earlier run's kept to compare or one of its own
 under a tool output's name, are never removed or converted as the new run's.
 Each file is recorded pending before it is created and hashed once whole, and a
-pending file is removed whatever it holds, so that a run that an agent's loop
-kills leaves nothing that blocks the next; a signal that ends the program kills
-ngspice's group first. It refuses an unpadded plot, whose values no header ties
-to their vectors, rather than put a value in another vector's column. The
-program is built per PDK by `ngspice_simulator`
+pending file is removed whatever it holds, and the record is written to a
+temporary file that is renamed over it, never torn, so that a run that an
+agent's loop kills leaves nothing that blocks the next. SIGINT, SIGTERM and
+SIGHUP, as Ctrl-C and a shell's timeout send, kill ngspice's group before the
+program ends; SIGKILL can't be caught, and leaves ngspice to finish its deck,
+though the next run still proceeds. It refuses an unpadded plot, whose values no
+header ties to their vectors, rather than put a value in another vector's
+column. The program is built per PDK by `ngspice_simulator`
 (ledare/toolbox/ngspice/defs.bzl), with the runfiles paths of the bundled
 ngspice and the PDK's sets of models, so that building it brings the models to
 disk however a cache answered the pools; a pool's requests that a cache answered

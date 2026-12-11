@@ -63,6 +63,12 @@ pub const OUTPUT: &str = "out";
 /// two spaces and its name.
 pub const RECORD: &str = ".written";
 
+/// The file, in [`OUTPUT`], that the program writes the record to before it
+/// renames it over the record, so that a run cut short leaves the record
+/// whole, the earlier or the later; one that a run cut short leaves is the
+/// program's, which the next run removes whatever it holds.
+pub const RECORD_TEMPORARY: &str = ".written.new";
+
 /// What the record gives in place of a file's SHA-256 before the file is
 /// whole: a file that the next run removes whatever it holds.
 pub const PENDING: &str = "pending";
@@ -214,7 +220,12 @@ fn is_error(line: &str) -> bool {
 /// Whether `name` is a plain file's name, of no directory: what a record
 /// may name.
 fn plain(name: &str) -> bool {
-    !name.is_empty() && name != "." && name != ".." && !name.contains('/') && name != RECORD
+    !name.is_empty()
+        && name != "."
+        && name != ".."
+        && !name.contains('/')
+        && name != RECORD
+        && name != RECORD_TEMPORARY
 }
 
 /// The program's record in `output` of what it wrote, each file's name and
@@ -272,7 +283,7 @@ fn emptied(output: &Path) -> io::Result<()> {
     let mut foreign = Vec::new();
     for entry in fs::read_dir(output)? {
         let name = entry?.file_name().to_string_lossy().into_owned();
-        if name != RECORD && !named.contains(name.as_str()) {
+        if name != RECORD && name != RECORD_TEMPORARY && !named.contains(name.as_str()) {
             foreign.push(name);
         }
     }
@@ -316,6 +327,10 @@ fn emptied(output: &Path) -> io::Result<()> {
             _ => {}
         }
     }
+    match fs::remove_file(output.join(RECORD_TEMPORARY)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
     match fs::remove_file(output.join(RECORD)) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
@@ -323,13 +338,17 @@ fn emptied(output: &Path) -> io::Result<()> {
 }
 
 /// Records that the program wrote each file of `written` in `output`, with
-/// its contents' SHA-256.
+/// its contents' SHA-256, or as pending: written whole to
+/// [`RECORD_TEMPORARY`] and renamed over the record, so that a signal leaves
+/// one record or the other, never one torn.
 fn record(output: &Path, written: &[(String, String)]) -> io::Result<()> {
     let text: String = written
         .iter()
         .map(|(name, hash)| format!("{hash}  {name}\n"))
         .collect();
-    fs::write(output.join(RECORD), text)
+    let temporary = output.join(RECORD_TEMPORARY);
+    fs::write(&temporary, text)?;
+    fs::rename(&temporary, output.join(RECORD))
 }
 
 /// The process group of the ngspice that a run waits for, which a signal

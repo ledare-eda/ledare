@@ -524,9 +524,9 @@ name in `out/`, or where `out` is a link: move your own files elsewhere. Each
 file is recorded as pending before the program creates it, and its hash only
 once it is whole, so a run cut short, by Ctrl-C, a shell's timeout or `kill`,
 leaves nothing that the next run refuses: it removes a pending file whatever it
-holds. It removes no file outside `out/`, so an earlier run's raw and Arrow
-files that you keep beside the deck, as `reference.raw` for the deck to `load`,
-stay as they are.
+holds, as it does the record's temporary file, `out/.written.new`. It removes no
+file outside `out/`, so an earlier run's raw and Arrow files that you keep
+beside the deck, as `reference.raw` for the deck to `load`, stay as they are.
 
 A run that SIGINT, SIGTERM or SIGHUP ends, as Ctrl-C and a shell's timeout send,
 kills ngspice and every process that it started first. ngspice runs in a process
@@ -550,6 +550,9 @@ it, and converts into `out/` what the run wrote:
   `set appendwrite` writes, had this run's plots appended after an earlier
   run's: only those are converted, each by its index in the file, as
   `combined.2.arrow`, and the program says which plots were an earlier run's.
+
+The program tracks the run's directory alone: a raw file that a deck writes
+after it changes directory, with `cd`, is neither tracked nor converted.
 
 The columns are ngspice's vectors by ngspice's names (`time`, `v(out)`,
 `i(vvdd)`), with no units, and a complex plot's are two columns of each vector,

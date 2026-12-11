@@ -688,6 +688,14 @@ fn a_run_removes_from_its_output_only_what_it_wrote_there_unchanged() {
     fs::write(directory.join(OUTPUT).join("half.arrow"), b"half written").unwrap();
     run(&ngspice, &directory, None).unwrap();
     assert!(!directory.join(OUTPUT).join("half.arrow").exists());
+    // The record's temporary file, which a run cut short while it wrote the
+    // record leaves, whatever it holds.
+    let directory = ready("record_temporary");
+    let temporary = directory.join(OUTPUT).join(".written.new");
+    fs::write(&temporary, b"a record half writ").unwrap();
+    run(&ngspice, &directory, None).unwrap();
+    assert!(!temporary.exists());
+    assert!(directory.join(OUTPUT).join(".written").is_file());
     // A file of yours under the name of one that it wrote.
     let directory = ready("record_replaced");
     fs::write(directory.join(OUTPUT).join("op.arrow"), b"mine").unwrap();
