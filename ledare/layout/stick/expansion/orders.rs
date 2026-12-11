@@ -2576,8 +2576,8 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// The via slots of stepped via stacks on `id` (a wire or track):
-    /// `(low_via, high_via, bottom_layer)`.
+    /// The via slots of stepped via stacks on `id` (a wire or track), each
+    /// with its lower via's bottom and middle metals (`run::SteppedSlots`).
     fn stepped_vias(&self, id: Id) -> Vec<run::SteppedSlots> {
         match &self.variant.thing(id).def {
             Def::Wire(_) => self

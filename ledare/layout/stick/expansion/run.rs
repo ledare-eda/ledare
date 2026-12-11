@@ -155,13 +155,6 @@ struct Stop {
     mark: Option<(usize, bool)>,
 }
 
-/// What a run made: its stops' nodes left to right, a continued rail pin's
-/// by the pin at its left end, or at its right end where it has none; its
-/// pieces left to right, each with its left node and its right node,
-/// whatever its direction; the nodes on its metal, its stops, its landings
-/// and its continued rails' end pins; and of those, the pins of a row's
-/// contacts on its own metal, each with its band, which a piece of it
-/// lands on, on a pin's metal, as no via does.
 /// A stepped via stack's via slots on a run: `low_via`, which joins
 /// `bottom` to `mid`, and `high_via`, which joins `mid` to the run's metal.
 #[derive(Clone)]
@@ -172,6 +165,13 @@ pub(super) struct SteppedSlots {
     pub mid: String,
 }
 
+/// What a run made: its stops' nodes left to right, a continued rail pin's
+/// by the pin at its left end, or at its right end where it has none; its
+/// pieces left to right, each with its left node and its right node,
+/// whatever its direction; the nodes on its metal, its stops, its landings
+/// and its continued rails' end pins; and of those, the pins of a row's
+/// contacts on its own metal, each with its band, which a piece of it
+/// lands on, on a pin's metal, as no via does.
 pub(super) struct Made {
     pub stops: Vec<String>,
     pub pieces: Vec<(String, String, String)>,

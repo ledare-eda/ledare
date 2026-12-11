@@ -102,10 +102,11 @@ fn finished(label: &str, lowered: &mut LoweredFixture, expanded: &Expanded) {
 }
 
 /// That the shapes of `lowered`'s cell short no two nets, that of each net
-/// that the routing drew, its routed metal stands in one piece, and that of
-/// each net with a site of `expanded`'s, that piece joins metal of the net
-/// that the rows drew. The fixtures leave other pieces of their nets open,
-/// which a check of the whole cell would report.
+/// that the routing drew, its routed metal stands in one piece, and that
+/// each site of `expanded`'s has metal of its own that touches metal of its
+/// net that the rows drew, so that the piece joins the row's metal at each
+/// site. The fixtures leave other pieces of their nets open, which a check
+/// of the whole cell would report.
 fn joined(label: &str, lowered: &LoweredFixture, expanded: &Expanded) {
     let tech = &lowered.inputs.tech;
     let rect = |s: &cell_rust_proto::ledare::Shape| {
@@ -139,23 +140,6 @@ fn joined(label: &str, lowered: &LoweredFixture, expanded: &Expanded) {
         .map(|s| (s.net.as_str(), s.layer.as_str(), rect(s)))
         .collect();
     let nets: std::collections::BTreeSet<&str> = routed.iter().map(|(n, _, _)| *n).collect();
-    let stacked: std::collections::BTreeSet<&str> = lowered
-        .drawn
-        .shapes
-        .iter()
-        .filter(|o| {
-            sites(expanded)
-                .iter()
-                .any(|(site, _)| o.owner.starts_with(&format!("{site}.")))
-        })
-        .filter_map(|o| o.shape.as_option())
-        .map(|s| s.net.as_str())
-        .filter(|n| !n.is_empty())
-        .collect();
-    assert!(
-        sites(expanded).is_empty() || !stacked.is_empty(),
-        "{label}: no shape of a site's"
-    );
     for net in nets {
         let of_net = |cut: bool| -> Vec<spacing::Shape<'_>> {
             cell.iter()
@@ -182,13 +166,30 @@ fn joined(label: &str, lowered: &LoweredFixture, expanded: &Expanded) {
             "{label}: {net}'s routed metal in {} pieces",
             routed_roots.len()
         );
-        if !stacked.contains(net) {
-            continue;
-        }
-        let root = *routed_roots.first().expect("one root");
+    }
+    let is_routed = |c: &spacing::Shape<'_>| {
+        routed
+            .iter()
+            .any(|(n, l, r)| *n == c.net && *l == c.layer && *r == c.rect)
+    };
+    for (site, _) in sites(expanded) {
+        let own: Vec<&cell_rust_proto::ledare::Shape> = lowered
+            .drawn
+            .shapes
+            .iter()
+            .filter(|o| o.owner.starts_with(&format!("{site}.")))
+            .filter_map(|o| o.shape.as_option())
+            .filter(|s| !s.net.is_empty() && tech.is_conductor(&s.layer))
+            .collect();
+        assert!(!own.is_empty(), "{label}: no metal of {site}'s");
         assert!(
-            (0..conductors.len()).any(|i| !is_routed(&conductors[i]) && parts.root(i) == root),
-            "{label}: {net}'s routed metal joins none of the rows' metal"
+            own.iter().any(|s| {
+                let at = rect(s);
+                cell.iter().any(|c| {
+                    c.net == s.net && c.layer == s.layer && !is_routed(c) && c.rect.touches(&at)
+                })
+            }),
+            "{label}: {site}'s metal touches none of the rows' metal"
         );
     }
 }
