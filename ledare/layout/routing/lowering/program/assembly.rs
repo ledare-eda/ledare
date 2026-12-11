@@ -2777,6 +2777,27 @@ enum Outcome {
     Explained(Option<RuledOut>),
 }
 
+/// Technology stack and placed-pin net context for evaluating effective
+/// `no_end_pads` releases on site alternatives (`sites::ReleaseContext`).
+pub fn release_context<'a>(
+    tech: &'a Tech,
+    pins: &'a Ordered<String, Shape>,
+) -> sites::ReleaseContext<'a> {
+    let layout = &tech.pdk().layout;
+    sites::ReleaseContext {
+        cuts: layout
+            .cuts
+            .iter()
+            .map(|c| (c.below.as_slice(), c.above.as_str()))
+            .collect(),
+        metals: &layout.metals,
+        pin_nets: pins
+            .iter()
+            .map(|(name, shape)| (name.as_str(), shape.net.as_str()))
+            .collect(),
+    }
+}
+
 pub mod site_decide;
 pub mod site_diagnosis;
 mod site_locals;

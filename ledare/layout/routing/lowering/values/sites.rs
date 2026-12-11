@@ -738,6 +738,52 @@ fn orbits(graph: &Graph, index: &HashMap<&str, usize>) -> Result<Vec<Orbit>, Str
     Ok(found)
 }
 
+/// Technology stack and placed-pin net context for evaluating effective
+/// `no_end_pads` releases on a candidate via in [`Sites::excluded`],
+/// [`Sites::orbit_excluded`], and [`materialized`].
+#[derive(Clone, Debug)]
+pub struct ReleaseContext<'a> {
+    /// Cut steps `(below, above)` from the PDK descriptor (`LayoutRules.cuts`).
+    pub cuts: Vec<(&'a [String], &'a str)>,
+    /// Metal layer names from the PDK descriptor (`LayoutRules.metals`).
+    pub metals: &'a [String],
+    /// Placed pin nets by `Pin.source` name (`Request.pins`).
+    pub pin_nets: HashMap<&'a str, &'a str>,
+}
+
+impl ReleaseContext<'_> {
+    /// Metals of a via stack from `bottom` up to `top` (matching
+    /// `via_choices::released_metals`). Returns `None` if `cuts` has no chain
+    /// from `bottom` to `top`, so callers fall back to raw scope comparison.
+    fn stack_metals(&self, bottom: &str, top: &str) -> Option<BTreeSet<String>> {
+        let is_metal = |layer: &str| self.metals.iter().any(|m| m == layer);
+        let mut found = BTreeSet::new();
+        let mut layer = bottom;
+        let mut steps = 0;
+        while layer != top {
+            let (_, above) = self
+                .cuts
+                .iter()
+                .find(|(below, _)| below.iter().any(|b| b == layer))?;
+            if is_metal(layer) {
+                found.insert(layer.to_string());
+            }
+            if is_metal(above) {
+                found.insert((*above).to_string());
+            }
+            layer = above;
+            steps += 1;
+            if steps > self.cuts.len() {
+                return None;
+            }
+        }
+        if found.is_empty() && is_metal(bottom) {
+            found.insert(bottom.to_string());
+        }
+        Some(found)
+    }
+}
+
 /// The canonical end-pad release scope asked of a slot (`ReleaseScope`):
 /// `all` for every net and every layer, else the nets released on every layer,
 /// the layers released on every net, and the remaining specific `(net, layer)`
@@ -785,6 +831,20 @@ impl<'a> ReleaseScope<'a> {
             }
         }
     }
+
+    /// Layers of `stack` effectively released by this scope for a via of `net`.
+    fn effective_layers(&self, net: &str, stack: &BTreeSet<String>) -> BTreeSet<String> {
+        if self.all || self.nets.contains(net) {
+            return stack.clone();
+        }
+        stack
+            .iter()
+            .filter(|layer| {
+                self.layers.contains(layer.as_str()) || self.pairs.contains(&(net, layer.as_str()))
+            })
+            .cloned()
+            .collect()
+    }
 }
 
 /// The cuts that statements ask of a via by one of its names
@@ -797,11 +857,22 @@ struct CutsAsked<'a> {
     release: ReleaseScope<'a>,
 }
 
+/// What `stated_names` gathers from `stated`: each named via's cuts and
+/// per-via end-pad release, the global (`at`-empty) end-pad release scope,
+/// via-only references (`sided.via`), and other referenced names.
+type StatedNames<'a> = (
+    HashMap<&'a str, CutsAsked<'a>>,
+    ReleaseScope<'a>,
+    HashSet<&'a str>,
+    HashSet<&'a str>,
+);
+
 /// Each name that a statement of `stated` names, with what it asks of it:
-/// a via's cuts and release, a via-only reference (`sided.via`), or another
-/// relation (`stated_names`).
-fn stated_names(stated: &[Stated]) -> (HashMap<&str, CutsAsked<'_>>, HashSet<&str>, HashSet<&str>) {
+/// a via's cuts and release, global (`at`-empty) end-pad releases, a via-only
+/// reference (`sided.via`), or another relation (`stated_names`).
+fn stated_names(stated: &[Stated]) -> StatedNames<'_> {
     let mut cuts: HashMap<&str, CutsAsked<'_>> = HashMap::new();
+    let mut global_release = ReleaseScope::default();
     let mut via_only: HashSet<&str> = HashSet::new();
     let mut other: HashSet<&str> = HashSet::new();
     for s in stated {
@@ -817,11 +888,15 @@ fn stated_names(stated: &[Stated]) -> (HashMap<&str, CutsAsked<'_>>, HashSet<&st
                 }
             }
             Stated::Relaxation(r) if r.kind == Relaxed::NoEndPads => {
-                for v in &r.at {
-                    cuts.entry(v)
-                        .or_default()
-                        .release
-                        .record(&r.nets, &r.layers);
+                if r.at.is_empty() {
+                    global_release.record(&r.nets, &r.layers);
+                } else {
+                    for v in &r.at {
+                        cuts.entry(v)
+                            .or_default()
+                            .release
+                            .record(&r.nets, &r.layers);
+                    }
                 }
             }
             Stated::Sided(sided) => {
@@ -834,7 +909,7 @@ fn stated_names(stated: &[Stated]) -> (HashMap<&str, CutsAsked<'_>>, HashSet<&st
             _ => {}
         }
     }
-    (cuts, via_only, other)
+    (cuts, global_release, via_only, other)
 }
 
 impl<'g> Sites<'g> {
@@ -888,6 +963,131 @@ impl<'g> Sites<'g> {
         self.slots.get(name).copied()
     }
 
+    /// Infer the single net of `via_name` in `alternative` from `pin_nets`
+    /// (keyed by `Pin.source`) and `self.graph.exports`, walking undirected
+    /// connectivity across segments, accesses, and via `at`/`on` references in
+    /// `self.graph` and `alternative` (plus other sites' alternatives if the
+    /// direct component has no pin or export yet). Returns `None` if no unique
+    /// non-empty net can be inferred.
+    fn via_net<'a>(
+        &'a self,
+        site: usize,
+        alternative: &'a Alternative,
+        via_name: &'a str,
+        pin_nets: &HashMap<&str, &'a str>,
+    ) -> Option<&'a str> {
+        let mut adj: HashMap<&'a str, Vec<&'a str>> = HashMap::new();
+        let mut node_pin_net: HashMap<&'a str, &'a str> = HashMap::new();
+        let mut exported: HashMap<&'a str, BTreeSet<&'a str>> = HashMap::new();
+        let segments: HashMap<&'a str, (&'a str, &'a str)> = self
+            .graph
+            .segments
+            .iter()
+            .chain(&alternative.segments)
+            .map(|s| (s.name.as_str(), (s.start.as_str(), s.end.as_str())))
+            .collect();
+        for export in &self.graph.exports {
+            for item in std::iter::once(&export.segment).chain(&export.parts) {
+                if let Some(&(start, end)) = segments.get(item.as_str()) {
+                    exported.entry(start).or_default().insert(&export.net);
+                    exported.entry(end).or_default().insert(&export.net);
+                } else {
+                    exported
+                        .entry(item.as_str())
+                        .or_default()
+                        .insert(&export.net);
+                }
+            }
+        }
+        let add_nodes = |nodes: &'a [Node],
+                         adj: &mut HashMap<&'a str, Vec<&'a str>>,
+                         node_pin_net: &mut HashMap<&'a str, &'a str>| {
+            for n in nodes {
+                match &n.kind {
+                    Some(Kind::Via(v)) => {
+                        if let Some(at) = &v.at {
+                            adj.entry(&v.name).or_default().push(at);
+                            adj.entry(at).or_default().push(&v.name);
+                        }
+                        if let Some(on) = v.on.as_option() {
+                            for end in [on.first.as_str(), on.second.as_str()] {
+                                adj.entry(&v.name).or_default().push(end);
+                                adj.entry(end).or_default().push(&v.name);
+                            }
+                        }
+                    }
+                    Some(Kind::Pin(p)) => {
+                        if let Some(&net) = pin_nets.get(p.source.as_str()) {
+                            node_pin_net.insert(&p.name, net);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        };
+        for s in self.graph.segments.iter().chain(&alternative.segments) {
+            adj.entry(&s.start).or_default().push(&s.end);
+            adj.entry(&s.end).or_default().push(&s.start);
+        }
+        for a in self.graph.accesses.iter().chain(&alternative.accesses) {
+            adj.entry(&a.pin).or_default().push(&a.landing);
+            adj.entry(&a.landing).or_default().push(&a.pin);
+        }
+        add_nodes(&self.graph.nodes, &mut adj, &mut node_pin_net);
+        add_nodes(&alternative.nodes, &mut adj, &mut node_pin_net);
+        let walk = |adj: &HashMap<&'a str, Vec<&'a str>>,
+                    node_pin_net: &HashMap<&'a str, &'a str>|
+         -> BTreeSet<&'a str> {
+            let mut visited: HashSet<&'a str> = HashSet::new();
+            let mut stack = vec![via_name];
+            while let Some(cur) = stack.pop() {
+                if !visited.insert(cur) {
+                    continue;
+                }
+                if let Some(neighbors) = adj.get(cur) {
+                    stack.extend(neighbors.iter().copied());
+                }
+            }
+            let mut found: BTreeSet<&'a str> = visited
+                .iter()
+                .filter_map(|n| node_pin_net.get(n).copied())
+                .collect();
+            if found.is_empty() {
+                found = visited
+                    .iter()
+                    .filter_map(|n| exported.get(n))
+                    .flatten()
+                    .copied()
+                    .collect();
+            }
+            found
+        };
+        let mut found = walk(&adj, &node_pin_net);
+        if found.is_empty() && self.graph.sites.len() > 1 {
+            for (other_site, s) in self.graph.sites.iter().enumerate() {
+                if other_site == site {
+                    continue;
+                }
+                for alt in &s.alternatives {
+                    for seg in &alt.segments {
+                        adj.entry(&seg.start).or_default().push(&seg.end);
+                        adj.entry(&seg.end).or_default().push(&seg.start);
+                    }
+                    for acc in &alt.accesses {
+                        adj.entry(&acc.pin).or_default().push(&acc.landing);
+                        adj.entry(&acc.landing).or_default().push(&acc.pin);
+                    }
+                    add_nodes(&alt.nodes, &mut adj, &mut node_pin_net);
+                }
+            }
+            found = walk(&adj, &node_pin_net);
+        }
+        match found.iter().next().copied() {
+            Some(net) if found.len() == 1 && !net.is_empty() => Some(net),
+            _ => None,
+        }
+    }
+
     /// Why the alternative at place `k` of the site at place `site` is no
     /// choice, by what the graph and `stated` name of the site's slots
     /// (`excluded`), None where it is one: it binds no node to a slot that
@@ -897,8 +1097,17 @@ impl<'g> Sites<'g> {
     /// either axis, or of which they release the end pads of one alone
     /// (`no_end_pads(at = ...)`); or it makes an order of the graph's or a
     /// statement's of two items one node. One slot's cuts are the cuts of
-    /// the node that it binds, whatever the other slots bind.
-    pub fn excluded(&self, site: usize, k: usize, stated: &[Stated]) -> Option<String> {
+    /// the node that it binds, whatever the other slots bind. When `context`
+    /// supplies the PDK stack and placed pin nets, `no_end_pads` releases on
+    /// shared slots are compared by their effective released metals on the
+    /// candidate via's net and stack.
+    pub fn excluded(
+        &self,
+        site: usize,
+        k: usize,
+        stated: &[Stated],
+        context: Option<&ReleaseContext<'_>>,
+    ) -> Option<String> {
         let s = &self.graph.sites[site];
         let alternative = &s.alternatives[k];
         let of = || {
@@ -913,13 +1122,13 @@ impl<'g> Sites<'g> {
             .iter()
             .map(|b| (b.slot.as_str(), b.node.as_str()))
             .collect();
-        let (cuts, via_only, other) = stated_names(stated);
+        let (cuts, global_release, via_only, other) = stated_names(stated);
         let graph_named = self.graph_slot_names();
-        let vias: HashSet<&str> = alternative
+        let vias: HashMap<&str, &graph_rust_proto::ledare::routing::Via> = alternative
             .nodes
             .iter()
             .filter_map(|n| match &n.kind {
-                Some(Kind::Via(v)) => Some(v.name.as_str()),
+                Some(Kind::Via(v)) => Some((v.name.as_str(), v.as_ref())),
                 _ => None,
             })
             .collect();
@@ -936,7 +1145,7 @@ impl<'g> Sites<'g> {
             }
             if needs_via
                 && let Some(&node) = bound.get(slot.as_str())
-                && !vias.contains(node)
+                && !vias.contains_key(node)
             {
                 return Some(format!(
                     "{} binds {} to the slot {}, which a statement requires to be a via",
@@ -968,14 +1177,31 @@ impl<'g> Sites<'g> {
                     names_of(shared)
                 ));
             }
-            if asked.iter().any(|a| a.release != asked[0].release) {
-                return Some(format!(
-                    "{} binds {} to the slots {}, of which a statement releases the end pads of \
-                     some alone or with different net or layer scopes",
-                    of(),
-                    quoted(node),
-                    names_of(shared)
-                ));
+            if shared.len() > 1 {
+                let release_differs = if let Some(ctx) = context
+                    && let Some(via) = vias.get(node)
+                    && let Some(stack) = ctx.stack_metals(&via.bottom, &via.top)
+                    && let Some(net) = self.via_net(site, alternative, node, &ctx.pin_nets)
+                {
+                    let eff = |a: &CutsAsked<'_>| -> BTreeSet<String> {
+                        let mut layers = a.release.effective_layers(net, &stack);
+                        layers.extend(global_release.effective_layers(net, &stack));
+                        layers
+                    };
+                    let first = eff(asked[0]);
+                    asked[1..].iter().any(|a| eff(a) != first)
+                } else {
+                    asked.iter().any(|a| a.release != asked[0].release)
+                };
+                if release_differs {
+                    return Some(format!(
+                        "{} binds {} to the slots {}, of which a statement releases the end pads \
+                         of some alone or with different net or layer scopes",
+                        of(),
+                        quoted(node),
+                        names_of(shared)
+                    ));
+                }
             }
         }
         let resolve = |name: &str| -> String {
@@ -1069,12 +1295,18 @@ impl<'g> Sites<'g> {
     /// Why the orbit at place `orbit`'s alternative at place `k` is no
     /// choice (`orbit_excluded`): the first of its sites' alternatives that
     /// is none (`excluded`), None where each is one.
-    pub fn orbit_excluded(&self, orbit: usize, k: usize, stated: &[Stated]) -> Option<String> {
+    pub fn orbit_excluded(
+        &self,
+        orbit: usize,
+        k: usize,
+        stated: &[Stated],
+        context: Option<&ReleaseContext<'_>>,
+    ) -> Option<String> {
         let o = &self.orbits[orbit];
         o.sites
             .iter()
             .zip(&o.alternatives[k])
-            .find_map(|(&s, &a)| self.excluded(s, a, stated))
+            .find_map(|(&s, &a)| self.excluded(s, a, stated, context))
     }
 
     /// The choice of every site of the orbit at place `orbit` that its
@@ -1123,8 +1355,9 @@ pub fn materialized(
     stated: &[Stated],
     choices: &[(String, String)],
     complete: bool,
+    context: Option<&ReleaseContext<'_>>,
 ) -> Result<(Graph, Vec<Stated>), String> {
-    let (cuts, via_only, other) = stated_names(stated);
+    let (cuts, _, via_only, other) = stated_names(stated);
     for name in cuts
         .keys()
         .copied()
@@ -1162,7 +1395,7 @@ pub fn materialized(
         if chosen[s].replace(k).is_some() {
             return Err(format!("the choice of site {}: comes twice", quoted(site)));
         }
-        if let Some(why) = sites.excluded(s, k, stated) {
+        if let Some(why) = sites.excluded(s, k, stated, context) {
             return Err(format!("the choice of site {}: {why}", quoted(site)));
         }
     }
@@ -1460,7 +1693,7 @@ pub fn materialize(
     let sites = checked(graph)?;
     let choices: Vec<(String, String)> =
         chosen.iter().map(|(s, a)| (s.clone(), a.clone())).collect();
-    materialized(&sites, stated, &choices, true)
+    materialized(&sites, stated, &choices, true, None)
 }
 
 #[cfg(test)]

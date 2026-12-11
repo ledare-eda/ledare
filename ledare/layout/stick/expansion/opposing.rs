@@ -438,6 +438,7 @@ impl Expander<'_> {
     fn stack_layers(&self, bottom: &str, top: &str) -> BTreeSet<String> {
         match (self.metal(bottom), self.metal(top)) {
             (Some(x), Some(y)) => self.metals[x.min(y)..=x.max(y)].iter().cloned().collect(),
+            (None, Some(y)) => self.metals[..=y].iter().cloned().collect(),
             _ => [bottom.to_string(), top.to_string()].into(),
         }
     }

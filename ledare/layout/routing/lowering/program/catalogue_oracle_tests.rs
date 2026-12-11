@@ -29,12 +29,13 @@ use graph_rust_proto::ledare::routing::correspondence::Transform;
 use graph_rust_proto::ledare::routing::segment::Direction;
 use lowering_rust_proto::ledare::lowering;
 use metric::Limits;
-use passes::{Lowered, Stopped, first};
+use passes::{Lowered, Stopped, first, release_context};
 use placed_rust_proto::ledare::rows as placed;
 use results::Drawn;
 use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as StatementKind;
 use statements_rust_proto::ledare::two_cuts::Axis as CutsAxis;
 use statements_rust_proto::ledare::{Statement, TwoCuts};
+use tech::Tech;
 use traces::Untraced;
 
 #[path = "../testing/request_testing.rs"]
@@ -339,10 +340,13 @@ fn outcome(request: &request::Request) -> Outcome {
 fn lowered_plain(m: &lowering::Request, choice: &[(String, String)]) -> Outcome {
     let req = request_testing::request(m);
     let checked = sites::checked(&req.graph).expect("valid sites");
-    let (graph, stated) = match sites::materialized(&checked, &req.stated, choice, true) {
-        Ok(materialized) => materialized,
-        Err(why) => return Outcome::BranchRejected(format!("materialized: {why}")),
-    };
+    let tech = Tech::new(req.rules.clone()).expect("valid rules");
+    let release = release_context(&tech, &req.pins);
+    let (graph, stated) =
+        match sites::materialized(&checked, &req.stated, choice, true, Some(&release)) {
+            Ok(materialized) => materialized,
+            Err(why) => return Outcome::BranchRejected(format!("materialized: {why}")),
+        };
     assert!(graph.sites.is_empty());
     outcome(&request::Request {
         graph,

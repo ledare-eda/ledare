@@ -1176,3 +1176,39 @@ fn a_mirror_x_opens_an_aligned_pair_whose_image_alone_is_crowded() {
         assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
     }
 }
+
+#[test]
+fn out_of_stack_no_end_pads_keeps_shared_via_alternatives_through_lowering() {
+    // A one-sided `no_end_pads(layers = ["m3"], at = [u])` on an m1-m2 pair
+    // has no effect on the via stack. For an aligned pair (0 nm), expansion
+    // keeps one plain shared via and lowering draws it; for a tight offset
+    // pair (260 nm, where two_vias cannot fit), expansion and lowering's
+    // `Sites::excluded` both keep the single-via reach alternatives so the
+    // pair draws with a shared via and passes DRC on both PDKs.
+    let wire = "wire(\"g\", c, u := gate(upper, \"g\"), gate(lower, \"g\"))";
+    let stmts = "        no_end_pads(layers = [\"m3\"], at = [u], why = \"above stack\"),\n";
+    let text = diagram("MSA MG1", "MSB MG0", COLUMN, &track(wire), "", stmts);
+    for pdk in PDKS {
+        // Aligned (offset = 0): stays one plain shared via, zero sites.
+        let label = format!("{pdk} out-of-stack no_end_pads aligned");
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place(&tag, pdk, &text, &two_rows(0, false), &[]);
+        let (chosen, constructions, lowered) = drawn_whole(&label, placed);
+        assert!(constructions.is_empty(), "{label}: {constructions:?}");
+        assert!(chosen.is_empty(), "{label}: {chosen:?}");
+        assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+
+        // Tight offset (260 nm): single-via reach stays eligible and is chosen.
+        let label = format!("{pdk} out-of-stack no_end_pads offset");
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place(&tag, pdk, &text, &two_rows(260, false), &[]);
+        let (chosen, constructions, lowered) = drawn_whole(&label, placed);
+        assert_eq!(constructions.len(), 1, "{label}: {constructions:?}");
+        assert_eq!(chosen.len(), 1, "{label}: {chosen:?}");
+        assert!(
+            chosen[0].1.starts_with("reach_"),
+            "{label}: expected single-via reach alternative, got {chosen:?}"
+        );
+        assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+    }
+}

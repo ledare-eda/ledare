@@ -1,19 +1,21 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
+use std::collections::HashMap;
+
 use buffa::MessageField;
 use exact::Ordered;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
 use graph_rust_proto::ledare::routing::{
     Alternative, AlternativeImage, CopperGroup, Correspondence, CoverEdge, CoverRect, Distance,
-    Graph, HeadPairs, Junction, Landing, NativeAccess, Node, Pair, Pin, SameMetal, Segment, Site,
-    SiteImage, SlotBinding, SpatialOrder, Via, Within,
+    Export, Graph, HeadPairs, Junction, Landing, NativeAccess, Node, Pair, Pin, SameMetal, Segment,
+    Site, SiteImage, SlotBinding, SpatialOrder, Via, Within,
 };
 use statements::{
     Axis, Ordered as StatedOrder, Relation, Relaxation, Relaxed, Sided, SingleCuts, Stated, TwoCuts,
 };
 
-use super::{Orbit, binary, checked, materialize, materialized, node_name};
+use super::{Orbit, ReleaseContext, binary, checked, materialize, materialized, node_name};
 
 fn pin(name: &str) -> Node {
     Node {
@@ -542,8 +544,8 @@ fn checked_filters_inconsistent_orbit_alternatives_and_refuses_when_none_remain(
     assert_eq!(sm.orbits.len(), 1);
     assert_eq!(sm.orbits[0].sites, vec![0]);
     assert_eq!(sm.orbits[0].alternatives, vec![vec![0], vec![1]]);
-    assert!(materialized(&sm, &[], &[("s".into(), "aligned".into())], true).is_ok());
-    assert!(materialized(&sm, &[], &[("s".into(), "reach_upper".into())], true).is_err());
+    assert!(materialized(&sm, &[], &[("s".into(), "aligned".into())], true, None).is_ok());
+    assert!(materialized(&sm, &[], &[("s".into(), "reach_upper".into())], true, None).is_err());
 }
 
 fn single(at: &[&str]) -> Stated {
@@ -584,7 +586,7 @@ fn ordered(first: &str, second: &str) -> Stated {
 fn an_alternative_is_no_choice_where_the_graph_or_a_statement_asks_what_it_cant_give() {
     let graph = one_site();
     let sites = checked(&graph).expect("checked");
-    let excluded = |k: usize, stated: &[Stated]| sites.excluded(0, k, stated);
+    let excluded = |k: usize, stated: &[Stated]| sites.excluded(0, k, stated, None);
     // Named by nothing, every alternative is a choice.
     assert_eq!(
         (excluded(0, &[]), excluded(1, &[]), excluded(2, &[])),
@@ -663,14 +665,14 @@ fn an_alternative_is_no_choice_where_the_graph_or_a_statement_asks_what_it_cant_
     });
     let sites = checked(&graph).expect("checked");
     assert_eq!(
-        sites.excluded(0, 0, &[]).as_deref(),
+        sites.excluded(0, 0, &[], None).as_deref(),
         Some(
             "site 's''s alternative 'aligned' makes the order 'o' of 's.upper_via', 's.lower_via' \
              an order of one node"
         )
     );
-    assert_eq!(sites.excluded(0, 1, &[]), None);
-    assert!(sites.excluded(0, 2, &[]).is_some());
+    assert_eq!(sites.excluded(0, 1, &[], None), None);
+    assert!(sites.excluded(0, 2, &[], None).is_some());
 }
 
 fn names(nodes: &[Node]) -> Vec<&str> {
@@ -719,7 +721,8 @@ fn materialized_graphs_take_the_chosen_alternatives_and_resolve_the_slots() {
         ("s".to_string(), "aligned".to_string()),
         ("t".to_string(), "aligned".to_string()),
     ];
-    let (plain, resolved) = materialized(&sites, &stated, &choices, true).expect("materialized");
+    let (plain, resolved) =
+        materialized(&sites, &stated, &choices, true, None).expect("materialized");
     assert!(plain.sites.is_empty());
     assert_eq!(
         names(&plain.nodes),
@@ -781,7 +784,8 @@ fn materialized_graphs_take_the_chosen_alternatives_and_resolve_the_slots() {
         ("s".to_string(), "two_vias".to_string()),
         ("t".to_string(), "two_vias".to_string()),
     ];
-    let (plain, resolved) = materialized(&sites, &stated, &choices, true).expect("materialized");
+    let (plain, resolved) =
+        materialized(&sites, &stated, &choices, true, None).expect("materialized");
     assert_eq!(plain.orders[0].items, ["s.vu", "t.vl"]);
     let pairs: Vec<(&str, &str)> = plain.correspondences[0]
         .pairs
@@ -827,7 +831,7 @@ fn a_graph_of_some_sites_drops_what_names_the_others_slots() {
     ];
     let sites = checked(&graph).expect("checked");
     // No site chosen: the graph without sites, as the lowering's base.
-    let (base, resolved) = materialized(&sites, &stated, &[], false).expect("the base");
+    let (base, resolved) = materialized(&sites, &stated, &[], false, None).expect("the base");
     assert!(base.orders.is_empty());
     // The sites left out stay, as the lowering reads the pins that they
     // reach; their items are none of the graph's.
@@ -853,6 +857,7 @@ fn a_graph_of_some_sites_drops_what_names_the_others_slots() {
         &stated,
         &[("t".to_string(), "two_vias".to_string())],
         false,
+        None,
     )
     .expect("t alone");
     assert!(some.orders.is_empty());
@@ -883,7 +888,7 @@ fn materialized_refuses_choices_that_draw_no_graph() {
             .iter()
             .map(|(s, a)| (s.to_string(), a.to_string()))
             .collect();
-        materialized(&sites, stated, &choices, complete).expect_err("a refusal")
+        materialized(&sites, stated, &choices, complete, None).expect_err("a refusal")
     };
     assert_eq!(
         refused(&[("x", "aligned")], &[], false),
@@ -1036,13 +1041,13 @@ fn excluded_catches_layer_asymmetric_release_duplicate_two_cuts_and_distance_or_
     ];
     assert!(
         sites
-            .excluded(0, 0, &dup_axes)
+            .excluded(0, 0, &dup_axes, None)
             .expect("aligned excluded")
             .contains("conflicting cuts")
     );
     assert!(
         sites
-            .excluded(0, 1, &dup_axes)
+            .excluded(0, 1, &dup_axes, None)
             .expect("two_vias also excluded on conflicting single-slot cuts")
             .contains("conflicting cuts")
     );
@@ -1065,27 +1070,27 @@ fn excluded_catches_layer_asymmetric_release_duplicate_two_cuts_and_distance_or_
     ];
     assert!(
         sites
-            .excluded(0, 0, &diff_layers)
+            .excluded(0, 0, &diff_layers, None)
             .expect("aligned excluded on different layers")
             .contains("different net or layer scopes")
     );
-    assert!(sites.excluded(0, 1, &diff_layers).is_none());
+    assert!(sites.excluded(0, 1, &diff_layers, None).is_none());
     let diff_nets = vec![
         release_on("s.upper_via", &["clk"], &["m2"]),
         release_on("s.lower_via", &["data"], &["m2"]),
     ];
     assert!(
         sites
-            .excluded(0, 0, &diff_nets)
+            .excluded(0, 0, &diff_nets, None)
             .expect("aligned excluded on different net filters")
             .contains("different net or layer scopes")
     );
-    assert!(sites.excluded(0, 1, &diff_nets).is_none());
+    assert!(sites.excluded(0, 1, &diff_nets, None).is_none());
     let same_layers = vec![
         release_on("s.upper_via", &["clk"], &["m2"]),
         release_on("s.lower_via", &["clk"], &["m2"]),
     ];
-    assert!(sites.excluded(0, 0, &same_layers).is_none());
+    assert!(sites.excluded(0, 0, &same_layers, None).is_none());
 
     // Stated::Sided collapsing via == other excludes aligned, keeps two_vias.
     let sided = vec![Stated::Sided(Sided {
@@ -1097,11 +1102,11 @@ fn excluded_catches_layer_asymmetric_release_duplicate_two_cuts_and_distance_or_
     })];
     assert!(
         sites
-            .excluded(0, 0, &sided)
+            .excluded(0, 0, &sided, None)
             .expect("aligned collapses sided")
             .contains("side of one node")
     );
-    assert!(sites.excluded(0, 1, &sided).is_none());
+    assert!(sites.excluded(0, 1, &sided, None).is_none());
 
     // Graph.distances collapsing first == second excludes aligned, keeps two_vias.
     let mut with_dist = one_site();
@@ -1114,11 +1119,11 @@ fn excluded_catches_layer_asymmetric_release_duplicate_two_cuts_and_distance_or_
     let dist_sites = checked(&with_dist).expect("checked");
     assert!(
         dist_sites
-            .excluded(0, 0, &[])
+            .excluded(0, 0, &[], None)
             .expect("aligned collapses distance")
             .contains("distance of one node")
     );
-    assert!(dist_sites.excluded(0, 1, &[]).is_none());
+    assert!(dist_sites.excluded(0, 1, &[], None).is_none());
 }
 
 #[test]
@@ -1153,7 +1158,7 @@ fn excluded_rejects_non_via_node_for_via_only_statement_slots() {
         ),
     ] {
         let why = sites
-            .excluded(0, j_alt, &[stmt])
+            .excluded(0, j_alt, &[stmt], None)
             .unwrap_or_else(|| panic!("{label} must exclude junction_alt"));
         assert!(
             why.contains("requires to be a via"),
@@ -1162,7 +1167,7 @@ fn excluded_rejects_non_via_node_for_via_only_statement_slots() {
     }
     // An order accepts non-via nodes, so junction_alt remains eligible.
     let order = ordered("s.upper_via", "w0");
-    assert!(sites.excluded(0, j_alt, &[order]).is_none());
+    assert!(sites.excluded(0, j_alt, &[order], None).is_none());
 }
 
 #[test]
@@ -1183,7 +1188,7 @@ fn materialized_drops_site_supplied_empty_correspondences_and_keeps_base_empty_o
         ("s".to_string(), "direct".to_string()),
         ("t".to_string(), "direct".to_string()),
     ];
-    let (plain, _) = materialized(&sites, &[], &choices, true).expect("materialized");
+    let (plain, _) = materialized(&sites, &[], &choices, true, None).expect("materialized");
     let names: Vec<&str> = plain
         .correspondences
         .iter()
@@ -1197,7 +1202,7 @@ fn materialized_drops_site_supplied_empty_correspondences_and_keeps_base_empty_o
         ("s".to_string(), "aligned".to_string()),
         ("t".to_string(), "aligned".to_string()),
     ];
-    let (plain_aligned, _) = materialized(&sites, &[], &aligned, true).expect("materialized");
+    let (plain_aligned, _) = materialized(&sites, &[], &aligned, true, None).expect("materialized");
     assert_eq!(plain_aligned.correspondences.len(), 2);
     assert_eq!(plain_aligned.correspondences[0].name, "c");
     assert_eq!(plain_aligned.correspondences[0].pairs.len(), 1);
@@ -1238,7 +1243,8 @@ fn checked_refuses_base_references_to_private_alternative_items_and_object_shado
             &sites,
             &[single(&["s.v"])],
             &[("s".into(), "aligned".into())],
-            true
+            true,
+            None,
         )
         .expect_err("statement naming private node")
         .contains("private item")
@@ -1264,4 +1270,103 @@ fn checked_refuses_base_references_to_private_alternative_items_and_object_shado
             .contains("collides with placed object")
     );
     assert!(sites.objects_checked(["row.m0"]).is_ok());
+}
+
+#[test]
+fn excluded_compares_effective_no_end_pads_on_via_net_and_stack() {
+    let graph = one_site();
+    let sites = checked(&graph).expect("checked");
+    let metals: Vec<String> = ["m1", "m2", "m3"].map(String::from).to_vec();
+    let cut_m1: Vec<String> = vec!["m1".into()];
+    let cut_m2: Vec<String> = vec!["m2".into()];
+    let ctx = ReleaseContext {
+        cuts: vec![(&cut_m1, "m2"), (&cut_m2, "m3")],
+        metals: &metals,
+        pin_nets: HashMap::from([("su", "tail"), ("sl", "tail")]),
+    };
+    let release = |at: &[&str], nets: &[&str], layers: &[&str]| {
+        Stated::Relaxation(Relaxation {
+            kind: Relaxed::NoEndPads,
+            nets: nets.iter().map(|s| (*s).to_string()).collect(),
+            layers: layers.iter().map(|s| (*s).to_string()).collect(),
+            at: at.iter().map(|s| (*s).to_string()).collect(),
+            why: "test".into(),
+        })
+    };
+
+    // Out-of-stack release (`m3` on an `m1`-`m2` via) on one slot leaves
+    // effective releases equal (`{}` == `{}`), so `aligned` stays eligible.
+    let out_of_stack = [release(&["s.upper_via"], &[], &["m3"])];
+    assert_eq!(sites.excluded(0, 0, &out_of_stack, Some(&ctx)), None);
+    // `direct` still fails because `s.upper_via` is named in `no_end_pads.at`.
+    assert!(sites.excluded(0, 2, &out_of_stack, Some(&ctx)).is_some());
+
+    // Other-net release on one slot also leaves effective releases equal.
+    let other_net = [release(&["s.upper_via"], &["vdd"], &["m2"])];
+    assert_eq!(sites.excluded(0, 0, &other_net, Some(&ctx)), None);
+
+    // Explicit `["m1", "m2"]` vs empty layers (all stack metals) are equal.
+    let equivalent = [
+        release(&["s.upper_via"], &[], &[]),
+        release(&["s.lower_via"], &["tail"], &["m1", "m2"]),
+    ];
+    assert_eq!(sites.excluded(0, 0, &equivalent, Some(&ctx)), None);
+
+    // Global (`at`-empty) release on `m2` + slot release on `m2` leaves both
+    // slots effectively releasing `{"m2"}`.
+    let global_same = [
+        release(&[], &["tail"], &["m2"]),
+        release(&["s.upper_via"], &[], &["m2"]),
+    ];
+    assert_eq!(sites.excluded(0, 0, &global_same, Some(&ctx)), None);
+
+    // Different effective in-stack layers still exclude `aligned` and allow
+    // `two_vias`.
+    for stated in [
+        vec![release(&["s.upper_via"], &[], &["m2"])],
+        vec![
+            release(&["s.upper_via"], &[], &["m1"]),
+            release(&["s.lower_via"], &[], &["m2"]),
+        ],
+        vec![
+            release(&[], &["tail"], &["m1"]),
+            release(&["s.upper_via"], &[], &["m2"]),
+        ],
+    ] {
+        assert!(
+            sites
+                .excluded(0, 0, &stated, Some(&ctx))
+                .expect("aligned excluded")
+                .contains("different net or layer scopes")
+        );
+        assert_eq!(sites.excluded(0, 1, &stated, Some(&ctx)), None);
+    }
+
+    // Export-backed net inference (no placed pin nets) also resolves the net.
+    let mut exported_graph = one_site();
+    exported_graph.exports.push(Export {
+        net: "tail".into(),
+        segment: "w".into(),
+        ..Default::default()
+    });
+    let exported_sites = checked(&exported_graph).expect("checked");
+    let no_pins = ReleaseContext {
+        cuts: ctx.cuts.clone(),
+        metals: ctx.metals,
+        pin_nets: HashMap::new(),
+    };
+    assert_eq!(
+        exported_sites.excluded(0, 0, &other_net, Some(&no_pins)),
+        None
+    );
+    assert!(
+        exported_sites
+            .excluded(
+                0,
+                0,
+                &[release(&["s.upper_via"], &["tail"], &["m2"])],
+                Some(&no_pins)
+            )
+            .is_some()
+    );
 }

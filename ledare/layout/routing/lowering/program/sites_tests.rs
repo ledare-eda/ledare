@@ -572,7 +572,9 @@ fn lowered(m: &lowering::Request) -> Result<Drawn, String> {
 fn lowered_plain(m: &lowering::Request, choice: &[(String, String)]) -> Result<Drawn, String> {
     let req = request_testing::request(m);
     let checked = sites::checked(&req.graph)?;
-    let (graph, stated) = sites::materialized(&checked, &req.stated, choice, true)?;
+    let tech = rules(&req).map_err(|e| format!("{e:?}"))?;
+    let release = assembly::release_context(&tech, &req.pins);
+    let (graph, stated) = sites::materialized(&checked, &req.stated, choice, true, Some(&release))?;
     assert!(graph.sites.is_empty());
     let plain = request::Request {
         graph,
@@ -1294,7 +1296,8 @@ fn a_census_that_cant_hold_offers_every_via_every_way() {
     });
     let req = request_testing::request(&m);
     let sites = sites::checked(&req.graph).expect("checked");
-    let (graph, stated) = sites::materialized(&sites, &req.stated, &[], false).expect("the base");
+    let (graph, stated) =
+        sites::materialized(&sites, &req.stated, &[], false, None).expect("the base");
     let base = Request {
         graph,
         stated,
@@ -1330,7 +1333,8 @@ fn a_census_that_cant_hold_offers_every_via_every_way() {
     one_cut(&mut once, "g", "c");
     let req = request_testing::request(&once);
     let sites = sites::checked(&req.graph).expect("checked");
-    let (graph, stated) = sites::materialized(&sites, &req.stated, &[], false).expect("the base");
+    let (graph, stated) =
+        sites::materialized(&sites, &req.stated, &[], false, None).expect("the base");
     let base = Request {
         graph,
         stated,
@@ -3995,8 +3999,11 @@ mod open_sites {
             .iter()
             .map(|(s, a)| (s.to_string(), a.to_string()))
             .collect();
+        let tech = rules(&req).expect("rules");
+        let release = assembly::release_context(&tech, &req.pins);
         let (graph, stated) =
-            sites::materialized(&checked, &req.stated, &choice, true).expect("materialized");
+            sites::materialized(&checked, &req.stated, &choice, true, Some(&release))
+                .expect("materialized");
         Request {
             graph,
             stated,

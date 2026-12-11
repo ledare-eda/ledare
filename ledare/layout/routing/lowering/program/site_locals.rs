@@ -559,11 +559,12 @@ pub(crate) fn local<S: Solver + Clone>(
             },
         )
     };
-    if let Some(why) = sites.orbit_excluded(orbit, k, &given.request.stated) {
+    let release = crate::release_context(given.tech, given.pins);
+    if let Some(why) = sites.orbit_excluded(orbit, k, &given.request.stated, Some(&release)) {
         return Ok(structural(why));
     }
     let (mut graph, stated) =
-        match sites::materialized(sites, &given.request.stated, &choice, false) {
+        match sites::materialized(sites, &given.request.stated, &choice, false, Some(&release)) {
             Ok(found) => found,
             Err(why) => return Ok(structural(why)),
         };

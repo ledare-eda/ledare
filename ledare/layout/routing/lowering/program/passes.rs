@@ -33,6 +33,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
+pub use assembly::release_context;
 use assembly::{Built, How};
 use exact::Ordered;
 use failures::{ConstraintFailure, Failure, InvalidKind, Lead, RefusedKind};
@@ -327,8 +328,15 @@ fn sites_first(
         .iter()
         .map(|(s, a)| (s.clone(), a.clone()))
         .collect();
-    let (plain_raw, plain_stated) =
-        sites::materialized(&checked, &request.stated, &chosen_pairs, true).map_err(refused)?;
+    let release = assembly::release_context(tech, &request.pins);
+    let (plain_raw, plain_stated) = sites::materialized(
+        &checked,
+        &request.stated,
+        &chosen_pairs,
+        true,
+        Some(&release),
+    )
+    .map_err(refused)?;
     let plain = Request {
         graph: plain_raw,
         stated: plain_stated,
@@ -435,7 +443,7 @@ fn sites_first(
 /// whose pairs only those would give.
 fn site_base(request: &Request, checked: &sites::Sites<'_>) -> Result<Request, Stopped> {
     let (mut base_raw, base_stated) =
-        sites::materialized(checked, &request.stated, &[], false).map_err(refused)?;
+        sites::materialized(checked, &request.stated, &[], false, None).map_err(refused)?;
     // Drop site-supplied correspondences whose pairs are currently empty only
     // because unchosen sites remain in `graph.sites` (leaving genuinely empty
     // non-site correspondences intact so `graph_rows::correspondences` still
@@ -1190,7 +1198,7 @@ pub fn drawing(
     // A graph of sites is drawn as the alternatives that the decision chose
     // make it, every value of the decision being of that graph's.
     let materialized: Request;
-    let given = if request.first.graph.sites.is_empty() {
+    let (given, tech) = if request.first.graph.sites.is_empty() {
         if let Some((site, _)) = decision.site_choices.iter().next() {
             return Err(refused(format!(
                 "{}: the decision chooses an alternative of site {}, of a graph with no sites: \
@@ -1199,7 +1207,7 @@ pub fn drawing(
                 quoted(site)
             )));
         }
-        &request.first
+        (&request.first, rules(&request.first)?)
     } else {
         let checked = sites::checked(&request.first.graph)
             .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
@@ -1209,26 +1217,33 @@ pub fn drawing(
                 Some(&request.native_rows),
             ))
             .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
+        let tech = rules(&request.first)?;
+        let release = assembly::release_context(&tech, &request.first.pins);
         let choices: Vec<(String, String)> = decision
             .site_choices
             .iter()
             .map(|(s, a)| (s.clone(), a.clone()))
             .collect();
-        let (graph, stated) = sites::materialized(&checked, &request.first.stated, &choices, true)
-            .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
+        let (graph, stated) = sites::materialized(
+            &checked,
+            &request.first.stated,
+            &choices,
+            true,
+            Some(&release),
+        )
+        .map_err(|text| refused(format!("{}: {text}", request.first.circuit.name)))?;
         materialized = Request {
             graph,
             stated,
             ..request.first.clone()
         };
-        &materialized
+        (&materialized, tech)
     };
     let objects = given.objects.clone().unwrap_or_default();
     let mut placed = given.clone();
     placed.placed.native_rows = Some(request.native_rows.clone());
     placed.placed.shapes = request.shapes.clone();
     placed.placed.extent = request.extent;
-    let tech = rules(given)?;
     let (stated, used) = open_orders::stated_orders(given, &given.graph, &objects);
     let first_rows = given
         .placed
