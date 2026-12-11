@@ -18,7 +18,7 @@ message TestParameters {
 
 message TestRequirements {
   ledare.Quantity load = 1 [(ledare.dimension) = "F"];
-  ledare.Quantity min_gain = 2 [(ledare.dimension) = "V/V"];
+  ledare.Quantity min_gain = 2 [(ledare.dimension) = "dB"];
   double high_per_supply = 3;
   // A list, which a type's repeated quantity parameter takes whole,
   // `loads = r().loads`.

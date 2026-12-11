@@ -7,7 +7,8 @@ use measurement_rust_proto::ledare::Measurement;
 
 use crate::curves::kept_conditions;
 use crate::proto;
-use crate::results::{decibel_percent, ratio_of, tightest, tightest_first, tightness};
+use crate::results::{MarginRatio, decibel_percent, ratio_of, tightest, tightest_first, tightness};
+use crate::results_html::Decibels;
 
 fn measured(unit: &str, margin: f64, relative: Option<f64>) -> Measurement {
     Measurement {
@@ -21,26 +22,61 @@ fn measured(unit: &str, margin: f64, relative: Option<f64>) -> Measurement {
 
 #[test]
 fn a_decibel_margin_ranks_by_the_ratio_that_it_stands_for() {
+    let amplitude = MarginRatio {
+        multiplier: 20.0,
+        stated: true,
+    };
     // The report's relative margin where it has one.
     assert_eq!(
-        tightness(&measured("Hz", 5.0, Some(0.25)), "V/V"),
+        tightness(&measured("Hz", 5.0, Some(0.25)), amplitude),
         Some((0.25, false))
     );
-    // Of a gain, an amplitude's ratio: 20 log10; of a power's, 10 log10,
-    // as the quantities' library converts a level.
-    let (amplitude, db) = tightness(&measured("dB", 0.5656, None), "V/V").unwrap();
-    assert!(db && (amplitude - (10f64.powf(0.5656 / 20.0) - 1.0)).abs() < 1e-12);
-    let (power, _) = tightness(&measured("dB", 3.0, None), "W/W").unwrap();
-    assert!((power - (10f64.powf(0.3) - 1.0)).abs() < 1e-12);
-    // A level against a stated reference is of its reference's ratio;
-    // plain dB of the field's, else of an amplitude's.
-    assert_eq!(ratio_of("dBm", None), "W/W");
-    assert_eq!(ratio_of("dBV", None), "V/V");
-    assert_eq!(ratio_of("dB", Some("W/W")), "W/W");
-    assert_eq!(ratio_of("dB", Some("Hz")), "V/V");
-    assert_eq!(ratio_of("dB", None), "V/V");
+    // Of an amplitude's ratio, 20 log10; of a power's, 10 log10.
+    let (found, written) = tightness(&measured("dB", 0.5656, None), amplitude).unwrap();
+    assert!(written && (found - (10f64.powf(0.5656 / 20.0) - 1.0)).abs() < 1e-12);
+    // A margin against a level is of its linear unit's power degree, a
+    // level's density's too: 3 dB of a power is 99.5 %.
+    for unit in ["dBm", "dBW", "dBm/Hz", "dBm/kHz"] {
+        assert_eq!(
+            ratio_of(unit, None),
+            MarginRatio {
+                multiplier: 10.0,
+                stated: true
+            },
+            "{unit}"
+        );
+        let (power, written) = tightness(&measured(unit, 3.0, None), ratio_of(unit, None)).unwrap();
+        assert!(written && (power - 0.995_262_315).abs() < 1e-9, "{power}");
+    }
+    for unit in ["dBV", "dBV/Hz^(1/2)"] {
+        assert_eq!(ratio_of(unit, None), amplitude, "{unit}");
+    }
+    // A line that converts its field names the ratio, written.
+    assert_eq!(
+        ratio_of("dB", Some(Decibels::Power)),
+        MarginRatio {
+            multiplier: 10.0,
+            stated: true
+        }
+    );
+    assert_eq!(ratio_of("dB", Some(Decibels::Amplitude)), amplitude);
+    // A margin in dB alone, of a ratio that no unit or conversion names, is
+    // ranked as an amplitude's and written without a percentage; a density
+    // of dB alike.
+    for unit in ["dB", "dB/Hz"] {
+        let ratio = ratio_of(unit, None);
+        assert_eq!(
+            ratio,
+            MarginRatio {
+                multiplier: 20.0,
+                stated: false
+            }
+        );
+        let (found, written) = tightness(&measured(unit, 0.5656, None), ratio).unwrap();
+        assert!(!written && (found - (10f64.powf(0.5656 / 20.0) - 1.0)).abs() < 1e-12);
+    }
     // Neither: no tightness, which ranks after those that have one.
-    assert_eq!(tightness(&measured("V", 0.1, None), "V/V"), None);
+    assert_eq!(tightness(&measured("V", 0.1, None), amplitude), None);
     assert_eq!(decibel_percent(0.0673), "≈ +6.7%");
 }
 
@@ -1077,8 +1113,8 @@ mod join {
                     "conditions = pvt * passive_corners(\"tt\", \"hh\"),",
                 )
                 .replace(
-                    "at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),",
-                    "at_most(peak_to_peak(gain.gain, over = \"passive_corner\", per = [\"corner\", \"temperature\"]), q(\"3 dB\"), label = \"gain\"),",
+                    "at_least(amplitude_db(gain.gain), r().min_gain, label = \"gain\", doc = \"In dB.\"),",
+                    "at_most(greatest(amplitude_db(gain.gain), over = \"passive_corner\", per = [\"corner\", \"temperature\"]), q(\"3 dB\"), label = \"gain\"),",
                 )
                 .into_boxed_str(),
         );
@@ -1301,8 +1337,8 @@ mod join {
                     "            measures = [gain := bench().gain],\n            after_layout = after_layout(\n                conditions = corners(\"ss\") * temperatures(-40, 125),\n                why = \"the slow corner alone after layout\",\n            ),\n",
                 )
                 .replace(
-                    "at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),",
-                    "at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"5 dB\"), label = \"gain\"),",
+                    "at_least(amplitude_db(gain.gain), r().min_gain, label = \"gain\", doc = \"In dB.\"),",
+                    "at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"5 dB\"), label = \"gain\"),",
                 )
                 .into_boxed_str(),
         );
@@ -2328,15 +2364,16 @@ mod reading {
     fn logarithmic_line_keeps_samples_linear_and_converts_marks() {
         // Reviewer's case: `at_most(worst(mean(m.outputs.low)), q("10 dBV"))`
         // with judged samples [0.2, 0.4, 0.6] V. Also tests plain `mean` in
-        // dBV, `abs(mean)` with negative voltages in dBV, and `mean` in V/V
-        // held to dB. Samples, mean and sigma stay in linear V (or V/V) —
-        // never converted through log10 and never infinite sigma — while marks
-        // convert back from dBV/dB onto the samples' linear axis.
+        // dBV and `abs(mean)` with negative voltages in dBV: a statistic in V
+        // held to a limit in dBV, as a level meets a linear value of its
+        // dimension in a comparison. Samples, mean and sigma stay in linear V
+        // — never converted through log10 and never infinite sigma — while
+        // marks convert back from dBV onto the samples' linear axis.
         let spec: &'static str = Box::leak(
             crate::testing::SPEC
                 .replace(
                     "        \"area\": test(",
-                    "        \"log_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(worst(mean(m.outputs.low)), q(\"10 dBV\"), label = \"out_low_dbv\"),\n                at_most(mean(m.high), q(\"10 dBV\"), label = \"plain_dbv\"),\n                at_most(abs(mean(-m.high)), q(\"10 dBV\"), label = \"abs_dbv\"),\n                at_least(mean(m.gain), q(\"3 dB\"), label = \"gain_db\"),\n            ],\n        ),\n        \"area\": test(",
+                    "        \"log_mc\": test(\n            measures = [m := monte_carlo(bench().gain, samples = 3)],\n            expect = [\n                at_most(worst(mean(m.outputs.low)), q(\"10 dBV\"), label = \"out_low_dbv\"),\n                at_most(mean(m.high), q(\"10 dBV\"), label = \"plain_dbv\"),\n                at_most(abs(mean(-m.high)), q(\"10 dBV\"), label = \"abs_dbv\"),\n            ],\n        ),\n        \"area\": test(",
                 )
                 .into_boxed_str(),
         );
@@ -2400,16 +2437,6 @@ mod reading {
         assert!((abs_smp.sigma - 0.2).abs() < 1e-12);
         assert_eq!(abs_smp.axis, "abs");
 
-        // mean(m.gain) in dB: samples stay in V/V.
-        let gain_smp = read
-            .samples
-            .iter()
-            .find(|s| s.test == "log_mc" && s.label == "gain_db")
-            .expect("gain samples");
-        assert_eq!(gain_smp.unit, "V/V");
-        assert_eq!(gain_smp.values, [2.0, 2.5, 3.0]);
-        assert_eq!(gain_smp.axis, "mean");
-
         // Encoded JSON keeps linear mean/sigma text and emits converted `mk` marks.
         let mut json = String::new();
         crate::results_html::json(&view, &mut json, false);
@@ -2427,11 +2454,6 @@ mod reading {
         assert!(
             json.contains("3.1622776601683795"),
             "exact 10 dBV -> V mark"
-        );
-        // Limit 3 dB converts back to 10^(3/20) ≈ 1.41253754 V/V.
-        assert!(
-            json.contains("1.4125375446227544"),
-            "exact 3 dB -> V/V mark"
         );
     }
 
@@ -2748,8 +2770,9 @@ mod reading {
                 .find(|s| s.test == "db_first" && s.label == label)
                 .unwrap_or_else(|| panic!("no samples of {label}"));
             assert!(
-                smp.error
-                    .contains("gain is in \"dB\", a level, where its field states \"V/V\""),
+                smp.error.contains(
+                    "gain: \"dB\" is no unit of dimension \"V/V\": a field of \"V/V\" takes linear units"
+                ),
                 "{label}: {}",
                 smp.error
             );
@@ -3406,7 +3429,15 @@ mod reading {
             ],
             ..Default::default()
         });
-        let cell = crate::results::cell_of(&with_members, 0, "mV", "V/V");
+        let cell = crate::results::cell_of(
+            &with_members,
+            0,
+            "mV",
+            crate::results::MarginRatio {
+                multiplier: 20.0,
+                stated: true,
+            },
+        );
         let keys: Vec<&str> = cell.every_members.iter().map(|m| m.key.as_str()).collect();
         assert_eq!(keys, ["outa", "outb", "outc"]);
         assert!((cell.every_members[0].value - 12.0).abs() < 1e-12);
@@ -3419,7 +3450,15 @@ mod reading {
         // Older report without `Every.members` leaves `every_members` empty.
         let mut older = with_members.clone();
         older.every.as_option_mut().unwrap().members.clear();
-        let older_cell = crate::results::cell_of(&older, 0, "mV", "V/V");
+        let older_cell = crate::results::cell_of(
+            &older,
+            0,
+            "mV",
+            crate::results::MarginRatio {
+                multiplier: 20.0,
+                stated: true,
+            },
+        );
         assert!(older_cell.every_members.is_empty());
         assert_eq!(older_cell.every_key.as_deref(), Some("outb"));
     }
@@ -4654,23 +4693,23 @@ mod stated {
     }
 
     /// Beside a measured line in another unit, a stated limit takes that
-    /// unit only where every bound converts to it, finite: -1 V/V and
-    /// 0 V/V are no level in dB, though 1 V/V converts, and keep their own.
+    /// unit only where every bound converts to it, finite: -1 mW and 0 mW
+    /// are no finite level in dBm, though 2 mW converts, and keep their own.
     #[test]
     fn a_stated_limit_takes_the_other_check_s_unit_where_each_bound_converts() {
         let aligned = |bound: f64| {
             let tests = vec![proto::Test {
                 name: "t".to_string(),
-                expectations: vec![expectation("at_least", vec![fixed("limit", bound, "V/V")])],
+                expectations: vec![expectation("at_least", vec![fixed("limit", bound, "mW")])],
                 ..Default::default()
             }];
-            let own = limit_text(&expectations::limits::at_least(bound), "V/V", "V/V");
+            let own = limit_text(&expectations::limits::at_least(bound), "mW", "mW");
             let mut before = proto::Results {
-                lines: vec![bare(&own, "V/V", Some(bound), false)],
+                lines: vec![bare(&own, "mW", Some(bound), false)],
                 ..Default::default()
             };
             let mut after = proto::Results {
-                lines: vec![bare("≥ 0 dB", "dB", None, true)],
+                lines: vec![bare("≥ 0 dBm", "dBm", None, true)],
                 ..Default::default()
             };
             crate::results::align_stated(&tests, &mut before, &mut after);
@@ -4678,14 +4717,14 @@ mod stated {
         };
         for bound in [-1.0, 0.0] {
             let line = aligned(bound);
-            assert_eq!(line.unit, "V/V", "{bound}");
-            assert_eq!(line.limit, format!("≥ {bound} V/V"), "{bound}");
+            assert_eq!(line.unit, "mW", "{bound}");
+            assert_eq!(line.limit, format!("≥ {bound} mW"), "{bound}");
             assert_eq!(line.stated_low, Some(bound), "{bound}");
         }
         let line = aligned(2.0);
-        assert_eq!(line.unit, "dB");
-        assert_eq!(line.limit, "≥ 6.021 dB");
-        assert!((line.stated_low.expect("a bound") - 6.0206).abs() < 1e-4);
+        assert_eq!(line.unit, "dBm");
+        assert_eq!(line.limit, "≥ 3.01 dBm");
+        assert!((line.stated_low.expect("a bound") - 3.0103).abs() < 1e-4);
         assert_eq!(line.difference_unit, "dB");
     }
 }
@@ -4714,14 +4753,14 @@ mod stated_alike {
         let tests = r#"        "shapes": test(
             measures = [open := bench().open_gain],
             expect = [
-                at_least(open.gain, q("40 dB"), label = "db"),
+                at_least(amplitude_db(open.gain), q("40 dB"), label = "db"),
                 at_most(open.high * q("1 nV/Hz^(1/2)") / q("1 V"), q("5 nV/Hz^(1/2)"), label = "noise"),
                 at_most(open.high * q("1 uV/(%/mm)") / q("1 V"), q("8 uV/(%/mm)"), label = "drift"),
                 at_most(open.high * q("1 %/um") / q("1 V"), q("3 %/um"), label = "slope"),
                 between(open.high * q("1 deg") / q("1 V"), q("45 deg"), q("90 deg"), label = "phase"),
                 between(open.duty, q("40 %"), q("60 %"), label = "duty"),
                 within(open.high, q("900 mV"), absolute = q("10 mV"), label = "centre"),
-                within(open.gain, q("20 dB"), factor = q("1 dB"), label = "gain_db"),
+                within(amplitude_db(open.gain), q("20 dB"), factor = q("1 dB"), label = "gain_db"),
                 within(open.gain, q("2 V/V"), relative = 0.1, label = "ratio"),
                 at_most(open.high, q("900 mV"), label = "drop", holds = "SUPPLY_WIRING"),
                 between(open.high, q("800 mV"), q("950 mV"), label = "band", holds = "SUPPLY_WIRING"),
@@ -5068,7 +5107,7 @@ mod groups {
     fn spec(more: &str, expect: &str) -> &'static str {
         let found = SPEC
             .replace(
-                "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_least(gain.high, r().high_per_supply * condition().vdd, label = \"high\"),\n",
+                "                at_least(amplitude_db(gain.gain), r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_least(gain.high, r().high_per_supply * condition().vdd, label = \"high\"),\n",
                 expect,
             )
             .replace("conditions = pvt,", &format!("conditions = pvt{more},"));
@@ -5220,7 +5259,7 @@ mod groups {
         // error.
         let spec = spec(
             "",
-            "                at_most(peak_to_peak(gain.gain, over = [\"corner\", \"temperature\"]), q(\"3 dB\"), label = \"spread\"),\n",
+            "                at_most(greatest(amplitude_db(gain.gain), over = [\"corner\", \"temperature\"]), q(\"3 dB\"), label = \"spread\"),\n",
         );
         let found = view(
             spec,
@@ -5338,13 +5377,13 @@ mod groups {
             ("to(gain.high, \"dBV\")", "dBV", true, amplitude),
             // The record's unit says it where the text doesn't.
             (
-                "to(gain.high * q(\"1 mA\"), \"dBm\") + q(\"0 dB\")",
+                "to(gain.high * q(\"1 mA\"), \"dBm\") * q(\"0 dB\")",
                 "dBm",
                 true,
                 power,
             ),
             (
-                "amplitude_db(gain.gain) + q(\"0 dB\")",
+                "amplitude_db(gain.gain) * q(\"0 dB\")",
                 "dB",
                 false,
                 amplitude,
@@ -5383,6 +5422,48 @@ mod groups {
                     cell.tightness
                 );
             }
+        }
+    }
+
+    #[test]
+    fn a_derived_alias_of_a_conversion_keeps_its_margins_percentage() {
+        // A gain held in dB through power_db, 3 dB over its least, is about
+        // +99.5 % over it as a power's, whether the expectation converts the
+        // field itself or reads a derived value that names the conversion.
+        let power = 10f64.powf(3.0 / 10.0) - 1.0;
+        for (derived, value) in [
+            ("", "power_db(gain.gain)"),
+            ("            derived = [g := power_db(gain.gain)],\n", "g"),
+        ] {
+            let text = spec(
+                "",
+                &format!("                at_least({value}, q(\"10 dB\"), label = \"power\"),\n"),
+            )
+            .replace(
+                "            measures = [gain := bench().gain],\n",
+                &format!("            measures = [gain := bench().gain],\n{derived}"),
+            );
+            let text: &'static str = Box::leak(text.into_boxed_str());
+            let m = measured("response", "power", "tt", -40.0, 13.0, 10.0);
+            let found = view(
+                text,
+                vec![m.clone()],
+                vec![summary("power", &[m])],
+                Vec::new(),
+                Vec::new(),
+            );
+            let (_, power_line) = line(&found, "power");
+            let cell = power_line
+                .cells
+                .iter()
+                .find(|cell| cell.measured)
+                .expect("a measured cell");
+            assert!(cell.ranked && cell.from_decibels, "{value}: {cell:?}");
+            assert!(
+                (cell.tightness - power).abs() < 1e-12,
+                "{value}: {}",
+                cell.tightness
+            );
         }
     }
 
@@ -5486,7 +5567,7 @@ mod groups {
         // ss's groups erred, each its own way, at one condition.
         let spec = spec(
             "",
-            "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"gain_spread\"),\n                at_most(peak_to_peak(gain.high, over = \"temperature\", per = \"corner\"), q(\"0.3 V\"), label = \"high_spread\"),\n",
+            "                at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"gain_spread\"),\n                at_most(peak_to_peak(gain.high, over = \"temperature\", per = \"corner\"), q(\"0.3 V\"), label = \"high_spread\"),\n",
         );
         let gain = spread("gain_spread", "tt", 1.8, &[0, 1], 1.0, 3.0);
         let mut high = of(spread("high_spread", "tt", 1.8, &[0, 1], 0.2, 0.3), 1);
@@ -5531,7 +5612,7 @@ mod groups {
         // against a bound in proportion to the supply.
         let spec = spec(
             " * supplies(0.9, 1.1)",
-            "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = [\"corner\", \"supply\"]), q(\"2 dB\") * condition().supply_scale, label = \"spread\"),\n",
+            "                at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = [\"corner\", \"supply\"]), q(\"2 dB\") ** condition().supply_scale, label = \"spread\"),\n",
         );
         let at = |corner: &str, scale: f64, conditions: &[i32], value: f64| {
             let mut m = spread(
@@ -5828,7 +5909,7 @@ mod groups {
         // passes at every condition, so no line but the spread's errs.
         let spec = spec(
             "",
-            "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"spread\"),\n",
+            "                at_least(amplitude_db(gain.gain), r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"spread\"),\n",
         );
         let gains: Vec<Measurement> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0), ("ss", 125.0)]
             .into_iter()
@@ -5897,7 +5978,7 @@ mod groups {
         // keeps each group's evaluations, the report's worst and verdict.
         let spec = spec(
             "",
-            "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_least(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"0.5 dB\"), label = \"span\"),\n",
+            "                at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_least(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"0.5 dB\"), label = \"span\"),\n",
         );
         let at_least = |corner: &str, conditions: &[i32], value: f64| {
             let mut m = spread("span", corner, 1.8, conditions, value, 0.5);
@@ -5963,7 +6044,7 @@ mod groups {
         // reading, though its summary passed.
         let spec = spec(
             "",
-            "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_least(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"0.5 dB\"), label = \"span\"),\n",
+            "                at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_least(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"0.5 dB\"), label = \"span\"),\n",
         );
         let mut lower = of(spread("span", "tt", 1.8, &[0, 1], 1.0, 0.5), 1);
         lower.limit = MessageField::some(Limit {
@@ -6023,7 +6104,7 @@ mod groups {
             )
             .replace(
                 "            measures = [gain := bench().gain],\n",
-                "            measures = [gain := bench().gain],\n            derived = [spread := peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\")],\n",
+                "            measures = [gain := bench().gain],\n            derived = [spread := greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\")],\n",
             )
             .into_boxed_str(),
         );
@@ -6064,7 +6145,7 @@ mod groups {
         // each temperature, under one label: each grouping said apart.
         let spec = spec(
             "",
-            "                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_most(peak_to_peak(gain.gain, over = \"corner\", per = \"temperature\"), q(\"3 dB\"), label = \"span\"),\n",
+            "                at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_most(greatest(amplitude_db(gain.gain), over = \"corner\", per = \"temperature\"), q(\"3 dB\"), label = \"span\"),\n",
         );
         let across = |t: f64, conditions: &[i32], value: f64| {
             let mut m = of(spread("span", "tt", 1.8, conditions, value, 3.0), 1);
@@ -6112,7 +6193,7 @@ mod groups {
         // condition and at a group: its line errs, the gain's doesn't.
         let spec = spec(
             "",
-            "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"spread\"),\n",
+            "                at_least(amplitude_db(gain.gain), r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"spread\"),\n",
         );
         let gains: Vec<Measurement> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0), ("ss", 125.0)]
             .into_iter()
@@ -6172,7 +6253,7 @@ mod groups {
         // the whole test, whose one group erred: no measurement, one error
         // of its expectation; a row of each key, each errs, counted failed.
         let spec = derived_spec(
-            "swing := greatest(gain.gain, over = [\"corner\", \"temperature\"])",
+            "swing := greatest(amplitude_db(gain.gain), over = [\"corner\", \"temperature\"])",
             "                at_most(each({\"span\": q(\"1 dB\"), \"idle\": q(\"2 dB\")}), swing, label = \"{}\"),\n",
         );
         let found = view(
@@ -6217,7 +6298,7 @@ mod groups {
         // row is its expectation's and its key's, in the view and in the
         // page's data, and no template row stands beside them.
         let spec = derived_spec(
-            "swing := greatest(gain.gain, over = \"temperature\", per = \"corner\")",
+            "swing := greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\")",
             "                at_most(each({\"first\": q(\"1 dB\")}), swing, label = \"{}_budget\"),\n                at_most(each({\"second\": q(\"2 dB\")}), swing, label = \"{}_budget\"),\n",
         );
         let budget = |label: &str, expectation: i32, key: &str, value: f64| {
@@ -6291,7 +6372,7 @@ mod groups {
         // one row, which errs; the gain's row is none of it.
         let spec = spec(
             "",
-            "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n",
+            "                at_least(amplitude_db(gain.gain), r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n",
         );
         let gains: Vec<Measurement> = [("tt", -40.0), ("tt", 125.0), ("ss", -40.0), ("ss", 125.0)]
             .into_iter()
@@ -6330,7 +6411,7 @@ mod groups {
         // Two each({...}) of "{}_budget" and a third of "{}_budget-0":
         // three keys, none another's, as no label holds `#`.
         let spec = derived_spec(
-            "swing := greatest(gain.gain, over = \"temperature\", per = \"corner\")",
+            "swing := greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\")",
             "                at_most(each({\"first\": q(\"1 dB\")}), swing, label = \"{}_budget\"),\n                at_most(each({\"second\": q(\"2 dB\")}), swing, label = \"{}_budget\"),\n                at_most(each({\"third\": q(\"3 dB\")}), swing, label = \"{}_budget-0\"),\n",
         );
         let found = view(spec, Vec::new(), Vec::new(), Vec::new(), Vec::new());
@@ -6623,7 +6704,7 @@ mod groups {
         // as the page's benchRows names them.
         let spec = spec(
             "",
-            "                at_least(gain.gain, r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_least(peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\"), q(\"0.5 dB\"), label = \"span\"),\n",
+            "                at_least(amplitude_db(gain.gain), r().min_gain, label = \"gain\", doc = \"In dB.\"),\n                at_most(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"3 dB\"), label = \"span\"),\n                at_least(greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"0.5 dB\"), label = \"span\"),\n",
         );
         let found = made_of(spec, None, None).expect("a view");
         let test = found
@@ -6659,7 +6740,7 @@ mod groups {
         // as the spec has it, and the selection names them alike.
         let spec = spec(
             "",
-            "                at_least(gain.gain, q(\"1 dB\"), label = \"span\"),\n                at_least(gain.gain, q(\"2 dB\"), label = \"span\"),\n                at_least(gain.gain, q(\"3 dB\"), label = \"1\"),\n",
+            "                at_least(amplitude_db(gain.gain), q(\"1 dB\"), label = \"span\"),\n                at_least(amplitude_db(gain.gain), q(\"2 dB\"), label = \"span\"),\n                at_least(amplitude_db(gain.gain), q(\"3 dB\"), label = \"1\"),\n",
         );
         let found = made_of(spec, None, None).expect("a view");
         let mut data = String::new();
@@ -6715,7 +6796,7 @@ mod groups {
     /// the spread of the gain over temperature at each corner.
     fn two_measures(spread: bool, expect: &str) -> &'static str {
         let derived = if spread {
-            "            derived = [spread := peak_to_peak(gain.gain, over = \"temperature\", per = \"corner\")],\n"
+            "            derived = [spread := greatest(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\")],\n"
         } else {
             ""
         };
@@ -6846,7 +6927,7 @@ mod groups {
         // reader opens b, the gain's a and c.
         let spec = two_measures(
             false,
-            "                at_least(each({\"a\": gain.gain, \"b\": alternate.gain}), r().min_gain, label = \"limit_{}\"),\n                at_least(each({\"c\": gain.gain}), r().min_gain, label = \"limit_{}\"),\n",
+            "                at_least(each({\"a\": amplitude_db(gain.gain), \"b\": amplitude_db(alternate.gain)}), r().min_gain, label = \"limit_{}\"),\n                at_least(each({\"c\": amplitude_db(gain.gain)}), r().min_gain, label = \"limit_{}\"),\n",
         );
         let found = made_of(spec, None, None).expect("a view");
         assert_eq!(
@@ -6887,7 +6968,7 @@ mod groups {
         // own.
         let spec = two_measures(
             false,
-            "                at_least(each({\"a\": gain.gain}), r().min_gain, label = \"v_{}\"),\n                at_least(alternate.gain, r().min_gain, label = \"v_a\"),\n",
+            "                at_least(each({\"a\": amplitude_db(gain.gain)}), r().min_gain, label = \"v_{}\"),\n                at_least(amplitude_db(alternate.gain), r().min_gain, label = \"v_a\"),\n",
         );
         let found = made_of(spec, None, None).expect("a view");
         assert_eq!(
@@ -6902,7 +6983,7 @@ mod groups {
         // labels, a template's naming none, as before.
         let spec = two_measures(
             false,
-            "                at_least(each({\"a\": gain.gain, \"b\": alternate.gain}), r().min_gain, label = \"w_{}\"),\n",
+            "                at_least(each({\"a\": amplitude_db(gain.gain), \"b\": amplitude_db(alternate.gain)}), r().min_gain, label = \"w_{}\"),\n",
         );
         let found = made_of(spec, None, None).expect("a view");
         assert!(

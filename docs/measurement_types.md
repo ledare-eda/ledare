@@ -28,12 +28,15 @@ A type is tested by running it as its program.
 
 A type is a module with a class, and a proto file of its schemas: its parameters
 message, whose quantities state their dimensions and whose fields of the roles'
-messages are its interface, and its result message, whose quantity fields state
-the exact unit string that the type returns for each figure through
-`(ledare.dimension)`. No field of its parameters is named `at` or `doc`, which
-an instance's call takes as the format's own, its condition and its doc
-([bench_format.md](bench_format.md#measurements)); the checker refuses a type
-that has one. A bench sets the kinds of field that
+messages are its interface, a quantity in any unit of its field's dimension, a
+level of its linear unit too, which the type reads in the unit that it needs,
+`value_in(parameters.span, "V")`, and never a value in dB for a linear field
+([bench_format.md](bench_format.md#ratios-in-decibels)); and its result message,
+whose quantity fields state the exact unit string that the type returns for each
+figure through `(ledare.dimension)`. No field of its parameters is named `at` or
+`doc`, which an instance's call takes as the format's own, its condition and its
+doc ([bench_format.md](bench_format.md#measurements)); the checker refuses a
+type that has one. A bench sets the kinds of field that
 [bench_format.md](bench_format.md#measurements) lists, quantities, numbers,
 bools, strings and roles, and lists of quantities, numbers and roles; a field of
 another kind keeps its default when a bench calls the type. A type holds no
@@ -488,7 +491,12 @@ unit converts to its axis's, each keyed curve names both a collection of the
 result and an existing key of it, and each field marker's coordinate on a placed
 axis (or explicit `value` when unplaced) agrees with the result's quantity
 within float round-trip tolerance (`rel_tol=1e-9, abs_tol=1e-15`). A marker
-names a field only on a panel that places the field, or with its value.
+names a field only on a panel that places the field, or with its value. A ratio
+of a unit of ratios alone, as a gain in `V/V`, is drawn on an axis in dB, which
+the type plots it on in its own figures, at its unit's power degree, 20 log10 of
+`V/V` and 10 log10 of `W/W` (`quantity.plotted_in`): only a figure draws so,
+where a spec's value in dB and a linear value share no conversion
+([bench_format.md](bench_format.md#ratios-in-decibels)).
 
 Place every quantity of the result (singular or collection) on an axis where it
 is a position there, so that a spec line that judges it shows its limit:

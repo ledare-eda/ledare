@@ -745,6 +745,36 @@ class CheckTest(unittest.TestCase):
         )
         figure.check(nested_fig, nested, "Nested")
 
+    def test_a_ratio_density_is_placed_on_an_axis_of_db_over_its_denominator(
+        self,
+    ) -> None:
+        """A type's power gain per hertz, in `(W/W)/Hz`, stands on its figure's
+        axis in `dB/Hz` at its own power degree, 100 at 20 dB/Hz, as figures
+        alone convert a ratio to dB; on an axis in plain dB it stands nowhere."""
+        result = NestedResult(
+            nested=Nested(gain_density=Quantity(value=100, unit="(W/W)/Hz"))
+        )
+
+        def drawn(y_unit: str) -> figure.Figure:
+            return figure.figure(
+                [
+                    figure.panel(
+                        figure.axis("frequency", "Hz"),
+                        figure.axis("gain", y_unit),
+                        [figure.curve("gain", [1.0, 10.0], [20.0, 20.0])],
+                        markers=[
+                            figure.marker(1.0, 20.0, "gain", "nested.gain_density")
+                        ],
+                    )
+                ],
+                "A gain per hertz.",
+                [figure.place("nested.gain_density", 0, "y")],
+            )
+
+        figure.check(drawn("dB/Hz"), result, "Nested")
+        with self.assertRaisesRegex(ValueError, "nested.gain_density on an axis in dB"):
+            figure.check(drawn("dB"), result, "Nested")
+
     def test_invalid_dotted_paths_and_curve_keys_are_refused(self) -> None:
         nested = NestedResult(
             outputs={

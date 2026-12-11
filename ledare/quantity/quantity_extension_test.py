@@ -23,10 +23,11 @@ class QuantityExtensionTest(unittest.TestCase):
 
     def test_values_cross_both_ways(self) -> None:
         self.assertEqual(_quantity.convert(37575, "nm", "um"), 37.575)
-        self.assertEqual(_quantity.convert(100.0, "V/V", "dB"), 40.0)
+        self.assertEqual(_quantity.convert(100.0, "V", "dBV"), 40.0)
         self.assertEqual(_quantity.convert(0.0, "W", "dBm"), -math.inf)
         self.assertTrue(math.isnan(_quantity.convert(math.nan, "V", "mV")))
-        self.assertIs(_quantity.same_dimension("dB", "V/V"), True)
+        self.assertIs(_quantity.same_dimension("dBm", "W"), True)
+        self.assertIs(_quantity.same_dimension("dB", "V/V"), False)
         self.assertIs(_quantity.has_true_zero("dBm"), False)
         self.assertEqual(_quantity.difference_unit("degC"), "K")
         self.assertEqual(_quantity.normative("mV/Hz^(1/2)"), "V/Hz^(1/2)")
@@ -45,7 +46,9 @@ class QuantityExtensionTest(unittest.TestCase):
         ):
             _quantity.convert(0.5, "LSB", "A")
         with self.assertRaisesRegex(ValueError, "a level is of a magnitude"):
-            _quantity.convert(-1.0, "V/V", "dB")
+            _quantity.convert(-1.0, "V", "dBV")
+        with self.assertRaisesRegex(ValueError, "converts to no linear unit"):
+            _quantity.convert(100.0, "V/V", "dB")
         with self.assertRaisesRegex(ValueError, r'^unit "V/A/s": at column 4'):
             _quantity.check_unit("V/A/s")
         with self.assertRaisesRegex(ValueError, r'^unit "volt": '):

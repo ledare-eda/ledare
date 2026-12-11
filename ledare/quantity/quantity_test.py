@@ -25,8 +25,13 @@ class ValueInTest(unittest.TestCase):
         self.assertEqual(quantity.value_in(load, "fF"), 1000.0)
         width = quantity_pb2.Quantity(value=37575, unit="nm")
         self.assertEqual(quantity.value_in(width, "um"), 37.575)
+        power = quantity_pb2.Quantity(value=100, unit="mW")
+        self.assertEqual(quantity.value_in(power, "dBm"), 20.0)
+        # A ratio in V/V has no level in dB, which doesn't say whether it is
+        # of amplitudes or of powers.
         gain = quantity_pb2.Quantity(value=100, unit="V/V")
-        self.assertEqual(quantity.value_in(gain, "dB"), 40.0)
+        with self.assertRaisesRegex(quantity.QuantityError, "no linear unit"):
+            quantity.value_in(gain, "dB")
 
     def test_a_value_of_zero_is_a_value(self) -> None:
         zero = quantity_pb2.Quantity(value=0, unit="V")
@@ -49,13 +54,34 @@ class UnitsTest(unittest.TestCase):
     """The API that expectations read, each answer the crate's."""
 
     def test_convert(self) -> None:
-        self.assertAlmostEqual(quantity.convert(30, "dB", "V/V"), 10**1.5, places=12)
-        self.assertEqual(quantity.convert(0, "V/V", "dB"), -math.inf)
+        self.assertAlmostEqual(quantity.convert(30, "dBV", "V"), 10**1.5, places=12)
+        self.assertEqual(quantity.convert(0, "V", "dBV"), -math.inf)
         with self.assertRaisesRegex(quantity.QuantityError, "magnitude"):
-            quantity.convert(-2, "V/V", "dB")
+            quantity.convert(-2, "V", "dBV")
+        with self.assertRaisesRegex(quantity.QuantityError, "no linear unit"):
+            quantity.convert(30, "dB", "V/V")
+
+    def test_a_figure_draws_a_ratio_on_its_axis_in_db(self) -> None:
+        """A type's plot in dB of a gain in V/V marks the gain at its own
+        power degree, which no spec's comparison does."""
+        gain = quantity_pb2.Quantity(value=100, unit="V/V")
+        self.assertEqual(quantity.plotted_in(gain, "dB"), 40.0)
+        power_gain = quantity_pb2.Quantity(value=100, unit="W/W")
+        self.assertEqual(quantity.plotted_in(power_gain, "dB"), 20.0)
+        self.assertEqual(
+            quantity.plotted_in(quantity_pb2.Quantity(value=1500, unit="mV"), "V"), 1.5
+        )
+        with self.assertRaisesRegex(quantity.QuantityError, "without its value"):
+            quantity.plotted_in(quantity_pb2.Quantity(unit="V/V"), "dB")
+        with self.assertRaises(quantity.QuantityError):
+            quantity.plotted_in(quantity_pb2.Quantity(value=1, unit="1"), "dB")
+        # A density of a ratio on its axis of dB over the same denominator.
+        density = quantity_pb2.Quantity(value=100, unit="(W/W)/Hz")
+        self.assertEqual(quantity.plotted_in(density, "dB/Hz"), 20.0)
 
     def test_dimensions(self) -> None:
-        self.assertTrue(quantity.same_dimension("V/V", "dB"))
+        self.assertFalse(quantity.same_dimension("V/V", "dB"))
+        self.assertTrue(quantity.same_dimension("W", "dBm"))
         self.assertTrue(quantity.same_dimension("mV/degC", "V/K"))
         self.assertFalse(quantity.same_dimension("V/V", "1"))
         self.assertFalse(quantity.same_dimension("LSB", "A"))
@@ -452,15 +478,24 @@ class CheckResultTest(unittest.TestCase):
     def test_a_figure_given_as_a_level_of_its_fields_unit(self) -> None:
         # Which neither check takes, of another kind than its field's; a
         # result's says what to return.
-        message = requirements('min_gain { value: 40 unit: "dB" }')
+        message = requirements('voltages { key: "out" value { value: 0 unit: "dBV" } }')
         with self.assertRaisesRegex(quantity.QuantityError, "takes linear units"):
             quantity.check(message, "use.txtpb")
         with self.assertRaises(quantity.QuantityError) as raised:
             quantity.check_result(message, "MyType")
         self.assertEqual(
             str(raised.exception),
-            'MyType: min_gain is in "dB", a level, where its field states "V/V": '
-            'return it in "V/V", and let the spec state its limit in "dB"',
+            'MyType: voltages[\'out\'] is in "dBV", a level, where its field states "V": '
+            'return it in "V", and let the spec state its limit in "dBV"',
+        )
+        # A ratio in dB is no level of a field in V/V, which dB doesn't say.
+        message = requirements('min_gain { value: 40 unit: "dB" }')
+        with self.assertRaises(quantity.QuantityError) as raised:
+            quantity.check_result(message, "MyType")
+        self.assertEqual(
+            str(raised.exception),
+            'MyType: min_gain: "dB" is no unit of dimension "V/V": a field of "V/V" '
+            'takes linear units, and "dB" is a ratio in dB',
         )
 
     def test_a_results_field_states_no_level(self) -> None:

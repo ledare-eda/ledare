@@ -13,7 +13,7 @@ fn the_summary_states_each_limit_and_each_measurement() {
     let text = summary::render(&made());
     for line in [
         "Bench view: amp on test (test.bench, test.spec)",
-        "    gain: gain.gain at least r().min_gain = 30 dB",
+        "    gain: amplitude_db(gain.gain) at least r().min_gain = 30 dB",
         "  gain: probe on follower",
         "    roles: output -> net out; source -> source VIN",
         "    read by no test of this spec",

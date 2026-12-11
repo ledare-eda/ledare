@@ -78,7 +78,11 @@ class StatisticsExtensionTest(unittest.TestCase):
         ):
             _estimate().plus_number(1.0)
         with self.assertRaisesRegex(
-            ValueError, "^an estimate in dB, a level, takes no"
+            ValueError, "^an estimate in degC, an absolute temperature, takes no"
+        ):
+            _estimate("degC").scaled(2.0)
+        with self.assertRaisesRegex(
+            ValueError, "^an estimate in dB, .* is no statistic's"
         ):
             _estimate("dB").scaled(2.0)
         with self.assertRaisesRegex(ZeroDivisionError, "^float division by zero$"):
@@ -92,20 +96,22 @@ class StatisticsExtensionTest(unittest.TestCase):
 
     def test_samples_cross_as_quantities_bytes(self) -> None:
         samples = [_q(1, "mV"), _q(2, "mV"), _q(0.003, "V")]
-        values, unit = _expectations.samples(samples, None, "sigma", _QuantityError)
+        values, unit = _expectations.samples(samples, "sigma", _QuantityError)
         self.assertEqual(unit, "V")
         self.assertEqual(len(values), 3)
-        spread = _expectations.sigma(samples, "mV", _QuantityError)
-        self.assertEqual((spread.unit, spread.samples), ("mV", 3))
+        spread = _expectations.sigma(samples, _QuantityError)
+        self.assertEqual((spread.unit, spread.samples), ("V", 3))
         self.assertTrue(spread.spread and spread.difference)
-        average = _expectations.mean(samples, "mV", _QuantityError)
-        self.assertAlmostEqual(average.estimate, 2.0)
-        with self.assertRaisesRegex(_QuantityError, "^sigma: samples in dB establish"):
-            _expectations.sigma([_q(1, "dB"), _q(2, "dB")], None, _QuantityError)
+        average = _expectations.mean(samples, _QuantityError)
+        self.assertAlmostEqual(average.estimate, 2e-3)
+        with self.assertRaisesRegex(
+            ValueError, r"^sigma\(\.\.\.\) is the standard deviation"
+        ):
+            _expectations.sigma([_q(1, "dB"), _q(2, "dB")], _QuantityError)
         with self.assertRaisesRegex(
             ValueError, r"needs at least two values, got \(1,\)"
         ):
-            _expectations.mean(samples[:1], None, _QuantityError)
+            _expectations.mean(samples[:1], _QuantityError)
 
     def test_the_quantiles_are_of_the_crates_confidence(self) -> None:
         self.assertEqual(_expectations.CONFIDENCE, 0.95)

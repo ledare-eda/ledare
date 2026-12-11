@@ -81,10 +81,7 @@ fn lower(values: impl Iterator<Item = f64>, unit: &str) -> Result<f64, Fault> {
             ..Default::default()
         })
         .collect();
-    Ok(statistics::sigma(&samples, None)
-        .map_err(statistic)?
-        .0
-        .lower)
+    Ok(statistics::sigma(&samples).map_err(statistic)?.0.lower)
 }
 
 /// The calibration of `plan` and its `batches`, each sample's difference,

@@ -321,7 +321,7 @@ fn spread(values: impl Iterator<Item = f64>, unit: &str) -> Statistic {
             ..Default::default()
         })
         .collect();
-    let found = expectations::statistics::sigma(&samples, None).unwrap().0;
+    let found = expectations::statistics::sigma(&samples).unwrap().0;
     Statistic {
         estimate: found.estimate,
         lower: found.lower,

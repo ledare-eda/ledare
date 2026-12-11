@@ -94,24 +94,14 @@ fn a_deviation_has_n_minus_one_degrees() {
 
 #[test]
 fn the_normative_unit_is_the_one_that_units_with_one_establish() {
-    for units in [["V/V", "dB"], ["dB", "V/V"]] {
-        assert_eq!(normative(&units, "mean"), Ok("V/V".to_string()));
+    for units in [["mV", "V"], ["V", "mV"]] {
+        assert_eq!(normative(&units, "mean"), Ok("V".to_string()));
     }
     assert_eq!(normative(&["mV", "V", ""], "sigma"), Ok("V".to_string()));
     assert_eq!(
-        normative(&["dB", "dB"], "sigma"),
-        Err(Refusal::Quantity(
-            "sigma: samples in dB establish no normative unit; name the unit that the statistic \
-             is of, sigma(..., unit=\"dB\") for one of levels"
-                .to_string()
-        ))
-    );
-    assert_eq!(
         normative(&["V", "mA", "V"], "mean"),
         Err(Refusal::Quantity(
-            "mean: samples in V, mA disagree on their normative unit, V or A; name the unit that \
-             the statistic is of, mean(..., unit=\"dB\") for one of levels"
-                .to_string()
+            "mean: samples in V, mA disagree on their normative unit, V or A".to_string()
         ))
     );
 }
@@ -119,14 +109,76 @@ fn the_normative_unit_is_the_one_that_units_with_one_establish() {
 #[test]
 fn samples_are_numbers_in_one_unit() {
     let mixed = [quantity(1.0, "mV"), quantity(2.0, "V")];
-    let (values, unit) = samples(&mixed, None, "sigma").unwrap();
+    let (values, unit) = samples(&mixed, "sigma").unwrap();
     assert_eq!(unit, "V");
     assert_eq!(
         values,
         vec![quantity::convert(1.0, "mV", "V").unwrap(), 2.0]
     );
-    let (values, unit) = samples(&mixed, Some("mV"), "sigma").unwrap();
-    assert_eq!((values[0], unit.as_str()), (1.0, "mV"));
+}
+
+/// `mean` and `sigma` are the arithmetic mean and the standard deviation,
+/// which samples in dB and levels, which compose by ratio, take none of;
+/// and a sensitivity of either, or a statistic of a compound unit with a
+/// logarithmic part, is refused too (decisions/specs.md, "A statistic is of
+/// quantities, ..."), each saying what to write.
+#[test]
+fn samples_in_db_or_of_levels_are_refused() {
+    let gains = [quantity(40.0, "dB"), quantity(41.0, "dB")];
+    let powers = [quantity(-10.0, "dBm"), quantity(-11.0, "dBm")];
+    let mean_of_gains = refused(mean(&gains));
+    assert!(
+        matches!(&mean_of_gains, Refusal::Value(why) if why.starts_with(
+            "mean(...) is the arithmetic mean, and samples in dB are ratios written as their \
+             logarithms, which compose by ratio: mean(amplitude_ratio(x)) or mean(power_ratio(x))"
+        ) && why.contains("geometric_mean(x)")),
+        "{mean_of_gains:?}"
+    );
+    let sigma_of_gains = refused(sigma(&gains));
+    assert!(
+        sigma_of_gains.to_string().contains("geometric_sigma(x)")
+            && sigma_of_gains
+                .to_string()
+                .contains("sigma(amplitude_ratio(x))"),
+        "{sigma_of_gains}"
+    );
+    let mean_of_powers = refused(mean(&powers)).to_string();
+    assert!(
+        mean_of_powers.contains("samples in dBm are levels")
+            && mean_of_powers.contains("mean(to(x, \"W\")) is the mean of their values in W")
+            && mean_of_powers.contains("geometric_mean(x)"),
+        "{mean_of_powers}"
+    );
+    let sigma_of_powers = refused(sigma(&powers)).to_string();
+    assert!(
+        sigma_of_powers.contains("sigma(to(x, \"W\"))"),
+        "{sigma_of_powers}"
+    );
+    // One sample in dB among linear ones is refused alike, as no unit
+    // establishes another's kind.
+    let mixed = [quantity(100.0, "V/V"), quantity(40.0, "dB")];
+    assert!(matches!(refused(mean(&mixed)), Refusal::Value(_)));
+    for name in ["threshold_sensitivity", "current_factor_sensitivity"] {
+        let why = refused(samples(&gains, name)).to_string();
+        assert!(
+            why.contains("would be in a compound unit with a logarithmic part")
+                && why.contains(&format!("{name}(amplitude_ratio(x))")),
+            "{why}"
+        );
+        let why = refused(samples(&powers, name)).to_string();
+        assert!(why.contains(&format!("{name}(to(x, \"W\"))")), "{why}");
+    }
+    for unit in ["dB/K", "dBm/Hz", "dB/Hz"] {
+        let drifts = [quantity(1.0, unit), quantity(2.0, unit)];
+        let why = refused(sigma(&drifts)).to_string();
+        assert!(
+            why.contains(
+                "a compound unit with a logarithmic part, as no statistic or \
+                 sensitivity does"
+            ),
+            "{why}"
+        );
+    }
 }
 
 #[test]
@@ -136,23 +188,19 @@ fn a_sample_that_isnt_whole_or_doesnt_convert_is_refused() {
         ..Default::default()
     };
     assert_eq!(
-        refused(samples(&[quantity(1.0, "V"), unvalued], None, "sigma")),
+        refused(samples(&[quantity(1.0, "V"), unvalued], "sigma")),
         Refusal::Quantity("a quantity without its value".to_string())
     );
-    assert!(matches!(
-        refused(samples(&volts(&[1.0, 2.0]), Some("A"), "sigma")),
-        Refusal::Quantity(_)
-    ));
 }
 
 #[test]
 fn a_statistic_needs_two_samples_as_numpy_shapes_them() {
     assert_eq!(
-        refused(samples(&[], None, "sigma")),
+        refused(samples(&[], "sigma")),
         Refusal::Value("a statistic of samples needs at least two values, got (0,)".into())
     );
     assert_eq!(
-        refused(sigma(&volts(&[1.0]), None)),
+        refused(sigma(&volts(&[1.0]))),
         Refusal::Value("a statistic of samples needs at least two values, got (1,)".into())
     );
 }
@@ -163,7 +211,7 @@ fn sigma_is_bounded_by_the_chi_square_distribution() {
         .iter()
         .map(|x| 0.1 + x)
         .collect();
-    let found = sigma(&volts(&numbers), None).unwrap().0;
+    let found = sigma(&volts(&numbers)).unwrap().0;
     let s = deviation(&numbers);
     let four = quantiles::of(4).unwrap();
     assert_eq!(found.estimate, s);
@@ -172,37 +220,29 @@ fn sigma_is_bounded_by_the_chi_square_distribution() {
     assert_eq!((found.samples, found.confidence), (5, CONFIDENCE));
     assert!(found.spread && found.difference && !found.negated);
     assert_eq!(found.unit, "V");
-    // A spread of temperatures is in K, of levels a difference of dB.
+    // A spread of temperatures is in K.
     let warm = [quantity(25.0, "degC"), quantity(26.0, "degC")];
-    assert_eq!(sigma(&warm, None).unwrap().0.unit, "K");
-    let gains = [quantity(10.0, "V/V"), quantity(100.0, "V/V")];
-    assert_eq!(sigma(&gains, Some("dB")).unwrap().0.unit, "dB");
+    assert_eq!(sigma(&warm).unwrap().0.unit, "K");
 }
 
 #[test]
 fn mean_is_bounded_by_students_t() {
     let numbers = [1.0, 2.0, 3.0, 4.0];
-    let found = mean(&volts(&numbers), None).unwrap().0;
+    let found = mean(&volts(&numbers)).unwrap().0;
     let half = quantiles::of(3).unwrap().student_t * deviation(&numbers) / 2.0;
     assert_eq!(found.estimate, 2.5);
     assert_eq!((found.lower, found.upper), (2.5 - half, 2.5 + half));
     assert!(!found.spread && !found.difference);
     assert_eq!((found.unit.as_str(), found.samples), ("V", 4));
-    // The mean of levels where the spec asks for it, in their unit.
-    let gains = [quantity(10.0, "V/V"), quantity(100.0, "V/V")];
-    let levels = mean(&gains, Some("dB")).unwrap().0;
-    let decibels = |gain| quantity::convert(gain, "V/V", "dB").unwrap();
-    assert_eq!(levels.unit, "dB");
-    assert_eq!(levels.estimate, (decibels(10.0) + decibels(100.0)) / 2.0);
 }
 
 #[test]
 fn a_statistic_of_more_samples_than_the_table_bounds_is_refused() {
     let most = volts(&vec![1.0; MOST_SAMPLES]);
-    assert_eq!(sigma(&most, None).unwrap().0.samples, 10_000);
+    assert_eq!(sigma(&most).unwrap().0.samples, 10_000);
     let more = volts(&vec![1.0; MOST_SAMPLES + 1]);
     assert_eq!(
-        refused(mean(&more, None)),
+        refused(mean(&more)),
         Refusal::Value(
             "mean: a statistic of 10001 samples, where the expectation core holds the quantiles \
              that bound one of at most 10000 (ledare/spec/quantiles.rs)"

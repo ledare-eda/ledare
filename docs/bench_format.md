@@ -156,10 +156,11 @@ spec(
 - A formula bound to a literal, a number, `q("40 degC")` or `pi()`, or to such a
   formula by its name alone, stands for the literal wherever it is read, as the
   evaluator reads a literal otherwise than a name: `-q("40 degC")` is a value,
-  where a negated name of degC or dBm means nothing, so `temp = q("40 degC")`
-  makes `-temp` that value; and a literal exponent is read exactly. A formula of
-  a constant, `n = 41 / 2`, is held to an integer parameter's range when the
-  file is checked, as the constant written in place is.
+  where a negated name of degC, dBm or dB means nothing, so
+  `temp = q("40 degC")` makes `-temp` that value; and a literal exponent is read
+  exactly. A formula of a constant, `n = 41 / 2`, is held to an integer
+  parameter's range when the file is checked, as the constant written in place
+  is.
 - A spec's formula may bind a product of conditions, which calls an axis,
   `corners(...)`, `passive_corners(...)`, `temperatures(...)`, `supplies(...)`,
   `sweep(...)` or `points(...)`, or names a formula of conditions above it: its
@@ -177,8 +178,8 @@ spec(
   value's exponent is read exactly, as the fraction that its written numbers
   make, `x ** (1 / 2)`, so no formula of a computed value stands in it, which
   would be read as a double; a formula of a number alone does, as its literal,
-  and a dimensionless value's exponent, which is evaluated whether written or
-  named, reads any.
+  and a dimensionless value's exponent, and a value in dB's, whose unit no
+  exponent changes, which is evaluated whether written or named, reads any.
 - A formula may be a table of cases chosen by an axis of the block's own, as a
   stick diagram's table chooses by a key
   ([stick_format.md, Tables](stick_format.md#tables)):
@@ -742,10 +743,13 @@ parameters by keyword, each a field of its parameters message:
   separates its fingers from the rest of the net
   ([measurement_types.md](measurement_types.md#a-type), "A break"); every role
   is bound;
-- a quantity is an expression of its field's dimension, a repeated one a list of
-  them, `samples = [r().max_settling_time]`, or of a repeated requirement's
-  elements, `plates = [r().plates[0], r().plates[1]]`, or a list of quantities
-  or exact lengths of the parameters or requirements whole, its path alone,
+- a quantity is an expression of its field's dimension, a level of its linear
+  unit too, which converts as a comparison converts it, `span = q("-20 dBV")`
+  for a field in `V`, and never a value in dB for a linear field
+  ([Ratios in decibels](#ratios-in-decibels)), a repeated one a list of them,
+  `samples = [r().max_settling_time]`, or of a repeated requirement's elements,
+  `plates = [r().plates[0], r().plates[1]]`, or a list of quantities or exact
+  lengths of the parameters or requirements whole, its path alone,
   `plates = r().plates`, every element in its order, of the field's dimension
   (an exact length of length), and nothing else of it, no arithmetic, a range or
   a map, nor one figure, which is written as a list of one, `[r().load]`; a
@@ -965,23 +969,28 @@ spec(
   Monte Carlo samples (and inside `derived`, any statistic), `is_true(...)`, and
   (at run time) an empty collection: `greatest` and `least` return the greatest
   and least figures in their operand's unit, `peak_to_peak` returns the greatest
-  less the least in the unit of its operand's differences (`K` of `degC`, `dB`
-  of a level, the operand's own unit otherwise), and `greatest_to_least_ratio`
-  the greatest over the least ([A spread by ratio](#a-spread-by-ratio)),
-  converting mixed-unit members into the first member's unit before comparing.
-  When written directly as an expectation's value, each records the member or
-  members that set the value in `Measurement.collection_reduction`, ordered by
-  the collection's order (map keys sorted by Unicode code points, list or slice
-  elements in list order keyed by their position in the whole list from 0,
-  repeated named messages in list order keyed by `name`): on a tie, the first
-  member in that order is named; if any member is NaN, `greatest`, `least` and
-  `peak_to_peak` return NaN (failing the expectation) and record the first NaN
-  member in that order, where `greatest_to_least_ratio` refuses it; if all
-  members are the same infinity (`inf - inf`), `peak_to_peak` returns NaN and
-  names the first member as both ends. (A scalar expectation reading a derived
-  collection reduction leaves `Measurement.collection_reduction` unset.) A
-  formula's dict by key weighs each element by its own key's value,
-  `sum(abs(layout().coupling["inp"]) * swings)` ([Formulas](#formulas)).
+  less the least in the unit of its operand's differences (`K` of `degC`, the
+  operand's own unit otherwise), and `greatest_to_least_ratio` the greatest over
+  the least ([A spread by ratio](#a-spread-by-ratio)), converting mixed-unit
+  members into the first member's unit before comparing. `sum` and
+  `peak_to_peak` take no values in dB, no levels and no compound unit with a
+  logarithmic part, which compose by ratio or take no arithmetic
+  ([Ratios in decibels](#ratios-in-decibels)); `greatest` and `least`, which
+  only order, take each, and `greatest_to_least_ratio` is the spread of values
+  in dB and of levels. When written directly as an expectation's value, each
+  records the member or members that set the value in
+  `Measurement.collection_reduction`, ordered by the collection's order (map
+  keys sorted by Unicode code points, list or slice elements in list order keyed
+  by their position in the whole list from 0, repeated named messages in list
+  order keyed by `name`): on a tie, the first member in that order is named; if
+  any member is NaN, `greatest`, `least` and `peak_to_peak` return NaN (failing
+  the expectation) and record the first NaN member in that order, where
+  `greatest_to_least_ratio` refuses it; if all members are the same infinity
+  (`inf - inf`), `peak_to_peak` returns NaN and names the first member as both
+  ends. (A scalar expectation reading a derived collection reduction leaves
+  `Measurement.collection_reduction` unset.) A formula's dict by key weighs each
+  element by its own key's value, `sum(abs(layout().coupling["inp"]) * swings)`
+  ([Formulas](#formulas)).
 - A reduction over the test's conditions is `greatest(...)`, `least(...)`,
   `peak_to_peak(...)` or `greatest_to_least_ratio(...)` with `over`, the axes of
   the conditions that it collapses, and `per`, those that it keeps, left out
@@ -1137,10 +1146,12 @@ spec(
   `mean(...) - q("5 mV")`, and divides it; `abs` and `-` take it. A number is
   one written, a number's field or `condition().supply_scale`; a quantity is any
   other value, in `1` too. A statistic divided by a quantity is an estimate of a
-  number, which the value states in a unit,
+  number, which the value states in a linear unit,
   `to(sigma(gains.gain) / r().target, "V/V")`; the checker refuses it without
-  one. A limit is a quantity, never a Monte Carlo statistic (directly or through
-  a derived value).
+  one, and in dB, a level or a compound unit with a logarithmic part. A
+  statistic takes no samples in dB, no levels and no compound unit with a
+  logarithmic part ([Ratios in decibels](#ratios-in-decibels)). A limit is a
+  quantity, never a Monte Carlo statistic (directly or through a derived value).
 - Parenthesize an expression as its steps are to round,
   `r * (condition().vdd / 2)`: each operation rounds, so the order of the steps
   is part of the double that it gives.
@@ -1158,57 +1169,54 @@ spec(
   ratio and dB, `amplitude_db(...)` in dB and `amplitude_ratio(...)` in `1` and
   their powers' alike, have fixed units. An expression has a statically exact
   unit only when every leaf outside those is one of them (for example
-  `to(r().x, "dB") + q("0 dB")`, `2 * to(r().x, "V")` or
+  `to(r().x, "dBm") * q("3 dB")`, `2 * to(r().x, "V")` or
   `amplitude_db(r().ratio)`). Where a limit's bounds are all exact, the checker
   refuses units that the run would refuse before anything simulates: a range's
   bounds of two kinds, or that don't convert into each other, and a band that
   its target doesn't take or a tolerance that the band doesn't take about it
-  ([Bands](#bands)). The checker also refuses a statistic (`sigma`, `mean`,
-  `threshold_sensitivity`, `current_factor_sensitivity`) whose samples have an
-  exact unit with no normative unit: for an unspecified ratio level (`dB`,
-  `dB/Hz`, `dB/Hz^(1/2)`) it recommends the matching linear conversion keeping
-  any density denominator (`to(..., "V/V")` / `to(..., "W/W")`,
-  `to(..., "(V/V)/Hz")` / `to(..., "(W/W)/Hz")`, or `to(..., "(V/V)/Hz^(1/2)")`
-  / `to(..., "(W/W)/Hz^(1/2)")`), and for a unit whose normative spelling
-  exceeds the unit grammar's bounds (such as `g^34`) it states that without
-  suggesting a respelling. Where an expression or limit bound reads any unfixed
-  operand outside `to(...)` (a requirement, parameter or PDK quantity, an exact
-  length, a `layout()` figure, a `process()` gradient, a swept axis, a
-  multi-unit or unfixed table, or a statistic), the checker applies only
-  dimension checks, and refuses a band about a target that it types as a level,
-  in `degC` or in a compound unit with a logarithmic part where the band isn't
-  one that such a target takes (the checker first types a swept axis in its
-  first stated unit, then checks the other swept units in combination), leaving
-  exact-unit checks to planning and run time. A requirement, parameter or PDK
-  quantity read alone keeps its file's unit, but one of a field of no dimension,
-  which reads in its field's declared unit, `0.001` of a field of `%` as
-  `0.1 %`, so that `q("10 dB/%") * r().fraction` is 1 dB whichever the file
-  writes. When the target's checks are planned, a `between` or `within`
-  (including over `each`, `worst`, `sum`, `greatest`, `least`, `peak_to_peak` or
-  `greatest_to_least_ratio`) whose required operands have exact scalar units
-  fixed by the target's files (`p()`, `r()`, `pdk()`, `process()`, `layout()`
-  from the target's `BlockUnderTest`, and `schematic()`), its planned sweeps
-  (`condition()["<axis>"]`), non-population measures' declared fields (typed
-  from each field's declared unit, or `nm` for `ledare.Length`), plain value
-  formulas of those and plain scalar `derived` values of those is checked before
-  anything simulates — both bounds for `between`, and for `within` its target,
-  with its tolerance too where that is known (so a band with a scalar target and
-  a crossing tolerance such as `each(...)` is still checked). The exclusions —
-  tables, keyed dicts, crossing bounds, statistics, collection reductions in
-  `derived` and unset file fields — apply only to the operands each rule needs.
-  A plan refusal establishes a mismatch in those resolved bound units before
-  simulating (even if a run would have stopped earlier for another reason before
-  reaching that expectation), naming the source of any file, sweep, layout or
-  declared-field unit in parentheses (such as `(r().min_dc_gain is in dB)`);
-  under `each(...)`, a plan refusal names the label as written (its template)
-  rather than expanding `{}`. The same plan-time refusal applies where bench
-  tests and characterization scripts plan a spec's tests in process
-  (`data_run.calls`, through `runner_extension.rs`). Whenever a run records
-  cleanly, planning accepts. Every unit check that neither the static checker
-  nor planning makes — including required operands that read a table, keyed
-  dict, crossing bound, statistic or unset file field, and `at_least` and
-  `at_most` runtime unit checks — is deferred to recording after simulating,
-  where it is checked if the expectation is reached.
+  ([Bands](#bands)). The checker refuses a statistic (`sigma`, `mean`,
+  `threshold_sensitivity`, `current_factor_sensitivity`) of samples in dB, of
+  levels or of a compound unit with a logarithmic part whatever their unit's
+  exactness, as their kind is the typing's, naming what to write; and one whose
+  samples have an exact unit whose normative spelling exceeds the unit grammar's
+  bounds (such as `g^34`), stating that without suggesting a respelling. Where
+  an expression or limit bound reads any unfixed operand outside `to(...)` (a
+  requirement, parameter or PDK quantity, an exact length, a `layout()` figure,
+  a `process()` gradient, a swept axis, a multi-unit or unfixed table, or a
+  statistic), the checker applies only dimension checks, and refuses a band
+  about a target that it types as a level, in `degC` or in a compound unit with
+  a logarithmic part where the band isn't one that such a target takes (the
+  checker first types a swept axis in its first stated unit, then checks the
+  other swept units in combination), leaving exact-unit checks to planning and
+  run time. A requirement, parameter or PDK quantity read alone keeps its file's
+  unit, but one of a field of no dimension, which reads in its field's declared
+  unit, `0.001` of a field of `%` as `0.1 %`. When the target's checks are
+  planned, a `between` or `within` (including over `each`, `worst`, `sum`,
+  `greatest`, `least`, `peak_to_peak` or `greatest_to_least_ratio`) whose
+  required operands have exact scalar units fixed by the target's files (`p()`,
+  `r()`, `pdk()`, `process()`, `layout()` from the target's `BlockUnderTest`,
+  and `schematic()`), its planned sweeps (`condition()["<axis>"]`),
+  non-population measures' declared fields (typed from each field's declared
+  unit, or `nm` for `ledare.Length`), plain value formulas of those and plain
+  scalar `derived` values of those is checked before anything simulates — both
+  bounds for `between`, and for `within` its target, with its tolerance too
+  where that is known (so a band with a scalar target and a crossing tolerance
+  such as `each(...)` is still checked). The exclusions — tables, keyed dicts,
+  crossing bounds, statistics, collection reductions in `derived` and unset file
+  fields — apply only to the operands each rule needs. A plan refusal
+  establishes a mismatch in those resolved bound units before simulating (even
+  if a run would have stopped earlier for another reason before reaching that
+  expectation), naming the source of any file, sweep, layout or declared-field
+  unit in parentheses (such as `(r().min_dc_gain is in dB)`); under `each(...)`,
+  a plan refusal names the label as written (its template) rather than expanding
+  `{}`. The same plan-time refusal applies where bench tests and
+  characterization scripts plan a spec's tests in process (`data_run.calls`,
+  through `runner_extension.rs`). Whenever a run records cleanly, planning
+  accepts. Every unit check that neither the static checker nor planning makes —
+  including required operands that read a table, keyed dict, crossing bound,
+  statistic or unset file field, and `at_least` and `at_most` runtime unit
+  checks — is deferred to recording after simulating, where it is checked if the
+  expectation is reached.
 - A label is recorded in one unit ([A label's unit](#a-labels-unit)).
 
 ### By difference and by ratio
@@ -1231,10 +1239,28 @@ two columns don't mirror each other: find a word's partner by this table.
 
 ### Ratios in decibels
 
-A ratio is a number, or a quantity of a ratio's unit, as `V/V`, `A/A`, `W/W` or
-`F/F`, or of `1`, `%` or `ppm`. A value in dB is a ratio written as its
-logarithm, of amplitudes at 20 log10 or of powers at 10 log10, and no unit says
-which. Four functions convert, each naming it:
+Which column of [By difference and by ratio](#by-difference-and-by-ratio) a
+value takes depends on its kind, of which there are three:
+
+- **A linear value**, in `V`, `F`, `V/V`, `1` or `%`, takes both columns.
+- **A value in dB** is a ratio written as its logarithm, and takes the ratio
+  column alone. Two stages in cascade are `q("12 dB") * q("8 dB")`, 20 dB;
+  `r().min_gain / q("6 dB")` is 6 dB under the requirement; `q("6 dB") ** 2` is
+  12 dB, and its exponent may be any number, a formula's too. Every word means
+  the same of a gain whether it is written in dB or as a number.
+- **A level**, in `dBV` or `dBm`, is a magnitude against a fixed reference,
+  written as its logarithm. Of the ratio column it takes three operations:
+  `level * gain` and `level / gain`, a gain in dB, each a level, and
+  `level / level`, a gain in dB. So `q("-20 dBV") * q("20 dB")` is 0 dBV, and
+  `q("-6 dBm") / q("-36 dBm")` is 30 dB. A product of two levels and a power of
+  one are refused: `q("0 dBm") ** 2` would be 0 dBm, and of the same power
+  written in dBW, -60 dBW. A level converts to and from its linear unit with
+  `to()`, as its unit fixes the conversion: `to(q("-20 dBV"), "mV")` is 100 mV.
+
+A value in dB and a linear value share no arithmetic, comparison, collection or
+reduction, and `to()` doesn't convert between them, as dB doesn't say whether
+its ratio is of amplitudes, at 20 log10, or of powers, at 10 log10. Four
+functions convert, each naming which:
 
 | Function | Takes | Gives |
 | -- | -- | -- |
@@ -1243,9 +1269,10 @@ which. Four functions convert, each naming it:
 | `amplitude_ratio(g)` | a value in dB | `10^(g/20)`, in `1` |
 | `power_ratio(g)` | a value in dB | `10^(g/10)`, in `1` |
 
-A gain that a measurement gives in `V/V` is held to a limit in dB through the
-conversion that the spec writes, and a least gain that the spec computes as a
-ratio is stated in dB alike:
+A ratio is a number, or a quantity of a ratio's unit, as `V/V`, `A/A`, `W/W` or
+`F/F`, or of `1`, `%` or `ppm`. A gain that a measurement gives in `V/V` is held
+to a limit in dB through the conversion that the spec writes, and a least gain
+that the spec computes as a ratio is stated in dB alike:
 
 ```python
 min_dc_gain = amplitude_db(0.5 / (accuracy * beta))
@@ -1255,10 +1282,12 @@ at_least(amplitude_db(response.gain), r().min_gain, label = "gain")
 within(amplitude_db(response.gain), q("0 dB"), factor = q("0.05 dB"), label = "passband_gain")
 ```
 
-- `amplitude_db` of a gain in `V/V`, and `power_db` of one in `W/W`, is the
-  figure that `to()` converts it to in dB. A conversion's value is a quantity,
-  in dB or in `1`, of a number too, and is recorded in its limit's unit as any
-  value is.
+`at_least(response.gain, q("26 dB"), ...)`, `to(response.gain, "dB")` and
+`at_least(amplitude_db(response.gain), 26, ...)` are refused: a bare number is
+linear. Each refusal says what converts them.
+
+- A conversion's value is a quantity, in dB or in `1`, of a number too, and is
+  recorded in its limit's unit as any value is.
 - Nothing checks the choice of amplitude or power against the argument:
   `power_db` of a voltage gain gives half its dB.
 - `amplitude_db` of a value in dB is refused, as it is one already, and so is
@@ -1266,17 +1295,57 @@ within(amplitude_db(response.gain), q("0 dB"), factor = q("0.05 dB"), label = "p
   as `dBm`, is no ratio: `to()` converts it to and from its linear unit. A
   linear value of another dimension, as `V`, is no ratio either, and
   `to(x, "dBV")` states it as a level against its reference.
+- A number never scales a value in dB or a level. `0.9 * g` of a gain in dB
+  could mean 0.9 of its dB, 90 % of its amplitude or 90 % of its power, so it is
+  refused: write the one meant, `g ** 0.9` for 0.9 of its dB, or
+  `amplitude_db(0.9 * amplitude_ratio(g))` for 90 % of its amplitude, 0.92 dB
+  less. `g / q("1 dB")` is the gain less 1 dB.
+- `+`, `-`, a negation, `abs`, `sum` and `peak_to_peak` refuse a value in dB and
+  a level, and each refusal says what composes them instead:
+  `q("12 dB") + q("8 dB")` is refused, with a refusal that says to write `*`. A
+  negative literal, `q("-3 dB")` or `-q("3 dB")`, is a value.
+- A level and a linear value of its dimension still meet in a comparison, a
+  collection, `min`, `max` and `to()`, converted:
+  `at_least(amp.output_power, q("-10 dBm"), ...)` of a power in `W` holds, and a
+  statistic in `W` held to a limit in `dBm` too. Two levels of one dimension
+  against different references, `dBm` and `dBW`, convert into the first's unit
+  before they compose or compare.
+- A value that a bench gives a type's parameter, an element or a fixture's
+  parameter may be a level of the field's linear unit, converted as a comparison
+  converts it, `span = q("-20 dBV")` for a parameter in `V`; a value in dB is of
+  no linear unit's dimension: a gain of 20 dB for a parameter in `V/V` is
+  `amplitude_ratio(q("20 dB")) * q("1 V/V")`.
 - A ratio of 0 is −∞ dB, which compares: a response of no gain fails a least
   gain or a band about 0 dB, and stops no test. A negative ratio has no level
-  and is refused; `amplitude_db(abs(x))` is its magnitude's.
-- −∞ dB reaches a comparison as it stands, or through a derived value that holds
-  it. What only orders takes it too, `min`, `max`, `greatest` and `least`, and
-  so do `amplitude_ratio` and `power_ratio`, whose ratio of it is 0. Every other
-  operation refuses it, in a reduction's members and a statistic's arithmetic
-  too, as `sum`, `peak_to_peak` and `greatest_to_least_ratio` do of a member
-  that holds it: a difference with a dead reference's level would otherwise be
-  +∞, which `greatest` would pick. A band about it is refused, as its edges
-  would be infinite.
+  and is refused; `amplitude_db(abs(x))` is its magnitude's. −∞ dB, and a level
+  of no magnitude, as `to(q("0 W"), "dBm")`, order as the least, as `min`,
+  `max`, `greatest` and `least` take them, and compose as the 0 that they are:
+  times or over a finite value, or to a positive power, the result is still −∞;
+  a quotient by one is a division by 0, refused as a linear one is, and so is
+  one to a power of 0 or less. So
+  `amplitude_db(out.gain) / amplitude_db(ref.gain)` stops where the reference's
+  gain is 0, instead of giving +∞, which would pass any floor.
+  `greatest_to_least_ratio` takes no member of −∞, over which the greatest has
+  no ratio ([A spread by ratio](#a-spread-by-ratio)). A band about −∞ dB is
+  refused, as its edges would be infinite.
+- `mean` and `sigma` are the arithmetic mean and the standard deviation, which
+  refuse samples in dB and levels, and a sensitivity of either, which would be
+  in a compound unit with a logarithmic part, is refused too: the mean power of
+  samples in `dBm` is `mean(to(x, "W"))`, and a statistic of gains is of their
+  ratios, `sigma(gains.gain)` of a gain in `V/V`.
+
+A unit with a logarithmic part over another, a slope as `dB/K` or `dB/%` or a
+density as `dB/Hz` or `dBm/Hz`, takes no arithmetic, and no arithmetic makes
+one: `g / q("100 K")` of a gain in dB is refused. A value in such a unit is
+written, compared with another in it, and held to a limit or a range in it,
+`between(supply.gain_slope, q("-0.002 dB/K"), q("0.002 dB/K"), ...)`.
+`greatest`, `least`, `min` and `max`, which only order, take one; no statistic,
+sensitivity, `sum`, `peak_to_peak` or `greatest_to_least_ratio` does, and no
+band ([Bands](#bands)). A density against a reference, as `dBm/Hz`, converts to
+and from its linear unit with `to()`, as a level does:
+`to(q("-140 dBm/Hz"), "W/Hz")` is 1e-17 W/Hz, and a density of none,
+`to(noise.density, "dBm/Hz")` of 0 W/Hz, is −∞ dBm/Hz, which compares and orders
+as a level's −∞ does. One of a ratio, as `dB/Hz`, converts to no other unit.
 
 ### Bands
 
@@ -1313,14 +1382,15 @@ target's unit, in which it is recorded:
   a noise density or a filter's slope, so the unit names no tolerance. State the
   ends of its range with `between`.
 
-A tolerance in dB about a linear target is refused, as it bounds a ratio: hold
-the value and its target in dB instead, as `amplitude_db(...)` states a ratio
-([Ratios in decibels](#ratios-in-decibels)), and state the band as a factor. A
-band's domain is held before it is formed: an `absolute` tolerance and a
-`relative` fraction are finite and not negative, a linear `factor` is finite and
-at least 1 and one in dB finite and at least 0 dB, and a factor's target is
-finite, and positive where it is linear. A band whose edge comes out infinite is
-refused.
+A value in dB about a linear target, or a linear value about one in dB, is
+refused, as they share no comparison. A tolerance in dB about a linear target is
+refused, as it bounds a ratio: hold the value and its target in dB instead, as
+`amplitude_db(...)` states a ratio ([Ratios in decibels](#ratios-in-decibels)),
+and state the band as a factor. A band's domain is held before it is formed: an
+`absolute` tolerance and a `relative` fraction are finite and not negative, a
+linear `factor` is finite and at least 1 and one in dB finite and at least 0 dB,
+and a factor's target is finite, and positive where it is linear. A band whose
+edge comes out infinite is refused.
 
 A range's upper bound converts into its lower bound's unit, in which its value
 is recorded, `between(swing, q("100 mV"), r().max_swing)` with a requirement in
@@ -1413,7 +1483,7 @@ refuses them where it knows the labels, by its first typing, the one at each
 axis's first written value, which the run records; where only a run's results
 show that two share one, as a key of `each(...)` that a measurement names beside
 a label written out, the report refuses the label, once, however its shards
-came. A label whose records are in units of two kinds, as `V/V` and `dB`, is
+came. A label whose records are in units of two kinds, as `mW` and `dBm`, is
 refused, as it was.
 
 ## Axes of the block's own
@@ -1450,13 +1520,12 @@ spec(
 - A sweep stands in a test's conditions or in a formula of conditions, with the
   condition's axes or alone, its values each with every later axis's.
 - A test sweeps a name once. Every unit of every sweep of it in a spec is of one
-  dimension and one kind with every other: `A` and `uA` together, but not `dB`
-  and `W/W`, of one dimension, as a read is typed in one of them and a level's
-  arithmetic isn't a linear value's; nor `V/V` and `W/W`, beside `dB` or not. An
-  axis swept in a level of a ratio alone, `dB`, which doesn't say whether it is
-  of `V/V` or `W/W`, isn't read. Each read is typed at each of the axis's units,
-  as the runner reads each condition's value in its own: an axis swept in `V/V`
-  and `yV/V` can't be raised to the 20th power, as `(yV/V)^20` is past the
+  dimension and one kind with every other: `A` and `uA` together, but not `dBm`
+  and `mW`, of one dimension, as a read is typed in one of them and a level's
+  arithmetic isn't a linear value's; nor `V/V` and `W/W`, nor `dB` and either.
+  An axis swept in `dB` is read in dB. Each read is typed at each of the axis's
+  units, as the runner reads each condition's value in its own: an axis swept in
+  `V/V` and `yV/V` can't be raised to the 20th power, as `(yV/V)^20` is past the
   bounds of a unit's expression.
 
 A bench reads an axis where what it measures depends on it, as an instance's

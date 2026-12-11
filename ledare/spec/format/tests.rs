@@ -1294,7 +1294,7 @@ fn every_name_exists_and_reads_a_figure() {
     assert_eq!(
         bench_with("r().load", "r().load_capacitance"),
         [
-            "bench:7:25: r() has no field load_capacitance: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times, windows, codes and fractions"
+            "bench:7:25: r() has no field load_capacitance: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times, windows, codes, fractions, min_gain_db and max_power"
         ]
     );
     assert_eq!(
@@ -1459,6 +1459,40 @@ fn every_role_is_bound_to_its_kind_in_the_fixture() {
 }
 
 #[test]
+fn a_bench_gives_a_level_for_a_linear_value_and_no_value_in_db() {
+    // A level stands for a value of its linear unit, a type's parameter's,
+    // a fixture's parameter's or an element's, converted as a comparison
+    // converts it; a value in dB stands for none, as dB converts to no
+    // linear unit.
+    for (written, given) in [
+        (
+            "            span = q(\"0.1 V\"),\n",
+            "            span = q(\"-20 dBV\"),\n",
+        ),
+        (
+            "testbench(biased, level = condition().vdd / 2)",
+            "testbench(biased, level = q(\"-6 dBV\"))",
+        ),
+    ] {
+        assert_eq!(bench_with(written, given), Vec::<String>::new(), "{given}");
+    }
+    assert_eq!(
+        bench_with(
+            "            span = q(\"0.1 V\"),\n",
+            "            span = q(\"20 dB\"),\n"
+        ),
+        ["bench:62:20: span is of dimension V, and this is in dB"]
+    );
+    assert_eq!(
+        bench_with(
+            "testbench(biased, level = condition().vdd / 2)",
+            "testbench(biased, level = q(\"6 dB\"))"
+        ),
+        ["bench:59:39: biased's parameter level is of dimension V, and this is in dB"]
+    );
+}
+
+#[test]
 fn every_name_that_a_spec_reads_exists_in_its_bench() {
     assert_eq!(
         spec_with("bench().response,", "bench().responses,"),
@@ -1601,23 +1635,33 @@ fn a_limits_units_are_held_as_the_run_holds_them_where_they_are_known() {
             "spec:23:69: level: an absolute tolerance about a target in V is in a unit of its differences, as V, not in mA"
         ]
     );
-    // A gain in V/V held about a target in dB, by a factor in dB.
+    // A gain in dB held about a target in dB, by a factor in dB; a gain in
+    // V/V about one in dB shares no comparison with it.
+    assert_eq!(
+        spec_with(
+            level,
+            "within(amplitude_db(response.dc_gain), q(\"0 dB\"), factor = q(\"0.05 dB\")"
+        ),
+        Vec::<String>::new()
+    );
     assert_eq!(
         spec_with(
             level,
             "within(response.dc_gain, q(\"0 dB\"), factor = q(\"0.05 dB\")"
         ),
-        Vec::<String>::new()
+        [
+            "spec:23:42: level's value is in V/V and its target in dB, two dimensions: a value in dB and a linear value aren't compared: amplitude_db(x) or power_db(x) states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio, of amplitudes or of powers"
+        ]
     );
     // A target in dB takes a factor alone, and one in degC an absolute
     // band alone.
     assert_eq!(
         spec_with(
             level,
-            "within(response.dc_gain, q(\"0 dB\"), absolute = q(\"0.05 dB\")"
+            "within(amplitude_db(response.dc_gain), q(\"0 dB\"), absolute = q(\"0.05 dB\")"
         ),
         [
-            "spec:23:42: level: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not absolute"
+            "spec:23:56: level: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not absolute"
         ]
     );
     assert_eq!(
@@ -1681,10 +1725,10 @@ fn a_limits_units_are_held_as_the_run_holds_them_where_they_are_known() {
     assert_eq!(
         spec_with(
             "at_least(response.dc_gain, r().min_gain, label = \"gain\")",
-            "between(response.dc_gain, q(\"1 V/V\"), q(\"60 dB\"), label = \"gain\")"
+            "between(levels.voltages[\"out\"], q(\"1 V\"), q(\"0 dBV\"), label = \"gain\")"
         ),
         [
-            "spec:10:55: gain: a range's bounds are in units of one kind that convert into each other, not in V/V and dB"
+            "spec:10:59: gain: a range's bounds are in units of one kind that convert into each other, not in V and dBV"
         ]
     );
     // A relative band about a level, or about a temperature, whose 0 is no
@@ -1694,7 +1738,7 @@ fn a_limits_units_are_held_as_the_run_holds_them_where_they_are_known() {
     assert_eq!(
         spec_with(
             current,
-            "response.dc_gain,\n                    q(\"40 dB\"),"
+            "amplitude_db(response.dc_gain),\n                    q(\"40 dB\"),"
         ),
         [
             "spec:19:21: current: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not relative"
@@ -1705,16 +1749,75 @@ fn a_limits_units_are_held_as_the_run_holds_them_where_they_are_known() {
 #[test]
 fn a_ratio_converts_to_db_and_back_where_the_spec_says_which() {
     let gain = "at_least(response.dc_gain, r().min_gain";
-    // A gain in V/V held in dB, to a requirement typed in V/V, of whose
-    // dimension dB is, or to a limit in dB; a ratio of a value in dB.
+    // A gain in V/V held in dB, to a requirement in dB or a limit in dB; a
+    // ratio of a value in dB; and a requirement in dB that composes by
+    // ratio, its two readings of 0.9 each written.
     for value in [
-        "at_least(amplitude_db(response.dc_gain), r().min_gain",
+        "at_least(amplitude_db(response.dc_gain), r().min_gain_db",
         "at_least(power_db(response.dc_gain), q(\"20 dB\")",
         "at_least(response.dc_gain, amplitude_ratio(q(\"40 dB\")) * q(\"1 V/V\")",
         "at_least(amplitude_db(response.dc_gain), amplitude_db(100)",
+        "at_least(amplitude_db(response.dc_gain), r().min_gain_db / q(\"3 dB\")",
+        "at_least(amplitude_db(response.dc_gain), r().min_gain_db ** 0.9",
+        "at_least(amplitude_db(response.dc_gain), amplitude_db(0.9 * amplitude_ratio(r().min_gain_db))",
+        "at_least(amplitude_db(response.dc_gain) * q(\"6 dB\"), r().min_gain_db",
     ] {
         assert_eq!(spec_with(gain, value), Vec::<String>::new(), "{value}");
     }
+    // A value in dB takes any number as its exponent, a formula's too, as
+    // its unit is dB whatever the exponent.
+    let spec = replaced(SPEC, "spec(\n", "share = 0.9\n\nspec(\n");
+    let spec = replaced(
+        &spec,
+        gain,
+        "at_least(amplitude_db(response.dc_gain), r().min_gain_db ** share",
+    );
+    assert_eq!(diagnostics(BENCH, &spec), Vec::<String>::new());
+    // The confirmed bug: a number scaling a requirement in dB, which could
+    // mean 0.9 of its dB, 90 % of the gain's amplitude or of its power, is
+    // refused before anything simulates, as the field is in dB.
+    let found = spec_with(
+        gain,
+        "at_least(amplitude_db(response.dc_gain), 0.9 * r().min_gain_db",
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains(
+            "can't multiply 1 (at 10:58) by dB (at 10:64): a number never scales a value in dB, as 0.9 * x could mean 0.9 of its dB, 90 % of its amplitude or 90 % of its power: write x ** 0.9 for 0.9 of its dB, or amplitude_db(0.9 * amplitude_ratio(x)) or power_db(0.9 * power_ratio(x)) for 90 % of its amplitude or of its power"
+        ),
+        "{found:?}"
+    );
+    // A gain in V/V and a limit in dB, a gain in dB and a bare number, and
+    // to() between them, are refused, each naming what converts them.
+    assert_eq!(
+        spec_with(gain, "at_least(response.dc_gain, r().min_gain_db"),
+        [
+            "spec:10:44: gain's value is in V/V and its limit in dB, two dimensions: a value in dB and a linear value aren't compared: amplitude_db(x) or power_db(x) states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio, of amplitudes or of powers"
+        ]
+    );
+    assert_eq!(
+        spec_with(gain, "at_least(amplitude_db(response.dc_gain), 60"),
+        [
+            "spec:10:58: gain's value is in dB and its limit in 1, two dimensions: a bare number is linear, which a value in dB isn't compared with: state the limit in dB, as q(\"60 dB\")"
+        ]
+    );
+    let found = spec_with(
+        gain,
+        "at_least(to(response.dc_gain, \"dB\"), r().min_gain_db",
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains("amplitude_db(x) or power_db(x) states a ratio in dB"),
+        "{found:?}"
+    );
+    // A level meets a linear value of its dimension in a comparison.
+    assert_eq!(
+        spec_with(
+            "at_least(response.dc_gain, r().min_gain, label = \"gain\")",
+            "at_most(q(\"1 mW\"), r().max_power, label = \"gain\")"
+        ),
+        Vec::<String>::new()
+    );
     assert_eq!(
         spec_with(
             "within(levels.voltages[\"out\"], condition().vdd / 2, absolute = r().max_offset",
@@ -1797,20 +1900,20 @@ fn a_measures_figures_are_exact_in_their_fields_stated_units() {
     assert_eq!(
         spec_with(
             level,
-            "within(response.dc_gain, to(response.dc_gain, \"dB\") + q(\"0 dB\"), factor = q(\"1 V/V\"), label = \"g\")"
+            "within(amplitude_db(response.dc_gain), amplitude_db(response.dc_gain) * q(\"0 dB\"), factor = q(\"1 V/V\"), label = \"g\")"
         ),
         [
-            "spec:23:91: g: a factor about a target in dB is in dB, factor = q(\"0.05 dB\"), not in V/V"
+            "spec:23:109: g: a factor about a target in dB is in dB, factor = q(\"0.05 dB\"), not in V/V"
         ]
     );
     // Refused: range bounds of two kinds on a measured bound's stated unit.
     assert_eq!(
         spec_with(
             level,
-            "between(response.dc_gain, response.dc_gain, q(\"100 dB\"), label = \"g\")"
+            "between(levels.voltages[\"out\"], levels.voltages[\"out\"], q(\"0 dBV\"), label = \"g\")"
         ),
         [
-            "spec:23:61: g: a range's bounds are in units of one kind that convert into each other, not in V/V and dB"
+            "spec:23:73: g: a range's bounds are in units of one kind that convert into each other, not in V and dBV"
         ]
     );
     // Refused: keyed map, list element, phase_margin (in deg), and crossings
@@ -1889,7 +1992,7 @@ fn a_measures_figures_are_exact_in_their_fields_stated_units() {
     // unit, tolerance reading `r()`, a relative band across `each(...)`,
     // exact lengths (`ledare.Length`) on a result, and gradient sensitivities.
     for accepted in [
-        "within(response.dc_gain, to(response.dc_gain, \"dB\"), factor = q(\"10 dB\"), label = \"g\")",
+        "within(amplitude_db(response.dc_gain), amplitude_db(response.dc_gain), factor = q(\"10 dB\"), label = \"g\")",
         "within(response.dc_gain, response.dc_gain, absolute = q(\"10 V/V\"), label = \"g\")",
         "within(response.dc_gain, response.dc_gain, absolute = r().min_gain, label = \"g\")",
         "within(levels.voltages[\"out\"], levels.voltages[\"out\"], absolute = r().max_offset, label = \"v\")",
@@ -2080,10 +2183,10 @@ fn nested_to_exactness_follows_expression_structure() {
     assert_eq!(
         spec_with(
             level,
-            "within(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), factor = q(\"1 V/V\"), label = \"g\")"
+            "within(amplitude_db(response.dc_gain), to(r().min_gain_db, \"dB\") * q(\"0 dB\"), factor = q(\"1 V/V\"), label = \"g\")"
         ),
         [
-            "spec:23:87: g: a factor about a target in dB is in dB, factor = q(\"0.05 dB\"), not in V/V"
+            "spec:23:104: g: a factor about a target in dB is in dB, factor = q(\"0.05 dB\"), not in V/V"
         ]
     );
     let in_db = |column: usize| {
@@ -2113,10 +2216,10 @@ fn nested_to_exactness_follows_expression_structure() {
     assert_eq!(
         spec_with(
             level,
-            "within(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), relative = 0.1, label = \"g\")"
+            "within(amplitude_db(response.dc_gain), to(r().min_gain_db, \"dB\") * q(\"0 dB\"), relative = 0.1, label = \"g\")"
         ),
         [
-            "spec:23:42: g: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not relative"
+            "spec:23:56: g: a band about a target in dB is a factor, with a tolerance in dB, factor = q(\"0.05 dB\"), not relative"
         ]
     );
     // Accepted: matching tolerances, and expressions that read any unfixed
@@ -2124,7 +2227,7 @@ fn nested_to_exactness_follows_expression_structure() {
     // multiplying by an unfixed dimensionless quantity), which may be a
     // level at the run, of a file that states its field so.
     for accepted in [
-        "within(response.dc_gain, to(r().min_gain, \"dB\") + q(\"0 dB\"), factor = q(\"1 dB\"), label = \"g\")",
+        "within(amplitude_db(response.dc_gain), to(r().min_gain_db, \"dB\") * q(\"0 dB\"), factor = q(\"1 dB\"), label = \"g\")",
         "within(levels.voltages[\"out\"], 2 * to(r().max_offset, \"V\"), factor = 1.1, label = \"v\")",
         "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), q(\"1 V\")), absolute = q(\"10 mV\"), label = \"v\")",
         "within(levels.voltages[\"out\"], min(to(r().max_offset, \"V\"), r().max_offset), factor = q(\"1 dB\"), label = \"v\")",
@@ -2163,7 +2266,7 @@ fn nested_to_exactness_follows_expression_structure() {
 }
 
 #[test]
-fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
+fn a_statistic_of_samples_in_db_or_of_levels_is_refused() {
     let spec_for = |expect: &str| {
         SPEC.replace(
             "offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),",
@@ -2174,74 +2277,71 @@ fn statistic_of_samples_in_a_level_without_normative_unit_is_refused() {
             expect,
         )
     };
-    assert_eq!(
-        diagnostics(
-            BENCH,
-            &spec_for("at_most(sigma(to(gains.dc_gain, \"dB\")), q(\"1 dB\"), label = \"g\"),")
+    let refused = |expect: &str| diagnostics(BENCH, &spec_for(expect));
+    for (expect, statistic, unit) in [
+        (
+            "at_most(sigma(amplitude_db(gains.dc_gain)), q(\"1 dB\"), label = \"g\"),",
+            "sigma",
+            "dB",
         ),
+        (
+            "at_least(mean(amplitude_db(gains.dc_gain)), q(\"40 dB\"), label = \"g\"),",
+            "mean",
+            "dB",
+        ),
+        (
+            "at_most(threshold_sensitivity(amplitude_db(gain_cases.dc_gain)), q(\"1 1/(V/m)\"), label = \"g\"),",
+            "threshold_sensitivity",
+            "dB",
+        ),
+        (
+            "at_most(current_factor_sensitivity(amplitude_db(gain_cases.dc_gain)), q(\"1 1/(%/mm)\"), label = \"g\"),",
+            "current_factor_sensitivity",
+            "dB",
+        ),
+        (
+            "at_most(sigma(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
+            "sigma",
+            "dBV",
+        ),
+        (
+            "at_most(mean(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
+            "mean",
+            "dBV",
+        ),
+        // A level over a level, a gain in dB.
+        (
+            "at_most(sigma(to(offsets.offset, \"dBV\") / to(offsets.offset, \"dBV\")), q(\"1 dB\"), label = \"g\"),",
+            "sigma",
+            "dB",
+        ),
+    ] {
+        let found = refused(expect);
+        assert_eq!(found.len(), 1, "{expect}: {found:?}");
+        let words = bounds::statistic_unit(statistic, unit)
+            .unwrap_err()
+            .to_string();
+        assert!(found[0].ends_with(&words), "{expect}: {found:?}");
+    }
+    // A statistic of gains in V/V held to a limit in dB shares no
+    // comparison with it, as a statistic of a power in W does with a limit
+    // in dBm.
+    assert_eq!(
+        refused("at_least(mean(gains.dc_gain), q(\"40 dB\"), label = \"g\"),"),
         [
-            "spec:34:25: sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))"
+            "spec:34:47: g's value is in V/V and its limit in dB, two dimensions: a value in dB and a linear value aren't compared: amplitude_db(x) or power_db(x) states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio, of amplitudes or of powers"
         ]
     );
-    assert_eq!(
-        diagnostics(
-            BENCH,
-            &spec_for("at_least(mean(to(gains.dc_gain, \"dB\")), q(\"40 dB\"), label = \"g\"),")
-        ),
-        [
-            "spec:34:26: mean: samples in dB establish no normative unit; state them in their linear unit, mean(to(..., \"V/V\")) or mean(to(..., \"W/W\"))"
-        ]
-    );
-    assert_eq!(
-        diagnostics(
-            BENCH,
-            &spec_for(
-                "at_most(threshold_sensitivity(to(gain_cases.dc_gain, \"dB\")), q(\"1 dB/(V/m)\"), label = \"g\"),"
-            )
-        ),
-        [
-            "spec:34:25: threshold_sensitivity: samples in dB establish no normative unit; state them in their linear unit, threshold_sensitivity(to(..., \"V/V\")) or threshold_sensitivity(to(..., \"W/W\"))"
-        ]
-    );
-    assert_eq!(
-        diagnostics(
-            BENCH,
-            &spec_for(
-                "at_most(current_factor_sensitivity(to(gain_cases.dc_gain, \"dB\")), q(\"1 dB/(%/mm)\"), label = \"g\"),"
-            )
-        ),
-        [
-            "spec:34:25: current_factor_sensitivity: samples in dB establish no normative unit; state them in their linear unit, current_factor_sensitivity(to(..., \"V/V\")) or current_factor_sensitivity(to(..., \"W/W\"))"
-        ]
-    );
-    assert_eq!(
-        diagnostics(
-            BENCH,
-            &spec_for(
-                "at_most(sigma(to(offsets.offset, \"dBV\") - to(offsets.offset, \"dBV\")), q(\"1 dB\"), label = \"g\"),"
-            )
-        ),
-        [
-            "spec:34:25: sigma: samples in dB establish no normative unit; state them in their linear unit, sigma(to(..., \"V/V\")) or sigma(to(..., \"W/W\"))"
-        ]
-    );
-    // Accepted: every form the diagnostic recommends (`V/V` and `W/W` for each
-    // statistic), plus samples in their native linear unit or in a reference
-    // level (`dBV`, which has normative unit `V`).
+    // Accepted: samples in their linear unit, what the refusals name, and a
+    // statistic in V held to a limit in dBV, as a level meets a linear value
+    // of its dimension in a comparison.
     for accepted in [
-        "at_most(sigma(to(to(gains.dc_gain, \"dB\"), \"V/V\")), q(\"10 V/V\"), label = \"g\"),",
-        "at_most(sigma(to(to(gains.dc_gain, \"dB\"), \"W/W\")), q(\"10 W/W\"), label = \"g\"),",
-        "at_least(mean(to(to(gains.dc_gain, \"dB\"), \"V/V\")), q(\"40 dB\"), label = \"g\"),",
-        "at_least(mean(to(to(gains.dc_gain, \"dB\"), \"W/W\")), q(\"40 dB\"), label = \"g\"),",
-        "at_most(threshold_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"V/V\")), q(\"1 (V/V)/(V/m)\"), label = \"g\"),",
-        "at_most(threshold_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"W/W\")), q(\"1 (W/W)/(V/m)\"), label = \"g\"),",
-        "at_most(current_factor_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"V/V\")), q(\"1 (V/V)/(%/mm)\"), label = \"g\"),",
-        "at_most(current_factor_sensitivity(to(to(gain_cases.dc_gain, \"dB\"), \"W/W\")), q(\"1 (W/W)/(%/mm)\"), label = \"g\"),",
         "at_most(sigma(gains.dc_gain), q(\"10 V/V\"), label = \"g\"),",
-        "at_least(mean(gains.dc_gain), q(\"40 dB\"), label = \"g\"),",
+        "at_least(mean(gains.dc_gain), amplitude_ratio(q(\"40 dB\")) * q(\"1 V/V\"), label = \"g\"),",
         "at_most(threshold_sensitivity(gain_cases.dc_gain), q(\"1 (V/V)/(V/m)\"), label = \"g\"),",
-        "at_most(sigma(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
-        "at_most(mean(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
+        "at_most(sigma(amplitude_ratio(amplitude_db(gains.dc_gain))), q(\"10 1\"), label = \"g\"),",
+        "at_most(mean(to(to(offsets.offset, \"dBV\"), \"V\")), q(\"10 mV\"), label = \"o\"),",
+        "at_most(abs(mean(offsets.offset)), q(\"-40 dBV\"), label = \"o\"),",
     ] {
         assert_eq!(
             diagnostics(BENCH, &spec_for(accepted)),
@@ -2330,20 +2430,36 @@ bench(
 }
 
 #[test]
-fn slope_multiplication_exactness_and_statistic_unit_refusal() {
-    // Unfixed `%` or `1` requirement multiplied by a `dB/%` slope: the run may
-    // supply `1` (taking `evaluator.rs`'s multiply-by-`1` shortcut and keeping
-    // `dB/%`) or `%` (cancelling to `dB`). Neither direction is falsely
-    // refused statically.
+fn a_compound_logarithmic_unit_takes_no_arithmetic_and_no_statistic() {
+    // A slope in dB/% takes no arithmetic, and no arithmetic makes one: a
+    // product by a fraction, whose unit a file's spelling would choose, is
+    // refused, as is a statistic of samples in it.
+    let words = "dB/% is a compound unit with a logarithmic part, which takes no arithmetic: compare it, or hold it to a limit or a range in its unit";
+    for refused in [
+        "at_most(q(\"10 dB/%\") * r().fraction_pct, q(\"10 dB\"), label = \"s\"),",
+        "at_most(q(\"10 dB/%\") * r().fraction_one, q(\"10 dB\"), label = \"s\"),",
+        "at_most(-max(q(\"1 dB/%\"), q(\"2 dB/%\")), q(\"10 dB/%\"), label = \"s\"),",
+        "at_most(abs(q(\"1 dB/%\")), q(\"10 dB/%\"), label = \"s\"),",
+    ] {
+        let found = unit_probe_diagnostics("", refused);
+        assert_eq!(found.len(), 1, "{refused}: {found:?}");
+        assert!(found[0].contains(words), "{refused}: {found:?}");
+    }
+    let found = unit_probe_diagnostics(
+        "",
+        "at_most(sigma(samples.slope), q(\"10 dB/%\"), label = \"s\"),",
+    );
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].contains(
+            "a compound unit with a logarithmic part, as no statistic or sensitivity does"
+        ),
+        "{found:?}"
+    );
+    // It is compared with another in it, as min and max order it.
     for accepted in [
-        "at_most(mean(samples.slope * r().fraction_pct), q(\"10 dB/%\") * r().fraction_pct, label = \"s\"),",
-        "at_most(sigma(samples.slope * r().fraction_pct), q(\"10 dB/%\") * r().fraction_pct, label = \"s\"),",
-        "at_most(mean(samples.slope * r().fraction_one), q(\"10 dB/%\") * r().fraction_one, label = \"s\"),",
-        "at_most(sigma(samples.slope * r().fraction_one), q(\"10 dB/%\") * r().fraction_one, label = \"s\"),",
-        // Exact `dB/% * 1` keeps `dB/%` (normative `dB/1`).
-        "at_most(mean(samples.slope * q(\"1 1\")), q(\"10 dB/%\"), label = \"s\"),",
-        // Slope times unfixed `%` in `within` target is also not falsely marked exact.
-        "within(q(\"1 V/V\"), q(\"1 dB/%\") * r().fraction_pct, factor = q(\"1 V/V\"), label = \"s\"),",
+        "at_most(max(q(\"1 dB/%\"), q(\"2 dB/%\")), q(\"10 dB/%\"), label = \"s\"),",
+        "between(q(\"1 dB/%\"), q(\"-1 dB/%\"), q(\"2 dB/%\"), label = \"s\"),",
     ] {
         assert_eq!(
             unit_probe_diagnostics("", accepted),
@@ -2351,17 +2467,6 @@ fn slope_multiplication_exactness_and_statistic_unit_refusal() {
             "{accepted}"
         );
     }
-    // Exact `dB/% * %` is guaranteed to be `dB` at run time, so refused
-    // statically.
-    assert_eq!(
-        unit_probe_diagnostics(
-            "",
-            "at_most(mean(samples.slope * q(\"1 %\")), q(\"10 dB\"), label = \"s\"),"
-        ),
-        [
-            "spec:12:25: mean: samples in dB establish no normative unit; state them in their linear unit, mean(to(..., \"V/V\")) or mean(to(..., \"W/W\"))"
-        ]
-    );
 }
 
 #[test]
@@ -2401,12 +2506,12 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
         // A compound unit with a logarithmic part takes no band, as a value
         // or as a target.
         (
-            "within(q(\"1 (V/V)/Hz\"), q(\"0 dB/Hz\"), factor = q(\"1 dB\"), label = \"d\"),",
-            format!("spec:12:41: {}", no_band("d: a target", "dB/Hz")),
+            "within(q(\"1 W/Hz\"), q(\"0 dBm/Hz\"), factor = q(\"1 dB\"), label = \"d\"),",
+            format!("spec:12:37: {}", no_band("d: a target", "dBm/Hz")),
         ),
         (
-            "within(q(\"1 dB/Hz\"), q(\"1 (V/V)/Hz\"), absolute = q(\"1 (V/V)/Hz\"), label = \"d\"),",
-            format!("spec:12:24: {}", no_band("d: a value", "dB/Hz")),
+            "within(q(\"1 dBm/Hz\"), q(\"1 W/Hz\"), absolute = q(\"1 W/Hz\"), label = \"d\"),",
+            format!("spec:12:24: {}", no_band("d: a value", "dBm/Hz")),
         ),
     ] {
         assert_eq!(unit_probe_diagnostics("", expect), [words], "{expect}");
@@ -2427,7 +2532,7 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
         // `x` is non-exact and matches `origin/main`.
         (
             "x = r().max_offset\n\n",
-            "within(q(\"1 V\"), x, absolute = q(\"5 dBV\") - (q(\"2 dBV\") - (x - x)), label = \"v\"),",
+            "within(q(\"1 V\"), x, absolute = q(\"5 dBV\") / (q(\"2 dBV\") / to(x - x, \"dBV\")), label = \"v\"),",
             None,
         ),
         // Round 2 finding 3: 94-char `g^34*1*...*1` multiplied by `g^2` and
@@ -2448,22 +2553,20 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
             "at_most(to(r().long_mass * q(\"1 g^2\") * p().unit_length, \"g^36*m\"), q(\"1 g^36*m\"), label = \"s\"),",
             None,
         ),
-        // Round 1 finding 1: slope multiplied by unfixed `%` or `1`.
+        // Round 1 finding 1: a slope multiplied by an unfixed `%` or `1`,
+        // which a compound unit with a logarithmic part takes no part in.
         (
             "",
-            "at_most(mean(samples.slope * r().fraction_pct), q(\"10 dB/%\") * r().fraction_pct, label = \"s\"),",
-            None,
-        ),
-        (
-            "",
-            "at_most(mean(samples.slope * r().fraction_one), q(\"10 dB/%\") * r().fraction_one, label = \"s\"),",
-            None,
+            "at_most(q(\"10 dB/%\") * r().fraction_pct, q(\"10 dB/%\"), label = \"s\"),",
+            Some(
+                "dB/% is a compound unit with a logarithmic part, which takes no arithmetic: compare it, or hold it to a limit or a range in its unit",
+            ),
         ),
         // Round 1 finding 2 & `within` with unfixed bounds: identical to main,
         // but for a value of a density in dB, which takes no band.
         (
             "",
-            "within(q(\"1 dB/Hz\"), r().density_goal, absolute = q(\"1 dB\"), label = \"d\"),",
+            "within(q(\"1 dB/Hz\"), q(\"2 dB/Hz\"), absolute = q(\"1 dB\"), label = \"d\"),",
             Some(
                 "d: a value in dB/Hz takes no within, as a unit with a logarithmic part over another names no tolerance: state the ends of its range, between(value, low, high)",
             ),
@@ -2584,7 +2687,7 @@ fn within_exact_bounds_and_unfixed_operand_parity_with_main() {
             "",
             "at_most(-to(r().max_offset + to(p().unit_length * q(\"1 V/m\"), \"V\"), \"dBV\"), q(\"1 dBV\"), label = \"v\"),",
             Some(
-                "a level takes no scale, as 2 times 10 dBm isn't 20 dBm: shift it by a difference in dB, or scale its value in V",
+                "a level has no negation: it composes with a gain in dB, level * gain or level / gain",
             ),
         ),
     ];
@@ -2638,88 +2741,58 @@ spec(
 }
 
 #[test]
-fn statistic_no_normative_unit_suggests_only_converting_forms_and_handles_grammar_bounds() {
-    // Helper to extract every `to(..., "<unit>")` unit suggested in a
-    // `no_normative_unit` diagnostic.
-    let suggested_units = |message: &str| -> Vec<String> {
-        let mut units = Vec::new();
-        let mut rest = message;
-        while let Some(pos) = rest.find("to(..., \"") {
-            let after = &rest[pos + "to(..., \"".len()..];
-            let end = after.find('"').expect("closing quote");
-            units.push(after[..end].to_string());
-            rest = &after[end + 1..];
-        }
-        units
-    };
-
-    // For `dB`, `dB/Hz`, `dB/kHz`, and `dB/Hz^(1/2)`, check every statistic and
-    // verify EVERY suggested form passes the checker.
-    for (unit_label, sample_expr_mc, sample_expr_grad, want_units) in [
+fn a_statistic_takes_no_samples_in_db_of_levels_or_of_a_compound_unit() {
+    // `mean` and `sigma` are the arithmetic mean and the standard
+    // deviation, which samples in dB and levels, which compose by ratio,
+    // take none of; a sensitivity of either would be in a compound unit
+    // with a logarithmic part, which no arithmetic makes; and a compound
+    // unit takes no statistic. Each is refused before a run, as the kind is
+    // the typing's, each refusal saying what to write.
+    for (unit, sample_mc, sample_grad) in [
         (
             "dB",
-            "to(samples.gain, \"dB\")",
-            "to(cases.gain, \"dB\")",
-            vec!["V/V", "W/W"],
+            "amplitude_db(samples.gain)",
+            "amplitude_db(cases.gain)",
         ),
         (
-            "dB/Hz",
-            "to(samples.gain / q(\"1 Hz\"), \"dB/Hz\")",
-            "to(cases.gain / q(\"1 Hz\"), \"dB/Hz\")",
-            vec!["(V/V)/Hz", "(W/W)/Hz"],
+            "dBV",
+            "to(samples.fraction * q(\"1 V\"), \"dBV\")",
+            "to(cases.fraction * q(\"1 V\"), \"dBV\")",
         ),
-        (
-            "dB/kHz",
-            "to(samples.gain / q(\"1 Hz\"), \"dB/kHz\")",
-            "to(cases.gain / q(\"1 Hz\"), \"dB/kHz\")",
-            vec!["(V/V)/Hz", "(W/W)/Hz"],
-        ),
-        (
-            "dB/Hz^(1/2)",
-            "to(samples.gain / sqrt(q(\"1 Hz\")), \"dB/Hz^(1/2)\")",
-            "to(cases.gain / sqrt(q(\"1 Hz\")), \"dB/Hz^(1/2)\")",
-            vec!["(V/V)/Hz^(1/2)", "(W/W)/Hz^(1/2)"],
-        ),
+        ("dB/%", "samples.slope", "cases.slope"),
     ] {
-        for (stat, sample_expr, per) in [
-            ("sigma", sample_expr_mc, None),
-            ("mean", sample_expr_mc, None),
-            ("threshold_sensitivity", sample_expr_grad, Some("V/m")),
-            ("current_factor_sensitivity", sample_expr_grad, Some("%/mm")),
+        for (stat, sample) in [
+            ("sigma", sample_mc),
+            ("mean", sample_mc),
+            ("threshold_sensitivity", sample_grad),
+            ("current_factor_sensitivity", sample_grad),
         ] {
             let refused = unit_probe_diagnostics(
                 "",
-                &format!("at_most({stat}({sample_expr}), q(\"1 V\"), label = \"s\"),"),
+                &format!("at_most({stat}({sample}), q(\"1 {unit}\"), label = \"s\"),"),
             );
-            assert_eq!(refused.len(), 1, "{stat} ({unit_label}): {refused:?}");
-            let expected = crate::no_normative_unit(stat, &[unit_label]);
+            assert_eq!(refused.len(), 1, "{stat} ({unit}): {refused:?}");
+            let expected = bounds::statistic_unit(stat, unit).unwrap_err().to_string();
             assert!(
                 refused[0].ends_with(&expected),
-                "{stat} ({unit_label}): got {:?}, want suffix {:?}",
+                "{stat} ({unit}): got {:?}, want suffix {:?}",
                 refused[0],
                 expected
             );
-            let suggestions = suggested_units(&refused[0]);
-            assert_eq!(
-                suggestions, want_units,
-                "{stat} ({unit_label}): unexpected suggestions in {:?}",
-                refused[0]
-            );
-            for suggested in &suggestions {
-                let limit_unit = match per {
-                    None => suggested.clone(),
-                    Some(grad) => quantity::quotient(suggested, grad).expect("limit unit"),
-                };
-                let accepted = format!(
-                    "at_most({stat}(to({sample_expr}, \"{suggested}\")), q(\"1 {limit_unit}\"), label = \"s\"),"
-                );
-                assert_eq!(
-                    unit_probe_diagnostics("", &accepted),
-                    Vec::<String>::new(),
-                    "suggested form {suggested} for {stat} ({unit_label}) failed checker: {accepted}"
-                );
-            }
         }
+    }
+    // What the refusals name: of samples in dB the statistic of their
+    // ratios, of levels the statistic of their linear values.
+    for accepted in [
+        "at_most(sigma(amplitude_ratio(amplitude_db(samples.gain))), q(\"1 1\"), label = \"s\"),",
+        "at_most(mean(to(to(samples.fraction * q(\"1 V\"), \"dBV\"), \"V\")), q(\"1 V\"), label = \"s\"),",
+        "at_most(threshold_sensitivity(amplitude_ratio(amplitude_db(cases.gain))), q(\"1 1/(V/m)\"), label = \"s\"),",
+    ] {
+        assert_eq!(
+            unit_probe_diagnostics("", accepted),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
     }
 
     // For a unit whose normative spelling exceeds the grammar's bounds (`g^34`),
@@ -4007,9 +4080,7 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
         "at_least(least(to(step.levels, \"dBV\")), q(\"-20 dBV\"), label = \"low_dbv\")",
         "at_most(greatest(condition().temperature + step.errors * q(\"1 K\")), q(\"85 degC\"), label = \"high_temp\")",
         "at_least(least(condition().temperature + step.errors * q(\"1 K\")), q(\"-40 degC\"), label = \"low_temp\")",
-        // peak_to_peak is typed by difference_unit: dB for levels, K for degC.
-        "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"3 dB\"), label = \"dbv_spread\")",
-        "within(peak_to_peak(to(step.levels, \"dBV\")), q(\"3 dB\"), factor = q(\"0.5 dB\"), label = \"dbv_spread\")",
+        // peak_to_peak is typed by difference_unit: K for degC.
         "at_most(peak_to_peak(condition().temperature + step.errors * q(\"1 K\")), q(\"5 K\"), label = \"temp_spread\")",
         "within(peak_to_peak(condition().temperature + step.errors * q(\"1 K\")), q(\"5 K\"), relative = 0.1, label = \"temp_spread\")",
         // Guidelines: SUPPLY_WIRING accepts a voltage reduction.
@@ -4019,6 +4090,15 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
         assert_eq!(with(taken), Vec::<String>::new(), "{taken}");
     }
     let refused = [
+        // A peak-to-peak of levels, which compose by ratio.
+        (
+            "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"3 dB\"), label = \"dbv_spread\")",
+            "spec:48:44: peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB",
+        ),
+        (
+            "at_most(sum(to(step.levels, \"dBV\")), q(\"3 dBV\"), label = \"dbv_sum\")",
+            "spec:48:35: sum(...) adds, and levels, as in dBV, have no sum: their values add in V, sum(to(x, \"V\"))",
+        ),
         // One measurement, whose label names no key.
         (
             "at_most(greatest(step.levels), r().max_offset, label = \"{}_levels\")",
@@ -4073,22 +4153,23 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
             "at_most(peak_to_peak(sigma(steps.levels)), r().max_offset, label = \"levels\")",
             "spec:48:44: peak_to_peak(...) reduces quantities across a collection, and this is a statistic of Monte Carlo samples, an estimate, which it doesn't reduce: hold each element's statistic to the limit apart, each(...)",
         ),
-        // peak_to_peak unit checking: difference_unit refuses level/degC limits.
+        // peak_to_peak unit checking: a level's peak-to-peak is refused,
+        // whatever its limit.
         (
             "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 dBV\"), label = \"spread\")",
-            "spec:48:69: spread's value is in dB and its limit in dBV, two dimensions: hold a figure to a limit of its own dimension",
+            "spec:48:44: peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB",
         ),
         (
             "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 V\"), label = \"spread\")",
-            "spec:48:69: spread's value is in dB and its limit in V, two dimensions: hold a figure to a limit of its own dimension",
+            "spec:48:44: peak_to_peak(...) is the greatest less the least, and levels, as in dBV, compose by ratio: greatest_to_least_ratio(...) is the greatest over the least, a gain in dB",
         ),
         (
             "at_most(peak_to_peak(condition().temperature + step.errors * q(\"1 K\")), q(\"5 degC\"), label = \"spread\")",
             "spec:48:95: spread's value is in K and its limit in degC, two dimensions: hold a figure to a limit of its own dimension",
         ),
         (
-            "at_most(peak_to_peak(to(step.levels, \"dBV\")), q(\"1 dB\"), label = \"drop\", holds = \"SUPPLY_WIRING\")",
-            "spec:48:104: drop holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in dB",
+            "at_most(greatest(step.errors[1:]), q(\"1 1\"), label = \"drop\", holds = \"SUPPLY_WIRING\")",
+            "spec:48:92: drop holds a supply's wiring, which only a drop of a supply or ground holds, in V, and this is in 1",
         ),
         (
             "at_most(greatest(step.levels), r().max_offset, label = \"spread\", holds = \"RESISTOR_SIZE\")",
@@ -4300,7 +4381,7 @@ fn a_repeated_quantity_takes_a_list_of_the_blocks_whole() {
         ),
         (
             "samples = r().missing",
-            "bench:66:64: r() has no field missing: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times, windows, codes and fractions",
+            "bench:66:64: r() has no field missing: its fields are load, min_gain, min_phase_margin, max_offset, max_area, anything, sample_times, windows, codes, fractions, min_gain_db and max_power",
         ),
     ] {
         assert_eq!(with(written), [why], "{written}");
@@ -5087,6 +5168,23 @@ fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
     assert_eq!(
         refused("to(3 * sigma(offsets.offset), \"mV\")", "r().max_offset"),
         "spec:32:25: to(...) of an estimate states the unit of an estimate of a number, which a division by a quantity leaves, and this one is in its unit"
+    );
+    // An estimate of a number is linear: stated in dBm, a level, it is
+    // refused before the run, as the core's `stated` refuses it; stated in
+    // W, its linear unit, it is held to a limit in dBm.
+    assert_eq!(
+        refused(
+            "to(mean(offsets.offset) / q(\"1 V/W\"), \"dBm\")",
+            "q(\"-10 dBm\")"
+        ),
+        "spec:32:25: an estimate of a number is linear, and dBm, which composes by ratio or takes no arithmetic, states none: state it in its linear unit, to(..., \"W\"), which a limit in dBm holds"
+    );
+    assert_eq!(
+        with(
+            "to(mean(offsets.offset) / q(\"1 V/W\"), \"W\")",
+            "q(\"-10 dBm\")"
+        ),
+        Vec::<String>::new()
     );
     // A number scales it, a field of a number's too, and a quantity shifts
     // it; a quantity scales it not, nor is it taken from anything, as
@@ -6597,22 +6695,20 @@ fn two_sweeps(a: &str, b: &str) -> Vec<String> {
 
 #[test]
 fn every_unit_of_an_axis_is_of_one_dimension_and_one_kind_with_every_other() {
-    // A level first, then a linear unit of its dimension: the read, typed in
-    // dB, would take to(..., "V/V"), which 1 W/W, where the runner reads it,
-    // doesn't.
+    // dB is of a dimension of its own, of no linear unit's.
     assert_eq!(
         two_sweeps("q(\"0 dB\")", "q(\"0 dB\"), q(\"1 W/W\")"),
         [
-            "spec:11:32: the axis gain is swept in dB at 7:32, a level, and in W/W, linear: each read of condition()[\"gain\"] is typed in one unit, which every value of the axis must be read as, and a level's arithmetic isn't a linear value's, as dB and W/W are of one dimension and not one kind: state every value in W/W, or every one in dB"
+            "spec:11:32: the axis gain is swept in dB at 7:32 and here in W/W, two dimensions: condition()[\"gain\"] reads one quantity across the spec, the bench's reads too, so every sweep of it is of one dimension"
         ]
     );
-    // dB is of V/V's dimension and of W/W's, which aren't of one: every
-    // two units, not each against the first.
+    // A level first, then a linear unit of its dimension: one dimension and
+    // two kinds, every two units, not each against the first.
     assert_eq!(
-        two_sweeps("q(\"0 dB\"), q(\"1 V/V\")", "q(\"0 dB\"), q(\"1 W/W\")"),
+        two_sweeps("q(\"0 dBm\"), q(\"1 mW\")", "q(\"0 dBm\"), q(\"1 W\")"),
         [
-            "spec:7:32: the axis gain is swept in dB, a level, and in V/V, linear: each read of condition()[\"gain\"] is typed in one unit, which every value of the axis must be read as, and a level's arithmetic isn't a linear value's, as dB and V/V are of one dimension and not one kind: state every value in V/V, or every one in dB",
-            "spec:11:32: the axis gain is swept in V/V at 7:32 and here in W/W, two dimensions: condition()[\"gain\"] reads one quantity across the spec, the bench's reads too, so every sweep of it is of one dimension",
+            "spec:7:32: the axis gain is swept in dBm, a level, and in mW, linear: each read of condition()[\"gain\"] is typed in one unit, which every value of the axis must be read as, and a level's arithmetic isn't a linear value's, as dBm and mW are of one dimension and not one kind: state every value in mW, or every one in dBm",
+            "spec:11:32: the axis gain is swept in mW at 7:32, linear, and in dBm, a level: each read of condition()[\"gain\"] is typed in one unit, which every value of the axis must be read as, and a level's arithmetic isn't a linear value's, as mW and dBm are of one dimension and not one kind: state every value in dBm, or every one in mW",
         ]
     );
     // Linear units of one dimension, prefixed or not, each read in its own
@@ -6621,12 +6717,13 @@ fn every_unit_of_an_axis_is_of_one_dimension_and_one_kind_with_every_other() {
         two_sweeps("q(\"1 V/V\"), q(\"500 mV/V\")", "q(\"2 V/V\")"),
         Vec::<String>::new()
     );
-    // Levels of a ratio alone don't say which: no read of them is typed.
+    // An axis swept in dB is read in dB, a dimension of its own, which
+    // to() states as no ratio.
     assert_eq!(
         two_sweeps("q(\"0 dB\"), q(\"6 dB\")", "q(\"3 dB\")"),
         [
-            "spec:8:34: condition()[\"gain\"] reads an axis swept in dB alone, a level of a ratio, which doesn't say whether it is of V/V or of W/W, so a read of it has no dimension to be typed in: state its values in V/V or in W/W, as q(\"1 V/V\")",
-            "spec:12:34: condition()[\"gain\"] reads an axis swept in dB alone, a level of a ratio, which doesn't say whether it is of V/V or of W/W, so a read of it has no dimension to be typed in: state its values in V/V or in W/W, as q(\"1 V/V\")",
+            "spec:8:31: can't state dB (at 8:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value in dB as a ratio, of amplitudes or of powers",
+            "spec:12:31: can't state dB (at 12:34) in V/V: \"dB\" doesn't convert to \"V/V\": dB is the level of a ratio, which doesn't say whether the ratio is of amplitudes or of powers, and converts to no linear unit; to(...) states a value in a unit of its own dimension; amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states a value in dB as a ratio, of amplitudes or of powers",
         ]
     );
 }
@@ -7070,11 +7167,26 @@ fn a_switchs_and_a_controlled_sources_values_are_of_their_dimensions() {
             "bench:10:22: GSUM's transconductance, of a voltage-controlled current source, is of dimension S, and this is in V/V"
         ]
     );
-    // A gain in dB is one of V/V, and a transconductance in A/V one of S.
+    // A gain in dB is none of V/V's, as dB converts to no linear unit, and
+    // a conversion that names amplitudes or powers states it as one; a
+    // transconductance in A/V is one of S.
+    assert_eq!(
+        diagnostics(
+            &replaced(&switched(), "vcvs(q(\"1 V/V\")", "vcvs(q(\"20 dB\")"),
+            SPEC
+        ),
+        [
+            "bench:9:22: EBUF's gain, of a voltage-controlled voltage source, is of dimension V/V, and this is in dB: a value in dB converts to no linear unit, and amplitude_ratio(x) * q(\"1 V/V\") or power_ratio(x) * q(\"1 V/V\") states it as a ratio, of amplitudes or of powers"
+        ]
+    );
     assert_eq!(
         diagnostics(
             &replaced(
-                &replaced(&switched(), "vcvs(q(\"1 V/V\")", "vcvs(q(\"20 dB\")"),
+                &replaced(
+                    &switched(),
+                    "vcvs(q(\"1 V/V\")",
+                    "vcvs(amplitude_ratio(q(\"20 dB\")) * q(\"1 V/V\")"
+                ),
                 "vccs(q(\"1 mS\")",
                 "vccs(q(\"1 mA\") / q(\"1 V\")"
             ),
@@ -7300,12 +7412,8 @@ fn points_structural_and_semantic_refusals() {
         ]
     );
 
-    // Column kind mismatch (`dB` beside `V/V`).
-    let kind_mix = replaced(
-        &replaced(base, "q(\"1 V\")", "q(\"20 dB\")"),
-        "q(\"2 mV\")",
-        "q(\"2 V/V\")",
-    );
+    // Column kind mismatch (`dBV` beside `mV`).
+    let kind_mix = replaced(base, "q(\"1 V\")", "q(\"0 dBV\")");
     assert!(
         diagnostics(BENCH, &kind_mix)[0].contains("spec:11:32: column b of points(\"pair\", ...)")
             && diagnostics(BENCH, &kind_mix)[0].contains("of one dimension and not one kind")
@@ -7546,8 +7654,9 @@ spec(
     assert!(!formatted.contains("derived = []"), "{formatted}");
     assert_eq!(formatted, crate::format(SPEC, File::Spec).expect("formats"));
 
-    // `peak_to_peak` in `derived` types in `difference_unit` (`K` of `degC`,
-    // `dB` of `dBV`), and a derived value can read a collection's `keyed` dict.
+    // `peak_to_peak` in `derived` types in `difference_unit` (`K` of `degC`),
+    // a level's `greatest` in its unit, and a derived value can read a
+    // collection's `keyed` dict.
     let with_diff_and_keyed = format!(
         "swings = {{\"out\": q(\"1 V\")}}\n\n{}",
         replaced(
@@ -7555,11 +7664,11 @@ spec(
             "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],",
             concat!(
                 "derived = [\n",
-                "                pp_level := peak_to_peak(to(step.levels, \"dBV\")),\n",
+                "                pp_level := greatest(to(step.levels, \"dBV\")),\n",
                 "                weighted := sum(step.levels * swings),\n",
                 "            ],\n",
                 "            expect = [\n",
-                "                at_most(pp_level, q(\"6 dB\"), label = \"pp_level\"),\n",
+                "                at_most(pp_level, q(\"6 dBV\"), label = \"pp_level\"),\n",
                 "                at_most(weighted, q(\"1 V^2\"), label = \"weighted\"),\n",
                 "            ],",
             ),

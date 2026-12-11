@@ -110,7 +110,7 @@ spec(
             conditions = pvt,
             measures = [gain := bench().gain],
             expect = [
-                at_least(gain.gain, r().min_gain, label = "gain", doc = "In dB."),
+                at_least(amplitude_db(gain.gain), r().min_gain, label = "gain", doc = "In dB."),
                 at_least(gain.high, r().high_per_supply * condition().vdd, label = "high"),
             ],
             doc = "The response.",

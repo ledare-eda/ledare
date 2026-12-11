@@ -1084,12 +1084,15 @@ fn unit_sources(
         Node::Binary(Binary::Add | Binary::Subtract, left, _) => {
             unit_sources(left, checked.operands()[0], named)
         }
+        // A number scales a linear value, keeping its unit; a level times a
+        // gain in dB, either way round, or over one, is in the level's unit;
+        // values in dB compose into dB, which each operand's sources fix.
         Node::Binary(Binary::Multiply, left, right) => {
             let operands = checked.operands();
             let (lc, rc) = (operands[0], operands[1]);
-            if lc.unit() == "1" || quantity::unspecified_ratio_level(rc.unit()) == Ok(true) {
+            if lc.unit() == "1" || referenced_level(rc.unit()) {
                 unit_sources(right, rc, named)
-            } else if rc.unit() == "1" || quantity::unspecified_ratio_level(lc.unit()) == Ok(true) {
+            } else if rc.unit() == "1" || referenced_level(lc.unit()) {
                 unit_sources(left, lc, named)
             } else {
                 combine_sources(
@@ -1102,8 +1105,8 @@ fn unit_sources(
             let operands = checked.operands();
             let (lc, rc) = (operands[0], operands[1]);
             if rc.unit() == "1"
-                || (quantity::unspecified_ratio_level(lc.unit()) == Ok(true)
-                    && quantity::convert(1.0, rc.unit(), "1").is_ok())
+                || (referenced_level(lc.unit())
+                    && quantity::unspecified_ratio_level(rc.unit()) == Ok(true))
             {
                 unit_sources(left, lc, named)
             } else {
@@ -1138,6 +1141,12 @@ fn unit_sources(
             _ => Vec::new(),
         },
     }
+}
+
+/// Whether `unit` is a level against a reference, as `dBm`, which a gain in
+/// dB composes with by ratio into its own unit.
+fn referenced_level(unit: &str) -> bool {
+    quantity::kind(unit) == Ok("level") && quantity::unspecified_ratio_level(unit) == Ok(false)
 }
 
 fn combine_sources(a: &[(String, String)], b: &[(String, String)]) -> Vec<(String, String)> {

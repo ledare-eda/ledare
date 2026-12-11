@@ -41,8 +41,7 @@ use measurement_rust_proto::ledare::{
     Group, Measurement, NamedQuantity, ReductionKind,
 };
 use quantity::evaluator::{
-    Expr, Node, Value, check, evaluate, evaluate_allowing_nonfinite, is_zero_ratio,
-    zero_ratio_refusal,
+    Expr, Node, Value, check, evaluate, evaluate_allowing_nonfinite, is_level_of_zero,
 };
 use quantity_from_python::Location;
 use quantity_rust_proto::ledare::Quantity;
@@ -1198,18 +1197,19 @@ impl Reading<'_> {
                 ));
             }
         };
+        // Values in dB, levels and compound units with a logarithmic part,
+        // which no sum takes, in the checker's words.
+        if let Some(unit) = &unit {
+            bounds::reduction_unit("sum", unit).map_err(|why| at(why.to_string()))?;
+        }
         let mut values = Vec::with_capacity(figures.len());
         for (key, figure) in keys.iter().zip(&figures) {
             values.push(match (figure, &unit) {
                 (Figure::Number(number), None) => *number,
-                // A sum adds, and no operation but an ordering takes -inf dB.
-                (Figure::Quantity(value), Some(_)) if is_zero_ratio(value) => {
-                    return Err(at(zero_ratio_refusal(
-                        &value.unit,
-                        &format!("sum(...)'s figure of {key}"),
-                    )));
-                }
                 (Figure::Quantity(value), Some(unit)) => {
+                    // Each member's kind, not the first's alone, as a level
+                    // after a linear figure would convert unasked.
+                    bounds::reduction_unit("sum", &value.unit).map_err(|why| at(why.to_string()))?;
                     value_in(value, unit, &format!("sum(...)'s figure of {key}")).map_err(&at)?
                 }
                 _ => {
@@ -1290,6 +1290,11 @@ impl Reading<'_> {
                 )));
             }
         };
+        // Values in dB, levels and compound units with a logarithmic part,
+        // which no peak-to-peak takes, in the checker's words.
+        if let Some(unit) = &unit {
+            bounds::reduction_unit(word, unit).map_err(|why| at(why.to_string()))?;
+        }
         let mut values = Vec::with_capacity(figures.len());
         let ratio = if kind == ReductionKind::GREATEST_TO_LEAST_RATIO {
             let named: Vec<String> = keys
@@ -1305,16 +1310,9 @@ impl Reading<'_> {
         for (key, figure) in keys.iter().zip(&figures).filter(|_| ratio.is_none()) {
             values.push(match (figure, &unit) {
                 (Figure::Number(number), None) => *number,
-                // A spread subtracts, where greatest and least only order.
-                (Figure::Quantity(value), Some(_))
-                    if kind == ReductionKind::PEAK_TO_PEAK && is_zero_ratio(value) =>
-                {
-                    return Err(at(zero_ratio_refusal(
-                        &value.unit,
-                        &format!("{word}(...)'s figure of {key}"),
-                    )));
-                }
                 (Figure::Quantity(value), Some(unit)) => {
+                    // Each member's kind, not the first's alone.
+                    bounds::reduction_unit(word, &value.unit).map_err(|why| at(why.to_string()))?;
                     value_in(value, unit, &format!("{word}(...)'s figure of {key}")).map_err(&at)?
                 }
                 _ => {
@@ -1562,9 +1560,9 @@ impl Reading<'_> {
         // Of each sample, a member that is no number or no finite one, which
         // would set or hide the group's value, fails the group before its
         // greatest and least are taken, naming the member's value, its point
-        // and the sample, as no record keeps them; but -inf dB, a ratio of
-        // 0's level, which greatest and least only order, as a sample of a
-        // gain of none at one point is.
+        // and the sample, as no record keeps them; but -inf of a value in dB
+        // or a level, the level of 0, which greatest and least only order, as
+        // a sample of a gain of none at one point is.
         let ordering = matches!(kind, ReductionKind::GREATEST | ReductionKind::LEAST);
         if failed.is_none()
             && let Some(sample) = sample
@@ -1576,7 +1574,7 @@ impl Reading<'_> {
                     .find_map(|(member, figure)| {
                         let value = match figure {
                             Figure::Number(value) => *value,
-                            Figure::Quantity(value) if ordering && is_zero_ratio(value) => {
+                            Figure::Quantity(value) if ordering && is_level_of_zero(value) => {
                                 return None;
                             }
                             Figure::Quantity(value) => value.value,
@@ -2002,6 +2000,18 @@ impl Reading<'_> {
             figures.push(quantity(&value));
         }
         let refused = |refusal: Refusal| fail(refusal.to_string());
+        // Samples in dB, levels or a compound unit with a logarithmic part,
+        // which no statistic or sensitivity takes, in the checker's words
+        // (`bounds::statistic_unit`), where only a run's figures show it, as
+        // of a field of "any"; then samples of no normative unit.
+        for f in &figures {
+            let unit = f.unit.as_deref().unwrap_or("");
+            if quantity::check_unit(unit).is_ok()
+                && let Err(why) = bounds::statistic_unit(name, unit)
+            {
+                return Err(fail(why.to_string()));
+            }
+        }
         if !figures.is_empty()
             && figures.iter().all(|f| {
                 let unit = f.unit.as_deref().unwrap_or("");
@@ -2018,11 +2028,10 @@ impl Reading<'_> {
             return Err(fail(spec_format::no_normative_unit(name, &units)));
         }
         match *name {
-            "sigma" => sigma(&figures, None).map(Figure::Estimate).map_err(refused),
-            "mean" => mean(&figures, None).map(Figure::Estimate).map_err(refused),
+            "sigma" => sigma(&figures).map(Figure::Estimate).map_err(refused),
+            "mean" => mean(&figures).map(Figure::Estimate).map_err(refused),
             "threshold_sensitivity" | "current_factor_sensitivity" => {
-                let (numbers, stated) =
-                    samples(&figures, None, "gradient_sensitivities").map_err(refused)?;
+                let (numbers, stated) = samples(&figures, name).map_err(refused)?;
                 let numbers: [f64; COUNT] = numbers.try_into().map_err(|numbers: Vec<f64>| {
                     fail(format!(
                         "a gradient needs {COUNT} measurements, got {}",
@@ -2125,22 +2134,8 @@ impl Arithmetic<'_> {
                 let found = self.of(operand)?;
                 (unary(*op).map_err(at)?, found, None, None)
             }
-            Node::Binary(op, left_expr, right_expr) => {
-                let (left, right) = (self.of(left_expr)?, self.of(right_expr)?);
-                // No operation but an ordering takes -inf dB, an estimate's
-                // as the evaluator's: a shift by it would move the statistic
-                // and both its bounds to an infinity.
-                for (expr, figure) in [(left_expr, &left), (right_expr, &right)] {
-                    if let Figure::Quantity(value) = figure
-                        && is_zero_ratio(value)
-                    {
-                        return Err(placed(
-                            file,
-                            &expr.at,
-                            &zero_ratio_refusal(&value.unit, &format!("at {}", expr.at)),
-                        ));
-                    }
-                }
+            Node::Binary(op, left, right) => {
+                let (left, right) = (self.of(left)?, self.of(right)?);
                 let (step, _) = binary(*op, operand(&left), operand(&right)).map_err(at)?;
                 match (left, right) {
                     (found @ Figure::Estimate(_), other) | (other, found @ Figure::Estimate(_)) => {
@@ -2382,6 +2377,11 @@ fn reduced_over(
             ));
         }
     };
+    // Values in dB, levels and compound units with a logarithmic part,
+    // which no peak-to-peak takes, in the checker's words.
+    if let Some(unit) = &unit {
+        bounds::reduction_unit(word, unit).map_err(|why| why.to_string())?;
+    }
     let mut values = Vec::with_capacity(figures.len());
     let ratio = if kind == ReductionKind::GREATEST_TO_LEAST_RATIO {
         let (of, members) = ratio_members(figures, named, unit.as_deref())?;
@@ -2393,16 +2393,9 @@ fn reduced_over(
     for (position, figure) in figures.iter().enumerate().filter(|_| ratio.is_none()) {
         let value = match (figure, &unit) {
             (Figure::Number(number), None) => *number,
-            // A spread subtracts, where greatest and least only order.
-            (Figure::Quantity(value), Some(_))
-                if kind == ReductionKind::PEAK_TO_PEAK && is_zero_ratio(value) =>
-            {
-                return Err(zero_ratio_refusal(
-                    &value.unit,
-                    &format!("{word}(...)'s member {position}"),
-                ));
-            }
             (Figure::Quantity(value), Some(unit)) => {
+                // Each member's kind, not the first's alone.
+                bounds::reduction_unit(word, &value.unit).map_err(|why| why.to_string())?;
                 value_in(value, unit, &format!("{word}(...)'s member {position}"))?
             }
             _ => {

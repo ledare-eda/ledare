@@ -1242,7 +1242,7 @@ spec(
         "response": test(
             conditions = grid,
             measures = [gain := bench().gain],
-            expect = [at_least(gain.gain, r().min_gain, label = "gain")],
+            expect = [at_least(amplitude_db(gain.gain), r().min_gain, label = "gain")],
         ),
     },
 )
@@ -1888,7 +1888,7 @@ spec(
                 base := gain.gain,
                 shifted := base + q("1 V/V"),
             ],
-            expect = [at_least(shifted, r().min_gain, label = "gain")],
+            expect = [at_least(amplitude_db(shifted), r().min_gain, label = "gain")],
         ),
     },
 )

@@ -1069,7 +1069,7 @@ spec(
                 at_most(abs(gain.linearity[0]), q("0.05 1"), label = "abs_code0"),
                 at_most(gain.linearity[-1], q("0.05 1"), label = "last_code"),
                 at_least(
-                    gain.outputs["outa"].power_gain[1],
+                    power_db(gain.outputs["outa"].power_gain[1]),
                     q("10 dB"),
                     label = "power_gain_second",
                 ),
@@ -1261,10 +1261,10 @@ spec(
         };
         let view = crate::testing::made_of(spec, Some(check), None).expect("view");
         let lines = &view.schematic.as_option().expect("schematic").lines;
-        // Verify judged_dimension resolves an indexed power-ratio field
-        // (`outputs.power_gain[1]`, W/W): 3 dB of a W/W power ratio gives
-        // tightness 10^(3/10) - 1 ≈ 0.9953, whereas falling back to None ->
-        // V/V gives 10^(3/20) - 1 ≈ 0.4125.
+        // A line that converts an indexed field through power_db
+        // (`outputs.power_gain[1]`, W/W) is of a power's ratio, as its
+        // conversion names it: 3 dB gives tightness 10^(3/10) - 1 ≈ 0.9953,
+        // where an amplitude's would give 10^(3/20) - 1 ≈ 0.4125.
         let power_gain = lines
             .iter()
             .find(|l| l.label == "power_gain_second")
@@ -2022,39 +2022,39 @@ fn a_test_left_out_before_layout() {
 /// The unit in which the page writes a line after layout that holds no
 /// measurement and states its limit: its line's before layout where each of
 /// its stated bounds converts to it, finite, as `align_stated` holds it
-/// (results.rs), and else its own, with its limit. 1 V/V converts to dB, but
-/// a bound of 0 V/V or of -1 V/V doesn't, so that such a line keeps V/V and
-/// its limit, where a probe of 1 would write it in dB with none.
+/// (results.rs), and else its own, with its limit. 2 mW converts to dBm, but
+/// a bound of 0 mW or of -1 mW doesn't to a finite one, so that such a line
+/// keeps mW and its limit, where a probe of 1 would write it in dBm with none.
 #[test]
 fn a_stated_line_after_layout_takes_the_unit_before_only_where_its_bounds_convert() {
     use crate::proto;
     use crate::results_html::shown_unit;
     let before = proto::Line {
-        unit: "dB".to_string(),
+        unit: "dBm".to_string(),
         ..Default::default()
     };
     let stated = |low: Option<f64>, high: Option<f64>| proto::Line {
-        unit: "V/V".to_string(),
+        unit: "mW".to_string(),
         stated_low: low,
         stated_high: high,
         ..Default::default()
     };
     for bound in [0.0, -1.0] {
-        assert_eq!(shown_unit(&stated(Some(bound), None), Some(&before)), "V/V");
-        assert_eq!(shown_unit(&stated(None, Some(bound)), Some(&before)), "V/V");
+        assert_eq!(shown_unit(&stated(Some(bound), None), Some(&before)), "mW");
+        assert_eq!(shown_unit(&stated(None, Some(bound)), Some(&before)), "mW");
         assert_eq!(
             shown_unit(&stated(Some(bound), Some(2.0)), Some(&before)),
-            "V/V"
+            "mW"
         );
     }
-    assert_eq!(shown_unit(&stated(Some(2.0), None), Some(&before)), "dB");
+    assert_eq!(shown_unit(&stated(Some(2.0), None), Some(&before)), "dBm");
     assert_eq!(
         shown_unit(&stated(Some(2.0), Some(4.0)), Some(&before)),
-        "dB"
+        "dBm"
     );
     // A line that states none is as it was: by whether its figures convert.
-    assert_eq!(shown_unit(&stated(None, None), Some(&before)), "dB");
-    assert_eq!(shown_unit(&stated(Some(0.0), None), None), "V/V");
+    assert_eq!(shown_unit(&stated(None, None), Some(&before)), "dBm");
+    assert_eq!(shown_unit(&stated(Some(0.0), None), None), "mW");
 }
 
 #[test]

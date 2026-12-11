@@ -37,6 +37,13 @@ mod _quantity {
         raised(quantity::convert(value, unit, to))
     }
 
+    /// `value` in `unit` where a figure on an axis in `to` draws it
+    /// (`quantity::plotted`).
+    #[pyfunction]
+    fn plotted(value: f64, unit: &str, to: &str) -> PyResult<f64> {
+        raised(quantity::plotted(value, unit, to))
+    }
+
     /// Whether a value in `a` converts to `b`.
     #[pyfunction]
     fn same_dimension(a: &str, b: &str) -> PyResult<bool> {

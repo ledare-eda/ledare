@@ -79,21 +79,6 @@ impl Value {
         }
     }
 
-    /// Whether it is a difference of levels, a statistic that is a
-    /// difference in a level's unit, as a spread in dB is, which a limit
-    /// holds in its own unit alone, never converted as a level (spec.py's
-    /// `Estimate.difference`). An error of a unit that the
-    /// registry doesn't read.
-    pub fn is_difference_of_levels(&self) -> Result<bool, quantity::Error> {
-        match self {
-            Value::Statistic(statistic) if !statistic.unit.is_empty() => {
-                let kind = quantity::kind(&statistic.unit)?;
-                Ok(statistic.difference && kind == "level")
-            }
-            _ => Ok(false),
-        }
-    }
-
     /// It in `unit`, held to `limit`: a quantity's value, or a statistic's
     /// estimate and the bounds that the limit checks (`limits::bound`), the
     /// lower for `at_least`, the upper for `at_most` and both for a range,

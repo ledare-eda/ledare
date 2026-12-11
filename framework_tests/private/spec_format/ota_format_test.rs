@@ -571,3 +571,47 @@ fn wrong_variants_are_refused_at_their_places() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+/// The confirmed bug of the decibels and ratios proposal: the OTA's least
+/// gain is a field of dB (`min_dc_gain`), so 0.9 times it, which could mean
+/// 0.9 of its dB, 90 % of the gain's amplitude or 90 % of its power, is
+/// refused when the spec is checked, before anything simulates, as is the
+/// gain in V/V held to it bare; each of its two readings, written, checks.
+#[test]
+fn a_number_scaling_the_least_gain_in_db_is_refused_when_the_spec_is_checked() {
+    let held = "amplitude_db(dc_gain.dc_gain),\n                    r().min_dc_gain,";
+    for spec in [Changed::Spec, Changed::LowOffsetSpec] {
+        let (old, value) = match spec {
+            Changed::LowOffsetSpec => (
+                "at_least(amplitude_db(dc_gain.dc_gain), r().min_dc_gain,",
+                "at_least(dc_gain.dc_gain, 0.9 * r().min_dc_gain,",
+            ),
+            _ => (
+                held,
+                "dc_gain.dc_gain,\n                    0.9 * r().min_dc_gain,",
+            ),
+        };
+        let found = variant(spec, old, value);
+        assert!(
+            found
+                .iter()
+                .any(|d| d.contains("a number never scales a value in dB")),
+            "{found:?}"
+        );
+    }
+    let gain = "amplitude_db(dc_gain.dc_gain),\n                    r().min_dc_gain,";
+    assert!(
+        variant(
+            Changed::Spec,
+            gain,
+            "dc_gain.dc_gain,\n                    r().min_dc_gain,"
+        )[0]
+        .contains("a value in dB and a linear value aren't compared"),
+    );
+    for written in [
+        "amplitude_db(dc_gain.dc_gain),\n                    r().min_dc_gain ** 0.9,",
+        "amplitude_db(dc_gain.dc_gain),\n                    amplitude_db(0.9 * amplitude_ratio(r().min_dc_gain)),",
+    ] {
+        assert_eq!(variant(Changed::Spec, gain, written), Vec::<String>::new());
+    }
+}

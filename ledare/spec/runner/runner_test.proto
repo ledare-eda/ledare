@@ -59,8 +59,9 @@ message TestRequirements {
   ledare.Quantity span_power = 11 [(ledare.dimension) = "ym^16"];
   ledare.Quantity span = 12 [(ledare.dimension) = "m"];
   ledare.Quantity long_mass = 13 [(ledare.dimension) = "g^34*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1*1"];
-  // Requirements used by plan-time limit unit tests.
-  ledare.Quantity min_dc_gain = 14 [(ledare.dimension) = "V/V"];
+  // Requirements used by plan-time limit unit tests: a gain's least in dB,
+  // as the OTA's, which a spec holds a gain to through a conversion.
+  ledare.Quantity min_dc_gain = 14 [(ledare.dimension) = "dB"];
   ledare.Quantity low = 15 [(ledare.dimension) = "V"];
   ledare.Quantity high = 16 [(ledare.dimension) = "V"];
   ledare.Quantity target = 17 [(ledare.dimension) = "V"];
@@ -127,6 +128,15 @@ message ProbeResult {
   // A power, which a type gives in its linear unit and a spec holds to a
   // level.
   ledare.Quantity power = 13 [(ledare.dimension) = "W"];
+  // A noise power density and several, which a spec holds to a level of a
+  // density, `to(noise.density, "dBm/Hz")`.
+  ledare.Quantity density = 14 [(ledare.dimension) = "W/Hz"];
+  repeated ledare.Quantity densities = 15 [(ledare.dimension) = "W/Hz"];
+  // Slopes over temperature, of which a reduction takes the least.
+  repeated ledare.Quantity slopes = 16 [(ledare.dimension) = "dB/K"];
+  // Figures of dimension "any", which a model may mix, as no type's
+  // declared field does.
+  repeated ledare.Quantity anythings = 17 [(ledare.dimension) = "any"];
 }
 
 message ProbeStep {

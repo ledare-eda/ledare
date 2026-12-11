@@ -13,10 +13,11 @@
 //! Every function takes units as their expressions, as files write them, and
 //! refuses one that the grammar or the registry doesn't read. Two units are
 //! of the same dimension where a value converts from one to the other: `V`
-//! and `mV`, `V/V` and `dB`, `dBm` and `W`, `mK` and `K`, `dB/K` and
-//! `dB/mK`; not `V/V` and `1`, `V/V` and `W/W`, `degC` and `K`, `LSB` and
-//! `A`. Every conversion increases with the value, so that a comparison in
-//! one unit holds in the other.
+//! and `mV`, `dBm` and `W`, `dBm/Hz` and `W/Hz`, `mK` and `K`, `dB/K` and
+//! `dB/mK`; not `V/V` and `1`, `V/V` and `W/W`, `V/V` and `dB`, which
+//! doesn't say whether its ratio is of amplitudes or of powers, `degC` and
+//! `K`, `LSB` and `A`. Every conversion increases with the value, so that a
+//! comparison in one unit holds in the other.
 
 pub mod evaluator;
 mod expression;
@@ -79,6 +80,28 @@ pub fn convert(value: f64, from: &str, to: &str) -> Result<f64, Error> {
         })
 }
 
+/// `value` in `from` where a figure on an axis in `to` draws it: converted
+/// as `convert` converts it, and else a ratio's value, of a unit of ratios
+/// alone, onto an axis in `dB`, or back, at the ratio's own power degree,
+/// 20 log10 of `V/V` and 10 log10 of `W/W`, as a measurement type's plot of
+/// a gain in dB, which the type computes itself, draws it
+/// (docs/measurement_types.md). Only figures draw so: a spec's value in dB
+/// and a linear value share no conversion (`convert`).
+pub fn plotted(value: f64, from: &str, to: &str) -> Result<f64, Error> {
+    let (from, to) = (parse(from)?, parse(to)?);
+    let registry = registry();
+    let conversion = match unit::plan(&from, &to, registry) {
+        Ok(conversion) => conversion,
+        Err(error) => unit::plotted(&from, &to, registry).ok_or(error)?,
+    };
+    conversion.apply(value).ok_or_else(|| {
+        Error(format!(
+            "{value} {} has no level in {}: a level is of a magnitude",
+            from.text, to.text
+        ))
+    })
+}
+
 /// The value of `quantity` in `unit`; an error where it lacks its value or
 /// its unit.
 pub fn value_in(quantity: &Quantity, unit: &str) -> Result<f64, Error> {
@@ -122,9 +145,10 @@ pub fn check_result_dimension(dimension: &str) -> Result<(), Error> {
 }
 
 /// The kind of unit that a field's dimension states, which a quantity in
-/// the field is of too (`of_dimension`).
+/// the field is of too (`of_dimension`), and by which the evaluator's
+/// arithmetic goes (`evaluator`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum FieldKind {
+pub(crate) enum FieldKind {
     /// A linear unit, `degC` alone among them: `V`, `V/V`, `1`.
     Linear,
     /// `dB` alone, a ratio written as its logarithm.
@@ -137,7 +161,7 @@ enum FieldKind {
 }
 
 impl FieldKind {
-    fn of(kind: &Kind) -> FieldKind {
+    pub(crate) fn of(kind: &Kind) -> FieldKind {
         match kind {
             Kind::Linear(_) | Kind::Absolute(_) => FieldKind::Linear,
             Kind::Slope(_) => FieldKind::Compound,
@@ -198,6 +222,13 @@ pub fn of_dimension(unit: &str, dimension: &str) -> Result<(), Error> {
     unit::plan(&unit, &of, registry())
         .map(|_| ())
         .map_err(|Error(reason)| refused(&reason))
+}
+
+/// Whether a value in `unit` is a ratio's, which `amplitude_db` and
+/// `power_db` convert to dB: of no dimension, as `1` or `%`, or of ratios
+/// alone, as `V/V`, `F/F` or `(V/V)*(A/A)`.
+pub fn is_ratio(unit: &str) -> Result<bool, Error> {
+    Ok(unit::Conversion::ratio_to_level(&parse(unit)?, 20.0).is_some())
 }
 
 /// The unit of differences of values in `unit`, as margins, spreads and

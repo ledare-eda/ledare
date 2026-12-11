@@ -76,9 +76,11 @@ class EstimateTest(unittest.TestCase):
 
 
 class QuantityStatisticsTest(unittest.TestCase):
-    """A statistic of quantities is of their values in one unit, the
-    normative unit unless the spec names another, and keeps its unit as it
-    scales, shifts and takes its absolute value."""
+    """A statistic of quantities is of their values in one unit, their
+    normative unit, and keeps its unit as it scales, shifts and takes its
+    absolute value. It takes no samples in dB, nor levels, which compose by
+    ratio, where `mean` and `sigma` are the arithmetic mean and the standard
+    deviation."""
 
     def test_samples_are_in_their_normative_unit(self) -> None:
         offsets = [_q(x, "mV") for x in _NUMBERS[:3]] + [
@@ -90,44 +92,43 @@ class QuantityStatisticsTest(unittest.TestCase):
         centre = mean(offsets)
         self.assertEqual((centre.unit, centre.difference), ("V", False))
         self.assertAlmostEqual(centre.estimate, 0.1e-3)
-        # Or in the unit that the spec names.
-        self.assertAlmostEqual(sigma(offsets, unit="uV").estimate, 1e3)
-        self.assertEqual(sigma(offsets, unit="uV").unit, "uV")
-
-    def test_a_mean_of_levels_isnt_the_level_of_their_mean(self) -> None:
-        linear = mean(_GAINS)
-        levels = mean(_GAINS, unit="dB")
-        self.assertEqual((linear.unit, levels.unit), ("V/V", "dB"))
-        self.assertAlmostEqual(linear.estimate, 100.0)
-        self.assertLess(levels.estimate, 20 * math.log10(linear.estimate))
-        # The spread of gains in dB is the spread of their levels, a
-        # difference in dB, held to a limit in dB alone.
-        spread = sigma(_GAINS, unit="dB")
-        self.assertEqual((spread.unit, spread.difference), ("dB", True))
-        # Samples in dB alone establish no normative unit: the spec names
-        # one. Those that establish one do, whatever their order.
-        with self.assertRaisesRegex(
-            QuantityError, r"^sigma: samples in dB establish no normative unit; "
-        ):
-            sigma([_q(40, "dB"), _q(41, "dB")])
-        for samples in (
-            [_q(100, "V/V"), _q(40, "dB"), _q(10, "V/V")],
-            [_q(40, "dB"), _q(100, "V/V"), _q(10, "V/V")],
-        ):
-            with self.subTest(samples[0].unit):
-                self.assertEqual(mean(samples).unit, "V/V")
-                self.assertAlmostEqual(mean(samples).estimate, 70.0)
         with self.assertRaisesRegex(
             QuantityError, r"^mean: samples in V, A disagree on their normative unit"
         ):
             mean([_q(1, "V"), _q(1, "A")])
 
+    def test_samples_in_db_or_of_levels_are_refused(self) -> None:
+        """Each refusal says what to write: of samples in dB, the geometric
+        statistic or the statistic of their ratios; of levels, the
+        statistic of their linear values or the geometric one."""
+        decibels = [_q(40, "dB"), _q(41, "dB")]
+        levels = [_q(-10, "dBm"), _q(-11, "dBm")]
+        for statistic, samples, words in (
+            (mean, decibels, r"geometric_mean\(x\) the mean of their dB"),
+            (
+                mean,
+                decibels,
+                r"mean\(amplitude_ratio\(x\)\) or mean\(power_ratio\(x\)\) is the mean",
+            ),
+            (sigma, decibels, r"geometric_sigma\(x\) the spread of their dB"),
+            (mean, levels, r"mean\(to\(x, \"W\"\)\) is the mean of their values in W"),
+            (sigma, levels, r"sigma\(to\(x, \"W\"\)\) is the spread of their values"),
+        ):
+            with (
+                self.subTest(statistic=statistic.__name__, unit=samples[0].unit),
+                self.assertRaisesRegex(ValueError, words),
+            ):
+                statistic(samples)
+        # One sample in dB among gains in V/V is refused alike.
+        with self.assertRaisesRegex(ValueError, "samples in dB are ratios"):
+            mean([_q(100, "V/V"), _q(40, "dB"), _q(10, "V/V")])
+
     def test_an_estimate_of_a_number_states_its_unit_before_dividing(self) -> None:
         """An estimate of a number, as a statistic divided by a quantity
         is, has no unit to convert, so it divides by a quantity only once
         the spec states its unit: a 3-sigma offset of 0.0015 V over 1 mV is
-        1.5, not 0.0015; then a divisor in dB, a level, is refused as it is
-        of any estimate."""
+        1.5, not 0.0015; then a divisor in dB is refused as it is of any
+        estimate."""
         offset = Estimate(estimate=0.0015, lower=0.001, upper=0.002, samples=50)
         with self.assertRaisesRegex(
             TypeError, r"^an estimate of a number divides by a number: .*\.stated"
@@ -140,82 +141,50 @@ class QuantityStatisticsTest(unittest.TestCase):
 
     def test_a_spread_stated_in_a_unit_is_a_difference_of_it(self) -> None:
         """A spread of a number, as a spread divided by a quantity is,
-        stated in dB is a difference of levels, held to a limit in dB
-        alone, never converted as a level; one stated in degC or dBm is
-        refused, as its differences are in K or dB."""
+        stated in a unit is a difference of it; one stated in degC is
+        refused, as its differences are in K, and one in dB or a level, as
+        an estimate of a number is linear."""
         spread = 3 * sigma(_SAMPLES) / _v(1)
         self.assertEqual((spread.unit, spread.spread), ("", True))
-        stated = spread.stated("dB")
-        self.assertEqual((stated.unit, stated.difference), ("dB", True))
-        for unit, difference in (("degC", "K"), ("dBm", "dB")):
+        stated = spread.stated("%")
+        self.assertEqual((stated.unit, stated.difference), ("%", True))
+        with self.assertRaisesRegex(
+            ValueError, r"^a spread is a difference, whose unit is K"
+        ):
+            spread.stated("degC")
+        for unit in ("dB", "dBm"):
             with (
                 self.subTest(unit),
                 self.assertRaisesRegex(
-                    ValueError,
-                    rf"^a spread is a difference, whose unit is {difference}",
+                    ValueError, rf"^an estimate of a number is linear, and {unit}"
                 ),
             ):
                 spread.stated(unit)
-        self.assertFalse((mean(_SAMPLES) / _v(1)).stated("dB").difference)
+        self.assertFalse((mean(_SAMPLES) / _v(1)).stated("1").difference)
 
-    def test_a_difference_shifts_and_divides_by_a_difference(self) -> None:
-        """A spread of levels, a difference in dB, shifts by a difference in
-        dB alone and divides by one, never by a gain in V/V, which as a
-        level would be 40 dB; a mean of levels less a gain is a
-        difference."""
-        spread = sigma(_GAINS, unit="dB")
-        for name, operation in (
-            ("plus a gain", lambda: spread + _q(100, "V/V")),
-            ("less a gain", lambda: spread - _q(100, "V/V")),
+    def test_an_estimate_takes_no_value_in_db(self) -> None:
+        """A statistic of gains in V/V shifts by no value in dB and divides
+        by none, which share no arithmetic with a linear value; an estimate
+        made by hand in dB, which no statistic gives, takes no arithmetic."""
+        spread = sigma(_GAINS)
+        with self.assertRaisesRegex(
+            ValueError,
+            r"^an estimate in V/V, a difference, shifts by a difference of its unit, "
+            r"in V/V, not by a value in dB$",
         ):
-            with (
-                self.subTest(name),
-                self.assertRaisesRegex(
-                    ValueError,
-                    r"^an estimate in dB, a difference, shifts by a difference of "
-                    r"its unit, in dB, not",
-                ),
-            ):
-                operation()
-        for divisor in (_q(100, "V/V"), _q(10, "dBm")):
-            with (
-                self.subTest(divisor.unit),
-                self.assertRaisesRegex(
-                    ValueError,
-                    r"^an estimate that is a difference, in dB, divides by a "
-                    rf"difference of its unit, not by a value in {divisor.unit}$",
-                ),
-            ):
-                spread / divisor
-        self.assertEqual((spread + _q(1, "dB")).unit, "dB")
-        self.assertAlmostEqual((spread / _q(2, "dB")).estimate, spread.estimate / 2)
-        levels = mean(_GAINS, unit="dB")
-        drop = levels - _q(100, "V/V")
-        self.assertEqual((drop.unit, drop.difference), ("dB", True))
-        self.assertAlmostEqual(drop.estimate, levels.estimate - 40)
-        with self.assertRaisesRegex(ValueError, "not by a value in V/V"):
-            levels + _q(100, "V/V")
+            spread + _q(1, "dB")
         with self.assertRaisesRegex(ValueError, "has no ratio to a quantity in dB"):
-            levels / _q(40, "dB")
-        # A level less a value of its level is a difference, which shifts by
-        # differences alone; a level takes no scale nor absolute value.
-        tilt = mean([_q(40, "dB"), _q(41, "dB")], unit="dB") - _q(40, "dB")
-        self.assertEqual((tilt.unit, tilt.difference), ("dB", True))
-        self.assertAlmostEqual(tilt.estimate, 0.5)
-        self.assertEqual((2 * tilt).unit, "dB")
-        with self.assertRaisesRegex(ValueError, "not by a value in V/V$"):
-            tilt + _q(100, "V/V")
+            mean(_GAINS) / _q(40, "dB")
+        by_hand = Estimate(estimate=40, lower=39, upper=41, samples=50, unit="dB")
         for name, operation in (
-            ("scale", lambda: 2 * mean([_q(40, "dB"), _q(41, "dB")], unit="dB")),
-            (
-                "absolute value",
-                lambda: abs(mean([_q(40, "dB"), _q(41, "dB")], unit="dB")),
-            ),
+            ("scale", lambda: 2 * by_hand),
+            ("absolute value", lambda: abs(by_hand)),
+            ("shift", lambda: by_hand - _q(40, "dB")),
         ):
             with (
                 self.subTest(name),
                 self.assertRaisesRegex(
-                    ValueError, rf"^an estimate in dB, a level, takes no {name}"
+                    ValueError, r"^an estimate in dB, .* is no statistic's"
                 ),
             ):
                 operation()

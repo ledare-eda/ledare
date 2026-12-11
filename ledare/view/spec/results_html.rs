@@ -65,6 +65,16 @@ fn converted(value: f64, from: &str, to: &str) -> Option<f64> {
     quantity::convert(value, from, to).ok()
 }
 
+/// `value`, of `from`, where a figure's axis in `to` draws it
+/// (`quantity::plotted`): converted, and a ratio onto a type's axis in dB at
+/// its own unit's power degree, as the type's plot of it draws it.
+fn plotted(value: f64, from: &str, to: &str) -> Option<f64> {
+    if from == to {
+        return Some(value);
+    }
+    quantity::plotted(value, from, to).ok()
+}
+
 /// The unit in which the page writes `line`: its own, or where it is after
 /// layout that of `before`, its line before layout, where its figures
 /// convert to it. A line of no measurement that states its limit
@@ -1047,7 +1057,7 @@ pub(crate) fn field_limits(
         ),
         None => {
             let shown = converted(b?, &line.unit, unit).unwrap_or(b?);
-            converted(shown, unit, axis)
+            plotted(shown, unit, axis)
         }
     };
     Some(
@@ -1073,12 +1083,13 @@ pub(crate) fn field_limits(
 
 /// Where a figure in dB, `decibels`, of a field in `from` that a spec
 /// converts to dB by `conversion` stands on an axis in `axis`, as the field's
-/// own figure would: of a field whose unit has a level, the field's level,
-/// which a figure in dB of the field held bare is, and which is the same
-/// figure where the conversion's decibels a decade are the unit's
-/// (`amplitude_db` of a gain in `V/V`) and twice it of `power_db` of one;
-/// of any other field, the ratio that the conversion gives the figure of, in
-/// the field's normative unit; none where `from` is no unit.
+/// own figure would: of a field of a ratio's unit that a type's plot in dB
+/// draws at its own power degree (`quantity::plotted`), the field's figure
+/// in dB, which is the same figure where the conversion's decibels a decade
+/// are the unit's (`amplitude_db` of a gain in `V/V`) and twice it of
+/// `power_db` of one; of any other field, the ratio that the conversion
+/// gives the figure of, in the field's normative unit; none where `from` is
+/// no unit.
 pub(crate) fn field_figure(
     decibels: f64,
     conversion: Decibels,
@@ -1086,9 +1097,9 @@ pub(crate) fn field_figure(
     axis: &str,
 ) -> Option<f64> {
     let normative = quantity::normative(from).ok()?;
-    match quantity::convert(10.0, &normative, "dB") {
-        Ok(own) => converted(decibels * (own / conversion.multiplier()), "dB", axis),
-        Err(_) => converted(
+    match quantity::plotted(10.0, &normative, "dB") {
+        Ok(own) => plotted(decibels * (own / conversion.multiplier()), "dB", axis),
+        Err(_) => plotted(
             10f64.powf(decibels / conversion.multiplier()),
             &normative,
             axis,
@@ -1264,14 +1275,6 @@ impl Decibels {
         match self {
             Decibels::Amplitude => 20.0,
             Decibels::Power => 10.0,
-        }
-    }
-
-    /// The ratio whose level it gives, as `results::ratio_of` names one.
-    pub(crate) fn ratio(self) -> &'static str {
-        match self {
-            Decibels::Amplitude => "V/V",
-            Decibels::Power => "W/W",
         }
     }
 }

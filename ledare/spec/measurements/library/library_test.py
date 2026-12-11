@@ -54,7 +54,7 @@ from google.protobuf.message import Message
 
 from ledare.circuit import cards_testing, circuit_pb2
 from ledare.pdk import testing as pdk_testing
-from ledare.quantity.quantity import Quantity, value_in
+from ledare.quantity.quantity import Quantity, plotted_in, value_in
 from ledare.runfiles import own_path
 from ledare.schematic import parts
 from ledare.schematic.schematic import Block, Netlist, ground, inp, out
@@ -1248,7 +1248,7 @@ class LibraryTest(unittest.TestCase):
             (panel.y.label, panel.y.unit, panel.y.log), (expected_y_label, "dB", False)
         )
         (curve,) = panel.curves
-        gain_db = value_in(found.gain, "dB")
+        gain_db = plotted_in(found.gain, "dB")
         self.assertAlmostEqual(curve.y[0], gain_db, places=9)
         target = gain_db - 3.0
         (ref,) = panel.references

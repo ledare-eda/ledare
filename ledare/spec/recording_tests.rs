@@ -116,18 +116,23 @@ fn a_quantity_is_checked_whole_when_it_is_stated() {
 
 #[test]
 fn a_value_is_converted_into_its_limits_unit_and_recorded_there() {
-    let gain = recorded(of("dc_gain", 100.0, "V/V").at_least(&q(30.0, "dB")));
-    assert_eq!((gain.label.as_str(), gain.unit.as_str()), ("dc_gain", "dB"));
-    let value = quantity::convert(100.0, "V/V", "dB").unwrap();
-    assert_eq!((gain.value, gain.margin), (value, value - 30.0));
-    assert_eq!(gain.limit.as_option(), Some(&limits::at_least(30.0)));
-    assert!(gain.passed && gain.quantity);
-    // 0 dB is no zero of a gain, so it records no relative margin, and
+    // A power in mW held to a limit in dBm, as a level meets a linear value
+    // of its dimension in a comparison.
+    let power = recorded(of("output_power", 100.0, "mW").at_least(&q(10.0, "dBm")));
+    assert_eq!(
+        (power.label.as_str(), power.unit.as_str()),
+        ("output_power", "dBm")
+    );
+    let value = quantity::convert(100.0, "mW", "dBm").unwrap();
+    assert_eq!((power.value, power.margin), (value, value - 10.0));
+    assert_eq!(power.limit.as_option(), Some(&limits::at_least(10.0)));
+    assert!(power.passed && power.quantity);
+    // 0 dBm is no zero of a power, so it records no relative margin, and
     // says so.
-    assert!(gain.no_relative_margin);
-    assert_eq!(gain.relative_margin.to_bits(), 0);
-    assert!(gain.test.is_empty() && gain.condition.is_unset());
-    assert!(gain.sampled.is_unset() && gain.every.is_unset());
+    assert!(power.no_relative_margin);
+    assert_eq!(power.relative_margin.to_bits(), 0);
+    assert!(power.test.is_empty() && power.condition.is_unset());
+    assert!(power.sampled.is_unset() && power.every.is_unset());
     let offset = recorded(of("offset", 0.5, "mV").at_most(&q(1.0, "V")));
     let value = quantity::convert(0.5, "mV", "V").unwrap();
     assert_eq!((offset.value, offset.unit.as_str()), (value, "V"));
@@ -142,8 +147,22 @@ fn a_value_that_doesnt_convert_is_refused() {
         "offset: a value in A is held to a limit in V, of another dimension"
     );
     assert_eq!(
-        of_quantity(of("dc_gain", -1.0, "V/V").at_least(&q(30.0, "dB"))),
-        "dc_gain: -1 V/V has no level in dB: a level is of a magnitude"
+        of_quantity(of("output_power", -1.0, "mW").at_least(&q(10.0, "dBm"))),
+        "output_power: -1 mW has no level in dBm: a level is of a magnitude"
+    );
+    // A gain in V/V and a limit in dB share no comparison, and a value in
+    // dB and a bare number none, each refusal saying what converts them.
+    assert_eq!(
+        of_quantity(of("dc_gain", 100.0, "V/V").at_least(&q(30.0, "dB"))),
+        "dc_gain: a value in V/V is held to a limit in dB, of another dimension: a value in dB \
+         and a linear value aren't compared: amplitude_db(x) or power_db(x) states a ratio in \
+         dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio, of amplitudes \
+         or of powers"
+    );
+    assert_eq!(
+        of_quantity(of("dc_gain", 40.0, "dB").at_least(&q(30.0, "1"))),
+        "dc_gain: a value in dB is held to a limit in 1, of another dimension: a bare number is \
+         linear, which a value in dB isn't compared with: state the limit in dB, as q(\"60 dB\")"
     );
 }
 
@@ -256,10 +275,10 @@ fn a_factor_band_is_by_ratio_and_in_db_about_a_target_in_db() {
         range_of(gain.limit.as_option().unwrap()),
         (100.0 / 1.1, 100.0 * 1.1)
     );
-    // A gain in V/V about a target in dB converts as it does into any
-    // limit in dB, and a factor in dB is the band that "within 0.05 dB"
-    // means.
-    let passband = recorded(of("passband_gain", 1.0, "V/V").within(
+    // A gain in dB about a target in dB, and a factor in dB is the band
+    // that "within 0.05 dB" means; a gain in V/V about one in dB shares no
+    // comparison with it.
+    let passband = recorded(of("passband_gain", 0.0, "dB").within(
         &q(0.0, "dB"),
         Band::Factor,
         &q(0.05, "dB"),
@@ -267,6 +286,14 @@ fn a_factor_band_is_by_ratio_and_in_db_about_a_target_in_db() {
     assert_eq!(passband.unit, "dB");
     assert_eq!(range_of(passband.limit.as_option().unwrap()), (-0.05, 0.05));
     assert_eq!(passband.value, 0.0);
+    assert!(
+        of_quantity(of("passband_gain", 1.0, "V/V").within(
+            &q(0.0, "dB"),
+            Band::Factor,
+            &q(0.05, "dB"),
+        ))
+        .contains("of another dimension")
+    );
     // About a level, the value converted into it.
     let power =
         recorded(of("power", 1.0, "mW").within(&q(0.0, "dBm"), Band::Factor, &q(1.0, "dB")));
@@ -434,38 +461,42 @@ fn a_bands_domain_is_held_before_it_is_formed() {
 
 #[test]
 fn a_statistic_is_checked_by_its_bound_in_the_limits_unit() {
-    // The mean of 1 and 100 V/V, at most 363 V/V at 95 %, so at most 60 dB,
-    // though its lower bound, -262 V/V, has no level.
-    let mean = of_statistic("gain_mean", statistic(50.5, -262.0, 363.0, "V/V"));
-    let measured = recorded(mean.at_most(&q(60.0, "dB")));
+    // The mean of 1 and 100 mW, at most 363 mW at 95 %, so at most 30 dBm,
+    // though its lower bound, -262 mW, has no level: a statistic in W held
+    // to a limit in dBm, as a level meets a linear value of its dimension in
+    // a comparison.
+    let mean = of_statistic("power_mean", statistic(50.5, -262.0, 363.0, "mW"));
+    let measured = recorded(mean.at_most(&q(30.0, "dBm")));
     assert_eq!(
         measured.value,
-        quantity::convert(363.0, "V/V", "dB").unwrap()
+        quantity::convert(363.0, "mW", "dBm").unwrap()
     );
     let sampled = measured.sampled.as_option().unwrap();
-    let estimate = quantity::convert(50.5, "V/V", "dB").unwrap();
+    let estimate = quantity::convert(50.5, "mW", "dBm").unwrap();
     assert_eq!(
         (sampled.estimate, sampled.samples, sampled.confidence),
         (estimate, 20, 0.95)
     );
     for refused in [
-        mean.at_least(&q(0.0, "dB")),
-        mean.between(&q(0.0, "dB"), &q(60.0, "dB")),
+        mean.at_least(&q(0.0, "dBm")),
+        mean.between(&q(0.0, "dBm"), &q(30.0, "dBm")),
     ] {
         let words = of_quantity(refused);
         assert!(
-            words.starts_with("gain_mean: -262 V/V has no level"),
+            words.starts_with("power_mean: -262 mW has no level"),
             "{words}"
         );
     }
-    // A difference of levels is held in its own unit alone.
-    let spread_db = of_statistic("gain_3sigma", spread(1.0, 0.8, 1.3, "dB"));
+    // A statistic of gains in V/V and a limit in dB share no comparison, as
+    // dB converts to no linear unit.
+    let gain_mean = of_statistic("gain_mean", statistic(50.5, 40.0, 60.0, "V/V"));
     assert_eq!(
-        of_quantity(spread_db.at_most(&q(1.2, "V/V"))),
-        "gain_3sigma: a difference of levels, in dB, as a spread of them is, is held to a \
-         limit in dB, not in V/V, which would read it as a level"
+        of_quantity(gain_mean.at_least(&q(30.0, "dB"))),
+        "gain_mean: a value in V/V is held to a limit in dB, of another dimension: a value in dB \
+         and a linear value aren't compared: amplitude_db(x) or power_db(x) states a ratio in \
+         dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio, of amplitudes \
+         or of powers"
     );
-    assert!(spread_db.at_most(&q(2.0, "dB")).is_ok());
 }
 
 #[test]
@@ -774,6 +805,42 @@ fn samples_that_dont_spread_are_refused_where_recorded() {
     let failed =
         recorded(of_statistic("nan", spread(1.0, f64::NAN, f64::NAN, "V")).at_most(&q(1.0, "V")));
     assert!(!failed.passed && failed.value.is_nan());
+    // Powers that don't spread, whose bounds of 0 W are -inf dBm: refused
+    // held to a limit in dBm as held to the same limit in W, as the samples
+    // spread or don't in their own unit, whatever the limit's.
+    for limit in [q(-60.0, "dBm"), q(1.0, "nW")] {
+        let refused = of_statistic("spread", spread(0.0, 0.0, 0.0, "W"))
+            .at_most(&limit)
+            .unwrap()
+            .record()
+            .unwrap_err();
+        assert!(
+            refused
+                .to_string()
+                .starts_with("spread: its 20 samples don't spread"),
+            "{limit:?}: {refused}"
+        );
+    }
+    // A statistic made by hand in a level, a difference of dBm, as no
+    // statistic is, is refused where it is held, so that it reads as no
+    // level of a reference.
+    let by_hand = stated(
+        "spread",
+        Given::Statistic(spread(1.0, 0.5, 2.0, "dBm")),
+        none(),
+    );
+    assert_eq!(
+        of_value(by_hand),
+        "spread: a statistic in dBm, which composes by ratio or takes no arithmetic, is no \
+         statistic's: no statistic is in dB, a level or a compound unit with a logarithmic \
+         part; take it of the samples' values in their linear unit"
+    );
+    // Powers that spread, held to a limit in dBm, are measured there.
+    let measured = recorded(
+        of_statistic("spread", spread(1e-10, 0.5e-10, 2e-10, "W")).at_most(&q(-60.0, "dBm")),
+    );
+    assert!(measured.passed);
+    assert_eq!(measured.unit, "dBm");
 }
 
 #[test]

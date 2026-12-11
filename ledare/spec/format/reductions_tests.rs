@@ -830,10 +830,11 @@ fn a_spread_by_ratio_refuses_what_it_takes_no_ratio_of() {
             "at_most(greatest_to_least_ratio(condition().temperature, over = \"temperature\"), q(\"2 1\"), label = \"t\")",
             "spec:46:49: greatest_to_least_ratio(...) takes no temperature in degC, as a ratio of temperatures in degC depends on where their zero is: their spread is peak_to_peak(...), in K",
         ),
-        // A slope and a density take no arithmetic.
+        // A slope and a density take no arithmetic, and no arithmetic makes
+        // a slope, which so reaches no spread.
         (
             "at_most(greatest_to_least_ratio(amplitude_db(response.dc_gain) / q(\"100 K\"), over = \"temperature\", per = [\"corner\", \"supply\"]), q(\"1 dB/K\"), label = \"t\")",
-            "spec:46:49: greatest_to_least_ratio(...) takes no figure in dB/K, a unit with a logarithmic part, which takes no arithmetic: greatest(...) and least(...), which only order, take one",
+            "spec:46:49: can't divide dB (at 46:49) by K (at 46:82): dB over K would be a compound unit with a logarithmic part, a slope or a density, which no arithmetic makes",
         ),
         (
             "at_most(greatest_to_least_ratio(to(levels.currents * q(\"1 V\") / q(\"1 Hz\"), \"dBm/Hz\")), q(\"1 dB\"), label = \"t\")",

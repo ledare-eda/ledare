@@ -109,8 +109,9 @@ class StatisticsScipyTest(unittest.TestCase):
 
     def test_samples_are_converted_before_their_statistic(self) -> None:
         """Samples in several units are of their normative unit, each
-        converted as quantity.py converts it; and in a unit that the spec
-        names, as a mean of levels."""
+        converted as quantity.py converts it; and samples in dB, which
+        compose by ratio, are refused, as `mean` and `sigma` are the
+        arithmetic mean and the standard deviation."""
         rng = random.Random(7)
         for n in (2, 5, 50, 100):
             values = [rng.uniform(1e-6, 1e-2) for _ in range(n)]
@@ -119,11 +120,14 @@ class StatisticsScipyTest(unittest.TestCase):
             volts = [quantities.convert(x, u, "V") for x, u in zip(values, units)]
             self.assertSameBits(_figures(spec.sigma(samples)), _sigma(volts), f"{n}")
             self.assertSameBits(_figures(spec.mean(samples)), _mean(volts), f"{n}")
-            gains = [Quantity(value=x * 1e4, unit="V/V") for x in values]
-            levels = [quantities.convert(x * 1e4, "V/V", "dB") for x in values]
-            self.assertSameBits(
-                _figures(spec.mean(gains, unit="dB")), _mean(levels), f"{n} in dB"
-            )
+            levels = [
+                Quantity(value=20 * math.log10(x * 1e4), unit="dB") for x in values
+            ]
+            for statistic in (spec.mean, spec.sigma):
+                with self.assertRaisesRegex(
+                    ValueError, r"samples in dB are ratios written as their logarithms"
+                ):
+                    statistic(levels)
 
 
 if __name__ == "__main__":

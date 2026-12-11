@@ -199,8 +199,8 @@ fn a_level_is_20_log10_of_degree_one_half_and_10_log10_of_degree_one() {
     close(converts(0.0, "dBu", "V"), 0.6f64.sqrt());
     close(converts(0.0, "dBu", "dBV"), 20.0 * 0.6f64.sqrt().log10());
     close(converts(1.0, "V", "dBu"), -20.0 * 0.6f64.sqrt().log10());
-    assert!(refused(1.0, "ohm/ohm", "dB").contains("power degree is 0"));
-    assert!(refused(1.0, "ohm", "dB").contains("a level of a ratio"));
+    assert!(refused(1.0, "ohm/ohm", "dB").contains("the level of a ratio"));
+    assert!(refused(1.0, "ohm", "dB").contains("the level of a ratio"));
     assert!(refused(1.0, "ohm", "dBm").contains("another dimension"));
     assert!(refused(0.0, "dBm", "dBV").contains("levels of different dimensions"));
     assert!(refused(0.0, "dBm", "V").contains("another dimension"));
@@ -229,19 +229,38 @@ fn a_ratios_powers_cancel_as_a_bases_do() {
     assert!(!same_dimension("V/V", "1").unwrap());
     assert!(refused(1.0, "V/V", "1").contains("different dimensions"));
     assert!(!same_dimension("sq", "1").unwrap());
-    // The cost: a ratio of two gains is a number, which no dB writes.
-    assert!(refused(1.0, "(V/V)/(V/V)", "dB").contains("a level of a ratio of a unit to itself"));
+    // A ratio of two gains is a number, which dB doesn't convert to.
+    assert!(refused(1.0, "(V/V)/(V/V)", "dB").contains("the level of a ratio"));
 }
 
+/// A value in dB converts to no linear unit, and none to dB, as dB doesn't
+/// say whether its ratio is of amplitudes or of powers (decisions/specs.md,
+/// "Arithmetic on quantities follows its operands' kinds, ..."): a
+/// conversion that names which, `amplitude_db` or `power_db`, states one.
 #[test]
 fn v_per_v_and_w_per_w() {
-    assert_eq!(converts(100.0, "V/V", "dB"), 40.0);
-    assert_eq!(converts(100.0, "W/W", "dB"), 20.0);
-    assert_eq!(converts(100.0, "V^2/V^2", "dB"), 20.0);
-    assert_eq!(converts(100.0, "A/A", "dB"), 40.0);
-    assert_eq!(converts(40.0, "dB", "V/V"), 100.0);
-    assert_eq!(converts(20.0, "dB", "W/W"), 100.0);
-    assert_eq!(converts(10.0, "mV/V", "dB"), -40.0);
+    for (from, to) in [
+        ("V/V", "dB"),
+        ("W/W", "dB"),
+        ("V^2/V^2", "dB"),
+        ("A/A", "dB"),
+        ("mV/V", "dB"),
+        ("dB", "V/V"),
+        ("dB", "W/W"),
+        ("1", "dB"),
+        ("%", "dB"),
+        ("LSB/LSB", "dB"),
+    ] {
+        assert_eq!(
+            refused(1.0, from, to),
+            format!(
+                "\"{from}\" doesn't convert to \"{to}\": dB is the level of a ratio, which \
+                 doesn't say whether the ratio is of amplitudes or of powers, and converts to no \
+                 linear unit"
+            )
+        );
+        assert!(!same_dimension(from, to).unwrap(), "{from} {to}");
+    }
     assert_eq!(converts(10.0, "mV/V", "V/V"), 0.01);
     assert_eq!(converts(0.0, "dB", "dB"), 0.0);
     // A ratio keeps its unit: V/V is neither 1 nor W/W nor A/A.
@@ -249,12 +268,7 @@ fn v_per_v_and_w_per_w() {
     assert!(refused(1.0, "V/V", "W/W").contains("different dimensions"));
     assert!(refused(1.0, "V/V", "A/A").contains("different dimensions"));
     assert!(refused(1.0, "V^2/V^2", "V/V").contains("different dimensions"));
-    assert!(refused(1.0, "1", "dB").contains("a level of a ratio of a unit to itself"));
-    assert!(refused(1.0, "%", "dB").contains("a level of a ratio of a unit to itself"));
-    assert!(refused(1.0, "LSB/LSB", "dB").contains("power degree is 0"));
     assert!(same_dimension("V/V", "mV/V").unwrap());
-    assert!(same_dimension("dB", "V/V").unwrap());
-    assert!(same_dimension("dB", "W/W").unwrap());
     // A field of dimension V/V takes V/V and mV/V, not dB, 1 or A/A; one
     // of dimension 1 takes 1, % and ppm, and no dB.
     for unit in ["V/V", "mV/V"] {
@@ -293,9 +307,12 @@ fn densities() {
     // A power density isn't an amplitude density, nor a level.
     assert!(refused(1.0, "V^2/Hz", "dBV/Hz^(1/2)").contains("another dimension"));
     assert!(refused(0.0, "dBm/Hz", "dBm").contains("levels of different dimensions"));
-    // A density of a ratio, against 1 over its denominator.
-    assert_eq!(converts(100.0, "(V/V)/Hz", "dB/Hz"), 40.0);
-    assert!(refused(0.0, "dB/Hz", "dB/kHz").contains("only through its linear unit"));
+    // A density of a ratio converts to no other unit, as dB doesn't say
+    // whether its ratio is of amplitudes or of powers.
+    assert!(refused(100.0, "(V/V)/Hz", "dB/Hz").contains("the level of a ratio"));
+    assert!(refused(0.0, "dB/Hz", "(V/V)/Hz").contains("the level of a ratio"));
+    assert!(refused(0.0, "dB/Hz", "dB/kHz").contains("converts to no other unit"));
+    assert_eq!(converts(-3.0, "dB/Hz", "dB/Hz"), -3.0);
 }
 
 #[test]
@@ -320,20 +337,19 @@ fn slopes() {
 
 #[test]
 fn zero_and_negative_levels() {
-    assert_eq!(converts(0.0, "V/V", "dB"), f64::NEG_INFINITY);
     assert_eq!(converts(0.0, "W", "dBm"), f64::NEG_INFINITY);
     assert_eq!(converts(-0.0, "V", "dBV"), f64::NEG_INFINITY);
-    assert_eq!(converts(f64::NEG_INFINITY, "dB", "V/V"), 0.0);
+    assert_eq!(converts(f64::NEG_INFINITY, "dBV", "V"), 0.0);
     // -inf compares, as the worst of levels.
-    assert!(converts(0.0, "V/V", "dB") < converts(1e-300, "V/V", "dB"));
-    assert!(converts(f64::NAN, "V/V", "dB").is_nan());
+    assert!(converts(0.0, "mW", "dBm") < converts(1e-300, "mW", "dBm"));
+    assert!(converts(f64::NAN, "mW", "dBm").is_nan());
     assert_eq!(
-        refused(-100.0, "V/V", "dB"),
-        "-100 V/V has no level in dB: a level is of a magnitude"
+        refused(-100.0, "mV", "dBV"),
+        "-100 mV has no level in dBV: a level is of a magnitude"
     );
     assert!(refused(-1e-3, "mW", "dBm").contains("a level is of a magnitude"));
     // A negative level is a magnitude below the reference.
-    assert_eq!(converts(-20.0, "dB", "V/V"), 0.1);
+    assert_eq!(converts(-20.0, "dBV", "V"), 0.1);
 }
 
 #[test]
@@ -345,7 +361,7 @@ fn lsb() {
     assert!(has_true_zero("LSB").unwrap());
     assert_eq!(difference_unit("LSB").unwrap(), "LSB");
     assert_eq!(normative("LSB").unwrap(), "LSB");
-    assert!(refused(0.5, "LSB", "dB").contains("a level of a ratio"));
+    assert!(refused(0.5, "LSB", "dB").contains("the level of a ratio"));
     assert!(check_unit("kLSB").is_err());
 }
 
@@ -770,9 +786,9 @@ fn nothing_overflows_between() {
     // Past the doubles' range, the result is, once.
     assert_eq!(converts(f64::MAX, "W", "mW"), f64::INFINITY);
     assert_eq!(converts(1e-320, "nm", "m"), 0.0);
-    assert_eq!(converts(1e300, "dB", "V/V"), f64::INFINITY);
-    assert_eq!(converts(-1e300, "dB", "V/V"), 0.0);
-    assert_eq!(converts(f64::INFINITY, "V/V", "dB"), f64::INFINITY);
+    assert_eq!(converts(1e300, "dBV", "V"), f64::INFINITY);
+    assert_eq!(converts(-1e300, "dBV", "V"), 0.0);
+    assert_eq!(converts(f64::INFINITY, "V", "dBV"), f64::INFINITY);
     // The sign is checked before anything scales.
     assert!(refused(-5e-324, "uV", "dBV").contains("a level is of a magnitude"));
 }
@@ -805,15 +821,13 @@ fn a_level_holds_its_reference_exactly() {
         (1.0, "mW", "dBm"),
         (1e-3, "W", "dBm"),
         (1.0, "W", "dBW"),
-        (1.0, "V/V", "dB"),
-        (1.0, "W/W", "dB"),
         (1.0, "mW/Hz", "dBm/Hz"),
     ] {
         assert_eq!(converts(value, unit, level), 0.0, "{value} {unit}");
         assert_eq!(converts(0.0, level, unit), value, "0 {level}");
     }
-    assert_eq!(converts(100.0, "V/V", "dB"), 40.0);
-    assert_eq!(converts(40.0, "dB", "V/V"), 100.0);
+    assert_eq!(converts(100.0, "V", "dBV"), 40.0);
+    assert_eq!(converts(40.0, "dBV", "V"), 100.0);
     // A small level keeps its precision.
     assert_eq!(converts(-1e-15, "dBV", "V"), 0.9999999999999999);
     assert!(converts(1e-15, "dBV", "V") > 1.0);
@@ -897,4 +911,35 @@ fn powers_are_expressions() {
     assert_eq!(kind(&power("degC^2", r(1, 2)).unwrap()).unwrap(), "linear");
     assert_eq!(power("K^2", r(1, 2)).unwrap(), "K");
     assert_eq!(power("degC^2", r(-1, 2)).unwrap(), "1/K");
+}
+
+/// A figure draws a ratio's value on its type's axis in dB at the ratio's
+/// own power degree, as the type's plot in dB of a gain draws it, which no
+/// spec's arithmetic or comparison does (`convert` refuses it).
+#[test]
+fn a_figure_draws_a_ratio_on_an_axis_in_db_at_its_own_power_degree() {
+    assert_eq!(plotted(100.0, "V/V", "dB").unwrap(), 40.0);
+    assert_eq!(plotted(100.0, "W/W", "dB").unwrap(), 20.0);
+    assert_eq!(plotted(10.0, "mV/V", "dB").unwrap(), -40.0);
+    assert_eq!(plotted(40.0, "dB", "V/V").unwrap(), 100.0);
+    assert_eq!(plotted(20.0, "dB", "W/W").unwrap(), 100.0);
+    assert_eq!(plotted(0.0, "V/V", "dB").unwrap(), f64::NEG_INFINITY);
+    // As convert converts, where it does.
+    assert_eq!(plotted(1500.0, "mV", "V").unwrap(), 1.5);
+    assert_eq!(plotted(1.0, "mW", "dBm").unwrap(), 0.0);
+    // A number, of no ratio, nor a level of another dimension, has none.
+    assert!(plotted(10.0, "1", "dB").is_err());
+    assert!(plotted(10.0, "V", "dB").is_err());
+    assert!(plotted(-1.0, "V/V", "dB").is_err());
+    assert!(convert(100.0, "V/V", "dB").is_err());
+    // A density of a ratio on an axis of dB over its denominator, as a
+    // type's noise figure of a gain per hertz, and back, over kHz too; a
+    // spec's `to()` converts none.
+    assert_eq!(plotted(100.0, "(W/W)/Hz", "dB/Hz").unwrap(), 20.0);
+    assert_eq!(plotted(20.0, "dB/Hz", "(W/W)/Hz").unwrap(), 100.0);
+    assert_eq!(plotted(10.0, "(V/V)/Hz", "dB/Hz").unwrap(), 20.0);
+    assert!((plotted(100.0, "(W/W)/Hz", "dB/kHz").unwrap() - 50.0).abs() < 1e-12);
+    assert!(plotted(100.0, "(W/W)/Hz", "dB").is_err());
+    assert!(plotted(100.0, "W/W", "dB/Hz").is_err());
+    assert!(convert(100.0, "(W/W)/Hz", "dB/Hz").is_err());
 }
