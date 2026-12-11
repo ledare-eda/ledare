@@ -1344,7 +1344,9 @@ linear. Each refusal says what converts them.
 - A level and a linear value of its dimension still meet in a comparison, a
   collection, `min`, `max` and `to()`, converted:
   `at_least(amp.output_power, q("-10 dBm"), ...)` of a power in `W` holds, and a
-  statistic in `W` held to a limit in `dBm` too. Two levels of one dimension
+  statistic in `W` held to a limit in `dBm` too, judged in `W`, so that a limit
+  written `0 dBm` or `1 mW` decides alike: a bound below zero fails a lower
+  limit in either, its report showing −∞ dBm. Two levels of one dimension
   against different references, `dBm` and `dBW`, convert into the first's unit
   before they compose or compare.
 - A value that a bench gives a type's parameter, an element or a fixture's

@@ -26,7 +26,7 @@ use quantity_rust_proto::ledare::Quantity;
 
 use crate::Error;
 use crate::estimates;
-use crate::limits;
+use crate::limits::{self, Figure};
 use crate::values::{Given, Held, Value, whole};
 
 /// ngspice's absolute tolerance of a node's voltage, `vntol`, in volts: its
@@ -374,8 +374,11 @@ impl Expectation {
 
     /// `limit`, in `unit`, and the values converted into it, where they are
     /// compared and recorded: refused for a value of another dimension, as a
-    /// value in dB is of a linear unit's (`bounds::decibels_apart`).
+    /// value in dB is of a linear unit's (`bounds::decibels_apart`). Of a
+    /// limit in a level that holds an arithmetic statistic, the values are
+    /// judged in the level's linear unit, and shown in the level (`Judged`).
     fn made(&self, limit: Limit, unit: String) -> Result<Made, Refusal> {
+        let judged = self.judged(&limit, &unit)?;
         let mut values = Vec::with_capacity(self.values.len());
         let mut own = Vec::with_capacity(self.values.len());
         for (key, value) in &self.values {
@@ -389,9 +392,12 @@ impl Expectation {
                     value.unit()
                 )));
             }
-            let held = value
-                .converted(&unit, Some(&limit))
-                .map_err(|e| Refusal::of(&named, e))?;
+            let held = if judged.is_some() {
+                value.shown(&unit)
+            } else {
+                value.converted(&unit, Some(&limit))
+            }
+            .map_err(|e| Refusal::of(&named, e))?;
             values.push((key.clone(), held));
             own.push(match value {
                 Value::Statistic(statistic) => Some(statistic.clone()),
@@ -415,9 +421,81 @@ impl Expectation {
             unit,
             values,
             own,
+            judged,
             quantities: true,
             relative,
         })
+    }
+
+    /// Of `limit`, in `unit`, where `unit` is a level against a reference,
+    /// as `dBm`, and it holds an arithmetic statistic of a linear unit: the
+    /// limit and every value's figure in the level's linear unit, `W`, in
+    /// which a statistic's bounds are judged and `worst(...)`'s member
+    /// chosen, so that the limit's spelling, `1 mW` or `0 dBm`, changes
+    /// neither, a bound below zero failing `at_least` rather than having no
+    /// level; none of any other limit, a quantity's alone, or a geometric
+    /// statistic's, which is of its figures in the level (decisions/specs.md,
+    /// "A statistic is of quantities, ...").
+    fn judged(&self, limit: &Limit, unit: &str) -> Result<Option<Judged>, Refusal> {
+        if quantity::kind(unit).map_err(Refusal::unit)? != "level"
+            || bounds::logarithmic_compound(unit).map_err(Refusal::unit)?
+        {
+            return Ok(None);
+        }
+        let Ok(linear) = quantity::normative(unit) else {
+            return Ok(None);
+        };
+        let statistic = self.values.iter().any(|(_, value)| {
+            matches!(value, Value::Statistic(statistic)
+                if !statistic.geometric && quantity::kind(&statistic.unit) == Ok("linear"))
+        });
+        if !statistic {
+            return Ok(None);
+        }
+        let mut figures = Vec::with_capacity(self.values.len());
+        for (key, value) in &self.values {
+            let held = value
+                .converted(&linear, None)
+                .map_err(|e| Refusal::of(&self.named(key), e))?;
+            figures.push(held.figure());
+        }
+        let limit = limits::mapped(limit, |bound| quantity::convert(bound, unit, &linear))
+            .map_err(Refusal::unit)?;
+        Ok(Some(Judged { limit, figures }))
+    }
+}
+
+/// Of a limit in a level that holds an arithmetic statistic of a linear
+/// unit, the limit and its values' figures in the level's linear unit, in
+/// which a statistic's bounds are judged and `worst(...)`'s member chosen
+/// (`Expectation::judged`); the measurement shows them in the level.
+#[derive(Clone, PartialEq, Debug)]
+struct Judged {
+    limit: Limit,
+    figures: Vec<Figure>,
+}
+
+impl Judged {
+    /// What `shown`, a value's figure in the level, shows of the figure that
+    /// the limit judges of it in the linear unit, `judged`: the value, or the
+    /// bound on the side that the judgement checks.
+    fn shown(&self, shown: Figure, judged: Figure) -> f64 {
+        match (shown, judged) {
+            (
+                Figure::Bounds { lower, upper },
+                Figure::Bounds {
+                    lower: below,
+                    upper: above,
+                },
+            ) => {
+                if limits::checks_lower(below, above, &self.limit) {
+                    lower
+                } else {
+                    upper
+                }
+            }
+            (shown, _) => shown.checked(&self.limit),
+        }
     }
 }
 
@@ -435,6 +513,9 @@ pub struct Made {
     // Each value's statistic in its own unit, before it was converted into
     // the limit's, whose samples' spread `spread` checks; None of a number.
     own: Vec<Option<Statistic>>,
+    // Where the limit is in a level and holds an arithmetic statistic, the
+    // figures in its linear unit that it judges, which `values` shows.
+    judged: Option<Judged>,
     // Whether its values were quantities, which a table writes with the
     // prefix that the library chooses (`Measurement.quantity`).
     quantities: bool,
@@ -455,6 +536,7 @@ impl Made {
             limit: limits::at_least(1.0),
             unit: String::new(),
             own: vec![None; values.len()],
+            judged: None,
             values: values
                 .into_iter()
                 .map(|(key, value)| (key, Held::Number(value)))
@@ -469,10 +551,12 @@ impl Made {
     /// towards it (`limits::measure`), with its margins, and of several
     /// values (`worst`) which one it is, how many there are, and every
     /// member's key and value (and point estimate for statistics) in the
-    /// keys' order. Refused where the limit holds a guideline but has no
-    /// upper bound, where the statistic that it records has samples that
-    /// don't spread (`spread`), where `worst` names a key twice, and of no
-    /// values.
+    /// keys' order. Of a limit in a level that holds an arithmetic
+    /// statistic, the member and whether it passes are judged in the level's
+    /// linear unit, and the figures shown in the level (`Judged`). Refused
+    /// where the limit holds a guideline but has no upper bound, where the
+    /// statistic that it records has samples that don't spread (`spread`),
+    /// where `worst` names a key twice, and of no values.
     pub fn record(&self) -> Result<Measurement, Error> {
         let limit = &self.limit;
         if self.holds.to_i32() != 0 && matches!(limit.kind, Some(Kind::AtLeast(_))) {
@@ -484,8 +568,32 @@ impl Made {
             )));
         }
         let figures: Vec<_> = self.values.iter().map(|(_, held)| held.figure()).collect();
-        let found = limits::measure_in(&figures, limit, normative_one(&self.unit))
-            .ok_or_else(|| Error("no figures to measure".to_string()))?;
+        let one = normative_one(&self.unit);
+        let none = || Error("no figures to measure".to_string());
+        // Each member's figure as the measurement shows it: of a judgement
+        // in the linear unit, the bound on the side that it checks, in the
+        // level.
+        let checked = |index: usize| match &self.judged {
+            Some(judged) => judged.shown(figures[index], judged.figures[index]),
+            None => figures[index].checked(limit),
+        };
+        let (found, passed) = match &self.judged {
+            Some(judged) => {
+                let judged_found =
+                    limits::measure_in(&judged.figures, &judged.limit, 1.0).ok_or_else(none)?;
+                let value = checked(judged_found.index);
+                let found = limits::Measured {
+                    index: judged_found.index,
+                    value,
+                    margins: limits::margins_in(value, limit, one),
+                };
+                (found, judged_found.margins.passed())
+            }
+            None => {
+                let found = limits::measure_in(&figures, limit, one).ok_or_else(none)?;
+                (found, found.margins.passed())
+            }
+        };
         let (key, chosen) = &self.values[found.index];
         let mut sampled = MessageField::none();
         if let Held::Statistic(statistic) = chosen {
@@ -508,7 +616,7 @@ impl Made {
         let every = if self.every {
             let mut seen = HashSet::with_capacity(self.values.len());
             let mut members = Vec::with_capacity(self.values.len());
-            for ((member_key, held), figure) in self.values.iter().zip(&figures) {
+            for (member_key, held) in &self.values {
                 if !seen.insert(member_key.as_str()) {
                     return Err(Error(format!(
                         "{}: duplicate key {member_key:?} in `worst`",
@@ -521,7 +629,7 @@ impl Made {
                 };
                 members.push(EveryMember {
                     key: member_key.clone(),
-                    value: figure.checked(limit),
+                    value: checked(members.len()),
                     estimate,
                     ..Default::default()
                 });
@@ -547,7 +655,7 @@ impl Made {
             value: found.value,
             unit: self.unit.clone(),
             limit: MessageField::some(limit.clone()),
-            passed: margins.passed(),
+            passed,
             margin: margins.margin,
             sampled,
             holds: self.holds,

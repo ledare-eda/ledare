@@ -751,8 +751,10 @@ class Estimate:
     value of its fields, and the estimate of the result's, which keeps
     each field of this one that the operation left as it was as this one's
     own object, as `dataclasses.replace` kept those that it didn't replace,
-    so that an estimate of a NaN that `abs` or `to` leaves is still equal
-    to it."""
+    so that an estimate that `abs` or `to` leaves as it was, `abs` of 1.5 V
+    or `to("V")` of it, is the same estimate, of its own fields. An
+    estimate whose estimate or a bound isn't finite takes no arithmetic, as
+    no limit holds a statistic that isn't finite."""
 
     estimate: float
     lower: float

@@ -120,6 +120,32 @@ impl Value {
             ..statistic.clone()
         }))
     }
+
+    /// It in `unit`, a level, as a measurement shows a value that is judged
+    /// in the level's linear unit (`recording`): each figure converted, and
+    /// one below zero, which has no level, at -inf, under every level, as
+    /// the comparison in the linear unit fails it below any limit and passes
+    /// it under one. A quantity's value, and a statistic's estimate and both
+    /// its bounds alike.
+    pub fn shown(&self, unit: &str) -> Result<Held, quantity::Error> {
+        let show = |figure: f64, from: &str| match quantity::convert(figure, from, unit) {
+            Err(_) if figure < 0.0 => Ok(f64::NEG_INFINITY),
+            converted => converted,
+        };
+        Ok(match self {
+            Value::Quantity { value, unit: from } => Held::Number(show(*value, from)?),
+            Value::Statistic(statistic) => {
+                let from = &statistic.unit;
+                Held::Statistic(Statistic {
+                    estimate: show(statistic.estimate, from)?,
+                    lower: show(statistic.lower, from)?,
+                    upper: show(statistic.upper, from)?,
+                    unit: unit.to_string(),
+                    ..statistic.clone()
+                })
+            }
+        })
+    }
 }
 
 impl Held {

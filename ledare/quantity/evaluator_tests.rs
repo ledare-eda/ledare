@@ -556,10 +556,18 @@ fn absolute_temperatures_shift_by_kelvins_and_differ_by_them() {
             "degC - degC is one",
         ],
     );
+    // A difference plus a temperature is the temperature shifted, as `+`
+    // commutes; less one, it is no temperature.
+    is(eval(&add(q(10.0, "K"), q(27.0, "degC")), &[]), 37.0, "degC");
+    is(
+        eval(&add(q(500.0, "mK"), q(27.0, "degC")), &[]),
+        27.5,
+        "degC",
+    );
     refused_saying(
-        &add(q(10.0, "K"), q(27.0, "degC")),
+        &sub(q(10.0, "K"), q(27.0, "degC")),
         &[],
-        &["write it first, degC + K"],
+        &["can't subtract"],
     );
     refused_saying(
         &add(q(27.0, "degC"), q(1.0, "V")),

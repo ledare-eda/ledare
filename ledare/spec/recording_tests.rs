@@ -495,15 +495,17 @@ fn a_statistic_is_checked_by_its_bound_in_the_limits_unit() {
         (sampled.estimate, sampled.samples, sampled.confidence),
         (estimate, 20, 0.95)
     );
-    for refused in [
+    // Its lower bound, below zero, is judged in W, where it fails a lower
+    // limit of 0 dBm and the range from it, shown at -inf dBm, under every
+    // level, rather than having no level
+    // (`a_level_limits_spelling_changes_no_judgement_of_a_statistic`).
+    for made in [
         mean.at_least(&q(0.0, "dBm")),
         mean.between(&q(0.0, "dBm"), &q(30.0, "dBm")),
     ] {
-        let words = of_quantity(refused);
-        assert!(
-            words.starts_with("power_mean: -262 mW has no level"),
-            "{words}"
-        );
+        let found = recorded(made);
+        assert!(!found.passed, "{found:?}");
+        assert_eq!(found.value, f64::NEG_INFINITY);
     }
     // A statistic of gains in V/V and a limit in dB share no comparison, as
     // dB converts to no linear unit.
@@ -1292,4 +1294,95 @@ fn a_statistic_that_isnt_finite_is_refused_where_an_expectation_takes_it() {
     let low = recorded(of_statistic("power", none_below.clone()).at_least(&q(-100.0, "dBm")));
     assert!(!low.passed && low.value == f64::NEG_INFINITY);
     assert!(recorded(of_statistic("power", none_below).at_most(&q(10.0, "dBm"))).passed);
+}
+
+/// A linear statistic held to a limit in a level is judged in the level's
+/// linear unit, so that the limit's spelling changes nothing: the mean of 1
+/// and 2 mW, whose lower bound is below zero, fails `at_least` of `1 mW` and
+/// of `0 dBm` alike, its bound shown at -inf dBm, which no level is under,
+/// rather than having no level; and `worst(...)` chooses its member alike,
+/// in `mW` and in `dBm`.
+#[test]
+fn a_level_limits_spelling_changes_no_judgement_of_a_statistic() {
+    use crate::statistics::mean;
+    let power = mean(&[q(1e-3, "W"), q(2e-3, "W")]).unwrap().0;
+    assert!(power.lower < 0.0, "{power:?}");
+    let linear = recorded(of_statistic("power", power.clone()).at_least(&q(1.0, "mW")));
+    assert!(!linear.passed, "{linear:?}");
+    assert_eq!(linear.unit, "mW");
+    let level = recorded(of_statistic("power", power.clone()).at_least(&q(0.0, "dBm")));
+    assert!(!level.passed, "{level:?}");
+    assert_eq!(level.unit, "dBm");
+    assert_eq!(level.value, f64::NEG_INFINITY);
+    assert_eq!(level.margin, f64::NEG_INFINITY);
+    // Under an upper limit, the same bound passes in either spelling.
+    for limit in [q(10.0, "mW"), q(10.0, "dBm")] {
+        assert!(recorded(of_statistic("power", power.clone()).at_most(&limit)).passed);
+    }
+    // In a range of 1 to 100 mW, of 0 to 20 dBm, the member nearer failing
+    // in mW, 3 mW, is the one recorded in either spelling, not the one whose
+    // upper bound is nearer 20 dBm, as a ranking in dB would choose.
+    let members = || {
+        vec![
+            (
+                "flat".to_string(),
+                Given::Statistic(statistic(3e-3, 2.9e-3, 3.1e-3, "W")),
+            ),
+            (
+                "wide".to_string(),
+                Given::Statistic(statistic(52.5e-3, 11.46e-3, 93.54e-3, "W")),
+            ),
+        ]
+    };
+    for (low, high) in [
+        (q(1.0, "mW"), q(100.0, "mW")),
+        (q(0.0, "dBm"), q(20.0, "dBm")),
+    ] {
+        let unit = low.unit.clone().unwrap_or_default();
+        let found = recorded(
+            Expectation::new("power", true, members(), none())
+                .unwrap()
+                .between(&low, &high),
+        );
+        let every = found.every.as_option().unwrap();
+        assert_eq!(every.key, "flat", "{unit}");
+        let shown = quantity::convert(2.9e-3, "W", &unit).unwrap();
+        assert!(
+            (found.value - shown).abs() <= 1e-12 * shown.abs(),
+            "{unit}: {found:?}"
+        );
+        // The wide member shows its upper bound, the side that its
+        // judgement in W checks.
+        let upper = quantity::convert(93.54e-3, "W", &unit).unwrap();
+        assert!(
+            (every.members[1].value - upper).abs() <= 1e-12 * upper,
+            "{unit}"
+        );
+        check_every_invariants(&found);
+    }
+    // A flat member, whose samples don't spread, is the one refused in
+    // either spelling.
+    for (low, high) in [
+        (q(1.0, "mW"), q(100.0, "mW")),
+        (q(0.0, "dBm"), q(20.0, "dBm")),
+    ] {
+        let flat = vec![
+            (
+                "flat".to_string(),
+                Given::Statistic(statistic(3e-3, 3e-3, 3e-3, "W")),
+            ),
+            (
+                "wide".to_string(),
+                Given::Statistic(statistic(52.5e-3, 11.46e-3, 93.54e-3, "W")),
+            ),
+        ];
+        let refused = Expectation::new("power", true, flat, none())
+            .unwrap()
+            .between(&low, &high)
+            .unwrap()
+            .record()
+            .unwrap_err()
+            .to_string();
+        assert!(refused.starts_with("power[flat]: its"), "{refused}");
+    }
 }

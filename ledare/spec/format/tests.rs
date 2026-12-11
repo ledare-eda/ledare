@@ -4348,7 +4348,7 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
         ),
         (
             "at_most(greatest(step.levels), r().max_offset, label = \"spread\", holds = \"RESISTOR_SIZE\")",
-            "spec:48:96: spread holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled or its absolute value",
+            "spec:48:96: spread holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled, multiplied, divided, converted or its absolute value, and not shifted",
         ),
         // Refused in is_true.
         (
@@ -6314,7 +6314,7 @@ fn a_limit_states_the_guideline_that_it_holds() {
             r#"at_least(response.dc_gain, r().min_gain, label = "gain", holds = "RESISTOR_SIZE")"#,
         ),
         [
-            "spec:10:82: gain holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled or its absolute value"
+            "spec:10:82: gain holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled, multiplied, divided, converted or its absolute value, and not shifted"
         ]
     );
     // A supply's wiring by a drop, in V.
@@ -8751,5 +8751,93 @@ fn a_label_shared_across_a_swept_axis_is_typed_by_the_first_typing() {
         [
             "spec:24:71: level labels expectations of test response whose limits are typed in V and in mV: a label is recorded in one unit, so state their limits in one, or give each a label of its own"
         ]
+    );
+}
+
+/// A limit holds resistors' size where its value's final operand is an
+/// arithmetic spread, as the core's `Statistic.spread` says: a spread
+/// scaled, multiplied, divided or converted holds it, and one shifted, by a
+/// number or a quantity, holds none, written in place, through a derived
+/// value or in `each(...)`, so that the checker refuses what the run would.
+#[test]
+fn a_shifted_spread_holds_no_guideline() {
+    let refused = |label: &str, at: &str| {
+        vec![format!(
+            "spec:{at}: {label} holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled, multiplied, divided, converted or its absolute value, and not shifted"
+        )]
+    };
+    assert_eq!(
+        spread_with(
+            r#"at_most(sigma(offsets.offset) / r().max_offset - 0.01, 0.03, label = "offset_3sigma", holds = "RESISTOR_SIZE")"#
+        ),
+        refused("offset_3sigma", "32:111")
+    );
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset) - q("1 mV"), r().max_offset, label = "offset_3sigma", holds = "RESISTOR_SIZE")"#
+        ),
+        refused("offset_3sigma", "32:113")
+    );
+    for value in [
+        r#"to(3 * sigma(offsets.offset) / r().max_offset, "%")"#,
+        r#"abs(3 * sigma(offsets.offset) * q("2 1/V"))"#,
+    ] {
+        assert_eq!(
+            spread_with(&format!(
+                r#"at_most({value}, q("100 %"), label = "offset_3sigma", holds = "RESISTOR_SIZE")"#
+            )),
+            Vec::<String>::new(),
+            "{value}"
+        );
+    }
+    // Through a derived value, and in each(...).
+    let kick = "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],";
+    let derived = |clause: &str, expect: &str| {
+        diagnostics(
+            BENCH,
+            &replaced(
+                SPEC,
+                kick,
+                &format!("derived = [{clause}],\n            expect = [{expect}],"),
+            ),
+        )
+    };
+    let shifted = derived(
+        r#"s := 3 * sigma(steps.levels["out"]) - q("1 mV")"#,
+        r#"at_most(s, r().max_offset, label = "k", holds = "RESISTOR_SIZE")"#,
+    );
+    assert!(
+        shifted.len() == 1 && shifted[0].contains("k holds resistors' size"),
+        "{shifted:?}"
+    );
+    assert_eq!(
+        derived(
+            r#"s := 3 * sigma(steps.levels["out"])"#,
+            r#"at_most(s, r().max_offset, label = "k", holds = "RESISTOR_SIZE")"#,
+        ),
+        Vec::<String>::new()
+    );
+    let each = |entries: &str| {
+        diagnostics(
+            BENCH,
+            &replaced(
+                SPEC,
+                kick,
+                &format!(
+                    "expect = [at_most(each({{{entries}}}), r().max_offset, label = \"k_{{}}\", holds = \"RESISTOR_SIZE\")],"
+                ),
+            ),
+        )
+    };
+    let one_shifted = each(
+        r#""a": 3 * sigma(steps.levels["out"]), "b": 3 * sigma(steps.levels["out"]) - q("1 mV")"#,
+    );
+    assert!(
+        one_shifted.len() == 1 && one_shifted[0].contains("holds resistors' size"),
+        "{one_shifted:?}"
+    );
+    assert_eq!(
+        each(r#""a": 3 * sigma(steps.levels["out"]), "b": sigma(steps.levels["out"])"#),
+        Vec::<String>::new()
     );
 }

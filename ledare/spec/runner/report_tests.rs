@@ -9548,3 +9548,36 @@ fn a_spread_of_temperatures_is_in_kelvin_to_the_checker_and_the_run() {
         found.errors
     );
 }
+
+/// A mean of temperatures in `degC` shifts by a difference in `K` written
+/// either side of `+`, as `+` commutes: the checker takes both orders, and
+/// the run records the same temperature of each.
+#[test]
+fn a_mean_of_temperatures_shifts_by_a_difference_either_side() {
+    let pool = pool();
+    let tests = |value: &str| {
+        format!(
+            r#""mismatch": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [at_most({value}, q("100 degC"), label = "warm")],
+        ),"#
+        )
+    };
+    let temperatures = r#"mean(condition().temperature + gains.errors[0] * q("1 K/V"))"#;
+    let mut recorded = Vec::new();
+    for value in [
+        format!(r#"{temperatures} + q("1 K")"#),
+        format!(r#"q("1 K") + {temperatures}"#),
+    ] {
+        let tests = tests(&value);
+        assert_eq!(checker_diagnostics(&tests), Vec::<String>::new(), "{value}");
+        let found = simple_report(&tests, &extracted(&pool, &gains()));
+        assert_eq!(found.errors, Vec::new(), "{value}");
+        let [warm] = labelled(&found, "warm")[..] else {
+            panic!("one warm: {:?}", found.measurements);
+        };
+        assert_eq!(warm.unit, "degC", "{value}");
+        recorded.push(warm.value.to_bits());
+    }
+    assert_eq!(recorded[0], recorded[1]);
+}

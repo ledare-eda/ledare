@@ -911,7 +911,8 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
     }
 
     /// `left + right` or `left - right`: of one dimension, in `left`'s
-    /// unit; an absolute temperature shifted by a difference of its unit, or
+    /// unit; an absolute temperature shifted by a difference of its unit,
+    /// either side of `+`, as `+` commutes, in the temperature's unit, or
     /// less a value of its dimension, a difference. A value in dB, a level
     /// and a compound unit with a logarithmic part take neither, each
     /// refusal saying what composes them instead.
@@ -949,6 +950,23 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 left,
                 right,
                 [Conversion::Identity, convert],
+            ));
+        }
+        // A difference plus an absolute temperature is the temperature
+        // shifted, as the sum the other way round is.
+        if !subtract
+            && lc == Class::Linear
+            && rc == Class::Absolute
+            && let Some(convert) = converts(&left.unit, &differences(&right.unit))
+        {
+            let unit = right.unit.clone();
+            return Some(binary(
+                at,
+                (op, false),
+                unit,
+                left,
+                right,
+                [convert, Conversion::Identity],
             ));
         }
         let (l, r) = (&left.unit, &right.unit);
@@ -1001,11 +1019,6 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
             (Class::Linear, Class::Decibel) => no_mixing(l),
             (Class::Decibel, Class::Absolute) | (Class::Level, Class::Absolute) => {
                 format!("{} composes by ratio, with a value in {db}", what(lc))
-            }
-            (Class::Linear, Class::Absolute)
-                if !subtract && converts(l, &differences(r)).is_some() =>
-            {
-                format!("an absolute temperature shifts by a difference: write it first, {r} + {l}")
             }
             (Class::Absolute, Class::Absolute) => format!(
                 "two absolute temperatures have no sum: {l} shifts by a difference in {by}, and \

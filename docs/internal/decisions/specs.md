@@ -735,12 +735,15 @@ Carlo statistics, which takes no value in dB or level:
   is in `A*ohm`, which an expectation converts to its limit's `V`, and `V / V`
   in `V/V`; a number, of unit `1`, scales a value and leaves its unit,
   `0.95 * vdd` in `V`.
-- **`degC`**: `degC + K` is in degC, the difference converted to `K`;
-  `degC - degC` is in K, the right operand converted to the left's unit; nothing
-  else, as `degC + degC`, `2 * degC`, a product, a quotient, a power, `abs` or a
-  negation, each refused with what to write instead (a negative literal,
-  `-40 degC`, is a value, no negation). A difference comes after the temperature
-  that it shifts: `K + degC` is refused, saying `degC + K`.
+- **`degC`**: `degC + K` and `K + degC` are in degC, the difference converted to
+  `K`, as `+` commutes; `degC - degC` is in K, the right operand converted to
+  the left's unit; nothing else, as `degC + degC`, `K - degC`, `2 * degC`, a
+  product, a quotient, a power, `abs` or a negation, each refused with what to
+  write instead (a negative literal, `-40 degC`, is a value, no negation). Until
+  the decibels and ratios proposal's step 8 a difference came after the
+  temperature that it shifted, `K + degC` refused, which a mean of temperatures
+  in `degC` took either side in the runner: the checker and the runner take both
+  orders alike since.
 - **A value in `dB`**, a ratio written as its logarithm: `*` of two is their dB
   added, two stages in cascade, `/` their dB subtracted,
   `r().min_gain / q("3 dB")` 3 dB under the requirement, and `** n` n times its
@@ -4476,8 +4479,12 @@ Python's `expect(..., holds=RESISTOR_SIZE)` stated it; the model keeps it as a
 `RESISTOR_SIZE`, which the sign-off table rates by it (signoff.md, "A guideline
 of the PDK's that only a limit of the block's spec can hold ..."). The checker
 refuses a name that the enum, which the condition's descriptors import, doesn't
-have, listing those it has; `RESISTOR_SIZE` on a value that reads no `sigma`;
-and `SUPPLY_WIRING` on one of another dimension than V; the runner gives the
+have, listing those it has; `RESISTOR_SIZE` on a value whose final operand is no
+arithmetic spread (`Operand::Spread`), `sigma(...)` scaled, multiplied, divided,
+converted or its absolute value, through a derived value and in `each(...)` too,
+so that a spread shifted, as `sigma(x) - 0.01`, is refused before the run as the
+core refuses it, its `Statistic.spread` cleared by the shift; and
+`SUPPLY_WIRING` on one of another dimension than V; the runner gives the
 expectation core the value, which holds it as Python's `expect` did, refusing in
 its words what else it can't hold. *Rejected:* a word, `holds = resistor_size()`
 (a word reads a figure, where this names a fixed value); the enum's number (no
@@ -10662,20 +10669,33 @@ part it is refused, as its arithmetic is linear. The core converts a statistic's
 estimate and the bounds that its limit checks, the lower for `at_least`, the
 upper for `at_most` and both for a range, as a level and a linear value of its
 dimension meet in a comparison: the mean of 1 and 100 mW is at most 363 mW at 95
-%, so at most 25.6 dBm, though its lower bound, -262 mW, has no level, which a
-limit that checks it raises for. *Rejected:* the statistic in the first sample's
-unit (two specs of one figure would differ by a bench's choice); a statistic of
-values in dB or of levels, of their linear values by default or of their levels
-where the spec named `unit="dB"`, as before step 4 (the mean of levels isn't the
-level of the mean, their spread is a ratio's, which a spread in dB that adds and
-scales computes wrong, and a spec's statistic would compute one thing where a
-file wrote the field in `V/V` and another in `dB`); a guard in the core on a
-spread of levels held to another unit, which step 4 removed with the spread that
-it guarded; every bound converted (a valid one-sided check would raise for the
-bound that it doesn't check); an estimate over a quantity of no unit, which the
-spec stated by hand, as proposals/done/units.md ("Computed limits are made by
-hand") left a statistic's quotient until the decibels and ratios proposal's step
-8 carried its units.
+%, so at most 25.6 dBm. A linear statistic held to a limit in a level is judged
+in the level's linear unit, the limit converted into it, by the decibels and
+ratios proposal's step 8: which bound a range checks, whether it passes, and
+which of `worst(...)`'s members is recorded, so that the limit's spelling,
+`1 mW` or `0 dBm`, changes none of them (`Judged`, recording.rs). The
+measurement shows its figures in the level, a bound below zero, which has no
+level, at -inf, under every level (`Value::shown`): of the mean of 1 and 2 mW,
+whose lower bound is about -1.66 mW, `at_least` of `0 dBm` fails as of `1 mW`,
+where it was refused before step 8, and of a range from 1 to 100 mW, or from 0
+to 20 dBm, a member of 3 mW is nearer failing than one from 11.46 to 93.54 mW,
+where a ranking in dB chose the other. *Rejected:* the statistic in the first
+sample's unit (two specs of one figure would differ by a bench's choice); a
+statistic of values in dB or of levels, of their linear values by default or of
+their levels where the spec named `unit="dB"`, as before step 4 (the mean of
+levels isn't the level of the mean, their spread is a ratio's, which a spread in
+dB that adds and scales computes wrong, and a spec's statistic would compute one
+thing where a file wrote the field in `V/V` and another in `dB`); a guard in the
+core on a spread of levels held to another unit, which step 4 removed with the
+spread that it guarded; every bound converted (a valid one-sided check would
+raise for the bound that it doesn't check); an estimate over a quantity of no
+unit, which the spec stated by hand, as proposals/done/units.md ("Computed
+limits are made by hand") left a statistic's quotient until the decibels and
+ratios proposal's step 8 carried its units; a linear statistic judged in its
+limit's level (a bound below zero had no level, and refused what the same limit
+in `mW` failed, and a margin in dB ranked `worst(...)`'s members otherwise than
+one in `mW`); a negative bound refused against a level (the limit's spelling
+decided whether a finite statistic was judged).
 
 **A geometric statistic is the mean or the standard deviation of its samples'
 logarithms, `geometric_mean` in its samples' unit and `geometric_sigma` a

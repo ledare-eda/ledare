@@ -902,7 +902,6 @@ struct DerivedFacts {
     unit: String,
     number: bool,
     estimate: bool,
-    sigma: bool,
     /// What it is to the estimate's arithmetic (`estimates`), of a statistic
     /// a spread, another arithmetic estimate or a geometric one, which an
     /// expression that reads it takes so.
@@ -1017,9 +1016,6 @@ struct Named {
     /// Whether this name reads a statistic of Monte Carlo samples (through a
     /// derived value).
     estimate: bool,
-    /// Whether this name reads a standard deviation (`sigma`, through a
-    /// derived value), for `holds = "RESISTOR_SIZE"`.
-    sigma: bool,
     /// Of a name that reads a statistic of Monte Carlo samples, its kind to
     /// the estimate's arithmetic, a spread, another arithmetic estimate or a
     /// geometric one, whose arithmetic is its own.
@@ -1041,7 +1037,6 @@ impl Named {
             unit,
             number,
             estimate: false,
-            sigma: false,
             operand: Operand::Quantity,
             process: None,
             constant: None,
@@ -1056,8 +1051,8 @@ impl Named {
 /// An expression checked: its units, whether it is a constant, which reads
 /// no name but formulas of constants, its tree, the names that read
 /// numbers, the statistics of Monte Carlo samples that it reads, by their
-/// markers (and derived values holding estimates), each an estimate, whether
-/// one of them is a standard deviation, `sigma`, the statistics called
+/// markers (and derived values holding estimates), each an estimate, the
+/// statistics called
 /// directly in the expression, the word that a spec's expectations alone read
 /// that it reads, `process()` or `pdk()`, itself or through a formula, the
 /// values of the formulas of constants that it reads, and whether its unit is
@@ -1076,7 +1071,6 @@ struct TypedExpression {
     /// Each estimate's kind to the estimate's arithmetic, by its path.
     estimate_kinds: BTreeMap<Vec<String>, Operand>,
     statistics: Vec<(&'static str, Option<At>)>,
-    sigma: bool,
     process: Option<&'static str>,
     constants: BTreeMap<Vec<String>, Value>,
 }
@@ -1086,7 +1080,6 @@ struct Valued {
     unit: String,
     number: bool,
     estimate: bool,
-    sigma: bool,
     /// What it is to the estimate's arithmetic: a spread, which is never
     /// negated, another arithmetic estimate, or a geometric one, of which a
     /// spread, a factor, holds no guideline.
@@ -1099,12 +1092,15 @@ struct Valued {
 
 impl Valued {
     /// What a limit that holds a guideline reads of it: its unit, whether
-    /// it reads a standard deviation, and whether it is a geometric spread,
+    /// it is an arithmetic spread, `sigma(...)` scaled, multiplied, divided,
+    /// converted or its absolute value, as its final operand says, through
+    /// derived values too, and not shifted, which the core's
+    /// `Statistic.spread` says alike, and whether it is a geometric spread,
     /// which holds none.
     fn held(&self) -> (String, bool, bool) {
         (
             self.unit.clone(),
-            self.sigma,
+            self.operand == Operand::Spread,
             self.operand == Operand::GeometricSpread,
         )
     }
@@ -1400,7 +1396,6 @@ impl Checker<'_> {
         let names = expression::names(&converted.tree);
         // A constant reads no name but formulas of constants.
         let mut constant = converted.statistics.is_empty();
-        let mut sigma = false;
         for (path, location) in names {
             if self.formula_index(file, &path[0], scope).is_some() {
                 formulas.insert(path[0].clone());
@@ -1418,7 +1413,6 @@ impl Checker<'_> {
                             named.fixed || named.number || named.constant.is_some(),
                         );
                     }
-                    sigma |= named.sigma;
                     if named.number {
                         numbers.insert(path.to_vec());
                     }
@@ -1457,7 +1451,6 @@ impl Checker<'_> {
                         );
                     }
                     named_fixed.insert(vec![read.marker.clone()], false);
-                    sigma |= read.statistic.name == "sigma";
                     units.insert(vec![read.marker.clone()], unit);
                 }
                 None => resolved = false,
@@ -1510,7 +1503,6 @@ impl Checker<'_> {
                 estimates,
                 estimate_kinds,
                 statistics: statistics_read,
-                sigma,
                 process,
                 constants,
             }),
@@ -1542,7 +1534,7 @@ impl Checker<'_> {
             .map(|valued| valued.held())
     }
 
-    /// As `value`, and its full typed facts (number, estimate, sigma, fixed,
+    /// As `value`, and its full typed facts (number, estimate, operand, fixed,
     /// direct statistic call). When `max_one_statistic` is set (for a `derived`
     /// entry), refuses more than one statistic in the expression.
     fn estimated_value(
@@ -1575,7 +1567,6 @@ impl Checker<'_> {
                 unit,
                 number: found.operand == Operand::Number,
                 estimate: !typed.estimates.is_empty(),
-                sigma: typed.sigma,
                 operand: found.operand,
                 fixed: typed.fixed,
                 statistic: typed.statistics.first().copied(),
@@ -1598,13 +1589,13 @@ impl Checker<'_> {
         let mut found: Option<(&str, String, bool, bool)> = None;
         let mut typed = true;
         for entry in entries {
-            let Some((unit, sigma, geometric)) = self.value(file, &entry.value, scope) else {
+            let Some((unit, spread, geometric)) = self.value(file, &entry.value, scope) else {
                 typed = false;
                 continue;
             };
             match &mut found {
-                None => found = Some((&entry.name, unit, sigma, geometric)),
-                Some((first, first_unit, all_sigma, any_geometric)) => {
+                None => found = Some((&entry.name, unit, spread, geometric)),
+                Some((first, first_unit, all_spread, any_geometric)) => {
                     if !quantity::same_dimension(first_unit, &unit).unwrap_or(false) {
                         self.error(
                             file,
@@ -1616,13 +1607,13 @@ impl Checker<'_> {
                         );
                         typed = false;
                     }
-                    *all_sigma &= sigma;
+                    *all_spread &= spread;
                     *any_geometric |= geometric;
                 }
             }
         }
-        let (_, unit, sigma, geometric) = found?;
-        typed.then_some((unit, sigma, geometric))
+        let (_, unit, spread, geometric) = found?;
+        typed.then_some((unit, spread, geometric))
     }
 
     /// The unit of an expectation's value of several figures, `each(...)`,
@@ -2155,7 +2146,6 @@ impl Checker<'_> {
                 unit: unit.clone(),
                 number: false,
                 estimate: false,
-                sigma: false,
                 operand: Operand::Quantity,
                 process: *process,
                 constant: None,
@@ -2185,7 +2175,6 @@ impl Checker<'_> {
                 unit: unit.clone(),
                 number: *number,
                 estimate: false,
-                sigma: false,
                 operand: Operand::Quantity,
                 process: *process,
                 constant: constant.clone(),
@@ -2425,7 +2414,6 @@ impl Checker<'_> {
                             unit: facts.unit.clone(),
                             number: facts.number,
                             estimate: facts.estimate,
-                            sigma: facts.sigma,
                             operand: facts.operand,
                             process: None,
                             constant: None,
@@ -5032,7 +5020,6 @@ impl Checker<'_> {
                         unit,
                         number: valued.number,
                         estimate: false,
-                        sigma: false,
                         operand: Operand::Quantity,
                         fixed: false,
                         samples,
@@ -5052,7 +5039,6 @@ impl Checker<'_> {
                         unit,
                         number: valued.number,
                         estimate: false,
-                        sigma: false,
                         operand: Operand::Quantity,
                         fixed: false,
                         samples: None,
@@ -5065,7 +5051,6 @@ impl Checker<'_> {
                         unit: valued.unit,
                         number: valued.number,
                         estimate: valued.estimate,
-                        sigma: valued.sigma,
                         operand: valued.operand,
                         fixed: valued.fixed,
                         samples: None,
@@ -5189,13 +5174,13 @@ impl Checker<'_> {
                 )
                 .and_then(|(valued, _)| {
                     let unit = self.reduced_unit(word, &expectation.value, &valued)?;
-                    Some((unit, valued.sigma, false))
+                    Some((unit, false, false))
                 })
             } else if let Some(word) = ordered_reduction(expectation) {
                 self.crossed_value(file, word, &expectation.value, &scope, false)
                     .and_then(|valued| {
                         let unit = self.reduced_unit(word, &expectation.value, &valued)?;
-                        Some((unit, valued.sigma, false))
+                        Some((unit, false, false))
                     })
             } else {
                 self.value(file, &expectation.value, &scope)
@@ -6033,7 +6018,7 @@ impl Checker<'_> {
             );
             return;
         }
-        let Some((unit, sigma, geometric)) = valued else {
+        let Some((unit, spread, geometric)) = valued else {
             return;
         };
         if *geometric {
@@ -6048,11 +6033,11 @@ impl Checker<'_> {
             return;
         }
         match holds.name.as_str() {
-            "RESISTOR_SIZE" if !sigma => self.error(
+            "RESISTOR_SIZE" if !spread => self.error(
                 file,
                 at(&holds.place),
                 format!(
-                    "{label} holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled or its absolute value"
+                    "{label} holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled, multiplied, divided, converted or its absolute value, and not shifted"
                 ),
             ),
             "SUPPLY_WIRING" if !converts(unit, "V") => self.error(

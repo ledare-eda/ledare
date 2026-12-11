@@ -703,13 +703,13 @@ The notes below say what each part of a spec states
   resistor without DC current leaves alone, and with every evaluation of the
   limit, before and after layout and at every condition, as the table reads one
   that states it at only some as holding nothing. The checker refuses it on a
-  value that reads no `sigma` and on a geometric spread, `geometric_sigma`, and
-  the expectation core on what else isn't a spread's bound, a mean or a shifted
-  statistic, and on a limit without an upper bound (`at_least`). A spread is
-  never negated, by a negative target either (take `abs`;
-  [bench_format.md](bench_format.md#a-spec)), so it can't pass a limit by its
-  sign. The upper bound of `at_most`, `between` or `within` is what holds the
-  guideline.
+  value that is no spread, `sigma(...)` scaled, multiplied, divided, converted
+  or its absolute value, as a mean or a spread shifted, and on a geometric
+  spread, `geometric_sigma`, and the expectation core alike, and on a limit
+  without an upper bound (`at_least`). A spread is never negated, by a negative
+  target either (take `abs`; [bench_format.md](bench_format.md#a-spec)), so it
+  can't pass a limit by its sign. The upper bound of `at_most`, `between` or
+  `within` is what holds the guideline.
 
 - Every spec says whether its block has DC states, which checks of its layout
   read: `dc_states`, each a testbench of one of its bench's fixtures at the
