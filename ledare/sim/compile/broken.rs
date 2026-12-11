@@ -7,7 +7,7 @@
 //! "Striving for small-signal stability", IEEE Circuits and Devices Magazine
 //! 17(1), January 2001, pp. 31-41, in the terms of the two runs that a
 //! simulation of a break makes, derived on its own, its code Ledare's
-//! (proposals/loops_inside_blocks.md, "The loop gain at a break").
+//! (proposals/done/loops_inside_blocks.md, "The loop gain at a break").
 //!
 //! The device's terminal is on a node of its own, x, the device's side; its
 //! net, y, the net's side. A voltage source V from y to x, x its positive

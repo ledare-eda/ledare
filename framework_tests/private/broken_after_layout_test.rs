@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The break after layout on real blocks' extractions
-//! (proposals/loops_inside_blocks.md, "After layout";
+//! (proposals/done/loops_inside_blocks.md, "After layout";
 //! decisions/netlists_and_simulation.md, "A break moves a device's terminal
 //! onto a node of its own, ..."):
 //!

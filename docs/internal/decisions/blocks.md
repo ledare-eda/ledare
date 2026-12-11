@@ -4071,7 +4071,7 @@ report's worst corners, or conditions drawn at random (specs.md's entry).
 `min_common_mode_phase_margin`, 38° on gf180mcuD and 30° on sky130A, just below
 its worst after layout, and not by the stage's 60°, which the loop misses and a
 redesign of the CMFB loop is left to meet (the user's decision of 2026-12-11;
-proposals/loops_inside_blocks.md, step 4).** `common_mode_loop_gain`, a
+proposals/done/loops_inside_blocks.md, step 4).** `common_mode_loop_gain`, a
 BrokenLoopGain broken at M11's gate, reads the margin at all 225 conditions
 before layout and after it, as `frequency_response` reads the differential
 loop's. At the parameter files' sizes its worst is 57.0° and 39.5° before layout

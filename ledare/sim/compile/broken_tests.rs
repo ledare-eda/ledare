@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Tian's combination held to a circuit's own nodal matrix: the bilateral
-//! loop of the proposal's known answer (proposals/loops_inside_blocks.md,
+//! loop of the proposal's known answer (proposals/done/loops_inside_blocks.md,
 //! "Holding the arithmetic to a known answer"), whose two runs are solved
 //! here from the probed circuit's equations, apart from the formula's
 //! derivation, so that the signs of the probe's current and of its

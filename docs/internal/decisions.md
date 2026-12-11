@@ -179,11 +179,17 @@ checks' own measurements and pools are their Rust planners', no bench API for
 blocks. A block's stick diagram is no Python either: a `.stk` file, which people
 and agents read and write and Stick's front end, in Rust, types and checks. A
 drawn schematic's file, a diagram, a bench and a spec are written in Python's
-syntax, with none of Python's meaning.
-[Details](decisions/blocks.md#all-blocks);
-[scripts](decisions/schematics.md#scripts), "A schematic in code is a script,
-...", "Python reads a block's generator from its generator file, ..." and "A
-block's code makes no generator in code, ...";
+syntax, with none of Python's meaning. Measurement types stay a user-facing
+Python API, which a user writes without compiling code. The framework takes on
+part of a measurement only for a reason of that measurement's own, not to make a
+type's Python smaller: a loop's break runs both injections in one simulation,
+and Tian's combination of them is exact arithmetic beside the cut, tested once
+in Rust, so the framework returns T and BrokenLoopGain's Python turns it into
+figures. [Details](decisions/blocks.md#all-blocks);
+[measurement types](decisions/specs.md#measurement-types), "A measurement type
+is a program of its own, ..."; [scripts](decisions/schematics.md#scripts), "A
+schematic in code is a script, ...", "Python reads a block's generator from its
+generator file, ..." and "A block's code makes no generator in code, ...";
 [drawn schematics' files](decisions/schematics.md#drawn-schematics-files);
 [benches and specs](decisions/specs.md#the-format-of-benches-and-specs), "A
 block's bench and spec are data, ...";
@@ -888,7 +894,13 @@ result (`<name>_extraction.binpb`, including typed passive sizes in whole
 nanometres, read by the post-layout block under test — which turns it into a
 module of typed `Cards` with no SPICE text — deck compiler, runner, and symmetry
 check). Benches probe the circuit alike before and after layout; extraction
-retains coupling capacitance and wire resistance. A net that its parent draws
-nothing of, as a block's pin left open with `no_connect()`, is named at the
-block's pin. [Details](decisions/signoff.md#net-names);
-[extraction](decisions/signoff.md#extraction).
+retains coupling capacitance and wire resistance. A bench breaks a loop inside
+the block alike too, at a MOSFET's terminal (`ledare.Terminal`): before layout
+the device's terminal, and after it every finger's that the extracted block's
+places name, split from its net at the exact cut nearest them, or refused where
+no such cut exists. A net that its parent draws nothing of, as a block's pin
+left open with `no_connect()`, is named at the block's pin.
+[Details](decisions/signoff.md#net-names);
+[extraction](decisions/signoff.md#extraction);
+[a break](decisions/netlists_and_simulation.md#the-simulator), "A break moves a
+device's terminal onto a node of its own, ...".

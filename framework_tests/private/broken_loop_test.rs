@@ -6,7 +6,7 @@
 //! the pinned ngspice and each PDK's models) and the runner's decoder
 //! (`spec_decode::stages`): the OTA's `in_use` follower
 //! (blocks/ota/ota.bench), whose `VIN` drives `inp` at 1 V AC, broken at
-//! M2's gate on `inn` (proposals/loops_inside_blocks.md, "Before layout").
+//! M2's gate on `inn` (proposals/done/loops_inside_blocks.md, "Before layout").
 //! Only the probe excites the circuit, so its T is the same, to the bit, as
 //! that of the follower with `VIN`'s AC zeroed by hand; and so is the T of
 //! the follower whose `VIN`, at 1 V AC and 30°, is inside a module of the

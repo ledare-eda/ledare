@@ -4,7 +4,7 @@
 //! The cut at which a break after layout splits the net of a device's
 //! terminal in a block extracted from its layout
 //! (decisions/netlists_and_simulation.md, "A break moves a device's terminal
-//! onto a node of its own, ..."; proposals/loops_inside_blocks.md, "The
+//! onto a node of its own, ..."; proposals/done/loops_inside_blocks.md, "The
 //! cut", the user's decision 7 of 2026-12-10): one node of the net's wiring
 //! that separates every one of the device's fingers' terminals from the rest
 //! of the net, every other terminal on it, a device's or the block's port, so

@@ -21,7 +21,7 @@ operating points, and their figures with them.
 
 With EA's inputs swapped, the loop's feedback is positive, and T is
 negative at DC, as it is at a drain that the supply's wiring couples to after
-layout (proposals/loops_inside_blocks.md, "What it reads of fd_ota").
+layout (proposals/done/loops_inside_blocks.md, "What it reads of fd_ota").
 
 And T of loops of known form, given to the type's program as the framework
 gives T (`_answered`): a loop whose peaking takes |T| back above 1, so that

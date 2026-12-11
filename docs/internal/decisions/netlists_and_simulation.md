@@ -423,7 +423,7 @@ layout, the terminal is every finger's that the extracted block's places name,
 split from its net at an exact cut, or refused.** A simulation that breaks a
 loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
 (`Simulation.broken`, compile.proto, one at most), and runs one AC analysis
-(proposals/loops_inside_blocks.md, the user's decisions 1, 2, 7 and 8 of
+(proposals/done/loops_inside_blocks.md, the user's decisions 1, 2, 7 and 8 of
 2026-12-10).
 
 - **The terminal's walk is its own** (ledare/sim/compile/terminal.rs), never the

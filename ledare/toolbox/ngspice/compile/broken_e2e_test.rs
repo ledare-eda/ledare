@@ -7,7 +7,7 @@
 //! `alter` before each run, and Tian's combination of the two runs' plots
 //! (ledare/sim/compile/broken.rs), held to the circuit's own nodal matrix:
 //! the bilateral loop of the proposal's known answer
-//! (proposals/loops_inside_blocks.md, "Holding the arithmetic to a known
+//! (proposals/done/loops_inside_blocks.md, "Holding the arithmetic to a known
 //! answer"), whose reverse transmission is up to 1.25 of its forward one.
 //! The loop is ideal elements, which no MOSFET's terminal breaks, so its
 //! testbench holds the probe as `adapt::broken` leaves one, between its own

@@ -549,7 +549,7 @@ rust_test(
 # The loop gain at a break end to end on the pinned ngspice: the deck that the
 # compile program writes of a break's probe, its AC analysis run twice by
 # `alter` in one session, and Tian's combination of the two runs' plots, held
-# to the bilateral loop's nodal matrix (proposals/loops_inside_blocks.md).
+# to the bilateral loop's nodal matrix (proposals/done/loops_inside_blocks.md).
 # Small: about 0.1 s (2026-12-10).
 rust_test(
     name = "broken_e2e_test",
