@@ -3717,81 +3717,116 @@ refusal is the one that says why, at the step that made it).
 **A statistic's arithmetic is defined once, in `bounds::arithmetic`, which the
 checker and the expectation core both call: what a statistic of samples is and
 the unit that it reads them in, which step each operator takes of a statistic,
-what each step gives of its kind, its unit and whether it is a difference, or
-refuses and in which words, in one order, and which guideline a value of each
-kind holds; the core alone computes the figures and holds what only a value
-shows.** A statistic's kind is an arithmetic estimate, a spread or not, or a
-geometric mean or spread (`Operand`), a temperature an absolute one by its
-unit's kind and a difference by its flag (`Typed`). `binary`, `unary` and `call`
-choose the step, as Python's operators choose `Estimate`'s methods; `step` gives
-the statistic that it makes, what its unit is made of (`UnitOf`: of kinds and
-dimensions alone, of the statistic's own unit or of the statistic's and its
-operand's) and the unit that it reads its operand's value in, or refuses;
-`signed` refuses what an operand's value makes mean nothing, a negative factor
-or divisor of a spread, a divisor of zero, a number's or a quantity's, as
-Python's `1 / 0.0` raises, and a geometric sigma's power that isn't positive and
-finite; and `take` takes the two in the one order of both, a number's divisor of
-zero first, as `1 / divisor` raises before anything scales, then the kinds, then
-the value; a number's subtraction is a step of its own (`MinusNumber`), whose
-negation the core applies as it computes the figures. `samples_unit` chooses the
-unit that a statistic reads its samples in, the normative unit that linear
-samples establish, which their dimension fixes, or the first's of samples in dB
-or levels, and says what they are (`Mode`: linear, in dB or levels), or refuses,
-where no sample's unit has a normative unit or theirs disagree, in one wording
-(`Unitless`); and `of_samples` says what a statistic of them is, a spread in its
-differences', a geometric sigma a factor. `holds` says which guideline a value's
-kind can hold, of its own unit, none a geometric spread, resistors' size an
-arithmetic spread alone and a supply's wiring a value of a voltage's dimension,
-and a member of `each({...})` is named by its key in its label
-(`bounds::keyed_label`), as the core records it. The core's `Estimate` takes
-`take`, of every operand's value, and then computes its estimate and bounds, its
-flags (`spread`, `geometric`, `difference`) set from what the step gives, and
-refuses a divisor that converts to zero past the doubles' range, which only the
-value converted shows; statistics.rs reads its samples in `samples_unit`'s unit,
-as their mode says, and makes each statistic's unit and flags of `of_samples`,
-holding at run time what only the samples' values show: of a geometric
-statistic, each sample of the first's kind and dimension and finite, and a
-linear one positive, as its logarithm is taken, where an arithmetic statistic's
-samples, and finite negative values in dB, are any; and the expectation core
-holds each value that it records to `holds`, of its own unit, and then a drop of
-a supply's wiring, in V, to its sign, which only its value shows. The checker's
-`spec_format::estimates::typed` walks an expression that reads a statistic: a
-part that reads none the quantity crate types, as the run evaluates it, and each
-step of a statistic the definition takes, of the operand's kind and unit and of
-the value of a number or a quantity written in place, whose refusal stands at
-the value, where the run's stands at its node in the same words. It knows
-whether its unit is the run's (`Found::exact`), as its `fixed` says of a
-quantity, of what the unit is made of, so that a statistic over a requirement
-declared in `ohm` and stated in `mohm` is in `V/ohm` to it, of `V/mohm`'s
-dimension and kind; the checker types a statistic's samples in `samples_unit`'s
-unit, refusing what it refuses where it knows that unit to be the run's and
-leaving it to the run else, and holds each limit's guideline by `holds`, of each
-member's key and unit. So the checker types no statistic as a quantity, and
-holds no flag of what an expression reads that answers what the kind answers:
-the checker's `estimate` of a value, as `Valued.sigma` before it, is gone, and
-so is its `number` beside a value's kind, which said that a reduction of numbers
-was a number while its kind said a quantity; where it reads each statistic
-(`statistic_places`) stays only to place a refusal. The crate `bounds` is where
-the decibels and ratios proposal's steps 1, 4 and 8 put the rules that the
-checker, the runner and the core share, and each depends on it already. The
-runner's `arithmetic_tests.rs` holds the two to one answer: every operation that
-the language writes of a statistic of each kind, of linear samples, samples in
-dB and levels, against each form of operand, a number, zero, a quantity of no
-dimension, of the statistic's dimension and of another, a negative one, a field
-stated in another unit of its dimension than its declared one, a level, a value
-in dB, a temperature and its difference and another statistic, and `to(...)`
-into each kind of unit, which the checker types (`check_derived`) and the run
-evaluates of samples (`Evaluation::derived`), gives one statistic of one kind,
-difference and unit, the same spelling where the checker's is exact and the same
-dimension and kind where it isn't, or one refusal's words, the same byte for
-byte but, of a value that reads a field stated in another unit than its declared
-one, that field's unit; each statistic's limit that holds a guideline, and each
-member of `each({...})`, is held or refused alike, by its key; and a reduction
-over a test's conditions of numbers is a number to both. Where the two said
-different things, the words are the clearer, each the core's but three: a
-product or a quotient with a value in dB, a level or a temperature in `degC`, a
-shift by a quantity of another dimension and a number added to a statistic of a
-dimension, which the checker refused in the quantity crate's words for any
+what each step gives of its kind, its unit, whether it is a difference and where
+its figures stand on its samples' axis, or refuses and in which words, in one
+order, and which guideline a value of each kind holds; the core alone computes
+the figures and holds what only a value shows, and the verification view reads
+where a line's figures stand from the run's record of its statistic, never from
+the expression's text.** A statistic's kind is an arithmetic estimate, a spread
+or not, or a geometric mean or spread (`Operand`), a temperature an absolute one
+by its unit's kind, a difference by its flag and its place on its samples' axis
+by its own (`Typed`). `binary`, `unary` and `call` choose the step, as Python's
+operators choose `Estimate`'s methods; `step` gives the statistic that it makes,
+what its unit is made of (`UnitOf`: of kinds and dimensions alone, of the
+statistic's own unit or of the statistic's and its operand's) and the unit that
+it reads its operand's value in, or refuses; `signed` refuses what an operand's
+value makes mean nothing, a negative factor or divisor of a spread, a divisor of
+zero, a number's or a quantity's, as Python's `1 / 0.0` raises, and a geometric
+sigma's power that isn't positive and finite; and `take` takes the two in the
+one order of both, a number's divisor of zero first, as `1 / divisor` raises
+before anything scales, then the kinds, then the value; a number's subtraction
+is a step of its own (`MinusNumber`), whose negation the core applies as it
+computes the figures. `samples_unit` chooses the unit that a statistic reads its
+samples in, the normative unit that linear samples establish, which their
+dimension fixes, or the first's of samples in dB or levels, and says what they
+are (`Mode`: linear, in dB or levels), or refuses, where no sample's unit has a
+normative unit or theirs disagree, in one wording (`Unitless`); and `of_samples`
+says what a statistic of them is, a spread in its differences', a geometric
+sigma a factor. `holds` says which guideline a value's kind can hold, of its own
+unit, none a geometric spread, resistors' size an arithmetic spread alone and a
+supply's wiring a value of a voltage's dimension, and a member of `each({...})`
+is named by its key in its label (`bounds::keyed_label`), as the core records
+it. The core's `Estimate` takes `take`, of every operand's value, and then
+computes its estimate and bounds, its flags (`spread`, `geometric`,
+`difference`) set from what the step gives, and refuses a divisor that converts
+to zero past the doubles' range, which only the value converted shows;
+statistics.rs reads its samples in `samples_unit`'s unit, as their mode says,
+and makes each statistic's unit and flags of `of_samples`, holding at run time
+what only the samples' values show: of a geometric statistic, each sample of the
+first's kind and dimension and finite, and a linear one positive, as its
+logarithm is taken, where an arithmetic statistic's samples, and finite negative
+values in dB, are any; and the expectation core holds each value that it records
+to `holds`, of its own unit, and then a drop of a supply's wiring, in V, to its
+sign, which only its value shows. The checker's `spec_format::estimates::typed`
+walks an expression that reads a statistic: a part that reads none the quantity
+crate types, as the run evaluates it, and each step of a statistic the
+definition takes, of the operand's kind and unit and of the value of a number or
+a quantity written in place, whose refusal stands at the value, where the run's
+stands at its node in the same words. It knows whether its unit is the run's
+(`Found::exact`), as its `fixed` says of a quantity, of what the unit is made
+of, so that a statistic over a requirement declared in `ohm` and stated in
+`mohm` is in `V/ohm` to it, of `V/mohm`'s dimension and kind; the checker types
+a statistic's samples in `samples_unit`'s unit, refusing what it refuses where
+it knows that unit to be the run's and leaving it to the run else, and holds
+each limit's guideline by `holds`, of each member's key and unit. So the checker
+types no statistic as a quantity, and holds no flag of what an expression reads
+that answers what the kind answers: the checker's `estimate` of a value, as
+`Valued.sigma` before it, is gone, and so is its `number` beside a value's kind,
+which said that a reduction of numbers was a number while its kind said a
+quantity; where it reads each statistic (`statistic_places`) stays only to place
+a refusal. The crate `bounds` is where the decibels and ratios proposal's steps
+1, 4 and 8 put the rules that the checker, the runner and the core share, and
+each depends on it already. A statistic's kind doesn't say where its figures
+stand on the axis of its samples' figure, on which the verification view draws
+its samples: `mean(x)` and `mean(x) - q("5 mV")` are both an estimate in the
+samples' unit, but a limit of 3 mV of the second stands at 8 mV of x, and
+`2 * sigma(x)` and `sigma(x) * q("2 V/A")` are both spreads, but the second is
+no distance of x's. So each step says it too (`Axis`, `on_axis`): of samples, a
+mean stands at its point, a standard deviation is a distance either side of
+their mean and a geometric sigma a factor either side of their geometric mean
+(`of_samples`); a spread stays a distance as a number scales or divides it,
+positive as `signed` refuses a negative, as a quantity of no dimension
+multiplies or divides it, as it converts and as its absolute value,
+`sigma(x) / 2` as `0.5 * sigma(x)`; a mean's absolute value stands either side
+of 0, and a conversion leaves a mean where it stands; a geometric sigma's power
+is a factor still; and anything else, a shift, a mean scaled or multiplied, a
+spread multiplied or divided by a quantity of a dimension, or over one of its
+own, a ratio, puts the figures at no point of the axis. The core carries it
+(`Statistic.axis`), as it carries a spread's flag, and a measurement records it
+of its statistic (`Sampled.axis`), which the view reads of the line's
+measurements and of its groups' (the view's `statistic::recorded_axis`), so that
+what it draws is what was run, and spec.py's `Estimate`, which keeps no
+`geometric`, keeps no axis, as nothing that Python makes is drawn. The view
+finds which statistic a line reads, through the plain derived values that it
+reads alone or names, once (`statistic::line_statistic`), and the ratio that a
+margin in dB stands for, a power's or an amplitude's, by one walk that finds the
+word that makes the value in dB, `power_db(...)`, `amplitude_db(...)` or
+`to(..., "dBm")`, through plain derived values (`statistic::decibels`), as the
+decibels and ratios proposal has the word say which. The runner's
+`arithmetic_tests.rs` holds the checker and the run to one answer: every
+operation that the language writes of a statistic of each kind, of linear
+samples, samples in dB and levels, against each form of operand, a number, zero,
+a quantity of no dimension, of the statistic's dimension and of another, a
+negative one, a field stated in another unit of its dimension than its declared
+one, a level, a value in dB, a temperature and its difference and another
+statistic, and `to(...)` into each kind of unit, which the checker types
+(`check_derived`) and the run evaluates of samples (`Evaluation::derived`),
+gives one statistic of one kind, difference, place on its samples' axis and
+unit, the same spelling where the checker's is exact and the same dimension and
+kind where it isn't, or one refusal's words, the same byte for byte but, of a
+value that reads a field stated in another unit than its declared one, that
+field's unit; each statistic's limit that holds a guideline, and each member of
+`each({...})`, is held or refused alike, by its key; and a reduction over a
+test's conditions of numbers is a number to both. The view's
+`statistic_tests.rs` holds the view to the definition: each step that the
+definition takes of a statistic of linear samples, of samples in dB and of
+levels, read through a derived value, written in place and of a derived
+statistic, is drawn where the checker's typing of it says that it stands, and
+its margin in dB is written as the ratio that its samples' word says. Where the
+two said different things, the words are the clearer, each the core's but three:
+a product or a quotient with a value in dB, a level or a temperature in `degC`,
+a shift by a quantity of another dimension and a number added to a statistic of
+a dimension, which the checker refused in the quantity crate's words for any
 value; `to(...)` into a unit of another dimension, the crate's conversion's
 words, which the core gave; a negative operand of a spread, as Python's `g`
 writes it; `to(...)` with a text that is no unit,
@@ -3823,7 +3858,22 @@ spelling held equal by the test whatever the checker knows (a field stated in
 `mohm` where it is declared in `ohm` is the run's alone, and the test couldn't
 tell an agreement from a conversion); each of the checker and the core ordering
 a step's refusals itself (a number's divisor of zero came first in the core,
-after the kinds in the checker).
+after the kinds in the checker); the view reading where a statistic's figures
+stand from the expression's text, as its `sample_axis` matched a bare `mean`,
+`abs(mean(x))`, `k * sigma(x)` and a chain of a geometric sigma's powers, its
+`sample_axis_at` evaluated `k` for its sign, which the run refuses already, and
+three loops of its own followed derived values (a second definition, which
+drifted: `sigma(x) / 2`, `abs(sigma(x))`, `to(mean(x), "mV")` and a spread over
+a quantity of no dimension stood off the axis, where the one definition puts
+them on it); the view typing a line itself through the checker's walk (it would
+show what the checker types, not what was run, and would need the checker's
+schema, which it doesn't read); the axis decided from a statistic's kind and
+unit alone (a mean shifted is an estimate in the samples' unit, and a spread
+times a quantity in V/A a spread, as above); and the word that says a value in
+dB is a power's or an amplitude's carried as a typed fact (the quantity crate's
+typing of a value, the evaluator's values, every derived value and reduction and
+the report's units would each carry it beside the unit, where one walk of the
+expression finds the word that the proposal makes the source).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
@@ -4921,28 +4971,28 @@ its point and sample, as a member that gives no value is named. So it records no
 member that is no number, where the other three do (`CollectionReduction.nan`),
 and its value is never one; a spread past the doubles' range of finite members
 is refused. In the verification view a margin in dB of one is written beside the
-percentage of the ratio that its members say (`results::spread_ratio`): a
+percentage of the ratio that its members say (`statistic::margin_ratio`): a
 power's of members that `power_db(...)` gives, itself or through a derived value
-that it reads alone, or of levels of a power, as `to(..., "dBm")` states them or
-a group's record has their unit (`ConditionReduction.member_unit`), and an
-amplitude's alike; where nothing says which, the margin is written in dB alone
-and ranked as an amplitude's, as a margin in dB that nothing names is. A cell of
-any reduction across a collection says the members that set it, in the report's
-words (`Cell.reduced`), as a cell of `worst(...)` says its member. *Rejected:* a
-member that is no number recorded as `peak_to_peak` records it (the proposal
-holds every member that a ratio doesn't take to one rule, refused naming it, and
-a negative member, which `abs` mends, can't be recorded as one that fails, as
-its ratio passes every limit above it); the members' magnitudes taken unasked
-(`abs(...)` states that its writer means them, and a sign that a run gives is no
-spec's text); a quotient's unit reduced to a number (step 5's, which keeps a
-unit's text); a member over conditions named by its position among the group's
-(a point is what the author reads); the kinds' rules in the runner alone (a spec
-of a temperature in `degC` would simulate before it was refused); the name
-`spread_factor` ("spread" is `sigma`'s word,
-proposals/done/decibels_and_ratios.md, "Open questions"); every margin in dB of
-a spread written as an amplitude's percentage (a spread of powers 3 dB under its
-ceiling would read +41.3 %, where it is +99.5 %, and could rank another line
-tighter than it).
+that it reads alone (`statistic::decibels`), or of levels of a power, as
+`to(..., "dBm")` states them or a group's record has their unit
+(`ConditionReduction.member_unit`), and an amplitude's alike; where nothing says
+which, the margin is written in dB alone and ranked as an amplitude's, as a
+margin in dB that nothing names is. A cell of any reduction across a collection
+says the members that set it, in the report's words (`Cell.reduced`), as a cell
+of `worst(...)` says its member. *Rejected:* a member that is no number recorded
+as `peak_to_peak` records it (the proposal holds every member that a ratio
+doesn't take to one rule, refused naming it, and a negative member, which `abs`
+mends, can't be recorded as one that fails, as its ratio passes every limit
+above it); the members' magnitudes taken unasked (`abs(...)` states that its
+writer means them, and a sign that a run gives is no spec's text); a quotient's
+unit reduced to a number (step 5's, which keeps a unit's text); a member over
+conditions named by its position among the group's (a point is what the author
+reads); the kinds' rules in the runner alone (a spec of a temperature in `degC`
+would simulate before it was refused); the name `spread_factor` ("spread" is
+`sigma`'s word, proposals/done/decibels_and_ratios.md, "Open questions"); every
+margin in dB of a spread written as an amplitude's percentage (a spread of
+powers 3 dB under its ceiling would read +41.3 %, where it is +99.5 %, and could
+rank another line tighter than it).
 
 **A test's intermediate figures are `derived = [name := expression, ...]`
 (`Test.derived` / `message Derived` in `format.proto`;
@@ -7578,22 +7628,23 @@ one rule in Rust that its header and the summary's "Tightest" read too
 which the report gives none of, the ratio that it stands for less 1, by the
 decibels a decade of the ratio that the line states (`ratio_of`): of a level
 against a reference, alone or of a density, as `dBm` or `dBm/Hz`, its linear
-unit's power degree, 10 of `W` and `W/Hz`, 20 of `V`; of a line that converts
-its field, itself or through a plain derived value that it reads alone
-(`aliased_decibels`), the conversion's, 20 of `amplitude_db` and 10 of
-`power_db`; of a spread by ratio, the one that its members say, written where
-they say it ("A spread by ratio is `greatest_to_least_ratio(...)`, ...",
-`spread_margin`); of a geometric statistic, whose line is in dB of samples in dB
-or levels, the one that its samples' text says, `power_db(...)`,
-`amplitude_db(...)` or `to(..., unit)` of a level, through its powers and a
-derived value that names it (`geometric_argument`, `samples_ratio`), as a type
-declares no field in a level, the report recording no relative margin of it;
-which the page writes beside other lines' percentages as "≈ +6.7%", the margin
-itself still in dB. A margin in plain dB that no conversion names, of a field
-that its type declares in dB, has no percentage, as dB doesn't say whether its
-ratio is of amplitudes or of powers, and ranks as an amplitude's, by 20, among
-the others, by the decibels and ratios proposal's step 4. A line with neither
-ranks after those with one, the reports unchanged; a matrix of lines by
+unit's power degree, 10 of `W` and `W/Hz`, 20 of `V`; of a line whose value a
+word makes in dB, itself or through a plain derived value that it reads alone,
+the word's, 20 of `amplitude_db` and 10 of `power_db`; of a spread by ratio, the
+one that its members say, written where they say it ("A spread by ratio is
+`greatest_to_least_ratio(...)`, ...", `spread_margin`); of a geometric
+statistic, whose line is in dB of samples in dB or levels, the one that the word
+that makes its samples says, `power_db(...)`, `amplitude_db(...)` or
+`to(..., unit)` of a level, the statistic found through its powers and the
+derived values that name it (`statistic::line_statistic`), as a type declares no
+field in a level, the report recording no relative margin of it; each word found
+by one walk (`statistic::decibels`, "A statistic's arithmetic is defined once,
+..."); which the page writes beside other lines' percentages as "≈ +6.7%", the
+margin itself still in dB. A margin in plain dB that no conversion names, of a
+field that its type declares in dB, has no percentage, as dB doesn't say whether
+its ratio is of amplitudes or of powers, and ranks as an amplitude's, by 20,
+among the others, by the decibels and ratios proposal's step 4. A line with
+neither ranks after those with one, the reports unchanged; a matrix of lines by
 conditions as the opening view was rejected, as it buries that verdict in cells
 that mean nothing until one knows each line's limit. A line whose limit differs
 between its conditions is drawn on its margin, the limit at 0; after layout the
@@ -8079,27 +8130,29 @@ stacked to the ink's full strength. A statistic's histogram stays in the unit of
 the statistic's samples (converting only by a positive linear scale to the
 line's unit, never through a logarithm, which would falsify the mean and make
 sigma infinite), and draws the report's estimate, bound and limit only where the
-line's value maps onto the samples' axis (results.rs, `sample_axis`): of a bare
-`mean(x)` where they are, of `abs(mean(x))` either side of 0, of `sigma(x)` and
-`k * sigma(x)` (resolving spec formulas in and around the statistic, including
-literal, value and keyed formulas) either side of the samples' mean, each limit
-that the line has, lower and upper, converting marks back from a level or
-difference unit where that is exact; of a geometric statistic, by the decibels
-and ratios proposal's step 7, its samples on a logarithmic axis, binned in equal
-steps of their logarithms, or of samples in dB or levels in equal steps of dB,
-in the first's unit (`Samples.geometric`, page data `g`), with their geometric
-mean and, of a bare `geometric_mean(x)`, its estimate, bound and limit where
-they are, of `geometric_sigma(x)` and `geometric_sigma(x) ** k` each a factor
-either side of the geometric mean by ratio, over and times it, or less and plus
-it in dB, which no prefix of the samples' scales, its figures "geometric mean"
-and "geometric σ", the samples' logarithms' moments (`geometric_moments`), as
-the view's arithmetic moments and intervals by difference stay `mean`'s and
-`sigma`'s; of any other form or unconvertible unit, the raw distribution and the
-figures beside it, with a sentence of why no line is drawn; and its "how this is
-read" states the form's mapping. A member's line of `each(...)` across a
-collection samples its own key's element, by the runner's crossing of the
-collection (`member_path`), and a line of `worst(...)` over a statistic samples
-at each condition the element that the report judged (`Measurement.every.key`,
+line's figures stand on the samples' axis, as the run records its statistic
+(`Sampled.axis`, of the one definition's steps, "A statistic's arithmetic is
+defined once, ..."): of a mean, converted or not, where they are, of the
+absolute value of a mean either side of 0, of a spread, scaled or divided by a
+number, multiplied or divided by a quantity of no dimension, converted or its
+absolute value, either side of the samples' mean, each limit that the line has,
+lower and upper, converting marks back from a level or difference unit where
+that is exact; of a geometric statistic, by the decibels and ratios proposal's
+step 7, its samples on a logarithmic axis, binned in equal steps of their
+logarithms, or of samples in dB or levels in equal steps of dB, in the first's
+unit (`Samples.geometric`, page data `g`), with their geometric mean and, of a
+bare `geometric_mean(x)`, its estimate, bound and limit where they are, of
+`geometric_sigma(x)` and `geometric_sigma(x) ** k` each a factor either side of
+the geometric mean by ratio, over and times it, or less and plus it in dB, which
+no prefix of the samples' scales, its figures "geometric mean" and "geometric
+σ", the samples' logarithms' moments (`geometric_moments`), as the view's
+arithmetic moments and intervals by difference stay `mean`'s and `sigma`'s; of
+any other form or unconvertible unit, the raw distribution and the figures
+beside it, with a sentence of why no line is drawn; and its "how this is read"
+states the form's mapping. A member's line of `each(...)` across a collection
+samples its own key's element, by the runner's crossing of the collection
+(`member_path`), and a line of `worst(...)` over a statistic samples at each
+condition the element that the report judged (`Measurement.every.key`,
 `key_path`), naming that member on the Samples tab, or shows no samples where
 the report gives no key. When the report also holds `Measurement.every.members`,
 the Samples tab shows a spread figure above the histogram whenever the cell is

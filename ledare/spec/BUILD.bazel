@@ -501,6 +501,7 @@ proto_library(
     name = "expectations_proto",
     srcs = ["expectations.proto"],
     visibility = ["//visibility:private"],
+    deps = [":measurement_proto"],
 )
 
 py_proto_library(
@@ -513,6 +514,7 @@ buffa_rust_library(
     name = "expectations_rust_proto",
     proto = ":expectations_proto",
     visibility = ["//visibility:private"],
+    deps = [":measurement_rust_proto"],
 )
 
 buffa_rust_library(

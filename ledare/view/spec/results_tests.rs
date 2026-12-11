@@ -340,8 +340,7 @@ mod report_order {
     }
 }
 
-// A Monte Carlo line's samples: which of the report's figures stand on
-// their axis, and the samples of a member of a collection.
+// A Monte Carlo line's samples: the samples of a member of a collection.
 mod samples {
     use std::sync::Arc;
 
@@ -349,16 +348,8 @@ mod samples {
     use buffa_descriptor::reflect::{DynamicMessage, Value as Field};
     use spec_format::model::Expression;
 
-    use crate::results::{key_path, member_path, sample_axis};
+    use crate::results::{key_path, member_path};
     use crate::testing::{descriptors, message, probe_result_with_outputs, quantity};
-
-    fn axis(text: &str) -> &'static str {
-        let expression = Expression {
-            text: text.into(),
-            ..Default::default()
-        };
-        sample_axis(&spec_format::tree(&expression, true).expect("an expression"))
-    }
 
     #[test]
     fn a_results_key_is_shown_as_the_spec_reads_it_back() {
@@ -413,50 +404,6 @@ mod samples {
             path.contains(&spec_format::key_part(key)),
             "{shown}: {path:?}"
         );
-    }
-
-    #[test]
-    fn the_reports_figures_stand_on_the_samples_axis_only_of_four_forms() {
-        // A bare mean and its magnitude stand on the axis; a spread, alone
-        // or times a number, stands either side of the samples' mean.
-        assert_eq!(axis("mean(offsets.offset)"), "mean");
-        assert_eq!(axis("abs(mean(offsets.offset))"), "abs");
-        assert_eq!(axis("sigma(offsets.offset)"), "spread");
-        assert_eq!(axis("3 * sigma(offsets.offset)"), "spread");
-        assert_eq!(axis("sigma(offsets.offset) * 3"), "spread");
-        // Any other: no line, as a 3 mV limit of `mean(x) - 5 mV` belongs
-        // at 8 mV of x, where the report's figures don't say so.
-        assert_eq!(axis("mean(offsets.offset) - q(\"5 mV\")"), "");
-        assert_eq!(axis("2 * mean(offsets.offset)"), "");
-        assert_eq!(axis("abs(sigma(offsets.offset))"), "");
-        assert_eq!(axis("-3 * sigma(offsets.offset)"), "");
-        assert_eq!(axis("sigma(offsets.offset) / 2"), "");
-        assert_eq!(axis("sigma(offsets.offset) + sigma(offsets.gain)"), "");
-    }
-
-    #[test]
-    fn a_geometric_statistics_figures_stand_on_its_samples_axis_by_ratio() {
-        // A bare geometric mean stands where it is; a geometric sigma, alone
-        // or to a positive number's power, a factor, either side of the
-        // samples' geometric mean by ratio.
-        assert_eq!(axis("geometric_mean(gains.gain)"), "geometric_mean");
-        assert_eq!(axis("geometric_sigma(gains.gain)"), "geometric_spread");
-        assert_eq!(axis("geometric_sigma(gains.gain) ** 3"), "geometric_spread");
-        assert_eq!(
-            axis("geometric_sigma(amplitude_db(gains.gain)) ** 3"),
-            "geometric_spread"
-        );
-        // The arithmetic forms are `sigma`'s and `mean`'s alone.
-        assert_eq!(axis("3 * geometric_sigma(gains.gain)"), "");
-        assert_eq!(axis("sigma(gains.gain) ** 3"), "");
-        assert_eq!(axis("geometric_sigma(gains.gain) ** -3"), "");
-        // A chain of powers is one, of positive numbers alone.
-        assert_eq!(
-            axis("(geometric_sigma(gains.gain) ** 2) ** 3"),
-            "geometric_spread"
-        );
-        assert_eq!(axis("(geometric_sigma(gains.gain) ** 2) ** -3"), "");
-        assert_eq!(axis("(sigma(gains.gain) ** 2) ** 3"), "");
     }
 
     #[test]
@@ -1706,7 +1653,14 @@ mod reading {
 
     #[test]
     fn a_statistics_samples_are_each_samples_figure_and_a_failed_sample_says_which() {
-        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        let recorded = || {
+            let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+            found.reports[0]
+                .measurements
+                .push(crate::testing::sampled_spread("mismatch", "spread"));
+            found
+        };
+        let mut found = recorded();
         let gains = [2.0, 2.1, 1.9, 2.05, 1.95];
         let ids: Vec<String> = (0..5).map(|s| format!("mismatch/0/gains/{s}")).collect();
         let outcomes = |failing: Option<usize>| {
@@ -1739,7 +1693,7 @@ mod reading {
         assert_eq!((all.unit.as_str(), all.axis.as_str()), ("V/V", "spread"));
         assert!((all.mean - 2.0).abs() < 1e-12);
         assert_eq!(all.statistic, "3 * sigma(gains.gain)");
-        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        let mut found = recorded();
         found.extracted = outcomes(Some(1));
         let failed = spread(&made_with(Some(found), None));
         assert!(failed.values.is_empty());
@@ -1759,13 +1713,22 @@ mod reading {
         )
     }
 
-    /// A check whose report holds `codes`' lines `labels`, and whose pool
-    /// extracted each sample's three codes' linearity.
+    /// A check whose report holds `codes`' lines `labels`, each a spread's
+    /// record, and whose pool extracted each sample's three codes'
+    /// linearity.
     fn codes_check(labels: &[(&str, f64)]) -> crate::results::Check {
+        use measurement_rust_proto::ledare::{SampleAxis, Sampled};
         let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
         for (label, value) in labels {
             let mut m = crate::testing::measured("codes", label, "tt", 27.0, *value, 0.0);
             m.unit = "1".into();
+            m.sampled = MessageField::some(Sampled {
+                estimate: *value,
+                samples: 3,
+                confidence: 0.95,
+                axis: buffa::EnumValue::from(SampleAxis::DISTANCE),
+                ..Default::default()
+            });
             found.reports[0].measurements.push(m);
         }
         let codes = [[0.1, 0.2, 0.3], [0.1, 0.4, 0.3], [0.1, 0.3, 0.3]];
@@ -1811,7 +1774,7 @@ mod reading {
 
     #[test]
     fn every_over_a_statistic_samples_the_judged_member_for_each_form_condition_and_stage() {
-        use measurement_rust_proto::ledare::{Every, Limit, Sampled, limit};
+        use measurement_rust_proto::ledare::{Every, Limit, SampleAxis, Sampled, limit};
         use spec_report_rust_proto::ledare::ExpectationSummary;
 
         let spec: &'static str = Box::leak(
@@ -1840,10 +1803,18 @@ mod reading {
                 m.passed = m.margin >= 0.0;
                 m.no_relative_margin = false;
                 m.relative_margin = m.margin / limit_val;
+                // As the run records each statistic's place on its
+                // samples' axis.
+                let axis = if label == "lin_abs_mean" {
+                    SampleAxis::MIRRORED
+                } else {
+                    SampleAxis::DISTANCE
+                };
                 m.sampled = MessageField::some(Sampled {
                     estimate: bound * 0.8,
                     samples: 3,
                     confidence: 0.95,
+                    axis: buffa::EnumValue::from(axis),
                     ..Default::default()
                 });
                 m.every = MessageField::some(Every {
@@ -2041,7 +2012,7 @@ mod reading {
 
     #[test]
     fn every_over_a_statistic_without_a_judged_key_leaves_samples_empty_with_no_error() {
-        use measurement_rust_proto::ledare::{Condition, Limit, limit};
+        use measurement_rust_proto::ledare::{Condition, Limit, SampleAxis, Sampled, limit};
         use spec_report_rust_proto::ledare::{ExpectationSummary, TestError};
 
         let spec: &'static str = Box::leak(
@@ -2063,6 +2034,13 @@ mod reading {
         });
         older.margin = 0.8;
         older.passed = true;
+        older.sampled = MessageField::some(Sampled {
+            estimate: 0.15,
+            samples: 3,
+            confidence: 0.95,
+            axis: buffa::EnumValue::from(SampleAxis::DISTANCE),
+            ..Default::default()
+        });
         found.reports[0].measurements.push(older.clone());
         found.reports[0].expectations.push(ExpectationSummary {
             test: "test_every_missing".into(),
@@ -2105,6 +2083,8 @@ mod reading {
                 .expect("samples entry");
             assert!(s.values.is_empty(), "cond {cond}: {:?}", s.values);
             assert_eq!(s.error, "", "cond {cond}: no collection error");
+            // The line's place on the axis, as the run recorded it at the
+            // condition that it measured, of the condition that erred too.
             assert_eq!(s.axis, "spread");
         }
     }

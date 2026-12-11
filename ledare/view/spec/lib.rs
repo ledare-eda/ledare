@@ -12,9 +12,9 @@
 //!   spec check reads, through the runner's loading, conditions and scopes
 //!   (`spec_fixtures`);
 //! - [`results`] adds a spec check's results to it, of the check's reports
-//!   and its pool's extractions, [`curves`] what its pool's simulations
-//!   saved, and [`op`] the operating point that each kept, on the block's
-//!   schematic;
+//!   and its pool's extractions, `statistic` what a line's statistic is,
+//!   [`curves`] what its pool's simulations saved, and [`op`] the operating
+//!   point that each kept, on the block's schematic;
 //! - [`html`] writes it as a page or a fragment, with [`fixture_view`]'s
 //!   views of the fixtures, the schematic view's, and the inline script, `js/*.mjs` bundled, which draws a spec view's
 //!   results from what [`results_html`] gives it;
@@ -33,6 +33,7 @@ pub mod op;
 pub mod results;
 pub mod results_html;
 pub mod select;
+pub(crate) mod statistic;
 pub mod summary;
 
 #[cfg(test)]

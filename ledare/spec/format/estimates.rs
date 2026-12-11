@@ -27,7 +27,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use bounds::arithmetic::{self, Fault, Gives, Operand, Step, Typed, With};
+use bounds::arithmetic::{self, Axis, Fault, Gives, Operand, Step, Typed, With};
 use quantity::evaluator::{DECIBEL_CONVERSIONS, Expr, Node, Unary, check};
 use quantity_from_python::Location;
 
@@ -164,6 +164,7 @@ impl Walk<'_> {
                     },
                     unit: checked.unit().to_string(),
                     difference: false,
+                    axis: Axis::Off,
                 },
                 exact: expression_exact(expr, self.fixed),
             });

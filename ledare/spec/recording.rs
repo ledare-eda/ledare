@@ -612,6 +612,7 @@ impl Made {
                 samples: statistic.samples,
                 confidence: statistic.confidence,
                 geometric: statistic.geometric,
+                axis: statistic.axis,
                 ..Default::default()
             });
         }

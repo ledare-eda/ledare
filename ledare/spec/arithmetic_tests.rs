@@ -2,18 +2,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The one definition of a statistic's arithmetic: which step each operator
-//! takes, and what each step gives of a statistic's kind, unit and
-//! difference, or refuses, before any figure is computed. The core's
-//! figures are estimates_tests.rs's, and the checker's and the run's
-//! agreement the runner's arithmetic_tests.rs.
+//! takes, and what each step gives of a statistic's kind, unit, difference
+//! and place on its samples' axis, or refuses, before any figure is
+//! computed. The core's figures are estimates_tests.rs's, the checker's and
+//! the run's agreement the runner's arithmetic_tests.rs, and the view's the
+//! verification view's statistics_tests.rs.
 
 use super::*;
 
+/// A statistic of `operand`'s kind, standing on its samples' axis as one
+/// of samples does (`of_samples`): a mean at its point, a spread a
+/// distance and a geometric sigma a factor.
 fn typed(operand: Operand, unit: &str, difference: bool) -> Typed {
+    let axis = match operand {
+        Operand::Estimate | Operand::GeometricMean => Axis::Point,
+        Operand::Spread => Axis::Distance,
+        Operand::GeometricSpread => Axis::Factor,
+        Operand::Number | Operand::Quantity => Axis::Off,
+    };
     Typed {
         operand,
         unit: unit.to_string(),
         difference,
+        axis,
     }
 }
 
@@ -224,6 +235,87 @@ fn a_step_keeps_or_clears_a_spread_and_a_difference() {
             Some("K".to_string())
         )
     );
+}
+
+/// Where each step puts a statistic's figures on its samples' axis: a
+/// spread stays a distance as a number scales or divides it and as a
+/// quantity of no dimension multiplies or divides it, `sigma(x) / 2` as
+/// `0.5 * sigma(x)`, converted within its kind and as its absolute value;
+/// a mean's absolute value stands either side of 0; a geometric sigma's
+/// power is a factor; and anything else is off the axis, a mean scaled or
+/// shifted, and a spread shifted or over a quantity of a dimension, or of
+/// its own, a ratio.
+#[test]
+fn a_step_says_where_its_figures_stand_on_the_samples_axis() {
+    let spread = typed(Operand::Spread, "V", true);
+    let mean = typed(Operand::Estimate, "V", false);
+    let gain = typed(Operand::Spread, "1", true);
+    let warm = typed(Operand::Estimate, "degC", false);
+    let factor = typed(Operand::GeometricSpread, "1", false);
+    let axis = |step: Step, of: &Typed, with: With| {
+        self::step(step, of, with)
+            .unwrap_or_else(|why| panic!("{step:?} of {of:?}: {why}"))
+            .typed
+            .axis
+    };
+    for (step, of, with, expected) in [
+        (Step::Scale, &spread, With::Number, Axis::Distance),
+        (Step::Reciprocal, &spread, With::Number, Axis::Distance),
+        (Step::Multiply, &spread, With::Quantity("1"), Axis::Distance),
+        (Step::Multiply, &spread, With::Quantity("%"), Axis::Distance),
+        (Step::Divide, &spread, With::Quantity("V/V"), Axis::Distance),
+        (Step::Divide, &gain, With::Quantity("A/A"), Axis::Distance),
+        (Step::Absolute, &spread, With::Nothing, Axis::Distance),
+        (Step::Convert, &spread, With::Unit("mV"), Axis::Distance),
+        (Step::Multiply, &spread, With::Quantity("A/V"), Axis::Off),
+        (Step::Divide, &spread, With::Quantity("mV"), Axis::Off),
+        (Step::Divide, &spread, With::Quantity("ohm"), Axis::Off),
+        (Step::Minus, &spread, With::Quantity("mV"), Axis::Off),
+        (Step::PlusNumber, &gain, With::Number, Axis::Off),
+        (Step::Absolute, &mean, With::Nothing, Axis::Mirrored),
+        (Step::Convert, &mean, With::Unit("mV"), Axis::Point),
+        (Step::Scale, &mean, With::Number, Axis::Off),
+        (Step::Reciprocal, &mean, With::Number, Axis::Off),
+        (Step::Negate, &mean, With::Nothing, Axis::Off),
+        (Step::Multiply, &mean, With::Quantity("1"), Axis::Off),
+        (Step::Plus, &mean, With::Quantity("mV"), Axis::Off),
+        (Step::Plus, &warm, With::Quantity("K"), Axis::Off),
+        (Step::Convert, &warm, With::Unit("degC"), Axis::Point),
+        (Step::Raise, &factor, With::Number, Axis::Factor),
+    ] {
+        assert_eq!(
+            axis(step, of, with),
+            expected,
+            "{step:?} of {of:?} with {with:?}"
+        );
+    }
+    // The absolute value of one that stands either side of 0 does so
+    // still, and converted too.
+    let mirrored = Typed {
+        axis: Axis::Mirrored,
+        ..mean.clone()
+    };
+    assert_eq!(
+        axis(Step::Absolute, &mirrored, With::Nothing),
+        Axis::Mirrored
+    );
+    assert_eq!(
+        axis(Step::Convert, &mirrored, With::Unit("mV")),
+        Axis::Mirrored
+    );
+    // What is off the axis stays off it.
+    let off = Typed {
+        axis: Axis::Off,
+        ..spread.clone()
+    };
+    assert_eq!(axis(Step::Scale, &off, With::Number), Axis::Off);
+    assert_eq!(axis(Step::Absolute, &off, With::Nothing), Axis::Off);
+    // A statistic of samples stands as its name says.
+    let of = |name: &str, unit: &str| of_samples(name, unit).expect("a statistic").typed.axis;
+    assert_eq!(of("mean", "V"), Axis::Point);
+    assert_eq!(of("sigma", "degC"), Axis::Distance);
+    assert_eq!(of(crate::GEOMETRIC_MEAN, "dBm"), Axis::Point);
+    assert_eq!(of(crate::GEOMETRIC_SIGMA, "V"), Axis::Factor);
 }
 
 /// A product and a quotient are in the product and the quotient of their

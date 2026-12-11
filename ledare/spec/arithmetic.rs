@@ -12,13 +12,16 @@
 //! statistic's kind is an arithmetic estimate, a spread or not, or a
 //! geometric one, a mean or a spread (`Operand`); a temperature is an
 //! absolute one by its unit's kind, `degC`, and a difference by its flag
-//! (`Typed::difference`). The checker gives a step what an expression's
-//! tree shows of its operand, its kind and unit, and the value of a number
-//! or a quantity written in place; the core gives it every operand's value
-//! and computes the figures, its estimate and its bounds, alone
-//! (ledare/spec/estimates.rs). So the two can't disagree on what a step
-//! gives or refuses, which before this module each decided in code of its
-//! own and only tests kept in step.
+//! (`Typed::difference`). Each step says too where the statistic's figures
+//! stand on its samples' axis (`Axis`), which the run records and the
+//! verification view draws them by. The checker gives a step what an
+//! expression's tree shows of its operand, its kind and unit, and the
+//! value of a number or a quantity written in place; the core gives it
+//! every operand's value and computes the figures, its estimate and its
+//! bounds, alone (ledare/spec/estimates.rs). So the two can't disagree on
+//! what a step gives or refuses, which before this module each decided in
+//! code of its own and only tests kept in step, and the view reads no
+//! expression's text to say what a line's statistic is.
 
 use std::fmt;
 
@@ -191,14 +194,50 @@ pub fn call(function: &str, args: &[Operand]) -> Result<Step, String> {
     }
 }
 
+/// Where a statistic's figures, its estimate, its bounds and the limit
+/// that holds them, stand on the axis of its samples' figure, on which the
+/// verification view draws its samples: a statistic of samples stands on
+/// it as its name says (`of_samples`), and each step of its arithmetic
+/// keeps it there or takes it off (`on_axis`). Its kind alone doesn't say
+/// so: `mean(x)` and `mean(x) - q("5 mV")` are both a statistic in the
+/// samples' unit that isn't a spread, but a limit of 3 mV of the second
+/// stands at 8 mV of x; and `2 * sigma(x)` and `sigma(x) * q("2 V/A")` are
+/// both spreads, but the second is no distance of x's.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Axis {
+    /// At none of its points: a statistic shifted, a mean scaled,
+    /// multiplied, divided or negated, a spread multiplied or divided by a
+    /// quantity of a dimension, and a value that is no statistic.
+    #[default]
+    Off,
+    /// At its point, as a mean's, `mean(x)`, or a geometric mean's,
+    /// converted or not.
+    Point,
+    /// Either side of 0, as the absolute value of a mean's, `abs(mean(x))`:
+    /// its bound on the samples' mean's side.
+    Mirrored,
+    /// A distance either side of the samples' mean, as a standard
+    /// deviation's, `sigma(x)`, scaled or divided by a number, multiplied
+    /// or divided by a quantity of no dimension, converted or its absolute
+    /// value: `3 * sigma(x)` and `sigma(x) / 2`.
+    Distance,
+    /// A factor either side of the samples' geometric mean, over and times
+    /// it, or less and plus it in dB of samples in dB or of levels, as a
+    /// geometric sigma's, `geometric_sigma(x) ** 3`.
+    Factor,
+}
+
 /// A value as a statistic's arithmetic reads and gives it: its kind, its
-/// unit, and whether it is a difference of values in its unit, a spread or
-/// a statistic less a value of its unit, which a refusal names.
+/// unit, whether it is a difference of values in its unit, a spread or a
+/// statistic less a value of its unit, which a refusal names, and where its
+/// figures stand on its samples' axis (`Axis`), off it of a value that is
+/// no statistic.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Typed {
     pub operand: Operand,
     pub unit: String,
     pub difference: bool,
+    pub axis: Axis,
 }
 
 /// What a step takes beside the statistic: nothing, a number, a quantity in
@@ -289,13 +328,14 @@ impl std::error::Error for Undefined {}
 
 /// What the statistic `name` of samples in `unit` is, the unit that it
 /// reads them in (`samples_unit`), and what its unit is made of: a mean,
-/// `mean` and `geometric_mean`, in it; a standard deviation, `sigma`, a
-/// spread and a difference, in the unit of its differences, `K` of
-/// temperatures in `degC`; and a geometric sigma a factor, in `1` of linear
-/// samples and in dB of samples in dB or of levels, never in their unit
-/// (decisions/specs.md, "A statistic is of quantities, ..." and "A
-/// geometric statistic is the mean or the standard deviation of its
-/// samples' logarithms, ...").
+/// `mean` and `geometric_mean`, in it, at its point of the samples' axis; a
+/// standard deviation, `sigma`, a spread and a difference, in the unit of
+/// its differences, `K` of temperatures in `degC`, a distance either side
+/// of their mean; and a geometric sigma a factor, in `1` of linear samples
+/// and in dB of samples in dB or of levels, never in their unit, either
+/// side of their geometric mean (decisions/specs.md, "A statistic is of
+/// quantities, ..." and "A geometric statistic is the mean or the standard
+/// deviation of its samples' logarithms, ...").
 pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
     let (typed, unit_of) = match name {
         "sigma" => (
@@ -303,6 +343,7 @@ pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
                 operand: Operand::Spread,
                 unit: quantity::difference_unit(unit)?,
                 difference: true,
+                axis: Axis::Distance,
             },
             UnitOf::Own,
         ),
@@ -315,6 +356,7 @@ pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
                     "1".to_string()
                 },
                 difference: false,
+                axis: Axis::Factor,
             },
             UnitOf::Fixed,
         ),
@@ -323,6 +365,7 @@ pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
                 operand: Operand::GeometricMean,
                 unit: unit.to_string(),
                 difference: false,
+                axis: Axis::Point,
             },
             UnitOf::Own,
         ),
@@ -331,6 +374,7 @@ pub fn of_samples(name: &str, unit: &str) -> Result<Gives, Undefined> {
                 operand: Operand::Estimate,
                 unit: unit.to_string(),
                 difference: false,
+                axis: Axis::Point,
             },
             UnitOf::Own,
         ),
@@ -589,6 +633,7 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
                 operand: Operand::Estimate,
                 unit: difference,
                 difference: true,
+                axis: Axis::Off,
             },
             unit_of: UnitOf::Own,
             reads: Some(unit.clone()),
@@ -602,6 +647,7 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
                 operand: Operand::Estimate,
                 unit: unit.clone(),
                 difference: of.difference,
+                axis: Axis::Off,
             },
             unit_of: UnitOf::Own,
             reads: Some(difference),
@@ -620,12 +666,50 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
     )))
 }
 
-/// What `step` with `with` gives of `of`, a statistic: its kind, its unit
-/// and whether it is a difference, what its unit is made of, and the unit
-/// that it reads its operand's value in (`Gives`); or why it means nothing
-/// of it, in the words that the checker and the core share. A geometric statistic takes its list alone,
-/// a geometric sigma's power by a number; an arithmetic one is refused what
-/// means nothing of its unit's kind, never on a spelling: an absolute
+/// What `step` with `with` gives of `of`, a statistic: its kind, its unit,
+/// whether it is a difference and where its figures stand on its samples'
+/// axis (`on_axis`), what its unit is made of, and the unit that it reads
+/// its operand's value in (`Gives`); or why it means nothing of it, in the
+/// words that the checker and the core share.
+pub fn step(step: Step, of: &Typed, with: With<'_>) -> Result<Gives, Undefined> {
+    let mut gives = kinds(step, of, with)?;
+    gives.typed.axis = on_axis(step, of, with);
+    Ok(gives)
+}
+
+/// Where `step` with `with`, which `of` takes, puts its figures on its
+/// samples' axis (`Axis`). A spread scaled or divided by a number, a
+/// positive one, as `signed` refuses a negative, or multiplied or divided
+/// by a quantity of no dimension, is a distance still, in a unit of its
+/// samples' dimension: `sigma(x) / 2` as `0.5 * sigma(x)`; by a quantity of
+/// a dimension it is a figure of another axis, and over one of its own
+/// dimension a ratio. A mean scaled, multiplied, divided or negated stands
+/// at no point of it, `2 * mean(x)`. The absolute value of a mean stands
+/// either side of 0, and of a spread, or of one that stands so, is where it
+/// was. A conversion leaves it where it stands, as a quantity converted is
+/// the same quantity, and `step` converts none into another kind of unit.
+/// A shift puts it at none, as no figure of the axis says by how much. A
+/// geometric sigma's power is a factor still.
+fn on_axis(step: Step, of: &Typed, with: With<'_>) -> Axis {
+    let unitless = |unit: &str| quantity::same_dimension(unit, "1") == Ok(true);
+    match (step, of.axis) {
+        (Step::Scale | Step::Reciprocal, Axis::Distance) => Axis::Distance,
+        (Step::Multiply | Step::Divide, Axis::Distance) => match with {
+            With::Quantity(unit) if unitless(unit) => Axis::Distance,
+            _ => Axis::Off,
+        },
+        (Step::Absolute, Axis::Point | Axis::Mirrored) => Axis::Mirrored,
+        (Step::Absolute, Axis::Distance) => Axis::Distance,
+        (Step::Convert, axis) => axis,
+        (Step::Raise, Axis::Factor) => Axis::Factor,
+        _ => Axis::Off,
+    }
+}
+
+/// What `step` with `with` gives of `of`'s kind, unit and difference, as
+/// `step` says. A geometric statistic takes its list alone, a geometric
+/// sigma's power by a number; an arithmetic one is refused what means
+/// nothing of its unit's kind, never on a spelling: an absolute
 /// temperature takes a shift alone, and a statistic multiplies and divides
 /// by a linear quantity alone, shifts by a difference of its unit, or by a
 /// number where it is of no dimension, and converts as a quantity converts,
@@ -636,7 +720,7 @@ fn shift(of: &Typed, offset: &str, less: bool) -> Result<Gives, Undefined> {
 /// spread's negation is refused (`never_negated`); what an operand's value
 /// refuses, `signed` says, as only a value has a sign or is zero, and
 /// `take` takes the two in their one order.
-pub fn step(step: Step, of: &Typed, with: With<'_>) -> Result<Gives, Undefined> {
+fn kinds(step: Step, of: &Typed, with: With<'_>) -> Result<Gives, Undefined> {
     let same = || Gives {
         typed: of.clone(),
         unit_of: UnitOf::Own,

@@ -476,6 +476,35 @@ pub(crate) fn measured(
     }
 }
 
+/// A measurement of a spread of Monte Carlo samples, `test`'s `label` at
+/// its nominal condition, 0.05 V/V against at most 0.1 V/V, as the run
+/// records one of `3 * sigma(...)`: of its estimate, and of where its
+/// figures stand on its samples' axis, a distance from their mean.
+pub(crate) fn sampled_spread(
+    test: &str,
+    label: &str,
+) -> measurement_rust_proto::ledare::Measurement {
+    use measurement_rust_proto::ledare::{Limit, SampleAxis, Sampled, limit};
+    let mut found = measured(test, label, "tt", 27.0, 0.05, 0.0);
+    found.unit = "V/V".to_string();
+    found.limit = MessageField::some(Limit {
+        kind: Some(limit::Kind::AtMost(0.1)),
+        ..Default::default()
+    });
+    found.margin = 0.05;
+    found.passed = true;
+    found.no_relative_margin = false;
+    found.relative_margin = 0.5;
+    found.sampled = MessageField::some(Sampled {
+        estimate: 0.04,
+        samples: 5,
+        confidence: 0.95,
+        axis: buffa::EnumValue::from(SampleAxis::DISTANCE),
+        ..Default::default()
+    });
+    found
+}
+
 /// A check's report of `response/gain` at the test's four conditions but
 /// the last, of which it records an error, with its pool's extractions,
 /// none.

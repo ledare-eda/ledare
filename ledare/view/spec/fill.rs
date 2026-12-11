@@ -1180,8 +1180,8 @@ impl Filler<'_> {
                         proto::EachMember {
                             key: entry.name.clone(),
                             // As the runner labels a key's measurement
-                            // (ledare/spec/several.rs, `Expectations::new`).
-                            label: found.label.replacen("{}", &entry.name, 1),
+                            // (`bounds::keyed_label`).
+                            label: bounds::keyed_label(&found.label, &entry.name),
                             value: value.map(written).unwrap_or_default(),
                             measures: value
                                 .map(|v| measures_of(&[v]))

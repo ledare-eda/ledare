@@ -27,7 +27,6 @@ use quantity_rust_proto::ledare::Quantity;
 use spec_fixtures::protocol;
 use spec_fixtures::protocol::response::Outcome;
 use spec_fixtures::scope::{Crossing, Scope, crossing, read};
-use spec_format::estimates::number;
 use spec_format::model::{Expectation, Test, measure};
 use spec_report_rust_proto::ledare::SpecReport;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
@@ -1126,18 +1125,15 @@ pub(crate) fn ratio_of(
     }
 }
 
-/// The ratio that a margin in dB of a spread by ratio stands for, as its
-/// members say it (`spread_ratio`): a power's of `W/W`, an amplitude's of
-/// `V/V`, each written; of members that say neither, an amplitude's, which
-/// ranks the line and isn't written, as a margin in plain dB's.
-pub(crate) fn spread_margin(said: Option<&str>) -> MarginRatio {
+/// The ratio that a margin in dB of a spread by ratio, or of a geometric
+/// statistic, stands for, as the word that makes its members or its
+/// samples says it (`statistic::decibels`): a power's or an amplitude's,
+/// written; of members that say neither, an amplitude's, which ranks the
+/// line and isn't written, as a margin in plain dB's.
+pub(crate) fn spread_margin(said: Option<crate::results_html::Decibels>) -> MarginRatio {
     match said {
-        Some("W/W") => MarginRatio {
-            multiplier: 10.0,
-            stated: true,
-        },
-        Some(_) => MarginRatio {
-            multiplier: 20.0,
+        Some(said) => MarginRatio {
+            multiplier: said.multiplier(),
             stated: true,
         },
         None => MarginRatio {
@@ -1147,275 +1143,10 @@ pub(crate) fn spread_margin(said: Option<&str>) -> MarginRatio {
     }
 }
 
-/// Of a line whose value is a spread by ratio, `greatest_to_least_ratio(...)`
-/// of `test`, its expectation's own or a derived value's that `expectation`
-/// reads alone, the ratio that its margin in dB stands for, where its
-/// members say it (decisions/specs.md, "A spread by ratio is ..."):
-/// `Some(Some(ratio))` of members that a conversion inside it gives,
-/// `power_db(...)` a power's, W/W, and `amplitude_db(...)` an amplitude's,
-/// V/V, or of levels against a reference, as `to(..., "dBm")` states them or
-/// the record of a group of `grouped` has their unit
-/// (`ConditionReduction.member_unit`), by their linear unit's power degree
-/// (`level_ratio`); `Some(None)` where nothing says, whose margin the page
-/// writes in dB alone; none of a line of another value.
-pub(crate) fn spread_ratio(
-    test: &Test,
-    expectation: &Expectation,
-    grouped: &[&Measurement],
-) -> Option<Option<&'static str>> {
-    let (argument, derived) = if expectation.greatest_to_least_ratio {
-        (expectation.value.as_option()?, "")
-    } else {
-        let read = spec_format::tree(expectation.value.as_option()?, true).ok()?;
-        let quantity::evaluator::Node::Name(path) = &read.tree.node else {
-            return None;
-        };
-        let [name] = path.as_slice() else {
-            return None;
-        };
-        let entry = test
-            .derived
-            .iter()
-            .find(|entry| &entry.name == name && entry.greatest_to_least_ratio)?;
-        (entry.value.as_option()?, entry.name.as_str())
-    };
-    let recorded = || {
-        grouped
-            .iter()
-            .flat_map(|m| m.group.reductions.iter())
-            .find(|r| {
-                r.kind.as_known()
-                    == Some(measurement_rust_proto::ledare::ReductionKind::GREATEST_TO_LEAST_RATIO)
-                    && r.derived == derived
-            })
-            .and_then(|r| level_ratio(&r.member_unit))
-    };
-    Some(converted_ratio(test, argument).or_else(recorded))
-}
-
-/// The conversion to dB that `expectation` of `test` reads through a plain
-/// derived value, `g := power_db(response.gain)` held as `at_least(g, ...)`,
-/// as `converted_ratio` follows one: `power_db` a power's and `amplitude_db`
-/// an amplitude's, so that its margin in dB is written as the conversion's
-/// percentage, as of the conversion written in the expectation itself; none
-/// of another value.
-fn aliased_decibels(
-    test: &Test,
-    expectation: &Expectation,
-) -> Option<crate::results_html::Decibels> {
-    let value = expectation.value.as_option()?;
-    let read = spec_format::tree(value, true).ok()?;
-    if !matches!(read.tree.node, quantity::evaluator::Node::Name(_)) {
-        return None;
-    }
-    match converted_ratio(test, value)? {
-        "W/W" => Some(crate::results_html::Decibels::Power),
-        "V/V" => Some(crate::results_html::Decibels::Amplitude),
-        _ => None,
-    }
-}
-
-/// The ratio that `argument`'s figures are levels of, of `test`, where its
-/// text says it: a conversion of a ratio to dB around it, `power_db(...)` a
-/// power's and `amplitude_db(...)` an amplitude's, or `to(..., unit)` of a
-/// level against a reference (`level_ratio`), itself or a plain derived
-/// value's that it reads alone; else none.
-fn converted_ratio(test: &Test, argument: &spec_format::model::Expression) -> Option<&'static str> {
-    use quantity::evaluator::Node;
-    let mut read = spec_format::tree(argument, true).ok()?.tree;
-    // A derived value read alone is its value, each once.
-    for _ in 0..=test.derived.len() {
-        match &read.node {
-            Node::Call(name, _) if name == "power_db" => return Some("W/W"),
-            Node::Call(name, _) if name == "amplitude_db" => return Some("V/V"),
-            Node::Convert(_, unit) => return level_ratio(unit),
-            Node::Name(path) => {
-                let [name] = path.as_slice() else {
-                    return None;
-                };
-                let entry = test.derived.iter().find(|entry| {
-                    &entry.name == name
-                        && !(entry.sum
-                            || entry.greatest
-                            || entry.least
-                            || entry.peak_to_peak
-                            || entry.greatest_to_least_ratio)
-                })?;
-                read = spec_format::tree(entry.value.as_option()?, true).ok()?.tree;
-            }
-            _ => return None,
-        }
-    }
-    None
-}
-
-/// Of a line whose value is a geometric statistic of `test`,
-/// `geometric_sigma(...)` or `geometric_mean(...)`, to a chain of powers or
-/// not, its expectation's own or a plain derived value's that `expectation`
-/// reads alone, each once, the argument of the statistic, the samples'
-/// figure, as a tree; none of a line of another value.
-pub(crate) fn geometric_argument(
-    test: &Test,
-    expectation: &Expectation,
-) -> Option<quantity::evaluator::Expr<quantity_from_python::Location>> {
-    use quantity::evaluator::{Binary, Node};
-    let mut converted = spec_format::tree(expectation.value.as_option()?, true).ok()?;
-    for _ in 0..=test.derived.len() {
-        let mut node = &converted.tree;
-        while let Node::Binary(Binary::Power, base, _) = &node.node {
-            node = base;
-        }
-        let Node::Name(path) = &node.node else {
-            return None;
-        };
-        let [name] = path.as_slice() else {
-            return None;
-        };
-        if let Some(read) = converted.statistics.iter().find(|r| &r.marker == name) {
-            return bounds::geometric(read.statistic.name).then(|| read.argument.clone());
-        }
-        let entry = test.derived.iter().find(|entry| {
-            &entry.name == name
-                && !(entry.sum
-                    || entry.greatest
-                    || entry.least
-                    || entry.peak_to_peak
-                    || entry.greatest_to_least_ratio)
-        })?;
-        converted = spec_format::tree(entry.value.as_option()?, true).ok()?;
-    }
-    None
-}
-
-/// The ratio that a geometric statistic's samples, `argument`'s figures of
-/// `test`, are levels of, where its text says it: a conversion of a ratio
-/// to dB, `power_db(...)` a power's and `amplitude_db(...)` an amplitude's,
-/// `to(..., unit)` of a level against a reference (`level_ratio`), or a
-/// plain derived value that it reads alone, each once; else none, as of a
-/// measure's field, which a type declares in a linear unit alone.
-fn samples_ratio(
-    test: &Test,
-    argument: &quantity::evaluator::Expr<quantity_from_python::Location>,
-) -> Option<&'static str> {
-    use quantity::evaluator::Node;
-    let mut read = argument.clone();
-    for _ in 0..=test.derived.len() {
-        match &read.node {
-            Node::Call(name, _) if name == "power_db" => return Some("W/W"),
-            Node::Call(name, _) if name == "amplitude_db" => return Some("V/V"),
-            Node::Convert(_, unit) => return level_ratio(unit),
-            Node::Name(path) => {
-                let [name] = path.as_slice() else {
-                    return None;
-                };
-                let entry = test.derived.iter().find(|entry| {
-                    &entry.name == name
-                        && !(entry.sum
-                            || entry.greatest
-                            || entry.least
-                            || entry.peak_to_peak
-                            || entry.greatest_to_least_ratio)
-                })?;
-                read = spec_format::tree(entry.value.as_option()?, true).ok()?.tree;
-            }
-            _ => return None,
-        }
-    }
-    None
-}
-
-/// The ratio that levels in `unit` against a reference are of, by their
-/// linear unit's power degree: an amplitude's, V/V, of `dBV`, a power's,
-/// W/W, of `dBm`; none of `dB`, which says neither, and of a linear unit.
-fn level_ratio(unit: &str) -> Option<&'static str> {
-    let referenced =
-        quantity::kind(unit) == Ok("level") && quantity::unspecified_ratio_level(unit) == Ok(false);
-    if !referenced {
-        return None;
-    }
-    let degree = quantity::power_degree(&quantity::normative(unit).ok()?).ok()?;
-    if degree == quantity::Rational::HALF {
-        Some("V/V")
-    } else if degree == quantity::Rational::ONE {
-        Some("W/W")
-    } else {
-        None
-    }
-}
-
-/// Which of the report's figures of a line of a Monte Carlo statistic
-/// stand on its samples' axis, by the line's value, `converted`: of a bare
-/// `mean(x)`, all of them, "mean"; of `abs(mean(x))`, its estimate as the
-/// mean and its bound and limit either side of 0, "abs"; of `sigma(x)` and
-/// of `k * sigma(x)`, `k` a positive number, each either side of the
-/// samples' mean, as their spread is k times a deviation of x, "spread";
-/// of a bare `geometric_mean(x)`, all of them, "geometric_mean"; of
-/// `geometric_sigma(x)` and of `geometric_sigma(x) ** k`, a chain of powers
-/// too, `(geometric_sigma(x) ** 2) ** 3`, each a factor either side of the
-/// samples' geometric mean by ratio, "geometric_spread";
-/// of any other expression, none, "", as its figures are of no figure of a
-/// sample (a 3 mV limit of `mean(x) - q("5 mV")` stands at 8 mV of x).
-pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
-    use quantity::evaluator::{Binary, Expr, Node};
-    let [read] = converted.statistics.as_slice() else {
-        return "";
-    };
-    let is_it = |e: &Expr<quantity_from_python::Location>| matches!(&e.node, Node::Name(path) if path.len() == 1 && path[0] == read.marker);
-    let number = |e: &Expr<quantity_from_python::Location>| matches!(e.node, Node::Number(k) if k > 0.0 && k.is_finite());
-    let name = read.statistic.name;
-    match &converted.tree.node {
-        _ if is_it(&converted.tree) => match name {
-            "mean" => "mean",
-            "sigma" => "spread",
-            bounds::GEOMETRIC_MEAN => "geometric_mean",
-            bounds::GEOMETRIC_SIGMA => "geometric_spread",
-            _ => "",
-        },
-        Node::Call(function, args)
-            if function == "abs"
-                && name == "mean"
-                && matches!(args.as_slice(), [one] if is_it(one)) =>
-        {
-            "abs"
-        }
-        Node::Binary(Binary::Multiply, a, b)
-            if name == "sigma" && ((number(a) && is_it(b)) || (is_it(a) && number(b))) =>
-        {
-            "spread"
-        }
-        _ if name == bounds::GEOMETRIC_SIGMA
-            && !powers(&converted.tree, &is_it).is_empty()
-            && powers(&converted.tree, &is_it).iter().all(|k| number(k)) =>
-        {
-            "geometric_spread"
-        }
-        _ => "",
-    }
-}
-
-/// The exponents of `expr` where it is a chain of powers of what `is_it`
-/// says is a statistic's marker, `(marker ** 2) ** 3`, outermost first; none
-/// of anything else.
-pub(crate) fn powers<'e>(
-    expr: &'e quantity::evaluator::Expr<quantity_from_python::Location>,
-    is_it: &dyn Fn(&quantity::evaluator::Expr<quantity_from_python::Location>) -> bool,
-) -> Vec<&'e quantity::evaluator::Expr<quantity_from_python::Location>> {
-    use quantity::evaluator::{Binary, Node};
-    let mut found = Vec::new();
-    let mut at = expr;
-    while let Node::Binary(Binary::Power, base, exponent) = &at.node {
-        found.push(exponent.as_ref());
-        if is_it(base) {
-            return found;
-        }
-        at = base;
-    }
-    Vec::new()
-}
-
 /// The key and path part of the element of a collection, crossed at `crossing`,
 /// that the line `label` of an expectation labelled `pattern` reads: the key
-/// whose label, `pattern` with the key in its `{}`, is `label` exactly, never
+/// whose label, `pattern` with the key in its `{}` as the core labels a
+/// key's measurement (`bounds::keyed_label`), is `label` exactly, never
 /// by a part of it; refused where no key, or more than one, gives the label, or
 /// the pattern names no key.
 fn member_key<'c>(
@@ -1431,7 +1162,7 @@ fn member_key<'c>(
     let found: Vec<(&str, &str)> = crossing
         .keys
         .iter()
-        .filter(|(key, _)| pattern.replace("{}", key) == label)
+        .filter(|(key, _)| bounds::keyed_label(pattern, key) == label)
         .map(|(key, part)| (key.as_str(), part.as_str()))
         .collect();
     match found.as_slice() {
@@ -1529,7 +1260,10 @@ fn geometric_moments(values: &[f64], logarithmic: bool) -> Option<(f64, f64)> {
 }
 
 /// The sample mean and sample standard deviation of `values`, or `None` when
-/// either is not finite.
+/// either is not finite: the histogram's centre and width, of the samples
+/// that the page draws, a member's too, in the unit that it draws them in,
+/// which no line's figure is; the line's estimate and bounds, which the
+/// page draws beside them, are the report's, the core's statistics'.
 fn mean_sigma(values: &[f64]) -> Option<(f64, f64)> {
     let count = values.len() as f64;
     let mean = values.iter().sum::<f64>() / count.max(1.0);
@@ -1552,142 +1286,6 @@ pub(crate) const MERGED_SAMPLES_NOTE: &str = "This cell holds several conditions
 enum SampleError {
     Extraction(String),
     View(String),
-}
-
-/// Renames every bare `Node::Name([from])` in `expr` to `[to]`.
-fn rename_marker(
-    expr: &mut quantity::evaluator::Expr<quantity_from_python::Location>,
-    from: &str,
-    to: &str,
-) {
-    use quantity::evaluator::Node;
-    let mut stack = vec![expr];
-    while let Some(node) = stack.pop() {
-        match &mut node.node {
-            Node::Name(path) if path.len() == 1 && path[0] == from => {
-                path[0] = to.to_string();
-            }
-            Node::Unary(_, inner) | Node::Convert(inner, _) => stack.push(inner),
-            Node::Binary(_, a, b) => {
-                stack.push(a);
-                stack.push(b);
-            }
-            Node::Call(_, args) => stack.extend(args.iter_mut()),
-            Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
-        }
-    }
-}
-
-/// Replaces every bare reference in `target.tree` to a derived entry in
-/// `spec_test.derived[..limit]` that carries a statistic (`stat_derived[idx]`
-/// is `Some`) with that entry's tree, appending its statistics under fresh
-/// markers.
-fn splice_derived_statistics(
-    target: &mut spec_format::Converted,
-    spec_test: &Test,
-    stat_derived: &[Option<spec_format::Converted>],
-    limit: usize,
-    next_marker: &mut usize,
-) {
-    use quantity::evaluator::Node;
-    let mut stack = vec![&mut target.tree];
-    while let Some(node) = stack.pop() {
-        let replacement = if let Node::Name(path) = &node.node {
-            if let [root] = path.as_slice()
-                && !spec_test.measures.iter().any(|m| m.name == *root)
-                && let Some(idx) = spec_test.derived[..limit]
-                    .iter()
-                    .position(|d| d.name == *root)
-                && let Some(child) = &stat_derived[idx]
-            {
-                let mut child_tree = child.tree.clone();
-                for read in &child.statistics {
-                    let fresh = format!("__spliced_statistic_{}__", *next_marker);
-                    *next_marker += 1;
-                    rename_marker(&mut child_tree, &read.marker, &fresh);
-                    let mut moved = read.clone();
-                    moved.marker = fresh;
-                    target.statistics.push(moved);
-                }
-                Some(child_tree)
-            } else {
-                None
-            }
-        } else {
-            None
-        };
-        if let Some(child_tree) = replacement {
-            *node = child_tree;
-            continue;
-        }
-        match &mut node.node {
-            Node::Unary(_, inner) | Node::Convert(inner, _) => stack.push(inner),
-            Node::Binary(_, a, b) => {
-                stack.push(a);
-                stack.push(b);
-            }
-            Node::Call(_, args) => stack.extend(args.iter_mut()),
-            Node::Number(_) | Node::Quantity { .. } | Node::Name(_) => {}
-        }
-    }
-}
-
-/// Splices any `spec_test.derived` entry that (directly or transitively)
-/// holds a Monte Carlo statistic into `converted`, so expressions such as
-/// `3 * spread`, `abs(mu)` or `abs(mu + gradient_offset)` (where
-/// `spread := sigma(...)`, `mu := mean(...)`, and `gradient_offset` holds a
-/// gradient sensitivity) expose only the Monte Carlo statistic and preserve
-/// the inline expression's sample-axis shape.
-fn inline_derived_statistics(spec_test: &Test, converted: &mut spec_format::Converted) {
-    if spec_test.derived.is_empty() {
-        return;
-    }
-    let has_monte_carlo = |c: &spec_format::Converted| {
-        c.statistics
-            .iter()
-            .any(|read| read.statistic.population == spec_format::Population::MonteCarlo)
-    };
-    let mut stat_derived: Vec<Option<spec_format::Converted>> =
-        Vec::with_capacity(spec_test.derived.len());
-    let mut next_marker = 0usize;
-    for (idx, entry) in spec_test.derived.iter().enumerate() {
-        if entry.sum
-            || entry.greatest
-            || entry.least
-            || entry.peak_to_peak
-            || entry.greatest_to_least_ratio
-        {
-            stat_derived.push(None);
-            continue;
-        }
-        let Some(expr) = entry.value.as_option() else {
-            stat_derived.push(None);
-            continue;
-        };
-        let Ok(mut entry_conv) = spec_format::tree(expr, true) else {
-            stat_derived.push(None);
-            continue;
-        };
-        splice_derived_statistics(
-            &mut entry_conv,
-            spec_test,
-            &stat_derived,
-            idx,
-            &mut next_marker,
-        );
-        if has_monte_carlo(&entry_conv) {
-            stat_derived.push(Some(entry_conv));
-        } else {
-            stat_derived.push(None);
-        }
-    }
-    splice_derived_statistics(
-        converted,
-        spec_test,
-        &stat_derived,
-        spec_test.derived.len(),
-        &mut next_marker,
-    );
 }
 
 /// The indices of `measurements`, a line's at its conditions, worst first
@@ -2345,7 +1943,7 @@ impl Filler<'_> {
                         for key in keys(i).unwrap_or_default() {
                             let key = Some(key);
                             labels.push((
-                                shown.label.replacen("{}", key.as_deref().unwrap_or(""), 1),
+                                bounds::keyed_label(&shown.label, key.as_deref().unwrap_or("")),
                                 Some(expectation),
                                 Owner::Of(i, key.clone()),
                                 vec![(i, key)],
@@ -2438,27 +2036,18 @@ impl Filler<'_> {
                 let field_unit = self
                     .judged_dimension(test, found, conditions, &expected, &outcomes)
                     .unwrap_or_default();
-                let decibels = expectation_of(test, found)
-                    .and_then(|e| crate::results_html::judged_decibels(&e));
                 // Of a spread by ratio, the ratio that its members say, or
-                // none, of which the page writes no percentage; of any other
-                // line, its level's or its conversion's.
-                let spread = expectation.and_then(|e| spread_ratio(spec_test, e, &grouped));
-                // Of a geometric statistic of samples in dB or levels, the
-                // ratio that its samples say, through derived values and
-                // powers, as its line's unit, dB, doesn't.
-                let geometric = expectation
-                    .and_then(|e| geometric_argument(spec_test, e))
-                    .and_then(|argument| samples_ratio(spec_test, &argument));
-                let ratio = match (spread, geometric) {
-                    (Some(said), _) => spread_margin(said),
-                    (None, Some(said)) => spread_margin(Some(said)),
-                    (None, None) => ratio_of(
-                        &unit,
-                        decibels
-                            .or_else(|| expectation.and_then(|e| aliased_decibels(spec_test, e))),
-                    ),
+                // none, of which the page writes no percentage; of a
+                // geometric statistic of samples in dB or levels, the ratio
+                // that its samples say, as its line's unit, dB, doesn't; of
+                // any other line, its level's or the word that makes it.
+                let key = match found {
+                    Owner::Of(_, key) => key.as_deref(),
+                    Owner::Unowned(_) => None,
                 };
+                let value = expectation.and_then(|e| crate::statistic::line_value(e, key));
+                let ratio =
+                    crate::statistic::margin_ratio(spec_test, *expectation, value, &grouped, &unit);
                 let mut cells: Vec<proto::Cell> = (0..conditions.len())
                     .map(|i| {
                         let idx = u32::try_from(i).unwrap_or(u32::MAX);
@@ -2589,7 +2178,7 @@ impl Filler<'_> {
                         )
                     })
                     .collect();
-                let (mut groups, worst_group, reduced) = if owned.is_empty() {
+                let (groups, worst_group, reduced) = if owned.is_empty() {
                     (Vec::new(), None, Vec::new())
                 } else {
                     let placed = group_cells(
@@ -2682,17 +2271,6 @@ impl Filler<'_> {
                 if !groups.is_empty() {
                     cells.clear();
                 }
-                // Of a spread by ratio whose members say no ratio, its
-                // margin in dB alone: ranked as an amplitude's, as a margin
-                // in dB that nothing names, and written with no percentage.
-                if spread == Some(None) {
-                    for cell in cells
-                        .iter_mut()
-                        .chain(groups.iter_mut().filter_map(|g| g.cell.as_option_mut()))
-                    {
-                        cell.from_decibels = false;
-                    }
-                }
                 // Whether a measurement erred at a condition of it, or a
                 // group of it erred, which its verdict says.
                 let real = |cell: &proto::Cell| {
@@ -2783,6 +2361,10 @@ impl Filler<'_> {
                     field_unit,
                     ..Default::default()
                 });
+                // Where the line's figures stand on its samples' axis, as the
+                // run recorded its statistic.
+                let axis =
+                    crate::statistic::recorded_axis(measurements.iter().chain(&grouped).copied());
                 let found = expectation.and_then(|e| {
                     let line_last = lines.last()?;
                     self.samples(
@@ -2791,6 +2373,7 @@ impl Filler<'_> {
                         e,
                         label,
                         line_last.key.as_deref(),
+                        axis,
                         &line_last.cells,
                         &resolved_conditions,
                         block,
@@ -3183,7 +2766,9 @@ impl Filler<'_> {
     /// sample's result, as the runner reads it there, with the spec's formulas
     /// resolved; of `each(...)` at its own member's key, and of `worst(...)` at
     /// the judged member's key at that condition (`Cell.every_key`), or empty
-    /// where the report gives none. Where a cell merges several runner
+    /// where the report gives none; and where the line's figures stand on
+    /// their axis, `axis`, as the run recorded its statistic
+    /// (`statistic::recorded_axis`). Where a cell merges several runner
     /// conditions (`Condition.indices` holds more than one), leaves samples
     /// empty with a plain note.
     #[allow(clippy::too_many_arguments)]
@@ -3194,6 +2779,7 @@ impl Filler<'_> {
         expectation: &Expectation,
         label: &str,
         line_key: Option<&str>,
+        axis: &str,
         cells: &[proto::Cell],
         resolved_conditions: &[spec_fixtures::conditions::Condition],
         block: &spec_fixtures::BlockUnderTest,
@@ -3203,66 +2789,22 @@ impl Filler<'_> {
         is_extracted: bool,
         active_runner_indices: Option<&HashSet<u32>>,
     ) -> Option<Vec<proto::Samples>> {
-        let mut value = expectation.value.as_option()?;
-        let mut converted = spec_format::tree(value, true).ok()?;
-        // Unwrap a chain of bare derived aliases so `statistic_text` names the
-        // underlying statistic expression (e.g. `spread := 3 * sigma(...)`,
-        // `alias := spread`).
-        let mut seen_derived: BTreeSet<usize> = BTreeSet::new();
-        while converted.statistics.is_empty() {
-            let quantity::evaluator::Node::Name(path) = &converted.tree.node else {
-                break;
-            };
-            let [root] = path.as_slice() else {
-                break;
-            };
-            if spec_test.measures.iter().any(|m| m.name == *root) {
-                break;
-            }
-            let Some(idx) = spec_test.derived.iter().position(|d| d.name == *root) else {
-                break;
-            };
-            let entry = &spec_test.derived[idx];
-            if !seen_derived.insert(idx)
-                || entry.sum
-                || entry.greatest
-                || entry.least
-                || entry.peak_to_peak
-                || entry.greatest_to_least_ratio
-            {
-                break;
-            }
-            let Some(next) = entry.value.as_option() else {
-                break;
-            };
-            let Ok(next_converted) = spec_format::tree(next, true) else {
-                break;
-            };
-            value = next;
-            converted = next_converted;
-        }
-        // Splice derived entries carrying a Monte Carlo statistic into
-        // compound expressions (e.g. `spread := sigma(offsets.offset)` read as
-        // `3 * spread`, or `mu := mean(offsets.offset)` read as
-        // `abs(mu + gradient_offset)`).
-        inline_derived_statistics(spec_test, &mut converted);
+        // The statistic that the line reads, through the plain derived values
+        // that it names (`spread := 3 * sigma(...)` of `alias := spread`, or
+        // `mu := mean(offsets.offset)` of `abs(mu + gradient_offset)`), and
+        // the expression that states it, whose text names it.
+        let crate::statistic::LineStatistic {
+            value,
+            read: mut statistic,
+        } = crate::statistic::line_statistic(spec_test, expectation.value.as_option()?)?;
         let visible_formula = |name: &str| {
             !spec_test.measures.iter().any(|m| m.name == name)
                 && !spec_test.derived.iter().any(|d| d.name == name)
         };
         self.loaded
             .spec_formulas
-            .in_place(&mut converted.tree, &visible_formula);
-        for read in &mut converted.statistics {
-            self.loaded
-                .spec_formulas
-                .in_place(&mut read.argument, &visible_formula);
-        }
-        let statistic = converted
-            .statistics
-            .iter()
-            .find(|read| read.statistic.population == spec_format::Population::MonteCarlo)?;
-        let static_axis = sample_axis(&converted);
+            .in_place(&mut statistic.argument, &visible_formula);
+        let statistic = &statistic;
         let population = spec_test.measures.iter().find(|m| {
             matches!(m.population, Some(measure::Population::MonteCarlo(_)))
                 && spec_format::names(&statistic.argument)
@@ -3295,7 +2837,7 @@ impl Filler<'_> {
                 statistic: statistic_text.clone(),
                 error,
                 note,
-                axis: static_axis.to_string(),
+                axis: axis.to_string(),
                 geometric,
                 ..Default::default()
             };
@@ -3421,8 +2963,8 @@ impl Filler<'_> {
             let mut decoded_samples: Vec<Option<Result<DynamicMessage, String>>> =
                 vec![None; effective_mc_samples as usize];
             // Cache evaluated non-estimate derived values lazily once per
-            // condition across all samples and `sample_axis_at`, delegating
-            // evaluation to the runner's `Evaluation::derived`.
+            // condition across all samples, delegating evaluation to the
+            // runner's `Evaluation::derived`.
             let mut derived_cache = DerivedCache::new(spec_test.derived.len());
             let mut read_raw = |target: Option<SampleMember<'_>>,
                                 hint: Option<&str>|
@@ -3722,16 +3264,6 @@ impl Filler<'_> {
                     }),
                 }
             }
-            let axis = self.sample_axis_at(
-                &converted,
-                &scope,
-                runner,
-                spec_test,
-                expected,
-                outcomes,
-                evaluation,
-                &mut derived_cache,
-            );
             found.push(proto::Samples {
                 test: test.name.clone(),
                 label: label.to_string(),
@@ -3750,137 +3282,6 @@ impl Filler<'_> {
             });
         }
         Some(found)
-    }
-
-    /// Which of the report's figures stand on the samples' axis at `scope`:
-    /// `sample_axis` (with literal formulas already in place), plus
-    /// `k * sigma(x)` and `geometric_sigma(x) ** k` where `k` is a
-    /// non-literal formula or expression that evaluates to a positive finite
-    /// number at `scope`.
-    #[allow(clippy::too_many_arguments)]
-    fn sample_axis_at(
-        &self,
-        converted: &spec_format::Converted,
-        scope: &Scope<'_>,
-        runner: usize,
-        spec_test: &Test,
-        expected: &ExpectedResults,
-        outcomes: &HashMap<&str, &Option<Outcome>>,
-        evaluation: Option<&Evaluation<'_>>,
-        derived_cache: &mut DerivedCache,
-    ) -> &'static str {
-        let static_axis = sample_axis(converted);
-        if !static_axis.is_empty() {
-            return static_axis;
-        }
-        use quantity::evaluator::{Binary, Expr, Node};
-        let [read] = converted.statistics.as_slice() else {
-            return "";
-        };
-        let is_it = |e: &Expr<quantity_from_python::Location>| matches!(&e.node, Node::Name(path) if path.len() == 1 && path[0] == read.marker);
-        let (factors, axis) = match (read.statistic.name, &converted.tree.node) {
-            ("sigma", Node::Binary(Binary::Multiply, a, b)) if is_it(b) => {
-                (vec![a.as_ref()], "spread")
-            }
-            ("sigma", Node::Binary(Binary::Multiply, a, b)) if is_it(a) => {
-                (vec![b.as_ref()], "spread")
-            }
-            (bounds::GEOMETRIC_SIGMA, _) => (powers(&converted.tree, &is_it), "geometric_spread"),
-            _ => return "",
-        };
-        if factors.is_empty() {
-            return "";
-        }
-        for factor in factors {
-            match self.eval_number_at(
-                factor,
-                scope,
-                runner,
-                spec_test,
-                expected,
-                outcomes,
-                evaluation,
-                derived_cache,
-            ) {
-                Ok(k) if k > 0.0 && k.is_finite() => {}
-                _ => return "",
-            }
-        }
-        axis
-    }
-
-    /// Evaluates `expr`, a multiplier outside a statistic, as a pure number
-    /// (`spec_format::estimates::number`) at `scope`, resolving spec formulas, derived values
-    /// and non-population measures.
-    #[allow(clippy::too_many_arguments)]
-    fn eval_number_at(
-        &self,
-        expr: &quantity::evaluator::Expr<quantity_from_python::Location>,
-        scope: &Scope<'_>,
-        runner: usize,
-        spec_test: &Test,
-        expected: &ExpectedResults,
-        outcomes: &HashMap<&str, &Option<Outcome>>,
-        evaluation: Option<&Evaluation<'_>>,
-        derived_cache: &mut DerivedCache,
-    ) -> Result<f64, String> {
-        let mut values: BTreeMap<Vec<String>, Value> = BTreeMap::new();
-        let mut numbers: BTreeSet<Vec<String>> = BTreeSet::new();
-        for (path, _) in spec_format::names(expr) {
-            let (value, is_number) = match path.split_first() {
-                Some((root, rest))
-                    if spec_test
-                        .measures
-                        .iter()
-                        .any(|m| &m.name == root && m.population.is_none()) =>
-                {
-                    let id = format!("{}/{runner}/{root}/0", spec_test.name);
-                    let message =
-                        self.decoded(expected, &id, outcomes.get(id.as_str()).copied())?;
-                    read(&self.loaded.pool, &message, root, rest)?
-                }
-                Some((root, _)) if spec_test.measures.iter().any(|m| &m.name == root) => {
-                    return Err("reads a population measure".to_string());
-                }
-                Some((root, [])) if spec_test.derived.iter().any(|d| &d.name == root) => {
-                    let idx = spec_test
-                        .derived
-                        .iter()
-                        .position(|d| &d.name == root)
-                        .expect("checked above");
-                    let eval = evaluation.ok_or_else(|| "no runner evaluation".to_string())?;
-                    match eval.derived(
-                        spec_test,
-                        runner,
-                        scope.condition,
-                        scope.vdd,
-                        idx,
-                        derived_cache,
-                    )? {
-                        Figure::Number(n) => (Value::new(n, "1"), true),
-                        Figure::Quantity(v) => (v, false),
-                        Figure::Estimate(_) => {
-                            return Err("reads a Monte Carlo estimate".to_string());
-                        }
-                    }
-                }
-                _ => scope.named(path)?,
-            };
-            if is_number {
-                numbers.insert(path.to_vec());
-            }
-            values.insert(path.to_vec(), value);
-        }
-        let units: BTreeMap<Vec<String>, String> = values
-            .iter()
-            .map(|(name, value)| (name.clone(), value.unit.clone()))
-            .collect();
-        let checked = check(expr, &units).map_err(|_| "type check failed".to_string())?;
-        let found = evaluate(&checked, &values).map_err(|e| e.message)?;
-        if !number(expr, &numbers) {
-            return Err("not a number".to_string());
-        }
-        Ok(found.value)
     }
 
     /// The value of `argument`, a statistic's, of one sample's result
