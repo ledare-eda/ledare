@@ -749,9 +749,10 @@ Step 4 switches `stick/expansion/` over to the catalogue:
 - **Stays:** `Lack.unseparated` (a general proof diagnostic in
   `lowering.proto`), design-intent filtering in expansion (`resistance_critical`
   and matched contact exclusions, `cuts` and `no_end_pads` compatibility,
-  explicit author statements), generalized `CopperGroup` geometry, and the
-  32-target sweep (from PR #320), NAND, and `drains_reached` qualification
-  fixtures.
+  explicit author statements), generalized `CopperGroup` geometry, and the NAND
+  and `drains_reached` qualification fixtures. PR #320's 32-target sweep goes
+  with the reach it swept, superseded by Step 3's qualification
+  ([Step 4a](#step-4a)).
 
 ## Steps
 
@@ -878,22 +879,44 @@ statements"); `stick_pin` leaves a construction's rooms open
 (`Expanded.constructions`); Python's graph and choices carry sites, copper
 groups, overhangs and landings' layers whole.
 
-Two things are left as they were, measured:
+Aligned pairs are left as they were: **they share one via unconditionally**,
+outside the catalogue. One via over both fits by the lowering's own rule of an
+escape's place, so the expansion guesses nothing there, and no block has a
+facing pair that isn't aligned, so a site of every aligned pair would add its
+alternatives' binaries to every block's solve for no drawing that didn't draw
+before. Kept so, step 4a moves no block golden; opening every aligned pair of
+every block as a site moved eight of them when measured on 2026-12-10. The
+`aligned` alternative stays in the catalogue for a later step that measures a
+gain.
 
-- **Aligned pairs share one via unconditionally**, outside the catalogue.
-  Opening every aligned pair of every block as a site moved eight block goldens
-  and failed a size variant of `miller_ota` in the site path's proof (two vias
-  of one rail's net, as cuts of an array), and no block has a facing pair that
-  isn't aligned, so step 4a moves no block golden. The `aligned` alternative
-  stays in the catalogue for a later step that measures a gain.
-- **The uncontacted NAND on gf180mcuD is refused.** Each construction's vias
-  land on the run, so the lowering keeps the room of each one's G13 end pad on
-  both sides (`graph_footprints::leaving` takes a landed via at either landing
-  end, and the escapes' alignment rows that would place it are made after the
-  rooms), and the NAND's two wires of different nets on one track end at facing
-  pairs nearer than those rooms; the expansion's reach kept each via within its
-  run, and drew it. `uncontacted_refusals_test` records the refusal's cause, so
-  that step 4b's lowering fix flips it. The reached layout is no block's.
+The uncontacted NAND draws on both PDKs (`uncontacted_refusals_test`): on
+sky130A its gate straps still align; on gf180mcuD each gate's pair is a site, of
+which the lowering takes the PMOS strap's via (`reach_upper_left` of `a`,
+`reach_upper_right` of `b`), the rows as near as with the contact kept (2,325 nm
+between the actives), and the cell passes DRC. Each construction's vias land on
+the run, so the lowering keeps the room of each one's G13 end pad on both sides;
+the two sites' pads, cuts and rooms on m2 are held apart by one order of each
+pair of objects on that layer (`site_orders.rs`'s `cross_held`, #419), where a
+split order of them refused it before.
+
+PR #320's two refused cases draw (`opposing_joins_tests.rs`): the `mirror_y` of
+four rows with paired columns on both sides, and the cramped neighbour, both
+straps marked and stating `cuts = "two_x"` beside another net's strap, which
+takes one via of two cuts along x at either strap 260 nm apart, and the lower
+strap's, which the upper one reaches, where the upper strap stands near enough
+the neighbour that its via would stand nearer the neighbour's strap than metal
+1's space (1000 nm on gf180mcuD, 900 nm on sky130A), each cell clean by DRC.
+
+The legacy sweeps of the reach go with it: `reaching_margin_tests.rs`, PR #320's
+32 targets of both passes' sweeps, `reaching_tests.rs` and
+`reaching_contacts_tests.rs`. Step 3's `construction_qualification_test`, 98
+shards at every 5 nm on both PDKs, each placement drawn or its lack of a
+construction proved, and `opposing_joins_tests.rs`, the latch, the symmetries
+and PR #320's cases through production `draw_lowering` and `finish`, supersede
+them.
+
+Step 4b, a separate change after this one, retires the lowering's
+`Junction.joint` mark and its `j.piece` checks, which no expansion makes now.
 
 ## Decided
 

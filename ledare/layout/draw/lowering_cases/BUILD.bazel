@@ -1154,8 +1154,10 @@ rust_test(
 # expanded, lowered through production `draw_lowering` and finished: the
 # latch's wire at four offsets each way on each PDK, a `mirror_x` of two
 # pairs, a `half_turn` about a pair's own middle, which the lowering refuses,
-# and a `mirror_y` of four rows with paired columns on both sides. Medium: each case is placed,
-# expanded, lowered and finished, 24 of them.
+# a `mirror_y` of four rows with paired columns on both sides, and PR #320's
+# cramped neighbour of two marked straps stating `cuts = "two_x"`, each way
+# round, its cell checked by DRC. Medium: each case is placed, expanded,
+# lowered and finished, 28 of them, and four DRC runs.
 rust_test(
     name = "opposing_joins_test",
     size = "medium",
@@ -1164,9 +1166,9 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "opposing_joins_tests.rs",
-    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA,
+    data = _DATA + _PROGRAM_DATA + _EXPANSION_DATA + _DRC_DATA,
     edition = RUST_EDITION,
-    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV,
+    env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV | _DRC_ENV,
     deps = _JOINTS_DEPS + [
         "//ledare/layout/draw:draw_lowering_rust",
         "//ledare/layout/routing:constructions_rust",

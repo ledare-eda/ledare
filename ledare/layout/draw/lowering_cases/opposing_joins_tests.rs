@@ -10,13 +10,16 @@
 //! envelope, the upper strap right or left; a `mirror_x` of two pairs, each
 //! the other's image; a `half_turn` about a pair's own middle, its own
 //! image, which has no construction that is its own image there and which
-//! the lowering refuses; and PR #320's `mirror_y` of four rows with paired
+//! the lowering refuses; PR #320's `mirror_y` of four rows with paired
 //! columns on both sides, which the expansion's keeper rule refused and
-//! which draws now.
+//! which draws now; and PR #320's cramped neighbour, two marked straps
+//! stating `cuts = "two_x"` beside another net's strap, which its keeper
+//! rule refused one way round, and of which the lowering now takes the
+//! unobstructed strap's via, its cell clean by the repository's DRC.
 
 use std::ffi::OsStr;
 
-use expansion_cases::reaching::{self, diagram, straps};
+use expansion_cases::reaching::{self, diagram, straps, straps_of};
 use expansion_cases::{LoweredFixture, PDKS, PlacedFixture};
 use expansion_rust_proto::ledare::stick::Expanded;
 use lowering_rust_proto::ledare::lowering::Choices;
@@ -79,6 +82,15 @@ fn sites(expanded: &Expanded) -> Vec<String> {
 /// tagged by `label`: the alternative that the lowering chose of each site,
 /// by the site's name, and the constructions that the expansion made.
 fn drawn(label: &str, placed: PlacedFixture) -> (Vec<(String, String)>, Vec<String>) {
+    let (chosen, constructions, _) = drawn_whole(label, placed);
+    (chosen, constructions)
+}
+
+/// [`drawn`], and the finished drawing.
+fn drawn_whole(
+    label: &str,
+    placed: PlacedFixture,
+) -> (Vec<(String, String)>, Vec<String>, LoweredFixture) {
     let expanded =
         reaching::expanded(&placed).unwrap_or_else(|said| panic!("{label}: refused: {said}"));
     let constructions = expanded.constructions.clone();
@@ -99,7 +111,7 @@ fn drawn(label: &str, placed: PlacedFixture) -> (Vec<(String, String)>, Vec<Stri
         })
         .unwrap_or_default();
     finished(label, &mut lowered);
-    (chosen, constructions)
+    (chosen, constructions, lowered)
 }
 
 /// `lowered` finished as the drawing step finishes it: what the expansion
@@ -367,5 +379,182 @@ fn a_mirror_y_of_four_rows_with_paired_columns_on_both_sides_draws() {
         )
         .expect("an image");
         assert_eq!(image.to, chosen[1].1, "{label}: {chosen:?}");
+    }
+}
+
+/// The mandatory DRC violations of the cell that `lowered` drew, as the
+/// repository's decks find them (joints_tests.rs's `violations`).
+fn violations(lowered: &LoweredFixture, name: &str) -> i64 {
+    let tech = &lowered.inputs.tech;
+    let library = cell_rust_proto::ledare::Library {
+        cells: vec![draw_finishing::cell_message(name, &lowered.drawing.cell)],
+        top: name.into(),
+        pdk: tech.pdk().name.clone(),
+        ..Default::default()
+    };
+    let report = drc_cases::mandatory(drc_cases::violations(
+        tech,
+        &library,
+        name,
+        &drc_cases::program(),
+        &drc_cases::outputs(&tech.pdk().name),
+    ));
+    report.violations
+}
+
+/// The left edge of `shape`'s rectangle.
+fn left(shape: &cell_rust_proto::ledare::Shape) -> i64 {
+    shape.rect.as_option().map_or(0, |r| r.x0)
+}
+
+/// The middle of `shape`'s rectangle across x.
+fn middle(shape: &cell_rust_proto::ledare::Shape) -> i64 {
+    shape.rect.as_option().map_or(0, |r| (r.x0 + r.x1) / 2)
+}
+
+/// Rectangles drawn of a net, each with the via that owns it.
+type Owned = Vec<(String, cell_rust_proto::ledare::Rect)>;
+
+/// The cuts of "g" between metal 1 and metal 2 that `lowered` drew, each
+/// with its via, left to right; and the metal 1 that its vias drew, each
+/// with its via.
+fn vias_of_g(lowered: &LoweredFixture) -> (Owned, Owned) {
+    let on = |layer: &str| {
+        let mut found: Vec<_> = lowered
+            .drawn
+            .shapes
+            .iter()
+            .filter_map(|o| o.shape.as_option().map(|s| (o.owner.clone(), s)))
+            .filter(|(_, s)| s.layer == layer && s.net == "g")
+            .filter_map(|(owner, s)| s.rect.as_option().map(|r| (owner, r.clone())))
+            .collect();
+        found.sort_by_key(|(_, r)| r.x0);
+        found
+    };
+    let cuts = on("via1");
+    let pads = on("m1")
+        .into_iter()
+        .filter(|(owner, _)| cuts.iter().any(|(via, _)| via == owner))
+        .collect();
+    (cuts, pads)
+}
+
+#[test]
+fn a_cramped_neighbour_leaves_the_two_x_via_to_the_unobstructed_strap() {
+    // PR #320's cramped case (construction_qualification.rs's
+    // `Neighbour::Cramped`): both straps marked and stating `cuts =
+    // "two_x"`, and MH0's strap of "h" right of the lower one in its row,
+    // "h"'s track, to the cell's right edge, above "g"'s, so that its strap
+    // stands beside "g"'s track. PR #320's keeper rule drew its via at one
+    // strap alone, and refused the pair where that strap had no room. The
+    // site's lowering takes one via that both straps share, its two cuts
+    // side by side, whichever strap keeps it:
+    // - 260 nm apart, PR #320's, the upper strap right of the lower one and
+    //   left of it, with room at either strap;
+    // - the upper strap right of the lower one and near enough "h"'s that
+    //   its via, as wide as the one drawn, would stand nearer "h"'s strap
+    //   than metal 1's space (1000 nm on gf180mcuD, 900 nm on sky130A, under
+    //   where the qualification finds no construction): the lower strap's,
+    //   which the upper strap's escape reaches.
+    // Each cell passes the repository's DRC.
+    let tracks = "                h := track(wire(\"h\", gate(lower, \"h\"), to = [\"right\"], \
+                  pin = \"right\")),\n                \
+                  t := track(wire(\"g\", c, gate(upper, \"g\", cuts = \"two_x\"), \
+                  gate(lower, \"g\", cuts = \"two_x\"))),\n";
+    let text = diagram("MSA MG1", "MSB MG0 MH0", COLUMN, tracks, "", "");
+    let critical = ["MG0", "MG1"];
+    let devices = |(a, b): (i64, i64)| {
+        vec![
+            ("MSA", "bias", a),
+            ("MSB", "bias", b),
+            ("MG1", "g", 500),
+            ("MG0", "g", 500),
+            ("MH0", "h", 500),
+        ]
+    };
+    for pdk in PDKS {
+        // The rows, which the placement centres, MH0 in the lower one
+        // alone: the lower strap's place right of the upper one with the
+        // spacers even, from which the spacers move the upper strap.
+        let even = {
+            let tag = format!("cramped_{pdk}_even");
+            let block = reaching::block(pdk, &devices((500, 500)), &critical, &[]);
+            let placed = reaching::placed(&tag, pdk, &text, &block);
+            left(&straps(&placed.rows, "lower")[0].1) - left(&straps(&placed.rows, "upper")[0].1)
+        };
+        let near = if pdk == "gf180mcuD" { 1000 } else { 900 };
+        for (offset, upper_right, upper_keeps) in
+            [(260, true, true), (260, false, false), (near, true, false)]
+        {
+            let label = format!("{pdk} cramped two_x {offset} nm, upper right {upper_right}");
+            let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+            // The upper strap's move right of where it stands even, twice
+            // over in its spacer's length, as the row is centred.
+            let shift = even + if upper_right { offset } else { -offset };
+            let spacers = if shift >= 0 {
+                (500 + 2 * shift, 500)
+            } else {
+                (500, 500 - 2 * shift)
+            };
+            let block = reaching::block(pdk, &devices(spacers), &critical, &[]);
+            let placed = reaching::placed(&tag, pdk, &text, &block);
+            let (upper, lower) = (
+                straps(&placed.rows, "upper")[0].1.clone(),
+                straps(&placed.rows, "lower")[0].1.clone(),
+            );
+            let h = straps_of(&placed.rows, "lower", "h")[0].1.clone();
+            assert_eq!(
+                left(&upper) - left(&lower),
+                if upper_right { offset } else { -offset },
+                "{label}: the straps as placed"
+            );
+            assert!(left(&h) > left(&lower), "{label}: MH0 right of MG0");
+            let (chosen, constructions, lowered) = drawn_whole(&label, placed);
+            assert_eq!(constructions.len(), 1, "{label}: {constructions:?}");
+            let reach = match (upper_keeps, upper_right) {
+                (true, true) => "reach_upper_right",
+                (true, false) => "reach_upper_left",
+                (false, true) => "reach_lower_left",
+                (false, false) => "reach_lower_right",
+            };
+            assert_eq!(chosen.len(), 1, "{label}: {chosen:?}");
+            assert_eq!(chosen[0].1, reach, "{label}: {chosen:?}");
+            // One via of "g", its two cuts side by side along x, centred
+            // over the keeping strap.
+            let (cuts, pads) = vias_of_g(&lowered);
+            assert_eq!(cuts.len(), 2, "{label}: {cuts:?}");
+            assert_eq!(cuts[0].0, cuts[1].0, "{label}: one via: {cuts:?}");
+            assert_eq!(
+                (cuts[0].1.y0, cuts[0].1.y1),
+                (cuts[1].1.y0, cuts[1].1.y1),
+                "{label}: side by side: {cuts:?}"
+            );
+            assert!(cuts[0].1.x1 < cuts[1].1.x0, "{label}: {cuts:?}");
+            let keeping = if upper_keeps { &upper } else { &lower };
+            assert!(
+                ((cuts[0].1.x0 + cuts[1].1.x1) / 2 - middle(keeping)).abs() <= 5,
+                "{label}: over the keeping strap {:?}: {cuts:?}",
+                keeping.rect
+            );
+            if !upper_keeps && upper_right {
+                // The via's metal 1, moved over the upper strap, would
+                // stand nearer "h"'s strap, beside the track, than metal
+                // 1's space.
+                let (_, pad) = &pads[0];
+                let half = (pad.x1 - pad.x0) / 2;
+                let space = lowered.inputs.tech.space("m1", None).expect("m1's space");
+                let r = h.rect.as_option().expect("h's strap");
+                assert!(
+                    r.y0 < pad.y1 && pad.y0 < r.y1,
+                    "{label}: h's strap {r:?} beside the via's metal 1 {pad:?}"
+                );
+                assert!(
+                    middle(&upper) + half + space > r.x0,
+                    "{label}: room for the via at the upper strap, h's strap at {}",
+                    r.x0
+                );
+            }
+            assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
+        }
     }
 }

@@ -11915,27 +11915,28 @@ area, the cramped neighbour with `cuts = "two_x"`, a `mirror_y` with paired
 columns), and each fix added a rule (the proposal's "Why"). An aligned pair
 stays an unconditional shared via, outside the catalogue, though the proposal's
 `aligned` alternative would take it: one via over both fits by the lowering's
-own rule of an escape's place, so the expansion guesses nothing, and opening
-every aligned pair of every block as a site moved eight block goldens on
-2026-12-10 and failed a size variant of `miller_ota` in the site path's proof
-(two vias of one rail's net, as cuts of an array), for no drawing that didn't
-draw before, as no block has a facing pair that isn't aligned; the lowering's
-objective could prefer two vias of two cuts to one of one, which a later step
-may open where it measures a gain. A construction's vias land on the run, so the
-lowering keeps the room of each one's G13 end pad on both sides of it, as it may
-stand anywhere between the landing's ends, which the old reach's kept via, a
-stop within its run, didn't need: two wires of different nets on one track
-ending at facing pairs, as the uncontacted NAND's on gf180mcuD, may find no room
-for both, which the old rule drew. The lowering keeping a landed via's rooms
-where its escape holds it (the proposal's step 4b) lifts it. *Rejected:* a
-declarative table of PDK formulas for when to take which construction (the same
-drift); retrying a failed lowering with another construction (several slow
-solves, ambiguous failures, no coordination of neighbouring pairs); keywords
-that name a construction in the diagram (offsets follow from sizing and the PDK,
-so a diagram would be `pdk()`-conditional); pairing by any window overlap
-instead of by nearest (several joins of one row near one of the other's would
-each claim it); and opening a site of a pair whose image is plain (symmetry
-would pair a choice with a fixed via).
+own rule of an escape's place, so the expansion guesses nothing, and no block
+has a facing pair that isn't aligned, so a site of every aligned pair would add
+its alternatives' binaries to every block's solve for no drawing that didn't
+draw before, and would move block goldens (eight, measured on 2026-12-10); the
+lowering's objective could prefer two vias of two cuts to one of one, which a
+later step may open where it measures a gain. A construction's vias land on the
+run, so the lowering keeps the room of each one's G13 end pad on both sides of
+it, as it may stand anywhere between the landing's ends, which the old reach's
+kept via, a stop within its run, didn't need. Two sites' pads, cuts and rooms on
+one layer are held apart by one order of each pair of objects (site_orders.rs's
+`cross_held`; internal/site_lowering.md, "Pipeline overview"), so two wires of
+different nets on one track ending at facing pairs, as the uncontacted NAND's on
+gf180mcuD, draw with the rows as near as with the NAND's contact kept
+(`uncontacted_refusals_test`). *Rejected:* a declarative table of PDK formulas
+for when to take which construction (the same drift); retrying a failed lowering
+with another construction (several slow solves, ambiguous failures, no
+coordination of neighbouring pairs); keywords that name a construction in the
+diagram (offsets follow from sizing and the PDK, so a diagram would be
+`pdk()`-conditional); pairing by any window overlap instead of by nearest
+(several joins of one row near one of the other's would each claim it); and
+opening a site of a pair whose image is plain (symmetry would pair a choice with
+a fixed via).
 
 **A contact's image under a symmetry statement is the partner net's contact at
 its mirror place as the rows place them, on its layer, its window the same
