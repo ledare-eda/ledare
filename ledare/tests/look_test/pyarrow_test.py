@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A look's tables read with PyArrow, through `@ledare//ledare/spec/look:tables`
-(proposals/looks.md, step 5): the block and the PDK that they state, each
-table as PyArrow reads it, with its columns' types, a plot's table by its
-file and its columns' units, and each plot of a call."""
+(proposals/looks.md, steps 5 and 6): the block and the PDK that they state,
+each table as PyArrow reads it, with its columns' types, a plot's table by
+its file and its columns' units, each plot of a call, and a capture's
+devices."""
 
 import sys
 import unittest
@@ -45,6 +46,8 @@ class PyArrowTest(unittest.TestCase):
                 ("warm", "keyed_statistic/1/nominal/0", None, "measured"),
                 ("figures", "keyed_statistic/0/nominal/0", None, "measured"),
                 ("figures", "keyed_statistic/2/nominal/0", None, "measured"),
+                ("sits", "keyed_statistic/1/nominal/0", None, "measured"),
+                ("listed", "keyed_statistic/2/nominal/0", None, "measured"),
                 ("samples", "statistic/0/currents/2", 3, "measured"),
                 ("samples", "statistic/0/currents/6", 7, "measured"),
             ],
@@ -52,7 +55,7 @@ class PyArrowTest(unittest.TestCase):
 
     def test_figures_hold_each_fields_value_and_unit(self) -> None:
         figures = tables().figures.to_pylist()
-        self.assertEqual(len(figures), 5)
+        self.assertEqual(len(figures), 7)
         self.assertEqual({f["field"] for f in figures}, {'currents["VA"]'})
         self.assertEqual({(f["kind"], f["unit"]) for f in figures}, {("quantity", "A")})
 
@@ -76,12 +79,35 @@ class PyArrowTest(unittest.TestCase):
         self.assertEqual(len(found), 1)
         row, table = found[0]
         self.assertEqual(
-            (row["role"], row["seed"], row["file"]), ("op", 7, "plots/2.arrow")
+            (row["role"], row["seed"], row["file"]), ("op", 7, "plots/3.arrow")
         )
         assert table is not None
         self.assertEqual(table.column_names, ["i(VA)"])
         found = tables().plots_of("figures", "keyed_statistic/0/nominal/0")
         self.assertEqual([(row["file"], table) for row, table in found], [(None, None)])
+
+    def test_a_capture_is_a_plot_of_one_row_and_its_devices_have_units(self) -> None:
+        [(row, capture)] = tables().plots_of("sits", "keyed_statistic/1/nominal/0")
+        self.assertEqual(
+            (row["role"], row["analysis"], row["rows"]), ("capture", None, 1)
+        )
+        assert capture is not None
+        self.assertEqual(capture.column_names, ["v(a)", "i(VA)"])
+        self.assertEqual(capture["v(a)"].to_pylist(), [1.0])
+        devices = tables().devices
+        self.assertEqual(devices.schema.field("value").type, pa.float64())
+        self.assertEqual(
+            [
+                (d["device"], d["card"], d["class"], d["quantity"], d["unit"])
+                for d in devices.to_pylist()
+                if d["query"] == "sits"
+            ],
+            [
+                ("DUT/R1", "DUT.R1", "resistor", "i", "A"),
+                ("DUT/R1", "DUT.R1", "resistor", "v", "V"),
+                ("VA", "VA", "source", "i", "A"),
+            ],
+        )
 
     def test_a_plot_outside_the_tables_is_refused(self) -> None:
         for file in ("", "/etc/hosts", "../calls.arrow"):

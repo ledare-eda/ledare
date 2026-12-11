@@ -3,8 +3,9 @@
 
 """A look's tables as PyArrow tables (proposals/looks.md, step 5; "PyArrow"),
 for a project's own Python targets and for the scripts that a look's
-`<name>_python` runs: `calls.arrow`, `figures.arrow` and `plots.arrow`, and
-each plot's table, `plots/<n>.arrow`, as `plots.arrow`'s `file` names it.
+`<name>_python` runs: `calls.arrow`, `figures.arrow`, `plots.arrow` and
+`devices.arrow`, and each plot's table, `plots/<n>.arrow`, as `plots.arrow`'s
+`file` names it.
 
 Each file is mapped, not copied, as Ledare's own readers map a plot, so a
 table's columns are views of the file. What a calculator does with a column
@@ -25,9 +26,9 @@ import pyarrow as pa
 import pyarrow.ipc as ipc
 
 # The metadata keys of the tables' schemas and of their fields: the block's
-# label and the PDK, of `calls.arrow`, `figures.arrow` and `plots.arrow`;
-# and a field's unit, of a plot's column and of a quantity's column of
-# `calls.arrow`.
+# label and the PDK, of `calls.arrow`, `figures.arrow`, `plots.arrow` and
+# `devices.arrow`; and a field's unit, of a plot's column and of a quantity's
+# column of `calls.arrow`.
 BLOCK = b"ledare.look.block"
 PDK = b"ledare.look.pdk"
 UNIT = b"ledare.waveforms.unit"
@@ -60,8 +61,16 @@ class Tables:
     # extracted it.
     figures: pa.Table
     # A row for each plot of each call: its stage, its simulation, its
-    # analysis and its role, its seed, its session, its rows and its file.
+    # analysis and its role, its seed, its session, its rows and its file;
+    # of a query of the bias point, each simulation's capture, of role
+    # `capture` and no analysis.
     plots: pa.Table
+    # A row for each quantity of each device that each capture of a query of
+    # the bias point lists: its call, stage, simulation and seed, the device
+    # by its schematic path where it is the block's, its card, piece and
+    # class, and the quantity, its value and its unit (proposals/looks.md,
+    # step 6). No row of a look without such a query.
+    devices: pa.Table
 
     @property
     def block(self) -> str:
@@ -113,6 +122,7 @@ def open_tables(directory: str | os.PathLike[str]) -> Tables:
         calls=read_table(path / "calls.arrow"),
         figures=read_table(path / "figures.arrow"),
         plots=read_table(path / "plots.arrow"),
+        devices=read_table(path / "devices.arrow"),
     )
 
 

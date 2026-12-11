@@ -15,9 +15,10 @@ measurement type does, so a look can't change a verdict.
 Today a look reads **what a test of the block's spec simulated**, out of the
 block's own spec pool. It plans nothing and solves nothing of its own: with the
 block's check built, building a look runs no simulation. Use it to see the
-waveform that a figure was read of, a Monte Carlo sample's cycles, or every
-condition's figures side by side. Reading an activity of sign-off, the operating
-point that every simulation keeps, and a pool of the look's own come later
+waveform that a figure was read of, a Monte Carlo sample's cycles, every
+condition's figures side by side, or where the circuit sits: the operating point
+that every simulation keeps, with each device's quantities. Reading an activity
+of sign-off and a pool of the look's own come later
 ([Not available yet](#not-available-yet)).
 
 A look reads and tables what was simulated. It doesn't measure: whatever reads
@@ -110,12 +111,13 @@ canonical text keeps:
 | `measure = "cycles"` | One of the test's measures, by the label that the test gives it. Without it, each. |
 | `columns = [v("outp"), ...]` | What each exported plot's table holds. Without it, no plot's table. |
 | `window = (start, stop)` | The range of a transient's time or an AC analysis's frequency that a plot's table keeps. |
+| `keep_bias_point = True` | The operating point that each simulation kept, in place of its analyses' plots ([The bias point](#the-bias-point)). |
 | `seeds = [17]` | Which samples of each Monte Carlo population are kept. |
 | `doc = "..."` | The question that the query answers. |
 
-The format also reads `activity`, `simulate`, `conditions`, `keep_bias_point`
-and `named`, and `<name>_check` checks them; building the tables refuses each,
-naming the query, until it is built ([Not available yet](#not-available-yet)).
+The format also reads `activity`, `simulate`, `conditions` and `named`, and
+`<name>_check` checks them; building the tables refuses each, naming the query,
+until it is built ([Not available yet](#not-available-yet)).
 
 A look's words, `look`, `query`, `v` and `i` among them, are refused in a bench
 and a spec. A spec still refuses a test with no expectations: a question without
@@ -290,6 +292,55 @@ exported whole.
 A formula at the top of the file can give a window's ends:
 `period = r().clock_period`, then `window = (period, 2 * period)`.
 
+### The bias point
+
+Every simulation keeps an operating point after its analyses
+([simulations.md](simulations.md#what-every-simulation-keeps-of-its-operating-point)).
+`keep_bias_point = True` exports it in place of the analyses' plots: where the
+circuit sits, with each device's quantities.
+
+<!-- example: bias.look -->
+
+```python
+look(
+    queries = {
+        "bias": query(
+            test = "decisions",
+            where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("DUT/tail"), v("outp")],
+            keep_bias_point = True,
+            doc = """
+                Where the comparator sits at that condition, and each device's quantities there.
+            """,
+        ),
+    },
+)
+```
+
+- **It is a plot of one row with no axis for each simulation and seed**, of role
+  `capture` and of no analysis in `plots.arrow`. A call of several simulations
+  has several. Here the one call's capture has `v(DUT/tail)` at 1.99 V and
+  `v(outp)` at 3.3 V.
+- **It holds more nets than an analysis's plot**: the fixture's nets and
+  sources, and every net inside the block that the deck could name, before
+  layout each but those whose path is too long for ngspice, after layout the
+  schematic's nets that the extraction kept a node of. So `v("DUT/tail")` needs
+  no probe here, where the decisions' plots refuse it. A term that the capture
+  doesn't hold is refused when the tables are written, by its name;
+  `<name>_check` can't prove it.
+- **`devices.arrow`** has each quantity of each device that the capture lists
+  ([The tables](#the-tables)): here 12 of each of the StrongARM's 15 MOSFETs,
+  and each source's current. `DUT/M0`, the tail's, has a `vgs` of 0 V and a
+  `vds` of 1.99 V: the clock is low at its DC value, so the comparator is
+  precharged and its tail is off.
+- **It is not time 0 of a transient.** It is solved at the sources' DC values,
+  after the analyses, at the tolerance of the last of them.
+- **Where its operating point wasn't found**, which fails no session, the
+  capture's row is there with NaN in each column, as a plot's table holds no
+  null, and `devices.arrow` has none of its devices.
+- **Without columns**, a query of the bias point gives its calls, their figures
+  and `devices.arrow`, and no plot's table. A window keeps a capture whole.
+
 ## The target
 
 ```starlark
@@ -356,20 +407,22 @@ conditions matches a call that the pool runs; each term, a net or a source of
 the fixture or a path that the block's schematic has; and, against the first
 planning round of the block's spec pool before layout, that each call's
 simulations save each term inside the block, and that the window is of each
-transient's or AC analysis's axis.
+transient's or AC analysis's axis; of a query of the bias point, neither, as it
+reads the capture.
 
 What it can't prove the tables' action holds when the look is built, each by the
-query's name: a window outside what a plot stored, a term or a window of what a
-search plans after its first stage, the terms and the window of a query after
-layout of a test that the round before layout doesn't plan, as the StrongARM's
-`gradient`, and a path that only the extracted netlist has, a piece of a wire,
-which `<name>_check` names as left there.
+query's name: a term that a capture doesn't hold, a window outside what a plot
+stored, a term or a window of what a search plans after its first stage, the
+terms and the window of a query after layout of a test that the round before
+layout doesn't plan, as the StrongARM's `gradient`, and a path that only the
+extracted netlist has, a piece of a wire, which `<name>_check` names as left
+there.
 
 ## The tables
 
 `<name>` is a directory of Arrow IPC files. The schema's metadata of
-`calls.arrow`, `figures.arrow` and `plots.arrow` states the block,
-`ledare.look.block`, as `//blocks/strongarm:strongarm`, and the PDK,
+`calls.arrow`, `figures.arrow`, `plots.arrow` and `devices.arrow` states the
+block, `ledare.look.block`, as `//blocks/strongarm:strongarm`, and the PDK,
 `ledare.look.pdk`. A quantity's column states its unit in its field's metadata,
 `ledare.waveforms.unit`. Values are the solver's doubles; nothing is thinned.
 
@@ -379,6 +432,7 @@ which `<name>_check` names as left there.
 | `figures.arrow` | Field of each measured call's result. |
 | `plots.arrow` | Plot of each exported call. |
 | `plots/<n>.arrow` | Row of one stored plot, in one query's columns and window. |
+| `devices.arrow` | Quantity of each device that a capture lists, of a query of the bias point. |
 
 **`calls.arrow`.** Its key is the query and the call.
 
@@ -416,8 +470,8 @@ waveform that it was read of.
 | `query`, `call` | The call. |
 | `stage` | The stage of the call's search, from 0. |
 | `simulation` | The simulation's place among the call's simulations of that stage. |
-| `analysis` | The analysis's place among the simulation's. |
-| `role` | `tran`, `ac`, `dc`, `op`, `noise` or `noise_totals`. |
+| `analysis` | The analysis's place among the simulation's, or null of a capture. |
+| `role` | `tran`, `ac`, `dc`, `op`, `noise` or `noise_totals`, or `capture`, the operating point that a simulation kept, of a query of the bias point. |
 | `seed` | The plot's Monte Carlo seed, or null. |
 | `session` | Its solver session's digest. |
 | `rows` | Its rows, within the query's window. |
@@ -434,12 +488,26 @@ Its Arrow fields are named so:
 | A transient's | `time` | `v(out)` |
 | An AC analysis's, complex | `real(frequency)`, `imag(frequency)` | `real(v(out))`, `imag(v(out))` |
 | A DC sweep's | `sweep` | `v(out)` |
-| An operating point's | none | `v(out)` |
+| An operating point's, or a capture's | none | `v(out)` |
 
 Every vector of a complex plot is two fields, its real and its imaginary parts,
 its axis too, whose imaginary part is 0: read an AC plot's frequency as
 `plot["real(frequency)"]`. Within a query, calls that read one stored plot in
 one range of rows name one file. Two queries never share one.
+
+**`devices.arrow`.** A row for each quantity of each device that each capture of
+a query of the bias point lists, none of a look without one.
+
+| Column | Holds |
+| -- | -- |
+| `query`, `call` | The call. |
+| `stage`, `simulation`, `seed` | The capture's simulation, as `plots.arrow` gives it. |
+| `device` | The schematic's path inside the block under test, `DUT/M1` or `DUT/X1/MN`, where the device is the block's, after layout as the layout places it; else its card, `VDD`. |
+| `card`, `piece` | The card that ngspice built it of, `DUT.M1`, and the piece of the card that a PDK's cell builds, or null. After layout one schematic device may be several cards, its fingers. |
+| `class` | `mosfet`, `resistor`, `capacitor`, `diode`, `source` or `other`. |
+| `quantity` | ngspice's word: of a MOSFET `id`, `vgs`, `vds`, `vbs`, `vth`, `vdsat`, `gm`, `gds`, `gmbs`, `cgg`, `cgs` and `cgd`; of a diode `id`, `vd`, `gd` and `cd`; of a source `i` or `v`. |
+| `value` | Its value, or null where the device has none. |
+| `unit` | Its unit: `A`, `V`, `S` or `F`. |
 
 ## Reading the tables
 
@@ -476,7 +544,7 @@ a project's own Python targets:
 from ledare.spec.look.tables import open_tables, unit
 
 tables = open_tables(directory)
-tables.calls, tables.figures, tables.plots  # pyarrow.Table, each mapped
+tables.calls, tables.figures, tables.plots, tables.devices  # pyarrow.Table, each mapped
 tables.block, tables.pdk  # what the metadata states
 plot = tables.plot("plots/0.arrow")  # a plot's table, by plots.arrow's file
 unit(plot, "v(outp)")  # "V"
@@ -709,8 +777,6 @@ refuses each, naming the query, until it is built:
   target's `plans` and `simulation_stages`: other conditions, another instance
   of a measurement, `altered(...)`, or a net inside the block that the type
   doesn't probe.
-- **The operating point that every simulation keeps**, `keep_bias_point = True`,
-  with each device's quantities in `devices.arrow`.
 - **Choosing plots by their simulations' names**, `named = [...]`, and the name
   in `plots.arrow`. A type may already name the simulations that it plans
   ([measurement_types.md](measurement_types.md#a-type)), as the StrongARM's
@@ -732,7 +798,7 @@ And these aren't read by the file at all yet:
 ## Things to know
 
 - **A look reads what a pool saved and no more**: the fixture's nets and sources
-  and the type's probes.
+  and the type's probes, and of the bias point what the capture kept.
 - **A look can't change an analysis**: its stimulus, stop and step are the
   type's.
 - **A look of the extracted netlist builds the block's layout, LVS and
