@@ -28,11 +28,16 @@ package(
 # package's writers; and of a query of the bias point, each simulation's
 # capture, its terms and its listing's devices joined to the schematic by
 # `sim_capture`, which the verification view reads too (proposals/looks.md,
-# step 6). It links the runner's crate, which no pool's planning links back,
-# so that an edit of it runs no pool again.
+# step 6); and of an activity's query, its calls and its terms by what the
+# electromigration pool's first round publishes of its entries, which names
+# no planner of a PDK's (step 7). It links the runner's crate, which no
+# pool's planning links back, so that an edit of it runs no pool again.
 rust_library(
     name = "look_rust",
     srcs = [
+        "activities.rs",
+        "activities_tests.rs",
+        "activity_rows.rs",
         "bias.rs",
         "calls.rs",
         "calls_tests.rs",
@@ -55,6 +60,7 @@ rust_library(
         "//ledare/pdk:pdk_rust_proto",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
+        "//ledare/signoff/electromigration:entries_rust_proto",
         "//ledare/sim:capture",
         "//ledare/sim:index_rust_proto",
         "//ledare/sim:result_rust_proto",
@@ -82,6 +88,7 @@ rust_binary(
     deps = [
         ":look_rust",
         "//ledare:build_decode_rust",
+        "//ledare/signoff/electromigration:entries_rust_proto",
         "//ledare/sim:index_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/spec/format",

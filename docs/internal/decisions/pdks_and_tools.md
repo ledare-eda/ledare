@@ -533,24 +533,27 @@ planner plans, the pool publishes in a format of the framework's, so that the
 reader runs no planner: the electromigration check's pool publishes which
 conditions each stored entry stands for and each path's vector
 (signoff/electromigration/entries.proto; signoff.md, "A sign-off pool of a check
-of a layout plans, simulates and reads one stored entry ..."), which a look
-reads through `SimulationsInfo.entries` (proposals/looks.md, step 7).
-*Rejected:* a finalizer macro that every BUILD file of Ledare's called,
-`non_test_python`, gathering the package's files for one test (the user,
-2026-11-05: a call in every BUILD file is brittle, and its name unclear); a list
-of the files, or of the fixtures, by hand (each new one needs an entry, and a
-stale one passes unseen); the files that the programs reach from a few roots
-(rules_index.py, which only a test loads, is out of their reach); a check of the
-names in code against a central `pdks.bzl` list (a new PDK would still edit code
-for its data); the DRC action given the PDK's end pads' guideline (every DRC
-would rerun on an edit of the sign-off file, which only its readers load);
-filename heuristics for skipping Rust test files in `rust_library` `srcs`
-(fragile and misses un-gated helpers compiled into production; crate-root
-traversal skipping `#[cfg(test)]` follows Rust's actual module graph); a
-`propagation_predicate` skipping external repositories, `*_test` rules, or
-`sessions_solve` by rule kind (Bazel forbids combining `propagation_predicate`
-with `apply_to_generating_rules = True`, external repositories can reference
-main repository PDK targets, and rule-kind skips hide non-`testonly` or `data`
+of a layout plans, simulates and reads one stored entry ..."), which a look's
+tables and its `<name>_plan` read through `SimulationsInfo.entries`, linking the
+message's crate alone (ledare/spec/look/activities.rs; proposals/looks.md, step
+7; specs.md, "An activity's query reads the block's electromigration pool
+through what its first round publishes of its entries, ..."). *Rejected:* a
+finalizer macro that every BUILD file of Ledare's called, `non_test_python`,
+gathering the package's files for one test (the user, 2026-11-05: a call in
+every BUILD file is brittle, and its name unclear); a list of the files, or of
+the fixtures, by hand (each new one needs an entry, and a stale one passes
+unseen); the files that the programs reach from a few roots (rules_index.py,
+which only a test loads, is out of their reach); a check of the names in code
+against a central `pdks.bzl` list (a new PDK would still edit code for its
+data); the DRC action given the PDK's end pads' guideline (every DRC would rerun
+on an edit of the sign-off file, which only its readers load); filename
+heuristics for skipping Rust test files in `rust_library` `srcs` (fragile and
+misses un-gated helpers compiled into production; crate-root traversal skipping
+`#[cfg(test)]` follows Rust's actual module graph); a `propagation_predicate`
+skipping external repositories, `*_test` rules, or `sessions_solve` by rule kind
+(Bazel forbids combining `propagation_predicate` with
+`apply_to_generating_rules = True`, external repositories can reference main
+repository PDK targets, and rule-kind skips hide non-`testonly` or `data`
 dependencies; resetting `//ledare/sim/sessions:which` via `pdk_names_runtime`
 keeps full-repo analysis bounded without skipping propagation); putting
 `cfg = "exec"` on `_descriptors` (drops target-configuration `select()`s on

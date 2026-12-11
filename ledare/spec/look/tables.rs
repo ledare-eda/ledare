@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A look's tables of its test's queries (proposals/looks.md, step 4; "The
-//! tables"), and of its queries that simulate, of its own pool (step 8): a
-//! directory of Arrow IPC files, the metadata of `calls.arrow`,
+//! tables"), of its queries that simulate, of its own pool (step 8), and of
+//! its activities' queries, of the block's electromigration pool (step 7,
+//! activity_rows.rs): a directory of Arrow IPC files, the metadata of `calls.arrow`,
 //! `figures.arrow` and `plots.arrow` stating the block and the PDK. A plot's
 //! table, `plots/<n>.arrow`, states neither, as `waveforms_write` writes a
 //! plot's schema's metadata alone, and an edit of it would simulate every
@@ -13,11 +14,13 @@
 //! - `calls.arrow`, a row for each call that a query exports, keyed by the
 //!   query and the call's id, `<test>/<index>/<measure>/<sample>`, or of a
 //!   query that simulates `<query>/<index>/<measure>/<sample>`, as its pool
-//!   plans it (`spec_lowered`): its pool, `spec` or the look's own, `look`,
-//!   and its netlist, its test, none of a query that simulates, its
-//!   measure, its condition as the spec or the query writes it and as its
-//!   pool simulated it, its seed, and its status, `measured` or `refused`,
-//!   with the error's words;
+//!   plans it (`spec_lowered`), or of an activity's `<activity>/<index>`:
+//!   its pool, `spec`, the look's own, `look`, or `electromigration`, and
+//!   its netlist, its test, none but of a test's query, its measure, none of
+//!   an activity's, its activity, none but of an activity's, its condition
+//!   as the spec, the query or the use writes it and as its pool simulated
+//!   it, its seed, and its status, `measured` or `refused`, with the
+//!   error's words;
 //! - `figures.arrow`, a row for each field of each measured call's result,
 //!   as `spec_fields` walks it: its path as a spec writes it, its
 //!   kind, its value, a quantity's number and unit, a number, a boolean as
@@ -59,11 +62,13 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
+use entries_rust_proto::ledare::ElectromigrationEntries;
+use entries_rust_proto::ledare::electromigration_entries::Stored as Entry;
 use pdk_rust_proto::ledare::Pdk;
 use spec_fields::leaves;
 use spec_fixtures::conditions::Condition;
 use spec_fixtures::load::Loaded;
-use spec_format::model::{Look, Spec, query};
+use spec_format::model::{Look, Spec};
 use spec_format::{At, Formulas};
 use spec_runner::figures::{ExpectedResults, decode_result};
 use spec_runner::results::Opened;
@@ -73,6 +78,7 @@ use waveforms_table::{Column, Table, Values, write_table};
 use waveforms_write::{Plot, Vector, write_columns};
 
 use crate::Fault;
+use crate::activities::{ActivityCall, ChosenActivity, Published, published, unpublished};
 use crate::calls::{Call, Chosen, gradient};
 use crate::pool::Stored;
 use crate::terms::{Term, Window, terms, unsaved, window};
@@ -96,23 +102,94 @@ pub struct Given<'a> {
     pub look_file: &'a str,
 }
 
-/// A row of `calls.arrow`.
+/// A row of `calls.arrow`: a test's call, of the spec's pool, a call of a
+/// query that simulates, of the look's own, or an activity's, of the
+/// electromigration pool.
 struct CallRow<'c> {
     query: String,
-    call: &'c Call,
-    /// Whether it is of the look's own pool.
-    own: bool,
+    id: &'c str,
+    /// Its pool: `spec`, `look` or `electromigration`.
+    pool: &'static str,
+    /// Its netlist: `schematic` or `extracted`; an activity's is always the
+    /// schematic-level circuit, which no extraction gives.
+    netlist: &'static str,
+    /// Its test, of a test's query alone.
+    test: Option<&'c str>,
+    /// Its measure, by its label; none of an activity's.
+    measure: Option<&'c str>,
+    /// Its activity, of an activity's query alone.
+    activity: Option<&'c str>,
+    /// Its condition's place: in the test's full list, among the query's
+    /// conditions, or among the activity's in the pool.
+    index: usize,
+    /// Its place in its measure's population; none of an activity's.
+    sample: Option<usize>,
+    written: &'c Condition,
+    simulated: &'c Condition,
+    seed: Option<u32>,
     error: Option<String>,
 }
 
+impl<'c> CallRow<'c> {
+    /// The row of `call`, of `query`, of the look's own pool where `own`,
+    /// else of the spec's, of the extracted netlist where `extracted`;
+    /// `refused` with `error`'s words where it has one.
+    fn of_call(
+        query: &str,
+        call: &'c Call,
+        own: bool,
+        extracted: bool,
+        error: Option<String>,
+    ) -> CallRow<'c> {
+        CallRow {
+            query: query.to_string(),
+            id: &call.id,
+            pool: if own { "look" } else { "spec" },
+            netlist: if extracted { "extracted" } else { "schematic" },
+            // A query that simulates reads no test of the spec's.
+            test: (!own).then_some(call.test.as_str()),
+            measure: Some(&call.measure),
+            activity: None,
+            index: call.index,
+            sample: Some(call.sample),
+            written: &call.written,
+            simulated: &call.simulated,
+            seed: call.seed,
+            error,
+        }
+    }
+
+    /// The row of `call`, an activity's, of `query`.
+    fn of_activity(query: &str, call: &'c ActivityCall) -> CallRow<'c> {
+        CallRow {
+            query: query.to_string(),
+            id: &call.id,
+            pool: "electromigration",
+            netlist: "schematic",
+            test: None,
+            measure: None,
+            activity: Some(&call.activity),
+            index: call.index,
+            sample: None,
+            written: &call.written,
+            simulated: &call.simulated,
+            seed: None,
+            error: None,
+        }
+    }
+}
+
 /// What the pools that a look's queries read stored: the spec's, of its
-/// test's queries, none of a look that reads no test, and the look's own,
-/// of its queries that simulate, none of a look that plans none; and what
-/// its queries that simulate are lowered to (`spec_lowered`), whose
-/// measures declare the results that its own pool's calls extract.
+/// test's queries, none of a look that reads no test, the look's own, of
+/// its queries that simulate, none of a look that plans none, and the
+/// electromigration pool, of its activities' queries, with what its first
+/// round published of its entries, none of a look that reads no activity;
+/// and what its queries that simulate are lowered to (`spec_lowered`),
+/// whose measures declare the results that its own pool's calls extract.
 pub struct Pools<'p> {
     pub spec: Option<Stored>,
     pub own: Option<Stored>,
+    pub electromigration: Option<(Stored, &'p ElectromigrationEntries)>,
     pub lowered: &'p Spec,
 }
 
@@ -163,14 +240,17 @@ struct Files<'o> {
 }
 
 /// The tables of `look`'s queries, `chosen` with their calls
-/// (`calls::chosen_calls`): of `loaded`'s spec's tests, of what the spec's
-/// pool stored, and of its queries that simulate, of what the look's own
-/// stored, each of `pools`, written into `out`; or every fault, each at its
-/// query.
+/// (`calls::chosen_calls`) and `activities` with theirs
+/// (`activities::chosen_activities`): of `loaded`'s spec's tests, of what
+/// the spec's pool stored, of its queries that simulate, of what the look's
+/// own stored, and of its activities' queries, of what the electromigration
+/// pool stored, each of `pools`, written into `out`; or every fault, each
+/// at its query.
 pub fn tables(
     look: &Look,
     loaded: &Loaded,
     chosen: &[Chosen],
+    activities: &[ChosenActivity],
     pools: &Pools,
     given: &Given,
     out: &Path,
@@ -234,6 +314,29 @@ pub fn tables(
             Err(why) => faults.extend(why),
         }
     }
+    for asked in activities {
+        let Some((stored, entries)) = &pools.electromigration else {
+            faults.push((
+                At::of(&asked.query.place),
+                format!(
+                    "query {}: its target reads no electromigration pool: add \"electromigration\" to reads",
+                    asked.query.name
+                ),
+            ));
+            continue;
+        };
+        let found = activity_rows::rows(
+            asked, loaded, stored, entries, given, pdk, &formulas, &mut files,
+        );
+        match found {
+            Ok((call_rows, plot_rows, device_rows)) => {
+                calls.extend(call_rows);
+                plotted.extend(plot_rows);
+                devices.extend(device_rows);
+            }
+            Err(why) => faults.extend(why),
+        }
+    }
     if !faults.is_empty() {
         return Err(faults);
     }
@@ -241,15 +344,10 @@ pub fn tables(
         ("ledare.look.block".to_string(), given.block.to_string()),
         ("ledare.look.pdk".to_string(), given.pdk.to_string()),
     ];
-    let netlist = if given.extracted {
-        "extracted"
-    } else {
-        "schematic"
-    };
     let written = [
         (
             "calls.arrow",
-            calls_table(&calls, netlist).map_err(|why| vec![(None, why)])?,
+            calls_table(&calls).map_err(|why| vec![(None, why)])?,
         ),
         ("figures.arrow", figures_table(&figures)),
         ("plots.arrow", plots_table(&plotted)),
@@ -266,22 +364,19 @@ pub fn tables(
     Ok(())
 }
 
-/// Each fault of a query that asks what isn't built yet: an activity's and a
-/// simulation's name.
+/// Each fault of a query that asks what isn't built yet: a simulation's
+/// name.
 fn unbuilt(look: &Look) -> Vec<Fault> {
     let mut faults = Vec::new();
     for asked in &look.queries {
-        let place = At::of(&asked.place);
-        let mut refuse = |why: &str| faults.push((place, format!("query {}: {why}", asked.name)));
-        if let Some(query::Source::Activity(_)) = &asked.source {
-            refuse(
-                "an activity's query has no tables yet, as the electromigration pool doesn't publish which conditions each stored entry stands for (proposals/looks.md, step 7)",
-            );
-        }
         if !asked.named.is_empty() {
-            refuse(
-                "named keeps the simulations that their types name, and no type names its simulations yet (proposals/looks.md, step 10)",
-            );
+            faults.push((
+                At::of(&asked.place),
+                format!(
+                    "query {}: named keeps the simulations that their types name, and no type names its simulations yet (proposals/looks.md, step 10)",
+                    asked.name
+                ),
+            ));
         }
     }
     faults
@@ -358,12 +453,13 @@ fn query_rows<'c>(
             }
             Err(why) => Some(why),
         };
-        calls.push(CallRow {
-            query: name.clone(),
+        calls.push(CallRow::of_call(
+            name,
             call,
-            own: asked.own,
+            asked.own,
+            given.extracted,
             error,
-        });
+        ));
         let window = match window(query, &call.written, loaded, formulas, given.look_file, pdk) {
             Ok(window) => window,
             Err(why) => return Err(vec![fault(format!("at call {}, {why}", call.id))]),
@@ -384,8 +480,9 @@ fn query_rows<'c>(
             let dut = dut_of(loaded, asked, &call.measure);
             for (stage, place, simulated) in &every {
                 let read = Reading {
-                    call,
+                    call: &call.id,
                     own: asked.own,
+                    entry: None,
                     stage: *stage,
                     place: *place,
                     simulated,
@@ -416,8 +513,9 @@ fn query_rows<'c>(
         }
         for (stage, place, simulated) in &every {
             let read = Reading {
-                call,
+                call: &call.id,
                 own: asked.own,
+                entry: None,
                 stage: *stage,
                 place: *place,
                 simulated,
@@ -473,10 +571,16 @@ fn dut_of(loaded: &Loaded, asked: &Chosen, measure: &str) -> String {
 
 /// What a query reads of one simulation of a call.
 struct Reading<'r> {
-    call: &'r Call,
+    /// The call's id.
+    call: &'r str,
     /// Whether the call is of the look's own pool, of a query that
     /// simulates.
     own: bool,
+    /// Of an activity's call, what the electromigration pool published of
+    /// its stored entry, by which its terms inside the block are found
+    /// (`activities::published`); none of any other call's, whose terms are
+    /// found by the term alone (`Term::label`).
+    entry: Option<&'r Entry>,
     stage: u32,
     /// The simulation's place among the call's simulations of its stage.
     place: usize,
@@ -490,7 +594,7 @@ impl Reading<'_> {
     fn named(&self) -> String {
         format!(
             "call {}'s simulation {} of stage {}",
-            self.call.id, self.place, self.stage
+            self.call, self.place, self.stage
         )
     }
 
@@ -528,7 +632,7 @@ impl Reading<'_> {
             let role = role(analysis).map_err(|why| format!("{}: {why}", self.named()))?;
             let row = |role: &'static str, rows_of: usize, file: Option<String>| PlotRow {
                 query: query.to_string(),
-                call: self.call.id.clone(),
+                call: self.call.to_string(),
                 stage: self.stage,
                 simulation: self.place,
                 analysis: Some(index),
@@ -652,31 +756,27 @@ impl Reading<'_> {
         files: &mut Files,
     ) -> Result<String, String> {
         let stored = plot.vectors();
-        let mut indices = Vec::new();
+        // Each column's vector, by its index in the plot; none of the
+        // testbench's ground, which no vector holds.
+        let mut indices: Vec<Option<usize>> = Vec::new();
         let mut vectors = Vec::new();
         if matches!(role, "tran" | "ac" | "dc") {
             let axis = stored
                 .first()
                 .ok_or_else(|| format!("{}: its {role} plot has no vectors", self.named()))?;
-            indices.push(0);
+            indices.push(Some(0));
             vectors.push(axis.clone());
         }
         for term in self.columns {
-            let label = term.label(labels).map_err(|why| {
-                // Of a net inside the block, what the look can do of it,
-                // in any stage, as the check says it of the first.
-                let save = if term.inside() {
-                    format!("; {}", unsaved(self.own))
-                } else {
-                    String::new()
-                };
-                format!(
-                    "{} saves no {}: {why}; its type probes {}{save}",
-                    self.named(),
-                    term.column(),
-                    probes(self.simulated)
-                )
-            })?;
+            let Some(label) = self.label(term, labels)? else {
+                indices.push(None);
+                vectors.push(Vector {
+                    name: term.column(),
+                    kind: "voltage".to_string(),
+                    unit: "V".to_string(),
+                });
+                continue;
+            };
             let index = plot.last(label).ok_or_else(|| {
                 format!(
                     "{}'s {role} plot has no vector {label}, which {} reads",
@@ -684,7 +784,7 @@ impl Reading<'_> {
                     term.column()
                 )
             })?;
-            indices.push(index);
+            indices.push(Some(index));
             vectors.push(Vector {
                 name: term.column(),
                 kind: stored[index].kind.clone(),
@@ -693,6 +793,16 @@ impl Reading<'_> {
         }
         let mut columns: Vec<Vec<f64>> = Vec::new();
         for &index in &indices {
+            let Some(index) = index else {
+                // The ground, 0 V at each row, of each part of a complex
+                // plot.
+                let zeros = vec![0.0; range.1 - range.0];
+                if plot.complex() {
+                    columns.push(zeros.clone());
+                }
+                columns.push(zeros);
+                continue;
+            };
             match plot
                 .vector(index)
                 .map_err(|why| format!("{}: {}", self.named(), why.0))?
@@ -718,6 +828,69 @@ impl Reading<'_> {
             .map_err(|error| format!("{}: {error}", path.display()))?;
         Ok(name)
     }
+}
+
+impl<'r> Reading<'r> {
+    /// The label of `term`'s vector in the simulation's plots, of its
+    /// bindings, `labels`: of a term inside the block of an activity's call,
+    /// that of what its stored entry publishes of its path, a net of its
+    /// metered testbench or a terminal's meter, none of a net on the
+    /// testbench's ground, which no vector holds and which is 0 V; of any
+    /// other term, its own (`Term::label`); or why the simulation saves
+    /// none.
+    fn label<'l>(&self, term: &Term, labels: &'l Labels) -> Result<Option<&'l str>, String> {
+        let Some(entry) = self.entry else {
+            return term.label(labels).map(Some).map_err(|why| {
+                // Of a net inside the block, what the look can do of it,
+                // in any stage, as the check says it of the first.
+                let save = if term.inside() {
+                    format!("; {}", unsaved(self.own))
+                } else {
+                    String::new()
+                };
+                format!(
+                    "{} saves no {}: {why}; its type probes {}{save}",
+                    self.named(),
+                    term.column(),
+                    probes(self.simulated)
+                )
+            });
+        };
+        let found = if term.inside() {
+            match published(entry, term) {
+                Some(Published::Net(net)) if grounded(self.simulated, net) => return Ok(None),
+                Some(Published::Net(net)) => labels.net(net),
+                Some(Published::Source(source)) => labels.source(source),
+                None => Err(unpublished(entry, term)),
+            }
+        } else if term.word == spec_format::VOLTAGE {
+            labels.net(&term.name)
+        } else {
+            labels.source(&term.name)
+        };
+        found
+            .map(Some)
+            .map_err(|why| format!("{} saves no {}: {why}", self.named(), term.column()))
+    }
+}
+
+/// Whether `net` is a ground of `simulated`'s testbench, a port of its top
+/// module's of the ground's role, which no simulation's vector holds, as the
+/// compile program binds none (ledare/toolbox/ngspice/compile/bindings.rs).
+fn grounded(simulated: &Simulated, net: &str) -> bool {
+    use circuit_rust_proto::ledare::port::Role;
+    let Some(bench) = simulated.fixture.testbench.as_option() else {
+        return false;
+    };
+    bench
+        .modules
+        .iter()
+        .find(|module| module.name == bench.top)
+        .is_some_and(|top| {
+            top.ports
+                .iter()
+                .any(|port| port.name == net && port.role.as_known() == Some(Role::GROUND))
+        })
 }
 
 /// The probes of `simulated`, as a message lists them.
@@ -764,9 +937,9 @@ fn rows_of<'s>(slices: impl Iterator<Item = &'s [f64]>, range: (usize, usize)) -
 /// its temperature in degC, its supply as a fraction of the nominal, each
 /// axis of the block's own of `axes`, in the unit that each names, and its
 /// gradient.
-fn condition_columns(
-    rows: &[CallRow],
-    of: impl Fn(&Call) -> &Condition,
+fn condition_columns<'c>(
+    rows: &[CallRow<'c>],
+    of: impl Fn(&CallRow<'c>) -> &'c Condition,
     prefix: &str,
     axes: &BTreeMap<String, String>,
 ) -> Result<Vec<Column>, String> {
@@ -776,7 +949,7 @@ fn condition_columns(
             &named("corner"),
             Values::Strings(
                 rows.iter()
-                    .map(|row| Some(of(row.call).corner.clone()))
+                    .map(|row| Some(of(row).corner.clone()))
                     .collect(),
             ),
         ),
@@ -784,37 +957,25 @@ fn condition_columns(
             &named("passive_corner"),
             Values::Strings(
                 rows.iter()
-                    .map(|row| Some(of(row.call).passive_corner.clone()))
+                    .map(|row| Some(of(row).passive_corner.clone()))
                     .collect(),
             ),
         ),
         Column::new(
             &named("temperature"),
-            Values::Numbers(
-                rows.iter()
-                    .map(|row| Some(of(row.call).temperature_c))
-                    .collect(),
-            ),
+            Values::Numbers(rows.iter().map(|row| Some(of(row).temperature_c)).collect()),
         )
         .with(UNIT, "degC"),
         Column::new(
             &named("supply"),
-            Values::Numbers(
-                rows.iter()
-                    .map(|row| Some(of(row.call).supply_scale))
-                    .collect(),
-            ),
+            Values::Numbers(rows.iter().map(|row| Some(of(row).supply_scale)).collect()),
         )
         .with(UNIT, "1"),
     ];
     for (axis, unit) in axes {
         let mut values = Vec::with_capacity(rows.len());
         for row in rows {
-            let value = match of(row.call)
-                .values
-                .iter()
-                .find(|(found, _, _)| found == axis)
-            {
+            let value = match of(row).values.iter().find(|(found, _, _)| found == axis) {
                 Some((_, value, from)) => Some(
                     quantity::convert(*value, from, unit)
                         .map_err(|error| format!("axis {axis}: {error}"))?,
@@ -827,19 +988,19 @@ fn condition_columns(
     }
     columns.push(Column::new(
         &named("gradient"),
-        Values::Strings(rows.iter().map(|row| gradient(of(row.call))).collect()),
+        Values::Strings(rows.iter().map(|row| gradient(of(row))).collect()),
     ));
     Ok(columns)
 }
 
 /// `calls.arrow` of `rows`, each of a pool on `netlist`, the spec's or the
 /// look's own.
-fn calls_table(rows: &[CallRow], netlist: &str) -> Result<Table, String> {
+fn calls_table(rows: &[CallRow]) -> Result<Table, String> {
     // Each axis of the block's own that a call's condition names, in the
     // unit that it first names it in.
     let mut axes: BTreeMap<String, String> = BTreeMap::new();
     for row in rows {
-        for condition in [&row.call.written, &row.call.simulated] {
+        for condition in [row.written, row.simulated] {
             for (name, _, unit) in &condition.values {
                 axes.entry(name.clone()).or_insert_with(|| unit.clone());
             }
@@ -849,45 +1010,35 @@ fn calls_table(rows: &[CallRow], netlist: &str) -> Result<Table, String> {
         |of: &dyn Fn(&CallRow) -> Option<String>| Values::Strings(rows.iter().map(of).collect());
     let mut columns = vec![
         Column::new("query", strings(&|row| Some(row.query.clone()))),
-        Column::new("call", strings(&|row| Some(row.call.id.clone()))),
-        Column::new(
-            "pool",
-            strings(&|row| Some(if row.own { "look" } else { "spec" }.to_string())),
-        ),
-        Column::new("netlist", strings(&|_| Some(netlist.to_string()))),
-        // A query that simulates reads no test of the spec's.
-        Column::new(
-            "test",
-            strings(&|row| (!row.own).then(|| row.call.test.clone())),
-        ),
-        Column::new("measure", strings(&|row| Some(row.call.measure.clone()))),
+        Column::new("call", strings(&|row| Some(row.id.to_string()))),
+        Column::new("pool", strings(&|row| Some(row.pool.to_string()))),
+        Column::new("netlist", strings(&|row| Some(row.netlist.to_string()))),
+        Column::new("test", strings(&|row| row.test.map(str::to_string))),
+        Column::new("measure", strings(&|row| row.measure.map(str::to_string))),
+        Column::new("activity", strings(&|row| row.activity.map(str::to_string))),
         Column::new(
             "index",
-            Values::Integers(rows.iter().map(|row| Some(row.call.index as i64)).collect()),
+            Values::Integers(rows.iter().map(|row| Some(row.index as i64)).collect()),
         ),
         Column::new(
             "sample",
             Values::Integers(
                 rows.iter()
-                    .map(|row| Some(row.call.sample as i64))
+                    .map(|row| row.sample.map(|sample| sample as i64))
                     .collect(),
             ),
         ),
     ];
-    columns.extend(condition_columns(rows, |call| &call.written, "", &axes)?);
+    columns.extend(condition_columns(rows, |row| row.written, "", &axes)?);
     columns.extend(condition_columns(
         rows,
-        |call| &call.simulated,
+        |row| row.simulated,
         "simulated_",
         &axes,
     )?);
     columns.push(Column::new(
         "seed",
-        Values::Integers(
-            rows.iter()
-                .map(|row| row.call.seed.map(i64::from))
-                .collect(),
-        ),
+        Values::Integers(rows.iter().map(|row| row.seed.map(i64::from)).collect()),
     ));
     columns.push(Column::new(
         "status",
@@ -1022,6 +1173,8 @@ fn devices_table(rows: &[DeviceRow]) -> Table {
     }
 }
 
+#[path = "activity_rows.rs"]
+mod activity_rows;
 #[path = "bias.rs"]
 mod bias;
 

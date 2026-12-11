@@ -4,6 +4,7 @@
 load("@rules_python//python:py_test.bzl", "py_test")
 load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/spec/look:look.bzl", "ledare_look")
+load("//ledare/tests/look_test:look_test.bzl", "look_draws_nothing_test")
 load("//LICENSES:lint.bzl", "license_check")
 
 # A look of a real block (proposals/looks.md, step 4; "A worked exploration",
@@ -124,6 +125,58 @@ py_test(
     data = [
         ":shared",
         ":shared_plan",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
+# Leg 6 of the worked exploration, its first half, "Read what sign-off
+# simulated" (proposals/looks.md, step 7): the StrongARM's activity
+# `positive_at_0_8_of_supply`, which draws the most, at ff, out of its
+# electromigration pool, with an output, the tail inside the block and the
+# current into M1's drain, which the pool's metered testbench saves. Its
+# check reads nothing of the pool and draws nothing; with the pool built,
+# building its tables runs no `LedareSimulate`, as they read what the pool
+# stored. Its plan builds the pool's first round, which reads the layout's
+# circuit, and solves nothing.
+ledare_look(
+    name = "heaviest",
+    src = "heaviest.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    reads = ["electromigration"],
+)
+
+# Its check draws nothing, though the block's pool of activities reads the
+# layout's circuit: it reads the block under test before layout alone.
+look_draws_nothing_test(
+    name = "heaviest_draws_nothing_test",
+    checked = ":heaviest_check",
+    expected = ["LedareBlockUnderTest"],
+    target_under_test = ":heaviest_check",
+)
+
+# The tables hold a row for each condition of the use at ff, those that
+# differ only in their passive corner sharing a plot, each plot stored from
+# two of its greatest steps before its last period, and the current into
+# M1's drain in ngspice's sign; and the plan lists the same calls, each
+# with its stored entry. Seconds once the pool is built.
+py_test(
+    name = "heaviest_test",
+    size = "small",
+    srcs = ["heaviest_test.py"],
+    args = [
+        "$(rlocationpath :heaviest)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+        "$(rlocationpath :heaviest_plan)",
+    ],
+    data = [
+        ":heaviest",
+        ":heaviest_plan",
         "//ledare/sim/waveforms:table_dump",
         "//ledare/sim/waveforms:waveforms_dump",
     ],

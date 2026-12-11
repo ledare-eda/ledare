@@ -15,11 +15,16 @@
 //! look check ... [--spliced] [--first-simulations=PATH]
 //!     [--own-first-simulations=PATH] --out=PATH
 //! look plan ... [--first-simulations=PATH] [--own-first-simulations=PATH
-//!     --own-first-compiled=PATH --check-first-compiled=PATH] --out=PATH
+//!     --own-first-compiled=PATH --check-first-compiled=PATH]
+//!     [--electromigration-entries=PATH
+//!     --electromigration-first-simulations=PATH] --out=PATH
 //! look tables ... [--manifest=PATH --compiled=PATH... --simulations=PATH...
 //!     --results=SET=DIR... --extracted=PATH]
 //!     [--own-manifest=PATH --own-compiled=PATH... --own-simulations=PATH...
 //!     --own-results=SET=DIR... --own-extracted=PATH]
+//!     [--electromigration-manifest=PATH --electromigration-compiled=PATH...
+//!     --electromigration-simulations=PATH...
+//!     --electromigration-results=SET=DIR... --electromigration-entries=PATH]
 //!     --block-label=LABEL --pdk=NAME --out=DIR
 //! ```
 //!
@@ -40,16 +45,22 @@
 //!   that it leaves to the look's tables.
 //! - `plan`, `<name>_plan`'s, writes `--out`, a listing of each query's
 //!   calls of the first planning round of the pool that it reads, the
-//!   spec's or the look's own, and of the look's own pool's sessions of
-//!   that round, by its index (`--own-first-compiled`), each with whether
-//!   the index of the block's spec pool's first round of the same netlist
-//!   (`--check-first-compiled`) holds it too.
+//!   spec's, the look's own or the electromigration pool, of whose first
+//!   round it is given what it published of its entries
+//!   (`--electromigration-entries`), and of the look's own pool's sessions
+//!   of that round, by its index (`--own-first-compiled`), each with
+//!   whether the index of the block's spec pool's first round of the same
+//!   netlist (`--check-first-compiled`) holds it too.
 //! - `tables`, `<name>`'s, writes the tables of the look's queries into the
 //!   directory `--out`: of its test's queries, of the spec's pool that
 //!   `--manifest`, `--compiled`, `--simulations`, `--results` and
 //!   `--extracted` give, none of a look whose target reads no spec pool;
-//!   and of its queries that simulate, of its own pool, which the same
-//!   flags give, each `--own-...`, none of a look that plans none.
+//!   of its queries that simulate, of its own pool, which the same flags
+//!   give, each `--own-...`, none of a look that plans none; and of its
+//!   activities' queries, of the electromigration pool, each
+//!   `--electromigration-...`, which extracts nothing, with what its first
+//!   round published of its entries, none of a look that reads no
+//!   activity.
 //!
 //! Each writes each diagnostic to stderr where it fails, and exits 1.
 
@@ -58,14 +69,15 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use buffa::Message;
+use entries_rust_proto::ledare::ElectromigrationEntries;
 use index_rust_proto::ledare::sim::Compiled;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::load::{Block, Text};
 use spec_format::{MeasurementType, Sources};
-use spec_look::PoolFiles;
 use spec_look::tables::Given;
+use spec_look::{ElectromigrationFiles, PoolFiles};
 
-const USAGE: &str = "usage: look check|plan|tables --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--test=test_<name> ...] [--unsimulated=<kind> ...] [--defer-layout] [--layout] [--spliced] [--first-simulations=PATH] [--own-first-simulations=PATH] [--own-first-compiled=PATH --check-first-compiled=PATH] [--manifest=PATH --compiled=PATH ... --simulations=PATH ... --results=SET=DIR ... --extracted=PATH] [--own-manifest=PATH --own-compiled=PATH ... --own-simulations=PATH ... --own-results=SET=DIR ... --own-extracted=PATH] [--block-label=LABEL --pdk=NAME] --out=PATH";
+const USAGE: &str = "usage: look check|plan|tables --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--test=test_<name> ...] [--unsimulated=<kind> ...] [--defer-layout] [--layout] [--spliced] [--first-simulations=PATH] [--own-first-simulations=PATH] [--own-first-compiled=PATH --check-first-compiled=PATH] [--manifest=PATH --compiled=PATH ... --simulations=PATH ... --results=SET=DIR ... --extracted=PATH] [--own-manifest=PATH --own-compiled=PATH ... --own-simulations=PATH ... --own-results=SET=DIR ... --own-extracted=PATH] [--electromigration-entries=PATH --electromigration-first-simulations=PATH] [--electromigration-manifest=PATH --electromigration-compiled=PATH ... --electromigration-simulations=PATH ... --electromigration-results=SET=DIR ...] [--block-label=LABEL --pdk=NAME] --out=PATH";
 
 /// The flags that every command takes.
 const COMMON: &[&str] = &[
@@ -318,6 +330,8 @@ fn plan_command(arguments: &[String]) -> Result<(), Vec<String>> {
             "--own-first-simulations",
             "--own-first-compiled",
             "--check-first-compiled",
+            "--electromigration-entries",
+            "--electromigration-first-simulations",
         ],
         &[],
     )
@@ -347,6 +361,24 @@ fn plan_command(arguments: &[String]) -> Result<(), Vec<String>> {
             )));
         }
     };
+    // The electromigration pool's first round, what it published of its
+    // entries and its stage's simulations, both or neither.
+    let entries: Option<ElectromigrationEntries> =
+        optional_decoded(&flags, "--electromigration-entries").map_err(one)?;
+    let em_simulations: Option<StageSimulations> =
+        optional_decoded(&flags, "--electromigration-first-simulations").map_err(one)?;
+    let activities = match (&entries, &em_simulations) {
+        (Some(entries), Some(simulations)) => Some(spec_look::ActivityRound {
+            entries,
+            simulations,
+        }),
+        (None, None) => None,
+        _ => {
+            return Err(one(format!(
+                "--electromigration-entries and --electromigration-first-simulations are given together: {USAGE}"
+            )));
+        }
+    };
     let out = flags.one("--out").map_err(one)?;
     let listing = spec_look::plan(
         look,
@@ -357,6 +389,7 @@ fn plan_command(arguments: &[String]) -> Result<(), Vec<String>> {
         &pool(&flags),
         round.as_ref(),
         own,
+        activities,
     )?;
     write(out, &listing)
 }
@@ -376,6 +409,11 @@ fn tables_command(arguments: &[String]) -> Result<(), Vec<String>> {
             "--own-simulations",
             "--own-results",
             "--own-extracted",
+            "--electromigration-manifest",
+            "--electromigration-compiled",
+            "--electromigration-simulations",
+            "--electromigration-results",
+            "--electromigration-entries",
             "--block-label",
             "--pdk",
         ],
@@ -386,8 +424,17 @@ fn tables_command(arguments: &[String]) -> Result<(), Vec<String>> {
     let (look, bench, spec) = files.texts();
     // A look that reads no test's pool is given none, and one that plans
     // none no pool of its own.
-    let stored = pool_files(&flags, "--").map_err(one)?;
-    let own_stored = pool_files(&flags, "--own-").map_err(one)?;
+    let stored = pool_files(&flags, "--", true).map_err(one)?;
+    let own_stored = pool_files(&flags, "--own-", true).map_err(one)?;
+    // The electromigration pool, which extracts nothing, of a look that
+    // reads an activity.
+    let electromigration = match pool_files(&flags, "--electromigration-", false).map_err(one)? {
+        Some(pool) => Some(ElectromigrationFiles {
+            pool,
+            entries: PathBuf::from(flags.one("--electromigration-entries").map_err(one)?),
+        }),
+        None => None,
+    };
     let sources = sources(&flags).map_err(one)?;
     let selection = pool(&flags);
     let given = Given {
@@ -409,6 +456,7 @@ fn tables_command(arguments: &[String]) -> Result<(), Vec<String>> {
             sources,
             stored,
             own_stored,
+            electromigration,
             &given,
             Path::new(out),
         )
@@ -416,10 +464,11 @@ fn tables_command(arguments: &[String]) -> Result<(), Vec<String>> {
 }
 
 /// The files of a pool that `flags` give, each flag of `prefix`, `--` of the
-/// spec's pool and `--own-` of the look's own: its `manifest`, each stage's
-/// `compiled` index and `simulations`, its `results` by set and its
+/// spec's pool, `--own-` of the look's own and `--electromigration-` of the
+/// electromigration pool: its `manifest`, each stage's `compiled` index and
+/// `simulations`, its `results` by set and, where it `extracts`, its
 /// `extracted` calls; none where it gives no manifest.
-fn pool_files(flags: &Flags, prefix: &str) -> Result<Option<PoolFiles>, String> {
+fn pool_files(flags: &Flags, prefix: &str, extracts: bool) -> Result<Option<PoolFiles>, String> {
     let flag = |name: &str| format!("{prefix}{name}");
     let Some(manifest) = flags.optional(&flag("manifest"))? else {
         return Ok(None);
@@ -447,7 +496,11 @@ fn pool_files(flags: &Flags, prefix: &str) -> Result<Option<PoolFiles>, String> 
         compiled: paths("compiled"),
         simulations: paths("simulations"),
         results,
-        extracted: PathBuf::from(flags.one(&flag("extracted"))?),
+        extracted: if extracts {
+            Some(PathBuf::from(flags.one(&flag("extracted"))?))
+        } else {
+            None
+        },
     }))
 }
 

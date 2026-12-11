@@ -47,13 +47,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use buffa::MessageField;
 
 use super::{Checker, FixtureFacts, Owned, Scope, at, converts};
+use crate::axes::TestAxes;
 use crate::diagnostic::{At, Diagnostic, File, listed};
 use crate::expression::{CURRENT, VOLTAGE};
 use crate::formulas::{Expanded, Formulas, read_in_bench, read_in_look};
 use crate::model::{
-    Altered, Bench, Formula, Instance, Look, Query, Reference, Simulate, Spec, Test, formula,
-    query, simulated,
+    Altered, Bench, Conditions, Formula, Instance, Look, Query, Reference, Simulate, Spec, Test,
+    formula, query, simulated,
 };
+use crate::names::OWN_AXES;
 use crate::read::{bare, simulated_name};
 use crate::roles::ElementKind;
 use crate::schema::Schema;
@@ -404,6 +406,9 @@ impl Checker<'_> {
                 Some(Err(Some((place, why)))) => self.error(file, place, why),
                 Some(Ok(expanded)) => {
                     self.swept_once(name, &expanded);
+                    if kind == Kind::Activity {
+                        self.use_axes(name, &expanded, written);
+                    }
                 }
                 _ => {}
             }
@@ -515,6 +520,17 @@ impl Checker<'_> {
                     );
                     continue;
                 }
+                // An activity's one plot is its transient's.
+                if kind == Kind::Activity && !converts(&unit, "s") {
+                    self.error(
+                        file,
+                        at(&bound.place),
+                        format!(
+                            "query {name} reads an activity, whose plot is its transient's, and a window of a transient is of its time, in s, where this is in {unit}"
+                        ),
+                    );
+                    continue;
+                }
                 units.push(unit);
             }
             if let [start, stop] = units.as_slice()
@@ -531,6 +547,37 @@ impl Checker<'_> {
             // A window reads no axis of the block's own that a check holds.
             self.reads.clear();
         }
+    }
+
+    /// That `expanded`, the `where` of an activity's query `name`, as
+    /// `written`, names no axis of the block's own: an activity's calls are
+    /// at its block's use's conditions, which state the condition's own axes
+    /// alone, so a `where` that names another matches none of them.
+    fn use_axes(&mut self, name: &str, expanded: &Expanded, written: &Conditions) {
+        let axes = TestAxes::of(expanded);
+        let own: BTreeSet<&String> = axes
+            .assigned
+            .values()
+            .chain(
+                axes.axes
+                    .iter()
+                    .filter(|axis| !OWN_AXES.contains(&axis.as_str())),
+            )
+            .chain(&axes.partial)
+            .collect();
+        if own.is_empty() {
+            return;
+        }
+        let place = written.axes.first().and_then(|axis| at(&axis.place));
+        self.error(
+            File::Look,
+            place,
+            format!(
+                "query {name}'s where chooses by {}, which an activity's conditions don't state: they are its block's use's, of {}",
+                listed(&own.into_iter().collect::<Vec<_>>()),
+                listed(OWN_AXES)
+            ),
+        );
     }
 
     /// That `term`, a column's bare term of `word`, `written` as the look

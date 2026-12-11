@@ -172,6 +172,13 @@ const PLANS: Sources = Sources {
     postlayout: false,
 };
 
+const ACTIVITIES: Sources = Sources {
+    spec: false,
+    electromigration: true,
+    plans: false,
+    postlayout: false,
+};
+
 // ---------------------------------------------------------------------------
 // Reading and printing.
 // ---------------------------------------------------------------------------
@@ -317,6 +324,12 @@ fn a_query_states_one_source_and_the_keywords_that_its_source_takes() {
         )),
         [
             "look:3:43: measure keeps one of a test's measures, by its label: a query that simulates lists its measures in simulate, and an activity's has none"
+        ]
+    );
+    assert_eq!(
+        read_refusals(&of_one("query(activity = \"swinging\", seeds = [3])")),
+        [
+            "look:3:43: seeds keep samples of a Monte Carlo population, and an activity's calls are of none: the electromigration pool simulates each activity once at each condition of the block's use"
         ]
     );
     assert_eq!(
@@ -797,6 +810,46 @@ fn a_window_is_of_a_plots_axis() {
         one(
             "query(test = \"response\", window = (q(\"1 Hz\"), q(\"1 MHz\")))",
             SPEC_ONLY
+        ),
+        Vec::<String>::new()
+    );
+    // An activity's one plot is its transient's.
+    assert_eq!(
+        one(
+            "query(activity = \"swinging\", window = (q(\"1 Hz\"), q(\"1 MHz\")))",
+            ACTIVITIES
+        ),
+        [
+            "look:3:53: query q reads an activity, whose plot is its transient's, and a window of a transient is of its time, in s, where this is in Hz",
+            "look:3:64: query q reads an activity, whose plot is its transient's, and a window of a transient is of its time, in s, where this is in MHz",
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(activity = \"swinging\", window = (q(\"1 ns\"), q(\"2 ns\")))",
+            ACTIVITIES
+        ),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_activitys_where_chooses_by_the_axes_of_its_blocks_use() {
+    // Its calls are at the use's conditions, which state the condition's own
+    // axes alone.
+    assert_eq!(
+        one(
+            "query(activity = \"swinging\", where = corners(\"ff\") * sweep(\"common_mode\", q(\"0.4 V\")))",
+            ACTIVITIES
+        ),
+        [
+            "look:3:51: query q's where chooses by common_mode, which an activity's conditions don't state: they are its block's use's, of corner, passive_corner, temperature and supply"
+        ]
+    );
+    assert_eq!(
+        one(
+            "query(activity = \"swinging\", where = corners(\"ff\") * temperatures(125) + passive_corners(\"ll\") * supplies(1.1))",
+            ACTIVITIES
         ),
         Vec::<String>::new()
     );

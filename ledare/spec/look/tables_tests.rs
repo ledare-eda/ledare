@@ -20,6 +20,8 @@ use spec_runner::compile;
 use stages_testing::{Plot, Pool, Session, ac, bound, simulation, simulations, tran};
 use waveforms_read::Waveforms;
 
+use entries_rust_proto::ledare::electromigration_entries::Stored as Entry;
+
 use super::bias::DeviceRow;
 use super::{Files, PlotRow, Reading, plots_table, rows_of, unbuilt};
 use crate::calls::Call;
@@ -151,7 +153,8 @@ fn read_of(
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
     let reading = Reading {
-        call: &call,
+        call: &call.id,
+        entry: None,
         own,
         stage: 0,
         place: 0,
@@ -257,7 +260,8 @@ fn a_plots_table_is_its_axis_and_its_columns_within_the_window() {
     let call = call();
     let columns = [term("out")];
     let reading = Reading {
-        call: &call,
+        call: &call.id,
+        entry: None,
         own: false,
         stage: 0,
         place: 0,
@@ -401,7 +405,8 @@ fn capture_of(
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
     let reading = Reading {
-        call: &call,
+        call: &call.id,
+        entry: None,
         own: false,
         stage: 0,
         place: 0,
@@ -623,5 +628,266 @@ fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
     assert_eq!(
         column.values,
         Values::Integers(vec![Some(0), Some(1), None])
+    );
+}
+
+/// What an activity's stored entry publishes, `bench/0` of activity
+/// `swing`: the tail, the ground's port of the block, M1's drain both as a
+/// net and as a terminal, and a net that the simulation doesn't save.
+fn activity_entry() -> Entry {
+    use entries_rust_proto::ledare::electromigration_entries::{Path, path};
+    let net = |path: &str, net: &str| Path {
+        path: path.to_string(),
+        vector: Some(path::Vector::Net(net.to_string())),
+        ..Default::default()
+    };
+    Entry {
+        id: "bench/0".to_string(),
+        activity: "swing".to_string(),
+        paths: vec![
+            net("DUT/M1.d", "DUT.M1.d"),
+            net("DUT/lost", "DUT.lost"),
+            net("DUT/tail", "DUT.tail"),
+            net("DUT/vss", "gnd"),
+            Path {
+                path: "DUT/M1.d".to_string(),
+                vector: Some(path::Vector::Source("VMETERED0_d".to_string())),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+/// The stored entry `bench/0` of an activity's metered testbench, whose
+/// ground is its port `gnd`: a transient of 0 to 2 ns, its output `outp`,
+/// the tail `DUT.tail`, M1's drain's net `DUT.M1.d` and its meter's
+/// current, and of its capture each's first value, each bound in the
+/// stage's index as the compile program binds a testbench's own nets and
+/// sources, the ground none.
+fn activity_stored(name: &str) -> (Stored, std::path::PathBuf) {
+    use circuit_rust_proto::ledare::{Port, port};
+    let root = scratch(name);
+    let mut pool = Pool::new(&root);
+    let times = [0.0, 1e-9, 2e-9];
+    let (outp, tail, drain, current) = (
+        [1.8, 1.7, 1.6],
+        [0.5, 0.4, 0.3],
+        [0.9, 0.8, 0.7],
+        [1e-6, -2e-6, 3e-6],
+    );
+    let fixture = compile::Fixture {
+        testbench: MessageField::some(Package {
+            top: "metered".to_string(),
+            modules: vec![Module {
+                name: "metered".to_string(),
+                ports: vec![Port {
+                    name: "gnd".to_string(),
+                    role: port::Role::GROUND.into(),
+                    ..Default::default()
+                }],
+                body: Some(module::Body::Netlist(Box::new(Netlist {
+                    nets: ["gnd", "outp", "DUT.tail", "DUT.M1.d", "DUT.lost"]
+                        .iter()
+                        .map(|net| net.to_string())
+                        .collect(),
+                    ..Default::default()
+                }))),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let point = |values: &[f64; 3]| vec![values[0]];
+    pool.stage(
+        simulations(&[("bench/0", fixture, simulation(&[tran()], &[]))]),
+        vec![Session {
+            capture: Some(Plot::real(
+                "op",
+                &[
+                    ("v(outp)", &point(&outp)),
+                    ("v(xtail)", &point(&tail)),
+                    ("v(xm1d)", &point(&drain)),
+                    ("i(vmeter)", &point(&current)),
+                ],
+            )),
+            devices: vec![Devices {
+                name: "0_devices".to_string(),
+                solved: true,
+                devices: vec![listed(&["METERED0"], "", "mosfet", &[("id", Some(1e-6))])],
+                ..Default::default()
+            }],
+            ..Session::of(vec![Plot::real(
+                "tran",
+                &[
+                    ("time", &times),
+                    ("v(outp)", &outp),
+                    ("v(xtail)", &tail),
+                    ("v(xm1d)", &drain),
+                    ("i(vmeter)", &current),
+                ],
+            )])
+        }],
+    );
+    pool.compiled_mut()[0].bindings[0] = Bindings {
+        nets: vec![
+            bound(&["outp"], &["outp"]),
+            bound(&["DUT.tail"], &["xtail"]),
+            bound(&["DUT.M1.d"], &["xm1d"]),
+            bound(&["DUT.lost"], &["xlost"]),
+        ],
+        sources: vec![bound(&["VMETERED0_d"], &["vmeter"])],
+        ..Default::default()
+    };
+    (
+        Stored {
+            invocations: BTreeMap::new(),
+            stages: pool.stages(),
+            extracted: BTreeMap::new(),
+        },
+        root,
+    )
+}
+
+/// The reading of the activity's call `swing/2`, of its stored entry's
+/// simulation, of `columns`; with what it writes into its directory.
+fn activity_read<T>(
+    name: &str,
+    columns: &[Term],
+    read: impl FnOnce(&Reading, &Stored, &mut Files) -> T,
+) -> (T, std::path::PathBuf) {
+    let (stored, root) = activity_stored(name);
+    let simulated = stored.stages.simulated(0, 0).expect("the simulation");
+    let entry = activity_entry();
+    let reading = Reading {
+        call: "swing/2",
+        own: false,
+        entry: Some(&entry),
+        stage: 0,
+        place: 0,
+        simulated: &simulated,
+        columns,
+        window: None,
+    };
+    let directory = root.join("plots");
+    std::fs::create_dir_all(&directory).expect("the plots' directory");
+    let mut files = Files {
+        directory: &directory,
+        next: 0,
+    };
+    (read(&reading, &stored, &mut files), directory)
+}
+
+fn current(name: &str) -> Term {
+    Term {
+        word: "i",
+        name: name.to_string(),
+    }
+}
+
+#[test]
+fn an_activitys_terms_are_what_its_stored_entry_publishes_of_their_paths() {
+    // A fixture's net, a net inside the block, M1's drain as a net and as
+    // the current into its terminal, which the word tells apart, and the
+    // ground, which no vector holds, at 0 V.
+    let columns = [
+        term("outp"),
+        term("DUT/tail"),
+        term("DUT/M1.d"),
+        current("DUT/M1.d"),
+        term("DUT/vss"),
+    ];
+    let (rows, directory) = activity_read("activity_plot", &columns, |reading, stored, files| {
+        reading.plots(stored, files, &mut HashMap::new(), "q")
+    });
+    let rows = rows.expect("the plots");
+    assert_eq!(
+        rows.iter()
+            .map(|row| (row.call.as_str(), row.role, row.rows, row.file.as_deref()))
+            .collect::<Vec<_>>(),
+        [("swing/2", "tran", 3, Some("plots/0.arrow"))]
+    );
+    // SAFETY: the test's own file, which nothing else writes.
+    let plot = unsafe { Waveforms::open(&directory.join("0.arrow")) }.expect("the plot's table");
+    let found: Vec<(String, String, Vec<f64>)> = plot
+        .vectors()
+        .iter()
+        .enumerate()
+        .map(|(index, vector)| {
+            let values = match plot.vector(index).expect("its values") {
+                waveforms_read::Values::Real(series) => series.to_vec(),
+                waveforms_read::Values::Complex { real, .. } => real.to_vec(),
+            };
+            (vector.name.clone(), vector.unit.clone(), values)
+        })
+        .collect();
+    let column = |name: &str, unit: &str, values: &[f64]| {
+        (name.to_string(), unit.to_string(), values.to_vec())
+    };
+    assert_eq!(
+        found,
+        [
+            column("time", "s", &[0.0, 1e-9, 2e-9]),
+            column("v(outp)", "V", &[1.8, 1.7, 1.6]),
+            column("v(DUT/tail)", "V", &[0.5, 0.4, 0.3]),
+            column("v(DUT/M1.d)", "V", &[0.9, 0.8, 0.7]),
+            column("i(DUT/M1.d)", "A", &[1e-6, -2e-6, 3e-6]),
+            column("v(DUT/vss)", "V", &[0.0, 0.0, 0.0]),
+        ]
+    );
+}
+
+#[test]
+fn an_activitys_term_that_its_stored_entry_lacks_is_refused_by_its_name() {
+    let (refused, _) = activity_read(
+        "activity_unpublished",
+        &[term("DUT/far")],
+        |reading, stored, files| reading.plots(stored, files, &mut HashMap::new(), "q"),
+    );
+    assert_eq!(
+        refused.unwrap_err(),
+        "call swing/2's simulation 0 of stage 0 saves no v(DUT/far): activity swing's stored entry bench/0 publishes no v(DUT/far): of a path inside the block, the electromigration pool publishes a net that the block's devices connect, by the path of the module that holds it, as v(\"DUT/X1/mid\"), where a port of an instance inside the block is the net that it is on"
+    );
+    // Published and bound, and not in the plot.
+    let (refused, _) = activity_read(
+        "activity_lost",
+        &[term("DUT/lost")],
+        |reading, stored, files| reading.plots(stored, files, &mut HashMap::new(), "q"),
+    );
+    assert_eq!(
+        refused.unwrap_err(),
+        "call swing/2's simulation 0 of stage 0's tran plot has no vector v(xlost), which v(DUT/lost) reads"
+    );
+}
+
+#[test]
+fn an_activitys_capture_holds_its_terms_by_its_stored_entrys_paths() {
+    let columns = [term("DUT/tail"), current("DUT/M1.d"), term("DUT/vss")];
+    let (found, directory) =
+        activity_read("activity_capture", &columns, |reading, stored, files| {
+            reading.capture(stored, files, &mut HashMap::new(), "q", "DUT")
+        });
+    let (row, devices) = found.expect("the capture");
+    assert_eq!(
+        (row.role, row.file.as_deref(), row.solved),
+        ("capture", Some("plots/0.arrow"), Some(true))
+    );
+    assert_eq!(
+        values_of(&directory, "0.arrow"),
+        [
+            ("v(DUT/tail)".to_string(), "V".to_string(), 0.5),
+            ("i(DUT/M1.d)".to_string(), "A".to_string(), 1e-6),
+            ("v(DUT/vss)".to_string(), "V".to_string(), 0.0),
+        ]
+    );
+    // The metered testbench places the block's devices flat, each by its
+    // card, which no binding joins to the schematic.
+    assert_eq!(
+        devices
+            .iter()
+            .map(|row| (row.device.as_str(), row.quantity.as_str()))
+            .collect::<Vec<_>>(),
+        [("METERED0", "id")]
     );
 }

@@ -82,6 +82,12 @@ impl Structure {
                 format!("query {name} isn't of a test, whose measures measure keeps one of"),
             );
         }
+        if asked.seeds.is_set() && source == "activity" {
+            self.error(
+                place,
+                format!("query {name} reads an activity, whose calls are of no Monte Carlo population, whose samples seeds keep"),
+            );
+        }
         for (keyword, found) in [
             ("where", asked.r#where.as_option()),
             ("conditions", asked.conditions.as_option()),

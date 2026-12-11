@@ -19,7 +19,12 @@
 //!   the capture doesn't hold is refused by its name, whether no binding
 //!   names it or the capture's plot lacks the vector that one names. A
 //!   probe's binding is read where no net's names it, as the capture holds
-//!   each probed net too.
+//!   each probed net too. Of an activity's query (proposals/looks.md, step
+//!   7), a term inside the block is found by what its stored entry
+//!   publishes of its path, a net of its metered testbench or a terminal's
+//!   meter, through the same bindings, and a net on the testbench's ground
+//!   is 0 V; its metered testbench places the block's devices flat, so its
+//!   devices are named by their cards, `METERED0`.
 //! - **`devices.arrow`**, a row for each quantity of each device that the
 //!   capture's listing lists (`result.proto`'s `Devices`): the device by the
 //!   schematic's path inside the block under test, `DUT/M1` or
@@ -49,7 +54,8 @@ use spec_runner::stages::{Labels, Session};
 use waveforms_read::Waveforms;
 use waveforms_write::{Plot, Vector};
 
-use super::{Files, PlotRow, Reading, real};
+use super::{Files, PlotRow, Reading, grounded, real};
+use crate::activities::{Published, published, unpublished};
 use crate::terms::Term;
 
 /// The role of a capture's row in `plots.arrow`.
@@ -84,13 +90,41 @@ fn kind_of(term: &Term) -> (&'static str, &'static str) {
 
 impl Reading<'_> {
     /// The label of `term`'s vector in the simulation's capture, of its
-    /// bindings, `join` and `labels`; or why the capture doesn't hold it.
+    /// bindings, `join` and `labels`: of a term inside the block of an
+    /// activity's call, that of what its stored entry publishes of its
+    /// path, a net of its metered testbench or a terminal's meter, none of
+    /// a net on the testbench's ground, which no vector holds and which is
+    /// 0 V; or why the capture doesn't hold it.
     fn captured<'j>(
         &self,
         term: &Term,
         join: &'j Join,
         labels: &'j Labels,
-    ) -> Result<&'j str, String> {
+    ) -> Result<Option<&'j str>, String> {
+        if let Some(entry) = self.entry
+            && term.inside()
+        {
+            let found = match published(entry, term) {
+                Some(Published::Net(net)) if grounded(self.simulated, net) => return Ok(None),
+                Some(Published::Net(net)) => join.net_label(&[net.to_string()]),
+                Some(Published::Source(source)) => join.source_label(source),
+                None => {
+                    return Err(format!(
+                        "{}'s capture holds no {}: {}",
+                        self.named(),
+                        term.column(),
+                        unpublished(entry, term)
+                    ));
+                }
+            };
+            return found.map(Some).ok_or_else(|| {
+                format!(
+                    "{}'s capture holds no {}: its bindings name no net or voltage source that its stored entry publishes of it",
+                    self.named(),
+                    term.column()
+                )
+            });
+        }
         let found = match (term.word, term.inside()) {
             (VOLTAGE, false) => join.net_label(std::slice::from_ref(&term.name)),
             (VOLTAGE, true) => {
@@ -107,7 +141,7 @@ impl Reading<'_> {
                 ));
             }
         };
-        found.ok_or_else(|| {
+        found.map(Some).ok_or_else(|| {
             format!(
                 "{}'s capture holds no {}: its bindings name no such net or voltage source of what the capture keeps",
                 self.named(),
@@ -182,7 +216,7 @@ impl Reading<'_> {
         };
         let row = PlotRow {
             query: query.to_string(),
-            call: self.call.id.clone(),
+            call: self.call.to_string(),
             stage: self.stage,
             simulation: self.place,
             analysis: None,
@@ -202,7 +236,7 @@ impl Reading<'_> {
             for value in &device.values {
                 rows.push(DeviceRow {
                     query: query.to_string(),
-                    call: self.call.id.clone(),
+                    call: self.call.to_string(),
                     stage: self.stage,
                     simulation: self.place,
                     seed,
@@ -220,16 +254,17 @@ impl Reading<'_> {
     }
 
     /// Writes the query's columns of the capture of `session`'s file
-    /// `file`, their vectors labelled `labels`, into a new file of `files`:
-    /// one row, of each vector's one value, NaN of each where its operating
-    /// point wasn't found, as `solved` says; the file's path within the
-    /// tables; or why the capture can't be read or lacks a vector.
+    /// `file`, their vectors labelled `labels`, none of the testbench's
+    /// ground, into a new file of `files`: one row, of each vector's one
+    /// value, the ground's 0 V, NaN of each where its operating point wasn't
+    /// found, as `solved` says; the file's path within the tables; or why
+    /// the capture can't be read or lacks a vector.
     fn write_capture(
         &self,
         session: &Session,
         file: &str,
         solved: bool,
-        labels: &[&str],
+        labels: &[Option<&str>],
         files: &mut Files,
     ) -> Result<String, String> {
         let mut vectors = Vec::with_capacity(labels.len());
@@ -241,13 +276,13 @@ impl Reading<'_> {
         };
         for (term, label) in self.columns.iter().zip(labels) {
             let (kind, unit) = kind_of(term);
-            let Some(plot) = &plot else {
+            let (Some(plot), Some(label)) = (&plot, label) else {
                 vectors.push(Vector {
                     name: term.column(),
                     kind: kind.to_string(),
                     unit: unit.to_string(),
                 });
-                values.push(f64::NAN);
+                values.push(if plot.is_some() { 0.0 } else { f64::NAN });
                 continue;
             };
             let index = plot.last(label).ok_or_else(|| {

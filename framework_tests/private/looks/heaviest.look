@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "heaviest_activity": query(
+            activity = "positive_at_0_8_of_supply",
+            where = corners("ff"),
+            columns = [v("outp"), v("DUT/tail"), i("DUT/M1.d")],
+            doc = """
+                What sign-off simulated of the activity that draws the most, at ff: the output, the
+                tail inside the block and the current into M1's drain.
+            """,
+        ),
+    },
+)

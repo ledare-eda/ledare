@@ -160,6 +160,9 @@ impl Reader<'_> {
                 ("measure", "activity" | "simulate") => Some(
                     "measure keeps one of a test's measures, by its label: a query that simulates lists its measures in simulate, and an activity's has none",
                 ),
+                ("seeds", "activity") => Some(
+                    "seeds keep samples of a Monte Carlo population, and an activity's calls are of none: the electromigration pool simulates each activity once at each condition of the block's use",
+                ),
                 _ => None,
             };
             if let Some(why) = refusal {
