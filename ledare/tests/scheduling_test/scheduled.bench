@@ -18,12 +18,88 @@ biased = fixture(
     doc = "The resistor, from a to b, its body's net, with 1 V across it.",
 )
 
+runaway = fixture(
+    ground = "b",
+    elements = {
+        "DUT": dut(at = (6, 10)),
+        "VA": vsource(q("1 V"), at = (14, 13), doc = "1 V across the resistor."),
+        "VK": vsource(
+            q("0 V"),
+            transient = pulse(
+                q("0 V"),
+                q("1 V"),
+                delay = q("1e-9 s"),
+                rise = q("1e-9 s"),
+                fall = q("1e-9 s"),
+                width = q("1e-9 s"),
+                period = q("1 s"),
+            ),
+            at = (24, 13),
+            doc = "A kick of 1 V for a nanosecond, from 1 ns.",
+        ),
+        "GK": vccs(q("1e-6 S"), at = (34, 13), doc = "The kick, 1 uA from b into n."),
+        "CN": capacitor(q("1 pF"), at = (44, 18)),
+        "RN": resistor(q("1e3 ohm"), at = (54, 18)),
+        "GF": vccs(
+            q("2e-3 S"),
+            at = (64, 13),
+            doc = """
+                2 mS from b into n, of n's own voltage: a negative conductance of twice RN's, so
+                that n grows without bound.
+            """,
+        ),
+    },
+    wires = [
+        wire("a", ["DUT.a", "VA.p"]),
+    ],
+    labels = [
+        label("a", at = (11, 10), side = "top"),
+        label("b", at = "DUT.b"),
+        label("b", at = "VA.n"),
+        label("k", at = "VK.p"),
+        label("b", at = "VK.n"),
+        label("b", at = "GK.p"),
+        label("n", at = "GK.n"),
+        label("k", at = "GK.cp"),
+        label("b", at = "GK.cn"),
+        label("n", at = "CN.a"),
+        label("b", at = "CN.b"),
+        label("n", at = "RN.a"),
+        label("b", at = "RN.b"),
+        label("b", at = "GF.p"),
+        label("n", at = "GF.n"),
+        label("n", at = "GF.cp"),
+        label("b", at = "GF.cn"),
+    ],
+    doc = """
+        The resistor with 1 V across it, beside a node n of 1 pF and 1 kohm to b that a
+        transconductance of 2 mS drives from its own voltage, a negative conductance that outruns
+        the resistor's: a kick of 1 uA from 1 ns sets n growing without bound, by e every ns, until
+        ngspice's time step falls too small, well before its transient's 1 us stop, so that the
+        transient aborts.
+    """,
+)
+
 bench(
     measurements = {
         "current": operating_point(
             biased,
             currents = ["VA"],
             doc = "The current that 1 V drives through the resistor.",
+        ),
+        "growing": propagation_delay(
+            runaway,
+            input = "k",
+            output = "n",
+            level = q("0.5 V"),
+            step = q("1e-10 s"),
+            stop = q("1e-6 s"),
+            max_step = q("1e-9 s"),
+            doc = """
+                A transient of n's growth, which aborts where ngspice's time step falls too small;
+                no test measures it: a look's pool of its own plans it, to read what ngspice stored
+                of an analysis that it aborted (proposals/looks.md, "A worked exploration", leg 5).
+            """,
         ),
         "named_current": named_operating_point(
             biased,

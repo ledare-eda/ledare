@@ -1355,6 +1355,13 @@ pub fn emit_deck(
             }
         }
         for (index, analysis) in analyses.iter().enumerate() {
+            // Each run's output commands end with the statement of their
+            // end (`deck_words::ENDED`), a noise analysis's after its
+            // totals' plot, so that the solve program bounds what ngspice
+            // says of an analysis that it aborts to the analysis and its
+            // output commands (proposals/looks.md, "What the solve program
+            // writes").
+            let noise = matches!(analysis, Analysis::Noise { .. });
             for run in runs(probe_cards.as_ref(), seed, index) {
                 lines.push(deck_words::DESTROY_ALL.to_string());
                 lines.extend(run.alters);
@@ -1368,14 +1375,18 @@ pub fn emit_deck(
                     deck_words::write_plot(&join_posix(directory, &run.plot)),
                     plain,
                 ));
+                if !noise {
+                    lines.push(deck_words::ENDED.to_string());
+                }
             }
-            if matches!(analysis, Analysis::Noise { .. }) {
+            if noise {
                 let totals = deck_words::noise_plot(seed, index);
                 lines.push(deck_words::NEXT_PLOT.to_string());
                 lines.extend(plotted(
                     deck_words::write_plot(&join_posix(directory, &totals)),
                     plain,
                 ));
+                lines.push(deck_words::ENDED.to_string());
                 captured_outputs.push(Output {
                     name: totals,
                     plot_prefix: NOISE_TOTALS.to_string(),

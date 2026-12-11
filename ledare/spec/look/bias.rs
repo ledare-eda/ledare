@@ -363,16 +363,15 @@ impl Reading<'_> {
             complex: false,
             vectors,
         };
-        let name = format!("plots/{}.arrow", files.next);
-        let path = files.directory.join(format!("{}.arrow", files.next));
-        files.next += 1;
-        let output =
-            std::fs::File::create(&path).map_err(|error| format!("{}: {error}", path.display()))?;
         let columns: Vec<[f64; 1]> = values.iter().map(|value| [*value]).collect();
         let slices: Vec<&[f64]> = columns.iter().map(|column| column.as_slice()).collect();
-        waveforms_write::write_columns(&table, &slices, output)
-            .map_err(|error| format!("{}: {error}", path.display()))?;
-        Ok(name)
+        // A capture that is cut short followed an abort in its reading.
+        let mark = cut.then(|| {
+            plot.as_ref()
+                .and_then(Waveforms::failed)
+                .unwrap_or(waveforms_write::FAILED_AFTER)
+        });
+        files.write(&table, mark, &slices)
     }
 
     /// The capture's plot in `session`'s file `file`, as stored where it is

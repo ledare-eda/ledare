@@ -299,6 +299,7 @@ rust_library(
         "batch.rs",
         "bindings.rs",
         "deck_tables.rs",
+        "sequence.rs",
     ],
     crate_name = "batch_compile",
     crate_root = "batch.rs",
@@ -332,6 +333,20 @@ rust_library(
         "@crates//:buffa",
         "@crates//:sha2",
     ],
+)
+
+# The sequence of a session's deck's analyses and captures, as the compile
+# program reads it of its deck (sequence.rs): a merged deck of seeds, a
+# break's two runs, and each deck whose analyses and plots don't pair.
+# 0.1 s.
+rust_test(
+    name = "batch_compile_unit_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":batch_compile",
+    edition = RUST_EDITION,
 )
 
 # Standalone batch compile binary for the ngspice simulator (step 6.5;

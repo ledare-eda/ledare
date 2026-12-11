@@ -291,26 +291,48 @@ than relying on a transient fallback.
 ## When an analysis doesn't complete
 
 ngspice stops an analysis that it can't continue, such as a transient whose time
-step falls too small, or any analysis whose operating point fails, and says so
-(`tran simulation(s) aborted`). It then goes on to the deck's next line and
-writes what the analysis simulated, cut short. Such a session fails, even where
-a later analysis completes and ngspice exits 0, so that no measurement reads a
-cut-short analysis as a result: in a Monte Carlo session of several seeds, one
-seed's aborted transient fails the session, as it would fail a session of that
-seed alone. So does an analysis that a breakpoint or an interrupt interrupted
-(`stop when ...`), and any `resume` at all, even one that completes an analysis
-or has none to go on with: Ledare's decks don't pause or resume analyses, and
-the kernel runs a deck of the compiler's commands alone: one with any other,
-such as `stop`, `resume`, `shell`, or a redirection but the operating-point
-capture's, fails before ngspice runs, naming the command. The kernel goes by
-what the bundled ngspice states of each analysis, not by its words, so a title
-that holds them fails nothing. The message names the analysis by the plots that
-ngspice wrote before and after it, `<seed>_<index>.raw`, and quotes what ngspice
-said of it, before the tail of ngspice's log:
+step falls too small, or any analysis whose operating point it doesn't find, and
+says so (`tran simulation(s) aborted`). It then goes on to the deck's next line.
+The bundled ngspice states when each analysis starts and how it ended, and the
+solver records an analysis that ngspice aborted in its session's result and
+writes the session whole, so that the pool's build goes on, and the record is
+cached as any result is:
+
+- **What is recorded.** The analysis that aborted, by its plots, with ngspice's
+  words of it and the end of its log. Every analysis after it in the same
+  reading of the circuit, and the operating point that the reading keeps after
+  its analyses, are recorded as having followed it, as nothing shows that what
+  ngspice computed after an abort is sound: in a merged session of several
+  operating points, as after layout, one that isn't found takes those after it.
+  Each Monte Carlo seed reads the circuit again, so a later seed stands, as it
+  would in a session of its own.
+- **Its plots.** Each plot of a failed analysis holds the rows that ngspice
+  stored of it, a transient's up to where it stopped, and a mark in its
+  metadata. It holds no rows where ngspice wrote none, as of an operating point
+  that it didn't find, or of a transient stored from a later time that aborted
+  before it.
+- **Its readers.** A call that reads a failed analysis fails, in ngspice's
+  words, and no failure becomes a sample: its test fails at its condition in the
+  report, a search's call ends failed while the round's other calls go on, the
+  verification view gives the error in place of its curves, an in-process caller
+  raises `SimulationError`, and a sign-off check that reads it fails its report.
+  Only a look reads what a failed analysis stored
+  ([looks.md](looks.md#the-tables)).
+- **What still fails the session**, and its action, which Bazel caches no
+  failure of: an analysis that ngspice didn't start, or interrupted, any
+  `resume`, an error that ngspice prints outside an aborted analysis and its
+  output commands, a plot that is missing or doesn't read, an exit that isn't
+  the last analysis's, and a deadline. Ledare's decks don't pause or resume
+  analyses, and the kernel runs a deck of the compiler's commands alone: one
+  with any other, such as `stop`, `resume`, `shell`, or a redirection but the
+  operating-point capture's, fails before ngspice runs, naming the command. The
+  kernel goes by what the bundled ngspice states of each analysis, not by its
+  words, so a title that holds them fails nothing.
+
+A call of a seed's transient that aborted gives ngspice's words as its error:
 
 ```text
-ngspice didn't complete an analysis that it ran after writing 11_op.raw and before writing 12_0.raw:
-doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.
+session 5997f0bf0878...: doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.
 tran simulation(s) aborted
 ```
 
@@ -378,10 +400,13 @@ cards' facts among them (`compile_files`), from its PDK's `ledare_simulator`
 only on their request, the simulator's set of models that it simulates with, and
 the simulator's solve program (for ngspice, the solver kernel and pinned
 ngspice) — not on bench, spec, measurement type or waveform analysis code — so
-changes that produce identical requests reuse completed solver actions. Failed
-or missing analyses fail their action; no error becomes a successful sample.
-Post-layout spec planning requires verified extraction: for a layout that
-doesn't pass LVS it fails, and so does the check.
+changes that produce identical requests reuse completed solver actions. An
+analysis that ngspice aborts is recorded in its session's result
+([When an analysis doesn't complete](#when-an-analysis-doesnt-complete)), and
+the call that reads it fails; any other failure, a missing analysis among them,
+fails its action. No error becomes a successful sample. Post-layout spec
+planning requires verified extraction: for a layout that doesn't pass LVS it
+fails, and so does the check.
 
 A search's advances, each call's extraction and a spec view's show calls read
 the pool's results in place: their requests name each analysis's plot, the Arrow

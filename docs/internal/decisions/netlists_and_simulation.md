@@ -754,11 +754,24 @@ metadata holds `ledare.waveforms.plot`, the plot's name, its role, and
 and unit as the next entry gives them, and, of a complex plot,
 `ledare.waveforms.part`, `real` or `imaginary`; a field's own name is the
 vector's, or `real(<name>)` and `imag(<name>)`, so that a name that a plot
-repeats repeats a field's. Version 2 is a cutover from 1, whose names and kinds
-were ngspice's: the reader refuses 1, and no reader of Ledare's reads it, as
-step 6's gate lists the commit before with that commit's own readers
-(proposals/done/pdk_packages.md, "Version 2, a cutover"). A record batch is a
-range of consecutive points, every one but the last of
+repeats repeats a field's. A caller may add keys to a plot's schema's metadata
+beside the format's own, each once and none of them the format's
+(`waveforms_write::write_points_with`, `write_columns_with`): a look's block and
+PDK in its plots' tables, and the mark of a plot of an analysis that its session
+records as failed, `ledare.waveforms.failed`, `aborted` or `failed after`
+(proposals/looks.md, step 12), which the solve program writes of each plot of a
+failed analysis, of the rows that ngspice stored or none; the reader refuses a
+marked plot unless its caller asks for one (`Waveforms::open_as_stored`,
+`open_file_as_stored`), so that a reader that never looked at what its session
+records can't measure an analysis cut short, and a plot without keys is the
+bytes that the writer wrote before them. *Rejected:* a key of a plot's own in
+`Plot` (every writer's literal would name it, a kernel's and a test's); the mark
+left to the session's record alone (a reader that opens a plot by its file, as a
+sign-off check's, would read a cut-short one). Version 2 is a cutover from 1,
+whose names and kinds were ngspice's: the reader refuses 1, and no reader of
+Ledare's reads it, as step 6's gate lists the commit before with that commit's
+own readers (proposals/done/pdk_packages.md, "Version 2, a cutover"). A record
+batch is a range of consecutive points, every one but the last of
 `max(8, (8,388,608 // (8 × C) // 8) × 8)` rows, of `C` float64 columns, a
 complex vector's two among them, and the last of the rows left. The writer
 states its options, `IpcWriteOptions::try_new(64, false, MetadataVersion::V5)`,
@@ -1286,8 +1299,14 @@ Python adapter of step 6.6 left there to the byte: `simulations.binpb`,
 `<set>/<session>/`; of each session that it solves itself, it reads the
 session's protobuf and has kernel.py decode it before the next, so that one
 missing or that doesn't decode raises `FileNotFoundError` or `DecodeError`, as
-`kernel.solve` raises them. It runs each program as Python's `subprocess.run`
-ran the adapter's, with `close_fds` and `restore_signals`: the caller's standard
+`kernel.solve` raises them. A session whose result records an analysis that
+failed, which the solve program writes whole and exits 0 of (proposals/looks.md,
+step 12), it raises as it raises a session that fails, `SimulationError`, in the
+first record's words, its plots, ngspice's words of the abort and the tail of
+the log (`sim_driver::recorded`), so that an in-process caller measures no
+failed analysis; a result that is missing or doesn't decode it leaves to its
+reader, which refuses it. It runs each program as Python's `subprocess.run` ran
+the adapter's, with `close_fds` and `restore_signals`: the caller's standard
 input and environment, every other descriptor marked to close at the exec
 (`close_range`'s `CLOSE_RANGE_CLOEXEC`, or, where the kernel lacks it, each up
 to the highest that the process holds, listed before the fork, and its limit),

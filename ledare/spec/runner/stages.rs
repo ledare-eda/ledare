@@ -14,10 +14,11 @@
 //! ([`decoded`]), but the loop gain at a break, which it computes of the
 //! values of the break's two runs ([`decode_broken`]); and its read-backs'
 //! records give what they found of what its netlist states ([`read_back`]).
-//! An analysis that its session records as failed ([`Failed`]) fails each
-//! call that reads it ([`failure`]): its plot is cut short, which
-//! [`Session::plot`] refuses and [`Session::plot_as_stored`] gives, and a
-//! walk of a simulation's analyses ([`walk`]) says what became of each.
+//! An analysis that its session's result records as failed ([`Failed`])
+//! fails each call that reads it ([`failure`]): its plot is cut short and
+//! marked, which [`Session::plot`] refuses and [`Session::plot_as_stored`]
+//! gives, and a walk of a simulation's analyses ([`walk`]) says what became
+//! of each.
 //!
 //! A plot is read through a map of its file (`waveforms_read`), which is
 //! sound only where nothing modifies or truncates the file while anything
@@ -50,9 +51,6 @@ pub struct Stages {
     /// Each set's directories, in the stages' order, the sets in the order
     /// in which they were first given.
     sets: Vec<(String, Vec<PathBuf>)>,
-    /// The analyses that a test gives each session as failed, by the
-    /// session's name (`recording`).
-    failed: BTreeMap<String, Vec<Failed>>,
 }
 
 /// A simulation of a stage, as its stage's index places it: its stage and
@@ -131,21 +129,7 @@ impl Stages {
             compiled,
             simulations,
             sets,
-            failed: BTreeMap::new(),
         })
-    }
-
-    /// These stages, each session named in `failed` by its name recording
-    /// the analyses there as failed, beside what its result records. A
-    /// session's result records none until its solve program records them
-    /// (proposals/looks.md, step 12), so that until then this is how a test
-    /// gives a pool's readers a failure; after it, how a test gives one
-    /// without a simulator.
-    pub fn recording(mut self, failed: BTreeMap<String, Vec<Failed>>) -> Stages {
-        for (session, analyses) in failed {
-            self.failed.entry(session).or_default().extend(analyses);
-        }
-        self
     }
 
     /// The stages of the files `compiled` and `simulations`, each stage's in
@@ -336,9 +320,6 @@ impl Stages {
             )));
         }
         session.found_in = Some(found_in);
-        if let Some(failed) = self.failed.get(&member.session) {
-            session.failed.extend(failed.iter().cloned());
-        }
         Ok(session)
     }
 }
@@ -357,9 +338,8 @@ pub struct Session {
     /// The position of the results directory that holds it among those
     /// that [`Stages`] were given; none of one read apart.
     found_in: Option<usize>,
-    /// Its analyses that failed: what its result records, which is none
-    /// until its solve program records them (proposals/looks.md, step 12),
-    /// and what a test gives it (`Stages::recording`).
+    /// Its analyses that failed, as its result records them
+    /// (`SessionResult.failed`).
     failed: Vec<Failed>,
 }
 
@@ -380,12 +360,18 @@ impl Session {
             .map_err(|error| Unread::Io(format!("{}: {error}", path.display())))?;
         let result = build_decode::decode::<SessionResult>(&bytes)
             .map_err(|error| Unread::Data(format!("{}: {error}", path.display())))?;
+        let failed = result
+            .failed
+            .iter()
+            .map(Failed::of)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|error| Unread::Data(format!("{}: {error}", path.display())))?;
         Ok(Session {
             directory: directory.to_path_buf(),
             result,
             copying,
             found_in: None,
-            failed: Vec::new(),
+            failed,
         })
     }
 
@@ -440,7 +426,8 @@ impl Session {
     /// it, refused where it is cut short ([`Session::cut_short`]), as of
     /// the simulation, in the failure's words, so that a reader that never
     /// asked what became of its analysis can't measure what ngspice wrote
-    /// of one that failed.
+    /// of one that failed; and a plot marked as cut short that the result
+    /// doesn't record, as the plots' reader refuses it, of the data.
     pub fn plot(&self, file: &str) -> Result<Option<Opened>, Unread> {
         if let Some(failed) = self.cut_short(file) {
             return Err(Unread::Failed(format!(
@@ -449,7 +436,7 @@ impl Session {
                 failed.error()
             )));
         }
-        self.plot_as_stored(file)
+        self.opened(file, false)
     }
 
     /// The plot in its file `file`, mapped and checked whole but its values
@@ -461,6 +448,13 @@ impl Session {
     /// solve program writes, in words that name the file and the session
     /// and no path; of the machine, what the filesystem fails to give.
     pub fn plot_as_stored(&self, file: &str) -> Result<Option<Opened>, Unread> {
+        self.opened(file, true)
+    }
+
+    /// The plot in its file `file`, as [`Session::plot_as_stored`] gives
+    /// it, a plot marked as cut short (`waveforms_write::FAILED_KEY`) too
+    /// where `as_stored`, and refused, of the data, where not.
+    fn opened(&self, file: &str, as_stored: bool) -> Result<Option<Opened>, Unread> {
         if !component(file) {
             return Err(Unread::Data(format!(
                 "{} isn't the name of a plot's file",
@@ -490,7 +484,14 @@ impl Session {
         // (`Session::read`, `Stages::new`), what this returns being read of
         // it; or `opened` is a private copy that no other process can name
         // (`private_copy`).
-        let found = unsafe { Waveforms::open_file(&opened) }.map_err(|error| {
+        let found = unsafe {
+            if as_stored {
+                Waveforms::open_file_as_stored(&opened)
+            } else {
+                Waveforms::open_file(&opened)
+            }
+        }
+        .map_err(|error| {
             if error.0.starts_with("mapping the file") {
                 machine(error.0)
             } else {

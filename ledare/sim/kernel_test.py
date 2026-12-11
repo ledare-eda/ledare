@@ -65,10 +65,20 @@ def _raw() -> bytes:
     ) + struct.pack("<d", 1.25)
 
 
+# What the pinned ngspice states on its error stream of `_request`'s
+# operating point where it completes it.
+_STATED = (
+    "ledare-status: op started\nledare-status: op completed\n"
+    "ledare-status: write ./point.raw\nledare-status: end\n"
+)
+
+
 def _request() -> request_pb2.SessionRequest:
     """A request of an operating point's plot of `v(out)`, the net `out`,
-    as the ngspice simulator's compile program writes one."""
+    as the ngspice simulator's compile program writes one, with the
+    sequence of its one analysis."""
     return request_pb2.SessionRequest(
+        analyses=[request_pb2.Analysis(command="op", plots=[0])],
         deck=".include @LEDARE_MODELS@/model.spice\nwrite @LEDARE_OUTPUT@/point.raw\n",
         spiceinit=["set ngbehavior=hsa"],
         outputs=[
@@ -180,6 +190,7 @@ class KernelTest(unittest.TestCase):
             '#!/bin/sh\nset -e\ncp "$2" "$WHERE/deck"\n'
             'echo "$HOME $MODEL_FLAG" > "$WHERE/seen"\n'
             'cp "$WHERE/plot.raw" point.raw\n'
+            f"printf '%s' '{_STATED}' >&2\n"
         )
         environment = {
             "PATH": os.environ["PATH"],
@@ -239,6 +250,41 @@ class KernelTest(unittest.TestCase):
             _solve(
                 request, self.directory, ngspice, {}, timeout=None, directory=self.out
             )
+
+    def test_a_recorded_failure_raises_as_a_failed_session(self) -> None:
+        """A session whose analysis ngspice aborted, which the kernel
+        records in its result and writes whole, exiting 0, `solve` raises
+        as a session that fails, `SimulationError`, in the record's words:
+        an in-process caller measures no analysis that failed."""
+        ngspice = self.stand_in(
+            "#!/bin/sh\n"
+            "printf '%s' 'ledare-status: op started\n"
+            "Error: The operating point could not be simulated successfully.\n"
+            "op simulation(s) aborted\nledare-status: op aborted\n"
+            "Error during '\"'\"'write'\"'\"': no writable vector found.\n"
+            "ledare-status: end\n' >&2\n"
+            'printf \'Error: incomplete or empty netlist\n       or no ".plot", '
+            '".print", or ".fourier" lines in batch mode;\nno simulations run!\n\' >&2\n'
+            "exit 1\n"
+        )
+        with self.assertRaises(kernel.SimulationError) as raised:
+            _solve(
+                _request(),
+                self.directory,
+                ngspice,
+                {},
+                timeout=None,
+                directory=self.out,
+            )
+        self.assertNotIsInstance(raised.exception, kernel.SimulationTimeout)
+        self.assertTrue(
+            str(raised.exception).startswith(
+                "ngspice aborted the analysis of point.arrow:\n"
+                "Error: The operating point could not be simulated successfully.\n"
+                "op simulation(s) aborted\n"
+            ),
+            str(raised.exception),
+        )
 
     def test_the_kernels_own_io_failure_raises_os_error(self) -> None:
         """Where the kernel's own I/O fails, not the session, as where

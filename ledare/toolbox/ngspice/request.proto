@@ -24,6 +24,44 @@ message SessionRequest {
   // What each read-back is held to; unset where the deck reads nothing
   // back.
   ReadBack read_back = 6;
+  // The deck's analyses in the order in which it runs them, to which the
+  // solve program binds ngspice's statements of each analysis's start and
+  // outcome, command by command (proposals/looks.md, "What the solve
+  // program writes"): a seed's, a member's within each part that its
+  // session's members share, and each run of a break's its own.
+  repeated Analysis analyses = 7;
+  // The operating point that each reading of the circuit keeps after its
+  // analyses, a member's of a seed, which isn't in `analyses`, as its
+  // statements go to its own log.
+  repeated Capture captures = 8;
+}
+
+// An analysis of the deck, as it runs it: its command, which ngspice names
+// its start and its outcome by; its member's position in its session, 0 of a
+// session of one; its seed; its reading of the circuit, counted in the
+// deck's order from 0, the circuit that ngspice reads at its start, each
+// `mc_source` reading it again; and the plots that are its own, each by its
+// output's position in `outputs`, in the order in which its output commands
+// write them, a noise analysis's spectrum and then its totals. The deck ends
+// its output commands with `ledare_end`, which states their end.
+message Analysis {
+  string command = 1;
+  uint32 member = 2;
+  uint32 seed = 3;
+  uint32 reading = 4;
+  repeated uint32 plots = 5;
+}
+
+// A capture of the operating point that a reading of the circuit keeps
+// after a member's analyses of a seed: its member, its seed, its reading,
+// its plot, by its output's position in `outputs`, and its place among the
+// deck's analyses, the number of those that the deck runs before it.
+message Capture {
+  uint32 member = 1;
+  uint32 seed = 2;
+  uint32 reading = 3;
+  uint32 plot = 4;
+  uint32 follows = 5;
 }
 
 message Output {

@@ -356,4 +356,42 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# Leg 5 of the worked exploration, "Look at a failure" (proposals/looks.md,
+# step 12), of a fixture block, as no StrongARM condition is known at which a
+# transient aborts: a look's pool of its own of the block's measure
+# `growing`, which no test measures, a transient of a node that a negative
+# conductance sets growing until ngspice's time step falls too small. Its
+# session records the abort and is written whole, so that the look's build
+# goes on and the block's check, which plans none of it, keeps its tests.
+ledare_look(
+    name = "aborting",
+    src = "aborting.look",
+    block = "//ledare/tests/scheduling_test:scheduled",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+
+# The call is `aborted`, in ngspice's words, with the log's tail; its plot's
+# row says so, and its table holds the rows that ngspice stored, to where it
+# stopped, well before the transient's stop, and is marked, beside the
+# block and the PDK. Not `manual`: its pool is one transient of a few
+# devices, about a second.
+py_test(
+    name = "aborting_test",
+    size = "small",
+    srcs = ["aborting_test.py"],
+    args = [
+        "$(rlocationpath :aborting)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":aborting",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 license_check(name = "license_query")

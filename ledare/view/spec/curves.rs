@@ -24,7 +24,7 @@
 //! Nothing here knows the measurement's type: which vector a line reads,
 //! and how, are the type's to say, later.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 
 use preparation_rust_proto::ledare::spec::Preparation;
@@ -82,18 +82,15 @@ pub fn budget_note() -> String {
 
 /// A check's pool as the view reads it: its last plan, binary; each stage's
 /// index and simulations, in order, and each set's results directories,
-/// each set's in the stages' order (`spec_runner::stages`); its first
-/// round's compile inputs, each type's, which record each call's condition;
-/// and what a test gives its sessions as failed, by each session's name,
-/// as a session's result will record it (`Stages::recording`), none of a
-/// view's own.
+/// each set's in the stages' order (`spec_runner::stages`); and its first
+/// round's compile inputs, each type's, which record each call's condition.
+/// What failed of a session its result records.
 pub struct Pool {
     pub plan: Vec<u8>,
     pub compiled: Vec<PathBuf>,
     pub simulations: Vec<PathBuf>,
     pub results: Vec<(String, PathBuf)>,
     pub compile_inputs: Vec<spec_runner::protocol::CompileInputs>,
-    pub failed: BTreeMap<String, Vec<Failed>>,
 }
 
 /// A call that the view shows: its test, its condition's index on the page
@@ -612,8 +609,7 @@ impl Reader {
         // SAFETY: this function's own contract.
         let stages =
             unsafe { Stages::read(&pool.compiled, &pool.simulations, pool.results.clone()) }
-                .map_err(|why| why.to_string())?
-                .recording(pool.failed.clone());
+                .map_err(|why| why.to_string())?;
         Ok(Reader { stages })
     }
 

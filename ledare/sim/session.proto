@@ -21,16 +21,57 @@ import "ledare/sim/result.proto";
 
 // A session's `session.binpb`: its request's digest; the devices of each
 // operating point that it captured, by the listing's name that the index
-// gives (`Outputs.devices`); and the records of its read-backs, by the
-// names that the index gives (`Member.whole`, `Member.records`). Its plots
-// are files beside it. Its text outputs as ngspice wrote them, field 2, which
-// the kernel kept before step 6 of proposals/done/pdk_packages.md, are gone:
-// the request's format is the simulator's own (ledare/toolbox/ngspice/
-// request.proto), and what a text output said is in the devices and records.
+// gives (`Outputs.devices`); the records of its read-backs, by the
+// names that the index gives (`Member.whole`, `Member.records`); and its
+// analyses that failed (`failed`). Its plots are files beside it. Its text
+// outputs as ngspice wrote them, field 2, which the kernel kept before step
+// 6 of proposals/done/pdk_packages.md, are gone: the request's format is the
+// simulator's own (ledare/toolbox/ngspice/request.proto), and what a text
+// output said is in the devices and records.
 message SessionResult {
   string request_digest = 1;
   reserved 2;
   reserved "waveforms";
   repeated Devices devices = 3;
   repeated Record records = 4;
+  // Each analysis that failed, in the order in which the deck ran them, a
+  // capture after the analyses of its reading (proposals/looks.md, "What the
+  // solve program writes"). A session that records one is written whole, as
+  // any is: every plot of its request is written, a failed analysis's with
+  // the rows that ngspice stored of it, or none, and a mark in its schema's
+  // metadata (`ledare.waveforms.failed`, the crate `waveforms_write`).
+  repeated FailedAnalysis failed = 5;
+}
+
+// An analysis of a session that failed: the plots that are its own, by their
+// files' names in the session's directory, as a stage's index names them
+// (`Outputs`: an analysis's, a noise analysis's totals', a break's shunt
+// run's or a capture's), so that a reader of a pool finds it with no request
+// in hand; what became of it; and ngspice's words and the tail of its log.
+message FailedAnalysis {
+  // What became of an analysis that failed.
+  enum Fate {
+    FATE_UNSPECIFIED = 0;
+    // ngspice aborted it: it states so on its error stream, as of an
+    // operating point that it doesn't find, a step that falls too small, or
+    // a sweep's point that doesn't converge.
+    ABORTED = 1;
+    // It followed an abort in the same reading of the circuit: an analysis
+    // after the first that ngspice aborted, whatever ngspice states of it,
+    // or the capture of the operating point that the reading keeps after
+    // its analyses.
+    AFTER = 2;
+  }
+
+  repeated string plots = 1;
+  Fate fate = 2;
+  // Of an analysis that followed an abort, the abort's own plots.
+  repeated string abort = 3;
+  // What ngspice said of the abort on its error stream, from its start to
+  // the end of its output commands: each line by which it reported an
+  // error or warned, its reason and its words that it didn't complete it,
+  // each once, where it first said it.
+  string words = 4;
+  // The last 40 lines of what ngspice printed.
+  string log = 5;
 }

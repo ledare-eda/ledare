@@ -108,8 +108,10 @@ def ran(
     """`request` simulated by ngspice as the solve program runs it
     (solver/lib.rs, `execute`): its deck with the models' directory and the
     session's own, `.`, in their placeholders' places, its `.spiceinit`, in
-    a directory of its own, its HOME, with the runfiles' environment
-    alone."""
+    a directory of its own, its HOME, with the runfiles' environment and
+    LEDARE_STATUS, by which the solve program has the pinned ngspice state
+    each analysis's start and outcome, which its replay binds to the
+    request's sequence of analyses."""
     ngspice, environment = kernel.ngspice()
     with tempfile.TemporaryDirectory(prefix="ledare-ran-") as temporary:
         here = Path(temporary)
@@ -121,7 +123,7 @@ def ran(
         completed = subprocess.run(
             [ngspice, "-b", str(here / "deck.cir")],
             cwd=here,
-            env={**environment, "HOME": str(here)},
+            env={**environment, "HOME": str(here), "LEDARE_STATUS": "1"},
             capture_output=True,
             check=False,
             timeout=timeout,
@@ -191,7 +193,8 @@ def plot(path: Path) -> raw_testing.Plot:
     """The plot of the Arrow file at `path` as the reader reads it
     (waveforms_dump), as raw_testing gives a raw file's plot: its name, its
     vectors' names and kinds in their order, and each vector's values, a
-    complex plot's complex."""
+    complex plot's complex; and its mark, where it is of an analysis that
+    failed (`ledare.waveforms.failed`), which the dump reads as stored."""
     printed = subprocess.run(
         [_located(_DUMP), str(path)],
         check=True,
@@ -199,11 +202,15 @@ def plot(path: Path) -> raw_testing.Plot:
         text=True,
     ).stdout
     name, complex_, names, kinds = "", False, [], []
+    keys: dict[str, str] = {}
     columns: list[list[tuple[float, float]]] = []
     for line in printed.splitlines():
         word, _, rest = line.partition(" ")
         if word == "plot":
             name = rest
+        elif word == "key":
+            key, _, value = rest.partition(" ")
+            keys[key] = value
         elif word == "complex":
             complex_ = rest == "true"
         elif word == "vector":
@@ -225,7 +232,15 @@ def plot(path: Path) -> raw_testing.Plot:
         else:
             in_order.append(real)
     vectors = dict(zip(names, in_order, strict=True))
-    return raw_testing.Plot(name, names, vectors, complex_, kinds, in_order)
+    return raw_testing.Plot(
+        name,
+        names,
+        vectors,
+        complex_,
+        kinds,
+        in_order,
+        keys.get("ledare.waveforms.failed"),
+    )
 
 
 def write_session(directory: Path, digest: str, outputs: Mapping[str, bytes]) -> None:

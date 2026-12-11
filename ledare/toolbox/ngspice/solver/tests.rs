@@ -4,9 +4,13 @@
 //! The parts of the kernel whose Python semantics Rust's don't share, and
 //! its running of ngspice, with a stand-in. kernel_test.py holds the whole
 //! kernel's plots to ngspice's raw plots, value for value, bit for bit, and
-//! its messages to those that the Python kernel wrote.
+//! its messages to those that the Python kernel wrote. record_tests.rs holds
+//! the record of a session's analyses that failed.
 
 use super::*;
+
+#[path = "record_tests.rs"]
+mod record_tests;
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -80,6 +84,75 @@ fn listing_output(name: &str, result: &str) -> Output {
         result: result.to_string(),
         ..Default::default()
     }
+}
+
+/// `request` with the sequence of its deck's analyses and captures that its
+/// plot outputs give, as the compile program states one: a capture's plot
+/// a capture's, after the analyses before it; a noise analysis's totals'
+/// the plot of the analysis before it; and each other plot an analysis of
+/// its own, of its role's command, of reading 0.
+fn sequenced(mut request: SessionRequest) -> SessionRequest {
+    request.analyses.clear();
+    request.captures.clear();
+    for (at, output) in request.outputs.iter().enumerate() {
+        if output.kind.as_known() != Some(output::Kind::PLOT) {
+            continue;
+        }
+        let at = u32::try_from(at).unwrap();
+        match output.role.as_str() {
+            "capture" => {
+                request
+                    .captures
+                    .push(request_rust_proto::ledare::toolbox::ngspice::Capture {
+                        plot: at,
+                        follows: u32::try_from(request.analyses.len()).unwrap(),
+                        ..Default::default()
+                    })
+            }
+            "noise_totals" => request.analyses.last_mut().unwrap().plots.push(at),
+            role => request
+                .analyses
+                .push(request_rust_proto::ledare::toolbox::ngspice::Analysis {
+                    command: role.to_string(),
+                    plots: vec![at],
+                    ..Default::default()
+                }),
+        }
+    }
+    request
+}
+
+/// What the pinned ngspice states on its error stream of `request`'s deck
+/// where it completes every analysis and writes every plot: each analysis's
+/// start and completion, each of its plots' writes and the end of its
+/// output commands, and each capture's write after the analyses before it.
+fn statements(request: &SessionRequest) -> String {
+    let name = |at: &u32| request.outputs[*at as usize].name.as_str();
+    let mut stated = String::new();
+    let mut captures = request.captures.iter().peekable();
+    for (at, analysis) in request.analyses.iter().enumerate() {
+        while let Some(capture) = captures.next_if(|capture| capture.follows as usize <= at) {
+            stated.push_str(&format!("ledare-status: write ./{}\n", name(&capture.plot)));
+        }
+        let command = &analysis.command;
+        stated.push_str(&format!(
+            "ledare-status: {command} started\nledare-status: {command} completed\n"
+        ));
+        for plot in &analysis.plots {
+            stated.push_str(&format!("ledare-status: write ./{}\n", name(plot)));
+        }
+        stated.push_str("ledare-status: end\n");
+    }
+    for capture in captures {
+        stated.push_str(&format!("ledare-status: write ./{}\n", name(&capture.plot)));
+    }
+    stated
+}
+
+/// A line of a stand-in's script that prints [`statements`] of `request`
+/// on its error stream.
+fn stating(request: &SessionRequest) -> String {
+    format!("printf '%s' '{}' >&2\n", statements(request))
 }
 
 /// `execute` of `request`'s encoding.
@@ -528,9 +601,11 @@ fn converted(name: &str, data: &[u8]) -> (Result<Vec<u8>, String>, usize) {
     });
     let output = plot_output("0_0.raw", "transient", "tran");
     let tables = [table];
-    let (found, held) = held_at_most(|| convert(&path, &output, &tables, || create(&written)));
+    let (found, held) =
+        held_at_most(|| convert(&path, &output, &tables, None, || create(&written)));
     let found = match found {
-        Ok(()) => Ok(fs::read(&written).unwrap()),
+        Ok(Converted::Written) => Ok(fs::read(&written).unwrap()),
+        Ok(Converted::Unwritten) => panic!("a completed analysis's plot counts as written"),
         Err(PlotError::Failed(why)) => Err(why),
         Err(PlotError::Io(cause)) => panic!("{cause}"),
         Err(PlotError::Kernel(error)) => panic!("{error}"),
@@ -741,11 +816,11 @@ fn headers_that_ngspice_never_writes_are_refused_with_the_kernels_words() {
         let written = directory.join("0_0.arrow");
         let output = plot_output("0_0.raw", "operating point", "op");
         let tables = [table_of(["v(out)"])];
-        let found = match convert(&path, &output, &tables, || create(&written)) {
+        let found = match convert(&path, &output, &tables, None, || create(&written)) {
             Err(PlotError::Failed(why)) => why,
             Err(PlotError::Io(cause)) => panic!("{cause}"),
             Err(PlotError::Kernel(error)) => panic!("{error}"),
-            Ok(()) => panic!("converted"),
+            Ok(_) => panic!("converted"),
         };
         fs::remove_dir_all(&directory).unwrap();
         found
@@ -1013,13 +1088,13 @@ fn stand_in(name: &str, script: &str) -> (PathBuf, PathBuf) {
 /// A request of `deck`, of one operating point's plot, `point.raw`, of a
 /// net's voltage, `v(out)`.
 fn request(deck: &str) -> SessionRequest {
-    SessionRequest {
+    sequenced(SessionRequest {
         deck: deck.to_string(),
         spiceinit: vec!["set ngbehavior=hsa".to_string()],
         outputs: vec![plot_output("point.raw", "operating point", "op")],
         tables: vec![table_of(["v(out)"])],
         ..Default::default()
-    }
+    })
 }
 
 /// The files of a session of `request`'s plots in `directory`, which is
@@ -1051,14 +1126,20 @@ fn listed(directory: &Path) -> Vec<String> {
 fn execution_substitutes_paths_and_gives_ngspice_its_environment() {
     // The stand-in writes down what it was given, and, in its working
     // directory, the plot that the deck asks for.
+    let request = request(&format!(
+        ".include {MODELS}/model.spice\nwrite {OUTPUT}/point.raw\n"
+    ));
     let (directory, ngspice) = stand_in(
         "kernel-execute",
-        "#!/bin/sh\nset -e\n\
-         { echo \"$1 $2\"; echo \"$HOME\"; \
-           echo \"$MODEL_FLAG ${TEST_SRCDIR-unset} ${LEDARE_STATUS-unset}\"; \
-           cat .spiceinit; } > \"$WHERE/seen\"\n\
-         cat \"$2\" > \"$WHERE/deck\"\n\
-         cp \"$WHERE/plot.raw\" point.raw\n",
+        &format!(
+            "#!/bin/sh\nset -e\n\
+             {{ echo \"$1 $2\"; echo \"$HOME\"; \
+               echo \"$MODEL_FLAG ${{TEST_SRCDIR-unset}} ${{LEDARE_STATUS-unset}}\"; \
+               cat .spiceinit; }} > \"$WHERE/seen\"\n\
+             cat \"$2\" > \"$WHERE/deck\"\n\
+             cp \"$WHERE/plot.raw\" point.raw\n{}",
+            stating(&request)
+        ),
     );
     fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
     let solver = Solver {
@@ -1071,9 +1152,6 @@ fn execution_substitutes_paths_and_gives_ngspice_its_environment() {
         ],
         deadline: Some(60),
     };
-    let request = request(&format!(
-        ".include {MODELS}/model.spice\nwrite {OUTPUT}/point.raw\n"
-    ));
     let files = files_in(&directory.join("session"), &["point.arrow"]);
     executed(&request, Path::new("/models"), &solver, &files).unwrap();
     // Its protobuf, of its digest and no devices or records, and its plot's
@@ -1191,9 +1269,6 @@ const ABORTED: &str = "ledare-status: tran started\n\
     tran simulation(s) aborted\n\
     ledare-status: tran aborted\n";
 
-/// The reason that `ABORTED` gives.
-const REASON_GIVEN: &str = "doAnalyses: TRAN:  Timestep too small; time = 1.625e-07, timestep = 1.5625e-23: cause unrecorded.";
-
 /// What ngspice prints on its error stream of a transient that a
 /// breakpoint interrupted.
 const INTERRUPTED: &str = "ledare-status: tran started\n\
@@ -1232,81 +1307,20 @@ fn interrupted_one(ran: &str, said: &str) -> String {
 }
 
 #[test]
-fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
-    let aborted = format!("{REASON_GIVEN}\ntran simulation(s) aborted");
+fn an_analysis_that_ngspice_aborted_is_no_failure_of_its_statements_and_one_not_started_is() {
     // A Monte Carlo session of three seeds, whose second aborted, after
-    // which ngspice went on to write its plot, cut short, and the third's.
+    // which ngspice went on to write its plot, cut short, and the third's:
+    // an abort is recorded where ngspice's statements agree with the
+    // request's sequence (`record::bind`), and fails no session here.
     let seeds = format!(
         "{}{ABORTED}{}{}",
         completed("1_0.raw"),
         wrote("2_0.raw"),
         completed("3_0.raw"),
     );
-    assert_eq!(
-        incomplete(&seeds),
-        Some(unfinished_one(
-            " that it ran after writing 1_0.raw and before writing 2_0.raw",
-            &aborted
-        ))
-    );
-    // The first analysis, of a session that wrote no plot before it; the
-    // last, after which it wrote none; and one of a deck that wrote none.
-    assert_eq!(
-        incomplete(&format!("{ABORTED}{}", wrote("0_0.raw"))),
-        Some(unfinished_one(
-            " that it ran before writing 0_0.raw",
-            &aborted
-        ))
-    );
-    assert_eq!(
-        incomplete(&format!("{}{ABORTED}", completed("1_0.raw"))),
-        Some(unfinished_one(
-            " that it ran after writing 1_0.raw",
-            &aborted
-        ))
-    );
-    assert_eq!(incomplete(ABORTED), Some(unfinished_one("", &aborted)));
-    // Two, each by its own plots, with the errors and the warnings that
-    // ngspice printed of the second since the plot before it, each once, not
-    // those before that plot, nor its notes and its tables of nodes; a plot
-    // written elsewhere by its path.
-    let operating_point = "ledare-status: op started\n\
-        Warning: singular matrix:  check node n\n\
-        Note: Starting dynamic gmin stepping\n\
-        Warning: singular matrix:  check node n\n\
-        Warning: Dynamic gmin stepping failed\n\
-        Error: The operating point could not be simulated successfully.\n\
-        \x20   Any of the following steps may fail.!\n\
-        Node                                   Last Voltage        Previous Iter\n\
-        warning                                           0                    0\n\
-        warning_flag                                      0                    0\n\
-        Error: The operating point could not be simulated successfully.\n\
-        doAnalyses: iteration limit reached\n\
-        op simulation(s) aborted\n\
-        ledare-status: op aborted\n";
-    let two = format!(
-        "Error: earlier\nWarning: earlier\nledare-status: write /elsewhere/0_0.raw\n\
-         {ABORTED}{}{operating_point}{}",
-        wrote("1_0.raw"),
-        wrote("1_op.raw"),
-    );
-    assert_eq!(
-        incomplete(&two),
-        Some(format!(
-            "{}\n{}",
-            unfinished_one(
-                " that it ran after writing /elsewhere/0_0.raw and before writing 1_0.raw",
-                &aborted
-            ),
-            unfinished_one(
-                " that it ran after writing 1_0.raw and before writing 1_op.raw",
-                "Warning: singular matrix:  check node n\n\
-                 Warning: Dynamic gmin stepping failed\n\
-                 Error: The operating point could not be simulated successfully.\n\
-                 doAnalyses: iteration limit reached\nop simulation(s) aborted"
-            )
-        ))
-    );
+    assert_eq!(incomplete(&seeds), None);
+    assert_eq!(incomplete(ABORTED), None);
+    assert_eq!(incomplete(&format!("{ABORTED}ledare-status: end\n")), None);
     // ngspice's warnings in their forms, and lines that aren't any.
     for (line, warning) in [
         (
@@ -1323,21 +1337,17 @@ fn an_analysis_that_ngspice_didnt_complete_is_named_by_the_plots_around_it() {
     ] {
         assert_eq!(warning_line(line), warning, "{line}");
     }
-    // Each outcome that ngspice states of an analysis that it didn't
-    // complete, with its words of it.
-    for (stated, words) in [
-        ("ledare-status: ac aborted", "ac simulation(s) aborted"),
-        (
-            "ledare-status: noise not-started",
-            "noise simulation not started",
-        ),
-    ] {
-        assert_eq!(
-            incomplete(&format!("{words}\n{stated}\n")),
-            Some(unfinished_one("", words)),
-            "{stated}"
-        );
-    }
+    // An analysis that ngspice didn't start still fails its session, with
+    // its words of it, which open question 1 of proposals/looks.md leaves to
+    // a test of what ngspice does; an abort fails none.
+    assert_eq!(
+        incomplete("noise simulation not started\nledare-status: noise not-started\n"),
+        Some(unfinished_one("", "noise simulation not started"))
+    );
+    assert_eq!(
+        incomplete("ac simulation(s) aborted\nledare-status: ac aborted\n"),
+        None
+    );
 }
 
 #[test]
@@ -1506,78 +1516,6 @@ fn an_interrupted_analysis_fails_its_session_whatever_follows() {
             &format!("{PAUSED}\nsimulation interrupted")
         ))
     );
-}
-
-#[test]
-fn a_session_whose_ngspice_didnt_complete_an_analysis_fails_whatever_it_exits_with() {
-    // The stand-in writes the session's plots, prints what the case gives
-    // on its output and its error streams, as ngspice writes a plot cut
-    // short after its analysis aborted, and exits as the case gives: 0, as
-    // a later analysis completed, or 1, as the last didn't.
-    let (directory, ngspice) = stand_in(
-        "kernel-incomplete",
-        "#!/bin/sh\ncp \"$WHERE/plot.raw\" 1_0.raw\ncp \"$WHERE/plot.raw\" 2_0.raw\n\
-         cat \"$WHERE/printed\"\ncat \"$WHERE/errors\" >&2\nexit \"$(cat \"$WHERE/status\")\"\n",
-    );
-    fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
-    let solver = Solver {
-        ngspice,
-        environment: vec![
-            ("PATH".into(), std::env::var_os("PATH").unwrap_or_default()),
-            ("WHERE".into(), directory.clone().into()),
-        ],
-        deadline: Some(60),
-    };
-    let mut request = request(&format!("write {OUTPUT}/1_0.raw\nwrite {OUTPUT}/2_0.raw\n"));
-    request.outputs = ["1_0.raw", "2_0.raw"]
-        .iter()
-        .map(|name| plot_output(name, "operating point", "op"))
-        .collect();
-    let session = directory.join("session");
-    let printed = "Circuit: tran simulation(s) aborted\nbinary raw file \"./1_0.raw\"\n";
-    let errors = format!("{}{ABORTED}{}", completed("1_0.raw"), wrote("2_0.raw"));
-    fs::write(directory.join("printed"), printed).unwrap();
-    fs::write(directory.join("errors"), &errors).unwrap();
-    let log = tail(&format!("{printed}{errors}"));
-    for status in ["0", "1"] {
-        fs::write(directory.join("status"), status).unwrap();
-        let files = files_in(&session, &["1_0.arrow", "2_0.arrow"]);
-        let error = executed(&request, &directory, &solver, &files).unwrap_err();
-        assert_eq!(
-            error,
-            Error::Failed(format!("{}\n{log}", incomplete(&errors).unwrap())),
-            "{status}"
-        );
-        // A session that fails leaves none of its files.
-        assert_eq!(listed(&session), Vec::<String>::new(), "{status}");
-    }
-    // Without the analysis cut short; with its statement on the output
-    // stream, which ngspice never prints there and a deck's `echo` does; and
-    // with ngspice's words of one that a title, an `echo` and a warning can
-    // print: it is written as ever.
-    fs::write(directory.join("status"), "0").unwrap();
-    for (printed, errors) in [
-        (printed.to_string(), errors.replace(ABORTED, "")),
-        (
-            format!("{printed}ledare-status: tran aborted\n"),
-            errors.replace(ABORTED, ""),
-        ),
-        (
-            printed.to_string(),
-            "Warning: earlier simulation interrupted\n".to_string(),
-        ),
-    ] {
-        fs::write(directory.join("printed"), &printed).unwrap();
-        fs::write(directory.join("errors"), &errors).unwrap();
-        let files = files_in(&session, &["1_0.arrow", "2_0.arrow"]);
-        executed(&request, &directory, &solver, &files).unwrap();
-        assert_eq!(
-            listed(&session),
-            ["1_0.arrow", "2_0.arrow", "session.binpb"]
-        );
-        fs::remove_dir_all(&session).unwrap();
-    }
-    fs::remove_dir_all(&directory).unwrap();
 }
 
 /// A deck as Ledare's deck compiler writes one, of each form of its control
@@ -2051,19 +1989,25 @@ fn with_listing(deck: &str, name: &str, prefix: &str) -> SessionRequest {
         device_class: "source".to_string(),
         ..Default::default()
     }];
-    request
+    sequenced(request)
 }
 
 #[test]
 fn a_listing_is_returned_as_its_devices_where_it_is_utf8() {
     // The stand-in writes the plot and the listing that the case gives, and
     // prints what it gives.
+    let deck = format!("show all > {OUTPUT}/devices.show\n");
+    let request = with_listing(&deck, "devices.show", "");
     let (directory, ngspice) = stand_in(
         "kernel-text",
-        "#!/bin/sh\ncp \"$WHERE/plot.raw\" point.raw\n\
-         if [ -e \"$WHERE/text\" ]; then cp \"$WHERE/text\" devices.show; fi\n\
-         cat \"$WHERE/printed\"\n",
+        &format!(
+            "#!/bin/sh\ncp \"$WHERE/plot.raw\" point.raw\n\
+             if [ -e \"$WHERE/text\" ]; then cp \"$WHERE/text\" devices.show; fi\n\
+             cat \"$WHERE/printed\"\n{}",
+            stating(&request)
+        ),
     );
+    let stated = statements(&request);
     fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
     let solver = Solver {
         ngspice,
@@ -2073,12 +2017,10 @@ fn a_listing_is_returned_as_its_devices_where_it_is_utf8() {
         ],
         deadline: Some(60),
     };
-    let deck = format!("show all > {OUTPUT}/devices.show\n");
     let shown = " Vsource: Independent voltage source\n     device            vvdd\n         \
                  dc      1.8000e+00\n";
     fs::write(directory.join("text"), shown).unwrap();
     fs::write(directory.join("printed"), "Note: done\n").unwrap();
-    let request = with_listing(&deck, "devices.show", "");
     let session = directory.join("session");
     let files = files_in(&session, &["point.arrow"]);
     executed(&request, &directory, &solver, &files).unwrap();
@@ -2111,13 +2053,19 @@ fn a_listing_is_returned_as_its_devices_where_it_is_utf8() {
     fs::write(directory.join("text"), b"dc \xff\n").unwrap();
     assert_eq!(
         executed(&request, &directory, &solver, &files).unwrap_err(),
-        Error::Failed("devices.show is not UTF-8 text:\nNote: done".to_string())
+        Error::Failed(format!(
+            "devices.show is not UTF-8 text:\nNote: done\n{}",
+            stated.trim_end()
+        ))
     );
     assert_eq!(listed(&session), Vec::<String>::new());
     fs::remove_file(directory.join("text")).unwrap();
     assert_eq!(
         executed(&request, &directory, &solver, &files).unwrap_err(),
-        Error::Failed("missing devices.show:\nNote: done".to_string())
+        Error::Failed(format!(
+            "missing devices.show:\nNote: done\n{}",
+            stated.trim_end()
+        ))
     );
     assert_eq!(listed(&session), Vec::<String>::new());
     fs::write(directory.join("text"), shown.replace("vvdd", "vvss")).unwrap();
@@ -2151,7 +2099,10 @@ fn a_listing_is_returned_as_its_devices_where_it_is_utf8() {
             let line = printed.trim_end();
             assert_eq!(
                 found.unwrap_err(),
-                Error::Failed(format!("ngspice reported an error: {line}\n{line}"))
+                Error::Failed(format!(
+                    "ngspice reported an error: {line}\n{line}\n{}",
+                    stated.trim_end()
+                ))
             );
         } else {
             assert!(found.is_ok(), "{printed}");
@@ -2166,7 +2117,10 @@ fn a_plots_vector_that_its_table_doesnt_name_fails_the_session() {
     // `v(other)` doesn't name; the session fails before it publishes.
     let (directory, ngspice) = stand_in(
         "kernel-unnamed",
-        "#!/bin/sh\ncp \"$WHERE/plot.raw\" point.raw\n",
+        &format!(
+            "#!/bin/sh\ncp \"$WHERE/plot.raw\" point.raw\n{}",
+            stating(&request("* deck\n"))
+        ),
     );
     fs::write(directory.join("plot.raw"), raw("today", "x")).unwrap();
     let solver = Solver {
@@ -2183,11 +2137,11 @@ fn a_plots_vector_that_its_table_doesnt_name_fails_the_session() {
     let files = files_in(&session, &["point.arrow"]);
     assert_eq!(
         executed(&given, &directory, &solver, &files).unwrap_err(),
-        Error::Failed(
+        Error::Failed(format!(
             "point.raw: plot \"Operating Point\" (op): vector \"v(out)\" is not in the \
-             request's table\n"
-                .to_string()
-        )
+             request's table\n{}",
+            statements(&given).trim_end()
+        ))
     );
     assert_eq!(listed(&session), Vec::<String>::new());
     fs::remove_dir_all(&directory).unwrap();
@@ -2454,6 +2408,7 @@ fn files_given_other_than_the_kernel_derives_them_are_a_wrong_command_line() {
         .into_iter()
         .map(|name| plot_output(name, "operating point", "op"))
         .collect();
+    let two = sequenced(two);
     let upper = format!("{run}/Point.arrow");
     assert_eq!(
         refused(&two, &given_as(&output, &[&upper, &point])),
@@ -2484,7 +2439,7 @@ fn two_files_of_a_session_that_a_filesystem_takes_for_one_fail_it_publishing_not
     for taken in ["0_1.arrow", SESSION] {
         let session = Session::create(&target).unwrap();
         fs::write(session.file(OsStr::new(taken)), b"another").unwrap();
-        let found = outputs(&given, "", &ran, &targets, "", &session)
+        let found = outputs(&given, "", &ran, &targets, "", &session, &[None, None])
             .and_then(|result| published(session, &result))
             .unwrap_err();
         let path = target.join(taken);
@@ -2515,6 +2470,7 @@ fn two_plots(directory: &Path) -> (SessionRequest, PathBuf, Files) {
         .into_iter()
         .map(|name| plot_output(name, "operating point", "op"))
         .collect();
+    let given = sequenced(given);
     let target = directory.join("session");
     let files = Files {
         session: target.join(SESSION),
@@ -2539,7 +2495,7 @@ fn a_published_file_that_doesnt_open_where_it_was_asked_for_fails_the_session_as
     let simulated = |open: &dyn Fn(&Path) -> io::Result<File>| {
         let _ = fs::remove_dir_all(&target);
         let session = Session::create(&target).unwrap();
-        outputs(&given, "", &ran, &targets, "", &session)
+        outputs(&given, "", &ran, &targets, "", &session, &[None, None])
             .and_then(|result| published(session, &result))
             .and_then(|()| opened(&files, open))
     };
@@ -2595,7 +2551,7 @@ fn a_session_named_as_the_directory_that_the_kernel_would_write_is_published_by_
     let next = directory.join(format!(".{process}-1.writing"));
     assert_eq!(session.written, next);
     assert!(!target.exists());
-    let result = outputs(&given, "", &ran, &targets, "", &session).unwrap();
+    let result = outputs(&given, "", &ran, &targets, "", &session, &[None, None]).unwrap();
     assert!(!target.exists());
     assert_eq!(listed(&next), ["0_0.arrow", "0_1.arrow"]);
     published(session, &result).unwrap();
@@ -2651,7 +2607,7 @@ fn a_session_whose_directory_is_the_one_that_the_kernel_made_is_written_in_anoth
     assert_eq!(session.written, made(1));
     assert_eq!(beside(), [format!(".{process}-1.writing")]);
     assert!(!target.exists());
-    let result = outputs(&given, "", &ran, &targets, "", &session).unwrap();
+    let result = outputs(&given, "", &ran, &targets, "", &session, &[None, None]).unwrap();
     assert!(!target.exists());
     published(session, &result).unwrap();
     opened(&files, |path| File::open(path)).unwrap();
@@ -2786,7 +2742,7 @@ fn a_name_that_is_taken_is_passed_over_and_its_directory_left_as_it_is() {
     let mut numbers = 0..;
     let session = Session::numbered(&target, || numbers.next().unwrap(), one_directory).unwrap();
     assert_eq!(session.written, made(1));
-    let result = outputs(&given, "", &ran, &targets, "", &session).unwrap();
+    let result = outputs(&given, "", &ran, &targets, "", &session, &[None, None]).unwrap();
     published(session, &result).unwrap();
     opened(&files, |path| File::open(path)).unwrap();
     assert_eq!(listed(&target), ["0_0.arrow", "0_1.arrow", "session.binpb"]);
@@ -2856,10 +2812,19 @@ fn plot_of(name: &str, value: f64) -> Vec<u8> {
 fn a_session_is_published_whole_into_an_absent_or_empty_directory_alone() {
     // The stand-in writes the two plots that the case gives, and marks that
     // it ran.
+    let mut given = request("* deck\n");
+    given.outputs = ["0_0.raw", "0_1.raw"]
+        .into_iter()
+        .map(|name| plot_output(name, "operating point", "op"))
+        .collect();
+    let given = sequenced(given);
     let (directory, ngspice) = stand_in(
         "kernel-publish",
-        "#!/bin/sh\necho ran >> \"$WHERE/ran\"\n\
-         cp \"$WHERE/first.raw\" 0_0.raw\ncp \"$WHERE/second.raw\" 0_1.raw\n",
+        &format!(
+            "#!/bin/sh\necho ran >> \"$WHERE/ran\"\n\
+             cp \"$WHERE/first.raw\" 0_0.raw\ncp \"$WHERE/second.raw\" 0_1.raw\n{}",
+            stating(&given)
+        ),
     );
     let solver = Solver {
         ngspice,
@@ -2869,11 +2834,6 @@ fn a_session_is_published_whole_into_an_absent_or_empty_directory_alone() {
         ],
         deadline: Some(60),
     };
-    let mut given = request("* deck\n");
-    given.outputs = ["0_0.raw", "0_1.raw"]
-        .into_iter()
-        .map(|name| plot_output(name, "operating point", "op"))
-        .collect();
     let session = directory.join("session");
     let files = files_in(&session, &["0_0.arrow", "0_1.arrow"]);
     let contents = || -> Vec<(String, Vec<u8>)> {
@@ -2954,7 +2914,10 @@ fn a_session_is_published_whole_into_an_absent_or_empty_directory_alone() {
     fs::write(directory.join("second.raw"), plot_of("AC Analysis", 4.5)).unwrap();
     assert_eq!(
         executed(&given, &directory, &solver, &files).unwrap_err(),
-        Error::Failed("0_1.raw: expected 'operating point', received 'AC Analysis'\n".to_string())
+        Error::Failed(format!(
+            "0_1.raw: expected 'operating point', received 'AC Analysis'\n{}",
+            statements(&given).trim_end()
+        ))
     );
     assert_eq!(contents(), Vec::new());
     fs::remove_dir(&session).unwrap();
@@ -3140,7 +3103,10 @@ fn the_kernels_own_io_failures_are_not_the_sessions() {
     );
     let (_, unreadable) = stand_in(
         "kernel-io-output",
-        "#!/bin/sh\n: > point.raw\nchmod 000 point.raw\n",
+        &format!(
+            "#!/bin/sh\n: > point.raw\nchmod 000 point.raw\n{}",
+            stating(&request("* deck\n"))
+        ),
     );
     let error = executed(
         &request("* deck\n"),
@@ -3153,9 +3119,16 @@ fn the_kernels_own_io_failures_are_not_the_sessions() {
         matches!(&error, Error::Io(message) if message.starts_with("point.raw: ")),
         "{error:?}"
     );
-    let (_, silent) = stand_in("kernel-io-missing", "#!/bin/sh\nexit 0\n");
+    let stated = statements(&request("* deck\n"));
+    let (_, silent) = stand_in(
+        "kernel-io-missing",
+        &format!("#!/bin/sh\n{}exit 0\n", stating(&request("* deck\n"))),
+    );
     let error = executed(&request("* deck\n"), &directory, &solver(silent), &files).unwrap_err();
-    assert_eq!(error, Error::Failed("missing point.raw:\n".to_string()));
+    assert_eq!(
+        error,
+        Error::Failed(format!("missing point.raw:\n{}", stated.trim_end()))
+    );
     for name in ["kernel-io", "kernel-io-output", "kernel-io-missing"] {
         fs::remove_dir_all(scratch(name)).unwrap();
     }

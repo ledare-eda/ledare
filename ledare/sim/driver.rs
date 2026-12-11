@@ -14,6 +14,12 @@
 //! batch interface" and "The solver's contract"). It reads no simulator's
 //! format: a request is bytes that it hands on.
 //!
+//! A session whose result records an analysis that failed (proposals/
+//! looks.md, "What the solve program writes"), which the solve program
+//! writes whole and exits 0 of, it raises as it raises a session that fails
+//! ([`Error::Failed`]), in the record's words ([`recorded`]), so that an
+//! in-process caller measures no analysis that failed.
+//!
 //! It leaves a batch in the directory that its caller gives: the stage's
 //! simulations (`simulations.binpb`), the compile program's index of them
 //! (`compiled.binpb`), and each session's result in its set's directory,
@@ -59,6 +65,10 @@ use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use buffa::Message;
+use session_buffa_proto::ledare::sim::SessionResult;
+use session_buffa_proto::ledare::sim::failed_analysis::Fate;
 
 /// The file of a session's protobuf in its directory, as the solve program
 /// writes it (ledare/toolbox/ngspice/solver/lib.rs, `SESSION`).
@@ -672,7 +682,42 @@ pub fn solve(solving: &Solving, stop: Stop<'_>) -> Result<(), Error> {
     if let Some(timeout) = solving.timeout {
         command.arg(flag("--timeout-s=", timeout));
     }
-    ran(command, solving.program, SOLVE_PROGRAM, true, stop)
+    ran(command, solving.program, SOLVE_PROGRAM, true, stop)?;
+    // A result that is missing or doesn't decode its reader refuses, as of
+    // the data.
+    let session = solving.directory.join(SESSION);
+    let bytes = match fs::read(&session) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(Error::io(error, &session)),
+    };
+    match SessionResult::decode_from_slice(&bytes)
+        .ok()
+        .as_ref()
+        .and_then(recorded)
+    {
+        Some(why) => Err(Error::Failed(why)),
+        None => Ok(()),
+    }
+}
+
+/// The words of the first analysis that `result`, a session's, records as
+/// failed (`SessionResult.failed`), as a session that fails is raised: its
+/// plots, ngspice's words of the abort, of one that followed it the abort's
+/// plots before them, and the end of ngspice's log; none of a session that
+/// records none.
+pub fn recorded(result: &SessionResult) -> Option<String> {
+    let failed = result.failed.first()?;
+    let plots = failed.plots.join(", ");
+    let what = match failed.fate.as_known() {
+        Some(Fate::AFTER) => format!(
+            "the analysis of {plots} followed one that ngspice aborted in the same reading of \
+             the circuit, of {}",
+            failed.abort.join(", ")
+        ),
+        _ => format!("ngspice aborted the analysis of {plots}"),
+    };
+    Some(format!("{what}:\n{}\n{}", failed.words, failed.log))
 }
 
 /// A new directory of this call's own in `parent`, the caller's temporary

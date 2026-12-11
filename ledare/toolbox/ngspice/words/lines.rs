@@ -81,13 +81,21 @@ pub const LISTED: &str = listed_quantities!();
 pub const CAPTURE_LOG: &str = log!();
 
 /// The lines that the compiler writes as they are: its setup, each seed's
-/// reload and each analysis's cleanup, the options that it sets, a noise
-/// analysis's plots, the read-back's and the capture's exactness, a switch's
-/// plain writes, and the capture's lines.
+/// reload and each analysis's cleanup, the end of each analysis's output
+/// commands, the options that it sets, a noise analysis's plots, the
+/// read-back's and the capture's exactness, a switch's plain writes, and the
+/// capture's lines.
 pub const FILE_TYPE: &str = "set filetype=binary";
 pub const OPTRAN_OFF: &str = "optran 1 1 1 0 0 0";
 pub const MC_SOURCE: &str = "mc_source";
 pub const DESTROY_ALL: &str = "destroy all";
+/// The command of the pinned ngspice's own that a deck runs after each
+/// analysis's output commands, which states their end on its error stream,
+/// `ledare-status: end` (//third_party/ngspice:analysis_status.patch), so
+/// that what ngspice says of an analysis that it aborts is bounded to the
+/// analysis and its output commands (proposals/looks.md, "What the solve
+/// program writes").
+pub const ENDED: &str = "ledare_end";
 pub const DELETE_ALL: &str = "delete all";
 pub const OP: &str = "op";
 pub const UNSET_SQUARED_NOISE: &str = "unset sqrnoise";
@@ -142,11 +150,12 @@ pub fn is_option(line: &str) -> bool {
 pub const GRADIENT_STATIC_OPTIONS: &str = concat!(gradient_reltol!(), "\n", gradient_vntol!());
 
 /// Every line that the compiler writes as it is.
-pub const FIXED: [&str; 35] = [
+pub const FIXED: [&str; 36] = [
     FILE_TYPE,
     OPTRAN_OFF,
     MC_SOURCE,
     DESTROY_ALL,
+    ENDED,
     DELETE_ALL,
     OP,
     UNSET_SQUARED_NOISE,

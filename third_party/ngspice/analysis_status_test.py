@@ -3,10 +3,12 @@
 
 """A regression test of analysis_status.patch: with LEDARE_STATUS set, ngspice
 states on its error stream that each analysis and each `resume` started, how
-each ended, and each file that `write` wrote a plot to, in the order
+each ended, each file that `write` wrote a plot to, and the end of an
+analysis's output commands where a deck runs `ledare_end`, in the order
 that it ran them, and sends a command's own to the file that its messages go
-to (`op >& <file>`); without it, it states none. Without the patch the test
-fails, as no line states any."""
+to (`op >& <file>`); without it, it states none, and `ledare_end` does
+nothing. Without the patch the test fails, as no line states any, and
+ngspice has no command `ledare_end`."""
 
 from __future__ import annotations
 
@@ -23,7 +25,8 @@ from python.runfiles import runfiles
 # step falls too small); one that a breakpoint interrupts, which a `resume`
 # interrupts again at once and then, with the breakpoint deleted, completes;
 # and an operating point whose messages go to a file. Each `write` writes a
-# plot; ngspice's own words of each analysis that didn't complete are on its
+# plot, and the first two transients' output commands end with `ledare_end`;
+# ngspice's own words of each analysis that didn't complete are on its
 # error stream too, and a title and an `echo` print those of one that
 # aborted.
 _DECK = """tran simulation(s) aborted
@@ -38,10 +41,12 @@ optran 1 1 1 0 0 0
 echo tran simulation(s) aborted
 tran 1n 1u
 write ./0.raw all
+ledare_end
 alterparam lost=0.5u
 mc_source
 tran 1n 1u
 write ./1.raw all
+ledare_end
 alterparam lost=1
 mc_source
 stop when time > 0.5u
@@ -60,9 +65,11 @@ _STATED = [
     "ledare-status: tran started",
     "ledare-status: tran completed",
     "ledare-status: write ./0.raw",
+    "ledare-status: end",
     "ledare-status: tran started",
     "ledare-status: tran aborted",
     "ledare-status: write ./1.raw",
+    "ledare-status: end",
     "ledare-status: tran started",
     "ledare-status: tran interrupted",
     "ledare-status: resume started",
@@ -151,6 +158,8 @@ class AnalysisStatusTest(unittest.TestCase):
         ran, captured = self.ran(False)
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertNotIn("ledare-status", ran.stdout + ran.stderr + captured)
+        # `ledare_end` is a command, and does nothing.
+        self.assertNotIn("ledare_end", ran.stdout + ran.stderr)
 
 
 if __name__ == "__main__":

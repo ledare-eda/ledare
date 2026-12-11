@@ -10,6 +10,9 @@
 //! take it (`raw_plot_of`).
 
 use std::fmt;
+
+use session_buffa_proto::ledare::sim::FailedAnalysis;
+use session_buffa_proto::ledare::sim::failed_analysis::Fate as Recorded;
 use waveforms_read::Waveforms;
 
 /// The file of a session's protobuf in its directory (the solve program's
@@ -55,10 +58,10 @@ pub enum Fate {
 /// An analysis that its session records as failed: the plots that are its
 /// own, by their files' names in the session's directory, as a stage's
 /// index names them (`Outputs`), what became of it, ngspice's words of the
-/// abort and the tail of the session's log. A session's result records
-/// them from step 12 of proposals/looks.md ("The record"); until then a
-/// test gives them to the readers (`stages::Stages::recording`). A plot of
-/// one is cut short: it holds the rows that ngspice wrote of it, or none.
+/// abort and the tail of the session's log, as a session's result records
+/// it (`SessionResult.failed`, proposals/looks.md, "The record"). A plot of
+/// one is cut short: it holds the rows that ngspice wrote of it, or none,
+/// and is marked (`waveforms_write::FAILED_KEY`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Failed {
     pub plots: Vec<String>,
@@ -68,6 +71,48 @@ pub struct Failed {
 }
 
 impl Failed {
+    /// The analysis that `record`, of a session's result, records as
+    /// failed; or why it is none: of no fate, or of no plot.
+    pub fn of(record: &FailedAnalysis) -> Result<Failed, String> {
+        let fate = match record.fate.as_known() {
+            Some(Recorded::ABORTED) => Fate::Aborted,
+            Some(Recorded::AFTER) => Fate::After {
+                abort: record.abort.clone(),
+            },
+            Some(Recorded::FATE_UNSPECIFIED) | None => {
+                return Err(format!(
+                    "a failed analysis of {} has no fate",
+                    record.plots.join(", ")
+                ));
+            }
+        };
+        if record.plots.is_empty() {
+            return Err("a failed analysis of no plot".to_string());
+        }
+        Ok(Failed {
+            plots: record.plots.clone(),
+            fate,
+            words: record.words.clone(),
+            log: record.log.clone(),
+        })
+    }
+
+    /// Its record, as a session's result holds it (`SessionResult.failed`).
+    pub fn record(&self) -> FailedAnalysis {
+        let (fate, abort) = match &self.fate {
+            Fate::Aborted => (Recorded::ABORTED, Vec::new()),
+            Fate::After { abort } => (Recorded::AFTER, abort.clone()),
+        };
+        FailedAnalysis {
+            plots: self.plots.clone(),
+            fate: fate.into(),
+            abort,
+            words: self.words.clone(),
+            log: self.log.clone(),
+            ..Default::default()
+        }
+    }
+
     /// Its error, as a call's records it, in ngspice's words: the abort's,
     /// of an analysis that followed it naming its plots.
     pub fn error(&self) -> String {

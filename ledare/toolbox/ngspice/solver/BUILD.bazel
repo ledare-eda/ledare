@@ -16,6 +16,8 @@ rust_library(
     srcs = [
         "commands.rs",
         "lib.rs",
+        "record.rs",
+        "record_tests.rs",
         "tests.rs",
     ],
     crate_name = "solver_kernel",
@@ -45,6 +47,7 @@ rust_test(
     deps = [
         "//ledare/sim:result_rust_proto",
         "//ledare/sim:vector_rust_proto",
+        "//ledare/sim/waveforms:reader",
         "@crates//:libc",
     ],
 )

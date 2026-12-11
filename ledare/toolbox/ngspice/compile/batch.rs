@@ -13,8 +13,9 @@
 //! - the stage index (`ledare.sim.Compiled`),
 //! - the next cross-stage state (`ledare.toolbox.ngspice.CompileState`),
 //! - each fresh session's request (`ledare.toolbox.ngspice.SessionRequest`),
-//!   carrying per-role vector `Table`s, `ListedDevice`s, and `ReadBack`
-//!   expectations, named by the SHA-256 of its deterministic bytes,
+//!   carrying per-role vector `Table`s, `ListedDevice`s, `ReadBack`
+//!   expectations, and the sequence of its deck's analyses and captures
+//!   (`sequence`), named by the SHA-256 of its deterministic bytes,
 //! - empty `.arrow` plot markers `<plots>/<session>/<file>.arrow`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -54,6 +55,7 @@ use state_rust_proto::ledare::toolbox::ngspice::{CompileState, LocatedMember};
 
 pub mod bindings;
 pub mod deck_tables;
+pub mod sequence;
 
 use bindings::{build_bindings, decode_kept, validate_kept};
 use deck_tables::DeckModel;
@@ -817,6 +819,7 @@ pub fn compile_stage(
                 outputs: Vec<NgspiceOutput>,
                 tables: Vec<Table>,
                 listed_devices: Vec<request_rust_proto::ledare::toolbox::ngspice::ListedDevice>,
+                sequence: sequence::Sequence,
             }
             let built: Result<BuiltSession, String> = (|| {
                 let (mut outputs, roles) = classify_outputs(&session_prost.outputs)?;
@@ -841,10 +844,14 @@ pub fn compile_stage(
                     member_capture_tables(&session_model, &saves, at, &mut tables, &mut outputs)?;
                 }
                 let listed_devices = session_model.listed_devices()?;
+                // The deck's analyses as it runs them, and its captures,
+                // to which the solve program binds ngspice's statements.
+                let sequence = sequence::sequence(&session_prost.deck, &outputs)?;
                 Ok(BuiltSession {
                     outputs,
                     tables,
                     listed_devices,
+                    sequence,
                 })
             })();
 
@@ -852,6 +859,7 @@ pub fn compile_stage(
                 outputs,
                 tables,
                 listed_devices,
+                sequence,
             } = match built {
                 Ok(v) => v,
                 Err(err) => {
@@ -874,6 +882,8 @@ pub fn compile_stage(
                 tables,
                 devices: listed_devices,
                 read_back: session_read_back.map_or_else(MessageField::none, MessageField::some),
+                analyses: sequence.analyses,
+                captures: sequence.captures,
                 ..Default::default()
             };
             let encoded = ngspice_req.encode_to_vec();

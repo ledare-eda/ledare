@@ -11,7 +11,8 @@ use std::path::PathBuf;
 
 use waveforms_read::{Values, Waveforms};
 use waveforms_write::{
-    BATCH_BYTES, Plot, Vector, WriteError, rows_per_batch, write_columns, write_points,
+    ABORTED, BATCH_BYTES, FAILED_AFTER, FAILED_KEY, PLOT_KEY, Plot, VERSION_KEY, Vector,
+    WriteError, rows_per_batch, write_columns, write_columns_with, write_points, write_points_with,
 };
 
 /// A plot of `vectors` vectors, named `v(n<k>)`, the first `time`.
@@ -238,4 +239,107 @@ fn it_reads_no_more_than_the_plots_values() {
     let mut input = &raw[..];
     write_points(&plot, 10, &mut input, Vec::new()).expect("written");
     assert_eq!(input, b"the next plot");
+}
+
+#[test]
+fn a_callers_keys_are_in_the_schema_and_the_same_plot_without_them_is_as_before() {
+    let plot = plot(3, false);
+    let points = 5;
+    let raw = points_of(&plot, points);
+    let keys = [
+        ("ledare.look.block", "//blocks/strongarm"),
+        ("ledare.look.pdk", "gf180mcuD"),
+    ];
+    let with = write_points_with(&plot, &keys, points, &raw[..], Vec::new()).expect("with");
+    let columns = columns_of(&plot, points);
+    let borrowed: Vec<&[f64]> = columns.iter().map(Vec::as_slice).collect();
+    assert_eq!(
+        with,
+        write_columns_with(&plot, &keys, &borrowed, Vec::new()).expect("from columns")
+    );
+    // No key, the bytes that the writer wrote before it took keys.
+    assert_eq!(
+        write_points_with(&plot, &[], points, &raw[..], Vec::new()).expect("none"),
+        write_points(&plot, points, &raw[..], Vec::new()).expect("as before")
+    );
+    let path = scratch("keyed.arrow");
+    std::fs::write(&path, &with).expect("saved");
+    // SAFETY: the test's own file, which nothing modifies.
+    let file = unsafe { Waveforms::open(&path) }.expect("a plot of keys reads");
+    assert_eq!(file.key("ledare.look.pdk"), Some("gf180mcuD"));
+    assert_eq!(file.key(PLOT_KEY), Some("Transient Analysis"));
+    assert_eq!(
+        file.keys(),
+        vec![
+            ("ledare.look.block", "//blocks/strongarm"),
+            ("ledare.look.pdk", "gf180mcuD")
+        ]
+    );
+    assert_eq!(file.failed(), None);
+    std::fs::remove_file(path).expect("removed");
+}
+
+#[test]
+fn a_key_of_the_formats_own_or_given_twice_is_refused() {
+    let plot = plot(2, false);
+    for (keys, said) in [
+        (
+            vec![(VERSION_KEY, "3")],
+            "the plot \"Transient Analysis\" is given the format's own key \"ledare.waveforms.version\"",
+        ),
+        (
+            vec![(PLOT_KEY, "ac")],
+            "the plot \"Transient Analysis\" is given the format's own key \"ledare.waveforms.plot\"",
+        ),
+        (
+            vec![(FAILED_KEY, ABORTED), (FAILED_KEY, FAILED_AFTER)],
+            "the plot \"Transient Analysis\" is given the key \"ledare.waveforms.failed\" twice",
+        ),
+    ] {
+        assert_eq!(
+            write_points_with(&plot, &keys, 0, &[][..], Vec::new()),
+            Err(WriteError(said.to_string()))
+        );
+    }
+}
+
+#[test]
+fn a_marked_plot_is_refused_unless_its_caller_asks_for_one() {
+    let plot = plot(3, false);
+    for (name, mark, points) in [
+        ("aborted.arrow", ABORTED, 7),
+        ("after.arrow", FAILED_AFTER, 2),
+        // A plot that counts as not written: no rows, and the mark.
+        ("none.arrow", ABORTED, 0),
+    ] {
+        let raw = points_of(&plot, points);
+        let bytes = write_points_with(&plot, &[(FAILED_KEY, mark)], points, &raw[..], Vec::new())
+            .expect("marked");
+        let path = scratch(name);
+        std::fs::write(&path, bytes).expect("saved");
+        // SAFETY: the test's own file, which nothing modifies.
+        let refused = unsafe { Waveforms::open(&path) }.expect_err("a marked plot refused");
+        assert_eq!(
+            refused.0,
+            format!(
+                "the plot is marked as of an analysis that failed (ledare.waveforms.failed \
+                 {mark:?}): it holds what ngspice stored of it, which its session's result \
+                 records"
+            )
+        );
+        assert!(!refused.is_machine());
+        // SAFETY: as above.
+        let stored = unsafe { Waveforms::open_as_stored(&path) }.expect("asked for");
+        assert_eq!(stored.failed(), Some(mark));
+        assert_eq!(stored.points(), points);
+        assert_eq!(stored.vectors(), &plot.vectors[..]);
+        assert_eq!(stored.batch_rows().len(), usize::from(points > 0));
+        let file = std::fs::File::open(&path).expect("opened");
+        // SAFETY: as above.
+        assert!(unsafe { Waveforms::open_file(&file) }.is_err());
+        // SAFETY: as above.
+        let stored = unsafe { Waveforms::open_file_as_stored(&file) }.expect("asked for");
+        assert_eq!(stored.failed(), Some(mark));
+        std::fs::remove_file(path).expect("removed");
+    }
 }

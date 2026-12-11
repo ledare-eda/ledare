@@ -260,7 +260,8 @@ _CASES = {
     ),
 }
 
-# What the Python kernel said of each case that fails: its error's message.
+# What the Python kernel said of each case that fails: its error's message,
+# which, but of a request refused, the end of ngspice's log follows (`_log`).
 # Each other case simulates, and its plots hold ngspice's values (`_checked`).
 # The cases whose request the kernel refuses before ngspice runs, as its
 # caller's mistake (exit 2).
@@ -269,19 +270,19 @@ _REFUSED = frozenset(
 )
 
 _FAILED = {
-    "no plot": "0_0.raw: ngspice did not write a binary raw plot\nCircuit: * a bench",
-    "no points field": "0_0.raw: invalid raw plot header\nCircuit: * a bench",
-    "a count not a number": "0_0.raw: invalid raw plot header\nCircuit: * a bench",
-    "a name not ASCII": "0_0.raw: invalid raw plot header\nCircuit: * a bench",
-    "another analysis": "0_0.raw: expected 'operating point', received 'AC Analysis'\nCircuit: * a bench",
-    "an odd prefix": "0_0.raw: expected 'it\\'s \\\\ \"µ\"\\t', received 'AC Analysis'\nCircuit: * a bench",
-    "no points": "0_0.raw: expected 'operating point', received 'Operating Point'\nCircuit: * a bench",
-    "a short payload": "0_0.raw: raw plot has an invalid binary payload length\nCircuit: * a bench",
-    "two plots": "0_0.raw: raw plot has an invalid binary payload length\nCircuit: * a bench",
-    "an unlisted variable": "0_0.raw: raw plot has an invalid variable count\nCircuit: * a bench",
-    "the later output wrong": "0_1.raw: expected 'operating point', received 'AC Analysis'\nCircuit: * a bench",
-    "ngspice failed": "ngspice failed:\nline 7\nline 8\nline 9\nline 10\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nline 20\nline 21\nline 22\nline 23\nline 24\nline 25\nline 26\nline 27\nline 28\nline 29\nline 30\nline 31\nline 32\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40\nline 41\nline 42\nline 43\nline 44\nError: no such model\n",
-    "a missing output": "missing 0_0.raw:\nwarning",
+    "no plot": "0_0.raw: ngspice did not write a binary raw plot",
+    "no points field": "0_0.raw: invalid raw plot header",
+    "a count not a number": "0_0.raw: invalid raw plot header",
+    "a name not ASCII": "0_0.raw: invalid raw plot header",
+    "another analysis": "0_0.raw: expected 'operating point', received 'AC Analysis'",
+    "an odd prefix": "0_0.raw: expected 'it\\'s \\\\ \"µ\"\\t', received 'AC Analysis'",
+    "no points": "0_0.raw: expected 'operating point', received 'Operating Point'",
+    "a short payload": "0_0.raw: raw plot has an invalid binary payload length",
+    "two plots": "0_0.raw: raw plot has an invalid binary payload length",
+    "an unlisted variable": "0_0.raw: raw plot has an invalid variable count",
+    "the later output wrong": "0_1.raw: expected 'operating point', received 'AC Analysis'",
+    "ngspice failed": "ngspice failed:",
+    "a missing output": "missing 0_0.raw:",
     "no outputs": "a simulation must request at least one output",
     "an escaping output": "simulation output names must be unique basenames",
     "an absolute output": "simulation output names must be unique basenames",
@@ -299,17 +300,19 @@ def _seeds(
 ) -> request_pb2.SessionRequest:
     """A session of Monte Carlo seeds, as a combined deck runs them, in the
     deck compiler's commands, each a transient of 1 µs written to
-    `<seed>_0.raw`: the transient of each seed in `aborting` aborts at 0.5
-    µs, where the circuit loses its solution (a node's current law has no
-    real root, so that ngspice's step falls too small), and every other one
-    completes. The time of the loss is a parameter of the compiler's name for
-    a sample's mismatch, which each seed alters."""
+    `<seed>_0.raw`, its output commands ended by `ledare_end`: the transient
+    of each seed in `aborting` aborts at 0.5 µs, where the circuit loses its
+    solution (a node's current law has no real root, so that ngspice's step
+    falls too small), and every other one completes. The time of the loss is
+    a parameter of the compiler's name for a sample's mismatch, which each
+    seed alters, each seed a reading of the circuit of its own."""
     blocks = "".join(
         f"setseed {seed}\n"
         f"alterparam ledare_mm_0={'5e-07' if seed in aborting else '1.0'}\n"
         "mc_source\n"
         "tran 1e-09 1e-06\n"
         f"write {session_testing.OUTPUT}/{seed}_0.raw all\n"
+        "ledare_end\n"
         "destroy all\n"
         for seed in seeds
     )
@@ -326,6 +329,8 @@ def _seeds(
         ["set ngbehavior=hsa"],
         [(f"{seed}_0.raw", "transient") for seed in seeds],
         _DIVIDED,
+        # Each seed's `mc_source` reads the circuit again.
+        [reading + 1 for reading in range(len(seeds))],
     )
 
 
@@ -373,10 +378,16 @@ _VECTORS = ("v(n0)", "v(n1)", "v(n2)")
 
 
 def _vector(name: str) -> vector_pb2.Vector:
-    """Ledare's vector of ngspice's `name`: a transient's time, `time`, a
-    net's voltage, `v(<net>)`, or a source's current, `i(<source>)`."""
+    """Ledare's vector of ngspice's `name`: a transient's time, `time`, an
+    AC or a noise analysis's frequency, `frequency`, a DC sweep's swept
+    value, `v(v-sweep)`, a net's voltage, `v(<net>)`, or a source's current,
+    `i(<source>)`."""
     if name == "time":
         return vector_pb2.Vector(quantity="time", kind="time", unit="s")
+    if name == "frequency":
+        return vector_pb2.Vector(quantity="frequency", kind="frequency", unit="Hz")
+    if name == "v(v-sweep)":
+        return vector_pb2.Vector(quantity="sweep", kind="voltage", unit="V")
     quantity, unit = ("current", "A") if name.startswith("i(") else ("voltage", "V")
     return vector_pb2.Vector(
         quantity=quantity, path=[name[2:-1]], kind=quantity, unit=unit
@@ -428,37 +439,94 @@ def _written(plot: bytes | None) -> tuple[str, ...]:
     return tuple(dict.fromkeys(name.lower() for name in read.variables))
 
 
+def _sequenced(
+    request: request_pb2.SessionRequest, readings: list[int] | None = None
+) -> request_pb2.SessionRequest:
+    """`request` with the sequence of its deck's analyses that its plot
+    outputs give, as the compile program states one: each plot an analysis
+    of its own, of its role's command, of the reading that `readings` gives
+    of it, or 0, and of seed `<seed>` of a plot `<seed>_<index>.raw`."""
+    del request.analyses[:]
+    for at, output in enumerate(request.outputs):
+        if output.kind != request_pb2.Output.PLOT:
+            continue
+        seed = output.name.split("_")[0]
+        request.analyses.append(
+            request_pb2.Analysis(
+                command=output.role,
+                seed=int(seed) if seed.isdigit() else 0,
+                reading=readings[at] if readings else 0,
+                plots=[at],
+            )
+        )
+    return request
+
+
+def _statements(request: request_pb2.SessionRequest) -> bytes:
+    """What the pinned ngspice states on its error stream of `request`'s
+    deck where it completes every analysis and writes every plot: each
+    analysis's start, its completion, its plots' writes and the end of its
+    output commands."""
+    stated = ""
+    for analysis in request.analyses:
+        command = analysis.command
+        stated += (
+            f"ledare-status: {command} started\nledare-status: {command} completed\n"
+        )
+        for plot in analysis.plots:
+            stated += f"ledare-status: write ./{request.outputs[plot].name}\n"
+        stated += "ledare-status: end\n"
+    return stated.encode()
+
+
+def _log(case: _Case, request: request_pb2.SessionRequest) -> str:
+    """The end of what the stand-in prints of `case` for `request`, its
+    output and then its error stream, which the kernel's message of a
+    session that fails ends with: its last 40 lines, as Python's
+    `splitlines` splits them."""
+    printed = (case.stdout + _statements(request) + case.stderr).decode()
+    return "\n".join(printed.replace("\r\n", "\n").splitlines()[-40:])
+
+
 def _requested(
     deck: str,
     spiceinit: list[str],
     outputs: list[tuple[str, str]],
     vectors: tuple[str, ...] = _VECTORS,
+    readings: list[int] | None = None,
 ) -> request_pb2.SessionRequest:
     """A request of `deck` and its plot `outputs`, by their names and plot
     prefixes, of one table of `vectors`, ngspice's names, by default every
-    vector that a case names."""
-    return request_pb2.SessionRequest(
-        deck=deck,
-        spiceinit=spiceinit,
-        outputs=[_plot_output(name, prefix) for name, prefix in outputs],
-        tables=[_table(vectors)],
+    vector that a case names, and the sequence of its analyses, one of each
+    plot, of `readings`."""
+    return _sequenced(
+        request_pb2.SessionRequest(
+            deck=deck,
+            spiceinit=spiceinit,
+            outputs=[_plot_output(name, prefix) for name, prefix in outputs],
+            tables=[_table(vectors)],
+        ),
+        readings,
     )
 
 
 def _request(case: _Case) -> request_pb2.SessionRequest:
     """A request of `case`'s outputs, each of its own table, of the vectors
-    that the case's plot of it names (`_written`)."""
-    return request_pb2.SessionRequest(
-        deck=f'.include "{session_testing.MODELS}/models.spice"\n'
-        + "".join(
-            f"write {session_testing.OUTPUT}/{name}\n" for name, _ in case.outputs
-        ),
-        spiceinit=["set ngbehavior=hsa"],
-        outputs=[
-            _plot_output(name, prefix, table)
-            for table, (name, prefix) in enumerate(case.outputs)
-        ],
-        tables=[_table(_written(case.plots.get(name))) for name, _ in case.outputs],
+    that the case's plot of it names (`_written`), and the sequence of its
+    analyses, one of each plot."""
+    return _sequenced(
+        request_pb2.SessionRequest(
+            deck=f'.include "{session_testing.MODELS}/models.spice"\n'
+            + "".join(
+                f"write {session_testing.OUTPUT}/{name}\n" for name, _ in case.outputs
+            ),
+            spiceinit=["set ngbehavior=hsa"],
+            outputs=[
+                _plot_output(name, prefix, table)
+                for table, (name, prefix) in enumerate(case.outputs)
+            ],
+            tables=[_table(_written(case.plots.get(name))) for name, _ in case.outputs],
+        )
     )
 
 
@@ -478,15 +546,18 @@ class KernelTest(unittest.TestCase):
         ngspice.chmod(0o755)
         return ngspice
 
-    def prepare(self, name: str, case: _Case) -> dict[str, str]:
+    def prepare(
+        self, name: str, case: _Case, request: request_pb2.SessionRequest
+    ) -> dict[str, str]:
         """The environment in which `_NGSPICE` writes `case`'s plots and
-        log."""
+        log, its error stream after what ngspice states of `request`'s
+        analyses where it completes each (`_statements`)."""
         where = self.directory / name.replace(" ", "_")
         (where / "plots").mkdir(parents=True)
         for plot, data in case.plots.items():
             (where / "plots" / plot).write_bytes(data)
         (where / "stdout").write_bytes(case.stdout)
-        (where / "stderr").write_bytes(case.stderr)
+        (where / "stderr").write_bytes(_statements(request) + case.stderr)
         (where / "status").write_text(str(case.status))
         return {"PATH": "/usr/bin:/bin", "CASE": str(where)}
 
@@ -579,10 +650,13 @@ class KernelTest(unittest.TestCase):
         ngspice = self.stand_in(_NGSPICE)
         for name, case in _CASES.items():
             with self.subTest(case=name):
-                environment = self.prepare(name, case)
                 request = _request(case)
+                environment = self.prepare(name, case, request)
                 status, found = self.simulate(request, ngspice, environment, 60)
-                self.assertEqual(found, _FAILED.get(name, ""), repr(found))
+                expected = _FAILED.get(name, "")
+                if name in _FAILED and name not in _REFUSED:
+                    expected += "\n" + _log(case, request)
+                self.assertEqual(found, expected, repr(found))
                 self.assertEqual(
                     status, 2 if name in _REFUSED else 1 if name in _FAILED else 0
                 )
@@ -616,17 +690,16 @@ class KernelTest(unittest.TestCase):
             (
                 "missing",
                 {"stress_1.show": read_back},
-                "missing stress_1n.show:\nCircuit: * a bench",
+                "missing stress_1n.show:",
             ),
             (
                 "not utf8",
                 {"stress_1.show": read_back, "stress_1n.show": b"\xff\xfe\n"},
-                "stress_1n.show is not UTF-8 text:\nCircuit: * a bench",
+                "stress_1n.show is not UTF-8 text:",
             ),
         ):
             with self.subTest(case=name):
                 case = _Case(plots={"1_0.raw": plot, **written})
-                environment = self.prepare(f"read back {name}", case)
                 request = request_pb2.SessionRequest(
                     deck=f'.include "{session_testing.MODELS}/models.spice"\n'
                     f"write {session_testing.OUTPUT}/1_0.raw\n",
@@ -649,8 +722,12 @@ class KernelTest(unittest.TestCase):
                         scales=[1.0], mosfets=1, fingers=1, whole="read_back"
                     ),
                 )
+                request = _sequenced(request)
+                environment = self.prepare(f"read back {name}", case, request)
                 status, found = self.simulate(request, ngspice, environment, 60)
-                self.assertEqual((status, found), (1, words))
+                self.assertEqual(
+                    (status, found), (1, f"{words}\n{_log(case, request)}")
+                )
                 self.assertEqual(list(self.session.iterdir()), [])
 
     def test_the_sessions_directory_is_written_as_dot(self) -> None:
@@ -659,7 +736,7 @@ class KernelTest(unittest.TestCase):
         command's output is sent, and the session is written as ever."""
         ngspice = self.stand_in(_KEEPING)
         case = _CASES["operating point"]
-        environment = self.prepare("dot", case)
+        environment = self.prepare("dot", case, _request(case))
         found = self.simulate(_request(case), ngspice, environment, 60)
         self.assertEqual(found, (0, ""))
         self.checked(_request(case), case, "dot")
@@ -707,11 +784,14 @@ class KernelTest(unittest.TestCase):
         ):
             with self.subTest(case=name):
                 case = _Case({"0_0.raw": _plot()}, stdout=stdout, stderr=stderr)
-                environment = self.prepare(name, case)
-                tail = (stdout + stderr).decode().removesuffix("\n")
+                environment = self.prepare(name, case, _request(case))
                 self.assertEqual(
                     self.simulate(_request(case), ngspice, environment, 60),
-                    (1, f"ngspice reported an error: {line}\n{tail}"),
+                    (
+                        1,
+                        f"ngspice reported an error: {line}\n"
+                        + _log(case, _request(case)),
+                    ),
                 )
         for name, stdout in (
             (
@@ -734,7 +814,7 @@ class KernelTest(unittest.TestCase):
         ):
             with self.subTest(case=name):
                 case = _Case({"0_0.raw": _plot()}, stdout=stdout)
-                environment = self.prepare(name, case)
+                environment = self.prepare(name, case, _request(case))
                 self.assertEqual(
                     self.simulate(_request(case), ngspice, environment, 60), (0, "")
                 )
@@ -828,7 +908,9 @@ class KernelTest(unittest.TestCase):
         Ledare's tests share sessions, doesn't keep."""
         ngspice = self.stand_in(_NGSPICE)
         request = _request(_CASES["operating point"])
-        environment = self.prepare("operating point", _CASES["operating point"])
+        environment = self.prepare(
+            "operating point", _CASES["operating point"], request
+        )
         missing = self.directory / "missing"
         for case, given, output, own, expected in (
             (
@@ -874,7 +956,10 @@ class KernelTest(unittest.TestCase):
         session's is given in to its working directory, the kernel's."""
         case = _CASES["operating point"]
         into = self.directory / "into"
-        environment = {**self.prepare("operating point", case), "INTO": str(into)}
+        environment = {
+            **self.prepare("operating point", case, _request(case)),
+            "INTO": str(into),
+        }
         ngspice = self.stand_in(
             '#!/bin/sh\nln -s "$(pwd)" "$INTO"\n' + _NGSPICE.removeprefix("#!/bin/sh\n")
         )
@@ -1049,24 +1134,25 @@ class KernelTest(unittest.TestCase):
         )
         return ran.returncode, where
 
-    def test_an_analysis_that_ngspice_didnt_complete_fails_its_session(
+    def test_an_analysis_that_ngspice_aborted_is_recorded(
         self,
     ) -> None:
         """With the pinned ngspice: a Monte Carlo seed's transient whose step
         falls too small aborts, and ngspice writes its plot cut short and
         goes on to the next seed's, and, as that completes, exits 0, as it
-        did of the double tail's seed 12 (`_seeds`). The session fails
-        whatever ngspice exits with, publishing nothing, in words that name
-        the analysis by the plots that ngspice wrote before and after it,
-        which name its seed, and quote what ngspice said of it: so does a
-        session of that seed alone, whose ngspice exits 1. Of the same deck
+        did of the double tail's seed 12 (`_seeds`); of that seed alone it
+        exits 1, after its words of a batch that ran nothing. Either way the
+        session is written, the seed's plot holds the rows that ngspice
+        stored, to 0.5 µs of its 1 µs, and is marked, and its result records
+        the abort by its plot, in ngspice's words, with the end of its log;
+        each other seed reads the circuit again and stands. Of the same deck
         with every seed's transient complete, the session is written as
         ever, each plot's file ngspice's values, bit for bit, and its
         protobuf the request's digest alone."""
         reason = "doAnalyses: TRAN:  Timestep too small; time = 5e-07, timestep = "
-        for label, seeds, aborting, status, ran in (
-            ("a seed among others", (1, 2, 3), (2,), 0, "after writing 1_0.raw and "),
-            ("a seed alone", (2,), (2,), 1, ""),
+        for label, seeds, aborting, status in (
+            ("a seed among others", (1, 2, 3), (2,), 0),
+            ("a seed alone", (2,), (2,), 1),
         ):
             with self.subTest(case=label):
                 request = _seeds(seeds, aborting)
@@ -1075,14 +1161,24 @@ class KernelTest(unittest.TestCase):
                 (cut,) = raw_testing.plots((where / "2_0.raw").read_bytes())
                 self.assertLess(cut.in_order[0][-1], 1e-6)
                 found, message = self.simulate(request, None, {}, 60)
-                self.assertEqual(found, 1, message)
-                said = (
-                    f"ngspice didn't complete an analysis that it ran {ran}"
-                    f"before writing 2_0.raw:\n{reason}"
+                self.assertEqual((found, message), (0, ""))
+                (failed,) = self.result().failed
+                self.assertEqual(list(failed.plots), ["2_0.arrow"])
+                self.assertEqual(failed.fate, session_pb2.FailedAnalysis.ABORTED)
+                self.assertTrue(failed.words.startswith(reason), failed.words)
+                self.assertTrue(
+                    failed.words.endswith("\ntran simulation(s) aborted"), failed.words
                 )
-                self.assertTrue(message.startswith(said), message)
-                self.assertIn("\ntran simulation(s) aborted\n", message)
-                self.assertEqual(list(self.session.iterdir()), [])
+                self.assertIn("ledare-status: tran aborted", failed.log)
+                plot = session_testing.plot(self.session / "2_0.arrow")
+                self.assertEqual(plot.failed, "aborted")
+                self.assertEqual(
+                    _bits(plot.in_order[0]), _bits(np.asarray(cut.in_order[0]))
+                )
+                for seed in set(seeds) - {2}:
+                    self.assertIsNone(
+                        session_testing.plot(self.session / f"{seed}_0.arrow").failed
+                    )
         request = _seeds((1, 2, 3), ())
         exited, where = self.ngspice_ran(request)
         self.assertEqual(exited, 0)
@@ -1127,7 +1223,7 @@ class KernelTest(unittest.TestCase):
         stream alone."""
         request = _divider(
             "tran simulation(s) aborted",
-            f"tran 1e-09 1e-06\nwrite {session_testing.OUTPUT}/0_0.raw all\n",
+            f"tran 1e-09 1e-06\nwrite {session_testing.OUTPUT}/0_0.raw all\nledare_end\n",
             [("0_0.raw", "transient")],
         )
         self.complete(request, "a title")
@@ -1338,10 +1434,12 @@ class KernelTest(unittest.TestCase):
             with self.subTest(case=label):
                 self.refused(request, place, line)
 
-    def test_failed_operating_points_and_disabled_optran_fail_the_session(
+    def test_failed_operating_points_are_recorded_and_optran_stays_disabled(
         self,
     ) -> None:
-        """With real patched ngspice:
+        """With real patched ngspice, each analysis whose operating point
+        isn't found is an abort that ngspice states, which the session
+        records, in ngspice's own words, and the session is written:
         - With no `optran` line, a capacitor-only node fails directly.
         - A sound 1 V deck succeeds. (A deck that enables `optran` with a
           non-zero step size, in its control section or its `.spiceinit`,
@@ -1351,10 +1449,13 @@ class KernelTest(unittest.TestCase):
           `test_a_deck_of_commands_that_the_compiler_doesnt_write_is_refused`.)
         - Under KLU, the one-node capacitor-only circuit fails even when only
           an unrelated finite node is saved.
-        - An entry-less node (including one with `#` in its name) fails with
-          ngspice's setup error.
-        - Failing `op`, `tran`, and `dc` analyses fail the session through
-          ngspice's own error text."""
+        - An entry-less node (including one with `#` in its name) aborts
+          with ngspice's setup error.
+        - Failing `op`, `tran`, and `dc` analyses abort, ngspice says why,
+          and no transient operating point is tried. Of each, the plot holds
+          the points that ngspice stored: of an operating point's write that
+          found nothing to write, or wrote the constants' plot, none, of the
+          DC sweep that fails at its second point, its first."""
         # A sound session succeeds. Its plot of one vector is written
         # plainly, as the deck compiler writes one, where ngspice's ordinary
         # write adds a synthetic `v(all)`.
@@ -1369,6 +1470,7 @@ class KernelTest(unittest.TestCase):
             "set plainwrite\n"
             f"write {session_testing.OUTPUT}/0_0.raw all\n"
             "unset plainwrite\n"
+            "ledare_end\n"
             ".endc\n"
             ".end\n",
             [],
@@ -1396,6 +1498,7 @@ class KernelTest(unittest.TestCase):
                 "set filetype=binary\n"
                 "op\n"
                 f"write {session_testing.OUTPUT}/0_0.raw all\n"
+                "ledare_end\n"
                 ".endc\n"
                 ".end\n",
                 [],
@@ -1420,6 +1523,7 @@ class KernelTest(unittest.TestCase):
                 "save v(ok)\n"
                 "op\n"
                 f"write {session_testing.OUTPUT}/0_0.raw all\n"
+                "ledare_end\n"
                 ".endc\n"
                 ".end\n",
                 [],
@@ -1442,6 +1546,7 @@ class KernelTest(unittest.TestCase):
                 "optran 1 1 1 0 0 0\n"
                 "op\n"
                 f"write {session_testing.OUTPUT}/0_0.raw all\n"
+                "ledare_end\n"
                 ".endc\n"
                 ".end\n",
                 [],
@@ -1461,6 +1566,7 @@ class KernelTest(unittest.TestCase):
                 "optran 1 1 1 0 0 0\n"
                 "tran 1e-06 1e-05\n"
                 f"write {session_testing.OUTPUT}/0_0.raw all\n"
+                "ledare_end\n"
                 ".endc\n"
                 ".end\n",
                 [],
@@ -1483,6 +1589,7 @@ class KernelTest(unittest.TestCase):
                 "optran 1 1 1 0 0 0\n"
                 "dc VV1 0.0 1.0 0.5\n"
                 f"write {session_testing.OUTPUT}/0_0.raw all\n"
+                "ledare_end\n"
                 ".endc\n"
                 ".end\n",
                 ["set ngbehavior=hsa"],
@@ -1505,6 +1612,7 @@ class KernelTest(unittest.TestCase):
                 "optran 1 1 1 0 0 0\n"
                 "dc VV1 0.0 1.0 0.5\n"
                 f"write {session_testing.OUTPUT}/0_0.raw all\n"
+                "ledare_end\n"
                 ".endc\n"
                 ".end\n",
                 ["set ngbehavior=hsa"],
@@ -1513,16 +1621,237 @@ class KernelTest(unittest.TestCase):
                 ("Transient op started",),
             ),
         ]
+        # The vectors of each plot's table: of a transient and a sweep their
+        # axis too, which a plot that counts as not written holds first; of
+        # the sweep that ngspice wrote a point of, those that it wrote.
+        tables = {
+            "tran initial op fails": ("time", "v(n)"),
+            "dc sweep singular point": ("v(v-sweep)", "v(a)", "v(n)", "i(vv1)"),
+            "dc sweep non-converging point": (
+                "v(v-sweep)",
+                "v(a)",
+                "i(b1)",
+                "v(bad_node)",
+                "i(vv1)",
+            ),
+        }
         for label, deck, spiceinit, (out_name, plot_prefix), expected, absent in cases:
             with self.subTest(case=label):
-                req = _requested(deck, spiceinit, [(out_name, plot_prefix)])
+                req = _requested(
+                    deck,
+                    spiceinit,
+                    [(out_name, plot_prefix)],
+                    tables.get(label, _VECTORS),
+                )
                 status, message = self.simulate(req, None, {}, 60)
-                self.assertEqual(status, 1, message)
+                self.assertEqual((status, message), (0, ""))
+                (failed,) = self.result().failed
+                self.assertEqual(failed.fate, session_pb2.FailedAnalysis.ABORTED)
+                self.assertEqual(list(failed.plots), ["0_0.arrow"])
                 for fragment in expected:
-                    self.assertIn(fragment, message)
+                    self.assertIn(fragment, failed.words)
                 for fragment in absent:
-                    self.assertNotIn(fragment, message)
-                self.assertEqual(list(self.session.iterdir()), [])
+                    self.assertNotIn(fragment, failed.log)
+                plot = session_testing.plot(self.session / "0_0.arrow")
+                self.assertEqual(plot.failed, "aborted")
+                points = {"dc sweep non-converging point": 1}.get(label, 0)
+                self.assertEqual(len(plot.in_order[0]), points, label)
+
+    def test_a_merged_sessions_member_whose_operating_point_isnt_found(
+        self,
+    ) -> None:
+        """With the pinned ngspice: a merged session of three operating
+        points, each a member's `alter` of the shared circuit's source, as a
+        stage of operating points after layout merges its requests, whose
+        second member's circuit has no DC solution at its source's value:
+        ngspice states that member's `op aborted`, writes no plot of it, and
+        completes the third, exiting 0. The session is written; the second
+        member's plot holds no rows, and the third, which followed the abort
+        in the same reading of the circuit, is recorded as having followed
+        it, in the abort's words. Where the failing member is the last,
+        ngspice exits 1, and the abort is recorded alike."""
+
+        def deck(values: tuple[str, str, str]) -> str:
+            members = "".join(
+                f"alter VVA dc = {value}\ndestroy all\noption reltol=1e-6\nop\n"
+                f"write {session_testing.OUTPUT}/m{member}_0_0.raw all\nledare_end\n"
+                for member, value in enumerate(values)
+            )
+            return (
+                "* merged\n"
+                ".options klu klu_refine=apply klu_refine_kcl=on\n"
+                "VVA a 0 0\n"
+                "R1 a 0 1k\n"
+                "B1 bad 0 V = (v(a) > 0.4) ? ((v(bad) > 0) ? -1 : 1) : 0\n"
+                "R2 bad 0 1k\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "save v(a) v(bad) i(VVA)\n" + members + ".endc\n.end\n"
+            )
+
+        outputs = [(f"m{member}_0_0.raw", _OP) for member in range(3)]
+        for label, values, failing, status in (
+            ("between two that complete", ("0.2", "1.0", "0.1"), 1, 0),
+            ("the last", ("0.2", "0.1", "1.0"), 2, 1),
+        ):
+            with self.subTest(case=label):
+                request = _requested(
+                    deck(values), [], outputs, ("v(a)", "v(bad)", "i(vva)")
+                )
+                for member, analysis in enumerate(request.analyses):
+                    analysis.member = member
+                exited, _ = self.ngspice_ran(request)
+                self.assertEqual(exited, status)
+                self.assertEqual(self.simulate(request, None, {}, 60), (0, ""))
+                fates = [
+                    (list(failed.plots), failed.fate, list(failed.abort))
+                    for failed in self.result().failed
+                ]
+                abort = [f"m{failing}_0_0.arrow"]
+                self.assertEqual(
+                    fates,
+                    [(abort, session_pb2.FailedAnalysis.ABORTED, [])]
+                    + [
+                        (
+                            [f"m{member}_0_0.arrow"],
+                            session_pb2.FailedAnalysis.AFTER,
+                            abort,
+                        )
+                        for member in range(failing + 1, 3)
+                    ],
+                )
+                words = self.result().failed[0].words
+                self.assertIn(
+                    "Error: The operating point could not be simulated successfully.",
+                    words,
+                )
+                self.assertTrue(words.endswith("op simulation(s) aborted"), words)
+                self.assertTrue(
+                    all(failed.words == words for failed in self.result().failed)
+                )
+                failed = session_testing.plot(self.session / f"m{failing}_0_0.arrow")
+                self.assertEqual(
+                    (failed.failed, len(failed.in_order[0])), ("aborted", 0)
+                )
+                for member in range(failing):
+                    self.assertIsNone(
+                        session_testing.plot(
+                            self.session / f"m{member}_0_0.arrow"
+                        ).failed
+                    )
+
+    def test_a_noise_analysis_whose_operating_point_isnt_found(self) -> None:
+        """With the pinned ngspice: a noise analysis whose operating point
+        isn't found aborts, and each of its writes, after a `setplot` that
+        finds no plot of it, writes the constants' plot, which counts as not
+        written: both its plots, its spectrum's and its totals', hold no
+        rows, and the session records the abort by both."""
+        request = _sequenced(
+            request_pb2.SessionRequest(
+                deck="* noise\n"
+                ".options klu klu_refine=apply klu_refine_kcl=on\n"
+                "VIN a 0 1 ac 1\n"
+                "R1 a b 1k\n"
+                "B1 bad 0 V = (v(a) > 0.4) ? ((v(bad) > 0) ? -1 : 1) : 0\n"
+                "R2 bad b 1k\n"
+                "R3 b 0 1k\n"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                "save v(b) i(VIN) onoise_spectrum inoise_spectrum onoise_total inoise_total\n"
+                "destroy all\n"
+                "option reltol=1e-3\n"
+                "unset sqrnoise\n"
+                "option sparse\n"
+                "noise v(b) VIN dec 2 1.0 1000.0 1\n"
+                "option klu\n"
+                "setplot previous\n"
+                f"write {session_testing.OUTPUT}/0_0.raw all\n"
+                "setplot next\n"
+                f"write {session_testing.OUTPUT}/0_0_noise.raw all\n"
+                "ledare_end\n"
+                ".endc\n.end\n",
+                spiceinit=["set ngbehavior=hsa"],
+                outputs=[
+                    request_pb2.Output(
+                        name="0_0.raw",
+                        kind=request_pb2.Output.PLOT,
+                        plot_prefix="noise spectral density curves",
+                        role="noise",
+                        table=0,
+                        result="0_0.arrow",
+                    ),
+                    request_pb2.Output(
+                        name="0_0_noise.raw",
+                        kind=request_pb2.Output.PLOT,
+                        plot_prefix="integrated noise",
+                        role="noise_totals",
+                        table=1,
+                        result="0_0_noise.arrow",
+                    ),
+                ],
+                tables=[_table(("frequency", "v(b)")), _table(("v(b)",))],
+            )
+        )
+        # Both plots are the noise analysis's own.
+        del request.analyses[1:]
+        request.analyses[0].plots.append(1)
+        exited, where = self.ngspice_ran(request)
+        self.assertEqual(exited, 1)
+        for name in ("0_0.raw", "0_0_noise.raw"):
+            (written,) = raw_testing.plots((where / name).read_bytes())
+            self.assertEqual(written.name, "constants")
+        self.assertEqual(self.simulate(request, None, {}, 60), (0, ""))
+        (failed,) = self.result().failed
+        self.assertEqual(list(failed.plots), ["0_0.arrow", "0_0_noise.arrow"])
+        self.assertIn("Error: NOISE operating point failed -", failed.words)
+        for name, vectors in (
+            ("0_0.arrow", ["frequency", "v(b)"]),
+            ("0_0_noise.arrow", ["v(b)"]),
+        ):
+            plot = session_testing.plot(self.session / name)
+            self.assertEqual(plot.failed, "aborted")
+            self.assertEqual(plot.variables, vectors)
+            self.assertEqual(
+                [len(values) for values in plot.in_order], [0] * len(vectors)
+            )
+
+    def test_a_transient_stored_from_later_that_aborts_before_it(self) -> None:
+        """With the pinned ngspice: a transient stored from 0.8 µs, as an
+        activity's is from a little before its last period, that aborts at
+        0.5 µs: ngspice stored no point of it, and its write found nothing
+        to write. Its plot holds no rows, and the session records the abort,
+        in ngspice's words, which name the time."""
+        request = _requested(
+            "* stored from later\n"
+            ".param ledare_mm_0=5e-07\n"
+            "VV1 a 0 1\n"
+            "R1 a b 1k\n"
+            "B1 b 0 I = (time > ledare_mm_0 ? 1 : 0) * (1 + v(b) * v(b))\n"
+            "R2 b 0 1k\n"
+            ".control\n"
+            "set filetype=binary\n"
+            "optran 1 1 1 0 0 0\n"
+            "save v(a) v(b) i(VV1)\n"
+            "tran 1e-09 1e-06 8e-07 1e-09\n"
+            f"write {session_testing.OUTPUT}/0_0.raw all\n"
+            "ledare_end\n"
+            ".endc\n.end\n",
+            ["set ngbehavior=hsa"],
+            [("0_0.raw", "transient")],
+            ("time", "v(a)", "v(b)", "i(vv1)"),
+        )
+        exited, where = self.ngspice_ran(request)
+        self.assertEqual(exited, 1)
+        self.assertFalse((where / "0_0.raw").exists())
+        self.assertEqual(self.simulate(request, None, {}, 60), (0, ""))
+        (failed,) = self.result().failed
+        self.assertIn("time = 5e-07", failed.words)
+        plot = session_testing.plot(self.session / "0_0.arrow")
+        self.assertEqual(plot.failed, "aborted")
+        self.assertEqual(plot.variables, ["time", "v(a)", "v(b)", "i(vv1)"])
+        self.assertEqual([len(values) for values in plot.in_order], [0, 0, 0, 0])
 
 
 if __name__ == "__main__":

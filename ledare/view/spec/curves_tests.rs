@@ -160,7 +160,6 @@ fn pool_of(name: &str, calls: Vec<Planned>) -> Pool {
         simulations,
         results,
         compile_inputs: Vec::new(),
-        failed: Default::default(),
     }
 }
 
@@ -389,7 +388,6 @@ fn a_missing_or_malformed_result_is_a_sentence_of_its_call_and_the_others_read()
         simulations: Vec::new(),
         results: Vec::new(),
         compile_inputs: Vec::new(),
-        failed: Default::default(),
     };
     assert!(
         // SAFETY: the test's own directories, which nothing else writes while it reads them.
@@ -1738,7 +1736,6 @@ fn a_mismatch_condition_is_skipped_at_selection_for_curves_and_operating_points(
         simulations: simulations_files,
         results,
         compile_inputs: Vec::new(),
-        failed: Default::default(),
     };
 
     // 1. Direct check of the selection step (`Reader::shown`).
@@ -1916,24 +1913,12 @@ spec(
 /// its curves (proposals/looks.md, "What reads it").
 #[test]
 fn a_failed_call_gives_its_error_in_place_of_its_curves() {
-    use spec_runner::results::{Failed, Fate};
-
     let aborted = "doAnalyses: TRAN:  Timestep too small; time = 3e-09";
-    let mut pool = pool_of(
+    let mut failing = tran_call("t/1/m/0", "shared", transient(4, 2.0));
+    failing.session.failed = vec![stages_testing::Failing::aborted(0, aborted)];
+    let pool = pool_of(
         "curves_failed",
-        vec![
-            tran_call("t/0/m/0", "shared", transient(10, 1.0)),
-            tran_call("t/1/m/0", "shared", transient(4, 2.0)),
-        ],
-    );
-    pool.failed.insert(
-        "shared".to_string(),
-        vec![Failed {
-            plots: vec![stages_testing::file(1, 0, "tran")],
-            fate: Fate::Aborted,
-            words: aborted.to_string(),
-            log: String::new(),
-        }],
+        vec![tran_call("t/0/m/0", "shared", transient(10, 1.0)), failing],
     );
     // SAFETY: the test's own directories, which nothing else writes while it reads them.
     let found = unsafe {

@@ -27,6 +27,10 @@
 //! opens reads, any vector in any projection, without an error of the
 //! file's. It decodes only the columns that it is asked for, and of a
 //! column from a point on, or of one value, only the batches that hold it.
+//! It refuses a plot that is marked as of an analysis that failed
+//! (`waveforms_write::FAILED_KEY`) unless its caller asks for one
+//! ([`Waveforms::open_file_as_stored`]), so that a reader that never looked
+//! at what its session records can't measure an analysis cut short.
 
 use std::fmt;
 use std::fs::File;
@@ -46,7 +50,8 @@ use arrow_ipc::{
 use arrow_schema::{DataType, SchemaRef};
 
 use waveforms_write::{
-    ALIGNMENT, KIND_KEY, NAME_KEY, PART_KEY, PLOT_KEY, UNIT_KEY, VERSION, VERSION_KEY, field_name,
+    ALIGNMENT, FAILED_KEY, KIND_KEY, NAME_KEY, PART_KEY, PLOT_KEY, UNIT_KEY, VERSION, VERSION_KEY,
+    field_name,
 };
 pub use waveforms_write::{Column, Part, Vector};
 
@@ -220,12 +225,16 @@ pub struct Waveforms {
     vectors: Vec<Vector>,
     columns: Vec<Column>,
     points: usize,
+    /// Its mark, where it is of an analysis that failed
+    /// (`waveforms_write::FAILED_KEY`).
+    failed: Option<String>,
 }
 
 impl fmt::Debug for Waveforms {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Waveforms")
             .field("plot", &self.plot)
+            .field("failed", &self.failed)
             .field("complex", &self.complex)
             .field("columns", &self.columns)
             .field("points", &self.points)
@@ -614,10 +623,25 @@ impl Waveforms {
     /// ([`private_copy`]). A file that won't open, its metadata and a map
     /// that the system refuses are the machine's errors ([`Fault`]), and
     /// all else the data's.
+    /// A plot marked as of an analysis that failed it refuses, saying so,
+    /// which [`Waveforms::open_as_stored`] gives.
     pub unsafe fn open(path: &Path) -> Result<Waveforms, ReadError> {
         let file = File::open(path).map_err(|e| machine(format!("{}: {e}", path.display())))?;
         // SAFETY: the caller's contract, which is open_file's own.
         unsafe { Waveforms::open_file(&file) }
+    }
+
+    /// Maps and checks the plot's file at `path` as [`Waveforms::open`]
+    /// does, a plot marked as of an analysis that failed too, which its
+    /// caller asks for knowing it ([`Waveforms::failed`]).
+    ///
+    /// # Safety
+    ///
+    /// As [`Waveforms::open`]'s.
+    pub unsafe fn open_as_stored(path: &Path) -> Result<Waveforms, ReadError> {
+        let file = File::open(path).map_err(|e| machine(format!("{}: {e}", path.display())))?;
+        // SAFETY: the caller's contract, which is open_file_as_stored's own.
+        unsafe { Waveforms::open_file_as_stored(&file) }
     }
 
     /// Maps the plot's file `file` and checks it as [`Waveforms::open`]
@@ -630,6 +654,25 @@ impl Waveforms {
     /// and slice of values obtained from it is gone, whether it returns `Ok`
     /// or `Err`.
     pub unsafe fn open_file(file: &File) -> Result<Waveforms, ReadError> {
+        // SAFETY: the caller's contract, which is this function's own.
+        let found = unsafe { Waveforms::open_file_as_stored(file) }?;
+        match &found.failed {
+            None => Ok(found),
+            Some(mark) => Err(error(format!(
+                "the plot is marked as of an analysis that failed ({FAILED_KEY} {mark:?}): it \
+                 holds what ngspice stored of it, which its session's result records"
+            ))),
+        }
+    }
+
+    /// Maps and checks the plot's file `file` as [`Waveforms::open_file`]
+    /// does, a plot marked as of an analysis that failed too, which its
+    /// caller asks for knowing it ([`Waveforms::failed`]).
+    ///
+    /// # Safety
+    ///
+    /// As [`Waveforms::open_file`]'s.
+    pub unsafe fn open_file_as_stored(file: &File) -> Result<Waveforms, ReadError> {
         let length = file.metadata().map_err(|e| machine(e.to_string()))?.len();
         if length < (HEAD + TAIL) as u64 {
             return Err(error(format!(
@@ -736,6 +779,7 @@ impl Waveforms {
             .get(PLOT_KEY)
             .ok_or_else(|| error(format!("the file's schema has no {PLOT_KEY}")))?
             .clone();
+        let failed = schema.metadata().get(FAILED_KEY).cloned();
         let (columns, complex) = columns(&schema)?;
         // The batches' places first, together, as the writer lays them out:
         // one after another from the schema's message, in the footer's
@@ -841,12 +885,41 @@ impl Waveforms {
             vectors,
             columns,
             points,
+            failed,
         })
     }
 
     /// The plot's name, its role: `tran`.
     pub fn plot(&self) -> &str {
         &self.plot
+    }
+
+    /// Its mark, where it is of an analysis that failed, what became of the
+    /// analysis (`waveforms_write::ABORTED`, `FAILED_AFTER`); none of a plot
+    /// of one that completed.
+    pub fn failed(&self) -> Option<&str> {
+        self.failed.as_deref()
+    }
+
+    /// The value of `key` in its schema's metadata, the format's own keys
+    /// and those that its writer's caller added (`waveforms_write::Keys`).
+    pub fn key(&self, key: &str) -> Option<&str> {
+        self.schema.metadata().get(key).map(String::as_str)
+    }
+
+    /// The keys of its schema's metadata that its writer's caller added,
+    /// each with its value, in the keys' order: every key but the format's
+    /// own, its version and its plot's name, the mark among them.
+    pub fn keys(&self) -> Vec<(&str, &str)> {
+        let mut found: Vec<(&str, &str)> = self
+            .schema
+            .metadata()
+            .iter()
+            .filter(|(key, _)| ![VERSION_KEY, PLOT_KEY].contains(&key.as_str()))
+            .map(|(key, value)| (key.as_str(), value.as_str()))
+            .collect();
+        found.sort_unstable();
+        found
     }
 
     /// Whether its values are complex, each vector two columns.

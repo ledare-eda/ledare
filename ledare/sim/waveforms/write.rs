@@ -11,7 +11,9 @@
 //! The crate `waveforms_write`, which the solver's kernel is to link: it
 //! names no reader, no map and no decoder, so that an edit of the reader
 //! (`waveforms_read`) reruns no simulation. No other crate of Ledare names an
-//! Arrow type; this one's interface is a plot, its vectors and its values.
+//! Arrow type; this one's interface is a plot, its vectors and its values,
+//! and the keys that its caller adds to its schema's metadata, the mark of
+//! a plot of an analysis that failed among them ([`FAILED_KEY`]).
 
 use std::fmt;
 use std::io::{BufWriter, ErrorKind, Read, Write};
@@ -34,6 +36,20 @@ pub const VERSION_KEY: &str = "ledare.waveforms.version";
 
 /// The schema's metadata key of the plot's name, its role: `tran`.
 pub const PLOT_KEY: &str = "ledare.waveforms.plot";
+
+/// The schema's metadata key of the mark of a plot of an analysis that
+/// failed, as its session records it (proposals/looks.md, "What the solve
+/// program writes"): what became of the analysis, `aborted` ([`ABORTED`]) or
+/// `failed after` ([`FAILED_AFTER`]). Such a plot holds the rows that
+/// ngspice wrote of its analysis, or none; the reader refuses it unless its
+/// caller asks for it (`waveforms_read::Waveforms::open_file_as_stored`).
+pub const FAILED_KEY: &str = "ledare.waveforms.failed";
+
+/// The marks of a plot of an analysis that failed ([`FAILED_KEY`]): that
+/// ngspice aborted it, or that it followed an analysis that ngspice aborted
+/// in the same reading of the circuit.
+pub const ABORTED: &str = "aborted";
+pub const FAILED_AFTER: &str = "failed after";
 
 /// A field's metadata key of its vector's name, its label: `v(DUT.X1.mid)`.
 pub const NAME_KEY: &str = "ledare.waveforms.name";
@@ -202,9 +218,17 @@ fn field(column: &Column) -> Field {
         .with_metadata(metadata.into_iter().collect::<Metadata>())
 }
 
+/// Keys that a caller adds to a plot's schema's metadata, beside the
+/// format's own, each its key and its value: the mark of a plot of an
+/// analysis that failed ([`FAILED_KEY`]), or a look's block and PDK. None
+/// is the format's own key, [`VERSION_KEY`] or [`PLOT_KEY`], and none is
+/// given twice.
+pub type Keys<'a> = &'a [(&'a str, &'a str)];
+
 /// The schema of `plot`'s file: its columns' fields, and its name and the
-/// format's version in its metadata.
-fn schema(plot: &Plot) -> Result<SchemaRef, WriteError> {
+/// format's version in its metadata, and `keys` beside them; or why there is
+/// none: a plot of no vectors, a key of the format's own or one given twice.
+fn schema(plot: &Plot, keys: Keys<'_>) -> Result<SchemaRef, WriteError> {
     if plot.vectors.is_empty() {
         return Err(WriteError(format!(
             "the plot {:?} has no vectors",
@@ -212,10 +236,28 @@ fn schema(plot: &Plot) -> Result<SchemaRef, WriteError> {
         )));
     }
     let fields: Vec<Field> = plot.columns().iter().map(field).collect();
-    let metadata = [(VERSION_KEY, VERSION), (PLOT_KEY, plot.name.as_str())];
-    Ok(Arc::new(
-        Schema::new(fields).with_metadata(metadata.into_iter().collect::<Metadata>()),
-    ))
+    let mut metadata: Metadata = [(VERSION_KEY, VERSION), (PLOT_KEY, plot.name.as_str())]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect();
+    for (key, value) in keys {
+        if [VERSION_KEY, PLOT_KEY].contains(key) {
+            return Err(WriteError(format!(
+                "the plot {:?} is given the format's own key {key:?}",
+                plot.name
+            )));
+        }
+        if metadata
+            .insert(key.to_string(), value.to_string())
+            .is_some()
+        {
+            return Err(WriteError(format!(
+                "the plot {:?} is given the key {key:?} twice",
+                plot.name
+            )));
+        }
+    }
+    Ok(Arc::new(Schema::new(fields).with_metadata(metadata)))
 }
 
 /// An Arrow file of one plot being written, a record batch at a time.
@@ -225,9 +267,10 @@ struct Batches<W: Write> {
 }
 
 impl<W: Write> Batches<W> {
-    /// Starts `plot`'s file on `output`: its magic and its schema.
-    fn start(plot: &Plot, output: W) -> Result<Self, WriteError> {
-        let schema = schema(plot)?;
+    /// Starts `plot`'s file on `output`: its magic and its schema, of
+    /// `keys` beside the format's own.
+    fn start(plot: &Plot, keys: Keys<'_>, output: W) -> Result<Self, WriteError> {
+        let schema = schema(plot, keys)?;
         let file = FileWriter::try_new_with_options(BufWriter::new(output), &schema, options()?)
             .map_err(|error| WriteError(format!("writing the plot's schema: {error}")))?;
         Ok(Batches { schema, file })
@@ -265,15 +308,28 @@ impl<W: Write> Batches<W> {
 /// part, of a complex plot. It reads a batch's points at a time, turns them
 /// into columns and writes them as one record batch, so that it holds no
 /// more than the batch that it reads and the batch that it writes. It reads
-/// no more of `input` than the plot's values, and gives `output` back.
+/// no more of `input` than the plot's values, and gives `output` back. A
+/// plot of no points is its schema alone, no record batch.
 pub fn write_points<R: Read, W: Write>(
     plot: &Plot,
+    points: usize,
+    input: R,
+    output: W,
+) -> Result<W, WriteError> {
+    write_points_with(plot, &[], points, input, output)
+}
+
+/// Writes `plot`'s file as [`write_points`] does, its schema's metadata
+/// holding `keys` beside the format's own ([`Keys`]).
+pub fn write_points_with<R: Read, W: Write>(
+    plot: &Plot,
+    keys: Keys<'_>,
     points: usize,
     mut input: R,
     output: W,
 ) -> Result<W, WriteError> {
     let width = plot.width();
-    let mut batches = Batches::start(plot, output)?;
+    let mut batches = Batches::start(plot, keys, output)?;
     let rows = rows_per_batch(width);
     let mut raw = vec![0u8; rows.min(points) * width * 8];
     let mut done = 0;
@@ -312,6 +368,17 @@ pub fn write_columns<W: Write>(
     columns: &[&[f64]],
     output: W,
 ) -> Result<W, WriteError> {
+    write_columns_with(plot, &[], columns, output)
+}
+
+/// Writes `plot`'s file as [`write_columns`] does, its schema's metadata
+/// holding `keys` beside the format's own ([`Keys`]).
+pub fn write_columns_with<W: Write>(
+    plot: &Plot,
+    keys: Keys<'_>,
+    columns: &[&[f64]],
+    output: W,
+) -> Result<W, WriteError> {
     let width = plot.width();
     if columns.len() != width {
         return Err(WriteError(format!(
@@ -327,7 +394,7 @@ pub fn write_columns<W: Write>(
             columns[other].len()
         )));
     }
-    let mut batches = Batches::start(plot, output)?;
+    let mut batches = Batches::start(plot, keys, output)?;
     let rows = rows_per_batch(width);
     let mut done = 0;
     while done < points {

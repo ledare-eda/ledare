@@ -1061,11 +1061,15 @@ has, a piece of a wire, which `<name>_check` names as left there.
 
 ## The tables
 
-`<name>` is a directory of Arrow IPC files. The schema's metadata of
-`calls.arrow`, `figures.arrow`, `plots.arrow` and `devices.arrow` states the
-block, `ledare.look.block`, as `//blocks/strongarm:strongarm`, and the PDK,
-`ledare.look.pdk`. A quantity's column states its unit in its field's metadata,
-`ledare.waveforms.unit`. Values are the solver's doubles; nothing is thinned.
+`<name>` is a directory of Arrow IPC files. The schema's metadata of each,
+`calls.arrow`, `figures.arrow`, `plots.arrow`, `devices.arrow` and each
+`plots/<n>.arrow`, states the block, `ledare.look.block`, as
+`//blocks/strongarm:strongarm`, and the PDK, `ledare.look.pdk`. A plot's table
+of a plot that is cut short, of an analysis that aborted or followed an abort,
+is marked too, `ledare.waveforms.failed`, `aborted` or `failed after`, as the
+plot that the simulator stored is. A quantity's column states its unit in its
+field's metadata, `ledare.waveforms.unit`. Values are the solver's doubles;
+nothing is thinned.
 
 | File | A row for each |
 | -- | -- |
@@ -1089,7 +1093,7 @@ block, `ledare.look.block`, as `//blocks/strongarm:strongarm`, and the PDK,
 | `corner`, `passive_corner`, `temperature`, `supply`, each axis of the block's own, `gradient` | The condition as the spec wrote it: the temperature in degC, the supply as a fraction of the nominal, an axis in the unit that its field states. `gradient` is a gradient's case, else null. |
 | `simulated_corner`, `simulated_passive_corner`, `simulated_temperature`, `simulated_supply`, `simulated_<axis>`, `simulated_gradient` | The condition as it was simulated, which differs where an instance states `at = pvt(...)`, and of an activity's in the passive corner where one simulation stands for several conditions. |
 | `seed` | The Monte Carlo sample's seed, or null. |
-| `status` | `measured`; `refused` where the type's extraction refused the call; `aborted` where an analysis of one of the call's simulations aborted; or `failed after` where its analyses only followed an abort in the same reading of the circuit, which may be another call's. A call of several simulations is `aborted` where any of them is. An activity's, which no type extracts, is `measured` where its simulation completed. `aborted` and `failed after` come once the simulator records a failed analysis in its session: until then a simulation that fails fails its pool's build ([What a look builds](#what-a-look-builds)). |
+| `status` | `measured`; `refused` where the type's extraction refused the call; `aborted` where an analysis of one of the call's simulations aborted; or `failed after` where its analyses only followed an abort in the same reading of the circuit, which may be another call's. A call of several simulations is `aborted` where any of them is. An activity's, which no type extracts, is `measured` where its simulation completed. |
 | `error` | The refusal's words, ngspice's of an abort, or null. |
 | `log` | Of `aborted` and `failed after`, the tail of the simulator's log; else null. |
 | `abort` | Of `failed after`, the plot of the analysis that aborted, `<session>/<file>`, its session's digest and its file there; else null. |
@@ -1266,12 +1270,14 @@ A test's query reads the block's spec pool, which the block's spec check builds:
   does whatever another local action reads: the removal of a pool's stale
   results runs locally, before anything reads the pool, and reads its requests,
   about 1.5 MB of files for the StrongARM's spec pool.
-- **A simulation that fails fails the pool's build, and so the look's**, as it
-  fails the check
-  ([simulations.md](simulations.md#when-an-analysis-doesnt-complete)), until the
-  simulator records a failed analysis in its session. Then the call is `aborted`
-  or `failed after` in `calls.arrow`, with ngspice's words and the log's tail,
-  and its plots hold what ngspice stored ([The tables](#the-tables)).
+- **An analysis that ngspice aborts is recorded in its session**, and the pool's
+  build goes on
+  ([simulations.md](simulations.md#when-an-analysis-doesnt-complete)): the call
+  is `aborted` or `failed after` in `calls.arrow`, with ngspice's words and the
+  log's tail, and its plots hold what ngspice stored
+  ([The tables](#the-tables)). Its check's report fails at the call's condition.
+  Any other failure of a simulation, as a deadline, still fails the pool's
+  build, and so the look's.
 
 ## Keeping a look
 
@@ -1477,15 +1483,8 @@ search's later stages have it.
 
 A look doesn't do these yet:
 
-- **A failed call's tables.** The tables read a failed call's status and what
-  ngspice stored of its analyses, `aborted` and `failed after`, but the
-  simulator doesn't record a failed analysis in its session yet: a simulation
-  that fails fails its pool's build, and so the look's
-  ([What a look builds](#what-a-look-builds)).
 - **A device's terminal current in a test's query or a query that simulates**,
   which no check saves.
-- **The block and the PDK in a plot's table's metadata**, which `calls.arrow`,
-  `figures.arrow` and `plots.arrow` state.
 
 ## Things to know
 

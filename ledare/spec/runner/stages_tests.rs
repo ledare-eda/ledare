@@ -1032,3 +1032,105 @@ fn a_cut_short_plot_is_refused_unless_asked_for_and_a_walk_goes_on() {
     assert!(session.failed().is_empty());
     assert_eq!(failure(&simulated, &session), None);
 }
+
+/// A merged session's later member, which followed an abort of an earlier
+/// member's in the same reading of the circuit, and the capture of each,
+/// are found failed through the stage's index, each simulation's own plots
+/// by its outputs, as its session's result records them; a member before
+/// the abort stands. A plot that is marked as cut short and that the
+/// result doesn't record the plots' reader refuses, as of the data.
+#[test]
+fn a_later_members_and_a_captures_failed_after_are_found_through_the_index() {
+    use spec_decode::results::{Fate, Opened};
+    use spec_decode::stages::failure;
+    use stages_testing::{Failing, file};
+
+    let fixture = fixture();
+    let mut pool = Pool::new(&scratch("failed_after"));
+    let aborted = "Error: The operating point could not be simulated successfully.";
+    let abort = file(1, 0, "op");
+    let member = |failed: Vec<Failing>| Session {
+        name: Some("merged".to_string()),
+        plots: vec![Some(Ok(point()))],
+        capture: Some(Plot::real("capture", &[("v(out)", &[0.5])])),
+        failed,
+        ..Default::default()
+    };
+    pool.stage(
+        simulations(&[
+            ("t/0", fixture.clone(), simulation(&[op()], &[])),
+            ("t/1", fixture.clone(), simulation(&[op()], &[])),
+            ("t/2", fixture.clone(), simulation(&[op()], &[])),
+        ]),
+        vec![
+            member(Vec::new()),
+            member(vec![
+                Failing::aborted(0, aborted),
+                Failing::capture_after(&abort, aborted),
+            ]),
+            member(vec![
+                Failing::after(0, &abort, aborted),
+                Failing::capture_after(&abort, aborted),
+            ]),
+        ],
+    );
+    let stages = pool.stages();
+    let after = Fate::After {
+        abort: vec![abort.clone()],
+    };
+    let mut seen = Vec::new();
+    for position in 0..3 {
+        let simulated = stages.simulated(0, position).expect("placed");
+        let session = stages
+            .session(simulated.member, false)
+            .expect("its session");
+        let outputs = simulated.located.outputs.as_option().expect("outputs");
+        seen.push((
+            failure(&simulated, &session).map(|failed| failed.fate.clone()),
+            session
+                .cut_short(&outputs.capture)
+                .map(|failed| failed.fate.clone()),
+        ));
+        if position == 2 {
+            // The later member's plot as stored, marked, and refused
+            // otherwise in the abort's words.
+            let file = &outputs.analyses[0];
+            let Ok(Some(Opened::Plot(stored))) = session.plot_as_stored(file) else {
+                panic!("its plot as stored");
+            };
+            assert_eq!(stored.failed(), Some("failed after"));
+            assert!(matches!(
+                session.plot(file),
+                Err(Unread::Failed(why)) if why.ends_with(&format!(
+                    "it followed an analysis that aborted in the same reading of the \
+                     circuit, {abort}: {aborted}"
+                ))
+            ));
+        }
+    }
+    assert_eq!(
+        seen,
+        [
+            (None, None),
+            (Some(Fate::Aborted), Some(after.clone())),
+            (Some(after.clone()), Some(after)),
+        ]
+    );
+    // A marked plot that its result doesn't record: refused of the data.
+    let mut marked = Pool::new(&scratch("marked_unrecorded"));
+    marked.stage(
+        simulations(&[("t/0", fixture.clone(), simulation(&[op()], &[]))]),
+        vec![Session::of(vec![point()])],
+    );
+    let directory = marked.directory(stages_testing::ORDINARY, 0).join("s0_0");
+    point().write_marked(&directory.join(file(0, 0, "op")), Some("aborted"));
+    let stages = marked.stages();
+    let simulated = stages.simulated(0, 0).expect("placed");
+    let session = stages
+        .session(simulated.member, false)
+        .expect("its session");
+    assert!(matches!(
+        session.plot(&file(0, 0, "op")),
+        Err(Unread::Data(why)) if why.contains("marked as of an analysis that failed")
+    ));
+}
