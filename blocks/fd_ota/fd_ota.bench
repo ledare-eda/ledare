@@ -536,6 +536,20 @@ bench(
                 The open-loop response with the outputs' difference at the full scale's high end.
             """,
         ),
+        "cmfb_loop": broken_loop_gain(
+            testbench(follower, output_level = q("0 V"), feedback = q("1 V/V")),
+            broken_at = "DUT/M11.g",
+            start = q("1 Hz"),
+            stop = q("10e9 Hz"),
+            per_decade = 20,
+            doc = """
+                The CMFB loop, broken at the CMFB pair's gate on cm, with the outputs where they
+                idle: from the sense through the CMFB amplifier, M13's diode, M16 and both stages
+                back to the sense, with every other loop closed. M11's gate is where the sense
+                enters the CMFB amplifier, and it carries a second loop, through M15 to nbias, that
+                M16's gate doesn't, so it reads the lowest margin of the loop's breaks.
+            """,
+        ),
         "step_up": switched_capacitor_step(
             testbench(stage, plate_gain = q("1 V/V"), kick_gain = q("1 V/V")),
             source = "VSTEP",

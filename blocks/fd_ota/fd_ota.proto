@@ -189,4 +189,13 @@ message FdOtaRequirements {
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "m^2"
   ];
+  // The least phase margin of the common-mode feedback loop, broken at the
+  // CMFB pair's gate on `cm`: the amplifier's own, as no use states one,
+  // apart from `min_phase_margin`, which is the differential loop's. A guard
+  // against regressions, just below what the block takes after layout, until
+  // a redesign of the CMFB loop meets the stage's 60 degrees.
+  ledare.Quantity min_common_mode_phase_margin = 17 [
+    features.field_presence = LEGACY_REQUIRED,
+    (ledare.dimension) = "rad"
+  ];
 }

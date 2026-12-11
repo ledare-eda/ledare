@@ -37,9 +37,10 @@ py_proto_library(
 # The amplifier's bench and spec as data (docs/bench_format.md), which the
 # runner checks it against (ledare/spec/runner): on its follower, which
 # holds its outputs' difference at a level, an AmplifierOffset, an
-# OperatingPoint of its outputs and its supply and an OpenLoopResponse of
-# the outputs' difference where it idles and at the full scale's ends; and
-# two SwitchedCapacitorSteps of the fully differential switched-capacitor
+# OperatingPoint of its outputs and its supply, an OpenLoopResponse of
+# the outputs' difference where it idles and at the full scale's ends, and
+# a BrokenLoopGain of the CMFB loop at M11's gate; and two
+# SwitchedCapacitorSteps of the fully differential switched-capacitor
 # stage, whose plates the type steps, one of the outputs' difference and
 # one of their common mode.
 ledare_verification(
@@ -47,6 +48,7 @@ ledare_verification(
     bench = "fd_ota.bench",
     measurements = [
         "//ledare/spec/measurements/library:amplifier_offset",
+        "//ledare/spec/measurements/library:broken_loop_gain",
         "//ledare/spec/measurements/library:open_loop_response",
         "//ledare/spec/measurements/library:operating_point",
         "//ledare/spec/measurements/library:switched_capacitor_step",
