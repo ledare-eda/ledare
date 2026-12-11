@@ -12,7 +12,7 @@ this rests on ([What is built](#what-is-built)). The design choices under
 [Decided](#decided) are the user's, of 2026-12-10 and 2026-12-11, made in a
 discussion that ran beside those two proposals and didn't know of them; those
 under [Open](#open) are not settled, the first because of that. Revised on
-2026-12-11 after three reviews. Nothing of this proposal is built.
+2026-12-11 after four reviews. Nothing of this proposal is built.
 
 A downstream report, "A spec can't read a net at a device's terminal after
 layout" (the ADC's `latch_amp`), asked for a probe that names a device's
@@ -331,6 +331,13 @@ Two other readings were considered:
   and the fingers, a gate's poly among it, and a device has none where its
   fingers reach the net by two paths. A break needs it; a reading doesn't.
 
+Under a threshold gradient the simulator puts a source in each finger's gate's
+path, between the wiring and the model's gate
+([decisions/specs.md](../internal/decisions/specs.md), "A finger's threshold is
+shifted by a source at its gate, ..."). A gate's reading is the wiring's side of
+it, the net's node, as the source is the device's shifted threshold and no part
+of the net.
+
 The mean hides the units' spread, and one unit badly routed among sixteen moves
 it by a sixteenth. A reading of one unit is [not proposed](#not-proposed) until
 a block needs it; a postlayout look names its node.
@@ -396,6 +403,7 @@ checks find a strip's or a plate's device by its ends' nets
 - **The drawn cell records each strip's and each plate's device** and where it
   is, which a placement carries into its placer's frame as a finger's place is
   carried.
+
 - **The extraction keeps a point of each passive.** Magic writes the lower left
   corner of every device that it extracts, a resistor's and a capacitor's as a
   transistor's, in its `.ext` file (Magic 8.3.703, `extract/ExtBasic.c`); its
@@ -405,16 +413,27 @@ checks find a strip's or a plate's device by its ends' nets
   ([readers.rs](../../ledare/toolbox/extraction/readers.rs), `plate_points`):
   the two files' records by cell and corner, then the netlist's cards by cell,
   terminal nodes and size, and the cards and corners that share all of those
-  each sorted, by name and by corner, and paired in that order. A resistor's is
-  a join of its own: a record and a card are of one size by the class's
-  parameters as the PDK's descriptor names them and in its units, the width the
-  class's fixed one where it names no width parameter, as SKY130's `poly_high`
-  of the voltage divider has it, whose record and card give a length alone; the
-  typed sizes' reader takes a card's so today
-  ([sizes.rs](../../ledare/toolbox/extraction/sizes.rs)). A record's terminals
-  are put in the card's order before they are compared. A card whose device the
-  resistance extraction wrote no line for, as it gave it no other node, has no
-  point by it.
+  each sorted, by name and by corner, and paired in that order. A resistor needs
+  a join of its own, which step 5 writes and holds by a fixture of each PDK's
+  resistor classes, as the two files and the card state a resistor's size in
+  different terms:
+
+  - Magic's record gives its own `l` and `w`, as it measured them;
+  - the card gives the PDK's parameters, as GF180MCU's `r_length` and `r_width`
+    of `ppolyf_u_1k`, after the arithmetic of the PDK's extraction rule, as
+    SKY130's `l = l + 0.16`;
+  - a class of a fixed width, SKY130's `poly_high`, which the voltage divider
+    draws, gives a length alone in both, and the typed sizes' reader gives its
+    card the class's width
+    ([sizes.rs](../../ledare/toolbox/extraction/sizes.rs)).
+
+  So the join brings a record's size to the card's, by its class's names and
+  arithmetic, which the PDK's descriptor is to state, before it compares them,
+  and puts a record's terminals in the card's order. A record that joins no card
+  is the extraction's error, naming it, so that a join that fails isn't taken
+  for a device without a point. A card that no record is left for, as the
+  resistance extraction gave its device no other node, has no point.
+
 - **The places give each card its device** by the strip or plate that holds its
   point. A card with no point, or whose point no strip or plate holds, has no
   device by its place: a terminal of its key's pool is refused as before, naming
@@ -452,6 +471,11 @@ and stay.
 - **Layout statements and intents**, whose paths are slashes already
   (`same_metal(["X1/M1", "X1/M2"])`, `X1/clk`).
 - **Ledare's own modules' dotted nets**, which no author writes.
+- **A port of the block in an activity's query.** Its stored entry publishes the
+  net that a port of the block is on under the port's own path, `DUT/vss` of a
+  fixture's `gnd`, and a query's `v` reads it so, of its transient's plots and
+  of its capture; a bench's probe and a look's other queries refuse a port, as
+  today.
 - **A card's name in a look's table of devices**, the deck's own, its parts
   joined by dots, in `card` and, of a device that no schematic device is joined
   to, in `device` ([bias.rs](../../ledare/spec/look/bias.rs)): it is ngspice's
@@ -502,11 +526,12 @@ circuit has, a dotted net's name among them, whatever step 1 holds an author to.
 2. **Sign-off's items.** `X1/M3`, `X1/mid`, `X1/M1+M2`, in the items' crate, the
    exceptions' validator, the checks and sign-off's own readers of an item
    ([transform.rs](../../ledare/signoff/measure/transform.rs), `inside_of`),
-   their reports and goldens, the tables, the sweeps' report tables and their
-   readers, and the sign-off and layout views. An item of the former spelling
-   has no refusal of its own: it gets the error of an item of no form, which
-   shows the form to write, as a dotted probe does since #410. This repository's
-   exceptions files are rewritten.
+   their reports and goldens, the rows' record of a placed block's matched
+   groups, the tables, the sweeps' report tables and their readers, and the
+   sign-off and layout views. An item of the former spelling has no refusal of
+   its own: it gets the error of an item of no form, which shows the form to
+   write, as a dotted probe does since #410. This repository's exceptions files
+   are rewritten.
 3. **Vector labels.** The label's writer, the plot format's version, the plots'
    readers, the verification views, the pool gate's listing and the Python
    writer's tests.
@@ -571,7 +596,10 @@ circuit has, a dotted net's name among them, whatever step 1 holds an author to.
 - [decisions/routing.md](../internal/decisions/routing.md), "A statement of the
   same metal over a matched group's gates, ...", which names the matching test's
   group of a placed block's members `X1:M1/M2`: it is `X1/M1+M2`; the
-  statement's own paths, `X1/M1`, stay.
+  statement's own paths, `X1/M1`, stay. "A row of cells records the matched
+  groups of the blocks that it places, ...", whose record names a placed block's
+  group so ([matched.rs](../../ledare/layout/rows/matched.rs)), follows in step
+  2\.
 - [decisions/layout_library.md](../internal/decisions/layout_library.md), "A
   host page drives the layout view's focus through ...": a placed block's device
   in a focus is `X1/M3`.
