@@ -265,10 +265,13 @@ A column is an expression over the vectors of one plot, evaluated row by row.
   in a query of the look's own, `i("DUT/M1.d")` is the current into a device's
   terminal, the device by its path and the terminal as a pin is written, as the
   schematic writes `M1.d` of a pin and of the net named for it; `v("DUT/M1.d")`
-  is that net. A test's query can't read a terminal's current, which no check
-  saves, and the check says to `simulate` it.
-- **A term is the plot's vector as ngspice saved it.** A source's current is the
-  current into its positive terminal, so a supply's is negative while it sources
+  is that net. In a query of the look's own it is the sum of the terminal's
+  meters' currents ([below](#a-devices-terminal-current)). A test's query can't
+  read a terminal's current, which no check saves, and the check says to
+  `simulate` it.
+- **A term is the plot's vector as ngspice saved it**, or a terminal's meters'
+  sum. A source's current is the current into its positive terminal, so a
+  supply's is negative while it sources
   ([simulations.md](../simulations.md#what-every-simulation-keeps-of-its-operating-point)).
   The library's operating point type gives the other sign; a look doesn't.
 - **The arithmetic is the formula language's**, as it stands when this is built:
@@ -573,11 +576,15 @@ check's session is a matter of the deck:
   results to be the same, to the bit, whatever shares its session.
 - **A saved net is in the deck.** A look that saves one more gets another
   session for each simulation that saves it.
+- **A meter is in the deck too.** A metered simulation never shares an unmetered
+  session, and merges only with those of the same meters
+  ([A device's terminal current](#a-devices-terminal-current)).
 
 For either kind of query:
 
 - **Changing `columns` or `window` solves nothing** while the nets that it saves
-  stay the same. Only the action that writes the tables runs again.
+  and the terminals that it meters stay the same. Only the action that writes
+  the tables runs again.
 - **The tables are the target's declared outputs**, so a build that names the
   look downloads them from a remote executor, and no plot or session result of
   the pool. What an action that runs locally reads still arrives: the removal of
@@ -604,8 +611,8 @@ measure's type doesn't probe adds a save to that measure's simulations.
 - **The exporter reads it** through its own binding, in every stage of the call.
 - **A PDK's compile program** takes the list as part of the compile contract
   (`ledare/sim/compile/compile.proto`).
-- **A device's terminal current is metered, not saved**
-  ([below](#a-devices-terminal-current)).
+- **A device's terminal current is read from 0 V meters** that the deck compiler
+  adds, whose currents it saves ([below](#a-devices-terminal-current)).
 - **In a postlayout look a path may name a node that only the extracted netlist
   has**, a piece of a wire such as `DUT/opb.t3`, which the walk of an extracted
   block's cards finds today and the schematic's refuses. A bench can't, as its
@@ -614,13 +621,11 @@ measure's type doesn't probe adds a save to that measure's simulations.
 ### A device's terminal current
 
 In a query of the look's own, `i("DUT/M1.d")` is the current into a terminal of
-a device inside the block, in the sign that an activity's query reads. The deck
-compiler meters it, as it breaks a loop at a terminal
-(decisions/netlists_and_simulation.md, "A break moves a device's terminal onto a
-node of its own, ..."): it finds the terminal by the break's walk
-(`ledare/sim/compile/terminal.rs`), moves each card pin that makes it up onto a
-node of its own, joins that node to the one that the pin was on through a 0 V
-source, and binds the sum of the sources' currents as the term.
+a device inside the block, in the sign that an activity's query reads. It is
+read from 0 V meters: the deck compiler moves each card pin that makes up the
+terminal onto a node of its own, joins that node to the one that the pin was on
+through a 0 V source in the testbench, and the term is the sum of the sources'
+currents.
 
 - **The models' saves don't give it.** Both pinned PDKs wrap a MOSFET in a
   subcircuit cell, and ngspice-47's BSIM4 names no gate, source or bulk current.
@@ -633,62 +638,99 @@ source, and binds the sum of the sources' currents as the term.
   no table records. A meter needs none of that: a MOSFET's four terminals'
   meters summed to zero within 1e-16 A in transient, AC and DC analyses on both
   PDKs. Sign-off's activities meter so (`em_plan.rs`, `metered_transient`).
-- **It costs the figures' equality.** A meter adds a node and a branch to the
-  circuit, so its matrix and its steps differ from the check's: on the inverter
-  on sky130A, with four meters, the crossing times agreed to 9 digits and
-  `v(out)` differed by up to 9.4 µV. A query that reads a terminal's current has
-  figures within the solver's tolerance of the check's and not equal, and a
-  search of it may take other stages than the check's; a query that only saves
-  nets keeps step 9's equality. Its `figures.arrow` are its own pool's, the
-  figures of what its plots show.
+- **The meters reach the deck as a break's probe does**
+  (decisions/netlists_and_simulation.md, "A break moves a device's terminal onto
+  a node of its own, ..."). The terminal is resolved to the pins that the deck
+  writes, after a device's fingers and a gradient's `_f<i>` cards are written.
+  Each module on the path gains each pin's node and, where it isn't a port
+  already, the node that the pin was on, as ports, in a copy of the module named
+  by its content, so that no instance off the path shares the edit; instances
+  whose edits are the same share one copy, which the break's `copied`
+  (`ledare/toolbox/ngspice/compile/adapt.rs`) refuses today. Instances' and
+  devices' names stay as they were, so a Monte Carlo sample's draws, which
+  `mismatch.rs` keys by the instance path, the device, the unit and the
+  parameter, are the check's. The testbench gains one 0 V source for each pin,
+  its positive side on the node that the pin was on and its negative side on the
+  pin's node, so that its current, ngspice's `i(V)`, is the current into the
+  pin. The compiler saves it as it saves a fixture's source's current and binds
+  the pins' sources to the term; in an AC analysis the sum is of complex values.
+  The sources are in the testbench because extracted cards hold no voltage
+  source and the compiler's save grammar reads a source's current at the top
+  level alone (`ledare/toolbox/ngspice/words/names.rs`).
 - **Before layout** a device is one card, its fingers `nf` and its units `m`
   with it, or a gradient's `_f<i>` cards, each metered at the terminal's pin.
-  The break's walk takes a MOSFET's `d`, `g` and `s`; the term's takes its body
-  `b` too, a PDK resistor's `a`, `b` and `body`, and a PDK capacitor's `a` and
-  `b`, and refuses any other kind of device.
-- **After layout** a device is the cards that the block's places name, a
-  MOSFET's fingers, as the break finds them (`ledare/sim/compile/cut.rs`), or
-  its units, a PDK resistor's or capacitor's, and its terminal is the sum over
-  the card pins that make it up, each the current into its pin and so each in
-  sign +1. A gate and a body are found by their position in the card. A drain or
-  a source, and a passive's two ends, are found by net, as an extraction gives
-  some fingers their drain and source swapped (4 of the StrongARM's M1's 8) and
-  `flipped` turns a unit end for end: a pin is the terminal's where its node is
-  one that the extraction names after the terminal's net (`net_names::net`).
-  Each pin is metered where it is, with no cut, so the wiring's currents stay
-  the net's. The term is refused, by name and with the reason, of a device whose
-  drain and source share a net (the StrongARM's MD7 to MD10) or whose two ends
-  do, of a card that two places or units name, and of a pin whose node is named
-  after none of the device's nets. Of the StrongARM's M1's drain at 1.6 ns, the
-  attributed meters gave +1.54e-4 A, each card's own drain meter with the swaps
-  ignored −5.3e-5 A, and the fingers' signed `[id]` +2.51e-4 A.
-- **It travels as a look's saves do**
-  ([above](#saving-a-net-that-the-type-doesnt)): a stage's simulation gains a
-  list of its own of the terminals to meter, beside its saves, whose meters the
-  deck compiler writes and binds in the stage's index by the term. An empty list
-  leaves a request's bytes as they are, and the type doesn't see the meters.
-- **Each instance on the path is metered alone.** The modules that hold the
-  device are copied, each named by its content, as the break copies them, so no
-  other instance of a child shares its meter.
-- **It solves on the deck's solver, as the step's test finds it may.** An
-  activity's metered testbench solves its transient on SPARSE: it meters every
-  terminal of the block's devices, and a net that joins meters alone is a sum of
-  their currents, which KLU's pivot tolerance left up to 59 nA from zero beside
-  6.6 µA (ledare/toolbox/ngspice/docs/decisions.md, "An activity's metered
-  transient solves on SPARSE, ..."). A look meters a few terminals, so a net
-  joins meters alone only where the look meters every pin on it. Step 15 tests
-  that case on KLU, and either holds it there or solves such a query's analyses
-  on SPARSE, at the price of figures further from the check's, and says which.
-- **A type's trap transient rings in a terminal's current**: a capacitive
-  branch's current alternates from point to point while its node is flat (±31 µA
-  at the inverter's NMOS gate), as `i(VVDD)` already does. The look shows what
-  was stored.
-- **A test's query reads what its pool holds**, and a test's pool meters
-  nothing, so there `i` of a device's terminal is refused. An activity's query
-  reads its pool's meters, as it does today.
-- **The static channel current isn't `i`.** `sign(vd − vs)·|[id]|`, which the
-  hot carrier check keeps (`channel_current`), is exact in DC to a few pA and
-  needs no meter; another word could offer it later.
+  The term's walk shares the break's instances and schematic lookup
+  (`ledare/sim/compile/terminal.rs`), with pin rules of its own: a MOSFET's `d`,
+  `g`, `s` and `b`, a PDK resistor's `a`, `b` and `body`, and a PDK capacitor's
+  `a` and `b`. It refuses any other kind of device.
+- **After layout a MOSFET's terminal is metered only where every finger and its
+  pin is identified**, and a passive's terminal is refused. The fingers are the
+  cards that the block's places name (`Place`), as the break finds them
+  (`ledare/sim/compile/cut.rs`). A finger's gate and body are found by their
+  position in the card, each required on the device's net; its drain or source
+  by net, exactly one of its two channel pins on the terminal's net, as an
+  extraction swaps some fingers' drain and source (4 of the StrongARM's M1's 8).
+  A pin's node is matched against the device's net as the block's schematic
+  names it once its instances are flattened, as `net_names::net` strips the
+  extraction's piece suffix and resolves no port through the instances. The term
+  is refused, by path and reason, of a finger that no place names, that two
+  places name, or whose pins don't match so, and of a device whose drain and
+  source share a net (the StrongARM's MD7 to MD10). A passive's cards are named
+  by the block's units (`Unit`), a record of which cards vary with it for
+  mismatch: two parallel passives of a kind take their cards by the order of
+  their paths and the cards', which says nothing of which card is whose, and a
+  passive written as cards in series would need a mapping of its ends. Of the
+  StrongARM's M1's drain at 1.6 ns, the attributed meters gave +1.54e-4 A, each
+  card's own drain meter with the swaps ignored −5.3e-5 A, and the fingers'
+  signed `[id]` +2.51e-4 A.
+- **A metered deck is a request of its own.** It never shares an unmetered
+  session. Its operating points and AC analyses merge under the shared-deck rule
+  (`ledare/toolbox/ngspice/merge/lib.rs`), so only with those of the same
+  meters. A kept Monte Carlo seed plans its PDK's whole chunk of seeds, metered.
+  A query's terminals go through `gather` into every stage of a search, as its
+  saves do, and are resolved against each stage's deck. `named` chooses what is
+  exported and plans nothing, and reordering a query's columns or changing its
+  window leaves its saves and terminals, and so its requests, as they were.
+- **A metered transient solves on SPARSE**, and the operating point kept after
+  it follows that rule, as an activity's metered transient does
+  (ledare/toolbox/ngspice/docs/decisions.md, "An activity's metered transient
+  solves on SPARSE, ..."): a net that joins meters alone is the sum of their
+  currents, which KLU's pivot tolerance left up to 59 nA from zero beside 6.6
+  µA, and a few meters can cover every pin of a net of few terminals. A metered
+  simulation's operating points, DC sweeps, AC and noise analyses keep their
+  solvers. On an extracted netlist SPARSE takes twice KLU's time or more.
+  Whether KLU would do for a metered transient is a question for later, should
+  that time call for it.
+- **A metered query's figures can differ from the check's.** For the same call,
+  a query that only saves nets keeps step 9's equality of figures. A meter
+  changes the circuit's matrix, and a metered transient its solver, so a metered
+  query's figures can differ from the check's and a search of it can take other
+  stages: on the inverter on sky130A, with four meters, the crossing times
+  agreed to 9 digits and `v(out)` moved by up to 9.4 µV. Its `figures.arrow`
+  holds what the measurement type extracted from the look's own pool. Step 15
+  compares representative numeric figures with the check's to tolerances stated
+  in their units, and promises no bound beyond them.
+- **Where it is refused, and how a meter fails.** A test's pool meters nothing,
+  so a test's query refuses the term, and the check says to `simulate` it; an
+  activity's query reads its pool's meters, as it does today. A simulation that
+  breaks a loop refuses a meter, as the compile contract refuses a save there:
+  its two runs quiet every other source and its result is the loop gain. A query
+  with `keep_bias_point` refuses it, as the capture is a plot of its own. A
+  noise analysis's plots have no table of it, as of any term
+  ([Columns](#columns)); a call's other plots have one. A terminal that can't be
+  metered is refused where it is found: before layout by `spec_runner plan`, as
+  a break's terminal is, and after layout by the compile program, whose action
+  fails with the path and the reason. A meter's vector missing from a plot fails
+  the build with the binding's or the save's words and is never a recorded
+  failure; a circuit's abort is step 12's record, its member, its seed and the
+  analyses that followed it `failed after`.
+- **A type's trap transient can ring in a terminal's current**: a capacitive
+  branch's current can alternate from point to point while its node is flat, as
+  ±31 µA at the inverter's NMOS gate in the research, and as `i(VVDD)` can. The
+  look shows what was stored.
+- **The static channel current isn't `i`.** `sign(vd − vs)·|[id]|`, the hot
+  carrier check's `channel_current`, agreed with a meter to within 4.5 pA in the
+  research's DC sweeps and needs no meter; another word could offer it later.
 
 ## A failed simulation is its call's status
 
@@ -981,9 +1023,10 @@ solved, where the project's agent first wrote a reader of its own.
   one failed operating point of a merged session takes those after it. A look
   gives ngspice's words and the tail of its log, which is where finding the
   cause starts and not where it ends.
-- **A terminal's current costs the figures' equality.** Its meters change the
-  circuit's matrix, so a query that reads one has figures within the solver's
-  tolerance of the check's, and a search of it may take other stages.
+- **A terminal's current can cost the figures' equality.** Its meters change the
+  circuit's matrix, and a metered transient solves on SPARSE, so a metered
+  query's figures can differ from the check's and a search of it can take other
+  stages; a query that only saves nets keeps them equal.
 - **A query of a test or an activity shows what its pool saved and no more.**
   Should a solver's action one day write less, it shows less.
 - **A target repeats what its file says of its sources.**
@@ -1038,10 +1081,10 @@ they were graded by reading against this proposal.
   estimate isn't yet centred to its tolerance, is known only once it runs.
 - **What both wanted that a look didn't give**: a device's terminal current
   during a test's transient, which is step 15
-  ([A device's terminal current](#a-devices-terminal-current)). Both also wanted
-  to simulate a session again by hand, a noise analysis's spectra and an
-  unwrapped phase, which stay out ([Not proposed](#not-proposed),
-  [Columns](#columns)).
+  ([A device's terminal current](#a-devices-terminal-current)): the test's
+  measure runs again, metered, in a query of the look's own. Both also wanted to
+  simulate a session again by hand, a noise analysis's spectra and an unwrapped
+  phase, which stay out ([Not proposed](#not-proposed), [Columns](#columns)).
 - **Two contradictions with today's guides**, which the steps that change the
   behaviour resolve: a failure's status (11, 12) and the template's path mapping
   (2).
@@ -1354,18 +1397,24 @@ alone: they read every completed check's figures and waveforms.
 14. **Looks and sweeps checked in.** A variant's layout targets and tables
     `manual` in a sweep, a sweep's check that isn't, and the guides' advice.
 15. **A device's terminal current in a pool of the look's own, by meters**
-    ([A device's terminal current](#a-devices-terminal-current)). The term in a
-    query that simulates, the compile contract's list of terminals to meter, and
-    each PDK's compile program writing a 0 V source at each card pin that makes
-    up a terminal and binding their sum, before layout and after it, refused
-    where the pins can't be told apart. Its tests: that the metered terminals of
-    a MOSFET, a resistor and a capacitor sum to zero in a transient, an AC and a
-    DC analysis on each PDK; that a type's figures with a meter are within the
-    solver's tolerance of its figures without one, while a net's save keeps them
-    equal; that an extracted device whose fingers have their drain and source
-    swapped sums them in the right sign, and one whose drain and source share a
-    net is refused; and a net that joins meters alone on KLU, which decides the
-    solver.
+    ([A device's terminal current](#a-devices-terminal-current)). The compile
+    contract's list of terminals beside its saves, which hold nets alone,
+    through `gather` into every stage; the deck compiler's meters in the
+    testbench and their binding, before layout and, of a MOSFET, after it; and
+    SPARSE for a metered transient. Its tests: a MOSFET's, a PDK resistor's and
+    a PDK capacitor's terminals' currents sum to zero before layout in a
+    transient, an AC and a DC analysis on each PDK, and so do a net's that joins
+    meters alone; an extracted MOSFET whose fingers have their drain and source
+    swapped sums them in the right sign, one whose drain and source share a net
+    is refused, and so is a passive after layout; a metered Monte Carlo sample
+    has the check's draws; a meter is bound in a search's later stage; an empty
+    list changes no request; representative numeric figures of a metered query
+    agree with the check's to stated tolerances, and a net's save keeps them
+    equal; and a meter of a break's simulation or of a query of the bias point
+    is refused. Its documentation: the public guide's term in a query that
+    simulates, its caching and what isn't available yet; the compile contract's
+    comments; and the decisions on a look's saves and a break's walk, which the
+    meters share.
 
 Steps 1, 2 and 14 don't need a look and can land at any time. Step 15 follows 9,
 whose saves it extends; it is numbered last as the reading test added it. Steps
@@ -1399,8 +1448,8 @@ In [decisions/specs.md](../internal/decisions/specs.md):
   `manual` (14).
 - New entries: a look's file and its three kinds of query; the rule that admits
   a word to a column, and a complex value's words; the tables and their keys; a
-  look's saves beside a type's probes, a device's terminal current among them
-  (15); a type's names for its simulations.
+  look's saves beside a type's probes (9), and its meters of a device's
+  terminals beside them (15); a type's names for its simulations.
 
 In [decisions/blocks.md](../internal/decisions/blocks.md):
 
