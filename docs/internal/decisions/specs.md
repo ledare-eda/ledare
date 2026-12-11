@@ -6753,46 +6753,46 @@ sum, row by row, of both parts of an AC plot, in the meters' order, is the
 column (tables.rs); a meter's vector that a plot lacks fails the tables' build.
 The format's check admits `i` of a path whose last part is a device's and a
 terminal's of a query that simulates, refusing it of a query of the bias point,
-whose capture is a plot of its own that no meter reaches, and of a test's query,
-whose pool meters nothing, saying to query the measure with `simulate`
-(look_check.rs); the look's program walks it on the block's schematic, as an
-activity's; and the check of the pool's first round holds that each simulation
-that runs more than noise meters each terminal that a column reads (round.rs),
-which the tables hold of every stage. `<name>_plan` lists each simulation's
-meters beside its probes and the look's saves, and its session as one that the
-check doesn't plan, as a meter is in the deck; a metered transient solves on
-SPARSE. A metered query's figures are its type's of the metered circuit and can
-differ from the check's: ledare/tests/look_test's `metered`, a NAND's delay from
-a metered at its lower NMOS's four terminals and its upper's source, whose `mid`
-joins meters alone, and saving `mid`, which the meters carry up, holds its
-terminals' currents to sum to within 1e-9 of their largest at every row, 1.0e-16
-A of 3.3e-4 A, and `mid`'s to 0, and the delays to the check's within 0.1 ps,
-which they were within 2.1 fs of, -2.08e-15 s rising and +2.5e-16 s falling
-(2026-12-11); framework_tests/private/looks's `recovery`, the resistor
-preamplifier's `recovery` measure on sky130A at its nominal condition metered at
-its tail source's drain, `DUT/M0.d`, on the tail that the measure probes, holds
-the metered call's figures to the unmetered call's within 0.1 mV, which they
-were within 2e-14 V of the tail's and 1.1 µV of the most, `ref`'s greatest, and
-the tail's least and greatest to the metered column of it, and after layout,
-`recovery_extracted`, M0's drain metered at its 16 fingers, each figure within
-2.1e-11 V (2026-12-11); and a query that saves nets alone keeps the check's
-figures to the bit (step 9; `saved`). The unmetered query of `recovery` is a
-session that the block's check plans, as its `<name>_plan` lists.
-framework_tests/private/looks's `searched`, the StrongARM's decision threshold
-at ss and 125 degC, a search of three stages, metered at M1's drain, holds each
-stage's transients, 4 of them, to the drain's column, which rounds_tests.rs
-holds of `gather`'s later stage too. *Rejected:* a terminal's current among a
-look's saves (a save is a net's vector, which the probe walk resolves; a
-terminal's is the sum of a number of sources that only the compile program
-knows, after layout of its fingers, and a type's results hold every probe that
-it is given as a voltage); the meters in the order of the columns (reordering a
-look's columns would change its requests); a meter of a test's pool (the check's
-sessions would change, and every pool simulate again); the bias point read with
-meters (a meter carries the node that its pin was on up to the testbench, out of
-the capture's nets inside the block by which a query of the bias point finds its
-terms, `Bindings.part_nets`, so that a capture of a metered deck lacks the
-block's nets that a meter touches; a query of the bias point reads every net of
-the block unmetered).
+which plans no meter (the bias point read with meters, rejected below), and of a
+test's query, whose pool meters nothing, saying to query the measure with
+`simulate` (look_check.rs); the look's program walks it on the block's
+schematic, as an activity's; and the check of the pool's first round holds that
+each simulation that runs more than noise meters each terminal that a column
+reads (round.rs), which the tables hold of every stage. `<name>_plan` lists each
+simulation's meters beside its probes and the look's saves, and its session as
+one that the check doesn't plan, as a meter is in the deck; a metered transient
+solves on SPARSE. A metered query's figures are its type's of the metered
+circuit and can differ from the check's: ledare/tests/look_test's `metered`, a
+NAND's delay from a metered at its lower NMOS's four terminals and its upper's
+source, whose `mid` joins meters alone, and saving `mid`, which the meters carry
+up, holds its terminals' currents to sum to within 1e-9 of their largest at
+every row, 1.0e-16 A of 3.3e-4 A, and `mid`'s to 0, and the delays to the
+check's within 0.1 ps, which they were within 2.1 fs of, -2.08e-15 s rising and
++2.5e-16 s falling (2026-12-11); framework_tests/private/looks's `recovery`, the
+resistor preamplifier's `recovery` measure on sky130A at its nominal condition
+metered at its tail source's drain, `DUT/M0.d`, on the tail that the measure
+probes, holds the metered call's figures to the unmetered call's within 0.1 mV,
+which they were within 2e-14 V of the tail's and 1.1 µV of the most, `ref`'s
+greatest, and the tail's least and greatest to the metered column of it, and
+after layout, `recovery_extracted`, M0's drain metered at its 16 fingers, each
+figure within 2.1e-11 V (2026-12-11); and a query that saves nets alone keeps
+the check's figures to the bit (step 9; `saved`). The unmetered query of
+`recovery` is a session that the block's check plans, as its `<name>_plan`
+lists. framework_tests/private/looks's `searched`, the StrongARM's decision
+threshold at ss and 125 degC, a search of three stages, metered at M1's drain,
+holds each stage's transients, 4 of them, to the drain's column, which
+rounds_tests.rs holds of `gather`'s later stage too. *Rejected:* a terminal's
+current among a look's saves (a save is a net's vector, which the probe walk
+resolves; a terminal's is the sum of a number of sources that only the compile
+program knows, after layout of its fingers, and a type's results hold every
+probe that it is given as a voltage); the meters in the order of the columns
+(reordering a look's columns would change its requests); a meter of a test's
+pool (the check's sessions would change, and every pool simulate again); the
+bias point read with meters (a meter carries the node that its pin was on up to
+the testbench, out of the capture's nets inside the block by which a query of
+the bias point finds its terms, `Bindings.part_nets`, so that a capture of a
+metered deck lacks the block's nets that a meter touches; a query of the bias
+point reads every net of the block unmetered).
 
 **An activity's query reads the block's electromigration pool through what its
 first round publishes of its entries (`SimulationsInfo.entries`,

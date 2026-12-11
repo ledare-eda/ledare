@@ -672,8 +672,9 @@ currents.
   `i("DUT/M0.d")` in a look of `bench().recovery` lifts the node that the
   measure reads.
 - **Before layout** a device is one card, its fingers `nf` and its units `m`
-  with it, or a gradient's `_f<i>` cards, each metered at the terminal's pin.
-  The term's walk shares the break's instances and schematic lookup
+  with it, or a gradient's `_f<i>` cards, which share the pin's node, so that
+  one meter meters their sum; no look plans a gradient's case. The term's walk
+  shares the break's instances and schematic lookup
   (`ledare/sim/compile/terminal.rs`), with pin rules of its own: a MOSFET's `d`,
   `g`, `s` and `b`, a PDK resistor's `a`, `b` and `body`, and a PDK capacitor's
   `a` and `b`. It refuses any other kind of device.
@@ -688,15 +689,16 @@ currents.
   names it once its instances are flattened, as `net_names::net` strips the
   extraction's piece suffix and resolves no port through the instances. The term
   is refused, by path and reason, of a finger that no place names, that two
-  places name, or whose pins don't match so, and of a device whose drain and
-  source share a net (the StrongARM's MD7 to MD10). A passive's cards are named
-  by the block's units (`Unit`), a record of which cards vary with it for
-  mismatch: two parallel passives of a kind take their cards by the order of
-  their paths and the cards', which says nothing of which card is whose, and a
-  passive written as cards in series would need a mapping of its ends. Of the
-  StrongARM's M1's drain at 1.6 ns, the attributed meters gave +1.54e-4 A, each
-  card's own drain meter with the swaps ignored −5.3e-5 A, and the fingers'
-  signed `[id]` +2.51e-4 A.
+  places name, or whose pins don't match so, and of the drain or the source of a
+  device whose drain and source share a net (the StrongARM's MD7 to MD10), whose
+  gate and body are metered as any device's. A passive's cards are named by the
+  block's units (`Unit`), a record of which cards vary with it for mismatch: two
+  parallel passives of a kind take their cards by the order of their paths and
+  the cards', which says nothing of which card is whose, and a passive written
+  as cards in series would need a mapping of its ends. Of the StrongARM's M1's
+  drain at 1.6 ns, the attributed meters gave +1.54e-4 A, each card's own drain
+  meter with the swaps ignored −5.3e-5 A, and the fingers' signed `[id]`
+  +2.51e-4 A.
 - **A metered deck is a request of its own.** It never shares an unmetered
   session. Its operating points and AC analyses merge under the shared-deck rule
   (`ledare/toolbox/ngspice/merge/lib.rs`), so only with those of the same
@@ -712,9 +714,11 @@ currents.
   currents, which KLU's pivot tolerance left up to 59 nA from zero beside 6.6
   µA, and a few meters can cover every pin of a net of few terminals. A metered
   simulation's operating points, DC sweeps, AC and noise analyses keep their
-  solvers. On an extracted netlist SPARSE takes twice KLU's time or more.
-  Whether KLU would do for a metered transient is a question for later, should
-  that time call for it.
+  solvers. SPARSE's cost on an extracted netlist depends on the netlist: the
+  resistor preamp's extracted recovery transient, metered at M0's 16 fingers,
+  took 2.13 s on it against 1.72 s unmetered on KLU, where the toolbox decision
+  found twice KLU's time or more on others. Whether KLU would do for a metered
+  transient is a question for later, should that time call for it.
 - **A metered query's figures can differ from the check's.** For the same call,
   a query that only saves nets keeps step 9's equality of figures. A meter
   changes the circuit's matrix, and a metered transient its solver, so a metered
@@ -729,8 +733,10 @@ currents.
   activity's query reads its pool's meters, as it does today. A simulation that
   breaks a loop refuses a meter, as the compile contract refuses a save there:
   its two runs quiet every other source and its result is the loop gain. A query
-  of the look's own with `keep_bias_point = True` refuses it, as the capture is
-  a plot of its own that the meters don't reach; an activity's query of the bias
+  of the look's own with `keep_bias_point = True` refuses it, as it plans no
+  meter: a meter carries the node that its pin was on up to the testbench, out
+  of the block's nets by which a query of the bias point finds its terms, so the
+  capture of a metered deck would lack them; an activity's query of the bias
   point reads the meters' currents that its pool publishes, as it does today. A
   noise analysis's plots have no table of it, as of any term
   ([Columns](#columns)); a call's other plots have one. A terminal that can't be
@@ -1421,31 +1427,32 @@ alone: they read every completed check's figures and waveforms.
     a PDK capacitor's terminals' currents sum to zero before layout in a
     transient, an AC and a DC analysis on each PDK, and so do a net's that joins
     meters alone; an extracted MOSFET whose fingers have their drain and source
-    swapped sums them in the right sign, one whose drain and source share a net
-    is refused, and so is a passive after layout; a metered Monte Carlo sample
-    has the check's draws; a meter is bound in a search's later stage; an empty
-    list changes no request; representative numeric figures of a metered query
-    agree with the check's to stated tolerances, and a net's save keeps them
-    equal; a meter of a break's simulation, or in a query of the look's own of
-    the bias point, is refused; and the resistor preamp's `recovery` measure,
-    metered at `DUT/M0.d`, keeps the figures that read `DUT/tail` to their
-    tolerances. Its documentation: the public guide's term in a query that
-    simulates, its caching and what isn't available yet; the compile contract's
-    comments; and the decisions on a look's saves and a break's walk, which the
-    meters share. Built on 2026-12-11. Its qualification: the before-layout
-    terminals' and the drain net's currents summed to within 1.4e-16 A of
-    currents up to 7.6e-4 A in a transient, an AC and a DC analysis on both
-    PDKs; the extracted inverter's swapped NMOS's drain, at one finger's drain
-    and the other's source, drew 2.1658e-5 A of the supply's 2.1658e-5 A on
-    sky130A and 9.2368e-5 A of 9.2368e-5 A on gf180mcuD; a NAND's delays moved
-    by 2.1 fs and 0.25 fs of 104 and 116 ps, within the stated 0.1 ps, and the
-    resistor preamp's `recovery` figures, metered at `DUT/M0.d`, by under 2e-14
-    V of the tail's and 1.1 µV at most, within 0.1 mV, after layout by 2.1e-11
-    V; and the preamp's extracted `recovery` transient, metered at M0's 16
-    fingers, took 2.13 s on SPARSE against 1.72 s unmetered on KLU. Where each
-    is recorded: decisions/netlists_and_simulation.md, "A look's meter of a
-    device's terminal is a 0 V source ...", and decisions/specs.md, "A look's
-    query that simulates meters each device's terminal ...".
+    swapped sums them in the right sign, the drain of one whose drain and source
+    share a net is refused, and so is a passive after layout; a metered Monte
+    Carlo sample has the check's draws; a meter is bound in a search's later
+    stage; an empty list changes no request; representative numeric figures of a
+    metered query agree with the check's to stated tolerances, and a net's save
+    keeps them equal; a meter of a break's simulation, or in a query of the
+    look's own of the bias point, is refused; and the resistor preamp's
+    `recovery` measure, metered at `DUT/M0.d`, keeps the figures that read
+    `DUT/tail` to their tolerances. Its documentation: the public guide's term
+    in a query that simulates, its caching and what isn't available yet; the
+    compile contract's comments; and the decisions on a look's saves and a
+    break's walk, which the meters share. Built on 2026-12-11. Its
+    qualification: the before-layout terminals' and the drain net's currents
+    summed to within 1.4e-16 A of currents up to 7.6e-4 A in a transient, an AC
+    and a DC analysis on both PDKs; the extracted inverter's swapped NMOS's
+    drain, at one finger's drain and the other's source, drew 2.1658e-5 A of the
+    supply's 2.1658e-5 A on sky130A and 9.2368e-5 A of 9.2368e-5 A on gf180mcuD;
+    a NAND's delays moved by 2.1 fs and 0.25 fs of 104 and 116 ps, within the
+    stated 0.1 ps, and the resistor preamp's `recovery` figures, metered at
+    `DUT/M0.d`, by under 2e-14 V of the tail's and 1.1 µV at most, within 0.1
+    mV, after layout by 2.1e-11 V; and the preamp's extracted `recovery`
+    transient, metered at M0's 16 fingers, took 2.13 s on SPARSE against 1.72 s
+    unmetered on KLU. Where each is recorded:
+    decisions/netlists_and_simulation.md, "A look's meter of a device's terminal
+    is a 0 V source ...", and decisions/specs.md, "A look's query that simulates
+    meters each device's terminal ...".
 
 Steps 1, 2 and 14 don't need a look and can land at any time. Step 15 follows 9,
 whose saves it extends; it is numbered last as the reading test added it. Steps

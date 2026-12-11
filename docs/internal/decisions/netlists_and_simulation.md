@@ -643,7 +643,11 @@ simulator's compile program meters them on the driven fixture's copy
   source of a device whose drain and source share a net (the StrongARM's MD7 to
   MD10), which no finger's pins tell apart, and any passive. The compile program
   refuses these where it edits the cards, and the stage's compile action fails
-  with the words.
+  with the words. That a device's places name each of its fingers is held where
+  the places are made from the extraction (ledare/spec/dut/places/places.rs);
+  the compile program holds only that it finds a finger, so a fixture whose
+  places were written otherwise and name some of a device's fingers would meter
+  those alone.
 - **The edit**, as a break's (`broken`, the entry above): each pin moves onto a
   node of its own, `<device>_<terminal>` named apart from the module's nets or,
   of a module of cards, its nodes and cards; each module on its path, the one

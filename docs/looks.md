@@ -473,8 +473,9 @@ look(
   is on, as an extraction swaps some fingers' drain and source. The build of the
   look's pool fails, naming the path and the reason, of a finger that no place
   names or that two do, of a finger whose pins don't match the device's nets,
-  and of a device whose drain and source share a net, which no finger's pins
-  tell apart.
+  and of the drain or the source of a device whose drain and source share a net,
+  which no finger's pins tell apart; its gate and body are metered as any
+  device's.
 
 - **Each of the query's calls' simulations meters it**, in every stage of a
   search, beside the type's probes, so the type reads what it reads without the
@@ -493,10 +494,10 @@ look(
 - **A metered transient solves on SPARSE**, and so does the operating point kept
   after it; its other analyses keep their solver. A net whose every terminal is
   metered joins meters alone, and the sum of their currents is what KLU, the
-  solver of every other deck, doesn't hold to its tolerance. On an extracted
-  netlist SPARSE is the dearer: the resistor preamplifier's extracted recovery
-  transient, metered at its tail source's 16 fingers, took 2.13 s, where the
-  unmetered one took 1.72 s.
+  default solver, doesn't hold to its tolerance. On an extracted netlist SPARSE
+  is the dearer: the resistor preamplifier's extracted recovery transient,
+  metered at its tail source's 16 fingers, took 2.13 s, where the unmetered one
+  took 1.72 s.
 
 - **A metered query's figures can differ from the check's**, by little: a meter
   changes the circuit's matrix, and a transient its solver, so its time steps
@@ -511,9 +512,13 @@ look(
   on. The type's probe of such a node, and the look's save of it, read it there
   under their own names.
 
-- **A query of the bias point refuses a terminal's current**: the capture is a
-  plot of its own that no meter reaches. A noise analysis's plots have no table,
-  as of any term ([Which plots](#which-plots)).
+- **A query of the look's own of the bias point refuses a terminal's current**,
+  as it plans no meter: a meter carries the node that its pin was on up to the
+  testbench, out of the block's nets by which a query of the bias point finds
+  its terms, so the capture of a metered deck would lack them. An activity's
+  query of the bias point reads the meters' currents that its pool publishes. A
+  noise analysis's plots have no table, as of any term
+  ([Which plots](#which-plots)).
 
 ### An instance of the look's own
 
