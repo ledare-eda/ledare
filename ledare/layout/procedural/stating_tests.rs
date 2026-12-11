@@ -29,8 +29,9 @@ fn a_statement_of_the_rows_figures_is_one_that_the_rows_draw_by() {
     assert!(draws_rows(&least(&["poly"])));
     assert!(draws_rows(&least(&["m2", "diff"])));
     assert!(!draws_rows(&least(&["m2"])));
-    let other = Stated::CutChoices(statements::CutChoices {
-        mode: statements::Mode::Heuristic,
+    let other = Stated::TwoCuts(statements::TwoCuts {
+        at: vec!["v".to_string()],
+        along: statements::Axis::X,
     });
     assert!(!draws_rows(&other));
 }
@@ -101,11 +102,6 @@ fn the_statements_words_refuse_their_arguments_in_their_words() {
         (
             "abut(\"up\")",
             "`edge 1` is \"up\": \"top\", \"bottom\", \"left\" or \"right\", an edge of the cell",
-        ),
-        (
-            "cut_choices(\"auto\")",
-            "`mode` is \"auto\", the lowering's default, which a script states by stating none: \
-             `cut_choices` takes \"heuristic\", as a stick diagram's does",
         ),
         (
             "pins_at([1])",

@@ -2858,7 +2858,6 @@ fn a_work_limit_the_budget_run_out_and_a_fault_are_failures_of_their_own() {
     };
     let open = failures::OpenChoices {
         rooms: vec!["v".into()],
-        heuristic_rooms: 1,
         order_kinds: vec![failures::OrderKinds {
             first: failures::ItemKind::Via,
             second: failures::ItemKind::Segment,
@@ -3838,8 +3837,7 @@ mod program_wiring {
         // stops at its work limit (`Choosing`), the failure is the decide
         // pass's, and names what that pass left its solve:
         // - rooms: each via's cuts, two along x, two along y or one, in
-        //   the graph's order, vp then vq, none heuristic, as no statement
-        //   names the heuristic mode;
+        //   the graph's order, vp then vq;
         // - pairs: the wire and each shape's object, the wire, a node's
         //   segment, first in the graph's order, the objects, which no row
         //   holds, after it by their names, m.left, m.right, r.mid; each of
@@ -4361,12 +4359,8 @@ mod program_wiring {
         // two cuts along x at vp leaves its choice one way, though the
         // decide pass holds every way of each choice, the others left out:
         // its room is not open, vq's is, as a record that counted the
-        // choice's ways would not say. The heuristic mode narrows each
-        // choice to two cuts along its wires' axis, x, or one: both rooms
-        // open, and both heuristic, where the auto mode's are none.
-        use statements_rust_proto::ledare::{
-            CutChoices, Statement, TwoCuts, cut_choices, statement, two_cuts,
-        };
+        // choice's ways would not say.
+        use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts};
         let mut stated = obstacles();
         stated.stated.push(Statement {
             kind: Some(statement::Kind::TwoCuts(Box::new(TwoCuts {
@@ -4377,23 +4371,7 @@ mod program_wiring {
             ..Default::default()
         });
         let (_, open) = left_open(&stated, Choosing);
-        assert_eq!(
-            (open.rooms, open.heuristic_rooms),
-            (vec!["vq".to_string()], 0)
-        );
-        let mut heuristic = obstacles();
-        heuristic.stated.push(Statement {
-            kind: Some(statement::Kind::CutChoices(Box::new(CutChoices {
-                mode: cut_choices::Mode::HEURISTIC.into(),
-                ..Default::default()
-            }))),
-            ..Default::default()
-        });
-        let (_, open) = left_open(&heuristic, Choosing);
-        assert_eq!(
-            (open.rooms, open.heuristic_rooms),
-            (vec!["vp".to_string(), "vq".to_string()], 2)
-        );
+        assert_eq!(open.rooms, ["vq"]);
     }
 
     fn drawing_of(m: &lowering::Drawing) -> Result<Lowered, Stopped> {
@@ -10311,26 +10289,8 @@ mod reports {
         }
     }
 
-    /// `m` in the cut choices' `mode` (`cut_choices`).
-    fn cut_choices(
-        mut m: lowering::Request,
-        mode: statements_rust_proto::ledare::cut_choices::Mode,
-    ) -> lowering::Request {
-        m.stated.push(Statement {
-            kind: Some(statement::Kind::CutChoices(Box::new(
-                statements_rust_proto::ledare::CutChoices {
-                    mode: mode.into(),
-                    ..Default::default()
-                },
-            ))),
-            ..Default::default()
-        });
-        m
-    }
-
     #[test]
     fn a_rooms_report_is_its_vias_its_way_and_what_narrowed_its_ways() {
-        use statements_rust_proto::ledare::cut_choices::Mode;
         use statements_rust_proto::ledare::two_cuts::Axis;
         let one = |via: &str, way: Way, mode: RoomMode, stated: bool| {
             room(via, &[(via, "x", &["via1"])], way, mode, (via, stated))
@@ -10359,18 +10319,6 @@ mod reports {
             [
                 one("vp", Way::X, RoomMode::Stated, true),
                 one("vq", Way::Y, RoomMode::Auto, false)
-            ]
-        );
-        // The heuristic mode: each room two cuts along the line's axis,
-        // none on sky130A, which asks for no end pads, else its wire's, x,
-        // or one cut; the fewest connections by one cut take x, where the
-        // default mode takes y.
-        let (d, _) = drawn_with(&cut_choices(program_wiring::wire(), Mode::HEURISTIC));
-        assert_eq!(
-            d.choices.rooms,
-            [
-                one("vp", Way::X, RoomMode::Heuristic, false),
-                one("vq", Way::X, RoomMode::Heuristic, false)
             ]
         );
         // The narrow windows, room for one cut alone, vp's one cut stated:
@@ -10468,9 +10416,9 @@ mod reports {
         // along x or one cut, one taken. Each choice is its own room, in
         // the decision's order, its vias in its own order with each one's
         // net: sorted by name, vp would come first, and of the choice's
-        // first via, both of y. Its mode is how many ways its options take,
-        // one, three and two, whatever the draw pass holds of them; and none
-        // is stated, as no statement of the first request's names their
+        // first via, both of y. Its mode is whether its options take every
+        // way, narrowed, every way and narrowed, whatever the draw pass holds
+        // of them; and none is stated, as no statement of the first request's names their
         // vias, g's one option among them, which a report that took a room
         // of one way for stated would leave to no statement.
         let mut given = program_wiring::replay(&two_wires());
@@ -10524,7 +10472,7 @@ mod reports {
                     "vs",
                     &[("vs", "y", via1)],
                     Way::One,
-                    RoomMode::Heuristic,
+                    RoomMode::Stated,
                     ("vs", false)
                 ),
             ]

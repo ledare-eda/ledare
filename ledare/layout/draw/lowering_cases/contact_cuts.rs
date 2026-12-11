@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The requests of native_access_test.py's `ContactCutsTest` and
-//! `CutChoicesTest`: a contact's via lowered at a native access's head
-//! (`_head`), and a via at a pin of m1 joined by a wire on m2 to a pin far
-//! to its right (`_at_pin`), on a layout of no rows of segment_cases.py's
+//! The requests of native_access_test.py's `ContactCutsTest` and of its
+//! test of a via's cuts' choices: a contact's via lowered at a native
+//! access's head (`_head`), and a via at a pin of m1 joined by a wire on m2
+//! to a pin far to its right (`_at_pin`), on a layout of no rows of segment_cases.py's
 //! bend's block on each PDK, as `apply_lowering` lowered them. Each layout
 //! is drawn as the test drew it into its cell (rows_cases' `bare` and
 //! `Placed::draw`), and its statements checked as `Layout.state` checks
@@ -27,7 +27,7 @@ use lowering_cases::request_testing::{pin, rect, request_pin, segment, shape, vi
 use lowering_rust_proto::ledare::lowering;
 use rows_cases::{Placed, bare};
 use statements_rust_proto::ledare::__buffa::oneof::statement::Kind as Stated;
-use statements_rust_proto::ledare::{CutChoices, Statement, TwoCuts, cut_choices, two_cuts};
+use statements_rust_proto::ledare::{Statement, TwoCuts, two_cuts};
 use tech::Tech;
 
 /// The processes, in the Python's order.
@@ -167,19 +167,6 @@ pub fn two(via: &str, along_x: bool) -> Statement {
     statement(Stated::TwoCuts(Box::new(TwoCuts {
         at: vec![via.into()],
         along: along.into(),
-        ..Default::default()
-    })))
-}
-
-/// `cut_choices(mode)`: the solve's mode, heuristic or else auto.
-pub fn mode(heuristic: bool) -> Statement {
-    let mode = if heuristic {
-        cut_choices::Mode::HEURISTIC
-    } else {
-        cut_choices::Mode::AUTO
-    };
-    statement(Stated::CutChoices(Box::new(CutChoices {
-        mode: mode.into(),
         ..Default::default()
     })))
 }

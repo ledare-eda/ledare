@@ -1383,9 +1383,9 @@ what its diagram, `over_precise`, draws.
 A script states the layout's other statements with Stick's words, each checked
 at its call by the statements' check (`statements::stating`): `spacing`,
 `width`, `same_metal`, `least_spaces`, `no_end_pads` (below), `clear`, `shield`,
-`allow_unrelated_conductors`, `abut`, `pins_at` (`pins_at(p().pins)`, the
-parameters' `ledare.EdgePin`s) and `cut_choices`; and the values of choices that
-the lowering leaves open, `order(first, second, relation, layers = [])` and
+`allow_unrelated_conductors`, `abut` and `pins_at` (`pins_at(p().pins)`, the
+parameters' `ledare.EdgePin`s); and the values of choices that the lowering
+leaves open, `order(first, second, relation, layers = [])` and
 `side(via, other, relation, layer =, shape = None)`, whose things are a node, a
 segment or a rows' object, as an order's. A statement's nets, a `shield`'s net
 and its `by` among them, are the schematic's: the check refuses any other,

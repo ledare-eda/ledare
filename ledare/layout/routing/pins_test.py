@@ -73,7 +73,7 @@ class PinningTest(unittest.TestCase):
         # statement would leave it to none.
         choices = Choices(
             rooms=(
-                _room("b", (("b", "n"),), "y", "heuristic"),
+                _room("b", (("b", "n"),), "y"),
                 _room("a", (("a1", "n"), ("a2", "m")), "x"),
                 _room("d", (("d", "n"),), "x", "stated", stated=True),
                 _room("c", (("c2", "q"), ("c1", "p")), "one"),

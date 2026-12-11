@@ -54,6 +54,5 @@ layout(
         allow_unrelated_conductors(["M1", "M2"], why = "the outputs' columns cross the pair"),
         least_spaces(nets = ["outn", "outp"], layers = ["m2"], why = "the outputs' tracks"),
         single_cuts(["inn", "inp"]),
-        cut_choices("heuristic"),
     ],
 )

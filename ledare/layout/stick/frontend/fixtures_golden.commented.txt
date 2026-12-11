@@ -49,7 +49,7 @@ f += 1
 bare_name_at_a_definition.stk:14:17: a bare name at a definition position: `rows` takes `row(...)`, `resistors(...)`, `capacitors(...)`, `capacitor_units(...)`, `diodes(...)`, `cells(...)`, `rail(...)` or `track(...)`, and `vss` would be a thing defined elsewhere
                 vss,
                 ^^^
-bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`, and `top` would be a thing defined elsewhere
+bare_name_at_a_definition.stk:19:9: a bare name at a definition position: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`, and `top` would be a thing defined elsewhere
         top,
         ^^^
 
@@ -502,10 +502,7 @@ literal_of_the_wrong_kind.stk:11:38: `why` is a string literal, `"..."`
 literal_of_the_wrong_kind.stk:12:29: the net of `column` is a string literal, `"..."`
                 b := column(1),
                             ^
-literal_of_the_wrong_kind.stk:21:21: `cut_choices`' mode is "heuristic"
-        cut_choices("greedy"),
-                    ^^^^^^^^
-literal_of_the_wrong_kind.stk:22:29: `why` is a string literal, `"..."`
+literal_of_the_wrong_kind.stk:21:29: `why` is a string literal, `"..."`
         require(True, why = 3),
                             ^
 
@@ -1293,6 +1290,6 @@ word_out_of_place.stk:14:22: `column(...)` can't stand here: `rows` takes `row(.
 word_out_of_place.stk:17:17: `wire(...)` can't stand here: `straps` takes `strap(...)`
                 wire("vss", vss),
                 ^^^^^^^^^^^^^^^^
-word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `cut_choices(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`
+word_out_of_place.stk:22:9: `mirror_x(...)` can't stand here: `statements` takes `spacing(...)`, `least_spaces(...)`, `no_end_pads(...)`, `clear(...)`, `same_metal(...)`, `width(...)`, `shield(...)`, `allow_unrelated_conductors(...)`, `abut(...)`, `pins_at(...)`, `require(...)`, `single_cuts(...)`, `left_of(...)`, `above(...)`, `least_gap(...)`, `exact_gap(...)`, `most_gap(...)`, `meet(...)`, `line_up(...)`, `pass_through(...)`, `exclude_fill(...)` or `align_axes(...)`
         mirror_x(),
         ^^^^^^^^^^

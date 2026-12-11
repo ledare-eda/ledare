@@ -32,7 +32,7 @@ use graph_rust_proto::ledare::routing::{
     CopperGroup, CoverEdge, NativeAccess, Node, Segment, Site, correspondence, cover_edge,
     native_access, node, pin, same_metal, segment, spatial_order, within,
 };
-use statements_rust_proto::ledare::{Statement, cut_choices, ordered, statement, two_cuts};
+use statements_rust_proto::ledare::{Statement, ordered, statement, two_cuts};
 use units_rust_proto::ledare::length;
 
 /// `expanded`, of a diagram or a script of `text` in the file named `file`,
@@ -599,14 +599,6 @@ pub fn statement_text(st: &Statement) -> String {
                 _ => "unspecified",
             };
             format!("two cuts along {along} at {}", list(&t.at))
-        }
-        Some(statement::Kind::CutChoices(c)) => {
-            let mode = match c.mode.as_known() {
-                Some(cut_choices::Mode::AUTO) => "auto",
-                Some(cut_choices::Mode::HEURISTIC) => "heuristic",
-                _ => "unspecified",
-            };
-            format!("cut choices {mode}")
         }
         Some(statement::Kind::LeastSpaces(r)) => {
             format!(

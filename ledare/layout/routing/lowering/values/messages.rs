@@ -1263,7 +1263,6 @@ fn class_of(s: &Stated) -> &'static str {
         Stated::AllowUnrelatedConductors(_) => "AllowUnrelatedConductors",
         Stated::Ordered(_) => "Ordered",
         Stated::TwoCuts(_) => "TwoCuts",
-        Stated::CutChoices(_) => "CutChoices",
         Stated::Sided(_) => "Sided",
     }
 }
@@ -1482,7 +1481,6 @@ fn choices_of(message: &lowering::Choices, field: &str) -> Result<Choices, Strin
             let way = way_of(&r.way, &format!("{at}.way"))?;
             let mode = match word(&r.mode, &format!("{at}.mode"))? {
                 M::AUTO => RoomMode::Auto,
-                M::HEURISTIC => RoomMode::Heuristic,
                 _ => RoomMode::Stated,
             };
             Ok((
@@ -1683,7 +1681,6 @@ fn open_choices_of(message: &lowering::OpenChoices, field: &str) -> Result<OpenC
     )?;
     Ok(OpenChoices {
         rooms: message.rooms.clone(),
-        heuristic_rooms: message.heuristic_rooms,
         order_kinds: groups.iter().map(|(_, g)| g.clone()).collect(),
         pairs: message
             .pairs

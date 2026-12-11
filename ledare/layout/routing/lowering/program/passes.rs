@@ -776,8 +776,9 @@ fn choices_for(
         &nodes,
         &via_choices::mirror_groups(graph, &kept_names),
     );
-    let mut choices = via_choices::cut_choices(request, graph, &nodes, &kept, &groups, pins, tech)
-        .map_err(chose)?;
+    let mut choices =
+        via_choices::choices_of_cuts(request, graph, &nodes, &kept, &groups, pins, tech)
+            .map_err(chose)?;
     choices.extend(ones);
     for c in &mut choices {
         let via = &c.members[0].0;
@@ -1864,7 +1865,7 @@ fn chose(error: via_choices::Error) -> assembly::Error {
 /// and proves nothing: the vias whose cut a connection has alone by the
 /// rooms (`room_targets`), each group of them, images or a crossing's
 /// (`mirror_groups`, `coupled_groups`), a choice of its cuts
-/// (`cut_choices`), and each that the block states one cut at
+/// (`choices_of_cuts`), and each that the block states one cut at
 /// (`stated_vias`) one of one cut (`one_cut`), each with its group without
 /// statements. It completes the orders that the graph leaves open that it
 /// needn't choose, in the first request and in the crossings' discovery
@@ -1917,8 +1918,9 @@ fn choices_of<'e>(
         &nodes,
         &via_choices::mirror_groups(graph, &kept_names),
     );
-    let mut choices = via_choices::cut_choices(request, graph, &nodes, &kept, &groups, pins, tech)
-        .map_err(chose)?;
+    let mut choices =
+        via_choices::choices_of_cuts(request, graph, &nodes, &kept, &groups, pins, tech)
+            .map_err(chose)?;
     choices.extend(ones);
     // `free` was built for every target via before stated vias were split
     // off; each choice here contains only those same target vias.

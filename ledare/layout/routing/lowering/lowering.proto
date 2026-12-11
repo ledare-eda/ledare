@@ -813,15 +813,16 @@ message Choices {
 // single cuts split the group, and whether a statement gives the room.
 message RoomTaken {
   // What narrowed the choice's ways, by how many of the three its options
-  // take: none, every way (`cut_choices("auto")`, the default); the mode,
-  // two, a room of two along one axis and one cut
-  // (`cut_choices("heuristic")`); or one, as a statement narrows it
+  // take: none, every way (`AUTO`); or one, as a statement narrows it
   // (`two_cuts`, `single_cuts`'s `at`) and as a drawing request's decision
-  // may offer it with no statement, which `stated` tells apart.
+  // may offer it with no statement, which `stated` tells apart. 2 was the
+  // heuristic mode's two, which `cut_choices("heuristic")` stated.
   enum Mode {
+    reserved 2;
+    reserved "HEURISTIC";
+
     MODE_UNSPECIFIED = 0;
     AUTO = 1;
-    HEURISTIC = 2;
     STATED = 3;
   }
 
@@ -1169,8 +1170,10 @@ message OpenChoices {
   // The choices of vias' cuts of which the solve keeps more than one option,
   // by name (`CutChoice.name`), in their order.
   repeated string rooms = 1;
-  // How many of `rooms` the heuristic mode narrows, two options each.
-  int64 heuristic_rooms = 2;
+  // How many of `rooms` the heuristic mode of `cut_choices` narrowed,
+  // which no statement states now.
+  reserved 2;
+  reserved "heuristic_rooms";
   // The pairs whose order the solve chooses, grouped by the kinds of their
   // two items, either way round: the most pairs first, groups of as many in
   // their kinds' order.

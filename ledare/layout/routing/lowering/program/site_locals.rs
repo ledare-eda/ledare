@@ -311,7 +311,7 @@ fn private_choices(
     let groups =
         via_choices::coupled_groups(graph, &nodes, &via_choices::mirror_groups(graph, &kept));
     let raw: Vec<CutChoice> =
-        via_choices::cut_choices(request, graph, &nodes, &every, &groups, given.pins, tech)
+        via_choices::choices_of_cuts(request, graph, &nodes, &every, &groups, given.pins, tech)
             .map_err(|e| match e {
                 via_choices::Error::Layout(text) => Error::Layout(text),
                 via_choices::Error::Rules(e) => Error::Rules(e),

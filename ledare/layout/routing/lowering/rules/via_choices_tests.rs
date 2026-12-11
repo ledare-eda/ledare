@@ -18,9 +18,7 @@ use graph_rust_proto::ledare::routing::{Correspondence, NativeAccess, Pair};
 use ledare_literals::quoted;
 use parameters_rust_proto::ledare::SingleCuts;
 use pdk_rust_proto::ledare::Pdk;
-use statements_rust_proto::ledare::{
-    CutChoices, Statement, TwoCuts, cut_choices as modes, statement, two_cuts as axes,
-};
+use statements_rust_proto::ledare::{Statement, TwoCuts, statement, two_cuts as axes};
 
 use super::*;
 
@@ -174,16 +172,6 @@ fn single_cuts_stated(m: &mut Message_, nets: &[&str], why: &str, at: &[&str]) {
     });
 }
 
-fn heuristic(m: &mut Message_) {
-    m.stated.push(Statement {
-        kind: Some(statement::Kind::CutChoices(Box::new(CutChoices {
-            mode: buffa::EnumValue::from(modes::Mode::HEURISTIC),
-            ..Default::default()
-        }))),
-        ..Default::default()
-    });
-}
-
 fn nodes_of(r: &Request) -> Ordered<String, Node> {
     let mut found = Ordered::new();
     for n in &r.graph.nodes {
@@ -310,35 +298,28 @@ fn an_options_axes_are_its_two_cuts_at_the_cuts_given() {
 }
 
 #[test]
-fn a_graphs_targets_are_choices_by_the_kinds_mode_and_the_statements() {
+fn a_graphs_targets_are_choices_by_the_statements() {
     let mut lines = Vec::new();
     for pdk in ["sky130A", "gf180mcuD"] {
         let tech = tech(pdk);
-        // The statements of two cuts, and whether the mode is heuristic.
-        type Case<'a> = (Vec<(&'a [&'a str], axes::Axis)>, bool);
+        // The statements of two cuts.
+        type Case<'a> = Vec<(&'a [&'a str], axes::Axis)>;
         let cases: Vec<Case> = vec![
-            (vec![], false),
-            (vec![], true),
-            (vec![(&["v", "u"], axes::Axis::Y)], false),
-            (vec![(&["v"], axes::Axis::X)], false),
-            (
-                vec![(&["v"], axes::Axis::X), (&["u"], axes::Axis::Y)],
-                false,
-            ),
-            (vec![(&["zz", "pa"], axes::Axis::X)], false),
-            (vec![(&["L"], axes::Axis::X)], false),
-            (vec![(&["w"], axes::Axis::X)], false),
-            (vec![(&["acc"], axes::Axis::X)], false),
-            (vec![(&["t"], axes::Axis::Y)], true),
+            vec![],
+            vec![(&["v", "u"], axes::Axis::Y)],
+            vec![(&["v"], axes::Axis::X)],
+            vec![(&["v"], axes::Axis::X), (&["u"], axes::Axis::Y)],
+            vec![(&["zz", "pa"], axes::Axis::X)],
+            vec![(&["L"], axes::Axis::X)],
+            vec![(&["w"], axes::Axis::X)],
+            vec![(&["acc"], axes::Axis::X)],
+            vec![(&["t"], axes::Axis::Y)],
         ];
-        for (stated, mode) in cases {
+        for stated in cases {
             let mut m = first(pdk);
             choices_graph(&mut m);
             for (at, along) in stated {
                 two_cuts_stated(&mut m, at, along);
-            }
-            if mode {
-                heuristic(&mut m);
             }
             let r = request(&m);
             let targets = ordered(vec![
@@ -350,7 +331,7 @@ fn a_graphs_targets_are_choices_by_the_kinds_mode_and_the_statements() {
             let groups = mirror_groups(&r.graph, &names);
             lines.push("--".to_string());
             lines.push(format!("named {}", join_names(&named_vias(&r, &r.graph))));
-            match cut_choices(
+            match choices_of_cuts(
                 &r,
                 &r.graph,
                 &nodes_of(&r),
@@ -365,7 +346,6 @@ fn a_graphs_targets_are_choices_by_the_kinds_mode_and_the_statements() {
         }
         let mut m = first(pdk);
         crossing_graph(&mut m);
-        heuristic(&mut m);
         let r = request(&m);
         let targets = ordered(
             ["va", "vd", "la", "lb", "lc", "ld"]
@@ -379,7 +359,7 @@ fn a_graphs_targets_are_choices_by_the_kinds_mode_and_the_statements() {
         let names: Vec<String> = targets.iter().map(|(v, _)| v.clone()).collect();
         let groups = coupled_groups(&r.graph, &nodes_of(&r), &mirror_groups(&r.graph, &names));
         lines.push("--".to_string());
-        let choices = cut_choices(
+        let choices = choices_of_cuts(
             &r,
             &r.graph,
             &nodes_of(&r),
@@ -391,7 +371,7 @@ fn a_graphs_targets_are_choices_by_the_kinds_mode_and_the_statements() {
         .expect("the crossing's choices");
         lines.extend(choices_text(&choices));
     }
-    check(&lines, CUT_CHOICES);
+    check(&lines, CHOICES_OF_CUTS);
 }
 
 fn cell_shape(layer: &str, net: &str, r: (i64, i64, i64, i64)) -> cell_rust_proto::ledare::Shape {
@@ -646,18 +626,14 @@ v [v:via1] [via1=x | via1=y | via1=None] axis=None line=None left_out=['x', 'y']
 const AXES_OF: &str = r#"{'via1': 'x'}
 {'via2': 'y'}"#;
 
-/// What `cut_choices` gives on these cases, as recorded; a group that a
+/// What `choices_of_cuts` gives on these cases, as recorded; a group that a
 /// statement of two cuts names holds the axis of its wires and of its line
 /// as it does unnamed, the IR's (u's x, and on gf180mcuD its line along y and
 /// t's), which a drawing's levels count its stated room against.
-const CUT_CHOICES: &str = r#"--
+const CHOICES_OF_CUTS: &str = r#"--
 named 
 u [v:via1; u:via1] [via1=x | via1=y | via1=None] axis=x line=None left_out=[] free=''
 t [t:via2,via3] [via2=x,via3=x | via2=y,via3=y | via2=None,via3=None] axis=None line=None left_out=[] free=''
---
-named 
-u [v:via1; u:via1] [via1=x | via1=None] axis=x line=None left_out=[] free=''
-t [t:via2,via3] [via2=x,via3=x | via2=None,via3=None] axis=None line=None left_out=[] free=''
 --
 named u, v
 u [v:via1; u:via1] [via1=y] axis=x line=None left_out=[] free=''
@@ -682,19 +658,15 @@ named
 LayoutError: pair: two_cuts(at="acc", along='x'): acc is an access of the routing, not a via
 --
 named t
-u [v:via1; u:via1] [via1=x | via1=None] axis=x line=None left_out=[] free=''
+u [v:via1; u:via1] [via1=x | via1=y | via1=None] axis=x line=None left_out=[] free=''
 t [t:via2,via3] [via2=y,via3=y] axis=None line=None left_out=[] free=''
 --
-va [va:via1; vd:via1] [via1=x | via1=None] axis=x line=None left_out=[] free=''
-la [la:via2; lb:via2; lc:via2; ld:via2] [via2=x | via2=None] axis=x line=None left_out=[] free=''
+va [va:via1; vd:via1] [via1=x | via1=y | via1=None] axis=x line=None left_out=[] free=''
+la [la:via2; lb:via2; lc:via2; ld:via2] [via2=x | via2=y | via2=None] axis=x line=None left_out=[] free=''
 --
 named 
 u [v:via1; u:via1] [via1=x | via1=y | via1=None] axis=x line=y left_out=[] free=''
 t [t:via2,via3] [via2=x,via3=x | via2=y,via3=y | via2=None,via3=None] axis=None line=y left_out=[] free=''
---
-named 
-u [v:via1; u:via1] [via1=y | via1=None] axis=x line=y left_out=[] free=''
-t [t:via2,via3] [via2=y,via3=y | via2=None,via3=None] axis=None line=y left_out=[] free=''
 --
 named u, v
 u [v:via1; u:via1] [via1=y] axis=x line=y left_out=[] free=''
@@ -719,11 +691,11 @@ named
 LayoutError: pair: two_cuts(at="acc", along='x'): acc is an access of the routing, not a via
 --
 named t
-u [v:via1; u:via1] [via1=y | via1=None] axis=x line=y left_out=[] free=''
+u [v:via1; u:via1] [via1=x | via1=y | via1=None] axis=x line=y left_out=[] free=''
 t [t:via2,via3] [via2=y,via3=y] axis=None line=y left_out=[] free=''
 --
-va [va:via1; vd:via1] [via1=x | via1=None] axis=x line=x left_out=[] free=''
-la [la:via2; lb:via2; lc:via2; ld:via2] [via2=x | via2=None] axis=x line=x left_out=[] free=''"#;
+va [va:via1; vd:via1] [via1=x | via1=y | via1=None] axis=x line=x left_out=[] free=''
+la [la:via2; lb:via2; lc:via2; ld:via2] [via2=x | via2=y | via2=None] axis=x line=x left_out=[] free=''"#;
 
 /// What `room_targets` gives on these cases, as recorded.
 const ROOM_TARGETS: &str = r#"--

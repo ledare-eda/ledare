@@ -150,8 +150,7 @@ message Expanded {
   // the order made: each the name of a site of the graph (`Graph.sites`),
   // or of the plain fallback that a pair beyond its family's envelope took
   // in its stead, whose items' names start with it and a dot
-  // (stick/expansion/opposing.rs). Pinning the lowering's choices leaves
-  // their vias' cuts to the lowering (stick/pin/choose.rs).
+  // (stick/expansion/opposing.rs).
   repeated string constructions = 20;
 }
 

@@ -20,6 +20,5 @@ layout(
     ],
     statements = [
         single_cuts(["tail"]),
-        cut_choices("heuristic"),
     ],
 )

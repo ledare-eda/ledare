@@ -451,18 +451,6 @@ fn each_statement_is_written_typed_or_refused() {
             two(&["v", "w"], Axis::X),
             "ok two_cuts(at=(\"v\", \"w\"), along='x')",
         ),
-        // Cut-choice mode heuristic is a named member of the accepted set.
-        (
-            Stated::CutChoices(CutChoices {
-                mode: Mode::Heuristic,
-            }),
-            "ok cut_choices('heuristic')",
-        ),
-        // Cut-choice mode auto is the other member of the accepted set.
-        (
-            Stated::CutChoices(CutChoices { mode: Mode::Auto }),
-            "ok cut_choices('auto')",
-        ),
         // No-end-pads may cover all nets/layers: empty selectors are omitted.
         (
             relaxed(Relaxed::NoEndPads, &[], &[], "w"),
@@ -524,9 +512,7 @@ fn a_relaxations_vias_are_read_of_a_no_end_pads_alone() {
 fn a_message_that_no_statement_holds_is_refused_naming_its_field() {
     // statements_messages_test.py's refusals: a kind unset, and each
     // enum unspecified or of a value that the file doesn't know.
-    use statements_rust_proto::ledare::{
-        CutChoices as C, Ordered as O, SameMetal as S, Sided as D, TwoCuts as T,
-    };
+    use statements_rust_proto::ledare::{Ordered as O, SameMetal as S, Sided as D, TwoCuts as T};
     let refused = |kind: Option<statement::Kind>| {
         from_message(&messages::Statement {
             kind,
@@ -565,12 +551,6 @@ fn a_message_that_no_statement_holds_is_refused_naming_its_field() {
             ..Default::default()
         })))
     };
-    let mode = |n| {
-        Some(statement::Kind::CutChoices(Box::new(C {
-            mode: EnumValue::from(n),
-            ..Default::default()
-        })))
-    };
     for (kind, words) in [
         (None, "statement: its kind is unset"),
         (coverage(0), "statement.same_metal.coverage: unspecified"),
@@ -587,8 +567,6 @@ fn a_message_that_no_statement_holds_is_refused_naming_its_field() {
         ),
         (along(0), "statement.two_cuts.along: unspecified"),
         (along(3), "statement.two_cuts.along: unknown value 3"),
-        (mode(0), "statement.cut_choices.mode: unspecified"),
-        (mode(4), "statement.cut_choices.mode: unknown value 4"),
     ] {
         assert_eq!(refused(kind), words);
     }
@@ -684,10 +662,6 @@ fn every_kind_of_the_textproto_decodes_to_its_record() {
         order("a", "b", Relation::Above, &[]),
         two(&["v", "u"], Axis::X),
         two(&["w"], Axis::Y),
-        Stated::CutChoices(CutChoices { mode: Mode::Auto }),
-        Stated::CutChoices(CutChoices {
-            mode: Mode::Heuristic,
-        }),
         side("v", "w", Relation::Above, "m2", None),
         side("v", "o", Relation::LeftOf, "m1", Some(2)),
     ];
@@ -708,9 +682,9 @@ fn every_field_of_every_kind_reaches_its_record() {
         NoMatchedEnclosures as DeclinedMessage, SingleCuts as SingleMessage,
     };
     use statements_rust_proto::ledare::{
-        Alike as AlikeMessage, AlikeGap, Cleared as ClearedMessage, CutChoices as ChoicesMessage,
-        Ordered as OrderedMessage, SameMetal as SameMessage, Shielded as ShieldedMessage,
-        Spaced as SpacedMessage, TwoCuts as TwoMessage, Widened as WidenedMessage,
+        Alike as AlikeMessage, AlikeGap, Cleared as ClearedMessage, Ordered as OrderedMessage,
+        SameMetal as SameMessage, Shielded as ShieldedMessage, Spaced as SpacedMessage,
+        TwoCuts as TwoMessage, Widened as WidenedMessage,
     };
     let relaxation = || {
         Box::new(RelaxationStatement {
@@ -852,17 +826,8 @@ fn every_field_of_every_kind_reaches_its_record() {
             })),
             two(&["v2", "v1"], Axis::Y),
         ),
-        (
-            statement::Kind::CutChoices(Box::new(ChoicesMessage {
-                mode: EnumValue::from(cut_choices::Mode::HEURISTIC),
-                ..Default::default()
-            })),
-            Stated::CutChoices(CutChoices {
-                mode: Mode::Heuristic,
-            }),
-        ),
     ];
-    assert_eq!(cases.len(), 18);
+    assert_eq!(cases.len(), 17);
     for (kind, record) in cases {
         let message = messages::Statement {
             kind: Some(kind),
@@ -1425,10 +1390,6 @@ fn a_blocks_statements_state_its_single_and_two_cut_vias() {
         single(&["a"], "x", &["v1"]),
         two(&["v3", "v4"], Axis::Y),
         two(&["v3"], Axis::X),
-        Stated::CutChoices(CutChoices {
-            mode: Mode::Heuristic,
-        }),
-        Stated::CutChoices(CutChoices { mode: Mode::Auto }),
     ];
     assert_eq!(
         single_nets(&stated).into_iter().collect::<Vec<_>>(),
@@ -1470,8 +1431,6 @@ fn a_blocks_statements_state_its_single_and_two_cut_vias() {
             ),
         ]
     );
-    assert_eq!(cut_mode(&stated), Mode::Heuristic);
-    assert_eq!(cut_mode(&[]), Mode::Auto);
     let covers = |nets: &[&str], layers: &[&str], a, b, layer| {
         let Stated::Relaxation(r) = relaxed(Relaxed::LeastSpaces, nets, layers, "w") else {
             unreachable!()
@@ -2633,10 +2592,6 @@ mod as_written {
         Written::TwoCuts { at, along }
     }
 
-    fn choices(mode: Value) -> Written {
-        Written::CutChoices { mode }
-    }
-
     /// A check's answer as the tests write it: "ok", "err" and the
     /// refusal, or the TypeError that the Python raises.
     fn answer(found: Result<Option<String>, Failure>) -> String {
@@ -2947,16 +2902,6 @@ mod as_written {
             (
                 two(s("vv"), s("x")),
                 "err two_cuts(at=(\"v\", \"v\"), along='x'): names v twice",
-            ),
-            // Mode must belong to {auto,heuristic}; fast does not.
-            (
-                choices(s("fast")),
-                "err cut_choices('fast'): \"auto\", one cut or two along either axis, or \"heuristic\", one cut or two along the wires' axis",
-            ),
-            // None equals neither accepted mode.
-            (
-                choices(none()),
-                "err cut_choices(None): \"auto\", one cut or two along either axis, or \"heuristic\", one cut or two along the wires' axis",
             ),
             // A relaxation requires nonblank str why; integer 1 fails.
             (
@@ -3657,12 +3602,6 @@ mod as_written {
                     .into(),
             ),
             (
-                choices(s("other")),
-                "err cut_choices('other'): \"auto\", one cut or two along either axis, or \
-                 \"heuristic\", one cut or two along the wires' axis"
-                    .into(),
-            ),
-            (
                 order(s("a"), s("a"), s("left of"), t(&[])),
                 "err order('a', 'a', 'left of'): names a twice".into(),
             ),
@@ -3863,7 +3802,6 @@ fn a_vias_statement_is_its_latest_at_its_first_place() {
         along: Axis::Y,
     };
     let stated = [
-        Stated::CutChoices(CutChoices { mode: Mode::Auto }),
         single(&[], "w", &[]),
         Stated::SingleCuts(first.clone()),
         Stated::TwoCuts(two_x.clone()),

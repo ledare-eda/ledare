@@ -269,9 +269,9 @@ pub struct OpenPair {
 /// `OpenChoices`), so that a designer knows which choices to state:
 /// counted from what the pass holds, each kind as its solve holds it. The
 /// choices of vias' cuts that hold more than one option, by name, in their
-/// order, and how many of them the heuristic mode narrowed; the pairs whose
-/// order the solve chooses, by the kinds of their two items, the most pairs
-/// first, and each, in the graph's order; the gaps between rows and between
+/// order; the pairs whose order the solve chooses, by the kinds of their
+/// two items, the most pairs first, and each, in the graph's order; the
+/// gaps between rows and between
 /// frames that the solve widens; and the choices that `Constraints` holds
 /// (`constraints::Chooses`) or the cuts' rows do, of the pads' sides; the
 /// frame clearances, the sides on which two frames' shapes stand apart and
@@ -283,7 +283,6 @@ pub struct OpenPair {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OpenChoices {
     pub rooms: Vec<String>,
-    pub heuristic_rooms: i64,
     pub order_kinds: Vec<OrderKinds>,
     pub pairs: Vec<OpenPair>,
     pub row_gaps: i64,

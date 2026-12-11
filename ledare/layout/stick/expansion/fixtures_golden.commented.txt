@@ -15011,8 +15011,6 @@ orders:
   above(t_outp, tail)/t_outp.outp/pair.outp.sd.3.via/row.tail: t_outp.outp/pair.outp.sd.3.via above row.tail, own, labelled above(t_outp, tail)
   above(pair, t_tail)/row.pair/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5: row.pair above t_tail.tail/pair.tail.sd.4-pair.tail.sd.5, own, labelled above(pair, t_tail)
   above(t_tail, tail)/t_tail.tail/pair.tail.sd.4-pair.tail.sd.5/row.tail: t_tail.tail/pair.tail.sd.4-pair.tail.sd.5 above row.tail, own, labelled above(t_tail, tail)
-statements:
-  cut choices heuristic
 provenance:
   pair.outn.sd.2: single_cuts.stk:13:46: one of `pair`'s contacts of "outn"
   t_outn.outn/pair.outn.sd.2.via: single_cuts.stk:13:46: the via of the wire of "outn" on `t_outn` over one of `pair`'s contacts of "outn"

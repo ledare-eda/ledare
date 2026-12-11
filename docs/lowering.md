@@ -923,12 +923,10 @@ turns into `statements.py` records; for a stick diagram, `--choices` writes one
 drawing's `DiagramChoices` in the diagram's names, with the `cuts` that states
 each room on its vias' joins, and the `<block>_<pdk>_choices` target gathers the
 block's and subcells' reports
-([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)).
-`cut_choices("heuristic")` makes the solve smaller, each group choosing between
-one cut and two along one axis, by the heuristic's rule, which may keep more
-single cuts; leaving `cut_choices` out (`"auto"` in the IR) chooses along either
-axis. Both are the layout's statements (`statements.proto`, checked by
-`statements::stating` in `draw_lowering` before its routing is lowered), a
+([layout.md](layout.md#drawing-a-block-from-its-stick-diagram)). Each group that
+no statement narrows chooses among one cut and two along either axis in the one
+solve; the statements of its cuts are the layout's (`statements.proto`, checked
+by `statements::stating` in `draw_lowering` before its routing is lowered), a
 diagram's as a script's.
 
 A block states the nets whose connections keep one cut, with a reason, where
@@ -1150,14 +1148,13 @@ drawn cut's, are the sign-off's redundant cuts check's. Which choices are open
 is the IR's: pinning a whole choice at the value that the solve chose (a group's
 room, for all the group's vias that no other statement names, an order, a pad's
 side or a gap) keeps every other choice as it was, while `single_cuts` naming
-part of a group, `cut_choices("heuristic")` and the waiver of a keep-off change
-the problem.
+part of a group and the waiver of a keep-off change the problem.
 
 | Kind | Default | Statements |
 | -- | -- | -- |
 | A gap between native rows | as narrow as is worth it: as the routing and the statements let it, wider where that holds a second cut or a room along its line, or where each nm buys K = 100 nm of wire; a passive row's bound beyond its neighbour bounds the sum of the gaps between its two rows, whose slack stands in the passive rows' own gaps, split evenly where `alike` holds them equal, else divided as the lengths ask | `least_gap(a, b, n)` or `exact_gap(a, b, n)` (leaving a gap out is open/`auto`; in a script, `place_rows(..., gaps = [...])`); in a script, `alike([(upper, lower), ...], why = ...)` holds gaps equal (a stick diagram's symmetry statements derive the same `Alike`), which the sign-off table lists |
 | A gap between frames, or between a frame's rows | as for rows; between frames, at least the stated least and at least the required gap that the rules between the two frames' shapes give at the heights that the solve gives them, each two shapes that they keep apart apart across or up and down, a choice of the solve's; pinned, the larger of the stated gap and the required gap | `least_gap(a, b, n)` or `exact_gap(a, b, n)` on neighbouring frames or bands; in a script, `place_rows([frame(..., gaps = [...]), ...], gaps = [...])` |
-| A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike; never two across the two of a via stacked on it at its point, where either keeps its end pads' room on the metal between | For one cut: in Stick, `single_cuts(nets)` or `cuts = "one"` on a join; in a procedural layout, the block's `ledare.SingleCuts` parameters (IR `SingleCuts`, `statements.py` helper `single_cuts(nets, at=..., why=...)`), the realization drawing as many cuts as its shapes then hold. For two cuts: in Stick, `cuts = "two_x"` or `"two_y"` on a join; in a procedural layout, `cuts = "two_x"` or `"two_y"` on a via word (IR `TwoCuts`, `statements.py` helper `two_cuts(at, along=...)`). `cut_choices("heuristic")` narrows each group to one cut or two along the preferred axis: the line that it lands on where the PDK asks for end pads, else its wires', else x |
+| A via's room for its cuts, and its axis, one for the via across its stack | room for two cuts wherever it fits, along either axis; where the PDK asks for end pads at its cuts, along the line that it lands on (the line ends); else along its wires where both fit alike; never two across the two of a via stacked on it at its point, where either keeps its end pads' room on the metal between | For one cut: in Stick, `single_cuts(nets)` or `cuts = "one"` on a join; in a procedural layout, the block's `ledare.SingleCuts` parameters (IR `SingleCuts`, `statements.py` helper `single_cuts(nets, at=..., why=...)`), the realization drawing as many cuts as its shapes then hold. For two cuts: in Stick, `cuts = "two_x"` or `"two_y"` on a join; in a procedural layout, `cuts = "two_x"` or `"two_y"` on a via word (IR `TwoCuts`, `statements.py` helper `two_cuts(at, along=...)`). |
 | Which vias choose together | a fixed rule on the IR: the vias that a correspondence pairs, a crossing's two vias, the lifts at its ends by their layers, and an access's landing with the vias on its track, groups that share a via being one; a via whose room a statement gives leaves its groups | none configures a group: a statement names a via's mirror images with it, and two cuts name a whole group along one axis |
 | Whether cuts of different vias form an array | a rule, not a choice, where the cuts form a cluster that the decks would read as an array with a space under the array's, with the cuts drawn before the routing too, which the cluster rule selects in the discovery problem, and the drawn cuts' check refuses one that it didn't hold: two of its vias that each keep the array's space among their own cuts stand that space apart, one array at its space; any other two a grid step past the reach; separate vias are never repacked into one array. Elsewhere, as two tight two-cut vias alone, under the cluster's least count of cuts, nothing applies | none |
 | A larger pad's side of a shape that it comes near | the objective's, among the sides that the decide pass's discovery problem leaves, its tie broken after the gaps', which the decision carries and the draw pass holds, choosing none | In a procedural layout, `side(via, other, relation, layer = ..., shape = ...)` (IR `Sided`); Stick reports the chosen side: the via's pads on the layer and the item's shape, apart by the space that the choice keeps; of an object's, or the existing geometry's, several shapes drawn before the routing on the layer and the layers that the rules keep a space from it, `shape` names one by its place among them from 0, row by row (by the native rows that draw them, in the layout's order, frame by frame and each frame's from the top, and then those that no row draws) and within each by their rectangles' left edges, then their bottom and right edges, their layers and the request's order, an order that no offsets of the rows and the frames change (a row's own shapes move with it, a guard ring's pieces that the placement draws again for a row keep their left, bottom and right edges, and the ring's contacts, whose count changes, are on no layer that a via's pads keep a space from), and a routed item's shapes are held each |
@@ -1214,7 +1211,7 @@ choose:
 
 | Reported | Its key and its value | The statement that pins it | Exact |
 | -- | -- | -- | -- |
-| A room (`RoomTaken`) | its choice's name (`CutChoice.name`), the groups in the graph's order and then each via whose one cut a statement gives, of each choice that draws a via; the vias that it draws, each once, in the choice's order, a via that two of a drawing request's choices name in the later's room, which the drawing draws it by, each with its net and the cuts of its stack that a connection has alone at it; the way taken, `"x"`, `"y"` or `"one"`; what narrowed its ways before the solve, by how many of the three its options take: `"auto"` every way, `"heuristic"` two, `"stated"` one, as a statement narrows it and as a drawing request's decision may offer it with no statement; the group that its vias form without statements (`free`); and whether the first request's statements give it, naming each of its vias (`two_cuts`, `single_cuts`' `at`), its mode aside (`stated`) | In Stick, `cuts = "two_x"`, `"two_y"` or `"one"` on each join (or `single_cuts(nets)` for whole nets); in a procedural layout, `cuts = "two_x"` or `"two_y"` on each via word for two cuts and the block's `ledare.SingleCuts` parameters for one cut; as `statements.py` helpers (IR `TwoCuts` / `SingleCuts`), `two_cuts(at=its vias, along=its way)` and `single_cuts(its vias' nets, at=its vias, why=...)`, of each room that no statement gave | Two cuts, yes. One cut: the shapes are the same, but each via is then a choice of its own, of the group that it forms without the statement, and its connections are the block's, which the cell's records of single cuts, the objective's count of connections by one cut and the sign-off's rating of them change. A room of the heuristic mode: only with `cut_choices("heuristic")` kept, or every room pinned. A room whose group a statement of single cuts split, its `free` another name than its own: only while that statement stays |
+| A room (`RoomTaken`) | its choice's name (`CutChoice.name`), the groups in the graph's order and then each via whose one cut a statement gives, of each choice that draws a via; the vias that it draws, each once, in the choice's order, a via that two of a drawing request's choices name in the later's room, which the drawing draws it by, each with its net and the cuts of its stack that a connection has alone at it; the way taken, `"x"`, `"y"` or `"one"`; what narrowed its ways before the solve, whether its options take every way: `"auto"` every way, `"stated"` fewer, one as a statement narrows it, or as a drawing request's decision may offer it with no statement; the group that its vias form without statements (`free`); and whether the first request's statements give it, naming each of its vias (`two_cuts`, `single_cuts`' `at`), its mode aside (`stated`) | In Stick, `cuts = "two_x"`, `"two_y"` or `"one"` on each join (or `single_cuts(nets)` for whole nets); in a procedural layout, `cuts = "two_x"` or `"two_y"` on each via word for two cuts and the block's `ledare.SingleCuts` parameters for one cut; as `statements.py` helpers (IR `TwoCuts` / `SingleCuts`), `two_cuts(at=its vias, along=its way)` and `single_cuts(its vias' nets, at=its vias, why=...)`, of each room that no statement gave | Two cuts, yes. One cut: the shapes are the same, but each via is then a choice of its own, of the group that it forms without the statement, and its connections are the block's, which the cell's records of single cuts, the objective's count of connections by one cut and the sign-off's rating of them change. A room whose group a statement of single cuts split, its `free` another name than its own: only while that statement stays |
 | An order (`OrderTaken`) | as `order` states it, its two items, its relation and its layers the completion's own, in the drawing's order of its orders; `open` where its pair was among the completion's candidates of two or more relations (`Candidates.pairs`), of the last pass that completed the orders, though the differences may leave the solve one of them; `stated` where a statement of an order gives it, its pair, its side and its layers alike, however it is spelt | In Stick, `left_of(a, b, layers = [...])` or `above(a, b, layers = [...])`; in a procedural layout, `order(first, second, relation, layers = [...])` (IR `Ordered`, `statements.py` helper `order(first, second, relation, layers=...)`), of each open order that no statement gave | Yes |
 | A pad's side (`SideTaken`) | its via, its pads' layer, the item that owns the shape that a pad comes near: a node or a segment of the graph's, a straight run of several segments by its first, a native object that holds the shapes drawn before the routing, or `"existing geometry"` for those that none holds; and the shape, by its place among the item's shapes drawn before the routing there, row by row and then by their rectangles' left, bottom and right edges, as `side` names it, the same in the first request and in the drawing request, however the rows' placement draws a guard ring's pieces again, where the item holds several, else None; each key once, of the pads whose side the decide pass's solve chose among two or more that its discovery problem left them, in the graph's order of the pads and the shapes; and the side, `"left of"`, `"right of"`, `"below"` or `"above"`, the via that the item, the first of the four that every pad of the via on the layer stands on of the key's shape, or of a routed item's every shape there, which a statement of it holds apart; where an item's shapes on several layers leave no side in common, the side that the solve held of the key's first pad and shape | In a procedural layout, `side(via, other, relation, layer = ..., shape = ...)` (IR `Sided`, `statements.py` helper `side(via, other, relation, layer=layer, shape=shape)`), of each side reported; Stick reports the chosen side | Yes: the statement holds each of the via's pads on the layer apart from the shape, or each of a routed item's shapes, by the space that the choice keeps, in the decide and the draw passes and the builds of a room, in place of the choice |
 | A gap between rows (`GapTaken`) | its upper row's and its lower row's names and their frame's, `""` where one frame is placed, each frame's in turn, top to bottom; its nm, from the lower row's envelope's top to the upper's bottom where the drawing stands them, a drawing request's rows as its caller placed them again; and the gap as the first request's rows state it between the same two rows, open where it is `at_least`, pinned where they stand the rows where they state none; refused where the drawing stands two rows neighbours in a frame where its first request doesn't, whose gap no statement gives | `exact_gap(upper, lower, nm)` (`place_rows`' or a frame's `gaps`, the gap pinned at its nm) | Yes |
@@ -1272,14 +1269,11 @@ constraints and preparing separation proofs and conflict explanations. A device
 count alone gives no reliable size limit.
 
 A solve near a build's work limits, which a small edit tips between drawing and
-failing, needs fewer open choices: subcells, statements of the choices that
-matter, or, for a stick diagram, its block's `<block>_stick_pin`. That tool
-draws the diagram free at raised limits and writes the rooms of vias' cuts and
-the gaps that the solve chose back into the diagram under a switch. It draws the
-pinned text at the build's limits and writes it only where its cell is the free
-one's, the same cells' Library, and it reports the CP-SAT work of both drawings
-(see
-[Pinning the lowering's choices](stick_format.md#pinning-the-lowerings-choices)).
+failing, needs fewer open choices: subcells first, then statements of the
+choices that matter, the rooms of vias' cuts and the gaps between rows as a
+drawing that finished chose them (for a stick diagram, its
+`<block>_<pdk>_choices` target writes each as its statement;
+[layout.md](layout.md#drawing-a-block-from-its-stick-diagram)).
 
 In one downstream GF180MCU CDAC experiment, the flat 256-unit layout's drawing
 action took 228 seconds, with a profile of lowering dominated by conflict
@@ -1349,31 +1343,30 @@ within half the box and conflicts' narrowings, each with its calls and units).
 Where the pass's solve or its proof met it, it holds too what the pass left its
 solve to choose (`open_`, `failures.OpenChoices`, None where something else met
 it, as a room's search of its gaps), by the graph's names: the choices of vias'
-cuts that the solve keeps more than one option of, and how many are heuristic;
-each pair whose order the solve chooses, by its two items, with how many
-relations it had, in the graph's order, and the pairs grouped by the IR's kinds
-of their items, either way round (a node's kind, `"segment"`, or an object's
-role, `"bound"`, `"rail"`, `"metal"`, `"support"`, `"object"` for one of no
-row), the most pairs first; the gaps between rows and between frames that the
-solve widens; and the choices of its own: the pads' sides, the frame clearances
-(two frames' shapes' sides and a pinned gap's larger of the stated gap and the
-rules'), the places by a matched group's gates (a side of a gate kept off, or a
-place over the gates under equal coverage) and the latch-up step choices, which
-several rows may share. Its words give the advice that applies, in a fixed
-order, then the same, the three largest groups of pairs and the others' count,
-as the current DAC's diagram with every track freed, held to a work limit of 10
+cuts that the solve keeps more than one option of; each pair whose order the
+solve chooses, by its two items, with how many relations it had, in the graph's
+order, and the pairs grouped by the IR's kinds of their items, either way round
+(a node's kind, `"segment"`, or an object's role, `"bound"`, `"rail"`,
+`"metal"`, `"support"`, `"object"` for one of no row), the most pairs first; the
+gaps between rows and between frames that the solve widens; and the choices of
+its own: the pads' sides, the frame clearances (two frames' shapes' sides and a
+pinned gap's larger of the stated gap and the rules'), the places by a matched
+group's gates (a side of a gate kept off, or a place over the gates under equal
+coverage) and the latch-up step choices, which several rows may share. Its words
+give the advice that applies, in a fixed order, then the same, the three largest
+groups of pairs and the others' count, as the current DAC's diagram with every
+track freed, held to a work limit of 10
 (`stick_draw_report --block=current_dac --pdk=gf180mcuD --diagram=blocks/current_dac/current_dac.stk --free='*' --limits=10,100000,110`),
 says: "the decide pass's metric solve of the lengths reached its work limit, 10
 of CP-SAT's deterministic units, which applies to each level of a solve and to
 each query separately, so that what the one that stopped there would need to
 finish is unknown (in all, its 1 solve spent 18.7 of them): it proves nothing of
 the layouts that the routing states; to shrink the solve, state each via's cuts
-and each gap between rows as a drawing that finished chose them, use
-`cut_choices("heuristic")`, draw a large layout as subcells or state an order
-between two items; the pass left open 379 order choices (204 between a via and a
-segment, 131 between two vias, 20 between two segments and 24 between other
-items), 81 choices of vias' cuts, 15 gaps between rows, 780 pads' sides of
-shapes and 12 places by matched groups' gates".
+and each gap between rows as a drawing that finished chose them, draw a large
+layout as subcells or state an order between two items; the pass left open 379
+order choices (204 between a via and a segment, 131 between two vias, 20 between
+two segments and 24 between other items), 81 choices of vias' cuts, 15 gaps
+between rows, 780 pads' sides of shapes and 12 places by matched groups' gates".
 
 A work limit applies to each level of a solve and to each query separately. A
 solve runs the objective's levels in one call, so the units that it spent are
@@ -1384,20 +1377,18 @@ measurement. CP-SAT applies a conflict limit to each internal search of a level
 or query, and a level may run several, so that its words name the level or query
 whose solve met it and say that the limit applies to each search. Stating
 choices is what shrinks the solve. On that block's decide pass, which spent 21.1
-units with nothing stated, `cut_choices("heuristic")` brought it to 15.0, each
-via's `cuts` as a drawing that drew chose them to 8.3, each gap between rows as
-chosen to 10.1 and both to 2.9, each drawing the same cell; the words name, each
-where it applies, the vias' cuts and the gaps between rows and between frames,
-the heuristic mode and subcells first and an order between two items last,
-which, like a gap between frames, wasn't measured. The single-cut pass models
-every via with room for one cut, frees every gap and opens no choice among
-ambiguous orders, so its advice is subcells alone. For a stick diagram the
-`<block>_<pdk>_choices` target holds what a drawing chose, from a version of the
-diagram that drew, with the statement that states each where it has one
+units with nothing stated, each via's `cuts` as a drawing that drew chose them
+brought it to 8.3, each gap between rows as chosen to 10.1 and both to 2.9, each
+drawing the same cell; the words name, each where it applies, the vias' cuts and
+the gaps between rows and between frames and subcells first and an order between
+two items last, which, like a gap between frames, wasn't measured. The
+single-cut pass models every via with room for one cut, frees every gap and
+opens no choice among ambiguous orders, so its advice is subcells alone. For a
+stick diagram the `<block>_<pdk>_choices` target holds what a drawing chose,
+from a version of the diagram that drew, with the statement that states each
+where it has one
 ([What the lowering chose](layout.md#drawing-a-block-from-its-stick-diagram)),
-and the block's `<block>_stick_pin` writes those statements into the diagram
-from a drawing at raised limits, as the failure's note says too
-([Pinning the lowering's choices](stick_format.md#pinning-the-lowerings-choices)).
+as the failure's note says too.
 
 The drawing program locates lowering failures at the diagram's or script's
 places through `draw/failure_words.rs`'s `located_with` (and `located`), which

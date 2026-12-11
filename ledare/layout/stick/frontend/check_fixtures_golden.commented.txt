@@ -725,9 +725,6 @@ cuts.stk:43:9: "inp"'s partner under mirror_x, "inn", keeps two cuts: name it to
 cuts.stk:44:9: "tail" is named by another `single_cuts` too (in gf180mcuD, sky130A)
         single_cuts(["tail"]),
         ^^^^^^^^^^^^^^^^^^^^^
-cuts.stk:46:9: a second `cut_choices`, where a diagram states one at most (in gf180mcuD, sky130A)
-        cut_choices("heuristic"),
-        ^^^^^^^^^^^^^^^^^^^^^^^^
 
 == declarations.stk
 passes on: 

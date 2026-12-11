@@ -2990,13 +2990,7 @@ fn what_a_drawing_drew_gives_its_every_value() {
                     RoomMode::Stated,
                     "u"
                 ),
-                room(
-                    "t",
-                    &[("t", "y", &["via2"])],
-                    Way::Y,
-                    RoomMode::Heuristic,
-                    "t"
-                ),
+                room("t", &[("t", "y", &["via2"])], Way::Y, RoomMode::Auto, "t"),
             ],
             orders: vec![
                 OrderTaken {
@@ -4166,7 +4160,6 @@ fn open_message() -> lowering::OpenChoices {
     };
     lowering::OpenChoices {
         rooms: vec!["vq".into(), "vp".into()],
-        heuristic_rooms: 1,
         order_kinds: vec![
             group("segment", "rail", 1, 2),
             group("segment", "metal", 2, 5),
@@ -4224,7 +4217,6 @@ fn a_work_limit_holds_what_its_pass_left_open_both_ways() {
         *open,
         failures::OpenChoices {
             rooms: vec!["vq".into(), "vp".into()],
-            heuristic_rooms: 1,
             order_kinds: vec![
                 group(failures::ItemKind::Segment, failures::ItemKind::Rail, 1, 2),
                 group(failures::ItemKind::Segment, failures::ItemKind::Metal, 2, 5),

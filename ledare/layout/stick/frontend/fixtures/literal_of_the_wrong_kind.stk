@@ -18,7 +18,6 @@ layout(
         ),
     ],
     statements = [
-        cut_choices("greedy"),
         require(True, why = 3),
     ],
 )

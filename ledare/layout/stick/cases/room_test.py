@@ -318,15 +318,12 @@ _BARE_CONFLICT_REFUSAL = (
 _ROOM_LIMIT_REFUSAL = (
     "the room's metric solve exhausted its total budget of 2 of CP-SAT's "
     "deterministic units: its 1 solve spent 2 of them; to shrink the solve, state each via's "
-    'cuts as a drawing that finished chose them, use `cut_choices("heuristic")` '
+    "cuts as a drawing that finished chose them "
     "or draw a large layout as subcells; the pass left open 1 choice of a via's "
     "cuts\n"
     "What a version of the diagram that drew chose is in `bazel build "
     ":<block>_<pdk>_choices`, with the statement that states each as chosen "
-    'where it has one: a via\'s cuts as `cuts = "two_y"` on its join. '
-    "`bazel run :<block>_stick_pin -- --pdk=<pdk>` draws the diagram at raised "
-    "limits and writes those statements into it, under a switch, where they draw "
-    "the same cell.\n"
+    'where it has one: a via\'s cuts as `cuts = "two_y"` on its join.\n'
     "The choices of vias' cuts that it left open, each named by the first via "
     "of its group, which stands for the vias that choose their cuts with it: "
     "l_col/t_tail-t_upper (landings_track.stk:9:17).\n"

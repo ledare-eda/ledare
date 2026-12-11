@@ -7385,9 +7385,6 @@ mod _core {
                 at: field("at")?,
                 along: field("along")?,
             },
-            "CutChoices" => Written::CutChoices {
-                mode: field("mode")?,
-            },
             "Sided" => Written::Sided {
                 via: field("via")?,
                 other: field("other")?,
@@ -7654,7 +7651,6 @@ mod _core {
                 Stated::AllowUnrelatedConductors(x) => x.to_string(),
                 Stated::Ordered(x) => x.to_string(),
                 Stated::TwoCuts(x) => x.to_string(),
-                Stated::CutChoices(x) => x.to_string(),
                 Stated::Sided(x) => x.to_string(),
             }
         }
@@ -7726,7 +7722,6 @@ mod _core {
             statements::SameMetal::Display::fmt as "SameMetal.__str__" => |s: St| shown(s.0);
             statements::SingleCuts::Display::fmt as "SingleCuts.__str__" => |s: St| shown(s.0);
             statements::TwoCuts::Display::fmt as "TwoCuts.__str__" => |s: St| shown(s.0);
-            statements::CutChoices::Display::fmt as "CutChoices.__str__" => |s: St| shown(s.0);
             statements::Relaxation::Display::fmt as "LeastWidths.__str__, ..., LeastSpaces.__str__"
                 => |s: St| shown(s.0);
             statements::NoMatchedEnclosures::Display::fmt as "NoMatchedEnclosures.__str__"

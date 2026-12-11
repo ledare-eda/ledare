@@ -36,6 +36,5 @@ layout(
             why = "the outputs' columns land on dense tracks",
         ),
         allow_unrelated_conductors(["M1", "M2"], why = "the pair allows them"),
-        cut_choices("heuristic"),
     ],
 )

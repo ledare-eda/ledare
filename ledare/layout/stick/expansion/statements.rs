@@ -24,8 +24,7 @@
 
 use parameters_rust_proto::ledare::SingleCuts;
 use statements_rust_proto::ledare::{
-    Cleared, CutChoices, SameMetal, Shielded, Spaced, Statement, Widened, cut_choices, same_metal,
-    statement,
+    Cleared, SameMetal, Shielded, Spaced, Statement, Widened, same_metal, statement,
 };
 use stick_frontend::variant::{self, Coverage, StatementKind, Variant};
 
@@ -135,11 +134,6 @@ pub(crate) fn stated(variant: &Variant, written: &variant::Statement) -> Option<
         StatementKind::SingleCuts { nets } => statement::Kind::SingleCuts(Box::new(SingleCuts {
             nets: nets.clone(),
             why: Some(SINGLE_CUTS_WHY.to_string()),
-            ..Default::default()
-        })),
-        // `resolve` takes `"heuristic"` alone.
-        StatementKind::CutChoices { .. } => statement::Kind::CutChoices(Box::new(CutChoices {
-            mode: buffa::EnumValue::from(cut_choices::Mode::HEURISTIC),
             ..Default::default()
         })),
         StatementKind::Abut { .. }

@@ -581,7 +581,7 @@ may be a formula, and what says which thing or which join is a literal:
   under `when`;
 - every reference;
 - the dicts of the symmetry statements, and `schematic()`;
-- `why` and the mode of `cut_choices`;
+- `why`;
 - `when`, which names switches (see
   [Entries and conditions](#entries-and-conditions)).
 
@@ -2861,7 +2861,6 @@ above(a: Ref<Orderable>, b: Ref<Orderable>, *, layers: F<List[Layer]>? = None) -
 least_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
 exact_gap(a: Ref<GapEnd>, b: Ref<GapEnd>, length: F<Int?>) -> Statement
 most_gap(a: Ref<Column | Via>, b: Ref<Column | Via>, length: F<Int?>) -> Statement
-cut_choices(mode: "heuristic") -> Statement
 ```
 
 The lowering chooses whatever the diagram leaves open: how much room for cuts a
@@ -2871,9 +2870,10 @@ diagram states it. A choice about one thing is written on that thing. A choice
 between two things is a statement that names both. What the lowering chose, each
 drawing reports at the diagram's places, with each room's `cuts` and each gap's
 `exact_gap` that would state it as chosen (`bazel build :<block>_<pdk>_choices`;
-[layout.md](layout.md#drawing-a-block-from-its-stick-diagram)), which a block's
-`<block>_stick_pin` writes back for a solve near its limits (see
-[Pinning the lowering's choices](#pinning-the-lowerings-choices)).
+[layout.md](layout.md#drawing-a-block-from-its-stick-diagram)). A diagram whose
+solve meets its work limits may state some of them, which leaves the solve less
+to search; drawing it as subcells is the larger remedy (see
+[Subcells](#subcells)).
 
 | Written | Says |
 | -- | -- |
@@ -2888,7 +2888,6 @@ drawing reports at the diagram's places, with each room's `cuts` and each gap's
 | `least_gap(a, b, n)` | The two are at least `n` nm apart. |
 | `exact_gap(a, b, n)` | The two are `n` nm apart. |
 | `most_gap(a, b, n)` | Columns `a` and `b` stand with their centre lines at most `n` nm apart; joins `a` and `b`, two labelled `via`s, stand at most `n` nm apart up and down. |
-| `cut_choices("heuristic")` | The layout's `cut_choices("heuristic")`: a smaller solve, in which each group of vias chooses between one cut and two along the wires' axis only, and may keep more single cuts than the default, which chooses along either axis. |
 | `align = "top"`, `align = "bottom"` on the layout | See [The layout and its frames](#the-layout-and-its-frames). |
 
 `cuts` is the room in one via, on each of its via layers, with the metal between
@@ -3093,128 +3092,6 @@ holds each within `n` nm of the axis. There is no `least_gap` or `exact_gap` of
 joins: an exact one would state a height, and a least one keeps two things
 apart, which `above`, `spacing` and `least_spaces` say.
 
-### Pinning the lowering's choices
-
-The lowering decides every open choice in one solve, within a build's work
-limits (see [lowering.md](lowering.md#lowering-boundary-and-limits)). A diagram
-that leaves it many choices can sit near those limits, so that a small edit tips
-its build between drawing and failing. Stating the rooms of its vias' cuts and
-the gaps between its rows as the solve chose them draws the same cell, and the
-solve has much less to search. A block's `<block>_stick_pin` writes those
-statements, its pins, into the diagram:
-
-```sh
-bazel run //blocks/<block>:<block>_stick_pin -- --pdk=<pdk> \
-    [--when=<switch>] [--limits=WORK,CONFLICTS,BUDGET] [--deadline=SECONDS]
-```
-
-A run draws the block's own variant on the PDK, which `--pdk` may leave out
-where the block has one:
-
-1. It takes the pins under its switch out of the diagram, so that a run again
-   starts from the free problem.
-2. It draws the rest at raised limits, by default `1000,10000000,11000`, the
-   deterministic time and the conflicts of one solve and the time of a metric's
-   solves in all, which `--limits` sets.
-3. It writes what that solve chose as pins, and formats the file canonically.
-4. It draws the pinned text at the build's limits.
-
-It prints what it pinned, what it left to the lowering and why, and the CP-SAT
-work of the free lowering and of the pinned one. It writes the diagram only
-where the pinned text draws the same cell and the file still holds the bytes
-that it read, and replaces the file whole, through the diagram's directory,
-opened once: it writes a new file beside it there, reads the diagram's bytes
-again, and renames the new file onto it, where the diagram's path still names
-that directory beneath the workspace. A save, the diagram's deletion, which the
-rename then undoes, or a move of the directory, in the instant between those
-checks and the rename is still not seen, as nothing serializes an editor's
-writes with a run's. Each run of Stick's front end, its expansion, the drawing
-program and the run's own steps on the text, a child's drawing too, is stopped
-at a deadline, an hour by default, which `--deadline` sets in seconds, as no
-build's timeout bounds a tool that `bazel run` runs.
-
-A pin is one of two forms, by which a run knows its own:
-
-```python
-gate(m1, "g", cuts = "two_y" if pinned else None)
-via(g_col, cuts = "two_x" if pinned else None)
-exact_gap(ground, m1, 515, when = pinned)
-```
-
-- **A room's `cuts`**, `"two_x"` or `"two_y"`, on each join of its vias, of each
-  room that the solve gave two cuts' room and that no statement gives. A bare
-  column's name in a wire's list becomes `via(<label>, cuts = ...)`, and its
-  bare name again where a run takes the pin out.
-- **A gap's `exact_gap`**, of each gap between neighbouring bands or frames that
-  no `least_gap` or `exact_gap` of the diagram names.
-
-Anything else that names the switch is the designer's, and no run touches it: a
-`cuts = "one" if pinned else None` among it, a single cut that the block
-accepts, which no run writes, and a `cuts` on a part of a set (`inner`,
-`outer`), which no run pins.
-
-A room is pinned whole or not at all, as the lowering refuses a statement of two
-cuts that names some of a group's vias. A run leaves to the lowering, and lists:
-
-- a join that writes its own `cuts`;
-- a join that the choices report gives no text for, as a part of a set (`inner`,
-  `outer`);
-- a join whose vias' rooms chose different ways;
-- a join that makes a via whose cuts the lowering chooses no room for;
-- a room of one cut, as that pin would state a single cut that the block
-  accepts, which is the designer's to state with its exceptions entry;
-- a room of a via of two rows' joins that face each other on one wire (see
-  [Wires and joins](#wires-and-joins)), whose cuts the lowering chooses with how
-  the two join, and which a join's `cuts` would constrain;
-- and every room of such a join's vias.
-
-Rooms that statements give, as a join's own `cuts`, are the diagram's, and a run
-counts them alone; the vias of a net that `single_cuts` names have no room to
-choose. Orders and pads' sides aren't pinned: the diagram has no name for most
-of their items, and the rooms and the gaps take most of the work.
-
-**The switch.** The pins stand under a switch, `pinned` where `--when` names
-none. Where the diagram binds no formula of that name, a run binds
-`pinned = True` at the top of the file, after the file comment and the note. The
-designer owns the switch's formula:
-
-- `True` pins every variant.
-- `pinned = pdk() == "gf180mcuD"`, or a test of a parameter, keeps the pins to
-  those variants.
-- A second set of pins, for another variant, is a run with another switch.
-
-A pin occupies its join or its gap in every variant, its switch true there or
-not: to a run under another switch, it is a join with its own `cuts` or a gap
-that the diagram states. So a second switch pins only what the first left open.
-A run keeps every formula and label of the designer's, those that only its pins
-read too: the switch's formula and the formulas that it reads, and a frame's
-label that only a gap's pin names. While it draws the diagram without its pins,
-it reads them by anchors of its own, which it never writes. A run that writes no
-pin drops `pinned = True` where only the earlier pins read it, and where they
-alone read anything else of the designer's, it leaves the file as it is and says
-why.
-
-A run refuses where its switch is false in the variant that it draws, as its
-pins wouldn't hold in their own drawing. It draws one variant, and its pins are
-what that variant's solve chose. Another variant where the switch holds takes
-the same pins, and may fail at a pinned line with a conflict, or draw a little
-worse.
-
-**Running again.** A run takes out its earlier pins first, so a run on a pinned
-diagram writes the same text where the solve chooses the same. Run it again
-after an edit that changes what the solve would choose. A pinned gap that a
-later parameter or rule leaves wider than the rows need stays as wide and wastes
-the area, as nothing solves it again until a run does.
-
-**The text grows.** Each pinned join carries its pin, and the formatter breaks a
-wire whose joins no longer fit on one line. The folded cascode's diagram grew
-from 457 lines to 764 with its 157 pins, and a downstream sampler's from 91 to
-about 400 with 108.
-
-A diagram with subcells is pinned in each scope: each subcell's own lowering's
-choices in the subcell's `def`, at its own lines, and the block's own in its
-layout. A run reports the CP-SAT work of the block's own lowering alone.
-
 ## Intents, and where each statement is checked
 
 The schematic's intents are the schematic's: its symmetric and mirrored pairs,
@@ -3384,8 +3261,6 @@ rows or the drawn cell, as below.
   other two, as a `half_turn` with `about` pairs on the placed rows. `finish`: a
   head of another net than its statement's. Sign-off: the redundant cuts take
   the head's single cuts as the statement's, as at a via.
-- **`cut_choices(mode)`.** `resolve`: one at most. The lowering: it states it
-  before it draws, and chooses the cuts in that mode.
 - **`left_of`, `above`.** Reading: an `above` that names contacts, and a
   `left_of` between two sets of contacts, or with `layers` and a set. `resolve`:
   one against the written order, or naming one thing twice; of a `left_of`
@@ -3704,9 +3579,9 @@ schematic; a row of cells that calls a subcell places no instance, and its
   `cuts` on its joins; a via and its image say the same; no two `single_cuts`
   name one net; a net that it names has its partner under each symmetry
   statement, and its image under the schematic's pairs, named too, as mirror
-  images take their cuts alike; one `cut_choices` at most; of two sets that a
-  statement pairs joined in parts, each part's `cuts` and its image part's alike
-  (see [Symmetry](#symmetry)).
+  images take their cuts alike; of two sets that a statement pairs joined in
+  parts, each part's `cuts` and its image part's alike (see
+  [Symmetry](#symmetry)).
 - **Pins:** an edge in `pin` is in `to`; `pin = [a, b]` names two things joined
   to the thing, of a strap two columns among its joins; each pin of `pins_at` is
   of a port of the schematic that declares an edge, with a place, and no port's

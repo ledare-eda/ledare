@@ -227,7 +227,7 @@ class ResultsMessagesTest(unittest.TestCase):
                         "t",
                         (RoomVia("t", "y", frozenset({"via2"})),),
                         "y",
-                        "heuristic",
+                        "auto",
                         "t",
                         False,
                     ),
@@ -875,7 +875,6 @@ class FailureMessagesTest(unittest.TestCase):
         spent = (Spent("solve", 1, 10.0),)
         open_ = OpenChoices(
             rooms=("vq", "vp"),
-            heuristic_rooms=1,
             order_kinds=(
                 OrderKinds("segment", "rail", 1, 2),
                 OrderKinds("segment", "metal", 2, 5),
@@ -896,7 +895,6 @@ class FailureMessagesTest(unittest.TestCase):
             message.work_limit.open,
             lowering_pb2.OpenChoices(
                 rooms=["vq", "vp"],
-                heuristic_rooms=1,
                 order_kinds=[
                     lowering_pb2.OrderKinds(
                         first="segment", second="rail", pairs=1, relations=2

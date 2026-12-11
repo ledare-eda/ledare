@@ -6,8 +6,8 @@
 //! cut at every via that would make a ..."): the vias whose cut a
 //! connection has alone (`room_targets`), their groups (`mirror_groups`,
 //! `coupled_groups`; "A via's group follows from the IR by a fixed rule,
-//! ..."), the choices of their cuts in the kind's modes and ways
-//! (`cut_choices`, `one_cut`), and the statements of one and of two cuts
+//! ..."), the choices of their cuts in the kind's ways
+//! (`choices_of_cuts`, `one_cut`), and the statements of one and of two cuts
 //! (`stated_vias`, `named_vias`, `drew`); `way` and `every_way`, which
 //! the drawing reads of a choice, are the crate `results`'. The graph is
 //! graph.proto's messages; its mappings keep their order of insertion
@@ -24,9 +24,7 @@ use request::Request;
 use results::{CutChoice, Drawn, FirstPass, Way};
 use routing_ir::horizontal;
 use shapes::{NamedCut, Shape};
-use statements::{
-    Axis, Mode, Relaxed, Stated, cut_mode, single_nets, single_vias, stated_two_cut_vias,
-};
+use statements::{Axis, Relaxed, Stated, single_nets, single_vias, stated_two_cut_vias};
 use straight_runs::landing_layer;
 use tech::Tech;
 
@@ -141,19 +139,17 @@ fn axis_word(way: Way) -> Option<String> {
     }
 }
 
-/// Each group of `targets`' vias as a choice of its cuts, in the kind's
-/// mode (`cut_choices`): full auto, by default, two cuts along x or along y
-/// or one cut, alike at each of a via's cuts that a connection has alone;
-/// heuristic, two along the line's axis that the pads' line ends count by
-/// (`line_axis`), else the wires' (`wire_axis`), else x, or one; or as the
-/// block states (`two_cuts`), two along the axis stated; each with the
-/// axis of its wires and of its line alike, which a statement doesn't
-/// change. A LayoutError for
+/// Each group of `targets`' vias as a choice of its cuts: two cuts along x
+/// or along y or one cut, alike at each of a via's cuts that a connection
+/// has alone; or as the block states (`two_cuts`), two along the axis
+/// stated; each with the axis of its wires (`wire_axis`) and of its line,
+/// that the pads' line ends count by (`line_axis`), alike, which a
+/// statement doesn't change. A LayoutError for
 /// a statement that names a via of the graph that isn't one of `targets`,
 /// or a via but not its images in its group, or them along another axis.
 /// Panics where a via of `groups` isn't a node or `targets` lacks it: its
 /// callers group `targets`' vias, each a via of the graph.
-pub fn cut_choices(
+pub fn choices_of_cuts(
     request: &Request,
     graph: &Graph,
     nodes: &Ordered<String, Node>,
@@ -177,7 +173,6 @@ pub fn cut_choices(
             .setdefault(group.clone(), Vec::new)
             .push(via.clone());
     }
-    let heuristic = cut_mode(&request.stated) == Mode::Heuristic;
     let mut sorted: Vec<(String, Vec<String>)> = members
         .iter()
         .map(|(g, vias)| (g.clone(), vias.clone()))
@@ -220,13 +215,7 @@ pub fn cut_choices(
         } else {
             let wire = wire_axis(graph, nodes, &vias);
             let line = line_axis(tech, graph, nodes, pins, &vias, &cuts)?;
-            let ways = if heuristic {
-                let along = line.or(wire).unwrap_or(Way::X);
-                vec![along, Way::One]
-            } else {
-                Way::ALL.to_vec()
-            };
-            (ways, wire, line)
+            (Way::ALL.to_vec(), wire, line)
         };
         choices.push(CutChoice {
             name: group,

@@ -93,9 +93,9 @@ use stick_search::singles::singles;
 use stick_search::writeback::{Inexpressible as InexpressiblePart, inexpressible, write_back};
 
 /// What the report and the table say the search is.
-const HEURISTIC: &str = "a heuristic over the candidates tried, each variant's freed solves \
-                         written back and single edits, each judged in every variant, those \
-                         admitted combined and pruned; not an optimum across the variants";
+const SEARCH_MODE: &str = "a heuristic over the candidates tried, each variant's freed solves \
+                           written back and single edits, each judged in every variant, those \
+                           admitted combined and pruned; not an optimum across the variants";
 
 /// The default CP-SAT worker cap for every-track (`*`) freed draws when
 /// `--workers` is left out, bounded further by `--jobs`.
@@ -922,9 +922,9 @@ fn search_all(s: &Search) -> Result<bool, String> {
         heuristic: match &args.counted_pdk {
             Some(pdk) => format!(
                 "for {pdk}: only its variants count toward better, and every other must pass; \
-                 {HEURISTIC}"
+                 {SEARCH_MODE}"
             ),
-            None => format!("the compromise over every variant: {HEURISTIC}"),
+            None => format!("the compromise over every variant: {SEARCH_MODE}"),
         },
         ..Default::default()
     };

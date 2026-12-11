@@ -29,6 +29,12 @@ message Statements {
 }
 
 message Statement {
+  // `cut_choices`, the mode of the lowering's choices of vias' cuts, which
+  // only ever narrowed them to a heuristic's; its exact choice is the only
+  // one.
+  reserved 18;
+  reserved "cut_choices";
+
   oneof kind {
     Shielded shielded = 1;
     Cleared cleared = 2;
@@ -47,7 +53,6 @@ message Statement {
     AllowUnrelatedConductors allow_unrelated_conductors = 15;
     Ordered ordered = 16;
     TwoCuts two_cuts = 17;
-    CutChoices cut_choices = 18;
     Sided sided = 19;
   }
 }
@@ -156,17 +161,4 @@ message TwoCuts {
 
   repeated string at = 1;
   Axis along = 2;
-}
-
-// How the lowering chooses its vias' cuts (`cut_choices`).
-message CutChoices {
-  enum Mode {
-    MODE_UNSPECIFIED = 0;
-    // Each group's cuts a choice of the solve's ("auto").
-    AUTO = 1;
-    // One cut or two along the wires' axis ("heuristic").
-    HEURISTIC = 2;
-  }
-
-  Mode mode = 1;
 }

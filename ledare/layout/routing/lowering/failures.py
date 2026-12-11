@@ -540,8 +540,8 @@ class OpenChoices:
     """What a pass left its solve to choose, where its solve or its proof met
     a limit on the metric's work (lowering.proto's `OpenChoices`), counted
     from what the pass holds, by the graph's names: the choices of vias'
-    cuts of which the solve keeps more than one option, by name (``rooms``),
-    and how many of them the heuristic mode narrowed; the pairs whose order
+    cuts of which the solve keeps more than one option, by name (``rooms``);
+    the pairs whose order
     the solve chooses, grouped by the kinds of their two items, the most
     pairs first (``order_kinds``), and each (``pairs``); the gaps between
     rows and between frames that the solve widens; and the choices of the
@@ -553,7 +553,6 @@ class OpenChoices:
     each choice of a step, which several rows may share."""
 
     rooms: tuple[str, ...] = ()
-    heuristic_rooms: int = 0
     order_kinds: tuple[OrderKinds, ...] = ()
     pairs: tuple[OpenPair, ...] = ()
     row_gaps: int = 0
@@ -596,13 +595,12 @@ def _orders(open_: OpenChoices) -> int:
 def shrinks(pass_: Pass, open_: OpenChoices) -> str:
     """What to state to shrink a metric solve that stopped at its limit or
     its budget, of a pass that left ``open_``, in the order that the words
-    advise them: the cuts of vias and the gaps as a drawing chose them, the
-    heuristic mode of the cuts' choices where a room isn't in it, and
+    advise them: the cuts of vias and the gaps as a drawing chose them, and
     subcells for a large layout; an order between two items, where an order
-    or a pad's side is open, last. The single-cut pass models every via with room for one cut,
-    frees every gap, stated or not, and opens no choice among ambiguous
-    orders (``dry``), so that it has no cut, gap or ambiguous order to pin:
-    subcells are all that it is advised."""
+    or a pad's side is open, last. The single-cut pass models every via with
+    room for one cut, frees every gap, stated or not, and opens no choice
+    among ambiguous orders (``dry``), so that it has no cut, gap or
+    ambiguous order to pin: subcells are all that it is advised."""
     subcells = "draw a large layout as subcells"
     if pass_ == "single_cut":
         return f"to shrink the solve, {subcells}"
@@ -616,8 +614,6 @@ def shrinks(pass_: Pass, open_: OpenChoices) -> str:
         chosen.append("each gap between frames")
     if chosen:
         ways.append(f"state {_listed(chosen)} as a drawing that finished chose them")
-    if len(open_.rooms) > open_.heuristic_rooms:
-        ways.append('use `cut_choices("heuristic")`')
     ways.append(subcells)
     if _orders(open_) or open_.pad_sides:
         ways.append("state an order between two items")
@@ -630,7 +626,7 @@ def left_open(open_: OpenChoices) -> str:
     order choices first, by the groups of their items' kinds, the most pairs
     first (a stable sort, so that groups of as many keep the record's
     order), the first three named and the others' pairs counted together,
-    and the vias' cuts with how many are heuristic."""
+    and the vias' cuts."""
     said: list[str] = []
     groups = sorted(open_.order_kinds, key=lambda g: -g.pairs)
     orders = sum(g.pairs for g in groups)
@@ -642,13 +638,11 @@ def left_open(open_: OpenChoices) -> str:
         counted = _counted(orders, "order choice", "order choices")
         said.append(f"{counted} ({_listed(named)})")
     if open_.rooms:
-        counted = _counted(
-            len(open_.rooms), "choice of a via's cuts", "choices of vias' cuts"
+        said.append(
+            _counted(
+                len(open_.rooms), "choice of a via's cuts", "choices of vias' cuts"
+            )
         )
-        heuristic = (
-            f" ({open_.heuristic_rooms} heuristic)" if open_.heuristic_rooms else ""
-        )
-        said.append(counted + heuristic)
     for n, one, more in (
         (open_.row_gaps, "gap between rows", "gaps between rows"),
         (open_.frame_gaps, "gap between frames", "gaps between frames"),

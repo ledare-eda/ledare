@@ -150,7 +150,7 @@ choices {
     choice: "t"
     vias { via: "t" net: "y" cuts: "via2" }
     way: Y
-    mode: HEURISTIC
+    mode: AUTO
     free: "t"
   }
   orders {

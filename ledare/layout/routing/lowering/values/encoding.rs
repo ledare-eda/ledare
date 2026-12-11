@@ -557,7 +557,6 @@ pub fn choices_message(choices: &Choices) -> lowering::Choices {
                 way: way_number(r.way),
                 mode: EnumValue::from(match r.mode {
                     RoomMode::Auto => M::AUTO,
-                    RoomMode::Heuristic => M::HEURISTIC,
                     RoomMode::Stated => M::STATED,
                 }),
                 stated: r.stated,
@@ -702,7 +701,6 @@ fn work_limit_message(
 fn open_choices_message(open: &OpenChoices) -> lowering::OpenChoices {
     lowering::OpenChoices {
         rooms: open.rooms.clone(),
-        heuristic_rooms: open.heuristic_rooms,
         order_kinds: open
             .order_kinds
             .iter()

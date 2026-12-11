@@ -4,8 +4,8 @@
 """The statements that a layout states (`Layout.state`) and that authored
 routing and pictures carry, together `Stated`: the techniques (`Shielded`,
 `Cleared`, `Spaced`, `Widened`, `SameMetal`); the choices of the vias' cuts,
-of orders and of the pads' sides (`SingleCuts`, `TwoCuts`, `CutChoices`,
-`Ordered`, `Sided`); the
+of orders and of the pads' sides (`SingleCuts`, `TwoCuts`, `Ordered`,
+`Sided`); the
 figures that a block keeps at the PDK's least rather than Ledare's
 (`RELAXATIONS`: `LeastSpaces`, `LeastWidths`, ...); and what a block allows
 its matched devices (`NoMatchedEnclosures`, `AllowUnrelatedConductors`).
@@ -207,19 +207,6 @@ class TwoCuts:
 
     def __str__(self) -> str:
         return f"two_cuts(at={_side_text(self.at)}, along={spelled(self.along)})"
-
-
-@dataclass(frozen=True)
-class CutChoices:
-    """The mode in which the lowering's solve chooses the vias' cuts, as a
-    block states it with `cut_choices(mode)`: "auto", one cut or two along
-    either axis, the default; or "heuristic", one cut or two along the
-    wires' axis, a smaller solve that keeps more cuts single."""
-
-    mode: str
-
-    def __str__(self) -> str:
-        return f"cut_choices({spelled(self.mode)})"
 
 
 @dataclass(frozen=True)
@@ -548,7 +535,6 @@ Stated = (
     | AllowUnrelatedConductors
     | Ordered
     | TwoCuts
-    | CutChoices
     | Sided
 )
 
@@ -565,7 +551,6 @@ _core.statement_classes(
         SameMetal,
         SingleCuts,
         TwoCuts,
-        CutChoices,
         Ordered,
         Sided,
         AllowUnrelatedConductors,

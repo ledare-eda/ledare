@@ -946,11 +946,6 @@ pub enum StatementKind {
         /// The most, in nm; `None` removes the statement.
         length: Formula<Option<types::Int>>,
     },
-    /// `cut_choices("heuristic")`.
-    CutChoices {
-        /// The mode, `"heuristic"`.
-        mode: Spanned<String>,
-    },
     /// `meet(a, b)`: two sets of pins of rows of cells that abut, `a`'s row
     /// above `b`'s, which stand at one place across and are joined by
     /// touching.

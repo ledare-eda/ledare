@@ -26,7 +26,6 @@ from ledare.layout.errors import LayoutError
 from ledare.layout.statements import (
     Alike,
     Cleared,
-    CutChoices,
     Ordered,
     SameMetal,
     Shielded,
@@ -39,8 +38,8 @@ from ledare.layout.statements import (
 )
 
 
-class _Mode(enum.StrEnum):
-    AUTO = "auto"
+class _Relation(enum.StrEnum):
+    BELOW = "below"
     BAD = "bad"
 
 
@@ -342,23 +341,23 @@ class StatedProblemTest(unittest.TestCase):
     def test_a_strs_subclass_keeps_its_repr_and_a_str_that_doesnt_encode_is_written_by_its_repr(
         self,
     ) -> None:
-        found = self.answer_of(lambda: CutChoices(_Mode.BAD))
+        found = self.answer_of(lambda: Ordered("a", "b", _Relation.BAD))
         self.assertEqual(
             found,
             (
                 "answered",
-                "cut_choices(<_Mode.BAD: 'bad'>): \"auto\", one cut or two along "
-                'either axis, or "heuristic", one cut or two along the wires\' axis',
+                "order('a', 'b', <_Relation.BAD: 'bad'>): relate the two by "
+                "'left of', 'right of', 'below', 'above'",
             ),
         )
         self.assertEqual(
-            self.answer_of(lambda: CutChoices(_Mode.AUTO)), ("answered", "")
+            self.answer_of(lambda: Ordered("a", "b", _Relation.BELOW)), ("answered", "")
         )
         # Of no type that the checks take, a str that doesn't encode is a
         # word of no set, written by its repr, and the text is Python's.
-        found = self.answer_of(lambda: CutChoices("\ud800"))
+        found = self.answer_of(lambda: Ordered("a", "b", "\ud800"))
         self.assertEqual(found[0], "answered")
-        self.assertIn("cut_choices('\\ud800'): ", cast(str, found[1]))
+        self.assertIn("order('a', 'b', '\\ud800'): ", cast(str, found[1]))
         # Nor is it a name, which the Python took it for: a restriction.
         self.assertEqual(
             _answer(lambda: stated_problem(Shielded("\ud800", "vss"))),
@@ -568,7 +567,6 @@ class BindingRulesTest(unittest.TestCase):
         cases: list[tuple[Callable[[Any], Stated], tuple[str, ...]]] = [
             (lambda w: SameMetal(("M1", "M2"), w), ("none", "equal")),
             (lambda w: rules.TwoCuts(("v",), w), ("x", "y")),
-            (CutChoices, ("auto", "heuristic")),
             (lambda w: Ordered("a", "b", w), ("left of", "right of", "below", "above")),
         ]
         for make, words in cases:
@@ -764,7 +762,10 @@ class BindingRulesTest(unittest.TestCase):
 
         checks: tuple[tuple[str, Callable[[], object]], ...] = (
             ("length", lambda: stated_problem(Alike(cast(Any, Failing()), "w"))),
-            ("comparison", lambda: stated_problem(CutChoices(cast(Any, Failing())))),
+            (
+                "comparison",
+                lambda: stated_problem(Ordered("a", "b", cast(Any, Failing()))),
+            ),
             ("count", lambda: stated_problem(rules.TwoCuts(FailingCount(("v",)), "x"))),
             ("strip", lambda: stated_problem(Ordered(FailingName("a"), "b", "below"))),
             ("isspace", lambda: stated_problem(Shielded(FailingName("a"), "vss"))),

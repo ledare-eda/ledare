@@ -22,10 +22,7 @@ use geometry::Rect;
 use graph_rust_proto::ledare::routing::{correspondence, node};
 use lowering_cases::{Given, Kind, result_of};
 use lowering_rust_proto::ledare::lowering;
-use statements::{
-    Axis, Cleared, CutChoices, Mode, Relaxed, Shielded, SingleCuts, Spaced, Stated, TwoCuts,
-    Widened,
-};
+use statements::{Axis, Cleared, Relaxed, Shielded, SingleCuts, Spaced, Stated, TwoCuts, Widened};
 use tech::LeastRows;
 
 use crate::{LoweredFixture, PDKS, PlacedFixture, fixture_path, gaps_of};
@@ -1083,13 +1080,7 @@ pub fn run_what_the_rows_draw_by_is_stated_before_they_are_placed() {
             panic!("{pdk}: expected SingleCuts, got {:?}", drawn_by[0]);
         };
         assert_eq!(f.drawing_single_cuts(), vec![single.clone()], "{pdk}");
-        assert_eq!(
-            f.statements(),
-            vec![Stated::CutChoices(CutChoices {
-                mode: Mode::Heuristic,
-            })],
-            "{pdk}"
-        );
+        assert_eq!(f.statements(), vec![], "{pdk}");
     }
 }
 

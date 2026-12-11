@@ -121,7 +121,7 @@ def pinning(
     exact, the shapes the same, but at one cut, where the vias' connections
     become the block's, which the cell's records of single cuts and the
     objective's count of connections by one cut change (lowering.md says
-    so); a heuristic room pinned alone is exact only with the mode kept.
+    so).
     A room, an order or a side that names an item of a construction site's
     chosen alternative's own, which ``sites``, the sites of the graph that
     it lowered, declare (`private_items`), is left to the lowering, which

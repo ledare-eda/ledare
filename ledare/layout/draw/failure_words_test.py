@@ -389,7 +389,6 @@ class _Seeded:
                 kinds[first, second] = OrderKinds(first, second, rng.randrange(1, 9), 3)
             open_ = OpenChoices(
                 rooms=tuple(self.name() for _ in range(rng.randrange(0, 3))),
-                heuristic_rooms=rng.randrange(0, 2),
                 order_kinds=tuple(kinds.values()),
                 pairs=pairs,
                 row_gaps=rng.randrange(0, 3),

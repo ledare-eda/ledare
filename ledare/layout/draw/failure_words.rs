@@ -1096,12 +1096,11 @@ fn open_orders(open: &OpenChoices) -> i128 {
 /// What to state to shrink a metric solve that stopped at its limit or its
 /// budget, of a pass that left `open` (failures.py's `shrinks`), in the order
 /// that the words advise them: the cuts of vias and the gaps as a drawing
-/// chose them, the heuristic mode of the cuts' choices where one room isn't
-/// in it, and subcells for a large layout; an order between two items, where
-/// an order or a pad's side is open, last. The single-cut pass models every via with room for one
-/// cut, frees every gap, stated or not, and opens no choice among ambiguous
-/// orders (`dry`), so that it has no cut, gap or ambiguous order to pin:
-/// subcells are all that it is advised.
+/// chose them, and subcells for a large layout; an order between two items,
+/// where an order or a pad's side is open, last. The single-cut pass models
+/// every via with room for one cut, frees every gap, stated or not, and
+/// opens no choice among ambiguous orders (`dry`), so that it has no cut,
+/// gap or ambiguous order to pin: subcells are all that it is advised.
 fn shrinks(pass: Pass, open: &OpenChoices) -> String {
     let subcells = "draw a large layout as subcells".to_string();
     if matches!(pass, Pass::SingleCut) {
@@ -1123,9 +1122,6 @@ fn shrinks(pass: Pass, open: &OpenChoices) -> String {
             "state {} as a drawing that finished chose them",
             listed(&chosen, "and")
         ));
-    }
-    if (open.rooms.len() as i64) > open.heuristic_rooms {
-        ways.push("use `cut_choices(\"heuristic\")`".to_string());
     }
     ways.push(subcells);
     if open_orders(open) != 0 || open.pad_sides != 0 {
@@ -1163,12 +1159,11 @@ pub fn left_open(open: &OpenChoices) -> String {
     }
     if !open.rooms.is_empty() {
         let rooms = open.rooms.len() as i64;
-        let heuristic = if open.heuristic_rooms != 0 {
-            format!(" ({} heuristic)", open.heuristic_rooms)
-        } else {
-            String::new()
-        };
-        said.push(counted(rooms, "choice of a via's cuts", "choices of vias' cuts") + &heuristic);
+        said.push(counted(
+            rooms,
+            "choice of a via's cuts",
+            "choices of vias' cuts",
+        ));
     }
     for (n, one, more) in [
         (open.row_gaps, "gap between rows", "gaps between rows"),
@@ -1919,9 +1914,7 @@ fn pairs<'o>(
 /// Where the statements that shrink a stick diagram's solve are found,
 /// which only a diagram has (diagram.py's `_choices_note`): the cuts and the
 /// gaps that a drawing chose, with the statement that states each as chosen
-/// where it has one: a gap's needs its bands or frames labelled; and the
-/// block's `<block>_stick_pin`, which draws the diagram at raised limits and
-/// writes them into it (stick_format.md, "Pinning the lowering's choices"). None where
+/// where it has one: a gap's needs its bands or frames labelled. None where
 /// the pass left no room or gap open, for the single-cut pass, whose solve
 /// they don't shrink (`shrinks`), or for a script, whose drawings write no
 /// such record.
@@ -1942,9 +1935,7 @@ fn choices_note(pass: Pass, open: &OpenChoices, writer: &str) -> Option<String> 
     Some(format!(
         "What a version of the diagram that drew chose is in `bazel build \
          :<block>_<pdk>_choices`, with the statement that states each as chosen where it \
-         has one: {}. `bazel run :<block>_stick_pin -- --pdk=<pdk>` draws the diagram at raised \
-         limits and writes those statements into it, under a switch, where they draw the same \
-         cell.",
+         has one: {}.",
         states.join(" and ")
     ))
 }

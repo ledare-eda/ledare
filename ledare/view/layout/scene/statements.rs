@@ -11,7 +11,7 @@ use graph_rust_proto::ledare::routing::{correspondence, node, same_metal};
 use lowering_rust_proto::ledare::lowering::{cut_choice, room_taken};
 use placed_rust_proto::ledare::rows::gap;
 use placement_rust_proto::ledare::rows::declared_row;
-use statements_rust_proto::ledare::{cut_choices, ordered, statement, two_cuts};
+use statements_rust_proto::ledare::{ordered, statement, two_cuts};
 
 use super::SceneInput;
 use super::netlist::NetlistData;
@@ -952,7 +952,6 @@ pub(super) fn build(
                 };
                 let mode_txt = match room.mode.as_known() {
                     Some(room_taken::Mode::AUTO) => "auto",
-                    Some(room_taken::Mode::HEURISTIC) => "heuristic",
                     Some(room_taken::Mode::STATED) => "stated",
                     _ => "auto",
                 };
@@ -1587,26 +1586,6 @@ fn statement_from_proto(
                 nets: Vec::new(),
                 devices: Vec::new(),
                 entities: ent_ids,
-                overlays: Vec::new(),
-            })
-        }
-        statement::Kind::CutChoices(cc) => {
-            let mode = match cc.mode.as_known() {
-                Some(cut_choices::Mode::AUTO) => "auto",
-                Some(cut_choices::Mode::HEURISTIC) => "heuristic",
-                _ => "auto",
-            };
-            Some(StatementItem {
-                id: format!("stmt-{idx}"),
-                kind: "cut_choices".to_owned(),
-                badge: "CUT".to_owned(),
-                title: format!("cut_choices(\"{mode}\")"),
-                source: String::new(),
-                why: String::new(),
-                detail: format!("Via-cut selection mode set to `{mode}`."),
-                nets: Vec::new(),
-                devices: Vec::new(),
-                entities: Vec::new(),
                 overlays: Vec::new(),
             })
         }
