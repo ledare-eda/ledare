@@ -6788,6 +6788,50 @@ to shapes drawn on `terminal.layer`, which is no real rule); keeping
 layerless-vs-layered orders (both break any layout that mixes `m1`–`m4` access
 lanes or rail orders with unrelated `m5` routing elsewhere in the graph).
 
+**A native access's landing stands anywhere across its window that the escape's
+end fits, and native metal beside the window bounds it to the side of that metal
+that it leaves clear, read against the whole window, whatever the order drawn.**
+`graph_rows::access_lane` gives the least and the most x of the landing's point,
+the pin's window shrunk by the escape's end pad on its layer, which the pin's
+window already holds the pin between (`graph_footprints.rs`'s `window`); it
+refuses a window narrower than that pad ("native access window is narrower than
+its escape pad") and no longer a wider one ("native access currently requires a
+fixed x lane"). `lane_metal` reads the landing's lane as its pads swept over
+that interval. Metal of another net beside the window, which a fixed lane
+refused as obstructing, is read against the whole interval: where the landing's
+pads keep the layer's drawn space from it on neither side at any x, it obstructs
+the lane, as before; where on both, the metal stands within the lane and splits
+it in two, refused too, as no drawn-clean bar over the window has such metal;
+where on one side alone, it bounds the landing to that side, graph.proto's
+`AccessBound.Side` `LEFT` or `RIGHT`, the tightest metal on each side giving the
+bound. The part left clear is the greatest x right of the metal on the left and
+the least left of that on the right, each over all such metal, refused where the
+two cross, naming the tightest of each side; so no order of the metal drawn
+splits or closes it where another would not. Metal below or above the window
+bounds the landing in y, as before, where it stands in the lane over that part.
+Metal of the access's net below or above the window bounds the landing where the
+pads would overlap it across by less than the layer's least width, but by
+something, at some x of the part (`unjoinable`): that overlap,
+`min(metal.x1, x + pad.x1) - max(metal.x0, x + pad.x0)`, is concave in x, so it
+is under the width somewhere and over nothing somewhere where the pads swept
+over the part overlap the metal and the lesser of its values at the part's ends
+is under the width. A bound beside the window holds the landing's x from the
+offset of the frame that its obstacle moves with, as a bound below or above
+holds its y from its row's; a decision carries it as one (`LandingBound`, whose
+`frame` and `frame_offset` it reads), and the draw pass holds it moved by as
+much as the frame moved (`held_bounds`). A fixed lane, its least and most x one,
+reads every metal beside its window as obstructing and every overlap at that x,
+as before, so no layout's lowering moves. *Rejected:* reserving the whole swept
+lane against metal beside the window, as
+proposals/lowering_construction_choices.md's section 3 first planned (a wide
+window beside a neighbour's strap would be refused where the landing fits beside
+it, as a fixed lane is); classifying each piece of metal against the part that
+the metal before it in the order drawn left (the order of the drawn shapes would
+decide whether two pieces close the lane, or one splits it); a bound beside the
+window kept against the row's offset (the metal beside it moves across with its
+frame, not its row); and holding a same-net piece of metal by its overlap at the
+part's ends alone (the pads may overlap it by a sliver between them).
+
 ## Routing statements
 
 **Export a native terminal as a port without a wire.** A script's `export`

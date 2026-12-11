@@ -2830,6 +2830,26 @@ fn what_a_drawing_drew_gives_its_every_value() {
         EnumValue::from(graph_rust_proto::ledare::routing::access_bound::Side::ABOVE);
     let taken = drawn_of_message(&above).expect("a bound above");
     assert_eq!(taken.access_bounds[0].side, BoundSide::Above);
+    // And beside a wide window, left or right of its obstacle, each way.
+    for (side, read) in [
+        (
+            graph_rust_proto::ledare::routing::access_bound::Side::LEFT,
+            BoundSide::Left,
+        ),
+        (
+            graph_rust_proto::ledare::routing::access_bound::Side::RIGHT,
+            BoundSide::Right,
+        ),
+    ] {
+        let mut beside = written_drawn();
+        beside.access_bounds[0].side = EnumValue::from(side);
+        let taken = drawn_of_message(&beside).expect("a bound beside");
+        assert_eq!(taken.access_bounds[0].side, read);
+        assert_eq!(
+            drawn_message(&taken).access_bounds[0].side,
+            beside.access_bounds[0].side
+        );
+    }
     assert_eq!(d.orders[0].name, "completed: p left of q");
     assert_eq!(d.pins, [("x".to_string(), m2.clone())]);
     let edges: Vec<(&str, Edge)> = d

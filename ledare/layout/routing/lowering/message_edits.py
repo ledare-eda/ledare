@@ -670,6 +670,14 @@ def drawn_taken() -> list[tuple[str, DrawnEdit]]:
             lambda m: setattr(m.access_bounds[0], "side", graph_pb2.AccessBound.ABOVE),
         ),
         (
+            "an access bound left of its obstacle",
+            lambda m: setattr(m.access_bounds[0], "side", graph_pb2.AccessBound.LEFT),
+        ),
+        (
+            "an access bound right of its obstacle",
+            lambda m: setattr(m.access_bounds[0], "side", graph_pb2.AccessBound.RIGHT),
+        ),
+        (
             "nothing drawn",
             lambda m: [
                 m.ClearField(f)

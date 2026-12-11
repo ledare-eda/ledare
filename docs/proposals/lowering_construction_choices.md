@@ -27,7 +27,10 @@ structural tests, the joint-enumeration oracle
 instantiates it from the construction catalogue, ..."). Step 4a switches Stick's
 expansion to the catalogue ([Step 4a](#step-4a)). Step 5's first family opens
 aligned pairs where a trigger says one plain via may be wrong or crowded
-([Step 5, family 1](#step-5-family-1)).
+([Step 5, family 1](#step-5-family-1)), and its second lifts the fixed lane of a
+native access, so that a window wider than the escape's end takes its landing
+anywhere across it that native metal beside it leaves clear
+([Step 5, family 2](#step-5-family-2)).
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules
@@ -140,6 +143,7 @@ separates today's local-routing rules cleanly into three buckets:
   native access where `low_x != high_x`
   (`"native access currently requires a fixed x lane"`), forcing
   `facing::one_place` to reject every terminal window wider than one escape.
+  Lifted by [Step 5, family 2](#step-5-family-2).
 
 ### 3. Genuine design intent (stays in Stick and expansion)
 
@@ -998,6 +1002,40 @@ alone joins them on metal 1 (`aligned_m1`, no via) on gf180mcuD, where MH0's
 strap of another net stands 790 nm off, and a `mirror_x` of two such wires, one
 crowded, opens both; `cuts` two ways open a site whose two vias the lowering
 finds no room for, its conflict naming them (`opposing_joins_tests.rs`).
+
+## Step 5, family 2
+
+Step 5's second family (2026-12-11) lifts the fixed lane of a native access
+(section 3's "Interval `access_lane`";
+[decisions/routing.md](../internal/decisions/routing.md), "A native access's
+landing stands anywhere across its window that the escape's end fits, ...").
+`access_lane` gives the landing's x as an interval, the pin's window shrunk by
+the escape's end pad, and refuses only a window narrower than that pad. Rather
+than reserve the whole swept lane, as section 3 planned, `lane_metal` reads
+another net's metal beside the window against the whole interval: metal that
+leaves neither side clear obstructs, as before; metal that leaves both splits
+the lane and is refused; metal that leaves one side bounds the landing to it,
+graph.proto's new `AccessBound.Side` `LEFT` and `RIGHT`, held from the
+obstacle's frame's offset as a bound below or above is from its row's. The part
+left clear takes every such bound at once, so no order of the metal drawn
+decides it, and metal below and above the window, and metal of the net that the
+landing would join by a sliver (`unjoinable`, by the overlap's concavity in x),
+are read over that part. A fixed lane reads as before, so no block's layout
+golden moves.
+
+Rows still place a transistor's contacts and gate straps one escape wide, so
+Stick's accesses keep fixed lanes, and family 1's partial-overlap trigger opens
+nothing until rows place wider windows. The new paths are exercised by requests:
+`graph_rows_relations_tests.rs` (the bounds beside a wide window, their order,
+the lane split, closed or obstructed, the concave overlap, and `held_bounds`
+moving a bound beside the window with its frame), `sites_tests.rs`'s
+`dead_zones` (a site's landing kept right of another net's strap beside a wide
+window, and PR #441's trigger of two aligned straps whose wide windows differ
+beside a crowding strap, each drawn on both PDKs through the decide and draw
+passes, the decide pass's room reading the bounds with the rows free) and
+`native_access_applied_tests.rs` (a collector of two 1.2 um windows, another
+net's metal beside one, applied, finished and clean by the repository's DRC on
+both PDKs).
 
 ## Decided
 

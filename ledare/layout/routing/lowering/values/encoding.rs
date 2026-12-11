@@ -1148,6 +1148,8 @@ fn access_bound_message(bound: &AccessBound) -> AccessBoundMessage {
         side: EnumValue::from(match bound.side {
             BoundSide::Above => access_bound::Side::ABOVE,
             BoundSide::Below => access_bound::Side::BELOW,
+            BoundSide::Left => access_bound::Side::LEFT,
+            BoundSide::Right => access_bound::Side::RIGHT,
         }),
         limit: bound.limit,
         ..Default::default()

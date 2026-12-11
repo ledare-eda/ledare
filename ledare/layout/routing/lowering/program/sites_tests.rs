@@ -5072,6 +5072,32 @@ mod dead_zones {
     /// site s joining the straps, with its accesses: as the qualification
     /// places them.
     fn facing(pdk: &str, offset: i64, gap: i64) -> lowering::Request {
+        let s = strap(pdk);
+        let at = |x: i64| Across {
+            metal: (x - s.width / 2, x + s.width / 2),
+            pin: (x - s.pin / 2, x + s.pin / 2),
+        };
+        facing_at(pdk, gap, at(s.lower + offset), at(s.lower), None)
+    }
+
+    /// A strap's m1 across, and its pin's window across within it.
+    #[derive(Clone, Copy)]
+    struct Across {
+        metal: (i64, i64),
+        pin: (i64, i64),
+    }
+
+    /// [`facing`]'s request with the upper strap and the lower one across
+    /// at `upper` and `lower`, and, where given, a strap of another net, h,
+    /// across at `neighbour`, in the lower row beside its strap of g, as
+    /// tall as it.
+    fn facing_at(
+        pdk: &str,
+        gap: i64,
+        upper: Across,
+        lower: Across,
+        neighbour: Option<(i64, i64)>,
+    ) -> lowering::Request {
         use placed::__buffa::oneof::gap::Gap;
         let s = strap(pdk);
         let mut m = empty(pdk);
@@ -5108,20 +5134,31 @@ mod dead_zones {
             gap: Some(Gap::AtLeast(s.channel)),
             ..Default::default()
         }];
-        for (name, row, x, low) in [
-            ("u", "upper", s.lower + offset, bottom + gap),
-            ("l", "lower", s.lower, bottom - s.height),
+        let neighbour = neighbour.map(|metal| Across { metal, pin: metal });
+        for (name, of, row, across, low) in [
+            ("u", "g", "upper", Some(upper), bottom + gap),
+            ("l", "g", "lower", Some(lower), bottom - s.height),
+            ("h", "h", "lower", neighbour, bottom - s.height),
         ] {
+            let Some(across) = across else {
+                continue;
+            };
             let high = low + s.height;
-            let at = (x - s.width / 2, low, x + s.width / 2, high);
-            let metal = shape("m1", "g", at);
-            native_pin(&mut m, name, "g", (x - s.pin / 2, low, x + s.pin / 2, high));
+            let at = (across.metal.0, low, across.metal.1, high);
+            let metal = shape("m1", of, at);
+            if of == "g" {
+                native_pin(&mut m, name, of, (across.pin.0, low, across.pin.1, high));
+            } else {
+                net(&mut m, of);
+            }
             let rows = m
                 .placed
                 .get_or_insert_default()
                 .native_rows
                 .get_or_insert_default();
-            rows.pins.push(m.pins.last().expect("its pin").clone());
+            if of == "g" {
+                rows.pins.push(m.pins.last().expect("its pin").clone());
+            }
             rows.owners.push(placed::Owner {
                 shape: i32::try_from(rows.shapes.len()).expect("a shape's place"),
                 row: row.into(),
@@ -5138,7 +5175,7 @@ mod dead_zones {
                     rect: MessageField::some(rect_of(at)),
                     row: row.into(),
                     role: role.into(),
-                    net: "g".into(),
+                    net: of.into(),
                     ..Default::default()
                 });
                 rows.anchors.push(placed::Anchor {
@@ -5147,11 +5184,13 @@ mod dead_zones {
                     ..Default::default()
                 });
             }
-            rows.anchors.push(placed::Anchor {
-                name: name.into(),
-                row: row.into(),
-                ..Default::default()
-            });
+            if of == "g" {
+                rows.anchors.push(placed::Anchor {
+                    name: name.into(),
+                    row: row.into(),
+                    ..Default::default()
+                });
+            }
             m.placed.get_or_insert_default().shapes.push(metal);
         }
         let objects = m
@@ -5295,6 +5334,140 @@ mod dead_zones {
                 }
                 found => panic!("{pdk}: a drawing: {found:?}"),
             }
+        }
+    }
+
+    /// `pdk`'s rules, as the lowering reads them.
+    fn tech_of(pdk: &str) -> Tech {
+        rules(&request_testing::request(&empty(pdk))).expect("the rules")
+    }
+
+    /// What the first request of `make`'s request at the channel's least
+    /// gap drew, or, where its decide pass moved the rows, what the drawing
+    /// request at the gap that it decided drew: the decided bounds of the
+    /// accesses held, of their sides in x too.
+    fn drawn_at(pdk: &str, label: &str, make: impl Fn(i64) -> lowering::Request) -> Drawn {
+        let m = make(strap(pdk).channel);
+        match outcome(&m) {
+            Ok(Lowered::Drawn(drawn)) => *drawn,
+            Ok(Lowered::Decision(decision)) => {
+                let placed = request_testing::request(&make(decision.gaps[0])).placed;
+                let asked = Drawing {
+                    first: request_testing::request(&m),
+                    decision: *decision,
+                    native_rows: placed.native_rows.expect("the rows"),
+                    shapes: placed.shapes,
+                    extent: placed.extent,
+                };
+                match drawing(&asked, Limits::DEFAULT, &mut Untraced) {
+                    Ok(Lowered::Drawn(drawn)) => *drawn,
+                    found => panic!("{label}: a drawing: {found:?}"),
+                }
+            }
+            found => panic!("{label}: a drawing or a decision: {found:?}"),
+        }
+    }
+
+    /// Whether every m1 shape that `drawn` routed keeps m1's space from
+    /// the strap of h, which its name `h` gives where the rows stand:
+    /// apart by the space along x or y at least, as DRC's distance, which
+    /// is at least either, holds them.
+    fn clear_of_h(drawn: &Drawn, space: i64) -> Result<(), String> {
+        let h = drawn
+            .access_bounds
+            .iter()
+            .find(|b| b.obstacle.net == "h")
+            .map(|b| b.obstacle.rect)
+            .ok_or("no bound by h's strap")?;
+        for (owner, shape) in &drawn.shapes {
+            if shape.layer != "m1" {
+                continue;
+            }
+            let r = shape.rect;
+            let apart = (h.x0 - r.x1)
+                .max(r.x0 - h.x1)
+                .max(h.y0 - r.y1)
+                .max(r.y0 - h.y1);
+            if apart < space {
+                return Err(format!(
+                    "{owner}'s m1 {r} stands {apart} nm from h's strap {h}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_wide_windows_landing_keeps_right_of_another_nets_strap_beside_it() {
+        // Both straps' windows three escapes wide across, aligned, and a
+        // strap of h beside the lower one's, m1's space left of it, in the
+        // lower one's lane: no fixed lane, which the accesses refused
+        // before; the lower access's landing bounded right of h's strap
+        // (`BoundSide::Right`), as the room reads it with the rows free and
+        // the drawing holds it, and every m1 shape routed keeps m1's space
+        // from h's strap.
+        for pdk in ["sky130A", "gf180mcuD"] {
+            let s = strap(pdk);
+            let tech = tech_of(pdk);
+            let space = tech.space("m1", None).expect("m1's space");
+            let wide = Across {
+                metal: (0, 3 * s.pin),
+                pin: (0, 3 * s.pin),
+            };
+            let h = (-space - s.pin, -space);
+            let drawn = drawn_at(pdk, pdk, |gap| facing_at(pdk, gap, wide, wide, Some(h)));
+            let right: Vec<_> = drawn
+                .access_bounds
+                .iter()
+                .filter(|b| b.side == results::BoundSide::Right)
+                .collect();
+            assert!(
+                !right.is_empty() && right.iter().all(|b| b.obstacle.net == "h"),
+                "{pdk}: {:?}",
+                drawn.access_bounds
+            );
+            clear_of_h(&drawn, space).unwrap_or_else(|said| panic!("{pdk}: {said}"));
+        }
+    }
+
+    #[test]
+    fn aligned_straps_whose_wide_windows_differ_beside_a_crowding_strap_draw() {
+        // PR #441's trigger of a partial overlap (stick/expansion/
+        // opposing_tests.rs's `WIDE` and `WIDE_OFF`): the upper strap's
+        // window two escapes wide, the lower one's as wide and offset across
+        // by less than an escape, and a strap of h, another net's, m1's space
+        // left of the lower strap, in its lane: the site draws some
+        // construction of the catalogue's, each access's landing in the
+        // part of its window that h's strap leaves clear.
+        for pdk in ["sky130A", "gf180mcuD"] {
+            let s = strap(pdk);
+            let tech = tech_of(pdk);
+            let space = tech.space("m1", None).expect("m1's space");
+            let off = if pdk == "gf180mcuD" { 100 } else { 60 };
+            let upper = Across {
+                metal: (0, 2 * s.pin),
+                pin: (0, 2 * s.pin),
+            };
+            let lower = Across {
+                metal: (off, off + 2 * s.pin),
+                pin: (off, off + 2 * s.pin),
+            };
+            let h = (off - space - s.pin, off - space);
+            let drawn = drawn_at(pdk, pdk, |gap| facing_at(pdk, gap, upper, lower, Some(h)));
+            let chosen = chose(&drawn, "s");
+            assert!(
+                [
+                    "aligned",
+                    "two_vias",
+                    "reach_upper_right",
+                    "reach_upper_left",
+                    "reach_lower_right",
+                    "reach_lower_left"
+                ]
+                .contains(&chosen),
+                "{pdk}: {chosen}"
+            );
+            clear_of_h(&drawn, space).unwrap_or_else(|said| panic!("{pdk} {chosen}: {said}"));
         }
     }
 

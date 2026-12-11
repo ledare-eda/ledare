@@ -672,11 +672,14 @@ impl Room {
 }
 
 /// The side of its obstacle that an access's landing keeps to (graph.py's
-/// `AccessBound.side`).
+/// `AccessBound.side`): in y, above or below it, or in x, left or right of
+/// it, metal beside a window wider than the escape's end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BoundSide {
     Above,
     Below,
+    Left,
+    Right,
 }
 
 /// The bound of a native access's landing by the obstacle that it keeps
