@@ -247,18 +247,48 @@ pub(super) struct Link {
     pub b: Mapped,
 }
 
+/// Record the layers of `stack` on which a `no_end_pads` statement of `nets`
+/// and `layers` releases the end pads of a via of net `net`.
+fn record_release(
+    released: &mut BTreeSet<String>,
+    nets: &[String],
+    layers: &[String],
+    net: &str,
+    stack: &BTreeSet<String>,
+) {
+    if !nets.is_empty() && !nets.iter().any(|n| n == net) {
+        return;
+    }
+    if layers.is_empty() {
+        released.extend(stack.iter().cloned());
+    } else {
+        for layer in layers {
+            if stack.contains(layer) {
+                released.insert(layer.clone());
+            }
+        }
+    }
+}
+
 /// What the statements ask of one via slot: whether any names it, the cuts
-/// that any states of it, and whether a `no_end_pads` names it.
+/// that any states of it, and the layers of its via stack on which
+/// `no_end_pads` releases its end pads.
 #[derive(Default, PartialEq, Eq)]
 struct Asked {
     named: bool,
-    cuts: Option<(bool, i32)>,
-    no_end_pads: bool,
+    cuts: BTreeSet<(bool, i32)>,
+    no_end_pads: BTreeSet<String>,
 }
 
 /// What `statements`, the graph's orders, withins and distances in `named`,
-/// ask of the slot `slot`.
-fn asked(statements: &[Statement], named: &BTreeSet<&str>, slot: &str) -> Asked {
+/// ask of the slot `slot` on a via of net `net` whose stack spans `stack`.
+fn asked(
+    statements: &[Statement],
+    named: &BTreeSet<&str>,
+    slot: &str,
+    net: &str,
+    stack: &BTreeSet<String>,
+) -> Asked {
     let mut found = Asked {
         named: named.contains(slot),
         ..Asked::default()
@@ -268,16 +298,21 @@ fn asked(statements: &[Statement], named: &BTreeSet<&str>, slot: &str) -> Asked 
         match &s.kind {
             Some(statement::Kind::SingleCuts(c)) if has(&c.at) => {
                 found.named = true;
-                found.cuts = Some((true, 0));
+                found.cuts.insert((true, 0));
             }
             Some(statement::Kind::TwoCuts(t)) if has(&t.at) => {
                 found.named = true;
                 let along = t.along.as_known().unwrap_or(two_cuts::Axis::X) as i32;
-                found.cuts = Some((false, along));
+                found.cuts.insert((false, along));
             }
-            Some(statement::Kind::NoEndPads(r)) if has(&r.at) => {
-                found.named = true;
-                found.no_end_pads = true;
+            Some(statement::Kind::NoEndPads(r)) => {
+                let hits = has(&r.at);
+                if hits {
+                    found.named = true;
+                }
+                if hits || r.at.is_empty() {
+                    record_release(&mut found.no_end_pads, &r.nets, &r.layers, net, stack);
+                }
             }
             Some(statement::Kind::Ordered(o)) if o.first == slot || o.second == slot => {
                 found.named = true;
@@ -399,38 +434,80 @@ impl Expander<'_> {
         })
     }
 
-    /// What the statements ask of the via of the join at `range` on the
-    /// wire `wire`: its `cuts`, and whether a `no_end_pads` names the join
-    /// in its `at`.
-    fn join_asks(&self, wire: Id, range: Span) -> (Option<Cuts>, bool) {
-        let cuts = self
+    /// The metals spanned by a via stack from `bottom` to `top`, inclusive.
+    fn stack_layers(&self, bottom: &str, top: &str) -> BTreeSet<String> {
+        match (self.metal(bottom), self.metal(top)) {
+            (Some(x), Some(y)) => self.metals[x.min(y)..=x.max(y)].iter().cloned().collect(),
+            _ => [bottom.to_string(), top.to_string()].into(),
+        }
+    }
+
+    /// What the statements ask of the via of the join occurrences at `ranges`
+    /// on the wire `wire` (of net `net`, with via stack `stack`): every `cuts`
+    /// stated on those joins, and the layers of `stack` on which `no_end_pads`
+    /// releases its end pads.
+    fn join_asks(
+        &self,
+        wire: Id,
+        ranges: &[Span],
+        net: &str,
+        stack: &BTreeSet<String>,
+    ) -> (Vec<Cuts>, BTreeSet<String>) {
+        let mut cuts = Vec::new();
+        for join in self
             .variant
             .wire(wire)
             .joins
             .iter()
             .flat_map(|item| item.joins())
-            .find_map(|join| match join {
-                Join::Contacts(c) if c.range == range => Some(c.cuts),
-                Join::Gate(g) if g.range == range => Some(g.cuts),
-                _ => None,
-            })
-            .flatten();
-        let released = self.variant.statements.iter().any(|s| match &s.kind {
-            StatementKind::NoEndPads { at, .. } => at
-                .iter()
-                .any(|r| matches!(r, Released::Join { range: r, .. } if *r == range)),
-            _ => false,
-        });
+        {
+            match join {
+                Join::Contacts(c) if ranges.contains(&c.range) => {
+                    if let Some(c) = c.cuts {
+                        cuts.push(c);
+                    }
+                }
+                Join::Gate(g) if ranges.contains(&g.range) => {
+                    if let Some(c) = g.cuts {
+                        cuts.push(c);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut released = BTreeSet::new();
+        for s in &self.variant.statements {
+            if let StatementKind::NoEndPads { nets, layers, at } = &s.kind {
+                let hits = at
+                    .iter()
+                    .any(|r| matches!(r, Released::Join { range, .. } if ranges.contains(range)));
+                if hits || at.is_empty() {
+                    record_release(&mut released, nets, layers, net, stack);
+                }
+            }
+        }
         (cuts, released)
     }
 
-    /// Whether the statements ask the vias of an aligned pair's joins, at
-    /// `lower` and `upper` on the wire `wire`, two ways that one via can't
-    /// be: `cuts` that differ, or a `no_end_pads` at one join alone. As a
-    /// site, the pair's slots then bind two vias (`vias_distinct`).
-    pub(super) fn asks_apart(&self, wire: Id, lower: Span, upper: Span) -> bool {
-        let (l, u) = (self.join_asks(wire, lower), self.join_asks(wire, upper));
-        matches!((l.0, u.0), (Some(a), Some(b)) if a != b) || l.1 != u.1
+    /// Whether the statements ask the vias of an aligned pair's joins, whose
+    /// authored occurrences stand at `lower` and `upper` on the wire `wire`
+    /// (of net `net`, from `escape` to `wire_layer`), two ways that one via
+    /// can't be: `cuts` that differ, or `no_end_pads` releasing different
+    /// effective layers of the via stack. As a site, the pair's slots then
+    /// bind two vias (`vias_distinct`).
+    pub(super) fn asks_apart(
+        &self,
+        wire: Id,
+        lower: &[Span],
+        upper: &[Span],
+        net: &str,
+        escape: &str,
+        wire_layer: &str,
+    ) -> bool {
+        let stack = self.stack_layers(escape, wire_layer);
+        let (l_cuts, l_released) = self.join_asks(wire, lower, net, &stack);
+        let (u_cuts, u_released) = self.join_asks(wire, upper, net, &stack);
+        l_cuts.iter().any(|a| u_cuts.iter().any(|b| a != b)) || l_released != u_released
     }
 
     /// The contacts and gate straps that the wires' joins take from rows of
@@ -863,12 +940,13 @@ impl Expander<'_> {
                 constructions::slot_name(&o.site, "upper_via"),
                 constructions::slot_name(&o.site, "lower_via"),
             );
+            let stack = self.stack_layers(&o.escape, &o.wire);
             let (u, l) = (
-                asked(statements, &named, &up),
-                asked(statements, &named, &low),
+                asked(statements, &named, &up, &o.net, &stack),
+                asked(statements, &named, &low, &o.net, &stack),
             );
             vias_named[i] = u.named || l.named;
-            vias_distinct[i] = matches!((u.cuts, l.cuts), (Some(a), Some(b)) if a != b)
+            vias_distinct[i] = u.cuts.iter().any(|a| l.cuts.iter().any(|b| a != b))
                 || u.no_end_pads != l.no_end_pads
                 || ordered_apart(statements, &self.graph, &up, &low);
         }

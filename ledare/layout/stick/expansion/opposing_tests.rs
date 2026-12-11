@@ -768,9 +768,220 @@ fn a_mirror_x_opens_an_aligned_pair_with_its_crowded_image() {
             "{moved:?}"
         );
         for site in &found.graph.as_option().unwrap().sites {
-            assert_eq!(site.images.len(), 1, "{moved:?}: {}", site.name);
+            let peer = if site.name == left { right } else { left };
+            let peers: Vec<&str> = site.images.iter().map(|i| i.site.as_str()).collect();
+            assert_eq!(peers, [peer], "{moved:?}: {}", site.name);
         }
     }
     let found = halves_moved(&["load.vdd.sd.3", "load.vdd.sd.4", "load.vdd.sd.5"]);
     assert_eq!(sites(&found), []);
+}
+
+#[test]
+fn aligned_joins_no_end_pads_respects_effective_stack_layers() {
+    let layout_with = |label_l: bool, stmts: &str| {
+        let lower_join = if label_l {
+            "l := contacts(lower, \"tail\")"
+        } else {
+            "contacts(lower, \"tail\")"
+        };
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                c := column(\"tail\", to = \"top\", pin = True),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row(\"M9\", sd = \"down\"),
+                t_tail := track(wire(\"tail\", c, u := contacts(upper, \"tail\"), {lower_join})),
+                lower := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+    statements = [{stmts}],
+)
+"
+        )
+    };
+    // Out-of-stack release on an m1-m2 pair (layers = ["m3"]) has no effect on
+    // the shared via: keep one plain via rather than opening a two-via site
+    // that cannot fit on identical one-escape-wide windows.
+    let out_of_stack = layout_with(
+        false,
+        "no_end_pads(layers = [\"m3\"], at = [u], why = \"above stack\")",
+    );
+    let found = aligned_at(&out_of_stack, ONE, ONE, FAR);
+    assert_eq!(sites(&found), []);
+    assert!(has_via(&found, SHARED));
+
+    // Same effective stack layers (empty layers vs explicit ["m1", "m2"]) also
+    // keep one plain shared via.
+    let same_effective = layout_with(
+        true,
+        "no_end_pads(at = [u], why = \"all\"), \
+         no_end_pads(layers = [\"m1\", \"m2\"], at = [l], why = \"stack\")",
+    );
+    let found = aligned_at(&same_effective, ONE, ONE, FAR);
+    assert_eq!(sites(&found), []);
+    assert!(has_via(&found, SHARED));
+
+    // Different in-stack layer scopes on the two joins open a site with
+    // vias_distinct (offering two_vias alone).
+    for (label_l, stmts) in [
+        (
+            true,
+            "no_end_pads(layers = [\"m1\"], at = [u], why = \"m1\"), \
+             no_end_pads(layers = [\"m2\"], at = [l], why = \"m2\")",
+        ),
+        (
+            false,
+            "no_end_pads(layers = [\"m1\"], at = [u], why = \"m1\")",
+        ),
+    ] {
+        let found = aligned_at(&layout_with(label_l, stmts), ONE, ONE, FAR);
+        assert_eq!(
+            sites(&found),
+            [(SITE, "opposing_joins_on_track")],
+            "{stmts}"
+        );
+        assert_eq!(offered(site(&found)), ["two_vias"], "{stmts}");
+    }
+
+    // On an already-open offset site, an out-of-stack release does not set
+    // vias_distinct, so single-via alternatives remain offered.
+    let found = aligned_at(&out_of_stack, (0, 230), (300, 230), FAR);
+    assert_eq!(sites(&found), [(SITE, "opposing_joins_on_track")]);
+    assert!(offered(site(&found)).len() > 1);
+}
+
+#[test]
+fn aligned_axis_contact_checks_both_half_occurrences() {
+    // M1 | M2 places pair.tail.sd.5 on the mirror axis, so both left(pair)
+    // and right(pair) take it; the second authored join lands in `twice`.
+    // Statements on that second occurrence still govern Trigger A regardless
+    // of which half is written first.
+    let axis_layout = |wire: &str, stmts: &str| {
+        format!(
+            "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(pair, tail, ground),
+                right_end(pair, tail, ground),
+            ],
+            rows = [
+                pair := row(\"M1 | M2\", sd = \"down\"),
+                t_tail := track({wire}),
+                tail := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+    statements = [{stmts}],
+)
+"
+        )
+    };
+    let axis_site = "t_tail.tail/pair.tail.sd.5-tail.tail.sd.1";
+    for (wire, two_x) in [
+        (
+            "wire(\"tail\", contacts(left(pair), \"tail\"), \
+             contacts(right(pair), \"tail\", cuts = \"two_x\"), \
+             contacts(tail, \"tail\", cuts = \"two_y\"))",
+            format!("two cuts along x at [{axis_site}.upper_via, t_tail.tail/pair.tail.sd.6.via]"),
+        ),
+        (
+            "wire(\"tail\", contacts(right(pair), \"tail\"), \
+             contacts(left(pair), \"tail\", cuts = \"two_x\"), \
+             contacts(tail, \"tail\", cuts = \"two_y\"))",
+            format!("two cuts along x at [t_tail.tail/pair.tail.sd.4.via, {axis_site}.upper_via]"),
+        ),
+    ] {
+        let (found, _) = expanded_on_edited_facts(&axis_layout(wire, ""), |_| {}, |_| {})
+            .unwrap_or_else(|said| panic!("{wire}: {said:?}"));
+        closed(&found);
+        assert_eq!(
+            sites(&found),
+            [(axis_site, "opposing_joins_on_track")],
+            "{wire}"
+        );
+        assert_eq!(offered(site(&found)), ["two_vias"], "{wire}");
+        let said: Vec<String> = found
+            .statements
+            .iter()
+            .map(expanded_text::statement_text)
+            .collect();
+        assert_eq!(
+            said,
+            [
+                two_x,
+                format!("two cuts along y at [{axis_site}.lower_via]"),
+            ],
+            "{wire}"
+        );
+    }
+
+    // Same for no_end_pads naming only the second half occurrence of the axis
+    // contact.
+    let wire = "wire(\"tail\", contacts(left(pair), \"tail\"), \
+                second := contacts(right(pair), \"tail\"), \
+                contacts(tail, \"tail\"))";
+    let (found, _) = expanded_on_edited_facts(
+        &axis_layout(
+            wire,
+            "no_end_pads(layers = [\"m2\"], at = [second], why = \"right half\")",
+        ),
+        |_| {},
+        |_| {},
+    )
+    .unwrap_or_else(|said| panic!("{said:?}"));
+    closed(&found);
+    assert_eq!(sites(&found), [(axis_site, "opposing_joins_on_track")]);
+    assert_eq!(offered(site(&found)), ["two_vias"]);
+}
+
+#[test]
+fn a_promoted_aligned_orbit_that_cannot_open_demotes_to_plain_vias() {
+    // Left pair is crowded (opens as DIRECT); right wire has an explicit
+    // `above` statement naming it, so once mirror_x promotes the right pair it
+    // opens as ON_TRACK. That family mismatch marks the orbit unopenable and
+    // demotes both back to plain shared vias with no error.
+    let text = HALVES
+        .replace(
+            "wire(\"outp\", contacts(right(load), \"outp\")",
+            "w_outp := wire(\"outp\", contacts(right(load), \"outp\")",
+        )
+        .replace(
+            "    ],\n)\n",
+            "    ],\n    statements = [above(t_vdd, w_outp, layers = [\"m2\"])],\n)\n",
+        );
+    let edit = |rows: &mut Rows| {
+        for (i, name) in ["load.vdd.sd.4", "load.vdd.sd.5"].iter().enumerate() {
+            set_window(rows, name, FAR + 2000 * i as i64, None);
+        }
+    };
+    let (found, _) =
+        expanded_on_edited_facts(&text, edit, |_| {}).unwrap_or_else(|said| panic!("{said:?}"));
+    closed(&found);
+    assert_eq!(sites(&found), []);
+    let left_via = "t_out.outn/load.outn.sd.1.via";
+    let right_via = "w_outp/load.outp.sd.2.via";
+    assert!(has_via(&found, left_via));
+    assert!(has_via(&found, right_via));
+    let paired = found
+        .graph
+        .as_option()
+        .unwrap()
+        .correspondences
+        .iter()
+        .flat_map(|c| c.pairs.iter())
+        .any(|p| {
+            (p.first == left_via && p.second == right_via)
+                || (p.first == right_via && p.second == left_via)
+        });
+    assert!(paired, "mirror_x must pair the demoted plain shared vias");
 }

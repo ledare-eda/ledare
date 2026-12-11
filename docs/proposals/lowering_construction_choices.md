@@ -981,14 +981,15 @@ Step 5's first family (2026-12-11) opens the catalogue's `aligned` and
 ([decisions/routing.md](../internal/decisions/routing.md), "Two rows' contacts,
 or two rows' gate straps, that face each other on one wire are joined as the
 construction catalogue offers, ..."). An aligned pair, each with the other
-alone, pairs as any two do where its joins' `cuts` or `no_end_pads` ask two
-vias, which the expansion refused as one via stated two ways, or where another
-net's escape into the gap stands within twice the escapes' pitch of the overlap
-and the windows differ across or the wire is the two alone; else it keeps one
-plain via. A symmetry partner of an opened pair opens with it, and a pair whose
-orbit can't open keeps its via, by another pass of the expansion
-(stick/expansion/opposing.rs, `Aligned`). No block's expansion or layout golden
-moves.
+alone, pairs as any two do where its joins' `cuts` differ (which the expansion
+previously refused as one via stated two ways) or their effective `no_end_pads`
+releases on the via's stack differ (which previously merged onto the shared
+via), or where another net's escape into the gap stands within twice the
+escapes' pitch of the overlap and the windows differ across or the wire is the
+two alone; else it keeps one plain via. A symmetry partner of an opened pair
+opens with it, and a pair whose orbit can't open keeps its via, by another pass
+of the expansion (stick/expansion/opposing.rs, `Aligned`). No block's expansion
+or layout golden moves.
 
 Rows place a transistor's contacts and gate straps one escape wide across, so
 two aligned windows are one window today, and the partial-overlap trigger opens

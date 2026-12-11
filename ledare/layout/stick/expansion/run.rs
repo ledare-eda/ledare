@@ -605,6 +605,16 @@ impl<'a> Expander<'a> {
         let mut promoted: Vec<(usize, usize)> = Vec::new();
         let mut plain: Vec<(String, Option<String>)> = Vec::new();
         if let Some(wire) = run.wire {
+            let ranges_of = |j: usize| -> Vec<Span> {
+                std::iter::once(taken[j].range)
+                    .chain(
+                        twice
+                            .iter()
+                            .filter(|(_, idx)| *idx == j)
+                            .map(|(t, _)| t.range),
+                    )
+                    .collect()
+            };
             for (&k, us) in &partners {
                 let &[u] = us.as_slice() else { continue };
                 let lower = &taken[k];
@@ -626,8 +636,16 @@ impl<'a> Expander<'a> {
                     continue;
                 }
                 let (w, v) = (window(lower.contact), window(upper.contact));
+                let (lower_ranges, upper_ranges) = (ranges_of(k), ranges_of(u));
                 let opens = self.aligned.promote.contains(&site)
-                    || self.asks_apart(wire, lower.range, upper.range)
+                    || self.asks_apart(
+                        wire,
+                        &lower_ranges,
+                        &upper_ranges,
+                        &run.net,
+                        layer_of(lower.contact),
+                        &wire_layer,
+                    )
                     || (self.crowded(lower, upper)
                         && ((w.x0, w.x1) != (v.x0, v.x1) || alone_of(k, u)));
                 if opens {

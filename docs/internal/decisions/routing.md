@@ -11836,14 +11836,15 @@ on both: their windows overlap across by an escape's width at least
 across, which the lowering keeps within its window shrunk by half the layer's
 least width each side). Two aligned each with the other alone, which could pair
 as any two below, are a construction instead where a trigger says that one plain
-via may be wrong or crowded (run.rs, `promoted`): their joins' `cuts` differ or
-a `no_end_pads` names one alone (`Expander::asks_apart`), which one via can't
-be; or another net's contact or gate strap that a wire takes from the upper
-join's row escaping down, or from the lower one's escaping up, on their layer,
-stands within twice the layer's least width and space of where their windows
-overlap across (`Expander::crowded`), and either their windows differ across, so
-that a via each or a reach may stand outside the overlap, or the wire is the two
-alone, whose `opposing_joins_direct` may join them on their metal with no via
+via may be wrong or crowded (run.rs, `promoted`): their joins' `cuts` or
+effective `no_end_pads` releases on the via's stack differ
+(`Expander::asks_apart`), which one via can't be; or another net's contact or
+gate strap that a wire takes from the upper join's row escaping down, or from
+the lower one's escaping up, on their layer, stands within twice the layer's
+least width and space of where their windows overlap across
+(`Expander::crowded`), and either their windows differ across, so that a via
+each or a reach may stand outside the overlap, or the wire is the two alone,
+whose `opposing_joins_direct` may join them on their metal with no via
 (`aligned_m1`). A pair that a correspondence maps onto an aligned pair's plain
 via opens that pair too, in another pass of the expansion; one whose orbit still
 can't open as a site keeps its one plain via, in another pass, as its fallback's
