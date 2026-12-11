@@ -1741,6 +1741,72 @@ class KernelTest(unittest.TestCase):
                         ).failed
                     )
 
+    def test_an_abort_of_a_devices_or_a_requests_error_fails_the_session(
+        self,
+    ) -> None:
+        """With the pinned ngspice: an analysis that ngspice aborts of an
+        error that isn't a failure of the solve at its condition fails the
+        session, ngspice's own line first, and publishes nothing; the solve's
+        failures alone, a singular matrix, an iteration limit and a time step
+        too small, are recorded (`test_failed_operating_points_...`,
+        `test_an_analysis_that_ngspice_aborted_is_recorded`,
+        `test_a_merged_sessions_member_...`). A BSIM4 device whose effective
+        channel length isn't positive, which its model's setup refuses,
+        aborts the operating point of E_BADPARM (7), after `Fatal error`; a
+        deck that saves a vector that the circuit hasn't aborts it of
+        E_NOTFOUND (14), as no data is saved."""
+
+        def deck(title: str, circuit: str, saves: str) -> str:
+            return (
+                f"* {title}\n{circuit}"
+                ".control\n"
+                "set filetype=binary\n"
+                "optran 1 1 1 0 0 0\n"
+                f"save {saves}\n"
+                "destroy all\n"
+                "option reltol=1e-6\n"
+                "op\n"
+                f"write {session_testing.OUTPUT}/0_0.raw all\n"
+                "ledare_end\n"
+                ".endc\n.end\n"
+            )
+
+        for label, text, vectors, first, error in (
+            (
+                "an effective channel length that isn't positive",
+                deck(
+                    "leff",
+                    ".model nm nmos level=54 version=4.5 lint=0.3u\n"
+                    "VVD d 0 1\nVVG g 0 1\nM1 d g 0 0 nm w=1u l=0.5u\n",
+                    "v(d) v(g) i(VVD)",
+                ),
+                ("v(d)", "v(g)", "i(vvd)"),
+                "Fatal error: BSIM4v5: mosfet nm, model m1: Effective channel length <= 0\n",
+                7,
+            ),
+            (
+                "a save of a vector that the circuit hasn't",
+                deck("unsaved", "VVA a 0 1\nR1 a 0 1k\n", "v(nonexistent)"),
+                ("v(nonexistent)",),
+                "Error: no data saved for D.C. Operating point analysis; "
+                "analysis not run\n",
+                14,
+            ),
+        ):
+            with self.subTest(case=label):
+                request = _requested(text, [], [("0_0.raw", _OP)], vectors)
+                exited, _ = self.ngspice_ran(request)
+                self.assertEqual(exited, 1)
+                status, message = self.simulate(request, None, {}, 60)
+                self.assertEqual(status, 1, message)
+                self.assertTrue(message.startswith(first), message)
+                self.assertIn(
+                    "ngspice aborted the request's analysis 0, its op, of its error "
+                    f"{error}, which isn't a failure of the solve at its condition",
+                    message,
+                )
+                self.assertEqual(list(self.session.iterdir()), [])
+
     def test_a_noise_analysis_whose_operating_point_isnt_found(self) -> None:
         """With the pinned ngspice: a noise analysis whose operating point
         isn't found aborts, and each of its writes, after a `setplot` that

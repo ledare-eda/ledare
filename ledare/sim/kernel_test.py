@@ -260,7 +260,7 @@ class KernelTest(unittest.TestCase):
             "#!/bin/sh\n"
             "printf '%s' 'ledare-status: op started\n"
             "Error: The operating point could not be simulated successfully.\n"
-            "op simulation(s) aborted\nledare-status: op aborted\n"
+            "op simulation(s) aborted\nledare-status: op aborted 103\n"
             "Error during '\"'\"'write'\"'\"': no writable vector found.\n"
             "ledare-status: end\n' >&2\n"
             'printf \'Error: incomplete or empty netlist\n       or no ".plot", '

@@ -16,12 +16,18 @@
 //! each of its command, each ends `completed` or `aborted`, then writes of
 //! its own plots alone, then its end; between two analyses, a write of a
 //! capture's plot alone, as the capture's own statements go to its log. Where
-//! they don't agree the session fails. An analysis that ngspice states
-//! aborted is recorded, and what ngspice said from its start to the end of
-//! its output commands is its own: its diagnostics, which fail no session.
-//! Every analysis after the first that aborted in a reading of the circuit
-//! is recorded as having followed it, and so is each capture that the reading
-//! keeps after it; a later seed reads the circuit again.
+//! they don't agree the session fails. An analysis that ngspice aborted is
+//! recorded where the error by which it failed, which the abort's statement
+//! gives, is a failure of the solve at its condition ([`RECORDABLE`]); and
+//! then what ngspice said from its start to its outcome is its own, its
+//! diagnostics, which fail no session, and so are its words of a `write`
+//! that found nothing to write. An abort of any other error, a device's
+//! model or parameter that its setup refuses, a vector that the request
+//! can't save, or an error that ngspice doesn't state, fails the session,
+//! ngspice's own words first ([`unrecorded`]). Every analysis after the
+//! first that aborted in a reading of the circuit is recorded as having
+//! followed it, and so is each capture that the reading keeps after it; a
+//! later seed reads the circuit again.
 
 use std::collections::BTreeMap;
 
@@ -31,6 +37,29 @@ use session_buffa_proto::ledare::sim::failed_analysis::Fate;
 use waveforms_write::{ABORTED, FAILED_AFTER};
 
 use crate::{Outcome, REASON, Stated, error_line, plot_file, stated, unfinished, warning_line};
+
+/// The errors by which `doAnalyses` fails that are the solve's at its
+/// condition, which a session records (iferrmsg.h, sperror.h), each its
+/// number and its name: a matrix that is singular, as of a node that no
+/// device gives an entry of its row or column (E_SINGULAR); an iteration
+/// limit, as of an operating point that ngspice doesn't find after its
+/// gmin and source stepping, alone, a merged session's member's, or at the
+/// start or a point of an AC, noise, DC or transient analysis (E_ITERLIM);
+/// and a time step too small (E_TIMESTEP). Every other error, as a model's
+/// parameter that a device's setup refuses (E_BADPARM, 7) or a request's
+/// vector that nothing saves (E_NOTFOUND, 14), fails the session.
+pub(crate) const RECORDABLE: [(i32, &str); 3] =
+    [(102, "E_SINGULAR"), (103, "E_ITERLIM"), (106, "E_TIMESTEP")];
+
+/// Whether `line` is one by which ngspice reports a fatal error, a model's
+/// as a device's setup refuses a parameter (`IFerrorf(ERR_FATAL, ...)`,
+/// "Fatal error: BSIM4v5: mosfet nm, model m1: Effective channel length <=
+/// 0"), which no error line of ngspice's ([`error_line`]) is.
+fn fatal_line(line: &str) -> bool {
+    line.trim_start()
+        .get(..11)
+        .is_some_and(|start| start.eq_ignore_ascii_case("fatal error"))
+}
 
 /// What ngspice 47 says where a `write` finds no vector to write, as of an
 /// analysis that aborted before its plot held a point, opening no file
@@ -50,21 +79,48 @@ pub(crate) const UNFINISHED_EXIT: &str = "Error: incomplete or empty netlist\n  
 pub(crate) struct Ran<'a> {
     /// Whether it aborted; else it completed.
     pub aborted: bool,
+    /// Of an abort, the error that its statement gives, none where it
+    /// gives none.
+    pub error: Option<i32>,
     /// The deck's files that `write` stated it wrote of its plots.
     pub wrote: Vec<&'a str>,
     /// How many times ngspice said that a `write` had nothing to write
     /// ([`NOTHING_WRITTEN`]), within its output commands.
     pub nothing: usize,
     /// What ngspice said of it from its start to its outcome: each line by
-    /// which it reported an error or warned, its reason and its words that
-    /// it didn't complete it, each once, where it first said it.
+    /// which it reported an error, a fatal one too, or warned, its reason
+    /// and its words that it didn't complete it, each once, where it first
+    /// said it.
     pub said: Vec<&'a str>,
+}
+
+impl Ran<'_> {
+    /// Whether it aborted of a failure of the solve at its condition
+    /// ([`RECORDABLE`]), which the session records.
+    pub fn recordable(&self) -> bool {
+        self.aborted
+            && self
+                .error
+                .is_some_and(|error| RECORDABLE.iter().any(|(code, _)| *code == error))
+    }
+
+    /// What ngspice said of it ([`Ran::said`]), its specific lines first,
+    /// each by which it reported an error, a fatal one too, then its
+    /// warnings, its reason and its words that it didn't complete it, each
+    /// in the order in which it said them.
+    pub fn words(&self) -> String {
+        let specific = |line: &str| error_line(line) || fatal_line(line);
+        let (first, rest): (Vec<&str>, Vec<&str>) =
+            self.said.iter().copied().partition(|line| specific(line));
+        first.into_iter().chain(rest).collect::<Vec<_>>().join("\n")
+    }
 }
 
 /// ngspice's statements bound to the request's sequence: what it stated of
 /// each analysis, in the sequence's order, and of each line of its error
-/// stream, whether it lies within an aborted analysis's bounds, from its
-/// start to the end of its output commands.
+/// stream, whether it is a recordable abort's own ([`Ran::recordable`]):
+/// what ngspice said from its start to its outcome, and its words of a
+/// `write` that found nothing to write, within its output commands.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Bound<'a> {
     pub analyses: Vec<Ran<'a>>,
@@ -104,7 +160,12 @@ pub(crate) fn bind<'a>(errors: &'a str, request: &SessionRequest) -> Result<Boun
     };
     let mut found = Bound::default();
     let mut at = At::Between(0);
+    // Of the analysis that runs, where its start and its outcome are, and
+    // the lines of its output commands by which ngspice said that a write
+    // had nothing to write.
     let mut began = 0;
+    let mut ended = 0;
+    let mut nothing: Vec<usize> = Vec::new();
     for (index, line) in errors.lines().enumerate() {
         found.own.push(false);
         let Some(statement) = stated(line) else {
@@ -112,6 +173,7 @@ pub(crate) fn bind<'a>(errors: &'a str, request: &SessionRequest) -> Result<Boun
                 At::Running(_) => {
                     let ran = found.analyses.last_mut().expect("a running analysis");
                     let of_it = error_line(line)
+                        || fatal_line(line)
                         || warning_line(line)
                         || line.trim_start().starts_with(REASON)
                         || unfinished(line);
@@ -121,6 +183,7 @@ pub(crate) fn bind<'a>(errors: &'a str, request: &SessionRequest) -> Result<Boun
                 }
                 At::Output(_) if line == NOTHING_WRITTEN => {
                     found.analyses.last_mut().expect("an analysis").nothing += 1;
+                    nothing.push(index);
                 }
                 _ => {}
             }
@@ -133,6 +196,7 @@ pub(crate) fn bind<'a>(errors: &'a str, request: &SessionRequest) -> Result<Boun
                     command,
                     resumed: false,
                     outcome: Outcome::Started,
+                    ..
                 },
             ) => {
                 let Some(expected) = analyses.get(next) else {
@@ -149,6 +213,7 @@ pub(crate) fn bind<'a>(errors: &'a str, request: &SessionRequest) -> Result<Boun
                 }
                 found.analyses.push(Ran::default());
                 began = index;
+                nothing.clear();
                 At::Running(next)
             }
             (At::Between(next), Stated::Wrote(file)) if capture_plot(file) => At::Between(next),
@@ -167,9 +232,12 @@ pub(crate) fn bind<'a>(errors: &'a str, request: &SessionRequest) -> Result<Boun
                     command,
                     resumed: false,
                     outcome: outcome @ (Outcome::Completed | Outcome::Aborted),
+                    error,
                 },
             ) if command == analyses[running].command => {
                 found.analyses[running].aborted = outcome == Outcome::Aborted;
+                found.analyses[running].error = error;
+                ended = index;
                 At::Output(running)
             }
             (At::Output(running), Stated::Wrote(file)) if own_plot(running, file) => {
@@ -184,9 +252,12 @@ pub(crate) fn bind<'a>(errors: &'a str, request: &SessionRequest) -> Result<Boun
                 ));
             }
             (At::Output(running), Stated::End) => {
-                if found.analyses[running].aborted {
-                    for own in &mut found.own[began..=index] {
+                if found.analyses[running].recordable() {
+                    for own in &mut found.own[began..=ended] {
                         *own = true;
+                    }
+                    for at in &nothing {
+                        found.own[*at] = true;
                     }
                 }
                 At::Between(running + 1)
@@ -215,6 +286,34 @@ pub(crate) fn bind<'a>(errors: &'a str, request: &SessionRequest) -> Result<Boun
             named(running)
         )),
     }
+}
+
+/// Why the session fails where ngspice aborted one of the request's
+/// analyses of an error that isn't the solve's at its condition
+/// ([`RECORDABLE`]), the first such, in `bound`: ngspice's own words of it
+/// first, its specific lines leading ([`Ran::words`]), then which analysis
+/// and which error; none where every abort is recordable.
+pub(crate) fn unrecorded(request: &SessionRequest, bound: &Bound<'_>) -> Option<String> {
+    let (at, ran) = bound
+        .analyses
+        .iter()
+        .enumerate()
+        .find(|(_, ran)| ran.aborted && !ran.recordable())?;
+    let error = match ran.error {
+        Some(error) => format!("its error {error}"),
+        None => "no error that it states".to_string(),
+    };
+    let set: Vec<String> = RECORDABLE
+        .iter()
+        .map(|(code, name)| format!("{name}, {code}"))
+        .collect();
+    Some(format!(
+        "{}\nngspice aborted the request's analysis {at}, its {}, of {error}, which isn't a \
+         failure of the solve at its condition ({}), so the session fails",
+        ran.words(),
+        request.analyses[at].command,
+        set.join("; ")
+    ))
 }
 
 /// What became of a plot of the request that is a failed analysis's or
@@ -265,7 +364,7 @@ pub(crate) fn recorded(request: &SessionRequest, bound: &Bound<'_>, log: &str) -
     // Of each reading, the position of the first analysis that aborted in
     // it.
     let mut aborts: BTreeMap<u32, usize> = BTreeMap::new();
-    let words = |at: usize| bound.analyses[at].said.join("\n");
+    let words = |at: usize| bound.analyses[at].words();
     let mut captures = request.captures.iter().peekable();
     let mut capture = |found: &mut Recorded, aborts: &BTreeMap<u32, usize>, before: usize| {
         while let Some(next) = captures.next_if(|next| next.follows as usize <= before) {

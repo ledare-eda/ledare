@@ -257,20 +257,27 @@ missing nodes and counting any remaining ones), rejects non-finite iterates
 (`±inf` or `NaN`), and, with the default `gshunt` of 0 that Ledare's decks use,
 does not leak a diagonal `gmin` shunt after source stepping. When an analysis a
 request asks for cannot find a DC solution through direct Newton iteration, gmin
-stepping or source stepping, the session fails. A transient-settled endpoint is
-not a DC solution: on a circuit with no steady DC state, a short transient stops
-at an arbitrary voltage that depends on capacitances and step length and can
-produce fabricated currents or start a transient volts away from steady state.
+stepping or source stepping, ngspice aborts it, and the solve publishes the
+session with a record of the failure
+([When an analysis doesn't complete](#when-an-analysis-doesnt-complete)). A
+transient-settled endpoint is not a DC solution: on a circuit with no steady DC
+state, a short transient stops at an arbitrary voltage that depends on
+capacitances and step length and can produce fabricated currents or start a
+transient volts away from steady state.
 
-When an operating point fails for an analysis a request asks for, the session
-fails with ngspice's reported error line (for example
+When an operating point fails for an analysis a request asks for, ngspice aborts
+the analysis, of an iteration limit or, of a node with no matrix entry in its
+row or column, a singular matrix, and the solve publishes the session with a
+record of the failure: ngspice's reported error line (for example
 `Error: circuit node <name> has no matrix entry in its ...` at setup, or
-`Error: The operating point could not be simulated successfully.`) and the tail
-of ngspice's log. ngspice's own output in the log — its `Last Node Voltages`
-table and `Warning: singular matrix` messages — shows where it stopped, with the
-caveat that `Last Node Voltages` reflects ngspice's last attempt, which may be
-source stepping near zero supply and so may not name the nets that have no DC
-path.
+`Error: The operating point could not be simulated successfully.`) first, then
+its other words of the analysis, and the tail of ngspice's log. The record is
+cached, as any result is, and the pool's build goes on: the check fails at each
+condition whose call reads the failed analysis, in those words, and measures the
+others. ngspice's own output in the log — its `Last Node Voltages` table and
+`Warning: singular matrix` messages — shows where it stopped, with the caveat
+that `Last Node Voltages` reflects ngspice's last attempt, which may be source
+stepping near zero supply and so may not name the nets that have no DC path.
 
 By contrast, the post-analysis operating-point capture (`op` run after a seed's
 analyses, redirected to `ledare_capture.log`) can fail to converge without
@@ -298,14 +305,24 @@ solver records an analysis that ngspice aborted in its session's result and
 writes the session whole, so that the pool's build goes on, and the record is
 cached as any result is:
 
+- **Which aborts are recorded.** Those of a failure of the solve at its
+  condition, by the error that ngspice states the analysis failed of: an
+  iteration limit, as of an operating point that it doesn't find, alone, of a
+  merged session's member or at the start or a point of an AC, noise, DC or
+  transient analysis; a time step too small; and a singular matrix, as of a node
+  that no device gives an entry. An abort of any other error, as a device's
+  model parameter that its setup refuses ("Fatal error: BSIM4v5: ... Effective
+  channel length \<= 0") or a saved vector that the circuit hasn't ("analysis
+  not run"), fails the session, and its action, in ngspice's words, its own line
+  first.
 - **What is recorded.** The analysis that aborted, by its plots, with ngspice's
-  words of it and the end of its log. Every analysis after it in the same
-  reading of the circuit, and the operating point that the reading keeps after
-  its analyses, are recorded as having followed it, as nothing shows that what
-  ngspice computed after an abort is sound: in a merged session of several
-  operating points, as after layout, one that isn't found takes those after it.
-  Each Monte Carlo seed reads the circuit again, so a later seed stands, as it
-  would in a session of its own.
+  words of it, its error lines first, and the end of its log. Every analysis
+  after it in the same reading of the circuit, and the operating point that the
+  reading keeps after its analyses, are recorded as having followed it, as
+  nothing shows that what ngspice computed after an abort is sound: in a merged
+  session of several operating points, as after layout, one that isn't found
+  takes those after it. Each Monte Carlo seed reads the circuit again, so a
+  later seed stands, as it would in a session of its own.
 - **Its plots.** Each plot of a failed analysis holds the rows that ngspice
   stored of it, a transient's up to where it stopped, and a mark in its
   metadata. It holds no rows where ngspice wrote none, as of an operating point
@@ -319,15 +336,16 @@ cached as any result is:
   Only a look reads what a failed analysis stored
   ([looks.md](looks.md#the-tables)).
 - **What still fails the session**, and its action, which Bazel caches no
-  failure of: an analysis that ngspice didn't start, or interrupted, any
-  `resume`, an error that ngspice prints outside an aborted analysis and its
-  output commands, a plot that is missing or doesn't read, an exit that isn't
-  the last analysis's, and a deadline. Ledare's decks don't pause or resume
-  analyses, and the kernel runs a deck of the compiler's commands alone: one
-  with any other, such as `stop`, `resume`, `shell`, or a redirection but the
-  operating-point capture's, fails before ngspice runs, naming the command. The
-  kernel goes by what the bundled ngspice states of each analysis, not by its
-  words, so a title that holds them fails nothing.
+  failure of: an abort of an error that isn't the solve's, an analysis that
+  ngspice didn't start, or interrupted, any `resume`, an error that ngspice
+  prints outside what it says of a recorded abort, a plot that is missing or
+  doesn't read, an exit that isn't the last analysis's, and a deadline. Ledare's
+  decks don't pause or resume analyses, and the kernel runs a deck of the
+  compiler's commands alone: one with any other, such as `stop`, `resume`,
+  `shell`, or a redirection but the operating-point capture's, fails before
+  ngspice runs, naming the command. The kernel goes by what the bundled ngspice
+  states of each analysis, not by its words, so a title that holds them fails
+  nothing.
 
 A call of a seed's transient that aborted gives ngspice's words as its error:
 

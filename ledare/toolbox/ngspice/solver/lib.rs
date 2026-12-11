@@ -1456,11 +1456,15 @@ enum Stated<'a> {
     Wrote(&'a str),
     /// An analysis that a command ran ended so, or, `resumed`, a `resume`
     /// of one that ngspice interrupted; of an analysis, the command, as
-    /// ngspice names it (`tran`).
+    /// ngspice names it (`tran`); and, of an abort, the error by which
+    /// `doAnalyses` failed, `ledare-status: tran aborted 106`, 0 where the
+    /// command failed before it ran the analysis, none where ngspice states
+    /// no error.
     Ended {
         command: &'a str,
         resumed: bool,
         outcome: Outcome,
+        error: Option<i32>,
     },
     /// The output commands of an analysis ended: the deck ran `ledare_end`
     /// (`deck_words::ENDED`), `ledare-status: end`.
@@ -1484,6 +1488,15 @@ fn stated(line: &str) -> Option<Stated<'_>> {
         });
     }
     let (command, outcome) = rest.split_once(' ')?;
+    // An abort's error, a number as C's `%d` writes one.
+    let (outcome, error) = match outcome.split_once(' ') {
+        Some(("aborted", code)) => {
+            let error: i32 = code.parse().ok()?;
+            (code == error.to_string()).then_some(("aborted", Some(error)))?
+        }
+        Some(_) => return None,
+        None => (outcome, None),
+    };
     let outcome = match outcome {
         "started" => Outcome::Started,
         "completed" => Outcome::Completed,
@@ -1497,6 +1510,7 @@ fn stated(line: &str) -> Option<Stated<'_>> {
         command,
         resumed: rest.starts_with("resume "),
         outcome,
+        error,
     })
 }
 
@@ -2313,6 +2327,11 @@ fn simulated(
             ));
         }
     };
+    // An analysis that ngspice aborted of an error that isn't the solve's at
+    // its condition fails the session, in ngspice's words.
+    if let Some(why) = record::unrecorded(request, &bound) {
+        return failed(format!("{why}\n{log}"));
+    }
     // ngspice exits by its last analysis's `sim_status`: where that one
     // aborted, 1, after its words of a batch that ran nothing, which are
     // that abort's.

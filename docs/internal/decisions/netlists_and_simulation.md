@@ -1284,6 +1284,36 @@ timeout (a build action that fails fails its test to build, whatever ends it);
 writing a result that says so, for the test to report (it would cache the
 failure).
 
+**A solve program records in its session's result only a failure of the solve at
+a condition, which the circuit's at that condition is, and fails its action on
+any other: of the ngspice simulator's, an analysis that ngspice aborted of a
+singular matrix, an iteration limit or a time step too small, by the error that
+ngspice states it failed of, never by where its words fall in its log.** A
+recorded failure is cached as any result is, and the call that reads it fails at
+its condition while the pool's other calls go on (proposals/looks.md, step 12);
+so it must be the circuit's at that condition, the same of any build, and
+nothing that a request, a model or a machine got wrong. The ngspice simulator's
+kernel records an abort of E_SINGULAR (102), as of a node that no device gives
+an entry in its row or column; E_ITERLIM (103), as of an operating point that
+ngspice doesn't find after its gmin and source stepping, alone, a merged
+session's member's after layout, or at the start or a point of an AC, noise, DC
+or transient analysis; and E_TIMESTEP (106), a transient whose step falls too
+small. An abort of any other error fails the session, ngspice's own line first:
+a device's model parameter that its setup refuses (E_BADPARM, as a BSIM4
+device's effective channel length that isn't positive), a saved vector that the
+circuit hasn't (E_NOTFOUND, "analysis not run"), or an error that ngspice states
+none of (ledare/toolbox/ngspice/docs/decisions.md, "A session records an
+analysis that ngspice aborted of a failure of the solve ..."). The set grows
+only where a test shows that ngspice's error is the circuit's at its condition
+(proposals/looks.md, open question 1). *Rejected:* every abort recorded, and
+every line that ngspice printed between an aborted analysis's start and the end
+of its output commands taken for the abort's own (the first version of step 12:
+it recorded and cached a BSIM4 device's setup error and a save that the circuit
+hadn't as the circuit's, its words leading with ngspice's generic
+`doAnalyses: ...` and dropping the `Fatal error` line that said what failed);
+the abort's cause read of ngspice's words (a model or a deck can print words,
+and ngspice words one error otherwise where an analysis sets its own message).
+
 **In-process callers drive a PDK's two programs through a driver in Rust,
 `sim_driver`, which the framework's decode extension binds for kernel.py.** A
 call answered alone (data_run.py), measured.py, the testing facade and Ledare's

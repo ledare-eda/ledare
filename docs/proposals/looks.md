@@ -635,18 +635,25 @@ data out of a session that failed.
 ### What the solve program writes
 
 - **Which failures.** The bundled ngspice states on its error stream when an
-  analysis starts and what became of it. Where it states that one aborted, the
-  kernel records it and exits 0. An analysis whose operating point isn't found
-  is such an abort and is recorded as one: after layout it is the failure that a
-  block meets most, and step 12 isn't done until a merged session's is recorded.
-  The kernel's test of its diagnostics holds a fixture of one whose statement is
-  `op aborted`; what ngspice states of a merged session's is for the step to
-  run. Each of ngspice's other errors stays its action's failure until it is
-  shown to be the circuit's ([open questions](#open-questions)), an analysis
-  that started and has no outcome among them. So do a deadline, a machine's
-  fault, a caller's mistake, a deck command that the kernel refuses, an analysis
-  interrupted or resumed, and output that the kernel can't read. None of those
-  is cached.
+  analysis starts and what became of it, and of an abort, the error by which it
+  failed. Where it states that one aborted of a failure of the solve at its
+  condition, the kernel records it and exits 0: a singular matrix (E_SINGULAR),
+  an iteration limit (E_ITERLIM) and a time step too small (E_TIMESTEP), the
+  errors that step 12 found of each abort of the circuit's. An analysis whose
+  operating point isn't found is such an abort, of its iteration limit, and is
+  recorded as one: after layout it is the failure that a block meets most, and a
+  merged session's member's states `op aborted 103` as a session of its own
+  does. Which abort is recorded goes by what ngspice says failed, never by where
+  its words fall: an abort of any other error fails the action, ngspice's own
+  line first, as a device's model parameter that its setup refuses (E_BADPARM)
+  and a saved vector that the circuit hasn't (E_NOTFOUND), which the first
+  version of step 12, recording every abort and taking every line within its
+  bounds for its own, recorded and cached as the circuit's. Each of ngspice's
+  other errors stays its action's failure until it is shown to be the circuit's
+  ([open questions](#open-questions)), an analysis that started and has no
+  outcome among them. So do a deadline, a machine's fault, a caller's mistake, a
+  deck command that the kernel refuses, an analysis interrupted or resumed, and
+  output that the kernel can't read. None of those is cached.
 - **Which analysis.** A request lists its plots' files, which isn't the order
   that its deck runs in: a deck runs seed by seed, a merged one runs its members
   within each shared part, and a noise analysis writes two files. So the compile
@@ -1246,18 +1253,22 @@ alone: they read every completed check's figures and waveforms.
     and the statement that ends each one's output commands; the record in a
     session's result, by its analyses' plots, and the mark in a plot, written
     and read, with the block's and the PDK's keys in a look's plot files; the
-    kernel binding ngspice's statements to the sequence, taking a recorded
-    abort's error lines and exit for its own, recording an aborted analysis and
-    exiting 0; an operating point that isn't found, of a merged session after
-    layout; the in-process error; the solve contract and the plot's rule. Tests
-    of a last or only abort, an abort that writes no plot, a noise analysis
-    whose operating point fails, a `write` that gives another plot than its
-    analysis's, a `write` that fails within an abort's bounds and a capture's
-    error just outside them, each still the action's failure, a merged request
-    of several seeds with a failed seed between two that complete, a later
-    member's and a capture's `failed after` found through the index, and an
-    activity that aborts before what it stored. Leg 5 and the second half of leg
-    6\. Every session simulates again once.
+    kernel binding ngspice's statements to the sequence, recording an analysis
+    that ngspice aborted of a failure of the solve at its condition, by the
+    error that ngspice states (E_SINGULAR, E_ITERLIM, E_TIMESTEP), taking its
+    words and its exit for its own, and exiting 0, and failing an abort of any
+    other error in ngspice's words, its own line first; an operating point that
+    isn't found, of a merged session after layout; the in-process error; the
+    solve contract and the plot's rule. Tests of a last or only abort, an abort
+    that writes no plot, a noise analysis whose operating point fails, a `write`
+    that gives another plot than its analysis's, a `write` that fails within an
+    abort's bounds and a capture's error just outside them, each still the
+    action's failure, a merged request of several seeds with a failed seed
+    between two that complete, a later member's and a capture's `failed after`
+    found through the index, an activity that aborts before what it stored, and
+    a BSIM4 device's setup error and a save that the circuit hasn't, each the
+    action's failure. Leg 5 and the second half of leg 6. Every session
+    simulates again once.
 13. **Expressions.** A column's evaluator over rows and complex values; formulas
     and labels; `phase`, `real` and `imag`. Leg 4.
 14. **Looks and sweeps checked in.** A variant's layout targets and tables
@@ -1370,10 +1381,13 @@ second half stays (12).
 ## Open questions
 
 1. **Which of ngspice's other errors are a circuit's.** An analysis that it
-   states aborted is, an operating point that isn't found among them. What
-   `not-started` is said of, and what a start with no outcome means, weren't
-   read. Each is recorded once a test shows what ngspice does, and fails its
-   action until then.
+   states aborted of a singular matrix, an iteration limit or a time step too
+   small is, an operating point that isn't found among them (step 12); an abort
+   of another error, as a model parameter that a device's setup refuses or a
+   save that the circuit hasn't, isn't. What `not-started` is said of, what a
+   start with no outcome means, and whether any other error of `doAnalyses` is
+   ever the circuit's, weren't read. Each is recorded once a test shows what
+   ngspice does, and fails its action until then.
 2. **Whether a project that builds no look fetches PyArrow's wheel.** It
    doesn't, so PyArrow is in Ledare's one lock (answered by step 5). The pip
    hub, `@pypi`, is a repository of aliases, and each wheel is a repository of

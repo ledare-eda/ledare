@@ -17,7 +17,9 @@ use session_buffa_proto::ledare::sim::FailedAnalysis;
 use session_buffa_proto::ledare::sim::failed_analysis::Fate;
 use waveforms_write::{ABORTED as MARK_ABORTED, FAILED_AFTER};
 
-use crate::record::{Marked, Ran, UNFINISHED_EXIT, bind, recorded};
+use crate::record::{
+    Marked, NOTHING_WRITTEN, RECORDABLE, Ran, UNFINISHED_EXIT, bind, recorded, unrecorded,
+};
 
 /// What the pinned ngspice printed on its error stream of an operating
 /// point that it didn't find, as of a merged session's member, a circuit
@@ -37,18 +39,49 @@ const OP_ABORTED: &str = "ledare-status: op started\n\
     doAnalyses: iteration limit reached\n\
     \n\
     op simulation(s) aborted\n\
-    ledare-status: op aborted\n\
+    ledare-status: op aborted 103\n\
     Warning from checkvalid: vector a is not available or has zero length.\n\
     Error during 'write': no writable vector found.\n\
     ledare-status: end\n";
 
-/// The words of `OP_ABORTED` that the record keeps.
-const OP_WORDS: &str = "Warning: Dynamic gmin stepping failed\n\
+/// What ngspice said of `OP_ABORTED`'s analysis, in its order.
+const OP_SAID: &str = "Warning: Dynamic gmin stepping failed\n\
     Warning: True gmin stepping failed\n\
     Warning: source stepping failed\n\
     Error: The operating point could not be simulated successfully.\n\
     doAnalyses: iteration limit reached\n\
     op simulation(s) aborted";
+
+/// The words of `OP_ABORTED` that the record keeps: its error first.
+const OP_WORDS: &str = "Error: The operating point could not be simulated successfully.\n\
+    Warning: Dynamic gmin stepping failed\n\
+    Warning: True gmin stepping failed\n\
+    Warning: source stepping failed\n\
+    doAnalyses: iteration limit reached\n\
+    op simulation(s) aborted";
+
+/// What the pinned ngspice printed of an operating point whose BSIM4 device
+/// has an effective channel length that isn't positive, which its setup
+/// refuses (E_BADPARM, 7), and of its write, of the constants' plot.
+const BADPARM_ABORTED: &str = "ledare-status: op started\n\
+    Fatal error: BSIM4v5: mosfet nm, model m1: Effective channel length <= 0\n\
+    doAnalyses: no such parameter on this device or parameter is missing\n\
+    \n\
+    op simulation(s) aborted\n\
+    ledare-status: op aborted 7\n\
+    ledare-status: write ./0_0.raw\n\
+    ledare-status: end\n";
+
+/// What the pinned ngspice printed of an operating point of a deck that
+/// saves a vector that the circuit hasn't (E_NOTFOUND, 14).
+const NOTFOUND_ABORTED: &str = "ledare-status: op started\n\
+    Error: no data saved for D.C. Operating point analysis; analysis not run\n\
+    doAnalyses: not found\n\
+    \n\
+    op simulation(s) aborted\n\
+    ledare-status: op aborted 14\n\
+    ledare-status: write ./0_0.raw\n\
+    ledare-status: end\n";
 
 /// What the pinned ngspice printed of a transient whose step fell too
 /// small, and of its write of the plot cut short.
@@ -57,7 +90,7 @@ const TRAN_ABORTED: &str = "ledare-status: tran started\n\
     \n\
     \n\
     tran simulation(s) aborted\n\
-    ledare-status: tran aborted\n\
+    ledare-status: tran aborted 106\n\
     ledare-status: write ./0_0.raw\n\
     ledare-status: end\n";
 
@@ -79,7 +112,7 @@ const NOISE_ABORTED: &str = "ledare-status: noise started\n\
     doAnalyses: iteration limit reached\n\
     \n\
     noise simulation(s) aborted\n\
-    ledare-status: noise aborted\n\
+    ledare-status: noise aborted 103\n\
     Warning: No previous plot is available. Plot remains unchanged (const).\n\
     ledare-status: write ./0_0.raw\n\
     Warning: No next plot is available. Plot remains unchanged (const).\n\
@@ -165,14 +198,32 @@ fn an_operating_point_that_isnt_found_is_bound_and_its_diagnostics_are_its_own()
         bound.analyses,
         vec![Ran {
             aborted: true,
+            error: Some(103),
             wrote: Vec::new(),
             nothing: 1,
-            said: OP_WORDS.lines().collect(),
+            said: OP_SAID.lines().collect(),
         }]
     );
-    // Every line of it is the abort's own, from its start to the end of its
-    // output commands.
-    assert_eq!(bound.own, vec![true; OP_ABORTED.lines().count()]);
+    assert!(bound.analyses[0].recordable());
+    assert_eq!(unrecorded(&request, &bound), None);
+    // What ngspice said from its start to its outcome is the abort's own,
+    // and its words of a write that found nothing to write; not the
+    // write's warning, nor the end.
+    let own: Vec<usize> = (0..bound.own.len()).filter(|at| bound.own[*at]).collect();
+    let lines: Vec<&str> = OP_ABORTED.lines().collect();
+    let outcome = lines
+        .iter()
+        .position(|line| *line == "ledare-status: op aborted 103")
+        .unwrap();
+    let nothing = lines
+        .iter()
+        .position(|line| *line == NOTHING_WRITTEN)
+        .unwrap();
+    assert_eq!(
+        own,
+        (0..=outcome).chain([nothing]).collect::<Vec<_>>(),
+        "{lines:?}"
+    );
     let record = recorded(&request, &bound, "the log");
     assert_eq!(
         record.marked,
@@ -192,6 +243,69 @@ fn an_operating_point_that_isnt_found_is_bound_and_its_diagnostics_are_its_own()
             ..Default::default()
         }]
     );
+}
+
+#[test]
+fn an_abort_of_an_error_that_isnt_the_solves_is_no_record_and_says_ngspices_words_first() {
+    // The solve's failures at its condition alone are recorded: a singular
+    // matrix, an iteration limit and a time step too small.
+    assert_eq!(
+        RECORDABLE,
+        [(102, "E_SINGULAR"), (103, "E_ITERLIM"), (106, "E_TIMESTEP")]
+    );
+    let request = sequence_of(
+        &[("0_0.raw", "operating point", "op")],
+        vec![analysis("op", &[0], 0, 0, 0)],
+        Vec::new(),
+    );
+    let tail = "\nngspice aborted the request's analysis 0, its op, of";
+    let set = ", which isn't a failure of the solve at its condition (E_SINGULAR, 102; \
+               E_ITERLIM, 103; E_TIMESTEP, 106), so the session fails";
+    for (errors, why) in [
+        (
+            BADPARM_ABORTED.to_string(),
+            format!(
+                "Fatal error: BSIM4v5: mosfet nm, model m1: Effective channel length <= 0\n\
+                 doAnalyses: no such parameter on this device or parameter is missing\n\
+                 op simulation(s) aborted{tail} its error 7{set}"
+            ),
+        ),
+        (
+            NOTFOUND_ABORTED.to_string(),
+            format!(
+                "Error: no data saved for D.C. Operating point analysis; analysis not run\n\
+                 doAnalyses: not found\nop simulation(s) aborted{tail} its error 14{set}"
+            ),
+        ),
+        // An abort that ngspice states no error of, as an ngspice without
+        // the patch's error would.
+        (
+            OP_ABORTED.replace("op aborted 103", "op aborted"),
+            format!("{OP_WORDS}{tail} no error that it states{set}"),
+        ),
+        // Of an error that the command failed of before it ran the
+        // analysis.
+        (
+            OP_ABORTED.replace("op aborted 103", "op aborted 0"),
+            format!("{OP_WORDS}{tail} its error 0{set}"),
+        ),
+    ] {
+        let bound = bind(&errors, &request).unwrap();
+        assert!(!bound.analyses[0].recordable());
+        // None of what ngspice said is an abort's own.
+        assert!(bound.own.iter().all(|own| !own));
+        assert_eq!(unrecorded(&request, &bound), Some(why));
+    }
+    // Statements of an abort's error that ngspice doesn't write are none.
+    for line in [
+        "ledare-status: op aborted 103 ",
+        "ledare-status: op aborted +103",
+        "ledare-status: op aborted 0103",
+        "ledare-status: op aborted x",
+        "ledare-status: op completed 103",
+    ] {
+        assert_eq!(crate::stated(line), None, "{line}");
+    }
 }
 
 #[test]
@@ -716,6 +830,70 @@ fn a_write_that_fails_within_an_abort_or_an_error_just_outside_it_fails_the_sess
         matches!(
             &found,
             Err(Error::Failed(why)) if why.starts_with("ngspice reported an error: Error: no such vector")
+        ),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn an_abort_of_a_devices_or_a_requests_error_fails_the_session_in_ngspices_words() {
+    // ngspice aborts the operating point and exits 1, after its words of a
+    // batch that ran nothing, as of an abort that it records; the session
+    // fails, ngspice's own line first, and publishes nothing.
+    let request = sequence_of(
+        &[
+            ("0_0.raw", "operating point", "op"),
+            ("0_op.raw", "operating point", "capture"),
+        ],
+        vec![analysis("op", &[0], 0, 0, 0)],
+        vec![capture(1, 0, 0, 0, 1)],
+    );
+    for (label, aborted, first) in [
+        (
+            "record-badparm",
+            BADPARM_ABORTED,
+            "Fatal error: BSIM4v5: mosfet nm, model m1: Effective channel length <= 0\n",
+        ),
+        (
+            "record-notfound",
+            NOTFOUND_ABORTED,
+            "Error: no data saved for D.C. Operating point analysis; analysis not run\n",
+        ),
+    ] {
+        let (found, session) = ran(
+            label,
+            &request,
+            &[
+                ("0_0.raw", constants()),
+                ("0_op.raw", plot_of("Operating Point", 0.25)),
+            ],
+            &format!("{aborted}ledare-status: write ./0_op.raw\n{UNFINISHED_EXIT}"),
+            1,
+        );
+        assert!(
+            matches!(&found, Err(Error::Failed(why)) if why.starts_with(first)),
+            "{label}: {found:?}"
+        );
+        assert_eq!(listed(&session), Vec::<String>::new(), "{label}");
+    }
+    // An error within a recordable abort's output commands but its words
+    // of a write that found nothing to write is no abort's.
+    let written = OP_ABORTED.replace(
+        "Error during 'write': no writable vector found.\n",
+        "Error during 'write': no writable vector found.\nError: no such vector v(x)\n",
+    );
+    let (found, _) = ran(
+        "record-output-error",
+        &request,
+        &[("0_op.raw", plot_of("Operating Point", 0.25))],
+        &format!("{written}ledare-status: write ./0_op.raw\n{UNFINISHED_EXIT}"),
+        1,
+    );
+    assert!(
+        matches!(
+            &found,
+            Err(Error::Failed(why))
+                if why.starts_with("ngspice reported an error: Error: no such vector v(x)\n")
         ),
         "{found:?}"
     );

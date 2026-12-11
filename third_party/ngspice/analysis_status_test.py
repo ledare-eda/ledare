@@ -3,7 +3,8 @@
 
 """A regression test of analysis_status.patch: with LEDARE_STATUS set, ngspice
 states on its error stream that each analysis and each `resume` started, how
-each ended, each file that `write` wrote a plot to, and the end of an
+each ended, an abort with the error by which its analysis failed, each
+file that `write` wrote a plot to, and the end of an
 analysis's output commands where a deck runs `ledare_end`, in the order
 that it ran them, and sends a command's own to the file that its messages go
 to (`op >& <file>`); without it, it states none, and `ledare_end` does
@@ -67,7 +68,8 @@ _STATED = [
     "ledare-status: write ./0.raw",
     "ledare-status: end",
     "ledare-status: tran started",
-    "ledare-status: tran aborted",
+    # The error by which `doAnalyses` failed: E_TIMESTEP, 106.
+    "ledare-status: tran aborted 106",
     "ledare-status: write ./1.raw",
     "ledare-status: end",
     "ledare-status: tran started",
@@ -153,6 +155,43 @@ class AnalysisStatusTest(unittest.TestCase):
             ran.stderr,
         )
         self.assertIn("Note: run starting", ran.stderr)
+
+    def test_an_abort_states_the_error_by_which_its_analysis_failed(self) -> None:
+        """An abort's statement gives the error by which `doAnalyses` failed:
+        an operating point that ngspice doesn't find, of a node that a
+        behavioural source holds at no DC solution, its iteration limit
+        (E_ITERLIM, 103); one of a deck that saves a vector that the circuit
+        hasn't, as no data is saved (E_NOTFOUND, 14)."""
+        for label, circuit, saves, error in (
+            (
+                "an iteration limit",
+                "V1 a 0 1\nR1 a 0 1k\n"
+                "B1 bad 0 V = (v(a) > 0.4) ? ((v(bad) > 0) ? -1 : 1) : 0\n"
+                "R2 bad 0 1k\n",
+                "v(a) v(bad)",
+                103,
+            ),
+            ("nothing saved", "V1 a 0 1\nR1 a 0 1k\n", "v(nonexistent)", 14),
+        ):
+            with self.subTest(case=label):
+                ran, _ = self.ran(
+                    True,
+                    f"an abort\n{circuit}.control\nset filetype=binary\n"
+                    f"optran 1 1 1 0 0 0\nsave {saves}\nop\nledare_end\n.endc\n.end\n",
+                )
+                self.assertEqual(
+                    [
+                        line
+                        for line in ran.stderr.splitlines()
+                        if line.startswith("ledare-status:")
+                    ],
+                    [
+                        "ledare-status: op started",
+                        f"ledare-status: op aborted {error}",
+                        "ledare-status: end",
+                    ],
+                    ran.stderr,
+                )
 
     def test_without_ledare_status_ngspice_states_nothing(self) -> None:
         ran, captured = self.ran(False)
