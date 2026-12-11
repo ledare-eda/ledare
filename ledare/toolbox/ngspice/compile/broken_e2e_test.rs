@@ -234,6 +234,7 @@ fn the_compiled_break_on_ngspice_gives_the_nodal_matrix_loop_gain() {
         &nominal(),
         &[analysis],
         &[],
+        &[],
         Some(&probe),
         false,
         None,

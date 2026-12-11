@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+slow = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1"))
+
+look(
+    queries = {
+        "tail": query(
+            simulate = [bench().decisions],
+            conditions = slow,
+            columns = [v("clk"), v("outp"), v("outn"), v("DUT/tail")],
+            doc = """
+                What the tail did at ss, 125 degC and a common mode of 0.8 of the supply, in a pool
+                of the look's own: the decisions' type doesn't probe it, so the look saves it, and
+                its transient is a session that the check doesn't plan.
+            """,
+        ),
+        "checked": query(
+            test = "decisions",
+            where = slow,
+            columns = [v("clk"), v("outp"), v("outn")],
+            doc = "The same call as the check simulated it, without the save.",
+        ),
+    },
+)

@@ -23,13 +23,14 @@ use quantity::evaluator::Value;
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::model::{Bench, Spec};
 use spec_format::{
-    Expanded, FileDescriptorSet, Formulas, MeasurementType, TypeRole, Values, read_bench, read_spec,
+    Expanded, FileDescriptorSet, Formulas, MeasurementType, Owned, TypeRole, Values, read_bench,
+    read_spec,
 };
 
 use crate::BlockUnderTest;
 use crate::compile;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve, supply_cap};
-use crate::plan::{Check, PlannedType, checked, needs_layout, plan, plan_kept, simulated};
+use crate::plan::{Check, Own, PlannedType, checked, needs_layout, plan, plan_kept, simulated};
 use crate::scope::{Messages, Scope, evaluated};
 use crate::testbench::{GROUND, built, module_hash, problems};
 
@@ -916,7 +917,10 @@ fn planned_kept(
             unsimulated: &[],
             defers_layout: false,
         },
-        kept,
+        &Own {
+            seeds: kept.clone(),
+            ..Own::default()
+        },
     )
 }
 
@@ -2640,6 +2644,135 @@ fn a_search_needs_its_stages_of_the_schedule() {
         ["open/0/open: probe requires 3 stages; BUILD allocates 2"]
     );
     assert!(planned(tests, &types, 3, &unsimulated).is_ok());
+}
+
+/// A pool of a look's own (`plan_kept`; proposals/looks.md, step 9): of an
+/// instance that the look alters, what it writes reads the look's formulas,
+/// the lowered spec's, and what it keeps the bench's, each at the call's
+/// condition; and each call's compile inputs carry the nets that its test
+/// saves, where a check's carry none.
+#[test]
+fn a_looks_instance_reads_its_formulas_and_its_calls_save_its_nets() {
+    let types = [probe(false)];
+    let pool = pool();
+    let messages = messages(&pool);
+    // open_gain, its fixture's level and its start replaced by a look that
+    // names them by its own formulas, which the bench lacks.
+    let held = read_bench(
+        r#"
+bench(
+    measurements = {
+        "low": probe(testbench(open, level = quarter), output = "out", start = start_of),
+    },
+)
+"#,
+    )
+    .expect("the instance reads");
+    let mut bench = read_bench(BENCH).expect("the bench reads");
+    let mut instance = held.measurements[0].clone();
+    instance.name = "own.low".to_string();
+    bench.measurements.push(instance);
+    let mut spec = read_spec(
+        r#"
+quarter = condition().vdd / 8
+start_of = q("2 kHz")
+
+spec(
+    no_dc_state = "none",
+    no_activity = "none",
+    no_steering = "none",
+    tests = {
+        "own": test(
+            measures = [low := bench().open_gain],
+            expect = [at_least(low.gain, q("1 V/V"), label = "gain")],
+        ),
+    },
+)
+"#,
+    )
+    .expect("the spec reads");
+    spec.tests[0].measures[0]
+        .instance
+        .get_or_insert_default()
+        .name = "own.low".to_string();
+    let block = block();
+    let check = Check {
+        bench: &bench,
+        spec: &spec,
+        bench_file: "test.bench",
+        spec_file: "test.look",
+        pool,
+        types: &types,
+        block: &block,
+        messages: &messages,
+        stages: 1,
+        unsimulated: &[],
+        defers_layout: false,
+    };
+    let own = Own {
+        saves: BTreeMap::from([("own".to_string(), vec!["DUT/tail".to_string()])]),
+        owned: BTreeMap::from([(
+            "own.low".to_string(),
+            Owned {
+                arguments: ["start".to_string()].into_iter().collect(),
+                parameters: ["level".to_string()].into_iter().collect(),
+                ..Owned::default()
+            },
+        )]),
+        ..Own::default()
+    };
+    let planned = plan_kept(&check, &own).expect("plans");
+    let inputs = &planned["probe"].compile_inputs;
+    let [call] = inputs.calls.as_slice() else {
+        panic!("one call: {:?}", inputs.calls);
+    };
+    assert_eq!(call.id, "own/0/low/0");
+    assert_eq!(call.saves, ["DUT/tail"]);
+    // The level, the look's quarter of the nominal 1.8 V, over 2 ohm.
+    let package = inputs.fixtures[&call.fixture]
+        .testbench
+        .as_option()
+        .expect("a package");
+    let top = package
+        .modules
+        .iter()
+        .find(|m| m.name == package.top)
+        .expect("its top");
+    let vin = netlist(top)
+        .devices
+        .iter()
+        .find(|device| device.name == "VIN")
+        .expect("VIN");
+    let Some(device::Kind::CurrentSource(source)) = &vin.kind else {
+        panic!("VIN is no current source");
+    };
+    assert_eq!(
+        source.value.as_option().map(|v| v.dc),
+        Some(1.8 / 8.0 / 2.0)
+    );
+    // Of the bench's own formulas alone, the look's names read nothing.
+    let errors = plan_kept(
+        &check,
+        &Own {
+            owned: BTreeMap::new(),
+            ..own.clone()
+        },
+    )
+    .expect_err("refused");
+    assert!(
+        errors.iter().any(|why| why.contains("quarter")),
+        "{errors:?}"
+    );
+    // A check's calls save nothing.
+    let checked = plan_kept(
+        &check,
+        &Own {
+            saves: BTreeMap::new(),
+            ..own
+        },
+    )
+    .expect("plans");
+    assert!(checked["probe"].compile_inputs.calls[0].saves.is_empty());
 }
 
 #[test]

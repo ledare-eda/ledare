@@ -1,0 +1,40 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "warmer": query(
+            simulate = [warm := altered(bench().current, at = pvt(temperature = 40))],
+            columns = [v("a"), i("VA")],
+            doc = """
+                The resistor's current at the nominal condition, measured at 40 degC by the bench's
+                instance altered: the session that the block's check plans for its test
+                keyed_statistic's nominal current there.
+            """,
+        ),
+        "written": query(
+            simulate = [own := operating_point(bench().biased, currents = ["VA"])],
+            conditions = temperatures(40),
+            columns = [i("VA")],
+            doc = """
+                The same current at 40 degC, by an instance that the look writes whole, which
+                measures as the bench's does: the same session again.
+            """,
+        ),
+        "spread": query(
+            simulate = [
+                spread := monte_carlo(
+                    altered(bench().current, at = pvt(temperature = 40)),
+                    samples = 5,
+                ),
+            ],
+            columns = [i("VA")],
+            seeds = [2],
+            doc = """
+                The second of a population of 5 of the altered instance, at 40 degC: the PDK's chunk
+                of seeds that holds it, which the block's check plans for keyed_statistic's
+                population there.
+            """,
+        ),
+    },
+)

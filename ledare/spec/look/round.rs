@@ -2,16 +2,16 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! What a pool's first planning round shows of a look's queries
-//! (proposals/looks.md, steps 4 and 8; "The target"): each call's
+//! (proposals/looks.md, steps 4, 8 and 9; "The target"): each call's
 //! simulations of the first stage, by its id, of the schematic's spec pool
 //! of a test's query, or of the look's own pool of a query that simulates,
-//! with their analyses and their probes, which the look's check holds each
-//! query's columns and window to, and which `<name>_plan` lists; and of the
-//! look's own pool, each session of the first stage, by its request's
-//! digest, and whether the block's spec pool of the same netlist plans it
-//! too, which `<name>_plan` lists. A column is typed again of each kind
-//! of analysis that a call runs, of complex vectors where it runs an AC
-//! analysis (step 13).
+//! with their analyses, their probes and a look's saves beside them, which
+//! the look's check holds each query's columns and window to, and which
+//! `<name>_plan` lists; and of the look's own pool, each session of the
+//! first stage, by its request's digest, and whether the block's spec pool
+//! of the same netlist plans it too, which `<name>_plan` lists. A column is
+//! typed again of each kind of analysis that a call runs, of complex vectors
+//! where it runs an AC analysis (step 13).
 //!
 //! Of a query's `named` (proposals/looks.md, step 10), the round holds the
 //! names against its calls' simulations of the first stage, each by the
@@ -180,14 +180,16 @@ pub fn held<'c, 'l: 'c>(
                     continue;
                 }
                 for term in columns.terms.iter().filter(|term| term.inside()) {
-                    if !simulation.probes.contains(&term.name) {
+                    // A probe of its type's, or a look's save beside them.
+                    if !simulation.probes.contains(&term.name)
+                        && !simulation.saves.contains(&term.name)
+                    {
                         let probes = if simulation.probes.is_empty() {
                             "none".to_string()
                         } else {
                             simulation.probes.join(", ")
                         };
-                        // A query that simulates reads only what its type
-                        // saves, until a look saves a net of its own.
+                        // A test's query reads only what its type saves.
                         let save = unsaved(asked.own);
                         fault(
                             term.column(),
@@ -371,8 +373,8 @@ pub(crate) fn analysis(found: &Analysis) -> String {
 /// planning round of the pool that they read, the spec's or the look's own,
 /// of `netlist`'s, `schematic` or `extracted`: each call with its id and its
 /// condition as written and as simulated, and its simulations of the first
-/// stage, their analyses and probes. A search's later stages are known only
-/// once it runs.
+/// stage, their analyses, probes and a look's saves. A search's later
+/// stages are known only once it runs.
 pub fn listing<'c, 'l: 'c>(
     chosen: impl IntoIterator<Item = &'c Chosen<'l>>,
     round: &Round,
@@ -416,8 +418,15 @@ pub fn listing<'c, 'l: 'c>(
                     simulation.probes.join(", ")
                 };
                 let named = name.map_or_else(String::new, |name| format!(" named \"{name}\""));
+                // A look's saves beside its type's probes, which put its
+                // session apart from the check's.
+                let saves = if simulation.saves.is_empty() {
+                    String::new()
+                } else {
+                    format!("; the look saves {}", simulation.saves.join(", "))
+                };
                 out.push_str(&format!(
-                    "      simulation {place}{named}: {}; probes {probes}\n",
+                    "      simulation {place}{named}: {}; probes {probes}{saves}\n",
                     analyses.join(", then ")
                 ));
             }

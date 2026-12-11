@@ -822,6 +822,7 @@ fn checked_bindings(at: &str, bindings: &Bindings, names: &SessionNames) -> Resu
     };
     for (what, bound) in [
         ("probe", &bindings.probes),
+        ("look's save", &bindings.saves),
         ("net", &bindings.nets),
         ("net inside an instance", &bindings.part_nets),
     ] {
@@ -942,26 +943,32 @@ fn meant_bindings(
         let source = one("source", bound)?.to_ascii_lowercase();
         meant("source", bound, &format!("i(v{source})"), "current")?;
     }
-    if simulation.probes.len() != bindings.probes.len() {
-        return Err(format!(
-            "{at}: it has {} probes, bound as {}",
-            simulation.probes.len(),
-            bindings.probes.len()
-        ));
-    }
-    for (probe, bound) in simulation.probes.iter().zip(&bindings.probes) {
-        let testbench = fixture
-            .testbench
-            .as_option()
-            .ok_or_else(|| format!("{at}: its fixture has no testbench"))?;
-        let found = sim_names::probed(testbench, probe)
-            .map_err(|why| refused("probe", &bound.name, why))?;
-        let instances: Vec<String> = found
-            .steps
-            .iter()
-            .map(|step| step.instance.clone())
-            .collect();
-        meant("probe", bound, &within(&instances, &found.node), "voltage")?;
+    // A look's saves are bound as its probes are, each its own list.
+    for (what, paths, bound) in [
+        ("probe", &simulation.probes, &bindings.probes),
+        ("look's save", &simulation.saves, &bindings.saves),
+    ] {
+        if paths.len() != bound.len() {
+            return Err(format!(
+                "{at}: it has {} of a {what}, bound as {}",
+                paths.len(),
+                bound.len()
+            ));
+        }
+        for (path, bound) in paths.iter().zip(bound) {
+            let testbench = fixture
+                .testbench
+                .as_option()
+                .ok_or_else(|| format!("{at}: its fixture has no testbench"))?;
+            let found = sim_names::probed(testbench, path)
+                .map_err(|why| refused(what, &bound.name, why))?;
+            let instances: Vec<String> = found
+                .steps
+                .iter()
+                .map(|step| step.instance.clone())
+                .collect();
+            meant(what, bound, &within(&instances, &found.node), "voltage")?;
+        }
     }
     for bound in &bindings.part_nets {
         let Some((net, instances)) = bound.name.split_last() else {

@@ -184,6 +184,95 @@ fn responses() -> BTreeMap<String, protocol::Response> {
     ])
 }
 
+/// A look's saves, of a call's compile inputs, stand beside each of its
+/// simulations' probes, in every stage (proposals/looks.md, step 9): each
+/// that its type doesn't probe, once, in their order; a call of none, as
+/// every spec's, gathers what its type planned to the byte; and a type's
+/// simulation that states saves of its own is refused.
+#[test]
+fn a_calls_saves_stand_beside_its_simulations_probes() {
+    let saving = || {
+        let mut first = first();
+        first
+            .compile_inputs
+            .get_mut("scan")
+            .expect("the scan's inputs")
+            .calls[0]
+            .saves = vec!["DUT/tail".to_string(), "s1".to_string()];
+        first
+    };
+    let first = saving();
+    let round = gathered(None, &first, &types(), &responses(), false, 0).expect("a round");
+    let saves = |found: &[simulations_rust_proto::ledare::sim::StageSimulation]| {
+        found
+            .iter()
+            .map(|simulation| {
+                (
+                    simulation.invocation.clone(),
+                    simulation.simulation.saves.clone(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let owned = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+    // The scan's first simulation probes s1, which its look saves no more.
+    assert_eq!(
+        saves(&round.simulations.simulations),
+        [
+            ("t/0/a/0".to_string(), owned(&[])),
+            ("t/0/s/0".to_string(), owned(&["DUT/tail"])),
+            ("t/0/s/0".to_string(), owned(&["DUT/tail", "s1"])),
+            ("t/1/a/0".to_string(), owned(&[])),
+        ]
+    );
+    // A call of no saves gathers what its type planned, and a simulation
+    // that saves is what its type planned but for its saves.
+    let plain = gathered(
+        None,
+        &first_with(&bench_fixture),
+        &types(),
+        &responses(),
+        false,
+        0,
+    )
+    .expect("a round");
+    for (found, unsaved) in round
+        .simulations
+        .simulations
+        .iter()
+        .zip(&plain.simulations.simulations)
+    {
+        let mut cleared = found.clone();
+        cleared.simulation.get_or_insert_default().saves.clear();
+        assert_eq!(&cleared, unsaved);
+    }
+    assert_eq!(
+        round.simulations.simulations[0],
+        plain.simulations.simulations[0]
+    );
+    // A search's next stage saves them too.
+    let next = BTreeMap::from([(
+        "t/0/s/0".to_string(),
+        planned(vec![simulation("s3")], Some("test.State2")),
+    )]);
+    let second = gathered(Some(&round.plan), &first, &types(), &next, false, 1).expect("a round");
+    assert_eq!(
+        saves(&second.simulations.simulations),
+        [("t/0/s/0".to_string(), owned(&["DUT/tail", "s1"]))]
+    );
+    // A type's simulation saves nothing of a look's.
+    let mut stating = responses();
+    let mut own = simulation("a");
+    own.saves = vec!["DUT/tail".to_string()];
+    stating.insert("t/0/a/0".to_string(), planned(vec![own], None));
+    assert_eq!(
+        gathered(None, &first, &types(), &stating, false, 0).err(),
+        Some(vec![
+            "t/0/a/0: its type's simulation states saves, which are a look's alone: a type saves what it reads by its probes".to_string()
+        ])
+    );
+}
+
 #[test]
 fn the_first_rounds_plan_is_plan_stage_s() {
     let first = first();

@@ -12,8 +12,8 @@
 
 use index_rust_proto::ledare::sim::{Compiled, Located, Member};
 use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
-use spec_format::model::{Bench, Look};
-use spec_format::{Formulas, read_look, read_spec};
+use spec_format::model::{Bench, Instance, Look, Reference};
+use spec_format::{FileDescriptorSet, Formulas, MeasurementType, read_look, read_spec};
 use spec_runner::compile::{Analysis, Simulation, analysis};
 
 use crate::calls::{Chosen, Read, chosen_calls};
@@ -105,21 +105,32 @@ fn chosen_of<T>(
     extracted: bool,
     with: impl FnOnce(&Look, &[Chosen]) -> T,
 ) -> (T, Vec<String>) {
+    chosen_in(look, extracted, &Bench::default(), |read, chosen, _| {
+        with(read, chosen)
+    })
+}
+
+/// As `chosen_of`, of `bench`, which `with` is given as it is lowered too.
+fn chosen_in<T>(
+    look: &str,
+    extracted: bool,
+    bench: &Bench,
+    with: impl FnOnce(&Look, &[Chosen], &Bench) -> T,
+) -> (T, Vec<String>) {
     let spec = read_spec(SPEC).expect("the spec reads");
     let formulas = Formulas::of(&spec.formulas, "spec").expect("its formulas");
-    let bench = Bench::default();
     let look: Look = read_look(look).expect("the look reads");
-    let (lowered, refused) = Lowered::of(&look, "look");
+    let (lowered, refused) = Lowered::of(&look, bench, "look");
     assert!(refused.is_empty(), "{refused:?}");
     let read = Read {
         spec: &spec,
-        bench: &bench,
+        bench,
         formulas: &formulas,
         spec_file: "spec",
         own: lowered.own(),
     };
     let (chosen, faults) = chosen_calls(&look, read, &pdk(), extracted, &Pool::default());
-    (with(&look, &chosen), messages(faults))
+    (with(&look, &chosen, &lowered.bench), messages(faults))
 }
 
 /// Each call's id and seed of `look`'s queries, after layout where
@@ -265,7 +276,7 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
     assert_eq!(
         held_of("columns = [v(\"DUT/tail\")]", &unsaved, None),
         [
-            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes DUT/mid; a query that simulates can save it (proposals/looks.md, step 9)"
+            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes DUT/mid; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
     let noise = round_of(
@@ -327,7 +338,7 @@ fn a_first_round_holds_nothing_of_a_query_of_the_bias_point() {
     assert_eq!(
         held_of("columns = [v(\"DUT/tail\")]", &unsaved, None),
         [
-            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates can save it (proposals/looks.md, step 9)"
+            "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
 }
@@ -387,7 +398,7 @@ fn a_first_round_holds_a_querys_names_and_what_they_keep() {
     assert_eq!(
         held_named("columns = [v(\"DUT/tail\")]", &round, false),
         [
-            "query q: call keyed/1/nominal/0's simulation 1 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates can save it (proposals/looks.md, step 9)"
+            "query q: call keyed/1/nominal/0's simulation 1 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
     assert_eq!(
@@ -397,7 +408,7 @@ fn a_first_round_holds_a_querys_names_and_what_they_keep() {
             false
         ),
         [
-            "query q: call keyed/1/nominal/0's simulation 1 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates can save it (proposals/looks.md, step 9)"
+            "query q: call keyed/1/nominal/0's simulation 1 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates saves it: query the test's measure with simulate"
         ]
     );
     // A name that no simulation has is refused where the first stage is
@@ -540,44 +551,58 @@ fn a_query_that_simulates_has_each_call_of_its_conditions_as_its_pool_names_it()
         ),
     ] {
         let look = read_look(&simulating(keywords)).expect("the look reads");
-        let (lowered, refused) = Lowered::of(&look, "look");
+        let (lowered, refused) = Lowered::of(&look, &Bench::default(), "look");
         assert!(lowered.spec.tests.is_empty());
         assert_eq!(messages(refused), [why]);
     }
 }
 
 /// A first round of the call `own/0/current/0`, of one transient that
-/// probes `probes`.
-fn own_round(probes: &[&str]) -> StageSimulations {
+/// probes `probes` and saves `saves` of a look's.
+fn own_round(probes: &[&str], saves: &[&str]) -> StageSimulations {
     let mut round = round_of(
         vec![analysis(analysis::Kind::Tran(Default::default()))],
         probes,
     );
     round.simulations[0].invocation = "own/0/current/0".to_string();
+    round.simulations[0]
+        .simulation
+        .get_or_insert_default()
+        .saves = saves.iter().map(|save| save.to_string()).collect();
     round
 }
 
 #[test]
-fn a_query_that_simulates_reads_what_its_type_saves_until_step_9() {
+fn a_query_that_simulates_reads_what_its_type_probes_or_the_look_saves() {
     let look = simulating("simulate = [bench().current], columns = [v(\"DUT/tail\")]");
-    let held_faults = held_by(&look, &own_round(&[]), None);
+    // A round of another look, which saved none of it, which a build of the
+    // look's own pool doesn't give.
+    let held_faults = held_by(&look, &own_round(&[], &[]), None);
     assert_eq!(
         held_faults,
         [
-            "query own: call own/0/current/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes none; a look's save of a net that its type doesn't probe comes in step 9 of proposals/looks.md: read a net that its type probes, or the fixture's"
+            "query own: call own/0/current/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes none; the look's own pool saves each net inside the block that a query's columns read, so this pool was planned of another look: build the look's pool again"
         ]
     );
-    let held_faults = held_by(&look, &own_round(&["DUT/tail"]), None);
-    assert!(held_faults.is_empty(), "{held_faults:?}");
+    // Its type's probe of it, or the look's save of it beside the probes.
+    for (probes, saves) in [(&["DUT/tail"][..], &[][..]), (&[], &["DUT/tail"])] {
+        let held_faults = held_by(&look, &own_round(probes, saves), None);
+        assert!(held_faults.is_empty(), "{held_faults:?}");
+    }
     // Of the bias point, the capture holds the net, which needs no save:
     // the round holds none of an analysis's rules of it.
     let bias = simulating(
         "simulate = [bench().current], columns = [v(\"DUT/tail\")], keep_bias_point = True",
     );
-    let held_faults = held_by(&bias, &own_round(&[]), None);
+    let held_faults = held_by(&bias, &own_round(&[], &[]), None);
     assert!(held_faults.is_empty(), "{held_faults:?}");
+    // The listing says what the look saves beside the type's probes.
     let (listed, _) = chosen_with(&look, false, |chosen| {
-        listing(chosen, &Round::of(&own_round(&["DUT/tail"])), "schematic")
+        listing(
+            chosen,
+            &Round::of(&own_round(&["DUT/mid"], &["DUT/tail"])),
+            "schematic",
+        )
     });
     assert_eq!(
         listed,
@@ -587,7 +612,7 @@ fn a_query_that_simulates_reads_what_its_type_saves_until_step_9() {
     as simulated: corner tt, passive corner tt, 27 degC, supply 1 of the nominal
     seed: none
     stage 0: 1 simulation; a search's later stages are planned as it runs
-      simulation 0: tran to unset in steps of unset; probes DUT/tail
+      simulation 0: tran to unset in steps of unset; probes DUT/mid; the look saves DUT/tail
 "
     );
 }
@@ -832,4 +857,84 @@ fn a_window_is_evaluated_where_a_simulation_that_named_keeps_runs_its_axis() {
             "query q: at call keyed/1/nominal/0, its window starts at 7e-09 s after it stops at 2e-09 s"
         ]
     );
+}
+
+/// A query that simulates holds `named` by its measures' instances of the
+/// bench as it is lowered (`crate::searches`): of the bench's instance, one
+/// that the look alters and one that it writes whole alike, of a type that
+/// doesn't search, a name that no simulation of its first round has is
+/// refused, as no later stage can have it.
+#[test]
+fn a_query_that_simulates_holds_named_by_its_lowered_instances() {
+    let bench = Bench {
+        measurements: vec![Instance {
+            name: "current".to_string(),
+            r#type: Reference {
+                name: "operating_point".to_string(),
+                ..Default::default()
+            }
+            .into(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let kind = |search: bool| MeasurementType {
+        name: "operating_point".to_string(),
+        parameters: "test.parameters".to_string(),
+        result: "test.result".to_string(),
+        descriptors: FileDescriptorSet::default(),
+        roles: Vec::new(),
+        search,
+        max_stages: if search { 2 } else { 1 },
+    };
+    let look = r#"
+look(
+    queries = {
+        "direct": query(simulate = [bench().current], named = ["misspelled"]),
+        "changed": query(
+            simulate = [top := altered(bench().current, at = pvt(temperature = 40))],
+            named = ["misspelled"],
+        ),
+        "whole": query(
+            simulate = [own := operating_point(bench().biased, currents = ["VA"])],
+            named = ["misspelled"],
+        ),
+    },
+)
+"#;
+    let mut round = round_of(vec![analysis(analysis::Kind::Op(Default::default()))], &[]);
+    let first = round.simulations[0].clone();
+    round.simulations = ["direct/0/current/0", "changed/0/top/0", "whole/0/own/0"]
+        .into_iter()
+        .map(|id| StageSimulation {
+            invocation: id.to_string(),
+            ..first.clone()
+        })
+        .collect();
+    let refused = |search: bool| {
+        chosen_in(look, false, &bench, |read, chosen, lowered| {
+            let types = [kind(search)];
+            messages(held(
+                read,
+                chosen,
+                &Round::of(&round),
+                |_, _| Ok(None),
+                |asked, call| crate::searches(&bench, lowered, &types, asked, call),
+                typed,
+            ))
+        })
+        .0
+    };
+    let why = |query: &str| {
+        format!(
+            "query {query}: no simulation of its calls is named \"misspelled\": their types name none of their simulations, which are known by their place alone"
+        )
+    };
+    assert_eq!(
+        refused(false),
+        [why("direct"), why("changed"), why("whole")]
+    );
+    // Of a type that searches, each is left to the tables, whose later
+    // stages may have it.
+    assert!(refused(true).is_empty());
 }

@@ -3,8 +3,8 @@
 
 //! A look's queries that simulate, lowered to tests with no expectations.
 
-use spec_format::model::{axis, formula, measure};
-use spec_format::read_look;
+use spec_format::model::{Bench, argument, axis, formula, measure};
+use spec_format::{Owned, read_bench, read_look};
 
 use crate::lowered;
 
@@ -32,7 +32,7 @@ look(
 )
 "#,
     );
-    let found = lowered(&look).expect("lowered");
+    let found = lowered(&look, &Bench::default()).expect("lowered");
     assert!(found.seeds.is_empty(), "no query keeps seeds");
     let spec = found.spec;
     assert_eq!(spec.tests.len(), 1, "the query of a test isn't lowered");
@@ -93,7 +93,7 @@ look(
 )
 "#,
     );
-    let spec = lowered(&look).expect("lowered").spec;
+    let spec = lowered(&look, &Bench::default()).expect("lowered").spec;
     assert!(spec.tests[0].conditions.is_empty());
     assert!(spec.tests[0].added.is_empty());
 }
@@ -113,7 +113,7 @@ look(
 )
 "#,
     );
-    let found = lowered(&look).expect("lowered");
+    let found = lowered(&look, &Bench::default()).expect("lowered");
     assert_eq!(
         found.seeds,
         [("one".to_string(), vec![17, 3])].into_iter().collect()
@@ -146,7 +146,7 @@ look(
 )
 "#,
     );
-    let refused = lowered(&look).expect_err("refused");
+    let refused = lowered(&look, &Bench::default()).expect_err("refused");
     let messages: Vec<&str> = refused.iter().map(|(_, why)| why.as_str()).collect();
     assert_eq!(
         messages,
@@ -158,30 +158,239 @@ look(
     assert!(refused.iter().all(|(at, _)| at.is_some()), "{refused:?}");
 }
 
+/// A bench of one instance, `levels`, of its type `transfer`, on its
+/// fixture `buffer`, which a look alters.
+fn bench() -> Bench {
+    read_bench(
+        r#"
+buffer = fixture(
+    ground = "vss",
+    parameters = [swing := parameter("V")],
+    elements = {"DUT": dut(at = (16, 10))},
+    labels = [label("vss", at = "DUT.vss")],
+)
+
+bench(
+    measurements = {
+        "levels": transfer(
+            testbench(buffer, swing = q("1 V")),
+            output = "out",
+            span = q("0.5 V"),
+            at = pvt(corner = "tt"),
+        ),
+    },
+)
+"#,
+    )
+    .unwrap_or_else(|errors| panic!("{errors:?}"))
+}
+
+/// An argument's or a binding's expression's text, by its name.
+fn text_of(arguments: &[(String, String)], name: &str) -> String {
+    arguments
+        .iter()
+        .find(|(found, _)| found == name)
+        .map(|(_, text)| text.clone())
+        .unwrap_or_else(|| panic!("no {name} among {arguments:?}"))
+}
+
 #[test]
-fn an_altered_instance_and_one_written_whole_are_step_9s() {
+fn altered_and_written_instances_are_held_beside_the_benchs_own() {
     let look = read(
         r#"
 look(
     queries = {
         "own": query(
             simulate = [
-                top := altered(bench().levels, span = q("0.2 V")),
-                inputs := operating_point(bench().buffer, voltages = ["inp"]),
+                top := altered(
+                    bench().levels,
+                    testbench(swing = q("2 V")),
+                    span = q("0.2 V"),
+                    at = pvt(corner = "ss"),
+                ),
+                spread := monte_carlo(altered(bench().levels, span = q("0.3 V")), samples = 4),
+                inputs := operating_point(bench().buffer, voltages = ["out"]),
+                bench().levels,
             ],
         ),
     },
 )
 "#,
     );
-    let refused = lowered(&look).expect_err("refused");
+    let bench = bench();
+    let found = lowered(&look, &bench).expect("lowered");
+    // Each measure reads its instance by its name: the bench's, or one held
+    // in memory, `<query>.<label>`, which no bench instance's name, an
+    // identifier, can be.
+    let measures: Vec<(&str, &str, bool)> = found.spec.tests[0]
+        .measures
+        .iter()
+        .map(|measure| {
+            (
+                measure.name.as_str(),
+                measure.instance.name.as_str(),
+                measure.population.is_some(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        measures,
+        [
+            ("top", "own.top", false),
+            ("spread", "own.spread", true),
+            ("inputs", "own.inputs", false),
+            ("levels", "levels", false),
+        ]
+    );
+    let held: Vec<&str> = found.instances.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(held, ["own.top", "own.spread", "own.inputs"]);
+    // What altered replaces is the look's, in its place, and what it keeps
+    // the bench's.
+    let top = &found.instances[0];
+    let arguments: Vec<(String, String)> = top
+        .arguments
+        .iter()
+        .map(|argument| {
+            let text = match &argument.value {
+                Some(argument::Value::Expression(expression)) => expression.text.clone(),
+                Some(argument::Value::Reference(reference)) => reference.name.clone(),
+                _ => String::new(),
+            };
+            (argument.name.clone(), text)
+        })
+        .collect();
+    assert_eq!(text_of(&arguments, "span"), "q(\"0.2 V\")");
+    assert_eq!(text_of(&arguments, "output"), "out");
+    let bindings: Vec<(String, String)> = top
+        .fixture
+        .parameters
+        .iter()
+        .map(|binding| (binding.name.clone(), binding.value.text.clone()))
+        .collect();
+    assert_eq!(text_of(&bindings, "swing"), "q(\"2 V\")");
+    assert_eq!(top.at.corner.name, "ss");
+    assert_eq!(top.fixture.fixture.name, "buffer");
+    assert_eq!(
+        found.owned["own.top"],
+        Owned {
+            arguments: ["span".to_string()].into_iter().collect(),
+            parameters: ["swing".to_string()].into_iter().collect(),
+            at: true,
+            ..Owned::default()
+        }
+    );
+    assert_eq!(
+        found.owned["own.spread"].arguments,
+        ["span".to_string()].into_iter().collect()
+    );
+    // An instance written whole is the look's, every part of it, on the
+    // bench's fixture.
+    let inputs = &found.instances[2];
+    assert_eq!(inputs.r#type.name, "operating_point");
+    assert_eq!(inputs.fixture.fixture.name, "buffer");
+    assert_eq!(found.owned["own.inputs"], Owned::whole());
+    assert!(!found.owned.contains_key("levels"));
+    // The bench as the pool reads it: its own and then those held.
+    let read: Vec<String> = found
+        .bench(&bench)
+        .measurements
+        .iter()
+        .map(|instance| instance.name.clone())
+        .collect();
+    assert_eq!(read, ["levels", "own.top", "own.spread", "own.inputs"]);
+}
+
+#[test]
+fn an_altered_instance_that_the_bench_lacks_is_refused() {
+    let look = read(
+        r#"
+look(queries = {"own": query(simulate = [top := altered(bench().missing, span = q("1 V"))])})
+"#,
+    );
+    let refused = lowered(&look, &bench()).expect_err("refused");
     let messages: Vec<&str> = refused.iter().map(|(_, why)| why.as_str()).collect();
     assert_eq!(
         messages,
-        [
-            "query own: top alters bench().levels, which a pool of the look's own plans from step 9 of proposals/looks.md on: measure bench().levels as the bench writes it",
-            "query own: inputs is an instance written whole, which a pool of the look's own plans from step 9 of proposals/looks.md on: measure an instance of the bench, as bench().<name>",
-        ]
+        ["query own: top alters bench().missing, which the bench lacks"]
     );
-    assert!(refused.iter().all(|(at, _)| at.is_some()), "{refused:?}");
+}
+
+#[test]
+fn a_querys_columns_save_the_nets_inside_the_block_that_its_plots_hold() {
+    let look = read(
+        r#"
+look(
+    queries = {
+        "tail": query(
+            simulate = [bench().decisions],
+            columns = [v("clk"), v("DUT/tail"), i("VDD"), v("DUT/X1/mid")],
+        ),
+        "reversed": query(
+            simulate = [bench().decisions],
+            columns = [v("DUT/X1/mid"), i("VDD"), v("DUT/tail"), v("clk")],
+        ),
+        "fixture": query(simulate = [bench().decisions], columns = [v("outp")]),
+        "sits": query(
+            simulate = [bench().decisions],
+            columns = [v("DUT/tail")],
+            keep_bias_point = True,
+        ),
+        "read": query(test = "decisions", columns = [v("DUT/tail")]),
+    },
+)
+"#,
+    );
+    let found = lowered(&look, &Bench::default()).expect("lowered");
+    // Each net inside the block, sorted, whatever the columns' order; none
+    // of the fixture's, none of the bias point's, whose
+    // capture holds the block's nets, and none of a test's query, which
+    // plans nothing.
+    let saved = vec!["DUT/X1/mid".to_string(), "DUT/tail".to_string()];
+    assert_eq!(
+        found.saves,
+        [
+            ("reversed".to_string(), saved.clone()),
+            ("tail".to_string(), saved)
+        ]
+        .into_iter()
+        .collect()
+    );
+}
+
+#[test]
+fn a_computed_column_saves_the_nets_that_it_reads_through_formulas_too() {
+    let look = read(
+        r#"
+inner = v("DUT/X1/mid") - v("outp")
+unread = v("DUT/other")
+gain = 2
+
+look(
+    queries = {
+        "computed": query(
+            simulate = [bench().decisions],
+            columns = [drop := v("outp") - v("DUT/tail"), doubled := gain * inner],
+        ),
+        "sits": query(
+            simulate = [bench().decisions],
+            columns = [drop := v("outp") - v("DUT/tail")],
+            keep_bias_point = True,
+        ),
+    },
+)
+"#,
+    );
+    let found = lowered(&look, &Bench::default()).expect("lowered");
+    // The nets of each column and of each column formula that a column
+    // reads, sorted; none of a formula that no column reads, and none of
+    // the bias point's, whose capture holds them.
+    assert_eq!(
+        found.saves,
+        [(
+            "computed".to_string(),
+            vec!["DUT/X1/mid".to_string(), "DUT/tail".to_string()]
+        )]
+        .into_iter()
+        .collect()
+    );
 }

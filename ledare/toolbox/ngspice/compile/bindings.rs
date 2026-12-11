@@ -171,8 +171,9 @@ pub fn validate_kept(
     Ok(())
 }
 
-/// Builds a simulation's [`Bindings`] from its driven fixture, its probes and
-/// `Kept` entries, its optional die gradient, and its lowered [`DeckModel`];
+/// Builds a simulation's [`Bindings`] from its driven fixture, its probes, a
+/// look's saves and its `Kept` entries, its optional die gradient, and its
+/// lowered [`DeckModel`];
 /// of a fixture broken at a terminal, its break's `probe`, whose node and
 /// series source it binds as the break's and never as the fixture's, nor
 /// the net that the break adds.
@@ -200,31 +201,18 @@ pub fn build_bindings(
         )
     })?;
 
-    // 1. Probes (in simulation.probes order).
-    let mut bound_probes = Vec::with_capacity(simulation.probes.len());
-    for probe in &simulation.probes {
-        let resolved = probed(&fixture.testbench, probe)?;
-        let mut scope = &deck.top;
-        let mut path = Vec::with_capacity(resolved.steps.len() + 1);
-        for step in &resolved.steps {
-            let (comp, child) = descend_instance(deck, scope, &step.instance)?;
-            path.push(comp);
-            scope = child;
-        }
-        let node = scope
-            .resolve_node(&resolved.node)?
-            .unwrap_or(resolved.node.as_str())
-            .to_string();
-        path.push(node);
-
-        let mut name = resolved.inside;
-        name.push(resolved.net);
-        bound_probes.push(Bound {
-            name,
-            path,
-            ..Default::default()
-        });
-    }
+    // 1. Probes (in simulation.probes order), and a look's saves (in
+    // simulation.saves order), each bound alike and apart.
+    let bound_probes = simulation
+        .probes
+        .iter()
+        .map(|probe| bound_path(fixture, deck, probe))
+        .collect::<Result<Vec<_>, _>>()?;
+    let bound_saves = simulation
+        .saves
+        .iter()
+        .map(|save| bound_path(fixture, deck, save))
+        .collect::<Result<Vec<_>, _>>()?;
 
     // 2 & 3. Top-level non-ground nets and top-level voltage sources.
     let grounds: HashSet<&str> = top
@@ -345,8 +333,8 @@ pub fn build_bindings(
         }
     }
 
-    // Keep `probes` in `simulation.probes` order and `kept` in `simulation.kept`
-    // order (as `index.proto` requires). Sort `nets`, `sources`, `parts`
+    // Keep `probes` in `simulation.probes` order, `saves` in `simulation.saves`
+    // order and `kept` in `simulation.kept` order (as `index.proto` requires). Sort `nets`, `sources`, `parts`
     // (stably by `name`, preserving finger order for split MOSFETs), and
     // `part_nets` canonically so driven (`adapt::driven` canonicalizes the
     // package) and undriven simulations on the same fixture deduplicate to one
@@ -364,6 +352,34 @@ pub fn build_bindings(
         parts: bound_parts,
         part_nets: bound_part_nets,
         broken: broken.map_or_else(MessageField::none, MessageField::some),
+        saves: bound_saves,
+        ..Default::default()
+    })
+}
+
+/// The binding of `path`, a probe's or a look's save's, to the node of
+/// `deck` that the probe walk finds of it in `fixture`'s testbench: its
+/// instances from the testbench and then its net, as the fixture spells
+/// them, and its node's lowered path.
+fn bound_path(fixture: &ExtractedFixture, deck: &DeckModel, path: &str) -> Result<Bound, String> {
+    let resolved = probed(&fixture.testbench, path)?;
+    let mut scope = &deck.top;
+    let mut lowered = Vec::with_capacity(resolved.steps.len() + 1);
+    for step in &resolved.steps {
+        let (comp, child) = descend_instance(deck, scope, &step.instance)?;
+        lowered.push(comp);
+        scope = child;
+    }
+    let node = scope
+        .resolve_node(&resolved.node)?
+        .unwrap_or(resolved.node.as_str())
+        .to_string();
+    lowered.push(node);
+    let mut name = resolved.inside;
+    name.push(resolved.net);
+    Ok(Bound {
+        name,
+        path: lowered,
         ..Default::default()
     })
 }

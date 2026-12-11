@@ -91,7 +91,7 @@ mod look_check;
 #[path = "look_columns.rs"]
 mod look_columns;
 
-pub use look_check::{Inside, LookChecked, Sources, check_look};
+pub use look_check::{Inside, LookChecked, Sources, altered, check_look};
 pub use look_columns::vector_unit;
 
 /// The figures that the framework gives expressions beside the block's
@@ -1149,16 +1149,39 @@ struct Checker<'s> {
 }
 
 /// Of an instance that a look writes whole or alters (look_check.rs), the
-/// parts that are the look's, whose diagnostics stand in the look's file:
-/// every part of one written whole, and of one altered, the parameters of
-/// its type and of its fixture and the condition of its own that it
-/// replaces. The rest is the bench's.
-#[derive(Clone, Debug, Default)]
-struct Owned {
-    whole: bool,
-    arguments: BTreeSet<String>,
-    parameters: BTreeSet<String>,
-    at: bool,
+/// parts that are the look's, whose diagnostics stand in the look's file
+/// and which read the look's formulas: every part of one written whole, and
+/// of one altered, the parameters of its type and of its fixture and the
+/// condition of its own that it replaces. The rest is the bench's, which
+/// reads the bench's. The runner evaluates each part by its file's formulas
+/// when it plans a pool of the look's own (`spec_lowered`; proposals/looks.md,
+/// step 9).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Owned {
+    pub whole: bool,
+    pub arguments: BTreeSet<String>,
+    pub parameters: BTreeSet<String>,
+    pub at: bool,
+}
+
+impl Owned {
+    /// The parts of an instance that a look writes whole: every one.
+    pub fn whole() -> Owned {
+        Owned {
+            whole: true,
+            ..Owned::default()
+        }
+    }
+
+    /// Whether the parameter `name` of the instance's type is the look's.
+    pub fn argument(&self, name: &str) -> bool {
+        self.whole || self.arguments.contains(name)
+    }
+
+    /// Whether the parameter `name` of the instance's fixture is the look's.
+    pub fn parameter(&self, name: &str) -> bool {
+        self.whole || self.parameters.contains(name)
+    }
 }
 
 /// The reductions that order a collection's figures or a test's

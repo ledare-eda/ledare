@@ -850,3 +850,75 @@ fn a_simulations_name_travels_to_its_readers() {
         .collect();
     assert_eq!(read, [Some("code 3071"), None]);
 }
+
+/// A look's save stands beside the type's probes and reaches no type
+/// (proposals/looks.md, step 9): a simulation of a net saved by a look,
+/// whose plot holds its vector beside the fixture's, decodes for its type to
+/// what the same simulation without the save decodes to of a plot without
+/// it, each series named and of the same values, and no probe; and the
+/// look's reader finds the save by its own binding, which a probe's lookup
+/// doesn't.
+#[test]
+fn a_looks_save_reaches_its_reader_and_no_type() {
+    let fixture = fixture();
+    let without = Plot::real(
+        "op",
+        &[("v(in)", &[1.0]), ("v(out)", &[0.5]), ("i(VIN)", &[-1e-3])],
+    );
+    // ngspice places a node's vector among the others as it will, so the
+    // save's comes first here.
+    let with = Plot::real(
+        "op",
+        &[
+            ("v(DUT.mid)", &[0.75]),
+            ("v(in)", &[1.0]),
+            ("v(out)", &[0.5]),
+            ("i(VIN)", &[-1e-3]),
+        ],
+    );
+    let mut saving = simulation(&[op()], &[]);
+    saving.saves = vec!["DUT/mid".to_string()];
+    let mut pool = Pool::new(&scratch("saved"));
+    pool.stage(
+        simulations(&[
+            ("t/0", fixture.clone(), simulation(&[op()], &[])),
+            ("t/0", fixture.clone(), saving),
+        ]),
+        vec![Session::of(vec![without]), Session::of(vec![with])],
+    );
+    let stages = pool.stages();
+    let lookup = Lookup::for_fixture(&fixture, &[]).expect("a lookup");
+    let read = |position: u32| {
+        let simulated = stages.simulated(0, position).expect("placed");
+        let session = stages
+            .session(simulated.member, false)
+            .expect("its session");
+        let found = decoded(&simulated, &session, &lookup).expect("decoded");
+        let analysis = found.analyses[0].clone();
+        let named: Vec<(String, Vec<f64>)> = analysis
+            .voltages
+            .iter()
+            .chain(&analysis.currents)
+            .map(|series| (series.name.clone(), pool.real(&analysis, &series.values)))
+            .collect();
+        (named, analysis.probes.len())
+    };
+    let (plain, plain_probes) = read(0);
+    let (saved, saved_probes) = read(1);
+    assert_eq!(saved, plain);
+    assert_eq!((plain_probes, saved_probes), (0, 0));
+    // The look's reader finds it by its own binding.
+    let simulated = stages.simulated(0, 1).expect("placed");
+    let labels = spec_decode::stages::Labels::of(&simulated).expect("its labels");
+    assert_eq!(labels.inside("DUT/mid"), Ok("v(DUT.mid)"));
+    assert_eq!(
+        labels.probe("DUT/mid"),
+        Err("the simulation binds no probe 'DUT/mid'".to_string())
+    );
+    let plain = stages.simulated(0, 0).expect("placed");
+    let labels = spec_decode::stages::Labels::of(&plain).expect("its labels");
+    assert_eq!(
+        labels.inside("DUT/mid"),
+        Err("the simulation binds no probe or save of a look's 'DUT/mid'".to_string())
+    );
+}

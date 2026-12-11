@@ -541,6 +541,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
             &sim,
             &[Analysis::Op],
             &[],
+            &[],
             None,
             false,
             Some(pdk),
@@ -628,6 +629,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
         &default_sim(),
         &[Analysis::Op],
         &[],
+        &[],
         None,
         false,
         Some(&gf),
@@ -675,6 +677,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
                 &default_sim(),
                 &[Analysis::Op],
                 &[],
+                &[],
                 None,
                 false,
                 Some(&bad_pdk),
@@ -704,6 +707,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
             &default_sim(),
             &read,
             &[],
+            &[],
             None,
             false,
             Some(pdk),
@@ -731,6 +735,7 @@ fn section_files_corners_passives_diodes_and_soacheck() {
             &rc_fixture(),
             &default_sim(),
             &read,
+            &[],
             &[],
             None,
             false,
@@ -814,6 +819,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
         &default_sim(),
         &analyses,
         &[],
+        &[],
         None,
         false,
         None,
@@ -826,6 +832,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
         &fix2,
         &default_sim(),
         &analyses,
+        &[],
         &[],
         None,
         false,
@@ -860,6 +867,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
         &mc_sim,
         &analyses,
         &[],
+        &[],
         None,
         false,
         None,
@@ -872,6 +880,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
         &fix2,
         &mc_sim,
         &analyses,
+        &[],
         &[],
         None,
         false,
@@ -928,6 +937,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
         &default_sim(),
         &[Analysis::Op],
         &[],
+        &[],
         None,
         false,
         None,
@@ -972,6 +982,7 @@ fn shared_lines_seams_unicode_char_counts_and_non_shared_analyses() {
             &fix2,
             &default_sim(),
             &non_shared,
+            &[],
             &[],
             None,
             false,
@@ -1021,6 +1032,7 @@ fn a_transient_on_sparse_and_the_point_kept_after_it_restore_klu() {
             &rc_fixture(),
             &default_sim(),
             analyses,
+            &[],
             &[],
             None,
             false,
@@ -1118,6 +1130,7 @@ fn noise_deck_saves_vectors_and_refuses_invalid_sources_and_resistors() {
         &fix,
         &default_sim(),
         std::slice::from_ref(&noise),
+        &[],
         &[],
         None,
         false,
@@ -1593,6 +1606,7 @@ fn capture_500_char_limit_chunking_and_extracted_inner_nets() {
             points_per_decade: 2,
         }],
         &[],
+        &[],
         None,
         false,
         None,
@@ -1687,6 +1701,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             &rc_fixture(),
             &grad_sim,
             &[Analysis::Op],
+            &[],
             &[],
             None,
             false,
@@ -1795,6 +1810,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             &default_sim(),
             &[Analysis::Op],
             &[],
+            &[],
             None,
             false,
             Some(&gf),
@@ -1810,6 +1826,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         &rc_fixture(),
         &default_sim(),
         &[Analysis::Op],
+        &[],
         &[],
         None,
         false,
@@ -1840,6 +1857,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             &gf_pair,
             &undealt_sim,
             &[Analysis::Op],
+            &[],
             &[],
             None,
             false,
@@ -1880,6 +1898,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
                 solver: MatrixSolver::Klu,
             },
         ],
+        &[],
         &[],
         None,
         false,
@@ -1928,6 +1947,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
     let sim_plan = Simulation {
         analyses: vec![Analysis::Op],
         probes: vec![],
+        saves: Vec::new(),
         drives: vec![Drive {
             source: "control".to_string(),
             value: SourceValue {
@@ -1999,6 +2019,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             points_per_decade: 5,
         }],
         probes: vec![],
+        saves: Vec::new(),
         drives: vec![Drive {
             source: "control".to_string(),
             value: SourceValue {
@@ -2048,6 +2069,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
             &default_sim(),
             &[Analysis::Op],
             &[],
+            &[],
             None,
             false,
             None,
@@ -2062,6 +2084,7 @@ fn gradient_tolerances_and_readback_stress_on_both_pdks() {
         lowered(
             &rc_fixture(),
             &default_sim(),
+            &[],
             &[],
             &[],
             None,
@@ -2238,6 +2261,7 @@ fn compiled_requests_distinguish_positive_and_negative_zero_stress_scale() {
     let sim = Simulation {
         analyses: vec![Analysis::Op],
         probes: Vec::new(),
+        saves: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: None,
@@ -2321,6 +2345,7 @@ fn device_currents_save_the_option_before_the_control_section_and_share_no_sessi
         &default_sim(),
         &tran,
         &[],
+        &[],
         None,
         false,
         None,
@@ -2333,6 +2358,7 @@ fn device_currents_save_the_option_before_the_control_section_and_share_no_sessi
         &rc_fixture(),
         &default_sim(),
         &tran,
+        &[],
         &[],
         None,
         true,
@@ -2373,6 +2399,7 @@ fn device_currents_save_the_option_before_the_control_section_and_share_no_sessi
                 &rc_fixture(),
                 &default_sim(),
                 &shared,
+                &[],
                 &[],
                 None,
                 true,
@@ -2425,6 +2452,7 @@ fn a_conditions_own_session_seeds_are_the_decks() {
             &rc_fixture(),
             &condition.simulator_config(&gf).unwrap(),
             &tran,
+            &[],
             &[],
             None,
             false,
@@ -2543,6 +2571,7 @@ fn every_compiled_deck_disables_optran_before_first_analysis() {
             &fix,
             sim,
             analyses,
+            &[],
             &[],
             None,
             false,
@@ -2690,6 +2719,7 @@ fn every_compiled_deck_is_one_that_the_kernel_runs() {
             sim,
             analyses,
             &[],
+            &[],
             None,
             false,
             *pdk,
@@ -2716,6 +2746,7 @@ fn every_compiled_deck_is_one_that_the_kernel_runs() {
                 points_per_decade: 1,
             },
         ],
+        &[],
         &[],
         None,
         false,
@@ -2841,6 +2872,7 @@ fn a_switchs_deck_writes_its_plots_plainly() {
             &default_sim(),
             &[Analysis::Op, noise.clone()],
             &[],
+            &[],
             None,
             false,
             "/out",
@@ -2904,6 +2936,7 @@ fn a_deck_refuses_a_net_that_ngspices_save_reads_as_a_keyword() {
             fixture,
             &default_sim(),
             &[Analysis::Op],
+            &[],
             &[],
             None,
             false,
@@ -3040,6 +3073,7 @@ fn named_deck(named: &Named, cache: &mut SpiceCache) -> SessionRequest {
         &default_sim(),
         &analyses,
         &[probe],
+        &[],
         None,
         false,
         None,
@@ -3138,6 +3172,7 @@ fn a_model_file_with_a_space_in_its_path_is_included_and_one_outside_the_root_re
             &rc_fixture(),
             &default_sim(),
             &[Analysis::Op],
+            &[],
             &[],
             None,
             false,
@@ -3380,6 +3415,53 @@ fn nested_fixture() -> ExtractedFixture {
     extract_fixture(&fixture).unwrap()
 }
 
+/// A look's saves (proposals/looks.md, step 9) are saved after the probes
+/// on the analyses' save line, each as a probe is and only where no vector
+/// before it saves its node: a save of a node gives the deck of a probe of
+/// it, a save of a node that a probe saves gives the deck of the probe
+/// alone, and a deck of no saves is the deck that it was, whose save line
+/// alone a save changes.
+#[test]
+fn a_looks_saves_follow_the_probes_on_the_save_line() {
+    let mut cache = SpiceCache::new();
+    let fixture = nested_fixture();
+    let mut deck = |probes: &[&str], saves: &[&str]| {
+        let owned =
+            |paths: &[&str]| -> Vec<String> { paths.iter().map(|path| path.to_string()).collect() };
+        lowered(
+            &fixture,
+            &default_sim(),
+            &[Analysis::Op],
+            &owned(probes),
+            &owned(saves),
+            None,
+            false,
+            None,
+            None,
+            None,
+            &mut cache,
+        )
+        .unwrap()
+        .request
+        .deck
+    };
+    let plain = deck(&[], &[]);
+    let probed = deck(&["DUT/CORE/mid"], &[]);
+    assert_eq!(deck(&[], &["DUT/CORE/mid"]), probed);
+    assert_eq!(deck(&["DUT/CORE/mid"], &["DUT/CORE/mid"]), probed);
+    let changed: Vec<(&str, &str)> = plain
+        .lines()
+        .zip(probed.lines())
+        .filter(|(before, after)| before != after)
+        .collect();
+    assert_eq!(plain.lines().count(), probed.lines().count());
+    for (before, after) in &changed {
+        assert!(before.starts_with("save "), "{before}");
+        assert_eq!(after.strip_prefix(*before), Some(" v(xDUT.xCORE.mid)"));
+    }
+    assert!(!changed.is_empty());
+}
+
 /// Each name that a deck gives a source, a device or a node inside
 /// instances is one that the kernel runs: a sweep of a source two instances
 /// deep by its flat name without its letter, `dc V.xdut.xcore.vvin ...`, in
@@ -3416,6 +3498,7 @@ fn a_nested_source_device_and_node_are_named_as_the_kernel_runs_them() {
         &default_sim(),
         &analyses,
         &["DUT/CORE/mid".to_string()],
+        &[],
         None,
         false,
         None,
@@ -3467,6 +3550,7 @@ fn a_nested_source_device_and_node_are_named_as_the_kernel_runs_them() {
             &default_sim(),
             &[Analysis::Op, sweep],
             &[],
+            &[],
             None,
             false,
             None,
@@ -3498,6 +3582,7 @@ fn a_nested_source_device_and_node_are_named_as_the_kernel_runs_them() {
             &fixture,
             &default_sim(),
             &[noise],
+            &[],
             &[],
             None,
             false,
@@ -3628,6 +3713,7 @@ fn a_breaks_deck_runs_its_ac_analysis_twice_and_the_kernel_runs_it() {
             points_per_decade: 10,
         }],
         probes: Vec::new(),
+        saves: Vec::new(),
         drives: Vec::new(),
         device_currents: false,
         broken: Some("DUT/M1.g".to_string()),

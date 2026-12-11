@@ -82,7 +82,7 @@ use spec_fields::leaves;
 use spec_fixtures::conditions::Condition;
 use spec_fixtures::load::Loaded;
 use spec_format::columns::value_formulas;
-use spec_format::model::{Look, Spec};
+use spec_format::model::{Bench, Look, Spec};
 use spec_format::{At, Formulas};
 use spec_runner::figures::{ExpectedResults, decode_result};
 use spec_runner::results::Opened;
@@ -202,12 +202,15 @@ impl<'c> CallRow<'c> {
 /// electromigration pool, of its activities' queries, with what its first
 /// round published of its entries, none of a look that reads no activity;
 /// and what its queries that simulate are lowered to (`spec_lowered`),
-/// whose measures declare the results that its own pool's calls extract.
+/// whose measures declare the results that its own pool's calls extract,
+/// of the instances of `own_bench`, the block's bench with those that the
+/// look alters or writes whole beside its own.
 pub struct Pools<'p> {
     pub spec: Option<Stored>,
     pub own: Option<Stored>,
     pub electromigration: Option<(Stored, &'p ElectromigrationEntries)>,
     pub lowered: &'p Spec,
+    pub own_bench: &'p Bench,
 }
 
 /// A row of `figures.arrow`.
@@ -288,7 +291,7 @@ pub fn tables(
     // The results that each pool's calls declare: the spec's tests', and
     // the look's own pool's, of what its queries that simulate lower to.
     let expected = ExpectedResults::from_loaded(loaded);
-    let own_expected = ExpectedResults::new(pools.lowered, &loaded.bench, &loaded.types);
+    let own_expected = ExpectedResults::new(pools.lowered, pools.own_bench, &loaded.types);
     let plots = out.join("plots");
     std::fs::create_dir_all(&plots)
         .map_err(|error| vec![(None, format!("{}: {error}", plots.display()))])?;
@@ -301,10 +304,10 @@ pub fn tables(
     let mut plotted = Vec::new();
     let mut devices = Vec::new();
     for asked in chosen {
-        let (stored, expected) = if asked.own {
-            (pools.own.as_ref(), &own_expected)
+        let (stored, expected, bench) = if asked.own {
+            (pools.own.as_ref(), &own_expected, pools.own_bench)
         } else {
-            (pools.spec.as_ref(), &expected)
+            (pools.spec.as_ref(), &expected, &loaded.bench)
         };
         let Some(stored) = stored else {
             let missing = if asked.own {
@@ -319,7 +322,7 @@ pub fn tables(
             continue;
         };
         let found = query_rows(
-            look, asked, loaded, stored, given, pdk, &formulas, expected, &mut files,
+            look, asked, loaded, bench, stored, given, pdk, &formulas, expected, &mut files,
         );
         match found {
             Ok((call_rows, figure_rows, plot_rows, device_rows)) => {
@@ -383,13 +386,15 @@ pub fn tables(
 
 /// The rows of a query, `asked`, of `look`, of a test's or one that
 /// simulates, of what its pool stored, `stored`, the spec's or the look's
-/// own, whose calls' results `expected` declares, its plots' files written
-/// into `files`; or its first fault, by its name.
+/// own, whose calls' results `expected` declares, its measures of `bench`'s
+/// instances, the block's, or as a query that simulates lowers it, its
+/// plots' files written into `files`; or its first fault, by its name.
 #[allow(clippy::too_many_arguments)]
 fn query_rows<'c>(
     look: &Look,
     asked: &'c Chosen,
     loaded: &Loaded,
+    bench: &Bench,
     stored: &Stored,
     given: &Given,
     pdk: &Pdk,
@@ -511,7 +516,7 @@ fn query_rows<'c>(
         if query.keep_bias_point {
             // The capture of each simulation, in place of its analyses'
             // plots, which has no axis, so that the window keeps it whole.
-            let dut = dut_of(loaded, asked, &call.measure);
+            let dut = dut_of(bench, asked, &call.measure);
             for (stage, place, simulated) in &every {
                 let read = Reading {
                     call: &call.id,
@@ -581,10 +586,10 @@ fn query_rows<'c>(
 }
 
 /// The fixture's element of the block under test of `asked`'s test's
-/// measure `measure`, through its instance in `loaded`'s bench: the first
-/// of a fixture of several, `DUT` where the bench gives none, as the
+/// measure `measure`, through its instance in `bench`: the first of a
+/// fixture of several, `DUT` where the bench gives none, as the
 /// verification view takes it.
-fn dut_of(loaded: &Loaded, asked: &Chosen, measure: &str) -> String {
+fn dut_of(bench: &Bench, asked: &Chosen, measure: &str) -> String {
     use spec_format::model::element;
     let fixture = asked
         .test
@@ -593,8 +598,7 @@ fn dut_of(loaded: &Loaded, asked: &Chosen, measure: &str) -> String {
         .find(|found| found.name == measure)
         .and_then(|found| found.instance.as_option())
         .and_then(|instance| {
-            loaded
-                .bench
+            bench
                 .measurements
                 .iter()
                 .find(|found| found.name == instance.name)
@@ -602,8 +606,7 @@ fn dut_of(loaded: &Loaded, asked: &Chosen, measure: &str) -> String {
         .and_then(|instance| instance.fixture.as_option())
         .and_then(|used| used.fixture.as_option())
         .and_then(|fixture| {
-            loaded
-                .bench
+            bench
                 .fixtures
                 .iter()
                 .find(|found| found.name == fixture.name)

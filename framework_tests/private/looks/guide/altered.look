@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+large = 10 * r().smallest_input
+
+look(
+    queries = {
+        "late": query(
+            simulate = [
+                late_large := altered(
+                    bench().decisions,
+                    testbench(clkb_delay = q("100 ps")),
+                    differences = [large, -large],
+                    at = pvt(corner = "ss"),
+                ),
+            ],
+            conditions = temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), v("outp"), v("outn")],
+            doc = """
+                The decisions of two cycles of ten times the smallest input, with clkb 100 ps late,
+                at ss: the bench's instance with those parameters replaced.
+            """,
+        ),
+        "low": query(
+            simulate = [
+                low := comparator_cycles(
+                    testbench(
+                        bench().clocked,
+                        difference = q("0 V"),
+                        common_mode = 0.3 * condition().vdd,
+                        clkb_delay = q("0 s"),
+                    ),
+                    positive_source = "VINP",
+                    negative_source = "VINN",
+                    positive_input = "inp",
+                    negative_input = "inn",
+                    positive_output = "outp",
+                    negative_output = "outn",
+                    supply = "VDD",
+                    clock = "VCLK",
+                    other_clocks = ["VCLKB"],
+                    differences = [large],
+                    commit_fraction = 0.1,
+                ),
+            ],
+            columns = [v("clk"), v("outp"), v("outn")],
+            doc = "One cycle at a common mode of 0.3 of the supply, by an instance written whole.",
+        ),
+    },
+)

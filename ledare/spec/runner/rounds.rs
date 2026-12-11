@@ -163,32 +163,31 @@ impl First {
         Ok(())
     }
 
-    /// Call `id`'s fixture and condition, and its block's choices of the
-    /// simulator's estimates, from its first round's compile inputs.
-    fn compiled(
-        &self,
-        id: &str,
-    ) -> Result<
-        (
-            &compile::Fixture,
-            &compile::Condition,
-            &[simulations_rust_proto::ledare::sim::TakenEstimate],
-        ),
-        String,
-    > {
+    /// Call `id`'s fixture, condition and a look's saves, and its block's
+    /// choices of the simulator's estimates, from its first round's compile
+    /// inputs.
+    fn compiled(&self, id: &str) -> Result<Compiled<'_>, String> {
         let (name, request) = self.call(id)?;
         let inputs = &self.compile_inputs[name];
         let fixture = inputs
             .fixtures
             .get(&request.fixture)
             .ok_or_else(|| format!("{id}'s fixture {} isn't among its calls'", request.fixture))?;
-        let condition = inputs
+        let call = inputs
             .calls
             .iter()
             .find(|call| call.id == id)
-            .and_then(|call| call.condition.as_option())
             .ok_or_else(|| format!("{id} has no condition among its compile inputs"))?;
-        Ok((fixture, condition, &inputs.estimates))
+        let condition = call
+            .condition
+            .as_option()
+            .ok_or_else(|| format!("{id} has no condition among its compile inputs"))?;
+        Ok(Compiled {
+            fixture,
+            condition,
+            saves: &call.saves,
+            estimates: &inputs.estimates,
+        })
     }
 
     /// Call `id`'s type name, fixture name and fixture message, from its
@@ -202,6 +201,39 @@ impl First {
             .ok_or_else(|| format!("{id}'s fixture {} isn't among its calls'", request.fixture))?;
         Ok((name, &request.fixture, fixture))
     }
+}
+
+/// What a call's first round's compile inputs give each of its simulations.
+struct Compiled<'f> {
+    fixture: &'f compile::Fixture,
+    condition: &'f compile::Condition,
+    /// The paths inside the block that a look saves in each of its
+    /// simulations (`CompileCall.saves`).
+    saves: &'f [String],
+    estimates: &'f [simulations_rust_proto::ledare::sim::TakenEstimate],
+}
+
+/// `simulation`, as a type planned it, with the saves of a look's that its
+/// type doesn't probe, of `saves`, each once, in their order
+/// (`Simulation.saves`; proposals/looks.md, step 9): a look's saves stand
+/// beside the probes, and a type's simulation states none.
+pub fn saving(
+    simulation: &compile::Simulation,
+    saves: &[String],
+) -> Result<compile::Simulation, String> {
+    if !simulation.saves.is_empty() {
+        return Err(
+            "its type's simulation states saves, which are a look's alone: a type saves what it reads by its probes"
+                .to_string(),
+        );
+    }
+    let mut found = simulation.clone();
+    for save in saves {
+        if !simulation.probes.contains(save) && !found.saves.contains(save) {
+            found.saves.push(save.clone());
+        }
+    }
+    Ok(found)
 }
 
 /// The decoded results of `invocation`'s last stage's simulations, as its
@@ -290,7 +322,9 @@ pub struct Round {
 /// invocations' order, each with its call's fixture and condition from the
 /// first round's compile inputs, its Monte Carlo samples dealing every
 /// choice of the block's of the simulator's estimates (`StageSimulations`),
-/// each invocation's history given the stage and its simulations' positions.
+/// and each saving the nets of a look's that the call's compile inputs name
+/// and its type doesn't probe ([`saving`]), none of a spec's call, each
+/// invocation's history given the stage and its simulations' positions.
 /// The invocations are sorted by their ids, and the identity of `first`
 /// carried on. With `last`, the pool's last round, it refuses a measurement
 /// that isn't done and a simulation planned. Fails with every call's error,
@@ -438,7 +472,12 @@ pub fn gathered(
             ));
             continue;
         }
-        let (fixture, condition, estimates) = match first.compiled(&invocation.id) {
+        let Compiled {
+            fixture,
+            condition,
+            saves,
+            estimates,
+        } = match first.compiled(&invocation.id) {
             Ok(found) => found,
             Err(why) => {
                 errors.push(why);
@@ -483,6 +522,14 @@ pub fn gathered(
         };
         let mut positions = Vec::with_capacity(planned.plans.len());
         for (position, (simulation, name)) in planned.plans.iter().zip(named).enumerate() {
+            // A look's saves, beside the type's probes, in every stage.
+            let simulation = match saving(simulation, saves) {
+                Ok(found) => found,
+                Err(why) => {
+                    errors.push(format!("{}: {why}", invocation.id));
+                    continue;
+                }
+            };
             positions.push(
                 u32::try_from(simulations.simulations.len())
                     .expect("a stage's simulations fit in u32"),
@@ -493,7 +540,7 @@ pub fn gathered(
                 name,
                 at,
                 condition,
-                simulation,
+                &simulation,
                 estimates.len(),
             ));
         }

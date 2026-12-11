@@ -170,16 +170,18 @@ which solve on it.
 - `<s>_op.raw`, kept as `<s>_op.arrow`: a plot named "Operating Point" (plot
   prefix `operating point`), of one point of real vectors: what the deck's
   analyses save, `v(<net>)` of the testbench's nets but its ground,
-  `i(v<source>)` of its voltage sources' currents, as `i(vvdd)`, and the probed
-  nets; and the voltage of every net inside the testbench's instances, at every
-  level, but their ports, by the path of the instances' SPICE names,
-  `x<instance>`: `v(xdut.mid)`, `v(xdut.xx1.n1)` for net `n1` of instance X1 of
-  DUT. Of an extracted block, its schematic's nets, by the nodes that the
-  extraction names them by, never the pieces of wire between them (`mid.t3`), so
-  that a net has the same name before and after layout: `v(xdut.xx1.n1)`. Every
-  name is in lower case, as ngspice writes it. A net whose name as the deck
-  saves it, `v(xDUT.xX1.n1)`, is longer than 500 characters is left out, as
-  ngspice aborts on saving one of 515 or more.
+  `i(v<source>)` of its voltage sources' currents, as `i(vvdd)`, the probed
+  nets, and the nets that a look saves
+  ([looks.md](looks.md#a-net-that-the-type-doesnt-probe)); and the voltage of
+  every net inside the testbench's instances, at every level, but their ports,
+  by the path of the instances' SPICE names, `x<instance>`: `v(xdut.mid)`,
+  `v(xdut.xx1.n1)` for net `n1` of instance X1 of DUT. Of an extracted block,
+  its schematic's nets, by the nodes that the extraction names them by, never
+  the pieces of wire between them (`mid.t3`), so that a net has the same name
+  before and after layout: `v(xdut.xx1.n1)`. Every name is in lower case, as
+  ngspice writes it. A net whose name as the deck saves it, `v(xDUT.xX1.n1)`, is
+  longer than 500 characters is left out, as ngspice aborts on saving one of 515
+  or more.
 - `<s>_devices.show`: UTF-8 text, ngspice's `show` of every MOSFET, diode,
   behavioural source, voltage and current source, controlled source and inductor
   that ngspice built, at the same operating point (MOSFETs: `id`, `vgs`, `vds`,

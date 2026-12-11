@@ -25,9 +25,10 @@ A look reads from one of three places:
   each device's terminal. It plans and solves nothing either
   ([A query of an activity](#a-query-of-an-activity)).
 - **A pool of the look's own**, `simulate = [...]`, for a question that the spec
-  doesn't ask: a condition that no test runs, or one sample of a population. A
-  session that the block's check simulated too is answered by a cache
-  ([A query of the look's own](#a-query-of-the-looks-own)).
+  doesn't ask: a condition that no test runs, one sample of a population, a net
+  inside the block that no type saves, or another instance of a measurement. A
+  session whose whole request the block's check simulated too is answered by a
+  cache ([A query of the look's own](#a-query-of-the-looks-own)).
 
 A look reads and tables what was simulated. It doesn't measure: whatever reads
 along a waveform's axis, a crossing, a settling time or an integral, is a script
@@ -298,7 +299,9 @@ ledare_look(
 
 - **A measure is an instance of the bench**, `bench().decisions`, named by its
   name there, or a population of one,
-  `monte_carlo(bench().offset, samples = 30)`, named by its label. Its type
+  `monte_carlo(bench().offset, samples = 30)`, named by its label, or an
+  instance of the look's own
+  ([An instance of the look's own](#an-instance-of-the-looks-own)). Its type
   plans it as it plans the check's calls. The query takes its measure from the
   bench, so no test needs to measure the instance; the block still needs a spec
   that checks, which the pool's planning reads and checks before it plans the
@@ -319,13 +322,9 @@ ledare_look(
   the sample's place in its whole population, so `sample_17`'s call is
   `sample_17/0/offsets/16` and `warm`'s is `warm/0/decisions/0`.
 
-- **Its columns read what its type saves**: the fixture's nets and sources and
-  the nets that the type probes. A net inside the block that the type doesn't
-  probe is refused of an analysis's plot ([The check](#the-check) says by which
-  build), and read of the capture that every simulation keeps
-  ([The bias point](#the-bias-point)); and `altered(...)` and an instance
-  written whole are refused by `<name>_check`
-  ([Not available yet](#not-available-yet)).
+- **Its columns read the fixture's nets and sources, and any net inside the
+  block**: one that the type doesn't probe, the look saves
+  ([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)).
 
 - **A search needs its stages.** The target's `simulation_stages` is the pool's,
   1 unless a measure's type searches, then what its searches need: the
@@ -361,6 +360,158 @@ check, the first build of this look solved `warm`'s transient at 85 °C, which n
 build had, and read `sample_17`'s from the cache. A Monte Carlo sample's session
 is its PDK's chunk of seeds, the check's chunk that holds seed 17, whichever
 samples are planned.
+
+### A net that the type doesn't probe
+
+A column of a net inside the block that the measure's type doesn't probe saves
+it. The StrongARM's `comparator_cycles` probes no net inside the block:
+
+<!-- example: tail.look -->
+
+```python
+look(
+    queries = {
+        "tail": query(
+            simulate = [bench().decisions],
+            conditions = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), v("outp"), v("outn"), v("DUT/tail")],
+            doc = """
+                What the tail did in the decisions at ss, 125 degC and a common mode of 0.8 of the
+                supply. The decisions' type doesn't probe it, so the look saves it.
+            """,
+        ),
+    },
+)
+```
+
+- **A column saves each net inside the block that it reads**: a bare term, or
+  a term that a computed column reads, itself or through a formula,
+  `drop := v("outp") - v("DUT/tail")`
+  ([Computed columns](#computed-columns)). The nets are saved in one order,
+  whatever the columns', so reordering them solves nothing.
+- **Each of the query's calls' simulations saves it**, in every stage of a
+  search, beside the type's probes and apart from them. The type is given what
+  it is given without the save, so its figures are what they were: this call's
+  are the check's of the same call, `decisions/11/cycles/0`, to the bit, and so
+  are the fixture's vectors that both plots hold.
+
+- **A saved net is in the deck**, so the session is another than the check's,
+  and a build solves it once. `<name>_plan` lists the save beside the probes,
+  and the session as one that the check doesn't plan (the digest shortened):
+
+  ```text
+        simulation 0: tran to 2e-08 s in steps of 1.25e-11 s; probes none; the look saves DUT/tail
+  the look's own pool of the schematic netlist, stage 0: 1 session, 0 of them in the block's check's
+  first round too, by its digest and set of models; a search's later stages are not yet planned
+    session 566bbf62… (ordinary), of call tail/0/decisions/0: not in the block's check's first round
+  ```
+
+  Built after the block's check, building this look solved that one transient
+  and nothing else.
+
+- **A net that the type probes is read of its probe**, and saved no more.
+
+- **A query of the bias point saves nothing**: the capture holds the block's
+  nets ([The bias point](#the-bias-point)).
+
+- **After layout a path may name a node that only the extracted netlist has**, a
+  piece of a wire such as `DUT/opb.t3`, which the walk of the extracted block's
+  cards finds. `<name>_check` can't walk it on the schematic and names it as
+  left to the tables; one that the extracted netlist lacks fails the build of
+  the look's pool, which the tables build.
+
+- **A device's terminal current**, `i("DUT/M1.d")`, isn't saved yet
+  ([Not available yet](#not-available-yet)).
+
+### An instance of the look's own
+
+A measure may be the bench's instance with some parameters replaced, or an
+instance that the look writes whole, each with a label:
+
+<!-- example: altered.look -->
+
+```python
+large = 10 * r().smallest_input
+
+look(
+    queries = {
+        "late": query(
+            simulate = [
+                late_large := altered(
+                    bench().decisions,
+                    testbench(clkb_delay = q("100 ps")),
+                    differences = [large, -large],
+                    at = pvt(corner = "ss"),
+                ),
+            ],
+            conditions = temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), v("outp"), v("outn")],
+            doc = """
+                The decisions of two cycles of ten times the smallest input, with clkb 100 ps late,
+                at ss: the bench's instance with those parameters replaced.
+            """,
+        ),
+        "low": query(
+            simulate = [
+                low := comparator_cycles(
+                    testbench(
+                        bench().clocked,
+                        difference = q("0 V"),
+                        common_mode = 0.3 * condition().vdd,
+                        clkb_delay = q("0 s"),
+                    ),
+                    positive_source = "VINP",
+                    negative_source = "VINN",
+                    positive_input = "inp",
+                    negative_input = "inn",
+                    positive_output = "outp",
+                    negative_output = "outn",
+                    supply = "VDD",
+                    clock = "VCLK",
+                    other_clocks = ["VCLKB"],
+                    differences = [large],
+                    commit_fraction = 0.1,
+                ),
+            ],
+            columns = [v("clk"), v("outp"), v("outn")],
+            doc = "One cycle at a common mode of 0.3 of the supply, by an instance written whole.",
+        ),
+    },
+)
+```
+
+- **`altered(bench().<name>, ...)` replaces some parameters of the bench's
+  instance**: each keyword one of its type's, `at = pvt(...)` its condition of
+  its own, and `testbench(...)`, written without a fixture, parameters of its
+  own fixture. Each is typed as the bench's is. The rest is the bench's
+  instance's. `monte_carlo(altered(...), samples = 30)` is a population of it.
+
+- **An instance written whole** is written as a bench writes one, of a type that
+  the block's verification names, its fixture the bench's, `bench().clocked`,
+  inside `testbench(...)` or alone.
+
+- **What the look writes reads the look's formulas**, `large` here, at the
+  call's condition, and what the instance keeps reads the bench's. `late` keeps
+  the bench's `common_mode = decided_common_mode`, which reads
+  `condition()["common_mode"]`, so its conditions sweep `common_mode`; `low`
+  writes its own and sweeps none.
+
+- **`at = pvt(...)` moves the condition that the call simulates at**, which
+  `calls.arrow` and `<name>_plan` give beside the condition as written:
+
+  ```text
+    call late/0/late_large/0
+      as written: corner tt, passive corner tt, 125 degC, supply 1 of the nominal, common_mode 0.8 1
+      as simulated: corner ss, passive corner tt, 125 degC, supply 1 of the nominal, common_mode 0.8 1
+  ```
+
+- **An instance that measures as the bench's does plans the check's
+  simulation**: one altered only to move its condition onto one that the check
+  runs, or one written whole as the bench writes it. It shares the check's
+  session where the session's whole request is the same, the members merged into
+  it included, which isn't always so
+  ([What a look builds](#what-a-look-builds)); `<name>_plan` says of each
+  session whether the check plans one of its digest.
 
 ## A query of an activity
 
@@ -524,8 +675,14 @@ that the type doesn't probe is refused by `<name>_check`. The StrongARM's
 
 ```text
 query tail: call decisions/10/cycles/0's simulation 0 of stage 0 saves no v(DUT/tail): its type
-probes none
+probes none; a query that simulates saves it: query the test's measure with simulate
 ```
+
+A query that simulates saves it, whether a column reads it as a bare term or
+computes of it, itself or through a formula
+([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)), and a
+query of the bias point reads it of the capture
+([The bias point](#the-bias-point)).
 
 A bare term's column is named by its term, without its quotes: `v(outp)`,
 `v(DUT/tail)`, `i(VDD)`. A computed column is named by its label. A complex
@@ -835,7 +992,7 @@ block reads them.
 | Target | Builds | Simulates | Tag |
 | -- | -- | -- | -- |
 | `<name>_check` | A test: the file's check, below. | No | none |
-| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their names, analyses and probes, and of an activity's its stored entry; and of a pool of the look's own, each first-round session, by its digest, with whether it is in the block's check's first round. A search's later stages are listed as planned as it runs. | No. Of an activity's query of a block with a layout, it draws the layout, whose circuit the electromigration pool's first round reads. | `manual` |
+| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their names, analyses, probes and the look's saves, and of an activity's its stored entry; and of a pool of the look's own, each first-round session, by its digest, with whether it is in the block's check's first round. A search's later stages are listed as planned as it runs. | No. Of an activity's query of a block with a layout, it draws the layout, whose circuit the electromigration pool's first round reads. | `manual` |
 | `<name>` | The tables, `bazel-bin/<package>/<name>/`. | The block's spec pool and electromigration pool, where they aren't built, and a pool of the look's own, of whose sessions a cache answers those that a build solved before. | `manual` |
 | `<name>_python` | Runs a Python script on the tables, building them first ([Reading the tables](#reading-the-tables)). | As `<name>` | `manual` |
 
@@ -868,10 +1025,11 @@ the block's schematic has, of an activity's query strictly, as its pool
 simulates the schematic-level circuit; and, against the first planning round of
 the block's spec pool before layout, and of a query that simulates against its
 own pool's on the schematic, that each call's simulations save each term inside
-the block, and that the window is of each transient's or AC analysis's axis; of
-a query of the bias point, neither, as it reads the capture. Of a look that
-plans a pool, that round runs the pool's planning, so that a measure that it
-can't plan, as a search of too few stages, fails the check.
+the block, by the type's probe or the look's save, and that the window is of
+each transient's or AC analysis's axis; of a query of the bias point, neither,
+as it reads the capture. Of a look that plans a pool, that round runs the pool's
+planning, so that a measure that it can't plan, as a search of too few stages,
+fails the check.
 
 It plans neither round where the round would draw a layout: of a variant whose
 children's forms are extracted, whose block under test is spliced of a child's
@@ -1058,8 +1216,19 @@ is keyed by its request where the build maps paths, as the project template's
 `.bazelrc` sets ([simulations.md](simulations.md#bazel-ownership-and-caching)):
 a session of a request that a build solved before, the block's check's, as
 `sample_17`'s above, or an earlier look's, is a disk or remote cache's hit while
-the cache holds it, and only the others solve. Without path mapping, each of its
-sessions solves again. Changing a query's `columns` or `window` solves nothing.
+the cache holds it, and only the others solve. A session is the check's only
+where its whole request is: a stage's operating points and AC analyses whose
+decks differ only in their sources' DC values merge into one session
+([simulations.md](simulations.md#bazel-ownership-and-caching)), so a look that
+plans fewer of them than the check, as one supply of the three that a check's
+test sweeps, gets another request and solves, though each of its simulations is
+one that the check simulated. `<name>_plan` says which of its sessions the check
+plans too. Without path mapping, each of its sessions solves again. A session
+that saves a net inside the block is in no check, as the saved net is in the
+deck: it solves once
+([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)).
+Changing a query's `window`, or its `columns` while the nets that it saves stay
+the same, solves nothing.
 
 An activity's query reads the block's electromigration pool, which the block's
 sign-off builds: with it built, building the look runs no simulation, and
@@ -1288,18 +1457,7 @@ search's later stages have it.
 
 ## Not available yet
 
-Of a query that simulates, the file reads these, and they are refused:
-
-- **An instance of the look's own**: `altered(bench().function, ...)`, an
-  instance with some parameters replaced, and an instance written whole, which
-  `<name>_check` refuses.
-- **A net inside the block that the measure's type doesn't probe**, of an
-  analysis's plot, which a pool of the look's own will save beside the type's
-  probes. `<name>_check` refuses it where it plans the pool's first round, and
-  the tables' build otherwise ([The check](#the-check)). The capture holds it
-  ([The bias point](#the-bias-point)).
-
-And these aren't read by the file at all yet:
+A look doesn't do these yet:
 
 - **A failed call's status.** A simulation that fails fails its pool's build,
   and so the look's ([What a look builds](#what-a-look-builds)); a status that
@@ -1313,8 +1471,9 @@ And these aren't read by the file at all yet:
 ## Things to know
 
 - **A look reads what a pool saved and no more**: the fixture's nets and sources
-  and the type's probes, of an activity what sign-off's metered testbench saved,
-  and of the bias point what the capture kept.
+  and the type's probes, of a query that simulates the nets inside the block
+  that its columns read too, which it saves, of an activity what sign-off's
+  metered testbench saved, and of the bias point what the capture kept.
 - **A look can't change an analysis**: its stimulus, stop and step are the
   type's.
 - **A look of the extracted netlist builds the block's layout, LVS and

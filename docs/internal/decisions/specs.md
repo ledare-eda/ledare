@@ -3467,11 +3467,15 @@ instance of the bench, that instance with some of its parameters replaced,
 population of Monte Carlo samples (`Simulated`); and a query's `where` or
 `conditions` (`Conditions`), its test's `measure`, its columns (`Column`, each
 an expression), its `window`, `keep_bias_point`, `seeds` and `named` ("A query
-of a look states one source, ...", below). *Rejected:* maps by name (no order);
-the compiler's types, as Stick's model is (the proposal's "Rejected"); a field
-for everything of the inventory now (fixtures that a program generates, stimuli
-from files, `worst`, `each` and functional checks, a sweep's own dimensions),
-which each port adds when it needs it.
+of a look states one source, ...", below). A pool of the look's own plans an
+altered instance and one written whole as instances of a bench held in memory
+beside the bench's own, which the model holds as a bench's (proposals/looks.md,
+step 9; "A look's query that simulates saves each net inside the block ...",
+below). *Rejected:* maps by name (no order); the compiler's types, as Stick's
+model is (the proposal's "Rejected"); a field for everything of the inventory
+now (fixtures that a program generates, stimuli from files, `worst`, `each` and
+functional checks, a sweep's own dimensions), which each port adds when it needs
+it.
 
 **An expression is held as its text, as its file writes it, with the place of
 its first character, and parsed again when it is checked: Ruff's parser reads it
@@ -6228,9 +6232,10 @@ simulates it plans the first round of the look's own pool on the schematic alike
 (`<name>_simulations_plan_0`'s simulations), which builds the block under test
 and plans, through each type's program, and solves nothing, where the round
 draws no layout, as the spec pool's, and holds its terms and its window to it as
-a test's query's: a term inside the block that its type doesn't probe is
-refused, as a look saves no net of its own before step 9 of the proposal, which
-the refusal names, as the tables' does of such a term in any stage
+a test's query's: a term inside the block is saved by its type's probe or by
+the look's save beside the probes, which the round's simulations state
+(proposals/looks.md, step 9), and a round that saves neither, which only another
+look's pool would give, is refused, as the tables refuse it in any stage
 (`terms::unsaved`). `<name>_plan`, `manual`, lists each query's calls of the
 first round of the pool that it reads, the spec's or the look's own, after
 layout the extracted pool's, each with its id, its condition as written and as
@@ -6323,8 +6328,9 @@ a transient, an AC analysis and a DC sweep, and then each column, a bare term's
 named by its term as the look writes it without its quotes, `v(outp)`,
 `v(DUT/tail)`, `i(VDD)`, its vector as the plot stores it, found by the
 simulation's bindings in the stage's index, a fixture's net's, a voltage
-source's, or a probe's by the probe as its type spells it (`stages::Labels`), or
-of an activity's by what its stored entry publishes, and a computed one's by its
+source's, a probe's by the probe as its type spells it, or a look's save's by the
+save as the look spells it (`stages::Labels`, `inside`), or of an activity's by
+what its stored entry publishes, and a computed one's by its
 label, of the vectors that it reads so (step 13; "A look's column is an
 expression over the rows of one plot, ...", above), as float64 in its unit, a
 complex vector as its two parts, in the format of a simulated plot, which
@@ -6548,85 +6554,158 @@ holds that its conditions sweep the axes that they read, with the sources that
 the look reads, a pool of its own among them, of the extracted netlist where the
 block under test is, as the target's are its `<name>_check`'s to hold, so that
 an edit of `reads` plans no pool again. `altered(...)` and an instance written
-whole are refused, at their places in the look, naming step 9 of the proposal,
-which plans them; and `--test`, `--unsimulated` and `--defer-layout` with
-`--look`, as a look's pool takes none of a check's filters. A query's `seeds`
-choose the samples of each Monte Carlo population that the pool plans, which the
-lowering gives the planner beside the lowered tests (`plan::plan_kept`, which a
-check's `plan` calls keeping every sample): each kept sample is planned whole,
-every stage of its search, by its place in the whole population, which its id
-keeps, `sample/0/offsets/16` of seed 17, and its session is the PDK's chunk of
-seeds that holds it, which the check's population's is too; a call of no
-population is planned whatever the seeds, and a query without them plans every
-sample. A sample that `seeds` leave out is neither planned nor in the tables,
-and a measure of which they leave every sample out plans nothing and is held to
-no stage, its type's search's though it be: the planner holds a measure to the
-schedule's stages only where it plans a call of it, so that a look of 12 samples
-of the StrongARM's `threshold`, whose type needs three, and 30 of its `offset`,
-keeping seed 17, plans `.../offsets/16` alone in one stage, and one keeping seed
-3 is refused there, as `threshold`'s third sample needs its three. A seed that
-no population of the query has is refused as the query is lowered, at its place,
-before anything plans (`spec_lowered::refused_seeds`), by the check that the
-look's check holds a test's query's seeds to as well, so that the pool, which
-may be built alone, refuses what the look's check refuses. A query that
-simulates reads the bias point, `keep_bias_point = True`, as a test's query
-does: each of its simulations' captures in its own pool, its terms found by the
-pool's stage's index's bindings, so that a net inside the block that its type
-doesn't probe, which its analyses' plots refuse until a look saves nets of its
-own (step 9), is read of the capture, which needs no save. The rule given `look`
-plans in the stages that the look's target states (netlists_and_simulation.md,
-"A pool's stages are declared by the number that its block or its variant
-states: ..."), gives the runner `--look` in place of a check's `--unsimulated`,
-`--defer-layout` and `--test`, refuses `tests`, and gives a check's pool's
-outputs, `SimulationsInfo` and `RunnerPoolInfo`, of no tests and leaving none to
-the check after layout; its later rounds, `advance`, `gather`, `extract` and
-`collect`, read neither file and run unchanged, and a check's planning's
-arguments are as they were. `ledare_look` with `plans` declares
-`<name>_simulations`, on the schematic, and with `postlayout` too
-`<name>_postlayout_simulations`, of the extracted netlist, each `manual`, each
-of what its block's check's pool takes: the block, its circuit from its
-schematic (`<block>_<pdk>_schematic_circuit`), and before layout the files of a
-variant's child forms through the variant's `<block>_block_under_test_files`,
-with the splice, which the rule reads where the variant carries forms alone;
-after layout, its layout, its extraction and its LVS report. Their names are the
-functions of ledare/block_targets.bzl that ledare.bzl declares those targets by.
-The check plans the first round of the pool on the schematic where that round
-draws no layout; of a variant whose children's forms are extracted it plans
-none, and then a measure that the pool can't plan fails the pool's build, which
-`<name>_plan` and the tables build, and a term that a simulation doesn't save
-the tables' build. The tables read the pool of the look's netlist, and
-`<name>_plan` lists, of that pool's first round's index, which its compile
-action writes and nothing solves, each session once, by its request's digest,
-which names it (`Member.session`), its set and the calls whose simulations it
-holds, and whether the index of the block's spec pool's first round of the same
-netlist holds a session of the same digest and set of models, which is what it
-knows: whether a build solves a session is a cache's to say, which any build's
-session of the same request can answer where the build maps paths, the check's
-or an earlier look's, so the listing predicts none; a search's later stages
-aren't planned yet. ledare/tests/look_test's `own`, the resistor's current at 40
-degC and the third of its population of 12, which its `seeds` keep alone, are
-sessions that the fixture block's check plans for its `keyed_statistic` and its
-`statistic`, cheap enough for a wildcard, whose test reads its listing and its
-tables; framework_tests/private/looks's `shared`, the StrongARM's `decisions` at
-ss, 125 degC and a common mode of 0.8, and sample 17 of its `offset`'s
-population of 30, which its `seeds` keep alone, are the check's sessions, whose
-tables' build, with the check's pool built, ran no `LedareSimulate`, each a
-cache's hit, and whose test is `manual`. *Rejected:* the lowering in
-`spec_runner` (sign-off's planners and readers link it, so that an edit of it
-would plan their pools again) or in the format's crate (sign-off's programs link
-it too, and lowering a query is planning's, not the format's); the lowered tests
-checked as a spec's (a test of no expectations is a spec's refusal, which stays
-a spec's); a rule of its own for a look's pool (two rules of one pool's rounds
-would drift, and the tables read a pool of the look's own as they read a
-spec's); the target's sources given to the pool's planning (an edit of the
-look's target that changes no query would plan its pool again); the look's own
-pool on the block under test that the block's spec pool built, rather than one
-of its own (the rule's first round builds its block under test as a check's
-does, so that the rule stays one, and of the same inputs it gives the same
-bytes, so the same requests); every sample of a query's population planned and
-its `seeds` filtering only what the tables export (a query of one sample of 30
-would plan and simulate every chunk of the population's seeds, the cost that
+whole are planned since step 9 ("A look's query that simulates saves each net
+inside the block ...", below); `--test`, `--unsimulated` and `--defer-layout`
+with `--look` are refused, as a look's pool takes none of a check's filters. A
+query's `seeds` choose the samples of each Monte Carlo population that the pool
+plans, which the lowering gives the planner beside the lowered tests
+(`plan::plan_kept`, which a check's `plan` calls keeping every sample): each
+kept sample is planned whole, every stage of its search, by its place in the
+whole population, which its id keeps, `sample/0/offsets/16` of seed 17, and its
+session is the PDK's chunk of seeds that holds it, which the check's
+population's is too; a call of no population is planned whatever the seeds, and
+a query without them plans every sample. A sample that `seeds` leave out is
+neither planned nor in the tables, and a measure of which they leave every
+sample out plans nothing and is held to no stage, its type's search's though it
+be: the planner holds a measure to the schedule's stages only where it plans a
+call of it, so that a look of 12 samples of the StrongARM's `threshold`, whose
+type needs three, and 30 of its `offset`, keeping seed 17, plans
+`.../offsets/16` alone in one stage, and one keeping seed 3 is refused there, as
+`threshold`'s third sample needs its three. A seed that no population of the
+query has is refused as the query is lowered, at its place, before anything
+plans (`spec_lowered::refused_seeds`), by the check that the look's check holds
+a test's query's seeds to as well, so that the pool, which may be built alone,
+refuses what the look's check refuses. A query that simulates reads the bias
+point, `keep_bias_point = True`, as a test's query does: each of its
+simulations' captures in its own pool, its terms found by the pool's stage's
+index's bindings, so that a net inside the block that its type doesn't probe is
+read of the capture, which needs no save, as the look's save of it is of its
+analyses' plots (step 9). The rule given `look` plans in the stages that the
+look's target states (netlists_and_simulation.md, "A pool's stages are declared
+by the number that its block or its variant states: ..."), gives the runner
+`--look` in place of a check's `--unsimulated`, `--defer-layout` and `--test`,
+refuses `tests`, and gives a check's pool's outputs, `SimulationsInfo` and
+`RunnerPoolInfo`, of no tests and leaving none to the check after layout; its
+later rounds, `advance`, `gather`, `extract` and `collect`, read neither file
+and run unchanged, and a check's planning's arguments are as they were.
+`ledare_look` with `plans` declares `<name>_simulations`, on the schematic, and
+with `postlayout` too `<name>_postlayout_simulations`, of the extracted netlist,
+each `manual`, each of what its block's check's pool takes: the block, its
+circuit from its schematic (`<block>_<pdk>_schematic_circuit`), and before
+layout the files of a variant's child forms through the variant's
+`<block>_block_under_test_files`, with the splice, which the rule reads where
+the variant carries forms alone; after layout, its layout, its extraction and
+its LVS report. Their names are the functions of ledare/block_targets.bzl that
+ledare.bzl declares those targets by. The check plans the first round of the
+pool on the schematic where that round draws no layout; of a variant whose
+children's forms are extracted it plans none, and then a measure that the pool
+can't plan fails the pool's build, which `<name>_plan` and the tables build, and
+a term that a simulation doesn't save the tables' build. The tables read the
+pool of the look's netlist, and `<name>_plan` lists, of that pool's first
+round's index, which its compile action writes and nothing solves, each session
+once, by its request's digest, which names it (`Member.session`), its set and
+the calls whose simulations it holds, and whether the index of the block's spec
+pool's first round of the same netlist holds a session of the same digest and
+set of models, which is what it knows: whether a build solves a session is a
+cache's to say, which any build's session of the same request can answer where
+the build maps paths, the check's or an earlier look's, so the listing predicts
+none; a search's later stages aren't planned yet. ledare/tests/look_test's
+`own`, the resistor's current at 40 degC and the third of its population of 12,
+which its `seeds` keep alone, are sessions that the fixture block's check plans
+for its `keyed_statistic` and its `statistic`, cheap enough for a wildcard,
+whose test reads its listing and its tables; framework_tests/private/looks's
+`shared`, the StrongARM's `decisions` at ss, 125 degC and a common mode of 0.8,
+and sample 17 of its `offset`'s population of 30, which its `seeds` keep alone,
+are the check's sessions, whose tables' build, with the check's pool built, ran
+no `LedareSimulate`, each a cache's hit, and whose test is `manual`. *Rejected:*
+the lowering in `spec_runner` (sign-off's planners and readers link it, so that
+an edit of it would plan their pools again) or in the format's crate (sign-off's
+programs link it too, and lowering a query is planning's, not the format's); the
+lowered tests checked as a spec's (a test of no expectations is a spec's
+refusal, which stays a spec's); a rule of its own for a look's pool (two rules
+of one pool's rounds would drift, and the tables read a pool of the look's own
+as they read a spec's); the target's sources given to the pool's planning (an
+edit of the look's target that changes no query would plan its pool again); the
+look's own pool on the block under test that the block's spec pool built, rather
+than one of its own (the rule's first round builds its block under test as a
+check's does, so that the rule stays one, and of the same inputs it gives the
+same bytes, so the same requests); every sample of a query's population planned
+and its `seeds` filtering only what the tables export (a query of one sample of
+30 would plan and simulate every chunk of the population's seeds, the cost that
 `seeds` exist to avoid).
+
+**A look's query that simulates saves each net inside the block that its columns
+read of its analyses' plots, beside its type's probes and apart from them, and
+plans `altered(...)` and an instance written whole as instances of a bench held
+in memory beside the bench's own (proposals/looks.md, step 9).** The lowering
+(`spec_lowered`) gives each query's test the paths of its columns' voltages
+inside the block, `v("DUT/tail")`, each once, sorted (`Lowered::saves`), a bare
+term's or one that a computed column reads, itself or through the column
+formulas that it reads (`spec_format::columns::computed`, step 13), none of a
+query of the bias point, whose capture holds the block's nets; the planner
+writes them in each of the test's calls' compile inputs (`CompileCall.saves`,
+protocol.proto; `plan::Own`), and `gather` gives each of the call's simulations,
+of every stage, those that its type doesn't probe (`Simulation.saves`,
+compile.proto; `rounds::saving`), and refuses a type's simulation that states
+any, as a type saves what it reads by its probes. A PDK's compile program takes
+the list as part of the compile contract: the ngspice simulator's saves each
+after the probes on the analyses' save line, resolved as it resolves a probe,
+their vectors sorted and each only where no vector before them saves the node,
+so that a save of a probe's node by another spelling saves it once and the order
+of a look's columns changes no request (deck.rs, `saved`); refuses a save that
+the simulation's probes name, one named twice, and any of a simulation that
+breaks a loop (adapt.rs); and binds each apart from the probes
+(`Bindings.saves`, index.proto, bindings.rs), which the pool gate's `held` holds
+as it holds a probe's. The runner gives a type's program its probes alone
+(`stages::decoded`), so the type's results are what they were without the save,
+and the look's reader finds a save by its own binding
+(`stages::Labels::inside`). An empty list changes no request: proto3 writes no
+empty repeated field, and a deck of no saves is the deck that it was. The
+compile program's tests hold that a save changes the save line alone
+(deck_tests.rs, batch_tests.rs); acceptance_e2e_test.rs solves a transient of a
+diode and an RC ladder with the look's save of a net and without it on both
+PDKs, two sessions, and the type's results and every vector of the plot without
+the save are the same to the bit; the pool gate found the resistor
+preamplifier's 5 pools, 13 stages and 519 requests the same across the change,
+which ran no solver's action; and the change's build of leg 3 of the proposal's
+worked exploration (framework_tests/private/looks's `tail`, `manual`) found the
+StrongARM's 164 spec pool sessions in the disk cache, solved its one transient
+that saves `DUT/tail`, which `<name>_plan` lists as a session that the check
+doesn't plan, as a saved net is in the deck, and held its figures to the check's
+of `decisions/11/cycles/0` to the bit. After layout a path may name a node of
+the extracted netlist alone, a piece of a wire, which the walk of the extracted
+block's cards finds (netlists_and_simulation.md, "Probes walk the circuit.");
+the look's check leaves it to the tables, and one that the netlist lacks fails
+the pool's compile action. A device's terminal current is saved by step 15. The
+lowering makes an altered instance as the look's check types it
+(`spec_format::altered`), and keeps an instance written whole as it is, each
+named `<query>.<label>`, which no bench instance's name, an identifier, can be,
+nor another's, as a label is an identifier too (`Lowered::instances`,
+`Lowered::bench`), with the parts that are the look's (`spec_format::Owned`):
+the planner evaluates those by the look's formulas, the lowered spec's, at the
+call's condition, and the rest by the bench's (`scope::Owner`,
+`hooks::fixture_of`), as the check typed them, and the look's program reads the
+same bench of its queries that simulate (`calls::Own`, `tables::Pools`). A
+measure's call is still `<query>/<index>/<label>/<sample>`, and
+`monte_carlo(altered(...), samples = n)` a population of the instance.
+ledare/tests/look_test's `instances`, an instance altered to measure at 40 degC
+at the nominal condition, one written whole as the bench writes it, and a sample
+of a population of the altered one, are sessions that the fixture block's check
+plans, cheap enough for a wildcard, and its `saved`, a NAND's delay saving the
+net between its NMOS, holds its plan's listing in `//...`, which solves nothing,
+and its figures to the check's to the bit in a `manual` test. *Rejected:* the
+saves in the order of the columns (reordering a look's columns would change its
+requests, and keep operating points and AC analyses that would otherwise merge
+apart); the saves among the type's probes (a type's results hold every probe
+that it is given as a voltage, measurement_type.py, so its results would
+change); a save of each term whatever the type probes (the deck would save a
+probe's node twice); the list in `StageSimulation` beside the simulation (a
+compile program lowers the simulation, whose saves its deck holds; the proposal
+names compile.proto); an altered instance's parts evaluated by the bench's
+formulas, the look's renamed into them (two files' names in one namespace, and
+every expression that reads one rewritten); a held instance named by its label
+alone (a label may be the bench's instance's name,
+`levels := altered(bench().levels, ...)`).
 
 **An activity's query reads the block's electromigration pool through what its
 first round publishes of its entries (`SimulationsInfo.entries`,

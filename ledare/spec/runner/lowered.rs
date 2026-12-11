@@ -38,14 +38,34 @@
 //! or checked as a spec's, whose reader and structure refuse a test with no
 //! expectations: the look's check holds the look before it is lowered.
 //!
-//! `altered(...)` and an instance written whole are refused, as a pool of
-//! the look's own plans them from step 9 of the proposal on.
+//! `altered(...)` and an instance written whole are each an instance of a
+//! bench held in memory, beside the bench's own (`Lowered::instances`,
+//! `Lowered::bench`), which a measure of the lowered test reads by its name,
+//! `<query>.<label>` (step 9): the bench's instance as `spec_format::altered`
+//! alters it, as the look's check types it, or the instance as the look
+//! writes it. A bench's instance is named by an identifier, which holds no
+//! dot, and a label is one too, so no name of one collides with the bench's
+//! or with another's. Of each, the parts that are the look's
+//! (`spec_format::Owned`, `Lowered::owned`) read the look's formulas, which
+//! the lowered spec holds, and the rest the bench's, as the planner
+//! evaluates them (`spec_runner::plan::plan_kept`).
+//!
+//! A query's column that reads a net inside the block under test of its
+//! analyses' plots, `v("DUT/tail")`, a bare term or within an expression,
+//! itself or through a column formula, saves it (`Lowered::saves`, step 9):
+//! each of its calls' simulations, of every stage, saves it beside its
+//! type's probes where its type doesn't probe it (`spec_runner::rounds::
+//! gathered`). A query of the bias point, `keep_bias_point = True`, reads
+//! the operating point that every simulation keeps, which holds the block's
+//! nets, and saves none.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use spec_format::At;
-use spec_format::columns::value_formulas;
-use spec_format::model::{Look, Measure, Reference, Seeds, Spec, Test, measure, query, simulated};
+use spec_format::columns::{computed, value_formulas, vectors};
+use spec_format::model::{
+    Bench, Instance, Look, Measure, Query, Reference, Seeds, Spec, Test, measure, query, simulated,
+};
+use spec_format::{At, Owned, VOLTAGE, altered, look_tree};
 
 /// A place in a look and what is refused there.
 pub type Refusal = (Option<At>, String);
@@ -60,6 +80,62 @@ pub struct Lowered {
     /// it keeps, in its order: the samples of each Monte Carlo population
     /// that the pool plans, which a query without them plans each of.
     pub seeds: BTreeMap<String, Vec<u32>>,
+    /// Of each test whose query's columns read a net inside the block under
+    /// test of its analyses' plots, by its name, those nets' paths, each
+    /// once, sorted, `DUT/tail`: what each of its calls' simulations saves
+    /// where its type doesn't probe it. Sorted, so that the order of the
+    /// columns changes no simulation.
+    pub saves: BTreeMap<String, Vec<String>>,
+    /// The instances of a bench held in memory that the tests' measures
+    /// read beside the bench's own, each `altered(...)` or written whole, in
+    /// the look's order, each named `<query>.<label>`.
+    pub instances: Vec<Instance>,
+    /// Of each of `instances`, by its name, the parts that are the look's,
+    /// which read the look's formulas.
+    pub owned: BTreeMap<String, Owned>,
+}
+
+impl Lowered {
+    /// `bench` with the instances that the lowered tests read beside its
+    /// own, after them.
+    pub fn bench(&self, bench: &Bench) -> Bench {
+        let mut found = bench.clone();
+        found.measurements.extend(self.instances.iter().cloned());
+        found
+    }
+}
+
+/// The name of the instance held in memory of `label`, a measure of the
+/// query named `query` that alters an instance or writes one whole: neither
+/// a bench's instance's name nor a label holds a dot, so it is no bench
+/// instance's name and no other measure's.
+pub fn held_name(query: &str, label: &str) -> String {
+    format!("{query}.{label}")
+}
+
+/// The paths inside the block under test that `asked`, a query of `look`,
+/// reads of its analyses' plots, each once, sorted, so that the columns'
+/// order changes no simulation: each net's voltage of a path,
+/// `v("DUT/tail")`, that a column reads, itself or through the column
+/// formulas that it reads (`spec_format::columns::computed`), a bare term
+/// or within an expression; none of a query of the bias point, which reads
+/// the operating point that every simulation keeps, which holds them.
+pub fn saved(look: &Look, asked: &Query) -> Vec<String> {
+    if asked.keep_bias_point {
+        return Vec::new();
+    }
+    let mut found: BTreeSet<String> = BTreeSet::new();
+    for step in computed(look, asked) {
+        let Ok(converted) = look_tree(step.value) else {
+            continue;
+        };
+        for (word, name) in vectors(&converted.tree) {
+            if word == VOLTAGE && name.contains('/') {
+                found.insert(name);
+            }
+        }
+    }
+    found.into_iter().collect()
 }
 
 /// Each refusal of `seeds`, those of the query named `query`, of the Monte
@@ -107,13 +183,19 @@ fn measure_name<'m>(planned: &'m spec_format::model::Simulated, instance: &'m st
 
 /// `look`'s queries that state `simulate`, each a test of the spec that
 /// this returns, in their order, beside the look's formulas of values and
-/// of conditions, and the seeds that each keeps; or each measure that a
-/// pool of the look's own doesn't plan yet, and each seed that no
-/// population of a query's has (`refused_seeds`), at its place.
-pub fn lowered(look: &Look) -> Result<Lowered, Vec<Refusal>> {
+/// of conditions, the seeds that each keeps, the nets that each saves, and
+/// the instances held in memory that their measures read, of `bench`, the
+/// block's; or each measure of an instance that the bench lacks, which the
+/// look's check refuses first, and each seed that no population of a
+/// query's has (`refused_seeds`), at its place.
+pub fn lowered(look: &Look, bench: &Bench) -> Result<Lowered, Vec<Refusal>> {
     let mut refusals = Vec::new();
     let mut tests = Vec::new();
     let mut seeds = BTreeMap::new();
+    let mut saves = BTreeMap::new();
+    let mut instances = Vec::new();
+    let mut owned = BTreeMap::new();
+    let of_bench = |name: &str| bench.measurements.iter().find(|found| found.name == name);
     for asked in &look.queries {
         let Some(query::Source::Simulate(planned)) = &asked.source else {
             continue;
@@ -128,46 +210,71 @@ pub fn lowered(look: &Look) -> Result<Lowered, Vec<Refusal>> {
             refusals.extend(refused_seeds(&asked.name, kept, &samples, "its measures"));
             seeds.insert(asked.name.clone(), kept.values.clone());
         }
+        let saved = saved(look, asked);
+        if !saved.is_empty() {
+            saves.insert(asked.name.clone(), saved);
+        }
         let mut measures = Vec::new();
         for found in &planned.measures {
-            let at = At::of(&found.place);
-            match &found.measure {
-                Some(simulated::Measure::Instance(instance)) => measures.push(Measure {
-                    name: measure_name(found, &instance.name).to_string(),
-                    place: found.place.clone(),
-                    instance: Reference {
-                        name: instance.name.clone(),
-                        place: instance.place.clone(),
+            // The instance that the measure reads: the bench's, by its name,
+            // or one held in memory, by its own.
+            let instance = match &found.measure {
+                Some(simulated::Measure::Instance(instance)) => Reference {
+                    name: instance.name.clone(),
+                    place: instance.place.clone(),
+                    ..Default::default()
+                },
+                Some(simulated::Measure::Altered(changed)) => {
+                    let label = measure_name(found, &changed.instance.name);
+                    let Some(kept) = of_bench(&changed.instance.name) else {
+                        refusals.push((
+                            At::of(&changed.instance.place),
+                            format!(
+                                "query {}: {label} alters bench().{}, which the bench lacks",
+                                asked.name, changed.instance.name
+                            ),
+                        ));
+                        continue;
+                    };
+                    let name = held_name(&asked.name, label);
+                    let (instance, parts) = altered(kept, changed, &name);
+                    instances.push(instance);
+                    owned.insert(name.clone(), parts);
+                    Reference {
+                        name,
+                        place: found.place.clone(),
                         ..Default::default()
                     }
-                    .into(),
-                    population: found
-                        .monte_carlo
-                        .as_option()
-                        .map(|population| measure::Population::MonteCarlo(Box::new(population.clone()))),
-                    ..Default::default()
-                }),
-                Some(simulated::Measure::Altered(altered)) => refusals.push((
-                    at,
-                    format!(
-                        "query {}: {} alters bench().{}, which a pool of the look's own plans from step 9 of proposals/looks.md on: measure bench().{} as the bench writes it",
-                        asked.name,
-                        measure_name(found, &altered.instance.name),
-                        altered.instance.name,
-                        altered.instance.name
-                    ),
-                )),
-                Some(simulated::Measure::Written(_)) => refusals.push((
-                    at,
-                    format!(
-                        "query {}: {} is an instance written whole, which a pool of the look's own plans from step 9 of proposals/looks.md on: measure an instance of the bench, as bench().<name>",
-                        asked.name,
-                        measure_name(found, "")
-                    ),
-                )),
+                }
+                Some(simulated::Measure::Written(written)) => {
+                    let name = held_name(&asked.name, measure_name(found, ""));
+                    instances.push(Instance {
+                        name: name.clone(),
+                        ..(**written).clone()
+                    });
+                    owned.insert(name.clone(), Owned::whole());
+                    Reference {
+                        name,
+                        place: found.place.clone(),
+                        ..Default::default()
+                    }
+                }
                 // A measure of no instance the look's structure refuses.
-                None => {}
-            }
+                None => continue,
+            };
+            let name = match &found.measure {
+                Some(simulated::Measure::Instance(_)) => measure_name(found, &instance.name),
+                _ => measure_name(found, ""),
+            };
+            measures.push(Measure {
+                name: name.to_string(),
+                place: found.place.clone(),
+                instance: instance.into(),
+                population: found.monte_carlo.as_option().map(|population| {
+                    measure::Population::MonteCarlo(Box::new(population.clone()))
+                }),
+                ..Default::default()
+            });
         }
         let conditions = asked.conditions.as_option();
         tests.push(Test {
@@ -192,7 +299,13 @@ pub fn lowered(look: &Look) -> Result<Lowered, Vec<Refusal>> {
         tests,
         ..Default::default()
     };
-    Ok(Lowered { spec, seeds })
+    Ok(Lowered {
+        spec,
+        seeds,
+        saves,
+        instances,
+        owned,
+    })
 }
 
 #[cfg(test)]

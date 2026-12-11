@@ -85,8 +85,8 @@ pub use format_rust_proto::ledare::format as model;
 
 pub use bands::{Band, band, band_mut};
 pub use check::{
-    COUPLING, FRAMEWORK, Inside, LAYOUT_SIZE, LookChecked, PDK_MESSAGE, Sources, TypedLimits,
-    check, check_bench, check_look, check_typed, expectation_expressions,
+    COUPLING, FRAMEWORK, Inside, LAYOUT_SIZE, LookChecked, Owned, PDK_MESSAGE, Sources,
+    TypedLimits, altered, check, check_bench, check_look, check_typed, expectation_expressions,
     expectation_reads_layout_size, no_normative_unit, reachable_expressions, reads_layout_size,
     test_reads_layout_size, vector_unit,
 };

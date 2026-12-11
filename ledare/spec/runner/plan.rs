@@ -24,7 +24,7 @@ use spec_format::axes::TestAxes;
 use spec_format::model::{
     Bench, Expression, Fixture, Instance, Measure, Reference, Spec, Test, argument, measure,
 };
-use spec_format::{At, Binds, FieldType, Formulas, MeasurementType, Values, field_type};
+use spec_format::{At, Binds, FieldType, Formulas, MeasurementType, Owned, Values, field_type};
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 
 use crate::BlockUnderTest;
@@ -37,7 +37,7 @@ use crate::hooks::fixture_of;
 use crate::limit_units;
 use crate::lookup::{LookupCache, base_fixture_view, insert_view_probe};
 use crate::protocol;
-use crate::scope::{Messages, Scope, evaluated, evaluated_list, number_of};
+use crate::scope::{Messages, Owner, Scope, evaluated, evaluated_list, number_of};
 use crate::testbench::built;
 
 /// The kinds of simulation that a target's checks may leave out
@@ -386,20 +386,36 @@ pub fn effective_test(
 /// test reads it) and its compile inputs; or every reason that it can't plan
 /// them.
 pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
-    plan_kept(check, &BTreeMap::new())
+    plan_kept(check, &Own::default())
 }
 
-/// As [`plan`], but of each test that `kept` names, by its name, of each
-/// Monte Carlo population only the samples whose seeds it lists, sample *k*
-/// seed *k*, each by its place in the whole population, which its call's id
-/// keeps, a call of no population planned whatever they are: a pool of a
-/// look's own, whose query's `seeds` choose the samples that it plans
-/// (proposals/looks.md, step 8; `spec_lowered`). A check's plan keeps every
-/// sample.
-pub fn plan_kept(
-    check: &Check,
-    kept: &BTreeMap<String, Vec<u32>>,
-) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
+/// What a pool of a look's own plans of its tests beside what a check's
+/// plan does, as `spec_lowered` lowers a look's queries that simulate to
+/// them (proposals/looks.md, steps 8 and 9); a check's plan has none of it.
+#[derive(Clone, Debug, Default)]
+pub struct Own {
+    /// Of each test that keeps some samples alone, by its name, their seeds:
+    /// of each Monte Carlo population only those samples, sample *k* seed
+    /// *k*, each by its place in the whole population, which its call's id
+    /// keeps, a call of no population planned whatever they are.
+    pub seeds: BTreeMap<String, Vec<u32>>,
+    /// Of each test whose calls save nets inside the block under test, by
+    /// its name, their paths, which each call's compile inputs hold
+    /// (`CompileCall.saves`) and `gather` gives each of its simulations
+    /// where its type doesn't probe them.
+    pub saves: BTreeMap<String, Vec<String>>,
+    /// Of each instance of the check's bench that a look writes or alters,
+    /// by its name, the parts that are the look's, which read the spec's
+    /// formulas, the look's, at the call's condition, where the rest reads
+    /// the bench's.
+    pub owned: BTreeMap<String, Owned>,
+}
+
+/// As [`plan`], of a pool of a look's own, its tests what `own` says of
+/// them beside it: each test's kept samples, its calls' saves, and its
+/// instances' parts that are the look's (`Own`). A check's plan keeps every
+/// sample, saves nothing and reads its bench alone.
+pub fn plan_kept(check: &Check, own: &Own) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
     // Each file's formulas, each converted or expanded once.
     let bench_formulas =
         Formulas::of(&check.bench.formulas, check.bench_file).map_err(|why| vec![why])?;
@@ -408,6 +424,7 @@ pub fn plan_kept(
     let mut planner = Planner {
         check,
         formulas: &bench_formulas,
+        spec_formulas: &spec_formulas,
         planned: check
             .types
             .iter()
@@ -428,7 +445,7 @@ pub fn plan_kept(
             .collect(),
         lookups: LookupCache::new(),
         errors: Vec::new(),
-        kept,
+        own,
     };
     let tests = checked(check.spec, check.unsimulated, check.defers_layout)
         .map_err(|why| vec![why])?
@@ -501,13 +518,15 @@ struct Planner<'c> {
     check: &'c Check<'c>,
     /// The bench's formulas, which its fixtures and instances read.
     formulas: &'c Formulas,
+    /// The spec's formulas, of a look's own pool the look's, which the
+    /// parts of an instance that the look writes or alters read.
+    spec_formulas: &'c Formulas,
     planned: BTreeMap<String, PlannedType>,
     /// Memoized probe resolution across calls that share a fixture.
     lookups: LookupCache,
     errors: Vec<String>,
-    /// Of each test that keeps some samples alone, by its name, their seeds
-    /// (`plan_kept`).
-    kept: &'c BTreeMap<String, Vec<u32>>,
+    /// What a pool of a look's own plans beside (`plan_kept`).
+    own: &'c Own,
 }
 
 impl Planner<'_> {
@@ -549,7 +568,7 @@ impl Planner<'_> {
         // of a test that `kept` names, a call of no population, which has
         // no seed, and each sample whose seed it lists; of any other, every
         // one.
-        let kept = self.kept.get(&test.name);
+        let kept = self.own.seeds.get(&test.name);
         let planned: Vec<(usize, &Condition)> = population
             .iter()
             .enumerate()
@@ -574,20 +593,29 @@ impl Planner<'_> {
                 None => at.clone(),
             };
             let id = format!("{}/{index}/{}/{sample}", test.name, found.name);
-            match self.call(instance, measurement, &own, &id) {
+            let saves = self
+                .own
+                .saves
+                .get(&test.name)
+                .map_or(&[][..], Vec::as_slice);
+            match self.call(instance, measurement, &own, &id, saves) {
                 Ok(()) => {}
                 Err(why) => self.errors.push(format!("{id}: {why}")),
             }
         }
     }
 
-    /// The plan's call `id` on `instance`, of `measurement`, at `condition`.
+    /// The plan's call `id` on `instance`, of `measurement`, at `condition`,
+    /// saving `saves`, a look's, beside its type's probes: the parts of the
+    /// instance that a look writes or alters evaluated by the spec's
+    /// formulas, the look's, and the rest by the bench's.
     fn call(
         &mut self,
         instance: &Instance,
         measurement: &MeasurementType,
         condition: &Condition,
         id: &str,
+        saves: &[String],
     ) -> Result<(), String> {
         let check = self.check;
         let pdk = check.block.pdk.as_option().ok_or("no PDK")?;
@@ -604,11 +632,24 @@ impl Planner<'_> {
             formulas: &formulas,
             block: None,
         };
+        // What a look writes of the instance reads the look's formulas, of
+        // the lowered spec, at the same condition.
+        let look_formulas = Values::new(self.spec_formulas, check.spec_file);
+        let look_scope = Scope {
+            formulas: &look_formulas,
+            ..bench_scope
+        };
+        let owner = self.own.owned.get(&instance.name).map(|owned| Owner {
+            owned,
+            scope: &look_scope,
+            file: check.spec_file,
+        });
         let (fixture, local) = fixture_of(
             check.bench,
             &instance.fixture,
             &bench_scope,
             check.bench_file,
+            owner,
         )?;
         let scope = Scope {
             local: &local,
@@ -624,7 +665,7 @@ impl Planner<'_> {
             parameters,
             probes: call_probes,
             terminals,
-        } = parameters(check, instance, measurement, fixture, &bench_scope)?;
+        } = parameters(check, instance, measurement, fixture, &bench_scope, owner)?;
         // A terminal's own walk, before any type runs, through the
         // schematic of an extracted block (ledare/sim/compile/terminal.rs).
         for terminal in &terminals {
@@ -688,6 +729,7 @@ impl Planner<'_> {
             id: id.to_string(),
             fixture: fixture_name,
             condition: MessageField::some(condition.proto()),
+            saves: saves.to_vec(),
             ..Default::default()
         });
         Ok(())
@@ -755,17 +797,18 @@ fn resolved_terminal(fixture: &compile::Fixture, path: &str) -> Result<(), Strin
 }
 
 /// `instance`'s parameters, a message of `measurement`'s parameters
-/// type, each argument evaluated in `scope` and each role bound to what
-/// its argument names of `fixture`, together with every bound `ledare.Probe`
-/// and `ledare.Terminal` path in argument order.
+/// type, each argument evaluated in `scope`, of the bench's file, or where
+/// a look writes it, of `owner`, in its scope, of the look's, and each role
+/// bound to what its argument names of `fixture`, together with every bound
+/// `ledare.Probe` and `ledare.Terminal` path in argument order.
 fn parameters(
     check: &Check,
     instance: &Instance,
     measurement: &MeasurementType,
     fixture: &Fixture,
-    scope: &Scope,
+    bench_scope: &Scope,
+    owner: Option<Owner>,
 ) -> Result<Bound, String> {
-    let file = check.bench_file;
     let pool = &check.pool;
     let mut message = DynamicMessage::new_by_name(pool.clone(), &measurement.parameters)
         .ok_or_else(|| format!("the descriptors have no {}", measurement.parameters))?;
@@ -774,6 +817,10 @@ fn parameters(
     let mut terminals = Vec::new();
     for given in &instance.arguments {
         let name = &given.name;
+        let (scope, file) = match owner {
+            Some(owner) if owner.owned.argument(name) => (owner.scope, owner.file),
+            _ => (bench_scope, check.bench_file),
+        };
         let field = descriptor
             .field_by_name(name)
             .ok_or_else(|| format!("{} has no parameter {name}", measurement.name))?;

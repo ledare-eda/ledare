@@ -819,12 +819,17 @@ samples of 60 clock cycles, took 10.9 GB, in ngspice and in the results Python
 kept. The deck saves the testbench's nets and its voltage sources' currents,
 nets inside instances only when named (`probes`), and the four noise vectors
 (`onoise_spectrum`, `inoise_spectrum`, `onoise_total`, `inoise_total`) only in
-decks that run a `Noise` analysis; that variant then took 1.8 GB. The save list
-is repeated after each `mc_source`, which re-reads the circuit and resets it (a
-test checks this). Results are cached by deck, keeping the 64 most recent, so a
-long-running process doesn't keep them all. ngspice's `save` takes at most 1,000
-names (`LOTS` in its `cpdefs.h`) and refuses a longer line whole ("save: too
-many args."), so that a lifetime check's testbench that meters every device of a
+decks that run a `Noise` analysis; that variant then took 1.8 GB. A look's saves
+(`Simulation.saves`; proposals/looks.md, step 9) follow the probes on the list,
+each resolved as a probe is, their vectors sorted, each once and only where no
+vector before them saves the node, so that a deck of none is the deck that it
+was and their order, which is the order of a look's columns, changes no request;
+the probes keep their order, which is their type's. The save list is repeated
+after each `mc_source`, which re-reads the circuit and resets it (a test checks
+this). Results are cached by deck, keeping the 64 most recent, so a long-running
+process doesn't keep them all. ngspice's `save` takes at most 1,000 names
+(`LOTS` in its `cpdefs.h`) and refuses a longer line whole ("save: too many
+args."), so that a lifetime check's testbench that meters every device of a
 large block saved none of its nets' voltages: the deck keeps the list on one
 line while it holds 1,000 names or fewer, and otherwise splits it into lines of
 40, as the capture's (`analysis_saves` in
@@ -3057,12 +3062,12 @@ each simulation of the stage's file, at its position, located at its member, of
 its seed, with its analyses' plots' files, its capture's and its listing's
 names, its noise totals', and the estimates that it deals and the cells whose
 mismatch the copy of the models adds (`Located`); and each simulation's
-bindings, the labels of its testbench's nets and sources, its probes, the nets
-and parts inside the block under test and its kept devices' vectors
-(`Bindings`). Every reader opens a simulation's results through its stage's
-index (`spec_decode::stages`, the runner's, sign-off's, the views' and the
-gate's), never by a session's name that it computes or a file's name that it
-knows, so that a simulator names its sessions and files as it will
+bindings, the labels of its testbench's nets and sources, its probes, a look's
+saves apart from them, the nets and parts inside the block under test and its
+kept devices' vectors (`Bindings`). Every reader opens a simulation's results
+through its stage's index (`spec_decode::stages`, the runner's, sign-off's, the
+views' and the gate's), never by a session's name that it computes or a file's
+name that it knows, so that a simulator names its sessions and files as it will
 (proposals/done/pdk_packages.md, "The index"). A planner's plan holds each
 invocation's history, the stage and the positions of its simulations in each
 stage's file (`PreparedInvocation.history`), and no session, digest or deck. The

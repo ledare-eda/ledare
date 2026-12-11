@@ -12,7 +12,9 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use batch_compile::deck_tables::DeckModel;
-use batch_compile::{PdkConfig, SET_MISMATCH, SET_ORDINARY, compile_stage, write_stage_output};
+use batch_compile::{
+    PdkConfig, SET_MISMATCH, SET_ORDINARY, StageOutput, compile_stage, write_stage_output,
+};
 use buffa::{EnumValue, Inline, Message, MessageField, UnknownField, UnknownFieldData};
 use card_format_rust_proto::ledare::toolbox::spice::{CardFormat, card_format};
 use circuit_rust_proto::ledare::{
@@ -2774,6 +2776,132 @@ fn gate_case_dd1_instance_beside_d1_diode_on_both_pdks() {
             .expect("diode listed");
         assert_eq!(diode_listed.card, vec!["DUT", "D1"]);
     }
+}
+
+/// A look's saves (proposals/looks.md, step 9): a simulation that saves,
+/// beside its probe, a node that only the extracted netlist has, a piece of
+/// a wire, and its probe's node by another spelling, writes the deck of the
+/// same simulation without them but for its analyses' save line, which
+/// gains the piece's vector alone, after the probe's, as the probe's node
+/// is saved once; its index binds each save apart from the probes, in its
+/// order, the second to the probe's node; and it is another member, as a
+/// saved net is in the deck. A simulation of no saves binds none. The
+/// saves' order changes no request.
+#[test]
+fn a_looks_saves_append_to_the_save_line_and_bind_apart() {
+    let config = RealPdk::Gf180McuD.load_config();
+    let fixture = extracted_fixture(RealPdk::Gf180McuD, Some(1.0), "X1.MN1");
+    let simulation = |saves: &[&str]| Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Op(Box::default())),
+            ..Default::default()
+        }],
+        probes: vec!["DUT/X1/mid".to_string()],
+        saves: saves.iter().map(|save| save.to_string()).collect(),
+        ..Default::default()
+    };
+    let stage = |saves: &[&str]| StageSimulations {
+        fixtures: vec![fixture.clone()],
+        simulations: vec![StageSimulation {
+            invocation: "own/0/m/0".to_string(),
+            position: 0,
+            fixture: 0,
+            condition: MessageField::some(nominal_condition()),
+            simulation: MessageField::some(simulation(saves)),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let deck_of = |batch: &StageOutput| {
+        let bytes = batch.requests[SET_ORDINARY]
+            .values()
+            .next()
+            .expect("a request");
+        build_decode::decode::<NgspiceSessionRequest>(bytes)
+            .expect("a request")
+            .deck
+    };
+    let plain = compile_stage(&config, &stage(&[]), 0, None).expect("compiles");
+    assert!(plain.compiled.bindings[0].saves.is_empty());
+    let saving = compile_stage(&config, &stage(&["DUT/XX1.mid.n0", "DUT/XX1.mid"]), 0, None)
+        .expect("compiles");
+    let (without, with) = (deck_of(&plain), deck_of(&saving));
+    let without: Vec<&str> = without.lines().collect();
+    let with: Vec<&str> = with.lines().collect();
+    assert_eq!(without.len(), with.len());
+    let changed: Vec<(&str, &str)> = without
+        .iter()
+        .zip(&with)
+        .filter(|(before, after)| before != after)
+        .map(|(before, after)| (*before, *after))
+        .collect();
+    assert!(!changed.is_empty());
+    for (before, after) in &changed {
+        assert!(before.starts_with("save "), "{before}");
+        assert_eq!(
+            after.strip_prefix(*before),
+            Some(" v(xDUT.XX1.mid.n0)"),
+            "{after}"
+        );
+        assert!(before.contains("v(xDUT.XX1.mid)"), "{before}");
+    }
+    let bindings = &saving.compiled.bindings[0];
+    assert_eq!(bindings.probes, plain.compiled.bindings[0].probes);
+    let saves: Vec<(Vec<&str>, Vec<&str>)> = bindings
+        .saves
+        .iter()
+        .map(|bound| {
+            (
+                bound.name.iter().map(String::as_str).collect(),
+                bound.path.iter().map(String::as_str).collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        saves,
+        [
+            (vec!["DUT", "XX1.mid.n0"], vec!["DUT", "XX1.mid.n0"]),
+            (vec!["DUT", "XX1.mid"], vec!["DUT", "XX1.mid"]),
+        ]
+    );
+    assert_ne!(
+        saving.compiled.members[0].key,
+        plain.compiled.members[0].key
+    );
+    // The order of a look's saves changes no request: the deck saves their
+    // vectors sorted, and each keeps its binding, in the simulation's order.
+    let probeless = |saves: &[&str]| {
+        let mut found = stage(saves);
+        found.simulations[0]
+            .simulation
+            .get_or_insert_default()
+            .probes
+            .clear();
+        compile_stage(&config, &found, 0, None).expect("compiles")
+    };
+    let forward = probeless(&["DUT/XX1.mid.n0", "DUT/XX1.mid"]);
+    let backward = probeless(&["DUT/XX1.mid", "DUT/XX1.mid.n0"]);
+    assert_eq!(forward.requests, backward.requests);
+    assert_eq!(
+        forward.compiled.members[0].key,
+        backward.compiled.members[0].key
+    );
+    let names = |batch: &StageOutput| -> Vec<String> {
+        batch.compiled.bindings[0]
+            .saves
+            .iter()
+            .map(|bound| bound.name.join("/"))
+            .collect()
+    };
+    assert_eq!(names(&forward), ["DUT/XX1.mid.n0", "DUT/XX1.mid"]);
+    assert_eq!(names(&backward), ["DUT/XX1.mid", "DUT/XX1.mid.n0"]);
+    assert!(
+        deck_of(&forward)
+            .lines()
+            .any(|line| line.ends_with(" v(xDUT.XX1.mid) v(xDUT.XX1.mid.n0)")),
+        "{}",
+        deck_of(&forward)
+    );
 }
 
 #[test]

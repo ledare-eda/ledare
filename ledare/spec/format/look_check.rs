@@ -839,10 +839,7 @@ fn reached(
                     name: label.clone(),
                     ..(**found).clone()
                 },
-                owned: Some(Owned {
-                    whole: true,
-                    ..Owned::default()
-                }),
+                owned: Some(Owned::whole()),
                 shown: label,
                 at: at(&measure.place),
             }),
@@ -941,8 +938,9 @@ fn swept(spec: &Spec, look: &Look, asked: &Query) -> Spec {
 /// parts of it that are the look's: each argument of its type, each
 /// parameter of its fixture and its condition of its own that `found`
 /// replaces, each in its place, or after the others where the bench's
-/// instance gives none of its name.
-fn altered(instance: &Instance, found: &Altered, label: &str) -> (Instance, Owned) {
+/// instance gives none of its name. The look's check types it so, and a
+/// pool of the look's own plans it so (`spec_lowered`).
+pub fn altered(instance: &Instance, found: &Altered, label: &str) -> (Instance, Owned) {
     let mut merged = Instance {
         name: label.to_string(),
         ..instance.clone()
