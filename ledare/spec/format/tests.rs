@@ -4348,7 +4348,7 @@ fn greatest_least_and_peak_to_peak_reduce_a_collection_to_one_figure() {
         ),
         (
             "at_most(greatest(step.levels), r().max_offset, label = \"spread\", holds = \"RESISTOR_SIZE\")",
-            "spec:48:96: spread holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled or its absolute value",
+            "spec:48:96: spread holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled, multiplied, divided, converted or its absolute value, and not shifted",
         ),
         // Refused in is_true.
         (
@@ -5323,74 +5323,87 @@ fn a_dc_state_and_an_activity_are_named_apart() {
 fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
     let expectation = "3 * sigma(offsets.offset), r().max_offset,";
     let with = |value: &str, limit: &str| spec_with(expectation, &format!("{value}, {limit},"));
-    // Over a quantity, an estimate of a number, stated in its unit by
-    // to(...), as Python's `.stated(...)` states it.
-    assert_eq!(
-        with(
-            "to(3 * sigma(offsets.offset) / q(\"1 V\"), \"V/V\")",
-            "r().max_offset / q(\"1 V\")"
-        ),
-        Vec::<String>::new()
-    );
     let refused = |value: &str, limit: &str| with(value, limit).join("\n");
-    assert_eq!(
+    // Over a quantity, in the quotient of their units, typed as a
+    // quantity's, which an expectation holds as it stands or converted.
+    for value in [
+        "3 * sigma(offsets.offset) / q(\"1 V\")",
+        "to(3 * sigma(offsets.offset) / q(\"1 V\"), \"V/V\")",
+        "to(3 * sigma(offsets.offset) / q(\"1 V\"), \"%\")",
+    ] {
+        assert_eq!(
+            with(value, "r().max_offset / q(\"1 V\")"),
+            Vec::<String>::new(),
+            "{value}"
+        );
+    }
+    // The sense resistor's current, of either spelling of its resistance,
+    // as it stands or converted to A; a unit of another dimension is
+    // refused, as a quantity's is.
+    for resistance in ["q(\"0.01 ohm\")", "q(\"10 mohm\")"] {
+        for value in [
+            format!("3 * sigma(offsets.offset) / {resistance}"),
+            format!("to(3 * sigma(offsets.offset) / {resistance}, \"A\")"),
+        ] {
+            assert_eq!(
+                with(&value, "q(\"10 uA\")"),
+                Vec::<String>::new(),
+                "{value}"
+            );
+        }
+    }
+    assert!(
         refused(
-            "3 * sigma(offsets.offset) / q(\"1 V\")",
-            "r().max_offset / q(\"1 V\")"
-        ),
-        "spec:32:25: a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., \"V/V\")"
+            "to(3 * sigma(offsets.offset) / q(\"10 mohm\"), \"V\")",
+            "r().max_offset"
+        )
+        .contains("doesn't convert to \"V\": they are of different dimensions"),
     );
-    // Like units cancel, and the estimate's arithmetic still tells a bare
-    // number from a quantity in 1: over a number, the statistic keeps its
-    // unit, and over a quantity of no dimension, in 1 or V/V alike, it is
-    // an estimate of a number, whose unit the spec states.
+    // A product with a quantity, in the product of their units.
     assert_eq!(
-        with("3 * sigma(offsets.offset) / 2", "r().max_offset"),
+        with("3 * sigma(offsets.offset) * q(\"2 mA/V\")", "q(\"10 uA\")"),
         Vec::<String>::new()
     );
-    for by in ["q(\"2 1\")", "q(\"2 V/V\")", "(q(\"2 pF\") / q(\"1 pF\"))"] {
-        assert!(
-            refused(
-                &format!("3 * sigma(offsets.offset) / {by}"),
-                "r().max_offset"
-            )
-            .contains("a statistic divided by a quantity is an estimate of a number"),
-            "{by}"
-        );
+    // Like units cancel, and over a number, or a quantity of no dimension,
+    // in 1 or V/V alike, the statistic is in its unit's dimension.
+    for by in [
+        "2",
+        "q(\"2 1\")",
+        "q(\"2 V/V\")",
+        "(q(\"2 pF\") / q(\"1 pF\"))",
+    ] {
         assert_eq!(
             with(
-                &format!("to(3 * sigma(offsets.offset) / {by}, \"V\")"),
+                &format!("3 * sigma(offsets.offset) / {by}"),
                 "r().max_offset"
             ),
             Vec::<String>::new(),
             "{by}"
         );
     }
+    // to(...) converts a statistic in its own dimension.
     assert_eq!(
-        refused("to(3 * sigma(offsets.offset), \"mV\")", "r().max_offset"),
-        "spec:32:25: to(...) of an estimate states the unit of an estimate of a number, which a division by a quantity leaves, and this one is in its unit"
+        with("to(3 * sigma(offsets.offset), \"mV\")", "r().max_offset"),
+        Vec::<String>::new()
     );
-    // An estimate of a number is linear: stated in dBm, a level, it is
-    // refused before the run, as the core's `stated` refuses it; stated in
-    // W, its linear unit, it is held to a limit in dBm.
+    // A statistic is linear: converted to dBm, a level, it is refused
+    // before the run, as the core's `converted` refuses it; in W, its
+    // linear unit, it is held to a limit in dBm.
     assert_eq!(
         refused(
             "to(mean(offsets.offset) / q(\"1 V/W\"), \"dBm\")",
             "q(\"-10 dBm\")"
         ),
-        "spec:32:25: an estimate of a number is linear, and dBm, which composes by ratio or takes no arithmetic, states none: state it in its linear unit, to(..., \"W\"), which a limit in dBm holds"
+        "spec:32:25: a statistic is linear, and converts to no unit that composes by ratio or takes no arithmetic, as dBm: hold it in its linear unit, W, to a limit in dBm, which holds it as it stands"
     );
     assert_eq!(
-        with(
-            "to(mean(offsets.offset) / q(\"1 V/W\"), \"W\")",
-            "q(\"-10 dBm\")"
-        ),
+        with("mean(offsets.offset) / q(\"1 V/W\")", "q(\"-10 dBm\")"),
         Vec::<String>::new()
     );
-    // A number scales it, a field of a number's too, and a quantity shifts
-    // it; a quantity scales it not, nor is it taken from anything, as
-    // Python's `Estimate` raises; and a number shifts no estimate in V, of
-    // another dimension, which the units refuse first.
+    // A number scales it, a field of a number's too, a quantity shifts it,
+    // and a number shifts it where it is of no dimension, as the quantity
+    // that it is in 1; a number shifts no estimate in V, of another
+    // dimension, which the units refuse first.
     assert_eq!(
         with(
             "3 * sigma(offsets.offset) * p().tail_ratio + q(\"1 mV\")",
@@ -5399,17 +5412,154 @@ fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
         Vec::<String>::new()
     );
     assert_eq!(
-        refused("sigma(offsets.offset) * q(\"3 1\")", "r().max_offset"),
-        "spec:32:25: an estimate scales by a number; no arithmetic carries units, so a product with a quantity is made by hand where the spec computes it"
+        with(
+            "to(mean(offsets.offset) / r().max_offset, \"%\") - 1",
+            "q(\"5 %\")"
+        ),
+        Vec::<String>::new()
     );
     assert_eq!(
         refused("sigma(offsets.offset) + 1", "r().max_offset"),
         "spec:32:25: can't add V (at 32:25) to 1 (at 32:49): an addition's operands are of one dimension"
     );
+    // Nothing is taken from it or divided by it, and two statistics don't
+    // combine.
+    let nothing_else = "an estimate scales by a number, multiplies and divides by a number or a quantity, shifts by either, takes its absolute value and converts, to(..., \"<unit>\"): nothing else of it means anything, as nothing divides by it and no two statistics combine";
+    for value in [
+        "q(\"1 V\") - sigma(offsets.offset)",
+        "q(\"1 V*V\") / sigma(offsets.offset)",
+        "sigma(offsets.offset) * mean(offsets.offset)",
+    ] {
+        assert_eq!(
+            refused(value, "r().max_offset"),
+            format!("spec:32:25: {nothing_else}"),
+            "{value}"
+        );
+    }
+    // A statistic takes neither a product nor a quotient with a level, a
+    // value in dB or a temperature in degC, in the units' words.
+    for (value, words) in [
+        (
+            "sigma(offsets.offset) * q(\"3 dB\")",
+            "a value in dB and a linear value share no arithmetic",
+        ),
+        (
+            "sigma(offsets.offset) / q(\"1 dBm\")",
+            "a level composes with a gain in dB alone",
+        ),
+        (
+            "sigma(offsets.offset) / q(\"25 degC\")",
+            "an absolute temperature stands in no product or quotient",
+        ),
+    ] {
+        let found = refused(value, "r().max_offset");
+        assert!(found.contains(words), "{value}: {found}");
+    }
+}
+
+/// A spread is never negated: its negation and a negative number or
+/// quantity written in place that scales, multiplies or divides it are
+/// refused before the run, naming abs(...); a named one's sign is the
+/// run's. A mean takes each.
+#[test]
+fn a_spread_is_never_negated() {
+    let expectation = "3 * sigma(offsets.offset), r().max_offset,";
+    let with = |value: &str| spec_with(expectation, &format!("{value}, r().max_offset,"));
+    let never = |what: &str, column: usize| {
+        vec![format!(
+            "spec:32:{column}: a spread is never negated: {what} would make it negative, which passes any upper limit however large the spread is; take the size of what has a sign, abs(...)"
+        )]
+    };
     assert_eq!(
-        refused("q(\"1 V\") - sigma(offsets.offset)", "r().max_offset"),
-        "spec:32:25: an estimate scales by a number, divides by a number or a quantity, shifts by either, takes its absolute value, and of a number states its unit, to(..., \"<unit>\"): nothing else of it means anything"
+        with("-3 * sigma(offsets.offset)"),
+        never("a negative number, -3,", 25)
     );
+    assert_eq!(
+        with("sigma(offsets.offset) * -3"),
+        never("a negative number, -3,", 49)
+    );
+    assert_eq!(
+        with("sigma(offsets.offset) / -2"),
+        never("a negative number, -2,", 49)
+    );
+    assert_eq!(
+        with("3 * sigma(offsets.offset) / q(\"-1 V/V\")"),
+        never("a negative quantity, -1 V/V,", 53)
+    );
+    assert_eq!(
+        with("-(3 * sigma(offsets.offset))"),
+        never("its negation", 25)
+    );
+    assert_eq!(
+        with("-abs(sigma(offsets.offset))"),
+        never("its negation", 25)
+    );
+    // Of a divisor whose sign is the run's, the run refuses it, and its
+    // size, abs(...), is a spread.
+    for value in [
+        "3 * sigma(offsets.offset) / (r().max_offset / q(\"1 V\"))",
+        "3 * sigma(offsets.offset) / abs(r().max_offset / q(\"1 V\"))",
+        "-mean(offsets.offset)",
+        "-(sigma(offsets.offset) - q(\"1 mV\"))",
+        "mean(offsets.offset) * -3",
+    ] {
+        assert_eq!(with(value), Vec::<String>::new(), "{value}");
+    }
+    // Over a nominal figure's size, as a spread over a branch current that
+    // may be negative is written.
+    let kick = "at_most(step.kick, r().max_offset, label = \"kick\")";
+    for over in ["step.levels[\"out\"]", "abs(step.levels[\"out\"])"] {
+        assert_eq!(
+            spec_with(
+                kick,
+                &format!(
+                    "at_most(3 * sigma(steps.levels[\"out\"]) / {over}, q(\"10 %\"), label = \"k\")"
+                )
+            ),
+            Vec::<String>::new(),
+            "{over}"
+        );
+    }
+}
+
+#[test]
+fn a_derived_spread_is_never_negated() {
+    let with_derived = |derived_clause: &str, expect_clause: &str| {
+        let s = replaced(
+            SPEC,
+            "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],",
+            &format!("derived = [{derived_clause}],\n            expect = [{expect_clause}],"),
+        );
+        diagnostics(BENCH, &s)
+    };
+    let negated = with_derived(
+        "s := 3 * sigma(steps.levels[\"out\"])",
+        "at_most(-s, r().max_offset, label = \"k\")",
+    );
+    assert!(
+        negated
+            .iter()
+            .any(|d| d.contains("a spread is never negated: its negation")),
+        "{negated:?}"
+    );
+    // A mean, or a spread shifted, is negated.
+    for derived in [
+        "s := mean(steps.levels[\"out\"])",
+        "s := sigma(steps.levels[\"out\"]) - q(\"1 mV\")",
+    ] {
+        assert_eq!(
+            with_derived(derived, "at_most(-s, r().max_offset, label = \"k\")"),
+            Vec::<String>::new(),
+            "{derived}"
+        );
+    }
+}
+
+#[test]
+fn a_limit_is_a_quantity_of_no_statistic() {
+    let expectation = "3 * sigma(offsets.offset), r().max_offset,";
+    let refused =
+        |value: &str, limit: &str| spec_with(expectation, &format!("{value}, {limit},")).join("\n");
     // A limit is a quantity, no statistic — in any bound or relative
     // tolerance, plain or through a subscript.
     assert_eq!(
@@ -6164,7 +6314,7 @@ fn a_limit_states_the_guideline_that_it_holds() {
             r#"at_least(response.dc_gain, r().min_gain, label = "gain", holds = "RESISTOR_SIZE")"#,
         ),
         [
-            "spec:10:82: gain holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled or its absolute value"
+            "spec:10:82: gain holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled, multiplied, divided, converted or its absolute value, and not shifted"
         ]
     );
     // A supply's wiring by a drop, in V.
@@ -8130,8 +8280,9 @@ fn derived_values_check_statistics_limits_layout_size_and_structure() {
         diagnostics(BENCH, &s)
     };
 
-    // A derived estimate cannot stand in a limit, a collection reduction,
-    // another statistic, or without `to(...)` when its unit was cleared.
+    // A derived estimate cannot stand in a limit, a collection reduction or
+    // another statistic; over a quantity, it is in the quotient of their
+    // units, which a limit of its dimension holds.
     assert!(
         with_derived(
             "s := sigma(steps.levels[\"out\"])",
@@ -8156,13 +8307,12 @@ fn derived_values_check_statistics_limits_layout_size_and_structure() {
         .iter()
         .any(|d| d.contains("nothing reduces an estimate: s is a statistic of Monte Carlo samples")),
     );
-    assert!(
+    assert_eq!(
         with_derived(
             "r := sigma(steps.levels[\"out\"]) / condition().vdd",
-            "at_most(r, q(\"1 1\"), label = \"k\")"
-        )
-        .iter()
-        .any(|d| d.contains("a statistic divided by a quantity is an estimate of a number")),
+            "at_most(r, q(\"1 %\"), label = \"k\")"
+        ),
+        Vec::<String>::new()
     );
 
     // `is_true` refuses a derived value clearly.
@@ -8601,5 +8751,93 @@ fn a_label_shared_across_a_swept_axis_is_typed_by_the_first_typing() {
         [
             "spec:24:71: level labels expectations of test response whose limits are typed in V and in mV: a label is recorded in one unit, so state their limits in one, or give each a label of its own"
         ]
+    );
+}
+
+/// A limit holds resistors' size where its value's final operand is an
+/// arithmetic spread, as the core's `Statistic.spread` says: a spread
+/// scaled, multiplied, divided or converted holds it, and one shifted, by a
+/// number or a quantity, holds none, written in place, through a derived
+/// value or in `each(...)`, so that the checker refuses what the run would.
+#[test]
+fn a_shifted_spread_holds_no_guideline() {
+    let refused = |label: &str, at: &str| {
+        vec![format!(
+            "spec:{at}: {label} holds resistors' size, which only a spread of Monte Carlo samples holds, a standard deviation's bound, sigma(...), scaled, multiplied, divided, converted or its absolute value, and not shifted"
+        )]
+    };
+    assert_eq!(
+        spread_with(
+            r#"at_most(sigma(offsets.offset) / r().max_offset - 0.01, 0.03, label = "offset_3sigma", holds = "RESISTOR_SIZE")"#
+        ),
+        refused("offset_3sigma", "32:111")
+    );
+    assert_eq!(
+        spread_with(
+            r#"at_most(3 * sigma(offsets.offset) - q("1 mV"), r().max_offset, label = "offset_3sigma", holds = "RESISTOR_SIZE")"#
+        ),
+        refused("offset_3sigma", "32:113")
+    );
+    for value in [
+        r#"to(3 * sigma(offsets.offset) / r().max_offset, "%")"#,
+        r#"abs(3 * sigma(offsets.offset) * q("2 1/V"))"#,
+    ] {
+        assert_eq!(
+            spread_with(&format!(
+                r#"at_most({value}, q("100 %"), label = "offset_3sigma", holds = "RESISTOR_SIZE")"#
+            )),
+            Vec::<String>::new(),
+            "{value}"
+        );
+    }
+    // Through a derived value, and in each(...).
+    let kick = "expect = [at_most(step.kick, r().max_offset, label = \"kick\")],";
+    let derived = |clause: &str, expect: &str| {
+        diagnostics(
+            BENCH,
+            &replaced(
+                SPEC,
+                kick,
+                &format!("derived = [{clause}],\n            expect = [{expect}],"),
+            ),
+        )
+    };
+    let shifted = derived(
+        r#"s := 3 * sigma(steps.levels["out"]) - q("1 mV")"#,
+        r#"at_most(s, r().max_offset, label = "k", holds = "RESISTOR_SIZE")"#,
+    );
+    assert!(
+        shifted.len() == 1 && shifted[0].contains("k holds resistors' size"),
+        "{shifted:?}"
+    );
+    assert_eq!(
+        derived(
+            r#"s := 3 * sigma(steps.levels["out"])"#,
+            r#"at_most(s, r().max_offset, label = "k", holds = "RESISTOR_SIZE")"#,
+        ),
+        Vec::<String>::new()
+    );
+    let each = |entries: &str| {
+        diagnostics(
+            BENCH,
+            &replaced(
+                SPEC,
+                kick,
+                &format!(
+                    "expect = [at_most(each({{{entries}}}), r().max_offset, label = \"k_{{}}\", holds = \"RESISTOR_SIZE\")],"
+                ),
+            ),
+        )
+    };
+    let one_shifted = each(
+        r#""a": 3 * sigma(steps.levels["out"]), "b": 3 * sigma(steps.levels["out"]) - q("1 mV")"#,
+    );
+    assert!(
+        one_shifted.len() == 1 && one_shifted[0].contains("holds resistors' size"),
+        "{one_shifted:?}"
+    );
+    assert_eq!(
+        each(r#""a": 3 * sigma(steps.levels["out"]), "b": sigma(steps.levels["out"])"#),
+        Vec::<String>::new()
     );
 }

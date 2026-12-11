@@ -6,8 +6,13 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: decibels, ratios and tolerances that mean one thing
 
 Status: accepted on 2026-12-10, from a design discussion with the lead, and
-being built. It replaces the guard on a difference of levels that #305 drafted
-and #389 built, both closed unmerged.
+built on 2026-12-11: steps 0 to 8 are built, each below, the last in #435, and
+the durable decisions are recorded in `docs/internal/decisions/specs.md` and
+`docs/internal/decisions/signoff.md`. Both open questions were settled by step 0
+([below](#open-questions)). The sections below keep the proposal's text as
+written before and during the work, its citations of the code as they stood
+then. It replaces the guard on a difference of levels that #305 drafted and #389
+built, both closed unmerged.
 
 - **Proposal** (#395, `f98498ba9`).
 - **Step 0, the agent half** (2026-12-10, no PR): two agents, one Claude Opus
@@ -54,6 +59,16 @@ and #389 built, both closed unmerged.
   step 4. The eight block specs that hold a gain and the four framework tests'
   copies of the low-pass convert through them: their reports are the same to the
   byte, and nothing re-simulates.
+- **Step 3, a field declares its kind** (#403): a Quantity field's
+  `(ledare.dimension)` states its kind with its dimension, a linear unit, `dB`,
+  a level or a compound with a logarithmic part, and the loader refuses a unit
+  of another kind wherever it reads one for a field: a requirements or
+  parameters file, a variant, a BUILD or `.bzl` dict, a sweep's variants and
+  axes, and a snippet; a PDK's descriptor and a verification's process gradients
+  are checked where the build compiles them, and a measurement type's result
+  states no level. The OTA's two `min_dc_gain` and the two preamplifiers'
+  `min_gain` are fields of `dB`, which every file that states them already
+  wrote, so no verdict or record changes.
 - **Step 4, decibels and linear values never mix unasked**: the quantity crate's
   conversion takes dB to and from no linear unit, so that the evaluator's
   `to()`, the checker's comparisons, collections and bench values, the runner
@@ -119,6 +134,33 @@ and #389 built, both closed unmerged.
   statistics compute neither; the extension gives both to the test that holds
   them to numpy and scipy. No checked-in spec uses them, no report changes, and
   nothing re-simulates.
+- **Step 8, a statistic's arithmetic carries its units** (#435): the core's
+  estimate and the format's analysis (`ledare/spec/estimates.rs`,
+  `ledare/spec/format/estimates.rs`). A statistic's product and quotient with a
+  quantity are in the product and the quotient of their units. Over a quantity
+  of its own dimension a statistic is their ratio, in `1`, its divisor converted
+  into its unit as before, so that a ratio's figures are the same to the bit.
+  `to()` converts it, into no unit in dB, of a level or with a logarithmic part
+  (`bounds::converted_unit`), and a number shifts one of no dimension converted
+  into its unit; each refuses a statistic that isn't finite, and so does an
+  expectation that takes one, so that a NaN never counts as a pass
+  (`estimates::not_finite`). A spread refuses its negation and a negative number
+  or quantity that scales, multiplies or divides it, naming `abs(...)`
+  (`bounds::never_negated`): the checker where the expression shows it, through
+  a derived value too, and the run where a figure's sign does. The estimate of a
+  number is gone, with `stated` and the checker's demand for a `to()` after a
+  division, and so are `Statistic.negated` and the guard that read it. The
+  checker types a statistic's units as a quantity's, so it refuses a product or
+  a quotient with a value in dB, a level or a temperature in `degC` in the
+  quantity crate's words, and the core in its own. spec.py's `Estimate` follows
+  the core as far as its tests need: no `negated` and no `stated`, `to` to
+  convert, and a product with a quantity. The current mirror's spread and three
+  framework tests' statistics, which stated a ratio's unit by hand, drop it. Its
+  geometric statistics keep step 7's list, which each of its operations refuses
+  first, and step 7's refusal of a statistic whose logarithms aren't finite and
+  step 8's of one whose figures aren't are one rule. Every report that builds,
+  748 of the 749 (the other is the layout meant not to draw), is the same to the
+  byte as step 7's, and nothing re-simulates.
 
 A spec is where a user has to trust Ledare most: a check that means something
 other than what its writer believes can pass a design that fails on silicon.
@@ -851,6 +893,8 @@ words:
    check of a mismatch is `3 * sigma(x) / target` of linear values. A keyword,
    `geometric_sigma(x, sigmas = 3)`, is the alternative if the reading test
    finds writers stumbling.
+
+No question is open.
 
 ## Not proposed
 

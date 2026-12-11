@@ -29,7 +29,7 @@ spec(
             ],
             expect = [
                 at_most(
-                    to(3 * sigma(responses.bandwidth) / nominal.bandwidth, "Hz/Hz"),
+                    3 * sigma(responses.bandwidth) / nominal.bandwidth,
                     q("0.2 Hz/Hz"),
                     label = "cutoff_spread_3sigma",
                 ),

@@ -418,8 +418,8 @@ fn each_use_is_of_its_formula_s_kind() {
         ),
         ["bench:9:25: CL's capacitance is of dimension F, and this is in V"]
     );
-    // A number scales a statistic, as a Python spec's float does; a
-    // quantity of 1 doesn't.
+    // A number scales a statistic, as a Python spec's float does, and a
+    // quantity of 1 multiplies it, in the product of their units.
     let scaled = |three: &str| {
         diagnostics(
             BENCH,
@@ -431,12 +431,7 @@ fn each_use_is_of_its_formula_s_kind() {
     };
     assert_eq!(scaled("3"), Vec::<String>::new());
     assert_eq!(scaled("condition().supply_scale * 3"), Vec::<String>::new());
-    assert_eq!(
-        scaled("q(\"3 1\")"),
-        [
-            "spec:34:25: an estimate scales by a number; no arithmetic carries units, so a product with a quantity is made by hand where the spec computes it"
-        ]
-    );
+    assert_eq!(scaled("q(\"3 1\")"), Vec::<String>::new());
     // Conditions where a test's conditions read them, a value where an
     // expression reads it.
     assert_eq!(

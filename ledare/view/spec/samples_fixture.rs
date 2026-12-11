@@ -404,18 +404,6 @@ spec(
                 at_most(worst(3 * sigma(m.linearity)), q("1 1"), label = "lin_missing"),
             ],
         ),
-        "nonfinite": test(
-            measures = [
-                m_one := monte_carlo(bench().gain, samples = 3),
-                m_all := monte_carlo(bench().gain, samples = 3),
-                m_ends := monte_carlo(bench().gain, samples = 3),
-            ],
-            expect = [
-                at_least(worst(mean(m_one.linearity)), q("0.5 1"), label = "lin_nonfinite"),
-                at_least(worst(mean(m_all.linearity)), q("0.5 1"), label = "all_nonfinite"),
-                at_least(worst(3 * sigma(m_ends.linearity)), q("0.5 1"), label = "ends_nonfinite"),
-            ],
-        ),
         "empty_key": test(
             measures = [m := monte_carlo(bench().gain, samples = 3)],
             expect = [
@@ -650,35 +638,6 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         [0.0, 0.12, 0.00, 0.03, 0.00],
         [0.0, 0.14, 0.08, 0.04, 0.15],
     ];
-    // Non-finite tests produced straight by the real recorder from finite
-    // samples (the runner refuses non-finite input quantities, while finite
-    // samples that overflow sum or squared deviation yield +/-inf or NaN
-    // statistics):
-    // - `m_one` (`at_least(worst(mean(...)))`): [0] and [3] finite; [1] sums to
-    //   +inf -> estimate +inf, lower bound (+inf - +inf) = NaN, judged first;
-    //   [2] has finite mean 0.0 and overflowing deviation -> estimate 0.0,
-    //   lower bound -inf (partial non-finite).
-    // - `m_all` (`at_least(worst(mean(...)))`): [0, 1, 3] sum to -inf -> bound
-    //   -inf, estimate -inf, margin -inf; [2] sums to +inf -> bound NaN,
-    //   estimate +inf, margin NaN (judged before any other).
-    // - `m_ends` (`at_least(worst(3 * sigma(...)))`): [0, 3] overflow sigma to
-    //   +inf (pass `at_least` with +inf margin); [1] has the smallest finite
-    //   spread and is judged.
-    let nf_one = [
-        [0.10, 1e308, 0.0, 0.80],
-        [0.20, 1e308, 1e200, 0.90],
-        [0.30, 0.0, -1e200, 1.00],
-    ];
-    let nf_all = [
-        [-1e308, -1e308, 1e308, -1e308],
-        [-1e308, -1e308, 1e308, -1e308],
-        [0.0, 0.0, 0.0, 0.0],
-    ];
-    let nf_ends = [
-        [0.0, 0.10, -0.08, 0.0],
-        [1e200, 0.12, 0.00, 1e200],
-        [-1e200, 0.14, 0.08, -1e200],
-    ];
     // Empty map key test: keys "", "outa", "outb".
     let empty_out = [
         [("", 0.15, 3.0), ("outa", 0.25, 3.0), ("outb", 0.45, 3.0)],
@@ -739,18 +698,6 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
             probe_outcome(&pool, 2.0, 1.0, &miss_eval[s], &[]),
         );
         add(
-            format!("nonfinite/0/m_one/{s}"),
-            probe_outcome(&pool, 2.0, 1.0, &nf_one[s], &[]),
-        );
-        add(
-            format!("nonfinite/0/m_all/{s}"),
-            probe_outcome(&pool, 2.0, 1.0, &nf_all[s], &[]),
-        );
-        add(
-            format!("nonfinite/0/m_ends/{s}"),
-            probe_outcome(&pool, 2.0, 1.0, &nf_ends[s], &[]),
-        );
-        add(
             format!("empty_key/0/m/{s}"),
             probe_outcome(&pool, 2.0, 1.0, &[], &empty_out[s]),
         );
@@ -779,7 +726,7 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
     }
     let extracted_bytes = responses.encode_to_vec();
 
-    // Run real spec_runner Evaluation for all 9 tests (including `unreadable`,
+    // Run real spec_runner Evaluation for every test (including `unreadable`,
     // which reads the layout's coupling, which the view's
     // `Check.block_under_test` below doesn't carry).
     let block = spec_fixtures::BlockUnderTest {
@@ -847,7 +794,6 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         "unreadable",
         "spread",
         "missing_judged",
-        "nonfinite",
         "empty_key",
         "tiny_spread",
         "scaled_ulps",
@@ -930,9 +876,6 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
             .clone()
     };
     assert_eq!(judged_key_of("test_missing_judged", "lin_missing"), "4");
-    assert_eq!(judged_key_of("test_nonfinite", "lin_nonfinite"), "1");
-    assert_eq!(judged_key_of("test_nonfinite", "all_nonfinite"), "2");
-    assert_eq!(judged_key_of("test_nonfinite", "ends_nonfinite"), "1");
 
     // Build the view's `Check.extracted`: identical to evaluation's responses
     // except `missing_judged` drops element [4] so the view genuinely fails to

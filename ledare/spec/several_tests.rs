@@ -521,3 +521,33 @@ fn what_a_limit_holds_is_every_keys() {
             .starts_with("vdd_drop: a drop that holds a supply's wiring")
     );
 }
+
+/// A NaN never counts as a pass: of several values' expectations
+/// (`each`), one whose statistic isn't finite is refused, naming it by its
+/// key, and of one of several values (`worst`), its member, before any is
+/// ranked.
+#[test]
+fn a_statistic_that_isnt_finite_is_refused_in_each_and_in_worst() {
+    let words = |named: &str, upper: f64| {
+        crate::estimates::not_finite(&format!("{named}: its statistic"), 1.0, "V", 0.8, upper)
+    };
+    let ratios = each(
+        &["outa", "outb"],
+        vec![
+            Stated::One(spread(1.0, 0.8, 1.2)),
+            Stated::One(spread(1.0, 0.8, f64::INFINITY)),
+        ],
+    );
+    assert_eq!(
+        of_value(Expectations::new(&ratios, "ratio_{}", none())),
+        words("ratio_outb", f64::INFINITY)
+    );
+    let members = Stated::Every(every(vec![
+        spread(1.0, 0.8, 1.2),
+        spread(1.0, 0.8, f64::NAN),
+    ]));
+    assert_eq!(
+        of_value(expectation("ratio", members, none())),
+        words("ratio[1]", f64::NAN)
+    );
+}

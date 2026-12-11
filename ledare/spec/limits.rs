@@ -211,19 +211,45 @@ pub enum Figure {
 /// with an infinite end or a bound that isn't a number: the lower where it
 /// is strictly nearer failing, else the upper.
 pub fn bound(lower: f64, upper: f64, limit: &Limit) -> f64 {
+    if checks_lower(lower, upper, limit) {
+        lower
+    } else {
+        upper
+    }
+}
+
+/// Whether `limit` checks the lower bound of a statistic, `lower` to
+/// `upper`, rather than its upper (`bound`).
+pub fn checks_lower(lower: f64, upper: f64, limit: &Limit) -> bool {
     match limit.kind {
-        Some(Kind::AtLeast(_)) => lower,
-        Some(Kind::AtMost(_)) => upper,
+        Some(Kind::AtLeast(_)) => true,
+        Some(Kind::AtMost(_)) => false,
         _ => {
             let below = margins(lower, limit).margin;
             let above = margins(upper, limit).margin;
-            if order::nearer_failing(below, above) {
-                lower
-            } else {
-                upper
-            }
+            order::nearer_failing(below, above)
         }
     }
+}
+
+/// `limit` with each of its bounds mapped by `convert`, as into another
+/// unit of its kind, which keeps their order, as every conversion increases
+/// with its value; or `convert`'s error.
+pub fn mapped<E>(limit: &Limit, convert: impl Fn(f64) -> Result<f64, E>) -> Result<Limit, E> {
+    let kind = match &limit.kind {
+        Some(Kind::AtLeast(bound)) => Some(Kind::AtLeast(convert(*bound)?)),
+        Some(Kind::AtMost(bound)) => Some(Kind::AtMost(convert(*bound)?)),
+        Some(Kind::Between(range)) => Some(Kind::Between(Box::new(Range {
+            low: convert(range.low)?,
+            high: convert(range.high)?,
+            ..(**range).clone()
+        }))),
+        None => None,
+    };
+    Ok(Limit {
+        kind,
+        ..limit.clone()
+    })
 }
 
 impl Figure {

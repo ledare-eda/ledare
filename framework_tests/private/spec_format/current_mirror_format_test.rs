@@ -124,39 +124,40 @@ fn the_bench_and_the_spec_check() {
 }
 
 #[test]
-fn the_ratios_target_is_stated_in_a_per_a_for_its_spread() {
+fn the_ratios_target_is_stated_in_a_per_a_for_its_reports() {
     // The ratio parameter, a count of the input's copies, is a number, to
     // which the ratio of currents is held as well as to its statement in
-    // A/A, as like units cancel; the spec states it in A/A, the unit that
-    // its report records (decisions/specs.md, "A ratio of two quantities of
-    // one dimension is stated in that ratio's unit, ..."), and so that the
-    // spread over it is an estimate of a number, as a statistic over a
-    // quantity is, where over a number it keeps its unit, which to(...)
-    // doesn't state.
-    let refused = spec_with("target = q(\"1 A/A\") * p().ratio", "target = p().ratio");
-    assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(
-        refused[0].contains(
-            "to(...) of an estimate states the unit of an estimate of a number, which a division by a quantity leaves, and this one is in its unit"
-        ),
-        "{refused:?}"
+    // A/A, as like units cancel, and the spread over it is their ratio
+    // either way; the spec states it in A/A, the unit that its reports
+    // record of the ratio and its mean (decisions/specs.md, "A ratio of two
+    // quantities of one dimension is stated in that ratio's unit, ...").
+    assert_eq!(
+        spec_with("target = q(\"1 A/A\") * p().ratio", "target = p().ratio"),
+        Vec::<String>::new()
     );
 }
 
 #[test]
-fn the_spread_over_its_target_is_stated_in_1() {
-    // A statistic over a quantity, an estimate of a number, whose unit
-    // (A/A)/(A/A), of dimension 1, the spec states, as Python's
-    // `.stated("1")` does.
+fn the_spread_over_its_target_is_their_ratio() {
+    // A statistic over a quantity of its own dimension is their ratio, of
+    // no dimension, which its limit in 1 holds as it stands or converted;
+    // converted to a unit of another dimension, it is refused, as a
+    // quantity is.
+    let spread = "3 * sigma(mirrors.currents[\"VOUT\"] / typical) / target,";
+    assert_eq!(
+        spec_with(
+            spread,
+            "to(3 * sigma(mirrors.currents[\"VOUT\"] / typical) / target, \"%\"),"
+        ),
+        Vec::<String>::new()
+    );
     let refused = spec_with(
-        "to(3 * sigma(mirrors.currents[\"VOUT\"] / typical) / target, \"1\")",
-        "3 * sigma(mirrors.currents[\"VOUT\"] / typical) / target",
+        spread,
+        "to(3 * sigma(mirrors.currents[\"VOUT\"] / typical) / target, \"A\"),",
     );
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(
-        refused[0].contains(
-            "a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., \"(A/A)/(A/A)\")"
-        ),
+        refused[0].contains("doesn't convert to \"A\": they are of different dimensions"),
         "{refused:?}"
     );
 }

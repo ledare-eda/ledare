@@ -672,12 +672,14 @@ The notes below say what each part of a spec states
   `at_most(3 * sigma(offsets.offset), limit, label = "offset_3sigma")` checks
   the 95 % upper bound of the standard deviation, which is 1.2 times the
   estimate at 50 samples, so a limit met by less than that margin needs more
-  samples or more margin. A statistic is in its samples' normative unit. Divided
-  by a quantity, as by a target, it is an estimate of a number, whose unit the
-  expression states, `to(sigma(gains.gain) / r().target, "V/V")`
-  ([bench_format.md](bench_format.md#a-spec)). A spread by ratio, as a gain's in
-  dB, is `geometric_sigma(...)`, a factor, and three of it
-  `geometric_sigma(...) ** 3`; the centre by ratio is `geometric_mean(...)`
+  samples or more margin. A statistic is in its samples' normative unit, and its
+  arithmetic carries units as a quantity's does: divided by a target of its own
+  dimension, `3 * sigma(gains.gain) / r().target`, it is their ratio, and by a
+  resistance, `3 * sigma(drops.voltage) / r().sense_resistance`, a current,
+  whatever the resistance's prefix ([bench_format.md](bench_format.md#a-spec)).
+  A spread by ratio, as a gain's in dB, is `geometric_sigma(...)`, a factor, and
+  three of it `geometric_sigma(...) ** 3`; the centre by ratio is
+  `geometric_mean(...)`
   ([bench_format.md](bench_format.md#statistics-by-ratio)).
 
 - Where the spread that a statistic bounds is the one that the block's
@@ -701,12 +703,13 @@ The notes below say what each part of a spec states
   resistor without DC current leaves alone, and with every evaluation of the
   limit, before and after layout and at every condition, as the table reads one
   that states it at only some as holding nothing. The checker refuses it on a
-  value that reads no `sigma` and on a geometric spread, `geometric_sigma`, and
-  the expectation core on what else isn't a spread's bound, a mean or a shifted
-  statistic; on a spread scaled by a negative number, as one normalised by a
-  negative target, which would pass any limit (take `abs`), by its scalings'
-  sign, not its value's; and on a limit without an upper bound (`at_least`). The
-  upper bound of `at_most`, `between` or `within` is what holds the guideline.
+  value that is no spread, `sigma(...)` scaled, multiplied, divided, converted
+  or its absolute value, as a mean or a spread shifted, and on a geometric
+  spread, `geometric_sigma`, and the expectation core alike, and on a limit
+  without an upper bound (`at_least`). A spread is never negated, by a negative
+  target either (take `abs`; [bench_format.md](bench_format.md#a-spec)), so it
+  can't pass a limit by its sign. The upper bound of `at_most`, `between` or
+  `within` is what holds the guideline.
 
 - Every spec says whether its block has DC states, which checks of its layout
   read: `dc_states`, each a testbench of one of its bench's fixtures at the

@@ -2079,9 +2079,10 @@ struct Arithmetic<'a> {
     allow_nonfinite: bool,
 }
 
-/// What `figure` is, to the estimate's arithmetic: an estimate whose unit a
-/// division by a quantity cleared is one of a number, and a geometric one
-/// of its kind, a spread or a mean, whose arithmetic is its own list.
+/// What `figure` is, to the estimate's arithmetic: a geometric estimate of
+/// its kind, a spread or a mean, whose arithmetic is its own list; else an
+/// estimate that is a spread (`Statistic.spread`) is one, which is never
+/// negated.
 fn operand(figure: &Figure) -> Operand {
     match figure {
         Figure::Number(_) => Operand::Number,
@@ -2090,7 +2091,7 @@ fn operand(figure: &Figure) -> Operand {
             Operand::GeometricSpread
         }
         Figure::Estimate(estimate) if estimate.0.geometric => Operand::GeometricMean,
-        Figure::Estimate(estimate) if estimate.0.unit.is_empty() => Operand::OfNumber,
+        Figure::Estimate(estimate) if estimate.0.spread => Operand::Spread,
         Figure::Estimate(_) => Operand::Estimate,
     }
 }
@@ -2173,7 +2174,7 @@ impl Arithmetic<'_> {
                 (step, found.remove(0), None, None)
             }
             Node::Convert(operand, unit) => {
-                (Step::State, self.of(operand)?, None, Some(unit.as_str()))
+                (Step::Convert, self.of(operand)?, None, Some(unit.as_str()))
             }
             Node::Number(_) | Node::Quantity { .. } => unreachable!("it holds an estimate"),
         };
@@ -2190,9 +2191,8 @@ impl Arithmetic<'_> {
         };
         match step {
             Step::Scale => estimate.scaled(number()),
-            // Python's `1 / divisor` raises before the estimate scales.
-            Step::Reciprocal if number() == 0.0 => Err(Refusal::ZeroDivision),
-            Step::Reciprocal => estimate.scaled(1.0 / number()),
+            Step::Reciprocal => estimate.over(number()),
+            Step::Multiply => estimate.multiplied(&held()),
             Step::Divide => estimate.divided(&held()),
             Step::Plus => estimate.plus(&held()),
             Step::PlusNumber => estimate.plus_number(number()),
@@ -2200,7 +2200,7 @@ impl Arithmetic<'_> {
             Step::MinusNumber => estimate.plus_number(-number()),
             Step::Negate => estimate.negated(),
             Step::Absolute => estimate.absolute(),
-            Step::State => estimate.stated(unit.unwrap_or_default()),
+            Step::Convert => estimate.converted(unit.unwrap_or_default()),
             Step::Raise => estimate.raised(number()),
         }
         .map(Figure::Estimate)

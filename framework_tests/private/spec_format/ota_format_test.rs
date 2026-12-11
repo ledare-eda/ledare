@@ -211,15 +211,24 @@ fn chains_that_would_overflow_the_parsers_stack_are_refused() {
 }
 
 #[test]
-fn a_statistic_over_a_quantity_checks_in_the_unit_that_to_states() {
-    assert_eq!(
-        variant(
-            Changed::Spec,
-            "label = \"offset_mean\",\n                ),",
-            "label = \"offset_mean\",\n                ),\n                at_most(to(sigma(offsets.offset) / q(\"1 V\"), \"V/V\"), q(\"1 V/V\"), label = \"ratio\"),",
-        ),
-        Vec::<String>::new()
-    );
+fn a_statistic_over_a_quantity_checks_in_the_quotient_of_their_units() {
+    // As it stands or converted by to(...), as a quantity is.
+    for value in [
+        "sigma(offsets.offset) / q(\"1 V\")",
+        "to(sigma(offsets.offset) / q(\"1 V\"), \"V/V\")",
+    ] {
+        assert_eq!(
+            variant(
+                Changed::Spec,
+                "label = \"offset_mean\",\n                ),",
+                &format!(
+                    "label = \"offset_mean\",\n                ),\n                at_most({value}, q(\"1 V/V\"), label = \"ratio\"),"
+                ),
+            ),
+            Vec::<String>::new(),
+            "{value}"
+        );
+    }
 }
 
 #[test]
@@ -485,9 +494,9 @@ fn wrong_variants_are_refused_at_their_places() {
         (
             Spec,
             "label = \"offset_mean\",\n                ),",
-            "label = \"offset_mean\",\n                ),\n                at_most(sigma(offsets.offset) / q(\"1 V\"), q(\"1 V/V\"), label = \"ratio\"),",
+            "label = \"offset_mean\",\n                ),\n                at_most(-sigma(offsets.offset), q(\"1 V\"), label = \"negated\"),",
             &[
-                "spec:101:25: a statistic divided by a quantity is an estimate of a number, whose unit the spec states: write the value as to(..., \"V/V\")",
+                "spec:101:25: a spread is never negated: its negation would make it negative, which passes any upper limit however large the spread is; take the size of what has a sign, abs(...)",
             ],
         ),
         (

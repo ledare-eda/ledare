@@ -9437,14 +9437,16 @@ as the power switch's `drop_budget` does (specs.md, "A block's costs are found
 by their labels"), which states `holds = "SUPPLY_WIRING"` too, so that both
 guidelines read alike. The core refuses a kind on a value that can't hold it,
 where the spec knows what the value is, so that the table trusts what a report
-records; on a spread scaled by a negative number, as by a negative target, and
-on a drop stated from the load's side, either of which would pass any upper
-bound however large (the writer takes `abs`, and states a drop positive, from
-the supply's side, its port above the load's); and on a limit without an upper
-bound (`at_least`). A spread's sign is structural, as `sigma` isn't negative:
-its scalings track it (`Estimate.negated`), never its value, which rounds. A
-drop's is its value's, and one below zero by no more than the simulator's noise,
-twice ngspice's vntol in a difference of two nodes, 2 uV (tolerances.py's
+records; on a drop stated from the load's side, which would pass any upper bound
+however large (the writer states a drop positive, from the supply's side, its
+port above the load's); and on a limit without an upper bound (`at_least`). A
+spread is never negative, as `sigma` isn't and its arithmetic refuses whatever
+would negate it, a negation or a negative number or quantity that scales,
+multiplies or divides it, as by a negative target (the writer takes `abs`;
+specs.md, "An expression of a Monte Carlo statistic is the estimate's
+arithmetic, ..."), so no spread that holds a guideline is checked for a sign. A
+drop's sign is its value's, and one below zero by no more than the simulator's
+noise, twice ngspice's vntol in a difference of two nodes, 2 uV (tolerances.py's
 `VNTOL`, the default, as no deck without a gradient sets it), is a drop of zero,
 as a solver may give one at -1e-7 V: only one further below is refused. The
 guideline is held by the limit's upper bound, of `at_most`, `between` or the

@@ -195,38 +195,40 @@ axis in dB at the power degree of what its unit is written as a ratio of, 20
 log10 of `V/V` and 10 log10 of `W/W`, as the type's own plot computes its dB
 (`quantity::plotted`), since a type's figure has no other word for which a gain
 is, where a spec's conversion names it. The language's bare number, one written,
-a numeric field's or `condition().supply_scale`, stays apart from a quantity in
-`1` where a statistic's arithmetic tells them apart, as it reads the
-expression's tree and no unit ("An expression of a Monte Carlo statistic is the
-estimate's arithmetic, ..."). `dB` converts to no linear unit, as it doesn't say
-whether its ratio is of amplitudes or of powers ("Arithmetic on quantities
-follows its operands' kinds, ..."): `amplitude_db` and `power_db` state a ratio
-in dB, each naming which, of any value of no dimension, `A/A` and `F/F` as `V/V`
-and `1`. A quotient divides its units' factors, so that like units' cancel
-exactly, `deg/deg` to 1. `degC` alone is a dimension apart from `K`; in a
-compound it is `K`. A field states its dimension with its kind, a linear unit,
-`"dB"`, a level or a compound with a logarithmic part, or `"any"` ("Every
-Quantity field of every proto states its dimension and its kind, ..."), and a
-field of `V/V` takes any linear unit of no dimension, which is read in the
-field's declared unit, `500 mV/V` as `0.5 V/V` ("A computed value is in the unit
-that its operators give, ..."). A ratio of currents held to a limit in `V/V` is
-accepted, as in SI, and so is a sheet resistance compared with a resistance ("A
-square, `sq`, is a number, ..."): the proposal's "What it gives up", where no
-case is known in which the check found a mistake. *Rejected:* a ratio a
-dimension of its own, the user's decision of 2026-11-19 (`V/V`, `A/A`, `W/W` and
-`1` four dimensions, so that `dB` read its factor from them, `(V/V)/(V/V)` 1, so
-that a relative error was a number, and `V*(V/V)` no `V`: each rule had its
-reason and together they surprised, every spec that used a computed ratio as a
-factor carried a workaround, `/ q("1 F/F")`, and both agents of the spec
-reductions' reading test wrote `to(x * (a / b), "V")`, which was refused; once a
-conversion names 20 log10 or 10 log10, no unit needs to); `V/V` kept apart from
-`1` to tell a signal's ratio from a relative amount (it protected a `within`
-that lost its suffix, which the keyword now states, by a rule that no engineer
-reads into the unit); a conversion checked against its argument's unit,
-`power_db` refusing a value in `V/V` (a rule that read a unit's text would keep
-`V/V` apart from `1` by another door, and would hold only where a value's text
-survives its arithmetic); a figure's degree declared by its type (one more thing
-to declare, for a figure alone, which no spec reaches).
+a numeric field's or `condition().supply_scale`, is told from a quantity in `1`
+by a statistic's arithmetic, which reads the expression's tree and no unit, and
+which gives both one value since the proposal's step 8, a number scaling where a
+quantity multiplies and shifting a statistic of no dimension as the quantity
+that it is in `1` ("An expression of a Monte Carlo statistic is the estimate's
+arithmetic, ..."). `dB` converts to no linear unit, as it doesn't say whether
+its ratio is of amplitudes or of powers ("Arithmetic on quantities follows its
+operands' kinds, ..."): `amplitude_db` and `power_db` state a ratio in dB, each
+naming which, of any value of no dimension, `A/A` and `F/F` as `V/V` and `1`. A
+quotient divides its units' factors, so that like units' cancel exactly,
+`deg/deg` to 1. `degC` alone is a dimension apart from `K`; in a compound it is
+`K`. A field states its dimension with its kind, a linear unit, `"dB"`, a level
+or a compound with a logarithmic part, or `"any"` ("Every Quantity field of
+every proto states its dimension and its kind, ..."), and a field of `V/V` takes
+any linear unit of no dimension, which is read in the field's declared unit,
+`500 mV/V` as `0.5 V/V` ("A computed value is in the unit that its operators
+give, ..."). A ratio of currents held to a limit in `V/V` is accepted, as in SI,
+and so is a sheet resistance compared with a resistance ("A square, `sq`, is a
+number, ..."): the proposal's "What it gives up", where no case is known in
+which the check found a mistake. *Rejected:* a ratio a dimension of its own, the
+user's decision of 2026-11-19 (`V/V`, `A/A`, `W/W` and `1` four dimensions, so
+that `dB` read its factor from them, `(V/V)/(V/V)` 1, so that a relative error
+was a number, and `V*(V/V)` no `V`: each rule had its reason and together they
+surprised, every spec that used a computed ratio as a factor carried a
+workaround, `/ q("1 F/F")`, and both agents of the spec reductions' reading test
+wrote `to(x * (a / b), "V")`, which was refused; once a conversion names 20
+log10 or 10 log10, no unit needs to); `V/V` kept apart from `1` to tell a
+signal's ratio from a relative amount (it protected a `within` that lost its
+suffix, which the keyword now states, by a rule that no engineer reads into the
+unit); a conversion checked against its argument's unit, `power_db` refusing a
+value in `V/V` (a rule that read a unit's text would keep `V/V` apart from `1`
+by another door, and would hold only where a value's text survives its
+arithmetic); a figure's degree declared by its type (one more thing to declare,
+for a figure alone, which no spec reaches).
 
 **A square, `sq`, is a number, a scale of `1` of no prefix, and a sheet
 resistance is per square, `ohm/sq`, of a resistance's dimension, by step 5 of
@@ -265,29 +267,28 @@ of `V/V`; and a target that is a ratio of counts, a number, is stated in its
 ratio's unit where a ratio is held to it, the divider's `q("1 V/V") * target`
 and the current mirror's `q("1 A/A") * p().ratio`, so that their reports record
 `V/V` and `A/A`, as they did before step 5, which dropped neither. The mirror's
-target is a quantity for its spread too: a statistic over a quantity is an
-estimate of a number, which its spec states in `1`,
-`to(3 * sigma(...) / target, "1")`, where over a number a statistic keeps its
-unit, which `to(...)` doesn't state; the divider's spread is over its target as
-a number, so it stays in `V/V`, a spread, which holds `RESISTOR_SIZE`. So the
-divider's `ratio` and `ratio_3sigma` moved from `1` to `V/V` at its port, every
-value the same (proposals/done/measurements.md, step 6), and the mirror's
-spread's limit stays in `1`; the mirror bank's ratios follow in `A/A` at its
-port. A relative tolerance, `max_ratio_error`, and a fraction that scales a
-quantity into a limit of its dimension are numbers, in `1`, as the OTA's
-`*_per_supply` are, and the power switch's drop per supply and its off current
-per load. A ratio that a spec computes of two quantities of one dimension and
-uses as a factor, as the amplifiers' feedback factor, the feedback capacitance
-over the sum of both, scales a gain as it is: the three amplifiers' specs
-dropped the quotient by `q("1 F/F")` that it took before step 5, and the fully
-differential OTA's bench keeps its product by `q("1 V/V")` and its quotient
-`feedback / q("1 V/V")`, by 1 each, as rewriting it would re-run its
-simulations. *Rejected:* the two targets written as numbers (their reports would
-record `1`, and the mirror's spread would divide by a number, in its unit, which
-its `to(..., "1")` doesn't state); a function that states a ratio of one
-dimension in `1` (`to(x, "1")` states it, as a ratio is of `1`'s dimension); a
-custom measurement type that gives the ratio in `1` (it hides the same choice in
-Python).
+spread over its target, a quantity, is their ratio, of no dimension, which its
+limit in `1` records, `3 * sigma(...) / target`; until step 8 a statistic over a
+quantity was an estimate of a number, which the spec stated in `1` by hand,
+`to(..., "1")`, a conversion since, which the spec dropped, its records the
+same. The divider's spread is over its target as a number, so it stays in `V/V`,
+a spread, which holds `RESISTOR_SIZE`. So the divider's `ratio` and
+`ratio_3sigma` moved from `1` to `V/V` at its port, every value the same
+(proposals/done/measurements.md, step 6), and the mirror's spread's limit stays
+in `1`; the mirror bank's ratios follow in `A/A` at its port. A relative
+tolerance, `max_ratio_error`, and a fraction that scales a quantity into a limit
+of its dimension are numbers, in `1`, as the OTA's `*_per_supply` are, and the
+power switch's drop per supply and its off current per load. A ratio that a spec
+computes of two quantities of one dimension and uses as a factor, as the
+amplifiers' feedback factor, the feedback capacitance over the sum of both,
+scales a gain as it is: the three amplifiers' specs dropped the quotient by
+`q("1 F/F")` that it took before step 5, and the fully differential OTA's bench
+keeps its product by `q("1 V/V")` and its quotient `feedback / q("1 V/V")`, by 1
+each, as rewriting it would re-run its simulations. *Rejected:* the two targets
+written as numbers (their reports would record the ratios and the mirror's mean
+in `1`); a function that states a ratio of one dimension in `1` (`to(x, "1")`
+states it, as a ratio is of `1`'s dimension); a custom measurement type that
+gives the ratio in `1` (it hides the same choice in Python).
 
 **What the proposal leaves open of levels: a level over a unit of `Hz`'s
 dimension or its square root is a density, over any other unit a slope; a
@@ -734,12 +735,15 @@ Carlo statistics, which takes no value in dB or level:
   is in `A*ohm`, which an expectation converts to its limit's `V`, and `V / V`
   in `V/V`; a number, of unit `1`, scales a value and leaves its unit,
   `0.95 * vdd` in `V`.
-- **`degC`**: `degC + K` is in degC, the difference converted to `K`;
-  `degC - degC` is in K, the right operand converted to the left's unit; nothing
-  else, as `degC + degC`, `2 * degC`, a product, a quotient, a power, `abs` or a
-  negation, each refused with what to write instead (a negative literal,
-  `-40 degC`, is a value, no negation). A difference comes after the temperature
-  that it shifts: `K + degC` is refused, saying `degC + K`.
+- **`degC`**: `degC + K` and `K + degC` are in degC, the difference converted to
+  `K`, as `+` commutes; `degC - degC` is in K, the right operand converted to
+  the left's unit; nothing else, as `degC + degC`, `K - degC`, `2 * degC`, a
+  product, a quotient, a power, `abs` or a negation, each refused with what to
+  write instead (a negative literal, `-40 degC`, is a value, no negation). Until
+  the decibels and ratios proposal's step 8 a difference came after the
+  temperature that it shifted, `K + degC` refused, which a mean of temperatures
+  in `degC` took either side in the runner: the checker and the runner take both
+  orders alike since.
 - **A value in `dB`**, a ratio written as its logarithm: `*` of two is their dB
   added, two stages in cascade, `/` their dB subtracted,
   `r().min_gain / q("3 dB")` 3 dB under the requirement, and `** n` n times its
@@ -3598,48 +3602,115 @@ its field's declared unit (a requirement stated in `mV` for a field of `V` would
 be recorded in `V`).
 
 **An expression of a Monte Carlo statistic is the estimate's arithmetic, as
-spec.py's `Estimate` takes Python's numbers and quantities, and `to(x, "unit")`
-of an estimate states its unit, as `.stated(...)` does: a number scales it,
-either side, and divides it, as times its reciprocal; a quantity divides it, and
-shifts it, either side; a number shifts an estimate of a number; it negates and
-takes its absolute value; and nothing else of it means anything.** A number is
-one written, a figure of a number's field or the condition's supply scale, as a
-Python spec reads a float, and arithmetic of numbers alone; any other value is a
-quantity, of the unit `1` too, or of a ratio of like units, which is of `1`'s
-dimension since the decibels and ratios proposal's step 5, and which its unit
+spec.py's `Estimate` takes Python's numbers and quantities, and carries units as
+a quantity's does, by the decibels and ratios proposal's step 8: a number scales
+it, either side, and divides it, as times its reciprocal; a quantity multiplies
+it, either side, and divides it, in the product or the quotient of their units,
+and over a quantity of its own dimension it is their ratio, in `1`; a quantity
+shifts it, either side, and a number shifts one of no dimension, as the quantity
+that the number is in `1`; `to(x, "unit")` converts it as a quantity converts;
+it negates and takes its absolute value; a spread is never negated; nothing else
+of it means anything; and a geometric statistic takes its own list alone.** A
+number is one written, a figure of a number's field or the condition's supply
+scale, as a Python spec reads a float, and arithmetic of numbers alone; any
+other value is a quantity, of the unit `1` too, or of a ratio of like units,
+which is of `1`'s dimension since the proposal's step 5, and which its unit
 can't tell from a number (spec_format's `estimates`, which the checker and the
-runner share, so that both read an expression alike). A statistic divided by a
-quantity is an estimate of a number, whose unit the division cleared, and the
-checker refuses one that reaches an expectation's value without
-`to(..., "<unit>")`, at the division, naming the unit that it computed;
-`to(...)` of an estimate in its unit is refused, as `.stated(...)` raises; and a
+runner share, so that both read an expression alike). The checker types a
+statistic's units as a quantity's, the statistic in its samples' unit, so that
+its product or quotient with a value in dB, a level, a temperature in `degC` or
+a compound unit with a logarithmic part, and a product or a quotient of a mean
+of temperatures in `degC`, are refused as a quantity's are, in the quantity
+crate's words, and `to(...)` into a unit of another dimension; the core refuses
+each alike, in its own (`Estimate::multiplied`, `divided`, `converted`). A mean
+in `degC` shifts by a difference in `K`, and less a temperature it is a
+difference in `K`, which multiplies and divides as any linear value, as their
+`sigma` in `K` does. So the sense resistor's spread,
+`3 * sigma(drops.voltage) / r().sense_resistance`, is one current whether its
+requirement says `0.01 ohm` or `10 mohm`, in `V/ohm` or `V/mohm`, which a limit
+in `A` or `to(..., "A")` converts; before step 8 a statistic over a quantity was
+an estimate of a number, its figure divided by the divisor's as written and its
+unit cleared, which the spec stated by hand, so the second file gave a
+thousandth of the first's current, and `to(3 * sigma(ratio) / target, "%")`
+stated a spread of 0.02 as 0.02 %. Over a quantity of its own dimension the
+divisor is converted into the statistic's unit and their ratio is in `1`, as
+before step 8, so that a ratio's figures are the same to the bit, the current
+mirror's spread over its target, the parallel capacitors' and the tiled array's
+over their nominal bandwidths and the scheduling test's mean over its nominal
+current, whose specs dropped the `to(...)` that stated their units by hand; over
+another, its figures are divided by the divisor's as it stands, in the quotient
+of their units as written, as `/` gives a quantity's, and a product is in the
+product, the values multiplied as they stand (`linear_product`,
+`linear_quotient`, which follow the evaluator's `1`). A number added to a
+statistic of no dimension is converted into its unit, so that
+`to(mean(gains.gain) / target, "%") - 1` is the mean's relative error, its ratio
+less 100 %. `to(...)` converts a statistic into no unit in dB, a level or a
+compound unit with a logarithmic part, though the quantity crate would convert
+`W` to `dBm`: the checker's analysis of the estimate refuses one before anything
+simulates, in the core's words (`bounds::converted_unit`), as a statistic's
+arithmetic is linear, a spread in `dBm` would be the level of a difference, and
+a bound below zero has no level; a limit in a level holds a statistic in its
+linear unit as it stands, which the refusal names. A spread is never negated:
+its negation, and a negative number or quantity that scales, multiplies or
+divides it, are refused naming `abs(...)` (`bounds::never_negated`), as a spread
+below zero passes any upper limit however large it is, as
+`sigma(currents.id) / nominal.id` of a branch current of -1 mA would. The
+checker refuses what the expression's tree shows, a negation of a spread,
+through a derived value too, and a negative number or quantity written in place,
+and the run what a figure's sign shows, so that
+`3 * sigma(tails.current) / abs(nominal.current)` is the spread over its size. A
+shift makes a statistic no spread, which then negates. A NaN never counts as a
+pass, by the user's decision of 2026-12-11: a statistic whose estimate or a
+bound isn't finite is refused, naming its figures (`estimates::not_finite`),
+where each step of its arithmetic computes it, of one that was none or past the
+doubles' range, its three figures checked before its bounds are ordered, as
+Python's `min` and `max` would drop a NaN in the second; and where an
+expectation takes it, alone, of `each(...)` or among `worst(...)`'s members, in
+its own unit, before any is converted into its limit's or ranked
+(`Expectation::new`), so that a statistic of finite samples whose sum overflows
+is refused too. A limit judges one bound, which an infinite one passes on its
+side, the check that samples spread skips a figure that isn't finite ("A
+statistic of samples that don't spread is refused."), and a comparison with a
+NaN decides by accident. A finite statistic held to a limit in a level is held,
+as a mean of 0 W is to one in dBm, its bound of -inf dBm a comparison's alone. A
+geometric statistic is an estimate of a kind of its own, a geometric mean or a
+geometric spread (`Operand::GeometricMean`, `GeometricSpread`), whose arithmetic
+is its own list, the checker's and the core's alike: a geometric sigma's power
+by a positive number, and nothing else ("A geometric statistic is the mean or
+the standard deviation of its samples' logarithms, ..."); each step of the
+arithmetic statistics', a product, a quotient, `to(...)` and a shift among them,
+refuses one first, in the words that end with that list, and its power is
+refused where it isn't finite, as the other steps are. The runner takes each
+step as the expectation core's estimate does, which refuses what means nothing
+of its unit, or would negate a spread, in its words, and refuses a division by a
+number of zero as Python's `1 / divisor` raises, before the estimate scales; a
 limit is a quantity, of no statistic. No arithmetic statistic is of samples in
 dB, levels or compound units with a logarithmic part ("A statistic is of
-quantities, ..."), so the estimate's arithmetic is a linear unit's or an
-absolute temperature's, and `to(..., "<unit>")` of an estimate of a number
-states no unit in dB, a level or a compound unit with a logarithmic part, as an
-estimate of a number is linear: the checker's analysis of the estimate refuses
-one before anything simulates, in the core's words (`bounds::stated_unit`),
-though the quantity crate would convert its unit, as `J/s` to `dBm`; a level's
-refusal names its linear unit, in which the estimate is held to a limit in the
-level. A geometric statistic is an estimate of a kind of its own, a geometric
-mean or a geometric spread (`Operand::GeometricMean`, `GeometricSpread`), whose
-arithmetic is its own list, the checker's and the core's alike: a geometric
-sigma's power by a positive number, and nothing else ("A geometric statistic is
-the mean or the standard deviation of its samples' logarithms, ..."). The runner
-takes each step as the expectation core's estimate does, which refuses what
-means nothing of its unit in its words, and refuses a division by a number of
-zero as Python's `1 / divisor` raises, before the estimate scales. A bound that
-isn't a number stays one, and makes the other none too, through a scale, a
-shift, a power and an absolute value (`Estimate::mapped`, `absolute`), so that
-it fails its limit: Python's `min` and `max` of a NaN and a number keep the
-first, which would have left a bound of +inf scaled by 0 the other bound's
-figure, passing any upper limit, and `abs` of bounds of no number gave a lower
-bound of 0, which `at_least` of 0 passed. *Rejected:* a value of the unit `1` as
-a number (`mean(fractions) + q("0.1 1")` would shift by a number, which Python's
-`plus` of a quantity doesn't refuse); `to(...)` of an estimate converting it (a
-statistic over a quantity has no unit to convert from); an estimate of a number
-recorded as one in `1` (its value depends on the units that it was divided in).
+quantities, ..."), so its arithmetic is a linear unit's or an absolute
+temperature's. *Rejected:* a value of the unit `1` as a number
+(`mean(fractions) + q("0.1 1")` would shift by a number, which Python's `plus`
+of a quantity doesn't refuse); a statistic over a quantity an estimate of a
+number, whose unit the spec states by hand with `to(...)`, as before step 8 (its
+figure depends on the unit that its divisor is written in, and a unit stated by
+hand converts nothing); a quotient over a quantity of its own dimension divided
+as it stands, in the quotient of their units (its figures would round otherwise
+than the ratio's of before, which every report that records one holds); a number
+added as it stands to a statistic of no dimension (1 would take 1 % off a figure
+in `%`, and a scale written `50 %` or `0.5` would decide what a number adds);
+refusing a negated spread only at `at_most` (a range's upper bound, a member of
+`worst(...)` and a shift would still take one), or recording that a spread was
+negated (`Statistic.negated`, which only a limit that held resistors' size read,
+and which the proposal's step 8 removed with the arithmetic that set it), which
+gives up `at_least` of a spread negated on purpose, which no spec wrote; the
+checker refusing a named figure's sign (only the run has it); a statistic that
+isn't finite left to its limit, as a margin that isn't a number fails (an
+infinite bound passes a limit on its side, and the check that samples spread
+passes over it), or checked only of the new arithmetic's results, after its
+bounds are ordered (a NaN bound dropped by the ordering, and one of the samples'
+own statistic, would still pass); a bound that isn't a number kept through a
+scale, a shift, a power and an absolute value, the other bound made none too, so
+that it fails its limit, as step 7 had it before step 8 (two rules, of which a
+refusal is the one that says why, at the step that made it).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
@@ -4408,8 +4479,12 @@ Python's `expect(..., holds=RESISTOR_SIZE)` stated it; the model keeps it as a
 `RESISTOR_SIZE`, which the sign-off table rates by it (signoff.md, "A guideline
 of the PDK's that only a limit of the block's spec can hold ..."). The checker
 refuses a name that the enum, which the condition's descriptors import, doesn't
-have, listing those it has; `RESISTOR_SIZE` on a value that reads no `sigma`;
-and `SUPPLY_WIRING` on one of another dimension than V; the runner gives the
+have, listing those it has; `RESISTOR_SIZE` on a value whose final operand is no
+arithmetic spread (`Operand::Spread`), `sigma(...)` scaled, multiplied, divided,
+converted or its absolute value, through a derived value and in `each(...)` too,
+so that a spread shifted, as `sigma(x) - 0.01`, is refused before the run as the
+core refuses it, its `Statistic.spread` cleared by the shift; and
+`SUPPLY_WIRING` on one of another dimension than V; the runner gives the
 expectation core the value, which holds it as Python's `expect` did, refusing in
 its words what else it can't hold. *Rejected:* a word, `holds = resistor_size()`
 (a word reads a figure, where this names a fixed value); the enum's number (no
@@ -7919,19 +7994,23 @@ numbers spanning every member and named keys at equal steps with their names as
 tick labels (with an empty map key displayed as `[]` while keeping `""` for
 selection). Non-finite members are noted under the spread, reflected in the
 heading count when omitted from plotting, and stay selectable on the axis and in
-the table to inspect their report figures and samples. Clicking a member on the
-spread or choosing one in the keyboard-accessible native `<select>` in the
-figures table's `member` row (with the judged member marked `(judged)`) switches
-the histogram, its marks, its sentence and the figures table to that member,
-marking the chosen member with a vertical line (and an accent ring where it has
-a finite value) distinct from the judged mark, with a click on the judged
-member, choosing it in the select, or a reset button returning to it; the chosen
-member lives in the Alpine component's per-line detail state, not in the URL
-hash, like `tab`, `vec` and `dev`. Per-member bounds, estimates and non-judged
-samples are packed in page JSON as little-endian float64 base64 (or constant
-runs `["c", value, count]`), and the judged member's histogram marks use its
-packed float64 values too (with the cell's values as fallback where a report has
-no members) so every figure and histogram mark matches the report without losing
+the table to inspect their report figures and samples; the core refuses a
+statistic that isn't finite since the decibels and ratios proposal's step 8 ("An
+expression of a Monte Carlo statistic is the estimate's arithmetic, ..."), so a
+report records none, and the view keeps drawing one of an older report, which
+its samples fixture no longer makes. Clicking a member on the spread or choosing
+one in the keyboard-accessible native `<select>` in the figures table's `member`
+row (with the judged member marked `(judged)`) switches the histogram, its
+marks, its sentence and the figures table to that member, marking the chosen
+member with a vertical line (and an accent ring where it has a finite value)
+distinct from the judged mark, with a click on the judged member, choosing it in
+the select, or a reset button returning to it; the chosen member lives in the
+Alpine component's per-line detail state, not in the URL hash, like `tab`, `vec`
+and `dev`. Per-member bounds, estimates and non-judged samples are packed in
+page JSON as little-endian float64 base64 (or constant runs
+`["c", value, count]`), and the judged member's histogram marks use its packed
+float64 values too (with the cell's values as fallback where a report has no
+members) so every figure and histogram mark matches the report without losing
 digits on small spreads over a DC offset; plain `worst(...)` lines omit them
 because their Curve tab already shows their spread; non-judged member samples
 share `curves::BUDGET` (2 MB a check), keeping the judged member's samples at
@@ -10537,9 +10616,10 @@ program that links the core, for samples that no check takes).
 **A statistic is of quantities, of their values in one unit, their normative
 unit (`normative`), and is in that unit, a spread in its differences', which the
 estimate keeps as it scales, shifts and takes an absolute value where that has a
-meaning; no arithmetic statistic is of values in dB, levels or compound units
-with a logarithmic part.** `sigma`, `mean` and the gradient sensitivities refuse
-a sample that is a number, whose unit nothing states, and, by the decibels and
+meaning, and composes as a quantity's as it multiplies, divides and converts; no
+arithmetic statistic is of values in dB, levels or compound units with a
+logarithmic part.** `sigma`, `mean` and the gradient sensitivities refuse a
+sample that is a number, whose unit nothing states, and, by the decibels and
 ratios proposal's step 4, one in dB, a level or a compound unit with a
 logarithmic part (`bounds::statistic_unit`, which the checker, the runner and
 the core call): `mean` and `sigma` are the arithmetic mean and the standard
@@ -10562,43 +10642,60 @@ their `Estimate` its unit (`Estimate.unit`): a mean's is the samples', a
 spread's the unit of their differences (`difference_unit`). The normative unit
 is the one that the samples establish, whatever their order, V of 1 V and 500 mV
 either way; samples that disagree, V and A, establish none, and a statistic of
-them is refused. A spread of temperatures in degC is in K. What arithmetic means
-depends on the estimate's unit's kind (`quantity.kind`), never on a spelling: an
-absolute temperature (`degC`) or linear, a spread in V or K among the last; an
-estimate in dB, a level or a compound unit with a logarithmic part, which no
-statistic makes, takes none. An estimate keeps its unit as it scales by a number
-and takes an absolute value, as the specs' `3 * sigma(...)` and `abs(mean(...))`
-do, but an absolute temperature takes neither: 2 times a mean of 25 degC isn't
-50 degC. It shifts by a difference of its unit, in the unit of its differences
-(K of degC), keeping its unit; an absolute temperature less a value of its unit
-is a difference, `mean(temperatures) - target` in K; a difference shifts by a
-difference alone, so a temperature plus a temperature raises. Divided by a
-quantity, as by a target, it is an estimate of a number, whose unit the spec
-states where it computes it, `(3 * sigma(ratios) / target).stated("1")`, as a
-computed limit's is: a linear estimate by a linear quantity, its ratio where
-they are of one dimension; nothing else, as no estimate by 10 dBm or 20 dB. An
-estimate of a number, so divided, has no unit to convert, so it divides by
-another quantity only once the spec states its unit (`stated`), and the core
-refuses it until then. A spread stated in a unit is a difference of it, stated
-in the unit of its differences alone, so one stated in degC is refused, as its
-unit is K; and an estimate of a number stated in dB, a level or a compound unit
-with a logarithmic part is refused, as an estimate of a number is linear. The
-core converts a statistic's estimate and the bounds that its limit checks, the
-lower for `at_least`, the upper for `at_most` and both for a range, as a level
-and a linear value of its dimension meet in a comparison: the mean of 1 and 100
-mW is at most 363 mW at 95 %, so at most 25.6 dBm, though its lower bound, -262
-mW, has no level, which a limit that checks it raises for. *Rejected:* the
-statistic in the first sample's unit (two specs of one figure would differ by a
-bench's choice); a statistic of values in dB or of levels, of their linear
-values by default or of their levels where the spec named `unit="dB"`, as before
-step 4 (the mean of levels isn't the level of the mean, their spread is a
-ratio's, which a spread in dB that adds and scales computes wrong, and a spec's
-statistic would compute one thing where a file wrote the field in `V/V` and
-another in `dB`); a guard in the core on a spread of levels held to another
-unit, which step 4 removed with the spread that it guarded; every bound
-converted (a valid one-sided check would raise for the bound that it doesn't
-check); arithmetic of estimates with quantities that carries units
-(proposals/done/units.md, "Computed limits are made by hand").
+them is refused. A spread of temperatures in degC is in K, and the checker types
+`sigma` so, in the unit of its samples' differences, so that
+`to(sigma(t), "mK")` checks and `to(sigma(t), "degC")` is refused before the
+run, as the run refuses it. What arithmetic means depends on the estimate's
+unit's kind (`quantity.kind`), never on a spelling: an absolute temperature
+(`degC`) or linear, a spread in V or K among the last; an estimate in dB, a
+level or a compound unit with a logarithmic part, which no statistic makes,
+takes none. An estimate keeps its unit as it scales by a number and takes an
+absolute value, as the specs' `3 * sigma(...)` and `abs(mean(...))` do, but an
+absolute temperature takes neither: 2 times a mean of 25 degC isn't 50 degC. It
+shifts by a difference of its unit, in the unit of its differences (K of degC),
+keeping its unit; an absolute temperature less a value of its unit is a
+difference, `mean(temperatures) - target` in K; a difference shifts by a
+difference alone, so a temperature plus a temperature raises. Multiplied or
+divided by a linear quantity, as by a target, it is in the product or the
+quotient of their units, and over one of its own dimension their ratio, in `1`,
+as a quantity's arithmetic gives ("An expression of a Monte Carlo statistic is
+the estimate's arithmetic, ..."): an absolute temperature takes neither, nor
+anything a value in dB, a level, a temperature in degC or a compound unit with a
+logarithmic part, as no estimate by 10 dBm or 20 dB. `to()` converts it as a
+quantity converts, so that a spread, a difference, converts within its
+differences' dimension, and one in K into degC is refused, as degC alone is an
+absolute temperature; into dB, a level or a compound unit with a logarithmic
+part it is refused, as its arithmetic is linear. The core converts a statistic's
+estimate and the bounds that its limit checks, the lower for `at_least`, the
+upper for `at_most` and both for a range, as a level and a linear value of its
+dimension meet in a comparison: the mean of 1 and 100 mW is at most 363 mW at 95
+%, so at most 25.6 dBm. A linear statistic held to a limit in a level is judged
+in the level's linear unit, the limit converted into it, by the decibels and
+ratios proposal's step 8: which bound a range checks, whether it passes, and
+which of `worst(...)`'s members is recorded, so that the limit's spelling,
+`1 mW` or `0 dBm`, changes none of them (`Judged`, recording.rs). The
+measurement shows its figures in the level, a bound below zero, which has no
+level, at -inf, under every level (`Value::shown`): of the mean of 1 and 2 mW,
+whose lower bound is about -1.66 mW, `at_least` of `0 dBm` fails as of `1 mW`,
+where it was refused before step 8, and of a range from 1 to 100 mW, or from 0
+to 20 dBm, a member of 3 mW is nearer failing than one from 11.46 to 93.54 mW,
+where a ranking in dB chose the other. *Rejected:* the statistic in the first
+sample's unit (two specs of one figure would differ by a bench's choice); a
+statistic of values in dB or of levels, of their linear values by default or of
+their levels where the spec named `unit="dB"`, as before step 4 (the mean of
+levels isn't the level of the mean, their spread is a ratio's, which a spread in
+dB that adds and scales computes wrong, and a spec's statistic would compute one
+thing where a file wrote the field in `V/V` and another in `dB`); a guard in the
+core on a spread of levels held to another unit, which step 4 removed with the
+spread that it guarded; every bound converted (a valid one-sided check would
+raise for the bound that it doesn't check); an estimate over a quantity of no
+unit, which the spec stated by hand, as proposals/done/units.md ("Computed
+limits are made by hand") left a statistic's quotient until the decibels and
+ratios proposal's step 8 carried its units; a linear statistic judged in its
+limit's level (a bound below zero had no level, and refused what the same limit
+in `mW` failed, and a margin in dB ranked `worst(...)`'s members otherwise than
+one in `mW`); a negative bound refused against a level (the limit's spelling
+decided whether a finite statistic was judged).
 
 **A geometric statistic is the mean or the standard deviation of its samples'
 logarithms, `geometric_mean` in its samples' unit and `geometric_sigma` a
