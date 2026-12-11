@@ -1932,3 +1932,82 @@ fn a_breaks_two_runs_keep_their_own_outcomes() {
         ]
     );
 }
+
+/// A look's own save on a plot that is cut short (steps 9 and 11): the
+/// pool's transient, which saves `DUT/tail` beside the type's vectors,
+/// aborted after 2 ns, its three rows stored. The save is read by its own
+/// binding as of a completed plot, and its table, with a computed column of
+/// it, holds the rows that were stored within the window, which isn't
+/// refused past them; the row says the analysis aborted.
+#[test]
+fn a_looks_save_on_a_cut_short_plot_holds_the_rows_that_were_stored() {
+    use stages_testing::Failing;
+
+    let times = [0.0, 1e-9, 2e-9];
+    let outs: Vec<f64> = times.iter().map(|time| time / 10.0).collect();
+    let tails: Vec<f64> = times.iter().map(|time| time / 5.0).collect();
+    let root = scratch("saved_cut_short");
+    let mut pool = Pool::new(&root);
+    let mut planned = simulation(&[tran()], &[]);
+    planned.saves = vec!["DUT/tail".to_string()];
+    pool.stage(
+        simulations(&[("t/0/m/0", fixture(), planned)]),
+        vec![Session {
+            failed: vec![Failing::aborted(0, ABORTED)],
+            ..Session::of(vec![Plot::real(
+                "tran",
+                &[("time", &times), ("v(DUT.tail)", &tails), ("v(out)", &outs)],
+            )])
+        }],
+    );
+    let stored = Stored {
+        invocations: BTreeMap::new(),
+        stages: pool.stages(),
+        extracted: BTreeMap::new(),
+    };
+    let simulated = stored.stages.simulated(0, 0).expect("the simulation");
+    let call = call();
+    let columns = columns_of(&["v(\"DUT/tail\")", "drop := v(\"DUT/tail\") - v(\"out\")"]);
+    let reading = Reading {
+        call: &call.id,
+        condition: &call.simulated,
+        entry: None,
+        own: true,
+        stage: 0,
+        place: 0,
+        simulated: &simulated,
+        columns: &columns,
+        context: &Plain,
+        window: seconds(0.5e-9, 4e-9),
+    };
+    let directory = root.join("plots");
+    std::fs::create_dir_all(&directory).expect("the plots' directory");
+    let mut files = Files {
+        directory: &directory,
+        next: 0,
+    };
+    let rows: Vec<Outcome> = reading
+        .plots(&stored, &mut files, &mut HashMap::new(), "q")
+        .expect("the plots")
+        .into_iter()
+        .map(|row| (row.role, row.rows, row.outcome, row.file))
+        .collect();
+    assert_eq!(
+        rows,
+        [("tran", 3, "aborted", Some("plots/0.arrow".to_string()))]
+    );
+    // SAFETY: the test's own file, which nothing modifies while it is read.
+    let table = unsafe { Waveforms::open(&directory.join("0.arrow")) }.expect("the plot's table");
+    let names: Vec<&str> = table.vectors().iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["time", "v(DUT/tail)", "drop"]);
+    let column = |name: &str| -> Vec<f64> {
+        let index = names.iter().position(|found| *found == name).expect(name);
+        match table.vector(index).expect("its values") {
+            Vectors::Real(series) => series.to_vec(),
+            Vectors::Complex { .. } => panic!("{name} is complex"),
+        }
+    };
+    assert_eq!(column("v(DUT/tail)"), tails);
+    let drop: Vec<f64> = tails.iter().zip(&outs).map(|(t, o)| t - o).collect();
+    assert_eq!(column("drop"), drop);
+}
