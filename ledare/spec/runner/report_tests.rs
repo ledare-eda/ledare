@@ -3505,6 +3505,11 @@ fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
     };
     assert_eq!(derived.error, None);
     assert_eq!(derived.measurements[0].value, factor.value);
+    // Nor does any power make samples that spread none: to the power 1e-12,
+    // a factor within a rounding of 1, they are held to the limit.
+    let tiny = sampled_test(r#"at_most(geometric_sigma(gains.gain) ** 1e-12, 1.5, label = "x")"#);
+    assert_eq!(tiny.error, None);
+    assert!(tiny.measurements[0].passed);
     // What only the run's figures show is refused there, each naming what
     // it refuses: a sample that isn't positive, an exponent of 0, and
     // samples that don't spread, of a factor and of levels.
@@ -3519,6 +3524,12 @@ fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
         ),
         (
             r#"at_most(geometric_sigma(gains.gain / gains.gain), 1.5, label = "x")"#,
+            "x: its 3 samples don't spread",
+        ),
+        // No power makes samples that don't spread a spread, as whether
+        // they spread is decided of the samples.
+        (
+            r#"at_most(geometric_sigma(amplitude_db(gains.gain / gains.gain)) ** 100, q("0.3 dB"), label = "x")"#,
             "x: its 3 samples don't spread",
         ),
         (

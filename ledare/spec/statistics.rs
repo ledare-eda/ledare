@@ -327,6 +327,45 @@ fn delogged(figure: f64, logarithmic: bool) -> f64 {
     if logarithmic { figure } else { figure.exp() }
 }
 
+/// The deviation of a geometric statistic's samples' logarithms within
+/// which they don't spread, in nepers: rounding leaves about 1e-16 of a
+/// logarithm, and mismatch more than 1e-6 of one.
+pub const UNSPREAD_LOGARITHMS: f64 = 1e-12;
+
+/// Whether a geometric statistic's samples, `samples`, whose logarithms
+/// are `logs` in `stated`, `logarithmic` where they are in dB or levels,
+/// don't spread: their logarithms' standard deviation about their mean is
+/// within `UNSPREAD_LOGARITHMS`, in nepers, decided once of the samples,
+/// before any conversion or power, so that it is the same of a factor near
+/// 1, of values near 0 dB and of levels against any reference, and of the
+/// statistic to any power. Of linear samples, their natural logarithms in
+/// their normative unit; of levels, those of their values in their linear
+/// unit, each converted alone, so that their order, which chooses the unit
+/// that their statistic is in, chooses nothing here; of values in dB, their
+/// values, `LN_10 / 20` nepers a dB, as of an amplitude. A
+/// deviation that isn't a number, as of a level past the doubles' range in
+/// its linear unit, is no proof that they don't spread.
+fn unspread(
+    samples: &[Quantity],
+    logs: &[f64],
+    stated: &str,
+    logarithmic: bool,
+) -> Result<bool, Refusal> {
+    let nepers: Vec<f64> = if !logarithmic {
+        logs.to_vec()
+    } else if let Ok(linear) = quantity::normative(stated) {
+        samples
+            .iter()
+            .map(|sample| quantity::value_in(sample, &linear).map(f64::ln))
+            .collect::<Result<_, _>>()?
+    } else {
+        logs.iter()
+            .map(|decibels| decibels * std::f64::consts::LN_10 / 20.0)
+            .collect()
+    };
+    Ok(deviation(&nepers) <= UNSPREAD_LOGARITHMS)
+}
+
 /// The geometric mean of the population that `samples`, quantities,
 /// sample: the mean of their logarithms, with its bounds from Student's t
 /// distribution of n - 1 degrees of freedom, as `mean`'s of the logarithms,
@@ -341,6 +380,7 @@ pub fn geometric_mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
     let m = sum(&logs) / n as f64;
     let quantiles = quantiles_of(n, statistic)?;
     let half = quantiles.student_t * deviation(&logs) / (n as f64).sqrt();
+    let unspread = unspread(samples, &logs, &stated, logarithmic)?;
     Ok(Estimate(Statistic {
         estimate: delogged(m, logarithmic),
         lower: delogged(m - half, logarithmic),
@@ -349,6 +389,7 @@ pub fn geometric_mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         confidence: CONFIDENCE,
         unit: stated,
         geometric: true,
+        unspread,
         ..Default::default()
     }))
 }
@@ -373,18 +414,30 @@ pub fn geometric_sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
     } else {
         "1".to_string()
     };
+    let (lower, upper) = (
+        s * (degrees / quantiles.chi_square_high).sqrt(),
+        s * (degrees / quantiles.chi_square_low).sqrt(),
+    );
+    // A factor of linear samples keeps its logarithms, which a power
+    // multiplies (`Estimate::raised`); one in dB is its own.
+    let (log_estimate, log_lower, log_upper) = if logarithmic {
+        (0.0, 0.0, 0.0)
+    } else {
+        (s, lower, upper)
+    };
     Ok(Estimate(Statistic {
         estimate: delogged(s, logarithmic),
-        lower: delogged(
-            s * (degrees / quantiles.chi_square_high).sqrt(),
-            logarithmic,
-        ),
-        upper: delogged(s * (degrees / quantiles.chi_square_low).sqrt(), logarithmic),
+        lower: delogged(lower, logarithmic),
+        upper: delogged(upper, logarithmic),
         samples: count(n),
         confidence: CONFIDENCE,
         spread: true,
         unit,
         geometric: true,
+        unspread: unspread(samples, &logs, &stated, logarithmic)?,
+        log_estimate,
+        log_lower,
+        log_upper,
         ..Default::default()
     }))
 }

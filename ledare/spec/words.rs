@@ -82,16 +82,21 @@ fn listed<S: AsRef<str>>(items: &[S]) -> Result<String, Fault> {
 }
 
 /// A measurement's value with its unit; of a statistic of samples, that it
-/// is a bound and what the estimate is; and of several values, which one it
-/// is: "0.0169 V (the 95% bound of 50 samples' estimate 0.01407 V; the
-/// worst of 8, at [3])".
+/// is a bound and what the estimate is, a geometric one's said so; and of
+/// several values, which one it is: "0.0169 V (the 95% bound of 50 samples'
+/// estimate 0.01407 V; the worst of 8, at [3])", "1.05 (the 95% bound of 30
+/// samples' geometric estimate 1.02)".
 pub fn describe_value(measurement: &Measurement) -> String {
     let unit = &measurement.unit;
     let mut notes = Vec::new();
     if let Some(sampled) = measurement.sampled.as_option() {
         let estimate = joined(format_general(sampled.estimate, 6), unit);
+        // A geometric statistic's, of the samples' logarithms, says so, as
+        // its figure, a factor or a mean of logarithms, would read as an
+        // arithmetic one's (`Sampled.geometric`).
+        let geometric = if sampled.geometric { "geometric " } else { "" };
         notes.push(format!(
-            "the {} bound of {} samples' estimate {estimate}",
+            "the {} bound of {} samples' {geometric}estimate {estimate}",
             format_percent(sampled.confidence, 0),
             sampled.samples
         ));

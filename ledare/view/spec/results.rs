@@ -1275,8 +1275,9 @@ fn level_ratio(unit: &str) -> Option<&'static str> {
 /// of `k * sigma(x)`, `k` a positive number, each either side of the
 /// samples' mean, as their spread is k times a deviation of x, "spread";
 /// of a bare `geometric_mean(x)`, all of them, "geometric_mean"; of
-/// `geometric_sigma(x)` and of `geometric_sigma(x) ** k`, each a factor
-/// either side of the samples' geometric mean by ratio, "geometric_spread";
+/// `geometric_sigma(x)` and of `geometric_sigma(x) ** k`, a chain of powers
+/// too, `(geometric_sigma(x) ** 2) ** 3`, each a factor either side of the
+/// samples' geometric mean by ratio, "geometric_spread";
 /// of any other expression, none, "", as its figures are of no figure of a
 /// sample (a 3 mV limit of `mean(x) - q("5 mV")` stands at 8 mV of x).
 pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
@@ -1307,13 +1308,34 @@ pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
         {
             "spread"
         }
-        Node::Binary(Binary::Power, a, b)
-            if name == bounds::GEOMETRIC_SIGMA && is_it(a) && number(b) =>
+        _ if name == bounds::GEOMETRIC_SIGMA
+            && !powers(&converted.tree, &is_it).is_empty()
+            && powers(&converted.tree, &is_it).iter().all(|k| number(k)) =>
         {
             "geometric_spread"
         }
         _ => "",
     }
+}
+
+/// The exponents of `expr` where it is a chain of powers of what `is_it`
+/// says is a statistic's marker, `(marker ** 2) ** 3`, outermost first; none
+/// of anything else.
+pub(crate) fn powers<'e>(
+    expr: &'e quantity::evaluator::Expr<quantity_from_python::Location>,
+    is_it: &dyn Fn(&quantity::evaluator::Expr<quantity_from_python::Location>) -> bool,
+) -> Vec<&'e quantity::evaluator::Expr<quantity_from_python::Location>> {
+    use quantity::evaluator::{Binary, Node};
+    let mut found = Vec::new();
+    let mut at = expr;
+    while let Node::Binary(Binary::Power, base, exponent) = &at.node {
+        found.push(exponent.as_ref());
+        if is_it(base) {
+            return found;
+        }
+        at = base;
+    }
+    Vec::new()
 }
 
 /// The key and path part of the element of a collection, crossed at `crossing`,
@@ -1799,8 +1821,14 @@ fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: MarginRatio
         .as_option()
         .map(|sampled| {
             let (estimate, shown) = in_unit(sampled.estimate, &measurement.unit, unit);
+            // A geometric statistic's says so (`Sampled.geometric`).
+            let of = if sampled.geometric {
+                "a geometric estimate"
+            } else {
+                "an estimate"
+            };
             format!(
-                "the {:.0}% confidence bound of an estimate of {} from {} samples",
+                "the {:.0}% confidence bound of {of} of {} from {} samples",
                 sampled.confidence * 100.0,
                 with_unit(significant(estimate), shown),
                 sampled.samples
@@ -3668,27 +3696,35 @@ impl Filler<'_> {
             return "";
         };
         let is_it = |e: &Expr<quantity_from_python::Location>| matches!(&e.node, Node::Name(path) if path.len() == 1 && path[0] == read.marker);
-        let (factor, axis) = match (read.statistic.name, &converted.tree.node) {
-            ("sigma", Node::Binary(Binary::Multiply, a, b)) if is_it(b) => (a.as_ref(), "spread"),
-            ("sigma", Node::Binary(Binary::Multiply, a, b)) if is_it(a) => (b.as_ref(), "spread"),
-            (bounds::GEOMETRIC_SIGMA, Node::Binary(Binary::Power, a, b)) if is_it(a) => {
-                (b.as_ref(), "geometric_spread")
+        let (factors, axis) = match (read.statistic.name, &converted.tree.node) {
+            ("sigma", Node::Binary(Binary::Multiply, a, b)) if is_it(b) => {
+                (vec![a.as_ref()], "spread")
             }
+            ("sigma", Node::Binary(Binary::Multiply, a, b)) if is_it(a) => {
+                (vec![b.as_ref()], "spread")
+            }
+            (bounds::GEOMETRIC_SIGMA, _) => (powers(&converted.tree, &is_it), "geometric_spread"),
             _ => return "",
         };
-        match self.eval_number_at(
-            factor,
-            scope,
-            runner,
-            spec_test,
-            expected,
-            outcomes,
-            evaluation,
-            derived_cache,
-        ) {
-            Ok(k) if k > 0.0 && k.is_finite() => axis,
-            _ => "",
+        if factors.is_empty() {
+            return "";
         }
+        for factor in factors {
+            match self.eval_number_at(
+                factor,
+                scope,
+                runner,
+                spec_test,
+                expected,
+                outcomes,
+                evaluation,
+                derived_cache,
+            ) {
+                Ok(k) if k > 0.0 && k.is_finite() => {}
+                _ => return "",
+            }
+        }
+        axis
     }
 
     /// Evaluates `expr`, a multiplier outside a statistic, as a pure number

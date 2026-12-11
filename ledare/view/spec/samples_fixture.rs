@@ -437,11 +437,14 @@ spec(
         ),
         "geometric": test(
             measures = [m := monte_carlo(bench().gain, samples = 3)],
+            derived = [squared := geometric_sigma(m.gain) ** 2],
             expect = [
                 at_most(geometric_sigma(m.gain) ** 3, 2, label = "gain_factor"),
                 at_least(geometric_mean(m.high), q("100 mV"), label = "high_mean"),
                 at_most(geometric_sigma(amplitude_db(m.gain)) ** 3, q("8 dB"), label = "gain_3sigma"),
                 at_least(geometric_mean(to(m.high, "dBV")), q("-30 dBV"), label = "high_dbv"),
+                at_most(geometric_sigma(to(m.linearity[0], "%")) ** 3, q("150 %"), label = "lin_factor_pct"),
+                at_most(squared ** 3, 5, label = "gain_chain"),
             ],
         ),
     },
@@ -762,12 +765,16 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
             probe_outcome(&pool, 2.0, 1.0, &[], out),
         );
     }
-    // Geometric statistics: gains of 1.9, 2 and 2.1 V/V, and highs of 0.2,
-    // 0.4 and 0.6 V, whose geometric mean is 0.3634 V.
-    for (s, (gain, high)) in [(1.9, 0.2), (2.0, 0.4), (2.1, 0.6)].into_iter().enumerate() {
+    // Geometric statistics: gains of 1.9, 2 and 2.1 V/V, highs of 0.2, 0.4
+    // and 0.6 V, whose geometric mean is 0.3634 V, and linearities of 1,
+    // 1.03 and 0.98, read in %.
+    for (s, (gain, high, linearity)) in [(1.9, 0.2, 1.0), (2.0, 0.4, 1.03), (2.1, 0.6, 0.98)]
+        .into_iter()
+        .enumerate()
+    {
         add(
             format!("geometric/0/m/{s}"),
-            probe_outcome(&pool, gain, high, &[], &[]),
+            probe_outcome(&pool, gain, high, &[linearity], &[]),
         );
     }
     let extracted_bytes = responses.encode_to_vec();

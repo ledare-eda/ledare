@@ -1492,16 +1492,20 @@ standard deviation of the samples' logarithms:
   of their values in dB, in their unit.
 - `geometric_sigma` is a factor: a number of at least 1 of linear samples, and a
   value in dB of samples in dB or of levels. A report never gives it its
-  samples' unit, so its limit is a number, as `1.05`, or a value in dB.
-- Linear samples are positive and finite, samples in dB and levels finite, all
-  of one kind, and none a temperature in `degC` or of a compound unit with a
-  logarithmic part. A sample that isn't allowed is refused, naming it by its
-  position: of sink currents of −2 uA and −1 uA, write
-  `geometric_mean(abs(...))` where their magnitudes are meant.
+  samples' unit, so its limit is a number, as `1.05` or the same factor written
+  `q("105 %")`, or a value in dB.
+- Linear samples are positive and finite, and samples in dB and levels finite,
+  so that −∞, the level of none, is refused; all are of one kind, and none a
+  temperature in `degC` or of a compound unit with a logarithmic part. A sample
+  that isn't allowed is refused, naming it by its position: of sink currents of
+  −2 uA and −1 uA, write `geometric_mean(abs(...))` where their magnitudes are
+  meant.
 - Their bounds are `mean`'s and `sigma`'s of the logarithms, Student's t and the
   chi-square, exact where the logarithms are normally distributed. Samples that
-  don't spread are refused, by a test of their logarithms, the same of a factor
-  near 1, a value near 0 dB and levels against any reference.
+  don't spread are refused, by a test of their logarithms about their mean,
+  decided once of the samples before any conversion or power, the same of a
+  factor near 1, a value near 0 dB, levels against any reference and the
+  statistic to any power.
 
 A geometric statistic takes one piece of arithmetic, `geometric_sigma(x) ** n`
 of a positive number `n`, its bounds raised alike. Three sigma is `** 3`:
@@ -1521,7 +1525,8 @@ derived value that names a geometric statistic is one, with the same arithmetic,
 `spread := geometric_sigma(gains.gain)` held as `spread ** 3`. A factor records
 no relative margin, as a factor of 1 is no spread, and a geometric spread holds
 no guideline (`holds`). A statistic's record says that it is geometric
-(`Sampled.geometric`), and the verification view draws its samples on a
+(`Sampled.geometric`), as do a report's words, "the 95% bound of 30 samples'
+geometric estimate 1.02", and the verification view draws its samples on a
 logarithmic axis, or those in dB or of levels in equal steps of dB, with their
 geometric mean and, of a geometric sigma, its factor either side of the mean by
 ratio.

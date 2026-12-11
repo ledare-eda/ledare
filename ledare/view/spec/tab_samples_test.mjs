@@ -1079,4 +1079,41 @@ test("a geometric statistic's samples, marks and figures agree with its report, 
   assert.equal(levelPanel.x.unit, "dBV");
   const dbv = highs.map((h) => 20 * Math.log10(h)).reduce((a, b) => a + b) / 3;
   near(linesAt("ref")[0], dbv, "the levels' mean");
+
+  // 5. A factor of samples in %, held to 150 %: its figures are the
+  // factor's, 1.5 and not 150, over and times the samples' geometric mean,
+  // though the samples and the line are both in %.
+  await click(dom, row(root, "geometric/lin_factor_pct"));
+  const pct = lineOf("lin_factor_pct").c[0];
+  const [pctBound] = marksOf("lin_factor_pct").mk;
+  near(
+    pctBound * 100,
+    pct.v,
+    "the bound, a factor, beside the line's in %",
+    1e-5,
+  );
+  const pctPanel = hist().ledareFigure.description.panels[0];
+  assert.equal(pctPanel.x.log, true);
+  assert.equal(pctPanel.x.unit, "%");
+  const pctMean = Math.exp(
+    [100, 103, 98].map(Math.log).reduce((a, b) => a + b) / 3,
+  );
+  near(linesAt("ref")[0], pctMean, "the samples' geometric mean in %");
+  const [pctBelow, pctAbove] = linesAt("limit");
+  near(pctBelow, pctMean / 1.5, "the limit below");
+  near(pctAbove, pctMean * 1.5, "the limit above");
+  const pctBounds = linesAt("bound");
+  near(pctBounds[1], pctMean * pctBound, "the bound above");
+
+  // 6. A chain of powers, through a derived value, `squared ** 3` of
+  // `geometric_sigma(m.gain) ** 2`: drawn as any factor, at the recorded
+  // bound.
+  await click(dom, row(root, "geometric/gain_chain"));
+  const chain = lineOf("gain_chain").c[0];
+  const chainPanel = hist().ledareFigure.description.panels[0];
+  assert.equal(chainPanel.x.log, true);
+  near(linesAt("ref")[0], gm, "the geometric mean");
+  const chainBounds = linesAt("bound");
+  near(chainBounds[1], gm * chain.v, "the bound above", 1e-5);
+  near(chainBounds[0], gm / chain.v, "the bound below", 1e-5);
 });

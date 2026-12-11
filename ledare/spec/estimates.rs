@@ -353,8 +353,11 @@ impl Estimate {
 
     /// A geometric sigma to the power `power`, a positive finite number,
     /// its bounds raised alike, `geometric_sigma(x) ** 3` three sigma: a
-    /// factor of linear samples, in `1`, raised; one in dB, of samples in dB
-    /// or of levels, times `power`, which is its power as a ratio. Refused
+    /// factor of linear samples, in `1`, raised in its logarithms
+    /// (`Statistic.log_estimate`, ...); one in dB, of samples in dB or of
+    /// levels, times `power`, which is its power as a ratio. Whether its
+    /// samples spread was decided when it was computed, and a power keeps
+    /// it (`Statistic.unspread`). Refused
     /// of any other estimate: a geometric mean, which takes no arithmetic,
     /// and an arithmetic statistic, whose list holds no power.
     pub fn raised(&self, power: f64) -> Result<Estimate, Refusal> {
@@ -382,14 +385,29 @@ impl Estimate {
                 true,
             )));
         }
-        let raise = |figure: f64| {
-            if quantity::kind(&s.unit) == Ok("level") {
-                figure * power
-            } else {
-                figure.powf(power)
-            }
+        if quantity::kind(&s.unit) == Ok("level") {
+            let raise = |figure: f64| figure * power;
+            return Ok(self.mapped(raise(s.lower), raise(s.upper), raise(s.estimate)));
+        }
+        // A factor of linear samples is raised in its logarithms, which it
+        // keeps, and then exponentiated, so that one past the doubles' range
+        // to a small power is one within it; of one made without them, the
+        // logarithms of its figures.
+        let kept = s.log_estimate != 0.0 || s.log_lower != 0.0 || s.log_upper != 0.0;
+        let (log_estimate, log_lower, log_upper) = if kept {
+            (s.log_estimate, s.log_lower, s.log_upper)
+        } else {
+            (s.estimate.ln(), s.lower.ln(), s.upper.ln())
         };
-        Ok(self.mapped(raise(s.lower), raise(s.upper), raise(s.estimate)))
+        let mut raised = self.mapped(
+            (log_lower * power).exp(),
+            (log_upper * power).exp(),
+            (log_estimate * power).exp(),
+        );
+        raised.0.log_estimate = log_estimate * power;
+        raised.0.log_lower = log_lower * power;
+        raised.0.log_upper = log_upper * power;
+        Ok(raised)
     }
 }
 

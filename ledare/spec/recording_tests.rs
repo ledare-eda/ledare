@@ -1087,53 +1087,118 @@ fn a_geometric_spread_holds_no_guideline() {
     }
 }
 
-/// A geometric statistic's samples spread or don't in their logarithms: the
-/// test is the same of a factor near 1, a value near 0 dB, and levels
-/// against any reference, whose sizes say nothing of the samples' spread.
+fn of_samples(values: &[f64], unit: &str) -> Vec<Quantity> {
+    values.iter().map(|value| q(*value, unit)).collect()
+}
+
+/// Whether `statistic`, held at most `limit`, is refused as samples that
+/// don't spread.
+fn refused_unspread(statistic: Statistic, limit: Quantity) -> bool {
+    of_statistic("figure", statistic)
+        .at_most(&limit)
+        .unwrap()
+        .record()
+        .is_err_and(|e| e.0.contains("samples don't spread"))
+}
+
+/// Whether a geometric statistic's samples spread is decided once, of their
+/// logarithms about their mean, when the core computes it, before any
+/// conversion or power (`Statistic.unspread`): no power and no limit moves
+/// it, nor which of two references comes first.
 #[test]
-fn a_geometric_statistics_samples_spread_in_their_logarithms() {
-    let dont = |statistic: Statistic, limit: Quantity| {
-        let refused = of_statistic("figure", statistic)
-            .at_most(&limit)
-            .unwrap()
-            .record();
-        assert!(
-            refused
-                .as_ref()
-                .is_err_and(|e| e.0.contains("samples don't spread")),
-            "{refused:?}"
-        );
-    };
-    let spread = |statistic: Statistic, limit: Quantity| {
-        recorded(of_statistic("figure", statistic).at_most(&limit));
-    };
-    // A factor of exactly 1, and one that rounding leaves above it.
-    dont(geometric(1.0, 1.0, 1.0, "1", true), q(1.05, "1"));
-    let next = f64::from_bits(1.0f64.to_bits() + 1);
-    dont(geometric(next, 1.0, next, "1", true), q(1.05, "1"));
-    // A factor in dB of rounding, about 0 dB, and a mean of levels that
-    // rounding spreads, at -100 dBm or -130 dBW alike.
-    dont(geometric(1e-15, 0.0, 2e-15, "dB", true), q(0.3, "dB"));
-    for (level, unit) in [(-100.0f64, "dBm"), (-130.0, "dBW")] {
-        let ulp = f64::from_bits((-level).to_bits() + 1) + level;
-        dont(
-            geometric(level, level, level + ulp, unit, false),
-            q(0.0, unit),
-        );
+fn a_geometric_statistics_samples_spread_as_their_logarithms_decide_once() {
+    use crate::statistics::{geometric_mean, geometric_sigma};
+    // Values in dB of rounding about 0 dB don't spread, and a power of 100
+    // that would pass a 0.3 dB ceiling refuses them still.
+    let rounding = of_samples(&[0.0, 1e-13, 0.0, 1e-13], "dB");
+    let flat = geometric_sigma(&rounding).unwrap();
+    assert!(flat.0.unspread);
+    for power in [1.0, 100.0, 1e6] {
+        let raised = flat.raised(power).unwrap().0;
+        assert!(raised.unspread);
+        assert!(refused_unspread(raised, q(0.3, "dB")), "** {power}");
     }
-    // A mean of linear samples that rounding spreads, at any scale.
+    // Samples that spread, 1, 1.02 and 1.04 V, spread to any power, a
+    // power of 1e-12 too, whose bounds stand within a rounding of 1.
+    let volts = of_samples(&[1.0, 1.02, 1.04], "V");
+    let spread = geometric_sigma(&volts).unwrap();
+    assert!(!spread.0.unspread);
+    for power in [1e-12, 1.0, 3.0] {
+        let raised = spread.raised(power).unwrap().0;
+        assert!(!refused_unspread(raised, q(2.0, "1")), "** {power}");
+    }
+    // A factor of exactly 1, and the mean of samples equal to a rounding,
+    // at any scale, don't spread.
+    assert!(refused_unspread(
+        geometric_sigma(&of_samples(&[2.0, 2.0, 2.0], "A"))
+            .unwrap()
+            .0,
+        q(1.05, "1")
+    ));
     for size in [1e-12f64, 1.0, 1e6] {
         let next = f64::from_bits(size.to_bits() + 1);
-        dont(geometric(size, size, next, "A", false), q(2.0 * size, "A"));
+        let mean = geometric_mean(&of_samples(&[size, next, size], "A"))
+            .unwrap()
+            .0;
+        assert!(refused_unspread(mean, q(2.0 * size, "A")), "{size}");
     }
-    // A spread of a part in a million is a spread, of a factor and of dB.
-    spread(
-        geometric(1.000_001, 1.000_000_8, 1.000_001_3, "1", true),
-        q(1.05, "1"),
+    // Two powers, written in dBm and in dBW in either order: their mean is
+    // in the first's unit, and whether they spread is the same of both
+    // orders, of one power, of powers a rounding or 1e-12 dB apart, whose
+    // logarithms' deviation is within 1e-12 nepers, and of powers 1e-11 dB
+    // apart and more, whose is past it.
+    for (difference, flat) in [
+        (0.0, true),
+        (1e-14, true),
+        (1e-12, true),
+        (1e-11, false),
+        (1e-10, false),
+        (1e-6, false),
+        (0.5, false),
+    ] {
+        let dbm = q(-100.0, "dBm");
+        let dbw = q(-130.0 + difference, "dBW");
+        let one = geometric_mean(&[dbm.clone(), dbw.clone()]).unwrap().0;
+        let other = geometric_mean(&[dbw, dbm]).unwrap().0;
+        assert_eq!((one.unit.as_str(), other.unit.as_str()), ("dBm", "dBW"));
+        assert_eq!(one.unspread, other.unspread, "{difference} dB");
+        assert_eq!(one.unspread, flat, "{difference} dB");
+    }
+}
+
+/// A geometric sigma of linear samples is raised in its logarithms: a
+/// factor past the doubles' range to a small power is one within it.
+#[test]
+fn a_factor_is_raised_in_its_logarithms() {
+    use crate::statistics::geometric_sigma;
+    let wide = geometric_sigma(&of_samples(&[1e-300, 1e300], "V")).unwrap();
+    assert_eq!(wide.0.upper, f64::INFINITY);
+    let small = wide.raised(0.01).unwrap().0;
+    assert!(small.upper.is_finite() && small.upper > 4.5e67 && small.upper < 4.6e67);
+    assert!((small.log_upper - wide.0.log_upper * 0.01).abs() < 1e-9);
+    let held = recorded(of_statistic("wide", small).at_most(&q(1e68, "1")));
+    assert!(held.passed, "{held:?}");
+}
+
+/// A geometric spread is a factor: one made by hand in another unit, or
+/// with a figure under 1 or under 0 dB, which would pass any limit that a
+/// factor passes, is refused where an expectation takes it.
+#[test]
+fn a_geometric_spread_is_held_to_a_factors_domain() {
+    let refused =
+        |statistic: Statistic| of_value(stated("factor", Given::Statistic(statistic), none()));
+    let under = refused(geometric(0.75, 0.7, 0.8, "1", true));
+    assert!(
+        under.starts_with("factor: a geometric spread is a factor of at least 1"),
+        "{under}"
     );
-    spread(geometric(1e-5, 0.8e-5, 1.3e-5, "dB", true), q(0.3, "dB"));
-    spread(
-        geometric(-100.0, -100.000_01, -99.999_99, "dBm", false),
-        q(0.0, "dBm"),
+    let below = refused(geometric(-0.1, -0.2, 0.1, "dB", true));
+    assert!(below.contains("a factor of at least 0 dB"), "{below}");
+    let volts = refused(geometric(1.1, 1.05, 1.2, "V", true));
+    assert!(volts.contains("not a statistic in V"), "{volts}");
+    // A factor in % of at least 100 % is one; a geometric mean is no factor.
+    recorded(
+        of_statistic("factor", geometric(102.0, 101.0, 104.0, "%", true)).at_most(&q(105.0, "%")),
     );
+    recorded(of_statistic("mean", geometric(0.75, 0.7, 0.8, "V", false)).at_most(&q(1.0, "V")));
 }

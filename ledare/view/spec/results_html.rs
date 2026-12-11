@@ -485,9 +485,14 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 let shown_line_unit = units
                     .get(&(s.test.as_str(), s.label.as_str()))
                     .map_or(line.unit.as_str(), |(_, to)| *to);
+                // A geometric spread's figures are a factor's, in 1 or in
+                // dB, which its line may state in another unit of it, as
+                // 105 % beside samples in %: converted into the factor's
+                // whatever the samples' unit.
+                let factor_apart = axis == "geometric_spread" && shown_line_unit != sigma_unit;
                 if !line.mixed.is_empty() || line.unit.is_empty() {
                     axis = "unmapped";
-                } else if unit != shown_line_unit {
+                } else if unit != shown_line_unit || factor_apart {
                     let target = if matches!(axis, "spread" | "geometric_spread") {
                         sigma_unit.as_str()
                     } else {

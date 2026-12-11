@@ -450,6 +450,13 @@ mod samples {
         assert_eq!(axis("3 * geometric_sigma(gains.gain)"), "");
         assert_eq!(axis("sigma(gains.gain) ** 3"), "");
         assert_eq!(axis("geometric_sigma(gains.gain) ** -3"), "");
+        // A chain of powers is one, of positive numbers alone.
+        assert_eq!(
+            axis("(geometric_sigma(gains.gain) ** 2) ** 3"),
+            "geometric_spread"
+        );
+        assert_eq!(axis("(geometric_sigma(gains.gain) ** 2) ** -3"), "");
+        assert_eq!(axis("(sigma(gains.gain) ** 2) ** 3"), "");
     }
 
     #[test]

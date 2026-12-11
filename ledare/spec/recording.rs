@@ -247,7 +247,8 @@ impl Expectation {
     /// (`bounds::statistic_unit`), so that one made by hand reads as no
     /// level where it is a difference, but a geometric one, of samples'
     /// logarithms, in dB or a level (`Statistic.geometric`), which no
-    /// compound unit is either; then each value checked against what
+    /// compound unit is either, and a geometric spread held to a factor's
+    /// domain (`factor_domain`); then each value checked against what
     /// `holds` says that it holds (`holding`).
     pub fn new(
         label: &str,
@@ -282,6 +283,9 @@ impl Expectation {
                     expectation.named(&key),
                     statistic.unit
                 ))));
+            }
+            if let Value::Statistic(statistic) = &value {
+                factor_domain(&expectation.named(&key), statistic)?;
             }
             expectation.values.push((key, value));
         }
@@ -544,6 +548,47 @@ impl Made {
     }
 }
 
+/// Refuses `statistic`, of the expectation `named`, where it is a geometric
+/// spread, a factor, that isn't one: in a unit of no number's dimension and
+/// no ratio's level, or with a figure under 1 or under 0 dB, as one made by
+/// hand may be, which would pass any limit that a factor of at least 1
+/// passes. A figure that isn't a number is checked as any other, by its
+/// limit.
+fn factor_domain(named: &str, statistic: &Statistic) -> Result<(), Refusal> {
+    if !(statistic.geometric && statistic.spread) {
+        return Ok(());
+    }
+    let unit = &statistic.unit;
+    let decibels = quantity::unspecified_ratio_level(unit).map_err(Refusal::unit)?
+        && !bounds::logarithmic_compound(unit).map_err(Refusal::unit)?;
+    let number = quantity::kind(unit).map_err(Refusal::unit)? == "linear"
+        && quantity::convert(1.0, unit, "1").is_ok();
+    if !(decibels || number) {
+        return Err(Refusal::Value(Error(format!(
+            "{named}: a geometric spread is a factor, a number of at least 1 or a value in dB of at \
+             least 0 dB, not a statistic in {unit}"
+        ))));
+    }
+    let (floor, of) = if decibels { (0.0, "0 dB") } else { (1.0, "1") };
+    for figure in [statistic.lower, statistic.estimate, statistic.upper] {
+        let figure = if decibels {
+            figure
+        } else {
+            quantity::convert(figure, unit, "1").map_err(Refusal::unit)?
+        };
+        if figure < floor {
+            return Err(Refusal::Value(Error(format!(
+                "{named}: a geometric spread is a factor of at least {of}, and this one's figures \
+                 are {}, {} and {} {unit}",
+                ledare_literals::float(statistic.lower),
+                ledare_literals::float(statistic.estimate),
+                ledare_literals::float(statistic.upper)
+            ))));
+        }
+    }
+    Ok(())
+}
+
 /// One of `unit`'s dimension's normative unit, in `unit`, 1000 of `mV`, by
 /// which a limit of no size is relative (`limits::margins_in`); 1 of a unit
 /// that has no normative unit, as `dB`, and of no unit, whose relative
@@ -659,7 +704,9 @@ fn holding(value: &Held, named: &str, unit: &str, holds: EnumValue<Holds>) -> Re
 /// bound or a limit that isn't finite is checked as any other, so that a
 /// sample that isn't a number fails the check rather than reading as
 /// samples that don't spread. A geometric statistic's samples spread or
-/// don't in their logarithms (`unspread_logarithms`).
+/// don't as the core decided of their logarithms when it computed it, before
+/// any conversion or power (`Statistic.unspread`, statistics.rs), which
+/// nothing here derives again.
 fn spread(
     statistic: &Statistic,
     own: Option<&Statistic>,
@@ -669,7 +716,7 @@ fn spread(
 ) -> Result<(), Error> {
     let geometric = own.unwrap_or(statistic);
     if geometric.geometric {
-        return if unspread_logarithms(geometric) {
+        return if geometric.unspread {
             Err(unspread(named, geometric.samples))
         } else {
             Ok(())
@@ -700,32 +747,6 @@ fn spread(
         return Ok(());
     }
     Err(unspread(named, statistic.samples))
-}
-
-/// Whether a geometric statistic's samples, as `statistic` holds them, in
-/// its own unit before any conversion, don't spread: its bounds'
-/// logarithms, which a geometric statistic's are of its samples' logarithms
-/// about their mean, lie within `UNSPREAD` of each other, in nepers, the
-/// natural logarithm of their ratio, and of bounds in dB, as of a factor in
-/// dB or a mean of levels, their difference at 20 dB a decade. So the test
-/// is the same of a factor near 1, a value near 0 dB and levels against any
-/// reference, whose bounds' sizes say nothing of their samples' spread, as
-/// rounding leaves about 1e-16 of a logarithm. Bounds that aren't finite or,
-/// of a linear statistic, positive, are checked as any other figure, so
-/// that a sample that isn't a number fails the check.
-fn unspread_logarithms(statistic: &Statistic) -> bool {
-    let (lower, upper) = (statistic.lower, statistic.upper);
-    if !(lower.is_finite() && upper.is_finite()) {
-        return false;
-    }
-    let width = if quantity::kind(&statistic.unit) == Ok("level") {
-        (upper - lower) * std::f64::consts::LN_10 / 20.0
-    } else if lower > 0.0 {
-        (upper / lower).ln()
-    } else {
-        return false;
-    };
-    width.abs() <= UNSPREAD
 }
 
 /// Why the statistic of the expectation `named`, of `samples` samples, is

@@ -10606,20 +10606,33 @@ the logarithms are normally distributed, the assumption that `sigma` states, on
 the logarithmic scale; statistics_scipy_test holds them to numpy's logarithms
 and scipy's quantiles computed apart, to the bit of samples in dB and levels,
 and to 1e-12 of a logarithm of linear samples, as numpy's logarithm may round
-otherwise than the platform's. A linear sample is positive and finite, a sample
-in dB or a level finite, −∞, the level of none, too; all are of one kind and one
-dimension; and none is a temperature in degC, whose ratio depends on where its
-zero is, nor of a compound unit with a logarithmic part: the checker, the runner
-and the core refuse a sample's kind alike (`bounds::statistic_unit`), and the
-core what only the run has, each naming the first such sample by its position,
+otherwise than the platform's. A linear sample is positive and finite, and a
+sample in dB or a level finite, so that −∞, the level of none, is refused; all
+are of one kind and one dimension; and none is a temperature in degC, whose
+ratio depends on where its zero is, nor of a compound unit with a logarithmic
+part: the checker, the runner and the core refuse a sample's kind alike
+(`bounds::statistic_unit`), and the core what only the run has, each naming the
+first such sample by its position,
 `geometric_mean(...)'s sample 0 is -0.002 A, which isn't positive`, where
 `geometric_mean(abs(...))` is the magnitudes'. A statistic marks that it is
 geometric (`Statistic.geometric`, of a spread `spread` too), as does its record
-(`Sampled.geometric`), which a merge keeps. Its arithmetic is its own list, in
-the checker (spec_format's `estimates`, `Operand::GeometricMean` and
-`GeometricSpread`, of a derived value that names one too,
-`DerivedFacts.operand`) and in the core (`Estimate::raised`, and each other
-step's refusal), which a later step that widens `mean`'s and `sigma`'s
+(`Sampled.geometric`), which a merge keeps, and which the report's words and the
+verification view's say, "the 95% bound of 30 samples' geometric estimate 1.02",
+as a factor of 1.02 or 0.3 dB would read as an arithmetic spread's. Whether its
+samples spread is decided once, of their logarithms, when the core computes it
+(`Statistic.unspread`; "A statistic of samples that don't spread is refused"). A
+geometric sigma of linear samples keeps its figures' natural logarithms
+(`Statistic.log_estimate`, `log_lower`, `log_upper`), which its power multiplies
+before they are exponentiated, so that a factor past the doubles' range to a
+small power is one within it: of 1e-300 V and 1e300 V, whose upper factor is
+past the doubles' range, the power 0.01 is about 4.55e67. Where an expectation
+takes a geometric spread, the core holds it to a factor's domain, a number of at
+least 1 or a value in dB of at least 0 dB (`factor_domain`), as one made by hand
+of figures under 1 would pass any limit that a factor passes. Its arithmetic is
+its own list, in the checker (spec_format's `estimates`,
+`Operand::GeometricMean` and `GeometricSpread`, of a derived value that names
+one too, `DerivedFacts.operand`) and in the core (`Estimate::raised`, and each
+other step's refusal), which a later step that widens `mean`'s and `sigma`'s
 arithmetic keeps: a geometric sigma to a positive number's power, its bounds
 raised alike, a factor in `1` to the power and one in dB times the number,
 `geometric_sigma(x) ** 3` three sigma. Everything else is refused, each in words
@@ -10676,24 +10689,32 @@ gave it, before it is converted into its limit's unit, against the limit's ends
 converted into the samples', so that powers that don't spread, whose bounds of 0
 W would be -inf dBm, are refused held to `-60 dBm` as to `1 nW`; where the ends
 don't convert, the statistic in the limit's unit. A geometric statistic's
-samples spread or don't in their logarithms, before any figure is converted: its
-bounds' logarithms, which are of the samples' logarithms about their mean, lie
-within 1e-12 of each other, in nepers, the natural logarithm of their ratio, and
-of bounds in dB their difference at 20 dB a decade (`unspread_logarithms`), so
-that the test is the same of a factor near 1, a value near 0 dB and levels
-against any reference, -100 dBm as -130 dBW, whose figures' sizes say nothing of
-the samples' spread. *Rejected:* a geometric statistic held to its bounds' and
-its limit's sizes, as `sigma`'s is (a factor's bounds stand about 1 whatever its
-spread, and one power's mean in dBm and in dBW, -100 and -130, would be held to
-tolerances of different sizes); a failed measurement with a reason (its margin,
-which sweeps and optimizers read, would be made up, as the bound is the estimate
-and passes, and `Measurement` would need a field that only this sets); refusing
-in `sigma` and `mean`, which also reduce statistics that no check rests on (the
-CDAC's spread at its end codes, and the drops' unit sigma in
-`signoff/measure/symmetry_readings.rs`); refusing every statistic of `worst`
-that doesn't spread (the CDAC's end codes would refuse a check that its other
-codes measure); a tolerance of the values' size alone, which misses rounding
-about a value that is 0 by construction; a warning, which passes.
+samples spread or don't as the core decides once, of their logarithms, when it
+computes the statistic, before any conversion or power, a decision that the
+statistic carries and nothing derives again (`Statistic.unspread`,
+statistics.rs): the standard deviation of their logarithms about their mean is
+within 1e-12 nepers, of linear samples their natural logarithms in their
+normative unit, of levels those of their values in their linear unit, each
+converted alone, and of values in dB their values at `LN_10 / 20` nepers a dB.
+So the test is the same of a factor near 1, of values near 0 dB, of levels in
+`dBm` and `dBW` in either order, whose order chooses the unit of their mean, and
+of the statistic to any power. *Rejected:* a geometric statistic held to its
+bounds' and its limit's sizes, as `sigma`'s is (a factor's bounds stand about 1
+whatever its spread, and one power's mean in dBm and in dBW, -100 and -130,
+would be held to tolerances of different sizes); its bounds' logarithms' width,
+derived again where it is recorded (bounds already exponentiated and raised move
+it: values in dB a rounding apart passed a 0.3 dB ceiling to the power 100, a
+real spread of 1, 1.02 and 1.04 V was refused to the power 1e-12, and which of
+two references came first moved a mean of levels across the cutoff); a failed
+measurement with a reason (its margin, which sweeps and optimizers read, would
+be made up, as the bound is the estimate and passes, and `Measurement` would
+need a field that only this sets); refusing in `sigma` and `mean`, which also
+reduce statistics that no check rests on (the CDAC's spread at its end codes,
+and the drops' unit sigma in `signoff/measure/symmetry_readings.rs`); refusing
+every statistic of `worst` that doesn't spread (the CDAC's end codes would
+refuse a check that its other codes measure); a tolerance of the values' size
+alone, which misses rounding about a value that is 0 by construction; a warning,
+which passes.
 
 **A test holds a statistic of Monte Carlo samples to what it expects within the
 interval that their number gives, at 99.9 %.** Samples are reproducible, so a
