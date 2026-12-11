@@ -160,9 +160,13 @@ class NativeAccess:
 
 @dataclass(frozen=True)
 class AccessBound:
+    """The bound of an access's landing by native metal in its lane: above
+    metal below its window or below metal above it, in y, or left or right
+    of metal beside a window wider than the escape's end, in x."""
+
     access: str
     obstacle: Shape
-    side: Literal["above", "below"]
+    side: Literal["above", "below", "left", "right"]
     limit: int
 
 

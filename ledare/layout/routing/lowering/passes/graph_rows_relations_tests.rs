@@ -1346,9 +1346,10 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
         // the pads; the envelope's equality, a proof, `only`, a choice, `capsf`.
         let mut lanes_of = Vec::new();
         let covering = vec![x("m1", (-1300, -900, -700, 1300))];
-        let narrow = {
+        // The escape's end wider than the window, 600 nm across 400 nm.
+        let wider = {
             let mut caps = base_caps.clone();
-            caps.insert("pa".to_string(), vec![x("m1", (-70, -70, 70, 70))]);
+            caps.insert("pa".to_string(), vec![x("m1", (-300, -70, 300, 70))]);
             caps
         };
         type Case = (
@@ -1477,7 +1478,7 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
                 escape.clone(),
                 covering.clone(),
                 drawn.clone(),
-                narrow,
+                wider,
                 true,
                 None,
                 None,
@@ -1565,6 +1566,7 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
                 shape_rows: &none,
                 shape_tops: &none,
                 shape_frames: &none,
+                pin_frames: Box::leak(Box::new(Ordered::new())),
                 rows_at: &Ordered::new(),
             };
             let mut proofs_cs = constraints(&[]);
@@ -1599,6 +1601,8 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
                         let side = match b.side {
                             BoundSide::Above => "above",
                             BoundSide::Below => "below",
+                            BoundSide::Left => "left",
+                            BoundSide::Right => "right",
                         };
                         lines.push(format!(
                             "bound {} {} {} ({}, {}, {}, {}) {side} {}",
@@ -1618,6 +1622,529 @@ fn an_accesss_landing_is_bounded_by_the_native_metal_in_its_lane() {
         }
     }
     check(&lines, ACCESS_BOUNDS);
+}
+
+/// A bound as the recorded answers write it.
+fn bound_line(b: &AccessBound) -> String {
+    let o = &b.obstacle;
+    let side = match b.side {
+        BoundSide::Above => "above",
+        BoundSide::Below => "below",
+        BoundSide::Left => "left",
+        BoundSide::Right => "right",
+    };
+    format!(
+        "bound {} {} {} ({}, {}, {}, {}) {side} {}",
+        b.access, o.layer, o.net, o.rect.x0, o.rect.y0, o.rect.x1, o.rect.y1, b.limit
+    )
+}
+
+/// The graph of one access up from the pin pa to the via L, as
+/// `wide_lanes` reads it.
+fn wide_graph() -> Graph {
+    Graph {
+        nodes: vec![pin("pa", "pa"), via_node("L", "m1", "m2")],
+        segments: vec![seg("e", "m1", "pa", "L", UP, 0)],
+        accesses: vec![NativeAccess {
+            name: "acc".into(),
+            pin: "pa".into(),
+            landing: "L".into(),
+            side: EnumValue::from(AccessSide::UP),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+}
+
+/// The lanes of `wide_graph`'s access from the native m1 `window` of the
+/// net x, which its own metal covers (`placed`), the escape's end 200 nm
+/// wide and the landing's pad 300 nm, with the metal `drawn`, which moves
+/// with the frames that `shape_frames` names, the pin's frame from
+/// `pin_frames`, at `rows_at`.
+#[allow(clippy::too_many_arguments)]
+fn wide_lanes<'a>(
+    tech: &'a Tech,
+    graph: &'a Graph,
+    nodes: &'a Ordered<String, Node>,
+    window: &Shape,
+    placed: &'a [Shape],
+    drawn: &[Shape],
+    shape_frames: &'a Ordered<Shape, String>,
+    pin_frames: &'a Ordered<String, String>,
+    rows_at: &'a Ordered<String, i64>,
+    spaced: &'a Asked,
+) -> Lanes<'a> {
+    Lanes {
+        tech,
+        graph,
+        nodes,
+        caps: ordered(vec![
+            (
+                "pa".to_string(),
+                vec![shape("m1", (-100, -100, 100, 100), "x")],
+            ),
+            (
+                "L".to_string(),
+                vec![shape("m1", (-150, -150, 150, 150), "x")],
+            ),
+        ]),
+        access_choice: Ordered::new(),
+        placed_shapes: placed,
+        placed_terminals: ordered(vec![("pa".to_string(), window.clone())]),
+        drawn_by_layer: ordered(vec![("m1".to_string(), drawn.to_vec())]),
+        spaced,
+        shape_rows: Box::leak(Box::new(Ordered::new())),
+        shape_tops: Box::leak(Box::new(Ordered::new())),
+        shape_frames,
+        pin_frames,
+        rows_at,
+    }
+}
+
+#[test]
+fn a_wide_windows_landing_is_bounded_beside_it_to_the_part_of_its_lane_left_clear() {
+    // A window 2 um wide, whose escape's end, 200 nm wide, holds the
+    // landing's point anywhere from x = 100 to 1900, its pad 300 nm wide
+    // sweeping the lane from -50 to 2050. Metal of another net beside the
+    // window that leaves one side of it clear bounds the landing to that
+    // side, right of metal on the lane's left and left of that on its
+    // right, whatever the order drawn; metal below the window that the part
+    // left clear doesn't reach bounds nothing, and metal that leaves no
+    // part, or two, is refused, as is metal across all of it. Metal of the
+    // access's own net below the window bounds it where the landing joins
+    // it at some x by less than its least width, and not where it joins it
+    // wholly everywhere, or where a fixed lane's landing does.
+    let mut lines = Vec::new();
+    let graph = wide_graph();
+    let nodes = nodes_of_graph(&graph);
+    let spaced = Asked::default();
+    let none = Ordered::new();
+    let no_pins = Ordered::new();
+    let wide = shape("m1", (0, 0, 2000, 400), "x");
+    let fixed = shape("m1", (0, 0, 200, 400), "x");
+    let on_left = shape("m1", (-300, 100, -100, 300), "y");
+    let on_right = shape("m1", (2100, 100, 2300, 300), "z");
+    let below = shape("m1", (2150, -800, 2400, -500), "q");
+    let cases: Vec<(&str, &Shape, Vec<Shape>)> = vec![
+        ("nothing beside", &wide, vec![]),
+        ("left", &wide, vec![on_left.clone()]),
+        ("right", &wide, vec![on_right.clone()]),
+        ("both", &wide, vec![on_left.clone(), on_right.clone()]),
+        (
+            "both, the other order",
+            &wide,
+            vec![on_right.clone(), on_left.clone()],
+        ),
+        ("below, alone", &wide, vec![below.clone()]),
+        (
+            "below, past the right",
+            &wide,
+            vec![below.clone(), on_right.clone()],
+        ),
+        (
+            "closed",
+            &wide,
+            vec![
+                shape("m1", (-300, 100, 900, 300), "y"),
+                shape("m1", (1100, 100, 2300, 300), "z"),
+            ],
+        ),
+        (
+            "split",
+            &wide,
+            vec![shape("m1", (800, 100, 1000, 300), "y")],
+        ),
+        (
+            "across",
+            &wide,
+            vec![shape("m1", (-100, 100, 2100, 300), "y")],
+        ),
+        (
+            "own, joined everywhere",
+            &wide,
+            vec![shape("m1", (-300, -800, 2300, -500), "x")],
+        ),
+        (
+            "own, joined by less somewhere",
+            &wide,
+            vec![shape("m1", (-200, -800, 400, -500), "x")],
+        ),
+        (
+            "own, a fixed lane joined",
+            &fixed,
+            vec![shape("m1", (-200, -800, 400, -500), "x")],
+        ),
+        (
+            "own, a fixed lane joined by less",
+            &fixed,
+            vec![shape("m1", (-200, -800, 0, -500), "x")],
+        ),
+    ];
+    for pdk in ["sky130A", "gf180mcuD"] {
+        let tech = tech(pdk);
+        for (label, window, drawn) in &cases {
+            lines.push(format!("-- {pdk}: {label}"));
+            let placed = vec![(*window).clone()];
+            let at = Ordered::new();
+            let lanes = wide_lanes(
+                &tech, &graph, &nodes, window, &placed, drawn, &none, &no_pins, &at, &spaced,
+            );
+            match access_bounds(&lanes, &mut constraints(&[]), None, None) {
+                Ok((edges, bounds)) => {
+                    lines.extend(edges.iter().map(w));
+                    lines.extend(bounds.iter().map(bound_line));
+                }
+                Err(e) => lines.push(failure(&e)),
+            }
+        }
+    }
+    check(&lines, WIDE_ACCESS_BOUNDS);
+}
+
+#[test]
+fn a_landings_bound_beside_its_window_is_held_moved_with_its_obstacles_frame() {
+    // The decide pass reads the access's bounds left of native metal on the
+    // lane's right and right of that on its left, beside its wide window,
+    // which moves with the frame f; where the frame stands 200 nm right, the
+    // draw pass holds them moved as much in x, from the frame's offset, as
+    // reading them again there does.
+    let tech = tech("sky130A");
+    let graph = wide_graph();
+    let nodes = nodes_of_graph(&graph);
+    let spaced = Asked::default();
+    let window = shape("m1", (0, 0, 2000, 400), "x");
+    let placed = vec![window.clone()];
+    let read_at = |obstacles: &[Shape], frame: i64| {
+        let frames = ordered(
+            obstacles
+                .iter()
+                .map(|o| (o.clone(), "$frame.f".to_string()))
+                .collect(),
+        );
+        (frames, ordered(vec![("$frame.f".to_string(), frame)]))
+    };
+    let space = tech
+        .drawn_space("m1", None, LeastRows::default())
+        .expect("m1 drawn space");
+    let obstacles = [
+        shape("m1", (-300, 100, -100, 300), "y"),
+        shape("m1", (2100, 100, 2300, 300), "z"),
+    ];
+    let (frames, at) = read_at(&obstacles, 300);
+    let no_pins = Ordered::new();
+    let lanes = wide_lanes(
+        &tech, &graph, &nodes, &window, &placed, &obstacles, &frames, &no_pins, &at, &spaced,
+    );
+    let pinned = [("$frame.f", 300)];
+    let (_, bounds) =
+        access_bounds(&lanes, &mut constraints(&pinned), None, None).expect("the bounds");
+    let read = landing_bounds(&lanes, &bounds);
+    assert_eq!(
+        read.iter()
+            .map(|b| (b.bound.side, b.bound.limit))
+            .collect::<Vec<_>>(),
+        [
+            (BoundSide::Right, -100 + space + 150),
+            (BoundSide::Left, 2100 - space - 150)
+        ]
+    );
+    assert!(
+        read.iter()
+            .all(|b| b.frame == "$frame.f" && b.frame_offset == 300 && b.row == "$zero")
+    );
+    // The frame placed again 200 nm right: the metal moved with it, and the
+    // window, of a row of the frame, with it.
+    let moved = obstacles.clone().map(|o| Shape {
+        rect: Rect::new(o.rect.x0 + 200, o.rect.y0, o.rect.x1 + 200, o.rect.y1),
+        ..o
+    });
+    let window = shape("m1", (200, 0, 2200, 400), "x");
+    let placed = vec![window.clone()];
+    let (frames, at) = read_at(&moved, 500);
+    let again = wide_lanes(
+        &tech, &graph, &nodes, &window, &placed, &moved, &frames, &no_pins, &at, &spaced,
+    );
+    let (held_edges, held) = held_bounds(&again, &read).expect("the bounds held");
+    assert_eq!(
+        held.iter()
+            .map(|b| (b.obstacle.clone(), b.side, b.limit))
+            .collect::<Vec<_>>(),
+        [
+            (moved[0].clone(), BoundSide::Right, 100 + space + 150),
+            (moved[1].clone(), BoundSide::Left, 2300 - space - 150)
+        ]
+    );
+    let pinned = [("$frame.f", 500)];
+    let (again_edges, again_bounds) =
+        access_bounds(&again, &mut constraints(&pinned), None, None).expect("the bounds");
+    assert_eq!(again_bounds, held);
+    assert_eq!(
+        again_edges.iter().map(w).collect::<Vec<_>>(),
+        held_edges.iter().map(w).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        held_edges.iter().map(w).collect::<Vec<_>>(),
+        [
+            format!(
+                "$frame.f -> L.x -110 'acc: access right of native m1 (y) {}' [acc]",
+                moved[0].rect
+            ),
+            format!(
+                "L.x -> $frame.f -1510 'acc: access left of native m1 (z) {}' [acc]",
+                moved[1].rect
+            ),
+        ]
+    );
+}
+
+#[test]
+fn cross_frame_side_bounds_defer_to_solver_and_do_not_prune_vertical_bounds() {
+    let tech = tech("sky130A");
+    let graph = wide_graph();
+    let nodes = nodes_of_graph(&graph);
+    let spaced = Asked::default();
+    let space = tech
+        .drawn_space("m1", None, LeastRows::default())
+        .expect("m1 drawn space");
+    assert_eq!(space, 140);
+
+    // 1. Finding 1: a 280 nm window (landing interval [100, 180] with 200 nm
+    // escape pad and 300 nm landing pad) has left obstacle in $frame.left
+    // requiring x >= 150 and right obstacle in $frame.right requiring x <= 130
+    // + dx. At dx = 0 they cross, but widening $frame.right by 20 nm makes
+    // x = 150 feasible: emit both frame-relative bounds instead of refusing.
+    let narrow = shape("m1", (0, 0, 280, 400), "x");
+    let placed_narrow = vec![narrow.clone()];
+    let left_obs = shape("m1", (-340, 100, -140, 300), "y");
+    let right_obs = shape("m1", (420, 100, 620, 300), "z");
+    let drawn_narrow = vec![left_obs.clone(), right_obs.clone()];
+    let cross_frames = ordered(vec![
+        (narrow.clone(), "$frame.left".to_string()),
+        (left_obs.clone(), "$frame.left".to_string()),
+        (right_obs.clone(), "$frame.right".to_string()),
+    ]);
+    let at = ordered(vec![
+        ("$frame.left".to_string(), 0),
+        ("$frame.right".to_string(), 0),
+    ]);
+    let left_pin = ordered(vec![("pa".to_string(), "$frame.left".to_string())]);
+    let lanes = wide_lanes(
+        &tech,
+        &graph,
+        &nodes,
+        &narrow,
+        &placed_narrow,
+        &drawn_narrow,
+        &cross_frames,
+        &left_pin,
+        &at,
+        &spaced,
+    );
+    let (edges, bounds) =
+        access_bounds(&lanes, &mut constraints(&[]), None, None).expect("cross-frame bounds");
+    assert_eq!(
+        bounds.iter().map(|b| (b.side, b.limit)).collect::<Vec<_>>(),
+        [(BoundSide::Right, 150), (BoundSide::Left, 130)]
+    );
+    // Solving with $frame.left = 0 and $frame.right free requires
+    // $frame.right >= 20, and at $frame.right = 20 places L.x = 150 uniquely.
+    let mut cs = constraints(&[("$frame.left", 0)]);
+    cs.add("$zero", "$frame.right", 0, "non-negative", &[], "")
+        .expect("add");
+    cs.add("$frame.left", "L.x", 100, "window low", &[], "")
+        .expect("add");
+    cs.add("L.x", "$frame.left", -180, "window high", &[], "")
+        .expect("add");
+    for e in &edges {
+        cs.add(&e.before, &e.after, e.distance, &e.reason, &[], "")
+            .expect("add");
+    }
+    assert_eq!(
+        cs.distance("$zero", "$frame.right").expect("dist"),
+        Some(20)
+    );
+    cs.add("$frame.right", "$zero", -20, "at +20 nm", &[], "")
+        .expect("add");
+    assert_eq!(cs.distance("$zero", "L.x").expect("low"), Some(150));
+    assert_eq!(cs.distance("L.x", "$zero").expect("high"), Some(-150));
+
+    // Same two obstacles in the SAME frame ($frame.left) cannot separate: still
+    // refused as Error::Geometry.
+    let same_frames = ordered(vec![
+        (narrow.clone(), "$frame.left".to_string()),
+        (left_obs.clone(), "$frame.left".to_string()),
+        (right_obs.clone(), "$frame.left".to_string()),
+    ]);
+    let same_lanes = wide_lanes(
+        &tech,
+        &graph,
+        &nodes,
+        &narrow,
+        &placed_narrow,
+        &drawn_narrow,
+        &same_frames,
+        &left_pin,
+        &at,
+        &spaced,
+    );
+    let err = access_bounds(&same_lanes, &mut constraints(&[]), None, None)
+        .expect_err("same-frame crossed bounds must refuse");
+    assert!(
+        matches!(err, Error::Geometry(ref s) if s.contains("no room between them")),
+        "unexpected error: {err:?}"
+    );
+
+    // A single cross-frame obstacle to the right that covers [100, 180] at
+    // dx = 0 (e.g. x0 = 300 >= 280 -> left_most = 10 < 100) also emits a Left
+    // bound rather than refusing at dx = 0.
+    let close_right = shape("m1", (300, 100, 500, 300), "z");
+    let close_frames = ordered(vec![
+        (narrow.clone(), "$frame.left".to_string()),
+        (close_right.clone(), "$frame.right".to_string()),
+    ]);
+    let close_lanes = wide_lanes(
+        &tech,
+        &graph,
+        &nodes,
+        &narrow,
+        &placed_narrow,
+        std::slice::from_ref(&close_right),
+        &close_frames,
+        &left_pin,
+        &at,
+        &spaced,
+    );
+    let (_, close_bounds) =
+        access_bounds(&close_lanes, &mut constraints(&[]), None, None).expect("cross-frame left");
+    assert_eq!(
+        close_bounds
+            .iter()
+            .map(|b| (b.side, b.limit))
+            .collect::<Vec<_>>(),
+        [(BoundSide::Left, 10)]
+    );
+
+    // 2. Finding 2: [0, 2000] window in $frame.left, right obstacle at
+    // x = 2140 in $frame.right (caps x <= 1850 at dx = 0), same-net metal above
+    // window starting at x = 2020 in $frame.left. Because the right obstacle is
+    // in another frame ($frame.right) and can move 50 nm right, the same-net
+    // metal above the window must NOT be pruned.
+    let wide = shape("m1", (0, 0, 2000, 400), "x");
+    let placed_wide = vec![wide.clone()];
+    let cross_right = shape("m1", (2140, 100, 2340, 300), "z");
+    let above_own = shape("m1", (2020, 800, 2400, 1000), "x");
+    let drawn_wide = vec![cross_right.clone(), above_own.clone()];
+    let wide_cross_frames = ordered(vec![
+        (wide.clone(), "$frame.left".to_string()),
+        (cross_right.clone(), "$frame.right".to_string()),
+        (above_own.clone(), "$frame.left".to_string()),
+    ]);
+    let wide_cross_lanes = wide_lanes(
+        &tech,
+        &graph,
+        &nodes,
+        &wide,
+        &placed_wide,
+        &drawn_wide,
+        &wide_cross_frames,
+        &left_pin,
+        &at,
+        &spaced,
+    );
+    let (_, wide_cross_bounds) =
+        access_bounds(&wide_cross_lanes, &mut constraints(&[]), None, None)
+            .expect("cross-frame vertical kept");
+    assert_eq!(
+        wide_cross_bounds
+            .iter()
+            .map(|b| (b.side, b.limit))
+            .collect::<Vec<_>>(),
+        [(BoundSide::Below, 510), (BoundSide::Left, 1850)]
+    );
+
+    // When all three (pin, right obstacle, and vertical metal) are in the SAME
+    // frame, they move rigidly together so pruning the vertical metal is sound.
+    let wide_same_frames = ordered(vec![
+        (wide.clone(), "$frame.left".to_string()),
+        (cross_right.clone(), "$frame.left".to_string()),
+        (above_own.clone(), "$frame.left".to_string()),
+    ]);
+    let wide_same_lanes = wide_lanes(
+        &tech,
+        &graph,
+        &nodes,
+        &wide,
+        &placed_wide,
+        &drawn_wide,
+        &wide_same_frames,
+        &left_pin,
+        &at,
+        &spaced,
+    );
+    let (_, wide_same_bounds) = access_bounds(&wide_same_lanes, &mut constraints(&[]), None, None)
+        .expect("same-frame vertical pruned");
+    assert_eq!(
+        wide_same_bounds
+            .iter()
+            .map(|b| (b.side, b.limit))
+            .collect::<Vec<_>>(),
+        [(BoundSide::Left, 1850)]
+    );
+
+    // 3. Round-2 P1: access_lane must read the pin's frame from `pin_frames`
+    // (same as `window`), not from whichever covering shape happens to appear
+    // first in `placed_shapes`. A pin in `$frame.right` with landing interval
+    // `[100, 180]` covered by both a fixed bar (`$zero`) and a frame-owned bar
+    // (`$frame.right`), beside a fixed left obstacle requiring `L.x >= 200`,
+    // must emit the cross-frame Right bound and solve with `$frame.right >= 20`
+    // in BOTH cover orders.
+    let fixed_cover = shape("m1", (-10, -10, 290, 410), "x");
+    let frame_cover = narrow.clone();
+    let fixed_left = shape("m1", (-290, 100, -90, 300), "y");
+    let cover_shape_frames = ordered(vec![(frame_cover.clone(), "$frame.right".to_string())]);
+    let right_pin = ordered(vec![("pa".to_string(), "$frame.right".to_string())]);
+    for covers in [
+        vec![fixed_cover.clone(), frame_cover.clone()],
+        vec![frame_cover.clone(), fixed_cover.clone()],
+    ] {
+        let lanes = wide_lanes(
+            &tech,
+            &graph,
+            &nodes,
+            &narrow,
+            &covers,
+            std::slice::from_ref(&fixed_left),
+            &cover_shape_frames,
+            &right_pin,
+            &at,
+            &spaced,
+        );
+        let (edges, bounds) =
+            access_bounds(&lanes, &mut constraints(&[]), None, None).expect("cover-order bound");
+        assert_eq!(
+            bounds.iter().map(|b| (b.side, b.limit)).collect::<Vec<_>>(),
+            [(BoundSide::Right, 200)]
+        );
+        let mut cs = constraints(&[]);
+        cs.add("$zero", "$frame.right", 0, "non-negative", &[], "")
+            .expect("add");
+        cs.add("$frame.right", "L.x", 100, "window low", &[], "")
+            .expect("add");
+        cs.add("L.x", "$frame.right", -180, "window high", &[], "")
+            .expect("add");
+        for e in &edges {
+            cs.add(&e.before, &e.after, e.distance, &e.reason, &[], "")
+                .expect("add");
+        }
+        assert_eq!(
+            cs.distance("$zero", "$frame.right").expect("dist"),
+            Some(20)
+        );
+        cs.add("$frame.right", "$zero", -20, "at +20 nm", &[], "")
+            .expect("add");
+        assert_eq!(cs.distance("$zero", "L.x").expect("low"), Some(200));
+        assert_eq!(cs.distance("L.x", "$zero").expect("high"), Some(-200));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2450,7 +2977,7 @@ LayoutError: acc: native access window is not covered by existing same-net metal
 --
 LayoutError: acc: missing selected straight native escape
 --
-LayoutError: acc: native access currently requires a fixed x lane
+LayoutError: acc: native access window is narrower than its escape pad
 --
 LayoutError: acc: access envelope needs via references
 --
@@ -2483,13 +3010,89 @@ LayoutError: acc: native access window is not covered by existing same-net metal
 --
 LayoutError: acc: missing selected straight native escape
 --
-LayoutError: acc: native access currently requires a fixed x lane
+LayoutError: acc: native access window is narrower than its escape pad
 --
 LayoutError: acc: access envelope needs via references
 --
 LayoutError: acc: access envelope vias must share the collector track
 --
 UnspecifiedGeometry: acc: native m1 (y) (-1.15, 0)-(-1.1, 0.1) um obstructs the selected access lane alongside its window; select another native window"#;
+
+/// What `access_bounds` gives of a wide window's access, recorded.
+const WIDE_ACCESS_BOUNDS: &str = r#"-- sky130A: nothing beside
+-- sky130A: left
+$zero -> L.x 190 'acc: access right of native m1 (y) (-0.3, 0.1)-(-0.1, 0.3) um' [acc]
+bound acc m1 y (-300, 100, -100, 300) right 190
+-- sky130A: right
+L.x -> $zero -1810 'acc: access left of native m1 (z) (2.1, 0.1)-(2.3, 0.3) um' [acc]
+bound acc m1 z (2100, 100, 2300, 300) left 1810
+-- sky130A: both
+$zero -> L.x 190 'acc: access right of native m1 (y) (-0.3, 0.1)-(-0.1, 0.3) um' [acc]
+L.x -> $zero -1810 'acc: access left of native m1 (z) (2.1, 0.1)-(2.3, 0.3) um' [acc]
+bound acc m1 y (-300, 100, -100, 300) right 190
+bound acc m1 z (2100, 100, 2300, 300) left 1810
+-- sky130A: both, the other order
+$zero -> L.x 190 'acc: access right of native m1 (y) (-0.3, 0.1)-(-0.1, 0.3) um' [acc]
+L.x -> $zero -1810 'acc: access left of native m1 (z) (2.1, 0.1)-(2.3, 0.3) um' [acc]
+bound acc m1 y (-300, 100, -100, 300) right 190
+bound acc m1 z (2100, 100, 2300, 300) left 1810
+-- sky130A: below, alone
+$zero -> L.y -210 'acc: access above native m1 (q) (2.15, -0.8)-(2.4, -0.5) um' [acc]
+bound acc m1 q (2150, -800, 2400, -500) above -210
+-- sky130A: below, past the right
+L.x -> $zero -1810 'acc: access left of native m1 (z) (2.1, 0.1)-(2.3, 0.3) um' [acc]
+bound acc m1 z (2100, 100, 2300, 300) left 1810
+-- sky130A: closed
+UnspecifiedGeometry: acc: native m1 (y) (-0.3, 0.1)-(0.9, 0.3) um and native m1 (z) (1.1, 0.1)-(2.3, 0.3) um leave the selected access lane alongside its window no room between them; select another native window
+-- sky130A: split
+UnspecifiedGeometry: acc: native m1 (y) (0.8, 0.1)-(1, 0.3) um splits the selected access lane alongside its window in two; select another native window
+-- sky130A: across
+UnspecifiedGeometry: acc: native m1 (y) (-0.1, 0.1)-(2.1, 0.3) um obstructs the selected access lane alongside its window; select another native window
+-- sky130A: own, joined everywhere
+-- sky130A: own, joined by less somewhere
+$zero -> L.y -210 'acc: access above native m1 (x) (-0.2, -0.8)-(0.4, -0.5) um' [acc]
+bound acc m1 x (-200, -800, 400, -500) above -210
+-- sky130A: own, a fixed lane joined
+-- sky130A: own, a fixed lane joined by less
+$zero -> L.y -210 'acc: access above native m1 (x) (-0.2, -0.8)-(0, -0.5) um' [acc]
+bound acc m1 x (-200, -800, 0, -500) above -210
+-- gf180mcuD: nothing beside
+-- gf180mcuD: left
+$zero -> L.x 305 'acc: access right of native m1 (y) (-0.3, 0.1)-(-0.1, 0.3) um' [acc]
+bound acc m1 y (-300, 100, -100, 300) right 305
+-- gf180mcuD: right
+L.x -> $zero -1695 'acc: access left of native m1 (z) (2.1, 0.1)-(2.3, 0.3) um' [acc]
+bound acc m1 z (2100, 100, 2300, 300) left 1695
+-- gf180mcuD: both
+$zero -> L.x 305 'acc: access right of native m1 (y) (-0.3, 0.1)-(-0.1, 0.3) um' [acc]
+L.x -> $zero -1695 'acc: access left of native m1 (z) (2.1, 0.1)-(2.3, 0.3) um' [acc]
+bound acc m1 y (-300, 100, -100, 300) right 305
+bound acc m1 z (2100, 100, 2300, 300) left 1695
+-- gf180mcuD: both, the other order
+$zero -> L.x 305 'acc: access right of native m1 (y) (-0.3, 0.1)-(-0.1, 0.3) um' [acc]
+L.x -> $zero -1695 'acc: access left of native m1 (z) (2.1, 0.1)-(2.3, 0.3) um' [acc]
+bound acc m1 y (-300, 100, -100, 300) right 305
+bound acc m1 z (2100, 100, 2300, 300) left 1695
+-- gf180mcuD: below, alone
+$zero -> L.y -95 'acc: access above native m1 (q) (2.15, -0.8)-(2.4, -0.5) um' [acc]
+bound acc m1 q (2150, -800, 2400, -500) above -95
+-- gf180mcuD: below, past the right
+L.x -> $zero -1695 'acc: access left of native m1 (z) (2.1, 0.1)-(2.3, 0.3) um' [acc]
+bound acc m1 z (2100, 100, 2300, 300) left 1695
+-- gf180mcuD: closed
+UnspecifiedGeometry: acc: native m1 (y) (-0.3, 0.1)-(0.9, 0.3) um and native m1 (z) (1.1, 0.1)-(2.3, 0.3) um leave the selected access lane alongside its window no room between them; select another native window
+-- gf180mcuD: split
+UnspecifiedGeometry: acc: native m1 (y) (0.8, 0.1)-(1, 0.3) um splits the selected access lane alongside its window in two; select another native window
+-- gf180mcuD: across
+UnspecifiedGeometry: acc: native m1 (y) (-0.1, 0.1)-(2.1, 0.3) um obstructs the selected access lane alongside its window; select another native window
+-- gf180mcuD: own, joined everywhere
+-- gf180mcuD: own, joined by less somewhere
+$zero -> L.y -95 'acc: access above native m1 (x) (-0.2, -0.8)-(0.4, -0.5) um' [acc]
+bound acc m1 x (-200, -800, 400, -500) above -95
+-- gf180mcuD: own, a fixed lane joined
+-- gf180mcuD: own, a fixed lane joined by less
+$zero -> L.y -95 'acc: access above native m1 (x) (-0.2, -0.8)-(0, -0.5) um' [acc]
+bound acc m1 x (-200, -800, 0, -500) above -95"#;
 
 // ---------------------------------------------------------------------------
 // Values past 64 bits, refused where a 64-bit type takes them, each on both
@@ -2817,6 +3420,7 @@ fn an_accesss_lane_and_its_landings_pad_hold_their_widths_in_64_bits() {
             shape_rows: &none,
             shape_tops: &none,
             shape_frames: &none,
+            pin_frames: Box::leak(Box::new(Ordered::new())),
             rows_at: &Ordered::new(),
         };
         assert_eq!(
@@ -2903,6 +3507,7 @@ fn an_accesss_bounds_above_and_below_are_held_in_64_bits() {
             shape_rows: &none,
             shape_tops: &none,
             shape_frames: &none,
+            pin_frames: Box::leak(Box::new(Ordered::new())),
             rows_at: &Ordered::new(),
         };
         assert_eq!(
@@ -4262,6 +4867,7 @@ fn held_lanes<'a>(
         // No shape whose top another row stands by.
         shape_tops: Box::leak(Box::new(Ordered::new())),
         shape_frames,
+        pin_frames: Box::leak(Box::new(Ordered::new())),
         rows_at,
     }
 }

@@ -126,6 +126,8 @@ pub fn access_bound_of_message(
     word(&message.side, "access bound side")?;
     let side = match message.side.as_known() {
         Some(access_bound::Side::ABOVE) => BoundSide::Above,
+        Some(access_bound::Side::LEFT) => BoundSide::Left,
+        Some(access_bound::Side::RIGHT) => BoundSide::Right,
         _ => BoundSide::Below,
     };
     Ok(AccessBound {

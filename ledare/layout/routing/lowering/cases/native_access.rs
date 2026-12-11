@@ -448,6 +448,54 @@ impl Collector {
     }
 }
 
+/// A case of a collector of two pins wider across than the escapes' ends
+/// (proposals/lowering_construction_choices.md, "Step 5, family 2"): its
+/// request, and what its test reads.
+pub struct WideCollector {
+    pub pdk: &'static str,
+    /// a's and b's windows, each as wide as its native metal.
+    pub windows: [Rect; 2],
+    /// Another net's native metal beside a's window, right of it by m1's
+    /// space, in a's lane.
+    pub obstacle: Rect,
+    pub request: lowering::Request,
+}
+
+/// a and b collected on m2 as the collector's case collects them, each
+/// pin's window 1.2 um wide, as its native metal is, and another net's
+/// metal beside a's, right of it, which bounds a's landing left of it, on
+/// each PDK: where the fixed lane refused them, each landing stands where
+/// the part of its window that the metal leaves clear holds it.
+pub fn wide_collectors() -> Vec<WideCollector> {
+    PDKS.into_iter()
+        .map(|pdk| {
+            let tech = tech(pdk);
+            let windows = [
+                Rect::new(-600, 0, 600, 2000),
+                Rect::new(3400, 0, 4600, 2000),
+            ];
+            let m1_space = tech.space("m1", None).expect("m1's space");
+            let obstacle = Rect::new(600 + m1_space, 500, 1100 + m1_space, 1500);
+            let mut shapes: Vec<Shape> = windows.iter().map(|w| drawn("m1", NET, *w)).collect();
+            shapes.push(drawn("m1", "b0", obstacle));
+            let request = request_of(
+                pdk,
+                Vec::new(),
+                shapes,
+                collected("collector", "m2", [Side::Up, Side::Up]),
+                vec![given("a", "m1", windows[0]), given("b", "m1", windows[1])],
+                None,
+            );
+            WideCollector {
+                pdk,
+                windows,
+                obstacle,
+                request,
+            }
+        })
+        .collect()
+}
+
 /// The collector's case on each PDK.
 pub fn collectors() -> Vec<Collector> {
     PDKS.into_iter().map(collector).collect()

@@ -60,6 +60,34 @@ _COLLECTORS_ENV = {
     ]
 }
 
+# The DRC package's program and each PDK's decks and files, which
+# drc_cases.rs runs on a case's cell.
+_DRC_DATA = [
+    "//third_party/drc:check",
+    "//third_party/drc/gf180mcuD:decks",
+    "//third_party/drc/gf180mcuD:drc_config",
+    "//third_party/drc/gf180mcuD:output_kinds",
+    "//third_party/drc/gf180mcuD:own.drc",
+    "//third_party/drc/sky130A:decks",
+    "//third_party/drc/sky130A:drc_config",
+    "//third_party/drc/sky130A:output_kinds",
+    "//third_party/drc/sky130A:own.drc",
+    "@gf180mcu//:PDK_ROOT",
+    "@sky130//:PDK_ROOT",
+]
+
+_DRC_ENV = {
+    "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
+    "GF180MCUD_DRC_CONFIG": "$(rlocationpath //third_party/drc/gf180mcuD:decks)",
+    "GF180MCUD_DRC_OUTPUT_KINDS": "$(rlocationpath //third_party/drc/gf180mcuD:output_kinds)",
+    "GF180MCUD_DRC_OWN": "$(rlocationpath //third_party/drc/gf180mcuD:own.drc)",
+    "GF180MCUD_PDK_ROOT": "$(rlocationpath @gf180mcu//:PDK_ROOT)",
+    "SKY130A_DRC_CONFIG": "$(rlocationpath //third_party/drc/sky130A:decks)",
+    "SKY130A_DRC_OUTPUT_KINDS": "$(rlocationpath //third_party/drc/sky130A:output_kinds)",
+    "SKY130A_DRC_OWN": "$(rlocationpath //third_party/drc/sky130A:own.drc)",
+    "SKY130A_PDK_ROOT": "$(rlocationpath @sky130//:PDK_ROOT)",
+}
+
 # The pins that routing/pins.py's `pinning` made of the reports of the
 # lowerings that StatedBackTest's cases state back (`stated`), recorded and
 # held by //ledare/layout/routing:pins_cases_test.
@@ -203,8 +231,10 @@ rust_test(
 # What the drawing makes of native_access_test.py's `NativeAccessTest`'s
 # drawings and failures, which the lowering's cases of no rows build
 # (//ledare/layout/routing/lowering:native_access_cases): the collector's
-# drawing applied, its blocked refusal handed to the application, and the
-# proofs' lacks said in the drawing's own words.
+# drawing applied, its blocked refusal handed to the application, the
+# proofs' lacks said in the drawing's own words, and a collector of two wide
+# windows applied, finished and checked by DRC. Small: two DRC runs, one on
+# each PDK, each a few seconds.
 rust_test(
     name = "native_access_applied_test",
     size = "small",
@@ -213,12 +243,18 @@ rust_test(
     # (decisions/netlists_and_simulation.md).
     args = ["--test-threads=1"],
     crate_root = "native_access_applied_tests.rs",
-    data = _DATA + _PROGRAM_DATA,
+    data = _DATA + _PROGRAM_DATA + _DRC_DATA,
     edition = RUST_EDITION,
-    env = _ENV | _PROGRAM_ENV,
+    env = _ENV | _PROGRAM_ENV | _DRC_ENV,
     deps = [
+        ":drc_cases",
         ":rows_cases",
+        "//ledare/layout:cell_rust_proto",
+        "//ledare/layout/draw:draw_finishing_rust",
         "//ledare/layout/draw:failure_words_rust",
+        "//ledare/layout/finish:connectivity_rust",
+        "//ledare/layout/model:spacing_rust",
+        "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing/lowering:lowering_cases",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/routing/lowering:native_access_cases",
@@ -1008,32 +1044,6 @@ rust_library(
         "@crates//:buffa",
     ],
 )
-
-_DRC_DATA = [
-    "//third_party/drc:check",
-    "//third_party/drc/gf180mcuD:decks",
-    "//third_party/drc/gf180mcuD:drc_config",
-    "//third_party/drc/gf180mcuD:output_kinds",
-    "//third_party/drc/gf180mcuD:own.drc",
-    "//third_party/drc/sky130A:decks",
-    "//third_party/drc/sky130A:drc_config",
-    "//third_party/drc/sky130A:output_kinds",
-    "//third_party/drc/sky130A:own.drc",
-    "@gf180mcu//:PDK_ROOT",
-    "@sky130//:PDK_ROOT",
-]
-
-_DRC_ENV = {
-    "DRC_CHECK": "$(rlocationpath //third_party/drc:check)",
-    "GF180MCUD_DRC_CONFIG": "$(rlocationpath //third_party/drc/gf180mcuD:decks)",
-    "GF180MCUD_DRC_OUTPUT_KINDS": "$(rlocationpath //third_party/drc/gf180mcuD:output_kinds)",
-    "GF180MCUD_DRC_OWN": "$(rlocationpath //third_party/drc/gf180mcuD:own.drc)",
-    "GF180MCUD_PDK_ROOT": "$(rlocationpath @gf180mcu//:PDK_ROOT)",
-    "SKY130A_DRC_CONFIG": "$(rlocationpath //third_party/drc/sky130A:decks)",
-    "SKY130A_DRC_OUTPUT_KINDS": "$(rlocationpath //third_party/drc/sky130A:output_kinds)",
-    "SKY130A_DRC_OWN": "$(rlocationpath //third_party/drc/sky130A:own.drc)",
-    "SKY130A_PDK_ROOT": "$(rlocationpath @sky130//:PDK_ROOT)",
-}
 
 # The dependencies of `opposing_joins_test`'s cases beside its own.
 _OPPOSING_DEPS = [

@@ -259,12 +259,16 @@ message NativeAccess {
   repeated string envelope = 5;
 }
 
-// The bound of an access's landing by native metal in its lane.
+// The bound of an access's landing by native metal in its lane: above
+// metal below its window or below metal above it, in y, or left or right of
+// metal beside a window wider than the escape's end, in x.
 message AccessBound {
   enum Side {
     SIDE_UNSPECIFIED = 0;
     ABOVE = 1;
     BELOW = 2;
+    LEFT = 3;
+    RIGHT = 4;
   }
 
   string access = 1;

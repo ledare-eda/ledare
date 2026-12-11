@@ -385,21 +385,24 @@ a pin by its name in `place_rows`' value. `land` lands on one by a via up from
 its metal, which the lowering holds within the pin, as a diagram's join does, a
 pin a via's pad wide; `segment` and `image`'s `attach` and `about` take one as
 any terminal; and `access` and `collect` take one whose metal is a lane, as the
-lowering holds an escape on a pin's own metal to one fixed place across: a pin
-exactly as wide across as the escape's end on it, its layer's least width, as
-`drawn`'s pin columns are on gf180mcuD, which the fixture `stacked` collects and
-accesses. A wider pin, as `drawn`'s 330 nm columns on sky130A, takes no escape,
-which the drawing refuses ("native access currently requires a fixed x lane"),
-and is landed on instead. A cell's rail pin, one that spans its cell from edge
-to edge on its own layer, is continued as a tap row's rail is, by a segment with
-`continues = True` on its layer from a terminal at it, one way from each point:
-each end of a rail that is continued is a terminal of its own,
-`terminal(name, source = pin)`, as each end of a diagram's rail is a node of its
-own, and a second continuation from one terminal is refused at its call. Each
-piece that continues a cell's rail is a pin of its own, `export(net, piece)`, as
-a diagram's wire pins each, of a rail that a quarter turn stands upright too:
-the rail is its child's metal, which no pin of the block's covers, so `parts`
-refuses a cell's pin (`tapping_script` in
+lowering holds an escape on a pin's own metal anywhere across the pin that the
+escape's end fits: a pin as wide across as the escape's end on it, its layer's
+least width, at one place, as `drawn`'s pin columns are on gf180mcuD, which the
+fixture `stacked` collects and accesses; or a wider pin, as `drawn`'s 330 nm
+columns are on sky130A, anywhere across it, where another net's metal beside the
+pin keeps the escape's landing to the side of that metal that it leaves clear,
+and refuses metal that leaves it neither side. A pin narrower than the escape's
+end takes no escape, which the drawing refuses ("native access window is
+narrower than its escape pad"), and is landed on instead. A cell's rail pin, one
+that spans its cell from edge to edge on its own layer, is continued as a tap
+row's rail is, by a segment with `continues = True` on its layer from a terminal
+at it, one way from each point: each end of a rail that is continued is a
+terminal of its own, `terminal(name, source = pin)`, as each end of a diagram's
+rail is a node of its own, and a second continuation from one terminal is
+refused at its call. Each piece that continues a cell's rail is a pin of its
+own, `export(net, piece)`, as a diagram's wire pins each, of a rail that a
+quarter turn stands upright too: the rail is its child's metal, which no pin of
+the block's covers, so `parts` refuses a cell's pin (`tapping_script` in
 @ledare//ledare/tests/stick_block_test). A tap row's rail, the block's own
 metal, and its pieces are one pin where `export(net, piece, parts = [end, ...])`
 names them, the rectangle that they cover (drawing/railed.stk.star). `gate`

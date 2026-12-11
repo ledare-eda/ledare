@@ -11,13 +11,16 @@
 //! handed to the drawing's own application (rows_cases'
 //! `Placed::apply_refused`), leaves the cell as it was; and
 //! each proof's lack said in the drawing's own words (failure_words'
-//! `text`), whole.
+//! `text`), whole; and a collector of two pins wider than the escapes'
+//! ends, another net's metal beside one, applied, finished and checked by
+//! the repository's DRC.
 
 use failure_words::text;
+use graph_rust_proto::ledare::routing::access_bound;
 use lowering_cases::no_rows::segment_block;
 use lowering_cases::{failure, first, result_of};
 use lowering_rust_proto::ledare::lowering;
-use native_access_cases::{collectors, narrow_notches, notches};
+use native_access_cases::{collectors, narrow_notches, notches, wide_collectors};
 use rows_cases::{Placed, bare};
 
 /// A layout of no rows of the bend's block on `pdk`, the shapes that
@@ -106,4 +109,80 @@ fn a_narrow_notch_beside_a_landing_is_said_in_whole_words() {
              least width, 0.23 um, which a fill would be; {AFTER}"
         )]
     );
+}
+
+#[test]
+fn a_wide_windows_collector_draws_clear_of_the_metal_beside_it() {
+    // Two pins 1.2 um wide collected on m2, another net's metal right of a's
+    // by m1's space, in its lane (native_access_cases' `wide_collectors`):
+    // a's landing bounded left of that metal, b's free in its window, the
+    // drawing applied, its connectivity and notches checked, and its cell clean
+    // by the repository's DRC on each PDK.
+    for case in wide_collectors() {
+        let pdk = case.pdk;
+        let (mut placed, result) = drawn_for(pdk, &case.request);
+        let drawn = lowering_cases::drawn(&result);
+        let left: Vec<_> = drawn
+            .access_bounds
+            .iter()
+            .filter(|b| b.side.as_known() == Some(access_bound::Side::LEFT))
+            .collect();
+        assert_eq!(left.len(), 1, "{pdk}: {:?}", drawn.access_bounds);
+        assert_eq!(left[0].access, "collector.access0", "{pdk}");
+        assert_eq!(left[0].obstacle.net, "b0", "{pdk}");
+        // a's landing slides right, towards b, out of its window's middle,
+        // as far as the metal beside it leaves its m1 pad clear.
+        let (x, _) = rows_cases::points(drawn)["collector.via0"];
+        assert!(x > 0, "{pdk}: a's landing at {x}");
+        let pad = rows_cases::owned(drawn, "collector.via0")
+            .into_iter()
+            .filter(|s| s.layer == "m1")
+            .map(rows_cases::rect_of)
+            .reduce(|a, b| a.union(&b))
+            .expect("a's landing's m1 pad");
+        let space = placed.inputs.tech.space("m1", None).expect("m1's space");
+        assert!(
+            pad.x1 + space <= case.obstacle.x0,
+            "{pdk}: {pad} by {}",
+            case.obstacle
+        );
+        assert!(pad.x1 > case.windows[0].x1 - space, "{pdk}: {pad}");
+        placed.apply(&result);
+        let tech = &placed.inputs.tech;
+        let shapes: Vec<spacing::Shape<'_>> = placed
+            .drawing
+            .cell
+            .shapes
+            .iter()
+            .map(|s| spacing::Shape {
+                layer: &s.layer,
+                rect: rows_cases::rect_of(s),
+                net: &s.net,
+            })
+            .collect();
+        let problems: Vec<String> = connectivity::check(&shapes, tech, &[])
+            .unwrap_or_else(|e| panic!("{pdk}: connectivity check: {e}"))
+            .into_iter()
+            .map(|p| p.message)
+            .collect();
+        assert_eq!(problems, Vec::<String>::new(), "{pdk}: connectivity");
+        let sites = connectivity::notch_sites::<std::convert::Infallible>(&shapes, tech, None)
+            .unwrap_or_else(|e| panic!("{pdk}: notch check: {e:?}"));
+        assert!(sites.is_empty(), "{pdk}: unexpected notches: {sites:?}");
+        let name = format!("wide_collector_{pdk}");
+        let library = cell_rust_proto::ledare::Library {
+            cells: vec![draw_finishing::cell_message(&name, &placed.drawing.cell)],
+            top: name.clone(),
+            pdk: tech.pdk().name.clone(),
+            ..Default::default()
+        };
+        let report = drc_cases::mandatory(drc_cases::violations(
+            tech,
+            &library,
+            &name,
+            &drc_cases::program(),
+            &drc_cases::outputs(pdk),
+        ));
+        assert_eq!(report.violations, 0, "{pdk}: DRC: {report:?}");
+    }
 }

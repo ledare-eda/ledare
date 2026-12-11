@@ -68,7 +68,7 @@ _E = TypeVar("_E", bound=int)
 # The Literals of graph.py's and orders.py's records that have no name there.
 _Axis = Literal["x", "y"]
 _AccessSide = Literal["up", "down"]
-_BoundSide = Literal["above", "below"]
+_BoundSide = Literal["above", "below", "left", "right"]
 _OrderDirection = Literal["left_to_right", "bottom_to_top", "top_to_bottom"]
 _End = Literal["neither", "left", "right"]
 
@@ -105,6 +105,8 @@ _ACCESS_SIDES: dict[_AccessSide, graph_pb2.NativeAccess.Side] = {
 _BOUND_SIDES: dict[_BoundSide, graph_pb2.AccessBound.Side] = {
     "above": graph_pb2.AccessBound.ABOVE,
     "below": graph_pb2.AccessBound.BELOW,
+    "left": graph_pb2.AccessBound.LEFT,
+    "right": graph_pb2.AccessBound.RIGHT,
 }
 # A pin's native area, by its enum number.
 _AREAS: dict[int, bool | Literal["auto"]] = {

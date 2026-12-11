@@ -385,6 +385,7 @@ pub struct Lanes<'a> {
     pub shape_rows: &'a Ordered<Shape, String>,
     pub shape_tops: &'a Ordered<Shape, String>,
     pub shape_frames: &'a Ordered<Shape, String>,
+    pub pin_frames: &'a Ordered<String, String>,
     pub rows_at: &'a Ordered<String, i64>,
 }
 
@@ -405,6 +406,7 @@ pub struct OwnedLanes {
     shape_rows: Ordered<Shape, String>,
     shape_tops: Ordered<Shape, String>,
     shape_frames: Ordered<Shape, String>,
+    pin_frames: Ordered<String, String>,
     rows_at: Ordered<String, i64>,
 }
 
@@ -423,6 +425,7 @@ impl Lanes<'_> {
             shape_rows: self.shape_rows.clone(),
             shape_tops: self.shape_tops.clone(),
             shape_frames: self.shape_frames.clone(),
+            pin_frames: self.pin_frames.clone(),
             rows_at: self.rows_at.clone(),
         }
     }
@@ -444,6 +447,7 @@ impl OwnedLanes {
             shape_rows: &self.shape_rows,
             shape_tops: &self.shape_tops,
             shape_frames: &self.shape_frames,
+            pin_frames: &self.pin_frames,
             rows_at: &self.rows_at,
         }
     }
@@ -483,16 +487,16 @@ pub fn access_bounds<S: Solver + Clone>(
         if only.is_none() && lanes.access_choice.contains_key(access.name.as_str()) {
             continue;
         }
-        let (terminal, low_x, landing) = access_lane(lanes, proofs, access, &caps_here)?;
-        let (below, above) = lane_metal(
-            lanes, proofs, access, &caps_here, &terminal, low_x, &landing,
+        let (terminal, pin_frame, xs, landing) = access_lane(lanes, proofs, access, &caps_here)?;
+        let metal = lane_metal(
+            lanes, proofs, access, &caps_here, &terminal, &pin_frame, xs, &landing,
         )?;
         lane_bounds(
             lanes,
             access,
             &terminal,
             &landing,
-            (&below, &above),
+            &metal,
             &mut edges,
             &mut bounds,
         )?;
@@ -509,17 +513,21 @@ fn runs_to(segment: &Segment, side: &EnumValue<AccessSide>) -> bool {
     }
 }
 
-/// `access`'s pin's terminal, the x of its landing's lane, from its pads,
-/// and the landing's envelope about its point; a LayoutError for an access
-/// without a native pin, a via, a vertical side, native metal of its net
-/// over its window, its straight escape, a fixed lane, or an envelope of
-/// vias on its landing's track.
+/// `access`'s pin's terminal, the pin's frame variable (`pin_frames`, matching
+/// `graph_footprints::window`), the least and the most x of its landing's
+/// point, from its pads, which the pin's window holds it between
+/// (graph_footprints.rs's `window`), the two equal where the window is as wide
+/// as the escape's end, and the landing's envelope about its point; a
+/// LayoutError for an access without a native pin, a via, a vertical side,
+/// native metal of its net over its window, its straight escape, a window
+/// narrower than the escape's end, or an envelope of vias on its landing's
+/// track.
 fn access_lane<S: Solver + Clone>(
     lanes: &Lanes,
     proofs: &mut Constraints<S>,
     access: &NativeAccess,
     caps_here: &dyn Fn(&str) -> Vec<Shape>,
-) -> Result<(Shape, i128, Rect), Error> {
+) -> Result<(Shape, String, (i128, i128), Rect), Error> {
     let name = &access.name;
     let refused = |what: &str| Err(Error::Layout(format!("{name}: {what}")));
     let vertical = matches!(
@@ -538,6 +546,11 @@ fn access_lane<S: Solver + Clone>(
     }) {
         return refused("native access window is not covered by existing same-net metal");
     }
+    let pin_frame = lanes
+        .pin_frames
+        .get(access.pin.as_str())
+        .map_or("$zero", String::as_str)
+        .to_string();
     if !lanes.graph.segments.iter().any(|s| {
         s.start == access.pin
             && s.end == access.landing
@@ -557,8 +570,8 @@ fn access_lane<S: Solver + Clone>(
     .expect("the escape's end on the pin's layer");
     let low_x = i128::from(terminal.rect.x0) - i128::from(pad.x0);
     let high_x = i128::from(terminal.rect.x1) - i128::from(pad.x1);
-    if low_x != high_x {
-        return refused("native access currently requires a fixed x lane");
+    if low_x > high_x {
+        return refused("native access window is narrower than its escape pad");
     }
     // Reserve the whole landing envelope, just as an explicit order against
     // a placed object does. This is intentionally conservative across layers.
@@ -586,24 +599,56 @@ fn access_lane<S: Solver + Clone>(
             .map(|s| s.rect),
     )
     .expect("a via's pads");
-    Ok((terminal, low_x, landing))
+    Ok((terminal, pin_frame, (low_x, high_x), landing))
 }
 
 /// The native metal on `access`'s pin's layer in its landing's lane that
-/// `proofs` don't prove its landing clear of, below its window and above
-/// it; an UnspecifiedGeometry for metal in the lane beside its window.
+/// `proofs` don't prove its landing clear of (`lane_metal`): below its
+/// window, above it, and beside it, to the lane's left and to its right.
+struct LaneMetal {
+    below: Vec<Shape>,
+    above: Vec<Shape>,
+    left: Vec<Shape>,
+    right: Vec<Shape>,
+}
+
+/// The native metal on `access`'s pin's layer in its landing's lane, the
+/// pads swept over `xs`, the least and the most x of its point, that
+/// `proofs` don't prove its landing clear of (`LaneMetal`), each in the
+/// order drawn. Metal beside the window, which the landing passes on no
+/// side, is cleared across: it bounds the landing to the part of `xs` on
+/// one side of it, a part that each such metal's place against all of `xs`
+/// gives, whatever the order drawn. Two opposite bounds from the same frame
+/// that leave no x between them are refused, while bounds from different
+/// frames are both emitted so the solver can widen the frame gap. Metal
+/// below and above the window is pruned against the narrowed lane only when
+/// both the side blockers and the vertical obstacle move with `pin_frame`.
+/// An UnspecifiedGeometry for metal beside the window in `pin_frame` that
+/// leaves no x of `xs` clear, or metal that splits `xs` in two.
+#[allow(clippy::too_many_arguments)]
 fn lane_metal<S: Solver + Clone>(
     lanes: &Lanes,
     proofs: &mut Constraints<S>,
     access: &NativeAccess,
     caps_here: &dyn Fn(&str) -> Vec<Shape>,
     terminal: &Shape,
-    low_x: i128,
+    pin_frame: &str,
+    (low_x, high_x): (i128, i128),
     landing: &Rect,
-) -> Result<(Vec<Shape>, Vec<Shape>), Error> {
+) -> Result<LaneMetal, Error> {
     let tech = lanes.tech;
-    let mut below = Vec::new();
-    let mut above = Vec::new();
+    let mut found = LaneMetal {
+        below: Vec::new(),
+        above: Vec::new(),
+        left: Vec::new(),
+        right: Vec::new(),
+    };
+    let frame_of = |shape: &Shape| -> &str {
+        lanes
+            .shape_frames
+            .get(shape)
+            .map_or("$zero", String::as_str)
+    };
     let feet: Vec<(Footprint, Shape)> = caps_here(&access.landing)
         .into_iter()
         .filter(|s| s.layer == terminal.layer)
@@ -614,19 +659,30 @@ fn lane_metal<S: Solver + Clone>(
             )
         })
         .collect();
-    let lane = (
-        low_x + i128::from(landing.x0),
-        low_x + i128::from(landing.x1),
-    );
+    let (pad_x0, pad_x1) = (i128::from(landing.x0), i128::from(landing.x1));
+    let swept = |(low, high): (i128, i128)| (low + pad_x0, high + pad_x1);
     let space = i128::from(tech.drawn_space(&terminal.layer, None, LeastRows::default())?);
     let drawn = lanes
         .drawn_by_layer
         .get(terminal.layer.as_str())
         .map_or(&[][..], Vec::as_slice);
+    let outside = |r: &Rect, lane: (i128, i128)| {
+        i128::from(r.x1) + space <= lane.0 || lane.1 + space <= i128::from(r.x0)
+    };
+    let mut across = Vec::new();
     for shape in drawn {
         let r = shape.rect;
+        // Metal of its net that the landing overlaps by a sliver at no x of
+        // `xs` it overlaps by none at any x of a part of them.
         if shape.net == terminal.net
-            && !unjoinable(tech, &terminal.layer, &r, &terminal.rect, lane)?
+            && !unjoinable(
+                tech,
+                &terminal.layer,
+                &r,
+                &terminal.rect,
+                (low_x, high_x),
+                landing,
+            )?
         {
             continue;
         }
@@ -636,7 +692,7 @@ fn lane_metal<S: Solver + Clone>(
         if !feet.is_empty() {
             proofs.check_differences()?;
         }
-        if i128::from(r.x1) + space <= lane.0 || lane.1 + space <= i128::from(r.x0) {
+        if outside(&r, swept((low_x, high_x))) {
             continue;
         }
         if !feet.is_empty() {
@@ -684,19 +740,136 @@ fn lane_metal<S: Solver + Clone>(
                 continue;
             }
         }
-        if r.y1 <= terminal.rect.y0 {
-            below.push(shape.clone());
-        } else if r.y0 >= terminal.rect.y1 {
-            above.push(shape.clone());
-        } else {
+        if r.y1 <= terminal.rect.y0 || r.y0 >= terminal.rect.y1 {
+            across.push(shape);
+            continue;
+        }
+        // Beside the window: the most x left of it, and the least right of
+        // it, at which the landing's pads keep the space from it. Each is
+        // read against all of `xs`, so that no order of the metal drawn
+        // splits them or closes them where another order would not.
+        let left_most = i128::from(r.x0) - space - pad_x1;
+        let right_least = i128::from(r.x1) + space - pad_x0;
+        let (left_clear, right_clear) = (left_most >= low_x, right_least <= high_x);
+        let same_frame = frame_of(shape) == pin_frame;
+        let words = format!(
+            "{}: native {} ({}) {r}",
+            access.name, shape.layer, shape.net
+        );
+        match (left_clear, right_clear) {
+            (false, false) if !same_frame && r.x0 >= terminal.rect.x1 => {
+                found.right.push(shape.clone());
+            }
+            (false, false) if !same_frame && r.x1 <= terminal.rect.x0 => {
+                found.left.push(shape.clone());
+            }
+            (false, false) => {
+                return Err(Error::Geometry(format!(
+                    "{words} obstructs the selected access lane alongside its window; select \
+                     another native window"
+                )));
+            }
+            (true, true) => {
+                return Err(Error::Geometry(format!(
+                    "{words} splits the selected access lane alongside its window in two; \
+                     select another native window"
+                )));
+            }
+            (true, false) => found.right.push(shape.clone()),
+            (false, true) => found.left.push(shape.clone()),
+        }
+    }
+    // Two opposite side blockers in the same frame can never separate by frame
+    // motion, so if they leave no x between them the lane is impossible.
+    // Blockers from different frames stay emitted so the solver can widen
+    // the frame gap.
+    let mut left_by_frame: Ordered<&str, Vec<&Shape>> = Ordered::new();
+    for shape in &found.left {
+        left_by_frame
+            .setdefault(frame_of(shape), Vec::new)
+            .push(shape);
+    }
+    let mut right_by_frame: Ordered<&str, Vec<&Shape>> = Ordered::new();
+    for shape in &found.right {
+        right_by_frame
+            .setdefault(frame_of(shape), Vec::new)
+            .push(shape);
+    }
+    for (frame, left_in) in left_by_frame.iter() {
+        let Some(right_in) = right_by_frame.get(frame) else {
+            continue;
+        };
+        let left = first_max_ref(left_in, |s| {
+            (s.rect.x1, s.net.clone(), s.rect.y0, s.rect.y1)
+        });
+        let right = first_min_ref(right_in, |s| {
+            (s.rect.x0, s.net.clone(), s.rect.y0, s.rect.y1)
+        });
+        let low_f = i128::from(left.rect.x1) + space - pad_x0;
+        let high_f = i128::from(right.rect.x0) - space - pad_x1;
+        if low_f > high_f {
             return Err(Error::Geometry(format!(
-                "{}: native {} ({}) {r} obstructs the selected access lane alongside its \
-                 window; select another native window",
-                access.name, shape.layer, shape.net
+                "{}: native {} ({}) {} and native {} ({}) {} leave the selected access lane \
+                 alongside its window no room between them; select another native window",
+                access.name, left.layer, left.net, left.rect, right.layer, right.net, right.rect
             )));
         }
     }
-    Ok((below, above))
+    // Narrow the sweep for vertical obstacles only by side blockers in
+    // `pin_frame` (and only for vertical obstacles also in `pin_frame`), so
+    // all three move rigidly together under any frame motion.
+    let (mut safe_low, mut safe_high) = (low_x, high_x);
+    for shape in found.left.iter().filter(|s| frame_of(s) == pin_frame) {
+        safe_low = safe_low.max(i128::from(shape.rect.x1) + space - pad_x0);
+    }
+    for shape in found.right.iter().filter(|s| frame_of(s) == pin_frame) {
+        safe_high = safe_high.min(i128::from(shape.rect.x0) - space - pad_x1);
+    }
+    let safe_pin = (safe_low, safe_high);
+    for shape in across {
+        let xs = if frame_of(shape) == pin_frame {
+            safe_pin
+        } else {
+            (low_x, high_x)
+        };
+        let r = shape.rect;
+        if shape.net == terminal.net
+            && !unjoinable(tech, &terminal.layer, &r, &terminal.rect, xs, landing)?
+        {
+            continue;
+        }
+        if outside(&r, swept(xs)) {
+            continue;
+        }
+        if r.y1 <= terminal.rect.y0 {
+            found.below.push(shape.clone());
+        } else {
+            found.above.push(shape.clone());
+        }
+    }
+    Ok(found)
+}
+
+/// [`first_max`] over borrowed shape slices.
+fn first_max_ref<'a, K: Ord>(shapes: &[&'a Shape], key: impl Fn(&Shape) -> K) -> &'a Shape {
+    let mut best = shapes[0];
+    for &s in &shapes[1..] {
+        if key(s) > key(best) {
+            best = s;
+        }
+    }
+    best
+}
+
+/// [`first_min`] over borrowed shape slices.
+fn first_min_ref<'a, K: Ord>(shapes: &[&'a Shape], key: impl Fn(&Shape) -> K) -> &'a Shape {
+    let mut best = shapes[0];
+    for &s in &shapes[1..] {
+        if key(s) < key(best) {
+            best = s;
+        }
+    }
+    best
 }
 
 /// The first of `shapes` whose key is the greatest, not the last, as
@@ -726,16 +899,19 @@ fn first_min<K: Ord>(shapes: &[Shape], key: impl Fn(&Shape) -> K) -> &Shape {
 }
 
 /// `edges` and `bounds` with `access`'s landing kept above the highest of
-/// the metal `below` its window and below the lowest of that `above` it,
-/// each from the offset of the row that the metal is of. A bound's limit
-/// is refused past the 64 bits in which its record holds it, as its message
-/// does, before the record holds it (`limit_of`).
+/// the metal below its window and below the lowest of that above it, each
+/// from the offset of the row that the metal is of, and right of the
+/// rightmost of the metal beside the window to the lane's left and left of
+/// the leftmost of that to its right, each from the offset of the frame that
+/// the metal is of (`LaneMetal`). A bound's limit is refused past the 64
+/// bits in which its record holds it, as its message does, before the
+/// record holds it (`limit_of`).
 fn lane_bounds(
     lanes: &Lanes,
     access: &NativeAccess,
     terminal: &Shape,
     landing: &Rect,
-    (below, above): (&[Shape], &[Shape]),
+    metal: &LaneMetal,
     edges: &mut Vec<Wide>,
     bounds: &mut Vec<AccessBound>,
 ) -> Result<(), Error> {
@@ -744,23 +920,31 @@ fn lane_bounds(
             .tech
             .drawn_space(&terminal.layer, None, LeastRows::default())?,
     );
-    let landing_y = format!("{}.y", access.landing);
     let mut bounded = |obstacle: &Shape, side: BoundSide, limit: i128| -> Result<(), Error> {
-        let word = match side {
-            BoundSide::Above => "above",
-            BoundSide::Below => "below",
-        };
         let bound = AccessBound {
             access: access.name.clone(),
             obstacle: obstacle.clone(),
             side,
-            limit: limit_of(access, obstacle, word, limit)?,
+            limit: limit_of(access, obstacle, side_word(side), limit)?,
         };
-        let (row, at) = moves_with(lanes.shape_rows, lanes.rows_at, obstacle);
-        edges.push(bound_edge(&bound, &landing_y, &row, i128::from(at)));
+        // A bound across, in x, moves with the obstacle's frame, one in y
+        // with its row.
+        let of = if crosswise(side) {
+            lanes.shape_frames
+        } else {
+            lanes.shape_rows
+        };
+        let (moving, at) = moves_with(of, lanes.rows_at, obstacle);
+        edges.push(bound_edge(&bound, &access.landing, &moving, i128::from(at)));
         bounds.push(bound);
         Ok(())
     };
+    let LaneMetal {
+        below,
+        above,
+        left,
+        right,
+    } = metal;
     if !below.is_empty() {
         let obstacle = first_max(below, |s| (s.rect.y1, s.net.clone(), s.rect.x0, s.rect.x1));
         let limit = i128::from(obstacle.rect.y1) + space - i128::from(landing.y0);
@@ -771,7 +955,43 @@ fn lane_bounds(
         let limit = i128::from(obstacle.rect.y0) - space - i128::from(landing.y1);
         bounded(obstacle, BoundSide::Below, limit)?;
     }
+    let mut left_by_frame: Ordered<&str, Vec<&Shape>> = Ordered::new();
+    for s in left {
+        let frame = lanes.shape_frames.get(s).map_or("$zero", String::as_str);
+        left_by_frame.setdefault(frame, Vec::new).push(s);
+    }
+    for (_, shapes) in left_by_frame.iter() {
+        let obstacle = first_max_ref(shapes, |s| (s.rect.x1, s.net.clone(), s.rect.y0, s.rect.y1));
+        let limit = i128::from(obstacle.rect.x1) + space - i128::from(landing.x0);
+        bounded(obstacle, BoundSide::Right, limit)?;
+    }
+    let mut right_by_frame: Ordered<&str, Vec<&Shape>> = Ordered::new();
+    for s in right {
+        let frame = lanes.shape_frames.get(s).map_or("$zero", String::as_str);
+        right_by_frame.setdefault(frame, Vec::new).push(s);
+    }
+    for (_, shapes) in right_by_frame.iter() {
+        let obstacle = first_min_ref(shapes, |s| (s.rect.x0, s.net.clone(), s.rect.y0, s.rect.y1));
+        let limit = i128::from(obstacle.rect.x0) - space - i128::from(landing.x1);
+        bounded(obstacle, BoundSide::Left, limit)?;
+    }
     Ok(())
+}
+
+/// How a bound's reason and its refusal name its `side`.
+fn side_word(side: BoundSide) -> &'static str {
+    match side {
+        BoundSide::Above => "above",
+        BoundSide::Below => "below",
+        BoundSide::Left => "left of",
+        BoundSide::Right => "right of",
+    }
+}
+
+/// Whether a bound on `side` holds its landing in x, beside the window,
+/// rather than in y.
+fn crosswise(side: BoundSide) -> bool {
+    matches!(side, BoundSide::Left | BoundSide::Right)
 }
 
 /// The variable that `shape` moves with by `of`, a row's or a frame's
@@ -795,24 +1015,33 @@ fn moves_with(
     (variable, at)
 }
 
-/// The difference that holds the landing of `bound`'s access, the variable
-/// `landing_y` its point's y, on its side of its obstacle, from the
-/// variable `row` that the obstacle moves with, `at` where the bound
-/// stands (`bound_edge`), with the reason that names the bound.
-fn bound_edge(bound: &AccessBound, landing_y: &str, row: &str, at: i128) -> Wide {
+/// The difference that holds the landing of `bound`'s access, the node
+/// `landing`, its point's y, or its x where the bound is across, on its
+/// side of its obstacle, from the variable `moving` that the obstacle
+/// moves with, a row's offset or a frame's, `at` where the bound stands
+/// (`bound_edge`), with the reason that names the bound.
+fn bound_edge(bound: &AccessBound, landing: &str, moving: &str, at: i128) -> Wide {
     let limit = i128::from(bound.limit);
     let o = &bound.obstacle;
-    let (word, before, after, distance) = match bound.side {
-        BoundSide::Above => ("above", row, landing_y, limit - at),
-        BoundSide::Below => ("below", landing_y, row, at - limit),
+    let point = format!(
+        "{landing}.{}",
+        if crosswise(bound.side) { "x" } else { "y" }
+    );
+    let (before, after, distance) = match bound.side {
+        BoundSide::Above | BoundSide::Right => (moving, point.as_str(), limit - at),
+        BoundSide::Below | BoundSide::Left => (point.as_str(), moving, at - limit),
     };
     Wide::new(
         before,
         after,
         distance,
         &format!(
-            "{}: access {word} native {} ({}) {}",
-            bound.access, o.layer, o.net, o.rect
+            "{}: access {} native {} ({}) {}",
+            bound.access,
+            side_word(bound.side),
+            o.layer,
+            o.net,
+            o.rect
         ),
         &[&bound.access],
     )
@@ -882,7 +1111,10 @@ pub fn held_bounds(
         let r = h.bound.obstacle.rect;
         let moved = [(r.x0, dx), (r.y0, dy), (r.x1, dx), (r.y1, dy)]
             .map(|(edge, by)| i64::try_from(i128::from(edge) + by).ok());
-        let limit = i64::try_from(i128::from(h.bound.limit) + dy).ok();
+        // A bound across moves with its obstacle's frame, in x; one in y
+        // with its row.
+        let across = crosswise(h.bound.side);
+        let limit = i64::try_from(i128::from(h.bound.limit) + if across { dx } else { dy }).ok();
         let (Some(limit), [Some(x0), Some(y0), Some(x1), Some(y1)]) = (limit, moved) else {
             return Err(Error::Layout(format!(
                 "decided bound of access {}: moved with its obstacle's row by {dy} nm and its \
@@ -898,12 +1130,12 @@ pub fn held_bounds(
             limit,
             ..h.bound.clone()
         };
-        edges.push(bound_edge(
-            &bound,
-            &format!("{}.y", access.landing),
-            &h.row,
-            row_at,
-        ));
+        let (moving, at) = if across {
+            (&h.frame, frame_at)
+        } else {
+            (&h.row, row_at)
+        };
+        edges.push(bound_edge(&bound, &access.landing, moving, at));
         bounds.push(bound);
     }
     Ok((edges, bounds))
@@ -2745,21 +2977,32 @@ fn own_space(
 }
 
 /// Whether native `metal` of an access's net, above or below its `window`,
-/// overlaps the access's `lane` across by less than its layer's least
-/// width: a landing that comes within the space of it could join it by no
-/// fill, so it keeps the space from it, as from another net's.
+/// overlaps the landing's `pads` across by less than its layer's least
+/// width, but by something, at some x of the landing's point between the
+/// least and the most of `xs`: a landing that comes within the space of it
+/// could join it by no fill, so it keeps the space from it, as from another
+/// net's. The overlap across at x, `min(metal.x1, x + pads.x1) -
+/// max(metal.x0, x + pads.x0)`, is concave in x, so between the ends of
+/// `xs` it takes every value from the lesser of its values at them up to
+/// its most, which is more than nothing where the pads swept over `xs`
+/// overlap the metal across; and on a fixed lane, the two ends one, the
+/// overlap there.
 fn unjoinable(
     tech: &Tech,
     layer: &str,
     metal: &Rect,
     window: &Rect,
-    lane: (i128, i128),
+    (low, high): (i128, i128),
+    pads: &Rect,
 ) -> Result<bool, Error> {
     if window.overlaps(metal) || !(metal.y1 <= window.y0 || metal.y0 >= window.y1) {
         return Ok(false);
     }
-    let across = i128::from(metal.x1).min(lane.1) - i128::from(metal.x0).max(lane.0);
-    Ok(0 < across && across < i128::from(tech.width(layer)?))
+    let (m0, m1) = (i128::from(metal.x0), i128::from(metal.x1));
+    let (p0, p1) = (i128::from(pads.x0), i128::from(pads.x1));
+    let overlap = |x: i128| m1.min(x + p1) - m0.max(x + p0);
+    let swept = m1.min(high + p1) - m0.max(low + p0);
+    Ok(0 < swept && overlap(low).min(overlap(high)) < i128::from(tech.width(layer)?))
 }
 
 /// The least distance between the ends of the straight run that starts

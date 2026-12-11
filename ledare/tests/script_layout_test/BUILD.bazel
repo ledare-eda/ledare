@@ -545,9 +545,10 @@ ledare_verification(
 # block drawn from its script twice, one above the other, in two rows of
 # cells that abut and meet: X1, flipped top to bottom, touches X2 with its
 # pins of `g1`, `g2` and `vss`, each over X2's. Its routes take the cells'
-# pins of `q` by `collect` and `access`, whose escapes on a pin's own metal
-# need the pin a lane wide, as the child draws its pins on gf180mcuD alone,
-# so it is drawn on gf180mcuD; and the schematic places `q` at the top edge,
+# pins of `q` by `collect` and `access`, whose escapes stand on a pin's own
+# metal. It is drawn on gf180mcuD alone: on sky130A the rules between the
+# two rows' other shapes keep them 40 nm apart, so their pins don't meet;
+# and the schematic places `q` at the top edge,
 # so of its four pins passed through, the drawing pins X1's alone, which
 # reach it.
 fixture_block(

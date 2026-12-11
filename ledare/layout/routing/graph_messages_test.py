@@ -244,6 +244,10 @@ class GraphMessagesTest(unittest.TestCase):
                 "below",
                 -5,
             ),
+            AccessBound("wide", Shape("m1", Rect(0, 0, 200, 300), "y"), "left", 1810),
+            AccessBound(
+                "wide", Shape("m1", Rect(-300, 0, -100, 300), "z"), "right", 190
+            ),
         ):
             with self.subTest(bound=bound):
                 message = graph_messages.access_bound_message(bound)
