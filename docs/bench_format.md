@@ -1055,30 +1055,36 @@ spec(
   the first's (`degC` of a spread in `K`), of a derived value of a collection's
   reduction read alone the members that set that, and the earlier reductions
   that it reads; the greatest and the least, of those that tie the first in the
-  members' order, or the first member that is no number, which makes the value
-  none. A key of `each({...})` keeps the records that its value and the bounds
-  read, with those that their members read, and not another key's. Of a
-  reduction of each sample, the record keeps its kind, derived value, axes and
-  group, marked `each_sample`, and no value or member, as a sample's value isn't
-  kept; a member that gives no value at a sample, or a value that is no number
-  or no finite one, fails the group, naming the sample too. A member that gives
-  no value, as of a call that failed, fails its group, which records the test's
-  error at the group's condition, naming the reduction's group and the member's
-  point, with the label of the expectation held at the group, the group's
-  conditions and the expectation's position among its test's (`TestError.label`,
-  `TestError.group_conditions`, `TestError.expectation`), by which a reader
-  tells it from another expectation's error at the same group; a group's
-  measurement records the expectation's position too, and of `each(...)` its
-  member's key, run-time keys too (`Group.expectation`, `Group.key`), as a label
-  is no expectation's identity. A report's words say a group's measurement by
-  its record, the axes that it keeps and then every axis that its reductions
-  collapse, `ss, vdd 1.98 V, over temperature`, `over input`; an error at a
-  group's condition, which holds no record, is said by the corner, the
-  temperature and the supply that its condition lacks, as the datasheet and the
-  sign-off table say it; and the datasheet and a sweep's table count a group's
-  expectation's evaluations in groups, its diagnostics too,
-  `falls short at 1 of 3 group(s)`; the spec test's summary and the verification
-  view say what it reduces back in words, which count its groups,
+  members' order, or, of `greatest`, `least` and `peak_to_peak`, the first
+  member that is no number, which makes the value none.
+  `greatest_to_least_ratio` takes no such member: one that is no number, as one
+  that isn't finite, or, of linear members, positive, fails the group, which
+  records the test's error at the group's condition naming the member's point,
+  of a sample too, as a member that gives no value does
+  ([A spread by ratio](#a-spread-by-ratio)). A key of `each({...})` keeps the
+  records that its value and the bounds read, with those that their members
+  read, and not another key's. Of a reduction of each sample, the record keeps
+  its kind, derived value, axes and group, marked `each_sample`, and no value or
+  member, as a sample's value isn't kept; a member that gives no value at a
+  sample, or a value that is no number or no finite one, fails the group, naming
+  the sample too. A member that gives no value, as of a call that failed, fails
+  its group, which records the test's error at the group's condition, naming the
+  reduction's group and the member's point, with the label of the expectation
+  held at the group, the group's conditions and the expectation's position among
+  its test's (`TestError.label`, `TestError.group_conditions`,
+  `TestError.expectation`), by which a reader tells it from another
+  expectation's error at the same group; a group's measurement records the
+  expectation's position too, and of `each(...)` its member's key, run-time keys
+  too (`Group.expectation`, `Group.key`), as a label is no expectation's
+  identity. A report's words say a group's measurement by its record, the axes
+  that it keeps and then every axis that its reductions collapse,
+  `ss, vdd 1.98 V, over temperature`, `over input`; an error at a group's
+  condition, which holds no record, is said by the corner, the temperature and
+  the supply that its condition lacks, as the datasheet and the sign-off table
+  say it; and the datasheet and a sweep's table count a group's expectation's
+  evaluations in groups, its diagnostics too, `falls short at 1 of 3 group(s)`;
+  the spec test's summary and the verification view say what it reduces back in
+  words, which count its groups,
   `at each corner and supply (15 groups): the peak-to-peak over 3 points of temperature`,
   and the view gives each group a place of its own in its line, named by its
   record, with the conditions whose calls its members read. A label is of one
@@ -1375,7 +1381,13 @@ converts to nonsense that still checks.
 
 Its record is a reduction of its own kind, which a report's words and the
 verification view say by its name: "the greatest-to-least ratio of 4, [outa] to
-[outc]", "the greatest-to-least ratio over 3 points of temperature".
+[outc]", "the greatest-to-least ratio over 3 points of temperature". A margin in
+dB of one is written in the view beside a percentage, the ratio that it stands
+for, where its members say which: a power's of members converted by
+`power_db(...)` or levels of a power, as `dBm`, and an amplitude's of
+`amplitude_db(...)` or levels of an amplitude, as `dBV`. So 3 dB under a ceiling
+of a spread of powers is about +99.5 %. Where nothing says which, the margin is
+written in dB alone.
 
 ### A label's unit
 

@@ -490,6 +490,18 @@ test("unsimulatedOf joins distinct reasons without doubling trailing punctuation
   }
 });
 
+test("a cell of a reduction across a collection says the members that set its value", async () => {
+  const { remarks } = await import("./js/model.mjs");
+  const reduced = "the greatest-to-least ratio of 4, [outa] to [outc]";
+  const row = {
+    mode: "value",
+    c: { unit: "A/A", cells: [{ v: 4, cr: reduced }, { v: 2 }] },
+  };
+  assert.equal(remarks(row, 0).textContent, "The value is " + reduced + ".");
+  // A cell of another value says nothing of it.
+  assert.equal(remarks(row, 1), null);
+});
+
 test("the worst of some conditions is the report's, by its order, not the least margin", () => {
   // Lower limits of 1 V and 100 V, readings of 1.1 V and 101 V: the report
   // ranks the second worse (+1 % against +10 %), its margin the larger.

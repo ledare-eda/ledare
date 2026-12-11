@@ -1098,6 +1098,105 @@ pub(crate) fn ratio_of(unit: &str, dimension: Option<&str>) -> String {
     }
 }
 
+/// Of a line whose value is a spread by ratio, `greatest_to_least_ratio(...)`
+/// of `test`, its expectation's own or a derived value's that `expectation`
+/// reads alone, the ratio that its margin in dB stands for, where its
+/// members say it (decisions/specs.md, "A spread by ratio is ..."):
+/// `Some(Some(ratio))` of members that a conversion inside it gives,
+/// `power_db(...)` a power's, W/W, and `amplitude_db(...)` an amplitude's,
+/// V/V, or of levels against a reference, as `to(..., "dBm")` states them or
+/// the record of a group of `grouped` has their unit
+/// (`ConditionReduction.member_unit`), by their linear unit's power degree
+/// (`level_ratio`); `Some(None)` where nothing says, whose margin the page
+/// writes in dB alone; none of a line of another value.
+pub(crate) fn spread_ratio(
+    test: &Test,
+    expectation: &Expectation,
+    grouped: &[&Measurement],
+) -> Option<Option<&'static str>> {
+    let (argument, derived) = if expectation.greatest_to_least_ratio {
+        (expectation.value.as_option()?, "")
+    } else {
+        let read = spec_format::tree(expectation.value.as_option()?, true).ok()?;
+        let quantity::evaluator::Node::Name(path) = &read.tree.node else {
+            return None;
+        };
+        let [name] = path.as_slice() else {
+            return None;
+        };
+        let entry = test
+            .derived
+            .iter()
+            .find(|entry| &entry.name == name && entry.greatest_to_least_ratio)?;
+        (entry.value.as_option()?, entry.name.as_str())
+    };
+    let recorded = || {
+        grouped
+            .iter()
+            .flat_map(|m| m.group.reductions.iter())
+            .find(|r| {
+                r.kind.as_known()
+                    == Some(measurement_rust_proto::ledare::ReductionKind::GREATEST_TO_LEAST_RATIO)
+                    && r.derived == derived
+            })
+            .and_then(|r| level_ratio(&r.member_unit))
+    };
+    Some(converted_ratio(test, argument).or_else(recorded))
+}
+
+/// The ratio that `argument`'s figures are levels of, of `test`, where its
+/// text says it: a conversion of a ratio to dB around it, `power_db(...)` a
+/// power's and `amplitude_db(...)` an amplitude's, or `to(..., unit)` of a
+/// level against a reference (`level_ratio`), itself or a plain derived
+/// value's that it reads alone; else none.
+fn converted_ratio(test: &Test, argument: &spec_format::model::Expression) -> Option<&'static str> {
+    use quantity::evaluator::Node;
+    let mut read = spec_format::tree(argument, true).ok()?.tree;
+    // A derived value read alone is its value, each once.
+    for _ in 0..=test.derived.len() {
+        match &read.node {
+            Node::Call(name, _) if name == "power_db" => return Some("W/W"),
+            Node::Call(name, _) if name == "amplitude_db" => return Some("V/V"),
+            Node::Convert(_, unit) => return level_ratio(unit),
+            Node::Name(path) => {
+                let [name] = path.as_slice() else {
+                    return None;
+                };
+                let entry = test.derived.iter().find(|entry| {
+                    &entry.name == name
+                        && !(entry.sum
+                            || entry.greatest
+                            || entry.least
+                            || entry.peak_to_peak
+                            || entry.greatest_to_least_ratio)
+                })?;
+                read = spec_format::tree(entry.value.as_option()?, true).ok()?.tree;
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
+/// The ratio that levels in `unit` against a reference are of, by their
+/// linear unit's power degree: an amplitude's, V/V, of `dBV`, a power's,
+/// W/W, of `dBm`; none of `dB`, which says neither, and of a linear unit.
+fn level_ratio(unit: &str) -> Option<&'static str> {
+    let referenced =
+        quantity::kind(unit) == Ok("level") && quantity::unspecified_ratio_level(unit) == Ok(false);
+    if !referenced {
+        return None;
+    }
+    let degree = quantity::power_degree(&quantity::normative(unit).ok()?).ok()?;
+    if degree == quantity::Rational::HALF {
+        Some("V/V")
+    } else if degree == quantity::Rational::ONE {
+        Some("W/W")
+    } else {
+        None
+    }
+}
+
 /// Which of the report's figures of a line of a Monte Carlo statistic
 /// stand on its samples' axis, by the line's value, `converted`: of a bare
 /// `mean(x)`, all of them, "mean"; of `abs(mean(x))`, its estimate as the
@@ -1623,6 +1722,11 @@ fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: &str) -> pr
         })
         .unwrap_or_default();
     let every_key = measurement.every.as_option().map(|every| every.key.clone());
+    let reduced = measurement
+        .collection_reduction
+        .as_option()
+        .map(reading::words::describe_collection_reduction)
+        .unwrap_or_default();
     let every_members = measurement
         .every
         .as_option()
@@ -1658,6 +1762,7 @@ fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: &str) -> pr
         every,
         every_key,
         every_members,
+        reduced,
         low,
         high,
         unit_margin: difference(measurement.margin, &measurement.unit, unit),
@@ -2129,11 +2234,17 @@ impl Filler<'_> {
                     self.judged_dimension(test, found, conditions, &expected, &outcomes);
                 let decibels = expectation_of(test, found)
                     .and_then(|e| crate::results_html::judged_decibels(&e));
+                // Of a spread by ratio, the ratio that its members say, or
+                // none, of which the page writes no percentage.
+                let spread = expectation.and_then(|e| spread_ratio(spec_test, e, &grouped));
                 let ratio = ratio_of(
                     &unit,
-                    decibels
-                        .map(crate::results_html::Decibels::ratio)
-                        .or(judged_unit.as_deref()),
+                    match spread {
+                        Some(said) => said,
+                        None => decibels
+                            .map(crate::results_html::Decibels::ratio)
+                            .or(judged_unit.as_deref()),
+                    },
                 );
                 let converted_from = match decibels {
                     Some(_) => judged_unit.clone().unwrap_or_default(),
@@ -2269,7 +2380,7 @@ impl Filler<'_> {
                         )
                     })
                     .collect();
-                let (groups, worst_group, reduced) = if owned.is_empty() {
+                let (mut groups, worst_group, reduced) = if owned.is_empty() {
                     (Vec::new(), None, Vec::new())
                 } else {
                     let placed = group_cells(
@@ -2361,6 +2472,17 @@ impl Filler<'_> {
                     .unwrap_or_default();
                 if !groups.is_empty() {
                     cells.clear();
+                }
+                // Of a spread by ratio whose members say no ratio, its
+                // margin in dB alone: ranked as an amplitude's, as a margin
+                // in dB that nothing names, and written with no percentage.
+                if spread == Some(None) {
+                    for cell in cells
+                        .iter_mut()
+                        .chain(groups.iter_mut().filter_map(|g| g.cell.as_option_mut()))
+                    {
+                        cell.from_decibels = false;
+                    }
                 }
                 // Whether a measurement erred at a condition of it, or a
                 // group of it erred, which its verdict says.

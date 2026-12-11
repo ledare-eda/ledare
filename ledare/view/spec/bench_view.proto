@@ -501,6 +501,12 @@ message Cell {
   // line's display unit as `value` and `estimate` are; empty of an older
   // report that kept no members.
   repeated EveryMember every_members = 25;
+  // Of a reduction across a collection, `greatest(...)`, `least(...)`,
+  // `peak_to_peak(...)` or `greatest_to_least_ratio(...)`: the member or
+  // members that set its value, as the report's words say them, "the
+  // greatest-to-least ratio of 4, [outa] to [outc]" (reading::words,
+  // `describe_collection_reduction`); empty of every other measurement.
+  string reduced = 26;
   // Why the cell has no measurement: the test's error at the condition, or
   // the call's refusal.
   string error = 13;

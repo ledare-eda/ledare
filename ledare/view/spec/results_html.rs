@@ -1566,6 +1566,11 @@ fn line_json(
         if let Some(key) = &c.every_key {
             let _ = write!(out, ",\"ek\":{}", js(key));
         }
+        // Of a reduction across a collection, the member or members that
+        // set its value, in the report's words.
+        if !c.reduced.is_empty() {
+            let _ = write!(out, ",\"cr\":{}", js(&c.reduced));
+        }
         // Per-member bounds and estimates of `worst(...)` over a statistic,
         // packed as little-endian float64 base64 so every figure on the spread
         // and histogram marks matches the report exactly; plain `worst(...)`

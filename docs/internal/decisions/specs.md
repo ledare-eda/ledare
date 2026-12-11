@@ -4532,8 +4532,17 @@ between a quotient and a difference in dB; each refusal names the member as
 given, a collection's by its key and a group's by its point and sample, as a
 member that gives no value is named. So it records no member that is no number,
 where the other three do (`CollectionReduction.nan`), and its value is never
-one; a spread past the doubles' range of finite members is refused. *Rejected:*
-a member that is no number recorded as `peak_to_peak` records it (the proposal
+one; a spread past the doubles' range of finite members is refused. In the
+verification view a margin in dB of one is written beside the percentage of the
+ratio that its members say (`results::spread_ratio`): a power's of members that
+`power_db(...)` gives, itself or through a derived value that it reads alone, or
+of levels of a power, as `to(..., "dBm")` states them or a group's record has
+their unit (`ConditionReduction.member_unit`), and an amplitude's alike; where
+nothing says which, the margin is written in dB alone and ranked as an
+amplitude's, as a margin in dB that nothing names is. A cell of any reduction
+across a collection says the members that set it, in the report's words
+(`Cell.reduced`), as a cell of `worst(...)` says its member. *Rejected:* a
+member that is no number recorded as `peak_to_peak` records it (the proposal
 holds every member that a ratio doesn't take to one rule, refused naming it, and
 a negative member, which `abs` mends, can't be recorded as one that fails, as
 its ratio passes every limit above it); the members' magnitudes taken unasked
@@ -4543,7 +4552,9 @@ unit's text); a member over conditions named by its position among the group's
 (a point is what the author reads); the kinds' rules in the runner alone (a spec
 of a temperature in `degC` would simulate before it was refused); the name
 `spread_factor` ("spread" is `sigma`'s word, proposals/decibels_and_ratios.md,
-"Open questions").
+"Open questions"); every margin in dB of a spread written as an amplitude's
+percentage (a spread of powers 3 dB under its ceiling would read +41.3 %, where
+it is +99.5 %, and could rank another line tighter than it).
 
 **A test's intermediate figures are `derived = [name := expression, ...]`
 (`Test.derived` / `message Derived` in `format.proto`;

@@ -9135,3 +9135,62 @@ fn a_spread_by_ratios_shards_merge_to_the_whole_runs_report() {
         );
     }
 }
+
+#[test]
+fn a_samples_member_that_isnt_positive_fails_its_spread_by_ratio_naming_the_sample_and_the_point() {
+    // Each part's spread by ratio over the supply, which a statistic of the
+    // parts reads: a part whose gain at one supply is 0, or negative, has no
+    // ratio there, so the group fails, naming the sample and the point, as
+    // no record keeps a sample's members.
+    let tests = r#"
+        "mc": test(
+            conditions = supplies(1.0, 1.05),
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            derived = [spread := greatest_to_least_ratio(gains.gain, over = "supply")],
+            expect = [at_most(mean(spread), q("2 1"), label = "spread")],
+        ),
+"#;
+    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
+    let pool = pool();
+    let gains = |low: [f64; 3], high: [f64; 3]| -> BTreeMap<String, f64> {
+        (0..3)
+            .flat_map(|sample| {
+                [
+                    (format!("mc/0/gains/{sample}"), low[sample]),
+                    (format!("mc/1/gains/{sample}"), high[sample]),
+                ]
+            })
+            .collect()
+    };
+    // Every part's gain positive: the mean of their ratios, 1.1, 1.2 and 1.
+    let found = simple_report(
+        tests,
+        &extracted(&pool, &gains([2.0, 1.0, 3.0], [2.2, 1.2, 3.0])),
+    );
+    assert_eq!(found.errors, Vec::new());
+    let [spread] = labelled(&found, "spread")[..] else {
+        panic!("one mean: {:?}", found.measurements);
+    };
+    assert!(spread.passed);
+    for (low, high, said) in [
+        (
+            [2.0, 1.0, 3.0],
+            [2.2, 0.0, 3.0],
+            "greatest_to_least_ratio(...)'s member at supply 1.05 of sample 1 is 0 V/V, which isn't positive",
+        ),
+        (
+            [2.0, 1.0, -3.0],
+            [2.2, 1.2, 3.0],
+            "greatest_to_least_ratio(...)'s member at supply 1 of sample 2 is -3 V/V, which isn't positive",
+        ),
+    ] {
+        let found = simple_report(tests, &extracted(&pool, &gains(low, high)));
+        assert!(labelled(&found, "spread").is_empty());
+        assert_eq!(
+            errors_saying(&found, said).len(),
+            1,
+            "{said}: {:?}",
+            found.errors
+        );
+    }
+}

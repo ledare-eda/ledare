@@ -115,7 +115,7 @@ pub fn describe_value(measurement: &Measurement) -> String {
 /// greatest of 8, at [3]", "the peak-to-peak of 8, [outa] to [outb]", "the
 /// greatest-to-least ratio of 4, [outc] to [outa]", or "the greatest of 8,
 /// NaN at [2]".
-fn describe_collection_reduction(reduction: &CollectionReduction) -> String {
+pub fn describe_collection_reduction(reduction: &CollectionReduction) -> String {
     let kind = match reduction.kind.as_known() {
         Some(ReductionKind::GREATEST) => "greatest",
         Some(ReductionKind::LEAST) => "least",
