@@ -5893,10 +5893,11 @@ the call's condition, is of the axis of each transient or AC analysis that it
 runs (round.rs); and of each query, that each of its `seeds` is a sample of a
 population of its calls. Of a query of the bias point, `keep_bias_point = True`,
 it holds none of the analyses' rules, as such a query reads the operating point
-that every simulation keeps, which holds more nets by a rule of its own (step
-6), and which the tables refuse by the query's name until then. What the round
-doesn't show the tables hold when they are written, each by the query's name: a
-test that the check before layout leaves to the check after it, as the
+that every simulation keeps, which holds more nets by a rule of its own, found
+by the stage's index's bindings, which only the tables read and hold ("A look's
+query of the bias point, ...", below; proposals/looks.md, step 6). What the
+round doesn't show the tables hold when they are written, each by the query's
+name: a test that the check before layout leaves to the check after it, as the
 StrongARM's `gradient`, which the round doesn't plan, a term or a window of what
 a search plans after its first stage, and a query of a variant whose round would
 draw. `<name>_plan`, `manual`, lists each test's query's calls of the first
@@ -5992,8 +5993,9 @@ holds what the check can't, each by the query's name: a call that the pool
 didn't plan; a term that a call's simulation doesn't save, in any stage; a
 window of another axis than a plot's, or outside what a plot stored, with the
 range that it stored; and columns of calls that run noise alone. A query of an
-activity, a query that simulates, `keep_bias_point` and `named` are refused by
-name until the steps that build them (6, 7, 8 and 10). The action reads the
+activity, a query that simulates and `named` are refused by name until the steps
+that build them (7, 8 and 10); a query of the bias point is built since step 6
+("A look's query of the bias point, ...", below). The action reads the
 look, the bench, the spec, the types' descriptions and the pool's block under
 test, the pool's last round's plan, each stage's index and simulations, its
 results' directories and its collected extractions, ordered after the removal of
@@ -6052,6 +6054,64 @@ script's path resolved in the runfiles (`bazel run`'s working directory, where
 no user's script is); the script run in the runfiles (what it writes would land
 in Bazel's output tree); a reader of the look's own in the library (PyArrow
 reads the format).
+
+**A look's query of the bias point, `keep_bias_point = True`, reads the
+operating point that each simulation of each of its calls keeps after its
+analyses, its capture (ledare/toolbox/ngspice/docs/decisions.md, "Every
+simulation keeps an operating point ..."), in place of their analyses' plots: a
+plot of one row with no axis for each simulation and seed, and `devices.arrow`,
+a row for each quantity of each device that the capture lists; each term found
+by the stage's index's bindings, and one that the capture lacks refused by its
+name when the tables are written (proposals/looks.md, step 6).** A capture's row
+of `plots.arrow` is of role `capture` and of no analysis, so that a reader tells
+it from an `Op` analysis's plot, and its table, `plots/<n>.arrow`, is the
+query's columns, each of the capture's one value, in the format of a simulated
+plot; a query without columns lists each capture with no file and gives its
+calls, their figures and `devices.arrow`, as a query of the analyses gives its
+calls and figures. A window keeps a capture whole, as it keeps an operating
+point's plot. The capture holds the voltages that the deck's analyses save of
+connected nodes, the currents that they save of sources, and the voltage of each
+net inside the block under test that the deck could name, before layout every
+one but those whose path is too long for ngspice, after layout the schematic's
+nets that resolve to a node; so a term is found as the pool binds it, by the
+bindings of the testbench's own nets and sources and of the schematic's nets
+(`Bindings.nets`, `sources` and `part_nets`, a probe's `probes` where none of
+those names it), and needs no save: a term inside the block that no type probes
+is read here where an analysis's plot would refuse it. A term that no binding
+names, or that one names and the capture's plot hasn't, is refused at its call,
+its simulation and its stage, by the term, as the look's check plans no round
+that shows the capture and can't prove it. A row of `devices.arrow` holds its
+query, its call, its stage, its simulation's place, its seed, the device, its
+card and its piece, its class, the quantity, its value, none where the listing
+gives none, and its unit: the device by its schematic path inside the block
+under test, `DUT/M1` or `DUT/X1/MN`, the fixture's element of the block first,
+where the simulation's bindings join its card to one (`Bindings.parts`), after
+layout as the layout's places and units name it, and by its card's path
+otherwise, `VA` or `DUT.X9`, as the view names an unjoined card; its card and
+its piece stay, as several cards may be of one schematic device, its fingers.
+The session's result holds no unit, so each quantity that a listing can hold has
+one unit in one place, `sim_capture::LISTED` (ledare/sim/capture.rs), which a
+test holds to the ngspice simulator's listed words (`deck_words::LISTED`), and a
+quantity that it lacks has none. The join is the verification view's, moved
+below it into the crate `sim_capture`, which the view's Schematic tab and the
+look both read, the view reading its quantities' words there too; the crate
+names no page's key, which stay the view's (op.rs, `net_key`), so that the
+view's bytes stay as they were, which its tests hold. Where the capture's
+operating point wasn't found, which its listing says and which fails no session,
+its row is there and holds no value: each column NaN, as a plot's table holds no
+null, and no device, as the listing lists none; its terms are still found by the
+bindings. The mark of a capture that follows an aborted analysis is step 12's.
+*Rejected:* the capture's plot exported whole (a reader names the nets that it
+wants, as of an analysis's plot, and a capture of an extracted block holds
+thousands); a term held to the type's probes, as an analysis's (the capture
+holds every schematic net that a deck could name, which is why a query reads
+it); one table of every capture of a query (a call of several simulations has
+several captures, each a stored plot, as `plots.arrow` lists them); a device
+named by its card alone (after layout a schematic device is several cards, which
+the view's join already names); a unit inferred from a quantity's first letter
+(`cd` is a capacitance and `id` a current); a null of a capture that wasn't
+found (a plot's writer, which the kernel links, writes no null, and an edit of
+it would simulate every session again).
 
 ## The runner
 
@@ -7186,9 +7246,12 @@ warning colour, as the destructive one is for the spec's failures alone; beside
 a device table; of a noise line, each device's share of the analysis's total
 over its whole band, and after layout the rest as "wiring and other"; and "How
 it is measured" puts the fixture's voltages and its sources' currents on the
-fixture. The view joins a snapshot to the schematic itself (op.rs), as nothing
-upstream does: before layout by the schematic's cards (`xm6`), after layout by
-the places and units of the pool's block under test (`RunnerPoolInfo`'s
+fixture. The view joins a snapshot to the schematic itself, as nothing upstream
+does, by the join that a look's tables of the bias point read too (the crate
+`sim_capture`, ledare/sim/capture.rs, `Join`, moved below the view by
+proposals/looks.md, step 6), and names its nets and sources by the page's keys
+of its own (op.rs): before layout by the schematic's cards (`xm6`), after layout
+by the places and units of the pool's block under test (`RunnerPoolInfo`'s
 `block_under_test`, which no check's action of the view's reads anew); a device
 of several fingers sums their currents and transconductances and takes the
 voltages of its finger of least margin, and a card that no device is found of, a

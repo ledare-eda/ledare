@@ -45,7 +45,9 @@
 //! simulations that the round plans of its calls (round.rs), and gives
 //! `<name>_plan` its listing of them; and the tables of a look's test's
 //! queries are written of the spec's pool (tables.rs), each query's calls
-//! chosen alike (calls.rs) (proposals/looks.md, step 4).
+//! chosen alike (calls.rs) (proposals/looks.md, step 4), of a query of the
+//! bias point each simulation's capture and its listing's devices (bias.rs,
+//! step 6).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

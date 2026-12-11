@@ -49,11 +49,12 @@ fails_to_build_test(
     target_under_test = ":pool_named_here",
 )
 
-# A look's tables (proposals/looks.md, step 4), of the same block, whose
-# spec pool before layout is a resistor's operating points, cheap enough
-# for a wildcard: its test's queries chosen by where, measure and seeds,
-# one without columns, and a window over an operating point, which keeps
-# it whole.
+# A look's tables (proposals/looks.md, steps 4 and 6), of the same block,
+# whose spec pool before layout is a resistor's operating points, cheap
+# enough for a wildcard: its test's queries chosen by where, measure and
+# seeds, one without columns, and a window over an operating point, which
+# keeps it whole; and two of the bias point, the capture that each
+# simulation keeps, one with columns and one without.
 ledare_look(
     name = "tables",
     src = "tables.look",

@@ -49,4 +49,41 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# Leg 2 of the worked exploration, "Ask where it sits" (proposals/looks.md,
+# step 6): the same calls with keep_bias_point = True, the operating point
+# that each of their simulations kept, the tail inside the block, which the
+# decisions' type doesn't probe, and an output, and each device's
+# quantities. It reads the same pool as leg 1, so a build of the block's
+# check or of leg 1 leaves no solver's action to run.
+ledare_look(
+    name = "sits",
+    src = "sits.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+
+# The tables hold each call's capture, of one row, with the tail's voltage
+# and the output's, and each listed device's quantities, the block's
+# MOSFETs by their schematic names, each with its unit. Seconds once the
+# pool is built.
+py_test(
+    name = "sits_tables_test",
+    size = "small",
+    srcs = ["sits_tables_test.py"],
+    args = [
+        "$(rlocationpath :sits)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":sits",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 license_check(name = "license_query")
