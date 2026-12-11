@@ -396,9 +396,12 @@ look(
   are the check's of the same call, `decisions/11/cycles/0`, to the bit, and so
   are the fixture's vectors that both plots hold.
 
-- **A saved net is in the deck**, so the session is another than the check's,
-  and a build solves it once. `<name>_plan` lists the save beside the probes,
-  and the session as one that the check doesn't plan (the digest shortened):
+- **A saved net is in the deck**: a save of a vector that the type doesn't
+  already save makes the session another than the check's, and a build solves it
+  once. A save that names a vector the type already saves, by another path to
+  the same node, adds a binding and no vector, and leaves the request as it is.
+  `<name>_plan` lists the save beside the probes, and the session as one that
+  the check doesn't plan (the digest shortened):
 
   ```text
         simulation 0: tran to 2e-08 s in steps of 1.25e-11 s; probes none; the look saves DUT/tail
@@ -1228,8 +1231,8 @@ test sweeps, gets another request and solves, though each of its simulations is
 one that the check simulated. `<name>_plan` says which of its first round's
 sessions the check's first round plans too, by digest and set of models, and
 nothing of a search's later stages. Without path mapping, each of its sessions
-solves again. A session that saves a net inside the block is in no check, as the
-saved net is in the deck: it solves once
+solves again. A session that saves a vector inside the block that the type
+doesn't is in no check, as the saved vector is in the deck: it solves once
 ([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)).
 Changing a query's `window`, or its `columns` while the nets that it saves stay
 the same, solves nothing.
@@ -1478,8 +1481,11 @@ A look doesn't do these yet:
   and the type's probes, of a query that simulates the nets inside the block
   that its columns read too, which it saves, of an activity what sign-off's
   metered testbench saved, and of the bias point what the capture kept.
-- **A look can't change an analysis**: its stimulus, stop and step are the
-  type's.
+- **A look plans no analysis of its own**: the measurement type plans each
+  analysis, its stimulus, stop and step, from its instance's parameters. A query
+  of the look's own can give or alter those parameters, with `altered(...)` or
+  an instance written whole, and no look can write an analysis that its type
+  doesn't plan.
 - **A look of the extracted netlist builds the block's layout, LVS and
   extraction** where they aren't built, as its pool does.
 - **A one-off question costs a file, a target and a build.** Keep it in a
