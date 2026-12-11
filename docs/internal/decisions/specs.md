@@ -6094,32 +6094,43 @@ one unit in one place, `sim_capture::LISTED` (ledare/sim/capture.rs), which a
 test holds to the ngspice simulator's listed words (`deck_words::LISTED`), and a
 quantity that it lacks has none. The join is the verification view's, moved
 below it into the crate `sim_capture`, which the view's Schematic tab and the
-look both read, the view reading its quantities' words there too; the crate
-names no page's key, which stay the view's (op.rs, `net_key`), so that the
-view's bytes stay as they were, which its tests hold. Where the capture's
-operating point wasn't found, which its listing says and which fails no session,
-its row of `plots.arrow` says so, `solved` 0, where a found capture's is 1 and
-an analysis's plot's null, with columns or without, so that a reader tells a
-capture that holds no value from one whose solver gave NaN; its plot's row is
-there and holds no value, each column NaN, a placeholder, as a plot's table
-holds no null; and it lists no device, as the listing lists none. The library
-reads the column (`ledare.spec.look.tables.solved`). Its terms are still found
-by the bindings. The mark of a capture that follows an aborted analysis is step
-12's. *Rejected:* the capture's plot exported whole (a reader names the nets
-that it wants, as of an analysis's plot, and a capture of an extracted block
-holds thousands); a term held to the type's probes, as an analysis's (the
-capture holds every schematic net that a deck could name, which is why a query
-reads it); one table of every capture of a query (a call of several simulations
-has several captures, each a stored plot, as `plots.arrow` lists them); a device
-named by its card alone (after layout a schematic device is several cards, which
-the view's join already names); a unit inferred from a quantity's first letter
-(`cd` is a capacitance and `id` a current); a null of a capture that wasn't
-found (a plot's writer, which the kernel links, writes no null, and an edit of
-it would simulate every session again); a capture's NaN alone (a reader couldn't
-tell it from a solver's NaN, and a query without columns would keep nothing of
-it); a row of `devices.arrow` of no device (that table is a row for each listed
-quantity); `outcome`, a word of the statuses of steps 11 and 12 (it says what
-became of an analysis, and a capture that wasn't found fails nothing).
+look both read, the view reading its quantities' words there too, and the
+Schematic tab its units: js/tab_schematic.mjs is written at build time of its
+template, js/tab_schematic.template.mjs, each string `"@unit:<word>@"` the unit
+that `LISTED` states of the word (ledare/view/spec/tab_units.rs, which refuses a
+word that no listing holds), so that the module's tokens are those that it was
+written with and esbuild bundles it to the same bytes. The crate names no page's
+key, which stay the view's (op.rs, `net_key`), so that the view's bytes stay as
+they were: its tests hold that, and the bundle and the OTA's verification views
+before and after layout were compared with main's, byte for byte, when the
+template was made. Where the capture's operating point wasn't found, which its
+listing says and which fails no session, its row of `plots.arrow` says so,
+`solved` 0, where a found capture's is 1 and an analysis's plot's null, with
+columns or without, so that a reader tells a capture that holds no value from
+one whose solver gave NaN; its plot's row is there and holds no value, each
+column NaN, a placeholder, as a plot's table holds no null; and it lists no
+device, as the listing lists none. The library reads the column
+(`ledare.spec.look.tables.solved`). Its terms are still found by the bindings.
+The mark of a capture that follows an aborted analysis is step 12's. *Rejected:*
+the capture's plot exported whole (a reader names the nets that it wants, as of
+an analysis's plot, and a capture of an extracted block holds thousands); a term
+held to the type's probes, as an analysis's (the capture holds every schematic
+net that a deck could name, which is why a query reads it); one table of every
+capture of a query (a call of several simulations has several captures, each a
+stored plot, as `plots.arrow` lists them); a device named by its card alone
+(after layout a schematic device is several cards, which the view's join already
+names); a unit inferred from a quantity's first letter (`cd` is a capacitance
+and `id` a current); a null of a capture that wasn't found (a plot's writer,
+which the kernel links, writes no null, and an edit of it would simulate every
+session again); a capture's NaN alone (a reader couldn't tell it from a solver's
+NaN, and a query without columns would keep nothing of it); a row of
+`devices.arrow` of no device (that table is a row for each listed quantity);
+`outcome`, a word of the statuses of steps 11 and 12 (it says what became of an
+analysis, and a capture that wasn't found fails nothing); the tab's units
+imported from a module that the build writes of `LISTED` (esbuild doesn't inline
+an imported constant in a bundle that it doesn't minify, so the page's bytes
+would change), and the tab's literals kept beside the table with a test that
+they agree (two places that a reader keeps apart).
 
 ## The runner
 
