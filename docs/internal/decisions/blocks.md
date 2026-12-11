@@ -4067,6 +4067,50 @@ PDKs (gf180mcuD needs none); the AC tests narrowed too (they are fast, and read
 the stability at the corners that the transients leave out); the pre-layout
 report's worst corners, or conditions drawn at random (specs.md's entry).
 
+**`fd_ota`'s CMFB loop's phase margin is held by a guard against regressions,
+`min_common_mode_phase_margin`, 38° on gf180mcuD and 30° on sky130A, just below
+its worst after layout, and not by the stage's 60°, which the loop misses and a
+redesign of the CMFB loop is left to meet (the user's decision of 2026-12-11;
+proposals/loops_inside_blocks.md, step 4).** `common_mode_loop_gain`, a
+BrokenLoopGain broken at M11's gate, reads the margin at all 225 conditions
+before layout and after it, as `frequency_response` reads the differential
+loop's. At the parameter files' sizes its worst is 57.0° and 39.5° before layout
+on gf180mcuD and sky130A, and after layout 43.4° and 33.3° in `fd_ota`, 39.8°
+and 31.4° in `fd_ota_top_to_bottom`; each PDK's value stands in both layouts'
+requirement files, below the top-to-bottom layout's worst, so that a change that
+takes the worst 1.8° lower on gf180mcuD or 1.4° on sky130A fails the spec. It is
+the block's own requirement, apart from `min_phase_margin`, the differential
+loop's, which the SAR ADC states; the kick test, `common_mode_loop`, stays a
+requirement of its own, as a phase margin bounds neither the large signal's
+settling nor M16's slewing. The README gives what sets the margin and what each
+lever costs ("The CMFB loop's phase margin"). *Rejected:*
+
+- A resize to 60°, which the user asked to be tried first. The sense's pole
+  (sky130A) and M13's diode node (gf180mcuD), each loaded by wiring after
+  layout, set the margin. On sky130A, lowering the loop's transconductance, or
+  shrinking the CMFB pair or load for less capacitance, takes each output's
+  spread past `max_output_3sigma` at every sizing above 60° that a sweep before
+  layout found (34.6 mV against 33.6 at the best, 69.9°). On gf180mcuD one
+  sizing passes before layout, 68.4° at 46.0 of 48.3 mV, but needs the NMOS unit
+  drawn again in two fingers in every layout. A capacitor across each sense
+  resistor loads the outputs differentially, so that `min_phase_margin` leaves
+  at most about 50 fF (60.17° at the differential loop's worst at idle after
+  layout on both PDKs; `output_swing`'s margin at the full scale's ends, a few
+  hundredths of a degree lower without it, wasn't read with it). A smaller sense
+  resistance costs DC gain that sky130A doesn't have. The best combination,
+  estimated after layout on the top-to-bottom extractions, read 61.6° on sky130A
+  with its spread failing, and 57.2° on gf180mcuD.
+- A lower permanent target, the stage's goal set to what the block takes. It
+  would read as met a goal that the stage's use, a switched-capacitor stage
+  settling to half an LSB, asks of both loops alike.
+- 60° held now, with the block listing the shortfall: the spec would fail before
+  layout on every sky130A condition, and a `postlayout` shortfall leaves the
+  block unfinished (decisions.md, "A block without a spec, or that lists a
+  shortfall ...").
+- `min_phase_margin` for both loops, which would tie the CMFB loop to the SAR
+  ADC's figure for the differential loop.
+- The kick test alone, which bounds the settling, not the loop's margin.
+
 ## Folded cascode
 
 **The folded cascode draws from its stick diagram, each crossing's outer tracks

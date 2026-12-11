@@ -6,12 +6,12 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: measuring a loop closed inside a block
 
 Status: proposed on 2026-12-10. Step 1, the role, the break before layout and T
-in the runner, step 2, the type BrokenLoopGain, and step 3, the break after
-layout, are built ([below](#steps)); step 4, fd_ota, is not. Step 2's tests hold
-the type on a loop of the measurement library's own rather than on fd_ota, and
-step 3's pin none of fd_ota's figures, as the user is changing fd_ota's sizes in
+in the runner, step 2, the type BrokenLoopGain, step 3, the break after layout,
+and step 4, fd_ota's test, are built ([below](#steps)). Step 2's tests hold the
+type on a loop of the measurement library's own rather than on fd_ota, and step
+3's pin none of fd_ota's figures, as the user is changing fd_ota's sizes in
 separate work, so that no figure pinned to today's fd_ota breaks under them;
-fd_ota's own checks come at step 4. It comes from the item that
+fd_ota's own checks came at step 4. It comes from the item that
 [frame_fill.md](done/frame_fill.md) left open, "A loop closed inside a block",
 and records the user's decisions of that day:
 
@@ -25,8 +25,9 @@ and records the user's decisions of that day:
 - the framework, in Rust, does both injections and Tian's combination, and the
   type turns T into figures.
 
-One question is open ([below](#open-questions)): fd_ota's common-mode phase
-margin.
+The one question left open, fd_ota's common-mode phase margin, is answered
+([below](#open-questions)): a guard of 38° on gf180mcuD and 30° on sky130A now,
+the stage's 60° unmet, and a redesign of the CMFB loop left to separate work.
 
 Ledare's LoopGain reads a fixture's net and source. It drives a follower in
 unity feedback and makes the loop gain T / (1 − T) of the closed loop's response
@@ -36,7 +37,9 @@ LoopGain can't measure it. This proposal adds a measurement that breaks such a
 loop at a terminal of one of the block's devices and reads the loop gain there
 from two AC analyses.
 
-## What goes wrong today
+## What went wrong before this proposal
+
+This section describes fd_ota as the proposal found it, before step 4.
 
 fd_ota's common-mode feedback (CMFB) loop runs from `cm`, the outputs' mean that
 RCa and RCb sense, to M11's gate. From M11's drain on `cmfb` it runs through
@@ -51,15 +54,16 @@ fixture is on it.
   gain. It also leaves out the sense's own pole, RCa and RCb into M11's gate.
   Read as T / (1 − T), it gives 43.6 dB at DC on gf180mcuD where the loop has
   78.6 dB ([below](#what-it-reads-of-fd_ota)).
-- **So fd_ota's spec uses a stand-in.** Its `common_mode_loop` test kicks both
+- **So fd_ota's spec used a stand-in.** Its `common_mode_loop` test kicks both
   outputs the same way and holds the common mode's settling to half an LSB
-  ([fd_ota's spec](../../blocks/fd_ota/README.md#spec)). On main the README
-  gives the loop's phase margin by hand, by Middlebrook's voltage injection at
-  M11's gate. The section below shows that the injection reads it 6° high on
-  gf180mcuD and 17° high on sky130A. The README's sky130A row on main also
-  predates #370, which resized sky130A's nulling resistors and split its loads'
-  fingers on 2026-12-10. This PR refreshes the README's table from the runs
-  below, and adds Tian's method to it.
+  ([fd_ota's spec](../../blocks/fd_ota/README.md#spec)). The README gave the
+  loop's phase margin by hand, by Middlebrook's voltage injection at M11's gate.
+  The section below shows that the injection reads it 6° high on gf180mcuD and
+  17° high on sky130A. The README's sky130A row also predated #370, which
+  resized sky130A's nulling resistors and split its loads' fingers on
+  2026-12-10. The proposal's PR refreshed the README's table from the runs below
+  and added Tian's method to it. Step 4 replaced that table with the test's
+  figures.
 
 ## The user's decisions
 
@@ -743,25 +747,37 @@ diffusion. A gate is the robust choice, and the docs say so.
 fd_ota adopts the test in its own spec, measured before and after layout, at
 step 4:
 
-- **The bench** gains the instance above, at M11's gate. It is the lowest phase
-  margin of the breaks measured on both PDKs before layout, and on gf180mcuD
-  after it, and it is where the sense enters the CMFB amplifier.
+- **The bench** gains the instance above, at M11's gate, `cmfb_loop`. It is the
+  lowest phase margin of the breaks measured on both PDKs before layout, and on
+  gf180mcuD after it, and it is where the sense enters the CMFB amplifier.
 - **The spec** gains a test, `common_mode_loop_gain`, at the conditions of
-  `frequency_response`, `pvt * passive_corners()`. It runs two AC analyses a
-  condition where that test runs one, and that test runs all 225 conditions
-  after layout on both PDKs. It holds `phase_margin` at least a requirement of
-  fd_ota's own, `min_common_mode_phase_margin`.
+  `frequency_response`, `pvt * passive_corners()`, all 225 of them before and
+  after layout on both PDKs, as that test has no subset after layout. It runs
+  two AC analyses a condition where that test runs one. It holds `phase_margin`
+  at least a requirement of fd_ota's own, `min_common_mode_phase_margin`.
   - **Not the stage's `min_phase_margin`** of 60°, which is the differential
-    loop's, from the SAR ADC. At 60°, sky130A fails at tt before layout (49.1°)
-    and gf180mcuD after layout (50.0°).
-  - **The value is the user's,** or a resize
-    ([the open question](#open-questions)).
+    loop's, from the SAR ADC.
+
+  - **A guard against regressions, by the user's decision of 2026-12-11:** 38°
+    on gf180mcuD and 30° on sky130A, in both layouts' requirement files, just
+    below the worst after layout ([the open question](#open-questions)). The
+    worst of the 225 conditions:
+
+    |  | gf180mcuD | sky130A |
+    | -- | -- | -- |
+    | Before layout, either layout | 57.0° (ss, ll, 125 °C, 3.63 V) | 39.5° (fs, hl, 27 °C, 1.95 V) |
+    | `fd_ota` after layout | 43.4° (ff, hl, −40 °C, 3.63 V) | 33.3° (fs, hl, 125 °C, 1.95 V) |
+    | `fd_ota_top_to_bottom` after layout | 39.8° (ff, hl, −40 °C, 3.63 V) | 31.4° (fs, hl, 125 °C, 1.95 V) |
+
+    So the hand figures at tt above aren't the loop's worst: the corners, a low
+    capacitor corner above all, take it 7 to 10° lower before layout.
 - **The kick test stays,** as the requirement it is: the common mode within half
   an LSB of where it stood from the settling time on, after the DAC's kick. A
   phase margin doesn't bound a large-signal settling, nor M16's current when it
-  slews. Its doc stops calling it a stand-in for the loop's stability.
-- **The README** replaces its hand figures, which this PR refreshes, with the
-  test's.
+  slews. Its doc no longer calls it a stand-in for the loop's stability.
+- **The README** replaces its hand figures with the test's, and gives why 60° is
+  unmet
+  ([its section](../../blocks/fd_ota/README.md#the-cmfb-loops-phase-margin)).
 
 ## Other blocks
 
@@ -854,11 +870,11 @@ No spec uses the type before step 4.
        report, its expectations on the crossover and the margin held to the
        loop's.
    - Run by hand on fd_ota's gf180mcuD follower, at tt, 27 °C and the nominal
-     supply, on step 1's 49ae1f4bd: 78.50 dB, 43.88 MHz, 64.13° at M11's gate
-     and 78.50 dB, 40.38 MHz, 69.14° at M16's gate, at 20 points a decade. The
-     table above has 78.6 dB and a margin 0.06° higher at each. ngspice's KLU
-     ordering changed after its runs (#390), which wasn't traced as the cause.
-     fd_ota's checks come at step 4, which holds them in its spec.
+     supply, on step 1's branch before it merged: 78.50 dB, 43.88 MHz, 64.13° at
+     M11's gate and 78.50 dB, 40.38 MHz, 69.14° at M16's gate, at 20 points a
+     decade. The table above has 78.6 dB and a margin 0.06° higher at each.
+     ngspice's KLU ordering changed after its runs (#390), which wasn't traced
+     as the cause. fd_ota's checks come at step 4, which holds them in its spec.
 3. **After layout.** Built on 2026-12-10.
    - The edit on cards through the places, by [the cut](#the-cut): per finger, a
      drain's or source's terminal found by its net; the cut nearest the
@@ -881,9 +897,21 @@ No spec uses the type before step 4.
        both PDKs: rejoined at 0 V and 0 A, it is the extracted follower, of the
        same operating point and response at `out` to the solver's last bits, and
        its T is positive and real at 1 Hz.
-4. **fd_ota.** The bench's instance and the test in fd_ota's own spec, before
-   and after layout; the requirement; the kick test's doc; and the README
-   ([above](#fd_otas-spec)).
+4. **fd_ota.** Built on 2026-12-11. The bench's instance and the test in
+   fd_ota's own spec, before and after layout; the requirement; the kick test's
+   doc; and the README ([above](#fd_otas-spec)).
+   - No size or topology changed. The test's worst over the 225 conditions is
+     57.0° on gf180mcuD and 39.5° on sky130A before layout, and after layout
+     43.4° and 33.3° in `fd_ota`, 39.8° and 31.4° in `fd_ota_top_to_bottom`.
+   - The requirement is a guard of 38° and 30°. A resize to 60° was tried first,
+     and no sizing found keeps the rest of the spec after layout: on sky130A,
+     lowering the loop's transconductance, or shrinking the CMFB pair or load,
+     takes each output's spread past its limit; on gf180mcuD the one sizing that
+     passes before layout needs the NMOS unit drawn again, and was estimated at
+     57.2° after layout; a capacitor across each sense resistor costs the
+     differential loop its margin beyond at most about 50 fF; and a smaller
+     sense resistance costs DC gain. The README gives the analysis and the
+     sweeps; decisions/blocks.md, fd_ota's section, records the guard.
 
 ## What it changes of the decisions
 
@@ -928,10 +956,19 @@ In [decisions/signoff.md](../internal/decisions/signoff.md), "An extracted
 netlist says where each transistor is.": the compile program reads the places
 for a break too (3).
 
+In [decisions/blocks.md](../internal/decisions/blocks.md), fd_ota's section, a
+new entry: the CMFB loop's phase margin held by a guard of 38° and 30°, not by
+the stage's 60° (4).
+
 ## Open questions
 
 1. **fd_ota's common-mode phase margin:** its value, or a resize to meet the
-   stage's 60°. The user is handling it in fd_ota's own work.
+   stage's 60°. *Answered on 2026-12-11:* a guard of 38° on gf180mcuD and 30° on
+   sky130A now, just below the worst after layout, so that a regression fails
+   the spec. The stage's 60° is unmet: no resize found meets it while keeping
+   each output's spread, the differential loop's margin and the gain, and a
+   redesign of the CMFB loop is left to separate work
+   ([fd_ota's README](../../blocks/fd_ota/README.md#the-cmfb-loops-phase-margin)).
 
 ## Not proposed
 

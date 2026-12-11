@@ -12,6 +12,7 @@ input_level_per_supply { value: 0.05 unit: "1" }
 common_mode_per_supply { value: 0.6 unit: "1" }
 max_output_3sigma { value: 33.6e-3 unit: "V" }
 max_supply_current { value: 616e-6 unit: "A" }
+min_common_mode_phase_margin { value: 30.0 unit: "deg" }
 
 # No floorplan gives the stage its room: 1.25 times the 14064.7 um^2
 # (295.850 x 47.540 um) that its top-to-bottom framed subcell layout took

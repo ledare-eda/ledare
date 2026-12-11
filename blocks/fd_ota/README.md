@@ -158,75 +158,28 @@ Its tests:
   its slew rate, its settling, and where it ends, which `SwitchedCapacitorStep`
   reads at the bench's reference time (its `high`), held to the full scale's
   end.
-- `common_mode_loop`: the CMFB loop's stability against a disturbance of the
-  common mode alone. A quarter of each output's load goes to a kick, which steps
-  by a plate's step, both outputs the same way, as the DAC's switching kicks its
+- `common_mode_loop`: the common mode's return after a disturbance of the common
+  mode alone. A quarter of each output's load goes to a kick, which steps by a
+  plate's step, both outputs the same way, as the DAC's switching kicks its
   arrays, each way. From the settling time on, the common mode stays within half
   an LSB of the full scale of where it stood before the kick
   (`SwitchedCapacitorStep`'s `low`), the operating point that the loop holds
   without one: it settles within a quarter of an LSB of where it ends at the
   reference time, which is within a quarter of where it stood. A loop that rang,
-  or was slow, would not.
+  or was slow, would not. It is a requirement of its own, not a stand-in for the
+  loop's phase margin: a phase margin bounds neither the large signal's settling
+  nor M16's current while it slews.
+- `common_mode_loop_gain`: the CMFB loop's phase margin, at every MOSFET and
+  passive corner, temperature and supply, with the outputs where they idle, as
+  `frequency_response` reads the differential loop's. A BrokenLoopGain breaks
+  the loop at M11's gate, where the sense enters the CMFB amplifier, and reads
+  the loop gain there by Tian's method, two AC analyses at the break
+  ([measurement_types.md](../../docs/measurement_types.md#ledares-library)). The
+  test holds the margin to a guard against regressions, not to the stage's goal
+  of 60 degrees, which the loop misses (see
+  [The CMFB loop's phase margin](#the-cmfb-loops-phase-margin)).
 - `offset`: over 50 Monte Carlo samples at the nominal condition, the offset at
   3 sigma and its mean.
-
-The spec doesn't measure the CMFB loop's phase margin, because Ledare's LoopGain
-can't read a loop that is closed inside the block. It reads the response at a
-net of its fixture, and this loop runs from `cm` through the CMFB amplifier and
-both stages back to the sense: no fixture reaches `cm`. Driving `vcm` and
-reading the outputs' mean, the nearest that a fixture gets, also moves the CMFB
-pair's inputs together, whose response to that comes out as loop gain, and it
-leaves out the sense's own pole, its resistors with the CMFB pair's gate. Hand
-simulations outside Ledare's runs read the loop three ways, at the parameter
-files' sizes, tt, 27 °C and the nominal supply. Each value is the DC loop gain,
-the crossover and the phase margin:
-
-|  | gf180mcuD | sky130A |
-| -- | -- | -- |
-| Driven through `vcm`, T / (1 − T) of the outputs' mean | 43.6 dB, 46.7 MHz, 65.6 deg | 32.7 dB, 42.0 MHz, 48.9 deg |
-| Middlebrook's voltage injection at M11's gate | 78.6 dB, 40.4 MHz, 70.7 deg | 75.2 dB, 31.5 MHz, 66.4 deg |
-| Tian's method at M11's gate | 78.6 dB, 43.9 MHz, 64.2 deg | 75.2 dB, 37.2 MHz, 49.1 deg |
-
-- **Driven through `vcm`,** the gain is T / (1 − T) of the response T, as
-  LoopGain makes it. Read at `cm` itself, its DC value is the same.
-- **Middlebrook's voltage injection** puts a 0 V source with 1 V of AC between
-  `cm` and M11's gate, and reads −v(cm) / v(M11's gate). That would be exact
-  only if the gate drew no current. At the crossover the gate's capacitance
-  draws AC current from the source, and the injection reads the phase margin 6.5
-  deg high on gf180mcuD and 17.3 deg high on sky130A.
-- **Tian's method** runs the injection again with a current injected into the
-  gate's side in place of the voltage, and combines the two runs into the loop
-  gain at the break. That is exact for any impedances on either side (Tian,
-  Visvanathan, Hantgan and Kundert, "Striving for small-signal stability", IEEE
-  Circuits and Devices Magazine, 2001).
-
-M11's gate also carries a smaller second loop, through `nbias`, so it reads the
-lowest margin of the breaks tried.
-[The proposal to measure such a loop](../../docs/proposals/loops_inside_blocks.md)
-gives the other breaks and the figures after layout. The spec judges the loop by
-the common mode's settling after a kick instead, which reads the loop as it is.
-
-To regenerate them, take the deck that Ledare compiles for the `open_loop`
-measurement: the follower with the outputs where they idle, at tt (gf180mcuD's
-`typical`, with `res_typical` and `mimcap_typical`), 27 °C and the nominal
-supply. Its session requests are those of
-`//blocks/fd_ota:fd_ota_<pdk>_simulations_plan_0`, built with
-`--remote_download_outputs=all`. Keep its circuit and that point's `alter`
-lines, then:
-
-- set `VVAC`'s AC to 0, so that no differential drive mixes in;
-- through `vcm`: give `VVCM` 1 V of AC, run `op` and `ac dec 40 1 10e9`, and
-  read T / (1 - T) of the outputs' mean, `(v(outp)+v(outn))/2`: its dB at 1 Hz,
-  where it crosses 0 dB, and 180 degrees plus its phase there;
-- broken at M11's gate, with `VVCM`'s AC 0 as well: in the block's subcircuit,
-  move M11's gate from `cm` to a net of its own, `bx`. Bring `cm` and `bx` out
-  as ports, onto the testbench's nets `by` and `bx`, and add
-  `VINJ bx by DC 0 AC 1` and `IINJ 0 bx DC 0 AC 0`. Run the same analyses.
-  Middlebrook's loop gain is `-v(by)/v(bx)` of this run;
-- for Tian's, run again with `VINJ`'s AC 0 and `IINJ`'s 1. Of `v(bx)` and
-  `i(VINJ)`, take v_V and i_V from the first run and v_I and i_I from the
-  second. The loop gain is S / (1 − S), where S = v_V + i_I + 2 (i_V v_I − v_V
-  i_I).
 
 Its own requirements (`requirements/<pdk>.txtpb`):
 
@@ -243,6 +196,11 @@ Its own requirements (`requirements/<pdk>.txtpb`):
   the converter has no power budget that gives a fully differential stage its
   share. It is more than the single-ended stage's budget in `SAR_ADC`: two
   outputs each drive an array at the stage's speed.
+- `min_common_mode_phase_margin`: the CMFB loop's least phase margin, apart from
+  `min_phase_margin`, the differential loop's, which `SAR_ADC` states: 38
+  degrees on gf180mcuD and 30 on sky130A, in both layouts' files, a guard just
+  below the worst that the block takes after layout (see
+  [The CMFB loop's phase margin](#the-cmfb-loops-phase-margin)).
 - `max_area`: what each framed subcell layout took when its limit was set, with
   a quarter more, as no floorplan gives the stage room: `14,759` and
   `21,602 µm²` for `fd_ota` (`11,806.9 µm²` on sky130A after the M16/M10
@@ -283,11 +241,14 @@ part of the tail, M16, beside M5's fixed part: half on gf180mcuD, two thirds on
 sky130A. In hand simulations a CMFB-set tail whole, eight units of M13, put that
 node's pole at about a ninth of the PMOS's transit frequency, which left the
 loop 22 to 40 degrees of phase margin at ss and 125 C, against more than 60 with
-M16 at half. And M16 needs the range to follow what M5 can't give: on sky130A,
-at fs (slow PMOS), -40 C and 0.9 of the supply, the tail has 0.2 V, M5 falls
-short, and M16 makes up the rest, which with a third of the tail, or with the
-Miller OTA's PMOS unit, it couldn't: the tail fell short of the loads' current,
-and the outputs stayed at the supply (see [Sizing](#sizing)).
+M16 at half. Those hand simulations read the loop by a voltage injection at
+M11's gate, which reads it high: the spec's test reads less (see
+[The CMFB loop's phase margin](#the-cmfb-loops-phase-margin)). And M16 needs the
+range to follow what M5 can't give: on sky130A, at fs (slow PMOS), -40 C and 0.9
+of the supply, the tail has 0.2 V, M5 falls short, and M16 makes up the rest,
+which with a third of the tail, or with the Miller OTA's PMOS unit, it couldn't:
+the tail fell short of the loads' current, and the outputs stayed at the supply
+(see [Sizing](#sizing)).
 
 **The CMFB amplifier's own PMOS unit.** M13, M14 and M16 are units of
 `cmfb_load`, apart from the bias's unit, `bias`. M13's node carries the gates of
@@ -296,7 +257,8 @@ compensation's: where sky130A's bias unit grew to 32 um at 1 um, for the gain
 and the tail's room, M13 and M16 at that size put the pole at about 44 MHz, the
 loop's crossover, which left the loop 10 to 17 degrees of phase margin in hand
 simulations, and the common mode, kicked, never settled. At 16 um at 0.5 um the
-loop keeps 60 degrees and more. On gf180mcuD the two units are one size.
+hand simulations read 60 degrees and more, by the voltage injection that reads
+high, and the kick settles. On gf180mcuD the two units are one size.
 
 **An NMOS CMFB pair, `vcm` at 0.6 of the supply on sky130A.** sky130A's PMOS
 V_GS at the bias's density is 1.1 V at tt and 1.3 V with slow PMOS at -40 C, so
@@ -328,9 +290,10 @@ stages' sources hold their output resistance. A longer driver lost gain there.
 **The sense.** RCa and RCb load each output for the differential signal, through
 `cm`, which stands still for it, so each is about 50 kohm, well above the second
 stage's output resistance; for the common mode they carry nothing. With the CMFB
-pair's gate they make a pole at `cm`, which the CMFB pair's size keeps above the
-loop's crossover: 100 kohm with a CMFB pair twice as wide left the loop 17
-degrees in hand simulations.
+pair's gate they make a pole at `cm`: 100 kohm with a CMFB pair twice as wide
+left the loop 17 degrees in hand simulations. At 50 kohm the pole still stands
+near the crossover on sky130A, where it sets the loop's margin (see
+[The CMFB loop's phase margin](#the-cmfb-loops-phase-margin)).
 
 ## Sizing
 
@@ -407,7 +370,9 @@ sense of 100 kohm and a CMFB pair 32 um wide, the common mode, kicked, took up
 to 98.8 ns to settle, against 50, and ended up to 8.3 mV from where it stood,
 against 2.3 mV. The CMFB amplifier's own unit, `cmfb_load`, at 16 um at 0.5 um,
 a sense of 45 um and a CMFB pair 16 um wide gave the loop 64 to 79 degrees of
-phase margin in hand simulations at the corners, and the figures below.
+phase margin in hand simulations at the corners, by the voltage injection that
+reads it high, and the figures below; the spec's test reads 39.5 degrees at
+worst (see [The CMFB loop's phase margin](#the-cmfb-loops-phase-margin)).
 
 **What ngspice's error line stopped.** Some sky130A variants gave no result,
 and, at the parameter file's sizes, two Monte Carlo sessions of the spec's
@@ -471,6 +436,7 @@ worst over its conditions, against each limit:
 | Where a step ends, from the full scale's end | 0.79 mV | 0.84 mV | at most 1.45 / 0.95 mV |
 | Common mode's settling after a kick | 20.4 ns | 30.8 ns | at most 50 ns |
 | Where it ends, from where it stood | under 1 uV | under 1 uV | at most 1.77 / 1.14 mV |
+| CMFB loop's phase margin | 57.0 deg | 39.5 deg | at least 38 / 30 deg |
 | Each output's mean, room within the range less the allocation | 293 mV | 18.3 mV | at least 0 |
 | Each output, 3 sigma | 38.6 mV | 25.5 mV | at most 48.3 / 33.6 mV |
 | Offset, 3 sigma | 10.9 mV | 8.27 mV | at most 16.5 / 10.8 mV |
@@ -514,6 +480,116 @@ bazel run //scratch/sweeps/fd_ota:gf180mcuD_table -- --events=/tmp/fd_ota.json \
 
 A grid's variants are relative to the parameter files at the time, so rerun
 after a change of them they sweep about the new sizes.
+
+## The CMFB loop's phase margin
+
+The spec's `common_mode_loop_gain` reads the CMFB loop's phase margin, broken at
+M11's gate, at all 225 conditions before layout and after it. The worst of them,
+measured on 2026-12-11 when the guard was set, at the parameter files' sizes
+then; [Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)
+gives the current figures:
+
+|  | gf180mcuD | sky130A |
+| -- | -- | -- |
+| Before layout, either layout | 57.0 deg (ss, ll, 125 °C, 3.63 V) | 39.5 deg (fs, hl, 27 °C, 1.95 V) |
+| `fd_ota` after layout | 43.4 deg (ff, hl, -40 °C, 3.63 V) | 33.3 deg (fs, hl, 125 °C, 1.95 V) |
+| `fd_ota_top_to_bottom` after layout | 39.8 deg (ff, hl, -40 °C, 3.63 V) | 31.4 deg (fs, hl, 125 °C, 1.95 V) |
+| `min_common_mode_phase_margin` | 38 deg | 30 deg |
+
+**A guard, not the design target.** The stage's goal for the loop is 60 degrees,
+as for the differential loop, and the loop misses it: before layout at 43 of
+gf180mcuD's 225 conditions and at every one of sky130A's, and after layout at
+every condition on both. The requirement stands just below the worst after
+layout, the top-to-bottom layout's on each PDK, so that a change that takes the
+worst below it fails the spec: 1.8 degrees lower on gf180mcuD and 1.4 on
+sky130A. Meeting 60 degrees is left to a redesign of the CMFB loop. The kick,
+`common_mode_loop`, passes throughout.
+
+**What sets the margin.** The loop's dominant pole is the Miller capacitors', as
+the differential loop's is, and it crosses over at 25 to 60 MHz, where poles of
+its own take the phase. Each figure below is of a worst condition, read at the
+crossover from each node's AC voltage in the break's voltage run, or as the
+margin moves when one element of the deck changes:
+
+- **sky130A, before layout: the sense's pole.** RCa and RCb, 25 kohm in parallel
+  from `cm`, load M11's gate, 16 um at 1 um. A tenth of their resistance lifts
+  the worst condition from 39.5 to 60.2 deg. Holding `nbias` still at AC moves
+  it by under a degree.
+- **gf180mcuD: M13's diode node,** which carries M13's gate and M16's four
+  units: it lags 18 deg at the crossover before layout and 26 deg after. The
+  sense's pole takes 4.6 deg there. The second loop through `nbias` adds to the
+  margin at M11's gate: held still, the worst before layout falls from 57.0 to
+  49.6 deg.
+- **After layout: the wiring's capacitance** on `cm` and on `cmfb` adds to both
+  poles, and a low capacitor corner raises the crossover. On sky130A's
+  top-to-bottom layout at its worst, M13's node lags 20 deg and the sense 22 deg
+  in the voltage run, and M11's gate, whose admittance the break reads, takes a
+  further 7 deg from Tian's reading against Middlebrook's.
+
+**Each lever runs into another limit.**
+
+- **The loop's transconductance,** M16's units times the CMFB pair's. Each
+  output's spread at the full scale's ends is mostly the mirrors' current
+  mismatch, the loads against M10, M5 against M8 and M16 against M13, which the
+  loop takes up, over that transconductance. Lowering it, by fewer M16 units or
+  a smaller or less inverted CMFB pair, lowers the crossover and raises the
+  margin, but raises the spread. On sky130A every sizing that the sweep below
+  found above 60 degrees takes it past `max_output_3sigma`, by 1 to 22 mV. On
+  gf180mcuD one passes before layout, 68.4 deg at 46.0 of 48.3 mV, but it needs
+  the NMOS unit drawn again in two fingers, and estimated after layout it reads
+  57.2 deg even with the sense capacitors below. Shrinking the CMFB pair or the
+  CMFB load at the same W/L, for less capacitance, raises their own mismatch,
+  which the spread takes too.
+- **A capacitor across each sense resistor,** a zero against the sense's pole,
+  loads each output for the differential signal, as `cm` stands still for it. 50
+  fF lowers the differential loop's worst at idle after layout,
+  `frequency_response`'s, from 60.97 to 60.17 deg on sky130A's top-to-bottom
+  layout and from 60.66 to 60.17 deg on gf180mcuD's left-to-right one, so
+  `min_phase_margin` leaves at most about 50 fF. `output_swing`'s margin, at the
+  full scale's ends, starts 0.04 to 0.06 deg lower and wasn't read with the
+  capacitor, so even 50 fF isn't shown to keep it. Alone, 50 fF lifts the CMFB
+  loop's worst after layout to 43.0 and 45.4 deg on sky130A (top to bottom, left
+  to right) and to 45.7 and 49.5 deg on gf180mcuD.
+- **A smaller sense resistance** moves its pole up, but loads each output
+  resistively for the differential signal: half of it costs about 3.5 dB of DC
+  gain, nearly all that sky130A has above its 60.2 dB.
+
+**The best sizings found.** A sweep before layout (`ledare_sweep`,
+`layout = False`) of the CMFB amplifier's sizes, with the tests that they move,
+each figure the worst over the spec's conditions, `!n` failing at `n`. The
+kick's settling is held to 50 ns, each output's 3 sigma to 33.6 mV on sky130A
+and 48.3 mV on gf180mcuD, and the supply current to 616 and 792 uA:
+
+| sky130A | CMFB phase margin | Each output, 3 sigma | Kick's settling | Supply current |
+| -- | -- | -- | -- | -- |
+| The parameter files' sizes | 39.5 deg!225 | 25.5 mV | 30.8 ns | 559 uA |
+| CMFB tail 3 units, M16 2, M5 3 | 56.9 deg!36 | 36.4 mV!1 | 17.7 ns | 578 uA |
+| The same, CMFB pair 8 um at 0.5 um | 69.9 deg | 34.6 mV!2 | 16.8 ns | 578 uA |
+| The same, CMFB load 16 um at 0.35 um | 71.7 deg | 52.1 mV!45 | 17.0 ns | 578 uA |
+| The same, CMFB load 8 um at 0.35 um | 72.9 deg | 55.4 mV!45 | 17.2 ns | 578 uA |
+| CMFB tail 3, M16 2, M5 3, CMFB pair 4 um at 0.5 um | 75.7 deg | 43.7 mV!45 | 18.4 ns | 578 uA |
+| CMFB pair 8 um at 0.5 um, CMFB load 16 um at 0.35 um | 58.6 deg!10 | 42.7 mV!39 | 15.3 ns | 559 uA |
+
+| gf180mcuD | CMFB phase margin | Each output, 3 sigma | Kick's settling | Supply current |
+| -- | -- | -- | -- | -- |
+| The parameter files' sizes | 57.0 deg!43 | 38.6 mV | 20.4 ns | 761 uA |
+| CMFB tail 3 units, M16 2, M5 5 | 71.5 deg | 56.1 mV!45 | 20.9 ns | 782 uA |
+| The same, CMFB pair 8 um at 0.56 um | 68.4 deg | 46.0 mV | 17.8 ns | 782 uA |
+| The same, CMFB pair 4 um at 0.56 um | 74.7 deg | 65.1 mV!45 | 21.9 ns | 782 uA |
+| The same, CMFB pair 4 um at 1 um | 77.7 deg | 80.1 mV!45 | 25.5 ns | 782 uA |
+
+Three of sky130A's variants also fail each output's mean, at 2 to 8 conditions.
+The best of each PDK, the CMFB pair shortened with the tail's new split, was
+estimated after layout on the top-to-bottom layouts' extractions, the devices
+resized in place rather than drawn again, with 50 fF across each sense resistor,
+at all 225 conditions: 61.6 deg on sky130A, whose spread already fails before
+layout, and 57.2 deg on gf180mcuD. A CMFB tail of three units doesn't draw on
+gf180mcuD either, as its NMOS unit is one finger and a row splits a device's
+fingers evenly between its places. So no sizing found meets 60 degrees at every
+condition after layout while keeping the spread, the differential loop's margin
+and the gain; a redesign of the CMFB loop starts from the sense's pole and M13's
+node, each loaded by wiring after layout, against the spread that the loop's
+transconductance sets and the differential loop that shares the outputs.
 
 ## Matching
 
@@ -684,7 +760,7 @@ Measured bounding boxes (`fd_ota_layout_golden.txtpb`):
 
 DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
 mismatches on both PDKs, zero fill-caused exceptions), and sign-off pass on both
-PDKs. After layout, all 31 spec expectations pass on both PDKs (`gf180mcuD` over
+PDKs. After layout, all 32 spec expectations pass on both PDKs (`gf180mcuD` over
 the full 225-condition grid; `sky130A` over all 225 AC / 45 DC-MC conditions and
 a 25-condition `after_layout` subset on `slewing` and `common_mode_loop`, with
 ngspice's discarded-iterate error deferral, #372, without which
@@ -703,6 +779,7 @@ ngspice's discarded-iterate error deferral, #372, without which
 | Where a step ends, from the full scale's end | 0.89 mV | 0.86 mV | at most 1.45 / 0.95 mV |
 | Common mode's settling after a kick | 33.08 ns | 40.23 ns | at most 50 ns |
 | Common mode's return from idle | under 1 uV | 0.03 mV | at most 1.77 / 1.14 mV |
+| CMFB loop's phase margin | 43.39 deg | 33.31 deg | at least 38 / 30 deg |
 | Each output's mean, room within range less 3 sigma | 229.8 mV | 12.0 mV | at least 0 |
 | Each output, 3 sigma (95 % bound) | 40.51 mV | 25.45 mV | at most 48.3 / 33.6 mV |
 | Offset, 3 sigma (95 % bound) | 11.29 mV | 8.26 mV | at most 16.5 / 10.8 mV |
@@ -900,8 +977,8 @@ Measured bounding boxes (`fd_ota_top_to_bottom_layout_golden.txtpb`):
 
 DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
 mismatches on both PDKs, zero fill-caused exceptions), sign-off, and pre-layout
-specs (all 30 checked expectations on both PDKs; `area` runs only after layout)
-pass on both PDKs. After layout, all 31 spec expectations pass on both PDKs
+specs (all 31 checked expectations on both PDKs; `area` runs only after layout)
+pass on both PDKs. After layout, all 32 spec expectations pass on both PDKs
 (`gf180mcuD` over the full 225-condition grid; `sky130A` over all 225 AC / 45
 DC-MC conditions and the 25-condition `after_layout` subset on `slewing` and
 `common_mode_loop`, with ngspice's discarded-iterate error deferral, #372,
@@ -921,6 +998,7 @@ discarded-iterate `res_high_po` line):
 | Where a step ends, from the full scale's end | 0.90 mV | 0.83 mV | at most 1.45 / 0.95 mV |
 | Common mode's settling after a kick | 36.93 ns | 48.28 ns | at most 50 ns |
 | Common mode's return from idle | 0.01 mV | 0.05 mV | at most 1.77 / 1.14 mV |
+| CMFB loop's phase margin | 39.78 deg | 31.37 deg | at least 38 / 30 deg |
 | Each output's mean, room within range less 3 sigma | 245.0 mV | 13.1 mV | at least 0 |
 | Each output, 3 sigma (95 % bound) | 40.11 mV | 26.11 mV | at most 48.3 / 33.6 mV |
 | Offset, 3 sigma (95 % bound) | 11.29 mV | 8.27 mV | at most 16.5 / 10.8 mV |

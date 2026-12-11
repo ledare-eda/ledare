@@ -305,14 +305,34 @@ spec(
                 ),
             ],
             doc = """
-                The CMFB loop's stability, against a disturbance of the common mode alone: a kick of
+                The common mode's return after a disturbance of the common mode alone: a kick of
                 both outputs the same way, a plate's step through a quarter of each one's load, each
                 way, as the DAC's switching kicks its arrays. From the settling time on, the common
                 mode stays within half an LSB of the full scale of where it stood. A loop that rang,
-                or was slow, would not. The spec doesn't measure the loop's phase margin, because
-                LoopGain reads a net of its fixture and this loop is closed inside the block,
-                through `cm`, which no fixture reaches (README.md, "Spec", gives voltage-injection
-                estimates of it from hand simulations).
+                or was slow, would not, and neither would a tail that slewed too long. It is a
+                requirement of its own, beside common_mode_loop_gain: a phase margin bounds neither
+                the large signal's settling nor M16's current while it slews.
+            """,
+        ),
+        "common_mode_loop_gain": test(
+            conditions = pvt * passive_corners(),
+            measures = [cmfb := bench().cmfb_loop],
+            expect = [
+                at_least(
+                    cmfb.phase_margin,
+                    r().min_common_mode_phase_margin,
+                    label = "common_mode_phase_margin",
+                    doc = """
+                        Held to a guard against regressions, just below the worst that the block
+                        takes after layout, not to the stage's 60 degrees, which the CMFB loop
+                        misses (README.md, "The CMFB loop's phase margin").
+                    """,
+                ),
+            ],
+            doc = """
+                The CMFB loop's phase margin, broken at the CMFB pair's gate on cm, with the outputs
+                where they idle, at every MOSFET and passive corner, temperature and supply, as
+                frequency_response reads the differential loop's.
             """,
         ),
         "offset": test(
