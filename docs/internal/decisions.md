@@ -180,10 +180,12 @@ blocks. A block's stick diagram is no Python either: a `.stk` file, which people
 and agents read and write and Stick's front end, in Rust, types and checks. A
 drawn schematic's file, a diagram, a bench and a spec are written in Python's
 syntax, with none of Python's meaning. Measurement types stay a user-facing
-Python API, which a user writes without compiling code: what has to be exact and
-is the same for every type, as a loop's break and Tian's combination of its two
-runs, is the framework's, in Rust, and a type's Python turns what the framework
-gives into figures. [Details](decisions/blocks.md#all-blocks);
+Python API, which a user writes without compiling code. The framework takes on
+part of a measurement only for a reason of that measurement's own, not to make a
+type's Python smaller: a loop's break runs both injections in one simulation,
+and Tian's combination of them is exact arithmetic beside the cut, tested once
+in Rust, so the framework returns T and BrokenLoopGain's Python turns it into
+figures. [Details](decisions/blocks.md#all-blocks);
 [measurement types](decisions/specs.md#measurement-types), "A measurement type
 is a program of its own, ..."; [scripts](decisions/schematics.md#scripts), "A
 schematic in code is a script, ...", "Python reads a block's generator from its

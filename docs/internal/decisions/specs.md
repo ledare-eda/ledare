@@ -2590,26 +2590,27 @@ Bazel actions with protos in and out, as the runner's work is declared today
 (proposals/done/measurements.md, "The runner, in Rust from the start").
 Measurement types stay the user-facing Python API, which a user writes without
 compiling code, by the user's decision of 2026-12-10
-(proposals/done/loops_inside_blocks.md, decision 5): what has to be exact and is
-the same for every type, as the two injections at a break and Tian's combination
-of them, is the framework's, in Rust, and a type's Python turns what the
-framework gives into figures, as BrokenLoopGain does. A plan's request holds the
-instance's parameters, packed by their type's name, and its fixture's name, of
-the fixture views (`Requests.views`, built by the runner with top-module nets,
-ground, voltage sources and resolved probes) that the requests' file holds once
-each, as a Monte Carlo population's samples measure on one; its response holds
-what the type planned as data (`Planned.plans`, each a `Simulation` of analyses,
-probes and drives) and of a search its state, compiling nothing. The runner
-gathers each type's round's plans, each call's against its separate
-`CompileInputs` file (holding full `Fixture`s, per-call
-`(id, fixture, condition)` entries and the block's choices of the simulator's
-estimates — never passed to any type's program), into the stage's file of
-simulations, passing `done` and `error` responses through, which the stage's
-compile action compiles with the PDK's compile program, so that solver actions
-run as they do and compilation is cached apart from each type's calls
-(proposals/done/measurement_api.md, steps 1, 3 and 4;
-proposals/done/pdk_packages.md, step 6); a simulation that doesn't compile fails
-the round in the compile program's words, naming its call
+(proposals/done/loops_inside_blocks.md, decision 5). The framework takes on part
+of a measurement only for a reason of that measurement's own, not to make a
+type's Python smaller (decision 8): a break's two injections run in one
+simulation, and Tian's combination of them is exact arithmetic beside the cut,
+tested once in Rust, so the framework returns T and BrokenLoopGain's Python
+turns it into figures. A plan's request holds the instance's parameters, packed
+by their type's name, and its fixture's name, of the fixture views
+(`Requests.views`, built by the runner with top-module nets, ground, voltage
+sources and resolved probes) that the requests' file holds once each, as a Monte
+Carlo population's samples measure on one; its response holds what the type
+planned as data (`Planned.plans`, each a `Simulation` of analyses, probes and
+drives) and of a search its state, compiling nothing. The runner gathers each
+type's round's plans, each call's against its separate `CompileInputs` file
+(holding full `Fixture`s, per-call `(id, fixture, condition)` entries and the
+block's choices of the simulator's estimates — never passed to any type's
+program), into the stage's file of simulations, passing `done` and `error`
+responses through, which the stage's compile action compiles with the PDK's
+compile program, so that solver actions run as they do and compilation is cached
+apart from each type's calls (proposals/done/measurement_api.md, steps 1, 3 and
+4; proposals/done/pdk_packages.md, step 6); a simulation that doesn't compile
+fails the round in the compile program's words, naming its call
 (ledare/toolbox/ngspice/docs/decisions.md, "The compile program compiles a
 stage's file of simulations, ..."). In-process callers
 (`ledare/spec/data_run.py` and `ledare/spec/measurements/framework/measured.py`)
@@ -2955,61 +2956,64 @@ reader of memory holding the first run's sweep alone. `Result.broken` reads it,
 aren't one a point of its plot refused as it is made; and two results compare
 its values bit for bit, as they compare a plot's, not as protobuf compares the
 message's doubles (`_computed`; proposals/done/loops_inside_blocks.md, step 2).
-*Rejected:* the value fields kept for the in-process callers (the reader of
-memory serves them, holding the vectors that their results name as the values in
-the requests did; the fields would have kept the message a store for waveforms
-that no build uses, two forms that every reader handles and every test holds
-alike, and the runner a second decoder, `Form::Values`, for them alone); the
-value fields kept for tests that build results by hand (`analysis_result` serves
-them, of plots that a type's program reads as it reads a simulation's, in the
-test's process and in a program alike); the value fields deleted with their
-numbers free to reuse (a message that an older Ledare wrote would read its
-values as whatever field took their numbers); a series that carries a reserved
-field beside its vector accepted, the field refused only where the vector is
-missing, as no Ledare wrote both (it would read the plot's values in place of
-the ones that it carries, and compare unequal to a result of the same values
-that carries none); `Series.vector` of implicit presence (a request's bytes
-would lose the first vector's number, and a series that names none would read as
-one of the first vector); the callers' temporary directories kept until the
-extractions, for a reader of files (every session of a batch, a search's every
-stage's, on disk at once, where the vectors that the results name are what is
-read); a reader of memory for the test facade (its results cross a process
-boundary inside a request, which a program reads of files alone); a separate
-`MemoryPlots`-based synthetic helper alongside a file-based one for subprocess
-tests (two public APIs for a type's author to choose between, where the single
-Rust-writer-backed `analysis_result` serves both in-process and subprocess tests
-identically at negligible cost); writing synthetic plots via
-`session_testing.write_session` and `waveforms_from_raw` (spawns a subprocess
-per plot, adding avoidable wall time to tests that construct dozens of synthetic
-transients, and round-trips through ngspice raw format); dotted probe path
-strings on `analysis_result` (ambiguous between a nested instance
-`("DUT", "X1", "mid")` and a dotted net name `("DUT", "X1.mid")`); writing
-synthetic plot files directly into `<kept>/<session>/` without staging (leaves a
-window where a concurrent reader or failed write could expose an incomplete
-session); the reader of memory in Python (the same lines in the language that
-the repository moves away from, and the file reader's refusals' words a second
-time); one reader of memory for all of a call's stages (a search's earlier
-stages' vectors held until its extraction); a kept session reused by its
-request's digest (the digest that a plan records holds neither the models' root
-nor the deck as it is simulated: one deck simulated with two models' roots, of a
-source of 1 V and of 2 V, read 1 V of both, and a deck changed to text that
-ngspice refuses under its plan's digest read the old result, where each fails or
-reads its own simulated afresh; and the read-back was held only of the first),
-and so a session written in a directory of its own and moved into place, of
-which a second write of the request was dropped; the kept directories made once
-of each first use (`functools.cache`, which two first uses at once each run, so
-that one simulated into directories that the other's reader wasn't given); the
-vectors read of the plot opened again after the decoder had found their
-positions (of directories read by copies, a plot replaced between of the same
-points and reordered vectors gave another vector silently); T written into a
-plot of the runner's own, which the result names as it names the solver's (a
-plot that no solver wrote: the runner's actions that write requests would write
-a results directory of a set of their own, which every type's program and view
-action would be given beside the solver's, and the in-process callers' reader of
-memory would hold a vector of no plot, for a series that fits in a request many
-times over); the two runs' vectors named and T computed by the type (the user's
-decision 8 of 2026-12-10: the arithmetic that has to be exact is tested once, in
-Rust, beside the break).
+*Rejected:* T in a plot of the runner's own, which the result would name as it
+names the solver's (no solver would have written it; it would sit in a results
+directory of the runner's actions, given to every type's program and view; and
+the in-process callers' reader of memory would hold a vector of no plot); the
+value fields kept for the in-process callers (the reader of memory serves them,
+holding the vectors that their results name as the values in the requests did;
+the fields would have kept the message a store for waveforms that no build uses,
+two forms that every reader handles and every test holds alike, and the runner a
+second decoder, `Form::Values`, for them alone); the value fields kept for tests
+that build results by hand (`analysis_result` serves them, of plots that a
+type's program reads as it reads a simulation's, in the test's process and in a
+program alike); the value fields deleted with their numbers free to reuse (a
+message that an older Ledare wrote would read its values as whatever field took
+their numbers); a series that carries a reserved field beside its vector
+accepted, the field refused only where the vector is missing, as no Ledare wrote
+both (it would read the plot's values in place of the ones that it carries, and
+compare unequal to a result of the same values that carries none);
+`Series.vector` of implicit presence (a request's bytes would lose the first
+vector's number, and a series that names none would read as one of the first
+vector); the callers' temporary directories kept until the extractions, for a
+reader of files (every session of a batch, a search's every stage's, on disk at
+once, where the vectors that the results name are what is read); a reader of
+memory for the test facade (its results cross a process boundary inside a
+request, which a program reads of files alone); a separate `MemoryPlots`-based
+synthetic helper alongside a file-based one for subprocess tests (two public
+APIs for a type's author to choose between, where the single Rust-writer-backed
+`analysis_result` serves both in-process and subprocess tests identically at
+negligible cost); writing synthetic plots via `session_testing.write_session`
+and `waveforms_from_raw` (spawns a subprocess per plot, adding avoidable wall
+time to tests that construct dozens of synthetic transients, and round-trips
+through ngspice raw format); dotted probe path strings on `analysis_result`
+(ambiguous between a nested instance `("DUT", "X1", "mid")` and a dotted net
+name `("DUT", "X1.mid")`); writing synthetic plot files directly into
+`<kept>/<session>/` without staging (leaves a window where a concurrent reader
+or failed write could expose an incomplete session); the reader of memory in
+Python (the same lines in the language that the repository moves away from, and
+the file reader's refusals' words a second time); one reader of memory for all
+of a call's stages (a search's earlier stages' vectors held until its
+extraction); a kept session reused by its request's digest (the digest that a
+plan records holds neither the models' root nor the deck as it is simulated: one
+deck simulated with two models' roots, of a source of 1 V and of 2 V, read 1 V
+of both, and a deck changed to text that ngspice refuses under its plan's digest
+read the old result, where each fails or reads its own simulated afresh; and the
+read-back was held only of the first), and so a session written in a directory
+of its own and moved into place, of which a second write of the request was
+dropped; the kept directories made once of each first use (`functools.cache`,
+which two first uses at once each run, so that one simulated into directories
+that the other's reader wasn't given); the vectors read of the plot opened again
+after the decoder had found their positions (of directories read by copies, a
+plot replaced between of the same points and reordered vectors gave another
+vector silently); T written into a plot of the runner's own, which the result
+names as it names the solver's (a plot that no solver wrote: the runner's
+actions that write requests would write a results directory of a set of their
+own, which every type's program and view action would be given beside the
+solver's, and the in-process callers' reader of memory would hold a vector of no
+plot, for a series that fits in a request many times over); the two runs'
+vectors named and T computed by the type (the user's decision 8 of 2026-12-10:
+the arithmetic that has to be exact is tested once, in Rust, beside the break).
 
 **The measurement API is the package `ledare/spec/measurements`, self-contained
 and public: its Python uses nothing of Ledare's but generated messages, the

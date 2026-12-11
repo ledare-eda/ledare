@@ -841,7 +841,8 @@ Read on main at 6ee5699d2.
 ## Steps
 
 The work landed as changes for review in an order that kept every test passing.
-No spec used the type before step 4.
+Step 2's public API spec, `looped_follower`, was the type's first spec, and step
+4's was the first block's.
 
 1. **The role, the break before layout, and T.** Built on 2026-12-10.
    - `ledare.Terminal` in roles.proto, and the checker's recognition of it.
@@ -959,7 +960,8 @@ words:
   - its name, by the user's decision;
   - the rejected alternatives under [Not proposed](#not-proposed).
 - "A request of a type's calls has one form of a result, ...": T's home, a
-  computed series in the result or a plot that the runner writes (1).
+  computed series in the result, `AnalysisResult.broken`, not a plot that the
+  runner writes (1).
 
 In
 [decisions/netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md),
