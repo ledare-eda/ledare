@@ -349,6 +349,7 @@ impl CompiledAndSolved {
             simulations: vec![self.simulations_path.clone()],
             results: self.results.clone(),
             compile_inputs: Vec::new(),
+            failed: BTreeMap::new(),
         }
     }
 
