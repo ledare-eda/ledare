@@ -456,8 +456,9 @@ look(
   device, joined by a slash, then the device's name and the terminal's, joined
   by a dot, `DUT/X1/M3.g`. A look meters a MOSFET's `d`, `g`, `s` and `b`, a PDK
   resistor's `a`, `b` and `body`, and a PDK capacitor's `a` and `b`; any other
-  device's terminal is refused when the pool plans, as `<name>_check` shows.
-  `v("DUT/M1.d")` stays the net that the schematic names after the pin.
+  device's terminal is refused when the pool plans, before layout and after it,
+  as `<name>_check` shows of the schematic. `v("DUT/M1.d")` stays the net that
+  the schematic names after the pin.
 
 - **A meter is a source of 0 V in the testbench.** The deck moves each pin that
   makes up the terminal onto a node of its own and joins it to the node that it
@@ -515,12 +516,13 @@ look(
   under their own names.
 
 - **A query of the look's own of the bias point refuses a terminal's current**,
-  as it plans no meter: a meter carries the node that its pin was on up to the
-  testbench, out of the block's nets by which a query of the bias point finds
-  its terms, so the capture of a metered deck would lack them. An activity's
-  query of the bias point reads the meters' currents that its pool publishes. A
-  noise analysis's plots have no table, as of any term
-  ([Which plots](#which-plots)).
+  as it plans no meter: a meter can carry an internal node of the block, the one
+  that its pin was on, up to the testbench, out of the block's nets by which a
+  query of the bias point finds its terms, so the capture of a metered deck
+  could lack them. A pin on a port of the block carries nothing up, as the
+  port's net is the testbench's already. An activity's query of the bias point
+  reads the meters' currents that its pool publishes. A noise analysis's plots
+  have no table, as of any term ([Which plots](#which-plots)).
 
 ### An instance of the look's own
 

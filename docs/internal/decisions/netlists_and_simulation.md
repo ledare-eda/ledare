@@ -627,7 +627,9 @@ simulator's compile program meters them on the driven fixture's copy
 - **The pins.** The terminal is found by the walk that a break's shares
   (ledare/sim/compile/terminal.rs, `metered_with`), with the meter's rules,
   which refuse any other kind of device and any other terminal;
-  `spec_runner plan` walks each so before any type runs. A schematic device is
+  `spec_runner plan` walks each so before any type runs, before layout and after
+  it, where it walks an extracted block's source schematic, so that the compile
+  program refuses only what the extraction decides, below. A schematic device is
   one card, its fingers `nf` and its units `m` with it, so one pin of each
   terminal; under a gradient the netlister's `_f<i>` cards share that pin's
   node, so that its meter meters their sum, and no look plans a gradient. Inside

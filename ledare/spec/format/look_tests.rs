@@ -908,7 +908,7 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
             PLANS
         ),
         [
-            "look:3:60: i(\"DUT/M1.d\") reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter carries its pin's node up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point"
+            "look:3:60: i(\"DUT/M1.d\") reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point"
         ]
     );
     assert_eq!(

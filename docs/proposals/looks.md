@@ -642,13 +642,14 @@ currents.
   (decisions/netlists_and_simulation.md, "A break moves a device's terminal onto
   a node of its own, ..."). The meter is placed on the schematic device's
   terminal before the writer expands a device under a gradient into its `_f<i>`
-  cards, which then draw through that one connection, each through its own
-  gate-shift source under a threshold gradient. Each module on the path gains
-  each pin's node and, where it isn't a port already, the node that the pin was
-  on, as ports, in a copy of the module named by its content, so that no
-  instance off the path shares the edit; instances whose edits are the same
-  share one copy, which the break's `copied`
-  (`ledare/toolbox/ngspice/compile/adapt.rs`) refuses today. Instances' and
+  cards, which share the meter's connection; under a threshold gradient the
+  writer inserts a source in the gate's path of each finger of the gradient's
+  polarity alone. Each module on the path gains each pin's node and, where it
+  isn't a port already, the node that the pin was on, as ports, in a copy of the
+  module named by its content, so that no instance off the path shares the edit;
+  instances whose edits are the same share one copy: `copied_with`
+  (`ledare/toolbox/ngspice/compile/adapt.rs`) reuses a module of the copy's name
+  whose content matches, and refuses one whose content differs. Instances' and
   devices' names stay as they were, so a Monte Carlo sample's draws, which
   `mismatch.rs` keys by the instance path, the device, the unit and the
   parameter, are the check's. The testbench gains one 0 V source for each pin,
@@ -739,18 +740,21 @@ currents.
   breaks a loop refuses a meter, as the compile contract refuses a save there:
   its two runs quiet every other source and its result is the loop gain. A query
   of the look's own with `keep_bias_point = True` refuses it, as it plans no
-  meter: a meter carries the node that its pin was on up to the testbench, out
-  of the block's nets by which a query of the bias point finds its terms, so the
-  capture of a metered deck would lack them; an activity's query of the bias
-  point reads the meters' currents that its pool publishes, as it does today. A
-  noise analysis's plots have no table of it, as of any term
-  ([Columns](#columns)); a call's other plots have one. A terminal that can't be
-  metered is refused where it is found: before layout by `spec_runner plan`, as
-  a break's terminal is, and after layout by the compile program, whose action
-  fails with the path and the reason. A meter's vector missing from a plot fails
-  the build with the binding's or the save's words and is never a recorded
-  failure; a circuit's abort is step 12's record, its member, its seed and the
-  analyses that followed it `failed after`.
+  meter: a meter can carry an internal node of the block, the one that its pin
+  was on, up to the testbench, out of the block's nets by which a query of the
+  bias point finds its terms, so the capture of a metered deck could lack them;
+  a pin on a port of the block carries nothing up. An activity's query of the
+  bias point reads the meters' currents that its pool publishes, as it does
+  today. A noise analysis's plots have no table of it, as of any term
+  ([Columns](#columns)); a call's other plots have one. `spec_runner plan`
+  refuses a terminal's path, its device's kind and its pin's name before any
+  type runs, before layout and after it, where it walks the extracted block's
+  source schematic, as a break's terminal is; the compile program refuses what
+  the extraction alone decides, a finger's mapping and a passive after layout,
+  and its action fails with the path and the reason. A meter's vector missing
+  from a plot fails the build with the binding's or the save's words and is
+  never a recorded failure; a circuit's abort is step 12's record, its member,
+  its seed and the analyses that followed it `failed after`.
 - **A type's trap transient can ring in a terminal's current**: a capacitive
   branch's current can alternate from point to point while its node is flat, as
   ±31 µA at the inverter's NMOS gate in the research, and as `i(VVDD)` can. The

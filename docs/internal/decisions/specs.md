@@ -6789,11 +6789,12 @@ program knows, after layout of its fingers, and a type's results hold every
 probe that it is given as a voltage); the meters in the order of the columns
 (reordering a look's columns would change its requests); a meter of a test's
 pool (the check's sessions would change, and every pool simulate again); the
-bias point read with meters (a meter carries the node that its pin was on up to
-the testbench, out of the capture's nets inside the block by which a query of
-the bias point finds its terms, `Bindings.part_nets`, so that a capture of a
-metered deck lacks the block's nets that a meter touches; a query of the bias
-point reads every net of the block unmetered).
+bias point read with meters (a meter can carry an internal node of the block,
+the one that its pin was on, up to the testbench, out of the capture's nets
+inside the block by which a query of the bias point finds its terms,
+`Bindings.part_nets`, so that a capture of a metered deck lacks each internal
+net that a meter carries up, where a pin on a port of the block carries none; a
+query of the bias point reads every net of the block unmetered).
 
 **An activity's query reads the block's electromigration pool through what its
 first round publishes of its entries (`SimulationsInfo.entries`,
