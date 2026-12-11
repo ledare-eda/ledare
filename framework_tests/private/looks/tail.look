@@ -15,6 +15,15 @@ look(
                 its transient is a session that the check doesn't plan.
             """,
         ),
+        "drop": query(
+            simulate = [bench().decisions],
+            conditions = slow,
+            columns = [drop := v("outp") - v("DUT/tail")],
+            doc = """
+                How far the tail sits below an output, a column computed of the tail, which the look
+                saves for it as for a bare term: the session of tail's query.
+            """,
+        ),
         "checked": query(
             test = "decisions",
             where = slow,

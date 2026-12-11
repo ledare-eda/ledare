@@ -384,11 +384,12 @@ look(
 )
 ```
 
-- **A column saves each net inside the block that it reads**: a bare term, or
-  a term that a computed column reads, itself or through a formula,
-  `drop := v("outp") - v("DUT/tail")`
-  ([Computed columns](#computed-columns)). The nets are saved in one order,
-  whatever the columns', so reordering them solves nothing.
+- **A column saves each net inside the block that it reads**: a bare term, or a
+  term that a computed column reads, itself or through a formula,
+  `drop := v("outp") - v("DUT/tail")` ([Computed columns](#computed-columns)).
+  The nets are saved in one order, whatever the columns', so reordering them
+  solves nothing.
+
 - **Each of the query's calls' simulations saves it**, in every stage of a
   search, beside the type's probes and apart from them. The type is given what
   it is given without the save, so its figures are what they were: this call's

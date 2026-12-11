@@ -6232,8 +6232,8 @@ simulates it plans the first round of the look's own pool on the schematic alike
 (`<name>_simulations_plan_0`'s simulations), which builds the block under test
 and plans, through each type's program, and solves nothing, where the round
 draws no layout, as the spec pool's, and holds its terms and its window to it as
-a test's query's: a term inside the block is saved by its type's probe or by
-the look's save beside the probes, which the round's simulations state
+a test's query's: a term inside the block is saved by its type's probe or by the
+look's save beside the probes, which the round's simulations state
 (proposals/looks.md, step 9), and a round that saves neither, which only another
 look's pool would give, is refused, as the tables refuse it in any stage
 (`terms::unsaved`). `<name>_plan`, `manual`, lists each query's calls of the
@@ -6328,46 +6328,45 @@ a transient, an AC analysis and a DC sweep, and then each column, a bare term's
 named by its term as the look writes it without its quotes, `v(outp)`,
 `v(DUT/tail)`, `i(VDD)`, its vector as the plot stores it, found by the
 simulation's bindings in the stage's index, a fixture's net's, a voltage
-source's, a probe's by the probe as its type spells it, or a look's save's by the
-save as the look spells it (`stages::Labels`, `inside`), or of an activity's by
-what its stored entry publishes, and a computed one's by its
-label, of the vectors that it reads so (step 13; "A look's column is an
-expression over the rows of one plot, ...", above), as float64 in its unit, a
-complex vector as its two parts, in the format of a simulated plot, which
-`waveforms_write` writes; calls of one query that read one stored plot in one
-range of rows name one file where their columns read the same values alike at
-every row (step 13), and two queries never share one. A plot's table doesn't
-state the block and the PDK, as `waveforms_write` writes a plot's schema's
-metadata alone, and an edit of it would simulate every session again, as the
-kernel links it; it is deferred to step 12, which changes those files anyway. No
-row is thinned: a window keeps the solver's rows from the last at or before its
-start to the first at or after its stop, of a transient's time or an AC
-analysis's frequency, and a plot of neither, a DC sweep's or an operating
-point's, is exported whole. The action holds what the check can't, each by the
-query's name: a call that the pool didn't plan; a term that a call's simulation
-doesn't save, in any stage; a window of another axis than a plot's, or outside
-what a plot stored, with the range that it stored; a name of `named` that no
-simulation of the query's calls has, in any stage, below; and columns of calls
-that run noise alone. A query of the bias point is built since step 6 ("A look's
-query of the bias point, ...", below), a query that simulates since step 8 ("A
-query of a look's that simulates is planned in a pool of the look's own, ...",
-below), and an activity's query since step 7 ("An activity's query reads the
-block's electromigration pool through what its first round publishes of its
-entries, ...", below). The action reads the look, the bench, the spec, the
-types' descriptions and a pool's block under test, the pool's last round's plan,
-each stage's index and simulations, its results' directories and its collected
-extractions, ordered after the removal of its stale results through the last
-plan, as every reader outside a pool is, and maps each plot as the runner's
-readers do: of the spec's pool, none of a look whose target reads no spec pool,
-of the look's own, each flag `--own-...`, none of a look that plans none, and of
-the electromigration pool, each flag `--electromigration-...`, but the
-extractions, which it has none of, with what its first round published of its
-entries, none of a look that reads no activity. The tables are the target's
-declared outputs, so a build that names the look with
-`--remote_download_outputs=toplevel` downloads them and no plot or session
-result of the pool where the tables' action is a hit of the remote cache or runs
-remotely, as leg 7 of the proposal's worked exploration showed against an HTTP
-remote cache (proposals/looks.md, step 5). Where the tables' action runs
+source's, a probe's by the probe as its type spells it, or a look's save's by
+the save as the look spells it (`stages::Labels`, `inside`), or of an activity's
+by what its stored entry publishes, and a computed one's by its label, of the
+vectors that it reads so (step 13; "A look's column is an expression over the
+rows of one plot, ...", above), as float64 in its unit, a complex vector as its
+two parts, in the format of a simulated plot, which `waveforms_write` writes;
+calls of one query that read one stored plot in one range of rows name one file
+where their columns read the same values alike at every row (step 13), and two
+queries never share one. A plot's table doesn't state the block and the PDK, as
+`waveforms_write` writes a plot's schema's metadata alone, and an edit of it
+would simulate every session again, as the kernel links it; it is deferred to
+step 12, which changes those files anyway. No row is thinned: a window keeps the
+solver's rows from the last at or before its start to the first at or after its
+stop, of a transient's time or an AC analysis's frequency, and a plot of
+neither, a DC sweep's or an operating point's, is exported whole. The action
+holds what the check can't, each by the query's name: a call that the pool
+didn't plan; a term that a call's simulation doesn't save, in any stage; a
+window of another axis than a plot's, or outside what a plot stored, with the
+range that it stored; a name of `named` that no simulation of the query's calls
+has, in any stage, below; and columns of calls that run noise alone. A query of
+the bias point is built since step 6 ("A look's query of the bias point, ...",
+below), a query that simulates since step 8 ("A query of a look's that simulates
+is planned in a pool of the look's own, ...", below), and an activity's query
+since step 7 ("An activity's query reads the block's electromigration pool
+through what its first round publishes of its entries, ...", below). The action
+reads the look, the bench, the spec, the types' descriptions and a pool's block
+under test, the pool's last round's plan, each stage's index and simulations,
+its results' directories and its collected extractions, ordered after the
+removal of its stale results through the last plan, as every reader outside a
+pool is, and maps each plot as the runner's readers do: of the spec's pool, none
+of a look whose target reads no spec pool, of the look's own, each flag
+`--own-...`, none of a look that plans none, and of the electromigration pool,
+each flag `--electromigration-...`, but the extractions, which it has none of,
+with what its first round published of its entries, none of a look that reads no
+activity. The tables are the target's declared outputs, so a build that names
+the look with `--remote_download_outputs=toplevel` downloads them and no plot or
+session result of the pool where the tables' action is a hit of the remote cache
+or runs remotely, as leg 7 of the proposal's worked exploration showed against
+an HTTP remote cache (proposals/looks.md, step 5). Where the tables' action runs
 locally, as a new or edited look's first build against a cache alone does, it
 reads the pool's results' directories, plots and sessions' results among them,
 and they arrive. It also downloads what any other action that runs locally

@@ -314,9 +314,7 @@ pub fn check(
                 selected.iter().filter(|asked| asked.own == own),
                 given,
                 window,
-                |asked, call| {
-                    searches(&loaded.bench, &lowered.bench, &loaded.types, asked, call)
-                },
+                |asked, call| searches(&loaded.bench, &lowered.bench, &loaded.types, asked, call),
                 typed,
             ));
         }

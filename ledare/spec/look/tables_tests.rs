@@ -355,7 +355,11 @@ fn a_net_that_the_look_saves_is_read_by_its_own_binding() {
         }
     };
     let (tail, out) = (column("v(DUT/tail)"), column("v(out)"));
-    let drop: Vec<f64> = tail.iter().zip(&out).map(|(tail, out)| tail - out).collect();
+    let drop: Vec<f64> = tail
+        .iter()
+        .zip(&out)
+        .map(|(tail, out)| tail - out)
+        .collect();
     assert_eq!(column("drop"), drop);
     let fifths: Vec<f64> = [0.0, 1e-9, 2e-9, 3e-9, 4e-9]
         .iter()

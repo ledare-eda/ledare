@@ -9,7 +9,8 @@ look saves it. Its plan's listing shows one session, of a digest that the
 block's check doesn't plan; its tables hold the tail's column beside the
 fixture's, and the type's figures of the look's own call are the check's of
 the same call, to the bit, as are the fixture's vectors that both plots
-hold."""
+hold; and a column computed of the tail alone saves it too, in the same
+session, row by row its terms' values computed."""
 
 import sys
 import unittest
@@ -37,19 +38,23 @@ class TailTest(unittest.TestCase):
 
     def test_the_plan_shows_one_session_that_the_check_doesnt_plan(self) -> None:
         lines = self.listing()
-        # Of the two queries' calls, the look's own alone saves the tail.
+        # Of the queries' calls, the look's own save the tail, a bare
+        # term's and a computed column's alike, and the check's doesn't.
         saving = [
             line
             for line in lines
             if line.startswith("      simulation ") and "the look saves" in line
         ]
-        self.assertEqual(len(saving), 1, lines)
-        self.assertTrue(saving[0].endswith("; the look saves DUT/tail"), saving)
+        self.assertEqual(len(saving), 2, lines)
+        self.assertTrue(
+            all(line.endswith("; the look saves DUT/tail") for line in saving), saving
+        )
+        # One session of both, as they save the same nets.
         sessions = [line for line in lines if line.startswith("  session ")]
         self.assertEqual(len(sessions), 1, lines)
         self.assertTrue(
             sessions[0].endswith(
-                f"(ordinary), of call {OWN.strip(chr(34))}: not in the block's check's first round"
+                f"(ordinary), of calls drop/0/decisions/0, {OWN.strip(chr(34))}: not in the block's check's first round"
             ),
             sessions,
         )
@@ -80,6 +85,22 @@ class TailTest(unittest.TestCase):
             self.assertEqual(own[name], checked[name], name)
         # The tail falls when the clock rises to evaluate.
         self.assertGreater(max(own["v(DUT/tail)"]) - min(own["v(DUT/tail)"]), 0.5)
+
+    def test_a_computed_column_of_the_tail_is_its_terms_computed(self) -> None:
+        # The column computed of the saved tail, of the same session's plot,
+        # row by row what the plain terms' columns give.
+        plots = {p["call"]: p for p in DUMPS.table("plots.arrow").records()}
+        own = DUMPS.plot(plots[OWN]["file"].strip('"'))
+        computed = DUMPS.plot(plots['"drop/0/decisions/0"']["file"].strip('"'))
+        self.assertEqual(list(computed), ["time", "drop"])
+        self.assertEqual(computed["time"], own["time"])
+        self.assertEqual(
+            computed["drop"],
+            [
+                outp - tail
+                for outp, tail in zip(own["v(outp)"], own["v(DUT/tail)"], strict=True)
+            ],
+        )
 
 
 if __name__ == "__main__":
