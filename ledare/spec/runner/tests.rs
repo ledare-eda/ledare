@@ -29,7 +29,7 @@ use spec_format::{
 use crate::BlockUnderTest;
 use crate::compile;
 use crate::conditions::{Condition, gradients, monte_carlo, overridden, resolve, supply_cap};
-use crate::plan::{Check, PlannedType, checked, needs_layout, plan, simulated};
+use crate::plan::{Check, PlannedType, checked, needs_layout, plan, plan_kept, simulated};
 use crate::scope::{Messages, Scope, evaluated};
 use crate::testbench::{GROUND, built, module_hash, problems};
 
@@ -886,6 +886,38 @@ pub(crate) fn planned(
     unsimulated: &[String],
 ) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
     planned_of(BENCH, &spec_text(tests), types, stages, unsimulated)
+}
+
+/// The calls and compile inputs that `tests` plans, by the type's name, of
+/// each test that `kept` names only the samples whose seeds it lists
+/// (`plan_kept`); or why it can't.
+fn planned_kept(
+    tests: &str,
+    types: &[MeasurementType],
+    stages: u32,
+    kept: &BTreeMap<String, Vec<u32>>,
+) -> Result<BTreeMap<String, PlannedType>, Vec<String>> {
+    let pool = pool();
+    let messages = messages(&pool);
+    let bench = read_bench(BENCH).expect("the bench reads");
+    let spec = read_spec(&spec_text(tests)).expect("the spec reads");
+    let block = block();
+    plan_kept(
+        &Check {
+            bench: &bench,
+            spec: &spec,
+            bench_file: "test.bench",
+            spec_file: "test.spec",
+            pool,
+            types,
+            block: &block,
+            messages: &messages,
+            stages,
+            unsimulated: &[],
+            defers_layout: false,
+        },
+        kept,
+    )
 }
 
 /// The calls and compile inputs that the bench `bench` and the spec `spec`,
@@ -2608,6 +2640,54 @@ fn a_search_needs_its_stages_of_the_schedule() {
         ["open/0/open: probe requires 3 stages; BUILD allocates 2"]
     );
     assert!(planned(tests, &types, 3, &unsimulated).is_ok());
+}
+
+#[test]
+fn a_search_of_which_a_test_keeps_no_sample_needs_no_stages() {
+    // Of two populations of a search, the seeds that a test keeps
+    // (`plan_kept`, a look's query's `seeds`) are of the second alone: the
+    // first plans nothing and takes no stage, and the second's one sample,
+    // by its place in the population, takes the search's stages.
+    let types = [probe(true)];
+    let tests = r#""open": test(
+            measures = [
+                few := monte_carlo(bench().open_gain, samples = 3),
+                many := monte_carlo(bench().open_gain, samples = 30),
+            ],
+            expect = [at_least(few.gain, q("1 V/V"), label = "gain")],
+        ),"#;
+    let kept = |seeds: &[u32]| BTreeMap::from([("open".to_string(), seeds.to_vec())]);
+    let ids = |found: BTreeMap<String, PlannedType>| -> Vec<String> {
+        found["probe"]
+            .requests
+            .requests
+            .iter()
+            .map(|request| request.id.clone())
+            .collect()
+    };
+    let errors = planned_kept(tests, &types, 1, &kept(&[17])).expect_err("a refusal");
+    assert_eq!(
+        errors,
+        ["open/0/many: probe requires 3 stages; BUILD allocates 1"]
+    );
+    assert_eq!(
+        ids(planned_kept(tests, &types, 3, &kept(&[17])).expect("plans")),
+        ["open/0/many/16"]
+    );
+    // Seeds that neither population has plan nothing, and need no stage.
+    assert_eq!(
+        ids(planned_kept(tests, &types, 1, &kept(&[31])).expect("plans")),
+        Vec::<String>::new()
+    );
+    // A seed of both is the stages' of both.
+    let errors = planned_kept(tests, &types, 1, &kept(&[2])).expect_err("a refusal");
+    assert_eq!(
+        errors,
+        [
+            "open/0/few: probe requires 3 stages; BUILD allocates 1",
+            "open/0/many: probe requires 3 stages; BUILD allocates 1"
+        ]
+    );
 }
 
 #[test]

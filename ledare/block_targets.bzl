@@ -60,3 +60,62 @@ def electromigration_pool_name(checks):
       list the check.
     """
     return checks + "_electromigration_simulations"
+
+def schematic_circuit_name(checks):
+    """The circuit from the schematic of the checks `checks`.
+
+    Args:
+      checks: The checks' prefix, `checks_name`'s.
+
+    Returns:
+      `<checks>_schematic_circuit`, which a spec pool builds its block under
+      test of.
+    """
+    return checks + "_schematic_circuit"
+
+def layout_name(checks):
+    """The layout of the checks `checks`.
+
+    Args:
+      checks: The checks' prefix, `checks_name`'s.
+
+    Returns:
+      `<checks>_layout`, of a block with a layout alone.
+    """
+    return checks + "_layout"
+
+def extraction_name(checks):
+    """The extraction of the layout of the checks `checks`.
+
+    Args:
+      checks: The checks' prefix, `checks_name`'s.
+
+    Returns:
+      `<checks>_extraction`, of a block with a layout alone.
+    """
+    return checks + "_extraction"
+
+def lvs_report_name(checks):
+    """The LVS report of the layout of the checks `checks`.
+
+    Args:
+      checks: The checks' prefix, `checks_name`'s.
+
+    Returns:
+      `<checks>_lvs_report.binpb`, a file of the layout's LVS, of a block
+      with a layout alone.
+    """
+    return checks + "_lvs_report.binpb"
+
+def block_under_test_files_name(block):
+    """A block's or a variant's `BlockUnderTest` files, and its children's.
+
+    Args:
+      block: The name of a block's, a variant's or a sweep's variant's
+        target.
+
+    Returns:
+      `<block>_block_under_test_files`, which every block and variant
+      declares, through which a variant's child forms reach a pool.
+    """
+    return block + "_block_under_test_files"

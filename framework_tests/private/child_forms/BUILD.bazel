@@ -31,7 +31,7 @@ load("//ledare:ledare.bzl", "ledare_block", "ledare_variant", "ledare_verificati
 load("//ledare:runfiles.bzl", "LEDARE_REPOSITORY")
 load("//ledare/spec/look:look.bzl", "ledare_look")
 load("//ledare/tests:pdks.bzl", "PDK_TARGETS")
-load("//ledare/tests/look_test:look_test.bzl", "look_draws_nothing_test", "look_reaches_test", "look_reads_unspliced_test", "look_selects_tests_test")
+load("//ledare/tests/look_test:look_test.bzl", "look_draws_nothing_test", "look_own_pool_test", "look_reaches_test", "look_reads_unspliced_test", "look_selects_tests_test")
 load("//LICENSES:lint.bzl", "license_check")
 load("//tools/proto:binary_proto.bzl", "binary_proto")
 load(":pool_inspect.bzl", "pool_inspection")
@@ -154,6 +154,38 @@ look_reads_unspliced_test(
     target_under_test = ":buffer_parent_extracted_look_check",
 )
 
+# A look of the variant with a pool of its own (proposals/looks.md, step 8),
+# whose pool's first round splices the buffer's extracted netlist into its
+# block under test, as the variant's check's does: the buffer's file
+# reaches it through the variant's `buffer_parent_extracted_block_under_test_files`.
+# Its check plans no round of it, which would draw the buffer's layout.
+ledare_look(
+    name = "buffer_parent_extracted_own",
+    src = "buffer_parent_extracted_own.look",
+    block = ":buffer_parent_extracted",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+
+look_own_pool_test(
+    name = "buffer_parent_extracted_own_pool_test",
+    checked = ":buffer_parent_extracted_own_check",
+    look = "buffer_parent_extracted_own.look",
+    spliced_from = ["//blocks/buffer:buffer_gf180mcuD_postlayout_simulations_plan_0"],
+    stages = 1,
+    target_under_test = ":buffer_parent_extracted_own_check",
+)
+
+look_draws_nothing_test(
+    name = "buffer_parent_extracted_own_draws_nothing_test",
+    checked = ":buffer_parent_extracted_own_check",
+    expected = [
+        "LedareBlockUnderTest",
+        "LedareScriptCircuit",
+    ],
+    target_under_test = ":buffer_parent_extracted_own_check",
+)
+
 # Its pool before layout leaves out the tests that need the drawn layout,
 # which no check of the variant, which draws none, runs.
 look_selects_tests_test(
@@ -213,8 +245,10 @@ look_selects_tests_test(
 
 # A look after layout of the buffer, which its child is, of a query that
 # simulates alone: its target names the buffer's pool after layout, as the
-# look's own pool would read its extracted netlist, which a block without a
-# layout lacks, so that such a look fails to build, naming it.
+# look's own pool reads its extracted netlist, which a block without a layout
+# lacks, so that such a look fails to build, naming it; and its check plans
+# the look's own pool's first round on the schematic (proposals/looks.md,
+# step 8), which draws nothing.
 ledare_look(
     name = "buffer_simulated_look",
     src = "buffer_simulated.look",
@@ -239,6 +273,20 @@ look_reaches_test(
         "postlayout_pool": "//blocks/buffer:buffer_gf180mcuD_postlayout_simulations",
         "spec_pool": "//blocks/buffer:buffer_gf180mcuD_simulations",
     },
+    target_under_test = ":buffer_simulated_look_check",
+)
+
+# Nor of the look after layout of the buffer, whose check plans the look's own
+# pool's first round on the schematic, which builds the buffer's block under
+# test of its schematic's circuit and plans, through the runner, and reads
+# nothing of its layout.
+look_draws_nothing_test(
+    name = "buffer_simulated_look_draws_nothing_test",
+    checked = ":buffer_simulated_look_check",
+    expected = [
+        "LedareBlockUnderTest",
+        "LedareRunnerPlan",
+    ],
     target_under_test = ":buffer_simulated_look_check",
 )
 

@@ -23,7 +23,7 @@ load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "CHILD_FORMS", "child_forms_problem", "in_package", "layout_golden_problem", "processes_of", "written")
 load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "LedareChildBaselinesInfo", "check_layout", "check_process", "effective_child_baselines", "effective_child_block_under_test_files", "exposed_by", "format_child_forms")
-load(":block_targets.bzl", "checks_name", "electromigration_pool_name", "postlayout_pool_name", "spec_pool_name")
+load(":block_targets.bzl", "block_under_test_files_name", "checks_name", "electromigration_pool_name", "extraction_name", "layout_name", "lvs_report_name", "postlayout_pool_name", "schematic_circuit_name", "spec_pool_name")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
@@ -8654,10 +8654,10 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         pdk = pdk,
         visibility = private,
     )
-    layout = ":" + name + "_layout"
+    layout = ":" + layout_name(name)
     gds = name + ".gds"
     block_layout(
-        name = name + "_layout",
+        name = layout_name(name),
         testonly = testonly,
         block = block,
         pdk = pdk,
@@ -8765,7 +8765,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
         testonly = testonly,
         layout = layout,
         spice = name + ".spice",
-        report = name + "_lvs_report.binpb",
+        report = lvs_report_name(name),
         netgen_report = name + "_lvs.report",
         tags = built_tags,
         visibility = [Label("//framework_tests/private:__pkg__")] + private,
@@ -8774,7 +8774,7 @@ def _layout_targets(name, block, pdk, unfinished_exceptions = "", spec = True, u
     # framework_tests reads every block's extraction's typed result
     # (framework_tests/private/extraction_message_test.rs).
     layout_extraction(
-        name = name + "_extraction",
+        name = extraction_name(name),
         testonly = testonly,
         layout = layout,
         extraction = name + "_extraction.binpb",
@@ -10874,7 +10874,7 @@ def _block_checks(
     draws = layout
 
     has_child_forms = bool(child_forms)
-    splice_base = base.same_package_label(base.name + "_block_under_test_files") if (has_child_forms and base) else None
+    splice_base = base.same_package_label(block_under_test_files_name(base.name)) if (has_child_forms and base) else None
     splice_children = _children_block_under_test_files(children) if has_child_forms else None
 
     # Its cells on each process, for the blocks that place it. Manual: the
@@ -10914,10 +10914,10 @@ def _block_checks(
     # simulate a child in a stated form. Test-only, as its pools are, manual,
     # and with the block's visibility, as `name_cells` has.
     _block_under_test_files(
-        name = name + "_block_under_test_files",
+        name = block_under_test_files_name(name),
         testonly = True,
         block = block,
-        base = base.same_package_label(base.name + "_block_under_test_files") if base else None,
+        base = base.same_package_label(block_under_test_files_name(base.name)) if base else None,
         children = _children_block_under_test_files(children),
         schematic_pools = {pdk: ":" + spec_pool_name(checks_name(name, pdk)) for pdk in processes} if spec else {},
         extracted_pools = {pdk: ":" + postlayout_pool_name(checks_name(name, pdk)) for pdk in processes} if (spec and draws) else {},
@@ -10990,7 +10990,7 @@ def _block_checks(
                 visibility = visibility,
             )
         _schematic_circuit(
-            name = name + "_" + pdk + "_schematic_circuit",
+            name = schematic_circuit_name(checks_name(name, pdk)),
             testonly = testonly,
             block = block,
             pdk = pdk,
@@ -11151,14 +11151,14 @@ def _block_checks(
         # reads none of the layout, so that a layout that can't be drawn, or
         # that takes minutes to, holds none of it up, and leaves the tests
         # that need the drawn layout to the check after layout.
-        drawn_layout = ":" + name + "_" + pdk + "_layout" if draws else None
+        drawn_layout = ":" + layout_name(checks_name(name, pdk)) if draws else None
         if spec:
             reports.append(_spec_check(
                 name = checks_name(name, pdk),
                 block = block,
                 pdk = pdk,
                 shard_count = shard_count,
-                circuit = ":%s_%s_schematic_circuit" % (name, pdk),
+                circuit = ":" + schematic_circuit_name(checks_name(name, pdk)),
                 test_tags = test_tags,
                 stages = stages,
                 tests = tests,
@@ -11301,10 +11301,10 @@ def _block_checks(
                 block = block,
                 pdk = pdk,
                 shard_count = shard_count,
-                circuit = ":%s_%s_schematic_circuit" % (name, pdk),
+                circuit = ":" + schematic_circuit_name(checks_name(name, pdk)),
                 layout = drawn_layout,
-                extraction = name + "_" + pdk + "_extraction",
-                lvs = name + "_" + pdk + "_lvs_report.binpb",
+                extraction = extraction_name(checks_name(name, pdk)),
+                lvs = lvs_report_name(checks_name(name, pdk)),
                 test_tags = test_tags,
                 stages = stages,
                 tests = tests,

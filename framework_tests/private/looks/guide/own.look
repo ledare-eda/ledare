@@ -1,0 +1,22 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "warm": query(
+            simulate = [bench().decisions],
+            conditions = corners("ss") * temperatures(85) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), v("outp"), v("outn")],
+            doc = """
+                The decisions at ss, 85 degC and a common mode of 0.8 of the supply, a temperature
+                that the check's test decisions doesn't run.
+            """,
+        ),
+        "sample_17": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 30)],
+            columns = [v("inp"), v("inn"), v("outp"), v("outn")],
+            seeds = [17],
+            doc = "Monte Carlo sample 17 of the offset's 30, the only one that the pool plans.",
+        ),
+    },
+)

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! A look's tables of its test's queries (proposals/looks.md, step 4; "The
-//! tables"): a directory of Arrow IPC files, the metadata of `calls.arrow`,
+//! tables"), and of its queries that simulate, of its own pool (step 8): a
+//! directory of Arrow IPC files, the metadata of `calls.arrow`,
 //! `figures.arrow` and `plots.arrow` stating the block and the PDK. A plot's
 //! table, `plots/<n>.arrow`, states neither, as `waveforms_write` writes a
 //! plot's schema's metadata alone, and an edit of it would simulate every
@@ -10,10 +11,13 @@
 //! changes those files anyway.
 //!
 //! - `calls.arrow`, a row for each call that a query exports, keyed by the
-//!   query and the call's id, `<test>/<index>/<measure>/<sample>`: its pool
-//!   and its netlist, its test, its measure, its condition as the spec
-//!   writes it and as its pool simulated it, its seed, and its status,
-//!   `measured` or `refused`, with the error's words;
+//!   query and the call's id, `<test>/<index>/<measure>/<sample>`, or of a
+//!   query that simulates `<query>/<index>/<measure>/<sample>`, as its pool
+//!   plans it (`spec_lowered`): its pool, `spec` or the look's own, `look`,
+//!   and its netlist, its test, none of a query that simulates, its
+//!   measure, its condition as the spec or the query writes it and as its
+//!   pool simulated it, its seed, and its status, `measured` or `refused`,
+//!   with the error's words;
 //! - `figures.arrow`, a row for each field of each measured call's result,
 //!   as `spec_fields` walks it: its path as a spec writes it, its
 //!   kind, its value, a quantity's number and unit, a number, a boolean as
@@ -59,7 +63,7 @@ use pdk_rust_proto::ledare::Pdk;
 use spec_fields::leaves;
 use spec_fixtures::conditions::Condition;
 use spec_fixtures::load::Loaded;
-use spec_format::model::{Look, query};
+use spec_format::model::{Look, Spec, query};
 use spec_format::{At, Formulas};
 use spec_runner::figures::{ExpectedResults, decode_result};
 use spec_runner::results::Opened;
@@ -71,7 +75,7 @@ use waveforms_write::{Plot, Vector, write_columns};
 use crate::Fault;
 use crate::calls::{Call, Chosen, gradient};
 use crate::pool::Stored;
-use crate::terms::{Term, Window, terms, window};
+use crate::terms::{Term, Window, terms, unsaved, window};
 use bias::DeviceRow;
 
 /// A field's metadata key of its unit, as a plot's.
@@ -96,7 +100,20 @@ pub struct Given<'a> {
 struct CallRow<'c> {
     query: String,
     call: &'c Call,
+    /// Whether it is of the look's own pool.
+    own: bool,
     error: Option<String>,
+}
+
+/// What the pools that a look's queries read stored: the spec's, of its
+/// test's queries, none of a look that reads no test, and the look's own,
+/// of its queries that simulate, none of a look that plans none; and what
+/// its queries that simulate are lowered to (`spec_lowered`), whose
+/// measures declare the results that its own pool's calls extract.
+pub struct Pools<'p> {
+    pub spec: Option<Stored>,
+    pub own: Option<Stored>,
+    pub lowered: &'p Spec,
 }
 
 /// A row of `figures.arrow`.
@@ -145,15 +162,16 @@ struct Files<'o> {
     next: usize,
 }
 
-/// The tables of `look`'s queries of `loaded`'s spec's tests, `chosen`
-/// with their calls (`calls::chosen_calls`), of what the spec's pool
-/// stored, `stored`, none of a look that reads no test, written into `out`;
-/// or every fault, each at its query.
+/// The tables of `look`'s queries, `chosen` with their calls
+/// (`calls::chosen_calls`): of `loaded`'s spec's tests, of what the spec's
+/// pool stored, and of its queries that simulate, of what the look's own
+/// stored, each of `pools`, written into `out`; or every fault, each at its
+/// query.
 pub fn tables(
     look: &Look,
     loaded: &Loaded,
     chosen: &[Chosen],
-    stored: Option<&Stored>,
+    pools: &Pools,
     given: &Given,
     out: &Path,
 ) -> Result<(), Vec<Fault>> {
@@ -165,7 +183,10 @@ pub fn tables(
     let mut faults = unbuilt(look);
     let formulas =
         Formulas::of(&look.formulas, given.look_file).map_err(|why| vec![(None, why)])?;
+    // The results that each pool's calls declare: the spec's tests', and
+    // the look's own pool's, of what its queries that simulate lower to.
     let expected = ExpectedResults::from_loaded(loaded);
+    let own_expected = ExpectedResults::new(pools.lowered, &loaded.bench, &loaded.types);
     let plots = out.join("plots");
     std::fs::create_dir_all(&plots)
         .map_err(|error| vec![(None, format!("{}: {error}", plots.display()))])?;
@@ -183,18 +204,25 @@ pub fn tables(
         if !asked.query.named.is_empty() {
             continue;
         }
+        let (stored, expected) = if asked.own {
+            (pools.own.as_ref(), &own_expected)
+        } else {
+            (pools.spec.as_ref(), &expected)
+        };
         let Some(stored) = stored else {
+            let missing = if asked.own {
+                "its target plans no pool of its own: set plans = True"
+            } else {
+                "its target reads no spec pool: add \"spec\" to reads"
+            };
             faults.push((
                 At::of(&asked.query.place),
-                format!(
-                    "query {}: its target reads no spec pool: add \"spec\" to reads",
-                    asked.query.name
-                ),
+                format!("query {}: {missing}", asked.query.name),
             ));
             continue;
         };
         let found = query_rows(
-            asked, loaded, stored, given, pdk, &formulas, &expected, &mut files,
+            asked, loaded, stored, given, pdk, &formulas, expected, &mut files,
         );
         match found {
             Ok((call_rows, figure_rows, plot_rows, device_rows)) => {
@@ -238,21 +266,17 @@ pub fn tables(
     Ok(())
 }
 
-/// Each fault of a query that asks what isn't built yet: an activity's, a
-/// pool of the look's own and a simulation's name.
+/// Each fault of a query that asks what isn't built yet: an activity's and a
+/// simulation's name.
 fn unbuilt(look: &Look) -> Vec<Fault> {
     let mut faults = Vec::new();
     for asked in &look.queries {
         let place = At::of(&asked.place);
         let mut refuse = |why: &str| faults.push((place, format!("query {}: {why}", asked.name)));
-        match &asked.source {
-            Some(query::Source::Activity(_)) => refuse(
+        if let Some(query::Source::Activity(_)) = &asked.source {
+            refuse(
                 "an activity's query has no tables yet, as the electromigration pool doesn't publish which conditions each stored entry stands for (proposals/looks.md, step 7)",
-            ),
-            Some(query::Source::Simulate(_)) => refuse(
-                "a query that simulates has no tables yet, as a look has no pool of its own (proposals/looks.md, step 8)",
-            ),
-            _ => {}
+            );
         }
         if !asked.named.is_empty() {
             refuse(
@@ -263,9 +287,10 @@ fn unbuilt(look: &Look) -> Vec<Fault> {
     faults
 }
 
-/// The rows of a test's query, `asked`, of what its pool stored, `stored`,
-/// its plots' files written
-/// into `files`; or its first fault, by its name.
+/// The rows of a query, `asked`, of a test's or one that simulates, of what
+/// its pool stored, `stored`, the spec's or the look's own, whose calls'
+/// results `expected` declares, its plots' files written into `files`; or
+/// its first fault, by its name.
 #[allow(clippy::too_many_arguments)]
 fn query_rows<'c>(
     asked: &'c Chosen,
@@ -285,6 +310,10 @@ fn query_rows<'c>(
         // A where that matches no call the look's check refuses.
         return if query.r#where.as_option().is_some() {
             Ok((Vec::new(), Vec::new(), Vec::new(), Vec::new()))
+        } else if asked.own {
+            Err(vec![fault(
+                "its pool plans no call that it exports".to_string(),
+            )])
         } else {
             Err(vec![fault(format!(
                 "test {}'s pool runs no call that it exports",
@@ -332,6 +361,7 @@ fn query_rows<'c>(
         calls.push(CallRow {
             query: name.clone(),
             call,
+            own: asked.own,
             error,
         });
         let window = match window(query, &call.written, loaded, formulas, given.look_file, pdk) {
@@ -355,6 +385,7 @@ fn query_rows<'c>(
             for (stage, place, simulated) in &every {
                 let read = Reading {
                     call,
+                    own: asked.own,
                     stage: *stage,
                     place: *place,
                     simulated,
@@ -386,6 +417,7 @@ fn query_rows<'c>(
         for (stage, place, simulated) in &every {
             let read = Reading {
                 call,
+                own: asked.own,
                 stage: *stage,
                 place: *place,
                 simulated,
@@ -442,6 +474,9 @@ fn dut_of(loaded: &Loaded, asked: &Chosen, measure: &str) -> String {
 /// What a query reads of one simulation of a call.
 struct Reading<'r> {
     call: &'r Call,
+    /// Whether the call is of the look's own pool, of a query that
+    /// simulates.
+    own: bool,
     stage: u32,
     /// The simulation's place among the call's simulations of its stage.
     place: usize,
@@ -628,8 +663,15 @@ impl Reading<'_> {
         }
         for term in self.columns {
             let label = term.label(labels).map_err(|why| {
+                // Of a net inside the block, what the look can do of it,
+                // in any stage, as the check says it of the first.
+                let save = if term.inside() {
+                    format!("; {}", unsaved(self.own))
+                } else {
+                    String::new()
+                };
                 format!(
-                    "{} saves no {}: {why}; its type probes {}",
+                    "{} saves no {}: {why}; its type probes {}{save}",
                     self.named(),
                     term.column(),
                     probes(self.simulated)
@@ -790,7 +832,8 @@ fn condition_columns(
     Ok(columns)
 }
 
-/// `calls.arrow` of `rows`, each of a pool of the spec's on `netlist`.
+/// `calls.arrow` of `rows`, each of a pool on `netlist`, the spec's or the
+/// look's own.
 fn calls_table(rows: &[CallRow], netlist: &str) -> Result<Table, String> {
     // Each axis of the block's own that a call's condition names, in the
     // unit that it first names it in.
@@ -807,9 +850,16 @@ fn calls_table(rows: &[CallRow], netlist: &str) -> Result<Table, String> {
     let mut columns = vec![
         Column::new("query", strings(&|row| Some(row.query.clone()))),
         Column::new("call", strings(&|row| Some(row.call.id.clone()))),
-        Column::new("pool", strings(&|_| Some("spec".to_string()))),
+        Column::new(
+            "pool",
+            strings(&|row| Some(if row.own { "look" } else { "spec" }.to_string())),
+        ),
         Column::new("netlist", strings(&|_| Some(netlist.to_string()))),
-        Column::new("test", strings(&|row| Some(row.call.test.clone()))),
+        // A query that simulates reads no test of the spec's.
+        Column::new(
+            "test",
+            strings(&|row| (!row.own).then(|| row.call.test.clone())),
+        ),
         Column::new("measure", strings(&|row| Some(row.call.measure.clone()))),
         Column::new(
             "index",

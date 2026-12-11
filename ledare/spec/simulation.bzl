@@ -1452,24 +1452,30 @@ def spec_data_of(info):
         return struct(data = info.spec_data, process = info.process)
     return None
 
-def _runner_first(ctx, info, of_data, pdk, cells, name):
+def _runner_first(ctx, info, of_data, pdk, cells, name, stages):
     """A spec check of data's pool's first round's calls, which every round reads.
 
     The block under test, written by the shared Rust program
     (`//ledare/spec/dut:block_under_test`) or by a test's custom `dut`
     program on `circuit`, with what it takes of Ledare's estimates; and each
     type's calls of the first round, `spec_runner plan`'s, and its compile
-    inputs.
+    inputs: of the spec's tests that the check runs, or of a pool of a
+    look's own, given `look`, of the look's queries that simulate, each
+    lowered to a test with no expectations, with none of a check's filters
+    (proposals/looks.md, step 8).
 
     Args:
-      ctx: The round's rule's context, with `circuit`, optional `dut`,
-        `_block_under_test`, and `_runner`.
+      ctx: The round's rule's context, with `circuit`, optional `dut` and
+        `look`, `_block_under_test`, and `_runner`.
       info: The block's LedareBlockInfo.
       of_data: The spec of data that it checks the block against, and its
         compiled gradients data (`spec_data_of`).
       pdk: The process.
       cells: The File of the layout's cells, or None.
       name: The pool's name, which the outputs' paths take.
+      stages: The stages that the pool plans in, which a search's type
+        may take no more than: its block's schedule's, or a look's own
+        pool's, the look's target's `simulation_stages`.
 
     Returns:
       A struct of `block`, the block under test's File, `unspliced`, its
@@ -1658,21 +1664,31 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
     # no call: its planning checks its files and writes a mark, which the
     # rounds take as their first round's, so that the check plans it.
     checked = None if types else ctx.actions.declare_file("%s/first/checked" % name)
+
+    # What selects the spec's tests that a check runs, which a pool of a
+    # look's own, which plans the look's queries, takes none of; and the
+    # look that it plans in their place. A check's arguments are what they
+    # were before the rule took a look, in the same order.
+    look = ctx.file.look
+    if look:
+        selection = ["--look=" + look.path]
+    else:
+        selection = [
+            "--unsimulated=" + kind
+            for kind in sorted(info.unsimulated)
+        ] + (
+            ["--defer-layout"] if defers_layout(cells) else []
+        )
     single_cpu_action(
         ctx,
         runner = runner,
         args = ["plan"] + named.args + [
             "--block=" + block.path,
-            "--stages=%d" % info.simulations.stages,
+            "--stages=%d" % stages,
         ] + [
             "--block-pdk=" + name
             for name in (getattr(info, "spec_pdks", None) or sorted(info.pdks))
-        ] + [
-            "--unsimulated=" + kind
-            for kind in sorted(info.unsimulated)
-        ] + (
-            ["--defer-layout"] if defers_layout(cells) else []
-        ) + [
+        ] + selection + [
             "--type=%s=%s" % (found.name, found.description.path)
             for found in types
         ] + [
@@ -1682,7 +1698,7 @@ def _runner_first(ctx, info, of_data, pdk, cells, name):
             "--inputs=%s=%s" % (found.name, compile_inputs[found.name].path)
             for found in types
         ] + (["--checked=" + checked.path] if checked else []) + _tests_args(ctx),
-        inputs = named.inputs + [block],
+        inputs = named.inputs + [block] + ([look] if look else []),
         outputs = requests.values() + compile_inputs.values() + ([checked] if checked else []),
         mnemonic = "LedareRunnerPlan",
         progress_message = "Planning %{label}",
@@ -1734,7 +1750,20 @@ def _runner_round(ctx, info, of_data, pdk, cells):
     """
     pdk_info = info.pdks[pdk]
     _require_simulator(ctx, pdk_info)
-    round = _round_of(ctx, info.simulations, info.block)
+
+    # A pool of a look's own plans in the stages that the look's target
+    # states, `simulation_stages`, which its macro declared its rounds by,
+    # and not in its block's schedule, which a check's pool is held to
+    # (decisions/netlists_and_simulation.md, "A pool's stages are declared
+    # by the number that its block or its variant states, ..."); and it
+    # plans the look's queries, with none of a check's tests.
+    look = ctx.attr.look
+    if look and ctx.attr.tests:
+        fail("%s: a pool of a look's own plans the look's queries that simulate, and takes none of a check's tests" % ctx.label)
+    if look:
+        round = _round_of(ctx, simulation_schedule(stages = ctx.attr.stages), "the look %s" % look.label)
+    else:
+        round = _round_of(ctx, info.simulations, info.block)
     name = round.name
     stage = round.stage
     stages = round.stages
@@ -1742,7 +1771,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
     runner = ctx.attr._runner[DefaultInfo].files_to_run
     types = data.types
     if stage == 0:
-        first = _runner_first(ctx, info, of_data, pdk, cells, name)
+        first = _runner_first(ctx, info, of_data, pdk, cells, name, stages)
         stage_plans = []
         advanced = []
     else:
@@ -1926,7 +1955,7 @@ def _runner_round(ctx, info, of_data, pdk, cells):
             first_inputs = compile_inputs,
             plans = stage_plans,
             tests = ctx.attr.tests,
-            defers_layout = defers_layout(cells),
+            defers_layout = not look and defers_layout(cells),
             unspliced_block_under_test = first.unspliced,
         ),
     ]
@@ -1978,6 +2007,12 @@ _SPEC_POOL_ATTRS = dict(POOL_ATTRS, **{
     # (`spec_cells`), but a test's own check of a block under test of its
     # own.
     "layout": attr.label(providers = [LedareLayoutInfo]),
+    # Of a pool of a look's own (proposals/looks.md, step 8; ledare/look.bzl),
+    # the look's file, `<name>.look`, whose queries that simulate the
+    # runner plans in place of the spec's tests (`spec_runner plan
+    # --look`), in the stages that the look's target states; none of a
+    # check's pool.
+    "look": attr.label(allow_single_file = [".look"]),
     "lvs": attr.label(allow_single_file = True),
     "pdk": attr.string(mandatory = True),
     # The splice executable (`//ledare/spec/dut:splice`), set only on pools

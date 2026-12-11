@@ -6,7 +6,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/spec/look:look.bzl", "ledare_look")
 load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build_test")
 load("//LICENSES:lint.bzl", "license_check")
-load(":look_test.bzl", "look_reaches_test")
+load(":look_test.bzl", "look_own_pool_test", "look_reaches_test")
 
 # A look of a fixture block from a package of its own (proposals/looks.md,
 # step 3): its check, `scheduled_check`, which builds the block under test of
@@ -115,6 +115,63 @@ py_test(
     data = [":tables_python"],
     python_version = PYTHON_VERSION,
     deps = ["@rules_python//python/runfiles"],
+)
+
+# A look of the same block with a pool of its own (proposals/looks.md, step
+# 8): the resistor's current at 40 degC, which the block's check measures
+# too, in keyed_statistic, and of the 12 samples of the current's population
+# the third alone, which `seeds` keep, so that each of its two sessions is
+# the check's request, the second the PDK's chunk of seeds that holds the
+# sample, which the check's statistic plans; and the bias point of the
+# current's simulation at 40 degC, the capture of the first session, and
+# its devices. Its check plans its pool's
+# first round, which solves nothing. Its pool plans in the two stages that
+# its target states, where the block's schedule has one, the second of
+# which plans and solves nothing.
+ledare_look(
+    name = "own",
+    src = "own.look",
+    block = "//ledare/tests/scheduling_test:scheduled",
+    pdk = "gf180mcuD",
+    plans = True,
+    simulation_stages = 2,
+)
+
+# Its pool's first round plans the look, in its target's stages, with none
+# of a check's filters.
+look_own_pool_test(
+    name = "own_pool_test",
+    checked = ":own_check",
+    look = "own.look",
+    stages = 2,
+    target_under_test = ":own_check",
+)
+
+# Its plan's listing says that the block's check plans its sessions too,
+# and its tables hold its two calls, of the look's own pool, and their
+# plots. Not `manual`: the look's own pool's sessions are requests of the
+# block's spec pool before layout's, which the block's own spec check builds in
+# `//...`, and which a build that maps paths, as this repository's
+# .bazelrc's does, keys by the request alone, so that it adds no simulation
+# to a wildcard. About a second once the pools are built.
+py_test(
+    name = "own_test",
+    size = "small",
+    srcs = ["own_test.py"],
+    args = [
+        "$(rlocationpath :own)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+        "$(rlocationpath :own_plan)",
+    ],
+    data = [
+        ":own",
+        ":own_plan",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
 )
 
 license_check(name = "license_query")

@@ -279,3 +279,92 @@ look_selects_tests_test = analysistest.make(
     _selects_tests_impl,
     attrs = {"selection": attr.string_list()},
 )
+
+# The arguments of a check's planning that select the spec's tests, which a
+# pool of a look's own takes none of.
+_FILTERS = ["--test=", "--unsimulated=", "--defer-layout"]
+
+# The actions of a pool's rounds that plan its first and splice its block
+# under test.
+_OWN_MNEMONICS = ["LedareRunnerPlan", "LedareSplice"]
+
+_OwnActionsInfo = provider(
+    doc = """The actions of a look's own pool's rounds that plan its first
+and splice its block under test, as an aspect reads them through the
+look's check's `own_pool` and each round's `previous`.""",
+    fields = {"actions": "Each a struct of its mnemonic, its arguments and its inputs' owners' labels."},
+)
+
+def _own_actions_aspect_impl(target, ctx):
+    actions = [
+        struct(
+            mnemonic = action.mnemonic,
+            argv = action.argv,
+            owners = [str(found.owner) for found in action.inputs.to_list() if found.owner],
+        )
+        for action in target.actions
+        if action.mnemonic in _OWN_MNEMONICS
+    ]
+    for attribute in ["own_pool", "previous"]:
+        found = getattr(ctx.rule.attr, attribute, None)
+        if found and _OwnActionsInfo in found:
+            actions.extend(found[_OwnActionsInfo].actions)
+    return [_OwnActionsInfo(actions = actions)]
+
+_own_actions_aspect = aspect(
+    implementation = _own_actions_aspect_impl,
+    attr_aspects = ["own_pool", "previous"],
+)
+
+def _own_pool_impl(ctx):
+    env = analysistest.begin(ctx)
+    by_mnemonic = {}
+    for action in ctx.attr.checked[_OwnActionsInfo].actions:
+        by_mnemonic.setdefault(action.mnemonic, []).append(action)
+    plans = by_mnemonic.get("LedareRunnerPlan", [])
+    asserts.equals(env, 1, len(plans), "the first round's planning actions")
+    if plans:
+        argv = plans[0].argv
+        asserts.equals(
+            env,
+            [ctx.attr.look],
+            [argument.removeprefix("--look=").rpartition("/")[2] for argument in argv if argument.startswith("--look=")],
+            "the look that the round plans",
+        )
+        asserts.equals(
+            env,
+            ["--stages=%d" % ctx.attr.stages],
+            [argument for argument in argv if argument.startswith("--stages=")],
+            "the stages that it plans in, the look's target's",
+        )
+        asserts.equals(
+            env,
+            [],
+            [argument for argument in argv if [prefix for prefix in _FILTERS if argument.startswith(prefix)]],
+            "a check's filters, which it takes none of",
+        )
+    splices = by_mnemonic.get("LedareSplice", [])
+    asserts.equals(env, 1 if ctx.attr.spliced_from else 0, len(splices), "the round's splices of its children's forms")
+    if splices and ctx.attr.spliced_from:
+        owners = splices[0].owners
+        for given in ctx.attr.spliced_from:
+            asserts.true(env, str(Label(given)) in owners, "the splice reads %s's block under test, of its owners %s" % (given, sorted({found: None for found in owners}.keys())))
+    return analysistest.end(env)
+
+# Tests that the first round of the pool of a look's own that `checked`, the
+# look's `<name>_check`, names (proposals/looks.md, step 8) plans the look
+# `look`, its file's basename, in `stages`, the stages that the look's
+# target states, with none of a check's filters; and, of a variant that
+# carries child forms, splices into its block under test each of
+# `spliced_from`'s files, which reach it through the variant's
+# `<name>_block_under_test_files`. A pool's rounds are visible to //ledare
+# alone, so the test reaches them through the check.
+look_own_pool_test = analysistest.make(
+    _own_pool_impl,
+    attrs = {
+        "checked": attr.label(aspects = [_own_actions_aspect], mandatory = True),
+        "look": attr.string(mandatory = True),
+        "spliced_from": attr.string_list(),
+        "stages": attr.int(mandatory = True),
+    },
+)

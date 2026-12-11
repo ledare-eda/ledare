@@ -64,6 +64,18 @@ ledare_look(
     reads = ["spec"],
 )
 
+# A pool of the look's own (proposals/looks.md, step 8): the decisions at a
+# temperature that the check doesn't run, and one Monte Carlo sample of the
+# offset, which `seeds` plan alone. Its check plans the pool's first round,
+# which solves nothing.
+ledare_look(
+    name = "own",
+    src = "own.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+
 # The guide's examples are these files: each block of the guide that a
 # comment `<!-- example: <file> -->` marks is the file's text after its
 # SPDX header, and each file here is marked. Small: reads text.
@@ -75,6 +87,7 @@ py_test(
         "$(rlocationpath %s)" % example
         for example in [
             ":bias.look",
+            ":own.look",
             ":sample.look",
             ":second_period.look",
             ":second_period.py",
@@ -84,6 +97,7 @@ py_test(
     ],
     data = [
         ":bias.look",
+        ":own.look",
         ":sample.look",
         ":second_period.look",
         ":second_period.py",

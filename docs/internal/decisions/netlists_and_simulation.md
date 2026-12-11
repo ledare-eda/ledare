@@ -1094,57 +1094,76 @@ simulated, for want of two lines that most projects can have).
 **A pool's stages are declared by the number that its block or its variant
 states: a block's `simulation_stages`, and a variant's, which states its block's
 where it isn't Ledare's default, 1, and whose `name` fails to analyse where the
-number differs from its block's provider.** As each stage's sessions are solved
-by the solver target in the configuration of the stage's round ("A solver
-session is keyed by its request, ..."), each round and each stage's results is a
-target, which the macro declares when BUILD files load, where a variant's BUILD
-file can't read its block's schedule; so the variant states the count,
-`simulation_stages = 4` of a variant of the StrongARM's, and its `_block` checks
-it against its base's LedareBlockInfo, failing with the block's count and what
-to state (`_stated_stages`): "... states no schedule, so its pools have Ledare's
-default, 1 stage, but its block, ..., has 5 stages: state
-`simulation_stages = 5`, as no variant's BUILD file can read its block's". Every
-round of a variant's pools reads the variant's `name`, so none is built past the
-check, and each holds the count that it was declared by to the schedule that it
-plans in (`_round_of`). A variant of a variant states its block's, its block's
-block's; a sweep states the swept block's for each variant that it makes, and
-its children's, and the error names the sweep and its argument. So a variant can
-no longer schedule its pools otherwise than its block, which none of this
-repository's did, and adding a stage to a block breaks each variant of it in
-every package until it says so, as removing a layout does. The sign-off pools'
-counts are their checks' own, constants (`SYMMETRY_STAGES`, the electromigration
-check's two, the hot carrier check's one). Because a block's BUILD file cannot
-read `PdkInfo.pools` at loading time (and what a PDK lists decides no target,
-blocks.md), the toolbox's layout pools (`electromigration_simulations` and
-`hot_carriers_simulations`, together with `_pool_readings` and the `"pool"`
-`_planned_answers`) are declared for every PDK and inspect `PdkInfo.pools` at
-analysis time: where a PDK lists no pool of a given kind, those rounds,
-`//ledare/sim/sessions:solve`, `_stage_results`, `_pool_readings`, and (when the
-PDK lists no layout pool) `"pool"` `_planned_answers` declare no actions and
-return empty providers, the pool's own last round with
-`SimulationsInfo(listed = False)` (so `//ledare/spec/gate:pool_gate` skips the
-pool via `//ledare/spec/gate:unlisted.bzl%unlisted_pool` while still refusing
-any active pool with a missing stage plan), leaving the listed path
-(`sessions_reset`, `_solve`, `requests_<n>`, and every listed action's key)
-untouched. Where the `electromigration` pool is listed, `_pool_readings`
-declares outputs for the PDK's listed tools that read it and, transitionally,
-any unimplemented pool-check entries whose required pools are listed (keeping
-today's readings action keys and baselines on the bundled PDKs; step 2.13
-narrows `_pool_readings` to listed tools alone when it reruns every readings
-action anyway), reading `hot_carriers_simulations` only when a covered check
-reads the `channel` pool. //ledare/tests/scheduling_test's five-stage block, a
-variant of it and a variant of that variant each plan six rounds and solve five
-stages, and variants that state four and none fail to analyse, saying so (the
-lead's decision 5 of proposals/done/bazel_sweeps.md). *Rejected:* the stages
-walked at analysis through the block's provider (it needs Bazel's dormant
-dependencies, `--experimental_dormant_deps`, a flag that every adopting project
-would set, and an experimental API may change in any release); a variant's
-stages padded to the most that any block declares (a block may declare more);
-the count read at analysis by one rule that declares every stage's actions, as
-before (the solver target in a round's configuration is a target, which must
-exist when BUILD files load); omitting layout pool targets at loading time by
-requiring blocks to declare which layout pools each PDK lists (leaks PDK
-check-list internals into every block's BUILD file).
+number differs from its block's provider; a pool of a look's own, by the number
+that the look's target states, its `simulation_stages`, and not its block's.**
+As each stage's sessions are solved by the solver target in the configuration of
+the stage's round ("A solver session is keyed by its request, ..."), each round
+and each stage's results is a target, which the macro declares when BUILD files
+load, where a variant's BUILD file can't read its block's schedule; so the
+variant states the count, `simulation_stages = 4` of a variant of the
+StrongARM's, and its `_block` checks it against its base's LedareBlockInfo,
+failing with the block's count and what to state (`_stated_stages`): "... states
+no schedule, so its pools have Ledare's default, 1 stage, but its block, ...,
+has 5 stages: state `simulation_stages = 5`, as no variant's BUILD file can read
+its block's". Every round of a variant's pools reads the variant's `name`, so
+none is built past the check, and each holds the count that it was declared by
+to the schedule that it plans in (`_round_of`). A variant of a variant states
+its block's, its block's block's; a sweep states the swept block's for each
+variant that it makes, and its children's, and the error names the sweep and its
+argument. So a variant can no longer schedule its pools otherwise than its
+block, which none of this repository's did, and adding a stage to a block breaks
+each variant of it in every package until it says so, as removing a layout does.
+The sign-off pools' counts are their checks' own, constants (`SYMMETRY_STAGES`,
+the electromigration check's two, the hot carrier check's one). Because a
+block's BUILD file cannot read `PdkInfo.pools` at loading time (and what a PDK
+lists decides no target, blocks.md), the toolbox's layout pools
+(`electromigration_simulations` and `hot_carriers_simulations`, together with
+`_pool_readings` and the `"pool"` `_planned_answers`) are declared for every PDK
+and inspect `PdkInfo.pools` at analysis time: where a PDK lists no pool of a
+given kind, those rounds, `//ledare/sim/sessions:solve`, `_stage_results`,
+`_pool_readings`, and (when the PDK lists no layout pool) `"pool"`
+`_planned_answers` declare no actions and return empty providers, the pool's own
+last round with `SimulationsInfo(listed = False)` (so
+`//ledare/spec/gate:pool_gate` skips the pool via
+`//ledare/spec/gate:unlisted.bzl%unlisted_pool` while still refusing any active
+pool with a missing stage plan), leaving the listed path (`sessions_reset`,
+`_solve`, `requests_<n>`, and every listed action's key) untouched. Where the
+`electromigration` pool is listed, `_pool_readings` declares outputs for the
+PDK's listed tools that read it and, transitionally, any unimplemented
+pool-check entries whose required pools are listed (keeping today's readings
+action keys and baselines on the bundled PDKs; step 2.13 narrows
+`_pool_readings` to listed tools alone when it reruns every readings action
+anyway), reading `hot_carriers_simulations` only when a covered check reads the
+`channel` pool. //ledare/tests/scheduling_test's five-stage block, a variant of
+it and a variant of that variant each plan six rounds and solve five stages, and
+variants that state four and none fail to analyse, saying so (the lead's
+decision 5 of proposals/done/bazel_sweeps.md). A pool of a look's own, which the
+spec pool's rule plans given the look (specs.md, "A query of a look's that
+simulates is planned in a pool of the look's own, ..."), is declared by its
+look's target's `simulation_stages`, 1 unless a measure's type searches, by
+which `ledare_look` declares its rounds when BUILD files load, as a look's BUILD
+file can't read its block's schedule either; its rounds are held to that count
+(`_round_of`, the look's file named as its schedule's owner), and its first
+round gives the runner that count, which refuses a search whose type needs more
+stages than it, as it refuses a check's. So a look's count is what the searches
+that it plans need, the most of their types' `max_stages`, and none of its
+block's: a look of the StrongARM's `decisions`, a transient, plans in one stage
+where the block's pools plan in four, and one of its `threshold`, whose type
+needs three, in three. A search that a look's `seeds` leave no sample of plans
+no call and needs no stage (proposals/looks.md, step 8). A check's pool is held
+to its block's schedule as before, and its planning's arguments are as they
+were. *Rejected:* the stages walked at analysis through the block's provider (it
+needs Bazel's dormant dependencies, `--experimental_dormant_deps`, a flag that
+every adopting project would set, and an experimental API may change in any
+release); a variant's stages padded to the most that any block declares (a block
+may declare more); the count read at analysis by one rule that declares every
+stage's actions, as before (the solver target in a round's configuration is a
+target, which must exist when BUILD files load); omitting layout pool targets at
+loading time by requiring blocks to declare which layout pools each PDK lists
+(leaks PDK check-list internals into every block's BUILD file); a pool of a
+look's own held to its block's count, as a variant's is (every look of a block
+whose schedule searches would state a count that its own searches may not need,
+and plan rounds that copy, for a measure that doesn't search).
 
 **A stage of a pool plans in one action: a planning action's time is almost all
 its start.** `simulation_stages` states a pool's number of stages alone; each

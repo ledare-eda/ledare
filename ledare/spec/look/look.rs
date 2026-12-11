@@ -48,11 +48,23 @@
 //! chosen alike (calls.rs) (proposals/looks.md, step 4), of a query of the
 //! bias point each simulation's capture and its listing's devices (bias.rs,
 //! step 6).
+//!
+//! A query that simulates is planned in a pool of the look's own
+//! (proposals/looks.md, step 8), as `spec_lowered` lowers it to a test with
+//! no expectations, which `spec_runner plan --look` plans; the check, the
+//! plan's listing and the tables lower it alike (`Lowered`), refusing what
+//! the pool doesn't plan yet, and choose its calls as the pool's planner
+//! names them. Where the target gives it the look's own pool's first
+//! planning round on the schematic, the check holds each such query's terms
+//! and window to it as a test's query's to the spec pool's, and
+//! `<name>_plan` lists its calls and its sessions, each with whether it is
+//! in the block's check's first round; the tables read the look's own pool.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use circuit_rust_proto::ledare::{Module, Package, module};
+use index_rust_proto::ledare::sim::Compiled;
 use pdk_rust_proto::ledare::Pdk;
 use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::conditions::{Condition, resolve};
@@ -146,6 +158,43 @@ fn read_checked(
     Ok((read, found))
 }
 
+/// A look's queries that simulate, as `spec_lowered` lowers them to a test
+/// each, which a pool of the look's own plans, with the look's formulas
+/// that the tests' conditions read, and the look's file.
+pub struct Lowered {
+    pub spec: Spec,
+    pub formulas: Formulas,
+    pub file: String,
+}
+
+impl Lowered {
+    /// `look`'s queries that simulate, of its file `file`, lowered; and each
+    /// fault of a measure that a pool of the look's own doesn't plan yet,
+    /// of which no query's test is lowered.
+    pub fn of(look: &Look, file: &str) -> (Lowered, Vec<Fault>) {
+        let (spec, faults) = match spec_lowered::lowered(look) {
+            Ok(found) => (found.spec, Vec::new()),
+            Err(refused) => (Spec::default(), refused),
+        };
+        let (formulas, _) = Formulas::new(&spec.formulas);
+        let lowered = Lowered {
+            spec,
+            formulas,
+            file: file.to_string(),
+        };
+        (lowered, faults)
+    }
+
+    /// What `calls::Read` reads of it.
+    pub fn own(&self) -> calls::Own<'_> {
+        calls::Own {
+            spec: &self.spec,
+            formulas: &self.formulas,
+            file: &self.file,
+        }
+    }
+}
+
 /// The PDK of `loaded`'s block under test.
 fn pdk_of(loaded: &Loaded) -> Result<&Pdk, Vec<String>> {
     loaded
@@ -159,12 +208,13 @@ fn pdk_of(loaded: &Loaded) -> Result<&Pdk, Vec<String>> {
 /// and `block`, what the block's spec check reads of it before its
 /// children's forms are spliced into it, where `spliced` says that its pool
 /// splices them, its target stating `sources`, its queries of tests reading
-/// `pool`, and where it is given, `round`, the schematic's spec pool's first
-/// planning round, of which it holds each test's query's terms and window to
-/// the simulations that it plans of its calls: each path that the check
-/// leaves to the look's tables, as a reader sees it in the look's text; or
-/// every diagnostic, each as a
-/// reader sees it in its file.
+/// `pool`, and where it is given each, `round`, the schematic's spec pool's
+/// first planning round, of which it holds each test's query's terms and
+/// window to the simulations that it plans of its calls, and `own_round`,
+/// the look's own pool's on the schematic, of which it holds each query's
+/// that simulates alike: each path that the check leaves to the look's
+/// tables, as a reader sees it in the look's text; or every diagnostic,
+/// each as a reader sees it in its file.
 #[allow(clippy::too_many_arguments)]
 pub fn check(
     look: Text,
@@ -175,19 +225,24 @@ pub fn check(
     spliced: bool,
     pool: &Pool,
     round: Option<&StageSimulations>,
+    own_round: Option<&StageSimulations>,
 ) -> Result<Vec<String>, Vec<String>> {
     let loaded = loaded(bench, spec, block)?;
     let (read, found) = read_checked(look, bench, spec, &loaded, sources)?;
     let pdk = pdk_of(&loaded)?;
-    // The queries of tests' faults and calls, as the plan's listing and the
-    // tables choose them.
-    let (selected, mut faults) = calls::chosen_calls(
+    // Its queries that simulate as its own pool plans them, and what the
+    // pool doesn't plan yet.
+    let (lowered, mut faults) = Lowered::of(&read, look.path);
+    // The queries' faults and calls, as the plan's listing and the tables
+    // choose them.
+    let (selected, chosen_faults) = calls::chosen_calls(
         &read,
-        calls::Read::of(&loaded),
+        calls::Read::of(&loaded, lowered.own()),
         pdk,
         sources.postlayout,
         pool,
     );
+    faults.extend(chosen_faults);
     let schematic = loaded
         .block
         .schematic
@@ -212,13 +267,19 @@ pub fn check(
     };
     let walk = walked(&found.inside, schematic, &elsewhere);
     faults.extend(walk.faults);
-    if let Some(simulations) = round {
-        let formulas = Formulas::of(&read.formulas, look.path).map_err(|why| vec![why])?;
-        faults.extend(round::held(
-            &selected,
-            &round::Round::of(simulations),
-            |query, condition| terms::window(query, condition, &loaded, &formulas, look.path, pdk),
-        ));
+    // Each query's to the first round of the pool that it reads.
+    let formulas = Formulas::of(&read.formulas, look.path).map_err(|why| vec![why])?;
+    let window = |query: &_, condition: &_| {
+        terms::window(query, condition, &loaded, &formulas, look.path, pdk)
+    };
+    for (given, own) in [(round, false), (own_round, true)] {
+        if let Some(simulations) = given {
+            faults.extend(round::held(
+                selected.iter().filter(|asked| asked.own == own),
+                &round::Round::of(simulations),
+                window,
+            ));
+        }
     }
     if faults.is_empty() {
         return Ok(rendered_faults(walk.left, look, bench, spec));
@@ -227,27 +288,48 @@ pub fn check(
 }
 
 /// `bench`, `spec` and `block` loaded and `look` read and checked by the
-/// format's check, its target stating `sources`; or every diagnostic of
-/// them. A path inside the block isn't walked on the schematic: what reads
-/// a pool finds it by the pool's bindings.
+/// format's check, its target stating `sources`, and its queries that
+/// simulate lowered; or every diagnostic of them. A path inside the block
+/// isn't walked on the schematic: what reads a pool finds it by the pool's
+/// bindings.
 fn loaded_look(
     look: Text,
     bench: Text,
     spec: Text,
     block: Block,
     sources: Sources,
-) -> Result<(Loaded, Look), Vec<String>> {
+) -> Result<(Loaded, Look, Lowered), Vec<String>> {
     let loaded = loaded(bench, spec, block)?;
     let (read, _) = read_checked(look, bench, spec, &loaded, sources)?;
-    Ok((loaded, read))
+    let (lowered, faults) = Lowered::of(&read, look.path);
+    if !faults.is_empty() {
+        return Err(rendered_faults(faults, look, bench, spec));
+    }
+    Ok((loaded, read, lowered))
 }
 
-/// `<name>_plan`'s listing of `look`'s test's queries, of `round`, the first
-/// planning round of the spec's pool that they read, `pool`, before layout
-/// or after it where `sources.postlayout`, and `block`, the pool's block
-/// under test: each call with its id and its condition as written and as
-/// simulated, and its simulations of the first stage; or every diagnostic
-/// of the look, as its check gives them of a test that the pool doesn't run.
+/// The first planning round of a look's own pool, as `<name>_plan` lists
+/// it: its stage's simulations and its index, and the index of the block's
+/// spec pool's first round of the same netlist, whose sessions the look's
+/// may be.
+pub struct OwnRound<'r> {
+    pub simulations: &'r StageSimulations,
+    pub compiled: &'r Compiled,
+    pub checked: &'r Compiled,
+}
+
+/// `<name>_plan`'s listing of `look`'s queries, `block` the block under
+/// test of the pool that they read: of its test's queries, of `round`, the
+/// first planning round of the spec's pool that they read, `pool`, and of
+/// its queries that simulate, of `own`, its own pool's, each before layout
+/// or after it where `sources.postlayout`, each call with its id and its
+/// condition as written and as simulated, and its simulations of the first
+/// stage; and of its own pool, each session of its first round, by its
+/// request's digest, and whether it is in the block's check's first round,
+/// by its digest and set of models; or every
+/// diagnostic of the look, as its check gives them of a test that the pool
+/// doesn't run.
+#[allow(clippy::too_many_arguments)]
 pub fn plan(
     look: Text,
     bench: Text,
@@ -255,13 +337,14 @@ pub fn plan(
     block: Block,
     sources: Sources,
     pool: &Pool,
-    round: &StageSimulations,
+    round: Option<&StageSimulations>,
+    own: Option<OwnRound>,
 ) -> Result<String, Vec<String>> {
-    let (loaded, read) = loaded_look(look, bench, spec, block, sources)?;
+    let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources)?;
     let pdk = pdk_of(&loaded)?;
     let (selected, faults) = calls::chosen_calls(
         &read,
-        calls::Read::of(&loaded),
+        calls::Read::of(&loaded, lowered.own()),
         pdk,
         sources.postlayout,
         pool,
@@ -274,12 +357,31 @@ pub fn plan(
     } else {
         "schematic"
     };
-    Ok(round::listing(&selected, &round::Round::of(round), netlist))
+    let mut listed = String::new();
+    if let Some(simulations) = round {
+        listed.push_str(&round::listing(
+            selected.iter().filter(|asked| !asked.own),
+            &round::Round::of(simulations),
+            netlist,
+        ));
+    }
+    if let Some(own) = own {
+        listed.push_str(&round::listing(
+            selected.iter().filter(|asked| asked.own),
+            &round::Round::of(own.simulations),
+            netlist,
+        ));
+        listed.push_str(
+            &round::sessions(own.simulations, own.compiled, own.checked, netlist)
+                .map_err(|why| vec![why])?,
+        );
+    }
+    Ok(listed)
 }
 
-/// Where a look's tables read the spec's pool: its last plan, each stage's
-/// index and simulations, its results' directories by set, and its
-/// extractions.
+/// Where a look's tables read a pool, the spec's or the look's own: its last
+/// plan, each stage's index and simulations, its results' directories by
+/// set, and its extractions.
 pub struct PoolFiles {
     pub manifest: PathBuf,
     pub compiled: Vec<PathBuf>,
@@ -288,12 +390,14 @@ pub struct PoolFiles {
     pub extracted: PathBuf,
 }
 
-/// Writes the tables of `look`'s test's queries into `out`, of the spec's
-/// pool at `files`, none of a look that reads no test, before layout or
-/// after it where `sources.postlayout`, `block` its block under test, which
-/// `given` states the label, the PDK and the tests of; or every diagnostic
-/// of the look, as its check gives them, and each refusal of a query by its
-/// name.
+/// Writes the tables of `look`'s queries into `out`: of its test's queries,
+/// of the spec's pool at `files`, none of a look that reads no test, and of
+/// its queries that simulate, of its own pool at `own_files`, none of a look
+/// that plans none, each before layout or after it where
+/// `sources.postlayout`, `block` the block under test of a pool that it
+/// reads, which `given` states the label, the PDK and the tests of; or every
+/// diagnostic of the look, as its check gives them, and each refusal of a
+/// query by its name.
 ///
 /// # Safety
 ///
@@ -308,14 +412,15 @@ pub unsafe fn write_tables(
     block: Block,
     sources: Sources,
     files: Option<PoolFiles>,
+    own_files: Option<PoolFiles>,
     given: &tables::Given,
     out: &Path,
 ) -> Result<(), Vec<String>> {
-    let (loaded, read) = loaded_look(look, bench, spec, block, sources)?;
+    let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources)?;
     let pdk = pdk_of(&loaded)?;
     let (selected, faults) = calls::chosen_calls(
         &read,
-        calls::Read::of(&loaded),
+        calls::Read::of(&loaded, lowered.own()),
         pdk,
         sources.postlayout,
         given.pool,
@@ -323,23 +428,28 @@ pub unsafe fn write_tables(
     if !faults.is_empty() {
         return Err(rendered_faults(faults, look, bench, spec));
     }
-    let stored = match files {
-        // SAFETY: this function's own contract, of the pool's results.
-        Some(files) => Some(
-            unsafe {
-                pool::Stored::read(
-                    &files.manifest,
-                    &files.compiled,
-                    &files.simulations,
-                    files.results,
-                    &files.extracted,
-                )
-            }
-            .map_err(|why| vec![why])?,
-        ),
-        None => None,
+    let stored = |files: Option<PoolFiles>| -> Result<Option<pool::Stored>, Vec<String>> {
+        let Some(files) = files else {
+            return Ok(None);
+        };
+        // SAFETY: this function's own contract, of the pools' results.
+        let read = unsafe {
+            pool::Stored::read(
+                &files.manifest,
+                &files.compiled,
+                &files.simulations,
+                files.results,
+                &files.extracted,
+            )
+        };
+        read.map(Some).map_err(|why| vec![why])
     };
-    tables::tables(&read, &loaded, &selected, stored.as_ref(), given, out)
+    let pools = tables::Pools {
+        spec: stored(files)?,
+        own: stored(own_files)?,
+        lowered: &lowered.spec,
+    };
+    tables::tables(&read, &loaded, &selected, &pools, given, out)
         .map_err(|faults| rendered_faults(faults, look, bench, spec))
 }
 

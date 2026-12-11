@@ -12,13 +12,20 @@ the spec's format, `<name>.look`, and a Bazel target, `ledare_look`, that builds
 the tables as declared outputs. Nothing reads a look: no spec, bench or
 measurement type does, so a look can't change a verdict.
 
-Today a look reads **what a test of the block's spec simulated**, out of the
-block's own spec pool. It plans nothing and solves nothing of its own: with the
-block's check built, building a look runs no simulation. Use it to see the
-waveform that a figure was read of, a Monte Carlo sample's cycles, every
-condition's figures side by side, or where the circuit sits: the operating point
-that every simulation keeps, with each device's quantities. Reading an activity
-of sign-off and a pool of the look's own come later
+A look reads from one of two places:
+
+- **What a test of the block's spec simulated**, out of the block's own spec
+  pool. Such a query plans nothing and solves nothing of its own: with the
+  block's check built, building it runs no simulation. Use it to see the
+  waveform that a figure was read of, a Monte Carlo sample's cycles, every
+  condition's figures side by side, or where the circuit sits: the operating
+  point that every simulation keeps, with each device's quantities.
+- **A pool of the look's own**, `simulate = [...]`, for a question that the spec
+  doesn't ask: a condition that no test runs, or one sample of a population. A
+  session that the block's check simulated too is answered by a cache
+  ([A query of the look's own](#a-query-of-the-looks-own)).
+
+Reading an activity of sign-off comes later
 ([Not available yet](#not-available-yet)).
 
 A look reads and tables what was simulated. It doesn't measure: whatever reads
@@ -107,17 +114,19 @@ canonical text keeps:
 | Word | Says |
 | -- | -- |
 | `test = "decisions"` | The source: a test of the block's spec, as the spec keys it. |
-| `where = corners("ss")` | Which of the test's calls are exported. It chooses, and plans nothing. Without it, every call. |
-| `measure = "cycles"` | One of the test's measures, by the label that the test gives it. Without it, each. |
+| `simulate = [bench().decisions]` | Or the source: the bench's instances that a pool of the look's own plans ([A query of the look's own](#a-query-of-the-looks-own)). |
+| `where = corners("ss")` | Of a test's query, which of the test's calls are exported. It chooses, and plans nothing. Without it, every call. |
+| `conditions = corners("ss")` | Of a query that simulates, where its pool plans its calls, as a test's conditions are written. Without it, the nominal condition. |
+| `measure = "cycles"` | Of a test's query, one of the test's measures, by the label that the test gives it. Without it, each. |
 | `columns = [v("outp"), ...]` | What each exported plot's table holds. Without it, no plot's table. |
 | `window = (start, stop)` | The range of a transient's time or an AC analysis's frequency that a plot's table keeps. |
 | `keep_bias_point = True` | The operating point that each simulation kept, in place of its analyses' plots ([The bias point](#the-bias-point)). |
-| `seeds = [17]` | Which samples of each Monte Carlo population are kept. |
+| `seeds = [17]` | Which samples of each Monte Carlo population are kept: of a test's query exported, of a query that simulates planned. |
 | `doc = "..."` | The question that the query answers. |
 
-The format also reads `activity`, `simulate`, `conditions` and `named`, and
-`<name>_check` checks them; building the tables refuses each, naming the query,
-until it is built ([Not available yet](#not-available-yet)).
+The format also reads `activity` and `named`, and `<name>_check` checks them;
+building the tables refuses each, naming the query, until it is built
+([Not available yet](#not-available-yet)).
 
 A look's words, `look`, `query`, `v` and `i` among them, are refused in a bench
 and a spec. A spec still refuses a test with no expectations: a question without
@@ -200,7 +209,9 @@ condition, measure and member of the measure's population there:
 
 So you can't easily predict an id from the file: build `<name>_plan`, which
 lists each call's id and condition and solves nothing
-([The target](#the-target)).
+([The target](#the-target)). A query that simulates names its calls alike, by
+the query: `<query>/<index>/<measure>/<sample>`
+([A query of the look's own](#a-query-of-the-looks-own)).
 
 ### Seeds
 
@@ -209,7 +220,116 @@ from 1, as a check's do, and a call's id counts its samples from 0: seed *k* is
 sample index *k*−1, so seed 17 is `offset/0/offsets/16`, whose `seed` column is
 17\. It isn't `monte_carlo`'s `samples`, which is a count, and it filters nothing
 else: a call of no population is kept, and a gradient's cases aren't seeds. A
-seed that no call has is an error.
+seed that no call has is an error. Of a query that simulates, `seeds` choose the
+samples that are planned
+([A query of the look's own](#a-query-of-the-looks-own)).
+
+## A query of the look's own
+
+`simulate = [...]` plans calls in a pool of the look's own, for what the block's
+pools don't hold. Its target states `plans = True` ([The target](#the-target)).
+A look of the StrongARM's decisions at a temperature that its check doesn't run,
+and of one Monte Carlo sample of its offset:
+
+<!-- example: own.look -->
+
+```python
+look(
+    queries = {
+        "warm": query(
+            simulate = [bench().decisions],
+            conditions = corners("ss") * temperatures(85) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), v("outp"), v("outn")],
+            doc = """
+                The decisions at ss, 85 degC and a common mode of 0.8 of the supply, a temperature
+                that the check's test decisions doesn't run.
+            """,
+        ),
+        "sample_17": query(
+            simulate = [offsets := monte_carlo(bench().offset, samples = 30)],
+            columns = [v("inp"), v("inn"), v("outp"), v("outn")],
+            seeds = [17],
+            doc = "Monte Carlo sample 17 of the offset's 30, the only one that the pool plans.",
+        ),
+    },
+)
+```
+
+```starlark
+ledare_look(
+    name = "own",
+    src = "own.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    plans = True,
+)
+```
+
+- **A measure is an instance of the bench**, `bench().decisions`, named by its
+  name there, or a population of one,
+  `monte_carlo(bench().offset, samples = 30)`, named by its label. Its type
+  plans it as it plans the check's calls. The query takes its measure from the
+  bench, so no test needs to measure the instance; the block still needs a spec
+  that checks, which the pool's planning reads and checks before it plans the
+  query, as a check's does.
+
+- **`conditions` are planned**, written as a test's are; without them the query
+  runs at the nominal condition. They sweep each axis of the block's own that
+  the measures read: `decisions` reads `common_mode`, so `warm` states it.
+
+- **`seeds` choose the samples that are planned.** `sample_17` plans one call of
+  the 30, of `offset`'s one transient. A kept sample of a search, as of the
+  StrongARM's `threshold`, is planned with every stage of its search. A sample
+  that `seeds` leave out is neither planned nor in the tables, and a seed that
+  no population of the query has is refused before anything plans.
+
+- **A call's id is `<query>/<index>/<measure>/<sample>`**, as a test's: the
+  index is the condition's place in the query's conditions, and the last part
+  the sample's place in its whole population, so `sample_17`'s call is
+  `sample_17/0/offsets/16` and `warm`'s is `warm/0/decisions/0`.
+
+- **Its columns read what its type saves**: the fixture's nets and sources and
+  the nets that the type probes. A net inside the block that the type doesn't
+  probe is refused of an analysis's plot ([The check](#the-check) says by which
+  build), and read of the capture that every simulation keeps
+  ([The bias point](#the-bias-point)); and `altered(...)` and an instance
+  written whole are refused by `<name>_check`
+  ([Not available yet](#not-available-yet)).
+
+- **A search needs its stages.** The target's `simulation_stages` is the pool's,
+  1 unless a measure's type searches, then what its searches need: the
+  StrongARM's `threshold`, a `decision_threshold`, needs 3, though the block's
+  own pools plan in 4. Too few is refused when the pool plans, by the call, in
+  `<name>_check` where it plans the pool's first round
+  ([The check](#the-check)):
+
+  ```text
+  one/0/thresholds: decision_threshold requires 3 stages; BUILD allocates 1
+  ```
+
+  A search of which `seeds` keep no sample plans nothing and needs no stage.
+
+`<name>_plan` lists each query's calls, as of a test's query, and then each
+session of the pool's first round, by its request's digest, and whether the
+first round of the block's spec pool of the same netlist holds a session of the
+same digest and set of models (the digests shortened here):
+
+```text
+the look's own pool of the schematic netlist, stage 0: 2 sessions, 1 of them in the block's check's
+first round too, by its digest and set of models; a search's later stages are not yet planned
+  session 3b04b503… (mismatch), of call sample_17/0/offsets/16: in the block's check's first round too
+  session d9d7ba89… (ordinary), of call warm/0/decisions/0: not in the block's check's first round
+```
+
+That is what the listing knows. Whether a build solves a session is the cache's
+to say: where the build maps paths, as the project template's `.bazelrc` does, a
+session is keyed by its request, so any build's session of the same request, the
+check's or an earlier look's, is a disk or remote cache's hit while the cache
+holds it ([What a look builds](#what-a-look-builds)). Built after the block's
+check, the first build of this look solved `warm`'s transient at 85 °C, which no
+build had, and read `sample_17`'s from the cache. A Monte Carlo sample's session
+is its PDK's chunk of seeds, the check's chunk that holds seed 17, whichever
+samples are planned.
 
 ## Columns
 
@@ -342,6 +462,12 @@ look(
   `solved` before a capture's values: a NaN there is no value of the solver's.
 - **Without columns**, a query of the bias point gives its calls, their figures
   and `devices.arrow`, and no plot's table. A window keeps a capture whole.
+- **A query that simulates reads it too**, of its own pool's sessions
+  ([A query of the look's own](#a-query-of-the-looks-own)):
+  `simulate = [bench().decisions]` at a condition that no test runs, with
+  `keep_bias_point = True` and `columns = [v("DUT/tail")]`, gives where the
+  comparator sits there. A net inside the block that the type doesn't probe,
+  which the query's analyses' plots refuse, needs no save here.
 
 ## The target
 
@@ -364,8 +490,10 @@ The file says what to read; the target says of what. Every target is `testonly`.
 | `src` | The look's file. |
 | `block` | A block, a variant or a sweep's variant. |
 | `pdk` | One of the block's PDKs. |
-| `reads` | The block's pools that the queries read: `["spec"]` for tests. |
-| `postlayout` | `True` reads the spec's pool after layout, of the extracted netlist. A block without a layout has none, and the look fails to build, naming the target that isn't there. |
+| `reads` | The block's pools that the queries read: `["spec"]` for tests. A look whose queries all simulate reads none. |
+| `plans` | `True` declares a pool of the look's own, of its queries that simulate, `<name>_simulations`, `manual`. |
+| `simulation_stages` | The stages of the look's own pool: 1 unless a measure's type searches, then what its searches need. |
+| `postlayout` | `True` reads the spec's pool after layout, of the extracted netlist, and gives a pool of the look's own the extracted netlist too, `<name>_postlayout_simulations`. A block without a layout has none, and the look fails to build, naming the target that isn't there. |
 
 The target states its sources because Bazel must know a target's inputs before
 an action reads the file. The check holds the file to them both ways: a query
@@ -379,8 +507,8 @@ block reads them.
 | Target | Builds | Simulates | Tag |
 | -- | -- | -- | -- |
 | `<name>_check` | A test: the file's check, below. | No | none |
-| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their analyses and probes. A search's later stages are listed as planned as it runs. | No | `manual` |
-| `<name>` | The tables, `bazel-bin/<package>/<name>/`. | The block's spec pool, where it isn't built. | `manual` |
+| `<name>_plan` | Each query's calls, with each one's id, its condition as written and as simulated, its seed, and its first stage's simulations, their analyses and probes; and of a pool of the look's own, each first-round session, by its digest, with whether it is in the block's check's first round. A search's later stages are listed as planned as it runs. | No | `manual` |
+| `<name>` | The tables, `bazel-bin/<package>/<name>/`. | The block's spec pool, where it isn't built, and a pool of the look's own, of whose sessions a cache answers those that a build solved before. | `manual` |
 | `<name>_python` | Runs a Python script on the tables, building them first ([Reading the tables](#reading-the-tables)). | As `<name>` | `manual` |
 
 `<name>_plan` answers what you can't learn from the file before building, which
@@ -407,10 +535,21 @@ nothing. It checks the file's structure and formulas; each name, of a test, a
 measure and a seed; each axis that `where` names, and that each of its
 conditions matches a call that the pool runs; each term, a net or a source of
 the fixture or a path that the block's schematic has; and, against the first
-planning round of the block's spec pool before layout, that each call's
-simulations save each term inside the block, and that the window is of each
-transient's or AC analysis's axis; of a query of the bias point, neither, as it
-reads the capture.
+planning round of the block's spec pool before layout, and of a query that
+simulates against its own pool's on the schematic, that each call's simulations
+save each term inside the block, and that the window is of each transient's or
+AC analysis's axis; of a query of the bias point, neither, as it reads the
+capture. Of a look that plans a pool, that round runs the pool's planning, so
+that a measure that it can't plan, as a search of too few stages, fails the
+check.
+
+It plans neither round where the round would draw a layout: of a variant whose
+children's forms are extracted, whose block under test is spliced of a child's
+extracted netlist. Then it proves none of the round's rules: a measure that the
+look's pool can't plan, as a search of too few stages, fails the build of the
+pool's first round, which `<name>_plan` and `<name>` build, and a term inside
+the block that a simulation doesn't save, and a window of another axis, fail the
+build of the tables, `<name>`, each naming its query.
 
 What it can't prove the tables' action holds when the look is built, each by the
 query's name: a term that a capture doesn't hold, a window outside what a plot
@@ -441,11 +580,11 @@ block, `ledare.look.block`, as `//blocks/strongarm:strongarm`, and the PDK,
 | Column | Holds |
 | -- | -- |
 | `query` | The query's name. |
-| `call` | The call's id, `decisions/11/cycles/0`. |
-| `pool` | `spec`. |
+| `call` | The call's id, `decisions/11/cycles/0`, or of a query that simulates `warm/0/decisions/0`. |
+| `pool` | `spec`, or `look` of a query that simulates. |
 | `netlist` | `schematic` or `extracted`. |
-| `test`, `measure` | The test and the measure's label. |
-| `index`, `sample` | The condition's place in the test's full list, and the sample's, each from 0. |
+| `test`, `measure` | The test, null of a query that simulates, and the measure's label. |
+| `index`, `sample` | The condition's place in the test's full list, or the query's conditions, and the sample's in its whole population, each from 0. |
 | `corner`, `passive_corner`, `temperature`, `supply`, each axis of the block's own, `gradient` | The condition as the spec wrote it: the temperature in degC, the supply as a fraction of the nominal, an axis in the unit that its field states. `gradient` is a gradient's case, else null. |
 | `simulated_corner`, `simulated_passive_corner`, `simulated_temperature`, `simulated_supply`, `simulated_<axis>`, `simulated_gradient` | The condition as it was simulated, which differs where an instance states `at = pvt(...)`. |
 | `seed` | The Monte Carlo sample's seed, or null. |
@@ -578,6 +717,14 @@ Each file is an Arrow IPC file, so `pyarrow.ipc.open_file(path).read_all()`
 reads it too, and any tool that reads Arrow opens it.
 
 ## What a look builds
+
+A query that simulates solves in a pool of the look's own. Each of its sessions
+is keyed by its request where the build maps paths, as the project template's
+`.bazelrc` sets ([simulations.md](simulations.md#bazel-ownership-and-caching)):
+a session of a request that a build solved before, the block's check's, as
+`sample_17`'s above, or an earlier look's, is a disk or remote cache's hit while
+the cache holds it, and only the others solve. Without path mapping, each of its
+sessions solves again. Changing a query's `columns` or `window` solves nothing.
 
 A test's query reads the block's spec pool, which the block's spec check builds:
 
@@ -777,14 +924,21 @@ refuses each, naming the query, until it is built:
 - **A query of an activity**, `activity = "..."`, of what sign-off simulated in
   the electromigration pool, with the block's inner nets and each device's
   terminal currents, `i("DUT/M1.d")`.
-- **A pool of the look's own**, `simulate = [...]` with `conditions`, and the
-  target's `plans` and `simulation_stages`: other conditions, another instance
-  of a measurement, `altered(...)`, or a net inside the block that the type
-  doesn't probe.
 - **Choosing plots by their simulations' names**, `named = [...]`, and the name
   in `plots.arrow`. A type may already name the simulations that it plans
   ([measurement_types.md](measurement_types.md#a-type)), as the StrongARM's
   `decision_threshold` does; a look doesn't read the names yet.
+
+And of a query that simulates, the file reads these, and they are refused:
+
+- **An instance of the look's own**: `altered(bench().function, ...)`, an
+  instance with some parameters replaced, and an instance written whole, which
+  `<name>_check` refuses.
+- **A net inside the block that the measure's type doesn't probe**, of an
+  analysis's plot, which a pool of the look's own will save beside the type's
+  probes. `<name>_check` refuses it where it plans the pool's first round, and
+  the tables' build otherwise ([The check](#the-check)). The capture holds it
+  ([The bias point](#the-bias-point)).
 
 And these aren't read by the file at all yet:
 
@@ -795,7 +949,8 @@ And these aren't read by the file at all yet:
   and so the look's ([What a look builds](#what-a-look-builds)); a status that
   keeps what ngspice stored of the analysis, and a window over a cut-short plot,
   come with it.
-- **A device's terminal current in a test's query**, which no check saves.
+- **A device's terminal current in a test's query or a query that simulates**,
+  which no check saves.
 - **The block and the PDK in a plot's table's metadata**, which `calls.arrow`,
   `figures.arrow` and `plots.arrow` state.
 
