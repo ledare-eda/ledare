@@ -558,8 +558,9 @@ impl<'a> Expander<'a> {
         }
         let pairs = opposing::nearest(&candidates);
         // A wire of the two joins alone, with no column, end, edge, pin or
-        // width and no statement that names their vias: the whole connection
-        // is the construction's, and the run makes nothing.
+        // width, no statement that names their vias and no order that holds
+        // its run (`Expander::run_ordered`): the whole connection is the
+        // construction's, and the run makes nothing.
         let alone = match (pairs.as_slice(), run.wire) {
             ([(k, u)], Some(wire)) => {
                 taken.len() == 2
@@ -574,6 +575,7 @@ impl<'a> Expander<'a> {
                     && ![*k, *u]
                         .iter()
                         .any(|&j| self.names_via(wire, taken[j].range))
+                    && !self.run_ordered(wire)
             }
             _ => false,
         };

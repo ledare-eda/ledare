@@ -15,7 +15,11 @@
 //! which draws now; and PR #320's cramped neighbour, two marked straps
 //! stating `cuts = "two_x"` beside another net's strap, which its keeper
 //! rule refused one way round, and of which the lowering now takes the
-//! unobstructed strap's via, its cell clean by the repository's DRC.
+//! unobstructed strap's via, its cell clean by the repository's DRC; a
+//! `mirror_x` that maps two pairs' upper joins alone, whose fallbacks' upper
+//! vias alone it pairs; and one of two wires of the two joins alone, whose
+//! fallbacks' vias it pairs, and which it refuses where an order keeps one
+//! wire's run.
 
 use std::ffi::OsStr;
 
@@ -556,5 +560,199 @@ fn a_cramped_neighbour_leaves_the_two_x_via_to_the_unobstructed_strap() {
             }
             assert_eq!(violations(&lowered, &tag), 0, "{label}: DRC");
         }
+    }
+}
+
+/// The pairs of `expanded`'s correspondences, each with its two names in
+/// the order written.
+fn correspondence_pairs(expanded: &Expanded) -> Vec<(String, String)> {
+    expanded
+        .graph
+        .as_option()
+        .expect("a graph")
+        .correspondences
+        .iter()
+        .flat_map(|c| c.pairs.iter().map(|p| (p.first.clone(), p.second.clone())))
+        .collect()
+}
+
+/// Whether `pairs` pairs `a` with `b`, either way round.
+fn pairs_with(pairs: &[(String, String)], a: &str, b: &str) -> bool {
+    pairs
+        .iter()
+        .any(|(x, y)| (x == a && y == b) || (x == b && y == a))
+}
+
+/// Whether `expanded`'s graph has a via `name`.
+fn has_via(expanded: &Expanded, name: &str) -> bool {
+    expanded
+        .graph
+        .as_option()
+        .expect("a graph")
+        .nodes
+        .iter()
+        .any(|n| {
+            matches!(&n.kind, Some(graph_rust_proto::ledare::routing::node::Kind::Via(v))
+                if v.name == name)
+        })
+}
+
+#[test]
+fn a_mirror_x_of_two_pairs_upper_joins_alone_pairs_their_upper_vias_alone() {
+    // The upper row's halves mirrored about the axis and the lower row
+    // `MSE MG0 MSC MG3`, of no halves, MSE 500 nm and MSC 4200 nm long,
+    // so that each lower strap stands outside the upper one of its half but
+    // not at the other's mirror place, the left one within the envelope
+    // (830 nm on gf180mcuD, 1070 nm on sky130A, as placed) and the right one
+    // 1850 nm out. The `mirror_x` maps the upper joins,
+    // not the lower ones, so neither pair is a site, which would make the
+    // lower vias images too: each takes its fallback, two vias on the
+    // wire's run, and the correspondence pairs the upper ones' slots alone.
+    let devices = [
+        ("MSA", "bias", 500),
+        ("MSB", "bias", 500),
+        ("MSE", "bias", 500),
+        ("MSC", "bias", 4200),
+        ("MG1", "g", 500),
+        ("MG2", "g", 500),
+        ("MG0", "g", 500),
+        ("MG3", "g", 500),
+    ];
+    let pairs = [("MG1", "MG2"), ("MSA", "MSB")];
+    let tracks =
+        "                t := track(wire(\"g\", gate(upper, \"g\"), gate(lower, \"g\"))),\n";
+    for pdk in PDKS {
+        let label = format!("{pdk} mirror_x of the upper joins alone");
+        let text = diagram(
+            "MG1 MSA | MSB MG2",
+            "MSE MG0 MSC MG3",
+            "",
+            tracks,
+            "                mirror_x(),\n",
+            "",
+        );
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place(&tag, pdk, &text, &devices, &pairs);
+        let mid = |s: &(String, cell_rust_proto::ledare::Shape)| middle(&s.1);
+        let (u, l): (Vec<i64>, Vec<i64>) = (
+            straps(&placed.rows, "upper").iter().map(mid).collect(),
+            straps(&placed.rows, "lower").iter().map(mid).collect(),
+        );
+        let axis = u[0] + u[1];
+        assert_ne!(
+            l[0] + l[1],
+            axis,
+            "{label}: the lower straps mirrored: {u:?} {l:?}"
+        );
+        let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
+        assert_eq!(
+            sites(&expanded),
+            Vec::<String>::new(),
+            "{label}: {u:?} {l:?}"
+        );
+        let made = &expanded.constructions;
+        assert_eq!(made.len(), 2, "{label}: {u:?} {l:?} {made:?}");
+        let via = |site: &str, end: &str| format!("{site}.{end}");
+        for site in made {
+            assert!(
+                has_via(&expanded, &via(site, "upper_via")),
+                "{label}: {site}"
+            );
+            assert!(
+                has_via(&expanded, &via(site, "lower_via")),
+                "{label}: {site}"
+            );
+        }
+        let paired = correspondence_pairs(&expanded);
+        assert!(
+            pairs_with(
+                &paired,
+                &via(&made[0], "upper_via"),
+                &via(&made[1], "upper_via")
+            ),
+            "{label}: {paired:?}"
+        );
+        for site in made {
+            let lower = via(site, "lower_via");
+            assert!(
+                !paired.iter().any(|(a, b)| *a == lower || *b == lower),
+                "{label}: {lower} paired: {paired:?}"
+            );
+        }
+        drawn(&label, placed);
+    }
+}
+
+#[test]
+fn a_mirror_x_of_a_wire_that_keeps_its_run_and_one_that_doesnt_is_refused() {
+    // Two wires of the two joins alone, each other's images, each lower
+    // strap 3000 nm outside the upper one of its half, past the envelope on
+    // both PDKs, and a track of "bias" on m3 below them. Alone, each wire is
+    // its construction whole (`opposing_joins_direct`), and the
+    // correspondence pairs each of its fallback's vias with its image's.
+    // Where an `above` orders the left wire above the "bias" track on m2,
+    // it keeps its run (`opposing_joins_on_track`), and the right one
+    // doesn't: the one's vias land on its run and the other's are a
+    // bridge's ends, of which none can be another's image, so the expansion
+    // refuses the statement, saying what keeps the one's run, rather than
+    // pairing nothing or vias that the lowering would refuse.
+    let (mut devices, pairs) = halves();
+    for d in &mut devices {
+        if matches!(d.0, "MSC" | "MSD") {
+            d.2 = 3500;
+        }
+    }
+    let tracks = |label: &str| {
+        format!(
+            "                t := track({label}wire(\"g\", gate(left(upper), \"g\"), \
+             gate(left(lower), \"g\")), wire(\"g\", gate(right(upper), \"g\"), \
+             gate(right(lower), \"g\"))),\n                \
+             h := track(wire(\"bias\", gate(left(lower), \"bias\"), \
+             gate(right(lower), \"bias\"), layer = \"m3\")),\n"
+        )
+    };
+    for pdk in PDKS {
+        let label = format!("{pdk} mirror_x of two direct wires");
+        let text = diagram(
+            "MG1 MSA | MSB MG2",
+            "MG0 MSC | MSD MG3",
+            "",
+            &tracks(""),
+            "                mirror_x(),\n",
+            "",
+        );
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place(&tag, pdk, &text, &devices, &pairs);
+        let expanded = reaching::expanded(&placed).unwrap_or_else(|s| panic!("{label}: {s}"));
+        assert_eq!(sites(&expanded), Vec::<String>::new(), "{label}");
+        let made = expanded.constructions.clone();
+        assert_eq!(made.len(), 2, "{label}: {made:?}");
+        let paired = correspondence_pairs(&expanded);
+        for end in ["vu", "vl"] {
+            let (a, b) = (format!("{}.{end}", made[0]), format!("{}.{end}", made[1]));
+            assert!(has_via(&expanded, &a) && has_via(&expanded, &b), "{label}");
+            assert!(pairs_with(&paired, &a, &b), "{label}: {a}, {b}: {paired:?}");
+        }
+        drawn(&label, placed);
+        let label = format!("{pdk} mirror_x of an ordered wire and a direct one");
+        let text = diagram(
+            "MG1 MSA | MSB MG2",
+            "MG0 MSC | MSD MG3",
+            "",
+            &tracks("gl := "),
+            "                mirror_x(),\n",
+            "        above(gl, h, layers = [\"m2\"]),\n",
+        );
+        let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+        let placed = place(&tag, pdk, &text, &devices, &pairs);
+        let said = reaching::expanded(&placed)
+            .err()
+            .unwrap_or_else(|| panic!("{label}: expanded"));
+        assert!(
+            said.contains("mirror_x()")
+                && said.contains("keeps a run of its own on its track")
+                && said.contains("is the two joins alone"),
+            "{label}: {said}"
+        );
     }
 }

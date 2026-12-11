@@ -248,6 +248,7 @@ py_library(
     testonly = True,
     srcs = ["derived_gaps.py"],
     deps = [
+        ":graph_py_pb2",
         ":pins",
         "//ledare/layout:cell_py_pb2",
         "//ledare/layout:choices",
@@ -281,6 +282,7 @@ py_library(
     name = "pins",
     srcs = ["pins.py"],
     deps = [
+        ":graph_py_pb2",
         "//ledare/layout:choices",
         "//ledare/layout:statements",
         "//ledare/layout:techniques",
@@ -296,6 +298,7 @@ py_test(
     srcs = ["pins_test.py"],
     python_version = PYTHON_VERSION,
     deps = [
+        ":graph_py_pb2",
         ":pins",
         "//ledare/layout:choices",
         "//ledare/layout:errors",

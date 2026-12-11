@@ -76,7 +76,7 @@ use stick_frontend::variant::{
 };
 use stick_frontend::{DeviceKind, Facts};
 
-use super::opposing::{Link, SiteEnd};
+use super::opposing::{Link, Mapped, SiteEnd};
 use super::{Expander, origin, written};
 use crate::contacts::{self, window};
 use crate::gaps;
@@ -343,9 +343,9 @@ struct Paired {
     /// whether joined through a via, on its own metal, or passed through
     /// (expansion.proto's `CellPinPairs`).
     cell_pins: Vec<(String, String)>,
-    /// Of each contact that it maps to one at its mirror place, which of a
-    /// pair's joins each is, where either is one (opposing.rs).
-    links: Vec<(Option<SiteEnd>, Option<SiteEnd>)>,
+    /// Of each contact that it maps to one at its mirror place, where either
+    /// is one of a pair's joins, which each is and its node (opposing.rs).
+    links: Vec<(Mapped, Mapped)>,
     /// The first two sets that the front end pairs whose contacts pair
     /// none as placed, if any, which says why a statement that pairs no
     /// node pairs none.
@@ -659,7 +659,7 @@ impl Expander<'_> {
                 s: &'a Symmetry,
                 name: String,
                 pairs: Vec<(String, String)>,
-                links: Vec<(Option<SiteEnd>, Option<SiteEnd>)>,
+                links: Vec<(Mapped, Mapped)>,
             }
             let mut built: Vec<Built<'_>> = Vec::new();
             let mut mirror_x_pairs: Vec<(String, String)> = Vec::new();
@@ -834,6 +834,7 @@ impl Expander<'_> {
                 self.paired.insert(s.range);
                 self.site_links.extend(links.into_iter().map(|(a, b)| Link {
                     correspondence: name.clone(),
+                    range: s.range,
                     transform,
                     a,
                     b,
@@ -884,7 +885,7 @@ impl Expander<'_> {
         // reason (for stacked pins whose vertical centre is unknown at expansion).
         let mut unpaired: Vec<(String, String, Span, &'static str)> = Vec::new();
         let mut missed: Option<Missed> = None;
-        let mut links: Vec<(Option<SiteEnd>, Option<SiteEnd>)> = Vec::new();
+        let mut links: Vec<(Mapped, Mapped)> = Vec::new();
         for (a, b) in &s.judged.images {
             match (&a.place, &b.place) {
                 (Place::Set(set), Place::Set(other)) => {
@@ -1046,7 +1047,11 @@ impl Expander<'_> {
                         if let Some(q) = image
                             && (p.site.is_some() || q.site.is_some())
                         {
-                            let link = (p.site.clone(), q.site.clone());
+                            let point = |l: &Landed| Mapped {
+                                site: l.site.clone(),
+                                node: l.node.clone(),
+                            };
+                            let link = (point(p), point(q));
                             if !links.contains(&link) {
                                 links.push(link);
                             }

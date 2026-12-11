@@ -1154,10 +1154,12 @@ rust_test(
 # expanded, lowered through production `draw_lowering` and finished: the
 # latch's wire at four offsets each way on each PDK, a `mirror_x` of two
 # pairs, a `half_turn` about a pair's own middle, which the lowering refuses,
-# a `mirror_y` of four rows with paired columns on both sides, and PR #320's
+# a `mirror_y` of four rows with paired columns on both sides, PR #320's
 # cramped neighbour of two marked straps stating `cuts = "two_x"`, each way
-# round, its cell checked by DRC. Medium: each case is placed, expanded,
-# lowered and finished, 28 of them, and four DRC runs.
+# round, its cell checked by DRC, a `mirror_x` of two pairs' upper joins
+# alone, and one of two wires of two joins alone, then of one of them
+# ordered, which the expansion refuses. Medium: each case is placed,
+# expanded, lowered and finished, 34 of them, and four DRC runs.
 rust_test(
     name = "opposing_joins_test",
     size = "medium",

@@ -1840,17 +1840,25 @@ diagram does say constrains the choice:
   escapes' metal, its least width and space, take a via each without a choice;
   the pairs that symmetry statements make each other's images are judged
   together, so that if any of them is near enough, all of them are chosen alike.
+- **Symmetry.** Two pairs are each other's images where a symmetry statement
+  maps both joins of the one onto both of the other's. Where it maps one join
+  alone, or one onto a join of no pair, both take a via each without a choice,
+  and only the joins that it maps are images. A statement that maps a wire that
+  keeps its run onto a wire of two joins alone that doesn't is refused: state of
+  both alike what keeps the one's run.
 
 A wire of the two joins alone, with no column, free end, edge or pin, no `width`
-of its net on its layer, and no `cuts` or `no_end_pads` that names either join,
-is the construction whole: the two join on the escapes' metal, straight or by a
-jog, where nothing crosses between them, and else by a bridge on the wire's
-layer between a via at each, and it keeps no run of its own on its track. Any
-other wire keeps one straight run through its other stops, and the pair's vias
-land on it between the stops on either side of the two, or a free end of the run
-beyond them, which the lowering draws as far as the vias and the run's least
-area need. So its `pin = True` exports that run, and a `width` of its net sizes
-it.
+of its net on its layer, no `cuts` or `no_end_pads` that names either join, and
+no order that holds its run (another track of its frame with wires on its layer,
+a `left_of` or `above` that names the wire or its track, or a `mirror_y` about
+its track), is the construction whole: the two join on the escapes' metal,
+straight or by a jog, where nothing crosses between them, and else by a bridge
+on the wire's layer between a via at each, and it keeps no run of its own on its
+track. Any other wire keeps one straight run through its other stops, and the
+pair's vias land on it between the stops on either side of the two, or a free
+end of the run beyond them, which the lowering draws as far as the vias and the
+run's least area need. So its `pin = True` exports that run, and a `width` of
+its net sizes it.
 
 The one via of a shared or reached join carries both rows' current, which the
 electromigration check holds, as it holds any via's.

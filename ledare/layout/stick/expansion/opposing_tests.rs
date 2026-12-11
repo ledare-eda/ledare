@@ -223,3 +223,125 @@ fn a_one_sided_cuts_leaves_every_alternative_and_names_its_joins_slot() {
         .collect();
     assert_eq!(said, [format!("two cuts along x at [{SITE}.upper_via]")]);
 }
+
+/// A layout of one frame whose rows are the fixtures' M9 over M0, their
+/// drains facing the track `t_tail` between them, which holds a wire of the
+/// two drains alone; `other`, a line of `rows` below it, and the layout's
+/// statements `statements`, each a line.
+fn alone(other: &str, statements: &str) -> String {
+    let statements = if statements.is_empty() {
+        String::new()
+    } else {
+        format!("    statements = [\n{statements}    ],\n")
+    };
+    format!(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(upper, lower, ground),
+                right_end(upper, lower, ground),
+            ],
+            rows = [
+                upper := row(\"M9\", sd = \"down\"),
+                t_tail := track(wire(\"tail\", contacts(upper, \"tail\"), contacts(lower, \"tail\"))),
+{other}                lower := row(\"M0\", sd = \"up\"),
+                ground := rail(\"vss\"),
+            ],
+        ),
+    ],
+{statements})
+"
+    )
+}
+
+/// `text` expanded with the drains `apart` nm apart across.
+fn alone_apart(text: &str, apart: i64) -> Expanded {
+    let (found, _) = expanded_on_edited_facts(text, |rows| moved(rows, 0, apart), |_| {})
+        .unwrap_or_else(|said| panic!("{said:?}"));
+    closed(&found);
+    found
+}
+
+/// The labels of `expanded`'s orders that name an item of the drains'
+/// wire, `t_tail.tail`, sorted.
+fn tail_orders(expanded: &Expanded) -> Vec<String> {
+    let mut found: Vec<String> = expanded
+        .graph
+        .as_option()
+        .unwrap()
+        .orders
+        .iter()
+        .filter(|o| o.items.iter().any(|i| i.starts_with("t_tail.tail")))
+        .map(|o| o.label.clone())
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// The family of the drains' construction: its site's, or of a fallback,
+/// by the via that the upper drain lands on, an `ON_TRACK` pair's slot.
+fn family(expanded: &Expanded) -> &'static str {
+    let graph = expanded.graph.as_option().unwrap();
+    if let Some(site) = graph.sites.first() {
+        return if site.family == "opposing_joins_on_track" {
+            "on_track"
+        } else {
+            "direct"
+        };
+    }
+    let via = |name: &str| {
+        graph.nodes.iter().any(|n| {
+            matches!(&n.kind, Some(graph_rust_proto::ledare::routing::node::Kind::Via(v))
+                if v.name == name)
+        })
+    };
+    if via(&format!("{SITE}.upper_via")) {
+        "on_track"
+    } else if via(&format!("{SITE}.vu")) {
+        "direct"
+    } else {
+        "none"
+    }
+}
+
+#[test]
+fn a_wire_of_two_joins_alone_is_the_construction_whole() {
+    // Nothing orders the wire or its track but the bands beyond it, which
+    // the two joins' escapes stand between: the construction is the whole
+    // connection, within the envelope and beyond it.
+    for apart in [300, 5000] {
+        let found = alone_apart(&alone("", ""), apart);
+        assert_eq!(family(&found), "direct", "{apart} nm");
+        assert_eq!(tail_orders(&found), Vec::<String>::new(), "{apart} nm");
+    }
+}
+
+#[test]
+fn an_order_of_the_wires_track_keeps_its_run() {
+    // Another track of the channel with a wire on m2, which the frame's
+    // lines order below the drains' track; and one with a wire on m3, which
+    // they don't, and an `above` that names the drains' track and it on
+    // m2, the m3 wire's via's pad: each keeps the wire's run on its track,
+    // whose orders name it, within the envelope and beyond it, where the
+    // pair takes its fallback's two vias on the run.
+    let m2 = "                t_vss := track(wire(\"vss\", contacts(upper, \"vss\"))),\n";
+    let m3 = "                t_vss := track(wire(\"vss\", contacts(upper, \"vss\"), layer = \"m3\")),\n";
+    let stated = "        above(t_tail, t_vss, layers = [\"m2\"]),\n";
+    let cases = [
+        (alone(m2, ""), "above(t_tail, t_vss)"),
+        (alone(m3, stated), "above(t_tail, t_vss, layers = [\"m2\"])"),
+    ];
+    for (text, order) in &cases {
+        for apart in [300, 5000] {
+            let found = alone_apart(text, apart);
+            assert_eq!(family(&found), "on_track", "{order}, {apart} nm");
+            let orders = tail_orders(&found);
+            assert!(
+                orders.contains(&order.to_string()),
+                "{order}, {apart} nm: {orders:?}"
+            );
+        }
+    }
+}

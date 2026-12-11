@@ -11854,13 +11854,16 @@ or on a via each, is the lowering's choice, by the PDK's own rules
 (proposals/lowering_construction_choices.md, step 4; "Where a routing topology
 is a design choice, ..." and "A site's writer instantiates it from the
 construction catalogue, ..."). A wire of the two joins alone, with no column,
-free end, edge, pin or `width` of its net on its layer, and no `cuts` or
-`no_end_pads` that names either join, is an `opposing_joins_direct` whole and
-makes no run; any other is `opposing_joins_on_track`, whose vias land on the
-wire's run between its nearest stops beyond the two, or a free end of the run
-(`<wire>.left`, `<wire>.right`) where it has none on a side. The run makes its
-stops without the pair, so its pieces, its orders against the bands and its
-exported pin are the same whichever alternative the lowering takes.
+free end, edge, pin or `width` of its net on its layer, no `cuts` or
+`no_end_pads` that names either join, and no order that holds its run (another
+track of its frame with wires on its layer, a `left_of` or `above` that names
+the wire or its track, a `mirror_y` about its track: `Expander::run_ordered`),
+is an `opposing_joins_direct` whole and makes no run; any other is
+`opposing_joins_on_track`, whose vias land on the wire's run between its nearest
+stops beyond the two, or a free end of the run (`<wire>.left`, `<wire>.right`)
+where it has none on a side. The run makes its stops without the pair, so its
+pieces, its orders against the bands and its exported pin are the same whichever
+alternative the lowering takes.
 
 Each pair is a site of the graph, named
 `<wire>/<upper contact>-<lower contact>`, its slots `.upper_via` and
@@ -11870,14 +11873,20 @@ written; or, where no pair of its symmetry orbit (the pairs that the
 correspondences make each other's images) stands within the family's coarse
 envelope across, six times the escapes' metal's least width and space, the
 family's fallback, a plain construction named after it, a via bound to a slot
-named as the slot. A pair that a correspondence maps to a join of no pair, to a
-pair of the other family, to two pairs, or with its rows the wrong way for the
-transform takes the fallback with its whole orbit, so a site is never paired
-with a plain via; the fallback's vias are plain nodes, which the correspondence
-pairs as it paired today's. The orbit's intents are intersected under the
-transforms, and what the statements ask of its slots joined, so that each site
-offers its images' images. The expansion records each construction's name
-(`Expanded.constructions`), whose vias' cuts `stick_pin` leaves open.
+named as the slot. Two pairs are each other's images where a correspondence maps
+both joins of the one onto both of the other's, the upper onto the upper unless
+the transform swaps the rows. A pair that a correspondence maps to a join of no
+pair, by one join alone, with its rows the wrong way for the transform, or to
+two pairs takes the fallback with its whole orbit, so a site is never paired
+with a plain via; the correspondence pairs each fallback via with its join's
+image's via or node and nothing more, so a join that it doesn't map gains no
+pair. A correspondence that maps a pair of one family onto one of the other is
+refused at its statement: the one's vias land on its run and the other's are a
+bridge's ends, and the lowering's symmetry check takes neither for the other's
+image. The orbit's intents are intersected under the transforms, and what the
+statements ask of its slots joined, so that each site offers its images' images.
+The expansion records each construction's name (`Expanded.constructions`), whose
+vias' cuts `stick_pin` leaves open.
 
 What a site offers follows from design intent alone. One via that both share is
 always allowed. A join's escape may turn along the track to the other join's via
@@ -11936,7 +11945,12 @@ diagram (offsets follow from sizing and the PDK, so a diagram would be
 `pdk()`-conditional); pairing by any window overlap instead of by nearest
 (several joins of one row near one of the other's would each claim it); and
 opening a site of a pair whose image is plain (symmetry would pair a choice with
-a fixed via).
+a fixed via); a pair's image by one of its joins alone (it would make the other
+joins' vias images too, which the statement never asked, and may leave the
+layout undrawable); and pairing the vias of two pairs of different families (the
+lowering refuses them, after a solve, in words of its own); a wire that makes no
+run despite an order of its track (the order would name nothing, and hold
+nothing).
 
 **A contact's image under a symmetry statement is the partner net's contact at
 its mirror place as the rows place them, on its layer, its window the same
