@@ -359,8 +359,8 @@ tran simulation(s) aborted
 ```
 
 To find why it aborted, run its session's deck by hand with
-[a tool of its own](#running-a-sessions-deck-by-hand): the session is the
-digest that the error names.
+[a tool of its own](#running-a-sessions-deck-by-hand): the session is the digest
+that the error names.
 
 ## Running a session's deck by hand
 
@@ -369,11 +369,11 @@ find a cause: a coupling capacitor removed, an `.ic` and `uic` added, another
 `reltol`, `method=gear` or SPARSE tried, a floating node tied through 1 GΩ, a
 transient extended, or an aborted analysis run again from time 0. Each PDK of
 the ngspice simulator has a program for that, `<simulator>_session_deck`, which
-`ngspice_simulator` declares beside the simulator ([pdks.md](pdks.md#simulator)):
-`@ledare//pdks/gf180mcuD:ngspice_session_deck` and
-`@ledare//pdks/sky130A:ngspice_session_deck`. It finds a session's request on
-disk, writes the request's deck into a directory with the PDK's models, and runs
-Ledare's own ngspice on that deck, edited however you like, reading its raw
+`ngspice_simulator` declares beside the simulator
+([pdks.md](pdks.md#simulator)): `@ledare//pdks/gf180mcuD:ngspice_session_deck`
+and `@ledare//pdks/sky130A:ngspice_session_deck`. It finds a session's request
+on disk, writes the request's deck into a directory with the PDK's models, and
+runs Ledare's own ngspice on that deck, edited however you like, reading its raw
 files as Arrow files.
 
 Its results are for finding a cause, not evidence for a spec or sign-off.
@@ -466,19 +466,28 @@ are written to `.`, where ngspice runs, as the solver writes them for the
 session. A session of another PDK is refused, naming the model files that the
 program's PDK lacks; `--models <directory>` names a set of models yourself.
 
+A request's directory, `<set>_requests_<stage>`, says which of the PDK's sets of
+models it simulates with. A request copied out of `bazel-bin`, as to keep it
+while builds change what is there, has no such directory: give the set's
+directory with `--models`, such as the program's own,
+`<program>.runfiles/<repository>/pdks/gf180mcuD/gf180mcuD_models` of a session
+of the ordinary set.
+
 ### Editing the deck
 
 Edit anything: the netlist, the control section, or a control section entirely
 of your own, `tran 1n 20n` and `write mine.raw v(out)`. Nothing holds the deck
 to the commands that Ledare's compiler writes, its file names or its plots.
 
-The control section sets ngspice's options after the netlist is read: before
-each analysis it sets `option reltol=...`, `option method=trap` or `gear`, and
-`option sparse` or `option klu`. A `.options` line that you add to the netlist
-is read first, so the control section's `option` lines override it. Edit those
-lines, or add your own `option` before the analysis. The deck's `.spiceinit`,
-the PDK's startup lines such as `set ngbehavior=hsa`, applies as it does for the
-solver.
+The control section runs after the netlist is read, so where it sets an option
+with an `option` line, that line overrides the same option set by a `.options`
+line in the netlist. The deck sets some options there before an analysis, such
+as a transient's `option reltol=1e-3` and `option method=trap`, an operating
+point's `reltol`, and `option sparse` or `option klu` where an analysis solves
+on SPARSE. To change one of those, edit its `option` line, or add your own
+`option` line before the analysis; an option that the control section doesn't
+set, a `.options` line in the netlist sets. The deck's `.spiceinit`, the PDK's
+startup lines such as `set ngbehavior=hsa`, applies as it does for the solver.
 
 ### Running it
 
@@ -490,9 +499,8 @@ $SD run --timeout-s 600 runs/delay0
 `run` runs the bundled ngspice on the directory's `deck.cir` in that directory,
 with the environment that the solver gives it: cleared, `HOME` the directory, so
 that ngspice reads its `.spiceinit`, and the bundled ngspice's statements of
-each analysis on. It first removes the `*.raw` and `*.arrow` files of an earlier
-run, keeps what ngspice writes in `ngspice.log`, and prints ngspice's
-statements, its error lines and its exit status:
+each analysis on. It prints ngspice's statements, its error lines and its exit
+status:
 
 ```text
 ledare-status: tran started
@@ -500,28 +508,49 @@ ledare-status: tran completed
 ledare-status: write ./0_0.raw
 ledare-status: end
 ledare-status: write ./0_op.raw
-ngspice exited with status 0; its log: ngspice.log
-wrote 0_0.arrow of 0_0.raw: "Transient Analysis", 6 vectors, 1622 points
-wrote 0_op.arrow of 0_op.raw: "Operating Point", 5 vectors, 1 points
+ngspice exited with status 0; its log: out/ngspice.log
+wrote out/0_0.arrow of 0_0.raw: "Transient Analysis", 6 vectors, 1622 points
+wrote out/0_op.arrow of 0_op.raw: "Operating Point", 5 vectors, 1 points
 ```
 
-Then every `*.raw` file in the directory, whatever its name, is written as Arrow
-files, `<name>.arrow` of a file of one plot and `<name>.<n>.arrow` of each plot
-of a file of several. Their columns are ngspice's vectors by ngspice's names
-(`time`, `v(out)`, `i(vvdd)`), with no units, and a complex plot's are two
-columns of each vector, `real(v(out))` and `imag(v(out))`, as in a pool's.
+What the program writes is in the directory's `out/`: ngspice's log,
+`ngspice.log`, and the Arrow files, each named in `out/.written`, its record of
+what it wrote. A run first removes the files that the record names, an earlier
+run's, and no other: where `out/` holds a file that no run wrote, it refuses to
+run and names it, so move your own files elsewhere. It removes no file outside
+`out/`, so an earlier run's raw and Arrow files that you keep beside the deck,
+as `reference.raw` for the deck to `load`, stay as they are.
+
+Each `*.raw` file in the directory, whatever its name, that the run created or
+changed is written as Arrow files in `out/`: `<name>.arrow` of a file of one
+plot, and `<name>.<n>.arrow` of each plot of a file of several. A raw file that
+the run didn't write, an earlier run's or one that the deck reads, isn't
+converted, and the program names it. The columns are ngspice's vectors by
+ngspice's names (`time`, `v(out)`, `i(vvdd)`), with no units, and a complex
+plot's are two columns of each vector, `real(v(out))` and `imag(v(out))`, as in
+a pool's.
+
+A plot that ngspice writes unpadded, `Flags: real unpadded`, as with
+`set nopadding` and vectors of different lengths, such as a sweep and a scalar,
+is refused: each of its points holds a value of only those vectors that reach
+it, and the file states no vector's length, so no value's vector can be told.
+Write vectors of one length to a file, and a scalar to a file of its own. A raw
+file that doesn't read, or a plot of it, is named, and the run goes on: the
+other raw files, and the plots of the file before the one that doesn't read, are
+converted.
 
 An aborted analysis is a result, not a failure of the program: its statement
 says so (`ledare-status: tran aborted 106`), ngspice exits with status 1, and
 the plot that the deck wrote of it holds what ngspice stored. `--timeout-s`
-kills ngspice past its deadline and converts the raw files that it wrote by
-then, of a file cut short its whole points. The program exits with status 1
-only where it can't run ngspice or convert a raw file, and 2 on a wrong command
-line.
+kills ngspice past its deadline with every process that it started, as a `shell`
+command's, and converts the raw files that it wrote by then, of a file cut short
+its whole points. The program exits with status 1 where it can't run ngspice or
+where a raw file or a plot wasn't converted, after converting the others, and 2
+on a wrong command line.
 
 An unedited deck gives the session's own values, bit for bit. A pool's Arrow
-files hold the same columns in the same order, named by Ledare's names
-(`i(VDD)` for ngspice's `i(vvdd)`), which the request's tables map.
+files hold the same columns in the same order, named by Ledare's names (`i(VDD)`
+for ngspice's `i(vvdd)`), which the request's tables map.
 
 ### Reading the results
 
@@ -534,7 +563,7 @@ as `sys.argv[1]`, as a look's `<name>_python` does
 ```sh
 bazel run @ledare//ledare/toolbox/ngspice/session_deck:python -- runs/delay0 -c '
 import sys, pyarrow.ipc as ipc
-t = ipc.open_file(sys.argv[1] + "/0_0.arrow").read_all()
+t = ipc.open_file(sys.argv[1] + "/out/0_0.arrow").read_all()
 print(t.column("v(out)").to_numpy()[-1])'
 ```
 

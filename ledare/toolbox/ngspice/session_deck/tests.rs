@@ -2,13 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The session's lookup by a digest's prefix, the deck's placeholders, the
-//! raw files' conversion, of any name, of several plots and of text, and a
-//! run's deadline, with a stand-in for ngspice.
+//! command line, the raw files' conversion, of any name, of several plots,
+//! of text, cut short, unpadded or torn, and a run's files and deadline,
+//! with a stand-in for ngspice.
 
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use arrow_array::Float64Array;
@@ -16,7 +18,7 @@ use arrow_ipc::reader::FileReader;
 
 use super::find::{Request, requests_directory};
 use super::raw::{self, SOURCE_KEY};
-use super::run::{Ngspice, run};
+use super::run::{Ngspice, OUTPUT, run};
 use super::{Bundle, Failure, Lookup, command, filled, lookup, model_files, spiceinit};
 
 /// A directory of the test's own, empty.
@@ -183,6 +185,15 @@ fn read_back(path: &Path, key: &str) -> (Vec<String>, Vec<Vec<f64>>, Option<Stri
     (names, columns, metadata)
 }
 
+/// Converts the raw file `name` of `directory` into `directory`.
+fn convert(
+    directory: &Path,
+    name: &str,
+    written: &mut HashSet<String>,
+) -> (Vec<raw::Converted>, Option<String>) {
+    raw::convert(directory, name, directory, written)
+}
+
 #[test]
 fn a_raw_file_of_any_name_and_of_several_plots_is_converted_plot_by_plot() {
     let directory = scratch("several");
@@ -203,8 +214,8 @@ fn a_raw_file_of_any_name_and_of_several_plots_is_converted_plot_by_plot() {
         &[1e3, 0.0, 0.25, -0.5],
     ));
     fs::write(directory.join("my own name.raw"), &data).unwrap();
-    let mut written = HashSet::new();
-    let converted = raw::convert(&directory, "my own name.raw", &mut written).unwrap();
+    let (converted, problem) = convert(&directory, "my own name.raw", &mut HashSet::new());
+    assert_eq!(problem, None);
     assert_eq!(
         converted
             .iter()
@@ -243,7 +254,8 @@ fn a_raw_file_of_one_plot_is_its_name_as_arrow() {
         binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]),
     )
     .unwrap();
-    let converted = raw::convert(&directory, "op.raw", &mut HashSet::new()).unwrap();
+    let (converted, problem) = convert(&directory, "op.raw", &mut HashSet::new());
+    assert_eq!(problem, None);
     assert_eq!(converted[0].arrow, "op.arrow");
     assert_eq!(
         read_back(&directory.join("op.arrow"), SOURCE_KEY).1,
@@ -263,7 +275,8 @@ fn a_raw_file_cut_short_gives_its_whole_points() {
     // Within the third point's second value.
     data.truncate(data.len() - 4);
     fs::write(directory.join("cut.raw"), &data).unwrap();
-    let converted = raw::convert(&directory, "cut.raw", &mut HashSet::new()).unwrap();
+    let (converted, problem) = convert(&directory, "cut.raw", &mut HashSet::new());
+    assert_eq!(problem, None);
     assert_eq!((converted[0].points, converted[0].declared), (2, 3));
     assert_eq!(
         read_back(&directory.join("cut.arrow"), SOURCE_KEY).1,
@@ -286,7 +299,8 @@ fn a_raw_file_written_as_text_is_converted() {
         "No. Points: 1\nVariables:\n\t0\tv(out)\tvoltage\nValues:\n 0\t7.0e-01\n\n",
     );
     fs::write(directory.join("text.raw"), text).unwrap();
-    let converted = raw::convert(&directory, "text.raw", &mut HashSet::new()).unwrap();
+    let (converted, problem) = convert(&directory, "text.raw", &mut HashSet::new());
+    assert_eq!(problem, None);
     assert_eq!(converted.len(), 2);
     let (_, columns, _) = read_back(&directory.join("text.0.arrow"), SOURCE_KEY);
     assert_eq!(
@@ -305,6 +319,35 @@ fn a_raw_file_written_as_text_is_converted() {
 }
 
 #[test]
+fn an_unpadded_plot_is_refused_and_the_plots_before_it_kept() {
+    let directory = scratch("unpadded");
+    let mut data = binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]);
+    // A sweep of four points and a scalar of one, as ngspice writes them
+    // unpadded: the scalar's value in the first point alone.
+    let mut sweep = b"Title: a deck\nPlotname: DC transfer characteristic\n\
+        Flags: real unpadded\nNo. Variables: 2\nNo. Points: 4\nVariables:\n\
+        \t0\tv(in)\tvoltage\n\t1\tscalar\tnotype\nBinary:\n"
+        .to_vec();
+    for value in [0.0, 42.0, 1.0, 2.0, 3.0] {
+        sweep.extend_from_slice(&f64::to_le_bytes(value));
+    }
+    data.extend(sweep);
+    fs::write(directory.join("sweep.raw"), &data).unwrap();
+    let (converted, problem) = convert(&directory, "sweep.raw", &mut HashSet::new());
+    let problem = problem.unwrap();
+    assert!(problem.starts_with("sweep.raw: plot 1: "), "{problem}");
+    assert!(problem.contains("unpadded"), "{problem}");
+    assert_eq!(
+        converted
+            .iter()
+            .map(|file| file.arrow.as_str())
+            .collect::<Vec<_>>(),
+        ["sweep.0.arrow"]
+    );
+    assert!(!directory.join("sweep.1.arrow").exists());
+}
+
+#[test]
 fn a_plot_whose_file_another_raw_file_takes_is_refused() {
     let directory = scratch("taken");
     let plot = binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]);
@@ -313,34 +356,29 @@ fn a_plot_whose_file_another_raw_file_takes_is_refused() {
     fs::write(directory.join("a.raw"), two).unwrap();
     fs::write(directory.join("a.0.raw"), &plot).unwrap();
     let mut written = HashSet::new();
-    raw::convert(&directory, "a.0.raw", &mut written).unwrap();
-    let error = raw::convert(&directory, "a.raw", &mut written).unwrap_err();
+    assert_eq!(convert(&directory, "a.0.raw", &mut written).1, None);
+    let (converted, problem) = convert(&directory, "a.raw", &mut written);
+    let problem = problem.unwrap();
     assert!(
-        error.contains("a.0.arrow is another raw file's too"),
-        "{error}"
+        problem.contains("a.0.arrow is another raw file's too"),
+        "{problem}"
     );
+    assert_eq!(converted.len(), 1);
+    assert_eq!(converted[0].arrow, "a.1.arrow");
 }
 
 #[test]
 fn a_header_that_lists_other_than_it_declares_is_refused() {
-    let mut data = binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]);
-    let text = String::from_utf8_lossy(&data).replace("No. Variables: 1", "No. Variables: 2");
-    data = text.into_bytes();
-    let error = raw::read(&data).unwrap_err();
+    let data = binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]);
+    let data = String::from_utf8_lossy(&data).replace("No. Variables: 1", "No. Variables: 2");
+    let (plots, problem) = raw::read(data.as_bytes());
+    assert!(plots.is_empty());
+    let problem = problem.unwrap();
     assert!(
-        error.contains("declares 2 variables and lists 1"),
-        "{error}"
+        problem.contains("declares 2 variables and lists 1"),
+        "{problem}"
     );
 }
-
-/// The deadlines of a run of a stand-in that doesn't end, each tried after
-/// the one before ran out before the stand-in wrote its file.
-const DEADLINES: [Duration; 4] = [
-    Duration::from_millis(500),
-    Duration::from_secs(2),
-    Duration::from_secs(8),
-    Duration::from_secs(16),
-];
 
 /// A stand-in for ngspice, a shell script of `body`.
 fn stand_in(directory: &Path, body: &str) -> Ngspice {
@@ -353,8 +391,21 @@ fn stand_in(directory: &Path, body: &str) -> Ngspice {
     }
 }
 
+/// Whether the process `pid` is gone, within a few seconds, as the system
+/// reaps an orphan once it is killed.
+fn gone(pid: libc::pid_t) -> bool {
+    for _ in 0..300 {
+        // SAFETY: signal 0 sends nothing; it asks whether `pid` exists.
+        if unsafe { libc::kill(pid, 0) } == -1 {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    false
+}
+
 #[test]
-fn a_run_past_its_deadline_is_killed_and_its_raw_files_converted() {
+fn a_run_past_its_deadline_is_killed_with_its_children_and_its_raw_files_converted() {
     let directory = scratch("deadline");
     let bin = scratch("deadline_bin");
     let plot = bin.join("plot.raw");
@@ -368,34 +419,37 @@ fn a_run_past_its_deadline_is_killed_and_its_raw_files_converted() {
         ),
     )
     .unwrap();
-    // It states the analysis's start, writes a raw file and doesn't end.
+    // It states the analysis's start, starts a process of its own, as a
+    // deck's `shell` command does, writes a raw file, says that it is
+    // ready, and doesn't end.
     let ngspice = stand_in(
         &bin,
         &format!(
             "echo \"ledare-status: tran started $LEDARE_STATUS $HOME\" >&2\n\
-             echo partial; cp '{}' ./partial.raw\nexec sleep 60",
+             sleep 600 &\necho $! > grandchild.pid\n\
+             echo partial; cp '{}' ./partial.raw\n: > ready\nexec sleep 600",
             plot.display()
         ),
     );
     fs::write(directory.join("deck.cir"), "a deck\n.end\n").unwrap();
-    // A raw and an Arrow file of an earlier run are removed.
-    fs::write(directory.join("earlier.raw"), b"").unwrap();
-    fs::write(directory.join("earlier.arrow"), b"").unwrap();
-    // The stand-in writes its file before the deadline unless the machine is
-    // loaded, when the run is tried again with a longer one.
-    let mut ran = None;
-    for deadline in DEADLINES {
-        let begun = Instant::now();
-        let tried = run(&ngspice, &directory, Some(deadline)).unwrap();
-        assert!(begun.elapsed() < deadline + Duration::from_secs(30));
-        let wrote = !tried.converted.is_empty();
-        ran = Some(tried);
-        if wrote {
-            break;
-        }
-    }
-    let ran = ran.unwrap();
+    let begun = Instant::now();
+    // Long enough for the stand-in to be ready on a loaded machine.
+    let ran = run(&ngspice, &directory, Some(Duration::from_secs(5))).unwrap();
+    assert!(begun.elapsed() < Duration::from_secs(35));
+    assert!(
+        directory.join("ready").exists(),
+        "the stand-in wasn't ready"
+    );
     assert_eq!(ran.status, None);
+    let grandchild: libc::pid_t = fs::read_to_string(directory.join("grandchild.pid"))
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+    assert!(
+        gone(grandchild),
+        "the stand-in's process {grandchild} lives on"
+    );
     assert_eq!(
         ran.statements,
         [format!(
@@ -411,10 +465,90 @@ fn a_run_past_its_deadline_is_killed_and_its_raw_files_converted() {
             .collect::<Vec<_>>(),
         ["partial.arrow"]
     );
-    assert!(!directory.join("earlier.raw").exists());
-    assert!(!directory.join("earlier.arrow").exists());
-    let log = fs::read_to_string(directory.join("ngspice.log")).unwrap();
+    assert!(directory.join(OUTPUT).join("partial.arrow").is_file());
+    let log = fs::read_to_string(directory.join(OUTPUT).join("ngspice.log")).unwrap();
     assert!(log.contains("partial\n"), "{log}");
+}
+
+#[test]
+fn a_run_converts_only_the_raw_files_that_it_wrote_and_deletes_no_file_of_yours() {
+    let directory = scratch("yours");
+    let bin = scratch("yours_bin");
+    let one = binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]);
+    fs::write(bin.join("op.raw"), &one).unwrap();
+    // It rewrites op.raw, and reads reference.raw, as a deck's `load` does.
+    let ngspice = stand_in(
+        &bin,
+        &format!(
+            "cat reference.raw > /dev/null || exit 9\ncp '{}' ./op.raw",
+            bin.join("op.raw").display()
+        ),
+    );
+    fs::write(directory.join("deck.cir"), "a deck\n.end\n").unwrap();
+    fs::write(directory.join("reference.raw"), &one).unwrap();
+    fs::write(directory.join("reference.arrow"), b"mine").unwrap();
+    fs::write(directory.join("op.raw"), b"an earlier run's").unwrap();
+    for _ in 0..2 {
+        let ran = run(&ngspice, &directory, None).unwrap();
+        assert_eq!(ran.status.and_then(|status| status.code()), Some(0));
+        assert_eq!(ran.untouched, ["reference.raw"]);
+        assert_eq!(
+            ran.converted
+                .iter()
+                .map(|file| file.arrow.as_str())
+                .collect::<Vec<_>>(),
+            ["op.arrow"]
+        );
+        assert!(directory.join("reference.raw").is_file());
+        assert_eq!(
+            fs::read(directory.join("reference.arrow")).unwrap(),
+            b"mine"
+        );
+        assert!(!directory.join(OUTPUT).join("reference.arrow").exists());
+    }
+    // A file of yours in the program's output, which it refuses to run over.
+    fs::write(directory.join(OUTPUT).join("kept.arrow"), b"mine").unwrap();
+    let error = run(&ngspice, &directory, None).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("holds kept.arrow, which no run wrote"),
+        "{error}"
+    );
+    assert_eq!(
+        fs::read(directory.join(OUTPUT).join("kept.arrow")).unwrap(),
+        b"mine"
+    );
+    assert!(directory.join(OUTPUT).join("op.arrow").is_file());
+}
+
+#[test]
+fn a_raw_file_that_doesnt_convert_leaves_the_others_converted() {
+    let directory = scratch("torn");
+    let bin = scratch("torn_bin");
+    let one = binary_plot("Operating Point", false, &[("v(out)", "voltage")], &[0.7]);
+    fs::write(bin.join("good.raw"), &one).unwrap();
+    // A header torn before its line Binary:.
+    fs::write(bin.join("torn.raw"), &one[..40]).unwrap();
+    let ngspice = stand_in(
+        &bin,
+        &format!("cp '{0}/good.raw' '{0}/torn.raw' .", bin.display()),
+    );
+    fs::write(directory.join("deck.cir"), "a deck\n.end\n").unwrap();
+    let ran = run(&ngspice, &directory, None).unwrap();
+    assert_eq!(
+        ran.converted
+            .iter()
+            .map(|file| file.arrow.as_str())
+            .collect::<Vec<_>>(),
+        ["good.arrow"]
+    );
+    assert_eq!(ran.unconverted.len(), 1);
+    assert!(
+        ran.unconverted[0].starts_with("torn.raw: plot 0: "),
+        "{:?}",
+        ran.unconverted
+    );
 }
 
 #[test]
@@ -441,6 +575,7 @@ fn a_directory_without_a_deck_runs_nothing() {
     let ngspice = stand_in(&scratch("no_deck_bin"), "exit 0");
     let error = run(&ngspice, &directory, None).unwrap_err();
     assert!(error.to_string().contains("holds no deck.cir"), "{error}");
+    assert!(!directory.join(OUTPUT).exists());
 }
 
 #[test]
@@ -462,6 +597,9 @@ fn a_wrong_command_line_is_a_usage_error() {
     assert!(usage(&["deck", "ab12"]));
     assert!(usage(&["deck", "not hexadecimal", "directory"]));
     for timeout in ["0", "-1", "nan", "1e400", "1e300", "soon"] {
-        assert!(usage(&["run", "--timeout-s", timeout, "directory"]), "{timeout}");
+        assert!(
+            usage(&["run", "--timeout-s", timeout, "directory"]),
+            "{timeout}"
+        );
     }
 }

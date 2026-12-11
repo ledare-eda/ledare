@@ -35,12 +35,12 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use buffa::Message;
-use deck_words::{MODELS, OUTPUT};
+use deck_words::{MODELS, OUTPUT as SESSION_DIRECTORY};
 use request_rust_proto::ledare::toolbox::ngspice::SessionRequest;
 use request_rust_proto::ledare::toolbox::ngspice::output::Kind;
 
 use crate::find::Request;
-use crate::run::{DECK, LOG, Ngspice};
+use crate::run::{DECK, LOG, Ngspice, OUTPUT};
 
 /// What a PDK's program was built with: the runfiles paths of ngspice's
 /// launcher and of each set of models of the PDK's simulator, and the
@@ -83,18 +83,21 @@ pub fn download_advice() -> String {
     )
 }
 
-/// A command's failure: a usage's (exit 2) or what it found (exit 1).
+/// A command's failure: a usage's (exit 2), what it found (exit 1), or a
+/// run that went on past a failure, what it printed and the failure
+/// (exit 1).
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {
     Usage(String),
     Failed(String),
+    Reported { printed: String, failure: String },
 }
 
 impl Failure {
     fn code(&self) -> u8 {
         match self {
             Failure::Usage(_) => 2,
-            Failure::Failed(_) => 1,
+            Failure::Failed(_) | Failure::Reported { .. } => 1,
         }
     }
 }
@@ -182,6 +185,10 @@ pub fn main(bundle: &Bundle, arguments: impl Iterator<Item = OsString>) -> ExitC
             match failure {
                 Failure::Usage(message) => eprintln!("{message}\n{USAGE}"),
                 Failure::Failed(message) => eprintln!("{message}"),
+                Failure::Reported { printed, failure } => {
+                    print!("{printed}");
+                    eprintln!("{failure}");
+                }
             }
             ExitCode::from(code)
         }
@@ -227,7 +234,7 @@ fn command(bundle: &Bundle, arguments: Vec<OsString>) -> Result<String, Failure>
                     "deck takes a session and a directory".to_string(),
                 ));
             };
-            let request = request_of(session, within.as_ref())?;
+            let request = request_of(session, within.as_ref(), models.is_some())?;
             let models = match models {
                 Some(models) => given(&models),
                 None => set_models(bundle, &request.set)?,
@@ -346,8 +353,14 @@ pub fn list(root: &Path) -> Result<String, Failure> {
 
 /// The request that `session` names: a request's path, or a digest's
 /// prefix, of a session found under `within`, or bazel-bin; a look's
-/// `abort`, `<session>/<file>`, names its session's.
-fn request_of(session: &OsString, within: Option<&OsString>) -> Result<Request, Failure> {
+/// `abort`, `<session>/<file>`, names its session's. A request's file
+/// outside a pool's directory of requests, as one copied out of bazel-bin,
+/// names no set of models, which is empty: it takes the models `given`.
+fn request_of(
+    session: &OsString,
+    within: Option<&OsString>,
+    given_models: bool,
+) -> Result<Request, Failure> {
     let path = given(session);
     if path.is_file() {
         let directory = path.parent().unwrap_or(Path::new("."));
@@ -360,13 +373,18 @@ fn request_of(session: &OsString, within: Option<&OsString>) -> Result<Request, 
             .and_then(|stem| stem.to_str())
             .unwrap_or_default()
             .to_string();
-        let (set, stage) = find::requests_directory(name).ok_or_else(|| {
-            failed(format!(
-                "{} isn't in a pool's directory of requests, <set>_requests_<stage>, which \
-                 names its set of models: give --models",
-                path.display()
-            ))
-        })?;
+        let (set, stage) = match find::requests_directory(name) {
+            Some(found) => found,
+            None if given_models => (String::new(), 0),
+            None => {
+                return Err(failed(format!(
+                    "{} isn't in a pool's directory of requests, <set>_requests_<stage>, \
+                     whose name would say its set of models: give the set's directory with \
+                     --models",
+                    path.display()
+                )));
+            }
+        };
         let size = fs::metadata(&path)
             .map(|metadata| metadata.len())
             .unwrap_or(0);
@@ -497,7 +515,7 @@ pub fn model_files(deck: &str) -> Vec<String> {
 /// ngspice runs.
 pub fn filled(deck: &str, models: &Path) -> String {
     deck.replace(MODELS, &models.to_string_lossy())
-        .replace(OUTPUT, ".")
+        .replace(SESSION_DIRECTORY, ".")
 }
 
 /// The `.spiceinit` of a request's lines.
@@ -554,13 +572,19 @@ fn deck(
         .map_err(|error| failed(format!("can't write {DECK}: {error}")))?;
     fs::write(directory.join(".spiceinit"), spiceinit(&read.spiceinit))
         .map_err(|error| failed(format!("can't write .spiceinit: {error}")))?;
+    let of = if request.set.is_empty() {
+        format!("the request {}", request.path.display())
+    } else {
+        format!(
+            "session {} of pool {}, set {}, stage {}",
+            request.digest,
+            pool_name(&request.pool),
+            request.set,
+            request.stage
+        )
+    };
     let mut printed = format!(
-        "session {} of pool {}, set {}, stage {}\n\
-         wrote {DECK} and .spiceinit into {}, with the set's models from {}\n",
-        request.digest,
-        pool_name(&request.pool),
-        request.set,
-        request.stage,
+        "{of}\nwrote {DECK} and .spiceinit into {}, with the models from {}\n",
         directory.display(),
         models.display()
     );
@@ -588,6 +612,7 @@ fn run_deck(
             directory.display()
         ))
     })?;
+    let log = format!("{OUTPUT}/{LOG}");
     let mut printed = String::new();
     for line in ran.statements.iter() {
         let _ = writeln!(printed, "{line}");
@@ -598,19 +623,20 @@ fn run_deck(
     match (ran.status, timeout) {
         (Some(status), _) => match status.code() {
             Some(code) => {
-                let _ = writeln!(printed, "ngspice exited with status {code}; its log: {LOG}");
+                let _ = writeln!(printed, "ngspice exited with status {code}; its log: {log}");
             }
             None => {
                 let _ = writeln!(
                     printed,
-                    "ngspice ended by a signal ({status}); its log: {LOG}"
+                    "ngspice ended by a signal ({status}); its log: {log}"
                 );
             }
         },
         (None, timeout) => {
             let _ = writeln!(
                 printed,
-                "ngspice ran past its deadline of {} s and was killed; its log: {LOG}",
+                "ngspice ran past its deadline of {} s and was killed with every process \
+                 that it started; its log: {log}",
                 timeout.map_or(0.0, |timeout| timeout.as_secs_f64())
             );
         }
@@ -623,7 +649,7 @@ fn run_deck(
         };
         let _ = writeln!(
             printed,
-            "wrote {} of {}: {:?}, {}{} vectors, {} points{cut}",
+            "wrote {OUTPUT}/{} of {}: {:?}, {}{} vectors, {} points{cut}",
             file.arrow,
             file.raw,
             file.plot,
@@ -632,20 +658,28 @@ fn run_deck(
             file.points
         );
     }
+    if !ran.untouched.is_empty() {
+        let _ = writeln!(
+            printed,
+            "not converted, as this run didn't write them: {}",
+            ran.untouched.join(", ")
+        );
+    }
     if ran.converted.is_empty() && ran.unconverted.is_empty() {
-        let _ = writeln!(printed, "no raw file in {}", directory.display());
+        let _ = writeln!(printed, "the run wrote no raw file");
     }
     if ran.unconverted.is_empty() {
         Ok(printed)
     } else {
-        Err(failed(format!(
-            "{printed}{}",
-            ran.unconverted
+        Err(Failure::Reported {
+            printed,
+            failure: ran
+                .unconverted
                 .iter()
                 .map(|error| format!("not converted: {error}"))
                 .collect::<Vec<_>>()
-                .join("\n")
-        )))
+                .join("\n"),
+        })
     }
 }
 

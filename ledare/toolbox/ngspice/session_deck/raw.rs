@@ -6,6 +6,13 @@
 //! solver's kernel uses (`waveforms_write`), its vectors named as ngspice
 //! names them. A file that ends within a plot, as one that ngspice was
 //! killed while it wrote, gives the points that it holds whole.
+//!
+//! A plot that ngspice wrote unpadded (`Flags: ... unpadded`, as where its
+//! vectors are of different lengths and padding is off) is refused: each
+//! point holds a value of only those vectors that reach it, and the header
+//! states no vector's length, so no value's vector can be told for sure,
+//! and a value must never land in another vector's column. The plots before
+//! a plot that can't be read are kept.
 
 use std::collections::HashSet;
 use std::fs::{self, File};
@@ -57,6 +64,7 @@ struct Header {
 fn header(data: &[u8], mut offset: usize) -> Result<Header, String> {
     let mut name = String::new();
     let mut complex = false;
+    let mut unpadded = false;
     let mut declared: Option<usize> = None;
     let mut points: Option<usize> = None;
     let mut vectors = Vec::new();
@@ -82,12 +90,28 @@ fn header(data: &[u8], mut offset: usize) -> Result<Header, String> {
         let value = value.trim();
         match key.trim() {
             "Plotname" => name = value.to_string(),
-            "Flags" => complex = value.split_whitespace().any(|flag| flag == "complex"),
+            "Flags" => {
+                complex = value.split_whitespace().any(|flag| flag == "complex");
+                unpadded = value.split_whitespace().any(|flag| flag == "unpadded");
+            }
             "No. Variables" => declared = value.parse().ok(),
             "No. Points" => points = value.parse().ok(),
             "Variables" => listing = true,
             "Binary" | "Values" => {
                 let binary = key.trim() == "Binary";
+                if unpadded {
+                    return Err(format!(
+                        "{name:?} is unpadded (Flags: {}): its vectors are of different \
+                         lengths, which the file doesn't state, so its values can't be told \
+                         apart; write vectors of one length to a file, a scalar to a file of \
+                         its own",
+                        if complex {
+                            "complex unpadded"
+                        } else {
+                            "real unpadded"
+                        }
+                    ));
+                }
                 let (Some(declared), Some(points)) = (declared, points) else {
                     return Err("its header gives no number of variables or of points".to_string());
                 };
@@ -112,17 +136,25 @@ fn header(data: &[u8], mut offset: usize) -> Result<Header, String> {
 }
 
 /// The plots of a raw file's contents, in order, and of a file that ends
-/// within a plot, that plot's whole points, as the last.
-pub fn read(data: &[u8]) -> Result<Vec<RawPlot>, String> {
+/// within a plot, that plot's whole points, as the last; and why the plot
+/// after the last that it gives can't be read, where one can't, which ends
+/// the file's reading, as where the next plot begins is then unknown.
+pub fn read(data: &[u8]) -> (Vec<RawPlot>, Option<String>) {
     let mut plots = Vec::new();
     let mut offset = 0;
     while offset < data.len() && !data[offset..].iter().all(u8::is_ascii_whitespace) {
         let index = plots.len();
-        let found = header(data, offset).map_err(|error| format!("plot {index}: {error}"))?;
+        let found = match header(data, offset) {
+            Ok(found) => found,
+            Err(error) => return (plots, Some(format!("plot {index}: {error}"))),
+        };
         let (plot, next) = if found.binary {
             binary(data, found)
         } else {
-            text(data, found).map_err(|error| format!("plot {index}: {error}"))?
+            match text(data, found) {
+                Ok(read) => read,
+                Err(error) => return (plots, Some(format!("plot {index}: {error}"))),
+            }
         };
         let cut = plot.points < plot.declared;
         plots.push(plot);
@@ -131,7 +163,7 @@ pub fn read(data: &[u8]) -> Result<Vec<RawPlot>, String> {
         }
         offset = next;
     }
-    Ok(plots)
+    (plots, None)
 }
 
 /// A binary plot's whole points, and where the next plot begins.
@@ -220,7 +252,8 @@ fn push(values: &mut Vec<u8>, word: &str, complex: bool) -> Result<(), String> {
 /// An Arrow file written of a raw file's plot.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Converted {
-    /// The raw file's name and the Arrow file's, in the same directory.
+    /// The raw file's name in the run's directory, and the Arrow file's in
+    /// its output's.
     pub raw: String,
     pub arrow: String,
     pub plot: String,
@@ -230,72 +263,96 @@ pub struct Converted {
     pub declared: usize,
 }
 
-/// The name of the Arrow file of plot `index` of `count` of the raw file
-/// whose name without `.raw` is `stem`: `<stem>.arrow` of a file of one
-/// plot, `<stem>.<index>.arrow` of one of several.
-pub fn arrow_name(stem: &str, index: usize, count: usize) -> String {
-    if count == 1 {
-        format!("{stem}.arrow")
-    } else {
+/// The name of the Arrow file of plot `index` of the raw file whose name
+/// without `.raw` is `stem`: `<stem>.arrow` of a file of one plot, read
+/// whole, `<stem>.<index>.arrow` of each plot of any other.
+pub fn arrow_name(stem: &str, index: usize, numbered: bool) -> String {
+    if numbered {
         format!("{stem}.{index}.arrow")
+    } else {
+        format!("{stem}.arrow")
     }
 }
 
-/// Writes each plot of the raw file `name` in `directory` as an Arrow file
-/// beside it ([`arrow_name`]), none of a name that `written` holds, which
-/// it adds its own to.
+/// Writes each plot of the raw file `name` in `directory` that reads as an
+/// Arrow file in `output` ([`arrow_name`]), none of a name that `written`
+/// holds, which it adds each that it writes to; and says why a plot wasn't
+/// written, or the file not read whole, where it wasn't.
 pub fn convert(
     directory: &Path,
     name: &str,
+    output: &Path,
     written: &mut HashSet<String>,
-) -> Result<Vec<Converted>, String> {
-    let path = directory.join(name);
-    let data = fs::read(&path).map_err(|error| format!("{name}: {error}"))?;
-    let plots = read(&data).map_err(|error| format!("{name}: {error}"))?;
+) -> (Vec<Converted>, Option<String>) {
+    let data = match fs::read(directory.join(name)) {
+        Ok(data) => data,
+        Err(error) => return (Vec::new(), Some(format!("{name}: {error}"))),
+    };
+    let (plots, unread) = read(&data);
+    let numbered = plots.len() != 1 || unread.is_some();
     let stem = name.strip_suffix(".raw").unwrap_or(name);
     let mut converted = Vec::new();
+    let mut problems: Vec<String> = unread.into_iter().collect();
     for (index, found) in plots.iter().enumerate() {
-        let arrow = arrow_name(stem, index, plots.len());
-        if !written.insert(arrow.clone()) {
-            return Err(format!(
-                "{name}: plot {index}'s file {arrow} is another raw file's too; rename one"
+        let arrow = arrow_name(stem, index, numbered);
+        if written.contains(&arrow) {
+            problems.push(format!(
+                "plot {index}'s file {arrow} is another raw file's too; rename one"
             ));
+            continue;
         }
-        let plot = Plot {
-            name: found.name.clone(),
-            complex: found.complex,
-            vectors: found
-                .vectors
-                .iter()
-                .map(|(vector, kind)| Vector {
-                    name: vector.clone(),
-                    kind: kind.clone(),
-                    unit: String::new(),
-                })
-                .collect(),
-        };
-        let source = format!("{name}, plot {index}");
-        let file =
-            File::create(directory.join(&arrow)).map_err(|error| format!("{arrow}: {error}"))?;
-        write_points_with(
-            &plot,
-            &[(SOURCE_KEY, &source)],
-            found.points,
-            found.values.as_slice(),
-            file,
-        )
-        .map_err(|error| format!("{name}: plot {index}: {error}"))?
-        .sync_all()
-        .map_err(|error| format!("{arrow}: {error}"))?;
-        converted.push(Converted {
-            raw: name.to_string(),
-            arrow,
-            plot: found.name.clone(),
-            complex: found.complex,
-            vectors: found.vectors.len(),
-            points: found.points,
-            declared: found.declared,
-        });
+        match write(
+            found,
+            &format!("{name}, plot {index}"),
+            &output.join(&arrow),
+        ) {
+            Ok(()) => {
+                written.insert(arrow.clone());
+                converted.push(Converted {
+                    raw: name.to_string(),
+                    arrow,
+                    plot: found.name.clone(),
+                    complex: found.complex,
+                    vectors: found.vectors.len(),
+                    points: found.points,
+                    declared: found.declared,
+                });
+            }
+            Err(error) => problems.push(format!("plot {index}: {error}")),
+        }
     }
-    Ok(converted)
+    let problem = (!problems.is_empty()).then(|| format!("{name}: {}", problems.join("; ")));
+    (converted, problem)
+}
+
+/// Writes `found` as an Arrow file at `path`, its source `source`.
+fn write(found: &RawPlot, source: &str, path: &Path) -> Result<(), String> {
+    let plot = Plot {
+        name: found.name.clone(),
+        complex: found.complex,
+        vectors: found
+            .vectors
+            .iter()
+            .map(|(vector, kind)| Vector {
+                name: vector.clone(),
+                kind: kind.clone(),
+                unit: String::new(),
+            })
+            .collect(),
+    };
+    let file = File::create(path).map_err(|error| error.to_string())?;
+    let wrote = write_points_with(
+        &plot,
+        &[(SOURCE_KEY, source)],
+        found.points,
+        found.values.as_slice(),
+        file,
+    )
+    .map_err(|error| error.0)
+    .and_then(|file| file.sync_all().map_err(|error| error.to_string()));
+    // No file is left of a plot that wasn't written whole.
+    if wrote.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    wrote
 }

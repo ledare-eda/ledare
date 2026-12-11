@@ -22,6 +22,7 @@ import pyarrow as pa
 import pyarrow.ipc as ipc
 from python.runfiles import runfiles
 
+from ledare.sim import vector_pb2
 from ledare.toolbox.ngspice import request_pb2
 
 _PACKAGE = "ledare/toolbox/ngspice/session_deck"
@@ -105,6 +106,25 @@ def _request(path: Path) -> request_pb2.SessionRequest:
     return request
 
 
+def _escaped(component: str) -> str:
+    """A path's component as a vector's label escapes it."""
+    return "".join(f"\\{c}" if c in "\\.()[]" else c for c in component)
+
+
+def _label(vector: vector_pb2.Vector) -> str:
+    """A vector's label, as ledare/sim/names/label.rs writes it: its
+    quantity alone without a path; `v(<path>)` or `i(<path>)` of a voltage
+    or a current; else `<path>[<quantity>]`."""
+    if not vector.path:
+        return vector.quantity
+    path = ".".join(_escaped(component) for component in vector.path)
+    if vector.quantity == "voltage":
+        return f"v({path})"
+    if vector.quantity == "current":
+        return f"i({path})"
+    return f"{path}[{vector.quantity}]"
+
+
 def _read(path: Path) -> pa.Table:
     with ipc.open_file(path) as reader:
         return reader.read_all()
@@ -157,7 +177,7 @@ class SessionDeckTest(unittest.TestCase):
             for output in request.outputs:
                 if output.kind != request_pb2.Output.PLOT:
                     continue
-                ours = _read(directory / output.name.replace(".raw", ".arrow"))
+                ours = _read(directory / "out" / output.name.replace(".raw", ".arrow"))
                 pools = _read(results / digest / output.result)
                 table = {
                     named.ngspice: named.vector
@@ -170,6 +190,7 @@ class SessionDeckTest(unittest.TestCase):
                     field = ours.schema.field(column)
                     pooled = pools.schema.field(column)
                     vector = table[field.metadata[_NAME].decode()]
+                    self.assertEqual(pooled.metadata[_NAME].decode(), _label(vector))
                     self.assertEqual(pooled.metadata[_KIND].decode(), vector.kind)
                     self.assertEqual(pooled.metadata[_UNIT].decode(), vector.unit)
                     self.assertEqual(
@@ -194,9 +215,11 @@ class SessionDeckTest(unittest.TestCase):
         )
         ran = _run(["run", str(directory)])
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertIn("wrote a_name_of_mine.arrow of a_name_of_mine.raw", ran.stdout)
-        self.assertIn("wrote another.arrow of another.raw", ran.stdout)
-        transient = _read(directory / "a_name_of_mine.arrow")
+        self.assertIn(
+            "wrote out/a_name_of_mine.arrow of a_name_of_mine.raw", ran.stdout
+        )
+        self.assertIn("wrote out/another.arrow of another.raw", ran.stdout)
+        transient = _read(directory / "out/a_name_of_mine.arrow")
         self.assertEqual(transient.column_names, ["time", "v(out)", "v(in)"])
         self.assertAlmostEqual(transient.column("time").to_numpy()[-1], 20e-9)
         # A deck written again over the edited one, with --force alone.
@@ -212,11 +235,28 @@ class SessionDeckTest(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertIn("ledare-status: tran aborted 106\n", ran.stdout)
         self.assertIn("ngspice exited with status 1", ran.stdout)
-        transient = _read(directory / "my_transient.arrow")
+        transient = _read(directory / "out/my_transient.arrow")
         times = transient.column("time").to_numpy()
         self.assertGreater(len(times), 10)
         self.assertLess(times[-1], 0.6e-6)
         self.assertGreater(times[-1], 0.4e-6)
+
+    def test_a_request_copied_out_of_its_pool_takes_the_models_given(self) -> None:
+        source = _requests()[0]
+        copied = self.scratch / "copied.binpb"
+        copied.write_bytes(source.read_bytes())
+        refused = _run(["deck", str(copied), str(self.scratch / "refused")])
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("give the set's directory with --models", refused.stderr)
+        models = _files().Rlocation(os.environ["MODELS_RLOCATION"])
+        assert models is not None
+        directory = self.scratch / "copied"
+        written = _run(["deck", "--models", models, str(copied), str(directory)])
+        self.assertEqual(written.returncode, 0, written.stderr)
+        self.assertIn(f"the request {copied}", written.stdout)
+        ran = _run(["run", str(directory)])
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertIn("ngspice exited with status 0", ran.stdout)
 
     def test_an_unknown_prefix_says_how_the_requests_come_to_disk(self) -> None:
         ran = _run(["deck", "--in", str(_main()), "f" * 20, str(self.scratch / "none")])
@@ -258,7 +298,7 @@ class SessionDeckTest(unittest.TestCase):
                 str(directory),
                 "-c",
                 "import sys, pyarrow.ipc as ipc\n"
-                "t = ipc.open_file(sys.argv[1] + '/my_transient.arrow').read_all()\n"
+                "t = ipc.open_file(sys.argv[1] + '/out/my_transient.arrow').read_all()\n"
                 "print(t.column('v(a)').to_numpy()[0])",
             ],
             env=_environment(),

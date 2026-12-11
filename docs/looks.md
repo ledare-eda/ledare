@@ -1610,8 +1610,8 @@ A look doesn't do these yet:
   of the look's own can give or alter those parameters, with `altered(...)` or
   an instance written whole, and no look can write an analysis that its type
   doesn't plan. A deck run by hand can
-  ([simulations.md](simulations.md#running-a-sessions-deck-by-hand)), as a
-  means of finding a cause and no evidence for a spec.
+  ([simulations.md](simulations.md#running-a-sessions-deck-by-hand)), as a means
+  of finding a cause and no evidence for a spec.
 - **A look of the extracted netlist builds the block's layout, LVS and
   extraction** where they aren't built, as its pool does.
 - **A one-off question costs a file, a target and a build.** Keep it in a

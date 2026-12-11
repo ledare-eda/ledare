@@ -47,15 +47,16 @@ rust_library(
         "//ledare/toolbox/ngspice/words",
         "@crates//:buffa",
         "@crates//:lexopt",
+        "@crates//:libc",
         "@rules_rust//rust/runfiles",
     ],
 )
 
 # The lookup by a digest's prefix, the placeholders, the command line, the
-# raw files' conversion and a run's deadline, with a stand-in for ngspice.
-# About 1 s, half a second of it the deadline's; on a loaded machine the
-# deadline's run is tried again at 2, 8 and 16 s (tests.rs, `DEADLINES`),
-# 27 s at most, which small's 60 s holds.
+# raw files' conversion, a run's files, and its deadline, which kills a
+# stand-in for ngspice and the process that it started after 5 s, which a
+# loaded machine leaves the stand-in to be ready in. About 6 s, 5 s of it the
+# deadline's.
 rust_test(
     name = "session_deck_unit_test",
     size = "small",
@@ -118,14 +119,17 @@ py_test(
         ":pool_results_0",
         ":python",
         ":simulations_0",
+        "//pdks/gf180mcuD:gf180mcuD_models",
         "//pdks/gf180mcuD:ngspice_session_deck",
     ],
     env = {
+        "MODELS_RLOCATION": "$(rlocationpath //pdks/gf180mcuD:gf180mcuD_models)",
         "PYTHON_RLOCATION": "$(rlocationpath :python)",
         "SESSION_DECK_RLOCATION": "$(rlocationpath //pdks/gf180mcuD:ngspice_session_deck)",
     },
     python_version = PYTHON_VERSION,
     deps = [
+        "//ledare/sim:vector_py_pb2",
         "//ledare/toolbox/ngspice:request_py_pb2",
         "@pypi//numpy",
         "@pypi//pyarrow",

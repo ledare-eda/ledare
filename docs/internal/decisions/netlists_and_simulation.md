@@ -1130,22 +1130,28 @@ requests by hand, again and again, to perturb a simulation: coupling capacitors
 removed, `.ic` and `uic`, `reltol`, `method=gear` or SPARSE, floating nodes tied
 through 1 GΩ, a transient extended, an aborted activity run again from time 0.
 Each found its request by size, decoded its protobuf with a varint reader of its
-own, built the PDK's models with `--remote_download_outputs=all` and ran
-ngspice outside its environment. The tool
-(ledare/toolbox/ngspice/session_deck, docs/simulations.md, "Running a session's
-deck by hand") does that once: `list` walks a directory for pools' directories
-of requests, `<pool>/<set>_requests_<stage>/<digest>.binpb`, which every kind of
-pool shares (ledare/spec/simulation.bzl, `_compiled_stage`), and reads each
-pool's indexes and simulations for what each session holds; `deck` fills the
-placeholders as the kernel does; `run` gives ngspice the kernel's environment
-and converts every raw file of the directory, whatever its name, through the
-writer that the kernel uses (`waveforms_write`). The program is built per PDK by
-`ngspice_simulator` (ledare/toolbox/ngspice/defs.bzl), with the runfiles paths
-of the bundled ngspice and the PDK's sets of models, so that building it brings
-the models to disk however a cache answered the pools; a pool's requests that a
-cache answered come to disk by the pool's build with `--remote_download_regex`,
-which the tool prints. It links the kernel's crates of protobufs, words and
-writing as they are and changes none, so no solver action's key holds it
+own, built the PDK's models with `--remote_download_outputs=all` and ran ngspice
+outside its environment. The tool (ledare/toolbox/ngspice/session_deck,
+docs/simulations.md, "Running a session's deck by hand") does that once: `list`
+walks a directory for pools' directories of requests,
+`<pool>/<set>_requests_<stage>/<digest>.binpb`, which every kind of pool shares
+(ledare/spec/simulation.bzl, `_compiled_stage`), and reads each pool's indexes
+and simulations for what each session holds; `deck` fills the placeholders as
+the kernel does; `run` gives ngspice the kernel's environment, in a process
+group of its own that a deadline kills whole, and converts each raw file of the
+directory that the run created or changed, whatever its name, through the writer
+that the kernel uses (`waveforms_write`). It writes into the directory's `out/`,
+which it owns, and removes only what its record there says that it wrote, so
+that an agent's files beside a deck, an earlier run's kept to compare, are never
+lost or converted as the new run's; and it refuses an unpadded plot, whose
+values no header ties to their vectors, rather than put a value in another
+vector's column. The program is built per PDK by `ngspice_simulator`
+(ledare/toolbox/ngspice/defs.bzl), with the runfiles paths of the bundled
+ngspice and the PDK's sets of models, so that building it brings the models to
+disk however a cache answered the pools; a pool's requests that a cache answered
+come to disk by the pool's build with `--remote_download_regex`, which the tool
+prints. It links the kernel's crates of protobufs, words and writing as they are
+and changes none, so no solver action's key holds it
 (//ledare/toolbox/ngspice:kernel_closure_test), and nothing reads or caches what
 it writes: its results find a cause and are no evidence for a spec or sign-off.
 *Rejected:* loosening the kernel to run an edited deck (the kernel is in every

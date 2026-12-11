@@ -113,7 +113,8 @@ guides that apply to your task:
   `@ledare//ledare/view/tabs:tab_view`, `@ledare//ledare/view/layout:gds_view`,
   `@ledare//ledare/view/layout:layout_view`, `@ledare//pdks/<pdk>:render`,
   `@ledare//ledare/view/layout:layout_view_png`,
-  `@ledare//ledare/view/spec:bench_view`, `@ledare//pdks/<pdk>:ngspice_session_deck`,
+  `@ledare//ledare/view/spec:bench_view`,
+  `@ledare//pdks/<pdk>:ngspice_session_deck`,
   `@ledare//ledare/toolbox/ngspice/session_deck:python`), and the Python library
   that reads a look's tables (`@ledare//ledare/spec/look:tables`) are publicly
   visible to downstream Bazel modules.
