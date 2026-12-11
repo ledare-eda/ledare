@@ -116,8 +116,8 @@ fn a_wide_windows_collector_draws_clear_of_the_metal_beside_it() {
     // Two pins 1.2 um wide collected on m2, another net's metal right of a's
     // by m1's space, in its lane (native_access_cases' `wide_collectors`):
     // a's landing bounded left of that metal, b's free in its window, the
-    // drawing applied, finished with no open or short, and its cell clean by
-    // the repository's DRC on each PDK.
+    // drawing applied, its connectivity and notches checked, and its cell clean
+    // by the repository's DRC on each PDK.
     for case in wide_collectors() {
         let pdk = case.pdk;
         let (mut placed, result) = drawn_for(pdk, &case.request);
@@ -148,14 +148,27 @@ fn a_wide_windows_collector_draws_clear_of_the_metal_beside_it() {
         );
         assert!(pad.x1 > case.windows[0].x1 - space, "{pdk}: {pad}");
         placed.apply(&result);
-        if let Err(words) = placed.finish() {
-            let lower = words.to_lowercase();
-            assert!(
-                !lower.contains("short") && !lower.contains("open"),
-                "{pdk}: finish found the routing's nets apart or joined: {words}"
-            );
-        }
         let tech = &placed.inputs.tech;
+        let shapes: Vec<spacing::Shape<'_>> = placed
+            .drawing
+            .cell
+            .shapes
+            .iter()
+            .map(|s| spacing::Shape {
+                layer: &s.layer,
+                rect: rows_cases::rect_of(s),
+                net: &s.net,
+            })
+            .collect();
+        let problems: Vec<String> = connectivity::check(&shapes, tech, &[])
+            .unwrap_or_else(|e| panic!("{pdk}: connectivity check: {e}"))
+            .into_iter()
+            .map(|p| p.message)
+            .collect();
+        assert_eq!(problems, Vec::<String>::new(), "{pdk}: connectivity");
+        let sites = connectivity::notch_sites::<std::convert::Infallible>(&shapes, tech, None)
+            .unwrap_or_else(|e| panic!("{pdk}: notch check: {e:?}"));
+        assert!(sites.is_empty(), "{pdk}: unexpected notches: {sites:?}");
         let name = format!("wide_collector_{pdk}");
         let library = cell_rust_proto::ledare::Library {
             cells: vec![draw_finishing::cell_message(&name, &placed.drawing.cell)],

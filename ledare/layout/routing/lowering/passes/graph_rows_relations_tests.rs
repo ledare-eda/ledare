@@ -1891,6 +1891,195 @@ fn a_landings_bound_beside_its_window_is_held_moved_with_its_obstacles_frame() {
     );
 }
 
+#[test]
+fn cross_frame_side_bounds_defer_to_solver_and_do_not_prune_vertical_bounds() {
+    let tech = tech("sky130A");
+    let graph = wide_graph();
+    let nodes = nodes_of_graph(&graph);
+    let spaced = Asked::default();
+    let space = tech
+        .drawn_space("m1", None, LeastRows::default())
+        .expect("m1 drawn space");
+    assert_eq!(space, 140);
+
+    // 1. Finding 1: a 280 nm window (landing interval [100, 180] with 200 nm
+    // escape pad and 300 nm landing pad) has left obstacle in $frame.left
+    // requiring x >= 150 and right obstacle in $frame.right requiring x <= 130
+    // + dx. At dx = 0 they cross, but widening $frame.right by 20 nm makes
+    // x = 150 feasible: emit both frame-relative bounds instead of refusing.
+    let narrow = shape("m1", (0, 0, 280, 400), "x");
+    let placed_narrow = vec![narrow.clone()];
+    let left_obs = shape("m1", (-340, 100, -140, 300), "y");
+    let right_obs = shape("m1", (420, 100, 620, 300), "z");
+    let drawn_narrow = vec![left_obs.clone(), right_obs.clone()];
+    let cross_frames = ordered(vec![
+        (narrow.clone(), "$frame.left".to_string()),
+        (left_obs.clone(), "$frame.left".to_string()),
+        (right_obs.clone(), "$frame.right".to_string()),
+    ]);
+    let at = ordered(vec![
+        ("$frame.left".to_string(), 0),
+        ("$frame.right".to_string(), 0),
+    ]);
+    let lanes = wide_lanes(
+        &tech,
+        &graph,
+        &nodes,
+        &narrow,
+        &placed_narrow,
+        &drawn_narrow,
+        &cross_frames,
+        &at,
+        &spaced,
+    );
+    let (edges, bounds) =
+        access_bounds(&lanes, &mut constraints(&[]), None, None).expect("cross-frame bounds");
+    assert_eq!(
+        bounds.iter().map(|b| (b.side, b.limit)).collect::<Vec<_>>(),
+        [(BoundSide::Right, 150), (BoundSide::Left, 130)]
+    );
+    // Solving with $frame.left = 0 and $frame.right free requires
+    // $frame.right >= 20, and at $frame.right = 20 places L.x = 150 uniquely.
+    let mut cs = constraints(&[("$frame.left", 0)]);
+    cs.add("$zero", "$frame.right", 0, "non-negative", &[], "")
+        .expect("add");
+    cs.add("$frame.left", "L.x", 100, "window low", &[], "")
+        .expect("add");
+    cs.add("L.x", "$frame.left", -180, "window high", &[], "")
+        .expect("add");
+    for e in &edges {
+        cs.add(&e.before, &e.after, e.distance, &e.reason, &[], "")
+            .expect("add");
+    }
+    assert_eq!(
+        cs.distance("$zero", "$frame.right").expect("dist"),
+        Some(20)
+    );
+    cs.add("$frame.right", "$zero", -20, "at +20 nm", &[], "")
+        .expect("add");
+    assert_eq!(cs.distance("$zero", "L.x").expect("low"), Some(150));
+    assert_eq!(cs.distance("L.x", "$zero").expect("high"), Some(-150));
+
+    // Same two obstacles in the SAME frame ($frame.left) cannot separate: still
+    // refused as Error::Geometry.
+    let same_frames = ordered(vec![
+        (narrow.clone(), "$frame.left".to_string()),
+        (left_obs.clone(), "$frame.left".to_string()),
+        (right_obs.clone(), "$frame.left".to_string()),
+    ]);
+    let same_lanes = wide_lanes(
+        &tech,
+        &graph,
+        &nodes,
+        &narrow,
+        &placed_narrow,
+        &drawn_narrow,
+        &same_frames,
+        &at,
+        &spaced,
+    );
+    let err = access_bounds(&same_lanes, &mut constraints(&[]), None, None)
+        .expect_err("same-frame crossed bounds must refuse");
+    assert!(
+        matches!(err, Error::Geometry(ref s) if s.contains("no room between them")),
+        "unexpected error: {err:?}"
+    );
+
+    // A single cross-frame obstacle to the right that covers [100, 180] at
+    // dx = 0 (e.g. x0 = 300 >= 280 -> left_most = 10 < 100) also emits a Left
+    // bound rather than refusing at dx = 0.
+    let close_right = shape("m1", (300, 100, 500, 300), "z");
+    let close_frames = ordered(vec![
+        (narrow.clone(), "$frame.left".to_string()),
+        (close_right.clone(), "$frame.right".to_string()),
+    ]);
+    let close_lanes = wide_lanes(
+        &tech,
+        &graph,
+        &nodes,
+        &narrow,
+        &placed_narrow,
+        std::slice::from_ref(&close_right),
+        &close_frames,
+        &at,
+        &spaced,
+    );
+    let (_, close_bounds) =
+        access_bounds(&close_lanes, &mut constraints(&[]), None, None).expect("cross-frame left");
+    assert_eq!(
+        close_bounds
+            .iter()
+            .map(|b| (b.side, b.limit))
+            .collect::<Vec<_>>(),
+        [(BoundSide::Left, 10)]
+    );
+
+    // 2. Finding 2: [0, 2000] window in $frame.left, right obstacle at
+    // x = 2140 in $frame.right (caps x <= 1850 at dx = 0), same-net metal above
+    // window starting at x = 2020 in $frame.left. Because the right obstacle is
+    // in another frame ($frame.right) and can move 50 nm right, the same-net
+    // metal above the window must NOT be pruned.
+    let wide = shape("m1", (0, 0, 2000, 400), "x");
+    let placed_wide = vec![wide.clone()];
+    let cross_right = shape("m1", (2140, 100, 2340, 300), "z");
+    let above_own = shape("m1", (2020, 800, 2400, 1000), "x");
+    let drawn_wide = vec![cross_right.clone(), above_own.clone()];
+    let wide_cross_frames = ordered(vec![
+        (wide.clone(), "$frame.left".to_string()),
+        (cross_right.clone(), "$frame.right".to_string()),
+        (above_own.clone(), "$frame.left".to_string()),
+    ]);
+    let wide_cross_lanes = wide_lanes(
+        &tech,
+        &graph,
+        &nodes,
+        &wide,
+        &placed_wide,
+        &drawn_wide,
+        &wide_cross_frames,
+        &at,
+        &spaced,
+    );
+    let (_, wide_cross_bounds) =
+        access_bounds(&wide_cross_lanes, &mut constraints(&[]), None, None)
+            .expect("cross-frame vertical kept");
+    assert_eq!(
+        wide_cross_bounds
+            .iter()
+            .map(|b| (b.side, b.limit))
+            .collect::<Vec<_>>(),
+        [(BoundSide::Below, 510), (BoundSide::Left, 1850)]
+    );
+
+    // When all three (pin, right obstacle, and vertical metal) are in the SAME
+    // frame, they move rigidly together so pruning the vertical metal is sound.
+    let wide_same_frames = ordered(vec![
+        (wide.clone(), "$frame.left".to_string()),
+        (cross_right.clone(), "$frame.left".to_string()),
+        (above_own.clone(), "$frame.left".to_string()),
+    ]);
+    let wide_same_lanes = wide_lanes(
+        &tech,
+        &graph,
+        &nodes,
+        &wide,
+        &placed_wide,
+        &drawn_wide,
+        &wide_same_frames,
+        &at,
+        &spaced,
+    );
+    let (_, wide_same_bounds) = access_bounds(&wide_same_lanes, &mut constraints(&[]), None, None)
+        .expect("same-frame vertical pruned");
+    assert_eq!(
+        wide_same_bounds
+            .iter()
+            .map(|b| (b.side, b.limit))
+            .collect::<Vec<_>>(),
+        [(BoundSide::Left, 1850)]
+    );
+}
+
 // ---------------------------------------------------------------------------
 // The recorded answers.
 

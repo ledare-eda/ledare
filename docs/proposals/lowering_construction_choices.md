@@ -1016,12 +1016,14 @@ another net's metal beside the window against the whole interval: metal that
 leaves neither side clear obstructs, as before; metal that leaves both splits
 the lane and is refused; metal that leaves one side bounds the landing to it,
 graph.proto's new `AccessBound.Side` `LEFT` and `RIGHT`, held from the
-obstacle's frame's offset as a bound below or above is from its row's. The part
-left clear takes every such bound at once, so no order of the metal drawn
-decides it, and metal below and above the window, and metal of the net that the
-landing would join by a sliver (`unjoinable`, by the overlap's concavity in x),
-are read over that part. A fixed lane reads as before, so no block's layout
-golden moves.
+obstacle's frame's offset (one tightest bound per frame on each side) as a bound
+below or above is from its row's. Opposite bounds in the same frame that cross
+are refused, while bounds from different frames are both emitted so the solver
+or room can widen the frame gap; metal below and above the window, and metal of
+the net that the landing would join by a sliver (`unjoinable`, by the overlap's
+concavity in x), are pruned against the narrowed part only when the side
+blockers and vertical obstacle move with the pin's frame. A fixed lane reads as
+before, so no block's layout golden moves.
 
 Rows still place a transistor's contacts and gate straps one escape wide, so
 Stick's accesses keep fixed lanes, and family 1's partial-overlap trigger opens

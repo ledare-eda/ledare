@@ -6803,15 +6803,21 @@ pads keep the layer's drawn space from it on neither side at any x, it obstructs
 the lane, as before; where on both, the metal stands within the lane and splits
 it in two, refused too, as no drawn-clean bar over the window has such metal;
 where on one side alone, it bounds the landing to that side, graph.proto's
-`AccessBound.Side` `LEFT` or `RIGHT`, the tightest metal on each side giving the
-bound. The part left clear is the greatest x right of the metal on the left and
-the least left of that on the right, each over all such metal, refused where the
-two cross, naming the tightest of each side; so no order of the metal drawn
-splits or closes it where another would not. Metal below or above the window
-bounds the landing in y, as before, where it stands in the lane over that part.
-Metal of the access's net below or above the window bounds the landing where the
-pads would overlap it across by less than the layer's least width, but by
-something, at some x of the part (`unjoinable`): that overlap,
+`AccessBound.Side` `LEFT` or `RIGHT`, the tightest metal per frame on each side
+giving the bound (and a cross-frame obstacle to one side of the window whose
+placed offset leaves neither side clear at `dx = 0` emits that side's
+frame-relative bound rather than refusing before the solve). Opposite bounds in
+the same frame that cross leave no x between them at any frame offset and are
+refused, naming the tightest metal of each side; bounds from different frames
+are both emitted so the solver or room can widen the frame gap. Metal below or
+above the window is pruned against the narrowed part of the lane only when the
+side blockers and the vertical obstacle all move with the pin's frame (so they
+move rigidly together); cross-frame vertical obstacles and cross-frame side
+blockers keep the full window interval so frame motion can never uncover an
+omitted vertical bound. Metal of the access's net below or above the window
+bounds the landing where the pads would overlap it across by less than the
+layer's least width, but by something, at some x of that interval
+(`unjoinable`): that overlap,
 `min(metal.x1, x + pad.x1) - max(metal.x0, x + pad.x0)`, is concave in x, so it
 is under the width somewhere and over nothing somewhere where the pads swept
 over the part overlap the metal and the lesser of its values at the part's ends
