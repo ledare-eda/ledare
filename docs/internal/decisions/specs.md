@@ -789,12 +789,16 @@ Carlo statistics, which takes no value in dB or level:
   or an error. `sqrt` is the power 1/2.
 - **`log10`, `ln` and `exp`** take a value of no dimension, of unit `1`, `%`,
   `ppm` or, as like units cancel since the proposal's step 5, a ratio of like
-  units, `V/V` or `F/F`, and give a number: `log10(q("100 V/V"))` is 2, as no
-  rule reads a ratio's spelling, and the conversions to dB are the words that
-  name 20 or 10 log10; they refuse a value in dB, naming `amplitude_ratio` and
-  `power_ratio`; `abs` keeps its argument's unit; `min` and `max` take arguments
-  of one dimension, in the first one's unit, of levels too, as every conversion
-  keeps their order, and values in dB alone, as `dB` converts to no linear unit.
+  units, `V/V` or `F/F`, and give a value in `1`: `log10(q("100 V/V"))` is 2, as
+  no rule reads a ratio's spelling, and the conversions to dB are the words that
+  name 20 or 10 log10. Their value is a bare number, to a statistic's
+  arithmetic, only where their arguments are bare numbers, and a quantity in `1`
+  where one is a quantity (spec_format's `estimates`, "An expression of a Monte
+  Carlo statistic is the estimate's arithmetic, ..."). They refuse a value in
+  dB, naming `amplitude_ratio` and `power_ratio`; `abs` keeps its argument's
+  unit; `min` and `max` take arguments of one dimension, in the first one's
+  unit, of levels too, as every conversion keeps their order, and values in dB
+  alone, as `dB` converts to no linear unit.
 - **The conversions between a ratio and dB**, by the decibels and ratios
   proposal's step 2, each naming what no unit says, whether the ratio is of
   amplitudes or of powers: `amplitude_db(x)` and `power_db(x)` give the level in
@@ -4684,8 +4688,9 @@ and a group's `ConditionReduction` with the two members that set it, which a
 report's words and the verification view say as "the greatest-to-least ratio".
 Of linear members it is their quotient, in the unit that the evaluator gives a
 quotient of their unit by itself (`quantity::quotient`; `1` of `1`, a number of
-numbers), so `A/A` of currents until like units cancel (step 5); of members in
-dB or levels it is the greatest less the least, in dB
+numbers), so `A/A` of currents, the quotient as written, which is of no
+dimension since like units cancel (step 5), as `(V/V)/(V/V)` of gains is; of
+members in dB or levels it is the greatest less the least, in dB
 (`quantity::difference_unit`), which is their ratio. What it takes and gives is
 one module, `spec_format::ratios` (`RatioOf`, `member_refusal`,
 `mixed_refusal`), by which the checker types it and the runner evaluates it, so

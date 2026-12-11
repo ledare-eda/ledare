@@ -1028,12 +1028,14 @@ pub(crate) type Bounds = (u32, &'static str, Option<f64>, Option<f64>);
 /// call placed no field; a place whose axis isn't of the limit's dimension
 /// none; none at all where no call placed it. Each bound stands where the
 /// field's own figure would, the field's unit `line.field_unit`: of a line
-/// that judges the field as it is, on an axis in dB, the bound in the
+/// that judges the field as it is, on an axis in a level of a ratio, `dB`
+/// or a density of one, as `dB/Hz` (`ratio_level_axis`), the bound in the
 /// field's unit, whose spelling says what the type's plot draws it at
 /// (`quantity::plotted`), so that a limit of `100 W/W` or `10000 %` on a
-/// gain in `V/V` stands at 40 dB, as one of `100 V/V` does; of a line that
-/// converts the field to dB (`judged_decibels`), as `field_figure` places
-/// it.
+/// gain in `V/V` stands at 40 dB, as one of `100 V/V` does, and one of
+/// `100 (V/V)/Hz` or `100 1/Hz` on a gain density in `(W/W)/Hz` at 20
+/// dB/Hz, as one of `100 (W/W)/Hz` does; of a line that converts the field
+/// to dB (`judged_decibels`), as `field_figure` places it.
 pub(crate) fn field_limits(
     line: &proto::Line,
     unit: &str,
@@ -1063,7 +1065,9 @@ pub(crate) fn field_limits(
         None => {
             let shown = converted(b?, &line.unit, unit).unwrap_or(b?);
             match converted(shown, unit, &line.field_unit) {
-                Some(in_field) if decibel_axis(axis) => plotted(in_field, &line.field_unit, axis),
+                Some(in_field) if ratio_level_axis(axis) => {
+                    plotted(in_field, &line.field_unit, axis)
+                }
                 _ => plotted(shown, unit, axis),
             }
         }
@@ -1094,6 +1098,14 @@ pub(crate) fn field_limits(
 /// (`quantity::plotted`).
 fn decibel_axis(axis: &str) -> bool {
     converted(0.0, "dB", axis).is_some()
+}
+
+/// Whether `axis` is in a level of a ratio, `dB` or a density of one, as
+/// `dB/Hz`, which says neither a power nor an amplitude, so that a figure
+/// draws a ratio, or a ratio's density, on it at the power degree that its
+/// unit's spelling says (`quantity::plotted`).
+fn ratio_level_axis(axis: &str) -> bool {
+    quantity::unspecified_ratio_level(axis) == Ok(true)
 }
 
 /// Where a figure in dB, `decibels`, of a field in `from` that a spec

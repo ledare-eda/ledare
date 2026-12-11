@@ -381,6 +381,56 @@ mod places {
     }
 
     #[test]
+    fn a_bare_limit_of_a_ratios_density_stands_on_a_density_axis_where_the_fields_figure_would() {
+        // A power gain per hertz in (W/W)/Hz that its type draws on an axis
+        // in dB/Hz, at 10 log10, held as it is to a least of 100 per hertz,
+        // which a limit may write in (W/W)/Hz, (V/V)/Hz or 1/Hz, as like
+        // units cancel: each stands at 20 dB/Hz, as the field's spelling
+        // says, and on an axis in the field's own unit at 100.
+        let mut density = call(0, "dB/Hz");
+        density.measure = "noise".into();
+        let figure = density.figure.as_option_mut().expect("a figure");
+        figure.fields[0].field = "gain_density".into();
+        figure.panels.push(Panel {
+            x: MessageField::some(Axis {
+                label: "gain density".into(),
+                unit: "(W/W)/Hz".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        figure.fields.push(FieldPlace {
+            field: "gain_density".into(),
+            panel: 1,
+            axis: EnumValue::from(Side::X),
+            ..Default::default()
+        });
+        let found = places(&proto::Results {
+            figures: vec![density],
+            ..Default::default()
+        });
+        for unit in ["(W/W)/Hz", "(V/V)/Hz", "1/Hz"] {
+            let line = proto::Line {
+                test: "t".into(),
+                unit: unit.into(),
+                field_unit: "(W/W)/Hz".into(),
+                cells: vec![proto::Cell {
+                    condition: 0,
+                    measured: true,
+                    low: Some(100.0),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let cells =
+                field_limits(&line, unit, &found, "noise", "gain_density", None).expect("limits");
+            let low = |place: usize| cells[0][place].2.expect("a bound");
+            assert!((low(0) - 20.0).abs() < 1e-12, "{unit}: {}", low(0));
+            assert!((low(1) - 100.0).abs() < 1e-12, "{unit}: {}", low(1));
+        }
+    }
+
+    #[test]
     fn a_field_placed_on_two_panels_has_its_limit_in_each_ones_unit() {
         // One call's figure places `delay` across in ns on its first panel
         // and up in us on its second.
