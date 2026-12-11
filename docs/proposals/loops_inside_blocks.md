@@ -37,7 +37,9 @@ LoopGain can't measure it. This proposal adds a measurement that breaks such a
 loop at a terminal of one of the block's devices and reads the loop gain there
 from two AC analyses.
 
-## What goes wrong today
+## What went wrong before this proposal
+
+This section describes fd_ota as the proposal found it, before step 4.
 
 fd_ota's common-mode feedback (CMFB) loop runs from `cm`, the outputs' mean that
 RCa and RCb sense, to M11's gate. From M11's drain on `cmfb` it runs through
@@ -52,15 +54,16 @@ fixture is on it.
   gain. It also leaves out the sense's own pole, RCa and RCb into M11's gate.
   Read as T / (1 − T), it gives 43.6 dB at DC on gf180mcuD where the loop has
   78.6 dB ([below](#what-it-reads-of-fd_ota)).
-- **So fd_ota's spec uses a stand-in.** Its `common_mode_loop` test kicks both
+- **So fd_ota's spec used a stand-in.** Its `common_mode_loop` test kicks both
   outputs the same way and holds the common mode's settling to half an LSB
-  ([fd_ota's spec](../../blocks/fd_ota/README.md#spec)). On main the README
-  gives the loop's phase margin by hand, by Middlebrook's voltage injection at
-  M11's gate. The section below shows that the injection reads it 6° high on
-  gf180mcuD and 17° high on sky130A. The README's sky130A row on main also
-  predates #370, which resized sky130A's nulling resistors and split its loads'
-  fingers on 2026-12-10. This PR refreshes the README's table from the runs
-  below, and adds Tian's method to it.
+  ([fd_ota's spec](../../blocks/fd_ota/README.md#spec)). The README gave the
+  loop's phase margin by hand, by Middlebrook's voltage injection at M11's gate.
+  The section below shows that the injection reads it 6° high on gf180mcuD and
+  17° high on sky130A. The README's sky130A row also predated #370, which
+  resized sky130A's nulling resistors and split its loads' fingers on
+  2026-12-10. The proposal's PR refreshed the README's table from the runs below
+  and added Tian's method to it. Step 4 replaced that table with the test's
+  figures.
 
 ## The user's decisions
 
@@ -867,11 +870,11 @@ No spec uses the type before step 4.
        report, its expectations on the crossover and the margin held to the
        loop's.
    - Run by hand on fd_ota's gf180mcuD follower, at tt, 27 °C and the nominal
-     supply, on step 1's 49ae1f4bd: 78.50 dB, 43.88 MHz, 64.13° at M11's gate
-     and 78.50 dB, 40.38 MHz, 69.14° at M16's gate, at 20 points a decade. The
-     table above has 78.6 dB and a margin 0.06° higher at each. ngspice's KLU
-     ordering changed after its runs (#390), which wasn't traced as the cause.
-     fd_ota's checks come at step 4, which holds them in its spec.
+     supply, on step 1's branch before it merged: 78.50 dB, 43.88 MHz, 64.13° at
+     M11's gate and 78.50 dB, 40.38 MHz, 69.14° at M16's gate, at 20 points a
+     decade. The table above has 78.6 dB and a margin 0.06° higher at each.
+     ngspice's KLU ordering changed after its runs (#390), which wasn't traced
+     as the cause. fd_ota's checks come at step 4, which holds them in its spec.
 3. **After layout.** Built on 2026-12-10.
    - The edit on cards through the places, by [the cut](#the-cut): per finger, a
      drain's or source's terminal found by its net; the cut nearest the
@@ -901,12 +904,14 @@ No spec uses the type before step 4.
      57.0° on gf180mcuD and 39.5° on sky130A before layout, and after layout
      43.4° and 33.3° in `fd_ota`, 39.8° and 31.4° in `fd_ota_top_to_bottom`.
    - The requirement is a guard of 38° and 30°. A resize to 60° was tried first,
-     and no sizing found keeps the rest of the spec: lowering the loop's
-     transconductance, or shrinking the CMFB pair or load, takes each output's
-     spread past its limit; a capacitor across each sense resistor costs the
-     differential loop its margin beyond about 50 fF; and a smaller sense
-     resistance costs DC gain. The README gives the analysis and the sweeps;
-     decisions/blocks.md, fd_ota's section, records the guard.
+     and no sizing found keeps the rest of the spec after layout: on sky130A,
+     lowering the loop's transconductance, or shrinking the CMFB pair or load,
+     takes each output's spread past its limit; on gf180mcuD the one sizing that
+     passes before layout needs the NMOS unit drawn again, and was estimated at
+     57.2° after layout; a capacitor across each sense resistor costs the
+     differential loop its margin beyond at most about 50 fF; and a smaller
+     sense resistance costs DC gain. The README gives the analysis and the
+     sweeps; decisions/blocks.md, fd_ota's section, records the guard.
 
 ## What it changes of the decisions
 

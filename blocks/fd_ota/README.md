@@ -485,7 +485,9 @@ after a change of them they sweep about the new sizes.
 
 The spec's `common_mode_loop_gain` reads the CMFB loop's phase margin, broken at
 M11's gate, at all 225 conditions before layout and after it. The worst of them,
-at the parameter files' sizes:
+measured on 2026-12-11 when the guard was set, at the parameter files' sizes
+then; [Rendering the tables](../../docs/writing_a_block.md#rendering-the-tables)
+gives the current figures:
 
 |  | gf180mcuD | sky130A |
 | -- | -- | -- |
@@ -498,9 +500,10 @@ at the parameter files' sizes:
 as for the differential loop, and the loop misses it: before layout at 43 of
 gf180mcuD's 225 conditions and at every one of sky130A's, and after layout at
 every condition on both. The requirement stands just below the worst after
-layout, the top-to-bottom layout's on each PDK, so that a change that lowers the
-margin fails the spec, while meeting 60 degrees is left to a redesign of the
-CMFB loop. The kick, `common_mode_loop`, passes throughout.
+layout, the top-to-bottom layout's on each PDK, so that a change that takes the
+worst below it fails the spec: 1.8 degrees lower on gf180mcuD and 1.4 on
+sky130A. Meeting 60 degrees is left to a redesign of the CMFB loop. The kick,
+`common_mode_loop`, passes throughout.
 
 **What sets the margin.** The loop's dominant pole is the Miller capacitors', as
 the differential loop's is, and it crosses over at 25 to 60 MHz, where poles of
@@ -530,16 +533,23 @@ margin moves when one element of the deck changes:
   mismatch, the loads against M10, M5 against M8 and M16 against M13, which the
   loop takes up, over that transconductance. Lowering it, by fewer M16 units or
   a smaller or less inverted CMFB pair, lowers the crossover and raises the
-  margin, but takes the spread past `max_output_3sigma`. Shrinking the CMFB pair
-  or the CMFB load at the same W/L, for less capacitance, raises their own
-  mismatch, which the spread takes too.
+  margin, but raises the spread. On sky130A every sizing that the sweep below
+  found above 60 degrees takes it past `max_output_3sigma`, by 1 to 22 mV. On
+  gf180mcuD one passes before layout, 68.4 deg at 46.0 of 48.3 mV, but it needs
+  the NMOS unit drawn again in two fingers, and estimated after layout it reads
+  57.2 deg even with the sense capacitors below. Shrinking the CMFB pair or the
+  CMFB load at the same W/L, for less capacitance, raises their own mismatch,
+  which the spread takes too.
 - **A capacitor across each sense resistor,** a zero against the sense's pole,
   loads each output for the differential signal, as `cm` stands still for it. 50
-  fF lowers the differential loop's worst after layout from 60.97 to 60.17 deg
-  on sky130A's top-to-bottom layout and from 60.66 to 60.17 deg on gf180mcuD's
-  left-to-right one, so `min_phase_margin` leaves about 50 fF. Alone, 50 fF
-  lifts the CMFB loop's worst after layout to 43.0 and 45.4 deg on sky130A (top
-  to bottom, left to right) and to 45.7 and 49.5 deg on gf180mcuD.
+  fF lowers the differential loop's worst at idle after layout,
+  `frequency_response`'s, from 60.97 to 60.17 deg on sky130A's top-to-bottom
+  layout and from 60.66 to 60.17 deg on gf180mcuD's left-to-right one, so
+  `min_phase_margin` leaves at most about 50 fF. `output_swing`'s margin, at the
+  full scale's ends, starts 0.04 to 0.06 deg lower and wasn't read with the
+  capacitor, so even 50 fF isn't shown to keep it. Alone, 50 fF lifts the CMFB
+  loop's worst after layout to 43.0 and 45.4 deg on sky130A (top to bottom, left
+  to right) and to 45.7 and 49.5 deg on gf180mcuD.
 - **A smaller sense resistance** moves its pole up, but loads each output
   resistively for the differential signal: half of it costs about 3.5 dB of DC
   gain, nearly all that sky130A has above its 60.2 dB.
