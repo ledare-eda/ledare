@@ -435,6 +435,31 @@ mod samples {
     }
 
     #[test]
+    fn a_geometric_statistics_figures_stand_on_its_samples_axis_by_ratio() {
+        // A bare geometric mean stands where it is; a geometric sigma, alone
+        // or to a positive number's power, a factor, either side of the
+        // samples' geometric mean by ratio.
+        assert_eq!(axis("geometric_mean(gains.gain)"), "geometric_mean");
+        assert_eq!(axis("geometric_sigma(gains.gain)"), "geometric_spread");
+        assert_eq!(axis("geometric_sigma(gains.gain) ** 3"), "geometric_spread");
+        assert_eq!(
+            axis("geometric_sigma(amplitude_db(gains.gain)) ** 3"),
+            "geometric_spread"
+        );
+        // The arithmetic forms are `sigma`'s and `mean`'s alone.
+        assert_eq!(axis("3 * geometric_sigma(gains.gain)"), "");
+        assert_eq!(axis("sigma(gains.gain) ** 3"), "");
+        assert_eq!(axis("geometric_sigma(gains.gain) ** -3"), "");
+        // A chain of powers is one, of positive numbers alone.
+        assert_eq!(
+            axis("(geometric_sigma(gains.gain) ** 2) ** 3"),
+            "geometric_spread"
+        );
+        assert_eq!(axis("(geometric_sigma(gains.gain) ** 2) ** -3"), "");
+        assert_eq!(axis("(sigma(gains.gain) ** 2) ** 3"), "");
+    }
+
+    #[test]
     fn a_members_line_reads_its_own_element_of_the_collection_by_its_exact_label() {
         // A result of three codes' linearity, as current_dac's
         // `each(3 * sigma(curves.linearity))` reads, labelled "{}_3sigma".
@@ -5463,6 +5488,109 @@ mod groups {
                 (cell.tightness - power).abs() < 1e-12,
                 "{value}: {}",
                 cell.tightness
+            );
+        }
+    }
+
+    #[test]
+    fn a_geometric_statistics_margin_in_db_is_the_ratio_that_its_samples_say() {
+        // A geometric statistic of samples in dB or levels is in dB, which
+        // says no ratio: its margin of 3 dB is the one that its samples say,
+        // through its powers and a derived value that names it, about +99.5 % of a power's
+        // and +41.3 % of an amplitude's; where nothing says which, no
+        // percentage, ranked as an amplitude's. The report records no
+        // relative margin of it.
+        let amplitude = 10f64.powf(3.0 / 20.0) - 1.0;
+        let power = 10f64.powf(3.0 / 10.0) - 1.0;
+        for (derived, value, written, tightness) in [
+            (
+                "",
+                "geometric_sigma(power_db(gains.gain)) ** 3",
+                true,
+                power,
+            ),
+            (
+                "",
+                "geometric_sigma(amplitude_db(gains.gain)) ** 3",
+                true,
+                amplitude,
+            ),
+            (
+                "",
+                "(geometric_sigma(power_db(gains.gain)) ** 2) ** 3",
+                true,
+                power,
+            ),
+            (
+                "            derived = [g := geometric_sigma(power_db(gains.gain))],\n",
+                "g ** 3",
+                true,
+                power,
+            ),
+            (
+                "",
+                "geometric_sigma(to(gains.high * q(\"1 mA\"), \"dBm\"))",
+                true,
+                power,
+            ),
+            (
+                "",
+                "geometric_sigma(to(gains.high, \"dBV\"))",
+                true,
+                amplitude,
+            ),
+            // Arithmetic that hides the scale from the text.
+            (
+                "",
+                "geometric_sigma(amplitude_db(gains.gain) * q(\"0 dB\"))",
+                false,
+                amplitude,
+            ),
+        ] {
+            let text = spec(
+                "",
+                &format!("                at_most({value}, q(\"6 dB\"), label = \"spread\"),\n"),
+            )
+            .replace(
+                "            measures = [gain := bench().gain],\n",
+                &format!(
+                    "            measures = [gain := bench().gain, gains := monte_carlo(bench().gain, samples = 3)],\n{derived}"
+                ),
+            );
+            let text: &'static str = Box::leak(text.into_boxed_str());
+            let mut m = measured("response", "spread", "tt", -40.0, 9.0, 6.0);
+            m.sampled = MessageField::some(Sampled {
+                estimate: 8.0,
+                samples: 3,
+                confidence: 0.95,
+                geometric: true,
+                ..Default::default()
+            });
+            assert!(m.no_relative_margin);
+            let found = view(
+                text,
+                vec![m.clone()],
+                vec![summary("spread", &[m])],
+                Vec::new(),
+                Vec::new(),
+            );
+            let (_, spread) = line(&found, "spread");
+            let cell = spread
+                .cells
+                .iter()
+                .find(|cell| cell.measured)
+                .expect("a measured cell");
+            assert!(cell.ranked, "{value}: {cell:?}");
+            assert_eq!(cell.from_decibels, written, "{value}");
+            assert!(
+                (cell.tightness - tightness).abs() < 1e-12,
+                "{value}: {}",
+                cell.tightness
+            );
+            assert!(
+                cell.sampled.contains("a geometric estimate"),
+                "{value}: {}",
+                cell.sampled
             );
         }
     }

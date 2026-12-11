@@ -1249,6 +1249,81 @@ fn converted_ratio(test: &Test, argument: &spec_format::model::Expression) -> Op
     None
 }
 
+/// Of a line whose value is a geometric statistic of `test`,
+/// `geometric_sigma(...)` or `geometric_mean(...)`, to a chain of powers or
+/// not, its expectation's own or a plain derived value's that `expectation`
+/// reads alone, each once, the argument of the statistic, the samples'
+/// figure, as a tree; none of a line of another value.
+pub(crate) fn geometric_argument(
+    test: &Test,
+    expectation: &Expectation,
+) -> Option<quantity::evaluator::Expr<quantity_from_python::Location>> {
+    use quantity::evaluator::{Binary, Node};
+    let mut converted = spec_format::tree(expectation.value.as_option()?, true).ok()?;
+    for _ in 0..=test.derived.len() {
+        let mut node = &converted.tree;
+        while let Node::Binary(Binary::Power, base, _) = &node.node {
+            node = base;
+        }
+        let Node::Name(path) = &node.node else {
+            return None;
+        };
+        let [name] = path.as_slice() else {
+            return None;
+        };
+        if let Some(read) = converted.statistics.iter().find(|r| &r.marker == name) {
+            return bounds::geometric(read.statistic.name).then(|| read.argument.clone());
+        }
+        let entry = test.derived.iter().find(|entry| {
+            &entry.name == name
+                && !(entry.sum
+                    || entry.greatest
+                    || entry.least
+                    || entry.peak_to_peak
+                    || entry.greatest_to_least_ratio)
+        })?;
+        converted = spec_format::tree(entry.value.as_option()?, true).ok()?;
+    }
+    None
+}
+
+/// The ratio that a geometric statistic's samples, `argument`'s figures of
+/// `test`, are levels of, where its text says it: a conversion of a ratio
+/// to dB, `power_db(...)` a power's and `amplitude_db(...)` an amplitude's,
+/// `to(..., unit)` of a level against a reference (`level_ratio`), or a
+/// plain derived value that it reads alone, each once; else none, as of a
+/// measure's field, which a type declares in a linear unit alone.
+fn samples_ratio(
+    test: &Test,
+    argument: &quantity::evaluator::Expr<quantity_from_python::Location>,
+) -> Option<&'static str> {
+    use quantity::evaluator::Node;
+    let mut read = argument.clone();
+    for _ in 0..=test.derived.len() {
+        match &read.node {
+            Node::Call(name, _) if name == "power_db" => return Some("W/W"),
+            Node::Call(name, _) if name == "amplitude_db" => return Some("V/V"),
+            Node::Convert(_, unit) => return level_ratio(unit),
+            Node::Name(path) => {
+                let [name] = path.as_slice() else {
+                    return None;
+                };
+                let entry = test.derived.iter().find(|entry| {
+                    &entry.name == name
+                        && !(entry.sum
+                            || entry.greatest
+                            || entry.least
+                            || entry.peak_to_peak
+                            || entry.greatest_to_least_ratio)
+                })?;
+                read = spec_format::tree(entry.value.as_option()?, true).ok()?.tree;
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// The ratio that levels in `unit` against a reference are of, by their
 /// linear unit's power degree: an amplitude's, V/V, of `dBV`, a power's,
 /// W/W, of `dBm`; none of `dB`, which says neither, and of a linear unit.
@@ -1274,6 +1349,10 @@ fn level_ratio(unit: &str) -> Option<&'static str> {
 /// mean and its bound and limit either side of 0, "abs"; of `sigma(x)` and
 /// of `k * sigma(x)`, `k` a positive number, each either side of the
 /// samples' mean, as their spread is k times a deviation of x, "spread";
+/// of a bare `geometric_mean(x)`, all of them, "geometric_mean"; of
+/// `geometric_sigma(x)` and of `geometric_sigma(x) ** k`, a chain of powers
+/// too, `(geometric_sigma(x) ** 2) ** 3`, each a factor either side of the
+/// samples' geometric mean by ratio, "geometric_spread";
 /// of any other expression, none, "", as its figures are of no figure of a
 /// sample (a 3 mV limit of `mean(x) - q("5 mV")` stands at 8 mV of x).
 pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
@@ -1288,6 +1367,8 @@ pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
         _ if is_it(&converted.tree) => match name {
             "mean" => "mean",
             "sigma" => "spread",
+            bounds::GEOMETRIC_MEAN => "geometric_mean",
+            bounds::GEOMETRIC_SIGMA => "geometric_spread",
             _ => "",
         },
         Node::Call(function, args)
@@ -1302,8 +1383,34 @@ pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
         {
             "spread"
         }
+        _ if name == bounds::GEOMETRIC_SIGMA
+            && !powers(&converted.tree, &is_it).is_empty()
+            && powers(&converted.tree, &is_it).iter().all(|k| number(k)) =>
+        {
+            "geometric_spread"
+        }
         _ => "",
     }
+}
+
+/// The exponents of `expr` where it is a chain of powers of what `is_it`
+/// says is a statistic's marker, `(marker ** 2) ** 3`, outermost first; none
+/// of anything else.
+pub(crate) fn powers<'e>(
+    expr: &'e quantity::evaluator::Expr<quantity_from_python::Location>,
+    is_it: &dyn Fn(&quantity::evaluator::Expr<quantity_from_python::Location>) -> bool,
+) -> Vec<&'e quantity::evaluator::Expr<quantity_from_python::Location>> {
+    use quantity::evaluator::{Binary, Node};
+    let mut found = Vec::new();
+    let mut at = expr;
+    while let Node::Binary(Binary::Power, base, exponent) = &at.node {
+        found.push(exponent.as_ref());
+        if is_it(base) {
+            return found;
+        }
+        at = base;
+    }
+    Vec::new()
 }
 
 /// The key and path part of the element of a collection, crossed at `crossing`,
@@ -1400,6 +1507,25 @@ pub(crate) fn linear_scale(from: &str, to: &str) -> bool {
 enum SampleMember<'a> {
     Each(&'a str, &'a str),
     Every { key: &'a str, judged: bool },
+}
+
+/// The geometric mean and geometric standard deviation of `values`, the
+/// mean and the sample standard deviation of their logarithms: of linear
+/// values their natural logarithms', each figure its exponential, the
+/// deviation a factor; of values in dB or levels, `logarithmic`, their
+/// values' own, the deviation in dB. `None` where a linear value isn't
+/// positive, which has no logarithm, or either figure isn't finite.
+fn geometric_moments(values: &[f64], logarithmic: bool) -> Option<(f64, f64)> {
+    if logarithmic {
+        return mean_sigma(values);
+    }
+    if !values.iter().all(|value| *value > 0.0) {
+        return None;
+    }
+    let logs: Vec<f64> = values.iter().map(|value| value.ln()).collect();
+    let (mean, sigma) = mean_sigma(&logs)?;
+    let (mean, sigma) = (mean.exp(), sigma.exp());
+    (mean.is_finite() && sigma.is_finite()).then_some((mean, sigma))
 }
 
 /// The sample mean and sample standard deviation of `values`, or `None` when
@@ -1770,8 +1896,14 @@ fn cell_of(measurement: &Measurement, index: u32, unit: &str, ratio: MarginRatio
         .as_option()
         .map(|sampled| {
             let (estimate, shown) = in_unit(sampled.estimate, &measurement.unit, unit);
+            // A geometric statistic's says so (`Sampled.geometric`).
+            let of = if sampled.geometric {
+                "a geometric estimate"
+            } else {
+                "an estimate"
+            };
             format!(
-                "the {:.0}% confidence bound of an estimate of {} from {} samples",
+                "the {:.0}% confidence bound of {of} of {} from {} samples",
                 sampled.confidence * 100.0,
                 with_unit(significant(estimate), shown),
                 sampled.samples
@@ -2312,9 +2444,16 @@ impl Filler<'_> {
                 // none, of which the page writes no percentage; of any other
                 // line, its level's or its conversion's.
                 let spread = expectation.and_then(|e| spread_ratio(spec_test, e, &grouped));
-                let ratio = match spread {
-                    Some(said) => spread_margin(said),
-                    None => ratio_of(
+                // Of a geometric statistic of samples in dB or levels, the
+                // ratio that its samples say, through derived values and
+                // powers, as its line's unit, dB, doesn't.
+                let geometric = expectation
+                    .and_then(|e| geometric_argument(spec_test, e))
+                    .and_then(|argument| samples_ratio(spec_test, &argument));
+                let ratio = match (spread, geometric) {
+                    (Some(said), _) => spread_margin(said),
+                    (None, Some(said)) => spread_margin(Some(said)),
+                    (None, None) => ratio_of(
                         &unit,
                         decibels
                             .or_else(|| expectation.and_then(|e| aliased_decibels(spec_test, e))),
@@ -3142,6 +3281,9 @@ impl Filler<'_> {
         .unwrap_or(mc.samples);
         let conditions = test.conditions.as_option()?;
         let statistic_text = crate::fill::written(value);
+        // A geometric statistic's samples, of their logarithms: drawn by
+        // their geometric moments, in dB or levels in their first's unit.
+        let geometric = bounds::geometric(statistic.statistic.name);
         let none = BTreeMap::new();
         let mut found = Vec::new();
         for (i, cond) in conditions.conditions.iter().enumerate() {
@@ -3154,6 +3296,7 @@ impl Filler<'_> {
                 error,
                 note,
                 axis: static_axis.to_string(),
+                geometric,
                 ..Default::default()
             };
             if let Some(active) = active_runner_indices {
@@ -3398,6 +3541,15 @@ impl Filler<'_> {
                 if units.is_empty() {
                     return None;
                 }
+                // Samples in dB or levels of a geometric statistic, which
+                // has no normative unit of them, in the first's, as the
+                // statistic takes them (`statistics::geometric_mean`).
+                if geometric && quantity::kind(units[0]) == Ok("level") {
+                    return units
+                        .iter()
+                        .all(|unit| bounds::converts_within_kind(unit, units[0]) == Ok(true))
+                        .then(|| units[0].to_string());
+                }
                 let normative =
                     expectations::statistics::normative(units, statistic.statistic.name).ok()?;
                 Some(match units.first().copied() {
@@ -3457,25 +3609,31 @@ impl Filler<'_> {
                 }
                 Ok(out)
             };
+            let logarithmic = resolved_unit
+                .as_deref()
+                .is_some_and(|unit| quantity::kind(unit) == Ok("level"));
+            let moments = |values: &[f64]| {
+                if geometric {
+                    geometric_moments(values, logarithmic)
+                } else {
+                    mean_sigma(values)
+                }
+            };
+            let unmoved = if geometric && !logarithmic {
+                "A sample is not positive, or the samples' logarithms' mean or standard deviation is not finite, so no histogram is shown."
+            } else {
+                "The samples' mean or standard deviation is not finite, so no histogram is shown."
+            };
             let (values, mean, sigma, judged_error, judged_note) = match &judged_raw {
                 Some(Ok(raw)) => match resolved_unit.as_deref() {
                     Some(unit) => match convert_raw(raw, unit) {
-                        Ok(values) => match mean_sigma(&values) {
+                        Ok(values) => match moments(&values) {
                             Some((mean, sigma)) => {
                                 (values, mean, sigma, String::new(), String::new())
                             }
-                            None => (
-                                Vec::new(),
-                                0.0,
-                                0.0,
-                                String::new(),
-                                "The samples' mean or standard deviation is not finite, so no histogram is shown."
-                                    .to_string(),
-                            ),
+                            None => (Vec::new(), 0.0, 0.0, String::new(), unmoved.to_string()),
                         },
-                        Err(SampleError::Extraction(e)) => {
-                            (Vec::new(), 0.0, 0.0, e, String::new())
-                        }
+                        Err(SampleError::Extraction(e)) => (Vec::new(), 0.0, 0.0, e, String::new()),
                         Err(SampleError::View(n)) => (Vec::new(), 0.0, 0.0, String::new(), n),
                     },
                     None => (
@@ -3490,9 +3648,7 @@ impl Filler<'_> {
                 Some(Err(SampleError::Extraction(e))) => {
                     (Vec::new(), 0.0, 0.0, e.clone(), String::new())
                 }
-                Some(Err(SampleError::View(n))) => {
-                    (Vec::new(), 0.0, 0.0, String::new(), n.clone())
-                }
+                Some(Err(SampleError::View(n))) => (Vec::new(), 0.0, 0.0, String::new(), n.clone()),
                 None => (
                     Vec::new(),
                     0.0,
@@ -3516,7 +3672,7 @@ impl Filler<'_> {
                         values: Ok(vals),
                     } => match resolved_unit.as_deref() {
                         Some(unit) => match convert_raw(&vals, unit) {
-                            Ok(member_values) if mean_sigma(&member_values).is_some() => {
+                            Ok(member_values) if moments(&member_values).is_some() => {
                                 members.push(proto::MemberSamples {
                                     key,
                                     values: member_values,
@@ -3525,8 +3681,7 @@ impl Filler<'_> {
                             }
                             Ok(_) => members.push(proto::MemberSamples {
                                 key,
-                                note: "The samples' mean or standard deviation is not finite, so no histogram is shown."
-                                    .to_string(),
+                                note: unmoved.to_string(),
                                 ..Default::default()
                             }),
                             Err(SampleError::View(note)) => members.push(proto::MemberSamples {
@@ -3590,6 +3745,7 @@ impl Filler<'_> {
                 note: judged_note,
                 axis: axis.to_string(),
                 members,
+                geometric,
                 ..Default::default()
             });
         }
@@ -3598,8 +3754,9 @@ impl Filler<'_> {
 
     /// Which of the report's figures stand on the samples' axis at `scope`:
     /// `sample_axis` (with literal formulas already in place), plus
-    /// `k * sigma(x)` where `k` is a non-literal formula or expression that
-    /// evaluates to a positive finite number at `scope`.
+    /// `k * sigma(x)` and `geometric_sigma(x) ** k` where `k` is a
+    /// non-literal formula or expression that evaluates to a positive finite
+    /// number at `scope`.
     #[allow(clippy::too_many_arguments)]
     fn sample_axis_at(
         &self,
@@ -3620,33 +3777,36 @@ impl Filler<'_> {
         let [read] = converted.statistics.as_slice() else {
             return "";
         };
-        if read.statistic.name != "sigma" {
-            return "";
-        }
         let is_it = |e: &Expr<quantity_from_python::Location>| matches!(&e.node, Node::Name(path) if path.len() == 1 && path[0] == read.marker);
-        let Node::Binary(Binary::Multiply, a, b) = &converted.tree.node else {
-            return "";
+        let (factors, axis) = match (read.statistic.name, &converted.tree.node) {
+            ("sigma", Node::Binary(Binary::Multiply, a, b)) if is_it(b) => {
+                (vec![a.as_ref()], "spread")
+            }
+            ("sigma", Node::Binary(Binary::Multiply, a, b)) if is_it(a) => {
+                (vec![b.as_ref()], "spread")
+            }
+            (bounds::GEOMETRIC_SIGMA, _) => (powers(&converted.tree, &is_it), "geometric_spread"),
+            _ => return "",
         };
-        let factor = if is_it(b) {
-            a.as_ref()
-        } else if is_it(a) {
-            b.as_ref()
-        } else {
+        if factors.is_empty() {
             return "";
-        };
-        match self.eval_number_at(
-            factor,
-            scope,
-            runner,
-            spec_test,
-            expected,
-            outcomes,
-            evaluation,
-            derived_cache,
-        ) {
-            Ok(k) if k > 0.0 && k.is_finite() => "spread",
-            _ => "",
         }
+        for factor in factors {
+            match self.eval_number_at(
+                factor,
+                scope,
+                runner,
+                spec_test,
+                expected,
+                outcomes,
+                evaluation,
+                derived_cache,
+            ) {
+                Ok(k) if k > 0.0 && k.is_finite() => {}
+                _ => return "",
+            }
+        }
+        axis
     }
 
     /// Evaluates `expr`, a multiplier outside a statistic, as a pure number

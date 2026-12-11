@@ -902,13 +902,14 @@ spec(
   the view's row ids name a line by it, and, where its limit holds a guideline
   of the PDK's, the guideline by its name in `ledare.Holds`,
   `holds = "RESISTOR_SIZE"`: resistors' size by a spread of Monte Carlo samples,
-  `sigma`, a supply's wiring by a drop in V. A value reads a measure's result by
-  its fields, `loop.phase_margin`, and a map by its key,
-  `supply_current.currents["VDD"]`; the test's derived values by bare name; a
-  population through a statistic, `3 * sigma(offsets.offset)`,
-  `abs(mean(offsets.offset))`, `threshold_sensitivity(cases.offset)`; and the
-  framework's `layout().area`, `layout().width`, `process().threshold_gradient`
-  and `process().current_factor_gradient`. A limit's bound reads what an
+  `sigma`, a supply's wiring by a drop in V; a geometric spread,
+  `geometric_sigma`, holds none. A value reads a measure's result by its fields,
+  `loop.phase_margin`, and a map by its key, `supply_current.currents["VDD"]`;
+  the test's derived values by bare name; a population through a statistic,
+  `3 * sigma(offsets.offset)`, `abs(mean(offsets.offset))`,
+  `threshold_sensitivity(cases.offset)`; and the framework's `layout().area`,
+  `layout().width`, `process().threshold_gradient` and
+  `process().current_factor_gradient`. A limit's bound reads what an
   expectation's value reads, a measure's figure or a derived value among them,
   except a Monte Carlo statistic (an estimate, directly or through a derived
   value); gradient sensitivities are quantities and may stand in a limit.
@@ -1155,10 +1156,12 @@ spec(
   a number by how it is written, never by its unit. A statistic divided by a
   quantity is an estimate of a number, which the value states in a linear unit,
   `to(sigma(gains.gain) / r().target, "V/V")`; the checker refuses it without
-  one, and in dB, a level or a compound unit with a logarithmic part. A
-  statistic takes no samples in dB, no levels and no compound unit with a
-  logarithmic part ([Ratios in decibels](#ratios-in-decibels)). A limit is a
-  quantity, never a Monte Carlo statistic (directly or through a derived value).
+  one, and in dB, a level or a compound unit with a logarithmic part. `mean` and
+  `sigma` take no samples in dB, no levels and no compound unit with a
+  logarithmic part ([Ratios in decibels](#ratios-in-decibels)); a geometric
+  statistic takes samples in dB and levels, and an arithmetic of its own
+  ([Statistics by ratio](#statistics-by-ratio)). A limit is a quantity, never a
+  Monte Carlo statistic (directly or through a derived value).
 - Parenthesize an expression as its steps are to round,
   `r * (condition().vdd / 2)`: each operation rounds, so the order of the steps
   is part of the double that it gives.
@@ -1183,47 +1186,49 @@ spec(
   its target doesn't take or a tolerance that the band doesn't take about it
   ([Bands](#bands)). The checker refuses a statistic (`sigma`, `mean`,
   `threshold_sensitivity`, `current_factor_sensitivity`) of samples in dB, of
-  levels or of a compound unit with a logarithmic part whatever their unit's
-  exactness, as their kind is the typing's, naming what to write; and one whose
-  samples have an exact unit whose normative spelling exceeds the unit grammar's
-  bounds (such as `g^34`), stating that without suggesting a respelling. Where
-  an expression or limit bound reads any unfixed operand outside `to(...)` (a
-  requirement, parameter or PDK quantity, an exact length, a `layout()` figure,
-  a `process()` gradient, a swept axis, a multi-unit or unfixed table, or a
-  statistic), the checker applies only dimension checks, and refuses a band
-  about a target that it types as a level, in `degC` or in a compound unit with
-  a logarithmic part where the band isn't one that such a target takes (the
-  checker first types a swept axis in its first stated unit, then checks the
-  other swept units in combination), leaving exact-unit checks to planning and
-  run time. A requirement, parameter or PDK quantity read alone keeps its file's
-  unit, but one of a field of no dimension, which reads in its field's declared
-  unit, `0.001` of a field of `%` as `0.1 %` and `500 mV/V` of a field of `V/V`
-  as `0.5 V/V`. When the target's checks are planned, a `between` or `within`
-  (including over `each`, `worst`, `sum`, `greatest`, `least`, `peak_to_peak` or
-  `greatest_to_least_ratio`) whose required operands have exact scalar units
-  fixed by the target's files (`p()`, `r()`, `pdk()`, `process()`, `layout()`
-  from the target's `BlockUnderTest`, and `schematic()`), its planned sweeps
-  (`condition()["<axis>"]`), non-population measures' declared fields (typed
-  from each field's declared unit, or `nm` for `ledare.Length`), plain value
-  formulas of those and plain scalar `derived` values of those is checked before
-  anything simulates — both bounds for `between`, and for `within` its target,
-  with its tolerance too where that is known (so a band with a scalar target and
-  a crossing tolerance such as `each(...)` is still checked). The exclusions —
-  tables, keyed dicts, crossing bounds, statistics, collection reductions in
-  `derived` and unset file fields — apply only to the operands each rule needs.
-  A plan refusal establishes a mismatch in those resolved bound units before
-  simulating (even if a run would have stopped earlier for another reason before
-  reaching that expectation), naming the source of any file, sweep, layout or
-  declared-field unit in parentheses (such as `(r().min_dc_gain is in dB)`);
-  under `each(...)`, a plan refusal names the label as written (its template)
-  rather than expanding `{}`. The same plan-time refusal applies where bench
-  tests and characterization scripts plan a spec's tests in process
-  (`data_run.calls`, through `runner_extension.rs`). Whenever a run records
-  cleanly, planning accepts. Every unit check that neither the static checker
-  nor planning makes — including required operands that read a table, keyed
-  dict, crossing bound, statistic or unset file field, and `at_least` and
-  `at_most` runtime unit checks — is deferred to recording after simulating,
-  where it is checked if the expectation is reached.
+  levels or of a compound unit with a logarithmic part, and a geometric one of a
+  temperature in `degC` or of a compound unit with a logarithmic part, whatever
+  their unit's exactness, as their kind is the typing's, naming what to write;
+  and one whose samples have an exact unit whose normative spelling exceeds the
+  unit grammar's bounds (such as `g^34`), stating that without suggesting a
+  respelling. Where an expression or limit bound reads any unfixed operand
+  outside `to(...)` (a requirement, parameter or PDK quantity, an exact length,
+  a `layout()` figure, a `process()` gradient, a swept axis, a multi-unit or
+  unfixed table, or a statistic), the checker applies only dimension checks, and
+  refuses a band about a target that it types as a level, in `degC` or in a
+  compound unit with a logarithmic part where the band isn't one that such a
+  target takes (the checker first types a swept axis in its first stated unit,
+  then checks the other swept units in combination), leaving exact-unit checks
+  to planning and run time. A requirement, parameter or PDK quantity read alone
+  keeps its file's unit, but one of a field of no dimension, which reads in its
+  field's declared unit, `0.001` of a field of `%` as `0.1 %` and `500 mV/V` of
+  a field of `V/V` as `0.5 V/V`. When the target's checks are planned, a
+  `between` or `within` (including over `each`, `worst`, `sum`, `greatest`,
+  `least`, `peak_to_peak` or `greatest_to_least_ratio`) whose required operands
+  have exact scalar units fixed by the target's files (`p()`, `r()`, `pdk()`,
+  `process()`, `layout()` from the target's `BlockUnderTest`, and
+  `schematic()`), its planned sweeps (`condition()["<axis>"]`), non-population
+  measures' declared fields (typed from each field's declared unit, or `nm` for
+  `ledare.Length`), plain value formulas of those and plain scalar `derived`
+  values of those is checked before anything simulates — both bounds for
+  `between`, and for `within` its target, with its tolerance too where that is
+  known (so a band with a scalar target and a crossing tolerance such as
+  `each(...)` is still checked). The exclusions — tables, keyed dicts, crossing
+  bounds, statistics, collection reductions in `derived` and unset file fields —
+  apply only to the operands each rule needs. A plan refusal establishes a
+  mismatch in those resolved bound units before simulating (even if a run would
+  have stopped earlier for another reason before reaching that expectation),
+  naming the source of any file, sweep, layout or declared-field unit in
+  parentheses (such as `(r().min_dc_gain is in dB)`); under `each(...)`, a plan
+  refusal names the label as written (its template) rather than expanding `{}`.
+  The same plan-time refusal applies where bench tests and characterization
+  scripts plan a spec's tests in process (`data_run.calls`, through
+  `runner_extension.rs`). Whenever a run records cleanly, planning accepts.
+  Every unit check that neither the static checker nor planning makes —
+  including required operands that read a table, keyed dict, crossing bound,
+  statistic or unset file field, and `at_least` and `at_most` runtime unit
+  checks — is deferred to recording after simulating, where it is checked if the
+  expectation is reached.
 - A label is recorded in one unit ([A label's unit](#a-labels-unit)).
 
 ### By difference and by ratio
@@ -1238,6 +1243,8 @@ Each way has its own words:
 | Repeat n times | `n * a` | `a ** n` |
 | Spread of several | `peak_to_peak(...)` | `greatest_to_least_ratio(...)` |
 | A band about a target | `within(..., absolute = t)` | `within(..., factor = f)` |
+| Centre of samples | `mean(...)` | `geometric_mean(...)` |
+| Spread of samples | `sigma(...)` | `geometric_sigma(...)` |
 
 `within(..., relative = r)` is a third band, by difference, whose width is a
 fraction of its target ([Bands](#bands)). Comparisons, `greatest`, `least`,
@@ -1341,7 +1348,9 @@ linear. Each refusal says what converts them.
   refuse samples in dB and levels, and a sensitivity of either, which would be
   in a compound unit with a logarithmic part, is refused too: the mean power of
   samples in `dBm` is `mean(to(x, "W"))`, and a statistic of gains is of their
-  ratios, `sigma(gains.gain)` of a gain in `V/V`.
+  ratios, `sigma(gains.gain)` of a gain in `V/V`. The mean and the spread of
+  their figures in dB are `geometric_mean(x)` and `geometric_sigma(x)`
+  ([Statistics by ratio](#statistics-by-ratio)).
 
 A unit with a logarithmic part over another, a slope as `dB/K` or `dB/%` or a
 density as `dB/Hz` or `dBm/Hz`, takes no arithmetic, and no arithmetic makes
@@ -1469,6 +1478,58 @@ for, where its members say which: a power's of members converted by
 `amplitude_db(...)` or levels of an amplitude, as `dBV`. So 3 dB under a ceiling
 of a spread of powers is about +99.5 %. Where nothing says which, the margin is
 written in dB alone.
+
+### Statistics by ratio
+
+`mean` and `sigma` are the arithmetic mean and the standard deviation, the
+difference column's, and refuse samples in dB and levels. The mean power of
+samples in `dBm` is `mean(to(x, "W"))`; the mean of their figures in dBm is
+`geometric_mean(x)`. `geometric_mean` and `geometric_sigma` are the mean and the
+standard deviation of the samples' logarithms:
+
+- `geometric_mean` is in its samples' unit: of 1 V and 4 V it is 2 V, the same
+  2000 mV of the samples in `mV`. Of samples in dB or of levels it is the mean
+  of their values in dB, in their unit.
+- `geometric_sigma` is a factor: a number of at least 1 of linear samples, and a
+  value in dB of samples in dB or of levels. A report never gives it its
+  samples' unit, so its limit is a number, as `1.05` or the same factor written
+  `q("105 %")`, or a value in dB.
+- Linear samples are positive and finite, and samples in dB and levels finite,
+  so that −∞, the level of none, is refused; all are of one kind, and none a
+  temperature in `degC` or of a compound unit with a logarithmic part. A sample
+  that isn't allowed is refused, naming it by its position: of sink currents of
+  −2 uA and −1 uA, write `geometric_mean(abs(...))` where their magnitudes are
+  meant.
+- Their bounds are `mean`'s and `sigma`'s of the logarithms, Student's t and the
+  chi-square, exact where the logarithms are normally distributed. Samples that
+  don't spread are refused, by a test of their logarithms about their mean,
+  decided once of the samples before any conversion or power, the same of a
+  factor near 1, a value near 0 dB, levels against any reference and the
+  statistic to any power.
+
+A geometric statistic takes one piece of arithmetic, `geometric_sigma(x) ** n`
+of a positive number `n`, its bounds raised alike. Three sigma is `** 3`:
+
+```python
+at_most(geometric_sigma(amplitude_db(gains.gain)) ** 3, q("0.3 dB"), label = "gain_3sigma")
+at_most(geometric_sigma(mirrors.current) ** 3, 1.05, label = "current_3sigma")
+at_least(geometric_mean(tones.level), q("-12 dBm"), label = "level_mean")
+```
+
+Everything else is refused, with an error that names what a geometric statistic
+takes: `3 * geometric_sigma(x)`, a product or a quotient with a value in dB, as
+a spread of 2 dB over `q("3 dB")` would be one of −1 dB, a negative or zero
+exponent, any arithmetic, `abs`, function or `to()` of `geometric_mean`, which
+is recorded in its limit's unit as any value is, and two statistics combined. A
+derived value that names a geometric statistic is one, with the same arithmetic,
+`spread := geometric_sigma(gains.gain)` held as `spread ** 3`. A factor records
+no relative margin, as a factor of 1 is no spread, and a geometric spread holds
+no guideline (`holds`). A statistic's record says that it is geometric
+(`Sampled.geometric`), as do a report's words, "the 95% bound of 30 samples'
+geometric estimate 1.02", and the verification view draws its samples on a
+logarithmic axis, or those in dB or of levels in equal steps of dB, with their
+geometric mean and, of a geometric sigma, its factor either side of the mean by
+ratio.
 
 ### A label's unit
 

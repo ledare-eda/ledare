@@ -336,3 +336,58 @@ fn a_value_in_db_and_a_linear_value_say_what_converts_them() {
         assert_eq!(decibels_apart(value, bound), None, "{value} {bound}");
     }
 }
+
+/// A geometric statistic takes linear samples, samples in dB and levels,
+/// and refuses a temperature in degC and a compound unit with a logarithmic
+/// part, in words that the checker, the runner and the core share.
+#[test]
+fn a_geometric_statistic_takes_linear_samples_and_logarithms() {
+    for statistic in [GEOMETRIC_MEAN, GEOMETRIC_SIGMA] {
+        assert!(geometric(statistic));
+        for unit in ["V", "V/V", "1", "%", "dB", "dBm", "dBV"] {
+            assert_eq!(
+                statistic_unit(statistic, unit),
+                Ok(()),
+                "{statistic} {unit}"
+            );
+        }
+        for unit in ["dB/K", "dBm/Hz", "dB/Hz"] {
+            let why = statistic_unit(statistic, unit).unwrap_err().to_string();
+            assert!(
+                why.contains("a compound unit with a logarithmic part"),
+                "{why}"
+            );
+        }
+    }
+    assert_eq!(
+        statistic_unit(GEOMETRIC_SIGMA, "degC")
+            .unwrap_err()
+            .to_string(),
+        "geometric_sigma(...) takes no temperature in degC, as a ratio of temperatures in degC \
+         depends on where their zero is: their spread is sigma(...), in K"
+    );
+    assert!(!geometric("sigma") && !geometric("mean"));
+}
+
+/// Every refusal of a geometric statistic's arithmetic ends with its list,
+/// and leads with what it refused: `3 * geometric_sigma(x)` with the power
+/// that three sigma is.
+#[test]
+fn a_geometric_refusal_names_what_it_takes() {
+    assert_eq!(
+        geometric_refusal(GeometricStep::Scale, true),
+        format!(
+            "a geometric sigma is a factor, and n sigma of it is its power by n, not its product \
+             with n: {GEOMETRIC_TAKES}"
+        )
+    );
+    assert!(GEOMETRIC_TAKES.contains("geometric_sigma(x) ** 3 for three sigma"));
+    assert_eq!(
+        geometric_refusal(GeometricStep::Combine, false),
+        format!("two statistics don't combine: {GEOMETRIC_TAKES}")
+    );
+    assert_eq!(
+        geometric_refusal(GeometricStep::Scale, false),
+        format!("geometric_mean(...) takes no product or quotient: {GEOMETRIC_TAKES}")
+    );
+}

@@ -122,6 +122,10 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 #   gained the spread by ratio (`GREATEST_TO_LEAST_RATIO`;
 #   decibels_and_ratios step 6), for the same reason. The manifest and the
 #   planned operating_point requests kept their bytes.
+# - `_EXPECTED_HOOKS_SPEC_SHA256` was recorded again when `Sampled` gained its
+#   mark of a geometric statistic (`Sampled.geometric`; decibels_and_ratios
+#   step 7), for the same reason. The manifest and the planned operating_point
+#   requests kept their bytes.
 _EXPECTED_MANIFEST_SHA256 = (
     "e4ad2fff9c69b0139fa97f91fc82b3b68f7d2b809beaf5b832c272b5361da171"
 )
@@ -129,7 +133,7 @@ _EXPECTED_OPERATING_POINT_REQUESTS_SHA256 = (
     "7bfa0dc5d2a7edbc021fbc48c7c698222ae604229d67643e97deef2a5141a1c9"
 )
 _EXPECTED_HOOKS_SPEC_SHA256 = (
-    "6004a4db35b8d1c5a9e185fa7f4e00af2c6627191f755238d53f290ac9d3b5c4"
+    "246334f695738cbdae502e49020fddd03090795de366be0a18d9b0669b339d85"
 )
 
 

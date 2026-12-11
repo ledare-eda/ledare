@@ -345,9 +345,135 @@ fn an_absolute_value_of_an_interval_about_zero_is_from_zero() {
     assert_eq!(figures(&about), (0.0, 0.1, 0.3));
     let below = estimate(-0.1, -0.4, 0.3, "V").absolute().unwrap();
     assert_eq!(below.0.upper, 0.4);
-    // A NaN bound, as a sample that isn't a number gives, stays one.
+    // A NaN bound, as a sample that isn't a number gives, stays one, both
+    // of them: a lower bound of 0 would pass `at_least` of 0.
     let nan = estimate(f64::NAN, f64::NAN, f64::NAN, "V")
         .absolute()
         .unwrap();
-    assert!(nan.0.upper.is_nan() && nan.0.lower == 0.0);
+    assert!(nan.0.upper.is_nan() && nan.0.lower.is_nan());
+    let one = estimate(1.0, 0.5, f64::NAN, "V").absolute().unwrap();
+    assert!(one.0.lower.is_nan() && one.0.upper.is_nan());
+}
+
+#[test]
+fn a_bound_that_isnt_a_number_makes_both_none() {
+    // Python's min and max of a NaN and a number keep the first, so that a
+    // bound of +inf scaled by 0, NaN, would leave both bounds 0 and pass any
+    // upper limit: both are none instead.
+    let wide = estimate(1.0, 0.8, f64::INFINITY, "V");
+    let zero = wide.scaled(0.0).unwrap();
+    assert!(zero.0.lower.is_nan() && zero.0.upper.is_nan(), "{zero:?}");
+    let shifted = estimate(1.0, f64::NAN, 1.3, "V")
+        .plus(&quantity(1.0, "V"))
+        .unwrap();
+    assert!(shifted.0.lower.is_nan() && shifted.0.upper.is_nan());
+    // A factor whose logarithm isn't a number raises to bounds of none.
+    let mut factor = geometric(1.01, 1.008, 1.013, "1", true);
+    factor.0.log_estimate = 0.01;
+    factor.0.log_lower = 0.008;
+    factor.0.log_upper = f64::NAN;
+    let raised = factor.raised(3.0).unwrap();
+    assert!(
+        raised.0.lower.is_nan() && raised.0.upper.is_nan(),
+        "{raised:?}"
+    );
+}
+
+fn geometric(estimate: f64, lower: f64, upper: f64, unit: &str, spread: bool) -> Estimate {
+    let mut geometric = self::estimate(estimate, lower, upper, unit);
+    geometric.0.geometric = true;
+    geometric.0.spread = spread;
+    geometric
+}
+
+fn words(refusal: Refusal) -> String {
+    refusal.to_string()
+}
+
+/// A geometric sigma takes a power by a positive number, its bounds raised
+/// alike: a factor in `1` to the power, one in dB times it, three sigma
+/// `** 3`.
+#[test]
+fn a_geometric_sigma_is_raised_to_a_positive_power() {
+    let factor = geometric(1.01, 1.008, 1.013, "1", true);
+    let three = factor.raised(3.0).unwrap();
+    assert_eq!(
+        figures(&three),
+        (1.008f64.powf(3.0), 1.01f64.powf(3.0), 1.013f64.powf(3.0))
+    );
+    assert!(three.0.geometric && three.0.spread);
+    assert_eq!(three.0.unit, "1");
+    let decibels = geometric(0.1, 0.08, 0.13, "dB", true);
+    assert_eq!(
+        figures(&decibels.raised(3.0).unwrap()),
+        (0.08 * 3.0, 0.1 * 3.0, 0.13 * 3.0)
+    );
+    for power in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let why = words(refused(factor.raised(power)));
+        assert!(
+            why.starts_with("a geometric sigma's power is by a positive finite number")
+                && why.ends_with(bounds::GEOMETRIC_TAKES),
+            "{why}"
+        );
+    }
+    // Neither a geometric mean nor an arithmetic statistic takes a power.
+    let mean = geometric(2.0, 1.8, 2.2, "V", false);
+    assert!(words(refused(mean.raised(2.0))).starts_with("geometric_mean(...) takes no power"));
+    assert!(words(refused(spread(1.0, 0.8, 1.3, "V").raised(2.0))).contains("takes no power"));
+}
+
+/// Every other operation of a geometric statistic is refused, with its
+/// list: `3 * geometric_sigma(x)` naming its power, and of a geometric mean
+/// any arithmetic, `abs` and `to()`.
+#[test]
+fn a_geometric_statistic_takes_nothing_else() {
+    let factor = geometric(1.01, 1.008, 1.013, "1", true);
+    let mean = geometric(-10.0, -10.2, -9.8, "dBm", false);
+    let scaled = words(refused(factor.scaled(3.0)));
+    assert!(
+        scaled.starts_with("a geometric sigma is a factor, and n sigma of it is its power by n")
+            && scaled.contains("geometric_sigma(x) ** 3 for three sigma"),
+        "{scaled}"
+    );
+    for (refusal, lead) in [
+        (
+            refused(factor.divided(&quantity(2.0, "dB"))),
+            "a geometric sigma takes no product",
+        ),
+        (
+            refused(factor.plus(&quantity(1.0, "1"))),
+            "a geometric sigma takes no sum",
+        ),
+        (
+            refused(factor.plus_number(1.0)),
+            "a geometric sigma takes no sum",
+        ),
+        (refused(factor.negated()), "a geometric sigma isn't negated"),
+        (
+            refused(factor.absolute()),
+            "a geometric sigma takes no absolute value",
+        ),
+        (
+            refused(mean.scaled(2.0)),
+            "geometric_mean(...) takes no product",
+        ),
+        (
+            refused(mean.minus(&quantity(1.0, "dB"))),
+            "geometric_mean(...) takes no sum",
+        ),
+        (
+            refused(mean.absolute()),
+            "geometric_mean(...) takes no absolute value",
+        ),
+        (
+            refused(mean.stated("W")),
+            "geometric_mean(...) takes no to(...)",
+        ),
+    ] {
+        let why = words(refusal);
+        assert!(
+            why.starts_with(lead) && why.ends_with(bounds::GEOMETRIC_TAKES),
+            "{why}"
+        );
+    }
 }

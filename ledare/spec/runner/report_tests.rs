@@ -19,7 +19,7 @@ use buffa_descriptor::reflect::{MapKey, MapValue, Value as Field};
 use expectations::estimates::Estimate;
 use expectations::gradients::sensitivity;
 use expectations::recording::Expectation;
-use expectations::statistics::{mean, samples, sigma};
+use expectations::statistics::{geometric_mean, geometric_sigma, mean, samples, sigma};
 use expectations::values::Given;
 use measurement_rust_proto::ledare::{CollectionReduction, Measurement, ReductionKind, limit};
 use pdk_rust_proto::ledare::voltage_figures::Kind;
@@ -3396,6 +3396,151 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
                 assert!(error.ends_with(&words), "{value}: {error}, not {words}");
             }
         }
+    }
+}
+
+/// A geometric statistic end to end: the run computes the expectation
+/// core's statistic of each sample's figure, takes its own list of
+/// arithmetic, records it in its limit's unit, marked geometric, a factor
+/// with no relative margin, and refuses at run time what the samples or the
+/// exponent's value make no geometric statistic of.
+#[test]
+fn a_geometric_statistic_is_the_cores_from_the_run_to_the_record() {
+    let gains = gains();
+    let gain = sampled(&gains, "mismatch/0/gains", 3);
+    let decibels: Vec<Quantity> = gain
+        .iter()
+        .map(|g| q(20.0 * g.value.expect("a value").log10(), "dB"))
+        .collect();
+    let levels: Vec<Quantity> = gain
+        .iter()
+        .map(|g| q(g.value.expect("a value"), "V"))
+        .collect();
+    let at_most = |label: &str, estimate: Estimate, limit: Quantity| {
+        recorded_at_most(label, Given::Statistic(estimate.0), limit)
+    };
+    let found = sampled_test(
+        r#"at_most(geometric_sigma(amplitude_db(gains.gain)) ** 3, q("0.3 dB"), label = "gain_3sigma"),
+           at_most(geometric_sigma(gains.gain) ** 3, 1.5, label = "factor"),
+           at_most(geometric_mean(gains.gain), q("6 V/V"), label = "centre"),
+           at_most(geometric_mean(amplitude_db(gains.gain)), q("20 dB"), label = "centre_db"),
+           at_most(geometric_mean(to(gains.levels["tail"], "dBV")), q("6 V"), label = "level")"#,
+    );
+    assert_eq!(found.error, None);
+    let in_db: Vec<Quantity> = decibels.clone();
+    let expected = [
+        at_most(
+            "gain_3sigma",
+            geometric_sigma(&in_db).unwrap().raised(3.0).unwrap(),
+            q(0.3, "dB"),
+        ),
+        at_most(
+            "factor",
+            geometric_sigma(&gain).unwrap().raised(3.0).unwrap(),
+            q(1.5, "1"),
+        ),
+        at_most("centre", geometric_mean(&gain).unwrap(), q(6.0, "V/V")),
+        at_most(
+            "centre_db",
+            geometric_mean(&decibels).unwrap(),
+            q(20.0, "dB"),
+        ),
+    ];
+    for (found, expected) in found.measurements.iter().zip(&expected) {
+        let mut found = found.clone();
+        found.test.clear();
+        found.condition = MessageField::none();
+        assert_eq!(&found, expected);
+    }
+    // The worked example: three sigma of the gain's spread, in dB, its
+    // bound three times the spread's, which fails 0.3 dB.
+    let example = &found.measurements[0];
+    let spread = geometric_sigma(&decibels).unwrap().0;
+    assert_eq!(example.unit, "dB");
+    assert_eq!(example.value, spread.upper * 3.0);
+    assert!(!example.passed && example.no_relative_margin);
+    assert!(example.sampled.as_option().is_some_and(|s| s.geometric));
+    let factor = &found.measurements[1];
+    assert_eq!(factor.unit, "1");
+    assert!(factor.no_relative_margin && factor.value > 1.0);
+    // The mean of levels, in dBV, held to a limit in V, recorded in V.
+    let tails: Vec<Quantity> = levels
+        .iter()
+        .map(|v| q(20.0 * v.value.expect("a value").log10(), "dBV"))
+        .collect();
+    let level = &found.measurements[4];
+    let mean_level = geometric_mean(&tails).unwrap().0;
+    assert_eq!(level.unit, "V");
+    assert_eq!(
+        level.value,
+        quantity::convert(mean_level.upper, "dBV", "V").unwrap()
+    );
+    assert!(level.sampled.as_option().is_some_and(|s| s.geometric));
+    // A derived value that names a geometric statistic is one, with its
+    // list.
+    let derived = {
+        let pool = pool();
+        let messages = messages(&pool);
+        let block = reported();
+        let responses = extracted(&pool, &gains);
+        let spec = spec(
+            r#""mismatch": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            derived = [spread := geometric_sigma(gains.gain)],
+            expect = [at_most(spread ** 3, 1.5, label = "factor")],
+        ),"#,
+        );
+        let expected = ExpectedResults::new(&spec, &bench(), &[probe(false)]);
+        let extracted = Extracted::new(pool, &expected, &responses).expect("extractions");
+        let formulas = crate::tests::no_formulas();
+        let evaluation = Evaluation {
+            spec_file: "test.spec",
+            formulas: &formulas,
+            messages: &messages,
+            block: &block,
+            extracted: &extracted,
+            typed: &crate::evaluation::UNTYPED,
+        };
+        evaluation.test(&spec.tests[0], 0, &Condition::default(), 1.8)
+    };
+    assert_eq!(derived.error, None);
+    assert_eq!(derived.measurements[0].value, factor.value);
+    // Nor does any power make samples that spread none: to the power 1e-12,
+    // a factor within a rounding of 1, they are held to the limit.
+    let tiny = sampled_test(r#"at_most(geometric_sigma(gains.gain) ** 1e-12, 1.5, label = "x")"#);
+    assert_eq!(tiny.error, None);
+    assert!(tiny.measurements[0].passed);
+    // What only the run's figures show is refused there, each naming what
+    // it refuses: a sample that isn't positive, an exponent of 0, and
+    // samples that don't spread, of a factor and of levels.
+    for (expect, words) in [
+        (
+            r#"at_most(geometric_mean(-gains.gain), q("6 V/V"), label = "x")"#,
+            "geometric_mean(...)'s sample 0 is -4.5 V/V, which isn't positive",
+        ),
+        (
+            r#"at_most(geometric_sigma(gains.gain) ** (condition().supply_scale - 1), 1.5, label = "x")"#,
+            "a geometric sigma's power is by a positive finite number",
+        ),
+        (
+            r#"at_most(geometric_sigma(gains.gain / gains.gain), 1.5, label = "x")"#,
+            "x: its 3 samples don't spread",
+        ),
+        // No power makes samples that don't spread a spread, as whether
+        // they spread is decided of the samples.
+        (
+            r#"at_most(geometric_sigma(amplitude_db(gains.gain / gains.gain)) ** 100, q("0.3 dB"), label = "x")"#,
+            "x: its 3 samples don't spread",
+        ),
+        (
+            r#"at_most(geometric_mean(to(q("1 V"), "dBV") * amplitude_db(gains.levels["tail"] / gains.levels["ref"])), q("20 dBV"), label = "x")"#,
+            "x: its 3 samples don't spread",
+        ),
+    ] {
+        let found = sampled_test(expect);
+        let error = found.error.expect("an error");
+        assert!(error.contains(words), "{expect}: {error}");
+        assert_eq!(found.measurements, Vec::new(), "{expect}");
     }
 }
 

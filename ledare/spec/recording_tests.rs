@@ -1009,3 +1009,255 @@ fn a_limit_of_no_size_is_relative_to_its_dimensions_normative_unit() {
     let percent = recorded(of("e", 1.0, "%").at_most(&q(0.0, "%")));
     assert_eq!(percent.relative_margin, -0.01);
 }
+
+fn geometric(estimate: f64, lower: f64, upper: f64, unit: &str, spread: bool) -> Statistic {
+    Statistic {
+        geometric: true,
+        spread,
+        ..statistic(estimate, lower, upper, unit)
+    }
+}
+
+/// A geometric statistic is held as any value: one in dB or a level, which
+/// no arithmetic statistic is, too; a factor, a geometric sigma, records no
+/// relative margin, as a factor of 1 is no spread; and its record says that
+/// it is geometric.
+#[test]
+fn a_geometric_statistic_is_recorded_and_says_so() {
+    let factor = recorded(
+        of_statistic("gain_3sigma", geometric(0.2, 0.18, 0.24, "dB", true)).at_most(&q(0.3, "dB")),
+    );
+    assert_eq!((factor.value, factor.unit.as_str()), (0.24, "dB"));
+    assert!(factor.passed && factor.no_relative_margin);
+    assert!(factor.sampled.as_option().unwrap().geometric);
+    let linear = recorded(
+        of_statistic("match", geometric(1.01, 1.008, 1.013, "1", true)).at_most(&q(1.05, "1")),
+    );
+    assert!(linear.no_relative_margin && linear.relative_margin == 0.0);
+    assert!((linear.margin - (1.05 - 1.013)).abs() < 1e-15);
+    // A factor in `1` held to a limit in `%` is converted as any value.
+    let percent = recorded(
+        of_statistic("match", geometric(1.01, 1.008, 1.013, "1", true)).at_most(&q(105.0, "%")),
+    );
+    assert!((percent.value - 101.3).abs() < 1e-12 && percent.no_relative_margin);
+    // A geometric mean of linear samples records a relative margin, as its
+    // unit has a zero; one of levels, none, as any level.
+    let mean = recorded(
+        of_statistic("current", geometric(2e-6, 1.9e-6, 2.1e-6, "A", false))
+            .at_least(&q(1.0, "uA")),
+    );
+    assert!(!mean.no_relative_margin && mean.relative_margin > 0.0);
+    assert!(mean.sampled.as_option().unwrap().geometric);
+    let level = recorded(
+        of_statistic("level", geometric(-10.0, -10.2, -9.8, "dBm", false))
+            .at_least(&q(-12.0, "dBm")),
+    );
+    assert!(level.no_relative_margin && level.passed);
+    // An arithmetic statistic records none of it.
+    let plain =
+        recorded(of_statistic("spread", spread(1.0, 0.8, 1.3, "mV")).at_most(&q(2.0, "mV")));
+    assert!(!plain.sampled.as_option().unwrap().geometric);
+    // A statistic in dB that isn't geometric is refused, as before.
+    assert!(
+        of_value(stated(
+            "made",
+            Given::Statistic(spread(1.0, 0.5, 2.0, "dB")),
+            none()
+        ))
+        .contains("no statistic is in dB")
+    );
+}
+
+/// A geometric spread holds no guideline, of either kind.
+#[test]
+fn a_geometric_spread_holds_no_guideline() {
+    for holds in [Holds::RESISTOR_SIZE, Holds::SUPPLY_WIRING] {
+        let why = of_value(stated(
+            "mismatch",
+            Given::Statistic(geometric(1.01, 1.008, 1.013, "1", true)),
+            holding(holds),
+        ));
+        assert!(
+            why.starts_with(&format!(
+                "mismatch: a geometric spread, geometric_sigma(...), holds no guideline (holds={})",
+                holds.proto_name()
+            )),
+            "{why}"
+        );
+    }
+}
+
+fn of_samples(values: &[f64], unit: &str) -> Vec<Quantity> {
+    values.iter().map(|value| q(*value, unit)).collect()
+}
+
+/// Whether `statistic`, held at most `limit`, is refused as samples that
+/// don't spread.
+fn refused_unspread(statistic: Statistic, limit: Quantity) -> bool {
+    of_statistic("figure", statistic)
+        .at_most(&limit)
+        .unwrap()
+        .record()
+        .is_err_and(|e| e.0.contains("samples don't spread"))
+}
+
+/// Whether a geometric statistic's samples spread is decided once, of their
+/// logarithms about their mean, when the core computes it, before any
+/// conversion or power (`Statistic.unspread`): no power and no limit moves
+/// it, nor which of two references comes first.
+#[test]
+fn a_geometric_statistics_samples_spread_as_their_logarithms_decide_once() {
+    use crate::statistics::{geometric_mean, geometric_sigma};
+    // Values in dB of rounding about 0 dB don't spread, and a power of 100
+    // that would pass a 0.3 dB ceiling refuses them still.
+    let rounding = of_samples(&[0.0, 1e-13, 0.0, 1e-13], "dB");
+    let flat = geometric_sigma(&rounding).unwrap();
+    assert!(flat.0.unspread);
+    for power in [1.0, 100.0, 1e6] {
+        let raised = flat.raised(power).unwrap().0;
+        assert!(raised.unspread);
+        assert!(refused_unspread(raised, q(0.3, "dB")), "** {power}");
+    }
+    // Samples that spread, 1, 1.02 and 1.04 V, spread to any power, a
+    // power of 1e-12 too, whose bounds stand within a rounding of 1.
+    let volts = of_samples(&[1.0, 1.02, 1.04], "V");
+    let spread = geometric_sigma(&volts).unwrap();
+    assert!(!spread.0.unspread);
+    for power in [1e-12, 1.0, 3.0] {
+        let raised = spread.raised(power).unwrap().0;
+        assert!(!refused_unspread(raised, q(2.0, "1")), "** {power}");
+    }
+    // A factor of exactly 1, and the mean of samples equal to a rounding,
+    // at any scale, don't spread.
+    assert!(refused_unspread(
+        geometric_sigma(&of_samples(&[2.0, 2.0, 2.0], "A"))
+            .unwrap()
+            .0,
+        q(1.05, "1")
+    ));
+    for size in [1e-12f64, 1.0, 1e6] {
+        let next = f64::from_bits(size.to_bits() + 1);
+        let mean = geometric_mean(&of_samples(&[size, next, size], "A"))
+            .unwrap()
+            .0;
+        assert!(refused_unspread(mean, q(2.0 * size, "A")), "{size}");
+    }
+    // Two powers, written in dBm and in dBW in either order: their mean is
+    // in the first's unit, and whether they spread is the same of both
+    // orders, of one power, of powers a rounding or 1e-12 dB apart, whose
+    // logarithms' deviation is within 1e-12 nepers, and of powers 1e-11 dB
+    // apart and more, whose is past it.
+    for (difference, flat) in [
+        (0.0, true),
+        (1e-14, true),
+        (1e-12, true),
+        (1e-11, false),
+        (1e-10, false),
+        (1e-6, false),
+        (0.5, false),
+    ] {
+        let dbm = q(-100.0, "dBm");
+        let dbw = q(-130.0 + difference, "dBW");
+        let one = geometric_mean(&[dbm.clone(), dbw.clone()]).unwrap().0;
+        let other = geometric_mean(&[dbw, dbm]).unwrap().0;
+        assert_eq!((one.unit.as_str(), other.unit.as_str()), ("dBm", "dBW"));
+        assert_eq!(one.unspread, other.unspread, "{difference} dB");
+        assert_eq!(one.unspread, flat, "{difference} dB");
+    }
+}
+
+/// A NaN never counts as a pass: levels far below their reference, whose
+/// linear values underflow to 0, are of their figures in dB, so that equal
+/// ones don't spread, in either order of their references; a statistic
+/// whose logarithms' deviation or figures aren't finite is refused; and a
+/// bound that isn't a number fails its limit.
+#[test]
+fn a_nan_is_never_a_pass() {
+    use crate::statistics::{geometric_mean, geometric_sigma};
+    for samples in [
+        vec![q(-4000.0, "dBm"), q(-4000.0, "dBm"), q(-4000.0, "dBm")],
+        vec![q(-4000.0, "dBm"), q(-4030.0, "dBW")],
+        vec![q(-4030.0, "dBW"), q(-4000.0, "dBm")],
+    ] {
+        let mean = geometric_mean(&samples).unwrap().0;
+        assert!(mean.unspread, "{samples:?}");
+        assert!(refused_unspread(mean, q(0.0, "dBm")), "{samples:?}");
+        let spread = geometric_sigma(&samples).unwrap().0;
+        assert!(spread.unspread, "{samples:?}");
+        assert!(refused_unspread(spread, q(0.3, "dB")), "{samples:?}");
+    }
+    // Levels that do spread, far below their reference, spread.
+    let apart = [q(-4000.0, "dBm"), q(-4001.0, "dBm")];
+    assert!(!geometric_sigma(&apart).unwrap().0.unspread);
+    // Figures past the doubles' range: no deviation, no mean.
+    for samples in [
+        of_samples(&[1e308, -1e308], "dB"),
+        of_samples(&[1e308, 1e308, 1e308], "dB"),
+    ] {
+        for found in [geometric_mean(&samples), geometric_sigma(&samples)] {
+            let why = match found {
+                Err(why) => why.to_string(),
+                Ok(found) => panic!("refused, not {found:?}"),
+            };
+            assert!(why.contains("of these samples is no number"), "{why}");
+        }
+    }
+    // A factor, or a mean, whose bound isn't a number fails its limit,
+    // rather than passing it or its domain.
+    let fails = |statistic: Statistic, limit: Quantity| {
+        let found = recorded(of_statistic("figure", statistic).at_most(&limit));
+        assert!(!found.passed, "{found:?}");
+    };
+    fails(geometric(1.01, 1.008, f64::NAN, "1", true), q(1.05, "1"));
+    fails(geometric(1.01, f64::NAN, f64::NAN, "1", true), q(1.05, "1"));
+    fails(geometric(0.1, 0.08, f64::NAN, "dB", true), q(0.3, "dB"));
+    fails(
+        geometric(-10.0, -10.2, f64::NAN, "dBm", false),
+        q(0.0, "dBm"),
+    );
+    // And of a range, whichever bound isn't a number.
+    for (lower, upper) in [(f64::NAN, 1.02), (1.01, f64::NAN)] {
+        let found = recorded(
+            of_statistic("figure", geometric(1.015, lower, upper, "1", true))
+                .between(&q(1.0, "1"), &q(1.05, "1")),
+        );
+        assert!(!found.passed, "{found:?}");
+    }
+}
+
+/// A geometric sigma of linear samples is raised in its logarithms: a
+/// factor past the doubles' range to a small power is one within it.
+#[test]
+fn a_factor_is_raised_in_its_logarithms() {
+    use crate::statistics::geometric_sigma;
+    let wide = geometric_sigma(&of_samples(&[1e-300, 1e300], "V")).unwrap();
+    assert_eq!(wide.0.upper, f64::INFINITY);
+    let small = wide.raised(0.01).unwrap().0;
+    assert!(small.upper.is_finite() && small.upper > 4.5e67 && small.upper < 4.6e67);
+    assert!((small.log_upper - wide.0.log_upper * 0.01).abs() < 1e-9);
+    let held = recorded(of_statistic("wide", small).at_most(&q(1e68, "1")));
+    assert!(held.passed, "{held:?}");
+}
+
+/// A geometric spread is a factor: one made by hand in another unit, or
+/// with a figure under 1 or under 0 dB, which would pass any limit that a
+/// factor passes, is refused where an expectation takes it.
+#[test]
+fn a_geometric_spread_is_held_to_a_factors_domain() {
+    let refused =
+        |statistic: Statistic| of_value(stated("factor", Given::Statistic(statistic), none()));
+    let under = refused(geometric(0.75, 0.7, 0.8, "1", true));
+    assert!(
+        under.starts_with("factor: a geometric spread is a factor of at least 1"),
+        "{under}"
+    );
+    let below = refused(geometric(-0.1, -0.2, 0.1, "dB", true));
+    assert!(below.contains("a factor of at least 0 dB"), "{below}");
+    let volts = refused(geometric(1.1, 1.05, 1.2, "V", true));
+    assert!(volts.contains("not a statistic in V"), "{volts}");
+    // A factor in % of at least 100 % is one; a geometric mean is no factor.
+    recorded(
+        of_statistic("factor", geometric(102.0, 101.0, 104.0, "%", true)).at_most(&q(105.0, "%")),
+    );
+    recorded(of_statistic("mean", geometric(0.75, 0.7, 0.8, "V", false)).at_most(&q(1.0, "V")));
+}

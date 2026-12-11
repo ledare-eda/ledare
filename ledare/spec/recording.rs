@@ -243,9 +243,12 @@ impl Expectation {
     /// The expectation of `values`: each quantity checked whole, its value
     /// and its unit, which the registry reads, an error of one that isn't
     /// naming it, and each statistic refused in dB, a level or a compound
-    /// unit with a logarithmic part, which no statistic is
+    /// unit with a logarithmic part, which no arithmetic statistic is
     /// (`bounds::statistic_unit`), so that one made by hand reads as no
-    /// level where it is a difference; then each value checked against what
+    /// level where it is a difference, but a geometric one, of samples'
+    /// logarithms, in dB or a level (`Statistic.geometric`), which no
+    /// compound unit is either, and a geometric spread held to a factor's
+    /// domain (`factor_domain`); then each value checked against what
     /// `holds` says that it holds (`holding`).
     pub fn new(
         label: &str,
@@ -263,10 +266,15 @@ impl Expectation {
             let value = Value::of(given).map_err(|e| Refusal::of(&expectation.named(&key), e))?;
             if let Value::Statistic(statistic) = &value
                 && !statistic.unit.is_empty()
-                && matches!(
-                    quantity::kind(&statistic.unit).map_err(Refusal::unit)?,
-                    "level" | "slope"
-                )
+                && match quantity::kind(&statistic.unit).map_err(Refusal::unit)? {
+                    "level" => {
+                        !statistic.geometric
+                            || bounds::logarithmic_compound(&statistic.unit)
+                                .map_err(Refusal::unit)?
+                    }
+                    "slope" => true,
+                    _ => false,
+                }
             {
                 return Err(Refusal::Value(Error(format!(
                     "{}: a statistic in {}, which composes by ratio or takes no arithmetic, is no \
@@ -275,6 +283,9 @@ impl Expectation {
                     expectation.named(&key),
                     statistic.unit
                 ))));
+            }
+            if let Value::Statistic(statistic) = &value {
+                factor_domain(&expectation.named(&key), statistic)?;
             }
             expectation.values.push((key, value));
         }
@@ -370,10 +381,14 @@ impl Expectation {
             });
         }
         // A relative margin is recorded where 0 in the limit's unit is no
-        // quantity, which isn't so of a level or degC (decisions/specs.md,
+        // quantity, which isn't so of a level or degC, nor of a factor, a
+        // geometric sigma, as a factor of 1 is no spread (decisions/specs.md,
         // "A margin is the signed distance from the value to the bound that
         // applies, ...").
-        let relative = quantity::has_true_zero(&unit).map_err(Refusal::unit)?;
+        let factor = self.values.iter().any(|(_, value)| {
+            matches!(value, Value::Statistic(statistic) if statistic.geometric && statistic.spread)
+        });
+        let relative = quantity::has_true_zero(&unit).map_err(Refusal::unit)? && !factor;
         Ok(Made {
             label: self.label.clone(),
             every: self.every,
@@ -468,6 +483,7 @@ impl Made {
                 estimate: statistic.estimate,
                 samples: statistic.samples,
                 confidence: statistic.confidence,
+                geometric: statistic.geometric,
                 ..Default::default()
             });
         }
@@ -532,6 +548,47 @@ impl Made {
     }
 }
 
+/// Refuses `statistic`, of the expectation `named`, where it is a geometric
+/// spread, a factor, that isn't one: in a unit of no number's dimension and
+/// no ratio's level, or with a figure under 1 or under 0 dB, as one made by
+/// hand may be, which would pass any limit that a factor of at least 1
+/// passes. A figure that isn't a number is checked as any other, by its
+/// limit.
+fn factor_domain(named: &str, statistic: &Statistic) -> Result<(), Refusal> {
+    if !(statistic.geometric && statistic.spread) {
+        return Ok(());
+    }
+    let unit = &statistic.unit;
+    let decibels = quantity::unspecified_ratio_level(unit).map_err(Refusal::unit)?
+        && !bounds::logarithmic_compound(unit).map_err(Refusal::unit)?;
+    let number = quantity::kind(unit).map_err(Refusal::unit)? == "linear"
+        && quantity::convert(1.0, unit, "1").is_ok();
+    if !(decibels || number) {
+        return Err(Refusal::Value(Error(format!(
+            "{named}: a geometric spread is a factor, a number of at least 1 or a value in dB of at \
+             least 0 dB, not a statistic in {unit}"
+        ))));
+    }
+    let (floor, of) = if decibels { (0.0, "0 dB") } else { (1.0, "1") };
+    for figure in [statistic.lower, statistic.estimate, statistic.upper] {
+        let figure = if decibels {
+            figure
+        } else {
+            quantity::convert(figure, unit, "1").map_err(Refusal::unit)?
+        };
+        if figure < floor {
+            return Err(Refusal::Value(Error(format!(
+                "{named}: a geometric spread is a factor of at least {of}, and this one's figures \
+                 are {}, {} and {} {unit}",
+                ledare_literals::float(statistic.lower),
+                ledare_literals::float(statistic.estimate),
+                ledare_literals::float(statistic.upper)
+            ))));
+        }
+    }
+    Ok(())
+}
+
 /// One of `unit`'s dimension's normative unit, in `unit`, 1000 of `mV`, by
 /// which a limit of no size is relative (`limits::margins_in`); 1 of a unit
 /// that has no normative unit, as `dB`, and of no unit, whose relative
@@ -572,7 +629,8 @@ fn holds_name(holds: EnumValue<Holds>) -> Result<&'static str, Error> {
 /// hold what `holds` says that it holds: a guideline on resistors' size is
 /// held by a spread's bound alone (`Statistic.spread`), not by a mean, a
 /// shifted statistic or a plain value, and one on a supply's wiring by a
-/// value in V, a sanity check of its unit only; and either by a value that
+/// value in V, a sanity check of its unit only; neither by a geometric
+/// spread, a factor, until sign-off reads one; and either by a value that
 /// isn't negative, which its limit's upper bound bounds: a spread scaled by
 /// a negative number, as by a negative target (`Statistic.negated`), or a
 /// drop stated from the load's side, would pass any such limit, however
@@ -584,6 +642,14 @@ fn holding(value: &Held, named: &str, unit: &str, holds: EnumValue<Holds>) -> Re
         Held::Statistic(statistic) => Some(statistic),
         Held::Number(_) => None,
     };
+    if holds.to_i32() != 0 && statistic.is_some_and(|s| s.geometric && s.spread) {
+        return Err(Error(format!(
+            "{named}: a geometric spread, geometric_sigma(...), holds no guideline \
+             (holds={}), as sign-off reads a guideline of a standard deviation's bound, \
+             sigma(...)",
+            holds_name(holds)?
+        )));
+    }
     if holds == Holds::RESISTOR_SIZE && !statistic.is_some_and(|s| s.spread) {
         return Err(Error(format!(
             "{named}: only a spread of Monte Carlo samples, a standard deviation's bound \
@@ -637,7 +703,10 @@ fn holding(value: &Held, named: &str, unit: &str, holds: EnumValue<Holds>) -> Re
 /// limit in W, and `statistic` itself where the ends don't convert. A
 /// bound or a limit that isn't finite is checked as any other, so that a
 /// sample that isn't a number fails the check rather than reading as
-/// samples that don't spread.
+/// samples that don't spread. A geometric statistic's samples spread or
+/// don't as the core decided of their logarithms when it computed it, before
+/// any conversion or power (`Statistic.unspread`, statistics.rs), which
+/// nothing here derives again.
 fn spread(
     statistic: &Statistic,
     own: Option<&Statistic>,
@@ -645,6 +714,14 @@ fn spread(
     unit: &str,
     named: &str,
 ) -> Result<(), Error> {
+    let geometric = own.unwrap_or(statistic);
+    if geometric.geometric {
+        return if geometric.unspread {
+            Err(unspread(named, geometric.samples))
+        } else {
+            Ok(())
+        };
+    }
     let ends = match &limit.kind {
         Some(Kind::Between(range)) => vec![range.low, range.high],
         Some(Kind::AtLeast(bound) | Kind::AtMost(bound)) => vec![*bound],
@@ -669,14 +746,19 @@ fn spread(
     if statistic.upper - statistic.lower > UNSPREAD * size {
         return Ok(());
     }
-    Err(Error(format!(
-        "{named}: its {} samples don't spread, so they measure no mismatch, and a check of them \
-         would pass measuring nothing: the models vary none of the devices that it depends on, \
-         or how it is computed fixes it, as a line through two codes does their errors. Give \
+    Err(unspread(named, statistic.samples))
+}
+
+/// Why the statistic of the expectation `named`, of `samples` samples, is
+/// refused: they don't spread.
+fn unspread(named: &str, samples: i32) -> Error {
+    Error(format!(
+        "{named}: its {samples} samples don't spread, so they measure no mismatch, and a check of \
+         them would pass measuring nothing: the models vary none of the devices that it depends \
+         on, or how it is computed fixes it, as a line through two codes does their errors. Give \
          those devices a mismatch, or leave the statistic out (decisions/specs.md, \"A \
-         statistic of samples that don't spread is refused\")",
-        statistic.samples
-    )))
+         statistic of samples that don't spread is refused\")"
+    ))
 }
 
 #[cfg(test)]

@@ -1266,3 +1266,26 @@ fn a_label_of_two_expectations_that_group_apart_says_each_grouping() {
         "{offset}"
     );
 }
+
+#[test]
+fn a_geometric_statistics_value_says_that_its_estimate_is_geometric() {
+    // A factor, 1.02, or a mean of logarithms reads otherwise as an
+    // arithmetic statistic's (`Sampled.geometric`).
+    let mut factor = measured(1.05, "1");
+    factor.sampled = MessageField::some(Sampled {
+        estimate: 1.02,
+        samples: 30,
+        confidence: 0.95,
+        geometric: true,
+        ..Default::default()
+    });
+    assert_eq!(
+        describe_value(&factor),
+        "1.05 (the 95% bound of 30 samples' geometric estimate 1.02)"
+    );
+    factor.sampled.as_option_mut().unwrap().geometric = false;
+    assert_eq!(
+        describe_value(&factor),
+        "1.05 (the 95% bound of 30 samples' estimate 1.02)"
+    );
+}

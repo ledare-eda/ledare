@@ -9,7 +9,10 @@ sizes and magnitudes and in several units, and the quantiles that the crate
 compiles in, scipy's, at every number of degrees that it holds. A test of
 its own, which alone carries scipy (decisions/specs.md, "A statistic of
 Monte Carlo samples is checked by its one-sided 95 % confidence bound,
-...")."""
+..."). And the geometric statistics, which no Python spec computes, through
+the extension alone, to numpy's logarithms and scipy's t and chi-square
+computed apart (decisions/specs.md, "A geometric statistic is the mean or
+the standard deviation of its samples' logarithms, ...")."""
 
 import math
 import random
@@ -70,6 +73,31 @@ def _figures(estimate: spec.Estimate) -> tuple[float, float, float]:
     return (estimate.estimate, estimate.lower, estimate.upper)
 
 
+def _geometric(
+    logs: Sequence[float],
+) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+    """The geometric mean's and sigma's figures of samples whose logarithms
+    are `logs`, as numpy and scipy compute them of the logarithms: their
+    mean less and plus Student's t times their deviation over the square
+    root of n, and their deviation by the chi-square's quantiles."""
+    array = np.asarray(logs, dtype=np.float64)
+    n = array.size
+    m = float(np.mean(array))
+    s = float(np.std(array, ddof=1))
+    half = float(special.stdtrit(n - 1, spec.CONFIDENCE)) * s / math.sqrt(n)
+    tail = 1 - spec.CONFIDENCE
+    high = float(special.chdtri(n - 1, tail))
+    low = float(special.chdtri(n - 1, 1 - tail))
+    return (
+        (m, m - half, m + half),
+        (s, s * math.sqrt((n - 1) / high), s * math.sqrt((n - 1) / low)),
+    )
+
+
+def _raw(held: _expectations.Estimate) -> tuple[float, float, float]:
+    return (held.estimate, held.lower, held.upper)
+
+
 class StatisticsScipyTest(unittest.TestCase):
     def assertSameBits(
         self, found: tuple[float, ...], expected: tuple[float, ...], what: str
@@ -128,6 +156,54 @@ class StatisticsScipyTest(unittest.TestCase):
                     ValueError, r"samples in dB are ratios written as their logarithms"
                 ):
                     statistic(levels)
+
+    def test_geometric_statistics_are_of_the_logarithms(self) -> None:
+        """Of linear samples, the exponentials of numpy's and scipy's figures
+        of their natural logarithms, to a few roundings, as numpy's
+        logarithm may round otherwise than the platform's; of samples in dB
+        and levels, those of their values, to the bit, as `mean`'s and
+        `sigma`'s are."""
+        rng = random.Random(11)
+        for n in (2, 3, 5, 10, 30, 50, 100, 1000):
+            for trial in range(4):
+                scale = 10 ** rng.uniform(-12, 3)
+                width = rng.choice((1e-4, 0.01, 0.3))
+                values = [scale * math.exp(rng.gauss(0, width)) for _ in range(n)]
+                what = f"{n} samples, trial {trial}"
+                samples = [
+                    Quantity(value=x, unit="A").SerializeToString() for x in values
+                ]
+                mean = _expectations.geometric_mean(samples, quantities.QuantityError)
+                spread = _expectations.geometric_sigma(
+                    samples, quantities.QuantityError
+                )
+                expected_mean, expected_spread = _geometric(np.log(values).tolist())
+                for found, expected in (
+                    (_raw(mean), expected_mean),
+                    (_raw(spread), expected_spread),
+                ):
+                    for figure, logarithm in zip(found, expected):
+                        self.assertAlmostEqual(
+                            math.log(figure), logarithm, delta=1e-12, msg=what
+                        )
+                self.assertEqual((mean.unit, spread.unit), ("A", "1"))
+                self.assertTrue(mean.geometric and spread.geometric and spread.spread)
+                self.assertTrue(spread.lower >= 1.0)
+                levels = [rng.gauss(-20.0, 3.0) for _ in range(n)]
+                expected_mean, expected_spread = _geometric(levels)
+                for unit in ("dB", "dBm"):
+                    figures = [
+                        Quantity(value=x, unit=unit).SerializeToString() for x in levels
+                    ]
+                    mean = _expectations.geometric_mean(
+                        figures, quantities.QuantityError
+                    )
+                    spread = _expectations.geometric_sigma(
+                        figures, quantities.QuantityError
+                    )
+                    self.assertSameBits(_raw(mean), expected_mean, what)
+                    self.assertSameBits(_raw(spread), expected_spread, what)
+                    self.assertEqual((mean.unit, spread.unit), (unit, "dB"))
 
 
 if __name__ == "__main__":

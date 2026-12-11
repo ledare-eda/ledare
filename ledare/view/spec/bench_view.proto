@@ -587,7 +587,8 @@ message Samples {
   // Why it has none.
   string error = 9;
   // Which of the report's figures of the line stand on the samples' axis
-  // (results.rs, `sample_axis`): "mean", "abs", "spread", or none.
+  // (results.rs, `sample_axis`): "mean", "abs", "spread",
+  // "geometric_mean", "geometric_spread", or none.
   string axis = 10;
   // Why no histogram is shown, where the view cannot identify or evaluate
   // the judged samples, rather than a simulation or extraction failure.
@@ -599,6 +600,14 @@ message Samples {
   // Set where non-judged members' samples were dropped at this non-favoured
   // condition to stay within the view's size budget (`curves::BUDGET`).
   bool members_budgeted = 13;
+  // Whether the line's statistic is a geometric one, of the samples'
+  // logarithms: its samples drawn on a logarithmic axis, or in equal steps
+  // of dB where they are in dB or levels, `mean` their geometric mean, in
+  // `unit`, and `sigma` their geometric sigma, a factor, in 1 of linear
+  // samples and in dB of samples in dB or levels (results.rs,
+  // `geometric_moments`); else `mean` and `sigma` are their arithmetic
+  // moments.
+  bool geometric = 14;
 }
 
 // One member of a `worst(...)` expectation in a cell, in the line's unit.

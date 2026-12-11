@@ -183,6 +183,73 @@ test("of another expression no figure of the report is drawn, only the samples' 
   );
 });
 
+test("a geometric mean's figures stand where they are, and a geometric spread's either side of it by ratio", () => {
+  const mean = sampleMarks(
+    { ax: "geometric_mean", g: 1, m: 2, mt: "2 V" },
+    { v: 1.8, lo: 1.5, hi: null },
+    same,
+  );
+  assert.equal(mean.drawn, true);
+  assert.deepEqual(at(mean.marks, "ref"), [2]);
+  assert.deepEqual(at(mean.marks, "refh"), [1.8]);
+  assert.deepEqual(at(mean.marks, "lim"), [1.5]);
+  assert.equal(mean.marks[0].label, "geometric mean 2 V");
+  // A factor's figures over and times the geometric mean, unscaled by the
+  // samples' prefix, which scales the mean alone.
+  const ratio = sampleMarks(
+    { ax: "geometric_spread", g: 1, m: 2, mt: "2 V" },
+    { v: 1.25, est: 1.1, lo: null, hi: 2 },
+    (x) => x * 1000,
+  );
+  assert.equal(ratio.drawn, true);
+  assert.equal(ratio.spread, true);
+  assert.deepEqual(at(ratio.marks, "ref"), [2000, 2000 / 1.1, 2000 * 1.1]);
+  assert.deepEqual(at(ratio.marks, "refh"), [1600, 2500]);
+  assert.deepEqual(at(ratio.marks, "lim"), [1000, 4000]);
+  // Of samples in dB or levels, less and plus the factor in dB.
+  const decibels = sampleMarks(
+    { ax: "geometric_spread", g: 2, m: -20, mt: "-20 dBm" },
+    { v: 1.5, est: 1, lo: null, hi: 3 },
+    same,
+  );
+  assert.deepEqual(at(decibels.marks, "ref"), [-20, -21, -19]);
+  assert.deepEqual(at(decibels.marks, "refh"), [-21.5, -18.5]);
+  assert.deepEqual(at(decibels.marks, "lim"), [-23, -17]);
+  assert.match(
+    readingOf("geometric_spread", "geometric_sigma(x) ** 3", "", "V", 1),
+    /a factor, the samples' spread by ratio.*over and times the estimate, the bound and the limit, on this logarithmic axis/,
+  );
+  assert.match(
+    readingOf("geometric_spread", "geometric_sigma(x)", "", "dBm", 2),
+    /less and plus the estimate.*in equal steps of dB/,
+  );
+  assert.match(
+    readingOf("geometric_mean", "geometric_mean(x)", "", "V", 1),
+    /the samples' geometric mean, the mean of their logarithms, so its estimate, bound and limit stand where they are on this logarithmic axis/,
+  );
+});
+
+// A geometric statistic's histogram of linear samples, on a logarithmic
+// axis: its bins equal in decades.
+const { logHistogram } = await import("./js/tab_samples.mjs");
+
+test("a histogram on a logarithmic axis bins its samples in equal steps of their logarithms", () => {
+  const v = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512];
+  const { bars, xd, top, note } = logHistogram(v, [10], 22.6, "uA");
+  assert.equal(note, "");
+  assert.equal(
+    bars.reduce((n, b) => n + b.n, 0),
+    v.length,
+  );
+  const decades = bars.map((b) => Math.log10(b.x1) - Math.log10(b.x0));
+  for (const d of decades) assert.ok(Math.abs(d - decades[0]) < 1e-9, `${d}`);
+  assert.ok(xd[0] < 1 && xd[1] > 512, `${xd}`);
+  assert.ok(top >= 1.5);
+  const equal = logHistogram([5, 5, 5], [], 5, "uA");
+  assert.equal(equal.bars.length, 1);
+  assert.equal(equal.note, "All 3 samples are equal (5 uA).");
+});
+
 // A histogram's bins: a round step, 12 to 18 of them over the span.
 const { binWidth } = await import("./js/tab_samples.mjs");
 
@@ -905,4 +972,151 @@ test("review findings 1, 2, 4 and 6 through the real Rust pipeline", async () =>
     /^All 2 samples lie within 1\.388e−14 mV of 100\.3 mV\.$/,
   );
   assert.ok(!/equal/i.test(ulpNote), ulpNote);
+});
+
+test("a geometric statistic's samples, marks and figures agree with its report, through the real Rust pipeline", async () => {
+  const dom = await load(SAMPLES_FIXES_FIXTURE);
+  const root = viewOf(dom.window.document, "fx");
+  const detail = pane(root).querySelector(".rdetail");
+  const hist = () => detail.querySelector(".pane .lv-figure");
+  const embedded = JSON.parse(
+    Array.from(
+      dom.window.document.querySelectorAll('script[type="application/json"]'),
+    )
+      .map((s) => s.textContent)
+      .find((t) => t.includes('"results"')),
+  );
+  const lineOf = (label) =>
+    embedded.results.s.lines.find((l) => l.t === "geometric" && l.l === label);
+  // The page's data writes a cell's figures to six digits, and the marks'
+  // own (`mk`) whole.
+  const near = (a, b, what, within = 1e-9) =>
+    assert.ok(Math.abs(a - b) <= Math.abs(b) * within, `${what}: ${a} vs ${b}`);
+  const marksOf = (label) =>
+    embedded.results.s.smp["geometric/" + label + "@0"];
+  const rows = () =>
+    Array.from(detail.querySelectorAll(".cgrid.stat tr")).map(
+      (r) => r.textContent,
+    );
+  const linesAt = (role) =>
+    hist()
+      .ledareFigure.description.panels[0].lines.filter((l) => l.role === role)
+      .map((l) => l.at);
+  // Gains of 1.9, 2 and 2.1 V/V: their geometric mean, the exponential of
+  // their logarithms' mean.
+  const gains = [1.9, 2.0, 2.1];
+  const gm = Math.exp(gains.map(Math.log).reduce((a, b) => a + b) / 3);
+
+  // 1. Three sigma of the gain's factor, held at most 2: on a logarithmic
+  // axis, its estimate, bound and limit factors over and times the
+  // geometric mean, the bound the report's value.
+  await click(dom, row(root, "geometric/gain_factor"));
+  // Gains in V/V are of a number's dimension, as like units cancel, so
+  // they are drawn in 1, the factor's own unit, of which the page writes no
+  // converted marks (`mk`) and the cell's bound stands.
+  const factor = lineOf("gain_factor").c[0];
+  assert.equal(marksOf("gain_factor").mk, undefined);
+  const factorBound = factor.v;
+  const panel = hist().ledareFigure.description.panels[0];
+  assert.equal(panel.x.log, true);
+  assert.equal(panel.x.unit, "1");
+  const [mean] = linesAt("ref");
+  near(mean, gm, "the geometric mean");
+  const bound = linesAt("bound");
+  near(bound[0], gm / factorBound, "the bound below", 1e-5);
+  near(bound[1], gm * factorBound, "the bound above", 1e-5);
+  const [below, above] = linesAt("limit");
+  near(below, gm / 2, "the limit below");
+  near(above, gm * 2, "the limit above");
+  const factorRows = rows();
+  assert.ok(factorRows[1].startsWith("geometric mean"), factorRows.join("|"));
+  assert.ok(factorRows[2].startsWith("geometric σ"), factorRows.join("|"));
+  assert.ok(
+    factorRows.includes("95% bound" + factor.t),
+    factorRows.join("|") + " " + factor.t,
+  );
+  assert.ok(factorRows.includes("limit≤ 2"), factorRows.join("|"));
+  assert.match(detail.textContent, /a factor, the samples' spread by ratio/);
+
+  // 2. The geometric mean of highs of 0.2, 0.4 and 0.6 V, at least 100 mV:
+  // on a logarithmic axis in mV, its bound and limit where they are.
+  await click(dom, row(root, "geometric/high_mean"));
+  const high = lineOf("high_mean").c[0];
+  const meanPanel = hist().ledareFigure.description.panels[0];
+  assert.equal(meanPanel.x.log, true);
+  const scale = meanPanel.x.unit === "mV" ? 1000 : 1;
+  const highs = [0.2, 0.4, 0.6];
+  const highGm = Math.exp(highs.map(Math.log).reduce((a, b) => a + b) / 3);
+  near(linesAt("ref")[0], highGm * scale, "the highs' geometric mean");
+  const highBound = (marksOf("high_mean").mk || [high.v])[0];
+  near(highBound, high.v, "the report's bound in the page", 1e-5);
+  near(
+    linesAt("bound")[0] / scale,
+    highBound / (lineOf("high_mean").u === "mV" ? 1000 : 1),
+    "the bound",
+  );
+  assert.ok(rows()[1].startsWith("geometric mean"), rows().join("|"));
+
+  // 3. The worked example's spread in dB: in equal steps of dB, its figures
+  // less and plus the factor about the mean of the gains' dB.
+  await click(dom, row(root, "geometric/gain_3sigma"));
+  const decibels = lineOf("gain_3sigma").c[0];
+  const dbPanel = hist().ledareFigure.description.panels[0];
+  assert.ok(!dbPanel.x.log);
+  assert.equal(dbPanel.x.unit, "dB");
+  const dbMean =
+    gains.map((g) => 20 * Math.log10(g)).reduce((a, b) => a + b) / 3;
+  near(linesAt("ref")[0], dbMean, "the mean of the gains' dB");
+  const dbBound = linesAt("bound");
+  near(dbBound[1] - dbMean, decibels.v, "the bound in dB", 1e-5);
+  near(dbMean - dbBound[0], decibels.v, "the bound in dB below", 1e-5);
+  assert.ok(
+    rows().some((r) => r.startsWith("geometric σ") && r.endsWith("dB")),
+    rows().join("|"),
+  );
+
+  // 4. The geometric mean of levels in dBV, in equal steps of dB.
+  await click(dom, row(root, "geometric/high_dbv"));
+  const levelPanel = hist().ledareFigure.description.panels[0];
+  assert.ok(!levelPanel.x.log);
+  assert.equal(levelPanel.x.unit, "dBV");
+  const dbv = highs.map((h) => 20 * Math.log10(h)).reduce((a, b) => a + b) / 3;
+  near(linesAt("ref")[0], dbv, "the levels' mean");
+
+  // 5. A factor of samples in %, held to 150 %: its figures are the
+  // factor's, 1.5 and not 150, over and times the samples' geometric mean,
+  // though the samples and the line are both in %.
+  await click(dom, row(root, "geometric/lin_factor_pct"));
+  const pct = lineOf("lin_factor_pct").c[0];
+  const [pctBound] = marksOf("lin_factor_pct").mk;
+  near(
+    pctBound * 100,
+    pct.v,
+    "the bound, a factor, beside the line's in %",
+    1e-5,
+  );
+  const pctPanel = hist().ledareFigure.description.panels[0];
+  assert.equal(pctPanel.x.log, true);
+  assert.equal(pctPanel.x.unit, "%");
+  const pctMean = Math.exp(
+    [100, 103, 98].map(Math.log).reduce((a, b) => a + b) / 3,
+  );
+  near(linesAt("ref")[0], pctMean, "the samples' geometric mean in %");
+  const [pctBelow, pctAbove] = linesAt("limit");
+  near(pctBelow, pctMean / 1.5, "the limit below");
+  near(pctAbove, pctMean * 1.5, "the limit above");
+  const pctBounds = linesAt("bound");
+  near(pctBounds[1], pctMean * pctBound, "the bound above");
+
+  // 6. A chain of powers, through a derived value, `squared ** 3` of
+  // `geometric_sigma(m.gain) ** 2`: drawn as any factor, at the recorded
+  // bound.
+  await click(dom, row(root, "geometric/gain_chain"));
+  const chain = lineOf("gain_chain").c[0];
+  const chainPanel = hist().ledareFigure.description.panels[0];
+  assert.equal(chainPanel.x.log, true);
+  near(linesAt("ref")[0], gm, "the geometric mean");
+  const chainBounds = linesAt("bound");
+  near(chainBounds[1], gm * chain.v, "the bound above", 1e-5);
+  near(chainBounds[0], gm / chain.v, "the bound below", 1e-5);
 });

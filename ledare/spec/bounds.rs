@@ -12,8 +12,9 @@
 //! what a statistic and a reduction of several values take of their kind,
 //! which the checker, the runner and the core refuse alike too: no `mean`,
 //! `sigma`, sensitivity, `sum` or `peak_to_peak` of values in dB, of levels
-//! or of a compound unit with a logarithmic part (`statistic_unit`,
-//! `reduction_unit`).
+//! or of a compound unit with a logarithmic part, and no `geometric_mean`
+//! or `geometric_sigma` of a temperature in `degC` or a compound unit with
+//! a logarithmic part (`statistic_unit`, `reduction_unit`).
 
 use std::fmt;
 
@@ -308,16 +309,111 @@ fn logarithmic(unit: &str) -> Result<Option<Logarithmic>, quantity::Error> {
     Ok(Some(Logarithmic::Level(quantity::normative(unit)?)))
 }
 
+/// The geometric mean of Monte Carlo samples, the mean of their
+/// logarithms, in their unit.
+pub const GEOMETRIC_MEAN: &str = "geometric_mean";
+
+/// The geometric standard deviation of Monte Carlo samples, the standard
+/// deviation of their logarithms, a factor.
+pub const GEOMETRIC_SIGMA: &str = "geometric_sigma";
+
+/// Whether `statistic` is a geometric one, of its samples' logarithms
+/// (decisions/specs.md, "A geometric statistic is the mean or the standard
+/// deviation of its samples' logarithms, ...").
+pub fn geometric(statistic: &str) -> bool {
+    matches!(statistic, GEOMETRIC_MEAN | GEOMETRIC_SIGMA)
+}
+
+/// What a geometric statistic's arithmetic takes, its list, which the
+/// checker and the core hold alike and every refusal of its arithmetic
+/// ends with: a geometric sigma's power by a positive number, and nothing
+/// else of either.
+pub const GEOMETRIC_TAKES: &str = "a geometric statistic takes one piece of arithmetic, a power of geometric_sigma(...) by a positive number, as geometric_sigma(x) ** 3 for three sigma; geometric_mean(...) takes none, nor abs(...) or to(...), as a limit of its kind holds it in the limit's unit";
+
+/// What a geometric statistic's arithmetic refuses: the operation that a
+/// refusal names.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum GeometricStep {
+    /// A product or a quotient with a number, which of a factor would scale
+    /// it: `3 * geometric_sigma(x)`.
+    Scale,
+    /// A product or a quotient with a quantity.
+    Product,
+    /// A sum or a difference, with a number or a quantity.
+    Shift,
+    /// `-x`.
+    Negate,
+    /// `abs(x)`.
+    Absolute,
+    /// `to(x, "unit")`.
+    State,
+    /// A power: of a geometric mean, or by what isn't a number.
+    Power,
+    /// A power by a geometric statistic.
+    Exponent,
+    /// A function's call, as `min(...)` or `amplitude_db(...)`, but `abs`.
+    Call,
+    /// A power by a number that isn't positive and finite.
+    NotPositive,
+    /// An operation of two statistics.
+    Combine,
+}
+
+/// Why a geometric statistic, a spread (`geometric_sigma`) where `spread`
+/// says so, else a mean, takes `step`, in the words that the checker and
+/// the core share, which end with what it takes (`GEOMETRIC_TAKES`).
+pub fn geometric_refusal(step: GeometricStep, spread: bool) -> String {
+    let it = if spread {
+        "a geometric sigma"
+    } else {
+        "geometric_mean(...)"
+    };
+    let lead = match step {
+        GeometricStep::Scale if spread => {
+            "a geometric sigma is a factor, and n sigma of it is its power by n, not its product \
+             with n"
+                .to_string()
+        }
+        GeometricStep::NotPositive => {
+            "a geometric sigma's power is by a positive finite number, as a negative one would \
+             make every spread a factor under 1 and 0 would leave none"
+                .to_string()
+        }
+        GeometricStep::Combine => "two statistics don't combine".to_string(),
+        GeometricStep::Scale | GeometricStep::Product => {
+            format!("{it} takes no product or quotient")
+        }
+        GeometricStep::Shift => format!("{it} takes no sum or difference"),
+        GeometricStep::Negate => format!("{it} isn't negated"),
+        GeometricStep::Absolute => format!("{it} takes no absolute value"),
+        GeometricStep::State => format!("{it} takes no to(...)"),
+        GeometricStep::Power if spread => {
+            "a geometric sigma's power is by a number, not by a quantity or a statistic".to_string()
+        }
+        GeometricStep::Power => format!("{it} takes no power"),
+        GeometricStep::Exponent => format!("{it} is no exponent"),
+        GeometricStep::Call => format!("{it} is no function's argument"),
+    };
+    format!("{lead}: {GEOMETRIC_TAKES}")
+}
+
 /// Refuses a statistic of samples, `statistic`, `mean`, `sigma` or a
 /// sensitivity to a gradient, of samples in `unit` where it is a value in
 /// dB, a level or a compound unit with a logarithmic part: `mean` and
 /// `sigma` are the arithmetic mean and the standard deviation, which a
 /// value that composes by ratio takes none of, and a sensitivity of one
 /// would be in a compound unit with a logarithmic part, which no arithmetic
-/// makes (decisions/specs.md, "A statistic is of quantities, ..."). Each
+/// makes (decisions/specs.md, "A statistic is of quantities, ..."). A
+/// geometric statistic, `geometric_mean` or `geometric_sigma`, takes
+/// linear samples, samples in dB and levels, which their logarithms are,
+/// and refuses a temperature in `degC`, whose ratio depends on where its
+/// zero is, and a compound unit with a logarithmic part (`geometric`). Each
 /// refusal says what to write; the checker, the runner and the core refuse
 /// alike.
 pub fn statistic_unit(statistic: &str, unit: &str) -> Result<(), Refused> {
+    if geometric(statistic) {
+        return geometric_unit(statistic, unit);
+    }
     let Some(kind) = logarithmic(unit)? else {
         return Ok(());
     };
@@ -384,6 +480,39 @@ pub fn stated_unit(unit: &str) -> Result<(), Refused> {
         "an estimate of a number is linear, and {unit}, which composes by ratio or takes no \
          arithmetic, states none: {instead}"
     )))
+}
+
+/// Refuses a geometric statistic, `statistic`, of samples in `unit`, where
+/// it takes none: a temperature in `degC`, as a ratio of temperatures in
+/// `degC` depends on where their zero is, and a compound unit with a
+/// logarithmic part, which takes no arithmetic. What it is of each sample's
+/// value, positive and finite of a linear one and finite of one in dB or a
+/// level, the core holds when the run has them (`statistics`).
+fn geometric_unit(statistic: &str, unit: &str) -> Result<(), Refused> {
+    if logarithmic_compound(unit)? {
+        return Err(Refused::Rule(format!(
+            "{statistic}(...) takes no samples in {unit}, a compound unit with a logarithmic \
+             part, as no statistic or sensitivity does"
+        )));
+    }
+    if quantity::kind(unit)? == "absolute" {
+        let (instead, of) = if statistic == GEOMETRIC_MEAN {
+            ("mean(...)", "their mean")
+        } else {
+            ("sigma(...)", "their spread")
+        };
+        let difference = quantity::difference_unit(unit)?;
+        return Err(Refused::Rule(format!(
+            "{statistic}(...) takes no temperature in {unit}, as a ratio of temperatures in \
+             {unit} depends on where their zero is: {of} is {instead}, in {}",
+            if statistic == GEOMETRIC_MEAN {
+                unit
+            } else {
+                &difference
+            }
+        )));
+    }
+    Ok(())
 }
 
 /// Refuses a reduction of several values, `word`, of values in `unit`:

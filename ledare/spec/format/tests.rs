@@ -2370,6 +2370,162 @@ fn a_statistic_of_samples_in_db_or_of_levels_is_refused() {
     }
 }
 
+/// A geometric statistic, of the samples' logarithms, takes samples in dB
+/// and levels, and linear ones: `geometric_mean` in their unit and
+/// `geometric_sigma` a factor, in `1` or in dB; its arithmetic is its list,
+/// a geometric sigma's power by a positive number, and every other
+/// operation is refused before anything simulates, naming what it takes.
+#[test]
+fn a_geometric_statistic_takes_its_own_arithmetic() {
+    let spec_for = |expect: &str| {
+        SPEC.replace(
+            "offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),",
+            "offsets := monte_carlo(bench().offset, samples = 30),\n                cases := gradients(bench().offset),\n                gains := monte_carlo(bench().response, samples = 30),",
+        )
+        .replace(
+            "at_most(3 * sigma(offsets.offset), r().max_offset, label = \"offset_3sigma\"),",
+            expect,
+        )
+    };
+    for accepted in [
+        // The worked example: three sigma of a gain's spread, in dB.
+        "at_most(geometric_sigma(amplitude_db(gains.dc_gain)) ** 3, q(\"0.3 dB\"), label = \"gain_3sigma\"),",
+        "at_most(geometric_sigma(gains.dc_gain) ** 3, 1.05, label = \"g\"),",
+        "at_most(geometric_sigma(gains.dc_gain) ** p().tail_ratio, q(\"105 %\"), label = \"g\"),",
+        "at_most(geometric_sigma(gains.dc_gain) ** 3 ** 2, 1.05, label = \"g\"),",
+        "at_least(geometric_mean(gains.dc_gain), q(\"100 V/V\"), label = \"g\"),",
+        "at_least(geometric_mean(amplitude_db(gains.dc_gain)), q(\"40 dB\"), label = \"g\"),",
+        "at_least(geometric_mean(to(offsets.offset, \"dBV\")), q(\"-40 dBV\"), label = \"o\"),",
+        "at_least(geometric_mean(to(offsets.offset, \"dBV\")), q(\"10 mV\"), label = \"o\"),",
+        "at_most(geometric_sigma(to(offsets.offset, \"dBV\")), q(\"1 dB\"), label = \"o\"),",
+    ] {
+        assert_eq!(
+            diagnostics(BENCH, &spec_for(accepted)),
+            Vec::<String>::new(),
+            "{accepted}"
+        );
+    }
+    let takes = bounds::GEOMETRIC_TAKES;
+    for (refused, lead) in [
+        (
+            "at_most(3 * geometric_sigma(gains.dc_gain), 1.05, label = \"g\"),",
+            "a geometric sigma is a factor, and n sigma of it is its power by n, not its product with n",
+        ),
+        (
+            "at_most(3 * geometric_sigma(amplitude_db(gains.dc_gain)), q(\"0.3 dB\"), label = \"g\"),",
+            "a geometric sigma is a factor, and n sigma of it is its power by n, not its product with n",
+        ),
+        (
+            "at_most(geometric_sigma(amplitude_db(gains.dc_gain)) / 2, q(\"0.3 dB\"), label = \"g\"),",
+            "a geometric sigma is a factor, and n sigma of it is its power by n, not its product with n",
+        ),
+        (
+            "at_most(geometric_sigma(amplitude_db(gains.dc_gain)) / q(\"3 dB\"), q(\"0.3 dB\"), label = \"g\"),",
+            "a geometric sigma takes no product or quotient",
+        ),
+        (
+            "at_most(geometric_sigma(amplitude_db(gains.dc_gain)) * q(\"3 dB\"), q(\"0.3 dB\"), label = \"g\"),",
+            "a geometric sigma takes no product or quotient",
+        ),
+        (
+            "at_most(geometric_sigma(gains.dc_gain) ** 0, 1.05, label = \"g\"),",
+            "a geometric sigma's power is by a positive finite number",
+        ),
+        (
+            "at_most(geometric_sigma(gains.dc_gain) ** -3, 1.05, label = \"g\"),",
+            "a geometric sigma's power is by a positive finite number",
+        ),
+        (
+            "at_most(geometric_sigma(gains.dc_gain) ** q(\"3 1\"), 1.05, label = \"g\"),",
+            "a geometric sigma's power is by a number, not by a quantity or a statistic",
+        ),
+        (
+            "at_most(-geometric_sigma(gains.dc_gain), 1.05, label = \"g\"),",
+            "a geometric sigma isn't negated",
+        ),
+        (
+            "at_most(geometric_sigma(gains.dc_gain) - 1, 0.05, label = \"g\"),",
+            "a geometric sigma takes no sum or difference",
+        ),
+        (
+            "at_least(2 * geometric_mean(gains.dc_gain), q(\"100 V/V\"), label = \"g\"),",
+            "geometric_mean(...) takes no product or quotient",
+        ),
+        (
+            "at_least(geometric_mean(gains.dc_gain) - q(\"1 V/V\"), q(\"100 V/V\"), label = \"g\"),",
+            "geometric_mean(...) takes no sum or difference",
+        ),
+        (
+            "at_least(abs(geometric_mean(gains.dc_gain)), q(\"100 V/V\"), label = \"g\"),",
+            "geometric_mean(...) takes no absolute value",
+        ),
+        (
+            "at_least(to(geometric_mean(to(offsets.offset, \"dBV\")), \"V\"), q(\"10 mV\"), label = \"o\"),",
+            "geometric_mean(...) takes no to(...)",
+        ),
+        (
+            "at_least(geometric_mean(gains.dc_gain) ** 2, q(\"100 V/V\"), label = \"g\"),",
+            "geometric_mean(...) takes no power",
+        ),
+        (
+            "at_least(amplitude_db(geometric_mean(gains.dc_gain)), q(\"40 dB\"), label = \"g\"),",
+            "geometric_mean(...) is no function's argument",
+        ),
+        (
+            "at_least(geometric_mean(gains.dc_gain) * geometric_sigma(gains.dc_gain) ** 3, q(\"100 V/V\"), label = \"g\"),",
+            "two statistics don't combine",
+        ),
+        (
+            "at_most(3 * sigma(gains.dc_gain) + geometric_sigma(gains.dc_gain), q(\"1 V/V\"), label = \"g\"),",
+            "two statistics don't combine",
+        ),
+    ] {
+        let found = diagnostics(BENCH, &spec_for(refused));
+        assert_eq!(found.len(), 1, "{refused}: {found:?}");
+        assert!(
+            found[0].contains(lead) && found[0].ends_with(takes),
+            "{refused}: {found:?}"
+        );
+    }
+    // A geometric spread holds no guideline.
+    let held = diagnostics(
+        BENCH,
+        &spec_for(
+            "at_most(geometric_sigma(gains.dc_gain) ** 3, 1.05, label = \"g\", holds = \"RESISTOR_SIZE\"),",
+        ),
+    );
+    assert_eq!(
+        held,
+        [
+            "spec:33:89: g holds RESISTOR_SIZE, and a geometric spread, geometric_sigma(...), holds no guideline, as sign-off reads a guideline of a standard deviation's bound, sigma(...)"
+        ]
+    );
+    // A factor is never in its samples' unit: of gains in V/V it is a
+    // number, which a limit in V/V holds as like units cancel, `V/V` a
+    // spelling of 1 as `%` is of 0.01; of offsets in dBV a value in dB, which
+    // a limit in dBV doesn't hold.
+    assert_eq!(
+        diagnostics(
+            BENCH,
+            &spec_for(
+                "at_most(geometric_sigma(gains.dc_gain) ** 3, q(\"1.05 V/V\"), label = \"g\"),"
+            )
+        ),
+        Vec::<String>::new()
+    );
+    let in_dbv = diagnostics(
+        BENCH,
+        &spec_for(
+            "at_most(geometric_sigma(to(offsets.offset, \"dBV\")), q(\"1 dBV\"), label = \"o\"),",
+        ),
+    );
+    assert!(
+        in_dbv.len() == 1
+            && in_dbv[0].contains("o's value is in dB and its limit in dBV, two dimensions"),
+        "{in_dbv:?}"
+    );
+}
+
 /// Helper for unit-checking regressions that need custom requirement/result
 /// dimensions (`UnitProbeRequirements` / `UnitProbeResult` in
 /// `format_test.proto`).

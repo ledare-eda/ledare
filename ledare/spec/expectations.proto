@@ -38,4 +38,26 @@ message Statistic {
   // statistic less a value of its unit, so that one in dB, a difference of
   // levels, is held to a limit in dB alone.
   bool difference = 9;
+  // Whether it is a geometric statistic, of the samples' logarithms:
+  // `geometric_mean`, in the samples' unit, of dB too and of levels, or,
+  // where `spread` says so, `geometric_sigma`, a factor, in `1` of linear
+  // samples and in dB of samples in dB or of levels. Its arithmetic is its
+  // own (`Estimate`, estimates.rs): a spread's power by a positive number
+  // and nothing else.
+  bool geometric = 10;
+  // Of a geometric statistic, whether its samples don't spread: the
+  // standard deviation of their logarithms about their mean, in nepers, of
+  // levels those of their values in their linear unit, is within 1e-12. The
+  // core decides it once, of the samples, when it computes the statistic,
+  // before any conversion or power, and a check of it refuses one that is
+  // so (statistics.rs, recording.rs).
+  bool unspread = 11;
+  // Of a geometric sigma of linear samples, its figures' natural
+  // logarithms, in nepers, of which `estimate`, `lower` and `upper` are the
+  // exponentials, so that a power multiplies them before they are
+  // exponentiated: a factor past the doubles' range to a small power is one
+  // within it.
+  double log_estimate = 12;
+  double log_lower = 13;
+  double log_upper = 14;
 }

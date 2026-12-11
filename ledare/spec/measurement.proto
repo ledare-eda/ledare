@@ -339,4 +339,11 @@ message Sampled {
   int32 samples = 2;
   // The one-sided confidence of the bound in `Measurement.value`: 0.95.
   double confidence = 3;
+  // Whether it is a geometric statistic, of the samples' logarithms
+  // (decisions/specs.md, "A geometric statistic is the mean or the standard
+  // deviation of its samples' logarithms, ..."): `geometric_mean`, in the
+  // samples' unit, or `geometric_sigma` raised or not, a factor, a number
+  // of at least 1 of linear samples and a value in dB of samples in dB or
+  // of levels, never in its samples' unit.
+  bool geometric = 4;
 }

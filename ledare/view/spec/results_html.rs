@@ -452,12 +452,19 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
             let to = |v: f64| converted(v, &s.unit, unit).unwrap_or(v);
             let values: Vec<String> = s.values.iter().map(|v| num(to(*v))).collect();
             let mean = to(s.mean);
-            let sigma = if crate::results::linear_scale(&s.unit, unit) {
+            // A geometric sigma is a factor, in 1 of linear samples and in dB
+            // of samples in dB or levels, which no prefix of theirs scales.
+            let logarithmic = quantity::kind(unit) == Ok("level");
+            let sigma = if !s.geometric && crate::results::linear_scale(&s.unit, unit) {
                 to(s.sigma)
             } else {
                 s.sigma
             };
-            let sigma_unit = crate::results::difference_unit(unit);
+            let sigma_unit = if s.geometric && !logarithmic {
+                "1".to_string()
+            } else {
+                crate::results::difference_unit(unit)
+            };
             // Where the line's figures are in another unit than the samples'
             // axis (such as dBV against V, or mK against degC), convert the
             // report's estimate, bound and limit back onto the samples' axis
@@ -478,10 +485,15 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
                 let shown_line_unit = units
                     .get(&(s.test.as_str(), s.label.as_str()))
                     .map_or(line.unit.as_str(), |(_, to)| *to);
+                // A geometric spread's figures are a factor's, in 1 or in
+                // dB, which its line may state in another unit of it, as
+                // 105 % beside samples in %: converted into the factor's
+                // whatever the samples' unit.
+                let factor_apart = axis == "geometric_spread" && shown_line_unit != sigma_unit;
                 if !line.mixed.is_empty() || line.unit.is_empty() {
                     axis = "unmapped";
-                } else if unit != shown_line_unit {
-                    let target = if axis == "spread" {
+                } else if unit != shown_line_unit || factor_apart {
+                    let target = if matches!(axis, "spread" | "geometric_spread") {
                         sigma_unit.as_str()
                     } else {
                         unit
@@ -567,6 +579,12 @@ pub fn json(view: &BenchView, out: &mut String, saved_curves: bool) {
             );
             if !s.note.is_empty() {
                 let _ = write!(out, ",\"nt\":{}", js(&s.note));
+            }
+            // A geometric statistic's samples: 1 on a logarithmic axis, of
+            // linear samples; 2 in equal steps of dB, of samples in dB or
+            // levels.
+            if s.geometric {
+                let _ = write!(out, ",\"g\":{}", if logarithmic { 2 } else { 1 });
             }
             if let Some([bound, est, lo, hi]) = marks {
                 let opt = |v: Option<f64>| v.map_or("null".to_string(), num);

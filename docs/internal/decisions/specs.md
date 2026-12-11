@@ -1569,62 +1569,67 @@ Miller OTA's Python spec's insertion order is its reports').
 **A margin is the signed distance from the value to the bound that applies,
 positive on a pass, in the limit's unit, a difference, in dB of a level and in K
 of degC; a relative margin is recorded only where 0 in that unit is no quantity
-(`has_true_zero`), a measurement that records none says so
-(`Measurement.no_relative_margin`), and the worst of a label's measurements is
-the one of least relative margin, or of least margin where any records none.**
-Pass and fail don't depend on the unit, as every conversion increases with its
-value, but margins do: for a range, the bound nearer in dB isn't always the
-bound nearer in V/V (proposals/done/units.md, "Expectations"). A margin is the
-subtraction, signed zeros as it gives them, so that a report keeps its bytes,
-but 0 where the value and the bound are the same infinity, as a gain of 0 at a
-bound of -inf dB, where the difference would be NaN; of a statistic held to a
-range, the bound checked is the one whose margin, so scored, is nearer failing,
-an infinite end too. A range with one infinite end is relative to its finite
-end, as the one-sided limit that it is, where half its infinite width would make
-every relative margin a zero. A limit of no size, a bound of 0 or a range of one
-value, is relative to one of its dimension's normative unit in its own unit,
-1000 of `mV` (`limits::margins_in`, `recording::normative_one`), where it was
-relative to 1 in its unit, so that `at_most` of 1 mV against 0 V and against 0
-mV score alike and a prefix reorders no label's worst. A relative margin is a
-ratio to the limit, which of a level or of degC is a ratio to a reference, 0 dBm
-or 0 °C, not to none of the quantity, so it is recorded of V, uA, %, LSB and
-slopes, and not of levels or degC: such a measurement is marked
-`no_relative_margin`, explicitly, as an unset relative margin is one of 0, which
-proto3 doesn't write, so that every report kept its bytes. Readers read the
-mark, never a missing field (`reports.relative_margin`). A label any of whose
-measurements is marked is ranked by margin, which is in its one unit, and the
-spec test prints its worst's margin in the unit of its limit's differences,
-"margin +3.2 dB". One order ranks every label's measurements, a summary's and a
-merge's: a margin that isn't a number before any, -inf too, then one that failed
-before any that passed, as a failing -0 and a passing +0 tie, then the least
-(ledare/spec/order.rs); no report that a check wrote before held a failing
-measurement ranked behind a passing one, so that none changes. A merge's summary
-is that of all its shards' measurements (`reading.merge`), as a shard's worst,
-ranked by relative margin alone, needn't be the label's where another shard's
-measurement has none; every report that a check writes holds its measurements.
-Of shards that hold only their summaries, as tables' fixtures do, each shard's
-counts are combined, and the worst is the least of theirs where they rank alike,
-which is exact, as a label's measurements are all quantities or none
-(`reports.unit_problems`), so all marked or none; where they don't, the merge
-raises rather than guess. A shard whose measurements of a label are fewer than
-its summary counts, as of a report merged from one without them, counts by its
-summary. Every summary, a run's, a shard's or a merge's, passes through the one
-check of a label's units (`reports.unit_problems`): a label held to limits that
-the checker types in two units, or recorded in two units, or as quantities and
-numbers, has no summary but its test's error, once, so that a merge of a sweep's
-report, or of shards that each record one unit, shows the error, not a pass ("A
-label is recorded in one unit, ..."). *Rejected:* a relative margin of a level
-or of degC (it would change with the reference: a margin of 3 dB is the same at
-40 dB and at 3 dB, and 10 K the same at 0 °C and at 125 °C); `relative_margin`
-with presence (`optional`), which proposals/done/units.md proposed (a number's
-relative margin of 0, which no report wrote, would read as none recorded, and a
-level's margin of 0 as a relative margin of 0: the mode would be inferred from a
-missing field); a relative margin of 0 written as such (every report would gain
-a line for each margin of 0, as of each functional check that passes); a merge
-of the shards' worsts alone (the one of least margin may be in a shard whose
-worst was ranked by relative margin); NaN ranked as -inf (a gain of 0 against a
-finite bound in dB, -inf, would tie with one that failed to measure, and the
-first would be recorded).
+(`has_true_zero`), and of no factor, a geometric sigma, a measurement that
+records none says so (`Measurement.no_relative_margin`), and the worst of a
+label's measurements is the one of least relative margin, or of least margin
+where any records none.** Pass and fail don't depend on the unit, as every
+conversion increases with its value, but margins do: for a range, the bound
+nearer in dB isn't always the bound nearer in V/V (proposals/done/units.md,
+"Expectations"). A margin is the subtraction, signed zeros as it gives them, so
+that a report keeps its bytes, but 0 where the value and the bound are the same
+infinity, as a gain of 0 at a bound of -inf dB, where the difference would be
+NaN; of a statistic held to a range, the bound checked is the one whose margin,
+so scored, is nearer failing, an infinite end too. A range with one infinite end
+is relative to its finite end, as the one-sided limit that it is, where half its
+infinite width would make every relative margin a zero. A limit of no size, a
+bound of 0 or a range of one value, is relative to one of its dimension's
+normative unit in its own unit, 1000 of `mV` (`limits::margins_in`,
+`recording::normative_one`), where it was relative to 1 in its unit, so that
+`at_most` of 1 mV against 0 V and against 0 mV score alike and a prefix reorders
+no label's worst. A relative margin is a ratio to the limit, which of a level or
+of degC is a ratio to a reference, 0 dBm or 0 °C, not to none of the quantity,
+so it is recorded of V, uA, %, LSB and slopes, and not of levels or degC; nor of
+a factor, a geometric sigma raised or not, in `1` or `%` too, whose no spread is
+1, not 0, by the decibels and ratios proposal's step 7 (`Made`, recording.rs):
+such a measurement is marked `no_relative_margin`, explicitly, as an unset
+relative margin is one of 0, which proto3 doesn't write, so that every report
+kept its bytes. Readers read the mark, never a missing field
+(`reports.relative_margin`). A label any of whose measurements is marked is
+ranked by margin, which is in its one unit, and the spec test prints its worst's
+margin in the unit of its limit's differences, "margin +3.2 dB". One order ranks
+every label's measurements, a summary's and a merge's: a margin that isn't a
+number before any, -inf too, then one that failed before any that passed, as a
+failing -0 and a passing +0 tie, then the least (ledare/spec/order.rs); no
+report that a check wrote before held a failing measurement ranked behind a
+passing one, so that none changes. A merge's summary is that of all its shards'
+measurements (`reading.merge`), as a shard's worst, ranked by relative margin
+alone, needn't be the label's where another shard's measurement has none; every
+report that a check writes holds its measurements. Of shards that hold only
+their summaries, as tables' fixtures do, each shard's counts are combined, and
+the worst is the least of theirs where they rank alike, which is exact, as a
+label's measurements are all quantities or none (`reports.unit_problems`), so
+all marked or none; where they don't, the merge raises rather than guess. A
+shard whose measurements of a label are fewer than its summary counts, as of a
+report merged from one without them, counts by its summary. Every summary, a
+run's, a shard's or a merge's, passes through the one check of a label's units
+(`reports.unit_problems`): a label held to limits that the checker types in two
+units, or recorded in two units, or as quantities and numbers, has no summary
+but its test's error, once, so that a merge of a sweep's report, or of shards
+that each record one unit, shows the error, not a pass ("A label is recorded in
+one unit, ..."). *Rejected:* a relative margin of a level or of degC (it would
+change with the reference: a margin of 3 dB is the same at 40 dB and at 3 dB,
+and 10 K the same at 0 °C and at 125 °C); a relative margin of a factor (a
+margin of 0.02 under a limit of 1.05 would read as 1.9 % of the limit, where it
+is 40 % of the spread that the limit allows); `relative_margin` with presence
+(`optional`), which proposals/done/units.md proposed (a number's relative margin
+of 0, which no report wrote, would read as none recorded, and a level's margin
+of 0 as a relative margin of 0: the mode would be inferred from a missing
+field); a relative margin of 0 written as such (every report would gain a line
+for each margin of 0, as of each functional check that passes); a merge of the
+shards' worsts alone (the one of least margin may be in a shard whose worst was
+ranked by relative margin); NaN ranked as -inf (a gain of 0 against a finite
+bound in dB, -inf, would tie with one that failed to measure, and the first
+would be recorded).
 
 **A test names the passive corners at which it measures, as it names its MOSFET
 corners; one that names none measures with typical resistors and capacitors.**
@@ -3608,23 +3613,33 @@ quantity is an estimate of a number, whose unit the division cleared, and the
 checker refuses one that reaches an expectation's value without
 `to(..., "<unit>")`, at the division, naming the unit that it computed;
 `to(...)` of an estimate in its unit is refused, as `.stated(...)` raises; and a
-limit is a quantity, of no statistic. No statistic is of samples in dB, levels
-or compound units with a logarithmic part ("A statistic is of quantities, ..."),
-so the estimate's arithmetic is a linear unit's or an absolute temperature's,
-and `to(..., "<unit>")` of an estimate of a number states no unit in dB, a level
-or a compound unit with a logarithmic part, as an estimate of a number is
-linear: the checker's analysis of the estimate refuses one before anything
-simulates, in the core's words (`bounds::stated_unit`), though the quantity
-crate would convert its unit, as `J/s` to `dBm`; a level's refusal names its
-linear unit, in which the estimate is held to a limit in the level. The runner
+limit is a quantity, of no statistic. No arithmetic statistic is of samples in
+dB, levels or compound units with a logarithmic part ("A statistic is of
+quantities, ..."), so the estimate's arithmetic is a linear unit's or an
+absolute temperature's, and `to(..., "<unit>")` of an estimate of a number
+states no unit in dB, a level or a compound unit with a logarithmic part, as an
+estimate of a number is linear: the checker's analysis of the estimate refuses
+one before anything simulates, in the core's words (`bounds::stated_unit`),
+though the quantity crate would convert its unit, as `J/s` to `dBm`; a level's
+refusal names its linear unit, in which the estimate is held to a limit in the
+level. A geometric statistic is an estimate of a kind of its own, a geometric
+mean or a geometric spread (`Operand::GeometricMean`, `GeometricSpread`), whose
+arithmetic is its own list, the checker's and the core's alike: a geometric
+sigma's power by a positive number, and nothing else ("A geometric statistic is
+the mean or the standard deviation of its samples' logarithms, ..."). The runner
 takes each step as the expectation core's estimate does, which refuses what
 means nothing of its unit in its words, and refuses a division by a number of
-zero as Python's `1 / divisor` raises, before the estimate scales. *Rejected:* a
-value of the unit `1` as a number (`mean(fractions) + q("0.1 1")` would shift by
-a number, which Python's `plus` of a quantity doesn't refuse); `to(...)` of an
-estimate converting it (a statistic over a quantity has no unit to convert
-from); an estimate of a number recorded as one in `1` (its value depends on the
-units that it was divided in).
+zero as Python's `1 / divisor` raises, before the estimate scales. A bound that
+isn't a number stays one, and makes the other none too, through a scale, a
+shift, a power and an absolute value (`Estimate::mapped`, `absolute`), so that
+it fails its limit: Python's `min` and `max` of a NaN and a number keep the
+first, which would have left a bound of +inf scaled by 0 the other bound's
+figure, passing any upper limit, and `abs` of bounds of no number gave a lower
+bound of 0, which `at_least` of 0 passed. *Rejected:* a value of the unit `1` as
+a number (`mean(fractions) + q("0.1 1")` would shift by a number, which Python's
+`plus` of a quantity doesn't refuse); `to(...)` of an estimate converting it (a
+statistic over a quantity has no unit to convert from); an estimate of a number
+recorded as one in `1` (its value depends on the units that it was divided in).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
@@ -4250,7 +4265,7 @@ and a linear tolerance about a linear target in any unit of its kind, even for a
 level value), whereas a limit reading a file's quantity field (`r()`, `p()`,
 `pdk()`), an exact length, a `layout()` figure, a `process()` gradient, a swept
 axis, a multi-unit or unfixed table, or a statistic is held to its dimension
-(ledare/spec/bounds.rs). Every `.spec` statistic (`sigma`, `mean`,
+(ledare/spec/bounds.rs). Every arithmetic `.spec` statistic (`sigma`, `mean`,
 `threshold_sensitivity`, `current_factor_sensitivity`) refuses samples in dB, of
 levels or of a compound unit with a logarithmic part, by the kind that the
 checker types them in, whatever their unit's exactness, and the run and the core
@@ -4259,10 +4274,12 @@ alike, in one wording (`bounds::statistic_unit`; "A statistic is of quantities,
 `gradient_sensitivities`), naming what to write: the statistic of their values
 in their linear unit, `mean(to(x, "W"))` of levels in dBm, or of their ratios,
 `mean(amplitude_ratio(x))` or `mean(power_ratio(x))` of values in dB, and
-`geometric_mean(x)` and `geometric_sigma(x)`, which the proposal's step 7 adds;
-a sensitivity of either would be in a compound unit with a logarithmic part,
-which no arithmetic makes. Of what remains, samples whose exact unit has no
-normative unit, as a unit whose normative spelling exceeds the unit grammar's
+`geometric_mean(x)` and `geometric_sigma(x)`, which take them and refuse a
+temperature in degC and a compound unit with a logarithmic part ("A geometric
+statistic is the mean or the standard deviation of its samples' logarithms,
+..."); a sensitivity of either would be in a compound unit with a logarithmic
+part, which no arithmetic makes. Of what remains, samples whose exact unit has
+no normative unit, as a unit whose normative spelling exceeds the unit grammar's
 bounds (`g^34`), are refused at check time, and samples that establish no
 normative unit, as `V` beside `A`, at run time
 (`ledare/spec/runner/evaluation.rs`), in the shared
@@ -7369,27 +7386,32 @@ its field, itself or through a plain derived value that it reads alone
 (`aliased_decibels`), the conversion's, 20 of `amplitude_db` and 10 of
 `power_db`; of a spread by ratio, the one that its members say, written where
 they say it ("A spread by ratio is `greatest_to_least_ratio(...)`, ...",
-`spread_margin`); which the page writes beside other lines' percentages as "≈
-+6.7%", the margin itself still in dB. A margin in plain dB that no conversion
-names, of a field that its type declares in dB, has no percentage, as dB doesn't
-say whether its ratio is of amplitudes or of powers, and ranks as an
-amplitude's, by 20, among the others, by the decibels and ratios proposal's step
-4\. A line with neither ranks after those with one, the reports unchanged; a
-matrix of lines by conditions as the opening view was rejected, as it buries
-that verdict in cells that mean nothing until one knows each line's limit. A
-line whose limit differs between its conditions is drawn on its margin, the
-limit at 0; after layout the figures are written in the unit of the line before
-it, so that both stand on one scale; an expectation of a test left out by
-`unsimulated` displays as "unsimulated" with its `BUILD.bazel` reason in its
-detail and under "What the results rest on", while one missing from the report
-for another reason remains "not checked", neither passed nor failed. The block
-under test of every view is the circuit from the block's schematic alone, with
-its parameters in binary and its merged requirements, compiled to binary by
-binary_proto's compiler, so a limit that reads `layout()` or `process()` has no
-value of the view's own; the verification views take the checks' figures for it
-from their reports. A view adds no layout of its own: the schematic check reads
-none of the block's layout ("A spec check before layout reads none of the
-block's layout, ..."), and neither does its page before layout alone,
+`spread_margin`); of a geometric statistic, whose line is in dB of samples in dB
+or levels, the one that its samples' text says, `power_db(...)`,
+`amplitude_db(...)` or `to(..., unit)` of a level, through its powers and a
+derived value that names it (`geometric_argument`, `samples_ratio`), as a type
+declares no field in a level, the report recording no relative margin of it;
+which the page writes beside other lines' percentages as "≈ +6.7%", the margin
+itself still in dB. A margin in plain dB that no conversion names, of a field
+that its type declares in dB, has no percentage, as dB doesn't say whether its
+ratio is of amplitudes or of powers, and ranks as an amplitude's, by 20, among
+the others, by the decibels and ratios proposal's step 4. A line with neither
+ranks after those with one, the reports unchanged; a matrix of lines by
+conditions as the opening view was rejected, as it buries that verdict in cells
+that mean nothing until one knows each line's limit. A line whose limit differs
+between its conditions is drawn on its margin, the limit at 0; after layout the
+figures are written in the unit of the line before it, so that both stand on one
+scale; an expectation of a test left out by `unsimulated` displays as
+"unsimulated" with its `BUILD.bazel` reason in its detail and under "What the
+results rest on", while one missing from the report for another reason remains
+"not checked", neither passed nor failed. The block under test of every view is
+the circuit from the block's schematic alone, with its parameters in binary and
+its merged requirements, compiled to binary by binary_proto's compiler, so a
+limit that reads `layout()` or `process()` has no value of the view's own; the
+verification views take the checks' figures for it from their reports. A view
+adds no layout of its own: the schematic check reads none of the block's layout
+("A spec check before layout reads none of the block's layout, ..."), and
+neither does its page before layout alone,
 `name_<pdk>_prelayout_verification_view`, which holds no layout viewer's
 fragment, so that it builds where the layout doesn't draw, as
 `ledare/tests/layout_size_test`'s `_prelayout_actions_test`s hold of `measured`
@@ -7865,67 +7887,76 @@ line's value maps onto the samples' axis (results.rs, `sample_axis`): of a bare
 `k * sigma(x)` (resolving spec formulas in and around the statistic, including
 literal, value and keyed formulas) either side of the samples' mean, each limit
 that the line has, lower and upper, converting marks back from a level or
-difference unit where that is exact; of any other form or unconvertible unit,
-the raw distribution and the figures beside it, with a sentence of why no line
-is drawn; and its "how this is read" states the form's mapping. A member's line
-of `each(...)` across a collection samples its own key's element, by the
-runner's crossing of the collection (`member_path`), and a line of `worst(...)`
-over a statistic samples at each condition the element that the report judged
-(`Measurement.every.key`, `key_path`), naming that member on the Samples tab, or
-shows no samples where the report gives no key. When the report also holds
-`Measurement.every.members`, the Samples tab shows a spread figure above the
-histogram whenever the cell is not merged (even when reading the judged member's
-samples fails, in which case the failure appears where the histogram would be
-while readable members stay inspectable): every finite member's bound and
-estimate as discrete point series (never joined), the line's limit with its
-forbidden side, the judged member marked (ringed when finite, else a vertical
-line), whole-number keys at their numbers spanning every member and named keys
-at equal steps with their names as tick labels (with an empty map key displayed
-as `[]` while keeping `""` for selection). Non-finite members are noted under
-the spread, reflected in the heading count when omitted from plotting, and stay
-selectable on the axis and in the table to inspect their report figures and
-samples. Clicking a member on the spread or choosing one in the
-keyboard-accessible native `<select>` in the figures table's `member` row (with
-the judged member marked `(judged)`) switches the histogram, its marks, its
-sentence and the figures table to that member, marking the chosen member with a
-vertical line (and an accent ring where it has a finite value) distinct from the
-judged mark, with a click on the judged member, choosing it in the select, or a
-reset button returning to it; the chosen member lives in the Alpine component's
-per-line detail state, not in the URL hash, like `tab`, `vec` and `dev`.
-Per-member bounds, estimates and non-judged samples are packed in page JSON as
-little-endian float64 base64 (or constant runs `["c", value, count]`), and the
-judged member's histogram marks use its packed float64 values too (with the
-cell's values as fallback where a report has no members) so every figure and
-histogram mark matches the report without losing digits on small spreads over a
-DC offset; plain `worst(...)` lines omit them because their Curve tab already
-shows their spread; non-judged member samples share `curves::BUDGET` (2 MB a
-check), keeping the judged member's samples at every condition and all members'
-on each line's favoured conditions past the budget, with the tab saying so where
-a member's samples were dropped. Report marks are never removed from the
-histogram; one centered bar at the mean is drawn only when all samples are equal
-(noted as equal) or cannot be binned visibly on the axis that the marks and
-limit give (noted as all samples lying within their span of the mean). Where a
-cell merges several runner conditions that the report records alike
-(`Condition.indices` holds more than one), the Samples tab shows only a plain
-sentence of why; where the view cannot evaluate a member's samples expression,
-it shows no histogram or sample statistics (keeping the spread and report
-figures where `every.members` is present), never another condition's samples or
-a runner error that reads as a fault of the spec. A limit is converted against
-the axis of each panel and side that its own call's figure places its field on,
-and drawn in each; another call's figure is overlaid only where it has the same
-panels with the same axes in the same roles, each axis by its label, unit and
-scale, converted where only a prefix differs, the rest left out, which the
-figure says; both domains take everything drawn: the chosen curve, the faint
-ones, the other stage's dashed, the overlaid, and every finite limit, reference
-line and marker. A figure's continuous curve is thinned to at most 120 points
-(`figures.rs`); when its panel states an opening range (`open_x` and/or
-`open_y`) narrower than the curve on the panel's drawn scales, a second pass of
-the same refinement (`refine_along`) adds up to 120 points, largest errors
-first, comparing the kept line with the real curve in both directions over the
-opening window (the real curve's visible parts against the shortcut, and the
-shortcut's visible parts against the real curve), scaled to the opening window's
-own spans (refining down to 0.2 % when only `open_y` narrows, keeping an
-already-qualifying shared stride untouched, and adding arc-length detail when
+difference unit where that is exact; of a geometric statistic, by the decibels
+and ratios proposal's step 7, its samples on a logarithmic axis, binned in equal
+steps of their logarithms, or of samples in dB or levels in equal steps of dB,
+in the first's unit (`Samples.geometric`, page data `g`), with their geometric
+mean and, of a bare `geometric_mean(x)`, its estimate, bound and limit where
+they are, of `geometric_sigma(x)` and `geometric_sigma(x) ** k` each a factor
+either side of the geometric mean by ratio, over and times it, or less and plus
+it in dB, which no prefix of the samples' scales, its figures "geometric mean"
+and "geometric σ", the samples' logarithms' moments (`geometric_moments`), as
+the view's arithmetic moments and intervals by difference stay `mean`'s and
+`sigma`'s; of any other form or unconvertible unit, the raw distribution and the
+figures beside it, with a sentence of why no line is drawn; and its "how this is
+read" states the form's mapping. A member's line of `each(...)` across a
+collection samples its own key's element, by the runner's crossing of the
+collection (`member_path`), and a line of `worst(...)` over a statistic samples
+at each condition the element that the report judged (`Measurement.every.key`,
+`key_path`), naming that member on the Samples tab, or shows no samples where
+the report gives no key. When the report also holds `Measurement.every.members`,
+the Samples tab shows a spread figure above the histogram whenever the cell is
+not merged (even when reading the judged member's samples fails, in which case
+the failure appears where the histogram would be while readable members stay
+inspectable): every finite member's bound and estimate as discrete point series
+(never joined), the line's limit with its forbidden side, the judged member
+marked (ringed when finite, else a vertical line), whole-number keys at their
+numbers spanning every member and named keys at equal steps with their names as
+tick labels (with an empty map key displayed as `[]` while keeping `""` for
+selection). Non-finite members are noted under the spread, reflected in the
+heading count when omitted from plotting, and stay selectable on the axis and in
+the table to inspect their report figures and samples. Clicking a member on the
+spread or choosing one in the keyboard-accessible native `<select>` in the
+figures table's `member` row (with the judged member marked `(judged)`) switches
+the histogram, its marks, its sentence and the figures table to that member,
+marking the chosen member with a vertical line (and an accent ring where it has
+a finite value) distinct from the judged mark, with a click on the judged
+member, choosing it in the select, or a reset button returning to it; the chosen
+member lives in the Alpine component's per-line detail state, not in the URL
+hash, like `tab`, `vec` and `dev`. Per-member bounds, estimates and non-judged
+samples are packed in page JSON as little-endian float64 base64 (or constant
+runs `["c", value, count]`), and the judged member's histogram marks use its
+packed float64 values too (with the cell's values as fallback where a report has
+no members) so every figure and histogram mark matches the report without losing
+digits on small spreads over a DC offset; plain `worst(...)` lines omit them
+because their Curve tab already shows their spread; non-judged member samples
+share `curves::BUDGET` (2 MB a check), keeping the judged member's samples at
+every condition and all members' on each line's favoured conditions past the
+budget, with the tab saying so where a member's samples were dropped. Report
+marks are never removed from the histogram; one centered bar at the mean is
+drawn only when all samples are equal (noted as equal) or cannot be binned
+visibly on the axis that the marks and limit give (noted as all samples lying
+within their span of the mean). Where a cell merges several runner conditions
+that the report records alike (`Condition.indices` holds more than one), the
+Samples tab shows only a plain sentence of why; where the view cannot evaluate a
+member's samples expression, it shows no histogram or sample statistics (keeping
+the spread and report figures where `every.members` is present), never another
+condition's samples or a runner error that reads as a fault of the spec. A limit
+is converted against the axis of each panel and side that its own call's figure
+places its field on, and drawn in each; another call's figure is overlaid only
+where it has the same panels with the same axes in the same roles, each axis by
+its label, unit and scale, converted where only a prefix differs, the rest left
+out, which the figure says; both domains take everything drawn: the chosen
+curve, the faint ones, the other stage's dashed, the overlaid, and every finite
+limit, reference line and marker. A figure's continuous curve is thinned to at
+most 120 points (`figures.rs`); when its panel states an opening range (`open_x`
+and/or `open_y`) narrower than the curve on the panel's drawn scales, a second
+pass of the same refinement (`refine_along`) adds up to 120 points, largest
+errors first, comparing the kept line with the real curve in both directions
+over the opening window (the real curve's visible parts against the shortcut,
+and the shortcut's visible parts against the real curve), scaled to the opening
+window's own spans (refining down to 0.2 % when only `open_y` narrows, keeping
+an already-qualifying shared stride untouched, and adding arc-length detail when
 `open_x` narrows) while whole-range, gap, and marker-pin precision stay intact.
 Inside an opening range the drawn curve is within 1 % of the opening's span of
 the real one, or within the encoding's step (one part in 65534 of the curve's
@@ -10502,9 +10533,9 @@ program that links the core, for samples that no check takes).
 **A statistic is of quantities, of their values in one unit, their normative
 unit (`normative`), and is in that unit, a spread in its differences', which the
 estimate keeps as it scales, shifts and takes an absolute value where that has a
-meaning; no statistic is of values in dB, levels or compound units with a
-logarithmic part.** `sigma`, `mean` and the gradient sensitivities refuse a
-sample that is a number, whose unit nothing states, and, by the decibels and
+meaning; no arithmetic statistic is of values in dB, levels or compound units
+with a logarithmic part.** `sigma`, `mean` and the gradient sensitivities refuse
+a sample that is a number, whose unit nothing states, and, by the decibels and
 ratios proposal's step 4, one in dB, a level or a compound unit with a
 logarithmic part (`bounds::statistic_unit`, which the checker, the runner and
 the core call): `mean` and `sigma` are the arithmetic mean and the standard
@@ -10512,20 +10543,23 @@ deviation, of which a value that composes by ratio takes neither, and a
 sensitivity of one would be in a compound unit with a logarithmic part, which no
 arithmetic makes. Each refusal says what to write: `mean(to(x, "W"))` of levels
 in dBm, the statistic of `amplitude_ratio(x)` or `power_ratio(x)` of values in
-dB, and `geometric_mean(x)` and `geometric_sigma(x)`, which the proposal's step
-7 adds. Where an expectation takes a statistic, the core refuses one in dB, a
-level or a compound unit with a logarithmic part (`Expectation::new`), so that
-one made by hand, as Python's `Estimate` may be, a difference in dBm, reads as
-no level against a reference, while a statistic in `W` is held to a limit in
-`dBm` as any value in `W` is. Samples of one figure may come in several units,
-as a bench's choice (proposals/done/units.md, "Expectations"). So `sigma` and
-`mean` convert each sample into one unit, `V` of samples in `mV`, and give their
-`Estimate` its unit (`Estimate.unit`): a mean's is the samples', a spread's the
-unit of their differences (`difference_unit`). The normative unit is the one
-that the samples establish, whatever their order, V of 1 V and 500 mV either
-way; samples that disagree, V and A, establish none, and a statistic of them is
-refused. A spread of temperatures in degC is in K. What arithmetic means depends
-on the estimate's unit's kind (`quantity.kind`), never on a spelling: an
+dB, and `geometric_mean(x)` and `geometric_sigma(x)`, the mean and the spread of
+their figures in dB, which the proposal's step 7 added ("A geometric statistic
+is the mean or the standard deviation of its samples' logarithms, ..."). Where
+an expectation takes a statistic, the core refuses one in dB, a level or a
+compound unit with a logarithmic part (`Expectation::new`), so that one made by
+hand, as Python's `Estimate` may be, a difference in dBm, reads as no level
+against a reference, while a statistic in `W` is held to a limit in `dBm` as any
+value in `W` is; but a geometric one in dB or a level (`Statistic.geometric`),
+which no compound unit is either. Samples of one figure may come in several
+units, as a bench's choice (proposals/done/units.md, "Expectations"). So `sigma`
+and `mean` convert each sample into one unit, `V` of samples in `mV`, and give
+their `Estimate` its unit (`Estimate.unit`): a mean's is the samples', a
+spread's the unit of their differences (`difference_unit`). The normative unit
+is the one that the samples establish, whatever their order, V of 1 V and 500 mV
+either way; samples that disagree, V and A, establish none, and a statistic of
+them is refused. A spread of temperatures in degC is in K. What arithmetic means
+depends on the estimate's unit's kind (`quantity.kind`), never on a spelling: an
 absolute temperature (`degC`) or linear, a spread in V or K among the last; an
 estimate in dB, a level or a compound unit with a logarithmic part, which no
 statistic makes, takes none. An estimate keeps its unit as it scales by a number
@@ -10562,6 +10596,87 @@ converted (a valid one-sided check would raise for the bound that it doesn't
 check); arithmetic of estimates with quantities that carries units
 (proposals/done/units.md, "Computed limits are made by hand").
 
+**A geometric statistic is the mean or the standard deviation of its samples'
+logarithms, `geometric_mean` in its samples' unit and `geometric_sigma` a
+factor, never in its samples' unit, bounded as `mean` and `sigma` are of the
+logarithms; it is an estimate of a kind of its own, whose arithmetic is a list
+of its own, a geometric sigma's power by a positive number, which the checker
+and the core hold alike.** By the decibels and ratios proposal's step 7, the
+ratio column's statistics, beside `mean` and `sigma`, which refuse samples in dB
+and levels ("A statistic is of quantities, ..."). Of linear samples they are of
+the natural logarithms of their values in their normative unit, each figure the
+logarithm's exponential: `geometric_mean` of 1 V and 4 V is 2 V, the same of the
+samples in mV, and `geometric_sigma` a number of at least 1, in `1`. Of samples
+in dB or levels, which are logarithms, they are of their values in the first's
+unit, as two levels against different references compose in the first's, the
+same quantities either way, the mean in that unit and the factor in dB
+(statistics.rs, `geometric_mean`, `geometric_sigma`). Their bounds are `mean`'s
+and `sigma`'s of the logarithms, Student's t's and the chi-square's, exact where
+the logarithms are normally distributed, the assumption that `sigma` states, on
+the logarithmic scale; statistics_scipy_test holds them to numpy's logarithms
+and scipy's quantiles computed apart, to the bit of samples in dB and levels,
+and to 1e-12 of a logarithm of linear samples, as numpy's logarithm may round
+otherwise than the platform's. A linear sample is positive and finite, and a
+sample in dB or a level finite, so that −∞, the level of none, is refused; all
+are of one kind and one dimension; and none is a temperature in degC, whose
+ratio depends on where its zero is, nor of a compound unit with a logarithmic
+part: the checker, the runner and the core refuse a sample's kind alike
+(`bounds::statistic_unit`), and the core what only the run has, each naming the
+first such sample by its position,
+`geometric_mean(...)'s sample 0 is -0.002 A, which isn't positive`, where
+`geometric_mean(abs(...))` is the magnitudes'. A statistic marks that it is
+geometric (`Statistic.geometric`, of a spread `spread` too), as does its record
+(`Sampled.geometric`), which a merge keeps, and which the report's words and the
+verification view's say, "the 95% bound of 30 samples' geometric estimate 1.02",
+as a factor of 1.02 or 0.3 dB would read as an arithmetic spread's. Whether its
+samples spread is decided once, of their logarithms, when the core computes it
+(`Statistic.unspread`; "A statistic of samples that don't spread is refused"). A
+geometric sigma of linear samples keeps its figures' natural logarithms
+(`Statistic.log_estimate`, `log_lower`, `log_upper`), which its power multiplies
+before they are exponentiated, so that a factor past the doubles' range to a
+small power is one within it: of 1e-300 V and 1e300 V, whose upper factor is
+past the doubles' range, the power 0.01 is about 4.55e67. Where an expectation
+takes a geometric spread, the core holds it to a factor's domain, a number of at
+least 1 or a value in dB of at least 0 dB (`factor_domain`), as one made by hand
+of figures under 1 would pass any limit that a factor passes. Its arithmetic is
+its own list, in the checker (spec_format's `estimates`,
+`Operand::GeometricMean` and `GeometricSpread`, of a derived value that names
+one too, `DerivedFacts.operand`) and in the core (`Estimate::raised`, and each
+other step's refusal), which a later step that widens `mean`'s and `sigma`'s
+arithmetic keeps: a geometric sigma to a positive number's power, its bounds
+raised alike, a factor in `1` to the power and one in dB times the number,
+`geometric_sigma(x) ** 3` three sigma. Everything else is refused, each in words
+that end with the list (`bounds::geometric_refusal`, `GEOMETRIC_TAKES`):
+`3 * geometric_sigma(x)`, whose words name the power; a product or a quotient
+with a value in dB, as a spread of 2 dB over `q("3 dB")` would be one of −1 dB,
+under any limit; an exponent that isn't positive and finite, as a negative one
+would make every spread a factor under 1 and 0 would leave none, which the
+checker refuses where it is written in place and the core where only the run has
+it; any arithmetic, `abs`, function or `to()` of `geometric_mean`, which a limit
+of its kind holds in the limit's unit as any value; and two statistics combined.
+The checker holds an expression's geometric arithmetic before it types its
+units, so that `3 * geometric_sigma(x)` of samples in dB is refused naming the
+power rather than as a number's scale of a value in dB. A geometric spread holds
+no guideline (`holds`), which sign-off reads of a standard deviation's bound,
+until a block needs one, and the checker and the core refuse one that names one;
+and a factor records no relative margin ("A margin is the signed distance from
+the value to the bound that applies, ..."). Python's statistics compute neither,
+as no Python spec or test takes one and Ledare adds no production Python:
+spec.py's `Estimate` has no `geometric`, and the extension gives
+`geometric_mean` and `geometric_sigma` to statistics_scipy_test alone.
+*Rejected:* `3 * geometric_sigma(x)` as three sigma (a number scales a factor's
+figure by difference, which the ratio column repeats by its power; both reading
+tests' agents read `** 3` right once read, and the refusal names it);
+`geometric_sigma(x, sigmas = 3)` (the proposal's alternative, kept for writers
+who stumble); `mean` and `sigma` of samples in dB as their geometric statistics,
+told by where a conversion is written (one name of two meanings); the statistics
+of levels in their normative unit, as `mean`'s are (that of `dBm` is `W`, whose
+mean is the mean power, `mean(to(x, "W"))`); a factor in its samples' unit (a
+spread by ratio is of no unit; a factor of 1.05 in V would read as 1.05 V); a
+factor of samples in dB in `1` (its dB is the factor's own spelling of samples
+written as logarithms); the arithmetic estimates' list widened to a power (a
+power of a spread by difference means nothing).
+
 **A statistic of samples that don't spread is refused.** The core raises for a
 statistic of Monte Carlo samples whose bounds coincide, to 1e-12 of their size
 or the limit's, and the report keeps why as the test's error, with the
@@ -10583,16 +10698,41 @@ spread or don't in their own unit: the core checks the statistic as its samples
 gave it, before it is converted into its limit's unit, against the limit's ends
 converted into the samples', so that powers that don't spread, whose bounds of 0
 W would be -inf dBm, are refused held to `-60 dBm` as to `1 nW`; where the ends
-don't convert, the statistic in the limit's unit. *Rejected:* a failed
-measurement with a reason (its margin, which sweeps and optimizers read, would
-be made up, as the bound is the estimate and passes, and `Measurement` would
-need a field that only this sets); refusing in `sigma` and `mean`, which also
-reduce statistics that no check rests on (the CDAC's spread at its end codes,
-and the drops' unit sigma in `signoff/measure/symmetry_readings.rs`); refusing
-every statistic of `worst` that doesn't spread (the CDAC's end codes would
-refuse a check that its other codes measure); a tolerance of the values' size
-alone, which misses rounding about a value that is 0 by construction; a warning,
-which passes.
+don't convert, the statistic in the limit's unit. A geometric statistic's
+samples spread or don't as the core decides once, of their logarithms, when it
+computes the statistic, before any conversion or power, a decision that the
+statistic carries and nothing derives again (`Statistic.unspread`,
+statistics.rs): the standard deviation of their logarithms about their mean is
+within 1e-12 nepers, of linear samples their natural logarithms in their
+normative unit, of levels those of their magnitudes from their figures in dB,
+each in its own unit, the logarithm of its reference in its linear unit plus its
+figure at that unit's power degree (`level_nepers`), and of values in dB their
+values at `LN_10 / 20` nepers a dB, each set summed in its sorted order. So the
+test is the same of a factor near 1, of values near 0 dB, of levels in `dBm` and
+`dBW` in either order, whose order chooses the unit of their mean, and of the
+statistic to any power. No number is a pass: where the deviation, or the
+statistic's estimate or bounds in its logarithms, aren't finite numbers, as of
+samples past the doubles' range, the core refuses the statistic, rather than a
+comparison with no number reading as samples that spread. *Rejected:* levels'
+logarithms of their values converted into their linear unit (equal levels of
+-4000 dBm underflow to 0 W, whose logarithms are -inf and whose deviation is no
+number, which read as samples that spread and passed a ceiling of 0.3 dB); a
+geometric statistic held to its bounds' and its limit's sizes, as `sigma`'s is
+(a factor's bounds stand about 1 whatever its spread, and one power's mean in
+dBm and in dBW, -100 and -130, would be held to tolerances of different sizes);
+its bounds' logarithms' width, derived again where it is recorded (bounds
+already exponentiated and raised move it: values in dB a rounding apart passed a
+0.3 dB ceiling to the power 100, a real spread of 1, 1.02 and 1.04 V was refused
+to the power 1e-12, and which of two references came first moved a mean of
+levels across the cutoff); a failed measurement with a reason (its margin, which
+sweeps and optimizers read, would be made up, as the bound is the estimate and
+passes, and `Measurement` would need a field that only this sets); refusing in
+`sigma` and `mean`, which also reduce statistics that no check rests on (the
+CDAC's spread at its end codes, and the drops' unit sigma in
+`signoff/measure/symmetry_readings.rs`); refusing every statistic of `worst`
+that doesn't spread (the CDAC's end codes would refuse a check that its other
+codes measure); a tolerance of the values' size alone, which misses rounding
+about a value that is 0 by construction; a warning, which passes.
 
 **A test holds a statistic of Monte Carlo samples to what it expects within the
 interval that their number gives, at 99.9 %.** Samples are reproducible, so a
