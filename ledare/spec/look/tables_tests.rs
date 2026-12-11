@@ -7,7 +7,8 @@
 //! window of another axis and one outside what was stored refused alike,
 //! and a plot's table of the query's columns; and of a query of the bias
 //! point, each simulation's capture, its terms by its bindings, and its
-//! listing's devices.
+//! listing's devices; and of each, the name that its simulation's type
+//! gave it (step 10).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -23,7 +24,7 @@ use waveforms_read::Waveforms;
 use entries_rust_proto::ledare::electromigration_entries::Stored as Entry;
 
 use super::bias::DeviceRow;
-use super::{Files, PlotRow, Reading, plots_table, rows_of, unbuilt};
+use super::{Files, PlotRow, Reading, plots_table, rows_of};
 use crate::calls::Call;
 use crate::pool::Stored;
 use crate::terms::{Axis, Term, Window};
@@ -285,15 +286,6 @@ fn a_plots_table_is_its_axis_and_its_columns_within_the_window() {
     let names: Vec<&str> = ac.vectors().iter().map(|v| v.name.as_str()).collect();
     assert_eq!(names, ["frequency", "v(out)"]);
     assert_eq!(ac.points(), 4);
-}
-
-#[test]
-fn the_tables_refuse_none_of_a_query_of_the_bias_point() {
-    let look = spec_format::read_look(
-        "look(queries = {\"q\": query(test = \"decisions\", columns = [v(\"DUT/tail\")], keep_bias_point = True)})\n",
-    )
-    .expect("the look reads");
-    assert!(unbuilt(&look).is_empty());
 }
 
 /// A listed device of the card `card`, its piece `piece`, of `class`, of
@@ -611,6 +603,7 @@ fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
         call: "t/0/m/0".to_string(),
         stage: 0,
         simulation: 0,
+        name: None,
         analysis: Some(0),
         role: "tran",
         seed: None,
@@ -889,5 +882,70 @@ fn an_activitys_capture_holds_its_terms_by_its_stored_entrys_paths() {
             .map(|row| (row.device.as_str(), row.quantity.as_str()))
             .collect::<Vec<_>>(),
         [("METERED0", "id")]
+    );
+}
+
+#[test]
+fn a_plots_row_holds_the_name_that_its_type_gave_its_simulation() {
+    let times = [0.0, 1e-9];
+    let outs = [0.0, 1e-10];
+    let root = scratch("named");
+    let mut pool = Pool::new(&root);
+    let mut planned = simulations(&[
+        ("t/0/m/0", fixture(), simulation(&[tran()], &[])),
+        ("t/0/m/0", fixture(), simulation(&[tran()], &[])),
+    ]);
+    planned.simulations[0].name = "fine scan".to_string();
+    let plot = || Plot::real("tran", &[("time", &times), ("v(out)", &outs)]);
+    pool.stage(
+        planned,
+        vec![Session::of(vec![plot()]), Session::of(vec![plot()])],
+    );
+    let stored = Stored {
+        invocations: BTreeMap::new(),
+        stages: pool.stages(),
+        extracted: BTreeMap::new(),
+    };
+    let call = call();
+    let directory = root.join("plots");
+    std::fs::create_dir_all(&directory).expect("the plots' directory");
+    let mut files = Files {
+        directory: &directory,
+        next: 0,
+    };
+    let mut rows = Vec::new();
+    for place in 0..2 {
+        let simulated = stored.stages.simulated(0, place).expect("the simulation");
+        let reading = Reading {
+            call: &call.id,
+            entry: None,
+            own: false,
+            stage: 0,
+            place: place as usize,
+            simulated: &simulated,
+            columns: &[],
+            window: None,
+        };
+        rows.extend(
+            reading
+                .plots(&stored, &mut files, &mut HashMap::new(), "q")
+                .expect("the plots"),
+        );
+    }
+    // The first named, the second known by its place alone.
+    let named: Vec<(usize, Option<&str>)> = rows
+        .iter()
+        .map(|row| (row.simulation, row.name.as_deref()))
+        .collect();
+    assert_eq!(named, [(0, Some("fine scan")), (1, None)]);
+    let table = plots_table(&rows);
+    let column = table
+        .columns
+        .iter()
+        .find(|column| column.name == "name")
+        .expect("a column name");
+    assert_eq!(
+        column.values,
+        Values::Strings(vec![Some("fine scan".to_string()), None])
     );
 }

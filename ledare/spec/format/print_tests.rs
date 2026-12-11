@@ -2096,7 +2096,14 @@ impl Maker {
             MessageField::none()
         };
         let mut names = Vec::new();
-        let named = (0..self.below(3))
+        // An activity's query's names but now and then, which its source
+        // doesn't take.
+        let count = if kind != 1 || self.chance(2) {
+            self.below(3)
+        } else {
+            0
+        };
+        let named = (0..count)
             .map(|_| {
                 let named = if self.chance(90) {
                     loop {
@@ -2917,8 +2924,8 @@ fn models_made_at_random_print_and_read_back() {
         "{with_points} specs taken with a points axis"
     );
     // Looks are taken and formatted, and some refused, as of a query of no
-    // source or of a keyword that its source doesn't take: 66 of 200 looks
-    // and 150 of 400 texts at this seed.
+    // source or of a keyword that its source doesn't take: 57 of 200 looks
+    // and 130 of 400 texts at this seed.
     assert!(
         (MODELS / 5..MODELS).contains(&looks_taken)
             && (2 * MODELS / 5..2 * MODELS).contains(&looks_formatted),

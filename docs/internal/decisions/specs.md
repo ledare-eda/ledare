@@ -3098,7 +3098,10 @@ field, so a comparison with a listing of this tool uses this tool
 (docs/internal/simulations.md, "Comparing pools across commits"). The
 StrongARM's decision threshold names its scans and the current DAC's transfer
 and transition their codes, and their pools compare with no request, plan or
-index that differs (proposals/looks.md, step 10). *Rejected:* a name in
+index that differs (proposals/looks.md, step 10). A look reads the names:
+`plots.arrow` gives each plot its simulation's name, and a query's `named` keeps
+the plots of the simulations so named ("A look's tables are a directory of Arrow
+IPC files, ...", below; proposals/looks.md, step 10). *Rejected:* a name in
 `ledare.sim.Simulation` (the compile program's input, which would then have to
 leave it out of the request by a rule of its own, of every PDK's program); a
 name in the deck, as a comment (every request of a named simulation would
@@ -5827,8 +5830,10 @@ test's conditions do, and `measure`, of a test's, keeps one of its measures by
 its label; and each may state `columns`, `window`, `keep_bias_point`, `seeds`,
 `named` and `doc` (proposals/looks.md, step 3).** The reader and the structure
 refuse a query of no source or of two, and a keyword that its source doesn't
-take, each saying what to write instead. A measure that a query simulates is
-`bench().<instance>`, named by its instance's name unless labelled, an
+take, each saying what to write instead, `named` of an activity's, whose
+simulations no type names (proposals/looks.md, step 10). A measure that a query
+simulates is `bench().<instance>`, named by its instance's name unless labelled,
+an
 `altered(bench().<instance>, testbench(...), <parameter> = ..., at = pvt(...))`
 or an instance written whole, each of the last two labelled, and any of them
 alone or as `monte_carlo(..., samples = n)`; no gradients' cases, which the
@@ -5969,18 +5974,26 @@ block that a column reads, among its type's probes; that a query that states
 columns has calls that run more than noise; and that its window, evaluated at
 the call's condition, is of the axis of each transient or AC analysis that it
 runs (round.rs); and of each query, that each of its `seeds` is a sample of a
-population of its calls. Of a query of the bias point, `keep_bias_point = True`,
-it holds none of the analyses' rules, as such a query reads the operating point
-that every simulation keeps, which holds more nets by a rule of its own, found
-by the stage's index's bindings, which only the tables read and hold ("A look's
-query of the bias point, ...", below; proposals/looks.md, step 6). What the
-round doesn't show the tables hold when they are written, each by the query's
-name: a test that the check before layout leaves to the check after it, as the
-StrongARM's `gradient`, which the round doesn't plan, a term or a window of what
-a search plans after its first stage, and a query of a variant whose round would
-draw. Of a query that simulates it plans the first round of the look's own pool
-on the schematic alike (`<name>_simulations_plan_0`'s simulations), which builds
-the block under test and plans, through each type's program, and solves nothing,
+population of its calls. Of a query's `named` (proposals/looks.md, step 10), it
+holds the names against the round's simulations of its calls, each by the name
+that its type gave it (`StageSimulation.name`), and the terms, the kinds and the
+window against those that the names keep, of a query of the bias point the names
+alone: a name that none has is refused, with the names that their types gave,
+where each call is planned in the round and none is of a type that searches (its
+description's `search`), as the first stage is then every stage. Of a query of
+the bias point, `keep_bias_point = True`, it holds none of the analyses' rules,
+as such a query reads the operating point that every simulation keeps, which
+holds more nets by a rule of its own, found by the stage's index's bindings,
+which only the tables read and hold ("A look's query of the bias point, ...",
+below; proposals/looks.md, step 6). What the round doesn't show the tables hold
+when they are written, each by the query's name: a test that the check before
+layout leaves to the check after it, as the StrongARM's `gradient`, which the
+round doesn't plan, a term or a window of what a search plans after its first
+stage, a name of a query of a search, which its later stages may have, as the
+StrongARM's `"fine scan"`, and a query of a variant whose round would draw. Of a
+query that simulates it plans the first round of the look's own pool on the
+schematic alike (`<name>_simulations_plan_0`'s simulations), which builds the
+block under test and plans, through each type's program, and solves nothing,
 where the round draws no layout, as the spec pool's, and holds its terms and its
 window to it as a test's query's: a term inside the block that its type doesn't
 probe is refused, as a look saves no net of its own before step 9 of the
@@ -5988,7 +6001,7 @@ proposal, which the refusal names, as the tables' does of such a term in any
 stage (`terms::unsaved`). `<name>_plan`, `manual`, lists each query's calls of
 the first round of the pool that it reads, the spec's or the look's own, after
 layout the extracted pool's, each with its id, its condition as written and as
-simulated, its seed and its first stage's simulations, their analyses and
+simulated, its seed and its first stage's simulations, their names, analyses and
 probes, and of the look's own pool, its sessions ("A query of a look's that
 simulates is planned in a pool of the look's own, ...", below), and solves
 nothing. Of an activity's query the check reads nothing of the electromigration
@@ -6090,27 +6103,28 @@ AC analysis's frequency, and a plot of neither, a DC sweep's or an operating
 point's, is exported whole. The action holds what the check can't, each by the
 query's name: a call that the pool didn't plan; a term that a call's simulation
 doesn't save, in any stage; a window of another axis than a plot's, or outside
-what a plot stored, with the range that it stored; and columns of calls that run
-noise alone. `named` is refused by name until step 10 builds it; a query of the
-bias point is built since step 6 ("A look's query of the bias point, ...",
-below), a query that simulates since step 8 ("A query of a look's that simulates
-is planned in a pool of the look's own, ...", below), and an activity's query
-since step 7 ("An activity's query reads the block's electromigration pool
-through what its first round publishes of its entries, ...", below). The action
-reads the look, the bench, the spec, the types' descriptions and a pool's block
-under test, the pool's last round's plan, each stage's index and simulations,
-its results' directories and its collected extractions, ordered after the
-removal of its stale results through the last plan, as every reader outside a
-pool is, and maps each plot as the runner's readers do: of the spec's pool, none
-of a look whose target reads no spec pool, of the look's own, each flag
-`--own-...`, none of a look that plans none, and of the electromigration pool,
-each flag `--electromigration-...`, but the extractions, which it has none of,
-with what its first round published of its entries, none of a look that reads no
-activity. The tables are the target's declared outputs, so a build that names
-the look with `--remote_download_outputs=toplevel` downloads them and no plot or
-session result of the pool where the tables' action is a hit of the remote cache
-or runs remotely, as leg 7 of the proposal's worked exploration showed against
-an HTTP remote cache (proposals/looks.md, step 5). Where the tables' action runs
+what a plot stored, with the range that it stored; a name of `named` that no
+simulation of the query's calls has, in any stage, below; and columns of calls
+that run noise alone. A query of the bias point is built since step 6 ("A look's
+query of the bias point, ...", below), a query that simulates since step 8 ("A
+query of a look's that simulates is planned in a pool of the look's own, ...",
+below), and an activity's query since step 7 ("An activity's query reads the
+block's electromigration pool through what its first round publishes of its
+entries, ...", below). The action reads the look, the bench, the spec, the
+types' descriptions and a pool's block under test, the pool's last round's plan,
+each stage's index and simulations, its results' directories and its collected
+extractions, ordered after the removal of its stale results through the last
+plan, as every reader outside a pool is, and maps each plot as the runner's
+readers do: of the spec's pool, none of a look whose target reads no spec pool,
+of the look's own, each flag `--own-...`, none of a look that plans none, and of
+the electromigration pool, each flag `--electromigration-...`, but the
+extractions, which it has none of, with what its first round published of its
+entries, none of a look that reads no activity. The tables are the target's
+declared outputs, so a build that names the look with
+`--remote_download_outputs=toplevel` downloads them and no plot or session
+result of the pool where the tables' action is a hit of the remote cache or runs
+remotely, as leg 7 of the proposal's worked exploration showed against an HTTP
+remote cache (proposals/looks.md, step 5). Where the tables' action runs
 locally, as a new or edited look's first build against a cache alone does, it
 reads the pool's results' directories, plots and sessions' results among them,
 and they arrive. It also downloads what any other action that runs locally
@@ -6129,6 +6143,34 @@ sessions and rows say where the call's data is); the window applied in the
 solver's request (it would give a type's extraction another plot than its own:
 proposals/looks.md, "Not proposed"); the walk of a result's fields in
 `spec_runner` (every spec pool would plan again at each edit of it).
+
+A plot's row holds, since step 10, the name that its simulation's type gave it,
+`name`, null where it gave none, as `stages::Simulated` gives it; a query's
+`named` keeps the plots of the simulations so named, of a query of the bias
+point their captures and their devices, of every stage, in any kind of query,
+and chooses nothing else: each call keeps its row of `calls.arrow` and its
+figures whatever the names keep of its plots, and a call of which they keep none
+has no row of `plots.arrow`; the rule of columns of calls that run noise alone
+is held to the simulations that they keep, where they keep any. A name that no
+simulation of the query's calls has, in any stage, is refused by the query's
+name, with the names that their types gave, which the look's check can't refuse
+of a search, whose later stages it doesn't plan (above). An activity's query
+takes no `named`, as no type names an activity's simulations. Its tests read a
+fixture's type that names its one simulation, `named_operating_point` of
+ledare/tests/scheduling_test, which no test of the fixture's spec measures, in
+the look's own pool of ledare/tests/look_test (`own`), whose session is the
+block's check's, as a name is in no request; and the StrongARM's fine scan of
+its decision threshold, the guide's `fine_scan`, `manual`
+(framework_tests/private/looks/guide), which reads the check's pool and
+simulates nothing (proposals/looks.md, step 10). *Rejected:* a call whose plots
+the names keep none of left out of `calls.arrow` (its figures were extracted of
+every one of its simulations, and a reader would lose the call that its query
+asked for); a name absent from the first round refused by the check of a query
+of a search (the StrongARM's `"fine scan"` is its second stage's); `named`
+planning fewer simulations (a type's call plans what it plans, and a look can't
+plan one simulation of a call: proposals/looks.md, "A look and its measurement
+type"); the library's operating point named, for a fixture (a name that says
+nothing of what the simulation is, in every block's stages' files).
 
 **A look's tables are read in Python with PyArrow, through
 `@ledare//ledare/spec/look:tables`, a public library that opens a look's

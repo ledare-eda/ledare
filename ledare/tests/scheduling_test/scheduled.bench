@@ -25,5 +25,13 @@ bench(
             currents = ["VA"],
             doc = "The current that 1 V drives through the resistor.",
         ),
+        "named_current": named_operating_point(
+            biased,
+            currents = ["VA"],
+            doc = """
+                The same current, of a type that names its simulation "biased", which no test
+                measures: a look's pool of its own plans it.
+            """,
+        ),
     },
 )

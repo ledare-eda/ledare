@@ -201,7 +201,9 @@ block under test, where it breaks the loop.
   program refuses an empty name and two simulations of one stage of one name. A
   name travels with the stage's simulations to their readers and is in no deck
   and no request, so naming a simulation, or renaming it, simulates nothing
-  again.
+  again. A look's query exports the plots of the simulations that it names,
+  `named = ["fine scan"]`, and a look's tables give each plot its simulation's
+  name ([looks.md](looks.md#names)).
 
 - **`extract`** gives the result from `results.sessions`, each simulation's
   `Result`s (`measurement_type.Result`, requiring `AnalysisResult.ground`) in

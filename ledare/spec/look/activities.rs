@@ -367,7 +367,7 @@ pub fn listing(chosen: &[ChosenActivity], round: &Round) -> String {
                 simulations.len(),
                 if simulations.len() == 1 { "" } else { "s" }
             ));
-            for (place, simulation) in simulations.iter().enumerate() {
+            for (place, (simulation, _)) in simulations.iter().enumerate() {
                 let analyses: Vec<String> = simulation.analyses.iter().map(analysis).collect();
                 out.push_str(&format!(
                     "      simulation {place}: {}\n",

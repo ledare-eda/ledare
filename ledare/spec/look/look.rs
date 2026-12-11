@@ -291,6 +291,7 @@ pub fn check(
                 selected.iter().filter(|asked| asked.own == own),
                 &round::Round::of(simulations),
                 window,
+                |asked, call| searches(&loaded, asked, call),
             ));
         }
     }
@@ -298,6 +299,32 @@ pub fn check(
         return Ok(rendered_faults(walk.left, look, bench, spec));
     }
     Err(rendered_faults(faults, look, bench, spec))
+}
+
+/// Whether `call` of `asked`, its measure's instance of `loaded`'s bench,
+/// is of a type that searches, whose later stages its first round doesn't
+/// show; so too where its type isn't found, which the planner refuses.
+fn searches(loaded: &Loaded, asked: &calls::Chosen, call: &calls::Call) -> bool {
+    asked
+        .test
+        .measures
+        .iter()
+        .find(|found| found.name == call.measure)
+        .and_then(|found| found.instance.as_option())
+        .and_then(|instance| {
+            loaded
+                .bench
+                .measurements
+                .iter()
+                .find(|found| found.name == instance.name)
+        })
+        .and_then(|instance| {
+            loaded
+                .types
+                .iter()
+                .find(|found| found.name == instance.r#type.name)
+        })
+        .is_none_or(|found| found.search)
 }
 
 /// `bench`, `spec` and `block` loaded and `look` read and checked by the

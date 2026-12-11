@@ -1,0 +1,17 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "fine_scan": query(
+            test = "systematic_offset",
+            where = corners("ss") * temperatures(125) * sweep("common_mode", q("0.8 1")),
+            columns = [v("clk"), v("inp"), v("inn"), v("outp"), v("outn")],
+            named = ["fine scan"],
+            doc = """
+                The fine scan of the decision threshold's search at ss, 125 degC and a common mode
+                of 0.8 of the supply: the cycles about the coarse scan's bracket.
+            """,
+        ),
+    },
+)

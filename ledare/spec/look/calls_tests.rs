@@ -207,7 +207,12 @@ fn held_of(keywords: &str, round: &StageSimulations, window: Option<Window>) -> 
         "where = temperatures(40), measure = \"nominal\", {keywords}"
     ));
     chosen_with(&look, false, |chosen| {
-        messages(held(chosen, &Round::of(round), |_, _| Ok(window)))
+        messages(held(
+            chosen,
+            &Round::of(round),
+            |_, _| Ok(window),
+            |_, _| false,
+        ))
     })
     .0
 }
@@ -272,6 +277,131 @@ fn a_first_round_holds_nothing_of_a_query_of_the_bias_point() {
         [
             "query q: call keyed/1/nominal/0's simulation 0 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates can save it (proposals/looks.md, step 9)"
         ]
+    );
+}
+
+/// A first round of the call `keyed/1/nominal/0`, of a transient that
+/// probes `DUT/tail`, named `tran`, and an operating point that probes
+/// nothing, named `op`.
+fn named_round(tran: Option<&str>, op: Option<&str>) -> StageSimulations {
+    let mut round = round_of(
+        vec![analysis(analysis::Kind::Tran(Default::default()))],
+        &["DUT/tail"],
+    );
+    let mut second = round.simulations[0].clone();
+    second.simulation = Simulation {
+        analyses: vec![analysis(analysis::Kind::Op(Default::default()))],
+        ..Default::default()
+    }
+    .into();
+    second.name = op.unwrap_or_default().to_string();
+    round.simulations[0].name = tran.unwrap_or_default().to_string();
+    round.simulations.push(second);
+    round
+}
+
+/// The faults that `round` shows of a query of `keywords` of the call
+/// `keyed/1/nominal/0`, of a type that searches where `search`.
+fn held_named(keywords: &str, round: &StageSimulations, search: bool) -> Vec<String> {
+    let look = query(&format!(
+        "where = temperatures(40), measure = \"nominal\", {keywords}"
+    ));
+    chosen_with(&look, false, |chosen| {
+        messages(held(
+            chosen,
+            &Round::of(round),
+            |_, _| Ok(None),
+            |_, _| search,
+        ))
+    })
+    .0
+}
+
+#[test]
+fn a_first_round_holds_a_querys_names_and_what_they_keep() {
+    let round = named_round(Some("fine scan"), Some("settled"));
+    // The names keep the transient, which saves the term, and leave out the
+    // operating point, which doesn't.
+    assert!(
+        held_named(
+            "columns = [v(\"DUT/tail\")], named = [\"fine scan\"]",
+            &round,
+            false
+        )
+        .is_empty()
+    );
+    assert_eq!(
+        held_named("columns = [v(\"DUT/tail\")]", &round, false),
+        [
+            "query q: call keyed/1/nominal/0's simulation 1 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates can save it (proposals/looks.md, step 9)"
+        ]
+    );
+    assert_eq!(
+        held_named(
+            "columns = [v(\"DUT/tail\")], named = [\"settled\"]",
+            &round,
+            false
+        ),
+        [
+            "query q: call keyed/1/nominal/0's simulation 1 of stage 0 saves no v(DUT/tail): its type probes none; a query that simulates can save it (proposals/looks.md, step 9)"
+        ]
+    );
+    // A name that no simulation has is refused where the first stage is
+    // every stage, and left to the tables of a search, whose later stages
+    // may have it.
+    assert_eq!(
+        held_named("named = [\"coarse scan\"]", &round, false),
+        [
+            "query q: no simulation of its calls is named \"coarse scan\": their types name \"fine scan\", \"settled\""
+        ]
+    );
+    assert!(held_named("named = [\"coarse scan\"]", &round, true).is_empty());
+    assert_eq!(
+        held_named(
+            "named = [\"coarse scan\", \"settled\", \"x\"]",
+            &named_round(None, Some("settled")),
+            false
+        ),
+        [
+            "query q: no simulation of its calls is named any of \"coarse scan\", \"x\": their types name \"settled\""
+        ]
+    );
+    assert_eq!(
+        held_named("named = [\"x\"]", &named_round(None, None), false),
+        [
+            "query q: no simulation of its calls is named \"x\": their types name none of their simulations, which are known by their place alone"
+        ]
+    );
+    // Of the bias point too, whose captures the names choose.
+    assert_eq!(
+        held_named(
+            "keep_bias_point = True, named = [\"x\"]",
+            &named_round(None, None),
+            false
+        ),
+        [
+            "query q: no simulation of its calls is named \"x\": their types name none of their simulations, which are known by their place alone"
+        ]
+    );
+    // The plan's listing names each simulation that its type named.
+    let (listed, _) = chosen_with(
+        &query("where = temperatures(40), measure = \"nominal\""),
+        false,
+        |chosen| {
+            listing(
+                chosen,
+                &Round::of(&named_round(Some("fine scan"), None)),
+                "schematic",
+            )
+        },
+    );
+    assert!(
+        listed.ends_with(
+            "      simulation 0 named \"fine scan\": tran to unset in steps of unset; probes DUT/tail
+      simulation 1: op; probes none
+"
+        ),
+        "{listed}"
     );
 }
 
@@ -377,7 +507,12 @@ fn own_round(probes: &[&str]) -> StageSimulations {
 fn a_query_that_simulates_reads_what_its_type_saves_until_step_9() {
     let look = simulating("simulate = [bench().current], columns = [v(\"DUT/tail\")]");
     let (held_faults, _) = chosen_with(&look, false, |chosen| {
-        messages(held(chosen, &Round::of(&own_round(&[])), |_, _| Ok(None)))
+        messages(held(
+            chosen,
+            &Round::of(&own_round(&[])),
+            |_, _| Ok(None),
+            |_, _| false,
+        ))
     });
     assert_eq!(
         held_faults,
@@ -390,6 +525,7 @@ fn a_query_that_simulates_reads_what_its_type_saves_until_step_9() {
             chosen,
             &Round::of(&own_round(&["DUT/tail"])),
             |_, _| Ok(None),
+            |_, _| false,
         ))
     });
     assert!(held_faults.is_empty(), "{held_faults:?}");
@@ -399,7 +535,12 @@ fn a_query_that_simulates_reads_what_its_type_saves_until_step_9() {
         "simulate = [bench().current], columns = [v(\"DUT/tail\")], keep_bias_point = True",
     );
     let (held_faults, _) = chosen_with(&bias, false, |chosen| {
-        messages(held(chosen, &Round::of(&own_round(&[])), |_, _| Ok(None)))
+        messages(held(
+            chosen,
+            &Round::of(&own_round(&[])),
+            |_, _| Ok(None),
+            |_, _| false,
+        ))
     });
     assert!(held_faults.is_empty(), "{held_faults:?}");
     let (listed, _) = chosen_with(&look, false, |chosen| {

@@ -88,6 +88,12 @@ impl Structure {
                 format!("query {name} reads an activity, whose calls are of no Monte Carlo population, whose samples seeds keep"),
             );
         }
+        if !asked.named.is_empty() && source == "activity" {
+            self.error(
+                place,
+                format!("query {name} reads an activity, whose simulations have no names that named keeps"),
+            );
+        }
         for (keyword, found) in [
             ("where", asked.r#where.as_option()),
             ("conditions", asked.conditions.as_option()),

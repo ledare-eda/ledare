@@ -65,6 +65,41 @@ ledare_look(
     reads = ["spec"],
 )
 
+# One scan of a search, by the name that its type gave its simulation,
+# `named` (proposals/looks.md, step 10): the decision threshold's fine scan,
+# its second stage, which the check's first round doesn't plan, so that the
+# tables hold the name.
+ledare_look(
+    name = "fine_scan",
+    src = "fine_scan.look",
+    block = "//blocks/strongarm",
+    pdk = "gf180mcuD",
+    reads = ["spec"],
+)
+
+# Its tables hold the one call and the fine scan's transient alone, by its
+# name, and the call's figures, read by the plots' package's dumps. `manual`,
+# as the tables build the StrongARM's spec pool; with the block's check built,
+# they run no simulation, and seconds.
+py_test(
+    name = "fine_scan_tables_test",
+    size = "small",
+    srcs = ["fine_scan_tables_test.py"],
+    args = [
+        "$(rlocationpath :fine_scan)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":fine_scan",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    tags = ["manual"],
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 # A pool of the look's own (proposals/looks.md, step 8): the decisions at a
 # temperature that the check doesn't run, and one Monte Carlo sample of the
 # offset, which `seeds` plan alone. Its check plans the pool's first round,
@@ -100,6 +135,7 @@ py_test(
         for example in [
             ":activity.look",
             ":bias.look",
+            ":fine_scan.look",
             ":own.look",
             ":sample.look",
             ":second_period.look",
@@ -111,6 +147,7 @@ py_test(
     data = [
         ":activity.look",
         ":bias.look",
+        ":fine_scan.look",
         ":own.look",
         ":sample.look",
         ":second_period.look",

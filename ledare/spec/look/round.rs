@@ -11,9 +11,17 @@
 //! digest, and whether the block's spec pool of the same netlist plans it
 //! too, which `<name>_plan` lists.
 //!
+//! Of a query's `named` (proposals/looks.md, step 10), the round holds the
+//! names against its calls' simulations of the first stage, each by the
+//! name that its type gave it, and the terms, the kinds and the window
+//! against those that the names keep: a name that none has is refused where
+//! each call is planned in the round and of a type that doesn't search, as
+//! then the first stage is every stage.
+//!
 //! A call that the round doesn't plan, of a test that the check before
 //! layout leaves to the check after it, is held when the tables are
-//! written, and so is what a search plans after its first stage.
+//! written, and so is what a search plans after its first stage, a name
+//! that only a later stage has among it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -28,57 +36,87 @@ use spec_runner::compile::{Analysis, Simulation};
 use spec_runner::stages::role;
 
 use crate::Fault;
-use crate::calls::{Chosen, shown};
+use crate::calls::{Call, Chosen, shown};
 use crate::terms::{Window, terms, unsaved};
 
 /// A first round's simulations, by the call that planned them, each with
-/// its place among its call's.
+/// its place among its call's and the name that its type gave it, none
+/// where it gave none.
 pub struct Round<'r> {
-    by_call: BTreeMap<&'r str, Vec<&'r Simulation>>,
+    by_call: BTreeMap<&'r str, Vec<(&'r Simulation, Option<&'r str>)>>,
 }
 
 impl<'r> Round<'r> {
     /// The round of `simulations`, its stage's file.
     pub fn of(simulations: &'r StageSimulations) -> Round<'r> {
-        let mut by_call: BTreeMap<&str, Vec<&Simulation>> = BTreeMap::new();
+        let mut by_call: BTreeMap<&str, Vec<(&Simulation, Option<&str>)>> = BTreeMap::new();
         for planned in &simulations.simulations {
             let StageSimulation {
                 invocation,
                 simulation,
+                name,
                 ..
             } = planned;
             if let Some(simulation) = simulation.as_option() {
+                let name = Some(name.as_str()).filter(|name| !name.is_empty());
                 by_call
                     .entry(invocation.as_str())
                     .or_default()
-                    .push(simulation);
+                    .push((simulation, name));
             }
         }
         Round { by_call }
     }
 
-    /// The simulations that the call `id` planned, in their order; none of
-    /// a call that the round doesn't plan.
-    pub fn of_call(&self, id: &str) -> Option<&[&'r Simulation]> {
+    /// The simulations that the call `id` planned, in their order, each
+    /// with its name; none of a call that the round doesn't plan.
+    pub fn of_call(&self, id: &str) -> Option<&[(&'r Simulation, Option<&'r str>)]> {
         self.by_call.get(id).map(Vec::as_slice)
     }
 }
 
+/// `names` as a message lists them, each quoted, or `none`.
+fn quoted<'n>(names: impl IntoIterator<Item = &'n str>) -> String {
+    let quoted: Vec<String> = names
+        .into_iter()
+        .map(|name| format!("\"{name}\""))
+        .collect();
+    if quoted.is_empty() {
+        "none".to_string()
+    } else {
+        quoted.join(", ")
+    }
+}
+
+/// Whether `named`, a query's names, keeps a simulation of the name `name`:
+/// every one where it names none.
+pub fn kept(named: &[String], name: Option<&str>) -> bool {
+    named.is_empty() || name.is_some_and(|name| named.iter().any(|found| found == name))
+}
+
 /// Each fault of `chosen`'s queries that `round`, the first planning round
 /// of the pool that they read on the schematic, the spec's or the look's
-/// own, shows: a term inside the block that a call's simulation doesn't
-/// save, columns of calls that run noise alone, and a window of another
-/// axis than a call's analysis's, each at its query; a query's window at a
-/// call's condition as `window` gives it. Of a query of the bias point,
-/// none, as it reads no analysis's plot.
+/// own, shows: a name of `named` that no simulation of its calls has, where
+/// each is planned in the round and none of a type that `searches`; and of
+/// the simulations that `named` keeps, a term inside the block that a
+/// call's simulation doesn't save, columns of calls that run noise alone,
+/// and a window of another axis than a call's analysis's, each at its
+/// query; a query's window at a call's condition as `window` gives it. Of a
+/// query of the bias point, none of an analysis's rules, as it reads no
+/// analysis's plot.
 pub fn held<'c, 'l: 'c>(
     chosen: impl IntoIterator<Item = &'c Chosen<'l>>,
     round: &Round,
     window: impl Fn(&Query, &Condition) -> Result<Option<Window>, String>,
+    searches: impl Fn(&Chosen, &Call) -> bool,
 ) -> Vec<Fault> {
     let mut faults = Vec::new();
     for asked in chosen {
         let query = asked.query;
+        let named: Vec<String> = query.named.iter().map(|found| found.name.clone()).collect();
+        if let Some(missing) = unnamed(asked, round, &named, &searches) {
+            faults.push((At::of(&query.place), missing));
+        }
         // A query of the bias point reads the operating point that every
         // simulation keeps, which holds more nets than an analysis's plot,
         // by a rule of its own, found by the stage's index's bindings,
@@ -99,12 +137,23 @@ pub fn held<'c, 'l: 'c>(
             let Some(simulations) = round.of_call(&call.id) else {
                 continue;
             };
+            // Of the simulations that the names keep, each by its place
+            // among the call's.
+            let simulations: Vec<(usize, &Simulation)> = simulations
+                .iter()
+                .enumerate()
+                .filter(|(_, (_, name))| kept(&named, *name))
+                .map(|(position, (simulation, _))| (position, *simulation))
+                .collect();
             let roles: Vec<&str> = simulations
                 .iter()
-                .flat_map(|simulation| simulation.analyses.iter())
+                .flat_map(|(_, simulation)| simulation.analyses.iter())
                 .filter_map(|analysis| role(analysis).ok())
                 .collect();
-            if !columns.is_empty() && roles.iter().all(|found| *found == "noise") {
+            if !columns.is_empty()
+                && !roles.is_empty()
+                && roles.iter().all(|found| *found == "noise")
+            {
                 fault(
                     "noise".to_string(),
                     format!(
@@ -114,7 +163,7 @@ pub fn held<'c, 'l: 'c>(
                 );
                 continue;
             }
-            for (position, simulation) in simulations.iter().enumerate() {
+            for (position, simulation) in &simulations {
                 let reads = simulation
                     .analyses
                     .iter()
@@ -168,6 +217,58 @@ pub fn held<'c, 'l: 'c>(
         }
     }
     faults
+}
+
+/// Why `asked`'s names, `named`, aren't each a name of a simulation of its
+/// calls that `round` plans; none where each is, and where a call isn't
+/// planned in the round or `searches`, whose later stages may have it,
+/// which the tables hold.
+fn unnamed(
+    asked: &Chosen,
+    round: &Round,
+    named: &[String],
+    searches: &impl Fn(&Chosen, &Call) -> bool,
+) -> Option<String> {
+    if named.is_empty() || asked.calls.is_empty() {
+        return None;
+    }
+    let mut names: Vec<&str> = Vec::new();
+    for call in &asked.calls {
+        let simulations = round.of_call(&call.id)?;
+        if searches(asked, call) {
+            return None;
+        }
+        for name in simulations.iter().filter_map(|(_, name)| *name) {
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+    }
+    let missing: Vec<&str> = named
+        .iter()
+        .map(String::as_str)
+        .filter(|name| !names.contains(name))
+        .collect();
+    (!missing.is_empty()).then(|| refused_names(&asked.query.name, &missing, &names))
+}
+
+/// The refusal of query `query`'s names `missing`, which no simulation of
+/// its calls has, of which its calls' types named `names`.
+pub fn refused_names(query: &str, missing: &[&str], names: &[&str]) -> String {
+    let (simulation, missing) = match missing {
+        [one] => ("no simulation of its calls is named", format!("\"{one}\"")),
+        _ => (
+            "no simulation of its calls is named any of",
+            quoted(missing.iter().copied()),
+        ),
+    };
+    let named = if names.is_empty() {
+        "their types name none of their simulations, which are known by their place alone"
+            .to_string()
+    } else {
+        format!("their types name {}", quoted(names.iter().copied()))
+    };
+    format!("query {query}: {simulation} {missing}: {named}")
 }
 
 /// A quantity as a line writes it.
@@ -264,15 +365,16 @@ pub fn listing<'c, 'l: 'c>(
                 simulations.len(),
                 if simulations.len() == 1 { "" } else { "s" }
             ));
-            for (place, simulation) in simulations.iter().enumerate() {
+            for (place, (simulation, name)) in simulations.iter().enumerate() {
                 let analyses: Vec<String> = simulation.analyses.iter().map(analysis).collect();
                 let probes = if simulation.probes.is_empty() {
                     "none".to_string()
                 } else {
                     simulation.probes.join(", ")
                 };
+                let named = name.map_or_else(String::new, |name| format!(" named \"{name}\""));
                 out.push_str(&format!(
-                    "      simulation {place}: {}; probes {probes}\n",
+                    "      simulation {place}{named}: {}; probes {probes}\n",
                     analyses.join(", then ")
                 ));
             }

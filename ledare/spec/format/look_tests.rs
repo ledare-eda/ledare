@@ -333,6 +333,29 @@ fn a_query_states_one_source_and_the_keywords_that_its_source_takes() {
         ]
     );
     assert_eq!(
+        read_refusals(&of_one(
+            "query(activity = \"swinging\", named = [\"code 3\"])"
+        )),
+        [
+            "look:3:43: named keeps the simulations that a measurement type named, and an activity's simulations have no names: leave it out"
+        ]
+    );
+    // The structure refuses it of a model that no reader made.
+    let mut model = read_look(&of_one("query(activity = \"swinging\")")).expect("the look reads");
+    model.queries[0].named = read_look(&of_one("query(test = \"response\", named = [\"code 3\"])"))
+        .expect("the look reads")
+        .queries[0]
+        .named
+        .clone();
+    let refusals: Vec<String> = crate::structure::look(&model)
+        .iter()
+        .map(|found| found.message.clone())
+        .collect();
+    assert_eq!(
+        refusals,
+        ["query q reads an activity, whose simulations have no names that named keeps"]
+    );
+    assert_eq!(
         read_refusals("look(queries = {})\n"),
         [
             "look:1:16: a look has one query or more, as queries = {\"slow\": query(test = \"decisions\", ...)}"
