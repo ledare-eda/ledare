@@ -7,7 +7,8 @@
 //! - `--fixes`: built through the real `spec_runner::evaluation::Evaluation`,
 //!   `fill::view` and `html::render` pipeline, exercising merged conditions,
 //!   logarithmic-unit lines (dBV), spec formulas (keyed `weights` and `k = 4`),
-//!   and unevaluable expressions.
+//!   unevaluable expressions, and geometric statistics of linear samples, of
+//!   samples in dB and of levels.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -434,6 +435,15 @@ spec(
                 at_most(worst(3 * sigma(m.outputs.low)), q("2 V"), label = "high_mv_ulps"),
             ],
         ),
+        "geometric": test(
+            measures = [m := monte_carlo(bench().gain, samples = 3)],
+            expect = [
+                at_most(geometric_sigma(m.gain) ** 3, 2, label = "gain_factor"),
+                at_least(geometric_mean(m.high), q("100 mV"), label = "high_mean"),
+                at_most(geometric_sigma(amplitude_db(m.gain)) ** 3, q("8 dB"), label = "gain_3sigma"),
+                at_least(geometric_mean(to(m.high, "dBV")), q("-30 dBV"), label = "high_dbv"),
+            ],
+        ),
     },
 )
 "#;
@@ -752,6 +762,14 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
             probe_outcome(&pool, 2.0, 1.0, &[], out),
         );
     }
+    // Geometric statistics: gains of 1.9, 2 and 2.1 V/V, and highs of 0.2,
+    // 0.4 and 0.6 V, whose geometric mean is 0.3634 V.
+    for (s, (gain, high)) in [(1.9, 0.2), (2.0, 0.4), (2.1, 0.6)].into_iter().enumerate() {
+        add(
+            format!("geometric/0/m/{s}"),
+            probe_outcome(&pool, gain, high, &[], &[]),
+        );
+    }
     let extracted_bytes = responses.encode_to_vec();
 
     // Run real spec_runner Evaluation for all 9 tests (including `unreadable`,
@@ -826,6 +844,7 @@ fn build_fixes_view(descriptors: FileDescriptorSet) -> proto::BenchView {
         "empty_key",
         "tiny_spread",
         "scaled_ulps",
+        "geometric",
     ] {
         let spec_test = loaded_spec
             .spec

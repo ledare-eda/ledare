@@ -1009,3 +1009,131 @@ fn a_limit_of_no_size_is_relative_to_its_dimensions_normative_unit() {
     let percent = recorded(of("e", 1.0, "%").at_most(&q(0.0, "%")));
     assert_eq!(percent.relative_margin, -0.01);
 }
+
+fn geometric(estimate: f64, lower: f64, upper: f64, unit: &str, spread: bool) -> Statistic {
+    Statistic {
+        geometric: true,
+        spread,
+        ..statistic(estimate, lower, upper, unit)
+    }
+}
+
+/// A geometric statistic is held as any value: one in dB or a level, which
+/// no arithmetic statistic is, too; a factor, a geometric sigma, records no
+/// relative margin, as a factor of 1 is no spread; and its record says that
+/// it is geometric.
+#[test]
+fn a_geometric_statistic_is_recorded_and_says_so() {
+    let factor = recorded(
+        of_statistic("gain_3sigma", geometric(0.2, 0.18, 0.24, "dB", true)).at_most(&q(0.3, "dB")),
+    );
+    assert_eq!((factor.value, factor.unit.as_str()), (0.24, "dB"));
+    assert!(factor.passed && factor.no_relative_margin);
+    assert!(factor.sampled.as_option().unwrap().geometric);
+    let linear = recorded(
+        of_statistic("match", geometric(1.01, 1.008, 1.013, "1", true)).at_most(&q(1.05, "1")),
+    );
+    assert!(linear.no_relative_margin && linear.relative_margin == 0.0);
+    assert!((linear.margin - (1.05 - 1.013)).abs() < 1e-15);
+    // A factor in `1` held to a limit in `%` is converted as any value.
+    let percent = recorded(
+        of_statistic("match", geometric(1.01, 1.008, 1.013, "1", true)).at_most(&q(105.0, "%")),
+    );
+    assert!((percent.value - 101.3).abs() < 1e-12 && percent.no_relative_margin);
+    // A geometric mean of linear samples records a relative margin, as its
+    // unit has a zero; one of levels, none, as any level.
+    let mean = recorded(
+        of_statistic("current", geometric(2e-6, 1.9e-6, 2.1e-6, "A", false))
+            .at_least(&q(1.0, "uA")),
+    );
+    assert!(!mean.no_relative_margin && mean.relative_margin > 0.0);
+    assert!(mean.sampled.as_option().unwrap().geometric);
+    let level = recorded(
+        of_statistic("level", geometric(-10.0, -10.2, -9.8, "dBm", false))
+            .at_least(&q(-12.0, "dBm")),
+    );
+    assert!(level.no_relative_margin && level.passed);
+    // An arithmetic statistic records none of it.
+    let plain =
+        recorded(of_statistic("spread", spread(1.0, 0.8, 1.3, "mV")).at_most(&q(2.0, "mV")));
+    assert!(!plain.sampled.as_option().unwrap().geometric);
+    // A statistic in dB that isn't geometric is refused, as before.
+    assert!(
+        of_value(stated(
+            "made",
+            Given::Statistic(spread(1.0, 0.5, 2.0, "dB")),
+            none()
+        ))
+        .contains("no statistic is in dB")
+    );
+}
+
+/// A geometric spread holds no guideline, of either kind.
+#[test]
+fn a_geometric_spread_holds_no_guideline() {
+    for holds in [Holds::RESISTOR_SIZE, Holds::SUPPLY_WIRING] {
+        let why = of_value(stated(
+            "mismatch",
+            Given::Statistic(geometric(1.01, 1.008, 1.013, "1", true)),
+            holding(holds),
+        ));
+        assert!(
+            why.starts_with(&format!(
+                "mismatch: a geometric spread, geometric_sigma(...), holds no guideline (holds={})",
+                holds.proto_name()
+            )),
+            "{why}"
+        );
+    }
+}
+
+/// A geometric statistic's samples spread or don't in their logarithms: the
+/// test is the same of a factor near 1, a value near 0 dB, and levels
+/// against any reference, whose sizes say nothing of the samples' spread.
+#[test]
+fn a_geometric_statistics_samples_spread_in_their_logarithms() {
+    let dont = |statistic: Statistic, limit: Quantity| {
+        let refused = of_statistic("figure", statistic)
+            .at_most(&limit)
+            .unwrap()
+            .record();
+        assert!(
+            refused
+                .as_ref()
+                .is_err_and(|e| e.0.contains("samples don't spread")),
+            "{refused:?}"
+        );
+    };
+    let spread = |statistic: Statistic, limit: Quantity| {
+        recorded(of_statistic("figure", statistic).at_most(&limit));
+    };
+    // A factor of exactly 1, and one that rounding leaves above it.
+    dont(geometric(1.0, 1.0, 1.0, "1", true), q(1.05, "1"));
+    let next = f64::from_bits(1.0f64.to_bits() + 1);
+    dont(geometric(next, 1.0, next, "1", true), q(1.05, "1"));
+    // A factor in dB of rounding, about 0 dB, and a mean of levels that
+    // rounding spreads, at -100 dBm or -130 dBW alike.
+    dont(geometric(1e-15, 0.0, 2e-15, "dB", true), q(0.3, "dB"));
+    for (level, unit) in [(-100.0f64, "dBm"), (-130.0, "dBW")] {
+        let ulp = f64::from_bits((-level).to_bits() + 1) + level;
+        dont(
+            geometric(level, level, level + ulp, unit, false),
+            q(0.0, unit),
+        );
+    }
+    // A mean of linear samples that rounding spreads, at any scale.
+    for size in [1e-12f64, 1.0, 1e6] {
+        let next = f64::from_bits(size.to_bits() + 1);
+        dont(geometric(size, size, next, "A", false), q(2.0 * size, "A"));
+    }
+    // A spread of a part in a million is a spread, of a factor and of dB.
+    spread(
+        geometric(1.000_001, 1.000_000_8, 1.000_001_3, "1", true),
+        q(1.05, "1"),
+    );
+    spread(geometric(1e-5, 0.8e-5, 1.3e-5, "dB", true), q(0.3, "dB"));
+    spread(
+        geometric(-100.0, -100.000_01, -99.999_99, "dBm", false),
+        q(0.0, "dBm"),
+    );
+}

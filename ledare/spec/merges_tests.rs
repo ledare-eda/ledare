@@ -8,7 +8,7 @@
 
 use lvs_report_rust_proto::ledare::LvsReport;
 use measurement_rust_proto::ledare::{
-    CollectionReduction, Condition, Every, EveryMember, ReductionKind,
+    CollectionReduction, Condition, Every, EveryMember, ReductionKind, Sampled,
 };
 use spec_report_rust_proto::ledare::spec_report::Netlist;
 use spec_report_rust_proto::ledare::{ChildForm, TestError, child_form};
@@ -613,4 +613,51 @@ fn shards_of_different_postlayout_subsets_are_refused() {
         merge(&[first, diff_subset]).unwrap_err().to_string(),
         "cannot combine shards with different post-layout subsets"
     );
+}
+
+#[test]
+fn a_merge_keeps_a_geometric_statistics_record_through_a_conversion() {
+    // A factor, a geometric sigma's three sigma, typed in %: one shard
+    // records it in 1, the other in %, each marked geometric and with no
+    // relative margin, as a factor of 1 is no spread. Their merge records
+    // both in %, its estimate converted too, as a whole run's summary does.
+    let factor = |corner: &str, unit: &str, scale: f64, value: f64| Measurement {
+        label: "match_3sigma".to_owned(),
+        unit: unit.to_owned(),
+        typed_unit: "%".to_owned(),
+        value: value * scale,
+        margin: (1.05 - value) * scale,
+        limit: MessageField::some(expectations::limits::at_most(1.05 * scale)),
+        passed: value <= 1.05,
+        sampled: MessageField::some(Sampled {
+            estimate: (value - 0.01) * scale,
+            samples: 30,
+            confidence: 0.95,
+            geometric: true,
+            ..Default::default()
+        }),
+        ..gain(corner, 0.0, None)
+    };
+    let shards = [
+        shard(vec![factor("ss", "1", 1.0, 1.04)]),
+        shard(vec![factor("ff", "%", 100.0, 1.07)]),
+    ];
+    let merged = merged_one(&shards);
+    assert_eq!(merged.errors, Vec::new());
+    for measurement in &merged.measurements {
+        assert_eq!(measurement.unit, "%");
+        assert!(measurement.no_relative_margin);
+        assert!(measurement.sampled.as_option().is_some_and(|s| s.geometric));
+    }
+    let first = &merged.measurements[0];
+    assert!((first.value - 104.0).abs() < 1e-9 && (first.sampled.estimate - 103.0).abs() < 1e-9);
+    let mut whole = shard(vec![
+        factor("ss", "1", 1.0, 1.04),
+        factor("ff", "%", 100.0, 1.07),
+    ]);
+    summarize(&mut whole).unwrap();
+    assert_eq!(merged.measurements, whole.measurements);
+    assert_eq!(merged.expectations, whole.expectations);
+    // Ranked by its margin, the failing one is the worst.
+    assert_eq!(corner(&merged.expectations[0].worst), "ff");
 }

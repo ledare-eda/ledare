@@ -138,11 +138,12 @@ pub struct Statistic {
 }
 
 /// Every statistic that a spec's expressions may hold: of Monte Carlo
-/// samples, their standard deviation and mean, each checked by its
-/// confidence bound (decisions/specs.md, "Monte Carlo statistics"); of the
-/// gradients' cases, the figure's worst change per unit of a gradient of
-/// threshold, in V/m, and of current factor, in %/mm, over the gradient's
-/// direction, each polarity's summed (gradients.rs, `Sensitivity::worst`).
+/// samples, their standard deviation and mean, and their logarithms', the
+/// geometric statistics, each checked by its confidence bound
+/// (decisions/specs.md, "Monte Carlo statistics"); of the gradients' cases,
+/// the figure's worst change per unit of a gradient of threshold, in V/m,
+/// and of current factor, in %/mm, over the gradient's direction, each
+/// polarity's summed (gradients.rs, `Sensitivity::worst`).
 pub const STATISTICS: &[Statistic] = &[
     Statistic {
         name: "sigma",
@@ -151,6 +152,16 @@ pub const STATISTICS: &[Statistic] = &[
     },
     Statistic {
         name: "mean",
+        population: Population::MonteCarlo,
+        per: None,
+    },
+    Statistic {
+        name: bounds::GEOMETRIC_SIGMA,
+        population: Population::MonteCarlo,
+        per: None,
+    },
+    Statistic {
+        name: bounds::GEOMETRIC_MEAN,
         population: Population::MonteCarlo,
         per: None,
     },

@@ -100,6 +100,23 @@ and #389 built, both closed unmerged.
   table of the two columns but for the statistics' two rows, which step 7 adds.
   No checked-in spec computes a spread by ratio, none changes, and nothing
   re-simulates.
+- **Step 7, `geometric_mean` and `geometric_sigma`**: the statistics of the
+  samples' logarithms in the core, the checker and the runner, past step 4's
+  gate on samples in dB and levels, which refuses their kinds alike
+  (`bounds::statistic_unit`); of levels against two references in the first's
+  unit, as levels compose. Each is an estimate of a kind of its own, whose
+  arithmetic is a list, a geometric sigma's power by a positive number, in the
+  checker (spec_format's `estimates`) and the core (`Estimate::raised`), every
+  other step refused in words that end with the list
+  (`bounds::GEOMETRIC_TAKES`), the checker's before it types units. Samples
+  spread or don't by their bounds' logarithms. A factor records no relative
+  margin and holds no guideline, and a statistic and its record say that it is
+  geometric (`Statistic.geometric`, `Sampled.geometric`). The verification view
+  draws the samples on a logarithmic axis, or in steps of dB, with the factor
+  either side of the geometric mean by ratio. Python's statistics compute
+  neither; the extension gives both to the test that holds them to numpy and
+  scipy. No checked-in spec uses them, no report changes, and nothing
+  re-simulates.
 
 A spec is where a user has to trust Ledare most: a check that means something
 other than what its writer believes can pass a design that fails on silicon.

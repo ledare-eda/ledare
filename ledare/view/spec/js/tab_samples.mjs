@@ -59,6 +59,26 @@ export function hasSampleView(cell, found) {
   return !found.e && !found.nt && found.v.length > 0;
 }
 
+// Whether the line's statistic is a geometric one (`found.g`, results.rs's
+// `Samples.geometric`): 1 of linear samples, drawn on a logarithmic axis, 2
+// of samples in dB or levels, drawn in equal steps of dB.
+const geometricOf = (found) => (found && found.g) || 0;
+
+// Words of a geometric line's figures beside an arithmetic one's.
+const meanWord = (found) => (geometricOf(found) ? "geometric mean" : "mean");
+const sigmaWord = (found) => (geometricOf(found) ? "geometric σ" : "σ");
+
+// The moments of `values` as the line's statistic reads them: of a
+// geometric one of linear samples (`g` 1), the exponentials of their
+// logarithms' mean and standard deviation, a factor, none of a sample that
+// isn't positive; else their mean and standard deviation.
+function momentsOf(values, g) {
+  if (g !== 1) return meanSigma(values);
+  if (!values.every((v) => v > 0)) return [NaN, NaN];
+  const [mean, sigma] = meanSigma(values.map(Math.log));
+  return [Math.exp(mean), Math.exp(sigma)];
+}
+
 // Sample mean and sample standard deviation of `values`.
 function meanSigma(values) {
   const n = values.length;
@@ -325,6 +345,109 @@ export function spreadDescription(row, cell, members, active, caption = null) {
   };
 }
 
+// A histogram of positive samples `v`, in `u`, on a logarithmic axis, with
+// the marks at `markXs` and the samples' geometric mean `meanS`: bins of a
+// round step in decades (`binWidth`), each from 10 to the power of its
+// start to 10 to the power of its end; or, where the samples can't step
+// across bins or occupy too small a part of the axis, one bar about the
+// geometric mean, as the linear histogram draws it. Its bars, its domain,
+// its top and a note of samples that don't spread.
+export function logHistogram(v, markXs, meanS, u) {
+  const back = (l) => Math.pow(10, l);
+  const logs = v.map(Math.log10);
+  const marked = markXs.filter((x) => x > 0 && isFinite(x)).map(Math.log10);
+  const [lo, hi] = extent(logs);
+  const all = marked.concat([lo, hi]);
+  const axisSpan = Math.max(...all) - Math.min(...all);
+  const span = hi - lo;
+  const width = span === 0 ? 0 : binWidth(span);
+  const exact = v.every((x) => x === v[0]);
+  if (
+    exact ||
+    span === 0 ||
+    !(lo + width > lo) ||
+    (axisSpan > 0 && span < axisSpan * 0.005)
+  ) {
+    const centre = Math.log10(meanS);
+    const refSpan = axisSpan > 0 ? axisSpan : 0.1;
+    const half = refSpan * 0.02;
+    const within = withUnit(num(back(span)), "1");
+    return {
+      bars: [
+        {
+          x0: back(centre - half),
+          x1: back(centre + half),
+          n: v.length,
+          tip: exact
+            ? v.length +
+              " of " +
+              v.length +
+              " samples at " +
+              withUnit(num(meanS), u)
+            : v.length +
+              " of " +
+              v.length +
+              " samples within a factor of " +
+              within +
+              " of each other",
+        },
+      ],
+      xd: padded(
+        [centre - refSpan * 0.5, centre + refSpan * 0.5].concat(marked),
+        0.04,
+      ).map(back),
+      top: v.length * 1.5,
+      note: exact
+        ? "All " +
+          v.length +
+          " samples are equal (" +
+          withUnit(num(meanS), u) +
+          ")."
+        : "All " +
+          v.length +
+          " samples lie within a factor of " +
+          within +
+          " of each other.",
+    };
+  }
+  const start = Math.floor(lo / width) * width;
+  const counts = [];
+  for (const x of logs) {
+    const idx = Math.min(
+      Math.floor((x - start) / width + 1e-9),
+      Math.max(0, Math.ceil((hi - start) / width) - 1),
+    );
+    counts[idx] = (counts[idx] || 0) + 1;
+  }
+  const bars = [];
+  counts.forEach((n, idx) => {
+    if (!n) return;
+    const a = start + idx * width;
+    bars.push({
+      x0: back(a),
+      x1: back(a + width),
+      n,
+      tip:
+        n +
+        " of " +
+        v.length +
+        " samples from " +
+        num(back(a)) +
+        " to " +
+        withUnit(num(back(a + width)), u),
+    });
+  });
+  return {
+    bars,
+    xd: padded(
+      logs.concat(marked, [start, start + counts.length * width]),
+      0.04,
+    ).map(back),
+    top: Math.max(...counts.filter(Boolean)) * 1.5,
+    note: "",
+  };
+}
+
 // The width of a histogram's bins: a round step that makes about 12 to
 // 18 of them over `span`.
 export function binWidth(span) {
@@ -349,9 +472,13 @@ export function binWidth(span) {
 // holding them converted to `found.u` where the line's unit differs): of a
 // bare mean where they are, of abs(mean) either side of 0, the bound on the
 // mean's side, of a spread either side of the samples' mean, each limit
-// that the line has, lower and upper; of any other none, `drawn` false.
+// that the line has, lower and upper; of a geometric mean where they are,
+// and of a geometric spread, a factor, either side of the samples'
+// geometric mean by ratio, over and times it, or of samples in dB or
+// levels less and plus it; of any other none, `drawn` false.
 export function sampleMarks(found, cell, s) {
   const mean = s(found.m);
+  if (found.ax === "geometric_spread") return geometricMarks(found, cell, s);
   const spread = found.ax === "spread";
   const mark = found.mk
     ? {
@@ -383,8 +510,17 @@ export function sampleMarks(found, cell, s) {
       if (isFiniteNum(bound)) either(s(bound), "limit", "lim", 3);
     return { marks, spread, drawn: true };
   }
-  marks.push({ x: mean, label: "mean " + found.mt, cls: "ref", row: 0 });
-  if (found.ax !== "mean" && found.ax !== "abs")
+  marks.push({
+    x: mean,
+    label: meanWord(found) + " " + found.mt,
+    cls: "ref",
+    row: 0,
+  });
+  if (
+    found.ax !== "mean" &&
+    found.ax !== "abs" &&
+    found.ax !== "geometric_mean"
+  )
     return { marks, spread, drawn: false };
   const mirrored = found.ax === "abs";
   const sign = mirrored && mean < 0 ? -1 : 1;
@@ -404,11 +540,61 @@ export function sampleMarks(found, cell, s) {
   return { marks, spread, drawn: true };
 }
 
+// The marks of a geometric spread's histogram (`sampleMarks`): the samples'
+// geometric mean, and either side of it the estimate, the bound and each
+// limit, factors that no prefix of the samples' scales: by ratio, over and
+// times the factor, of linear samples (`g` 1), and less and plus it, in dB,
+// of samples in dB or levels.
+function geometricMarks(found, cell, s) {
+  const mean = s(found.m);
+  const ratio = geometricOf(found) === 1;
+  const mark = found.mk
+    ? {
+        v: found.mk[0],
+        est: found.mk[1] === null ? undefined : found.mk[1],
+        lo: found.mk[2],
+        hi: found.mk[3],
+        conf: cell.conf,
+      }
+    : cell;
+  const marks = [
+    { x: mean, label: "geometric mean", cls: "ref", row: 0, left: true },
+  ];
+  const either = (factor, label, cls, row) => {
+    if (ratio && !(factor > 0)) return;
+    marks.push({
+      x: ratio ? mean / factor : mean - factor,
+      label: "",
+      cls,
+      row,
+    });
+    marks.push({
+      x: ratio ? mean * factor : mean + factor,
+      label,
+      cls,
+      row,
+      left: true,
+    });
+  };
+  if (isFiniteNum(mark.est)) either(mark.est, "estimate", "ref", 1);
+  if (isFiniteNum(mark.v))
+    either(
+      mark.v,
+      mark.conf ? sig(mark.conf * 100) + "% bound" : "bound",
+      "refh",
+      2,
+    );
+  for (const bound of [mark.lo, mark.hi])
+    if (isFiniteNum(bound)) either(bound, "limit", "lim", 3);
+  return { marks, spread: true, drawn: true };
+}
+
 // How the line's figures stand on the samples' axis, of each form of its
 // value, `statistic` (`ax`, results.rs's `sample_axis`), for "how this is
 // read". Where `fromUnit` and `axisUnit` are given and differ, states the
-// conversion onto the samples' axis.
-export function readingOf(ax, statistic, fromUnit, axisUnit) {
+// conversion onto the samples' axis. Of a geometric statistic, `g` says how
+// its samples are drawn: 1 on a logarithmic axis, 2 in equal steps of dB.
+export function readingOf(ax, statistic, fromUnit, axisUnit, g = 0) {
   const mapped =
     fromUnit && axisUnit && fromUnit !== axisUnit
       ? axisUnit === "°C"
@@ -439,6 +625,27 @@ export function readingOf(ax, statistic, fromUnit, axisUnit) {
       statistic +
       ", a distance from the mean: the lines stand at the mean, and either side of it at the estimate, the bound and the limit. " +
       mapped
+    );
+  const steps =
+    g === 2 ? "this axis, in equal steps of dB" : "this logarithmic axis";
+  if (ax === "geometric_mean")
+    return (
+      "The line judges " +
+      statistic +
+      ", the samples' geometric mean, the mean of their logarithms, so its estimate, bound and limit stand where they are on " +
+      steps +
+      ". " +
+      mapped
+    );
+  if (ax === "geometric_spread")
+    return (
+      "The line judges " +
+      statistic +
+      ", a factor, the samples' spread by ratio, the standard deviation of their logarithms: the lines stand at the geometric mean, and either side of it " +
+      (g === 2 ? "less and plus" : "over and times") +
+      " the estimate, the bound and the limit, on " +
+      steps +
+      ". "
     );
   if (ax === "unmapped")
     return fromUnit && axisUnit
@@ -545,7 +752,7 @@ export function samples(row, pick, found) {
         memberNote = "No samples are kept for " + memberTag(chosen.key) + ".";
     } else {
       rawValues = extra.values;
-      const [mean] = meanSigma(rawValues);
+      const [mean] = momentsOf(rawValues, geometricOf(found));
       const hasMemberMarks =
         found.mm && Object.prototype.hasOwnProperty.call(found.mm, chosen.key);
       const mmPair = hasMemberMarks ? found.mm[chosen.key] : undefined;
@@ -658,15 +865,18 @@ export function samples(row, pick, found) {
     !/^(dB|°)|^(LSB|%|ppm|sq)(?:$|[^a-zA-Z])/.test(base);
   const markV = activeFound.mk ? activeFound.mk[0] : activeCell.v;
   const [rawLo, rawHi] = extent(rawValues);
+  // A geometric spread's figures are factors, of no size on this axis.
+  const onAxis =
+    activeFound.ax &&
+    activeFound.ax !== "unmapped" &&
+    activeFound.ax !== "geometric_spread";
   let largest =
     Math.max(
       Math.abs(rawLo),
       Math.abs(rawHi),
-      activeFound.ax && activeFound.ax !== "unmapped" && isFiniteNum(markV)
-        ? Math.abs(markV)
-        : 0,
+      onAxis && isFiniteNum(markV) ? Math.abs(markV) : 0,
     ) * Math.pow(10, given);
-  if (largest === 0 && activeFound.ax && activeFound.ax !== "unmapped") {
+  if (largest === 0 && onAxis) {
     const loLim = activeFound.mk ? activeFound.mk[2] : activeCell.lo;
     const hiLim = activeFound.mk ? activeFound.mk[3] : activeCell.hi;
     largest =
@@ -706,8 +916,17 @@ export function samples(row, pick, found) {
   let xd;
   let top;
   let unspreadNote = "";
+  // A geometric statistic of linear samples draws them on a logarithmic
+  // axis; one of samples in dB or levels in equal steps of dB, as any.
+  const logAxis = geometricOf(activeFound) === 1;
 
-  if (unbinnable) {
+  if (logAxis) {
+    const drawn = logHistogram(v, markXs, meanS, u);
+    bars.push(...drawn.bars);
+    xd = drawn.xd;
+    top = drawn.top;
+    unspreadNote = drawn.note;
+  } else if (unbinnable) {
     const refSpan = axisSpan > 0 ? axisSpan : Math.abs(meanS) * 0.2 || 1;
     const half = refSpan * 0.02;
     bars.push({
@@ -801,6 +1020,7 @@ export function samples(row, pick, found) {
         x: {
           label: argument ? argument[1] : "a figure",
           unit: u,
+          ...(logAxis ? { log: true } : {}),
           title: (argument ? argument[1] : "a figure") + " of one sample, " + u,
           domain: xd,
           ticks: { count: 8, style: "number" },
@@ -833,7 +1053,9 @@ export function samples(row, pick, found) {
             " samples is " +
             activeEstText +
             ". "
-          : "The mean of these " +
+          : "The " +
+            meanWord(activeFound) +
+            " of these " +
             v.length +
             " samples is " +
             activeFound.mt +
@@ -853,6 +1075,7 @@ export function samples(row, pick, found) {
           statistic,
           activeFound.mk || activeFound.ax === "unmapped" ? row.c.unit : "",
           u,
+          geometricOf(activeFound),
         ) +
         v.length +
         " Monte Carlo samples at " +
@@ -934,7 +1157,7 @@ export function sampleFigures(row, pick, found) {
     } else if (active.chosen) {
       const extra = memberSampleData(found, active.chosen.key);
       if (extra && extra.values.length) {
-        const [mean, sigma] = meanSigma(extra.values);
+        const [mean, sigma] = momentsOf(extra.values, geometricOf(found));
         const sigmaUnit = found.su || found.u;
         hasSamples = true;
         sampleCountText = String(extra.values.length);
@@ -972,8 +1195,8 @@ export function sampleFigures(row, pick, found) {
         {},
         line("member", selectEl),
         line("samples", sampleCountText),
-        hasSamples ? line("mean", meanText) : null,
-        hasSamples ? line("σ", sigmaText) : null,
+        hasSamples ? line(meanWord(found), meanText) : null,
+        hasSamples ? line(sigmaWord(found), sigmaText) : null,
         hasEst ? line("estimate", estText) : null,
         line(cell.conf ? sig(cell.conf * 100) + "% bound" : "bound", boundText),
         line("limit", limitOf(cell, row.c.unit)),
@@ -992,8 +1215,8 @@ export function sampleFigures(row, pick, found) {
         ? line("member", memberTag(cell.ek))
         : null,
       line("samples", String(found.v.length)),
-      line("mean", found.mt),
-      line("σ", found.sdt),
+      line(meanWord(found), found.mt),
+      line(sigmaWord(found), found.sdt),
       measured(cell) && cell.est !== undefined
         ? line("estimate", cell.estt)
         : null,

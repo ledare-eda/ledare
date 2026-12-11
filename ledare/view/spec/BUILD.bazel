@@ -96,6 +96,7 @@ rust_library(
         "//ledare/sim:result_rust_proto",
         "//ledare/sim/names:label",
         "//ledare/sim/waveforms:reader",
+        "//ledare/spec:bounds_rust",
         "//ledare/spec:expectations_rust",
         "//ledare/spec:measurement_rust_proto",
         "//ledare/spec:reading_rust",

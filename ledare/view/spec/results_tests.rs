@@ -435,6 +435,24 @@ mod samples {
     }
 
     #[test]
+    fn a_geometric_statistics_figures_stand_on_its_samples_axis_by_ratio() {
+        // A bare geometric mean stands where it is; a geometric sigma, alone
+        // or to a positive number's power, a factor, either side of the
+        // samples' geometric mean by ratio.
+        assert_eq!(axis("geometric_mean(gains.gain)"), "geometric_mean");
+        assert_eq!(axis("geometric_sigma(gains.gain)"), "geometric_spread");
+        assert_eq!(axis("geometric_sigma(gains.gain) ** 3"), "geometric_spread");
+        assert_eq!(
+            axis("geometric_sigma(amplitude_db(gains.gain)) ** 3"),
+            "geometric_spread"
+        );
+        // The arithmetic forms are `sigma`'s and `mean`'s alone.
+        assert_eq!(axis("3 * geometric_sigma(gains.gain)"), "");
+        assert_eq!(axis("sigma(gains.gain) ** 3"), "");
+        assert_eq!(axis("geometric_sigma(gains.gain) ** -3"), "");
+    }
+
+    #[test]
     fn a_members_line_reads_its_own_element_of_the_collection_by_its_exact_label() {
         // A result of three codes' linearity, as current_dac's
         // `each(3 * sigma(curves.linearity))` reads, labelled "{}_3sigma".

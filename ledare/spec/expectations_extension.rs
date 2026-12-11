@@ -187,6 +187,20 @@ mod _expectations {
             self.value.0.difference
         }
 
+        /// Whether it is a geometric statistic, which spec.py's `Estimate`
+        /// makes none of: only `geometric_mean` and `geometric_sigma` here
+        /// give one, which statistics_scipy_test holds to numpy's and
+        /// scipy's.
+        #[getter]
+        fn geometric(&self) -> bool {
+            self.value.0.geometric
+        }
+
+        /// To the power `power` (`raised`).
+        fn raised(&self, py: Python<'_>, power: f64) -> PyResult<Estimate> {
+            self.made(py, self.value.raised(power))
+        }
+
         /// Scaled by `factor`.
         fn scaled(&self, py: Python<'_>, factor: f64) -> PyResult<Estimate> {
             self.made(py, self.value.scaled(factor))
@@ -251,6 +265,28 @@ mod _expectations {
     #[pyfunction]
     fn mean(samples: Vec<Bound<'_, PyBytes>>, error: &Bound<'_, PyType>) -> PyResult<Estimate> {
         Estimate::of(error, statistics::mean(&quantities(&samples)?))
+    }
+
+    /// The geometric mean of `samples`, `ledare.Quantity`'s bytes, with its
+    /// bounds (`statistics::geometric_mean`), which no Python spec computes:
+    /// statistics_scipy_test holds it to numpy's and scipy's.
+    #[pyfunction]
+    fn geometric_mean(
+        samples: Vec<Bound<'_, PyBytes>>,
+        error: &Bound<'_, PyType>,
+    ) -> PyResult<Estimate> {
+        Estimate::of(error, statistics::geometric_mean(&quantities(&samples)?))
+    }
+
+    /// The geometric standard deviation of `samples`, `ledare.Quantity`'s
+    /// bytes, a factor, with its bounds (`statistics::geometric_sigma`), as
+    /// `geometric_mean`.
+    #[pyfunction]
+    fn geometric_sigma(
+        samples: Vec<Bound<'_, PyBytes>>,
+        error: &Bound<'_, PyType>,
+    ) -> PyResult<Estimate> {
+        Estimate::of(error, statistics::geometric_sigma(&quantities(&samples)?))
     }
 
     /// The quantiles of `degrees` degrees of freedom that the crate holds,

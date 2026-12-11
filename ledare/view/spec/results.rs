@@ -1274,6 +1274,9 @@ fn level_ratio(unit: &str) -> Option<&'static str> {
 /// mean and its bound and limit either side of 0, "abs"; of `sigma(x)` and
 /// of `k * sigma(x)`, `k` a positive number, each either side of the
 /// samples' mean, as their spread is k times a deviation of x, "spread";
+/// of a bare `geometric_mean(x)`, all of them, "geometric_mean"; of
+/// `geometric_sigma(x)` and of `geometric_sigma(x) ** k`, each a factor
+/// either side of the samples' geometric mean by ratio, "geometric_spread";
 /// of any other expression, none, "", as its figures are of no figure of a
 /// sample (a 3 mV limit of `mean(x) - q("5 mV")` stands at 8 mV of x).
 pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
@@ -1288,6 +1291,8 @@ pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
         _ if is_it(&converted.tree) => match name {
             "mean" => "mean",
             "sigma" => "spread",
+            bounds::GEOMETRIC_MEAN => "geometric_mean",
+            bounds::GEOMETRIC_SIGMA => "geometric_spread",
             _ => "",
         },
         Node::Call(function, args)
@@ -1301,6 +1306,11 @@ pub(crate) fn sample_axis(converted: &spec_format::Converted) -> &'static str {
             if name == "sigma" && ((number(a) && is_it(b)) || (is_it(a) && number(b))) =>
         {
             "spread"
+        }
+        Node::Binary(Binary::Power, a, b)
+            if name == bounds::GEOMETRIC_SIGMA && is_it(a) && number(b) =>
+        {
+            "geometric_spread"
         }
         _ => "",
     }
@@ -1400,6 +1410,25 @@ pub(crate) fn linear_scale(from: &str, to: &str) -> bool {
 enum SampleMember<'a> {
     Each(&'a str, &'a str),
     Every { key: &'a str, judged: bool },
+}
+
+/// The geometric mean and geometric standard deviation of `values`, the
+/// mean and the sample standard deviation of their logarithms: of linear
+/// values their natural logarithms', each figure its exponential, the
+/// deviation a factor; of values in dB or levels, `logarithmic`, their
+/// values' own, the deviation in dB. `None` where a linear value isn't
+/// positive, which has no logarithm, or either figure isn't finite.
+fn geometric_moments(values: &[f64], logarithmic: bool) -> Option<(f64, f64)> {
+    if logarithmic {
+        return mean_sigma(values);
+    }
+    if !values.iter().all(|value| *value > 0.0) {
+        return None;
+    }
+    let logs: Vec<f64> = values.iter().map(|value| value.ln()).collect();
+    let (mean, sigma) = mean_sigma(&logs)?;
+    let (mean, sigma) = (mean.exp(), sigma.exp());
+    (mean.is_finite() && sigma.is_finite()).then_some((mean, sigma))
 }
 
 /// The sample mean and sample standard deviation of `values`, or `None` when
@@ -3142,6 +3171,9 @@ impl Filler<'_> {
         .unwrap_or(mc.samples);
         let conditions = test.conditions.as_option()?;
         let statistic_text = crate::fill::written(value);
+        // A geometric statistic's samples, of their logarithms: drawn by
+        // their geometric moments, in dB or levels in their first's unit.
+        let geometric = bounds::geometric(statistic.statistic.name);
         let none = BTreeMap::new();
         let mut found = Vec::new();
         for (i, cond) in conditions.conditions.iter().enumerate() {
@@ -3154,6 +3186,7 @@ impl Filler<'_> {
                 error,
                 note,
                 axis: static_axis.to_string(),
+                geometric,
                 ..Default::default()
             };
             if let Some(active) = active_runner_indices {
@@ -3398,6 +3431,15 @@ impl Filler<'_> {
                 if units.is_empty() {
                     return None;
                 }
+                // Samples in dB or levels of a geometric statistic, which
+                // has no normative unit of them, in the first's, as the
+                // statistic takes them (`statistics::geometric_mean`).
+                if geometric && quantity::kind(units[0]) == Ok("level") {
+                    return units
+                        .iter()
+                        .all(|unit| bounds::converts_within_kind(unit, units[0]) == Ok(true))
+                        .then(|| units[0].to_string());
+                }
                 let normative =
                     expectations::statistics::normative(units, statistic.statistic.name).ok()?;
                 Some(match units.first().copied() {
@@ -3457,25 +3499,31 @@ impl Filler<'_> {
                 }
                 Ok(out)
             };
+            let logarithmic = resolved_unit
+                .as_deref()
+                .is_some_and(|unit| quantity::kind(unit) == Ok("level"));
+            let moments = |values: &[f64]| {
+                if geometric {
+                    geometric_moments(values, logarithmic)
+                } else {
+                    mean_sigma(values)
+                }
+            };
+            let unmoved = if geometric && !logarithmic {
+                "A sample is not positive, or the samples' logarithms' mean or standard deviation is not finite, so no histogram is shown."
+            } else {
+                "The samples' mean or standard deviation is not finite, so no histogram is shown."
+            };
             let (values, mean, sigma, judged_error, judged_note) = match &judged_raw {
                 Some(Ok(raw)) => match resolved_unit.as_deref() {
                     Some(unit) => match convert_raw(raw, unit) {
-                        Ok(values) => match mean_sigma(&values) {
+                        Ok(values) => match moments(&values) {
                             Some((mean, sigma)) => {
                                 (values, mean, sigma, String::new(), String::new())
                             }
-                            None => (
-                                Vec::new(),
-                                0.0,
-                                0.0,
-                                String::new(),
-                                "The samples' mean or standard deviation is not finite, so no histogram is shown."
-                                    .to_string(),
-                            ),
+                            None => (Vec::new(), 0.0, 0.0, String::new(), unmoved.to_string()),
                         },
-                        Err(SampleError::Extraction(e)) => {
-                            (Vec::new(), 0.0, 0.0, e, String::new())
-                        }
+                        Err(SampleError::Extraction(e)) => (Vec::new(), 0.0, 0.0, e, String::new()),
                         Err(SampleError::View(n)) => (Vec::new(), 0.0, 0.0, String::new(), n),
                     },
                     None => (
@@ -3490,9 +3538,7 @@ impl Filler<'_> {
                 Some(Err(SampleError::Extraction(e))) => {
                     (Vec::new(), 0.0, 0.0, e.clone(), String::new())
                 }
-                Some(Err(SampleError::View(n))) => {
-                    (Vec::new(), 0.0, 0.0, String::new(), n.clone())
-                }
+                Some(Err(SampleError::View(n))) => (Vec::new(), 0.0, 0.0, String::new(), n.clone()),
                 None => (
                     Vec::new(),
                     0.0,
@@ -3516,7 +3562,7 @@ impl Filler<'_> {
                         values: Ok(vals),
                     } => match resolved_unit.as_deref() {
                         Some(unit) => match convert_raw(&vals, unit) {
-                            Ok(member_values) if mean_sigma(&member_values).is_some() => {
+                            Ok(member_values) if moments(&member_values).is_some() => {
                                 members.push(proto::MemberSamples {
                                     key,
                                     values: member_values,
@@ -3525,8 +3571,7 @@ impl Filler<'_> {
                             }
                             Ok(_) => members.push(proto::MemberSamples {
                                 key,
-                                note: "The samples' mean or standard deviation is not finite, so no histogram is shown."
-                                    .to_string(),
+                                note: unmoved.to_string(),
                                 ..Default::default()
                             }),
                             Err(SampleError::View(note)) => members.push(proto::MemberSamples {
@@ -3590,6 +3635,7 @@ impl Filler<'_> {
                 note: judged_note,
                 axis: axis.to_string(),
                 members,
+                geometric,
                 ..Default::default()
             });
         }
@@ -3598,8 +3644,9 @@ impl Filler<'_> {
 
     /// Which of the report's figures stand on the samples' axis at `scope`:
     /// `sample_axis` (with literal formulas already in place), plus
-    /// `k * sigma(x)` where `k` is a non-literal formula or expression that
-    /// evaluates to a positive finite number at `scope`.
+    /// `k * sigma(x)` and `geometric_sigma(x) ** k` where `k` is a
+    /// non-literal formula or expression that evaluates to a positive finite
+    /// number at `scope`.
     #[allow(clippy::too_many_arguments)]
     fn sample_axis_at(
         &self,
@@ -3620,19 +3667,14 @@ impl Filler<'_> {
         let [read] = converted.statistics.as_slice() else {
             return "";
         };
-        if read.statistic.name != "sigma" {
-            return "";
-        }
         let is_it = |e: &Expr<quantity_from_python::Location>| matches!(&e.node, Node::Name(path) if path.len() == 1 && path[0] == read.marker);
-        let Node::Binary(Binary::Multiply, a, b) = &converted.tree.node else {
-            return "";
-        };
-        let factor = if is_it(b) {
-            a.as_ref()
-        } else if is_it(a) {
-            b.as_ref()
-        } else {
-            return "";
+        let (factor, axis) = match (read.statistic.name, &converted.tree.node) {
+            ("sigma", Node::Binary(Binary::Multiply, a, b)) if is_it(b) => (a.as_ref(), "spread"),
+            ("sigma", Node::Binary(Binary::Multiply, a, b)) if is_it(a) => (b.as_ref(), "spread"),
+            (bounds::GEOMETRIC_SIGMA, Node::Binary(Binary::Power, a, b)) if is_it(a) => {
+                (b.as_ref(), "geometric_spread")
+            }
+            _ => return "",
         };
         match self.eval_number_at(
             factor,
@@ -3644,7 +3686,7 @@ impl Filler<'_> {
             evaluation,
             derived_cache,
         ) {
-            Ok(k) if k > 0.0 && k.is_finite() => "spread",
+            Ok(k) if k > 0.0 && k.is_finite() => axis,
             _ => "",
         }
     }

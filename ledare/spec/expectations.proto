@@ -38,4 +38,11 @@ message Statistic {
   // statistic less a value of its unit, so that one in dB, a difference of
   // levels, is held to a limit in dB alone.
   bool difference = 9;
+  // Whether it is a geometric statistic, of the samples' logarithms:
+  // `geometric_mean`, in the samples' unit, of dB too and of levels, or,
+  // where `spread` says so, `geometric_sigma`, a factor, in `1` of linear
+  // samples and in dB of samples in dB or of levels. Its arithmetic is its
+  // own (`Estimate`, estimates.rs): a spread's power by a positive number
+  // and nothing else.
+  bool geometric = 10;
 }

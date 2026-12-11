@@ -10,13 +10,21 @@
 //! (`quantity::kind`), linear or an absolute temperature, never on a
 //! spelling; no statistic is in dB, a level or a compound unit with a
 //! logarithmic part (`bounds::statistic_unit`), and an estimate in one takes
-//! no arithmetic. spec.py's `Estimate`, a frozen dataclass of the same fields,
-//! makes one of its fields for each operation and takes the result's fields
-//! back (layout_library.md, "A value type's data may be in both languages,
+//! no arithmetic. A geometric statistic, of the samples' logarithms
+//! (`Statistic.geometric`), is in dB and a level too, and has an arithmetic
+//! of its own, a list that the checker holds alike (spec_format's
+//! `estimates`): a geometric sigma's power by a positive number, its bounds
+//! raised alike (`raised`), and nothing else, each other operation refused
+//! in words that end with that list (`bounds::geometric_refusal`).
+//! spec.py's `Estimate`, a frozen dataclass of the same fields but
+//! `geometric`, as Python computes no geometric statistic, makes one of its
+//! fields for each operation and takes the result's fields back
+//! (layout_library.md, "A value type's data may be in both languages,
 //! ...", its logic here alone), and the statistics make them (`statistics`).
 
 use std::fmt;
 
+use bounds::{GeometricStep, geometric_refusal};
 use expectations_rust_proto::ledare::Statistic;
 use quantity_rust_proto::ledare::Quantity;
 
@@ -101,6 +109,16 @@ impl Estimate {
         Ok(kind)
     }
 
+    /// Refused where it is a geometric statistic, whose arithmetic is its
+    /// own list, which takes `step` of neither kind: a geometric sigma's
+    /// power by a positive number alone (`raised`).
+    fn arithmetic(&self, step: GeometricStep) -> Result<(), Refusal> {
+        if self.0.geometric {
+            return Err(Refusal::Value(geometric_refusal(step, self.0.spread)));
+        }
+        Ok(())
+    }
+
     /// Refused where it is an absolute temperature, not a difference, which
     /// `what`, a scale or an absolute value, means nothing of: 2 times 25
     /// degC isn't 50 degC.
@@ -130,6 +148,7 @@ impl Estimate {
     /// a level or an absolute temperature. A spread scaled by a negative
     /// number is negated, and negated again undone.
     pub fn scaled(&self, factor: f64) -> Result<Estimate, Refusal> {
+        self.arithmetic(GeometricStep::Scale)?;
         self.takes("scale")?;
         let s = &self.0;
         let mut scaled = self.mapped(s.lower * factor, s.upper * factor, s.estimate * factor);
@@ -147,6 +166,7 @@ impl Estimate {
     /// that is a number, spec.py divides by as Python does, and scales by its
     /// reciprocal.)
     pub fn divided(&self, divisor: &Quantity) -> Result<Estimate, Refusal> {
+        self.arithmetic(GeometricStep::Product)?;
         let unit = &self.0.unit;
         let divisor_unit = unit_of(divisor);
         if unit.is_empty() {
@@ -184,6 +204,7 @@ impl Estimate {
     /// a level or a compound unit with a logarithmic part, as an estimate of
     /// a number is linear, which none of them states.
     pub fn stated(&self, unit: &str) -> Result<Estimate, Refusal> {
+        self.arithmetic(GeometricStep::State)?;
         if !self.0.unit.is_empty() {
             return Err(Refusal::Value(format!(
                 "an estimate in {} has its unit, which {} would replace: a unit is stated of an \
@@ -239,6 +260,7 @@ impl Estimate {
     /// spread in V plus a gain in V/V, or a temperature plus a temperature,
     /// and is refused.
     fn shift(&self, offset: &Quantity, sign: f64) -> Result<Estimate, Refusal> {
+        self.arithmetic(GeometricStep::Shift)?;
         let unit = &self.0.unit;
         if unit.is_empty() {
             return Err(Refusal::Type(
@@ -289,6 +311,7 @@ impl Estimate {
     /// stays one and is no longer a spread; one in a unit shifts by a
     /// quantity.
     pub fn plus_number(&self, offset: f64) -> Result<Estimate, Refusal> {
+        self.arithmetic(GeometricStep::Shift)?;
         if !self.0.unit.is_empty() {
             return Err(Refusal::Type(format!(
                 "an estimate in {} shifts by a quantity, not by a number",
@@ -302,6 +325,7 @@ impl Estimate {
     /// (its upper bound holds at the confidence, as each side's does); no
     /// longer negated; refused of a level or an absolute temperature.
     pub fn absolute(&self) -> Result<Estimate, Refusal> {
+        self.arithmetic(GeometricStep::Absolute)?;
         self.takes("absolute value")?;
         let s = &self.0;
         let mut absolute = if s.lower >= 0.0 {
@@ -319,7 +343,59 @@ impl Estimate {
         absolute.0.negated = false;
         Ok(absolute)
     }
+
+    /// Negated, as times -1 (`scaled`); refused of a geometric statistic,
+    /// in its words.
+    pub fn negated(&self) -> Result<Estimate, Refusal> {
+        self.arithmetic(GeometricStep::Negate)?;
+        self.scaled(-1.0)
+    }
+
+    /// A geometric sigma to the power `power`, a positive finite number,
+    /// its bounds raised alike, `geometric_sigma(x) ** 3` three sigma: a
+    /// factor of linear samples, in `1`, raised; one in dB, of samples in dB
+    /// or of levels, times `power`, which is its power as a ratio. Refused
+    /// of any other estimate: a geometric mean, which takes no arithmetic,
+    /// and an arithmetic statistic, whose list holds no power.
+    pub fn raised(&self, power: f64) -> Result<Estimate, Refusal> {
+        let s = &self.0;
+        if !s.geometric {
+            return Err(Refusal::Value(format!(
+                "an estimate in {} takes no power: {}",
+                if s.unit.is_empty() {
+                    "no unit"
+                } else {
+                    &s.unit
+                },
+                NOTHING_ELSE
+            )));
+        }
+        if !s.spread {
+            return Err(Refusal::Value(geometric_refusal(
+                GeometricStep::Power,
+                false,
+            )));
+        }
+        if !(power.is_finite() && power > 0.0) {
+            return Err(Refusal::Value(geometric_refusal(
+                GeometricStep::NotPositive,
+                true,
+            )));
+        }
+        let raise = |figure: f64| {
+            if quantity::kind(&s.unit) == Ok("level") {
+                figure * power
+            } else {
+                figure.powf(power)
+            }
+        };
+        Ok(self.mapped(raise(s.lower), raise(s.upper), raise(s.estimate)))
+    }
 }
+
+/// What an arithmetic estimate's arithmetic takes, as the checker says it
+/// (spec_format's `estimates::NOTHING_ELSE`).
+const NOTHING_ELSE: &str = "an estimate scales by a number, divides by a number or a quantity, shifts by either, takes its absolute value, and of a number states its unit, to(..., \"<unit>\"): nothing else of it means anything";
 
 #[cfg(test)]
 #[path = "estimates_tests.rs"]

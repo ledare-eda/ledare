@@ -33,7 +33,9 @@ use expectations::recording::{Band, Expectation as Stated};
 use expectations::several::{
     self, Bound, Checked, Each, Every, Expectations, Fault, Offered, PerKey, Stated as Several,
 };
-use expectations::statistics::{builtin_sum, mean, samples, sigma};
+use expectations::statistics::{
+    builtin_sum, geometric_mean, geometric_sigma, mean, samples, sigma,
+};
 use expectations::values::Given;
 use holds_rust_proto::ledare::Holds;
 use measurement_rust_proto::ledare::{
@@ -2001,9 +2003,13 @@ impl Reading<'_> {
         }
         let refused = |refusal: Refusal| fail(refusal.to_string());
         // Samples in dB, levels or a compound unit with a logarithmic part,
-        // which no statistic or sensitivity takes, in the checker's words
-        // (`bounds::statistic_unit`), where only a run's figures show it, as
-        // of a field of "any"; then samples of no normative unit.
+        // which no arithmetic statistic or sensitivity takes, in the
+        // checker's words (`bounds::statistic_unit`), where only a run's
+        // figures show it, as of a field of "any"; a geometric statistic
+        // takes samples in dB and levels, which are logarithms, and refuses
+        // a temperature in degC and a compound unit with a logarithmic part
+        // there. Then samples of no normative unit, but in dB or levels,
+        // which a geometric statistic takes in their first's unit.
         for f in &figures {
             let unit = f.unit.as_deref().unwrap_or("");
             if quantity::check_unit(unit).is_ok()
@@ -2015,7 +2021,9 @@ impl Reading<'_> {
         if !figures.is_empty()
             && figures.iter().all(|f| {
                 let unit = f.unit.as_deref().unwrap_or("");
-                quantity::check_unit(unit).is_ok() && quantity::normative(unit).is_err()
+                quantity::check_unit(unit).is_ok()
+                    && quantity::kind(unit) != Ok("level")
+                    && quantity::normative(unit).is_err()
             })
         {
             let mut units: Vec<&str> = Vec::new();
@@ -2030,6 +2038,12 @@ impl Reading<'_> {
         match *name {
             "sigma" => sigma(&figures).map(Figure::Estimate).map_err(refused),
             "mean" => mean(&figures).map(Figure::Estimate).map_err(refused),
+            bounds::GEOMETRIC_SIGMA => geometric_sigma(&figures)
+                .map(Figure::Estimate)
+                .map_err(refused),
+            bounds::GEOMETRIC_MEAN => geometric_mean(&figures)
+                .map(Figure::Estimate)
+                .map_err(refused),
             "threshold_sensitivity" | "current_factor_sensitivity" => {
                 let (numbers, stated) = samples(&figures, name).map_err(refused)?;
                 let numbers: [f64; COUNT] = numbers.try_into().map_err(|numbers: Vec<f64>| {
@@ -2066,11 +2080,16 @@ struct Arithmetic<'a> {
 }
 
 /// What `figure` is, to the estimate's arithmetic: an estimate whose unit a
-/// division by a quantity cleared is one of a number.
+/// division by a quantity cleared is one of a number, and a geometric one
+/// of its kind, a spread or a mean, whose arithmetic is its own list.
 fn operand(figure: &Figure) -> Operand {
     match figure {
         Figure::Number(_) => Operand::Number,
         Figure::Quantity(_) => Operand::Quantity,
+        Figure::Estimate(estimate) if estimate.0.geometric && estimate.0.spread => {
+            Operand::GeometricSpread
+        }
+        Figure::Estimate(estimate) if estimate.0.geometric => Operand::GeometricMean,
         Figure::Estimate(estimate) if estimate.0.unit.is_empty() => Operand::OfNumber,
         Figure::Estimate(_) => Operand::Estimate,
     }
@@ -2179,9 +2198,10 @@ impl Arithmetic<'_> {
             Step::PlusNumber => estimate.plus_number(number()),
             Step::Minus => estimate.minus(&held()),
             Step::MinusNumber => estimate.plus_number(-number()),
-            Step::Negate => estimate.scaled(-1.0),
+            Step::Negate => estimate.negated(),
             Step::Absolute => estimate.absolute(),
             Step::State => estimate.stated(unit.unwrap_or_default()),
+            Step::Raise => estimate.raised(number()),
         }
         .map(Figure::Estimate)
         .map_err(|refusal| at(refusal.to_string()))
