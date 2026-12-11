@@ -28,8 +28,18 @@
 //! each with its stub and its order. The graph is then held to the
 //! rule that a script's is held to after its run, the crate `unit_feet`'s
 //! ([`Expander::hold_feet`]), which none of these should fail.
+//!
+//! Two that the run pairs instead, facing each other apart within the
+//! envelope or aligned where a trigger opens them (run.rs), are a
+//! construction of the catalogue's `facing_feet_on_track` (opposing.rs),
+//! whose stubs and vias the lowering chooses: each foot's via is its slot,
+//! which its order holds beyond its row's bound as a via of its own
+//! ([`Expander::foot_sited`]), a reach's stub turning along the row only
+//! where the foot's capacitor and net allow ([`Expander::feet_allowed`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use constructions_rust_proto::ledare::routing::construction::Intent;
 
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
 use graph_rust_proto::ledare::routing::{node, segment};
@@ -62,6 +72,9 @@ pub(crate) struct Made {
     set: String,
     window: (i64, i64),
     layer: String,
+    /// Whether its via is a slot of a construction of two facing feet,
+    /// which no other foot shares.
+    sited: bool,
 }
 
 /// Where a via stands from a row of units' bound, whose legs leave on
@@ -159,7 +172,8 @@ impl Expander<'_> {
         // An aligned foot of another row on this wire, between the same
         // columns as written.
         let facing = self.feet.iter().find(|f| {
-            f.wire.is_some()
+            !f.sited
+                && f.wire.is_some()
                 && f.wire == run.wire
                 && f.group == group
                 && f.band != t.band
@@ -252,11 +266,86 @@ impl Expander<'_> {
             set: t.set.clone(),
             window: across,
             layer,
+            sited: false,
         });
         Some(match shared {
             Some(_) => FootVia::Shared(via),
             None => FootVia::New(via),
         })
+    }
+
+    /// Records `t`, a foot that `run`, a wire, pairs with a foot of another
+    /// row facing it across the channel, a construction of
+    /// `facing_feet_on_track` (opposing.rs) whose stubs and vias are the
+    /// construction's: its via is the slot `slot`, which its order holds
+    /// beyond its row's bound as it holds a via of its own
+    /// ([`Expander::feet_orders`]), whichever alternative the lowering
+    /// chooses, and which no other foot shares. Its row's legs leave on
+    /// `legs`' side; `group` is its group of the run's stops.
+    pub(super) fn foot_sited(
+        &mut self,
+        run: &Run,
+        t: &Taken,
+        slot: &str,
+        legs: Side,
+        group: Option<usize>,
+    ) {
+        let Some(track) = run.track else { return };
+        let w = window(t.contact);
+        self.feet.push(Made {
+            via: slot.to_string(),
+            band: t.band,
+            track,
+            wire: run.wire,
+            group,
+            bracket: None,
+            legs,
+            range: t.range,
+            set: t.set.clone(),
+            window: (w.x0, w.x1),
+            layer: layer_of(t.contact).to_string(),
+            sited: true,
+        });
+    }
+
+    /// Whether `t`, a row of capacitor units' foot, keeps a stub of its own
+    /// straight to its via whatever its pair, never one turned along the row
+    /// to the other foot's via: where its net is one that the block states
+    /// resistance-critical, or where a capacitor of its row whose bottom
+    /// plate is on its net is a member of one of the block's matched groups,
+    /// whose units an asymmetric stub on the plate's net would leave unalike
+    /// (decisions/routing.md, "Two rows of capacitor units' feet that face
+    /// each other on one wire are joined as the construction catalogue
+    /// offers, ..."). The placed rows don't say which capacitor a foot is
+    /// of, so every capacitor of the row that could own it is read. Of a
+    /// band that is no row of capacitor units, true.
+    pub(super) fn foot_excepted(&self, t: &Taken) -> bool {
+        if self.facts.resistance_critical.contains(&t.net) {
+            return true;
+        }
+        let Def::CapacitorUnits(units) = &self.variant.thing(t.band).def else {
+            return true;
+        };
+        units.pattern.devices().any(|name| {
+            let carries =
+                (self.facts.devices.get(name)).is_some_and(|d| d.net("b") == Some(t.net.as_str()));
+            carries && self.facts.groups.iter().any(|g| g.members.contains(name))
+        })
+    }
+
+    /// The intents that the design allows of a pair of facing feet `upper`
+    /// and `lower`: one via that both share always, and the turn of a foot's
+    /// stub along the row to the other's via where it isn't
+    /// [`excepted`](Expander::foot_excepted).
+    pub(super) fn feet_allowed(&self, upper: &Taken, lower: &Taken) -> Vec<Intent> {
+        let mut allowed = vec![Intent::SHARED_VIA_ALLOWED];
+        if !self.foot_excepted(upper) {
+            allowed.push(Intent::REACH_FROM_UPPER_ALLOWED);
+        }
+        if !self.foot_excepted(lower) {
+            allowed.push(Intent::REACH_FROM_LOWER_ALLOWED);
+        }
+        allowed
     }
 
     /// Of each foot's via that a wire made, an order of two items, the

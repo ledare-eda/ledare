@@ -20,7 +20,9 @@
 //!   row of capacitor units, which a wire of a track in its channel takes,
 //!   its pin, a stub on its metal to a via onto the wire's layer beyond the
 //!   row's bound, the run's stop there, and an order of the two that holds
-//!   the via there ([`feet`]); of
+//!   the via there ([`feet`]), but of two rows' feet that face each other
+//!   apart, or that a trigger opens, a construction of the catalogue's
+//!   `facing_feet_on_track` within its envelope; of
 //!   each terminal of a passive row of a neighbouring frame, and each pin of
 //!   a row of cells, its pin, on the run where the wire is on its metal,
 //!   else under a via up from it, never down; of a cell's rail pin on the
@@ -93,7 +95,7 @@
 //! | A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.tap3-vss`, `strap.top1.chain` |
 //! | Where a column joins a line: a via, a junction or a landing | the via's label, or the column, `@`, and the track, rail or strap there | `tail_col@t_tail`, `vss@strap.vss.tap3-vss` |
 //! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it, a foot's stub | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape`, `.stub` |
-//! | The construction of two rows' gate straps or contacts that face each other ([`opposing`]) | the wire, `/`, the rows' names of the upper and the lower strap or contact, `-` between them; its via slots with `.upper_via` and `.lower_via`, an alternative's items with the alternative and the catalogue's id, a fallback's with the id, a via bound to a slot the slot | `t.g/upper.g.gate.0-lower.g.gate.0`, `.upper_via`, `.aligned.v`, `.eu` |
+//! | The construction of two rows' gate straps, contacts or capacitor units' feet that face each other ([`opposing`]) | the wire, `/`, the rows' names of the upper and the lower strap, contact or foot, `-` between them; its via slots with `.upper_via` and `.lower_via`, an alternative's items with the alternative and the catalogue's id, a fallback's with the id, a via bound to a slot the slot | `t.g/upper.g.gate.0-lower.g.gate.0`, `.upper_via`, `.aligned.v`, `.eu` |
 //! | A wire's free end where a construction's vias stand beyond its stops | the wire, `.`, its side | `t.g.left` |
 //! | A rail's strap to a contact | the rail, `/`, the contact: its pin on the rail so, its strap with `.strap` after it | `ground/tail.vss.sd.1.strap` |
 //! | A diode's joint, beside a contact | the strap, `/`, the contact, `.joint` | `strap.x.load-load.gate/load.x.sd.2.joint` |
@@ -344,7 +346,6 @@ fn expand_pass(
     }
     expander.orders();
     expander.feet_orders();
-    expander.hold_feet();
     expander.distances();
     expander.correspond();
     expander.check_x_equalities();
@@ -364,6 +365,10 @@ fn expand_pass(
     if !expander.aligned_more.is_empty() {
         return Pass::Again(expander.aligned_more);
     }
+    // The feet's stubs held to the graph's rule once the constructions of
+    // facing feet are sites or fallbacks, each alternative's stubs read on
+    // it (feet.rs).
+    expander.hold_feet();
     expander.unpaired_passed(rows, &written.passed);
     expander.refuse_idle();
     if !expander.diagnostics.is_empty() {

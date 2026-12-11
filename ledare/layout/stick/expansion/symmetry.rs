@@ -1463,11 +1463,11 @@ impl Expander<'_> {
                 single_y.insert(seg.name.clone());
             }
         }
-        // An `ON_TRACK` opposing pair's via slots land on its horizontal run
+        // An `ON_TRACK` or `FEET_ON_TRACK` pair's via slots land on its horizontal run
         // via `Via.on`, so `mirror_x` pairs naming them hold the two runs at
         // one height even before `constructions()` builds the sites/fallbacks.
         for o in &self.opposing {
-            if o.family == constructions::ON_TRACK && o.track.is_some() {
+            if super::opposing::lands_on_track(o.family) && o.track.is_some() {
                 single_y.insert(constructions::slot_name(&o.site, "upper_via"));
                 single_y.insert(constructions::slot_name(&o.site, "lower_via"));
             }
@@ -1555,7 +1555,7 @@ impl Expander<'_> {
             }
         }
         for o in &self.opposing {
-            if o.family == constructions::ON_TRACK
+            if super::opposing::lands_on_track(o.family)
                 && let Some((left, right)) = &o.track
             {
                 for slot in [

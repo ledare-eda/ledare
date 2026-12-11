@@ -1217,6 +1217,7 @@ fn a_disconnected_native_piece_gets_a_holder_order_and_unheld_geometry_gets_none
                 widths: &PieceWidths::default(),
                 deck: &[],
                 vias: &BTreeSet::new(),
+                skip_overlapping_netless_bounds: false,
             },
         )
         .unwrap();
@@ -1306,6 +1307,7 @@ fn completion_forces_the_held_old_array_relation_and_leaves_unheld_cuts_alone() 
                 widths: &PieceWidths::default(),
                 deck: &[],
                 vias: &BTreeSet::new(),
+                skip_overlapping_netless_bounds: false,
             },
         )
         .unwrap();
@@ -1377,6 +1379,7 @@ fn completion_holds_an_end_pads_room_off_the_grown_plate_whatever_its_net() {
                 widths: &PieceWidths::default(),
                 deck: &[(part.clone(), 1200)],
                 vias: &BTreeSet::from(["v".to_string()]),
+                skip_overlapping_netless_bounds: false,
             },
         )
         .unwrap();
@@ -2131,6 +2134,7 @@ fn order_candidates_skips_given_orders_with_empty_or_matching_layers() {
                 widths: &PieceWidths::default(),
                 deck: &[],
                 vias: &BTreeSet::new(),
+                skip_overlapping_netless_bounds: false,
             },
         )
         .expect("candidates");
@@ -2232,6 +2236,7 @@ fn opposing_rail_straps_need_no_order_while_same_side_straps_still_do() {
             widths: &PieceWidths::default(),
             deck: &[],
             vias: &BTreeSet::new(),
+            skip_overlapping_netless_bounds: false,
         },
     )
     .unwrap();
@@ -2330,6 +2335,7 @@ fn thin_cell_rail_below_wide_metal_space_keeps_opposing_straps_ordered() {
             widths: &PieceWidths::default(),
             deck: &[],
             vias: &BTreeSet::new(),
+            skip_overlapping_netless_bounds: false,
         },
     )
     .unwrap();
@@ -2430,4 +2436,125 @@ fn open_orders_with_captures_choice_bounds_before_held_open_bars_options() {
     );
     // And `held_open` still barred the non-stated option in `pinned.rows`.
     assert!(pinned.rows.len() > unpinned.rows.len());
+}
+
+#[test]
+fn netless_bound_overlap_skips_bound_only_when_always_overlapping_and_keeps_base_shapes() {
+    // Sol round-1 P2 on PR #445:
+    // 1. When a routing shape always overlaps a netless bound in every
+    //    placement `constraints` admit (moving with the same row and frame),
+    //    `kept_spaces` skips the netless bound rectangle itself.
+    // 2. If a physical base shape owned by that same bound faces the routing
+    //    shape on another net, the pair is STILL offered (not dropped after
+    //    merging by object name).
+    // 3. If the routing shape and the netless bound move with independent
+    //    frame variables, even though nominally overlapping at 0, the bound
+    //    candidate is NOT skipped.
+    let tech = Tech::new(request_testing::descriptor("sky130A")).unwrap();
+    let one = |_a: &Footprint, _b: &Footprint| false;
+    let relation = |lack: &Lack| {
+        Ok(vec![
+            order(
+                Direction::LEFT_TO_RIGHT,
+                [&lack.first, &lack.second],
+                &["m3"],
+            ),
+            order(
+                Direction::TOP_TO_BOTTOM,
+                [&lack.first, &lack.second],
+                &["m3"],
+            ),
+        ])
+    };
+    let mut obj = Object::of(Rect::new(0, 0, 1000, 1000));
+    obj.spaces.insert("m3".into(), 300);
+    let mut objects = Ordered::new();
+    objects.insert("row.upper".into(), obj);
+
+    let moving_box = |owner: &str, net: &str, r: Rect, frame: &str, row: &str| {
+        let mut f = placing::fixed(owner, &Shape::new("m3", r, net));
+        f.x0 = placing::Expr::new(frame, i128::from(r.x0));
+        f.y0 = placing::Expr::new(row, i128::from(r.y0));
+        f.x1 = placing::Expr::new(frame, i128::from(r.x1));
+        f.y1 = placing::Expr::new(row, i128::from(r.y1));
+        f
+    };
+
+    let run_case = |stub: Footprint,
+                    bound: Footprint,
+                    base: &[Footprint],
+                    skip_overlapping_netless_bounds: bool| {
+        let mut extents = Ordered::new();
+        extents.insert("row.upper".into(), vec![bound]);
+        let mut cs = Constraints::new(tech.grid(), &[], metric::Native);
+        let (forced, choices) = order_candidates(
+            &mut cs,
+            &[stub],
+            &[],
+            base,
+            &Candidating {
+                tech: &tech,
+                ways: &Ordered::new(),
+                room_ways: &Ordered::new(),
+                spaced: &Asked::default(),
+                clustered: &Clusters::default(),
+                one: &one,
+                given: &[],
+                relations: &relation,
+                run_ends: &Ordered::new(),
+                places: &places(&[("stub", 0), ("row.upper", 1)]),
+                objects: &objects,
+                extents: &extents,
+                object_joints: &Ordered::new(),
+                widths: &PieceWidths::default(),
+                deck: &[],
+                vias: &BTreeSet::new(),
+                skip_overlapping_netless_bounds,
+            },
+        )
+        .expect("candidates");
+        forced.len() + choices.len()
+    };
+
+    // Case 1: stub inside netless bound, both moving with ($frame.f, $row.r)
+    // and no physical base shape -> skipped for sites (`true`), kept for plain
+    // graphs (`false`, preserving ruled-out diagnostics such as plate_reach).
+    let bound_f = moving_box(
+        "row.upper",
+        "",
+        Rect::new(0, 0, 1000, 1000),
+        "$frame.f",
+        "$row.r",
+    );
+    let stub_same = moving_box(
+        "stub",
+        "vss",
+        Rect::new(400, -200, 600, 200),
+        "$frame.f",
+        "$row.r",
+    );
+    assert_eq!(run_case(stub_same.clone(), bound_f.clone(), &[], true), 0);
+    assert_eq!(run_case(stub_same.clone(), bound_f.clone(), &[], false), 1);
+
+    // Case 2: same always-overlapping stub and bound, PLUS a physical
+    // different-net base shape held by `row.upper` -> pair is STILL offered.
+    let phys = moving_box(
+        "row.upper",
+        "other",
+        Rect::new(100, 100, 300, 300),
+        "$frame.f",
+        "$row.r",
+    );
+    assert_eq!(run_case(stub_same, bound_f.clone(), &[phys], true), 1);
+
+    // Case 3: stub moves with a different frame `$frame.other` than the bound
+    // `$frame.f` -> overlap is NOT invariant under frame motion, so offered.
+    let stub_other_frame = moving_box(
+        "stub",
+        "vss",
+        Rect::new(400, -200, 600, 200),
+        "$frame.other",
+        "$row.r",
+    );
+    assert_eq!(run_case(stub_other_frame, bound_f, &[], true), 1);
 }

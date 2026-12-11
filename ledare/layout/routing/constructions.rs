@@ -38,6 +38,11 @@ pub const ON_TRACK: &str = "opposing_joins_on_track";
 /// Two rows' joins of a wire that joins them alone.
 pub const DIRECT: &str = "opposing_joins_direct";
 
+/// Two rows of capacitor units' feet facing each other across a wire that
+/// keeps one unconditional run, each leaving its plate by a stub on the
+/// bottom plates' metal.
+pub const FEET_ON_TRACK: &str = "facing_feet_on_track";
+
 /// The transforms of which each family states its map onto itself.
 pub const TRANSFORMS: [Transform; 3] = [
     Transform::MIRROR_X,

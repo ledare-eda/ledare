@@ -12031,6 +12031,84 @@ lowering refuses them, after a solve, in words of its own); a wire that makes no
 run despite an order of its track (the order would name nothing, and hold
 nothing).
 
+**Two rows of capacitor units' feet that face each other on one wire are joined
+as the construction catalogue offers, `facing_feet_on_track`, a stub from each
+foot on the bottom plates' metal to a via onto the wire's run; aligned feet
+share one plain via unless a trigger opens them.** Two feet face each other
+where one wire's track in the channel between their rows takes both, the upper
+row's legs leaving down and the lower row's up, on one metal below the wire's
+and in one group of the run (expansion/run.rs, `facing_feet`). Two whose windows
+overlap across, each with the other alone, share the first written's plain via,
+each with its stub and its order, as before the catalogue ("A row of capacitor
+units is a script's word, ..."), but open as a site where one plain via may be
+wrong or may not fit: their windows differ across, so that the one via stands in
+neither whole where they overlap less than a stub's width (sky130A's feet 300 nm
+apart, which the lowering refused); their joins' `cuts` or effective
+`no_end_pads` releases on the via's stack differ (`Expander::asks_apart`), which
+one via can't be; or a correspondence maps them onto a pair that opens, in
+another pass of the expansion (opposing.rs, `Aligned`). Of the rest, two feet
+that are in no brackets with a column, under no column, in no group holding a
+terminal on the wire's own metal, and each the other's nearest across of the
+other row's (`opposing::nearest`) pair as a site of the family where they stand
+within its envelope, six times the bottom plates' metal's least width and space
+across (3360 nm on gf180mcuD's m4, 3600 nm on sky130A's m3); beyond it each
+keeps a via of its own, a stop of the run, as it did, so the envelope moves no
+fixture whose feet stand a unit's pitch apart (`units_staggered`). A foot in
+brackets with a column keeps today's rule, a shared via or a via each by where
+the column stands (`feet.rs::bracket_with_column`). The family is
+`opposing_joins_on_track`'s alternatives on `$plate` (`aligned`, `two_vias`, the
+four `reach_*`, the same tiers and symmetries) with no access: a foot is a
+terminal of the plate's own metal whose stub is a plain segment. A site of feet
+is named and its slots bound, imaged and fallen back as an opposing pair's ("Two
+rows' contacts, or two rows' gate straps, that face each other on one wire are
+joined as the construction catalogue offers, ..."), its slots `.upper_via` and
+`.lower_via` the vias that each foot's order holds: below the upper row's bound
+and above the lower row's on every layer, and beyond the other row's on the
+plates' metal (`Expander::feet_orders`), so that every alternative's via stands
+its pads' space beyond both rows, whichever binds the slot. What a site offers
+follows from intent alone: one via that both share always, and a foot's stub
+turned along the row to the other's via (`REACH_FROM_UPPER_ALLOWED`,
+`REACH_FROM_LOWER_ALLOWED`) unless its net is stated resistance-critical or a
+capacitor of its row whose bottom plate is on its net is a matched group's
+member (`Expander::foot_excepted`), whose units an asymmetric stub on the
+plate's net would leave unalike. The graph's rule of feet holds every
+alternative (routing/unit_feet.rs): a stub that ends at a turn on the plates'
+metal is held where a piece along the row, in one copper group with the stub and
+a via whose covers keep their row-facing edge on the via or piece, reaches the
+via, which an order holds beyond the row's bound, its piece and cover at the
+via's height within its pad; base stubs completed by a site are checked in each
+alternative of that site, and each alternative's own stubs are read on the base
+graph with its items, an order of a slot that it binds holding its node, the
+expansion holding its graph to the rule once the constructions are sites
+(expand.rs). For site alternatives (`open_orders::offered_pairs`), `kept_spaces`
+skips a netless bound's own rectangle when `constraints` prove the routing shape
+overlaps it in every admitted placement (while still offering any physical base
+shape held by that bound, keeping any pair whose overlap can break under row or
+frame motion, and leaving plain graphs' `opened_orders` unchanged so ruled-out
+failure diagnostics such as `plate_reach_words` keep every relation), matching
+the proof's rule that keeps no space between a route's shape and a netless bound
+that it overlaps; without it a stub from a foot inside its row's bound had no
+separating relation and ruled every feet construction out on sky130A. Fixtures:
+draw/lowering_cases' `facing_feet_test`, feet 600 nm apart reaching one via,
+1500 nm apart taking a via each, 4000 nm apart a via each outside the catalogue,
+300 nm apart opened, aligned with `cuts` two ways opened and refused for want of
+room, matched capacitors' feet offered no reach, and a `mirror_x` of two sites,
+each the other's image, each drawn cell clean by DRC on both PDKs; the catalogue
+oracle's feet sites at three offsets, two on one track, a pair under each
+transform and cuts two ways. *Rejected:* opening every aligned pair of feet
+(binaries on every array's solve for drawings that drew before, as for
+contacts); the catalogue's `two_vias` fallback beyond the envelope (its vias
+land on the run between stops, renaming and reordering every array's feet, for
+the same two vias); a site of feet in brackets with a column (the column lands
+among its brackets' sets, which a construction's vias, not stops, can't order);
+an access on a foot (a foot is no transistor's contact; an access's landing
+would stand in the plate's space, as the probe of a via at the foot did). Rows
+place a unit's feet at its pattern's places, a unit's pitch apart, so two rows
+of units under a `mirror_y` or a `half_turn`, each other's images, place their
+facing feet aligned, and offset feet that a diagram draws differ by their
+capacitors' widths alone; the oracle holds the family's images under every
+transform.
+
 **A contact's image under a symmetry statement is the partner net's contact at
 its mirror place as the rows place them, on its layer, its window the same
 across x under `mirror_y` and mirrored about the statement's centre under
@@ -13887,30 +13965,34 @@ them, both in the same brackets that hold a column or neither in such brackets
 and no column written between them (brackets of feet alone read as the feet
 without them), each with its stub, its order and its point, as two vias there
 would stand too near across for a via each and too far off for the piece between
-them that a run asks. Two that a column parts take a via each: a column written
-between them, or one in brackets with one and not the other, as a bracketed
-column lands among its brackets' sets (`Via.on`) and so stands between that foot
-and one outside the brackets; the run refuses the later one's join where the
-rows place it at or left of the earlier, as facing feet stand, naming the column
-where its brackets part them (expansion/feet.rs, `bracket_with_column`), never
-merging them onto one side of the column. A column in brackets with feet is held
-against the feet written outside its brackets ("A column in brackets is held
-against the joins written before and after its brackets, ..."). Each variant
-refuses, at its place, a wire that takes feet from a track elsewhere, on the
-row's other side, beyond another band or in another frame, and a strap, a rail
-or a column's `over` that takes them. A subcell's rows of units are drawn,
-joined and ordered as the block's own are, and may draw some of a capacitor's
-units, its part counting its share ("A subcell's part is a cut of its block's
-circuit, ...", its bullet "A capacitor drawn in part";
-proposals/done/frame_fill.md, step 6). A `mirror_y`, or a `half_turn` without
-`about`, pairs two rows of units whose legs leave opposite ways as row images
-(`DeclaredFrame.images`, expansion/declarations.rs), refusing one that it makes
-its own image, two whose legs leave one way and a row of units paired with a row
-of another kind (frontend/symmetry.rs, `unit_images`), and, in a subcell,
-refuses two rows of units made images without a whole-frame `mirror_y` (without
-`within`) on its one frame (`subcell_capacitor_pairs`), as it refuses two rows
-of a capacitor or of resistors there, and as a script's subcell refuses `images`
-without `top_to_bottom(...)` called before single-frame `place_rows(...)`
+them that a run asks; where their windows differ across, their statements ask
+their vias two ways or they stand apart within an envelope, they are a
+construction of the catalogue's instead ("Two rows of capacitor units' feet that
+face each other on one wire are joined as the construction catalogue offers,
+..."). Two that a column parts take a via each: a column written between them,
+or one in brackets with one and not the other, as a bracketed column lands among
+its brackets' sets (`Via.on`) and so stands between that foot and one outside
+the brackets; the run refuses the later one's join where the rows place it at or
+left of the earlier, as facing feet stand, naming the column where its brackets
+part them (expansion/feet.rs, `bracket_with_column`), never merging them onto
+one side of the column. A column in brackets with feet is held against the feet
+written outside its brackets ("A column in brackets is held against the joins
+written before and after its brackets, ..."). Each variant refuses, at its
+place, a wire that takes feet from a track elsewhere, on the row's other side,
+beyond another band or in another frame, and a strap, a rail or a column's
+`over` that takes them. A subcell's rows of units are drawn, joined and ordered
+as the block's own are, and may draw some of a capacitor's units, its part
+counting its share ("A subcell's part is a cut of its block's circuit, ...", its
+bullet "A capacitor drawn in part"; proposals/done/frame_fill.md, step 6). A
+`mirror_y`, or a `half_turn` without `about`, pairs two rows of units whose legs
+leave opposite ways as row images (`DeclaredFrame.images`,
+expansion/declarations.rs), refusing one that it makes its own image, two whose
+legs leave one way and a row of units paired with a row of another kind
+(frontend/symmetry.rs, `unit_images`), and, in a subcell, refuses two rows of
+units made images without a whole-frame `mirror_y` (without `within`) on its one
+frame (`subcell_capacitor_pairs`), as it refuses two rows of a capacitor or of
+resistors there, and as a script's subcell refuses `images` without
+`top_to_bottom(...)` called before single-frame `place_rows(...)`
 (proposals/done/frame_fill.md, step 9); a `half_turn` with `about` pairs points
 alone; the row keeps its axis (`CapacitorUnits.right`), which the rows' pairs'
 check credits, and which gives a subcell of one frame its axis, as a row of
@@ -13948,21 +14030,23 @@ capacitor, whatever their turn (procedural/centroids.rs), so an array whose
 members stand in two rows in unequal shares pins the channel between them, as
 the two-bit fixture does. A stub from a foot (`<row>.<capacitor>.b.<k>`) ends at
 a via, or at a point where a via stands whose stack takes the bottom plates'
-metal, at an end or within it, that one order holds beyond the row's bound on
-the legs' side (routing/unit_feet.rs, the crate `unit_feet`, on the graph's
-messages, which the host reads of the graph that a script's things write, each
-foot by its terminal's source and metal, its refusals in their words and their
-things' order, and the expansion of its own graph, where a refusal is a fault of
-Ledare's; procedural/feet.rs): an order that names the row's bound and, next to
-it, the via or a segment that ends at the via or at the point that it stands at,
-that orders their shapes with their pads (no `own`), from the top down, the via
-below the bound where the legs leave down and above it where they leave up, on
-every layer or on the bottom plates'; refused after the run, at the stub, saying
-which it misses: no order, a reversed one, one across, one of other layers
-alone, an `own` one, one with things between the bound and the via; and a stub
-that ends where no via stands whose stack takes the plates' metal. The two stand
-next to each other as the lowering holds apart only an order's neighbours, each
-two by the space of the metal that both stand on
+metal, at an end or within it, or at a turn on the plates' metal from which a
+piece along the row in one copper group with the stub reaches such a via, that
+one order holds beyond the row's bound on the legs' side, every alternative of a
+site read with its items (routing/unit_feet.rs, the crate `unit_feet`, on the
+graph's messages, which the host reads of the graph that a script's things
+write, each foot by its terminal's source and metal, its refusals in their words
+and their things' order, and the expansion of its own graph, where a refusal is
+a fault of Ledare's; procedural/feet.rs): an order that names the row's bound
+and, next to it, the via or a segment that ends at the via or at the point that
+it stands at, that orders their shapes with their pads (no `own`), from the top
+down, the via below the bound where the legs leave down and above it where they
+leave up, on every layer or on the bottom plates'; refused after the run, at the
+stub, saying which it misses: no order, a reversed one, one across, one of other
+layers alone, an `own` one, one with things between the bound and the via; and a
+stub that ends where no via stands whose stack takes the plates' metal. The two
+stand next to each other as the lowering holds apart only an order's neighbours,
+each two by the space of the metal that both stand on
 (routing/lowering/passes/graph_rows.rs): a shield between them, on other metal,
 holds nothing on the plates', nor do two orders that reach the via through a
 third thing. A via at a foot, and an access or a collector that escapes from

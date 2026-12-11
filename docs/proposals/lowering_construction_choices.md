@@ -30,7 +30,8 @@ aligned pairs where a trigger says one plain via may be wrong or crowded
 ([Step 5, family 1](#step-5-family-1)), and its second lifts the fixed lane of a
 native access, so that a window wider than the escape's end takes its landing
 anywhere across it that native metal beside it leaves clear
-([Step 5, family 2](#step-5-family-2)).
+([Step 5, family 2](#step-5-family-2)); its third joins two rows of capacitor
+units' facing feet ([Step 5, family 3](#step-5-family-3)).
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules
@@ -123,7 +124,8 @@ separates today's local-routing rules cleanly into three buckets:
   (`failure_words.rs`, `diagram.py`).
 - **`expansion/feet.rs` (`Expander::foot`):** repeats aligned-overlap sharing
   for facing capacitor-unit feet across a channel (`FootVia::{Shared, New}`)
-  with no reach alternative if slightly offset.
+  with no reach alternative if slightly offset. Opened by
+  [Step 5, family 3](#step-5-family-3).
 - **`expansion/joins.rs` (`RunOnUnder`):** carries another `Expanded` note when
   a rail's metal 1 runs past a strap's landing without a same-layer join.
 
@@ -824,10 +826,10 @@ touches `stick/expansion/` until Steps 0–3 pass.
 
 5. **Follow-on construction families (separate PRs as real designs need them).**
    Plug additional local-interconnect families into the same catalogue without
-   new expansion heuristics: facing capacitor-unit feet (`feet.rs`), wider
-   windows (with interval `access_lane`), taller multi-metal via stacks
-   (`m2 -> m3`+), rail-end/strap joins (`frame_fill.md` Step 5b), and local m1
-   jogs.
+   new expansion heuristics: facing capacitor-unit feet (`feet.rs`;
+   [family 3](#step-5-family-3)), wider windows (with interval `access_lane`),
+   taller multi-metal via stacks (`m2 -> m3`+), rail-end/strap joins
+   (`frame_fill.md` Step 5b), and local m1 jogs.
 
 ## Step 3's qualification
 
@@ -1040,6 +1042,82 @@ passes, the decide pass's room reading the bounds with the rows free) and
 `native_access_applied_tests.rs` (a collector of two 1.2 um windows, another
 net's metal beside one, applied, finished and clean by the repository's DRC on
 both PDKs).
+
+## Step 5, family 3
+
+Step 5's third family (2026-12-11) joins two rows of capacitor units' facing
+feet as the catalogue offers
+([decisions/routing.md](../internal/decisions/routing.md), "Two rows of
+capacitor units' feet that face each other on one wire are joined as the
+construction catalogue offers, ..."). The catalogue's `facing_feet_on_track` is
+`opposing_joins_on_track`'s six alternatives on `$plate`, the bottom plates'
+metal, each foot's stub a plain segment with no access, its vias landed on the
+wire's run; its symmetries are the on-track family's. Two feet whose windows
+overlap keep the shared plain via that `feet.rs` gave them unless their windows
+differ across, their `cuts` or `no_end_pads` ask two ways, or a symmetry partner
+opens; two that face each other apart, each the other's nearest, are a site
+within six times the plates' metal's pitch (3360 nm on gf180mcuD, 3600 nm on
+sky130A) and keep a via each, stops of the run, beyond it, so no fixture or
+block whose feet stand a unit's pitch apart moves. A matched capacitor's foot,
+or one on a resistance-critical net, never reaches. The feet's orders name the
+slots, below the upper row's bound and above the lower row's on every layer and
+beyond the other row's on the plates' metal, and `unit_feet::check` holds every
+alternative, a reach's turn by the via that its piece reaches.
+
+The lowering needed one change: for site alternatives
+(`open_orders::offered_pairs`), `kept_spaces` now skips a netless bound's own
+rectangle when `constraints` prove the routing shape overlaps it in every
+admitted placement (while still offering any physical shape held by that bound,
+any pair whose overlap can break under row or frame motion, and leaving plain
+graphs' `opened_orders` unchanged so ruled-out failure diagnostics keep every
+relation), matching the proof's rule that keeps no space between a shape and a
+netless bound that it overlaps. Without it, a site's foot stub starting inside
+its row's bound had no separating relation and ruled every construction of feet
+out.
+
+Rows place units at their pattern's places, a unit's pitch apart, so a diagram
+offsets two facing feet by giving the rows' capacitors different widths; images
+under `mirror_y` and `half_turn` stand aligned. `facing_feet_test` draws feet
+600 nm apart by a reach, 1500 nm apart by a via each, 4000 nm apart by a via
+each outside the catalogue, 300 nm apart (which the shared plain via couldn't on
+sky130A) opened, `cuts` two ways opened and refused for want of room, matched
+feet offered no reach, and a `mirror_x` of two sites each the other's image,
+each cell clean by DRC on both PDKs; the oracle holds sites at three offsets,
+two on one track, a pair under each transform and cuts two ways.
+
+The branching gate (`catalogue_oracle_tests.rs`'s ignored
+`feet_branching_benchmark`, `-c opt`, one CP-SAT worker, 2026-12-11): rows of N
+pairs of facing feet on one track, 4 µm apart, each pair a site of six
+alternatives, lowered jointly; all-offset, each pair 900 nm apart, plain and
+under a `mirror_x` that makes the halves' sites images, and mixed, 600 nm and
+2000 nm in turn. Every run drew, no call reached its work limit, and the most
+CP-SAT work of a run, one native call's, was 1.514 of the build's 50.0 units a
+solve (gf180mcuD, mixed, N = 16), growing about linearly in N:
+
+| PDK | regime | N | wall ms | CP-SAT units |
+| -- | -- | -: | -: | -: |
+| gf180mcuD | all-offset | 1 | 53 | 0.046 |
+| gf180mcuD | all-offset | 4 | 219 | 0.215 |
+| gf180mcuD | all-offset | 16 | 877 | 0.815 |
+| gf180mcuD | all-offset `mirror_x` | 4 | 205 | 0.181 |
+| gf180mcuD | all-offset `mirror_x` | 16 | 1267 | 1.109 |
+| gf180mcuD | mixed | 1 | 40 | 0.047 |
+| gf180mcuD | mixed | 4 | 231 | 0.228 |
+| gf180mcuD | mixed | 16 | 1570 | 1.514 |
+| sky130A | all-offset | 1 | 29 | 0.027 |
+| sky130A | all-offset | 4 | 107 | 0.111 |
+| sky130A | all-offset | 16 | 691 | 0.683 |
+| sky130A | all-offset `mirror_x` | 4 | 124 | 0.105 |
+| sky130A | all-offset `mirror_x` | 16 | 779 | 0.574 |
+| sky130A | mixed | 1 | 24 | 0.026 |
+| sky130A | mixed | 4 | 91 | 0.098 |
+| sky130A | mixed | 16 | 684 | 0.674 |
+
+gf180mcuD took a reach at 900 nm and at 600 nm, a via each at 2000 nm; sky130A,
+whose vias fit nearer, a via each throughout. No block's expansion or layout
+golden moved (`//blocks/cdac/...`, Stick's suites and `units_feet_cases_test`
+among them), as no block's facing feet stand within the envelope apart or partly
+overlapping.
 
 ## Decided
 

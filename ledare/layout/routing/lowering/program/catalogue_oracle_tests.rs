@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use buffa::MessageField;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use circuit_rust_proto::ledare::{module, port};
-use constructions::{Access, Bindings, DIRECT, ON_TRACK};
+use constructions::{Access, Bindings, DIRECT, FEET_ON_TRACK, ON_TRACK};
 use failures::{Failure, RefusedKind};
 use graph_rust_proto::ledare::routing as graph;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
@@ -949,5 +949,444 @@ fn a_site_that_no_choice_draws_fails_cleanly() {
             ..Default::default()
         });
         assert!(oracle(&format!("no choice/{pdk}"), &m).is_none(), "{pdk}");
+    }
+}
+
+/// Of `pdk`, the capacitor units' bottom plates' metal, the metal of the
+/// wire above it that takes their feet, and half a foot's window across, a
+/// via's pad between the two.
+fn plates(pdk: &str) -> (&'static str, &'static str, i64) {
+    if pdk == "sky130A" {
+        ("m3", "m4", 170)
+    } else {
+        ("m4", "m5", 200)
+    }
+}
+
+/// A row's bound, `row.<name>`, a netless object from `y0` to `y1` across
+/// the whole request.
+fn bound(m: &mut lowering::Request, name: &str, (y0, y1): (i64, i64)) {
+    bound_across(m, name, (-9000, 9000), (y0, y1));
+}
+
+/// A row's bound, `row.<name>`, a netless object from `x0` to `x1` and from
+/// `y0` to `y1`.
+fn bound_across(m: &mut lowering::Request, name: &str, (x0, x1): (i64, i64), (y0, y1): (i64, i64)) {
+    m.objects
+        .get_or_insert_default()
+        .objects
+        .push(request_testing::object(
+            &format!("row.{name}"),
+            request_testing::rect(x0, y0, x1, y1),
+        ));
+}
+
+/// A foot `name` of `of` on `pdk`'s plates' metal at x, its window `y` to
+/// `y` + 400 where `up`, the bound's edge, else `y` - 400 to `y`.
+fn foot(m: &mut lowering::Request, pdk: &str, name: &str, of: &str, x: i64, y: i64, up: bool) {
+    let (plate, _, hw) = plates(pdk);
+    let (y0, y1) = if up { (y, y + 400) } else { (y - 400, y) };
+    pin(m, name, of, plate, (x - hw, y0, x + hw, y1));
+}
+
+/// A column's via `via` of `of`, from `pdk`'s plates' metal up to the
+/// wire's, at a pin of the wire's metal about `(x, y)`.
+fn feet_anchor(m: &mut lowering::Request, pdk: &str, via: &str, of: &str, (x, y): (i64, i64)) {
+    let (plate, wire, _) = plates(pdk);
+    let at = format!("{via}.pin");
+    pin(m, &at, of, wire, (x - 400, y - 400, x + 400, y + 400));
+    the_graph(m)
+        .nodes
+        .push(request_testing::via(via, plate, wire, Some(&at), None));
+}
+
+/// The feet's family instantiated as the site `name` of `of`, the feet
+/// `upper` and `lower` across the track from `left` to `right`, on `pdk`'s
+/// plates' metal and the wire's, every intent allowed; and the orders that
+/// the expansion writes of its slots (stick/expansion/feet.rs): each foot's
+/// via beyond its own row's bound, the `upper` row's or the `lower` one's,
+/// on every layer, and beyond the other's on the plates' metal.
+fn feet_site(
+    m: &mut lowering::Request,
+    pdk: &str,
+    (name, of): (&str, &str),
+    (upper, lower): (&str, &str),
+    (left, right): (&str, &str),
+    (upper_row, lower_row): (&str, &str),
+) -> graph::Site {
+    let (plate, wire, _) = plates(pdk);
+    let family = constructions::family(FEET_ON_TRACK).expect("the family");
+    let b = Bindings::new(
+        name,
+        of,
+        &[
+            ("upper_pin", upper),
+            ("lower_pin", lower),
+            ("track_left", left),
+            ("track_right", right),
+            ("plate", plate),
+            ("wire", wire),
+        ],
+    );
+    let (u, l) = (format!("{name}.upper_via"), format!("{name}.lower_via"));
+    let (ur, lr) = (format!("row.{upper_row}"), format!("row.{lower_row}"));
+    for (k, items, layers) in [
+        ("u", [ur.clone(), u.clone()], Vec::new()),
+        ("l", [l.clone(), lr.clone()], Vec::new()),
+        ("xu", [ur, l], vec![plate.to_string()]),
+        ("xl", [u, lr], vec![plate.to_string()]),
+    ] {
+        the_graph(m).orders.push(graph::SpatialOrder {
+            name: format!("{name}.{k}"),
+            direction: graph::spatial_order::Direction::TOP_TO_BOTTOM.into(),
+            items: items.to_vec(),
+            layers,
+            ..Default::default()
+        });
+    }
+    constructions::site(family, &b).expect("a site")
+}
+
+/// One site of facing feet `s` of `vss`: `u`, the foot of a row above the
+/// channel at x = `ux`, and `l`, of a row below it at `lx`, across the track
+/// on the wire's metal at y = 0 from a column at x = -5000 to a junction.
+fn feet_one(pdk: &str, ux: i64, lx: i64) -> lowering::Request {
+    let mut m = empty(pdk);
+    let (_, wire, _) = plates(pdk);
+    bound(&mut m, "upper", (2000, 8000));
+    bound(&mut m, "lower", (-8000, -2000));
+    foot(&mut m, pdk, "u", "vss", ux, 2000, true);
+    foot(&mut m, pdk, "l", "vss", lx, -2000, false);
+    feet_anchor(&mut m, pdk, "c", "vss", (-5000, 0));
+    junction(&mut m, "t.end", wire);
+    wire_on(&mut m, "t", wire, ("c", "t.end"));
+    let site = feet_site(
+        &mut m,
+        pdk,
+        ("s", "vss"),
+        ("u", "l"),
+        ("c", "t.end"),
+        ("upper", "lower"),
+    );
+    the_graph(&mut m).sites.push(site);
+    m
+}
+
+/// A track `name` on `layer` from `ends.0` right to `ends.1`.
+fn wire_on(m: &mut lowering::Request, name: &str, layer: &str, ends: (&str, &str)) {
+    wire(m, name, layer, ends, Direction::RIGHT);
+}
+
+#[test]
+fn a_feet_site_draws_its_best_construction_at_each_offset() {
+    // Aligned feet share one via; feet apart take a via each or reach one,
+    // as the objective ranks them; each the oracle's best.
+    for pdk in PDKS {
+        for (offset, wanted) in [(0, Some("aligned")), (600, None), (1500, None)] {
+            let m = feet_one(pdk, offset, 0);
+            let label = format!("feet {offset}/{pdk}");
+            let drawn = oracle(&label, &m).expect("a drawing");
+            match wanted {
+                Some(a) => assert_eq!(chose(&drawn, "s"), a, "{label}"),
+                None => assert_ne!(chose(&drawn, "s"), "aligned", "{label}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn two_feet_sites_on_one_track_are_chosen_together() {
+    // Two pairs of facing feet along one track, near enough that each
+    // pair's stubs and vias stand by the other's.
+    for pdk in PDKS {
+        let mut m = empty(pdk);
+        let (_, wire, _) = plates(pdk);
+        bound(&mut m, "upper", (2000, 8000));
+        bound(&mut m, "lower", (-8000, -2000));
+        foot(&mut m, pdk, "u1", "vss", -1600, 2000, true);
+        foot(&mut m, pdk, "l1", "vss", -1000, -2000, false);
+        foot(&mut m, pdk, "u2", "vss", 1000, 2000, true);
+        foot(&mut m, pdk, "l2", "vss", 1600, -2000, false);
+        feet_anchor(&mut m, pdk, "c", "vss", (-5000, 0));
+        feet_anchor(&mut m, pdk, "d", "vss", (5000, 0));
+        wire_on(&mut m, "t", wire, ("c", "d"));
+        for (name, u, l) in [("s1", "u1", "l1"), ("s2", "u2", "l2")] {
+            let site = feet_site(
+                &mut m,
+                pdk,
+                (name, "vss"),
+                (u, l),
+                ("c", "d"),
+                ("upper", "lower"),
+            );
+            the_graph(&mut m).sites.push(site);
+        }
+        oracle(&format!("two feet sites/{pdk}"), &m).expect("a drawing");
+    }
+}
+
+/// Two sites of facing feet, `s1` of `vss1` and `s2` of `vss2`, each
+/// the other's image under `transform` by the correspondence `c`: `s1`'s
+/// upper foot in the row `a` above the channel at y = 3000 and its lower
+/// one 600 nm right of it in the row `b` below it, which stands about
+/// y = 0, and `s2`'s their images, in a row `c` below the image of the
+/// channel where the transform swaps the rows.
+fn feet_mirrored(pdk: &str, transform: Transform) -> lowering::Request {
+    let mut m = empty(pdk);
+    let (_, wire, _) = plates(pdk);
+    let image = |(x, y): (i64, i64)| match transform {
+        Transform::MIRROR_X => (-x, y),
+        Transform::MIRROR_Y => (x, -y),
+        _ => (-x, -y),
+    };
+    bound(&mut m, "a", (5000, 9000));
+    bound(&mut m, "b", (-1000, 1000));
+    bound(&mut m, "c", (-9000, -5000));
+    let swaps = constructions::swaps_rows(transform);
+    // Each foot by its point at its bound's edge and whether it leaves up
+    // from it (a lower row's), its window beyond.
+    let (u1, l1) = ((-2000, 5000), (-1400, 1000));
+    foot(&mut m, pdk, "u1", "vss1", u1.0, u1.1, true);
+    foot(&mut m, pdk, "l1", "vss1", l1.0, l1.1, false);
+    let (u2, l2) = if swaps {
+        (image(l1), image(u1))
+    } else {
+        (image(u1), image(l1))
+    };
+    foot(&mut m, pdk, "u2", "vss2", u2.0, u2.1, true);
+    foot(&mut m, pdk, "l2", "vss2", l2.0, l2.1, false);
+    let (c1, d1) = ((-4000, 3000), (-500, 3000));
+    feet_anchor(&mut m, pdk, "c1", "vss1", c1);
+    feet_anchor(&mut m, pdk, "d1", "vss1", d1);
+    let (c2, d2) = (image(c1), image(d1));
+    feet_anchor(&mut m, pdk, "c2", "vss2", c2);
+    feet_anchor(&mut m, pdk, "d2", "vss2", d2);
+    let (left2, right2) = if c2.0 < d2.0 {
+        ("c2", "d2")
+    } else {
+        ("d2", "c2")
+    };
+    wire_on(&mut m, "t1", wire, ("c1", "d1"));
+    wire_on(&mut m, "t2", wire, (left2, right2));
+    let pair = |a: &str, b: &str| graph::Pair {
+        first: a.into(),
+        second: b.into(),
+        ..Default::default()
+    };
+    let (pu, pl) = if swaps { ("l2", "u2") } else { ("u2", "l2") };
+    let pairs = vec![
+        pair("u1", pu),
+        pair("l1", pl),
+        pair("c1", "c2"),
+        pair("d1", "d2"),
+    ];
+    let rows2 = if swaps { ("b", "c") } else { ("a", "b") };
+    let mut s1 = feet_site(
+        &mut m,
+        pdk,
+        ("s1", "vss1"),
+        ("u1", "l1"),
+        ("c1", "d1"),
+        ("a", "b"),
+    );
+    let mut s2 = feet_site(
+        &mut m,
+        pdk,
+        ("s2", "vss2"),
+        ("u2", "l2"),
+        (left2, right2),
+        rows2,
+    );
+    the_graph(&mut m)
+        .correspondences
+        .push(graph::Correspondence {
+            name: "c".into(),
+            pairs,
+            about: MessageField::some(pair("u1", pu)),
+            transform: transform.into(),
+            ..Default::default()
+        });
+    paired(&mut s1, &mut s2, "c", transform);
+    the_graph(&mut m).sites.extend([s1, s2]);
+    m
+}
+
+#[test]
+fn mirrored_feet_sites_choose_each_others_images_under_every_transform() {
+    for pdk in PDKS {
+        for transform in constructions::TRANSFORMS {
+            let m = feet_mirrored(pdk, transform);
+            let label = format!("feet {transform:?}/{pdk}");
+            let drawn = oracle(&label, &m).expect("a drawing");
+            let (a1, a2) = (chose(&drawn, "s1"), chose(&drawn, "s2"));
+            let f = constructions::family(FEET_ON_TRACK).expect("the family");
+            let image = constructions::mapped(f, transform, a1).expect("a map");
+            assert_eq!(image.to, a2, "{label}");
+        }
+    }
+}
+
+#[test]
+fn feet_whose_cuts_differ_take_a_via_each_or_fail_cleanly() {
+    for pdk in PDKS {
+        // 1500 nm apart, two vias fit: the slots' cuts two ways leave a via
+        // each, which draws.
+        let mut m = feet_one(pdk, 1500, 0);
+        two_cuts(&mut m, "s.upper_via", CutsAxis::X);
+        two_cuts(&mut m, "s.lower_via", CutsAxis::Y);
+        let drawn = oracle(&format!("feet conflicting/{pdk}"), &m).expect("a drawing");
+        assert_eq!(chose(&drawn, "s"), "two_vias", "{pdk}");
+        // Aligned, no room for two: no choice draws, and the joint solve
+        // fails cleanly.
+        let mut m = feet_one(pdk, 0, 0);
+        two_cuts(&mut m, "s.upper_via", CutsAxis::X);
+        two_cuts(&mut m, "s.lower_via", CutsAxis::Y);
+        assert!(
+            oracle(&format!("feet conflicting aligned/{pdk}"), &m).is_none(),
+            "{pdk}"
+        );
+    }
+}
+
+/// A row of `n` pairs of facing feet along one track, each pair's upper
+/// foot `offsets[k % offsets.len()]` nm right of its lower one, the pairs
+/// 4 um apart, every pair a site of `facing_feet_on_track`; and, where
+/// `mirrored`, the pairs left of the axis the images of those right of it
+/// under a `mirror_x`, each pair's sites the other's images ([`n`] even).
+/// The track runs from a column left of the pairs to one right of them.
+fn feet_row(pdk: &str, n: usize, offsets: &[i64], mirrored: bool) -> lowering::Request {
+    let mut m = empty(pdk);
+    let (_, wire, _) = plates(pdk);
+    let pitch = 4000;
+    let half = i64::try_from(n).expect("few pairs") * pitch / 2;
+    bound_across(&mut m, "upper", (-half - 3000, half + 3000), (2000, 8000));
+    bound_across(&mut m, "lower", (-half - 3000, half + 3000), (-8000, -2000));
+    // Each pair's middle across, left to right, and its offset.
+    let mut places: Vec<(i64, i64)> = (0..n)
+        .map(|k| {
+            let k64 = i64::try_from(k).expect("few pairs");
+            (-half + pitch / 2 + k64 * pitch, offsets[k % offsets.len()])
+        })
+        .collect();
+    if mirrored {
+        // The left half's offsets the images of the right half's.
+        let right: Vec<(i64, i64)> = places[n / 2..].to_vec();
+        for (k, (x, o)) in right.iter().enumerate() {
+            places[n / 2 - 1 - k] = (-x, -o);
+        }
+    }
+    feet_anchor(&mut m, pdk, "c", "vss", (-half - 1500, 0));
+    feet_anchor(&mut m, pdk, "d", "vss", (half + 1500, 0));
+    wire_on(&mut m, "t", wire, ("c", "d"));
+    let mut sites = Vec::new();
+    for (k, &(x, o)) in places.iter().enumerate() {
+        let (u, l) = (format!("u{k}"), format!("l{k}"));
+        foot(&mut m, pdk, &u, "vss", x + o / 2, 2000, true);
+        foot(&mut m, pdk, &l, "vss", x - o / 2, -2000, false);
+        let site = feet_site(
+            &mut m,
+            pdk,
+            (&format!("s{k}"), "vss"),
+            (&u, &l),
+            ("c", "d"),
+            ("upper", "lower"),
+        );
+        sites.push(site);
+    }
+    if mirrored {
+        let pair = |a: &str, b: &str| graph::Pair {
+            first: a.into(),
+            second: b.into(),
+            ..Default::default()
+        };
+        let mut pairs = vec![pair("c", "d")];
+        for k in 0..n / 2 {
+            let j = n - 1 - k;
+            pairs.push(pair(&format!("u{k}"), &format!("u{j}")));
+            pairs.push(pair(&format!("l{k}"), &format!("l{j}")));
+        }
+        the_graph(&mut m)
+            .correspondences
+            .push(graph::Correspondence {
+                name: "c".into(),
+                pairs,
+                about: MessageField::some(pair(&format!("u{}", n / 2 - 1), &format!("u{}", n / 2))),
+                transform: Transform::MIRROR_X.into(),
+                ..Default::default()
+            });
+        for k in 0..n / 2 {
+            let j = n - 1 - k;
+            let (head, tail) = sites.split_at_mut(j);
+            paired(&mut head[k], &mut tail[0], "c", Transform::MIRROR_X);
+        }
+    }
+    the_graph(&mut m).sites.extend(sites);
+    m
+}
+
+/// The branching benchmark of the feet's family (proposals/lowering_
+/// construction_choices.md, "Step 5, family 3"): rows of 1 to 16 pairs of
+/// facing feet on one track, each pair a site, lowered jointly, on both
+/// PDKs, printing each one's wall time, its CP-SAT work in all and the most
+/// of one native call against the build's 50.0 units a solve, and what it
+/// drew. Run under `-c opt` by hand:
+/// `bazel run -c opt //ledare/layout/routing/lowering/program:catalogue_oracle_unit_test --
+/// --ignored --nocapture feet_branching`.
+#[test]
+#[ignore = "a benchmark, run by hand under -c opt"]
+fn feet_branching_benchmark() {
+    use trace_rust_proto::ledare::routing::__buffa::oneof::event::Kind as EventKind;
+    println!("| PDK | regime | N | sites | wall ms | CP-SAT units | most of a call | status |");
+    println!("| -- | -- | --: | --: | --: | --: | --: | -- |");
+    for pdk in PDKS {
+        for (regime, offsets, mirrored) in [
+            ("all-offset", &[900_i64][..], false),
+            ("all-offset mirror_x", &[900][..], true),
+            ("mixed", &[600, 2000][..], false),
+        ] {
+            for n in [1_usize, 2, 4, 8, 12, 16] {
+                if mirrored && n % 2 == 1 {
+                    continue;
+                }
+                let m = feet_row(pdk, n, offsets, mirrored);
+                let request = request_testing::request(&m);
+                let mut events: Vec<trace_rust_proto::ledare::routing::Event> = Vec::new();
+                let start = std::time::Instant::now();
+                let found = first(&request, Limits::DEFAULT, &mut events);
+                let wall = start.elapsed().as_millis();
+                let most = events
+                    .iter()
+                    .filter_map(|e| match &e.kind {
+                        Some(EventKind::Native(call)) => Some(f64::from_bits(call.work)),
+                        _ => None,
+                    })
+                    .fold(0.0_f64, f64::max);
+                let limited = events.iter().any(|e| {
+                    matches!(&e.kind, Some(EventKind::Native(call)) if call.outcome == "WORK_LIMIT")
+                });
+                let (units, status) = match &found {
+                    Ok(Lowered::Drawn(drawn)) => {
+                        let mut chosen: BTreeMap<&str, usize> = BTreeMap::new();
+                        for (_, a) in &drawn.choices.sites {
+                            *chosen.entry(a.as_str()).or_default() += 1;
+                        }
+                        (drawn.work.units, format!("drawn {chosen:?}"))
+                    }
+                    Ok(other) => (0.0, format!("{other:?}").chars().take(60).collect()),
+                    Err(Stopped::Failed(failure)) => (
+                        0.0,
+                        format!("failed: {failure:?}").chars().take(80).collect(),
+                    ),
+                };
+                let status = if limited {
+                    format!("{status}, a call at its work limit")
+                } else {
+                    status
+                };
+                println!(
+                    "| {pdk} | {regime} | {n} | {n} | {wall} | {units:.3} | {most:.3} | {status} |"
+                );
+            }
+        }
     }
 }

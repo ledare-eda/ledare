@@ -407,6 +407,403 @@ families {
   }
 }
 
+# Two rows of capacitor units' feet facing each other across the channel
+# between the rows, which one wire on `$wire` takes, keeping one
+# unconditional straight run from `$track_left` to `$track_right`: each
+# foot leaves its plate by a stub on `$plate`, the bottom plates' metal, to
+# a via onto `$wire` landed on that run, never by a via at the foot, whose
+# pad would stand within its own plate's space (decisions/routing.md, "A
+# row of capacitor units is a script's word, ..."). No access: a foot is no
+# transistor's contact, and its stub is a plain segment, which the writer's
+# orders hold beyond each row's bound by the via slots.
+families {
+  name: "facing_feet_on_track"
+  slots {
+    pins: [ "upper_pin", "lower_pin" ]
+    tracks: [ "track_left", "track_right" ]
+    layers: [ "plate", "wire" ]
+    vias: [ "upper_via", "lower_via" ]
+  }
+  envelope { axis: X pitch_multiple: 6 fallback_alternative: "two_vias" }
+  # One via for both feet, both stubs straight to it.
+  alternatives {
+    name: "aligned"
+    preference_tier: 0
+    requires_intent: [ SHARED_VIA_ALLOWED ]
+    vias {
+      id: "v"
+      bottom: "$plate"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    segments {
+      id: "su"
+      layer: "$plate"
+      start: "$upper_pin"
+      end: "v"
+      direction: DOWN
+    }
+    segments {
+      id: "sl"
+      layer: "$plate"
+      start: "$lower_pin"
+      end: "v"
+      direction: UP
+    }
+    bindings { slot: "upper_via" node: "v" }
+    bindings { slot: "lower_via" node: "v" }
+  }
+  # A via and a straight stub for each foot.
+  alternatives {
+    name: "two_vias"
+    preference_tier: 1
+    vias {
+      id: "vu"
+      bottom: "$plate"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    vias {
+      id: "vl"
+      bottom: "$plate"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    segments {
+      id: "su"
+      layer: "$plate"
+      start: "$upper_pin"
+      end: "vu"
+      direction: DOWN
+    }
+    segments {
+      id: "sl"
+      layer: "$plate"
+      start: "$lower_pin"
+      end: "vl"
+      direction: UP
+    }
+    bindings { slot: "upper_via" node: "vu" }
+    bindings { slot: "lower_via" node: "vl" }
+  }
+  # The via beyond the upper foot; the lower foot's stub turns at `turn`
+  # into a piece on the plates' metal that runs right, or left, at the
+  # via's height to it, one copper group with a cover over the corner.
+  alternatives {
+    name: "reach_upper_right"
+    preference_tier: 2
+    requires_intent: [ SHARED_VIA_ALLOWED, REACH_FROM_LOWER_ALLOWED ]
+    vias {
+      id: "v"
+      bottom: "$plate"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    junctions { id: "turn" layer: "$plate" }
+    segments {
+      id: "su"
+      layer: "$plate"
+      start: "$upper_pin"
+      end: "v"
+      direction: DOWN
+    }
+    segments {
+      id: "sl"
+      layer: "$plate"
+      start: "$lower_pin"
+      end: "turn"
+      direction: UP
+    }
+    segments {
+      id: "piece"
+      layer: "$plate"
+      start: "turn"
+      end: "v"
+      direction: RIGHT
+    }
+    copper_groups {
+      id: "group"
+      layer: "$plate"
+      members: [ "su", "sl", "piece", "v" ]
+      covers {
+        owner: "turn"
+        left { member: "sl" side: LEFT }
+        bottom { member: "v" side: BOTTOM }
+        right { member: "v" side: RIGHT }
+        top { member: "sl" side: TOP }
+      }
+      area_waived: [ "piece" ]
+    }
+    bindings { slot: "upper_via" node: "v" }
+    bindings { slot: "lower_via" node: "v" }
+  }
+  alternatives {
+    name: "reach_upper_left"
+    preference_tier: 2
+    requires_intent: [ SHARED_VIA_ALLOWED, REACH_FROM_LOWER_ALLOWED ]
+    vias {
+      id: "v"
+      bottom: "$plate"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    junctions { id: "turn" layer: "$plate" }
+    segments {
+      id: "su"
+      layer: "$plate"
+      start: "$upper_pin"
+      end: "v"
+      direction: DOWN
+    }
+    segments {
+      id: "sl"
+      layer: "$plate"
+      start: "$lower_pin"
+      end: "turn"
+      direction: UP
+    }
+    segments {
+      id: "piece"
+      layer: "$plate"
+      start: "turn"
+      end: "v"
+      direction: LEFT
+    }
+    copper_groups {
+      id: "group"
+      layer: "$plate"
+      members: [ "su", "sl", "piece", "v" ]
+      covers {
+        owner: "turn"
+        left { member: "v" side: LEFT }
+        bottom { member: "v" side: BOTTOM }
+        right { member: "sl" side: RIGHT }
+        top { member: "sl" side: TOP }
+      }
+      area_waived: [ "piece" ]
+    }
+    bindings { slot: "upper_via" node: "v" }
+    bindings { slot: "lower_via" node: "v" }
+  }
+  # The via beyond the lower foot; the upper foot's stub turns and reaches
+  # it.
+  alternatives {
+    name: "reach_lower_right"
+    preference_tier: 2
+    requires_intent: [ SHARED_VIA_ALLOWED, REACH_FROM_UPPER_ALLOWED ]
+    vias {
+      id: "v"
+      bottom: "$plate"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    junctions { id: "turn" layer: "$plate" }
+    segments {
+      id: "su"
+      layer: "$plate"
+      start: "$upper_pin"
+      end: "turn"
+      direction: DOWN
+    }
+    segments {
+      id: "sl"
+      layer: "$plate"
+      start: "$lower_pin"
+      end: "v"
+      direction: UP
+    }
+    segments {
+      id: "piece"
+      layer: "$plate"
+      start: "turn"
+      end: "v"
+      direction: RIGHT
+    }
+    copper_groups {
+      id: "group"
+      layer: "$plate"
+      members: [ "su", "sl", "piece", "v" ]
+      covers {
+        owner: "turn"
+        left { member: "su" side: LEFT }
+        bottom { member: "su" side: BOTTOM }
+        right { member: "v" side: RIGHT }
+        top { member: "v" side: TOP }
+      }
+      area_waived: [ "piece" ]
+    }
+    bindings { slot: "upper_via" node: "v" }
+    bindings { slot: "lower_via" node: "v" }
+  }
+  alternatives {
+    name: "reach_lower_left"
+    preference_tier: 2
+    requires_intent: [ SHARED_VIA_ALLOWED, REACH_FROM_UPPER_ALLOWED ]
+    vias {
+      id: "v"
+      bottom: "$plate"
+      top: "$wire"
+      on { first: "$track_left" second: "$track_right" layer: "$wire" }
+    }
+    junctions { id: "turn" layer: "$plate" }
+    segments {
+      id: "su"
+      layer: "$plate"
+      start: "$upper_pin"
+      end: "turn"
+      direction: DOWN
+    }
+    segments {
+      id: "sl"
+      layer: "$plate"
+      start: "$lower_pin"
+      end: "v"
+      direction: UP
+    }
+    segments {
+      id: "piece"
+      layer: "$plate"
+      start: "turn"
+      end: "v"
+      direction: LEFT
+    }
+    copper_groups {
+      id: "group"
+      layer: "$plate"
+      members: [ "su", "sl", "piece", "v" ]
+      covers {
+        owner: "turn"
+        left { member: "v" side: LEFT }
+        bottom { member: "su" side: BOTTOM }
+        right { member: "su" side: RIGHT }
+        top { member: "v" side: TOP }
+      }
+      area_waived: [ "piece" ]
+    }
+    bindings { slot: "upper_via" node: "v" }
+    bindings { slot: "lower_via" node: "v" }
+  }
+  # A mirror across x keeps the upper and lower feet and turns right for
+  # left.
+  symmetries {
+    transform: MIRROR_X
+    maps {
+      from: "aligned"
+      to: "aligned"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "two_vias"
+      to: "two_vias"
+      nodes { first: "vu" second: "vu" }
+      nodes { first: "vl" second: "vl" }
+    }
+    maps {
+      from: "reach_upper_right"
+      to: "reach_upper_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_upper_left"
+      to: "reach_upper_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_right"
+      to: "reach_lower_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_left"
+      to: "reach_lower_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+  }
+  # A mirror across y swaps the upper and lower feet and keeps right and
+  # left.
+  symmetries {
+    transform: MIRROR_Y
+    maps {
+      from: "aligned"
+      to: "aligned"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "two_vias"
+      to: "two_vias"
+      nodes { first: "vu" second: "vl" }
+      nodes { first: "vl" second: "vu" }
+    }
+    maps {
+      from: "reach_upper_right"
+      to: "reach_lower_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_upper_left"
+      to: "reach_lower_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_right"
+      to: "reach_upper_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_left"
+      to: "reach_upper_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+  }
+  # A half turn swaps both.
+  symmetries {
+    transform: HALF_TURN
+    maps {
+      from: "aligned"
+      to: "aligned"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "two_vias"
+      to: "two_vias"
+      nodes { first: "vu" second: "vl" }
+      nodes { first: "vl" second: "vu" }
+    }
+    maps {
+      from: "reach_upper_right"
+      to: "reach_lower_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_upper_left"
+      to: "reach_lower_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_right"
+      to: "reach_upper_left"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+    maps {
+      from: "reach_lower_left"
+      to: "reach_upper_right"
+      nodes { first: "v" second: "v" }
+      nodes { first: "turn" second: "turn" }
+    }
+  }
+}
+
 # Two rows' joins of a wire that joins them alone, with no other stop, no
 # export or width on `$wire` and no statement that requires a via of it
 # (the proposal's Decided #2): the whole connection is the site's, on
