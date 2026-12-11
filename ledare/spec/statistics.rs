@@ -17,6 +17,7 @@
 //! crate holds (`quantiles`). And Python's own `sum` of floats, which a
 //! spec's `sum(...)` adds by (`builtin_sum`).
 
+use bounds::arithmetic;
 use expectations_rust_proto::ledare::Statistic;
 use numpy_statistics::pairwise;
 use quantity_rust_proto::ledare::Quantity;
@@ -163,11 +164,23 @@ pub fn sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         upper: s * (degrees / quantiles.chi_square_low).sqrt(),
         samples: count(n),
         confidence: CONFIDENCE,
-        spread: true,
-        unit: quantity::difference_unit(&stated)?,
-        difference: true,
-        ..Default::default()
+        ..made("sigma", &stated)?
     }))
+}
+
+/// The statistic `name` of samples in `stated`, as the one definition of a
+/// statistic's arithmetic says that it is (`arithmetic::of_samples`): its
+/// unit, and its flags, a spread, a difference or geometric; its figures
+/// unset.
+fn made(name: &str, stated: &str) -> Result<Statistic, Refusal> {
+    let typed = arithmetic::of_samples(name, stated)?;
+    Ok(Statistic {
+        unit: typed.unit,
+        spread: typed.operand.spread(),
+        geometric: typed.operand.geometric(),
+        difference: typed.difference,
+        ..Default::default()
+    })
 }
 
 /// The mean of the population that `samples`, quantities, sample, with its
@@ -186,8 +199,7 @@ pub fn mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         upper: m + half,
         samples: count(n),
         confidence: CONFIDENCE,
-        unit: stated,
-        ..Default::default()
+        ..made("mean", &stated)?
     }))
 }
 
@@ -429,10 +441,8 @@ pub fn geometric_mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         upper: delogged(m + half, logarithmic),
         samples: count(n),
         confidence: CONFIDENCE,
-        unit: stated,
-        geometric: true,
         unspread,
-        ..Default::default()
+        ..made(statistic, &stated)?
     }))
 }
 
@@ -451,11 +461,7 @@ pub fn geometric_sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
     let s = deviation(&logs);
     let quantiles = quantiles_of(n, statistic)?;
     let degrees = (n - 1) as f64;
-    let unit = if logarithmic {
-        quantity::difference_unit(&stated)?
-    } else {
-        "1".to_string()
-    };
+    let made = made(statistic, &stated)?;
     let (lower, upper) = (
         s * (degrees / quantiles.chi_square_high).sqrt(),
         s * (degrees / quantiles.chi_square_low).sqrt(),
@@ -473,9 +479,6 @@ pub fn geometric_sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         upper: delogged(upper, logarithmic),
         samples: count(n),
         confidence: CONFIDENCE,
-        spread: true,
-        unit,
-        geometric: true,
         unspread: unspread(
             statistic,
             samples,
@@ -487,7 +490,7 @@ pub fn geometric_sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         log_estimate,
         log_lower,
         log_upper,
-        ..Default::default()
+        ..made
     }))
 }
 

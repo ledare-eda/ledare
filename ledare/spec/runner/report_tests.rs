@@ -3300,7 +3300,7 @@ fn an_estimates_arithmetic_is_python_s_of_numbers_and_quantities() {
     let refused = |found: Result<Estimate, expectations::estimates::Refusal>| {
         found.expect_err("refused").to_string()
     };
-    let nothing_else = spec_format::estimates::NOTHING_ELSE.to_string();
+    let nothing_else = bounds::NOTHING_ELSE.to_string();
     let ok = |found: Result<Estimate, expectations::estimates::Refusal>| {
         Ok::<Estimate, String>(found.expect("an estimate"))
     };
@@ -9536,17 +9536,15 @@ fn a_spread_of_temperatures_is_in_kelvin_to_the_checker_and_the_run() {
     assert_eq!(spread.0.unit, "mK");
     assert_eq!(drift.unit, "K");
     assert!((drift.value - spread.0.upper / 1000.0).abs() <= 1e-12 * drift.value);
+    // Refused by the checker and the run alike, in the one definition's
+    // words.
     let into_degc = tests(&format!(r#"to(sigma({temperatures}), "degC")"#));
     let refused = checker_diagnostics(&into_degc);
     assert_eq!(refused.len(), 1, "{refused:?}");
-    assert!(refused[0].contains("in degC"), "{refused:?}");
+    let words = "\"K\" doesn't convert to \"degC\"";
+    assert!(refused[0].contains(words), "{refused:?}");
     let found = simple_report(&into_degc, &extracted(&pool, &gains()));
-    assert_eq!(
-        errors_saying(&found, "\"K\" doesn't convert to \"degC\"").len(),
-        1,
-        "{:?}",
-        found.errors
-    );
+    assert_eq!(errors_saying(&found, words).len(), 1, "{:?}", found.errors);
 }
 
 /// A mean of temperatures in `degC` shifts by a difference in `K` written

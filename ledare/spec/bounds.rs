@@ -17,9 +17,12 @@
 //! a logarithmic part (`statistic_unit`, `reduction_unit`); no statistic
 //! converted to one (`converted_unit`); no spread negated
 //! (`never_negated`); and what an arithmetic statistic takes
-//! (`NOTHING_ELSE`) and a geometric one (`GEOMETRIC_TAKES`).
+//! (`NOTHING_ELSE`) and a geometric one (`GEOMETRIC_TAKES`), each step of
+//! which `arithmetic` defines once for the checker and the core.
 
 use std::fmt;
+
+pub mod arithmetic;
 
 /// `within`'s keyword of a band by difference, the target less to the
 /// target plus a tolerance in a unit of its differences.
@@ -473,9 +476,10 @@ pub fn statistic_unit(statistic: &str, unit: &str) -> Result<(), Refused> {
 /// linear, of its estimate and its bounds, so that a spread converted to
 /// dBm would be the level of a difference, and a bound below zero would
 /// have none. A level's refusal names its linear unit, in which a limit in
-/// the level holds the statistic as it stands. The checker's analysis of an
-/// estimate and the core refuse alike, though the quantity crate would
-/// convert a value in `W` to `dBm`.
+/// the level holds the statistic as it stands. A conversion's step of the
+/// one definition of a statistic's arithmetic refuses it so, for the
+/// checker and the core alike (`arithmetic::step`), though the quantity
+/// crate would convert a value in `W` to `dBm`.
 pub fn converted_unit(unit: &str) -> Result<(), Refused> {
     let Some(kind) = logarithmic(unit)? else {
         return Ok(());

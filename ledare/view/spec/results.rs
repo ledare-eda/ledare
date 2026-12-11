@@ -27,7 +27,7 @@ use quantity_rust_proto::ledare::Quantity;
 use spec_fixtures::protocol;
 use spec_fixtures::protocol::response::Outcome;
 use spec_fixtures::scope::{Crossing, Scope, crossing, read};
-use spec_format::estimates::{Operand, analysis};
+use spec_format::estimates::number;
 use spec_format::model::{Expectation, Test, measure};
 use spec_report_rust_proto::ledare::SpecReport;
 use spec_report_rust_proto::ledare::spec_report::Netlist;
@@ -3810,7 +3810,7 @@ impl Filler<'_> {
     }
 
     /// Evaluates `expr`, a multiplier outside a statistic, as a pure number
-    /// (`Operand::Number`) at `scope`, resolving spec formulas, derived values
+    /// (`spec_format::estimates::number`) at `scope`, resolving spec formulas, derived values
     /// and non-population measures.
     #[allow(clippy::too_many_arguments)]
     fn eval_number_at(
@@ -3877,8 +3877,7 @@ impl Filler<'_> {
             .collect();
         let checked = check(expr, &units).map_err(|_| "type check failed".to_string())?;
         let found = evaluate(&checked, &values).map_err(|e| e.message)?;
-        let analyzed = analysis(expr, &BTreeSet::new(), &numbers).map_err(|(_, why)| why)?;
-        if analyzed.operand != Operand::Number {
+        if !number(expr, &numbers) {
             return Err("not a number".to_string());
         }
         Ok(found.value)

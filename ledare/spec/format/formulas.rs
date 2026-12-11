@@ -47,7 +47,7 @@ use quantity::evaluator::{Expr, Node, Value, check, evaluate};
 use quantity_from_python::Location;
 
 use crate::diagnostic::At;
-use crate::estimates::{Operand, analysis};
+use crate::estimates::number;
 use crate::expression::{self, names};
 use crate::model::{
     Axis, Bench, Conditions, Expression, Formula, Look, Place, Spec, axis, formula,
@@ -918,11 +918,7 @@ impl<'f> Values<'f> {
         })?;
         let value =
             evaluate(&checked, &values).map_err(|error| placed(file, &error.at, &error.message))?;
-        let number = analysis(tree, &BTreeSet::new(), &numbers)
-            .map_err(|(location, why)| placed(file, &location, &why))?
-            .operand
-            == Operand::Number;
-        Ok((value, number))
+        Ok((value, number(tree, &numbers)))
     }
 }
 

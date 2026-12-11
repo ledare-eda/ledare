@@ -2342,13 +2342,13 @@ fn a_statistic_of_samples_in_db_or_of_levels_is_refused() {
             .to_string();
         assert!(found[0].ends_with(&words), "{expect}: {found:?}");
     }
-    // A statistic of gains in V/V held to a limit in dB shares no
-    // comparison with it, as a statistic of a power in W does with a limit
-    // in dBm.
+    // A statistic of gains in V/V, in their normative unit, 1, as the core
+    // makes it, held to a limit in dB shares no comparison with it, as a
+    // statistic of a power in W does with a limit in dBm.
     assert_eq!(
         refused("at_least(mean(gains.dc_gain), q(\"40 dB\"), label = \"g\"),"),
         [
-            "spec:34:47: g's value is in V/V and its limit in dB, two dimensions: a value in dB and a linear value aren't compared: amplitude_db(x) or power_db(x) states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio, of amplitudes or of powers"
+            "spec:34:47: g's value is in 1 and its limit in dB, two dimensions: a value in dB and a linear value aren't compared: amplitude_db(x) or power_db(x) states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio, of amplitudes or of powers"
         ]
     );
     // Accepted: samples in their linear unit, what the refusals name, and a
@@ -5403,7 +5403,8 @@ fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
     // A number scales it, a field of a number's too, a quantity shifts it,
     // and a number shifts it where it is of no dimension, as the quantity
     // that it is in 1; a number shifts no estimate in V, of another
-    // dimension, which the units refuse first.
+    // dimension, in the core's words, which the arithmetic's one definition
+    // gives both.
     assert_eq!(
         with(
             "3 * sigma(offsets.offset) * p().tail_ratio + q(\"1 mV\")",
@@ -5420,7 +5421,7 @@ fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
     );
     assert_eq!(
         refused("sigma(offsets.offset) + 1", "r().max_offset"),
-        "spec:32:25: can't add V (at 32:25) to 1 (at 32:49): an addition's operands are of one dimension"
+        "spec:32:25: an estimate in V shifts by a quantity, not by a number: a number shifts an estimate of no dimension"
     );
     // Nothing is taken from it or divided by it, and two statistics don't
     // combine.
@@ -5437,23 +5438,24 @@ fn a_statistic_is_the_estimates_arithmetic_of_numbers_and_quantities() {
         );
     }
     // A statistic takes neither a product nor a quotient with a level, a
-    // value in dB or a temperature in degC, in the units' words.
-    for (value, words) in [
-        (
-            "sigma(offsets.offset) * q(\"3 dB\")",
-            "a value in dB and a linear value share no arithmetic",
-        ),
-        (
-            "sigma(offsets.offset) / q(\"1 dBm\")",
-            "a level composes with a gain in dB alone",
-        ),
+    // value in dB or a temperature in degC, in the words of its
+    // arithmetic's one definition, which the core says too.
+    for (value, by, what) in [
+        ("sigma(offsets.offset) * q(\"3 dB\")", "dB", "product with"),
+        ("sigma(offsets.offset) / q(\"1 dBm\")", "dBm", "quotient by"),
         (
             "sigma(offsets.offset) / q(\"25 degC\")",
-            "an absolute temperature stands in no product or quotient",
+            "degC",
+            "quotient by",
         ),
     ] {
-        let found = refused(value, "r().max_offset");
-        assert!(found.contains(words), "{value}: {found}");
+        assert_eq!(
+            refused(value, "r().max_offset"),
+            format!(
+                "spec:32:25: an estimate in V takes no {what} a value in {by}: a statistic multiplies and divides by a linear quantity alone, not by a value in dB, a level, a temperature in degC or a compound unit with a logarithmic part"
+            ),
+            "{value}"
+        );
     }
 }
 

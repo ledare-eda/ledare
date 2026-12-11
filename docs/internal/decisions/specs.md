@@ -797,12 +797,12 @@ Carlo statistics, which takes no value in dB or level:
   no rule reads a ratio's spelling, and the conversions to dB are the words that
   name 20 or 10 log10. Their value is a bare number, to a statistic's
   arithmetic, only where their arguments are bare numbers, and a quantity in `1`
-  where one is a quantity (spec_format's `estimates`, "An expression of a Monte
-  Carlo statistic is the estimate's arithmetic, ..."). They refuse a value in
-  dB, naming `amplitude_ratio` and `power_ratio`; `abs` keeps its argument's
-  unit; `min` and `max` take arguments of one dimension, in the first one's
-  unit, of levels too, as every conversion keeps their order, and values in dB
-  alone, as `dB` converts to no linear unit.
+  where one is a quantity (spec_format's `estimates::number`, "An expression of
+  a Monte Carlo statistic is the estimate's arithmetic, ..."). They refuse a
+  value in dB, naming `amplitude_ratio` and `power_ratio`; `abs` keeps its
+  argument's unit; `min` and `max` take arguments of one dimension, in the first
+  one's unit, of levels too, as every conversion keeps their order, and values
+  in dB alone, as `dB` converts to no linear unit.
 - **The conversions between a ratio and dB**, by the decibels and ratios
   proposal's step 2, each naming what no unit says, whether the ratio is of
   amplitudes or of powers: `amplitude_db(x)` and `power_db(x)` give the level in
@@ -822,7 +822,7 @@ Carlo statistics, which takes no value in dB or level:
   dimension, the first by code point); `to()` of a ratio to `dB`'s, or the other
   way, which fails, names the conversions too. A conversion's value is a
   quantity, never a number, to the estimate's arithmetic
-  (`spec_format::estimates::analysis`), as `to(...)`'s is, so that
+  (`spec_format::estimates::number`), as `to(...)`'s is, so that
   `amplitude_db(2)` keeps its unit; and its unit is fixed, its argument's
   whatever, to the checker's exactness and the runner's sources of a limit's
   unit. A ratio of 0 is -inf dB, and a negative ratio's level is refused, naming
@@ -3615,17 +3615,18 @@ number is one written, a figure of a number's field or the condition's supply
 scale, as a Python spec reads a float, and arithmetic of numbers alone; any
 other value is a quantity, of the unit `1` too, or of a ratio of like units,
 which is of `1`'s dimension since the proposal's step 5, and which its unit
-can't tell from a number (spec_format's `estimates`, which the checker and the
-runner share, so that both read an expression alike). The checker types a
-statistic's units as a quantity's, the statistic in its samples' unit, so that
-its product or quotient with a value in dB, a level, a temperature in `degC` or
-a compound unit with a logarithmic part, and a product or a quotient of a mean
-of temperatures in `degC`, are refused as a quantity's are, in the quantity
-crate's words, and `to(...)` into a unit of another dimension; the core refuses
-each alike, in its own (`Estimate::multiplied`, `divided`, `converted`). A mean
-in `degC` shifts by a difference in `K`, and less a temperature it is a
-difference in `K`, which multiplies and divides as any linear value, as their
-`sigma` in `K` does. So the sense resistor's spread,
+can't tell from a number (spec_format's `estimates::number`, which the checker
+and the runner share, so that both read an expression alike). What each step
+gives of a statistic, its kind, its unit and whether it is a difference, and
+what it refuses and in which words, is one definition that the checker and the
+core both call ("A statistic's arithmetic is defined once, ..."): so its product
+or quotient with a value in dB, a level, a temperature in `degC` or a compound
+unit with a logarithmic part, a product or a quotient of a mean of temperatures
+in `degC`, and `to(...)` into a unit of another dimension, are refused before
+anything simulates in the words that the run refuses them in
+(`arithmetic::step`). A mean in `degC` shifts by a difference in `K`, and less a
+temperature it is a difference in `K`, which multiplies and divides as any
+linear value, as their `sigma` in `K` does. So the sense resistor's spread,
 `3 * sigma(drops.voltage) / r().sense_resistance`, is one current whether its
 requirement says `0.01 ohm` or `10 mohm`, in `V/ohm` or `V/mohm`, which a limit
 in `A` or `to(..., "A")` converts; before step 8 a statistic over a quantity was
@@ -3674,10 +3675,10 @@ statistic of samples that don't spread is refused."), and a comparison with a
 NaN decides by accident. A finite statistic held to a limit in a level is held,
 as a mean of 0 W is to one in dBm, its bound of -inf dBm a comparison's alone. A
 geometric statistic is an estimate of a kind of its own, a geometric mean or a
-geometric spread (`Operand::GeometricMean`, `GeometricSpread`), whose arithmetic
-is its own list, the checker's and the core's alike: a geometric sigma's power
-by a positive number, and nothing else ("A geometric statistic is the mean or
-the standard deviation of its samples' logarithms, ..."); each step of the
+geometric spread (`arithmetic::Operand::GeometricMean`, `GeometricSpread`),
+whose arithmetic is its own list, the one definition's: a geometric sigma's
+power by a positive number, and nothing else ("A geometric statistic is the mean
+or the standard deviation of its samples' logarithms, ..."); each step of the
 arithmetic statistics', a product, a quotient, `to(...)` and a shift among them,
 refuses one first, in the words that end with that list, and its power is
 refused where it isn't finite, as the other steps are. The runner takes each
@@ -3711,6 +3712,69 @@ own statistic, would still pass); a bound that isn't a number kept through a
 scale, a shift, a power and an absolute value, the other bound made none too, so
 that it fails its limit, as step 7 had it before step 8 (two rules, of which a
 refusal is the one that says why, at the step that made it).
+
+**A statistic's arithmetic is defined once, in `bounds::arithmetic`, which the
+checker and the expectation core both call: what a statistic of samples is,
+which step each operator takes of a statistic, and what each step gives of its
+kind, its unit and whether it is a difference, or refuses and in which words;
+the core alone computes the figures.** A statistic's kind is an arithmetic
+estimate, a spread or not, or a geometric mean or spread (`Operand`), a
+temperature an absolute one by its unit's kind and a difference by its flag
+(`Typed`). `binary`, `unary` and `call` choose the step, as Python's operators
+choose `Estimate`'s methods; `step` gives the statistic that it makes and the
+unit that it reads its operand's value in, or refuses; `signed` refuses what an
+operand's value makes mean nothing, a negative factor or divisor of a spread and
+a geometric sigma's power that isn't positive and finite; and `of_samples` and
+`samples_unit` say what a statistic of samples is, in their normative unit, a
+spread in its differences', a geometric sigma a factor. The core's `Estimate`
+takes `step` and `signed`, of every operand's value, and then computes its
+estimate and bounds, its flags (`spread`, `geometric`, `difference`) set from
+what the step gives, and statistics.rs makes each statistic's unit and flags of
+`of_samples`. The checker's `spec_format::estimates::typed` walks an expression
+that reads a statistic: a part that reads none the quantity crate types, as the
+run evaluates it, and each step of a statistic the definition gives, of the
+operand's kind and unit and of the value of a number or a quantity written in
+place, whose refusal stands at the value, where the run's stands at its node in
+the same words. So the checker types no statistic as a quantity, and holds no
+flag of what an expression reads that answers what the kind answers: the
+checker's `estimate` of a value, as `Valued.sigma` before it, is gone, and where
+it reads each statistic (`statistic_places`) stays only to place a refusal. The
+crate `bounds` is where the decibels and ratios proposal's steps 1, 4 and 8 put
+the rules that the checker, the runner and the core share, and each depends on
+it already. The runner's `arithmetic_tests.rs` holds the two to one answer:
+every operation that the language writes of a statistic of each kind, against
+each form of operand, a number, a quantity of no dimension, of the statistic's
+dimension and of another, a negative one, a level, a value in dB, a temperature
+and its difference and another statistic, and `to(...)` into each kind of unit,
+which the checker types (`check_derived`) and the run evaluates of samples
+(`Evaluation::derived`), gives one statistic of one kind, unit and difference,
+or one refusal's words. Where the two said different things, the words are the
+clearer, each the core's but one: a product or a quotient with a value in dB, a
+level or a temperature in `degC`, a shift by a quantity of another dimension and
+a number added to a statistic of a dimension, which the checker refused in the
+quantity crate's words for any value; `to(...)` into a unit of another
+dimension, the crate's conversion's words, which the core gave; a negative
+operand of a spread, as Python's `g` writes it; and `to(...)` with a text that
+is no unit, `to(...) states a value in a unit, and "x" is none`, the
+evaluator's, which the reader says before either. A spread's differences plus a
+temperature, `sigma(t) + q("25 degC")`, which the checker typed as a
+temperature, is refused by both, as the run did, and the checker types a
+statistic in the unit that the run gives, a mean of gains in `V/V` in `1` and a
+quotient by a quantity of its own dimension in `1`. *Rejected:* two
+implementations, the checker's analysis with the quantity crate typing a
+statistic as a quantity, and the core's own, kept in step by tests (each of step
+8's disagreements, a spread shifted that the checker held as one, `q("1 K")`
+plus a mean in `degC` that it refused, a statistic converted to a level that it
+took and a spread of temperatures that it typed in `degC`, and a difference plus
+a temperature, passed both sides' tests, which each wrote of its own answer); a
+test that holds the two to one answer alone (it finds a disagreement where its
+cases reach, and one definition leaves none to find); the definition in the
+core's crate, `expectations` (the format's crate, and every program that checks
+a spec, would link the core's statistics, its quantiles' table and its protos);
+the definition of kinds alone, the checker typing a statistic's units by the
+quantity crate (a unit, `V/mV` and `1`, and a refusal's words would still have
+two answers); the figures in the shared crate (the checker has none, and the
+core's are Python's to the bit).
 
 **A bench file is `<block>.bench` and a spec file `<spec>.spec`, beside the
 block's schematic in its package, in a Starlark-like subset of Python's syntax
@@ -4480,16 +4544,18 @@ Python's `expect(..., holds=RESISTOR_SIZE)` stated it; the model keeps it as a
 of the PDK's that only a limit of the block's spec can hold ..."). The checker
 refuses a name that the enum, which the condition's descriptors import, doesn't
 have, listing those it has; `RESISTOR_SIZE` on a value whose final operand is no
-arithmetic spread (`Operand::Spread`), `sigma(...)` scaled, multiplied, divided,
-converted or its absolute value, through a derived value and in `each(...)` too,
-so that a spread shifted, as `sigma(x) - 0.01`, is refused before the run as the
-core refuses it, its `Statistic.spread` cleared by the shift; and
-`SUPPLY_WIRING` on one of another dimension than V; the runner gives the
-expectation core the value, which holds it as Python's `expect` did, refusing in
-its words what else it can't hold. *Rejected:* a word, `holds = resistor_size()`
-(a word reads a figure, where this names a fixed value); the enum's number (no
-reader knows it); a lower-case name (the descriptors, the sign-off file and
-every doc name it `RESISTOR_SIZE`).
+arithmetic spread (`arithmetic::Operand::Spread`), `sigma(...)` scaled,
+multiplied, divided, converted or its absolute value, through a derived value
+and in `each(...)` too, so that a spread shifted, as `sigma(x) - 0.01`, is
+refused before the run as the core refuses it, its `Statistic.spread` cleared by
+the shift, which the one definition of a statistic's arithmetic says to both ("A
+statistic's arithmetic is defined once, ..."); and `SUPPLY_WIRING` on one of
+another dimension than V; the runner gives the expectation core the value, which
+holds it as Python's `expect` did, refusing in its words what else it can't
+hold. *Rejected:* a word, `holds = resistor_size()` (a word reads a figure,
+where this names a fixed value); the enum's number (no reader knows it); a
+lower-case name (the descriptors, the sign-off file and every doc name it
+`RESISTOR_SIZE`).
 
 **A spec reads the descriptor of the PDK that its check is on through the word
 `pdk()`, in its expectations and its formulas alone, as `process()`: its fields
@@ -10643,59 +10709,61 @@ spread's the unit of their differences (`difference_unit`). The normative unit
 is the one that the samples establish, whatever their order, V of 1 V and 500 mV
 either way; samples that disagree, V and A, establish none, and a statistic of
 them is refused. A spread of temperatures in degC is in K, and the checker types
-`sigma` so, in the unit of its samples' differences, so that
-`to(sigma(t), "mK")` checks and `to(sigma(t), "degC")` is refused before the
-run, as the run refuses it. What arithmetic means depends on the estimate's
-unit's kind (`quantity.kind`), never on a spelling: an absolute temperature
-(`degC`) or linear, a spread in V or K among the last; an estimate in dB, a
-level or a compound unit with a logarithmic part, which no statistic makes,
-takes none. An estimate keeps its unit as it scales by a number and takes an
-absolute value, as the specs' `3 * sigma(...)` and `abs(mean(...))` do, but an
-absolute temperature takes neither: 2 times a mean of 25 degC isn't 50 degC. It
-shifts by a difference of its unit, in the unit of its differences (K of degC),
-keeping its unit; an absolute temperature less a value of its unit is a
-difference, `mean(temperatures) - target` in K; a difference shifts by a
-difference alone, so a temperature plus a temperature raises. Multiplied or
-divided by a linear quantity, as by a target, it is in the product or the
-quotient of their units, and over one of its own dimension their ratio, in `1`,
-as a quantity's arithmetic gives ("An expression of a Monte Carlo statistic is
-the estimate's arithmetic, ..."): an absolute temperature takes neither, nor
-anything a value in dB, a level, a temperature in degC or a compound unit with a
-logarithmic part, as no estimate by 10 dBm or 20 dB. `to()` converts it as a
-quantity converts, so that a spread, a difference, converts within its
-differences' dimension, and one in K into degC is refused, as degC alone is an
-absolute temperature; into dB, a level or a compound unit with a logarithmic
-part it is refused, as its arithmetic is linear. The core converts a statistic's
-estimate and the bounds that its limit checks, the lower for `at_least`, the
-upper for `at_most` and both for a range, as a level and a linear value of its
-dimension meet in a comparison: the mean of 1 and 100 mW is at most 363 mW at 95
-%, so at most 25.6 dBm. A linear statistic held to a limit in a level is judged
-in the level's linear unit, the limit converted into it, by the decibels and
-ratios proposal's step 8: which bound a range checks, whether it passes, and
-which of `worst(...)`'s members is recorded, so that the limit's spelling,
-`1 mW` or `0 dBm`, changes none of them (`Judged`, recording.rs). The
-measurement shows its figures in the level, a bound below zero, which has no
-level, at -inf, under every level (`Value::shown`): of the mean of 1 and 2 mW,
-whose lower bound is about -1.66 mW, `at_least` of `0 dBm` fails as of `1 mW`,
-where it was refused before step 8, and of a range from 1 to 100 mW, or from 0
-to 20 dBm, a member of 3 mW is nearer failing than one from 11.46 to 93.54 mW,
-where a ranking in dB chose the other. *Rejected:* the statistic in the first
-sample's unit (two specs of one figure would differ by a bench's choice); a
-statistic of values in dB or of levels, of their linear values by default or of
-their levels where the spec named `unit="dB"`, as before step 4 (the mean of
-levels isn't the level of the mean, their spread is a ratio's, which a spread in
-dB that adds and scales computes wrong, and a spec's statistic would compute one
-thing where a file wrote the field in `V/V` and another in `dB`); a guard in the
-core on a spread of levels held to another unit, which step 4 removed with the
-spread that it guarded; every bound converted (a valid one-sided check would
-raise for the bound that it doesn't check); an estimate over a quantity of no
-unit, which the spec stated by hand, as proposals/done/units.md ("Computed
-limits are made by hand") left a statistic's quotient until the decibels and
-ratios proposal's step 8 carried its units; a linear statistic judged in its
-limit's level (a bound below zero had no level, and refused what the same limit
-in `mW` failed, and a margin in dB ranked `worst(...)`'s members otherwise than
-one in `mW`); a negative bound refused against a level (the limit's spelling
-decided whether a finite statistic was judged).
+`sigma` so, in the unit of its samples' differences, and every statistic in the
+unit that the core reads its samples in, their normative unit, `1` of gains in
+`V/V` (`arithmetic::samples_unit`, `of_samples`), so that `to(sigma(t), "mK")`
+checks and `to(sigma(t), "degC")` is refused before the run, as the run refuses
+it. What arithmetic means depends on the estimate's unit's kind
+(`quantity.kind`), never on a spelling: an absolute temperature (`degC`) or
+linear, a spread in V or K among the last; an estimate in dB, a level or a
+compound unit with a logarithmic part, which no statistic makes, takes none. An
+estimate keeps its unit as it scales by a number and takes an absolute value, as
+the specs' `3 * sigma(...)` and `abs(mean(...))` do, but an absolute temperature
+takes neither: 2 times a mean of 25 degC isn't 50 degC. It shifts by a
+difference of its unit, in the unit of its differences (K of degC), keeping its
+unit; an absolute temperature less a value of its unit is a difference,
+`mean(temperatures) - target` in K; a difference shifts by a difference alone,
+so a temperature plus a temperature raises. Multiplied or divided by a linear
+quantity, as by a target, it is in the product or the quotient of their units,
+and over one of its own dimension their ratio, in `1`, as a quantity's
+arithmetic gives ("An expression of a Monte Carlo statistic is the estimate's
+arithmetic, ..."): an absolute temperature takes neither, nor anything a value
+in dB, a level, a temperature in degC or a compound unit with a logarithmic
+part, as no estimate by 10 dBm or 20 dB. `to()` converts it as a quantity
+converts, so that a spread, a difference, converts within its differences'
+dimension, and one in K into degC is refused, as degC alone is an absolute
+temperature; into dB, a level or a compound unit with a logarithmic part it is
+refused, as its arithmetic is linear. The core converts a statistic's estimate
+and the bounds that its limit checks, the lower for `at_least`, the upper for
+`at_most` and both for a range, as a level and a linear value of its dimension
+meet in a comparison: the mean of 1 and 100 mW is at most 363 mW at 95 %, so at
+most 25.6 dBm. A linear statistic held to a limit in a level is judged in the
+level's linear unit, the limit converted into it, by the decibels and ratios
+proposal's step 8: which bound a range checks, whether it passes, and which of
+`worst(...)`'s members is recorded, so that the limit's spelling, `1 mW` or
+`0 dBm`, changes none of them (`Judged`, recording.rs). The measurement shows
+its figures in the level, a bound below zero, which has no level, at -inf, under
+every level (`Value::shown`): of the mean of 1 and 2 mW, whose lower bound is
+about -1.66 mW, `at_least` of `0 dBm` fails as of `1 mW`, where it was refused
+before step 8, and of a range from 1 to 100 mW, or from 0 to 20 dBm, a member of
+3 mW is nearer failing than one from 11.46 to 93.54 mW, where a ranking in dB
+chose the other. *Rejected:* the statistic in the first sample's unit (two specs
+of one figure would differ by a bench's choice); a statistic of values in dB or
+of levels, of their linear values by default or of their levels where the spec
+named `unit="dB"`, as before step 4 (the mean of levels isn't the level of the
+mean, their spread is a ratio's, which a spread in dB that adds and scales
+computes wrong, and a spec's statistic would compute one thing where a file
+wrote the field in `V/V` and another in `dB`); a guard in the core on a spread
+of levels held to another unit, which step 4 removed with the spread that it
+guarded; every bound converted (a valid one-sided check would raise for the
+bound that it doesn't check); an estimate over a quantity of no unit, which the
+spec stated by hand, as proposals/done/units.md ("Computed limits are made by
+hand") left a statistic's quotient until the decibels and ratios proposal's step
+8 carried its units; a linear statistic judged in its limit's level (a bound
+below zero had no level, and refused what the same limit in `mW` failed, and a
+margin in dB ranked `worst(...)`'s members otherwise than one in `mW`); a
+negative bound refused against a level (the limit's spelling decided whether a
+finite statistic was judged).
 
 **A geometric statistic is the mean or the standard deviation of its samples'
 logarithms, `geometric_mean` in its samples' unit and `geometric_sigma` a
@@ -10740,43 +10808,44 @@ past the doubles' range, the power 0.01 is about 4.55e67. Where an expectation
 takes a geometric spread, the core holds it to a factor's domain, a number of at
 least 1 or a value in dB of at least 0 dB (`factor_domain`), as one made by hand
 of figures under 1 would pass any limit that a factor passes. Its arithmetic is
-its own list, in the checker (spec_format's `estimates`,
-`Operand::GeometricMean` and `GeometricSpread`, of a derived value that names
-one too, `DerivedFacts.operand`) and in the core (`Estimate::raised`, and each
-other step's refusal), which a later step that widens `mean`'s and `sigma`'s
-arithmetic keeps: a geometric sigma to a positive number's power, its bounds
-raised alike, a factor in `1` to the power and one in dB times the number,
-`geometric_sigma(x) ** 3` three sigma. Everything else is refused, each in words
-that end with the list (`bounds::geometric_refusal`, `GEOMETRIC_TAKES`):
-`3 * geometric_sigma(x)`, whose words name the power; a product or a quotient
-with a value in dB, as a spread of 2 dB over `q("3 dB")` would be one of −1 dB,
-under any limit; an exponent that isn't positive and finite, as a negative one
-would make every spread a factor under 1 and 0 would leave none, which the
-checker refuses where it is written in place and the core where only the run has
-it; any arithmetic, `abs`, function or `to()` of `geometric_mean`, which a limit
-of its kind holds in the limit's unit as any value; and two statistics combined.
-The checker holds an expression's geometric arithmetic before it types its
-units, so that `3 * geometric_sigma(x)` of samples in dB is refused naming the
-power rather than as a number's scale of a value in dB. A geometric spread holds
-no guideline (`holds`), which sign-off reads of a standard deviation's bound,
-until a block needs one, and the checker and the core refuse one that names one;
-and a factor records no relative margin ("A margin is the signed distance from
-the value to the bound that applies, ..."). Python's statistics compute neither,
-as no Python spec or test takes one and Ledare adds no production Python:
-spec.py's `Estimate` has no `geometric`, and the extension gives
-`geometric_mean` and `geometric_sigma` to statistics_scipy_test alone.
-*Rejected:* `3 * geometric_sigma(x)` as three sigma (a number scales a factor's
-figure by difference, which the ratio column repeats by its power; both reading
-tests' agents read `** 3` right once read, and the refusal names it);
-`geometric_sigma(x, sigmas = 3)` (the proposal's alternative, kept for writers
-who stumble); `mean` and `sigma` of samples in dB as their geometric statistics,
-told by where a conversion is written (one name of two meanings); the statistics
-of levels in their normative unit, as `mean`'s are (that of `dBm` is `W`, whose
-mean is the mean power, `mean(to(x, "W"))`); a factor in its samples' unit (a
-spread by ratio is of no unit; a factor of 1.05 in V would read as 1.05 V); a
-factor of samples in dB in `1` (its dB is the factor's own spelling of samples
-written as logarithms); the arithmetic estimates' list widened to a power (a
-power of a spread by difference means nothing).
+its own list, in the one definition that the checker and the core call
+(`bounds::arithmetic`, `Operand::GeometricMean` and `GeometricSpread`, of a
+derived value that names one too; "A statistic's arithmetic is defined once,
+..."), which a later step that widens `mean`'s and `sigma`'s arithmetic keeps,
+and the core computes its power's figures (`Estimate::raised`): a geometric
+sigma to a positive number's power, its bounds raised alike, a factor in `1` to
+the power and one in dB times the number, `geometric_sigma(x) ** 3` three sigma.
+Everything else is refused, each in words that end with the list
+(`bounds::geometric_refusal`, `GEOMETRIC_TAKES`): `3 * geometric_sigma(x)`,
+whose words name the power; a product or a quotient with a value in dB, as a
+spread of 2 dB over `q("3 dB")` would be one of −1 dB, under any limit; an
+exponent that isn't positive and finite, as a negative one would make every
+spread a factor under 1 and 0 would leave none, which the checker refuses where
+it is written in place and the core where only the run has it; any arithmetic,
+`abs`, function or `to()` of `geometric_mean`, which a limit of its kind holds
+in the limit's unit as any value; and two statistics combined. The checker types
+no statistic as a quantity, so that `3 * geometric_sigma(x)` of samples in dB is
+refused naming the power rather than as a number's scale of a value in dB. A
+geometric spread holds no guideline (`holds`), which sign-off reads of a
+standard deviation's bound, until a block needs one, and the checker and the
+core refuse one that names one; and a factor records no relative margin ("A
+margin is the signed distance from the value to the bound that applies, ...").
+Python's statistics compute neither, as no Python spec or test takes one and
+Ledare adds no production Python: spec.py's `Estimate` has no `geometric`, and
+the extension gives `geometric_mean` and `geometric_sigma` to
+statistics_scipy_test alone. *Rejected:* `3 * geometric_sigma(x)` as three sigma
+(a number scales a factor's figure by difference, which the ratio column repeats
+by its power; both reading tests' agents read `** 3` right once read, and the
+refusal names it); `geometric_sigma(x, sigmas = 3)` (the proposal's alternative,
+kept for writers who stumble); `mean` and `sigma` of samples in dB as their
+geometric statistics, told by where a conversion is written (one name of two
+meanings); the statistics of levels in their normative unit, as `mean`'s are
+(that of `dBm` is `W`, whose mean is the mean power, `mean(to(x, "W"))`); a
+factor in its samples' unit (a spread by ratio is of no unit; a factor of 1.05
+in V would read as 1.05 V); a factor of samples in dB in `1` (its dB is the
+factor's own spelling of samples written as logarithms); the arithmetic
+estimates' list widened to a power (a power of a spread by difference means
+nothing).
 
 **A statistic of samples that don't spread is refused.** The core raises for a
 statistic of Monte Carlo samples whose bounds coincide, to 1e-12 of their size

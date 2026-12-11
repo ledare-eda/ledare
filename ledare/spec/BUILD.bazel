@@ -527,17 +527,25 @@ buffa_rust_library(
 
 # The units of a limit's bounds, a range's and a band's, which the spec
 # checker, the runner's planning and the expectation core hold a spec to
-# alike (decisions/specs.md, "A band about a target states its kind, ...").
+# alike (decisions/specs.md, "A band about a target states its kind, ...");
+# and a Monte Carlo statistic's arithmetic, defined once for the checker
+# and the core (`arithmetic`; decisions/specs.md, "A statistic's arithmetic
+# is defined once, ...").
 rust_library(
     name = "bounds_rust",
     srcs = [
+        "arithmetic.rs",
+        "arithmetic_tests.rs",
         "bounds.rs",
         "bounds_tests.rs",
     ],
     crate_name = "bounds",
     crate_root = "bounds.rs",
     edition = RUST_EDITION,
-    deps = ["//ledare/quantity:quantity_rust"],
+    deps = [
+        "//ledare:python_format_rust",
+        "//ledare/quantity:quantity_rust",
+    ],
 )
 
 rust_test(
