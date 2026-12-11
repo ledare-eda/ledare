@@ -246,14 +246,18 @@ impl<'g> View<'g> {
 }
 
 /// Whether any alternative of `site` attaches a via (`Via.at`) or segment to
-/// the base node `node`, so that a base foot stub ending at `node` must be
-/// checked in each alternative of `site` rather than on the bare base graph.
-fn site_completes(site: &Site, node: &str) -> bool {
+/// the base node `node`, or includes the base stub `stub` in a copper group,
+/// so that the stub must be checked in each alternative of `site` rather than
+/// on the bare base graph.
+fn site_completes(site: &Site, stub: &str, node: &str) -> bool {
     site.alternatives.iter().any(|a| {
         a.nodes
             .iter()
             .any(|n| matches!(&n.kind, Some(node::Kind::Via(v)) if v.at.as_deref() == Some(node)))
             || a.segments.iter().any(|s| s.start == node || s.end == node)
+            || a.copper_groups
+                .iter()
+                .any(|g| g.members.iter().any(|m| m == stub))
     })
 }
 
@@ -286,7 +290,7 @@ pub fn check(graph: &Graph, metals: &[String], foot: impl Fn(&str) -> Option<Foo
                 continue;
             }
             for (idx, site) in graph.sites.iter().enumerate() {
-                if site_completes(site, other) && !sites_for_stub.contains(&idx) {
+                if site_completes(site, &segment.name, other) && !sites_for_stub.contains(&idx) {
                     sites_for_stub.push(idx);
                 }
             }
@@ -500,29 +504,12 @@ fn reached<'g>(
             ));
             continue;
         }
-        let mut cover_ok = false;
-        let mut cover_reason: Option<String> = None;
-        for g in matching_groups {
-            match g
-                .covers
+        if let Some(reason) = matching_groups.iter().find_map(|g| {
+            g.covers
                 .iter()
                 .find_map(|c| bad_cover(&g.name, c, far, &piece.name, down))
-            {
-                None => {
-                    cover_ok = true;
-                    break;
-                }
-                Some(reason) => {
-                    if cover_reason.is_none() {
-                        cover_reason = Some(reason);
-                    }
-                }
-            }
-        }
-        if !cover_ok {
-            if let Some(reason) = cover_reason {
-                why.push(reason);
-            }
+        }) {
+            why.push(reason);
             continue;
         }
         found.push((via.as_ref(), via.name.as_str()));

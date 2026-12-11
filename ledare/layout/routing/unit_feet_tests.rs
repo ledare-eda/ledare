@@ -517,6 +517,33 @@ fn a_base_stub_completed_by_a_site_is_checked_in_each_alternative() {
         "{}",
         bad[0].message
     );
+
+    // A site whose alternative completes a base reach purely by supplying the
+    // copper group (with base stub, piece and via already present) is also
+    // checked per alternative rather than rejected on the bare base graph.
+    let grouped_by_site = Graph {
+        nodes: vec![
+            pin("foot", "upper.C1.b.0"),
+            turn,
+            via("v", "m3", "m4", None),
+        ],
+        segments: vec![
+            segment("base_stub", "foot", "j"),
+            along("base_piece", "j", "v", Way::RIGHT),
+        ],
+        sites: vec![Site {
+            name: "s".to_string(),
+            alternatives: vec![Alternative {
+                name: "grouped".to_string(),
+                copper_groups: vec![group("s.g", &["base_stub", "base_piece", "v"])],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        orders: vec![order("held", &["row.upper", "v"], &[], false)],
+        ..Default::default()
+    };
+    assert_eq!(check(&grouped_by_site, &metals(), feet), Vec::new());
 }
 
 #[test]
@@ -564,5 +591,19 @@ fn a_reach_cover_whose_row_facing_edge_leaves_the_via_is_refused() {
             .contains("cover whose bottom edge comes from `sl`"),
         "{}",
         found[0].message
+    );
+
+    // A second coverless group with the same members must NOT mask the unsafe
+    // cover in the first group.
+    bad.copper_groups
+        .push(group("g_extra", &["su", "sl", "piece", "v"]));
+    let still_bad = check(&bad, &metals(), both);
+    assert_eq!(still_bad.len(), 1, "{still_bad:?}");
+    assert!(
+        still_bad[0]
+            .message
+            .contains("cover whose bottom edge comes from `sl`"),
+        "{}",
+        still_bad[0].message
     );
 }

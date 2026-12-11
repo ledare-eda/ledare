@@ -2481,8 +2481,8 @@ fn netless_bound_overlap_skips_bound_only_when_always_overlapping_and_keeps_base
         let (forced, choices) = order_candidates(
             &mut cs,
             &[stub],
-            base,
             &[],
+            base,
             &Candidating {
                 tech: &tech,
                 ways: &Ordered::new(),
