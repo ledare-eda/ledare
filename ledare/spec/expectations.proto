@@ -11,6 +11,8 @@ syntax = "proto3";
 
 package ledare;
 
+import "ledare/spec/measurement.proto";
+
 // A statistic of Monte Carlo samples of quantities, as spec.py's `Estimate`
 // holds it (decisions/specs.md, "Monte Carlo statistics"): its point
 // estimate and its one-sided bounds below and above it at `confidence`,
@@ -64,4 +66,10 @@ message Statistic {
   double log_estimate = 12;
   double log_lower = 13;
   double log_upper = 14;
+  // Where its figures stand on the axis of its samples' figure, as its
+  // arithmetic gives it (`Estimate`, estimates.rs), which a measurement of
+  // it records (`Sampled.axis`). spec.py's `Estimate` keeps it no more than
+  // `geometric`, so that one that Python made records none
+  // (`SAMPLE_AXIS_UNSPECIFIED`), which the core takes as off the axis.
+  SampleAxis axis = 15;
 }

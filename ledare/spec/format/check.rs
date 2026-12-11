@@ -54,7 +54,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 
-use bounds::arithmetic::{self, Operand};
+use bounds::arithmetic::{self, Axis, Operand};
 use quantity::evaluator::{Binary, Checked, Node, Value, check as check_units, evaluate};
 use quantity_from_python::Location;
 
@@ -942,6 +942,8 @@ struct DerivedFacts {
     /// Of a statistic, whether it is a difference of values in its unit,
     /// which its arithmetic carries.
     difference: bool,
+    /// Of a statistic, where its figures stand on its samples' axis.
+    axis: Axis,
     fixed: bool,
     samples: Option<String>,
 }
@@ -1055,6 +1057,8 @@ struct Named {
     operand: Operand,
     /// Of a statistic, whether it is a difference of values in its unit.
     difference: bool,
+    /// Of a statistic, where its figures stand on its samples' axis.
+    axis: Axis,
     process: Option<&'static str>,
     constant: Option<Value>,
     axes: Vec<AxisUse>,
@@ -1087,6 +1091,7 @@ impl Named {
             unit,
             operand: number_or_quantity(number),
             difference: false,
+            axis: Axis::Off,
             process: None,
             constant: None,
             axes: Vec::new(),
@@ -1119,6 +1124,7 @@ struct TypedExpression {
     unit: String,
     operand: Operand,
     difference: bool,
+    axis: Axis,
     constant: bool,
     fixed: bool,
     /// Where it reads each statistic of Monte Carlo samples, by its path,
@@ -1150,6 +1156,8 @@ struct Valued {
     operand: Operand,
     /// Of a statistic, whether it is a difference of values in its unit.
     difference: bool,
+    /// Of a statistic, where its figures stand on its samples' axis.
+    axis: Axis,
     fixed: bool,
     /// The statistic called directly in the expression, if any (used to
     /// refuse a collection reduction wrapping a statistic in one expression).
@@ -1508,6 +1516,7 @@ impl Checker<'_> {
                                     operand: named.operand,
                                     unit: named.unit.clone(),
                                     difference: named.difference,
+                                    axis: named.axis,
                                 },
                                 exact: named.fixed,
                             },
@@ -1611,6 +1620,7 @@ impl Checker<'_> {
                             operand: number_or_quantity(number(&converted.tree, &numbers)),
                             unit: checked.unit().to_string(),
                             difference: false,
+                            axis: Axis::Off,
                         },
                         exact: expression_exact(&converted.tree, &named_fixed),
                     };
@@ -1638,6 +1648,7 @@ impl Checker<'_> {
                 unit: found.typed.unit,
                 operand: found.typed.operand,
                 difference: found.typed.difference,
+                axis: found.typed.axis,
                 constant,
                 fixed: found.exact,
                 statistic_places,
@@ -1683,6 +1694,7 @@ impl Checker<'_> {
             unit: typed.unit,
             operand: typed.operand,
             difference: typed.difference,
+            axis: typed.axis,
             fixed: typed.fixed,
             statistic: typed.statistics.first().copied(),
         })
@@ -2266,6 +2278,7 @@ impl Checker<'_> {
                 unit: unit.clone(),
                 operand: Operand::Quantity,
                 difference: false,
+                axis: Axis::Off,
                 process: *process,
                 constant: None,
                 axes: axes.clone(),
@@ -2294,6 +2307,7 @@ impl Checker<'_> {
                 unit: unit.clone(),
                 operand: number_or_quantity(*number),
                 difference: false,
+                axis: Axis::Off,
                 process: *process,
                 constant: constant.clone(),
                 axes: axes.clone(),
@@ -2532,6 +2546,7 @@ impl Checker<'_> {
                             unit: facts.unit.clone(),
                             operand: facts.operand,
                             difference: facts.difference,
+                            axis: facts.axis,
                             process: None,
                             constant: None,
                             axes: Vec::new(),
@@ -3056,6 +3071,7 @@ impl Checker<'_> {
                 operand: Operand::Quantity,
                 unit,
                 difference: false,
+                axis: Axis::Off,
             },
             exact: false,
         };
@@ -5138,6 +5154,7 @@ impl Checker<'_> {
                         unit,
                         operand: valued.reduced(),
                         difference: false,
+                        axis: Axis::Off,
                         fixed: false,
                         samples,
                     }),
@@ -5156,6 +5173,7 @@ impl Checker<'_> {
                         unit,
                         operand: valued.reduced(),
                         difference: false,
+                        axis: Axis::Off,
                         fixed: false,
                         samples: None,
                     }),
@@ -5167,6 +5185,7 @@ impl Checker<'_> {
                         unit: valued.unit,
                         operand: valued.operand,
                         difference: valued.difference,
+                        axis: valued.axis,
                         fixed: valued.fixed,
                         samples: None,
                     }),
@@ -5216,6 +5235,7 @@ impl Checker<'_> {
                             operand: facts.operand,
                             unit: facts.unit.clone(),
                             difference: facts.difference,
+                            axis: facts.axis,
                         },
                         exact: facts.fixed,
                     },

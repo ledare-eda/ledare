@@ -468,7 +468,7 @@ export function binWidth(span) {
 // The marks of a sampled line's histogram, of its samples' `found` and its
 // cell at the condition, `cell`, scaled by `s`: the samples' mean always;
 // the report's estimate, bound and limit only where its value maps onto
-// the samples' axis (`found.ax`, results.rs's `sample_axis`, with `found.mk`
+// the samples' axis (`found.ax`, statistic.rs's `recorded_axis`, with `found.mk`
 // holding them converted to `found.u` where the line's unit differs): of a
 // bare mean where they are, of abs(mean) either side of 0, the bound on the
 // mean's side, of a spread either side of the samples' mean, each limit
@@ -590,7 +590,7 @@ function geometricMarks(found, cell, s) {
 }
 
 // How the line's figures stand on the samples' axis, of each form of its
-// value, `statistic` (`ax`, results.rs's `sample_axis`), for "how this is
+// value, `statistic` (`ax`, statistic.rs's `recorded_axis`), for "how this is
 // read". Where `fromUnit` and `axisUnit` are given and differ, states the
 // conversion onto the samples' axis. Of a geometric statistic, `g` says how
 // its samples are drawn: 1 on a logarithmic axis, 2 in equal steps of dB.

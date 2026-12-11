@@ -144,8 +144,8 @@ pub fn sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
 
 /// The statistic `name` of samples in `stated`, as the one definition of a
 /// statistic's arithmetic says that it is (`arithmetic::of_samples`): its
-/// unit, and its flags, a spread, a difference or geometric; its figures
-/// unset.
+/// unit, its flags, a spread, a difference or geometric, and where its
+/// figures stand on the samples' axis; its figures unset.
 fn made(name: &str, stated: &str) -> Result<Statistic, Refusal> {
     let typed = arithmetic::of_samples(name, stated)?.typed;
     Ok(Statistic {
@@ -153,6 +153,7 @@ fn made(name: &str, stated: &str) -> Result<Statistic, Refusal> {
         spread: typed.operand.spread(),
         geometric: typed.operand.geometric(),
         difference: typed.difference,
+        axis: crate::estimates::recorded_axis(typed.axis),
         ..Default::default()
     })
 }

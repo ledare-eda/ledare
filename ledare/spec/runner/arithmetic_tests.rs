@@ -7,9 +7,10 @@
 //! against every form of operand, is a derived value of the tests' own
 //! block, which the checker types (`spec_format::check_derived`) and the
 //! runner evaluates of three Monte Carlo samples (`Evaluation::derived`).
-//! Each gives the same statistic, of one kind, difference and unit, the
-//! same spelling where the checker says that its unit is the run's and of
-//! one dimension and kind where it doesn't, or refuses it in the same
+//! Each gives the same statistic, of one kind, difference, unit and place
+//! on its samples' axis, the same spelling where the checker says that its
+//! unit is the run's and of one dimension and kind where it doesn't, or
+//! refuses it in the same
 //! words, the checker a value written in place at the value and anything
 //! else at its node, where the run places each. So does a limit that holds
 //! a guideline of each such statistic, and a reduction over the test's
@@ -20,7 +21,7 @@
 
 use std::collections::BTreeMap;
 
-use bounds::arithmetic::Operand;
+use bounds::arithmetic::{Axis, Operand};
 use spec_format::estimates::Found;
 use spec_format::model::{Bench, Spec};
 use spec_format::{Diagnostic, Schema, check_derived, read_spec};
@@ -157,11 +158,11 @@ fn line_of(text: &str, start: &str) -> u32 {
 }
 
 /// What a side says of an expression: the statistic that it gives, of its
-/// kind, unit and difference, and whether that unit is the run's, which
-/// the run's always is; or its refusal's words.
+/// kind, unit, difference and place on its samples' axis, and whether that
+/// unit is the run's, which the run's always is; or its refusal's words.
 #[derive(Debug)]
 enum Said {
-    Gives(Operand, String, bool, bool),
+    Gives(Operand, String, bool, Axis, bool),
     Refuses(String),
 }
 
@@ -206,16 +207,21 @@ fn same_words(checker: &str, run: &str, restated: Option<(&str, &str)>) -> bool 
 impl Said {
     /// Whether `self`, the checker's, of a value that reads a field of
     /// `RESTATED`, `restated`, if any, says what `run`, the run's, says: the
-    /// same refusal (`same_words`); or a statistic of one kind and
-    /// difference and of the run's unit, its spelling, which, where the
+    /// same refusal (`same_words`); or a statistic of one kind, difference
+    /// and place on its samples' axis and of the run's unit, its spelling,
+    /// which, where the
     /// checker's isn't exact and the value reads a field restated, may
     /// differ in it alone, of its dimension and kind.
     fn agrees(&self, run: &Said, restated: Option<(&str, &str)>) -> bool {
         match (self, run) {
             (Said::Refuses(a), Said::Refuses(b)) => same_words(a, b, restated),
-            (Said::Gives(kind, unit, difference, exact), Said::Gives(of, its, differs, _)) => {
+            (
+                Said::Gives(kind, unit, difference, axis, exact),
+                Said::Gives(of, its, differs, stands, _),
+            ) => {
                 kind == of
                     && difference == differs
+                    && axis == stands
                     && (unit == its
                         || (!exact
                             && restated.is_some()
@@ -276,6 +282,7 @@ fn checked(schema: &Schema, bench: &Bench, spec: &Spec, line: u32) -> Said {
                 found.typed.operand,
                 found.typed.unit.clone(),
                 found.typed.difference,
+                found.typed.axis,
                 found.exact,
             )
         }
@@ -311,10 +318,15 @@ fn evaluated(evaluation: &Evaluation, spec: &Spec, index: usize) -> (Said, Optio
             estimate.operand(),
             estimate.0.unit.clone(),
             estimate.0.difference,
+            estimate.axis(),
             true,
         ),
-        Ok(Figure::Quantity(value)) => Said::Gives(Operand::Quantity, value.unit, false, true),
-        Ok(Figure::Number(_)) => Said::Gives(Operand::Number, "1".to_string(), false, true),
+        Ok(Figure::Quantity(value)) => {
+            Said::Gives(Operand::Quantity, value.unit, false, Axis::Off, true)
+        }
+        Ok(Figure::Number(_)) => {
+            Said::Gives(Operand::Number, "1".to_string(), false, Axis::Off, true)
+        }
         Err(why) => {
             let (at, words) = placed(&why);
             return (Said::Refuses(words), at);
@@ -406,6 +418,7 @@ fn the_checker_and_the_run_agree_on_a_statistics_arithmetic() {
     let fixture = Fixture::new();
     let mut disagree: Vec<String> = Vec::new();
     let mut said: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut stands: BTreeMap<String, usize> = BTreeMap::new();
     for statistic in STATISTICS {
         for value in expressions(statistic) {
             let (checker, run) = fixture.said(&value);
@@ -416,6 +429,9 @@ fn the_checker_and_the_run_agree_on_a_statistics_arithmetic() {
                 Said::Refuses(_) => "refuses",
             };
             *said.entry(answer).or_default() += 1;
+            if let Said::Gives(_, _, _, axis, _) = &checker {
+                *stands.entry(format!("{axis:?}")).or_default() += 1;
+            }
             if !checker.agrees(&run, restated(&value)) {
                 disagree.push(format!(
                     "{value}\n  checker: {checker:?}\n  run:     {run:?}"
@@ -435,6 +451,20 @@ fn the_checker_and_the_run_agree_on_a_statistics_arithmetic() {
         assert!(
             said.get(answer).copied().unwrap_or(0) >= least,
             "{answer}: {said:?}"
+        );
+    }
+    // And each place on the samples' axis, so that two sides that put
+    // every statistic off it agreed by accident.
+    for axis in [
+        Axis::Off,
+        Axis::Point,
+        Axis::Mirrored,
+        Axis::Distance,
+        Axis::Factor,
+    ] {
+        assert!(
+            stands.get(&format!("{axis:?}")).copied().unwrap_or(0) >= 2,
+            "{axis:?}: {stands:?}"
         );
     }
 }
@@ -463,7 +493,7 @@ fn the_checker_and_the_run_agree_on_what_holds_a_guideline() {
             let value = form.replace("{}", statistic);
             // Of a value that both take, which the arithmetic's own test
             // holds otherwise.
-            let (Said::Gives(..), Said::Gives(_, unit, _, _)) = fixture.said(&value) else {
+            let (Said::Gives(..), Said::Gives(_, unit, ..)) = fixture.said(&value) else {
                 continue;
             };
             for guideline in ["RESISTOR_SIZE", "SUPPLY_WIRING"] {
@@ -656,11 +686,11 @@ fn the_checker_knows_a_units_spelling_where_it_is_the_runs() {
     ] {
         let (checker, run) = fixture.said(value);
         assert!(
-            matches!(&checker, Said::Gives(_, unit, _, found) if unit == checker_unit && *found == exact),
+            matches!(&checker, Said::Gives(_, unit, _, _, found) if unit == checker_unit && *found == exact),
             "{value}: {checker:?}"
         );
         assert!(
-            matches!(&run, Said::Gives(_, unit, _, _) if unit == run_unit),
+            matches!(&run, Said::Gives(_, unit, ..) if unit == run_unit),
             "{value}: {run:?}"
         );
     }

@@ -98,7 +98,7 @@ test("a statistic's samples: their histogram, its marks and figures", async () =
 });
 
 // The report's figures on the samples' axis, by the mapping that the page's
-// data carries (`ax`, results.rs's `sample_axis`), and none of another.
+// data carries (`ax`, statistic.rs's `recorded_axis`), and none of another.
 unitView();
 const { sampleMarks, readingOf } = await import("./js/tab_samples.mjs");
 const at = (marks, cls) => marks.filter((m) => m.cls === cls).map((m) => m.x);

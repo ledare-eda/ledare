@@ -586,9 +586,10 @@ message Samples {
   string unit = 8;
   // Why it has none.
   string error = 9;
-  // Which of the report's figures of the line stand on the samples' axis
-  // (results.rs, `sample_axis`): "mean", "abs", "spread",
-  // "geometric_mean", "geometric_spread", or none.
+  // Which of the report's figures of the line stand on the samples' axis,
+  // as the run recorded its statistic (`Sampled.axis`, statistic.rs,
+  // `recorded_axis`): "mean", "abs", "spread", "geometric_mean",
+  // "geometric_spread", or none.
   string axis = 10;
   // Why no histogram is shown, where the view cannot identify or evaluate
   // the judged samples, rather than a simulation or extraction failure.

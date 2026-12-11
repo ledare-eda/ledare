@@ -27,8 +27,10 @@
 
 use std::fmt;
 
-use bounds::arithmetic::{self, Fault, Gives, Operand, Step, Typed, Undefined, With};
+use bounds::arithmetic::{self, Axis, Fault, Gives, Operand, Step, Typed, Undefined, With};
+use buffa::EnumValue;
 use expectations_rust_proto::ledare::Statistic;
+use measurement_rust_proto::ledare::SampleAxis;
 use quantity_rust_proto::ledare::Quantity;
 
 use crate::order::python_min;
@@ -85,6 +87,31 @@ pub fn operand_of(statistic: &Statistic) -> Operand {
     }
 }
 
+/// Where a statistic's figures stand on its samples' axis, as it, or a
+/// measurement of it, records it (`Statistic.axis`, `Sampled.axis`); off it
+/// of one that records none, as one that spec.py made, or none that this
+/// crate knows.
+pub fn axis_of(recorded: &EnumValue<SampleAxis>) -> Axis {
+    match recorded.as_known() {
+        Some(SampleAxis::POINT) => Axis::Point,
+        Some(SampleAxis::MIRRORED) => Axis::Mirrored,
+        Some(SampleAxis::DISTANCE) => Axis::Distance,
+        Some(SampleAxis::FACTOR) => Axis::Factor,
+        Some(SampleAxis::OFF_AXIS | SampleAxis::SAMPLE_AXIS_UNSPECIFIED) | None => Axis::Off,
+    }
+}
+
+/// `axis` as a statistic and a measurement record it.
+pub fn recorded_axis(axis: Axis) -> EnumValue<SampleAxis> {
+    EnumValue::from(match axis {
+        Axis::Off => SampleAxis::OFF_AXIS,
+        Axis::Point => SampleAxis::POINT,
+        Axis::Mirrored => SampleAxis::MIRRORED,
+        Axis::Distance => SampleAxis::DISTANCE,
+        Axis::Factor => SampleAxis::FACTOR,
+    })
+}
+
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -124,13 +151,39 @@ impl Estimate {
         operand_of(&self.0)
     }
 
-    /// It as its arithmetic reads it: its kind, unit and difference.
+    /// Where its figures stand on its samples' axis (`axis_of`).
+    pub fn axis(&self) -> Axis {
+        axis_of(&self.0.axis)
+    }
+
+    /// It as its arithmetic reads it: its kind, unit, difference and place
+    /// on its samples' axis.
     fn typed(&self) -> Typed {
         Typed {
             operand: self.operand(),
             unit: self.0.unit.clone(),
             difference: self.0.difference,
+            axis: self.axis(),
         }
+    }
+
+    /// Where `gives` puts its figures on its samples' axis, as it records
+    /// it: of a statistic that records none, as spec.py's make none, none
+    /// still, so that no step makes an unrecorded axis look recorded.
+    fn carried(&self, gives: &Gives) -> EnumValue<SampleAxis> {
+        match self.0.axis.as_known() {
+            Some(SampleAxis::SAMPLE_AXIS_UNSPECIFIED) | None => self.0.axis,
+            Some(_) => recorded_axis(gives.typed.axis),
+        }
+    }
+
+    /// It as `gives` says, its figures its own: as `abs(...)` leaves one
+    /// that is never negative and `to(...)` one in its own unit.
+    fn kept(&self, gives: &Gives) -> Estimate {
+        Estimate(Statistic {
+            axis: self.carried(gives),
+            ..self.0.clone()
+        })
     }
 
     /// What kind of value it is, its unit's kind (`arithmetic::kind`),
@@ -180,6 +233,7 @@ impl Estimate {
             spread: typed.operand.spread(),
             geometric: typed.operand.geometric(),
             difference: typed.difference,
+            axis: self.carried(gives),
             ..self.0.clone()
         }))
     }
@@ -326,7 +380,7 @@ impl Estimate {
         let what = || format!("a statistic in {unit}");
         if unit == self.0.unit {
             self.finite(what)?;
-            return Ok(self.clone());
+            return Ok(self.kept(&gives));
         }
         let from = &self.0.unit;
         let convert = |figure: f64| quantity::convert(figure, from, unit);
@@ -410,7 +464,7 @@ impl Estimate {
         self.finite(what)?;
         let s = &self.0;
         if s.lower >= 0.0 {
-            Ok(self.clone())
+            Ok(self.kept(&gives))
         } else if s.upper <= 0.0 {
             self.times(-1.0, &gives, what)
         } else {
@@ -418,7 +472,7 @@ impl Estimate {
                 estimate: s.estimate.abs(),
                 lower: 0.0,
                 upper: python_max(-s.lower, s.upper),
-                ..s.clone()
+                ..self.kept(&gives).0
             }))
         }
     }
