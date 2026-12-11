@@ -991,13 +991,12 @@ orbit can't open keeps its via, by another pass of the expansion
 moves.
 
 Rows place a transistor's contacts and gate straps one escape wide across, so
-two aligned windows are one window today, and the partial-overlap trigger waits
-on wider windows (step 5's interval `access_lane`). Of one window, a crowded
-wire of the two alone joins them on metal 1 (`aligned_m1`, no via) on gf180mcuD,
-where MH0's strap of another net stands 790 nm off, and a `mirror_x` of two such
-wires, one crowded, opens both; `cuts` two ways open a site whose two vias the
-lowering finds no room for, its conflict naming them
-(`opposing_joins_tests.rs`).
+two aligned windows are one window today, and the partial-overlap trigger opens
+nothing until rows place wider ones. Of one window, a crowded wire of the two
+alone joins them on metal 1 (`aligned_m1`, no via) on gf180mcuD, where MH0's
+strap of another net stands 790 nm off, and a `mirror_x` of two such wires, one
+crowded, opens both; `cuts` two ways open a site whose two vias the lowering
+finds no room for, its conflict naming them (`opposing_joins_tests.rs`).
 
 ## Decided
 
