@@ -4346,6 +4346,24 @@ _VIEWED_POOLS = {
     for pdk in _PDKS
 ]
 
+# The OTA's post-layout pools' first rounds, whose `in_use` follower of the
+# extracted OTA the break after layout breaks at M2's gate, and fd_ota's on
+# gf180mcuD, whose extraction its cut is found on.
+[
+    pool_first_requests(
+        name = "ota_postlayout_first_" + pdk,
+        testonly = True,
+        pool = "//blocks/ota:ota_%s_postlayout_simulations" % pdk,
+    )
+    for pdk in _PDKS
+]
+
+pool_first_requests(
+    name = "fd_ota_postlayout_first_gf180mcuD",
+    testonly = True,
+    pool = "//blocks/fd_ota:fd_ota_gf180mcuD_postlayout_simulations",
+)
+
 # Each PDK's files that the ngspice simulator's two programs read, by the
 # argument that names each (broken_loop_test.rs).
 _SIMULATOR_FILES = {
@@ -4365,6 +4383,55 @@ _SIMULATOR_ESTIMATES = {
     "sky130A": [],
 }
 
+# What the two tests of a break end to end below give the ngspice
+# simulator's two programs, each PDK's files and estimates, and link
+# (broken_testing.rs).
+_BROKEN_ARGS = [
+    "--compile=$(rlocationpath //ledare/toolbox/ngspice/compile:ngspice_compile)",
+    "--kernel=$(rlocationpath //ledare/toolbox/ngspice/solver:kernel)",
+] + ["--pdk=" + pdk for pdk in _PDKS] + [
+    "--%s=%s=$(rlocationpath %s)" % (
+        key,
+        pdk,
+        label.format(pdk = pdk),
+    )
+    for pdk in _PDKS
+    for key, label in _SIMULATOR_FILES.items()
+] + [
+    "--estimate=%s=$(rlocationpath %s)" % (pdk, estimate)
+    for pdk in _PDKS
+    for estimate in _SIMULATOR_ESTIMATES[pdk]
+]
+
+_BROKEN_DATA = [
+    "//ledare/toolbox/ngspice/compile:ngspice_compile",
+    "//ledare/toolbox/ngspice/solver:kernel",
+    "//third_party/ngspice",
+] + [
+    label.format(pdk = pdk)
+    for pdk in _PDKS
+    for label in _SIMULATOR_FILES.values()
+] + [
+    estimate
+    for pdk in _PDKS
+    for estimate in _SIMULATOR_ESTIMATES[pdk]
+]
+
+_BROKEN_DEPS = [
+    "//ledare:build_decode_rust",
+    "//ledare/circuit:circuit_rust",
+    "//ledare/circuit:circuit_rust_proto",
+    "//ledare/quantity:quantity_rust_proto",
+    "//ledare/sim:index_rust_proto",
+    "//ledare/sim:simulations_rust_proto",
+    "//ledare/sim/compile:compile_rust_proto",
+    "//ledare/spec/runner:decode",
+    "//ledare/spec/runner:protocol_rust_proto",
+    "//ledare/toolbox/ngspice:request_rust_proto",
+    "@crates//:buffa",
+    "@rules_rust//rust/runfiles",
+]
+
 # The loop gain at a break of a real block's fixture, end to end: the OTA's
 # `in_use` follower, whose VIN drives inp at 1 V AC, broken at M2's gate,
 # compiled by `ngspice_compile`, solved by the kernel on each PDK's models
@@ -4375,54 +4442,50 @@ _SIMULATOR_ESTIMATES = {
 rust_test(
     name = "broken_loop_test",
     size = "small",
-    srcs = ["broken_loop_test.rs"],
-    args = [
-        "--compile=$(rlocationpath //ledare/toolbox/ngspice/compile:ngspice_compile)",
-        "--kernel=$(rlocationpath //ledare/toolbox/ngspice/solver:kernel)",
-    ] + ["--pdk=" + pdk for pdk in _PDKS] + [
-        "--%s=%s=$(rlocationpath %s)" % (
-            key,
-            pdk,
-            label.format(pdk = pdk),
-        )
-        for pdk in _PDKS
-        for key, label in _SIMULATOR_FILES.items()
-    ] + [
-        "--estimate=%s=$(rlocationpath %s)" % (pdk, estimate)
-        for pdk in _PDKS
-        for estimate in _SIMULATOR_ESTIMATES[pdk]
-    ] + [
+    srcs = [
+        "broken_loop_test.rs",
+        "broken_testing.rs",
+    ],
+    args = _BROKEN_ARGS + [
         "--first=%s=$(rlocationpaths :ota_first_%s)" % (pdk, pdk)
         for pdk in _PDKS
     ],
-    data = [
-        "//ledare/toolbox/ngspice/compile:ngspice_compile",
-        "//ledare/toolbox/ngspice/solver:kernel",
-        "//third_party/ngspice",
-    ] + [
-        label.format(pdk = pdk)
-        for pdk in _PDKS
-        for label in _SIMULATOR_FILES.values()
-    ] + [
-        estimate
-        for pdk in _PDKS
-        for estimate in _SIMULATOR_ESTIMATES[pdk]
-    ] + [":ota_first_" + pdk for pdk in _PDKS],
+    crate_root = "broken_loop_test.rs",
+    data = _BROKEN_DATA + [":ota_first_" + pdk for pdk in _PDKS],
     edition = RUST_EDITION,
     use_libtest_harness = False,
-    deps = [
-        "//ledare:build_decode_rust",
-        "//ledare/circuit:circuit_rust",
-        "//ledare/circuit:circuit_rust_proto",
-        "//ledare/quantity:quantity_rust_proto",
-        "//ledare/sim:index_rust_proto",
-        "//ledare/sim:simulations_rust_proto",
-        "//ledare/sim/compile:compile_rust_proto",
-        "//ledare/spec/runner:decode",
-        "//ledare/spec/runner:protocol_rust_proto",
-        "//ledare/toolbox/ngspice:request_rust_proto",
-        "@crates//:buffa",
-        "@rules_rust//rust/runfiles",
+    deps = _BROKEN_DEPS,
+)
+
+# The break after layout on real blocks' extractions: fd_ota's on gf180mcuD,
+# cut at M11's and M16's gates and refused at M11's drain, and the OTA's
+# `in_use` follower of the extracted OTA on each PDK, cut at M2's gate,
+# rejoined at 0 V and 0 A the extracted follower, and its loop gain positive
+# and real at 1 Hz (proposals/loops_inside_blocks.md, "After layout"). It
+# holds no figure of fd_ota's. Small: about 6 s (2026-12-10).
+rust_test(
+    name = "broken_after_layout_test",
+    size = "small",
+    srcs = [
+        "broken_after_layout_test.rs",
+        "broken_testing.rs",
+    ],
+    args = _BROKEN_ARGS + [
+        "--postlayout=%s=$(rlocationpaths :ota_postlayout_first_%s)" % (pdk, pdk)
+        for pdk in _PDKS
+    ] + ["--fd-ota=gf180mcuD=$(rlocationpaths :fd_ota_postlayout_first_gf180mcuD)"],
+    crate_root = "broken_after_layout_test.rs",
+    data = _BROKEN_DATA + [
+        ":ota_postlayout_first_" + pdk
+        for pdk in _PDKS
+    ] + [":fd_ota_postlayout_first_gf180mcuD"],
+    edition = RUST_EDITION,
+    use_libtest_harness = False,
+    deps = _BROKEN_DEPS + [
+        "//ledare/sim/compile:cut",
+        "//ledare/sim/compile:terminal",
+        "//ledare/sim/waveforms:reader",
+        "//ledare/toolbox/ngspice/compile",
     ],
 )
 

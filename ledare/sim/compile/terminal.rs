@@ -15,7 +15,9 @@
 //! (circuit_names' `is_name`), so the parts are the path's own. Through a
 //! module of cards, an extracted block, it walks the block's source
 //! schematic, which its caller gives, so that the walk finds the
-//! schematic's identity of the device, before layout and after it.
+//! schematic's identity of the device, before layout and after it: there,
+//! the device's path in the schematic (`Extracted`), by which the block's
+//! places name its fingers and the cut finds them (cut.rs).
 
 use std::collections::HashMap;
 
@@ -48,6 +50,25 @@ impl Pin {
     /// The pin of the name `name`, if any.
     pub fn of_name(name: &str) -> Option<Pin> {
         Pin::ALL.into_iter().find(|pin| pin.name() == name)
+    }
+
+    /// Its word in a refusal: `drain`, `gate` or `source`.
+    pub fn word(self) -> &'static str {
+        match self {
+            Pin::Drain => "drain",
+            Pin::Gate => "gate",
+            Pin::Source => "source",
+        }
+    }
+
+    /// Its position among a MOSFET's terminals, in the order in which an
+    /// extracted card lists its nets, drain, gate, source and body.
+    pub fn position(self) -> usize {
+        match self {
+            Pin::Drain => 0,
+            Pin::Gate => 1,
+            Pin::Source => 2,
+        }
     }
 
     /// The net on it of `mosfet`.
@@ -83,8 +104,36 @@ pub struct Terminal {
     /// The module of cards, an extracted block, through whose source
     /// schematic the walk found the device, the first on the path where
     /// there are several; none where every module on it is a schematic's.
-    pub extracted: Option<String>,
+    pub extracted: Option<Extracted>,
 }
+
+/// The module of cards, an extracted block, that a terminal's path enters,
+/// and the device in its source schematic.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Extracted {
+    /// Its name in the testbench.
+    pub module: String,
+    /// How many of the path's instances reach it, its instance the last of
+    /// them: `inside[..reached]`.
+    pub reached: usize,
+    /// The device's path in its schematic, the instances that hold it there
+    /// and its name, joined by a slash, `M11` or `X1/M3`, as the block's
+    /// places name a finger's device (`Place.device`).
+    pub device: String,
+}
+
+/// A MOSFET's body, as circuit.proto's `Mosfet` names its net.
+const BODY: &str = "b";
+
+/// What the refusal of a passive's terminal or a body suggests in its
+/// place: a gate, which a break after layout separates from its net at one
+/// node or wire wherever its fingers meet the net at one point, as Tian's
+/// method needs one wire that carries the loop, its critical wire at the
+/// scale of one net. A refusal of a cut after layout suggests terminals of
+/// its own (cut.rs).
+pub const GATE: &str = "break at a MOSFET's gate instead, whose fingers no other device shares: \
+     a break needs one node or one wire that carries the loop, as Tian's method needs a \
+     critical wire, here at the scale of one net";
 
 /// What a terminal's path is, as a refusal states it.
 const FORM: &str = "a terminal's path is the instances that hold its device, joined by a slash, and the \
@@ -168,7 +217,9 @@ where
     let mut module = *within
         .get(package.top.as_str())
         .ok_or_else(|| format!("the testbench has no top module {}", quoted(&package.top)))?;
-    let mut extracted: Option<String> = None;
+    // The module of cards that the path enters, and how many of its
+    // instances reach it.
+    let mut extracted: Option<(String, usize)> = None;
     let mut inside: Vec<String> = Vec::with_capacity(instances.len());
     let mut netlist = netlist_of(module, &named, "the testbench")?;
     for (at, part) in instances.iter().enumerate() {
@@ -195,7 +246,7 @@ where
                     parts[..=at].join("/")
                 ));
             };
-            extracted.get_or_insert_with(|| module.name.clone());
+            extracted.get_or_insert_with(|| (module.name.clone(), at + 1));
             within = modules(own);
             module = *within.get(own.top.as_str()).ok_or_else(|| {
                 format!(
@@ -222,12 +273,21 @@ where
     let Some(device::Kind::Mosfet(mosfet)) = &device.kind else {
         return Err(format!(
             "terminal {named}: {} of {}, of kind {}, isn't a MOSFET: a loop breaks at a \
-             MOSFET's drain, gate or source",
+             MOSFET's drain, gate or source, before layout and after it, where a passive's \
+             extracted card has no place that names it; {GATE}",
             quoted(device_name),
             module.name,
             kind_name(device.kind.as_ref())
         ));
     };
+    if pin_name == BODY {
+        return Err(format!(
+            "terminal {named}: {}, a body, isn't a terminal at which a loop breaks: after \
+             layout a body is a well that many devices share, which no one node or wire of its \
+             net separates from theirs; {GATE}",
+            quoted(pin_name)
+        ));
+    }
     let Some(pin) = Pin::of_name(pin_name) else {
         return Err(format!(
             "terminal {named}: {} isn't a terminal at which a loop breaks: a MOSFET's drain, \
@@ -235,6 +295,16 @@ where
             quoted(pin_name)
         ));
     };
+    let extracted = extracted.map(|(module, reached)| Extracted {
+        module,
+        device: inside[reached..]
+            .iter()
+            .map(String::as_str)
+            .chain([device_name])
+            .collect::<Vec<&str>>()
+            .join("/"),
+        reached,
+    });
     Ok(Terminal {
         inside,
         device: (*device_name).to_string(),

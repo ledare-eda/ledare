@@ -150,10 +150,11 @@ rust_library(
     crate_name = "net_names",
     crate_root = "net_names.rs",
     edition = RUST_EDITION,
-    # Its readers alone: the symmetry check, the toolbox's extraction, and the
-    # block under test.
+    # Its readers alone: the symmetry check, the toolbox's extraction, the
+    # block under test, and a break's cut after layout.
     visibility = [
         "//ledare/signoff/symmetry:__pkg__",
+        "//ledare/sim/compile:__pkg__",
         "//ledare/spec/dut:__pkg__",
         "//ledare/spec/dut/places:__pkg__",
         "//ledare/toolbox/extraction:__pkg__",

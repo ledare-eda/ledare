@@ -61,6 +61,7 @@ rust_library(
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:cut",
         "//ledare/sim/compile:probed",
         "//ledare/sim/compile:terminal",
         "//ledare/toolbox/ngspice:simulation_rust_proto",

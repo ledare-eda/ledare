@@ -6,10 +6,11 @@ SPDX-License-Identifier: Apache-2.0
 # Proposal: measuring a loop closed inside a block
 
 Status: proposed on 2026-12-10. Step 1, the role, the break before layout and T
-in the runner, and step 2, the type BrokenLoopGain, are built ([below](#steps));
-steps 3 and 4 are not. Step 2's tests hold the type on a loop of the measurement
-library's own rather than on fd_ota, whose sizes the user is changing in
-separate work, so that no figure pinned to today's fd_ota breaks under it;
+in the runner, step 2, the type BrokenLoopGain, and step 3, the break after
+layout, are built ([below](#steps)); step 4, fd_ota, is not. Step 2's tests hold
+the type on a loop of the measurement library's own rather than on fd_ota, and
+step 3's pin none of fd_ota's figures, as the user is changing fd_ota's sizes in
+separate work, so that no figure pinned to today's fd_ota breaks under them;
 fd_ota's own checks come at step 4. It comes from the item that
 [frame_fill.md](done/frame_fill.md) left open, "A loop closed inside a block",
 and records the user's decisions of that day:
@@ -664,7 +665,12 @@ is one.
     splits that node itself.
 
 - **When it refuses.** Where no such cut exists, the break's call fails, and the
-  refusal suggests breaking at a gate instead. That happens in two ways:
+  refusal names what to break instead: the device's other terminals that a cut
+  separates, off the block's supplies, or, where none has one, a terminal of
+  another device on the loop. A gate alone is no answer: in review, 20 of 105
+  gates sampled of the repository's extractions had no cut, mirrors' and bias
+  nets' whose fingers interleave with another device's. That happens in two
+  ways:
 
   - the fingers reach the rest of the net by more than one path, and the refusal
     names the parallel paths;
@@ -697,12 +703,15 @@ device, by its places, which is why it avoids that failure.
 
 - **A device that the schematic lacks** is refused at planning, before and after
   layout alike.
-- **A missing or ambiguous finger mapping** fails the break's call with the
-  `Places` case's error, which the check records already: a card without a
-  channel point, two cards in one channel, a card in no channel, or a card of
-  other nets than its channel's device.
+- **A missing or ambiguous finger mapping** fails the break's call. A card
+  without a channel point, two cards in one channel, a card in no channel, or a
+  card of other nets than its channel's device fails the `Places` case, which
+  the check records already. What the places leave the break, it names: a block
+  without places, a device that no place names, a place of a card that the block
+  lacks or of no MOSFET's card, a card that two places name, and a finger whose
+  terminal isn't on the device's net.
 - **No exact cut,** as above: the refusal names the parallel paths or the shared
-  nodes, and suggests a gate.
+  nodes, and what to break instead.
 - **A passive's card** has no place, so a break at one is refused, before layout
   too, as one rule.
 
@@ -805,7 +814,7 @@ No spec uses the type before step 4.
      result ([above](#before-layout)).
    - The compile program's edit of a schematic module, in Rust: one deck that
      runs both injections, the other sources' AC values zeroed, the saves and
-     bindings. Until step 3 it refuses a module of cards, naming that step.
+     bindings. Until step 3 it refused a module of cards, naming that step.
    - The runner's decoding of both runs, and Tian's combination in Rust
      (ledare/sim/compile/broken.rs), linked by `spec_decode` and the framework's
      decode extension.
@@ -850,16 +859,28 @@ No spec uses the type before step 4.
      table above has 78.6 dB and a margin 0.06° higher at each. ngspice's KLU
      ordering changed after its runs (#390), which wasn't traced as the cause.
      fd_ota's checks come at step 4, which holds them in its spec.
-3. **After layout.**
+3. **After layout.** Built on 2026-12-10.
    - The edit on cards through the places, by [the cut](#the-cut): per finger, a
      drain's or source's terminal found by its net; the cut nearest the
-     terminal; its refusals; passives and bodies refused.
+     terminal; its refusals, each where no cut is naming what to break instead;
+     passives and bodies refused, suggesting a gate. The cut is the framework's
+     (ledare/sim/compile/cut.rs): the runner's planning finds it too, so that a
+     refusal is the call's error before any type runs.
    - Its tests:
-     - fd_ota's gf180mcuD extraction: M11's and M16's gates to the table above,
-       and M11's drain refused, naming the dummies' shared nodes;
-     - a module of cards built in the test whose fingers reach the net by two
-       paths, refused, naming them;
-     - and a device whose fingers' mapping is missing.
+     - a module of cards built in the test, a small mesh whose nearest cut is
+       known, and its refusals: fingers that reach the net by two paths, naming
+       them, a node that a dummy shares, a finger's mapping missing or
+       ambiguous, and a passive's terminal and a body;
+     - fd_ota's gf180mcuD extraction: a cut at M11's and M16's gates, every
+       finger's gate on its side, and M11's drain refused, naming the dummies on
+       its fingers' nodes. The tests pin none of fd_ota's figures, as the user
+       resizes fd_ota apart from this proposal. Run by hand once, the cut reads
+       the table's: 78.79 dB, 40.76 MHz and 50.00° at M11's gate, and 76.00 dB,
+       37.41 MHz and 56.19° at M16's;
+     - the OTA's `in_use` follower of the extracted OTA, broken at M2's gate on
+       both PDKs: rejoined at 0 V and 0 A, it is the extracted follower, of the
+       same operating point and response at `out` to the solver's last bits, and
+       its T is positive and real at 1 Hz.
 4. **fd_ota.** The bench's instance and the test in fd_ota's own spec, before
    and after layout; the requirement; the kick test's doc; and the README
    ([above](#fd_otas-spec)).

@@ -671,20 +671,52 @@ struct Bound {
 
 /// The terminal `path` that a `ledare.Terminal` role binds, found in
 /// `fixture`'s testbench by the terminal walk, an extracted block's devices
-/// through its source schematic (`Annotated.schematic`); or why it names
-/// none, which is the call's error, before any type runs.
+/// through its source schematic (`Annotated.schematic`), and there, the cut
+/// at which a break splits its net, of the fingers that the block's places
+/// name (ledare/sim/compile/cut.rs); or why it names none, or there is none,
+/// which is the call's error, before any type runs.
 fn resolved_terminal(fixture: &compile::Fixture, path: &str) -> Result<(), String> {
     let package = fixture
         .testbench
         .as_option()
         .ok_or("a fixture without its testbench")?;
-    sim_compile_terminal::terminal_with(package, path, |module| {
+    let annotated = |module: &str| {
         fixture
             .annotated
             .iter()
             .find(|annotated| annotated.module == module)
-            .and_then(|annotated| annotated.schematic.as_option())
+    };
+    let found = sim_compile_terminal::terminal_with(package, path, |module| {
+        annotated(module).and_then(|annotated| annotated.schematic.as_option())
     })?;
+    let Some(extracted) = &found.extracted else {
+        return Ok(());
+    };
+    let module = package
+        .modules
+        .iter()
+        .find(|module| module.name == extracted.module)
+        .ok_or_else(|| format!("the testbench has no module {}", extracted.module))?;
+    let own = annotated(&extracted.module);
+    let schematic = own
+        .and_then(|own| own.schematic.as_option())
+        .ok_or_else(|| format!("{} has no schematic", extracted.module))?;
+    let places: Option<Vec<(&str, &str)>> =
+        own.and_then(|own| own.places.as_option()).map(|places| {
+            places
+                .places
+                .iter()
+                .map(|place| (place.instance.as_str(), place.device.as_str()))
+                .collect()
+        });
+    sim_compile_cut::cut(
+        module,
+        schematic,
+        places.as_deref(),
+        &extracted.device,
+        found.pin,
+    )
+    .map_err(|refusal| format!("terminal {}: {refusal}", ledare_literals::quoted(path)))?;
     Ok(())
 }
 

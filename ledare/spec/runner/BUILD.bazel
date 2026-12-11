@@ -251,6 +251,7 @@ rust_library(
         "//ledare/sim:result_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
+        "//ledare/sim/compile:cut",
         "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/compile:terminal",
         "//ledare/spec:expectations_rust",

@@ -406,10 +406,12 @@ rule for a renamed word, "The format grows by additions, ...").
 
 **A break moves a device's terminal onto a node of its own, with the probe in
 the testbench, and the framework computes the loop gain there, T, by Tian's
-method of the two runs of one deck, in Rust beside the terminal's walk.** A
-simulation that breaks a loop names a terminal as a `ledare.Terminal` role does,
-`DUT/M11.g` (`Simulation.broken`, compile.proto, one at most), and runs one AC
-analysis (proposals/loops_inside_blocks.md, the user's decisions 1, 2 and 8 of
+method of the two runs of one deck, in Rust beside the terminal's walk; after
+layout, the terminal is every finger's that the extracted block's places name,
+split from its net at an exact cut, or refused.** A simulation that breaks a
+loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
+(`Simulation.broken`, compile.proto, one at most), and runs one AC analysis
+(proposals/loops_inside_blocks.md, the user's decisions 1, 2, 7 and 8 of
 2026-12-10).
 
 - **The terminal's walk is its own** (ledare/sim/compile/terminal.rs), never the
@@ -429,6 +431,7 @@ analysis (proposals/loops_inside_blocks.md, the user's decisions 1, 2 and 8 of
   no place. `spec_runner plan` resolves each bound `ledare.Terminal` by it and
   refuses a bad one in its words before any type runs, and the deck compiler
   finds the terminal that it moves by it.
+
 - **The edit is the deck compiler's**, on the driven fixture's copy
   (ledare/toolbox/ngspice/compile/adapt.rs, `broken`): the terminal moves onto a
   node named apart from every net of its module, ignoring case; each module on
@@ -454,13 +457,67 @@ analysis (proposals/loops_inside_blocks.md, the user's decisions 1, 2 and 8 of
   bound as the break's (`Bindings.broken`), never as the fixture's. A schematic
   device is one card, its fingers `nf` and its units `m`, and the break takes
   all of them behind its node.
-- **After layout it refuses for now**: a terminal inside a module of cards, an
-  extracted block, is refused, naming step 3 of the proposal, which breaks the
-  extracted net at an exact cut.
+
+- **After layout, an exact cut or a refusal** (ledare/sim/compile/cut.rs, the
+  user's decision 7). Inside a module of cards, an extracted block, the terminal
+  is every finger's that the block's places name (`Place.device`, the device's
+  path in the block's schematic, `X1/M3`, and `Place.instance`, its card): a
+  gate is the card's gate, and a drain or a source the card's drain or source on
+  the schematic terminal's net, as the extraction may swap a finger's drain and
+  source. The net's wiring is a graph of the nodes that the extraction names
+  after the net (`net_names::net`), its edges the resistors and the capacitors
+  between two of them, as a capacitor is a path at AC too; a capacitor to
+  another net is a parasitic of its node. The break splits the net at one node
+  that separates every finger's terminal from every other terminal on the net, a
+  card's or the block's port: the fingers' terminals on it, and the ends on it
+  of the wiring that leads to their side, move onto the break's node, and
+  everything else stays, so that with the probe at 0 V and 0 A the circuit is
+  the extracted one exactly. A cut at a wire is the cut at that wire's end on
+  the net's side, which moves that end alone, so every cut is a node's. Of
+  several, the break takes the one nearest the terminal, whose device side holds
+  the fewest nodes of the wiring, a tie going to the node first by name: where
+  the device's strap meets the net, the strap's resistance on the device's side,
+  and where every finger sits on one node, that node itself. The break's node is
+  named apart from the block's nodes and cards, ignoring case, and the cut's
+  node is a port where it isn't one, carried up the path as before layout. A
+  port on a finger's node is no device, so the cut splits that node. It refuses,
+  each refusal naming what it found:
+
+  - a finger's mapping missing or ambiguous, naming the place (`Place.device` or
+    `Place.instance`) and the finger: a block without places, a device that no
+    place names, a place of a card that the block lacks or of no MOSFET's card
+    of four terminals, a card that two places name, and a finger whose gate is
+    on another net, or whose drain and source are both or neither on the
+    terminal's net;
+  - another terminal on a finger's node, a dummy's, another device's or the
+    device's own other terminal, as a dummy shares a finger's diffusion, naming
+    each such node and what is on it;
+  - the fingers reaching the rest of the net by paths of its wiring that share
+    no node, naming two of them, augmenting paths of a flow of one through each
+    node, which reaches two wherever no one node separates them (Menger's
+    theorem);
+  - fingers whose terminals reach nothing else of their net.
+
+  Where no cut is, the last three, the refusal names what to break instead: the
+  device's other terminals that a cut separates, but those on a port of the
+  block's of a supply or ground, as the loop through the device passes them;
+  where none has one, it says that the break needs a terminal of another device
+  on the loop, whose fingers meet their net at one node, as Tian's method needs
+  a critical wire, here at the scale of one net. A gate is no general answer: of
+  105 gates of 14 extractions of the repository's blocks, sampled in review
+  (2026-12-10), 20 had no cut, mirrors' and bias nets' whose fingers interleave
+  with another device's (the OTA's M5 and M6, fd_ota's M3 and M4), each with two
+  paths that share no node in its resistors alone; so the refusal of a mapping
+  suggests no terminal, and the walk's refusal of a passive's terminal or a body
+  alone suggests a gate. `spec_runner plan` finds the cut of the fixture's
+  annotations, so that a refusal is the call's error before any type runs, and
+  the compile program finds it again where it edits the block's cards.
+
 - **One deck runs both injections**, its analysis twice, the probe's AC values
   set by `alter` before each run
   ([ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md), "A
   simulation that breaks a loop runs its AC analysis twice in its deck, ...").
+
 - **T is the framework's, in Rust** (ledare/sim/compile/broken.rs): of each
   run's node voltage and series current, S = v_V + i_I + 2 (i_V v_I − v_V i_I)
   and T = S / (1 − S), which is (y12 + y21) / (y11 + y22) of the rest of the
@@ -482,6 +539,28 @@ analysis (proposals/loops_inside_blocks.md, the user's decisions 1, 2 and 8 of
   AC and 30°, is inside a module of the testbench's to the same with its AC
   zeroed by hand, to the bit, and to the follower's own T, to 2.4e-13.
 
+- **The cut's tests.** cut_test holds the cut nearest the terminal on a small
+  mesh of known answer: where the strap meets the net; past it, where a wire
+  joins a finger beyond it; at the port's node, where a capacitor joins a finger
+  beyond that; and a finger alone on its node, which the cut splits. It holds a
+  swapped drain, the cards rejoined, which are the extraction's, and each
+  refusal's words. compile_test holds the edit of a module of cards, and
+  runner_test the refusal at planning.
+  `//framework_tests/private:broken_after_layout_test` holds, on fd_ota's
+  gf180mcuD extraction, a cut at M11's gate, of `cm`, and at M16's, of `cmfb`,
+  every finger's gate on its device's side, and M11's drain refused, naming the
+  dummies on its fingers' nodes (X13 and X31 on 2026-12-10) and M11's gate in
+  its place, which a cut separates at `cm`. It holds none of fd_ota's figures,
+  as fd_ota's sizes change apart from it. On the OTA's `in_use` follower of the
+  extracted OTA, on both PDKs, it holds a cut at M2's gate, of `inn`; the
+  follower broken there and rejoined, the probe at 0 V and 0 A, as the extracted
+  follower, its operating point within 4.4e-16 V, its sources' currents within
+  8.6e-15 of each and its response at `out` within 6.1e-12, of a matrix of one
+  more row; and its T positive and real at 1 Hz (2026-12-10). By hand, fd_ota's
+  post-layout follower, its outputs idle, at tt, 27 °C and the nominal supply,
+  reads 78.79 dB, 40.76 MHz and 50.00° at M11's gate, and 76.00 dB, 37.41 MHz
+  and 56.19° at M16's, the proposal's figures of its cut by hand (2026-12-10).
+
 *Rejected:* the probe walk for a terminal (it reads `DUT/M1.d` as the net
 `M1.d`); a terminal's path written with dots, `DUT.M11.g`, as the proposal first
 wrote it before probes' paths took a slash (a path through instances is written
@@ -501,7 +580,18 @@ value below the testbench's own module refused (a nested testbench's source
 would keep a fixture from breaking that simulates as an ordinary AC run); such a
 module's sources quieted in place under its own name (its name would no longer
 be its content's, and the fixture would break otherwise than the one generated
-with their AC 0).
+with their AC 0). After layout (the user's decision 7): the collapse, every
+finger's terminal moved onto the break's node and reported as an approximation
+(small at a gate, 0.02° and 0.11° on fd_ota, but at a drain or a source it
+carries the fingers' DC current past their wiring, 0.77 mV at M16's drains, an
+error with no bound); a cut drawn into the layout, a small metal resistor that
+LVS holds, whose terminal is the probe point (exact, but a burden on the writer,
+and the break after layout would differ from the terminal before it; a possible
+later addition, if refusals ever block a real block); a node that another device
+shares split at the fingers' terminals (exact too, but no wire carries the loop
+there, where a break isn't well defined); the cut found by the compile program
+alone (its refusal would fail the stage's compile action, every call of it,
+where planning makes it the one call's error).
 
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
 Arrow file of its session's directory, and otherwise by the tests alone, with
