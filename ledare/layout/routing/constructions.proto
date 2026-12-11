@@ -26,7 +26,8 @@ message ConstructionCatalogue {
   repeated ConstructionFamily families = 1;
 }
 
-// One family of constructions of a piece of routing.
+// One family of constructions of a piece of routing: of two rows' joins
+// (two pin slots, upper then lower) or of one join (one pin slot).
 message ConstructionFamily {
   // Nonempty, unique among the catalogue's families: a site's `family`.
   string name = 1;
@@ -41,7 +42,12 @@ message ConstructionFamily {
 // The family's slots, each a plain name unique among all of them: the
 // graph's pins, track ends and layers that the writer binds, and the
 // public via slots, which the site's alternatives bind to a node of their
-// own and the rest of the graph and the statements may name.
+// own and the rest of the graph and the statements may name. Of a family
+// of two joins, the pins are the upper one's then the lower one's and the
+// via slots the two joins', in that order, which a transform that
+// exchanges the rows exchanges; of a family of one join, its one pin and
+// its via slots the levels of its stack, lowest first, which no transform
+// exchanges.
 message ConstructionSlots {
   repeated string pins = 1;
   repeated string tracks = 2;
@@ -49,14 +55,20 @@ message ConstructionSlots {
   repeated string vias = 4;
 }
 
-// Where a writer opens a site of the family: only where the two joins
-// stand within `pitch_multiple` times the escape layer's pitch of each
-// other along `axis`, a coarse bound that keeps the solve lean, and no
+// Where a writer opens a site of the family: for a two-join family, only where
+// the two joins stand within `pitch_multiple` times the escape layer's pitch of
+// each other along `axis`, a coarse bound that keeps the solve lean, and no
 // rule of legality. Elsewhere the writer emits `fallback_alternative`
-// unconditionally, as a plain part of the graph: the alternative named
-// where the upper pin stands left of the lower one, or above it at the
-// same place along the axis, and its image under MIRROR_X where the upper
-// pin stands right of it.
+// unconditionally, as a plain part of the graph: the alternative named where
+// the upper pin stands left of the lower one, or above it at the same place
+// along the axis, and its image under MIRROR_X where the upper pin stands right
+// of it. For a single-join family (`stepped_via_stack`), Stick opens a site on
+// its crowding trigger (another net's wire on the contact's metal written on a
+// track of the same frame between the row and the join's track) rather than on
+// a `pitch_multiple` distance cutoff; `axis` and `pitch_multiple` remain valid
+// envelope fields for direct callers, and `fallback_alternative` names the
+// plain fallback for a pin above its track (its image under MIRROR_Y when the
+// pin stands below).
 message ConstructionEnvelope {
   enum Axis {
     AXIS_UNSPECIFIED = 0;
@@ -86,6 +98,9 @@ message Construction {
     REACH_FROM_UPPER_ALLOWED = 2;
     // The lower join's likewise.
     REACH_FROM_LOWER_ALLOWED = 3;
+    // A join's via stack may step on its middle metal, its lower via and
+    // its upper one standing apart, joined by a piece of that metal.
+    STEP_ALLOWED = 4;
   }
 
   // Nonempty, plain, unique among the family's alternatives.

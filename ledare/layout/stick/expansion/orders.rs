@@ -321,12 +321,13 @@ impl<'a> Expander<'a> {
             } else {
                 (Side::Bottom, Side::Top, Direction::TOP_TO_BOTTOM)
             };
+            let include_stepped_low = across || layers.is_some();
             let on: Vec<String> = match layers {
                 Some(named) => named.clone(),
                 None => {
                     let both = self
-                        .thing_layers(a)
-                        .intersection(&self.thing_layers(b))
+                        .thing_layers(a, include_stepped_low)
+                        .intersection(&self.thing_layers(b, include_stepped_low))
                         .cloned()
                         .collect();
                     self.bottom_up(both)
@@ -334,8 +335,8 @@ impl<'a> Expander<'a> {
             };
             let mut pairs: Pairs = Vec::new();
             for layer in &on {
-                for x in self.facing(a, from, layer) {
-                    for y in self.facing(b, to, layer) {
+                for x in self.facing(a, from, layer, include_stepped_low) {
+                    for y in self.facing(b, to, layer, include_stepped_low) {
                         add(&mut pairs, (x.name.clone(), y.name.clone()), layer);
                     }
                 }
@@ -359,6 +360,68 @@ impl<'a> Expander<'a> {
                     statement.range,
                     what,
                 );
+            }
+            // For unlayered `above(a, b)`, excluding `low_via` lets a stepped
+            // stack lift its lower via over a crossing wire, but if the other
+            // unit only has metal on that bottom layer (e.g. an edge-to-edge
+            // m1 wire with no column landing) the plain layer intersection is
+            // empty. Preserve the track order against the track-bound
+            // `high_via` unlayered so the crossing stays above/below the track
+            // while `low_via` stays free to lift.
+            if !across && layers.is_none() {
+                let mut track_pairs: Vec<(String, String)> = Vec::new();
+                for ua in self.order_units(a) {
+                    let plain_a = self.thing_layers(ua, false);
+                    for ub in self.order_units(b) {
+                        let plain_b = self.thing_layers(ub, false);
+                        if !plain_a.is_disjoint(&plain_b) {
+                            continue;
+                        }
+                        let stepped_both: BTreeSet<String> = self
+                            .thing_layers(ua, true)
+                            .intersection(&self.thing_layers(ub, true))
+                            .cloned()
+                            .collect();
+                        for layer in self.bottom_up(stepped_both) {
+                            let side_items = |u: Id, side: Side| -> Vec<String> {
+                                let plain: Vec<String> = self
+                                    .facing(u, side, &layer, false)
+                                    .into_iter()
+                                    .map(|m| m.name)
+                                    .collect();
+                                if !plain.is_empty() {
+                                    return plain;
+                                }
+                                self.stepped_vias(u)
+                                    .into_iter()
+                                    .filter(|slots| slots.bottom == layer)
+                                    .map(|slots| slots.high)
+                                    .collect()
+                            };
+                            let xs = side_items(ua, from);
+                            let ys = side_items(ub, to);
+                            for x in &xs {
+                                for y in &ys {
+                                    if !track_pairs.iter().any(|p| p.0 == *x && p.1 == *y) {
+                                        track_pairs.push((x.clone(), y.clone()));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                for (x, y) in track_pairs {
+                    let what = format!("the order that the statement {} states", statement.text);
+                    self.order(
+                        direction,
+                        &statement.text,
+                        [x, y],
+                        &[],
+                        false,
+                        statement.range,
+                        what,
+                    );
+                }
             }
         }
         self.check_explicit_left_of_conflicts(&bound_l2r, &explicit_l2r);
@@ -2504,10 +2567,44 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// The layers that thing `id` has metal on: its joins' and its pieces'.
-    fn thing_layers(&self, id: Id) -> BTreeSet<String> {
+    /// The individual units of `id` for authored orders: each wire of a track,
+    /// or `id` itself.
+    fn order_units(&self, id: Id) -> Vec<Id> {
+        match &self.variant.thing(id).def {
+            Def::Track(track) => track.wires.clone(),
+            _ => vec![id],
+        }
+    }
+
+    /// The via slots of stepped via stacks on `id` (a wire or track), each
+    /// with its lower via's bottom and middle metals (`run::SteppedSlots`).
+    fn stepped_vias(&self, id: Id) -> Vec<run::SteppedSlots> {
+        match &self.variant.thing(id).def {
+            Def::Wire(_) => self
+                .wires_made
+                .get(&id)
+                .map(|made| made.stepped_vias.clone())
+                .unwrap_or_default(),
+            Def::Track(track) => track
+                .wires
+                .iter()
+                .flat_map(|&w| self.stepped_vias(w))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The layers that thing `id` has metal on: its joins' and its pieces',
+    /// plus the bottom metal of any stepped via stack's `low_via` when
+    /// `include_stepped_low` holds (its middle metal is `high_via`'s too).
+    fn thing_layers(&self, id: Id, include_stepped_low: bool) -> BTreeSet<String> {
         let (nodes, pieces) = self.parts(id);
         let mut layers: BTreeSet<String> = nodes.iter().flat_map(|n| self.node_layers(n)).collect();
+        if include_stepped_low {
+            for slots in self.stepped_vias(id) {
+                layers.insert(slots.bottom);
+            }
+        }
         for p in &pieces {
             if let Some(s) = self.graph.segments.iter().find(|s| s.name == *p) {
                 layers.insert(s.layer.clone());
@@ -2522,13 +2619,15 @@ impl<'a> Expander<'a> {
     /// continued rail parts into runs, ordered left or right, the first
     /// piece on the layer of each run, as each stands where its rail does;
     /// and every other join of it with metal on the layer, an interior
-    /// one's too; of a track, each wire's.
-    fn facing(&self, id: Id, side: Side, layer: &str) -> Vec<Metal> {
+    /// one's too; of a track, each wire's. When `include_stepped_low` holds,
+    /// stepped via stacks' `low_via` slots are also included on both their
+    /// metals, the bottom and the middle one.
+    fn facing(&self, id: Id, side: Side, layer: &str, include_stepped_low: bool) -> Vec<Metal> {
         if let Def::Track(track) = &self.variant.thing(id).def {
             return track
                 .wires
                 .iter()
-                .flat_map(|&w| self.facing(w, side, layer))
+                .flat_map(|&w| self.facing(w, side, layer, include_stepped_low))
                 .collect();
         }
         let (nodes, pieces) = self.parts(id);
@@ -2537,6 +2636,17 @@ impl<'a> Expander<'a> {
             .map(|n| self.node_metal(n))
             .filter(|m| m.layers.contains(layer))
             .collect();
+        if include_stepped_low {
+            for slots in self.stepped_vias(id) {
+                let on_low = slots.bottom == layer || slots.mid == layer;
+                if on_low && !found.iter().any(|m| m.name == slots.low) {
+                    found.push(Metal {
+                        name: slots.low,
+                        layers: [layer.to_string()].into(),
+                    });
+                }
+            }
+        }
         let on: Vec<&String> = pieces
             .iter()
             .filter(|p| {

@@ -155,6 +155,16 @@ struct Stop {
     mark: Option<(usize, bool)>,
 }
 
+/// A stepped via stack's via slots on a run: `low_via`, which joins
+/// `bottom` to `mid`, and `high_via`, which joins `mid` to the run's metal.
+#[derive(Clone)]
+pub(super) struct SteppedSlots {
+    pub low: String,
+    pub high: String,
+    pub bottom: String,
+    pub mid: String,
+}
+
 /// What a run made: its stops' nodes left to right, a continued rail pin's
 /// by the pin at its left end, or at its right end where it has none; its
 /// pieces left to right, each with its left node and its right node,
@@ -169,6 +179,12 @@ pub(super) struct Made {
     /// lowering finds them ([`straight`]).
     pub runs: Vec<Vec<usize>>,
     pub metal: BTreeSet<String>,
+    /// The via slots of stepped via stacks on this run, each with the
+    /// metals of its lower via, so authored horizontal or layer-specific
+    /// orders include `low_via` on both its metals and unlayered `above`
+    /// preserves track order via `high_via` without pinning `low_via`
+    /// vertically against a crossing wire (`orders.rs`).
+    pub stepped_vias: Vec<SteppedSlots>,
     pub pins: BTreeMap<String, Id>,
     /// The columns landed among the sets in its brackets, each with the
     /// two stops that it lands between (`Via.on`).
@@ -865,6 +881,61 @@ impl<'a> Expander<'a> {
                 constructions::slot_name(site, if upper { "upper_via" } else { "lower_via" })
             })
         };
+        // Each join that escapes from its row to a track two metals or more
+        // above its contact's metal, of no pair and taken once by the run,
+        // that opens as a stepped via stack (stepped.rs): where another net's
+        // wire on the contact's metal crosses its escape, or a pass opens it
+        // for its symmetry's sake, but where one keeps it plain; its index
+        // and its construction's name. One that could open but doesn't keeps
+        // its plain via, whose name maps to its construction's.
+        let mut stacks: Vec<(usize, String)> = Vec::new();
+        let has_fixed_stop = !run.to.is_empty()
+            || run
+                .items
+                .iter()
+                .flat_map(|(_, ps)| ps)
+                .any(|p| matches!(p, Part::Column(_) | Part::End(_) | Part::Rail(..)));
+        if let (Some(_), Some(track)) = (run.wire, run.track) {
+            for (k, t) in taken.iter().enumerate() {
+                let layer = layer_of(t.contact);
+                let has_run_span = has_fixed_stop
+                    || taken
+                        .iter()
+                        .enumerate()
+                        .any(|(j, other)| j != k && middle(other.contact) != middle(t.contact));
+                let eligible = has_run_span
+                    && t.side.is_some()
+                    && t.foot.is_none()
+                    && !sited.contains_key(&k)
+                    && !aligned.contains(&k)
+                    && !in_brackets(k)
+                    && !rises.contains_key(&k)
+                    && !pin_groups.contains(&group_of(t))
+                    && !twice.iter().any(|(_, u)| *u == k)
+                    && self.stack_mid(layer, &wire_layer).is_some()
+                    && !self.facts.resistance_critical.contains(&t.net)
+                    && (t.gate || !self.excepted(t));
+                if !eligible {
+                    continue;
+                }
+                let site = super::stepped::site_name(name, &t.contact.name);
+                let opens = !self.aligned.demote.contains(&site)
+                    && (self.aligned.promote.contains(&site)
+                        || self.stack_crowded(t.band, track, &run.net, layer));
+                if !opens {
+                    let via = format!("{name}/{}.via", t.contact.name);
+                    self.stepped_plain.insert(via, Some(site));
+                    continue;
+                }
+                if self.claim(&site, t.range)
+                    && self.claim(&constructions::slot_name(&site, "low_via"), t.range)
+                    && self.claim(&constructions::slot_name(&site, "high_via"), t.range)
+                {
+                    stacks.push((k, site));
+                }
+            }
+        }
+        let stack_of = |k: usize| stacks.iter().position(|(j, _)| *j == k);
         // Each of the row below that faces one of the row above aligned for
         // one via over both shares the upper one's (`opposing::aligned`):
         // several of the row below may share one of the row above's.
@@ -994,6 +1065,25 @@ impl<'a> Expander<'a> {
                     if let Some(via) = &vias[u] {
                         self.join_vias.entry(t.range).or_default().push(via.clone());
                     }
+                    continue;
+                }
+                // A stepped via stack's join lands on its upper via, its
+                // construction's, which the join's `cuts` names with its
+                // lower one.
+                if let Some(s) = stack_of(k) {
+                    let site = &stacks[s].1;
+                    let (low, high) = (
+                        constructions::slot_name(site, "low_via"),
+                        constructions::slot_name(site, "high_via"),
+                    );
+                    stop_of[k] = None;
+                    self.vias.insert(low.clone());
+                    self.vias.insert(high.clone());
+                    self.join_vias
+                        .entry(t.range)
+                        .or_default()
+                        .extend([low, high.clone()]);
+                    vias[k] = Some(high);
                     continue;
                 }
                 // A paired join's via is its construction's, whatever the
@@ -1231,6 +1321,12 @@ impl<'a> Expander<'a> {
         // Which of a pair's joins a contact's is, which a symmetry
         // statement's images make an orbit of (`super::opposing`).
         let site_end = |k: usize| -> Option<super::opposing::SiteEnd> {
+            if let Some(s) = stack_of(k) {
+                return Some(super::opposing::SiteEnd {
+                    site: stacks[s].1.clone(),
+                    upper: taken[k].side == Some(Side::Down),
+                });
+            }
             let &(p, upper) = sited.get(&k)?;
             Some(super::opposing::SiteEnd {
                 site: site_names[p].clone()?,
@@ -1325,6 +1421,26 @@ impl<'a> Expander<'a> {
                             .filter(|&k| taken[k].item == i && taken[k].part == j)
                             .filter_map(|k| stop_of[k].clone())
                             .collect();
+                        // Of each stepped via stack of this join, the marks
+                        // of its upper via's place, after the pairs'.
+                        for (s, &(k, _)) in stacks.iter().enumerate() {
+                            let t = &taken[k];
+                            if t.item != i || t.part != j {
+                                continue;
+                            }
+                            for left in [true, false] {
+                                stops.push(Stop {
+                                    node: String::new(),
+                                    key: String::new(),
+                                    x: Some(middle(t.contact)),
+                                    range: t.range,
+                                    rail: None,
+                                    lands: None,
+                                    pin: false,
+                                    mark: Some((pairs.len() + s, left)),
+                                });
+                            }
+                        }
                         // Of each pair on a track whose upper join this is,
                         // the marks of its vias' left and right edges.
                         for (p, &(lower, upper)) in pairs.iter().enumerate() {
@@ -1629,8 +1745,11 @@ impl<'a> Expander<'a> {
             let node = neighbour.map(|j| stops[j].node.clone());
             if node.is_none() {
                 let side = usize::from(!left);
-                let (lower, upper) = pairs[p];
-                for k in [lower, upper] {
+                let joins = match pairs.get(p) {
+                    Some(&(lower, upper)) => vec![lower, upper],
+                    None => vec![stacks[p - pairs.len()].0],
+                };
+                for k in joins {
                     let x = middle(taken[k].contact);
                     let beyond = outermost[side].is_none_or(|o| {
                         let at = middle(taken[o].contact);
@@ -1747,7 +1866,7 @@ impl<'a> Expander<'a> {
             .map(|s| s.node.clone())
             .collect();
         for (k, via) in vias.iter().enumerate() {
-            if sited.contains_key(&k)
+            if (sited.contains_key(&k) || stack_of(k).is_some())
                 && let Some(slot) = via
             {
                 on_metal.insert(slot.clone());
@@ -1767,7 +1886,7 @@ impl<'a> Expander<'a> {
             let (Some(side), Some(via)) = (t.side, via) else {
                 continue;
             };
-            if sited.contains_key(&k) {
+            if sited.contains_key(&k) || stack_of(k).is_some() {
                 continue;
             }
             let escape = format!("{name}/{}.escape", t.contact.name);
@@ -1959,11 +2078,27 @@ impl<'a> Expander<'a> {
             .iter()
             .map(|(via, a, b)| (self.variant.via(*via).column, a.clone(), b.clone()))
             .collect();
+        let stepped_vias: Vec<SteppedSlots> = stacks
+            .iter()
+            .map(|(k, site)| {
+                let bottom = layer_of(taken[*k].contact).to_string();
+                let mid = self
+                    .stack_mid(&bottom, &wire_layer)
+                    .expect("an eligible stack has a middle metal");
+                SteppedSlots {
+                    low: constructions::slot_name(site, "low_via"),
+                    high: constructions::slot_name(site, "high_via"),
+                    bottom,
+                    mid,
+                }
+            })
+            .collect();
         let made = Made {
             stops: Vec::new(),
             runs: straight(&sized),
             pieces,
             metal: on_metal,
+            stepped_vias,
             pins,
             landed: columns_landed,
         };
@@ -2013,6 +2148,7 @@ impl<'a> Expander<'a> {
         for (k, (t, via)) in taken.iter().zip(&vias).enumerate() {
             if let (true, Some(via)) = (t.sd, via)
                 && !sited.contains_key(&k)
+                && stack_of(k).is_none()
                 && !envelope.contains(via)
             {
                 envelope.push(via.clone());
@@ -2022,7 +2158,7 @@ impl<'a> Expander<'a> {
             let (Some(side), Some(via)) = (t.side, via) else {
                 continue;
             };
-            if sited.contains_key(&k) {
+            if sited.contains_key(&k) || stack_of(k).is_some() {
                 continue;
             }
             let access = format!("{name}/{}", t.contact.name);
@@ -2119,6 +2255,50 @@ impl<'a> Expander<'a> {
                 words: words.clone(),
                 promoted: promoted.contains(&(lower, upper))
                     || promoted_feet.contains(&(lower, upper)),
+            });
+        }
+        // Each stepped via stack, which the constructions make a site of
+        // the graph once every statement is written: its upper via lands
+        // between two nodes of one straight run.
+        for (s, (k, site)) in stacks.iter().enumerate() {
+            let t = &taken[*k];
+            let Some((Some(left), Some(right))) = beside.get(&(pairs.len() + s)).cloned() else {
+                continue;
+            };
+            if run_of(&left).is_none_or(|r| run_of(&right) != Some(r)) {
+                let message = format!(
+                    "the stack of vias of one of {} lands on {words} between {left} and {right}, \
+                     but no straight run of it holds both, as the lowering finds them: a fault \
+                     of the expansion's",
+                    t.set
+                );
+                self.fail(t.range, message);
+                continue;
+            }
+            let layer = layer_of(t.contact).to_string();
+            let Some(mid) = self.stack_mid(&layer, &wire_layer) else {
+                continue;
+            };
+            self.stepped.push(super::stepped::Stepped {
+                site: site.clone(),
+                net: run.net.clone(),
+                pin: t.contact.name.clone(),
+                range: t.range,
+                set: t.set.clone(),
+                bottom: layer,
+                mid,
+                top: wire_layer.clone(),
+                track: (left, right),
+                below: t.side == Some(Side::Up),
+                access: if t.sd {
+                    constructions::Access {
+                        envelope: envelope.clone(),
+                        own_vias: true,
+                    }
+                } else {
+                    constructions::Access::default()
+                },
+                words: words.clone(),
             });
         }
         Some(Made {

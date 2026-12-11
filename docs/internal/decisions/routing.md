@@ -12109,6 +12109,83 @@ facing feet aligned, and offset feet that a diagram draws differ by their
 capacitors' widths alone; the oracle holds the family's images under every
 transform.
 
+**A join's escape up to a track two metals or more above its contact stacks its
+vias, but where another net's wire on the contact's metal is written between the
+row and the track, the join is a site of the construction catalogue's
+`stepped_via_stack`, whose lowering chooses the stacked via or two vias joined
+by a step on the metal between.** The family (routing/constructions.txtpb;
+[lowering_construction_choices.md](../../proposals/lowering_construction_choices.md),
+"Step 5, family 5a") is the catalogue's first of one join: one pin slot, `pin`,
+a track, three layer slots, `$bottom`, `$mid` and `$top`, and two via slots,
+`low_via` and `high_via`, the levels of the stack, which no transform exchanges
+as it exchanges two joins' (`constructions::slot_under`). Its alternatives come
+twice, by the way that the escape leaves the pin toward the track, `down` of a
+pin above the track and `up` of one below it, which the escape's one segment at
+the pin says (`constructions::pin_escape`) and the writer chooses by
+`Bindings::pin_below`, so that a site offers only its own side's four and a
+transform that takes the pin across the track maps them onto the other's:
+`stacked_*` (tier 0, the fallback, no intent), one via from `$bottom` to `$top`
+on the track, both slots bound to it; `lifted_*`, the lower via between the pin
+and the track and the step on `$mid` running on toward the track to the upper
+via on it, over what stands on `$bottom` between; and `step_right_*` and
+`step_left_*`, both vias on the track and the step along it. Each step (tier 1,
+`STEP_ALLOWED`) is a copper group on `$mid` of the two vias and the step, the
+step in `area_waived`, with no cover: the step runs straight between the vias'
+pads on their axis, so the group's shapes overlap into one piece without one,
+which the lowering proves (graph_footprints.rs, `copper_groups`) as it proves
+any group's. Each via takes its own cuts: the lowering's cut choices, end pads
+and rooms are each node's, so a statement of two cuts along x at `low_via` and
+along y at `high_via` draws them so, and leaves out the stacked via, one node
+bound to both slots of which the statements ask conflicting cuts
+(`Sites::excluded`), as does `no_end_pads` at one slot alone. The lowering
+needed no change: the joint-enumeration oracle
+(program/catalogue_oracle_tests.rs) holds the family on both PDKs, m1 to m3 and
+m2 to m4, clear, crossed on its bottom metal (the lifted via), its track held
+short of the pin (a step along it), each via's cuts its own, images under every
+transform and a clean conflict where none fits. Where nothing crowds the stack
+the objective may still prefer a step (a step along a track whose end is free
+shortens the track; the lifted via's two pads may stand within a smaller box),
+so the writer opens a site only where the stack may be crowded. Stick's
+expansion (stick/expansion/stepped.rs) opens a wire's join that escapes from its
+row to a track two metals or more above its contact's metal, on a wire with at
+least one other stop, column, rail or boundary so the track has a
+positive-length run, in no pair, bracket, column or group holding a pin on the
+wire's metal, and taken once by the run, where another net's wire on the
+contact's metal stands on a track of the frame written between the row and the
+join's track (`Expander::stack_crowded`). The written order of two tracks holds
+only on a metal where both have wires (stick_format.md, "What the order binds"),
+so the lowering may stand that wire elsewhere and draw the stacked via; an
+`above` that holds it between leaves it no way but a step. The site's upper via
+lands on the run between its nearest stops, as a pair's do, the join's `cuts`
+and `no_end_pads` name both slots, `low_via` is also exposed on the stack's
+bottom metal for horizontal (`left_of`) and explicit layer-scoped
+(`layers = [...]`) authored orders (while unlayered vertical `above` keeps
+ordering the track's `high_via` so `lifted_*` can lift `low_via` past the
+crossing wire), and the join's access is the site's. Any join whose net is
+resistance-critical (contacts and gate straps alike), or a source or drain
+contact whose row's MOSFET on its net is a matched group's member
+(`Expander::excepted`), keeps its stacked via, as an asymmetric step on its net
+would leave matched devices unalike. A site opens with its symmetry orbit: one
+that a correspondence maps onto another open site, the transform taking each pin
+to its image's side of its track, is its image (a site its own image under
+`mirror_x`); one that it maps onto a join that could open opens that one in
+another pass (opposing.rs, `Aligned`); one that it maps otherwise keeps its
+stacked via with its orbit, in another pass. No block's or fixture's expansion
+moved, as none writes another net's wire on a contact's metal between a row and
+a track two metals above it; draw/lowering_cases' `stepped_via_stack_test` draws
+a gate strap crossed by another net's m1 held between by `above` (the lifted
+via, its step on m2), the same written between alone, a `mirror_x` of two, each
+the other's image, each clean by DRC on both PDKs, and the join without the
+other wire, which opens no site. *Rejected:* two families, one of each side of
+the track (a symmetry maps a family onto itself, so a `mirror_y` would map
+between families that the catalogue can't relate); the pin's side as a design
+intent (it is geometry, which the escape's direction already states); opening
+every tall stack (binaries on every such join's solve, and a step where the
+objective ranks one first moves layouts that drew); a fallback of the stacked
+via beyond the trigger (it binds both slots to one via, which no plain via can
+be named for, so the writer keeps its own plain via); covers on the step
+(nothing turns, so no corner needs one).
+
 **A contact's image under a symmetry statement is the partner net's contact at
 its mirror place as the rows place them, on its layer, its window the same
 across x under `mirror_y` and mirrored about the statement's centre under

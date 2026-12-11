@@ -1106,3 +1106,419 @@ families {
     }
   }
 }
+
+# One join's escape from `$pin` on `$bottom` up to a track on `$top`, two
+# metals or more above, from `$track_left` to `$track_right`, past `$mid`,
+# the metal between: one stacked via on the track, or two vias, the lower
+# from `$bottom` to `$mid` and the upper from `$mid` onto the track, joined
+# by a step on `$mid`, each via with cuts of its own. Each alternative comes
+# twice, by the way that the escape leaves the pin toward the track, its
+# name's last word: `down` of a pin above the track, `up` of one below it,
+# which the writer gives (constructions.rs, `Bindings::pin_below`).
+families {
+  name: "stepped_via_stack"
+  slots {
+    pins: [ "pin" ]
+    tracks: [ "track_left", "track_right" ]
+    layers: [ "bottom", "mid", "top" ]
+    vias: [ "low_via", "high_via" ]
+  }
+  envelope { axis: X pitch_multiple: 2 fallback_alternative: "stacked_down" }
+  # One via from `$bottom` to `$top` on the track, the escape straight
+  # to it.
+  alternatives {
+    name: "stacked_down"
+    preference_tier: 0
+    vias {
+      id: "v"
+      bottom: "$bottom"
+      top: "$top"
+      on { first: "$track_left" second: "$track_right" layer: "$top" }
+    }
+    segments { id: "e" layer: "$bottom" start: "$pin" end: "v" direction: DOWN }
+    accesses { id: "a" pin: "$pin" landing: "v" side: DOWN }
+    bindings { slot: "low_via" node: "v" }
+    bindings { slot: "high_via" node: "v" }
+  }
+  # The lower via between the pin and the track, the step on `$mid`
+  # running on down from it to the upper via on the track, over what
+  # stands on `$bottom` between.
+  alternatives {
+    name: "lifted_down"
+    preference_tier: 1
+    requires_intent: [ STEP_ALLOWED ]
+    vias { id: "v_low" bottom: "$bottom" top: "$mid" }
+    vias {
+      id: "v_high"
+      bottom: "$mid"
+      top: "$top"
+      on { first: "$track_left" second: "$track_right" layer: "$top" }
+    }
+    segments {
+      id: "e"
+      layer: "$bottom"
+      start: "$pin"
+      end: "v_low"
+      direction: DOWN
+    }
+    segments {
+      id: "step"
+      layer: "$mid"
+      start: "v_low"
+      end: "v_high"
+      direction: DOWN
+    }
+    accesses { id: "a" pin: "$pin" landing: "v_low" side: DOWN }
+    copper_groups {
+      id: "group"
+      layer: "$mid"
+      members: [ "v_low", "step", "v_high" ]
+      area_waived: [ "step" ]
+    }
+    bindings { slot: "low_via" node: "v_low" }
+    bindings { slot: "high_via" node: "v_high" }
+  }
+  # Both vias on the track, the step on `$mid` running right, or left,
+  # along it from the lower via to the upper one.
+  alternatives {
+    name: "step_right_down"
+    preference_tier: 1
+    requires_intent: [ STEP_ALLOWED ]
+    vias { id: "v_low" bottom: "$bottom" top: "$mid" }
+    vias {
+      id: "v_high"
+      bottom: "$mid"
+      top: "$top"
+      on { first: "$track_left" second: "$track_right" layer: "$top" }
+    }
+    segments {
+      id: "e"
+      layer: "$bottom"
+      start: "$pin"
+      end: "v_low"
+      direction: DOWN
+    }
+    segments {
+      id: "step"
+      layer: "$mid"
+      start: "v_low"
+      end: "v_high"
+      direction: RIGHT
+    }
+    accesses { id: "a" pin: "$pin" landing: "v_low" side: DOWN }
+    copper_groups {
+      id: "group"
+      layer: "$mid"
+      members: [ "v_low", "step", "v_high" ]
+      area_waived: [ "step" ]
+    }
+    bindings { slot: "low_via" node: "v_low" }
+    bindings { slot: "high_via" node: "v_high" }
+  }
+  alternatives {
+    name: "step_left_down"
+    preference_tier: 1
+    requires_intent: [ STEP_ALLOWED ]
+    vias { id: "v_low" bottom: "$bottom" top: "$mid" }
+    vias {
+      id: "v_high"
+      bottom: "$mid"
+      top: "$top"
+      on { first: "$track_left" second: "$track_right" layer: "$top" }
+    }
+    segments {
+      id: "e"
+      layer: "$bottom"
+      start: "$pin"
+      end: "v_low"
+      direction: DOWN
+    }
+    segments {
+      id: "step"
+      layer: "$mid"
+      start: "v_low"
+      end: "v_high"
+      direction: LEFT
+    }
+    accesses { id: "a" pin: "$pin" landing: "v_low" side: DOWN }
+    copper_groups {
+      id: "group"
+      layer: "$mid"
+      members: [ "v_low", "step", "v_high" ]
+      area_waived: [ "step" ]
+    }
+    bindings { slot: "low_via" node: "v_low" }
+    bindings { slot: "high_via" node: "v_high" }
+  }
+  # The same of a pin below the track.
+  alternatives {
+    name: "stacked_up"
+    preference_tier: 0
+    vias {
+      id: "v"
+      bottom: "$bottom"
+      top: "$top"
+      on { first: "$track_left" second: "$track_right" layer: "$top" }
+    }
+    segments { id: "e" layer: "$bottom" start: "$pin" end: "v" direction: UP }
+    accesses { id: "a" pin: "$pin" landing: "v" side: UP }
+    bindings { slot: "low_via" node: "v" }
+    bindings { slot: "high_via" node: "v" }
+  }
+  alternatives {
+    name: "lifted_up"
+    preference_tier: 1
+    requires_intent: [ STEP_ALLOWED ]
+    vias { id: "v_low" bottom: "$bottom" top: "$mid" }
+    vias {
+      id: "v_high"
+      bottom: "$mid"
+      top: "$top"
+      on { first: "$track_left" second: "$track_right" layer: "$top" }
+    }
+    segments {
+      id: "e"
+      layer: "$bottom"
+      start: "$pin"
+      end: "v_low"
+      direction: UP
+    }
+    segments {
+      id: "step"
+      layer: "$mid"
+      start: "v_low"
+      end: "v_high"
+      direction: UP
+    }
+    accesses { id: "a" pin: "$pin" landing: "v_low" side: UP }
+    copper_groups {
+      id: "group"
+      layer: "$mid"
+      members: [ "v_low", "step", "v_high" ]
+      area_waived: [ "step" ]
+    }
+    bindings { slot: "low_via" node: "v_low" }
+    bindings { slot: "high_via" node: "v_high" }
+  }
+  alternatives {
+    name: "step_right_up"
+    preference_tier: 1
+    requires_intent: [ STEP_ALLOWED ]
+    vias { id: "v_low" bottom: "$bottom" top: "$mid" }
+    vias {
+      id: "v_high"
+      bottom: "$mid"
+      top: "$top"
+      on { first: "$track_left" second: "$track_right" layer: "$top" }
+    }
+    segments {
+      id: "e"
+      layer: "$bottom"
+      start: "$pin"
+      end: "v_low"
+      direction: UP
+    }
+    segments {
+      id: "step"
+      layer: "$mid"
+      start: "v_low"
+      end: "v_high"
+      direction: RIGHT
+    }
+    accesses { id: "a" pin: "$pin" landing: "v_low" side: UP }
+    copper_groups {
+      id: "group"
+      layer: "$mid"
+      members: [ "v_low", "step", "v_high" ]
+      area_waived: [ "step" ]
+    }
+    bindings { slot: "low_via" node: "v_low" }
+    bindings { slot: "high_via" node: "v_high" }
+  }
+  alternatives {
+    name: "step_left_up"
+    preference_tier: 1
+    requires_intent: [ STEP_ALLOWED ]
+    vias { id: "v_low" bottom: "$bottom" top: "$mid" }
+    vias {
+      id: "v_high"
+      bottom: "$mid"
+      top: "$top"
+      on { first: "$track_left" second: "$track_right" layer: "$top" }
+    }
+    segments {
+      id: "e"
+      layer: "$bottom"
+      start: "$pin"
+      end: "v_low"
+      direction: UP
+    }
+    segments {
+      id: "step"
+      layer: "$mid"
+      start: "v_low"
+      end: "v_high"
+      direction: LEFT
+    }
+    accesses { id: "a" pin: "$pin" landing: "v_low" side: UP }
+    copper_groups {
+      id: "group"
+      layer: "$mid"
+      members: [ "v_low", "step", "v_high" ]
+      area_waived: [ "step" ]
+    }
+    bindings { slot: "low_via" node: "v_low" }
+    bindings { slot: "high_via" node: "v_high" }
+  }
+  # A mirror across x keeps the pin's side and turns right for left.
+  symmetries {
+    transform: MIRROR_X
+    maps {
+      from: "stacked_down"
+      to: "stacked_down"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "lifted_down"
+      to: "lifted_down"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_right_down"
+      to: "step_left_down"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_left_down"
+      to: "step_right_down"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "stacked_up"
+      to: "stacked_up"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "lifted_up"
+      to: "lifted_up"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_right_up"
+      to: "step_left_up"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_left_up"
+      to: "step_right_up"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+  }
+  # A mirror across y takes the pin to the other side of the track and keeps
+  # right and left.
+  symmetries {
+    transform: MIRROR_Y
+    maps {
+      from: "stacked_down"
+      to: "stacked_up"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "lifted_down"
+      to: "lifted_up"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_right_down"
+      to: "step_right_up"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_left_down"
+      to: "step_left_up"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "stacked_up"
+      to: "stacked_down"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "lifted_up"
+      to: "lifted_down"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_right_up"
+      to: "step_right_down"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_left_up"
+      to: "step_left_down"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+  }
+  # A half turn does both.
+  symmetries {
+    transform: HALF_TURN
+    maps {
+      from: "stacked_down"
+      to: "stacked_up"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "lifted_down"
+      to: "lifted_up"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_right_down"
+      to: "step_left_up"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_left_down"
+      to: "step_right_up"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "stacked_up"
+      to: "stacked_down"
+      nodes { first: "v" second: "v" }
+    }
+    maps {
+      from: "lifted_up"
+      to: "lifted_down"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_right_up"
+      to: "step_left_down"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+    maps {
+      from: "step_left_up"
+      to: "step_right_down"
+      nodes { first: "v_low" second: "v_low" }
+      nodes { first: "v_high" second: "v_high" }
+    }
+  }
+}

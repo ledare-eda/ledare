@@ -1472,6 +1472,10 @@ impl Expander<'_> {
                 single_y.insert(constructions::slot_name(&o.site, "lower_via"));
             }
         }
+        // A stepped via stack's upper via lands on its run likewise.
+        for s in &self.stepped {
+            single_y.insert(constructions::slot_name(&s.site, "high_via"));
+        }
         let mut parent: BTreeMap<String, String> =
             single_y.iter().map(|n| (n.clone(), n.clone())).collect();
         let find = |parent: &mut BTreeMap<String, String>, start: &str| -> String {
@@ -1568,6 +1572,14 @@ impl Expander<'_> {
                     if single_y.contains(right) {
                         unite(&mut parent, &slot, right);
                     }
+                }
+            }
+        }
+        for s in &self.stepped {
+            let slot = constructions::slot_name(&s.site, "high_via");
+            for end in [&s.track.0, &s.track.1] {
+                if single_y.contains(end) {
+                    unite(&mut parent, &slot, end);
                 }
             }
         }

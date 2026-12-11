@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use buffa::MessageField;
 use cell_rust_proto::ledare::{Rect as RectMessage, Shape as ShapeMessage};
 use circuit_rust_proto::ledare::{module, port};
-use constructions::{Access, Bindings, DIRECT, FEET_ON_TRACK, ON_TRACK};
+use constructions::{Access, Bindings, DIRECT, FEET_ON_TRACK, ON_TRACK, STEPPED_VIA_STACK};
 use failures::{Failure, RefusedKind};
 use graph_rust_proto::ledare::routing as graph;
 use graph_rust_proto::ledare::routing::correspondence::Transform;
@@ -426,6 +426,9 @@ fn oracle(label: &str, m: &lowering::Request) -> Option<Drawn> {
             );
         }
     };
+    if std::env::var_os("ORACLE_SEEN").is_some() {
+        eprintln!("{label}: the choices:\n{}", seen.join("\n"));
+    }
     let choice = drawn.choices.sites.clone();
     // Sound: its choice is one that the images keep and the oracle drew,
     // and its drawing names nothing of what it didn't choose.
@@ -1245,6 +1248,321 @@ fn feet_whose_cuts_differ_take_a_via_each_or_fail_cleanly() {
             oracle(&format!("feet conflicting aligned/{pdk}"), &m).is_none(),
             "{pdk}"
         );
+    }
+}
+
+/// The metals of a stepped via stack from `bottom`, two up: its middle one
+/// and its top, a track's.
+fn stack_layers(bottom: &str) -> (&'static str, &'static str, &'static str) {
+    match bottom {
+        "m1" => ("m1", "m2", "m3"),
+        _ => ("m2", "m3", "m4"),
+    }
+}
+
+/// A track's end `via` of `of`, from `layer` up one metal to a pin there
+/// about `(x, y)`, which holds it.
+fn track_end(m: &mut lowering::Request, via: &str, of: &str, layer: &str, (x, y): (i64, i64)) {
+    // sky130A's m5 lands a via by a pad 1.6 um across.
+    let (above, half) = match layer {
+        "m3" => ("m4", 400),
+        _ => ("m5", 1000),
+    };
+    let at = format!("{via}.pin");
+    pin(m, &at, of, above, (x - half, y - half, x + half, y + half));
+    the_graph(m)
+        .nodes
+        .push(request_testing::via(via, layer, above, Some(&at), None));
+}
+
+/// The stepped via stack instantiated as the site `name` of `of`, its pin
+/// `pin` above the track from `left` to `right`, or below it where `below`,
+/// from `bottom` two metals up, every intent allowed, the pin given an
+/// access where `access`.
+fn stack_site(
+    name: &str,
+    of: &str,
+    pin: &str,
+    (left, right): (&str, &str),
+    bottom: &str,
+    below: bool,
+    access: bool,
+) -> graph::Site {
+    let (b, mid, top) = stack_layers(bottom);
+    let family = constructions::family(STEPPED_VIA_STACK).expect("the family");
+    let mut bindings = Bindings::new(
+        name,
+        of,
+        &[
+            ("pin", pin),
+            ("track_left", left),
+            ("track_right", right),
+            ("bottom", b),
+            ("mid", mid),
+            ("top", top),
+        ],
+    );
+    bindings.pin_below = below;
+    if access {
+        bindings.accesses.insert(
+            "pin".into(),
+            Access {
+                envelope: vec![left.into()],
+                own_vias: true,
+            },
+        );
+    }
+    constructions::site(family, &bindings).expect("a site")
+}
+
+/// One stepped via stack `s` of `g`: its pin `p` on `bottom`, its window
+/// `x0` to `x1` and 2000 to 2600, above a track `t` on the metal two up at
+/// y = 0 between the ends `c` and `d` at the x's `ends` (a junction free to
+/// stand anywhere where `None`).
+fn stack_one(
+    pdk: &str,
+    bottom: &str,
+    (x0, x1): (i64, i64),
+    ends: (i64, Option<i64>),
+) -> lowering::Request {
+    let mut m = empty(pdk);
+    let (_, _, top) = stack_layers(bottom);
+    pin(&mut m, "p", "g", bottom, (x0, 2000, x1, 2600));
+    track_end(&mut m, "c", "g", top, (ends.0, 0));
+    match ends.1 {
+        Some(x) => track_end(&mut m, "d", "g", top, (x, 0)),
+        None => junction(&mut m, "d", top),
+    }
+    wire(&mut m, "t", top, ("c", "d"), Direction::RIGHT);
+    let site = stack_site("s", "g", "p", ("c", "d"), bottom, false, false);
+    the_graph(&mut m).sites.push(site);
+    m
+}
+
+/// Another net's routed wire on `layer` across the channel at y = 1000,
+/// from x0 to x1, between the pin and the track.
+fn across(m: &mut lowering::Request, layer: &str, (x0, x1): (i64, i64)) {
+    pin(m, "w0", "other", layer, (x0 - 200, 850, x0 + 200, 1150));
+    pin(m, "w1", "other", layer, (x1 - 200, 850, x1 + 200, 1150));
+    wire(m, "w", layer, ("w0", "w1"), Direction::RIGHT);
+}
+
+#[test]
+fn a_stepped_via_stack_stacks_where_clear_and_steps_where_crowded() {
+    for pdk in PDKS {
+        for bottom in ["m1", "m2"] {
+            let (_, mid, _) = stack_layers(bottom);
+            // Clear: whichever the objective ranks first, as the oracle
+            // holds. A step may win on the lengths where nothing crowds the
+            // stacked via (a step along a track whose end is free shortens
+            // the track; the lifted via's two pads on the middle metal may
+            // stand within a smaller box than the stacked one's, which holds
+            // both cuts' enclosures), so a writer opens a site only where
+            // something crowds the stack.
+            for end in [None, Some(3000)] {
+                let m = stack_one(pdk, bottom, (-150, 150), (-3000, end));
+                oracle(&format!("stack clear {end:?} {bottom}/{pdk}"), &m).expect("a drawing");
+            }
+            // Another net's wire on the bottom metal between the pin and
+            // the track: the lower via above it, the step down over it.
+            let mut m = stack_one(pdk, bottom, (-150, 150), (-3000, None));
+            across(&mut m, bottom, (-2500, 2500));
+            let label = format!("stack crossed {bottom}/{pdk}");
+            let drawn = oracle(&label, &m).expect("a drawing");
+            assert_eq!(chose(&drawn, "s"), "lifted_down", "{label}");
+            assert!(
+                drawn
+                    .shapes
+                    .iter()
+                    .any(|(owner, shape)| owner == "s.lifted_down.step" && shape.layer == mid),
+                "{label}: the step on {mid}"
+            );
+            // The track's run ends short of the pin, its ends held: both
+            // vias on the track, the step along it to the run, left or right.
+            for (ends, way) in [
+                ((-5500, -1500), "step_left_down"),
+                ((1500, 5500), "step_right_down"),
+            ] {
+                let m = stack_one(pdk, bottom, (-150, 150), (ends.0, Some(ends.1)));
+                let label = format!("stack short {way} {bottom}/{pdk}");
+                let drawn = oracle(&label, &m).expect("a drawing");
+                assert_eq!(chose(&drawn, "s"), way, "{label}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stepped_via_stacks_vias_take_their_own_cuts() {
+    for pdk in PDKS {
+        // Two cuts along x below and along y above: no one via is both, so
+        // two vias, each with its own cuts.
+        let mut m = stack_one(pdk, "m1", (-150, 150), (-3000, None));
+        two_cuts(&mut m, "s.low_via", CutsAxis::X);
+        two_cuts(&mut m, "s.high_via", CutsAxis::Y);
+        let label = format!("stack cuts apart/{pdk}");
+        let drawn = oracle(&label, &m).expect("a drawing");
+        let chosen = chose(&drawn, "s");
+        assert_ne!(chosen, "stacked_down", "{label}");
+        // Each via's two cuts as its own statement asks, the lower one's
+        // side by side along x, the upper one's along y.
+        let cuts = |via: &str| -> Vec<(i64, i64)> {
+            let owner = format!("s.{chosen}.{via}");
+            drawn
+                .shapes
+                .iter()
+                .filter(|(o, shape)| *o == owner && !shape.layer.starts_with('m'))
+                .map(|(_, shape)| {
+                    let r = &shape.rect;
+                    ((r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2)
+                })
+                .collect()
+        };
+        let (low, high) = (cuts("v_low"), cuts("v_high"));
+        assert_eq!(low.len(), 2, "{label}: {low:?}");
+        assert_eq!(high.len(), 2, "{label}: {high:?}");
+        assert!(
+            low[0].1 == low[1].1 && low[0].0 != low[1].0,
+            "{label}: {low:?}"
+        );
+        assert!(
+            high[0].0 == high[1].0 && high[0].1 != high[1].1,
+            "{label}: {high:?}"
+        );
+        // End pads released at the lower via alone: no one via is both
+        // released and not, so two.
+        let mut m = stack_one(pdk, "m1", (-150, 150), (-3000, None));
+        m.stated.push(Statement {
+            kind: Some(StatementKind::NoEndPads(Box::new(
+                cell_rust_proto::ledare::RelaxationStatement {
+                    at: vec!["s.low_via".into()],
+                    why: "the test's".into(),
+                    ..Default::default()
+                },
+            ))),
+            ..Default::default()
+        });
+        let label = format!("stack released below/{pdk}");
+        let drawn = oracle(&label, &m).expect("a drawing");
+        assert_ne!(chose(&drawn, "s"), "stacked_down", "{label}");
+        // Alike: the stacked via stays offered, which the objective ranks
+        // against the steps (its two cuts along x on the track make a line
+        // end more than a step's).
+        let mut m = stack_one(pdk, "m1", (-150, 150), (-3000, None));
+        two_cuts(&mut m, "s.low_via", CutsAxis::X);
+        two_cuts(&mut m, "s.high_via", CutsAxis::X);
+        let label = format!("stack cuts alike/{pdk}");
+        oracle(&label, &m).expect("a drawing");
+    }
+}
+
+#[test]
+fn a_stepped_via_stack_with_an_access_steps_over_a_crossing() {
+    for pdk in PDKS {
+        let mut m = empty(pdk);
+        pin(&mut m, "p", "g", "m1", (-150, 2000, 150, 2600));
+        before(&mut m, "m1", "g", (-150, 2000, 150, 2600));
+        track_end(&mut m, "c", "g", "m3", (-3000, 0));
+        junction(&mut m, "d", "m3");
+        wire(&mut m, "t", "m3", ("c", "d"), Direction::RIGHT);
+        across(&mut m, "m1", (-2500, 2500));
+        let site = stack_site("s", "g", "p", ("c", "d"), "m1", false, true);
+        the_graph(&mut m).sites.push(site);
+        let label = format!("stack access crossed/{pdk}");
+        let drawn = oracle(&label, &m).expect("a drawing");
+        assert_eq!(chose(&drawn, "s"), "lifted_down", "{label}");
+    }
+}
+
+/// Two stepped via stacks, `s1` of `g1` and `s2` of `g2`, each the other's
+/// image under `c` by `transform`, each crossed on m1 by another net's wire
+/// between its pin and its track: `s1`'s pin above its track at x = -2000,
+/// `s2`'s the image.
+fn stacks_mirrored(pdk: &str, transform: Transform) -> lowering::Request {
+    let mut m = empty(pdk);
+    let image = |(x, y): (i64, i64)| match transform {
+        Transform::MIRROR_X => (-x, y),
+        Transform::MIRROR_Y => (x, -y),
+        _ => (-x, -y),
+    };
+    let window = |(x, y): (i64, i64), h: i64| (x - 150, y - h, x + 150, y + h);
+    let (p1, c1, d1, w0, w1) = (
+        (-2000, 4300),
+        (-4000, 2000),
+        (-500, 2000),
+        (-4500, 3000),
+        (-200, 3000),
+    );
+    pin(&mut m, "p1", "g1", "m1", window(p1, 300));
+    pin(&mut m, "p2", "g2", "m1", window(image(p1), 300));
+    track_end(&mut m, "c1", "g1", "m3", c1);
+    track_end(&mut m, "d1", "g1", "m3", d1);
+    let (c2, d2) = (image(c1), image(d1));
+    track_end(&mut m, "c2", "g2", "m3", c2);
+    track_end(&mut m, "d2", "g2", "m3", d2);
+    let (left2, right2) = if c2.0 < d2.0 {
+        ("c2", "d2")
+    } else {
+        ("d2", "c2")
+    };
+    wire(&mut m, "t1", "m3", ("c1", "d1"), Direction::RIGHT);
+    wire(&mut m, "t2", "m3", (left2, right2), Direction::RIGHT);
+    // The crossings, of one other net, each the other's image.
+    pin(&mut m, "x0", "other", "m1", window(w0, 150));
+    pin(&mut m, "x1", "other", "m1", window(w1, 150));
+    let (v0, v1) = (image(w0), image(w1));
+    let (v0, v1) = if v0.0 < v1.0 { (v0, v1) } else { (v1, v0) };
+    pin(&mut m, "y0", "other", "m1", window(v0, 150));
+    pin(&mut m, "y1", "other", "m1", window(v1, 150));
+    wire(&mut m, "x", "m1", ("x0", "x1"), Direction::RIGHT);
+    wire(&mut m, "y", "m1", ("y0", "y1"), Direction::RIGHT);
+    let pair = |a: &str, b: &str| graph::Pair {
+        first: a.into(),
+        second: b.into(),
+        ..Default::default()
+    };
+    let below = constructions::swaps_rows(transform);
+    let mut s1 = stack_site("s1", "g1", "p1", ("c1", "d1"), "m1", false, false);
+    let mut s2 = stack_site("s2", "g2", "p2", (left2, right2), "m1", below, false);
+    the_graph(&mut m)
+        .correspondences
+        .push(graph::Correspondence {
+            name: "c".into(),
+            pairs: vec![pair("p1", "p2"), pair("c1", "c2"), pair("d1", "d2")],
+            about: MessageField::some(pair("p1", "p2")),
+            transform: transform.into(),
+            ..Default::default()
+        });
+    paired(&mut s1, &mut s2, "c", transform);
+    the_graph(&mut m).sites.extend([s1, s2]);
+    m
+}
+
+#[test]
+fn mirrored_stepped_via_stacks_choose_each_others_images_under_every_transform() {
+    for pdk in PDKS {
+        for transform in constructions::TRANSFORMS {
+            let m = stacks_mirrored(pdk, transform);
+            let label = format!("stacks {transform:?}/{pdk}");
+            let drawn = oracle(&label, &m).expect("a drawing");
+            let (a1, a2) = (chose(&drawn, "s1"), chose(&drawn, "s2"));
+            assert_eq!(a1, "lifted_down", "{label}");
+            let f = constructions::family(STEPPED_VIA_STACK).expect("the family");
+            let image = constructions::mapped(f, transform, a1).expect("a map");
+            assert_eq!(image.to, a2, "{label}");
+        }
+    }
+}
+
+#[test]
+fn a_stepped_via_stack_that_no_choice_draws_fails_cleanly() {
+    // Crossed on m1 between the pin and the track, whose run ends short of
+    // the pin: the stacked and the lifted vias can't land, the steps' lower
+    // via stands past the crossing.
+    for pdk in PDKS {
+        let mut m = stack_one(pdk, "m1", (-150, 150), (-3000, Some(-1500)));
+        across(&mut m, "m1", (-2500, 2500));
+        assert!(oracle(&format!("stack none/{pdk}"), &m).is_none(), "{pdk}");
     }
 }
 
