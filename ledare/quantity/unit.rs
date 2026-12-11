@@ -6,18 +6,15 @@
 //! dimension's normative unit (proposals/done/units.md, "The registry" and
 //! "Levels").
 //!
-//! A dimension is a product of base dimensions and of ratios, each to a
-//! rational power. A quotient of two units of one dimension, as `V/V` or
-//! `mV/V`, is a ratio of that dimension, which doesn't cancel to `1`: `V/V`,
-//! `A/A` and `1` are three dimensions, and a ratio keeps its power degree. A
-//! ratio is keyed by its dimension divided by the dimension's greatest
-//! common exponent, which becomes the ratio's power: `V^2/V^2` is
-//! `(V/V)^2`, a dimension apart from `V/V` and from `W/W`, as no conversion
-//! of the three kinds turns one into the other. The level of a ratio, `dB`,
-//! converts to no linear unit, as it doesn't say whether the ratio is of
-//! amplitudes or of powers: a conversion that names which,
-//! `Conversion::ratio_to_level` and `level_to_ratio`, takes it to and from
-//! one.
+//! A dimension is a product of base dimensions, each to a rational power.
+//! Like units cancel, as in SI: a quotient of two units of one dimension, as
+//! `V/V`, `mV/V` or `F/F`, is of no dimension, `1`'s, so that `V/V`, `A/A`
+//! and `1` are one dimension and `V*(V/V)` is `V`'s. A unit keeps the text
+//! that it is written in, which no conversion reads but a figure's axis in
+//! dB (`plotted`). The level of a ratio, `dB`, converts to no linear unit,
+//! as it doesn't say whether the ratio is of amplitudes or of powers: a
+//! conversion that names which, `Conversion::ratio_to_level` and
+//! `level_to_ratio`, takes it to and from one.
 //!
 //! A factor keeps its power of ten apart, exactly, and a conversion scales a
 //! value by a power of ten on its shortest decimal, by adding to the
@@ -251,74 +248,49 @@ impl Scaling {
     }
 }
 
-/// A dimension: base dimensions, by their indices in the registry, and
-/// ratios, by their keys, each to its power.
+/// A dimension: base dimensions, by their indices in the registry, each to
+/// its power. A ratio of like units has none of them (the module's
+/// documentation).
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Dimension {
     base: BTreeMap<usize, Rational>,
-    ratios: BTreeMap<Vec<(usize, i64)>, Rational>,
-}
-
-fn add<K: Ord + Clone>(
-    to: &mut BTreeMap<K, Rational>,
-    from: &BTreeMap<K, Rational>,
-    power: Rational,
-) -> Option<()> {
-    for (key, exponent) in from {
-        let sum = to
-            .get(key)
-            .copied()
-            .unwrap_or(Rational::ZERO)
-            .checked_add(exponent.checked_mul(power)?)?;
-        if sum.is_zero() {
-            to.remove(key);
-        } else {
-            to.insert(key.clone(), sum);
-        }
-    }
-    Some(())
 }
 
 impl Dimension {
     pub fn base(index: usize) -> Dimension {
         Dimension {
             base: BTreeMap::from([(index, Rational::ONE)]),
-            ratios: BTreeMap::new(),
         }
     }
 
     /// Whether it is no dimension, that of `1`.
     pub fn is_none(&self) -> bool {
-        self.base.is_empty() && self.ratios.is_empty()
+        self.base.is_empty()
     }
 
-    /// Whether it has a ratio, as `V/V` and `(V/V)*m` have.
-    pub fn has_ratio(&self) -> bool {
-        !self.ratios.is_empty()
-    }
-
-    /// Whether it is of ratios alone, as `V/V` or `(V/V)*(A/A)`.
-    fn is_ratio(&self) -> bool {
-        self.base.is_empty() && !self.ratios.is_empty()
-    }
-
-    /// The exponents of the `n` base dimensions, where it has no ratio.
-    pub fn base_exponents(&self, n: usize) -> Option<Vec<Rational>> {
-        if !self.ratios.is_empty() {
-            return None;
-        }
-        Some(
-            (0..n)
-                .map(|i| self.base.get(&i).copied().unwrap_or(Rational::ZERO))
-                .collect(),
-        )
+    /// The exponents of the `n` base dimensions.
+    pub fn base_exponents(&self, n: usize) -> Vec<Rational> {
+        (0..n)
+            .map(|i| self.base.get(&i).copied().unwrap_or(Rational::ZERO))
+            .collect()
     }
 
     /// `self` times `other` to `power`.
     pub fn times(&self, other: &Dimension, power: Rational) -> Option<Dimension> {
         let mut result = self.clone();
-        add(&mut result.base, &other.base, power)?;
-        add(&mut result.ratios, &other.ratios, power)?;
+        for (&index, exponent) in &other.base {
+            let sum = result
+                .base
+                .get(&index)
+                .copied()
+                .unwrap_or(Rational::ZERO)
+                .checked_add(exponent.checked_mul(power)?)?;
+            if sum.is_zero() {
+                result.base.remove(&index);
+            } else {
+                result.base.insert(index, sum);
+            }
+        }
         Some(result)
     }
 
@@ -326,78 +298,21 @@ impl Dimension {
         Dimension::default().times(self, exponent)
     }
 
-    /// The ratio of `of`, a dimension of base dimensions alone, to itself.
-    fn ratio(of: &Dimension) -> Option<Dimension> {
-        // The exponents over their least common denominator, as integers,
-        // divided by their greatest common divisor, signed as the first.
-        let lcm = of.base.values().try_fold(1i128, |lcm, e| {
-            let den = i128::from(e.den());
-            let mut a = lcm;
-            let mut b = den;
-            while b != 0 {
-                (a, b) = (b, a % b);
-            }
-            lcm.checked_mul(den / a)
-        })?;
-        let scaled: Vec<(usize, i128)> = of
-            .base
-            .iter()
-            .map(|(&i, e)| {
-                Some((
-                    i,
-                    i128::from(e.num()).checked_mul(lcm / i128::from(e.den()))?,
-                ))
-            })
-            .collect::<Option<_>>()?;
-        let mut gcd = 0i128;
-        for (_, n) in &scaled {
-            let (mut a, mut b) = (gcd, n.abs());
-            while b != 0 {
-                (a, b) = (b, a % b);
-            }
-            gcd = a;
-        }
-        let sign = if scaled.first()?.1 < 0 { -1 } else { 1 };
-        let key = scaled
-            .iter()
-            .map(|&(i, n)| Some((i, i64::try_from(n / (gcd * sign)).ok()?)))
-            .collect::<Option<_>>()?;
-        let power = Rational::new(i64::try_from(gcd * sign).ok()?, i64::try_from(lcm).ok()?)?;
-        Some(Dimension {
-            base: BTreeMap::new(),
-            ratios: BTreeMap::from([(key, power)]),
-        })
-    }
-
     /// Its power degree: the sum of its base dimensions' degrees times
-    /// their exponents, a ratio's the degree of its key times its power.
+    /// their exponents.
     pub fn degree(&self, registry: &Registry) -> Option<Rational> {
         let mut degree = Rational::ZERO;
         for (&i, exponent) in &self.base {
             degree = degree.checked_add(registry.dimensions[i].degree.checked_mul(*exponent)?)?;
         }
-        for (key, power) in &self.ratios {
-            let mut of = Rational::ZERO;
-            for &(i, n) in key {
-                of = of.checked_add(
-                    registry.dimensions[i]
-                        .degree
-                        .checked_mul(Rational::integer(n))?,
-                )?;
-            }
-            degree = degree.checked_add(of.checked_mul(*power)?)?;
-        }
         Some(degree)
     }
 
-    /// Whether each exponent, and each ratio's key's and power, is at most
-    /// `MOST_EXPONENT` in size.
+    /// Whether each exponent is at most `MOST_EXPONENT` in size.
     fn bounded(&self) -> bool {
-        let small = |e: &Rational| e.num().abs() <= MOST_EXPONENT && e.den() <= MOST_EXPONENT;
-        self.base.values().all(small)
-            && self.ratios.iter().all(|(key, power)| {
-                small(power) && key.iter().all(|(_, n)| n.abs() <= MOST_EXPONENT)
-            })
+        self.base
+            .values()
+            .all(|e| e.num().abs() <= MOST_EXPONENT && e.den() <= MOST_EXPONENT)
     }
 }
 
@@ -423,7 +338,6 @@ impl Linear {
     const ONE: Linear = Linear {
         dimension: Dimension {
             base: BTreeMap::new(),
-            ratios: BTreeMap::new(),
         },
         factor: Factor::ONE,
     };
@@ -437,8 +351,12 @@ impl Linear {
     }
 
     fn times(&self, other: &Linear, power: Rational) -> Option<Linear> {
+        // A quotient divides the factors' mantissas, so that like units'
+        // cancel exactly: deg/deg is 1.
         let factor = if power == Rational::ONE {
             self.factor.times(other.factor)?
+        } else if power == -Rational::ONE {
+            self.factor.over(other.factor)?
         } else {
             self.factor.times(other.factor.pow(power)?)?
         };
@@ -587,9 +505,9 @@ fn kind(expr: &Expr, registry: &Registry) -> Result<Kind, String> {
 }
 
 /// What a linear expression is: a symbol's prefix belongs to it, and its
-/// exponent applies to both; a quotient of two units of one dimension is a
-/// ratio of it; `degC` reads as a difference. Refused past the bounds of
-/// exponents and powers of ten.
+/// exponent applies to both; a quotient of two units of one dimension is of
+/// none, as like units cancel; `degC` reads as a difference. Refused past
+/// the bounds of exponents and powers of ten.
 fn linear(expr: &Expr, registry: &Registry) -> Result<Linear, String> {
     let linear = match expr {
         Expr::One => Linear::ONE,
@@ -624,28 +542,9 @@ fn linear(expr: &Expr, registry: &Registry) -> Result<Linear, String> {
             }
             product
         }
-        Expr::Quotient(numerator, denominator) => {
-            let numerator = linear(numerator, registry)?;
-            let denominator = linear(denominator, registry)?;
-            let ratio = numerator.dimension == denominator.dimension
-                && numerator.dimension.ratios.is_empty()
-                && !numerator.dimension.base.is_empty();
-            if ratio {
-                Linear {
-                    dimension: Dimension::ratio(&numerator.dimension).ok_or(PAST_RANGE)?,
-                    factor: numerator
-                        .factor
-                        .over(denominator.factor)
-                        .ok_or(PAST_RANGE)?,
-                }
-                .bounded()
-                .ok_or(PAST_RANGE)?
-            } else {
-                numerator
-                    .times(&denominator, -Rational::ONE)
-                    .ok_or(PAST_RANGE)?
-            }
-        }
+        Expr::Quotient(numerator, denominator) => linear(numerator, registry)?
+            .times(&linear(denominator, registry)?, -Rational::ONE)
+            .ok_or(PAST_RANGE)?,
         Expr::Group(inner) => linear(inner, registry)?,
     };
     Ok(linear)
@@ -667,17 +566,16 @@ pub enum Conversion {
 
 impl Conversion {
     /// From a ratio, a value of `from`, a linear unit of no dimension (`1`,
-    /// `%`) or of ratios alone (`V/V`, `mV/V`, `F/F`), to its level in the
-    /// level of a ratio, `dB`, at `multiplier` decibels a decade, which its
-    /// caller chooses whatever the ratio's own power degree, as
-    /// `amplitude_db` (20) and `power_db` (10) do: the ratio scaled to `1`,
-    /// then its logarithm, as `plan` converts a linear value to a level. None
-    /// of any other unit.
+    /// `%`, `V/V`, `mV/V`, `A/A`, `F/F`), to its level in the level of a
+    /// ratio, `dB`, at `multiplier` decibels a decade, which its caller
+    /// chooses, as `amplitude_db` (20) and `power_db` (10) do: the ratio
+    /// scaled to `1`, then its logarithm, as `plan` converts a linear value
+    /// to a level. None of any other unit.
     pub fn ratio_to_level(from: &Unit, multiplier: f64) -> Option<Conversion> {
         let Kind::Linear(linear) = &from.kind else {
             return None;
         };
-        if !(linear.dimension.is_none() || linear.dimension.is_ratio()) {
+        if !linear.dimension.is_none() {
             return None;
         }
         Some(Conversion::ToLevel(
@@ -829,22 +727,24 @@ pub fn plan(from: &Unit, to: &Unit, registry: &Registry) -> Result<Conversion, E
 }
 
 /// How a figure draws a value of `from` on an axis in `to` where `plan`
-/// converts none: a ratio's value, of a unit of ratios alone, as `V/V` or
-/// `W/W`, or a density of one, as `(W/W)/Hz`, onto an axis in the level of
-/// a ratio over the same denominator, `dB` or `dB/Hz`, or back, at the
-/// ratio's own power degree, 20 log10 of `V/V` and 10 log10 of `W/W`, as a
-/// measurement type's plot of a gain in dB, which the type computes itself,
-/// draws it. Only a figure draws so (`crate::plotted`); a spec's value in
-/// dB and a linear value share no conversion.
+/// converts none: a ratio's value, of a unit of no dimension written as a
+/// ratio of like units, as `V/V` or `W/W`, or a density of one, as
+/// `(W/W)/Hz`, onto an axis in the level of a ratio over the same
+/// denominator, `dB` or `dB/Hz`, or back, at the power degree of what it is
+/// written as a ratio of (`written_degree`), 20 log10 of `V/V` and 10 log10
+/// of `W/W`, as a measurement type's plot of a gain in dB, which the type
+/// computes itself, draws it. Only a figure draws so (`crate::plotted`), as
+/// only a type's figure has no other word for which a gain is; a spec's
+/// value in dB and a linear value share no conversion.
 pub fn plotted(from: &Unit, to: &Unit, registry: &Registry) -> Option<Conversion> {
     match (&from.kind, &to.kind) {
         (Kind::Linear(a), Kind::Level(level)) if level.of.is_none() => Some(Conversion::ToLevel(
             Scaling::between(a.factor, level.reference)?,
-            level.drawn_multiplier(&a.dimension, registry)?,
+            level.drawn_multiplier(&a.dimension, &from.expr, registry)?,
         )),
         (Kind::Level(level), Kind::Linear(b)) if level.of.is_none() => Some(Conversion::FromLevel(
             Scaling::between(level.reference, b.factor)?,
-            level.drawn_multiplier(&b.dimension, registry)?,
+            level.drawn_multiplier(&b.dimension, &to.expr, registry)?,
         )),
         _ => None,
     }
@@ -852,16 +752,46 @@ pub fn plotted(from: &Unit, to: &Unit, registry: &Registry) -> Option<Conversion
 
 impl Level {
     /// Decibels per decade at which a figure draws a linear value of
-    /// `dimension` on an axis in this level of a ratio (`plotted`): where
-    /// the value over this level's denominator is a ratio, its own power
-    /// degree's, 20 of `V/V` and of `(V/V)/Hz^(1/2)`'s amplitude, 10 of
-    /// `W/W` and `(W/W)/Hz`; None otherwise.
-    fn drawn_multiplier(&self, dimension: &Dimension, registry: &Registry) -> Option<f64> {
-        let ratio = dimension.times(&self.per, Rational::ONE)?;
-        if !ratio.is_ratio() {
+    /// `dimension`, written `expr`, on an axis in this level of a ratio
+    /// (`plotted`): where the value over this level's denominator is of no
+    /// dimension, at the power degree of what its unit is written as a ratio
+    /// of (`written_degree`), 20 of `V/V` and of `(V/V)/Hz^(1/2)`'s
+    /// amplitude, 10 of `W/W` and `(W/W)/Hz`; None otherwise, as of `1`, `%`
+    /// or `F/F`, of no degree.
+    fn drawn_multiplier(&self, dimension: &Dimension, expr: &Expr, registry: &Registry) -> Option<f64> {
+        if !dimension.times(&self.per, Rational::ONE)?.is_none() {
             return None;
         }
-        multiplier(dimension.degree(registry))
+        multiplier(written_degree(expr, registry))
+    }
+}
+
+/// The power degree of what `expr`, a linear unit, is written as a ratio
+/// of: of a quotient of two units of one dimension, its numerator's, `V/V`
+/// and `mV/V` a voltage's, 1/2, and `W/W` a power's, 1; of any other
+/// quotient, its numerator's less its denominator's; of a product, its
+/// factors' summed; of a power, its base's times its exponent; of a symbol,
+/// as `%` or `V`, or of `1`, none. None past range.
+fn written_degree(expr: &Expr, registry: &Registry) -> Option<Rational> {
+    match expr {
+        Expr::One | Expr::Atom(_) => Some(Rational::ZERO),
+        Expr::Group(inner) => written_degree(inner, registry),
+        Expr::Power(base, exponent) => written_degree(base, registry)?.checked_mul(*exponent),
+        Expr::Product(factors) => factors.iter().try_fold(Rational::ZERO, |sum, factor| {
+            sum.checked_add(written_degree(factor, registry)?)
+        }),
+        Expr::Quotient(numerator, denominator) => {
+            let of = |expr: &Expr| linear(expr, registry).ok().map(|linear| linear.dimension);
+            match of(numerator)? {
+                dimension
+                    if !dimension.is_none() && Some(&dimension) == of(denominator).as_ref() =>
+                {
+                    dimension.degree(registry)
+                }
+                _ => written_degree(numerator, registry)?
+                    .checked_sub(written_degree(denominator, registry)?),
+            }
+        }
     }
 }
 
@@ -873,28 +803,20 @@ fn scale(scaling: Scaling) -> Conversion {
     }
 }
 
-/// The normative unit of `dimension`: the unit that the registry names for
-/// it, a base dimension's, `K` for a temperature's, or a normative unit's
-/// (`W` of `V*A` and of `kg*m^2/s^3`); else its ratios, each `X/X` for the
-/// normative unit `X` of its key, then the composition's units, each to its
-/// power, a negative one in the denominator, and a positive power of one
-/// whose inverse a unit names as that unit's in the denominator (`Hz` for
-/// `s`). It is the same for every spelling of a dimension: `V/(%/mm)` and
-/// `V*m` are `V*m`.
+/// The normative unit of `dimension`: `1` of none, `V/V`'s too; the unit
+/// that the registry names for it, a base dimension's, `K` for a
+/// temperature's, or a normative unit's (`W` of `V*A` and of
+/// `kg*m^2/s^3`); else the composition's units, each to its power, a
+/// negative one in the denominator, and a positive power of one whose
+/// inverse a unit names as that unit's in the denominator (`Hz` for `s`).
+/// It is the same for every spelling of a dimension: `V/(%/mm)` and `V*m`
+/// are `V*m`.
 pub fn normative(dimension: &Dimension, registry: &Registry) -> Result<String, String> {
     if dimension.is_none() {
         return Ok("1".to_string());
     }
     if let Some((_, symbol)) = registry.named.iter().find(|(d, _)| d == dimension) {
         return Ok(symbol.clone());
-    }
-    // A ratio alone, to no power, needs no parentheses: V/V.
-    if dimension.base.is_empty()
-        && let [(key, power)] = dimension.ratios.iter().collect::<Vec<_>>()[..]
-        && *power == Rational::ONE
-    {
-        let unit = factor(normative(&ratio_of(key), registry)?);
-        return Ok(format!("{unit}/{unit}"));
     }
     let mut numerator: Vec<String> = Vec::new();
     let mut denominator: Vec<String> = Vec::new();
@@ -905,18 +827,7 @@ pub fn normative(dimension: &Dimension, registry: &Registry) -> Result<String, S
             denominator.push(powered(factor, -power));
         }
     };
-    for (key, power) in &dimension.ratios {
-        let unit = factor(normative(&ratio_of(key), registry)?);
-        place(format!("({unit}/{unit})"), *power);
-    }
-    let exponents = dimension
-        .base_exponents(registry.dimensions.len())
-        .unwrap_or_else(|| {
-            let mut base = dimension.clone();
-            base.ratios.clear();
-            base.base_exponents(registry.dimensions.len())
-                .expect("a dimension without its ratios has none")
-        });
+    let exponents = dimension.base_exponents(registry.dimensions.len());
     for (j, composing) in registry.composition.iter().enumerate() {
         let mut power = Rational::ZERO;
         for (i, exponent) in exponents.iter().enumerate() {
@@ -945,27 +856,6 @@ pub fn normative(dimension: &Dimension, registry: &Registry) -> Result<String, S
         0 => Ok(text),
         1 => Ok(format!("{text}/{}", denominator[0])),
         _ => Ok(format!("{text}/({})", denominator.join("*"))),
-    }
-}
-
-/// The dimension of a ratio's key, of which it is a ratio.
-fn ratio_of(key: &[(usize, i64)]) -> Dimension {
-    Dimension {
-        base: key
-            .iter()
-            .map(|&(i, n)| (i, Rational::integer(n)))
-            .collect(),
-        ratios: BTreeMap::new(),
-    }
-}
-
-/// `unit` where a factor stands: in parentheses if it is a product or a
-/// quotient.
-fn factor(unit: String) -> String {
-    if unit.contains(['*', '/']) {
-        format!("({unit})")
-    } else {
-        unit
     }
 }
 

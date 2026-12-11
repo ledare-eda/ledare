@@ -5,7 +5,7 @@ pvt = corners() * temperatures(-40, 27, 125) * supplies(0.9, 1.0, 1.1)
 idle = (r().lowest_output_per_supply + r().highest_output_per_supply) / 2 * condition().vdd
 full_scale = (r().highest_output_per_supply - r().lowest_output_per_supply) * condition().vdd
 accuracy = 2 ** -(r().converter_bits + 1)
-beta = r().feedback_capacitance / (r().sampling_capacitance + r().feedback_capacitance) / q("1 F/F")
+beta = r().feedback_capacitance / (r().sampling_capacitance + r().feedback_capacitance)
 slewing_fraction = 0.4
 min_dc_gain = amplitude_db(0.5 / (accuracy * beta))
 min_unity_gain_frequency = to(
@@ -66,7 +66,7 @@ spec(
                         output's distance from where the amplifier idles, at most half the full
                         scale over A beta, within half an LSB where the gain is at least 0.5 /
                         (accuracy beta), 54.2 dB, a limit in dB, as a use would state it. The
-                        feedback factor, a ratio of capacitances in F/F, is a number over 1 F/F.
+                        feedback factor, a ratio of capacitances, is a number, as like units cancel.
                     """,
                 ),
                 at_least(

@@ -54,7 +54,7 @@ class QuantityExtensionTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'^unit "volt": '):
             _quantity.check_dimension("volt")
         with self.assertRaisesRegex(ValueError, "no unit of dimension"):
-            _quantity.of_dimension("1", "V/V")
+            _quantity.of_dimension("V", "V/V")
         with self.assertRaisesRegex(ValueError, "takes linear units"):
             _quantity.of_dimension("dB", "V/V")
         with self.assertRaisesRegex(ValueError, "no normative unit"):

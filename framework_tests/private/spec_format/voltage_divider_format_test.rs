@@ -5,9 +5,10 @@
 //! (docs/bench_format.md): that each is its canonical text, and reads and
 //! checks against voltage_divider.proto's messages, the condition's, the
 //! PDK's descriptor's, OperatingPoint's schemas and the ports of the block's
-//! schematic; and that what its port holds is refused where it would fail:
-//! a ratio, in V/V, held to a limit in 1, a statistic of anything but a
-//! ratio's samples that holds resistors' size, and squares read in ohm.
+//! schematic; that a ratio of voltages, in V/V, takes a target that is a
+//! number, as like units cancel; and that what its port holds is refused
+//! where it would fail: a statistic of anything but a ratio's samples that
+//! holds resistors' size, and a resistance in ohm times a length.
 
 use std::path::PathBuf;
 
@@ -122,10 +123,13 @@ fn the_bench_and_the_spec_check() {
 }
 
 #[test]
-fn a_ratio_of_voltages_is_in_v_per_v_never_1() {
-    // The target, a ratio of counts, is a number, which the ratio, of
-    // voltages, isn't (decisions/specs.md, "A ratio of two quantities of one
-    // dimension is stated in its own unit, ...").
+fn a_ratio_of_voltages_takes_a_target_that_is_a_number() {
+    // Like units cancel, so the ratio, of voltages, in V/V, is held to the
+    // target, a ratio of counts, a number, as it is to its statement in V/V,
+    // which the spec writes so that its report records the unit
+    // (decisions/specs.md, "A ratio of two quantities of one dimension is
+    // stated in that ratio's unit, ..."): only that statement is then read
+    // nowhere.
     let refused = spec_with(
         "                    target_ratio,\n",
         "                    target,\n",
@@ -133,8 +137,7 @@ fn a_ratio_of_voltages_is_in_v_per_v_never_1() {
     assert_eq!(
         refused,
         [
-            "voltage_divider.spec:5:1: the formula target_ratio is read nowhere: read it, or remove it",
-            "voltage_divider.spec:37:21: ratio's value is in V/V and its target in 1, two dimensions: hold a figure to a limit of its own dimension",
+            "voltage_divider.spec:5:1: the formula target_ratio is read nowhere: read it, or remove it"
         ]
     );
 }
@@ -156,11 +159,18 @@ fn only_the_ratios_spread_holds_resistors_size() {
 
 #[test]
 fn the_squares_scale_a_sheet_resistance_per_square() {
-    // A ratio of lengths, which a resistance per square makes a resistance,
-    // and an ohm doesn't.
+    // A ratio of lengths, a number of squares, as a square is, which a
+    // resistance per square makes a resistance, and a length doesn't.
+    for squares in ["squares / q(\"1 sq\")", "squares * q(\"1 sq\")"] {
+        assert_eq!(
+            spec_with("\"ohm/sq\") * squares", &format!("\"ohm/sq\") * {squares}")),
+            Vec::<String>::new(),
+            "{squares}"
+        );
+    }
     let refused = spec_with(
         "\"ohm/sq\") * squares",
-        "\"ohm/sq\") * squares / q(\"1 sq\") * q(\"1 m\")",
+        "\"ohm/sq\") * squares * q(\"1 m\")",
     );
     assert_eq!(refused.len(), 1, "{refused:?}");
     assert!(refused[0].contains("can't add"), "{refused:?}");

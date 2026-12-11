@@ -357,10 +357,7 @@ impl Registry {
             if !matches!(&unit.expr, Expr::Atom(atom) if atom.prefix.is_none()) {
                 return Err(fail("a composing unit is a symbol without a prefix"));
             }
-            let row = linear
-                .dimension
-                .base_exponents(n)
-                .ok_or_else(|| fail("a ratio, where a composing unit is of base dimensions"))?;
+            let row = linear.dimension.base_exponents(n);
             let inverse = linear.dimension.pow(-Rational::ONE).and_then(|inverse| {
                 self.named
                     .iter()

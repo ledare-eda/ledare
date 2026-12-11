@@ -257,22 +257,25 @@ pub fn band_units(
 
 /// What converts between a value in `value_unit` and a limit's bound in
 /// `bound_unit`, which no comparison relates, where one is a value in dB and
-/// the other a ratio's linear value or a number, as a spec writes it; None of
-/// any other pair. A value in dB and a linear value share no comparison, as
-/// dB doesn't say whether its ratio is of amplitudes or of powers.
+/// the other of no dimension, a ratio's linear value or a bare number, which
+/// are one, as like units cancel; None of any other pair. A value in dB and
+/// a linear value share no comparison, as dB doesn't say whether its ratio
+/// is of amplitudes or of powers.
 pub fn decibels_apart(value_unit: &str, bound_unit: &str) -> Option<String> {
     let decibels = |unit: &str| {
         quantity::unspecified_ratio_level(unit) == Ok(true)
             && logarithmic_compound(unit) == Ok(false)
     };
     let ratio = |unit: &str| quantity::is_ratio(unit) == Ok(true);
-    if decibels(value_unit) && quantity::convert(1.0, bound_unit, "1").is_ok() {
+    if decibels(value_unit) && ratio(bound_unit) {
         return Some(format!(
-            "a bare number is linear, which a value in {value_unit} isn't compared with: state \
-             the limit in {value_unit}, as q(\"60 {value_unit}\")"
+            "a number, or any value of no dimension, is linear, which a value in {value_unit} \
+             isn't compared with: state the limit in {value_unit}, as q(\"60 {value_unit}\"), or \
+             convert a ratio, as amplitude_db(x) or power_db(x) states one in {value_unit}, of \
+             amplitudes or of powers"
         ));
     }
-    if (decibels(bound_unit) && ratio(value_unit)) || (decibels(value_unit) && ratio(bound_unit)) {
+    if decibels(bound_unit) && ratio(value_unit) {
         return Some(
             "a value in dB and a linear value aren't compared: amplitude_db(x) or power_db(x) \
              states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a \

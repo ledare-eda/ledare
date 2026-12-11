@@ -69,6 +69,26 @@ and #389 built, both closed unmerged.
   (`quantity::plotted`), which no spec reaches. Every report that builds, 743 of
   the 744 (the other is a layout meant not to draw), is the same to the byte,
   and no simulation's deck changes.
+- **Step 5, like units cancel**: the quantity crate forms no ratio, so that a
+  quotient of like units is of no dimension, `V*(V/V)` is `V`'s and `sq` is a
+  number (`unit.rs`). A unit keeps its text, which two rules of presentation
+  alone read: a table writes a value of no dimension as recorded, as a prefix
+  would read as another unit, and a type's figure draws a gain on its axis in dB
+  at the power degree of what its unit is written as a ratio of
+  (`quantity::plotted`), as before. The conversions take any value of no
+  dimension, a field of `V/V` takes any unit of one, read in its declared unit,
+  and a statistic still tells a bare number from a quantity in `1` by the
+  expression's tree; a statistic of samples in `V/V` is in their normative unit,
+  `1`, which a record states in its limit's unit. A refusal of a value in dB
+  against a value of no dimension names both a limit in dB and the conversions,
+  as a number and a ratio are one. The three amplifiers' specs drop
+  `/ q("1 F/F")`; the current mirror's and the voltage divider's targets keep
+  their units, and the fully differential OTA's bench keeps its products and
+  quotients by `q("1 V/V")`, which a rewrite would re-run the simulations of.
+  Every report that builds, 748 of the 749 (the other is the layout meant not to
+  draw), is the same to the byte as step 4's, and no simulation re-runs: the
+  decks that the step compiles again are the same, so every simulation keeps its
+  key.
 - **Step 6, `greatest_to_least_ratio`**: the spread by ratio beside
   `peak_to_peak` in the format's model, the reader, the printer, the checker,
   the runner, the report's records (`ReductionKind.GREATEST_TO_LEAST_RATIO`) and

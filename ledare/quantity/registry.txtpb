@@ -112,19 +112,18 @@ units {
   # π/180.
   scale { factor: 0.017453292519943295 of: "rad" }
 }
-# A square, the ratio of a strip's length to its width, by which a sheet
+# A square, a strip's length over its width, a number, by which a sheet
 # resistance, in ohm/sq, makes a resistance: ohm/sq times m/m is ohm, as
-# the ratio's powers sum (decisions/specs.md, "A square, sq, is the ratio
-# of two lengths, ...").
+# like units cancel (decisions/specs.md, "A square, sq, is a number, ...").
 units {
   symbol: "sq"
   name: "square"
-  scale { factor: 1 of: "m/m" }
+  scale { factor: 1 of: "1" }
 }
 
-# Levels, which take no prefix. dB is a level of a ratio of a unit to
-# itself, as V/V or W/W, whose unit says its degree; the others are against
-# a stated reference. Those of voltages are of RMS values.
+# Levels, which take no prefix. dB is a level of a ratio, of no dimension,
+# which doesn't say whether it is of amplitudes or of powers; the others are
+# against a stated reference. Those of voltages are of RMS values.
 units {
   symbol: "dB"
   name: "decibel"

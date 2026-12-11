@@ -119,14 +119,19 @@ class ConditionsTest(unittest.TestCase):
             sweep("vcm", Quantity(value=0.5, unit="volt"))
         with self.assertRaisesRegex(ValueError, "of two dimensions"):
             sweep("vcm", Quantity(value=0.5, unit="V"), Quantity(value=0.5, unit="1"))
-        # A level is of both V/V's and W/W's dimension, which aren't of one,
-        # so that each two units are compared, not each with the first.
-        with self.assertRaisesRegex(ValueError, "in V/V and in W/W"):
+        # Like units cancel: ratios of them, and numbers, are of one
+        # dimension, and a value in dB of none of theirs.
+        sweep(
+            "gain",
+            Quantity(value=2, unit="V/V"),
+            Quantity(value=4, unit="W/W"),
+            Quantity(value=8, unit="1"),
+        )
+        with self.assertRaisesRegex(ValueError, "in V/V and in dB"):
             sweep(
                 "gain",
                 Quantity(value=6, unit="dB"),
                 Quantity(value=2, unit="V/V"),
-                Quantity(value=4, unit="W/W"),
             )
 
     def test_pvt_size(self) -> None:

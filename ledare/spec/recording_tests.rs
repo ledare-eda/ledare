@@ -138,6 +138,17 @@ fn a_value_is_converted_into_its_limits_unit_and_recorded_there() {
     assert_eq!((offset.value, offset.unit.as_str()), (value, "V"));
     assert_eq!(offset.relative_margin, (1.0 - value) / 1.0);
     assert!(!offset.no_relative_margin);
+    // Like units cancel: a ratio of currents held to a limit in V/V, a
+    // number to it, and a ratio of milliamperes, each in the limit's unit,
+    // its figure unconverted but by its scale.
+    for (value, unit, recorded_as) in [(2.0, "A/A", 2.0), (2.0, "1", 2.0), (2000.0, "mA/A", 2.0)] {
+        let ratio = recorded(of("ratio", value, unit).at_least(&q(1.5, "V/V")));
+        assert_eq!(
+            (ratio.value, ratio.unit.as_str(), ratio.passed),
+            (recorded_as, "V/V", true),
+            "{unit}"
+        );
+    }
 }
 
 #[test]
@@ -151,7 +162,8 @@ fn a_value_that_doesnt_convert_is_refused() {
         "output_power: -1 mW has no level in dBm: a level is of a magnitude"
     );
     // A gain in V/V and a limit in dB share no comparison, and a value in
-    // dB and a bare number none, each refusal saying what converts them.
+    // dB and a bare number, or a ratio, none, each refusal saying what
+    // converts them.
     assert_eq!(
         of_quantity(of("dc_gain", 100.0, "V/V").at_least(&q(30.0, "dB"))),
         "dc_gain: a value in V/V is held to a limit in dB, of another dimension: a value in dB \
@@ -159,11 +171,17 @@ fn a_value_that_doesnt_convert_is_refused() {
          dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as a ratio, of amplitudes \
          or of powers"
     );
-    assert_eq!(
-        of_quantity(of("dc_gain", 40.0, "dB").at_least(&q(30.0, "1"))),
-        "dc_gain: a value in dB is held to a limit in 1, of another dimension: a bare number is \
-         linear, which a value in dB isn't compared with: state the limit in dB, as q(\"60 dB\")"
-    );
+    for unit in ["1", "V/V"] {
+        assert_eq!(
+            of_quantity(of("dc_gain", 40.0, "dB").at_least(&q(30.0, unit))),
+            format!(
+                "dc_gain: a value in dB is held to a limit in {unit}, of another dimension: a \
+                 number, or any value of no dimension, is linear, which a value in dB isn't \
+                 compared with: state the limit in dB, as q(\"60 dB\"), or convert a ratio, as \
+                 amplitude_db(x) or power_db(x) states one in dB, of amplitudes or of powers"
+            )
+        );
+    }
 }
 
 #[test]

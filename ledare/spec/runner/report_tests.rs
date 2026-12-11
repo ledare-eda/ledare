@@ -2082,15 +2082,16 @@ fn a_populations_statistics_are_the_expectation_cores() {
         assert_eq!(found, expected);
     }
     // The gradients' worst, in the unit of the gains' differences over
-    // the gradient's.
+    // the gradient's: of their normative unit, 1, as like units cancel, and
+    // recorded in its limit's unit, (V/V)/(V/m), the same figure.
     let cases = sampled(&gains, "slopes/0/gains", 16);
     let (numbers, stated) = samples(&cases, "gradient_sensitivities").expect("numbers");
     let per = sensitivity(&numbers.try_into().expect("sixteen"), &stated)
         .expect("a sensitivity")
         .threshold;
     let slope = found.measurements.last().expect("the slope");
-    assert_eq!(per.unit, "(V/V)/(V/m)");
-    assert_eq!(slope.unit, per.unit);
+    assert_eq!(per.unit, "1/(V/m)");
+    assert_eq!(slope.unit, "(V/V)/(V/m)");
     assert_eq!(slope.value, per.sensitivity.worst());
 }
 
@@ -8550,6 +8551,38 @@ fn a_slopes_product_with_a_field_of_no_dimension_is_the_same_whatever_its_file_w
             }
         }
         assert_eq!(reports[0].expectations, reports[1].expectations, "{target}");
+    }
+}
+
+#[test]
+fn a_ratio_of_like_units_reads_in_its_fields_declared_unit_whatever_its_file_writes() {
+    // A field declared V/V, which a file may state in any unit of no
+    // dimension, as like units cancel: 500 mV/V, 0.5, 50 % and 0.5 A/A each
+    // read as 0.5 V/V (`scope::declared`), held alone and through a
+    // product, which is recorded in the unit that its operators give of the
+    // declared one, mV*(V/V), whatever the file writes.
+    let tests = r#"
+        "t": test(
+            expect = [
+                at_most(q("0.25 V/V"), r().gain_tol, label = "ratio"),
+                at_most(q("1 mV"), q("10 mV") * r().gain_tol, label = "scaled"),
+            ],
+        ),
+    "#;
+    let empty = protocol::Responses::default();
+    let report = |value: f64, unit: &str| {
+        let found = typed_report(tests, &[("gain_tol", value, unit)], &empty, Shard::WHOLE);
+        assert_eq!(found.errors, Vec::new(), "{unit}");
+        found
+    };
+    let declared = report(0.5, "V/V");
+    assert_eq!(held_at_most(&declared.measurements[0]), ("V/V", "V/V", 0.5));
+    assert_eq!(held_at_most(&declared.measurements[1]).2, 5.0);
+    assert_eq!(declared.measurements[1].unit, "mV*(V/V)");
+    for (value, unit) in [(500.0, "mV/V"), (0.5, "1"), (50.0, "%"), (0.5, "A/A")] {
+        let found = report(value, unit);
+        assert_eq!(found.measurements, declared.measurements, "{unit}");
+        assert_eq!(found.expectations, declared.expectations, "{unit}");
     }
 }
 

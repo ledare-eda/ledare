@@ -1083,13 +1083,13 @@ pub(crate) fn field_limits(
 
 /// Where a figure in dB, `decibels`, of a field in `from` that a spec
 /// converts to dB by `conversion` stands on an axis in `axis`, as the field's
-/// own figure would: of a field of a ratio's unit that a type's plot in dB
-/// draws at its own power degree (`quantity::plotted`), the field's figure
-/// in dB, which is the same figure where the conversion's decibels a decade
-/// are the unit's (`amplitude_db` of a gain in `V/V`) and twice it of
-/// `power_db` of one; of any other field, the ratio that the conversion
-/// gives the figure of, in the field's normative unit; none where `from` is
-/// no unit.
+/// own figure would: of a field written as a ratio of like units, which a
+/// type's plot in dB draws at the power degree of what it is a ratio of
+/// (`quantity::plotted`), the field's figure in dB, which is the same figure
+/// where the conversion's decibels a decade are the unit's (`amplitude_db`
+/// of a gain in `V/V`) and twice it of `power_db` of one; of any other
+/// field, the ratio that the conversion gives the figure of, in the field's
+/// normative unit; none where `from` is no unit.
 pub(crate) fn field_figure(
     decibels: f64,
     conversion: Decibels,
@@ -1097,7 +1097,11 @@ pub(crate) fn field_figure(
     axis: &str,
 ) -> Option<f64> {
     let normative = quantity::normative(from).ok()?;
-    match quantity::plotted(10.0, &normative, "dB") {
+    // The field's own decibels a decade, of its unit as written, whatever
+    // its scale: of mV/V as of V/V.
+    let own = quantity::plotted(10.0, from, "dB")
+        .and_then(|ten| Ok(ten - quantity::plotted(1.0, from, "dB")?));
+    match own {
         Ok(own) => plotted(decibels * (own / conversion.multiplier()), "dB", axis),
         Err(_) => plotted(
             10f64.powf(decibels / conversion.multiplier()),

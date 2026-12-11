@@ -456,8 +456,8 @@ def sweep(name: str, *values: Quantity) -> Conditions:
                     f"sweep {name!r} has a quantity without its {half}"
                 )
         quantity.check_unit(value.unit)
-    # Each two units, not each against the first: a level, as dB, is of the
-    # dimension of both V/V and W/W, which aren't of one.
+    # Each two units, in their sorted order, so that a refusal names the same
+    # pair whatever order the values are written in.
     units = sorted({value.unit for value in values})
     for index, first in enumerate(units):
         for second in units[index + 1 :]:

@@ -3089,8 +3089,8 @@ impl Checker<'_> {
     /// `condition()["output_case"]`, read alone; its cases' values all
     /// numbers or all quantities, and of one dimension and one kind, each
     /// two, as an axis's units are (`unlike`): `dB`, a level of a ratio that
-    /// doesn't say which, of one dimension with `V/V` and with `W/W` but of
-    /// another kind, and of none with another level, is beside `dB` alone;
+    /// doesn't say which, of the dimension of no linear unit, `V/V` and `1`
+    /// alike, nor of another level, is beside `dB` alone;
     /// its unit its first case's, or, as `check` retypes its uses, the
     /// case's that the choice names (`Choice`), of its cases' units, which
     /// it records, each with whether it depends on another choice
@@ -4513,10 +4513,10 @@ impl Checker<'_> {
                         continue;
                     }
                     let earlier = found.entry(name.clone()).or_default();
-                    // Each two units, not each against the first: a level, as
-                    // dB, is of the dimension of both V/V and W/W, which
-                    // aren't of one. A fault of dimension before one of kind,
-                    // which says more.
+                    // Each two units, not each against the first: a unit of
+                    // one kind with the first and of another with a later
+                    // one is a fault of its own. A fault of dimension before
+                    // one of kind, which says more.
                     let mut faults: Vec<(bool, String)> = Vec::new();
                     for (index, unit) in units.iter().enumerate() {
                         for (other, place) in earlier.iter() {

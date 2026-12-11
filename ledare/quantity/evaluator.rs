@@ -61,9 +61,10 @@
 //! Four functions convert between a ratio and its level in `dB`, each
 //! naming what no unit says, whether the ratio is of amplitudes or of
 //! powers: `amplitude_db(x)` and `power_db(x)` give 20 log10 and 10 log10 of
-//! a ratio, a number or a quantity of a ratio's unit (`1`, `%`, `V/V`,
-//! `F/F`), whatever that unit's own power degree, and `amplitude_ratio(g)`
-//! and `power_ratio(g)` give the ratio, in `1`, of a value in `dB`. A
+//! a ratio, a number or a quantity of no dimension (`1`, `%`, `V/V`, `A/A`,
+//! `F/F`, which are one dimension, as like units cancel), whatever its unit
+//! is written as, and `amplitude_ratio(g)` and `power_ratio(g)` give the
+//! ratio, in `1`, of a value in `dB`. A
 //! negative ratio has no level. A ratio of 0 is -inf dB, and a magnitude of
 //! 0 a level of -inf, which compare and compose as the 0 that they are:
 //! times or over a finite value, or to a positive power, the result is
@@ -508,7 +509,9 @@ fn converts(from: &str, to: &str) -> Option<Conversion> {
     conversion(from, to).ok()
 }
 
-/// Whether `unit` is linear of no dimension: `1`, `%` or `ppm`, not `V/V`.
+/// Whether `unit` is linear of no dimension, a ratio's, as `amplitude_db`
+/// and `power_db` take: `1`, `%`, `ppm`, and, as like units cancel, `V/V`
+/// and `F/F`.
 fn dimensionless(unit: &str) -> bool {
     converts(unit, "1").is_some()
 }
@@ -643,15 +646,17 @@ fn unscaled(unit: &str, by_number: bool) -> String {
     }
 }
 
-/// Why a number never scales a value in dB, and what to write for each of
-/// the things that it could mean.
+/// Why a number, or any value of no dimension, never scales a value in dB,
+/// and what to write for each of the things that it could mean, and for a
+/// ratio that composes with it.
 fn no_scale_of_decibels() -> String {
     let db = &registry().ratio_level;
     format!(
         "a number never scales a value in {db}, as 0.9 * x could mean 0.9 of its {db}, 90 % of \
          its amplitude or 90 % of its power: write x ** 0.9 for 0.9 of its {db}, or \
          amplitude_db(0.9 * amplitude_ratio(x)) or power_db(0.9 * power_ratio(x)) for 90 % of \
-         its amplitude or of its power"
+         its amplitude or of its power; a ratio r composes with it in {db}, amplitude_db(r) * x \
+         or power_db(r) * x"
     )
 }
 
@@ -659,7 +664,7 @@ fn no_scale_of_decibels() -> String {
 /// what converts between them where `linear` is a ratio's.
 fn no_mixing(linear: &str) -> String {
     let db = &registry().ratio_level;
-    if ratio(linear) {
+    if dimensionless(linear) {
         format!(
             "a value in {db} and a linear value share no arithmetic: amplitude_db(x) or \
              power_db(x) states a ratio in {db}, and amplitude_ratio(g) or power_ratio(g) a value \
@@ -1370,14 +1375,7 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                 let arg = args.remove(0);
                 let Some(convert) = converts(&arg.unit, "1") else {
                     let db = &registry().ratio_level;
-                    // A ratio's logarithm is its level; its exponential is
-                    // nothing that a conversion gives.
-                    let hint = if function != Function::Exp && ratio(&arg.unit) {
-                        format!(
-                            ": a ratio's logarithm is its level, in {db}, which amplitude_db(x) \
-                             or power_db(x) states, of amplitudes or of powers"
-                        )
-                    } else if class(&arg.unit) == Class::Decibel {
+                    let hint = if class(&arg.unit) == Class::Decibel {
                         format!(
                             ": a value in {db} is a ratio's logarithm already, and \
                              amplitude_ratio(x) or power_ratio(x) states its ratio"
@@ -1386,7 +1384,8 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
                         String::new()
                     };
                     let message = format!(
-                        "{name} takes a number, of unit 1, % or ppm, not {}{hint}",
+                        "{name} takes a value of no dimension, as 2, 50 % or 2 V/V, not \
+                         {}{hint}",
                         side(&arg)
                     );
                     return self.fail(at, message);
@@ -1503,12 +1502,6 @@ impl<U: Units, L: Clone + fmt::Display> Checker<'_, U, L> {
     }
 }
 
-/// Whether `unit` is a ratio's: of no dimension, `1` or `%`, or of ratios
-/// alone, `V/V` or `F/F`, as `amplitude_db` and `power_db` take.
-fn ratio(unit: &str) -> bool {
-    crate::is_ratio(unit).expect("a checked unit parses")
-}
-
 /// What converts two arguments of `min` or `max` in `a` and `b`, which
 /// don't convert to each other, where a conversion names it: of a value in
 /// dB beside a ratio or a number, the four that state one as the other.
@@ -1554,7 +1547,7 @@ fn no_ratio(name: &str, unit: &str) -> String {
         );
     }
     let mut reason = format!(
-        "{name} takes a ratio, a number or a quantity of a ratio's unit, as 2, 50 % or 2 V/V"
+        "{name} takes a ratio, a number or a quantity of no dimension, as 2, 50 % or 2 V/V"
     );
     let parsed = parse(unit).expect("a checked unit parses");
     if let Kind::Linear(linear) = &parsed.kind
@@ -1572,10 +1565,10 @@ fn no_ratio(name: &str, unit: &str) -> String {
 /// isn't in dB, and what does what its writer may mean.
 fn no_level(unit: &str) -> String {
     let ratio_level = &registry().ratio_level;
-    if ratio(unit) {
+    if dimensionless(unit) {
         return format!(
             "it takes a value in {ratio_level}, as q(\"6 {ratio_level}\"), and a number or a \
-             quantity of a ratio's unit is a ratio already"
+             quantity of no dimension is a ratio already"
         );
     }
     if level_alone(unit) {
@@ -1684,8 +1677,9 @@ fn quotient_of(left: &str, right: &str) -> Result<Composed, String> {
     let (lc, rc) = (class(left), class(right));
     let db = &registry().ratio_level;
     // Over a unit, a value in dB would be a slope or a density, which no
-    // arithmetic makes; over a ratio's unit, it meets a linear value.
-    if lc == Class::Decibel && rc == Class::Linear && !ratio(right) {
+    // arithmetic makes; over a value of no dimension, it meets a linear
+    // value.
+    if lc == Class::Decibel && rc == Class::Linear && !dimensionless(right) {
         return Err(format!(
             "{db} over {right} would be a compound unit with a logarithmic part, a slope or a \
              density, which no arithmetic makes"

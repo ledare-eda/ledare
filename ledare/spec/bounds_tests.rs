@@ -23,6 +23,9 @@ fn units_convert_within_their_kind() {
         ("degC", "degC"),
         ("mK", "K"),
         ("%", "1"),
+        // Like units cancel.
+        ("V/V", "1"),
+        ("A/A", "V/V"),
     ] {
         assert!(
             converts_within_kind(from, into).unwrap(),
@@ -35,7 +38,6 @@ fn units_convert_within_their_kind() {
         ("dB/Hz", "dB/kHz"),
         ("degC", "K"),
         ("V", "A"),
-        ("V/V", "1"),
     ] {
         assert!(
             !converts_within_kind(from, into).unwrap(),
@@ -299,27 +301,32 @@ fn a_sum_or_a_peak_to_peak_takes_no_values_in_db_or_levels() {
     );
 }
 
-/// A value in dB and a ratio's linear value, or a bare number, share no
-/// comparison: what converts them, as a spec writes it.
+/// A value in dB and a ratio's linear value, or a bare number, which are of
+/// one dimension, share no comparison: what converts them, as a spec writes
+/// it, the same of every spelling of a ratio.
 #[test]
 fn a_value_in_db_and_a_linear_value_say_what_converts_them() {
     let both = "a value in dB and a linear value aren't compared: amplitude_db(x) or power_db(x) \
                 states a ratio in dB, and amplitude_ratio(g) or power_ratio(g) a value in dB as \
                 a ratio, of amplitudes or of powers";
-    for (value, bound) in [("V/V", "dB"), ("dB", "V/V"), ("%", "dB"), ("dB", "A/A")] {
+    for value in ["V/V", "%", "1", "A/A"] {
         assert_eq!(
-            decibels_apart(value, bound).as_deref(),
+            decibels_apart(value, "dB").as_deref(),
             Some(both),
-            "{value} {bound}"
+            "{value} dB"
         );
     }
-    assert_eq!(
-        decibels_apart("dB", "1").as_deref(),
-        Some(
-            "a bare number is linear, which a value in dB isn't compared with: state the limit \
-             in dB, as q(\"60 dB\")"
-        )
-    );
+    for bound in ["1", "V/V", "A/A", "%"] {
+        assert_eq!(
+            decibels_apart("dB", bound).as_deref(),
+            Some(
+                "a number, or any value of no dimension, is linear, which a value in dB isn't \
+                 compared with: state the limit in dB, as q(\"60 dB\"), or convert a ratio, as \
+                 amplitude_db(x) or power_db(x) states one in dB, of amplitudes or of powers"
+            ),
+            "dB {bound}"
+        );
+    }
     for (value, bound) in [
         ("V", "dB"),
         ("dB", "V"),

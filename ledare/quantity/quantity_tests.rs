@@ -51,32 +51,31 @@ fn scales() {
     assert_eq!(converts(2.0, "%/K", "ppm/K"), 20000.0);
 }
 
-/// A square, `sq`, is the ratio of two lengths, m/m, with no prefix: a sheet
-/// resistance in ohm/sq times a count of squares, a length over a length, is
-/// a resistance in ohm, as the ratio's powers sum to none, where a ratio
-/// alone never cancels to 1 (decisions/specs.md, "A square, sq, is the ratio
-/// of two lengths, ...").
+/// A square, `sq`, is a number, a strip's length over its width, with no
+/// prefix: a sheet resistance in ohm/sq times a count of squares, a length
+/// over a length, is a resistance in ohm, as like units cancel, and a sheet
+/// resistance is of a resistance's dimension (decisions/specs.md, "A square,
+/// sq, is a number, ...").
 #[test]
-fn a_square_is_a_ratio_of_lengths() {
-    assert!(same_dimension("sq", "m/m").unwrap());
-    assert!(same_dimension("sq", "nm/nm").unwrap());
+fn a_square_is_a_number() {
+    for unit in ["1", "m/m", "nm/nm", "V/V"] {
+        assert!(same_dimension("sq", unit).unwrap(), "{unit}");
+    }
     assert_eq!(converts(3.0, "sq", "nm/nm"), 3.0);
     assert_eq!(converts(6000.0, "nm/um", "sq"), 6.0);
-    assert!(!same_dimension("sq", "1").unwrap());
-    assert!(!same_dimension("sq", "V/V").unwrap());
+    assert_eq!(converts(2.0, "sq", "1"), 2.0);
     // ohm/sq times a ratio of lengths is ohm, the values multiplied and
     // nothing converted.
     let resistance = product("ohm/sq", "nm/nm").unwrap();
+    assert_eq!(resistance, "(ohm/sq)*(nm/nm)");
     assert!(same_dimension(&resistance, "ohm").unwrap());
     assert_eq!(converts(2322.0, &resistance, "ohm"), 2322.0);
     assert_eq!(converts(387.0, "ohm/sq", "kohm/sq"), 0.387);
-    assert!(!same_dimension("ohm/sq", "ohm").unwrap());
-    // A ratio alone is still a dimension of its own, never 1.
-    assert!(!same_dimension(&quotient("nm", "nm").unwrap(), "1").unwrap());
+    assert_eq!(converts(387.0, "ohm/sq", "ohm"), 387.0);
     // No prefix: a square is a count.
     assert!(check_unit("ksq").is_err());
     assert!(check_unit("msq").is_err());
-    assert_eq!(normative("ohm/sq").unwrap(), "V/((m/m)*A)");
+    assert_eq!(normative("ohm/sq").unwrap(), "ohm");
 }
 
 #[test]
@@ -177,9 +176,12 @@ fn the_power_degrees() {
     assert_eq!(degree("V/Hz^(1/2)"), half());
     assert_eq!(degree("V^2/Hz"), Rational::ONE);
     assert_eq!(degree("A^2"), Rational::ONE);
-    assert_eq!(degree("V/V"), half());
-    assert_eq!(degree("W/W"), Rational::ONE);
-    assert_eq!(degree("V^2/V^2"), Rational::ONE);
+    // Like units cancel, and a ratio of them has no power degree: which a
+    // ratio is of a conversion names (amplitude_db or power_db).
+    assert_eq!(degree("V/V"), Rational::ZERO);
+    assert_eq!(degree("W/W"), Rational::ZERO);
+    assert_eq!(degree("V^2/V^2"), Rational::ZERO);
+    assert_eq!(degree("V*(V/V)"), half());
     assert_eq!(degree("LSB"), Rational::ZERO);
     assert!(power_degree("dB").is_err());
 }
@@ -206,30 +208,47 @@ fn a_level_is_20_log10_of_degree_one_half_and_10_log10_of_degree_one() {
     assert!(refused(0.0, "dBm", "V").contains("another dimension"));
 }
 
-/// A quotient of two units of one dimension is a ratio of it, never 1; once
-/// formed, a ratio is a dimension of its own, whose powers add and cancel as
-/// a base's do, by the user's decision of 2026-11-19 (decisions/specs.md,
-/// "Two units are of one dimension where a value converts from one to the
-/// other, ...").
+/// Like units cancel, as in SI: a quotient of two units of one dimension is
+/// of no dimension, so that `V/V`, `A/A`, `W/W`, `F/F`, `m/m` and `1` are
+/// one dimension, and a ratio of like units scales a quantity into its own
+/// dimension (decisions/specs.md, "Two units are of one dimension where a
+/// value converts from one to the other, ...").
 #[test]
-fn a_ratios_powers_cancel_as_a_bases_do() {
-    // A ratio of ratios of one dimension is a number, its value unconverted
-    // but by the ratios' prefixes.
-    assert!(same_dimension("(V/V)/(V/V)", "1").unwrap());
+fn like_units_cancel() {
+    let ratios = ["V/V", "A/A", "W/W", "F/F", "m/m", "1", "%", "ppm", "mV/V"];
+    for a in ratios {
+        for b in ratios {
+            assert!(same_dimension(a, b).unwrap(), "{a} and {b}");
+        }
+    }
+    // Converted by their factors alone, which a ratio's text doesn't change.
+    assert_eq!(converts(1.0, "V/V", "1"), 1.0);
+    assert_eq!(converts(2.0, "A/A", "V/V"), 2.0);
+    assert_eq!(converts(500.0, "mV/V", "1"), 0.5);
+    assert_eq!(converts(0.5, "V/V", "%"), 50.0);
     assert_eq!(converts(3.0, "(V/V)/(V/V)", "1"), 3.0);
     assert_eq!(converts(500.0, "(mV/V)/(V/V)", "1"), 0.5);
-    assert!(same_dimension(&quotient("V/V", "V/V").unwrap(), "1").unwrap());
-    assert!(same_dimension("sq/sq", "1").unwrap());
-    assert_eq!(converts(2.0, "sq/sq", "1"), 2.0);
-    // A ratio times its inverse leaves none of it.
-    assert!(same_dimension("(ohm/sq)*sq", "ohm").unwrap());
-    assert_eq!(converts(387.0, "(ohm/sq)*sq", "ohm"), 387.0);
-    assert!(same_dimension(&product("ohm/sq", "sq").unwrap(), "ohm").unwrap());
-    // A ratio by itself is still no number.
-    assert!(!same_dimension("V/V", "1").unwrap());
-    assert!(refused(1.0, "V/V", "1").contains("different dimensions"));
-    assert!(!same_dimension("sq", "1").unwrap());
-    // A ratio of two gains is a number, which dB doesn't convert to.
+    assert_eq!(converts(4.0, "V^2/V^2", "W/W"), 4.0);
+    assert_eq!(converts(1.0, "deg/deg", "1"), 1.0);
+    // A ratio of like units scales a quantity into its own dimension.
+    for (unit, of) in [
+        ("V*(V/V)", "V"),
+        ("(V/V)*V", "V"),
+        ("A*(F/F)", "A"),
+        ("(V/V)*(F/F)", "V/V"),
+        ("V/(A/A)", "V"),
+        ("(V/V)/(%/mm)", "m"),
+        ("(ohm/sq)*sq", "ohm"),
+    ] {
+        assert!(same_dimension(unit, of).unwrap(), "{unit} and {of}");
+    }
+    assert_eq!(converts(2.0, "V*(V/V)", "V"), 2.0);
+    assert_eq!(converts(2.0, "mV*(V/V)", "V"), 0.002);
+    assert_eq!(converts(2.0, "V*(mV/V)", "mV"), 2.0);
+    // A product and a quotient keep the text that they are made of.
+    assert_eq!(product("V", "V/V").unwrap(), "V*(V/V)");
+    assert_eq!(quotient("V", "V").unwrap(), "V/V");
+    // A ratio's value in dB is a conversion's, which names what it is of.
     assert!(refused(1.0, "(V/V)/(V/V)", "dB").contains("the level of a ratio"));
 }
 
@@ -263,24 +282,17 @@ fn v_per_v_and_w_per_w() {
     }
     assert_eq!(converts(10.0, "mV/V", "V/V"), 0.01);
     assert_eq!(converts(0.0, "dB", "dB"), 0.0);
-    // A ratio keeps its unit: V/V is neither 1 nor W/W nor A/A.
-    assert!(refused(1.0, "V/V", "1").contains("different dimensions"));
-    assert!(refused(1.0, "V/V", "W/W").contains("different dimensions"));
-    assert!(refused(1.0, "V/V", "A/A").contains("different dimensions"));
-    assert!(refused(1.0, "V^2/V^2", "V/V").contains("different dimensions"));
-    assert!(same_dimension("V/V", "mV/V").unwrap());
-    // A field of dimension V/V takes V/V and mV/V, not dB, 1 or A/A; one
-    // of dimension 1 takes 1, % and ppm, and no dB.
-    for unit in ["V/V", "mV/V"] {
+    // A ratio of like units is a number, whatever its text.
+    assert_eq!(converts(2.0, "V/V", "W/W"), 2.0);
+    assert_eq!(converts(2.0, "V/V", "A/A"), 2.0);
+    // A field of dimension V/V takes any linear unit of no dimension, not
+    // dB; one of dimension 1 alike.
+    for unit in ["V/V", "mV/V", "1", "A/A", "V^2/V^2", "W/W", "%"] {
         of_dimension(unit, "V/V").unwrap_or_else(|e| panic!("{e}"));
-    }
-    for unit in ["dB", "1", "A/A", "V^2/V^2", "W/W", "%", "dBV"] {
-        assert!(of_dimension(unit, "V/V").is_err(), "{unit}");
-    }
-    for unit in ["1", "%", "ppm"] {
         of_dimension(unit, "1").unwrap_or_else(|e| panic!("{e}"));
     }
-    for unit in ["dB", "V/V"] {
+    for unit in ["dB", "dBV"] {
+        assert!(of_dimension(unit, "V/V").is_err(), "{unit}");
         assert!(of_dimension(unit, "1").is_err(), "{unit}");
     }
     let reason = of_dimension("dBm", "V/V").unwrap_err().to_string();
@@ -490,20 +502,23 @@ fn the_normative_units() {
         ("%", "1"),
         ("ppm", "1"),
         ("1", "1"),
+        // A ratio of like units, of none, as they cancel.
+        ("mV/V", "1"),
+        ("V^2/V^2", "1"),
+        ("(V/V)^2", "1"),
+        ("(V/V)^(1/2)", "1"),
+        ("(mV/V)^3", "1"),
+        ("1/(V/V)", "1"),
+        ("(V*m)/(mV*mm)", "1"),
+        ("(V/V)^(1/2)*m", "m"),
+        ("V*(V/V)", "V"),
+        ("ohm/sq", "ohm"),
         // Else the composition, alike for every spelling of a dimension.
-        ("mV/V", "V/V"),
-        ("V^2/V^2", "(V/V)^2"),
-        ("(V/V)^2", "(V/V)^2"),
-        ("(V/V)^(1/2)", "(V/V)^(1/2)"),
-        ("(mV/V)^3", "(V/V)^3"),
-        ("1/(V/V)", "1/(V/V)"),
-        ("(V/V)^(1/2)*m", "(V/V)^(1/2)*m"),
-        ("(V*m)/(mV*mm)", "(V*m)/(V*m)"),
         ("(mV)", "V"),
         ("V/(%/mm)", "V*m"),
         ("V*m", "V*m"),
         ("(W/A)*mm", "V*m"),
-        ("(V/V)/(%/mm)", "(V/V)*m"),
+        ("(V/V)/(%/mm)", "m"),
         ("LSB/(%/mm)", "LSB*m"),
         ("LSB*um/V", "LSB*m/V"),
         ("%/mm", "1/m"),
@@ -553,13 +568,13 @@ fn products_and_quotients_are_expressions() {
     assert_eq!(quotient("LSB", "%/mm").unwrap(), "LSB/(%/mm)");
     assert_eq!(quotient("dB", "%/mm").unwrap(), "dB/(%/mm)");
     assert!(same_dimension("(V/V)/(%/mm)", "(V/V)*m").unwrap());
-    assert!(!same_dimension("(V/V)/(%/mm)", "m").unwrap());
+    assert!(same_dimension("(V/V)/(%/mm)", "m").unwrap());
     assert_eq!(quotient("dB", "K").unwrap(), "dB/K");
     assert_eq!(quotient("dBm", "Hz").unwrap(), "dBm/Hz");
     assert_eq!(quotient("degC", "%/mm").unwrap(), "degC/(%/mm)");
-    // A ratio as written: V over V is V/V, not 1.
+    // A ratio as written: V over V is V/V, of 1's dimension.
     assert_eq!(quotient("V", "V").unwrap(), "V/V");
-    assert!(!same_dimension(&quotient("V", "V").unwrap(), "1").unwrap());
+    assert!(same_dimension(&quotient("V", "V").unwrap(), "1").unwrap());
     // A level stands alone or over a unit.
     assert!(product("dB", "K").is_err());
     assert!(quotient("K", "dB").is_err());
@@ -675,13 +690,19 @@ fn a_table_prefixes_the_leading_symbol_where_it_takes_one() {
     assert_eq!(shown(1.2345e-8, "m^2"), pair("12345.0000", "um^2"));
     assert_eq!(shown(2.76e-5, "V/(%/mm)"), pair("27.6000", "uV/(%/mm)"));
     assert_eq!(shown(8.6e6, "Hz"), pair("8.6000", "MHz"));
+    // A sheet resistance is a resistance's dimension, as a square is a
+    // number.
+    assert_eq!(shown(1029.0, "ohm/sq"), pair("1.0290", "kohm/sq"));
     // As recorded: no prefix, an exponent that isn't whole, a level, a
-    // ratio, a step, a unit that the prefix would put past the registry's
-    // bounds, a value that the prefixes don't reach, a subnormal one.
+    // value of no dimension, on which a prefix would read as another unit,
+    // a step, a unit that the prefix would put past the registry's bounds,
+    // a value that the prefixes don't reach, a subnormal one.
     for (value, unit) in [
         (0.5, "dBm"),
         (40.0, "dB"),
         (0.5, "V/V"),
+        (0.5, "mV/V"),
+        (2000.0, "A/A"),
         (0.3, "LSB"),
         (25.0, "degC"),
         (0.002, "m^(1/2)"),
@@ -716,6 +737,7 @@ fn a_unit_without_its_leading_prefix() {
     assert_eq!(unprefixed("m/V").as_deref(), Some("m/V"));
     assert_eq!(unprefixed("mV^2/Hz").as_deref(), Some("V^2/Hz"));
     assert_eq!(unprefixed("nA*s").as_deref(), Some("A*s"));
+    assert_eq!(unprefixed("kohm/sq").as_deref(), Some("ohm/sq"));
     // None where a prefix would read as another unit, or none is taken.
     for unit in [
         "dBm",
@@ -913,13 +935,18 @@ fn powers_are_expressions() {
     assert_eq!(power("degC^2", r(-1, 2)).unwrap(), "1/K");
 }
 
-/// A figure draws a ratio's value on its type's axis in dB at the ratio's
-/// own power degree, as the type's plot in dB of a gain draws it, which no
-/// spec's arithmetic or comparison does (`convert` refuses it).
+/// A figure draws a ratio's value on its type's axis in dB at the power
+/// degree of what its unit is written as a ratio of, as the type's plot in
+/// dB of a gain draws it, which no spec's arithmetic or comparison does
+/// (`convert` refuses it): a type's figure has no other word for which a
+/// gain is, where a spec's conversion names it.
 #[test]
-fn a_figure_draws_a_ratio_on_an_axis_in_db_at_its_own_power_degree() {
+fn a_figure_draws_a_ratio_on_an_axis_in_db_at_its_written_power_degree() {
     assert_eq!(plotted(100.0, "V/V", "dB").unwrap(), 40.0);
+    assert_eq!(plotted(100.0, "A/A", "dB").unwrap(), 40.0);
     assert_eq!(plotted(100.0, "W/W", "dB").unwrap(), 20.0);
+    assert_eq!(plotted(100.0, "V^2/V^2", "dB").unwrap(), 20.0);
+    assert_eq!(plotted(100.0, "(V/V)^2", "dB").unwrap(), 20.0);
     assert_eq!(plotted(10.0, "mV/V", "dB").unwrap(), -40.0);
     assert_eq!(plotted(40.0, "dB", "V/V").unwrap(), 100.0);
     assert_eq!(plotted(20.0, "dB", "W/W").unwrap(), 100.0);
@@ -927,8 +954,12 @@ fn a_figure_draws_a_ratio_on_an_axis_in_db_at_its_own_power_degree() {
     // As convert converts, where it does.
     assert_eq!(plotted(1500.0, "mV", "V").unwrap(), 1.5);
     assert_eq!(plotted(1.0, "mW", "dBm").unwrap(), 0.0);
-    // A number, of no ratio, nor a level of another dimension, has none.
+    // A number, a ratio of a unit of no power degree, nor a level of
+    // another dimension, has none.
     assert!(plotted(10.0, "1", "dB").is_err());
+    assert!(plotted(10.0, "%", "dB").is_err());
+    assert!(plotted(10.0, "F/F", "dB").is_err());
+    assert!(plotted(10.0, "(V/V)/(V/V)", "dB").is_err());
     assert!(plotted(10.0, "V", "dB").is_err());
     assert!(plotted(-1.0, "V/V", "dB").is_err());
     assert!(convert(100.0, "V/V", "dB").is_err());

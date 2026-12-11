@@ -49,9 +49,9 @@ supply (`nb`, `pb`). The ports are `vdd`, `vss`, `inp`, `inn`, `out` and
   mismatch over 50 Monte Carlo samples at the nominal condition, the offset per
   unit of a gradient across the die, and the cell's area; its least gain and
   unity-gain frequency are derived from the requirements, the feedback factor, a
-  ratio of capacitances in F/F, a number over `q("1 F/F")`. Before the switch,
-  the runner's check of the amplifier, before layout and after it, 455 records
-  each, was its Python check's, record by record, none moved, its record of the
+  ratio of capacitances, a number, as like units cancel. Before the switch, the
+  runner's check of the amplifier, before layout and after it, 455 records each,
+  was its Python check's, record by record, none moved, its record of the
   extracted fingers' stress too, once the port had the Python bench read the
   follower's operating point and AC analysis where it idles of two simulations,
   as the bench of data does; and at the switch no solver action reran
