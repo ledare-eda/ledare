@@ -743,3 +743,68 @@ fn a_cuts_on_a_part_of_a_set_under_the_switch_is_the_designers() {
             .contains("inner(contacts(left(r), \"a\", cuts = \"two_x\" if pinned else None))")
     );
 }
+
+#[test]
+fn a_constructions_vias_take_no_pin() {
+    // t1's c1 room is of a via of a construction of two rows' facing joins
+    // (`Expanded.constructions`), whose alternative and cuts the lowering
+    // chooses together: left open, and its join with it; t2's c1 room is
+    // pinned as any other.
+    let tracks = "                t1 := track(wire(\"a\", c1, c2)),\n\
+                  t2 := track(wire(\"a\", c1, c2)),\n";
+    let text = canonical(&diagram("", tracks, ""));
+    let found = pinned(&text, |places| {
+        let at = |needle: &str, nth: usize| range(places, needle, nth);
+        let (t1c1, t2c1) = (at("c1", 2), at("c1", 3));
+        let mut expanded = expanded(&[Made {
+            name: "v2",
+            at: t2c1,
+        }]);
+        expanded.constructions = vec!["t1.a/s".to_string()];
+        vec![Chosen {
+            choices: DiagramChoices {
+                source: "layout".to_string(),
+                rooms: vec![
+                    room(
+                        Way::X,
+                        false,
+                        &[("t1.a/s.two_vias.vu", t1c1, "via(c1, cuts = \"two_x\")")],
+                    ),
+                    room(Way::X, false, &[("v2", t2c1, "via(c1, cuts = \"two_x\")")]),
+                ],
+                ..Default::default()
+            },
+            expanded,
+        }]
+    });
+    let expected = canonical(&diagram(
+        "pinned = True\n",
+        "                t1 := track(wire(\"a\", c1, c2)),\n\
+                         t2 := track(wire(\"a\", via(c1, cuts = \"two_x\" if pinned else None), \
+         c2)),\n",
+        "",
+    ));
+    assert_eq!(found.text, expected);
+    assert_eq!(found.report.rooms, 1);
+    let skipped: Vec<_> = found
+        .report
+        .skipped
+        .iter()
+        .map(|i| (i.kind.as_known(), i.why.as_str()))
+        .collect();
+    assert_eq!(
+        skipped,
+        [
+            (
+                Some(Kind::CUTS),
+                "it makes a via of a construction of two rows' joins that face each other, \
+                 whose cuts the lowering chooses with its alternative"
+            ),
+            (
+                Some(Kind::ROOM),
+                "a via of it is a construction's of two rows' joins that face each other, \
+                 whose alternatives and cuts the lowering chooses together"
+            ),
+        ]
+    );
+}

@@ -26,6 +26,7 @@ from ledare.layout.choices import (
     SideTaken,
 )
 from ledare.layout.errors import LayoutError
+from ledare.layout.routing import graph_pb2
 from ledare.layout.routing.pins import Pins, pinning
 from ledare.layout.rows.native import at_least, auto
 from ledare.layout.statements import side, single_cuts, two_cuts
@@ -207,6 +208,58 @@ class PinningTest(unittest.TestCase):
         )
         # Nothing reported, nothing pinned.
         self.assertEqual(pinning(Choices(), why=WHY), Pins())
+
+    def test_an_item_of_a_chosen_alternatives_own_is_left_to_the_lowering(
+        self,
+    ) -> None:
+        # The site s's alternative alt, which the lowering chose, owns a via
+        # named "landing", of no prefix, and a segment "esc"; s's other
+        # alternative, "other", owns "spare"; the graph's own via
+        # "s.alt.base" starts as alt's items' names would. A room, an order
+        # and a side of each: those that name "landing" or "esc" are left to
+        # the lowering, those of "s.alt.base" and "spare" pinned. A rule by
+        # names, "s.alt." first, would pin "landing", whose statement the
+        # layout refuses, and leave out "s.alt.base".
+        alt = graph_pb2.Alternative(
+            name="alt",
+            nodes=[graph_pb2.Node(via=graph_pb2.Via(name="landing"))],
+            segments=[graph_pb2.Segment(name="esc")],
+        )
+        other = graph_pb2.Alternative(
+            name="other",
+            nodes=[graph_pb2.Node(via=graph_pb2.Via(name="spare"))],
+        )
+        sites = (graph_pb2.Site(name="s", alternatives=[alt, other]),)
+        base = Ordered("s.alt.base", "w", "left of")
+        own = Ordered("landing", "w", "left of")
+        segment = Ordered("esc", "w", "below")
+        choices = Choices(
+            rooms=(
+                _room("a", (("landing", "n"),), "x"),
+                _room("b", (("s.alt.base", "n"),), "x"),
+                _room("c", (("spare", "n"),), "y"),
+            ),
+            orders=(
+                OrderTaken(own, open=True, stated=False),
+                OrderTaken(segment, open=True, stated=False),
+                OrderTaken(base, open=True, stated=False),
+            ),
+            sides=(
+                SideTaken("landing", "m2", "w", "below"),
+                SideTaken("s.alt.base", "m2", "w", "below"),
+            ),
+            sites=(("s", "alt"),),
+        )
+        pins = pinning(choices, why=WHY, sites=sites)
+        self.assertEqual(
+            pins.rooms,
+            (two_cuts("s.alt.base", along="x"), two_cuts("spare", along="y")),
+        )
+        self.assertEqual(pins.orders, (base,))
+        self.assertEqual(pins.sides, (side("s.alt.base", "w", "below", layer="m2"),))
+        # A chosen site that the graph's sites lack can't be told apart.
+        with self.assertRaisesRegex(ValueError, "don't offer"):
+            pinning(choices, why=WHY)
 
 
 if __name__ == "__main__":

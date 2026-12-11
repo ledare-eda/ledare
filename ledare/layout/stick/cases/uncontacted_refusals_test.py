@@ -16,13 +16,12 @@ another row shares"; fixture_goldens.py's `UNCONTACTED`, uncontacted.py):
   today; a `.` where a `~` would be refused, whose neighbours' ends can't
   face on one net, refused in its own words;
 - two rows' gate straps on one wire, a NAND's, whose row's region without a
-  contact stands its gates off the other row's: on gf180mcuD each pair
-  joins on one via that the other strap reaches, where step 1 found it
-  refused, the PMOS strap keeping it, as the NMOS strap is its wire's end,
-  so that the rows stand as near as with the contact kept; and on sky130A
-  they still align; marked, it draws on both (the words of a pair that
-  keeps its refusal, which offer `.`, are reach_tests.rs's and
-  reaching_tests.rs's);
+  contact stands its gates off the other row's: on sky130A they still align
+  on one via; on gf180mcuD each pair is a site of the construction
+  catalogue's (proposals/lowering_construction_choices.md, step 4a), the
+  lowering choosing the PMOS strap's via, which the NMOS strap reaches; it
+  passes DRC on both, and its rows stand as near as marked, drawn with the
+  contact;
 - a wire of the block's own layout on a subcell's node: refused by the front
   end, in today's words, where the subcell doesn't export the net; and,
   where it does, by the subcell's own expansion at its join, which says that
@@ -47,19 +46,23 @@ Usage: uncontacted_refusals_test.py <pdk>
 from __future__ import annotations
 
 import dataclasses
+import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+from ledare.layout import gds
 from ledare.layout.cell import Cell
 from ledare.layout.drawers import diagram_drawer
 from ledare.layout.stick import diagram
 from ledare.layout.stick.cases import fixture_goldens, uncontacted
 from ledare.layout.stick.cases.cases_pb2 import CaseParameters
+from ledare.layout.tech import Tech
 from ledare.pdk.pdk import Pdk
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Generator
+from ledare.toolbox.drc import drc_check
 
 PDK = ""
 
@@ -102,6 +105,20 @@ def _rows_gap(cell: Cell) -> int:
     across y."""
     lower, upper = sorted((r.active.y0, r.active.y1) for r in cell.transistor_rows)
     return upper[0] - lower[1]
+
+
+def _passes_drc(
+    test: unittest.TestCase, case: fixture_goldens.Fixture, cell: Cell
+) -> None:
+    """`cell`, `case` drawn on the test's PDK, passes its PDK's DRC."""
+    root = Path(os.environ.get("TEST_UNDECLARED_OUTPUTS_DIR") or tempfile.mkdtemp())
+    pdk = case.pdk(PDK)
+    directory = root / f"uncontacted_{case.name}"
+    directory.mkdir(parents=True, exist_ok=True)
+    drawing = directory / "layout.gds"
+    gds.write(cell, Tech(pdk), drawing)
+    drc = drc_check.drc_report(pdk, drawing, directory / "drc")
+    test.assertEqual(drc.violations, 0, drc)
 
 
 def _contacted(cell: Cell, net: str) -> bool:
@@ -217,41 +234,41 @@ class UncontactedRefusalsTest(unittest.TestCase):
 
     def test_a_nands_gate_straps_join_across_its_moved_gates(self) -> None:
         # x drawn without a contact stands the NMOS row's gates off the PMOS
-        # row's: on gf180mcuD each gate's two straps stand too near for a
-        # via each and too far off for one, which step 1 found refused ("they
-        # overlap by 140 nm"), and which one via joins now, the other strap
-        # reaching it along the track (proposals/done/shared_via_any_offset.md,
-        # step 3 and the follow-up); on sky130A they still share an aligned
-        # via. Where a pair keeps its refusal, it offers `.` (reach_tests.rs
-        # and reaching_tests.rs hold those words).
+        # row's. On sky130A each gate's two straps still share an aligned
+        # via. On gf180mcuD they stand too near across for a via each and
+        # too far off for one ("they overlap by 140 nm"), and each pair is a
+        # site of the construction catalogue's (stick/expansion/opposing.rs),
+        # of which the lowering chooses the PMOS strap's via, which the NMOS
+        # strap's escape reaches along the track: left of it for `a`, right
+        # of it for `b`.
         nand = fixture_goldens.Fixture(
             "nand", "uncontacted_nand.stk", uncontacted.nand, CaseParameters()
         )
         drawn = nand.drawn(PDK)
         names = {o.name: o.what for o in drawn.expanded.provenance}
-        for gate, index in (("a", 0), ("b", 1)):
-            with self.subTest(gate=gate):
-                nmos = f"t_ab.{gate}/nmos.{gate}.gate.{index}"
-                pmos = f"t_ab.{gate}/pmos.{gate}.gate.{index}"
-                if PDK == "gf180mcuD":
-                    # One via over the PMOS row's strap, which the NMOS
-                    # row's escape, the wire's end, reaches from its turn by
-                    # a piece along the track; no via of its own, and the
-                    # run ends past it at a tail.
-                    self.assertIn("reaches along the track", names[f"{pmos}.via"])
-                    self.assertIn(f"{nmos}.turn", names)
-                    self.assertIn(f"{nmos}.piece", names)
-                    self.assertIn(f"{nmos}.tail", names)
-                    self.assertNotIn(f"{nmos}.via", names)
-                else:
+        sites = {
+            f"t_ab.{gate}/pmos.{gate}.gate.{index}-nmos.{gate}.gate.{index}": reach
+            for gate, index, reach in (
+                ("a", 0, "reach_upper_left"),
+                ("b", 1, "reach_upper_right"),
+            )
+        }
+        if PDK == "gf180mcuD":
+            self.assertEqual(sorted(drawn.expanded.constructions), sorted(sites))
+            self.assertEqual(dict(drawn.lowered.choices.sites), sites)
+        else:
+            self.assertFalse(drawn.expanded.constructions)
+            for gate, index in (("a", 0), ("b", 1)):
+                with self.subTest(gate=gate):
+                    nmos = f"t_ab.{gate}/nmos.{gate}.gate.{index}"
+                    pmos = f"t_ab.{gate}/pmos.{gate}.gate.{index}"
                     # One via that both straps share, aligned.
                     self.assertIn("that faces it", names[f"{pmos}.via"])
                     self.assertNotIn(f"{nmos}.via", names)
-                    self.assertNotIn(f"{pmos}.turn", names)
-                    self.assertNotIn(f"{pmos}.piece", names)
         recorded = [tuple(r.uncontacted) for r in drawn.cell.transistor_rows]
         self.assertEqual(recorded, [(), (0,)])
         self.assertFalse(_contacted(drawn.cell, "x"))
+        _passes_drc(self, nand, drawn.cell)
         gap = _rows_gap(drawn.cell)
         # With `.` on x, the NMOS row is drawn with its contacts and its
         # gates where they were.
@@ -259,10 +276,8 @@ class UncontactedRefusalsTest(unittest.TestCase):
         drawn = marked.drawn(PDK)
         self.assertTrue(_contacted(drawn.cell, "x"))
         # The two rows stand as near without the contact as with it: each
-        # wire's via stands over its own row's strap, as with the contact, so
-        # that `a`'s and `b`'s wires take no lane more (2,450 nm between the
-        # rows' actives on gf180mcuD, the straps 570 nm apart; with the NMOS
-        # straps keeping the vias they stood 3,105 nm apart).
+        # wire's via stands over a PMOS strap, as with the contact, so that
+        # `a`'s and `b`'s wires take no lane more.
         self.assertEqual(gap, _rows_gap(drawn.cell))
 
     def test_a_parent_s_wire_on_a_subcell_s_node(self) -> None:

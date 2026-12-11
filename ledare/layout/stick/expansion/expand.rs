@@ -13,10 +13,10 @@
 //!   the contact's pin, a via up to the wire's layer and the escape to it,
 //!   on the side of the row that the track stands on; of each gate strap
 //!   that a `gate` join takes, the same, as `Design.access` makes it; but
-//!   where two rows' gate straps, or two rows' contacts that the rule
-//!   doesn't except, too near across for a via each reach one ([`reach`]),
-//!   the reaching one's escape to a turn and a piece along the track to the
-//!   other's via, with no access, as a script's `reach`; of each foot of a
+//!   of two rows' joins that face each other, each the other's nearest
+//!   across, a construction of the catalogue's ([`opposing`]), a site of
+//!   the graph whose alternatives the lowering chooses among, or beyond
+//!   the family's envelope its fallback, a via each; of each foot of a
 //!   row of capacitor units, which a wire of a track in its channel takes,
 //!   its pin, a stub on its metal to a via onto the wire's layer beyond the
 //!   row's bound, the run's stop there, and an order of the two that holds
@@ -93,8 +93,8 @@
 //! | A strap | `strap.`, its net, and its first and last joins, `-` between them, or its one join | `strap.vss.tap3-vss`, `strap.top1.chain` |
 //! | Where a column joins a line: a via, a junction or a landing | the via's label, or the column, `@`, and the track, rail or strap there | `tail_col@t_tail`, `vss@strap.vss.tap3-vss` |
 //! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it, a foot's stub | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape`, `.stub` |
-//! | A reaching join's turn and piece, of two rows' gate straps or contacts that share one via at one of them ([`reach`]) | the wire, `/`, the rows' name of the reaching strap or contact, `.turn` and `.piece` | `t.g/upper.g.gate.0.turn`, `.piece` |
-//! | The order of a wire's next stop beyond a reaching join's turn | its two items, `/` between them, left to right | `c@t/t.g/upper.g.gate.0.turn` |
+//! | The construction of two rows' gate straps or contacts that face each other ([`opposing`]) | the wire, `/`, the rows' names of the upper and the lower strap or contact, `-` between them; its via slots with `.upper_via` and `.lower_via`, an alternative's items with the alternative and the catalogue's id, a fallback's with the id, a via bound to a slot the slot | `t.g/upper.g.gate.0-lower.g.gate.0`, `.upper_via`, `.aligned.v`, `.eu` |
+//! | A wire's free end where a construction's vias stand beyond its stops | the wire, `.`, its side | `t.g.left` |
 //! | A rail's strap to a contact | the rail, `/`, the contact: its pin on the rail so, its strap with `.strap` after it | `ground/tail.vss.sd.1.strap` |
 //! | A diode's joint, beside a contact | the strap, `/`, the contact, `.joint` | `strap.x.load-load.gate/load.x.sd.2.joint` |
 //! | A free end, an edge, a rail's end | the wire, column or rail, `.`, its side or edge; a rail's end with `_end` | `outn.top`, `t_in.inn.right`, `ground.left_end` |
@@ -137,16 +137,14 @@ use crate::lines::Lines;
 
 #[path = "brackets.rs"]
 mod brackets;
-#[path = "facing.rs"]
-mod facing;
 #[path = "feet.rs"]
 mod feet;
 #[path = "joins.rs"]
 mod joins;
+#[path = "opposing.rs"]
+mod opposing;
 #[path = "orders.rs"]
 mod orders;
-#[path = "reach.rs"]
-mod reach;
 #[path = "run.rs"]
 mod run;
 #[path = "stations.rs"]
@@ -223,44 +221,6 @@ pub fn expand_freeing(
     facts: &Facts,
     free: &Free,
 ) -> Result<Expanded, Vec<Diagnostic>> {
-    // The reaches of the rule's second pass that a symmetry statement's
-    // images or another net's escape undid, whose pairs keep a via each, as
-    // today: the expansion runs again without them, each time with those
-    // that the last run undid more, which ends, as each run takes fewer of
-    // a finite set (reach.rs).
-    let mut today: BTreeSet<String> = BTreeSet::new();
-    loop {
-        match expand_once(variant, rows, facts, free, &today) {
-            Once::Done(result) => return *result,
-            Once::Again(undone) => {
-                let before = today.len();
-                today.extend(undone);
-                assert!(
-                    today.len() > before,
-                    "a run of the expansion undid no reach that it hadn't undone"
-                );
-            }
-        }
-    }
-}
-
-/// What one run of the expansion gives: its result, or the reaches of the
-/// rule's second pass that it undid, which the next run doesn't make.
-enum Once {
-    Done(Box<Result<Expanded, Vec<Diagnostic>>>),
-    Again(BTreeSet<String>),
-}
-
-/// [`expand_freeing`], once, taking no pair of the rule's second pass whose
-/// turn is in `today`.
-fn expand_once(
-    variant: &Variant,
-    rows: &Rows,
-    facts: &Facts,
-    free: &Free,
-    today: &BTreeSet<String>,
-) -> Once {
-    let done = |result| Once::Done(Box::new(result));
     if let Free::Tracks(labels) = free {
         let tracks: BTreeSet<&str> = variant
             .things
@@ -279,7 +239,7 @@ fn expand_once(
             })
             .collect();
         if !unknown.is_empty() {
-            return done(Err(unknown));
+            return Err(unknown);
         }
     }
     let placed = Placed::new(rows);
@@ -292,12 +252,11 @@ fn expand_once(
         pads: &facts.pdk.pads,
         pdk: &facts.pdk,
         facts,
-        apart: Vec::new(),
         run_on: Vec::new(),
-        today,
-        undone: BTreeSet::new(),
-        reaches: Vec::new(),
-        escapes: Vec::new(),
+        opposing: Vec::new(),
+        site_links: Vec::new(),
+        site_provenance: Vec::new(),
+        constructions_made: Vec::new(),
         stations: BTreeMap::new(),
         made: BTreeSet::new(),
         vias: BTreeSet::new(),
@@ -333,7 +292,7 @@ fn expand_once(
     };
     expander.find_stations();
     if !expander.diagnostics.is_empty() {
-        return done(Err(expander.diagnostics));
+        return Err(expander.diagnostics);
     }
     for entry in entries(variant) {
         match entry {
@@ -348,21 +307,14 @@ fn expand_once(
     }
     let upright = expander.upright_stands();
     expander.continue_upright(upright);
-    expander.crossings();
-    if !expander.undone.is_empty() {
-        return Once::Again(expander.undone);
-    }
     if !expander.diagnostics.is_empty() {
-        return done(Err(expander.diagnostics));
+        return Err(expander.diagnostics);
     }
     expander.orders();
     expander.feet_orders();
     expander.hold_feet();
     expander.distances();
     expander.correspond();
-    if !expander.undone.is_empty() {
-        return Once::Again(expander.undone);
-    }
     expander.check_x_equalities();
     expander.check_pinned(rows);
     expander.check_centroids(rows, facts);
@@ -372,15 +324,18 @@ fn expand_once(
     let refused = !expander.diagnostics.is_empty();
     let mut written = expander.written();
     if !refused && !expander.diagnostics.is_empty() {
-        return done(Err(expander.diagnostics));
+        return Err(expander.diagnostics);
     }
+    // The pairs' constructions, once every statement that may name their
+    // vias is written (opposing.rs).
+    expander.constructions(&written.statements);
     expander.unpaired_passed(rows, &written.passed);
     expander.refuse_idle();
     if !expander.diagnostics.is_empty() {
         expander
             .diagnostics
             .sort_by_key(|d| (d.range.start, d.range.end));
-        return done(Err(expander.diagnostics));
+        return Err(expander.diagnostics);
     }
     written.statements.extend(expander.alike());
     let frame_fills = expander.frame_fills();
@@ -396,10 +351,11 @@ fn expand_once(
         expander.statement_origins,
         expander.withins,
         expander.distances,
+        expander.site_provenance,
         objects,
     ]
     .concat();
-    done(Ok(Expanded {
+    Ok(Expanded {
         graph: MessageField::some(expander.graph),
         provenance,
         statements: written.statements,
@@ -413,8 +369,8 @@ fn expand_once(
         meets: written.meets,
         fill_exclusions: written.fill_exclusions,
         unpaired: expander.unpaired,
-        apart: expander.apart,
         run_on: expander.run_on,
+        constructions: expander.constructions_made,
         cell_pin_pairs: expander.cell_pin_pairs,
         freed: match free {
             Free::Nothing => MessageField::none(),
@@ -428,7 +384,7 @@ fn expand_once(
             }),
         },
         ..Default::default()
-    }))
+    })
 }
 
 /// What the expansion expands, in the order of the text.
@@ -508,35 +464,31 @@ pub(crate) struct Expander<'a> {
     /// Of each metal but the top one, the pad on it of a via from the metal
     /// above (`PdkLayers::pads`).
     pads: &'a BTreeMap<String, (i64, i64)>,
-    /// The PDK's layers, whose least widths, spaces, pads and cuts judge
-    /// whether two rows' joins on one wire share one via ([`facing`]).
+    /// The PDK's layers, whose least widths and spaces give the escapes'
+    /// pitch, of which a construction's envelope is a multiple
+    /// ([`opposing`]).
     pdk: &'a stick_frontend::PdkLayers,
     /// The block's facts, whose resistance-critical nets, matched groups and
-    /// devices keep two rows' contacts on today's rule where a reach would
-    /// otherwise join them ([`reach`]).
+    /// devices keep a contact's escape its own, never turned along the
+    /// track to the other join's via ([`opposing`]).
     facts: &'a Facts,
-    /// Of each two rows' joins on one wire that take a via each, their vias
-    /// and escapes, and what a lowering's failure to keep them apart says
-    /// of them (`Expanded.apart`).
-    apart: Vec<expansion_rust_proto::ledare::stick::ApartJoins>,
     /// Of each strap that lands on a rail's end beyond which the rail is
     /// taken on to columns that it doesn't list, the names on each side and
     /// what a lowering's failure that names one of each says
     /// (`Expanded.run_on`).
     run_on: Vec<expansion_rust_proto::ledare::stick::RunOnUnder>,
-    /// The turns of the reaches of the rule's second pass that an earlier
-    /// run undid, whose pairs keep a via each, as today ([`reach`]).
-    today: &'a BTreeSet<String>,
-    /// The turns of the reaches of the second pass that this run undid: a
-    /// symmetry statement's images don't reach the same way, or another
-    /// net's escape meets the piece. The expansion runs again without them.
-    undone: BTreeSet<String>,
-    /// The reaches that the runs made ([`reach`]), which the symmetry
-    /// statements and the other nets' escapes are judged against once every
-    /// run is made.
-    reaches: Vec<reach::Reach>,
-    /// The escapes that the wires made, which a reach's piece may meet.
-    escapes: Vec<reach::Escape>,
+    /// The runs' pairs of two rows' joins that face each other, which
+    /// [`Expander::constructions`] makes sites or fallbacks once every
+    /// statement is written ([`opposing`]).
+    opposing: Vec<opposing::Opposing>,
+    /// The points that the correspondences make each other's images, either
+    /// a pair's join, which join the pairs' constructions into orbits.
+    site_links: Vec<opposing::Link>,
+    /// The provenance of the sites' names, slots and items and of the
+    /// fallbacks' items, in the order made.
+    site_provenance: Vec<Origin>,
+    /// The constructions' names, in the order made (`Expanded.constructions`).
+    constructions_made: Vec<String>,
     /// Where each column joins a line, by the column and the line.
     stations: BTreeMap<(Id, Id), Station>,
     /// The stations whose nodes the graph holds.
@@ -1406,10 +1358,6 @@ impl<'a> Expander<'a> {
 #[cfg(test)]
 #[path = "expand_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "reach_tests.rs"]
-mod reach_tests;
 
 #[cfg(test)]
 #[path = "brackets_tests.rs"]

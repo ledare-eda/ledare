@@ -7,8 +7,9 @@
 //! provenance, with a line for each of its callers where a script's
 //! place has any, the abutting edges, the pins passed through, the meets,
 //! the fill's exclusions, the cells' pins that no symmetry statement gives
-//! an image, two rows' joins that take a via each where one can't share
-//! them, and whether the layout asks for fill mirrored across the middle
+//! an image, the copper groups, the construction sites with each of their
+//! alternatives' items and images and the constructions made, and whether
+//! the layout asks for fill mirrored across the middle
 //! row, or, of several frames, what each frame asks of its fill and what
 //! establishes its axis height, which the fixtures' golden file holds
 //! (proposals/done/stick_blocks.md, "Where the tests go"). Each field is
@@ -28,7 +29,8 @@ use std::fmt::Write;
 
 use expansion_rust_proto::ledare::stick::Expanded;
 use graph_rust_proto::ledare::routing::{
-    correspondence, native_access, node, pin, same_metal, segment, spatial_order, within,
+    CopperGroup, CoverEdge, NativeAccess, Node, Segment, Site, correspondence, cover_edge,
+    native_access, node, pin, same_metal, segment, spatial_order, within,
 };
 use statements_rust_proto::ledare::{Statement, cut_choices, ordered, statement, two_cuts};
 use units_rust_proto::ledare::length;
@@ -45,77 +47,30 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
     out.push_str("nodes:\n");
     for n in &graph.nodes {
-        let line = match &n.kind {
-            Some(node::Kind::Pin(p)) => {
-                let area = match p.native_area.as_known() {
-                    Some(pin::NativeArea::OFF) => "off",
-                    Some(pin::NativeArea::REQUIRED) => "required",
-                    Some(pin::NativeArea::AUTO) => "auto",
-                    _ => "unspecified",
-                };
-                format!("pin {} source {} native_area {area}", p.name, p.source)
-            }
-            Some(node::Kind::Junction(j)) => format!(
-                "junction {} on {}{}{}",
-                j.name,
-                j.layer,
-                if j.reaching { " reaching" } else { "" },
-                if j.joint { " joint" } else { "" }
-            ),
-            Some(node::Kind::Via(v)) => {
-                let mut line = format!("via {} {} to {}", v.name, v.bottom, v.top);
-                if let Some(at) = &v.at {
-                    let _ = write!(line, " at {at}");
-                }
-                if let Some(on) = v.on.as_option() {
-                    let _ = write!(line, " on {} {}", on.first, on.second);
-                }
-                line
-            }
-            Some(node::Kind::Boundary(b)) => {
-                format!("boundary {} on {} side {:?}", b.name, b.layer, b.side)
-            }
-            None => "unset".to_string(),
-        };
-        let _ = writeln!(out, "  {line}");
+        let _ = writeln!(out, "  {}", node_line(n));
     }
     out.push_str("segments:\n");
     for s in &graph.segments {
-        let direction = match s.direction.as_known() {
-            Some(segment::Direction::RIGHT) => "right",
-            Some(segment::Direction::LEFT) => "left",
-            Some(segment::Direction::UP) => "up",
-            Some(segment::Direction::DOWN) => "down",
-            _ => "unspecified",
-        };
-        let _ = write!(
-            out,
-            "  {} on {}: {} {direction} to {}",
-            s.name, s.layer, s.start, s.end
-        );
-        if s.width != 0 {
-            let _ = write!(out, ", {} nm wide", s.width);
-        }
-        if s.continues {
-            out.push_str(", continues");
-        }
-        out.push('\n');
+        let _ = writeln!(out, "  {}", segment_line(s));
     }
     out.push_str("accesses:\n");
     for a in &graph.accesses {
-        let side = match a.side.as_known() {
-            Some(native_access::Side::UP) => "up",
-            Some(native_access::Side::DOWN) => "down",
-            _ => "unspecified",
-        };
-        let _ = writeln!(
-            out,
-            "  {} of {} at {} {side}, envelope [{}]",
-            a.name,
-            a.pin,
-            a.landing,
-            a.envelope.join(", ")
-        );
+        let _ = writeln!(out, "  {}", access_line(a));
+    }
+    if !graph.copper_groups.is_empty() {
+        out.push_str("copper groups:\n");
+        for g in &graph.copper_groups {
+            let _ = writeln!(out, "  {}", group_line(g));
+        }
+    }
+    if !graph.sites.is_empty() {
+        out.push_str("sites:\n");
+        for site in &graph.sites {
+            site_lines(&mut out, site);
+        }
+    }
+    if !expanded.constructions.is_empty() {
+        let _ = writeln!(out, "constructions: {}", expanded.constructions.join(", "));
     }
     if !graph.exports.is_empty() {
         out.push_str("exports:\n");
@@ -350,19 +305,6 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
             }
         }
     }
-    if !expanded.apart.is_empty() {
-        out.push_str("apart joins:\n");
-        for apart in &expanded.apart {
-            let _ = writeln!(
-                out,
-                "  {} against {} on {}: {}",
-                apart.upper.join(", "),
-                apart.lower.join(", "),
-                apart.layers.join(", "),
-                apart.words
-            );
-        }
-    }
     if expanded.top_to_bottom {
         out.push_str("top to bottom: asks for fill mirrored across the middle row\n");
     }
@@ -419,6 +361,181 @@ pub fn describe(expanded: &Expanded, file: &str, text: &str) -> String {
         }
     }
     out
+}
+
+/// A node as a line of text.
+fn node_line(n: &Node) -> String {
+    match &n.kind {
+        Some(node::Kind::Pin(p)) => {
+            let area = match p.native_area.as_known() {
+                Some(pin::NativeArea::OFF) => "off",
+                Some(pin::NativeArea::REQUIRED) => "required",
+                Some(pin::NativeArea::AUTO) => "auto",
+                _ => "unspecified",
+            };
+            format!("pin {} source {} native_area {area}", p.name, p.source)
+        }
+        Some(node::Kind::Junction(j)) => format!(
+            "junction {} on {}{}{}",
+            j.name,
+            j.layer,
+            if j.reaching { " reaching" } else { "" },
+            if j.joint { " joint" } else { "" }
+        ),
+        Some(node::Kind::Via(v)) => {
+            let mut line = format!("via {} {} to {}", v.name, v.bottom, v.top);
+            if let Some(at) = &v.at {
+                let _ = write!(line, " at {at}");
+            }
+            if let Some(on) = v.on.as_option() {
+                let _ = write!(line, " on {} {}", on.first, on.second);
+                if !on.layer.is_empty() {
+                    let _ = write!(line, " of {}", on.layer);
+                }
+            }
+            line
+        }
+        Some(node::Kind::Boundary(b)) => {
+            format!("boundary {} on {} side {:?}", b.name, b.layer, b.side)
+        }
+        None => "unset".to_string(),
+    }
+}
+
+/// A segment as a line of text.
+fn segment_line(s: &Segment) -> String {
+    let direction = match s.direction.as_known() {
+        Some(segment::Direction::RIGHT) => "right",
+        Some(segment::Direction::LEFT) => "left",
+        Some(segment::Direction::UP) => "up",
+        Some(segment::Direction::DOWN) => "down",
+        _ => "unspecified",
+    };
+    let mut line = format!(
+        "{} on {}: {} {direction} to {}",
+        s.name, s.layer, s.start, s.end
+    );
+    if s.width != 0 {
+        let _ = write!(line, ", {} nm wide", s.width);
+    }
+    if s.continues {
+        line.push_str(", continues");
+    }
+    if s.start_overhang {
+        line.push_str(", may stand past its start");
+    }
+    if s.end_overhang {
+        line.push_str(", may stand past its end");
+    }
+    line
+}
+
+/// An access as a line of text.
+fn access_line(a: &NativeAccess) -> String {
+    let side = match a.side.as_known() {
+        Some(native_access::Side::UP) => "up",
+        Some(native_access::Side::DOWN) => "down",
+        _ => "unspecified",
+    };
+    format!(
+        "{} of {} at {} {side}, envelope [{}]",
+        a.name,
+        a.pin,
+        a.landing,
+        a.envelope.join(", ")
+    )
+}
+
+/// A cover's edge as text: its member and its side.
+fn edge_text(e: Option<&CoverEdge>) -> String {
+    let Some(e) = e else {
+        return "unset".to_string();
+    };
+    let side = match e.side.as_known() {
+        Some(cover_edge::Side::LEFT) => "left",
+        Some(cover_edge::Side::RIGHT) => "right",
+        Some(cover_edge::Side::BOTTOM) => "bottom",
+        Some(cover_edge::Side::TOP) => "top",
+        _ => "unspecified",
+    };
+    format!("{}'s {side}", e.member)
+}
+
+/// A copper group as a line of text.
+fn group_line(g: &CopperGroup) -> String {
+    let mut line = format!(
+        "{} of {:?} on {}: [{}]",
+        g.name,
+        g.net,
+        g.layer,
+        g.members.join(", ")
+    );
+    for c in &g.covers {
+        let _ = write!(
+            line,
+            ", covered at {} from {} to {}, {} to {}",
+            c.owner,
+            edge_text(c.left.as_option()),
+            edge_text(c.right.as_option()),
+            edge_text(c.bottom.as_option()),
+            edge_text(c.top.as_option())
+        );
+    }
+    if !g.area_waived.is_empty() {
+        let _ = write!(line, ", area of [{}] waived", g.area_waived.join(", "));
+    }
+    line
+}
+
+/// A site as lines of text: its family and slots, each alternative's tier,
+/// items and bindings, and its images.
+fn site_lines(out: &mut String, site: &Site) {
+    let _ = writeln!(
+        out,
+        "  {} of {}, slots [{}]",
+        site.name,
+        site.family,
+        site.slots.join(", ")
+    );
+    for a in &site.alternatives {
+        let _ = writeln!(out, "    {}, tier {}", a.name, a.preference_tier);
+        for n in &a.nodes {
+            let _ = writeln!(out, "      {}", node_line(n));
+        }
+        for s in &a.segments {
+            let _ = writeln!(out, "      {}", segment_line(s));
+        }
+        for x in &a.accesses {
+            let _ = writeln!(out, "      access {}", access_line(x));
+        }
+        for g in &a.copper_groups {
+            let _ = writeln!(out, "      group {}", group_line(g));
+        }
+        for b in &a.bindings {
+            let _ = writeln!(out, "      binds {} to {}", b.slot, b.node);
+        }
+    }
+    for image in &site.images {
+        let _ = writeln!(
+            out,
+            "    image under {} onto {}:",
+            image.correspondence, image.site
+        );
+        for a in &image.alternatives {
+            let pairs: Vec<String> = a
+                .nodes
+                .iter()
+                .map(|p| format!("{} ~ {}", p.first, p.second))
+                .collect();
+            let _ = writeln!(
+                out,
+                "      {} onto {} [{}]",
+                a.alternative,
+                a.image,
+                pairs.join(", ")
+            );
+        }
+    }
 }
 
 /// A statement as text: its kind and each of its fields.
@@ -558,7 +675,9 @@ fn relation(relation: Option<ordered::Relation>) -> &'static str {
 
 /// What `expanded` must never hold (stick_blocks.md, "The MRs", 2a): a
 /// name that a segment, an access, a via's `at` or `on` or a
-/// correspondence's pair names that no node has, an export of what is no
+/// correspondence's pair names that no node has, but a site's slot where
+/// the graph may name one, nor, of a site's alternative's item, a node of
+/// its own either, an export of what is no
 /// segment or pin, an order's item that is no node or segment and has no
 /// provenance, as a rows' object that an order names has, an order of fewer
 /// than two items, a within without a name, of what is no via or segment,
@@ -573,19 +692,46 @@ fn relation(relation: Option<ordered::Relation>) -> &'static str {
 /// the offset of a frame that the index names (`$frame.<name>`).
 pub fn problems(expanded: &Expanded) -> Vec<String> {
     let graph = expanded.graph.as_option().cloned().unwrap_or_default();
-    let nodes: Vec<&str> = graph
-        .nodes
-        .iter()
-        .map(|n| match &n.kind {
-            Some(node::Kind::Pin(p)) => p.name.as_str(),
-            Some(node::Kind::Junction(j)) => j.name.as_str(),
-            Some(node::Kind::Via(v)) => v.name.as_str(),
-            Some(node::Kind::Boundary(b)) => b.name.as_str(),
-            None => "",
-        })
-        .collect();
+    let nodes: Vec<&str> = graph.nodes.iter().map(name_of).collect();
     let mut found = Vec::new();
     let known: BTreeSet<&str> = nodes.iter().copied().collect();
+    // The sites' slots, which the graph's orders, withins, distances and
+    // correspondences' pairs may name in place of a node.
+    let slots: BTreeSet<&str> = graph
+        .sites
+        .iter()
+        .flat_map(|s| s.slots.iter().map(String::as_str))
+        .collect();
+    // Each site's alternatives' items name the graph's nodes or their own.
+    for site in &graph.sites {
+        for a in &site.alternatives {
+            let own: BTreeSet<&str> = a.nodes.iter().map(name_of).collect();
+            let mut check = |what: &str, name: &str| {
+                if !known.contains(name) && !own.contains(name) {
+                    found.push(format!(
+                        "{what} of site {}'s {} names {name:?}, which no node is",
+                        site.name, a.name
+                    ));
+                }
+            };
+            for s in &a.segments {
+                check(&s.name, &s.start);
+                check(&s.name, &s.end);
+            }
+            for x in &a.accesses {
+                check(&x.name, &x.pin);
+                check(&x.name, &x.landing);
+            }
+            for n in &a.nodes {
+                if let Some(node::Kind::Via(v)) = &n.kind
+                    && let Some(on) = v.on.as_option()
+                {
+                    check(&v.name, &on.first);
+                    check(&v.name, &on.second);
+                }
+            }
+        }
+    }
     let mut dangling = |what: &str, name: &str| {
         if !known.contains(name) {
             found.push(format!("{what} names {name:?}, which no node is"));
@@ -615,8 +761,11 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
     }
     for c in &graph.correspondences {
         for pair in &c.pairs {
-            dangling(&c.name, &pair.first);
-            dangling(&c.name, &pair.second);
+            for name in [&pair.first, &pair.second] {
+                if !slots.contains(name.as_str()) {
+                    dangling(&c.name, name);
+                }
+            }
         }
     }
     let segments: BTreeSet<&str> = graph.segments.iter().map(|s| s.name.as_str()).collect();
@@ -633,7 +782,7 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         }
         for item in &o.items {
             let item = item.as_str();
-            if known.contains(item) || segments.contains(item) {
+            if known.contains(item) || segments.contains(item) || slots.contains(item) {
                 continue;
             }
             if traced.contains(item) {
@@ -725,6 +874,7 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
                 && !junctions.contains(item)
                 && !segments.contains(item)
                 && !pins.contains(item)
+                && !slots.contains(item)
             {
                 found.push(format!(
                     "{}: {item} is no via, junction, pin or segment of the graph, which a \
@@ -761,6 +911,19 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         .chain(graph.same_metals.iter().map(|m| m.name.as_str()))
         .chain(graph.withins.iter().map(|w| w.name.as_str()))
         .chain(graph.distances.iter().map(|d| d.name.as_str()))
+        .chain(graph.copper_groups.iter().map(|g| g.name.as_str()))
+        .chain(graph.sites.iter().flat_map(|site| {
+            std::iter::once(site.name.as_str())
+                .chain(site.slots.iter().map(String::as_str))
+                .chain(site.alternatives.iter().flat_map(|a| {
+                    a.nodes
+                        .iter()
+                        .map(name_of)
+                        .chain(a.segments.iter().map(|s| s.name.as_str()))
+                        .chain(a.accesses.iter().map(|x| x.name.as_str()))
+                        .chain(a.copper_groups.iter().map(|g| g.name.as_str()))
+                }))
+        }))
         .chain(objects.iter().copied())
         .collect();
     let mut seen: BTreeSet<&str> = BTreeSet::new();
@@ -806,6 +969,17 @@ pub fn problems(expanded: &Expanded) -> Vec<String> {
         }
     }
     found
+}
+
+/// A node's name, "" of a node of no kind.
+fn name_of(n: &Node) -> &str {
+    match &n.kind {
+        Some(node::Kind::Pin(p)) => p.name.as_str(),
+        Some(node::Kind::Junction(j)) => j.name.as_str(),
+        Some(node::Kind::Via(v)) => v.name.as_str(),
+        Some(node::Kind::Boundary(b)) => b.name.as_str(),
+        None => "",
+    }
 }
 
 /// Byte `at` of `text` as `file:line:column`, each from 1, the column in

@@ -4962,34 +4962,34 @@ parent routed over any block on `m1` to `m5`
 its marks there; and the one via between the rows on which both rows' gates
 join, which their gate straps, facing each other on `a`'s wire, share
 (routing.md, "Two rows' contacts, or two rows' gate straps, that face each other
-on one wire share one via, ..."); without the second, a track for each row's
-gates made gf180mcuD's cells 0.295 µm taller, inverter_x3's 95.9 % of its area
-limit. Two it can't say: `WELL_TAP`'s `m2` link from the PMOS's gates across the
-tap's rail, which a diagram can't write beside the gates' via of an `m2` wire,
-so the PMOS's gates take a wire of their own to the input's column, on sky130A a
-second single via2 of `a`'s; and the brackets that stood the input's column and
-`vdd`'s strap beyond `vdd`'s tap but within the transistor rows and `vss`'s tap,
-where the rows place both taps' ends at one place and the NMOS's within them, so
-the input's column and `vss`'s strap stand beyond every row's end, and `vdd`'s
-strap within them on gf180mcuD, where the picture's stood 0.185 µm within its
-rail's end, and beyond them on sky130A, its column written for each PDK under
-`when`. The cells: on gf180mcuD 3.845 × 7.44 µm, 28.61 µm² (+3.8 %, 0.14 µm
-wider), and inverter_x3's 50.82 µm², 87.8 % of its 57.875 µm² limit, against the
-picture's 92.7 %, as the lowering draws them since it keeps the room of DMF.5's
-end pads (at the port, 27.97 and 54.44 µm²); on sky130A 18.50 µm² (−17 %) and
-31.20 µm² (−9.5 %, 87.9 % of 35.5 µm², against 97.2 %), its pin columns a via's
-pad wide since commit 65b6f54fb (at the port, 18.36 and 30.96 µm²). The single
-cuts that the parameters stated are the diagram's `single_cuts`: on gf180mcuD
-the lowering keeps `vdd`'s one cut unstated too, and on sky130A inverter_x3's
-second cuts would cost its cell 3.2 % for `vdd`'s and 3.5 % for `a`'s. The spec
-after layout moved by at most about 1.1 % at the port (sky130A's energy budget,
-79.4 % to 80.3 % of its limit); on gf180mcuD, `y`'s two cuts at each drain
-contested their pads' room there (DMF.5's route end pads, already Not OK, and
-the relaxed cut enclosure, G13, Not OK, 8 cuts each), the end pads' room that
-the lowering keeps since commit f52b666f5, where G13 is OK. *Rejected:* a track
-for each row's gates (above); two cuts along x at `y`'s vias, or single cuts
-there, which the README weighs ("End pads"), as the port changes no technique of
-the picture's.
+on one wire are joined as the construction catalogue offers, ..."); without the
+second, a track for each row's gates made gf180mcuD's cells 0.295 µm taller,
+inverter_x3's 95.9 % of its area limit. Two it can't say: `WELL_TAP`'s `m2` link
+from the PMOS's gates across the tap's rail, which a diagram can't write beside
+the gates' via of an `m2` wire, so the PMOS's gates take a wire of their own to
+the input's column, on sky130A a second single via2 of `a`'s; and the brackets
+that stood the input's column and `vdd`'s strap beyond `vdd`'s tap but within
+the transistor rows and `vss`'s tap, where the rows place both taps' ends at one
+place and the NMOS's within them, so the input's column and `vss`'s strap stand
+beyond every row's end, and `vdd`'s strap within them on gf180mcuD, where the
+picture's stood 0.185 µm within its rail's end, and beyond them on sky130A, its
+column written for each PDK under `when`. The cells: on gf180mcuD 3.845 × 7.44
+µm, 28.61 µm² (+3.8 %, 0.14 µm wider), and inverter_x3's 50.82 µm², 87.8 % of
+its 57.875 µm² limit, against the picture's 92.7 %, as the lowering draws them
+since it keeps the room of DMF.5's end pads (at the port, 27.97 and 54.44 µm²);
+on sky130A 18.50 µm² (−17 %) and 31.20 µm² (−9.5 %, 87.9 % of 35.5 µm², against
+97.2 %), its pin columns a via's pad wide since commit 65b6f54fb (at the port,
+18.36 and 30.96 µm²). The single cuts that the parameters stated are the
+diagram's `single_cuts`: on gf180mcuD the lowering keeps `vdd`'s one cut
+unstated too, and on sky130A inverter_x3's second cuts would cost its cell 3.2 %
+for `vdd`'s and 3.5 % for `a`'s. The spec after layout moved by at most about
+1.1 % at the port (sky130A's energy budget, 79.4 % to 80.3 % of its limit); on
+gf180mcuD, `y`'s two cuts at each drain contested their pads' room there
+(DMF.5's route end pads, already Not OK, and the relaxed cut enclosure, G13, Not
+OK, 8 cuts each), the end pads' room that the lowering keeps since commit
+f52b666f5, where G13 is OK. *Rejected:* a track for each row's gates (above);
+two cuts along x at `y`'s vias, or single cuts there, which the README weighs
+("End pads"), as the port changes no technique of the picture's.
 
 ## Buffer
 

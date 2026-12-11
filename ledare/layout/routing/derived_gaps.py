@@ -36,13 +36,14 @@ block's where no case's did.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from itertools import accumulate
 from typing import Protocol
 
 from ledare.layout import cell_pb2
 from ledare.layout.choices import Choices
+from ledare.layout.routing import graph_pb2
 from ledare.layout.routing.lowering.results import Candidates, Clusters, Drawn
 from ledare.layout.routing.lowering.rows import Rows
 from ledare.layout.routing.pins import Pins, pinning
@@ -93,7 +94,11 @@ def placed(native: Rows) -> Gaps:
 CHOSEN = "the solve's choice"
 
 
-def chosen(lowered_choices: Sequence[Choices]) -> Pins:
+def chosen(
+    lowered_choices: Sequence[Choices],
+    *,
+    sites: Sequence[Iterable[graph_pb2.Site]] = (),
+) -> Pins:
     """What pins the values that a layout's lowerings took, as each
     reported them, ``lowered_choices``, in the order lowered: the drawing
     program's lowering's (`Drawn.choices`, of a drawer's
@@ -106,8 +111,22 @@ def chosen(lowered_choices: Sequence[Choices]) -> Pins:
     states again when drawn again: so a test that states these pins whole
     choices at the value that the solve took, which keep every other choice
     (decisions/routing.md, "The lowering's input, the IR and the statements,
-    ...")."""
-    each = [pinning(c, why=CHOSEN) for c in lowered_choices]
+    ..."). ``sites``, when given, is one iterable of construction sites per
+    lowering in ``lowered_choices`` (same length), whose chosen alternatives'
+    own items no pin names."""
+    if sites:
+        if len(sites) != len(lowered_choices):
+            raise ValueError(
+                f"expected one site iterable per lowering ({len(lowered_choices)}), "
+                f"got {len(sites)}"
+            )
+        per_lowering: Sequence[Iterable[graph_pb2.Site]] = sites
+    else:
+        per_lowering = ((),) * len(lowered_choices)
+    each = [
+        pinning(c, why=CHOSEN, sites=s)
+        for c, s in zip(lowered_choices, per_lowering, strict=True)
+    ]
     last = each[-1] if each else Pins()
     return Pins(
         rooms=tuple(r for p in each for r in p.rooms),

@@ -368,12 +368,19 @@ impl Expander<'_> {
         names.join(" and ")
     }
 
-    /// The bottom and the top metal of the via named `name` of the graph.
+    /// The bottom and the top metal of the via named `name` of the graph, or
+    /// of an `ON_TRACK` pair's via slot before its site or fallback is built.
     fn via_stack(&self, name: &str) -> Option<(String, String)> {
-        self.graph.nodes.iter().find_map(|n| match &n.kind {
-            Some(node::Kind::Via(v)) if v.name == name => Some((v.bottom.clone(), v.top.clone())),
-            _ => None,
-        })
+        self.graph
+            .nodes
+            .iter()
+            .find_map(|n| match &n.kind {
+                Some(node::Kind::Via(v)) if v.name == name => {
+                    Some((v.bottom.clone(), v.top.clone()))
+                }
+                _ => None,
+            })
+            .or_else(|| self.slot_stack(name))
     }
 
     /// Whether an order of the graph's holds `via`, or a segment that ends

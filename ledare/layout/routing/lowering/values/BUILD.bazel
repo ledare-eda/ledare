@@ -296,7 +296,8 @@ rust_library(
 # stated, their images' orbits, the alternatives that the graph and the
 # statements leave no choice, and the graph and statements that a choice of
 # alternatives makes, the crate `sites`, which the passes and the drawing
-# request read.
+# request read, and the drawing step, which resolves the slots that its
+# statements name before `finish` (step 4).
 rust_library(
     name = "sites_rust",
     srcs = [
@@ -306,6 +307,10 @@ rust_library(
     crate_name = "sites",
     crate_root = "sites.rs",
     edition = RUST_EDITION,
+    visibility = [
+        ":users",
+        "//ledare/layout/draw:__pkg__",
+    ],
     deps = [
         ":conflicts_rust",
         ":exact_rust",

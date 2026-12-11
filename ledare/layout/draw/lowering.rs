@@ -320,12 +320,15 @@ fn lower_first(
         flags,
     )?;
     match read(&outcome)? {
-        Read::Drawn(drawn) => Ok(Lowered {
-            result: bytes,
-            moved: None,
-            choices: drawn.choices,
-            drawn: drawn.message,
-        }),
+        Read::Drawn(drawn) => {
+            slots_resolved(drawing, expanded, &drawn.choices);
+            Ok(Lowered {
+                result: bytes,
+                moved: None,
+                choices: drawn.choices,
+                drawn: drawn.message,
+            })
+        }
         Read::Decision(decision) => {
             let moved = again(
                 drawing,
@@ -347,12 +350,15 @@ fn lower_first(
                 flags,
             )?;
             match read(&outcome)? {
-                Read::Drawn(drawn) => Ok(Lowered {
-                    result: bytes,
-                    moved: Some(moved),
-                    choices: drawn.choices,
-                    drawn: drawn.message,
-                }),
+                Read::Drawn(drawn) => {
+                    slots_resolved(drawing, expanded, &drawn.choices);
+                    Ok(Lowered {
+                        result: bytes,
+                        moved: Some(moved),
+                        choices: drawn.choices,
+                        drawn: drawn.message,
+                    })
+                }
                 Read::Failure(found) => {
                     let asked = Failing {
                         first,
@@ -377,6 +383,55 @@ fn lower_first(
             Err(failed(*found, &asked, expanded, said))
         }
         other => Err(program_error(format!("the first request gave {}", other.kind())).into()),
+    }
+}
+
+/// The drawing's statements once the lowering chose an alternative of each
+/// of `expanded`'s graph's sites, `choices`: each slot of a site that a
+/// statement names, as a statement of cuts' `at` or a no_end_pads' does, the
+/// node that the chosen alternative binds to it, and a statement whose `at`
+/// names only slots that the choice leaves unbound dropped, each record
+/// keyed again (`sites::stated_resolved`). The lowering resolves them so
+/// for itself (`sites::materialized`); `finish`'s checks, which read the
+/// drawing's statements, read them so too (internal/site_lowering.md, "Slots
+/// in the drawing's statements"). Nothing of a graph without sites.
+pub(crate) fn slots_resolved(
+    drawing: &mut Drawing,
+    expanded: &Expanded,
+    choices: &lowering_rust_proto::ledare::lowering::Choices,
+) {
+    let Some(graph) = expanded.graph.as_option().filter(|g| !g.sites.is_empty()) else {
+        return;
+    };
+    let chosen: Vec<(String, String)> = choices
+        .sites
+        .iter()
+        .map(|c| (c.site.clone(), c.alternative.clone()))
+        .collect();
+    let bound = sites::bound(graph, &chosen);
+    let slots: BTreeSet<&str> = graph
+        .sites
+        .iter()
+        .flat_map(|s| s.slots.iter().map(String::as_str))
+        .collect();
+    let resolve = |name: &str| -> Option<String> {
+        if slots.contains(name) {
+            bound.get(name).cloned()
+        } else {
+            Some(name.to_string())
+        }
+    };
+    for mut record in drawing.statements.clear() {
+        if let Object::Stated(stated) = &record.object {
+            let Some(resolved) =
+                sites::stated_resolved(std::slice::from_ref(stated), &resolve).pop()
+            else {
+                continue;
+            };
+            record.key = draw_rows::key_of(&resolved);
+            record.object = Object::Stated(resolved);
+        }
+        drawing.statements.push(record);
     }
 }
 

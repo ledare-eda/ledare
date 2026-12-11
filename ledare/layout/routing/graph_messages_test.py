@@ -487,65 +487,31 @@ class GraphMessagesTest(unittest.TestCase):
             Graph((), (), withins=(Within("c", "s", "row", "left", ("m1",)),))
         )
 
-    def test_step1_proto_fields_unheld_by_python_records_are_refused(self) -> None:
-        # Python's Graph/Via/Segment records do not carry Landing.layer,
-        # Segment.{start,end}_overhang, or Graph.copper_groups yet; decoding a
-        # message that sets any of them must raise ValueError rather than
-        # silently dropping them on round-trip.
-        with_layer = graph_pb2.Graph(
-            nodes=[
-                graph_pb2.Node(
-                    via=graph_pb2.Via(
-                        name="v",
-                        bottom="m1",
-                        top="m2",
-                        on=graph_pb2.Landing(first="a", second="b", layer="m2"),
-                    )
-                )
-            ]
-        )
-        with self.assertRaisesRegex(ValueError, r"graph\.nodes\[0\]\.via\.on\.layer"):
-            graph_messages.graph_of_message(with_layer)
-
-        for field_name in ("start_overhang", "end_overhang"):
-            seg = graph_pb2.Segment(
-                name="s",
-                layer="m2",
-                start="a",
-                end="b",
-                direction=graph_pb2.Segment.RIGHT,
+    def test_landings_overhangs_copper_groups_and_sites_go_both_ways(self) -> None:
+        # A landing's track layer, a segment's free-end overhangs, the
+        # copper groups and the construction sites, which Python carries
+        # whole (proposals/lowering_construction_choices.md, step 4).
+        self.assert_both_ways(
+            Graph(
+                (
+                    Via("v", "m1", "m2", None, ("a", "b"), "m2"),
+                    Junction("a", "m2"),
+                    Junction("b", "m2"),
+                ),
+                (Segment("s", "m2", "a", "b", "right", 0, False, True, True),),
+                copper_groups=(
+                    graph_pb2.CopperGroup(name="g", net="x", layer="m1", members=["s"]),
+                ),
+                sites=(
+                    graph_pb2.Site(
+                        name="site",
+                        family="opposing_joins_on_track",
+                        slots=["site.upper_via"],
+                        alternatives=[graph_pb2.Alternative(name="aligned")],
+                    ),
+                ),
             )
-            setattr(seg, field_name, True)
-            with self.subTest(field_name=field_name):
-                with self.assertRaisesRegex(
-                    ValueError, rf"graph\.segments\[0\]\.{field_name}"
-                ):
-                    graph_messages.graph_of_message(graph_pb2.Graph(segments=[seg]))
-
-        with_copper = graph_pb2.Graph(
-            copper_groups=[
-                graph_pb2.CopperGroup(name="g", net="x", layer="m1", members=["s"])
-            ]
         )
-        with self.assertRaisesRegex(ValueError, r"graph\.copper_groups"):
-            graph_messages.graph_of_message(with_copper)
-
-    def test_construction_sites_unheld_by_python_records_are_refused(self) -> None:
-        # Python's Graph holds no Graph.sites (construction choices, step 2);
-        # decoding a message that has a site must raise ValueError rather
-        # than silently dropping it, and with it the routing that the site's
-        # chosen alternative draws.
-        with_site = graph_pb2.Graph(
-            sites=[
-                graph_pb2.Site(
-                    name="s",
-                    slots=["s.upper_via"],
-                    alternatives=[graph_pb2.Alternative(name="aligned")],
-                )
-            ]
-        )
-        with self.assertRaisesRegex(ValueError, r"graph\.sites"):
-            graph_messages.graph_of_message(with_site)
 
 
 if __name__ == "__main__":

@@ -12,11 +12,12 @@ derived-gaps tests of the pictures and of the blocks' layouts)."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
 from ledare.layout.choices import Choices
+from ledare.layout.routing import graph_pb2
 from ledare.layout.statements import side, single_cuts, two_cuts
 from ledare.layout.techniques import Ordered, Sided, SingleCuts, Stated, TwoCuts
 
@@ -64,7 +65,34 @@ class Pins:
         return (*self.rooms, *self.orders, *self.sides)
 
 
-def pinning(choices: Choices, *, why: str) -> Pins:
+def private_items(choices: Choices, sites: Iterable[graph_pb2.Site]) -> frozenset[str]:
+    """The names of the nodes and segments of each site's alternative that
+    ``choices`` says the lowering chose (`Choices.sites`), as ``sites``, the
+    sites of the graph that it lowered, declare them: the items of their
+    own, which no statement may name (sites.rs's `materialized`), whatever
+    their names. Raises ValueError where ``choices`` names a site or an
+    alternative that ``sites`` lacks, as the names alone can't tell which
+    are an alternative's."""
+    offered = {(site.name, a.name): a for site in sites for a in site.alternatives}
+    found: set[str] = set()
+    for site, alternative in choices.sites:
+        chosen = offered.get((site, alternative))
+        if chosen is None:
+            raise ValueError(
+                f"the lowering chose {alternative!r} of the site {site!r}, which "
+                "the graph's sites don't offer"
+            )
+        for node in chosen.nodes:
+            kind = node.WhichOneof("kind")
+            if kind is not None:
+                found.add(getattr(node, kind).name)
+        found.update(s.name for s in chosen.segments)
+    return frozenset(found)
+
+
+def pinning(
+    choices: Choices, *, why: str, sites: Iterable[graph_pb2.Site] = ()
+) -> Pins:
     """The pins of ``choices``, what a lowering reported of the values that
     it took, by lowering.md's table ("The lowering's choices and their
     statements"):
@@ -93,7 +121,13 @@ def pinning(choices: Choices, *, why: str) -> Pins:
     exact, the shapes the same, but at one cut, where the vias' connections
     become the block's, which the cell's records of single cuts and the
     objective's count of connections by one cut change (lowering.md says
-    so); a heuristic room pinned alone is exact only with the mode kept."""
+    so); a heuristic room pinned alone is exact only with the mode kept.
+    A room, an order or a side that names an item of a construction site's
+    chosen alternative's own, which ``sites``, the sites of the graph that
+    it lowered, declare (`private_items`), is left to the lowering, which
+    chooses it with the site's alternative, as no statement may name such
+    an item."""
+    private = private_items(choices, sites)
     rooms = tuple(
         single_cuts(
             tuple(sorted({v.net for v in r.vias})),
@@ -103,17 +137,25 @@ def pinning(choices: Choices, *, why: str) -> Pins:
         if r.way == "one"
         else two_cuts(tuple(v.via for v in r.vias), along=r.way)
         for r in choices.rooms
-        if not r.stated
+        if not r.stated and not any(v.via in private for v in r.vias)
     )
     gaps: dict[str, list[int]] = {}
     for g in choices.gaps:
         gaps.setdefault(g.frame, []).append(g.nm)
     return Pins(
         rooms=rooms,
-        orders=tuple(o.order for o in choices.orders if o.open and not o.stated),
+        orders=tuple(
+            o.order
+            for o in choices.orders
+            if o.open
+            and not o.stated
+            and o.order.first not in private
+            and o.order.second not in private
+        ),
         sides=tuple(
             side(s.via, s.other, s.relation, layer=s.layer, shape=s.shape)
             for s in choices.sides
+            if s.via not in private and s.other not in private
         ),
         gaps={f: tuple(between) for f, between in gaps.items()},
         frame_gaps=tuple(g.nm for g in choices.frame_gaps),

@@ -165,14 +165,6 @@ e2_test!(
     run_gate_straps_placed_to_overlap_too_little_reach_one_via
 );
 e2_test!(
-    gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said,
-    run_gate_straps_apart_whose_matched_pads_the_lowering_cant_keep_apart_are_said
-);
-e2_test!(
-    each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said,
-    run_each_wire_whose_apart_joins_a_lowering_cant_keep_apart_is_said
-);
-e2_test!(
     a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_each,
     run_a_wire_that_shares_one_via_and_takes_another_gets_no_word_of_a_track_each
 );

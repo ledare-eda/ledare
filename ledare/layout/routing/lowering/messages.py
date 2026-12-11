@@ -541,6 +541,10 @@ def choices_message(choices: Choices) -> lowering_pb2.Choices:
             )
             for g in choices.frame_gaps
         ],
+        sites=[
+            lowering_pb2.SiteChoice(site=site, alternative=alternative)
+            for site, alternative in choices.sites
+        ],
     )
 
 
@@ -608,6 +612,7 @@ def _choices_of(message: lowering_pb2.Choices, field: str) -> Choices:
             FrameGapTaken(g.left, g.right, g.nm, stated(g, f"{field}.frame_gaps[{i}]"))
             for i, g in enumerate(message.frame_gaps)
         ),
+        sites=tuple((c.site, c.alternative) for c in message.sites),
     )
 
 

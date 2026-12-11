@@ -267,6 +267,8 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
                 direction=_to(_DIRECTIONS, s.direction, "segment direction"),
                 width=s.width,
                 continues=s.continues,
+                start_overhang=s.start_overhang,
+                end_overhang=s.end_overhang,
             )
             for s in graph.segments
         ],
@@ -341,6 +343,8 @@ def message_of(graph: Graph) -> graph_pb2.Graph:
             graph_pb2.HeadPairs(name=h.name, heads=[_pair(p) for p in h.heads])
             for h in graph.head_pairs
         ],
+        copper_groups=list(graph.copper_groups),
+        sites=list(graph.sites),
     )
 
 
@@ -382,23 +386,9 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
     order: refused with a ValueError naming the field where a oneof or a
     required message is unset, an enum is UNSPECIFIED or unknown, or a
     name repeats where the lowering asks for unique ones."""
-    if message.copper_groups:
-        raise ValueError("graph.copper_groups: Python's Graph holds no copper_groups")
-    if message.sites:
-        raise ValueError("graph.sites: Python's Graph holds no construction sites")
     nodes = tuple(_node_of(n, f"graph.nodes[{i}]") for i, n in enumerate(message.nodes))
     segments_list: list[Segment] = []
     for i, s in enumerate(message.segments):
-        if s.start_overhang:
-            raise ValueError(
-                f"graph.segments[{i}].start_overhang: "
-                "Python's Segment holds no free-end overhang"
-            )
-        if s.end_overhang:
-            raise ValueError(
-                f"graph.segments[{i}].end_overhang: "
-                "Python's Segment holds no free-end overhang"
-            )
         segments_list.append(
             Segment(
                 s.name,
@@ -408,6 +398,8 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
                 _back(_DIRECTIONS, s.direction, f"graph.segments[{i}].direction"),
                 s.width,
                 s.continues,
+                s.start_overhang,
+                s.end_overhang,
             )
         )
     segments = tuple(segments_list)
@@ -498,7 +490,17 @@ def graph_of_message(message: graph_pb2.Graph) -> Graph:
             HeadPairs(h.name, tuple((p.first, p.second) for p in h.heads))
             for h in message.head_pairs
         ),
+        tuple(_copied(g, graph_pb2.CopperGroup) for g in message.copper_groups),
+        tuple(_copied(s, graph_pb2.Site) for s in message.sites),
     )
+
+
+def _copied[M: (graph_pb2.CopperGroup, graph_pb2.Site)](message: M, kind: type[M]) -> M:
+    """A copy of ``message``, of its own, which no change of the message
+    that held it reaches."""
+    found = kind()
+    found.CopyFrom(message)
+    return found
 
 
 def access_bound_message(bound: AccessBound) -> graph_pb2.AccessBound:
@@ -579,7 +581,9 @@ def _node_message(node: Node) -> graph_pb2.Node:
             via.at = node.at
         on = _two(node.on, f"via {node.name}: on")
         if on is not None:
-            via.on.CopyFrom(graph_pb2.Landing(first=on[0], second=on[1]))
+            via.on.CopyFrom(
+                graph_pb2.Landing(first=on[0], second=on[1], layer=node.on_layer)
+            )
         return graph_pb2.Node(via=via)
     return graph_pb2.Node(
         boundary=graph_pb2.Boundary(
@@ -606,13 +610,14 @@ def _node_of(message: graph_pb2.Node, field: str) -> Node:
         )
     if kind == "via":
         via = message.via
-        if via.HasField("on") and via.on.layer:
-            raise ValueError(
-                f"{field}.via.on.layer: Python's Via holds no track layer ({via.on.layer!r})"
-            )
         on = (via.on.first, via.on.second) if via.HasField("on") else None
         return Via(
-            via.name, via.bottom, via.top, via.at if via.HasField("at") else None, on
+            via.name,
+            via.bottom,
+            via.top,
+            via.at if via.HasField("at") else None,
+            on,
+            via.on.layer if via.HasField("on") else "",
         )
     if kind == "boundary":
         boundary = message.boundary

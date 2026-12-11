@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Literal
 
 from ledare.layout.cell import Shape
+from ledare.layout.routing import graph_pb2
 from ledare.layout.routing.orders import SpatialOrder, without_empty_label
 
 Direction = Literal["right", "left", "up", "down"]
@@ -58,8 +59,11 @@ class Via:
     at: str | None = None
     # A landing on a horizontal track, between two of its nodes, in either
     # order: the via stands on the track's line, at or between their x,
-    # and its pad on ``bottom``, the track's layer, is the track's metal.
+    # and its pad on the track's layer is the track's metal.
     on: tuple[str, str] | None = None
+    # The track's layer, ``bottom`` or ``top``; "" for ``bottom``
+    # (graph.proto's `Landing.layer`).
+    on_layer: str = ""
 
 
 @dataclass(frozen=True)
@@ -95,6 +99,11 @@ class Segment:
     # rail's metal (a rail taken on to the cell's edge); or goes on, the
     # same way, from the end of a segment that does, past a via there.
     continues: bool = False
+    # Whether the lowering may draw its metal past its start, or its end,
+    # a node of its own construction's, as far as its least area needs
+    # (graph.proto's `Segment.start_overhang`, `end_overhang`).
+    start_overhang: bool = False
+    end_overhang: bool = False
 
 
 @dataclass(frozen=True)
@@ -315,3 +324,9 @@ class Graph:
     withins: tuple[Within, ...] = ()
     distances: tuple[Distance, ...] = ()
     head_pairs: tuple[HeadPairs, ...] = ()
+    # The same-layer copper groups and the construction sites, each as its
+    # message, which Python reads none of but carries whole, so that a
+    # graph read from a message writes the same message again
+    # (graph.proto's `CopperGroup`, `Site`).
+    copper_groups: tuple[graph_pb2.CopperGroup, ...] = field(default=(), hash=False)
+    sites: tuple[graph_pb2.Site, ...] = field(default=(), hash=False)

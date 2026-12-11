@@ -309,9 +309,17 @@ fn diagram(config: &Config) -> String {
             straps.push(strapped(net, row));
         }
     }
+    // A wire of the two joins alone, or, of the family that keeps a track,
+    // one to the cell's edge that the harness's track takes, its pin, so
+    // that the expansion makes the run whose orders hold the track there.
     let wire = |j: &Join| {
+        let to = match (config.family, j.right_edge) {
+            (Family::Direct, _) => String::new(),
+            (Family::OnTrack, true) => ", to = [\"right\"], pin = True".to_string(),
+            (Family::OnTrack, false) => ", to = [\"left\"], pin = True".to_string(),
+        };
         format!(
-            "wire(\"{n}\", gate({u}, \"{n}\"), gate({l}, \"{n}\"))",
+            "wire(\"{n}\", gate({u}, \"{n}\"), gate({l}, \"{n}\"){to})",
             n = j.net,
             u = j.upper.0,
             l = j.lower.0
@@ -516,14 +524,18 @@ fn tmp(name: &str) -> PathBuf {
         .join(name)
 }
 
-/// `expanded` without the items in `names`, and without every item of its
-/// graph, provenance, frames and statements that names one.
+/// `expanded` without the items in `names`, its sites and copper groups
+/// among them, and without every item of its graph, provenance, frames and
+/// statements that names one.
 fn stripped(expanded: &mut Expanded, names: &BTreeSet<String>) {
     let graph = expanded.graph.get_or_insert_default();
     let named = |n: &str| names.contains(n);
     graph.nodes.retain(|n| !named(node_name(n)));
     graph.segments.retain(|s| !named(&s.name));
     graph.accesses.retain(|a| !named(&a.name));
+    graph.sites.retain(|s| !named(&s.name));
+    graph.copper_groups.retain(|g| !named(&g.name));
+    expanded.constructions.retain(|c| !named(c));
     for order in &mut graph.orders {
         order.items.retain(|i| !named(i));
     }
@@ -647,19 +659,41 @@ pub fn prepare(config: &Config) -> Prepared {
     // Each joined wire's own items, which its track's label and its net
     // name (`t.g/`): not the straps' pins, nor the diodes' straps.
     let joins = config.joins();
+    // Of the wire's run, its ends' nodes and their holds too (`t.g.left`,
+    // `t.g.left/<pin>`).
     let join_of = |name: &str| {
-        joins
-            .iter()
-            .position(|j| name.starts_with(&format!("{}.{}/", j.track, j.net)))
+        joins.iter().position(|j| {
+            let wire = format!("{}.{}", j.track, j.net);
+            name.strip_prefix(&wire)
+                .is_some_and(|rest| rest.starts_with('/') || rest.starts_with('.'))
+        })
     };
+    // Of the expansion's own construction of a joined wire's straps, its
+    // site, slots and alternatives' items too, which the harness writes
+    // again as its own.
     let names: BTreeSet<String> = {
         let graph = base.graph.as_option().expect("a graph");
+        let site_items = graph.sites.iter().flat_map(|site| {
+            std::iter::once(site.name.clone())
+                .chain(site.slots.iter().cloned())
+                .chain(site.alternatives.iter().flat_map(|a| {
+                    a.nodes
+                        .iter()
+                        .map(|n| node_name(n).to_string())
+                        .chain(a.segments.iter().map(|s| s.name.clone()))
+                        .chain(a.accesses.iter().map(|x| x.name.clone()))
+                        .chain(a.copper_groups.iter().map(|g| g.name.clone()))
+                }))
+        });
         graph
             .nodes
             .iter()
             .map(|n| node_name(n).to_string())
             .chain(graph.segments.iter().map(|s| s.name.clone()))
             .chain(graph.accesses.iter().map(|a| a.name.clone()))
+            .chain(graph.copper_groups.iter().map(|g| g.name.clone()))
+            .chain(graph.distances.iter().map(|d| d.name.clone()))
+            .chain(site_items)
             .filter(|n| join_of(n).is_some())
             .collect()
     };
@@ -695,32 +729,6 @@ pub fn prepare(config: &Config) -> Prepared {
         skew,
         slope,
         pitch,
-    }
-}
-
-/// The drawing's statements with each of the sites' slots that a statement
-/// of cuts names, the node that its chosen alternative binds to it, each
-/// keyed again: what `finish`'s checks read after the lowering, which
-/// resolved them for itself (as the drawing of a graph of sites will;
-/// proposals/lowering_construction_choices.md, step 4).
-fn resolved(drawing: &mut draw_rows::Drawing, bound: &BTreeMap<String, String>) {
-    let rename = |at: &mut Vec<String>| {
-        for name in at.iter_mut() {
-            if let Some(node) = bound.get(name.as_str()) {
-                name.clone_from(node);
-            }
-        }
-    };
-    for mut record in drawing.statements.clear() {
-        if let draw_rows::Object::Stated(stated) = &mut record.object {
-            match stated {
-                statements::Stated::TwoCuts(t) => rename(&mut t.at),
-                statements::Stated::SingleCuts(c) => rename(&mut c.at),
-                _ => {}
-            }
-            record.key = draw_rows::key_of(stated);
-        }
-        drawing.statements.push(record);
     }
 }
 
@@ -1210,30 +1218,25 @@ impl Prepared {
                 .as_option()
                 .map(|c| c.sites.clone())
                 .unwrap_or_default();
-            let mut bound: BTreeMap<String, String> = BTreeMap::new();
             let mut names = Vec::new();
             for site in &sites {
                 let choice = choices
                     .iter()
                     .find(|c| c.site == site.name)
                     .ok_or_else(|| Failed::Other(format!("{label}: no choice of {}", site.name)))?;
-                names.push(choice.alternative.clone());
-                let alternative = site
+                if !site
                     .alternatives
                     .iter()
-                    .find(|a| a.name == choice.alternative)
-                    .ok_or_else(|| {
-                        Failed::Other(format!("{label}: no alternative {}", choice.alternative))
-                    })?;
-                bound.extend(
-                    alternative
-                        .bindings
-                        .iter()
-                        .map(|b| (b.slot.clone(), b.node.clone())),
-                );
+                    .any(|a| a.name == choice.alternative)
+                {
+                    return Err(Failed::Other(format!(
+                        "{label}: no alternative {}",
+                        choice.alternative
+                    )));
+                }
+                names.push(choice.alternative.clone());
             }
             chosen = names.join("+");
-            resolved(&mut drawing, &bound);
         }
         let lowering = started.elapsed().as_secs_f64() - placing;
         let path = tmp(&name);

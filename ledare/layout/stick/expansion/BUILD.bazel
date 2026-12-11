@@ -121,16 +121,14 @@ rust_library(
         "declarations_tests.rs",
         "expand.rs",
         "expand_tests.rs",
-        "facing.rs",
         "feet.rs",
         "gaps.rs",
         "joins.rs",
         "lib.rs",
         "lines.rs",
-        "margin_tests.rs",
+        "opposing.rs",
+        "opposing_tests.rs",
         "orders.rs",
-        "reach.rs",
-        "reach_tests.rs",
         "run.rs",
         "statements.rs",
         "stations.rs",
@@ -147,6 +145,8 @@ rust_library(
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/model:row_gaps_rust",
+        "//ledare/layout/routing:constructions_rust",
+        "//ledare/layout/routing:constructions_rust_proto",
         "//ledare/layout/routing:graph_rust_proto",
         "//ledare/layout/routing:straight_runs_rust",
         "//ledare/layout/routing:unit_feet_rust",
@@ -399,12 +399,9 @@ _BLOCK_ARGS = [
     "--images=$(rlocationpath fixtures/net_images.binpb)",
 ]
 
-# The expansion's unit tests, expand_tests.rs, reach_tests.rs and
-# margin_tests.rs among them, on the fixtures' block. Small: 2.1 s in a run of
-# the layout and framework suites at 8 jobs (2026-12-07), its 13 tests of
-# reaching straps 0.2 s of it; with the 7 of reaching contacts, 2.1 s alone at
-# a 1-minute load of 15 on 18 cores (2026-12-07); with the 9 of the second
-# pass, 2.0 s alone at a load of 16 and 6.5 s at 17 to 30 (2026-12-07).
+# The expansion's unit tests, expand_tests.rs and opposing_tests.rs among
+# them, on the fixtures' block. Small: 2.1 s in a run of the layout and
+# framework suites at 8 jobs (2026-12-07); 1.7 s alone (2026-12-10).
 rust_test(
     name = "stick_expansion_test",
     size = "small",
@@ -912,7 +909,6 @@ filegroup(
         "testdata/gates_offset.stk",
         "testdata/gates_offset_m3.stk",
         "testdata/gates_offset_twice.stk",
-        "testdata/gates_offset_untaken.stk",
         "testdata/gates_shared_and_apart.stk",
         "testdata/gates_shared_and_apart_split.stk",
         "testdata/gates_shared_and_apart_wide.stk",

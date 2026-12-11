@@ -44,6 +44,18 @@ pub fn block(
     critical: &[&str],
     pairs: &[(&str, &str)],
 ) -> Package {
+    block_with_mirrored(pdk, devices, critical, pairs, &[])
+}
+
+/// Like [`block`], with additional `mirrored` (`Mirrored(a, b)`) pairs for
+/// rows whose mirrored positions hold devices that are not a circuit symmetry.
+pub fn block_with_mirrored(
+    pdk: &str,
+    devices: &[(&str, &str, i64)],
+    critical: &[&str],
+    pairs: &[(&str, &str)],
+    mirrored: &[(&str, &str)],
+) -> Package {
     let classes = Pdk::new(descriptor(pdk)).expect("pdk classes");
     let core = classes.device_class("core").expect("core");
     let mut netlist = Netlist::default();
@@ -90,6 +102,11 @@ pub fn block(
     for &(a, b) in pairs {
         let expanded =
             procedural_finish::intents::expand(&crate::symmetric_intent(a, b)).expect("a pair");
+        netlist.add_intents(&expanded);
+    }
+    for &(a, b) in mirrored {
+        let expanded =
+            procedural_finish::intents::expand(&crate::mirrored_intent(a, b)).expect("a pair");
         netlist.add_intents(&expanded);
     }
     let mut ports: Vec<_> = nets
