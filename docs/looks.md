@@ -516,8 +516,8 @@ A test's query reads the block's spec pool, which the block's spec check builds:
 - **The tables are the target's declared outputs**, so a build that names the
   look downloads them from a remote cache or executor: with
   `--remote_download_outputs=toplevel`, Bazel's default, the tables arrive, and
-  no plot and no session's result of the pool does, where the action that
-  writes the tables is a hit of the remote cache or runs remotely. Where it runs
+  no plot and no session's result of the pool does, where the action that writes
+  the tables is a hit of the remote cache or runs remotely. Where it runs
   locally, as the first build of a new or edited look against a cache alone
   does, it reads the pool's plots and sessions' results, and they arrive. So
   does whatever another local action reads: the removal of a pool's stale

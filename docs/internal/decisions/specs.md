@@ -6007,22 +6007,21 @@ showed against an HTTP remote cache (proposals/looks.md, step 5). Where the
 tables' action runs locally, as a new or edited look's first build against a
 cache alone does, it reads the pool's results' directories, plots and sessions'
 results among them, and they arrive. It also downloads what any other action
-that runs locally reads, and the removal of a
-pool's stale results runs locally (`no-remote`, `no-cache`,
-ledare/spec/stale_results/stale_results.bzl) and reads the pool's requests, 164
-files and 1.47 MB of the StrongARM's spec pool; a switch for that removal
-belongs with remote execution (proposals/looks.md, "Not proposed"). Its tests
-read the tables without PyArrow, through the plots' package's dumps
-(ledare/tests/look_test, of a fixture's pool cheap enough for a wildcard, and
-framework_tests/private/looks, `manual`, of the StrongARM's). *Rejected:* a
-call's condition as simulated alone (a `where` reads the condition that the spec
-writes, which an instance's `at` changes); a plot's table's column named by its
-vector's label, `v(DUT.tail)` (a reader writes the term, and a label's escaping
-is the deck's); a query without columns' plots left out of `plots.arrow` (their
-sessions and rows say where the call's data is); the window applied in the
-solver's request (it would give a type's extraction another plot than its own:
-proposals/looks.md, "Not proposed"); the walk of a result's fields in
-`spec_runner` (every spec pool would plan again at each edit of it).
+that runs locally reads, and the removal of a pool's stale results runs locally
+(`no-remote`, `no-cache`, ledare/spec/stale_results/stale_results.bzl) and reads
+the pool's requests, 164 files and 1.47 MB of the StrongARM's spec pool; a
+switch for that removal belongs with remote execution (proposals/looks.md, "Not
+proposed"). Its tests read the tables without PyArrow, through the plots'
+package's dumps (ledare/tests/look_test, of a fixture's pool cheap enough for a
+wildcard, and framework_tests/private/looks, `manual`, of the StrongARM's).
+*Rejected:* a call's condition as simulated alone (a `where` reads the condition
+that the spec writes, which an instance's `at` changes); a plot's table's column
+named by its vector's label, `v(DUT.tail)` (a reader writes the term, and a
+label's escaping is the deck's); a query without columns' plots left out of
+`plots.arrow` (their sessions and rows say where the call's data is); the window
+applied in the solver's request (it would give a type's extraction another plot
+than its own: proposals/looks.md, "Not proposed"); the walk of a result's fields
+in `spec_runner` (every spec pool would plan again at each edit of it).
 
 **A look's tables are read in Python with PyArrow, through
 `@ledare//ledare/spec/look:tables`, a public library that opens a look's
