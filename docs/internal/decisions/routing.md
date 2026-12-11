@@ -11830,24 +11830,37 @@ instantiates and the lowering chooses among; a contact and a gate strap never
 pair.** Two that face each other, one of the row above escaping down to the
 wire's track and one of the row below escaping up, of one kind, on one layer
 below the wire's and in one group of the wire (no column, free end or rail
-written between their joins), share the upper join's via unconditionally where
-one via can stand on both: their windows overlap across by an escape's width at
-least (expansion/opposing.rs, `aligned`: each escape holds the via at its own
-place across, which the lowering keeps within its window shrunk by half the
-layer's least width each side). Of the rest, the expansion pairs two that are in
-no brackets with a column and in no group holding a terminal on the wire's own
-metal (`Pin` stop, which `Via.on` cannot name), each the other's nearest across
-of the other row's (`nearest`), as a construction; a join that pairs with none,
-as one in brackets with a column (the proposal's v1 scope keeps bracketed joins
-unconditional), one sharing a group with a pin stop, or one whose two nearest
-stand alike or whose nearest prefers another, takes a via of its own. It names
-no PDK figure to pair them: whether the two join on one via aligned, on one via
-at one join that the other's escape reaches along the track, or on a via each,
-is the lowering's choice, by the PDK's own rules
-(proposals/lowering_construction_choices.md, step 4; "Where a routing topology
-is a design choice, ..." and "A site's writer instantiates it from the
-construction catalogue, ..."). A wire of the two joins alone, with no column,
-free end, edge, pin or `width` of its net on its layer, no `cuts` or
+written between their joins), share the upper join's via where one via can stand
+on both: their windows overlap across by an escape's width at least
+(expansion/opposing.rs, `aligned`: each escape holds the via at its own place
+across, which the lowering keeps within its window shrunk by half the layer's
+least width each side). Two aligned each with the other alone, which could pair
+as any two below, are a construction instead where a trigger says that one plain
+via may be wrong or crowded (run.rs, `promoted`): their joins' `cuts` differ or
+a `no_end_pads` names one alone (`Expander::asks_apart`), which one via can't
+be; or another net's contact or gate strap that a wire takes from the upper
+join's row escaping down, or from the lower one's escaping up, on their layer,
+stands within twice the layer's least width and space of where their windows
+overlap across (`Expander::crowded`), and either their windows differ across, so
+that a via each or a reach may stand outside the overlap, or the wire is the two
+alone, whose `opposing_joins_direct` may join them on their metal with no via
+(`aligned_m1`). A pair that a correspondence maps onto an aligned pair's plain
+via opens that pair too, in another pass of the expansion; one whose orbit still
+can't open as a site keeps its one plain via, in another pass, as its fallback's
+two vias would overlap (opposing.rs, `Aligned`; expand.rs, `expand_freeing`). Of
+the rest, the expansion pairs two that are in no brackets with a column and in
+no group holding a terminal on the wire's own metal (`Pin` stop, which `Via.on`
+cannot name), each the other's nearest across of the other row's (`nearest`), as
+a construction; a join that pairs with none, as one in brackets with a column
+(the proposal's v1 scope keeps bracketed joins unconditional), one sharing a
+group with a pin stop, or one whose two nearest stand alike or whose nearest
+prefers another, takes a via of its own. It names no PDK figure to pair them:
+whether the two join on one via aligned, on one via at one join that the other's
+escape reaches along the track, or on a via each, is the lowering's choice, by
+the PDK's own rules (proposals/lowering_construction_choices.md, step 4; "Where
+a routing topology is a design choice, ..." and "A site's writer instantiates it
+from the construction catalogue, ..."). A wire of the two joins alone, with no
+column, free end, edge, pin or `width` of its net on its layer, no `cuts` or
 `no_end_pads` that names either join, and no order that holds its run (another
 track of its frame with wires on its layer, a `left_of` or `above` that names
 the wire or its track, a `mirror_y` about its track: `Expander::run_ordered`),
@@ -11917,22 +11930,38 @@ turn and a `.tail` past it; and `Expanded.apart`, the words of a failure to keep
 two vias apart. Each figure was a lower bound that the lowering's real rules
 broke past (gf180mcuD's unmatched strap and pad notch at 520 nm, short runs' m2
 area, the cramped neighbour with `cuts = "two_x"`, a `mirror_y` with paired
-columns), and each fix added a rule (the proposal's "Why"). An aligned pair
-stays an unconditional shared via, outside the catalogue, though the proposal's
-`aligned` alternative would take it: one via over both fits by the lowering's
-own rule of an escape's place, so the expansion guesses nothing, and no block
-has a facing pair that isn't aligned, so a site of every aligned pair would add
-its alternatives' binaries to every block's solve for no drawing that didn't
-draw before, and would move block goldens (eight, measured on 2026-12-10); the
-lowering's objective could prefer two vias of two cuts to one of one, which a
-later step may open where it measures a gain. A construction's vias land on the
-run, so the lowering keeps the room of each one's G13 end pad on both sides of
-it, as it may stand anywhere between the landing's ends, which the old reach's
-kept via, a stop within its run, didn't need. Two sites' pads, cuts and rooms on
-one layer are held apart by one order of each pair of objects (site_orders.rs's
-`cross_held`; internal/site_lowering.md, "Pipeline overview"), so two wires of
-different nets on one track ending at facing pairs, as the uncontacted NAND's on
-gf180mcuD, draw with the rows as near as with the NAND's contact kept
+columns), and each fix added a rule (the proposal's "Why"). An aligned pair that
+no trigger opens stays one shared via, outside the catalogue, though the
+proposal's `aligned` alternative would take it: one via over both fits by the
+lowering's own rule of an escape's place, so the expansion guesses nothing, and
+a site of every aligned pair would add its alternatives' binaries to every
+block's solve for no drawing that didn't draw before, and would move block
+goldens (eight, measured on 2026-12-10), as the lowering's objective could
+prefer two vias of two cuts to one of one. The triggers open those where one
+plain via is wrong (statements two ways, which the expansion refused as one via
+stated two ways) or may not fit (a neighbour's escape near), and no block's
+aligned pair meets one (2026-12-11: no block's expansion or layout golden
+moved). The crowding figure, twice the escapes' pitch, is the expansion's
+judgement of where to offer the choice, not of what fits, which stays the
+lowering's: a pair that opens may still take `aligned`. Rows place a
+transistor's contact or gate strap one escape wide across, so two aligned
+windows of today's rows are one window, and a via each of an opened pair whose
+`cuts` differ finds no room (the qualification's conflicting cuts, under 775 nm
+on gf180mcuD and 555 nm on sky130A), which the lowering's conflict names; a
+crowded wire of the two alone draws on metal 1 (`opposing_joins_tests.rs`).
+*Rejected* for the triggers: opening every aligned pair of a block whose pairs
+any trigger opens (the same churn and binaries); a symmetry partner left plain
+where its image opens (a `DIRECT` site's image a plain via is refused, an
+`ON_TRACK` one's falls back to two overlapping vias); deciding the partner
+before the runs (the images are found once the runs have made their nodes). A
+construction's vias land on the run, so the lowering keeps the room of each
+one's G13 end pad on both sides of it, as it may stand anywhere between the
+landing's ends, which the old reach's kept via, a stop within its run, didn't
+need. Two sites' pads, cuts and rooms on one layer are held apart by one order
+of each pair of objects (site_orders.rs's `cross_held`;
+internal/site_lowering.md, "Pipeline overview"), so two wires of different nets
+on one track ending at facing pairs, as the uncontacted NAND's on gf180mcuD,
+draw with the rows as near as with the NAND's contact kept
 (`uncontacted_refusals_test`). *Rejected:* a declarative table of PDK formulas
 for when to take which construction (the same drift); retrying a failed lowering
 with another construction (several slow solves, ambiguous failures, no

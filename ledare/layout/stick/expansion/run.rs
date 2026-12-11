@@ -502,10 +502,14 @@ impl<'a> Expander<'a> {
         // Two rows' joins that face each other across the wire, of one kind
         // (a contact with a contact, a gate strap with a gate strap, never
         // one with the other) and in one group: aligned for one via over
-        // both, they share it unconditionally (below); else, each the
+        // both, they share it (below), but where a pair of them opens as a
+        // site (`promoted`, below); else, each the
         // other's nearest of its row, on one layer below the wire's and in no
         // brackets with a column, the construction catalogue joins them
         // (opposing.rs), the lowering choosing how.
+        if run.wire.is_some() {
+            self.find_escaping_once();
+        }
         let bracketed = |t: &Taken| {
             let (bracket, parts) = &run.items[t.item];
             *bracket && parts.iter().any(|p| matches!(p, Part::Column(_)))
@@ -525,14 +529,19 @@ impl<'a> Expander<'a> {
                 && upper.band != lower.band
                 && group_of(upper) == group_of(lower)
         };
-        // The joins of two that stand aligned, which are no candidates.
+        // The joins of two that stand aligned, which are no candidates but
+        // where a pair of them opens (below); and of each, the joins of the
+        // other row that it stands aligned with.
         let mut aligned: BTreeSet<usize> = BTreeSet::new();
+        let mut partners: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
         for (k, lower) in taken.iter().enumerate() {
             for (u, upper) in taken.iter().enumerate() {
                 if facing(lower, upper) && opposing::aligned(self.pdk, lower.contact, upper.contact)
                 {
                     aligned.insert(k);
                     aligned.insert(u);
+                    partners.entry(k).or_default().push(u);
+                    partners.entry(u).or_default().push(k);
                 }
             }
         }
@@ -558,6 +567,83 @@ impl<'a> Expander<'a> {
             })
             .map(|(_, t)| group_of(t))
             .collect();
+        // A wire of the two joins `k` and `u` alone, with no column, end,
+        // edge, pin or width, no statement that names their vias and no
+        // order that holds its run (`Expander::run_ordered`): the whole
+        // connection is the construction's, and the run makes nothing.
+        let alone_of = |k: usize, u: usize| match run.wire {
+            Some(wire) => {
+                taken.len() == 2
+                    && twice.is_empty()
+                    && run.to.is_empty()
+                    && self.variant.wire(wire).pin.is_none()
+                    && self.stated_width(&run.net, &wire_layer).is_none()
+                    && run
+                        .items
+                        .iter()
+                        .all(|(_, parts)| parts.iter().all(|p| matches!(p, Part::Set { .. })))
+                    && ![k, u].iter().any(|&j| self.names_via(wire, taken[j].range))
+                    && !self.run_ordered(wire)
+            }
+            None => false,
+        };
+        // Of two joins that stand aligned, each with the other alone, that
+        // could pair as any two do, the construction's name and whether it
+        // opens as a site rather than sharing one plain via
+        // (decisions/routing.md, "Two rows' contacts, or two rows' gate
+        // straps, that face each other on one wire are joined as the
+        // construction catalogue offers, ..."): where a pass opens it for
+        // its symmetry's sake (`opposing::Aligned`), unless one keeps it
+        // plain; where the statements ask its two vias two ways
+        // (`Expander::asks_apart`); or where another net's escape crowds
+        // the via (`Expander::crowded`) and the windows differ across, so
+        // that a via each, or one reached, may stand outside where they
+        // overlap, or the wire is the two alone, whose direct construction
+        // may join them on their own metal with no via. Uncrowded aligned
+        // pairs of one window keep one plain via, which their site's
+        // `aligned` would draw as well.
+        let mut promoted: Vec<(usize, usize)> = Vec::new();
+        let mut plain: Vec<(String, Option<String>)> = Vec::new();
+        if let Some(wire) = run.wire {
+            for (&k, us) in &partners {
+                let &[u] = us.as_slice() else { continue };
+                let lower = &taken[k];
+                let upper = &taken[u];
+                if lower.side != Some(Side::Up) || partners.get(&u).is_none_or(|ks| ks.len() != 1) {
+                    continue;
+                }
+                let via = format!("{name}/{}.via", upper.contact.name);
+                let site = format!("{name}/{}-{}", upper.contact.name, lower.contact.name);
+                let eligible = [k, u]
+                    .iter()
+                    .all(|&j| !in_brackets(j) && !rises.contains_key(&j))
+                    && !pin_groups.contains(&group_of(lower))
+                    && below_wire(lower)
+                    && layer_of(upper.contact) == layer_of(lower.contact)
+                    && !self.aligned.demote.contains(&site);
+                if !eligible {
+                    plain.push((via, None));
+                    continue;
+                }
+                let (w, v) = (window(lower.contact), window(upper.contact));
+                let opens = self.aligned.promote.contains(&site)
+                    || self.asks_apart(wire, lower.range, upper.range)
+                    || (self.crowded(lower, upper)
+                        && ((w.x0, w.x1) != (v.x0, v.x1) || alone_of(k, u)));
+                if opens {
+                    promoted.push((k, u));
+                } else {
+                    plain.push((via, Some(site)));
+                }
+            }
+            // A many-to-one aligned upper join's via, which no pair opens.
+            for (&u, ks) in &partners {
+                if taken[u].side == Some(Side::Down) && ks.len() != 1 {
+                    let via = format!("{name}/{}.via", taken[u].contact.name);
+                    plain.push((via, None));
+                }
+            }
+        }
         let mut candidates: Vec<(usize, usize, i64)> = Vec::new();
         if run.wire.is_some() {
             let free = |k: usize| {
@@ -566,6 +652,12 @@ impl<'a> Expander<'a> {
                     && !aligned.contains(&k)
                     && !pin_groups.contains(&group_of(&taken[k]))
             };
+            // An opened aligned pair is a candidate of its two joins alone,
+            // so that each is the other's nearest.
+            for &(k, u) in &promoted {
+                let apart = (middle(taken[u].contact) - middle(taken[k].contact)).abs();
+                candidates.push((k, u, apart));
+            }
             for (k, lower) in taken.iter().enumerate() {
                 if !free(k) || !below_wire(lower) {
                     continue;
@@ -583,28 +675,11 @@ impl<'a> Expander<'a> {
             }
         }
         let pairs = opposing::nearest(&candidates);
-        // A wire of the two joins alone, with no column, end, edge, pin or
-        // width, no statement that names their vias and no order that holds
-        // its run (`Expander::run_ordered`): the whole connection is the
-        // construction's, and the run makes nothing.
-        let alone = match (pairs.as_slice(), run.wire) {
-            ([(k, u)], Some(wire)) => {
-                taken.len() == 2
-                    && twice.is_empty()
-                    && run.to.is_empty()
-                    && self.variant.wire(wire).pin.is_none()
-                    && self.stated_width(&run.net, &wire_layer).is_none()
-                    && run
-                        .items
-                        .iter()
-                        .all(|(_, parts)| parts.iter().all(|p| matches!(p, Part::Set { .. })))
-                    && ![*k, *u]
-                        .iter()
-                        .any(|&j| self.names_via(wire, taken[j].range))
-                    && !self.run_ordered(wire)
-            }
+        let alone = match pairs.as_slice() {
+            [(k, u)] => alone_of(*k, *u),
             _ => false,
         };
+        self.aligned_plain.extend(plain);
         let family = if alone {
             constructions::DIRECT
         } else {
@@ -1866,6 +1941,7 @@ impl<'a> Expander<'a> {
                 ]
                 .into(),
                 words: words.clone(),
+                promoted: promoted.contains(&(lower, upper)),
             });
         }
         Some(Made {

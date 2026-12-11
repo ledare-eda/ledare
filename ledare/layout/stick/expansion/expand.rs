@@ -242,6 +242,34 @@ pub fn expand_freeing(
             return Err(unknown);
         }
     }
+    // Each pass opens the aligned pairs that the last one found a
+    // symmetry partner of, or keeps those plain that it found none for
+    // (opposing.rs, `Aligned`): each set only grows, so the passes end.
+    let mut aligned = opposing::Aligned::default();
+    loop {
+        match expand_pass(variant, rows, facts, free, &aligned) {
+            Pass::Done(result) => return result,
+            Pass::Again(more) => aligned.extend(more),
+        }
+    }
+}
+
+/// What a pass of the expansion ends in: its result, or the aligned pairs
+/// that another pass opens or keeps plain.
+enum Pass {
+    Done(Result<Expanded, Vec<Diagnostic>>),
+    Again(opposing::Aligned),
+}
+
+/// One pass of [`expand_freeing`], the aligned pairs that `aligned` names
+/// opened or kept plain.
+fn expand_pass(
+    variant: &Variant,
+    rows: &Rows,
+    facts: &Facts,
+    free: &Free,
+    aligned: &opposing::Aligned,
+) -> Pass {
     let placed = Placed::new(rows);
     let lines = Lines::new(variant);
     let mut expander = Expander {
@@ -255,6 +283,10 @@ pub fn expand_freeing(
         run_on: Vec::new(),
         opposing: Vec::new(),
         site_links: Vec::new(),
+        aligned,
+        aligned_more: opposing::Aligned::default(),
+        aligned_plain: BTreeMap::new(),
+        escaping: None,
         site_provenance: Vec::new(),
         constructions_made: Vec::new(),
         stations: BTreeMap::new(),
@@ -292,7 +324,7 @@ pub fn expand_freeing(
     };
     expander.find_stations();
     if !expander.diagnostics.is_empty() {
-        return Err(expander.diagnostics);
+        return Pass::Done(Err(expander.diagnostics));
     }
     for entry in entries(variant) {
         match entry {
@@ -308,7 +340,7 @@ pub fn expand_freeing(
     let upright = expander.upright_stands();
     expander.continue_upright(upright);
     if !expander.diagnostics.is_empty() {
-        return Err(expander.diagnostics);
+        return Pass::Done(Err(expander.diagnostics));
     }
     expander.orders();
     expander.feet_orders();
@@ -324,18 +356,21 @@ pub fn expand_freeing(
     let refused = !expander.diagnostics.is_empty();
     let mut written = expander.written();
     if !refused && !expander.diagnostics.is_empty() {
-        return Err(expander.diagnostics);
+        return Pass::Done(Err(expander.diagnostics));
     }
     // The pairs' constructions, once every statement that may name their
     // vias is written (opposing.rs).
     expander.constructions(&written.statements);
+    if !expander.aligned_more.is_empty() {
+        return Pass::Again(expander.aligned_more);
+    }
     expander.unpaired_passed(rows, &written.passed);
     expander.refuse_idle();
     if !expander.diagnostics.is_empty() {
         expander
             .diagnostics
             .sort_by_key(|d| (d.range.start, d.range.end));
-        return Err(expander.diagnostics);
+        return Pass::Done(Err(expander.diagnostics));
     }
     written.statements.extend(expander.alike());
     let frame_fills = expander.frame_fills();
@@ -355,7 +390,7 @@ pub fn expand_freeing(
         objects,
     ]
     .concat();
-    Ok(Expanded {
+    Pass::Done(Ok(Expanded {
         graph: MessageField::some(expander.graph),
         provenance,
         statements: written.statements,
@@ -384,7 +419,7 @@ pub fn expand_freeing(
             }),
         },
         ..Default::default()
-    })
+    }))
 }
 
 /// What the expansion expands, in the order of the text.
@@ -484,6 +519,20 @@ pub(crate) struct Expander<'a> {
     /// The points that the correspondences make each other's images, either
     /// a pair's join, which join the pairs' constructions into orbits.
     site_links: Vec<opposing::Link>,
+    /// The aligned pairs that this pass opens as sites or keeps on one
+    /// plain via whatever their triggers, by their constructions' names
+    /// ([`opposing::Aligned`]).
+    aligned: &'a opposing::Aligned,
+    /// Those that another pass opens or keeps plain, as this one's
+    /// constructions find them ([`Expander::constructions`]).
+    aligned_more: opposing::Aligned,
+    /// The shared via of each aligned pair that keeps it, by the via's
+    /// name: its construction's name where it could open as a site
+    /// (`run.rs`), else `None`.
+    aligned_plain: BTreeMap<String, Option<String>>,
+    /// The contacts and gate straps that the wires' joins take from rows of
+    /// transistors, found once a run needs them ([`opposing::Escaping`]).
+    escaping: Option<Vec<opposing::Escaping>>,
     /// The provenance of the sites' names, slots and items and of the
     /// fallbacks' items, in the order made.
     site_provenance: Vec<Origin>,

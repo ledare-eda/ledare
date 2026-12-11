@@ -25,7 +25,9 @@ structural tests, the joint-enumeration oracle
 `construction_qualification_test`
 ([decisions/routing.md](../internal/decisions/routing.md), "A site's writer
 instantiates it from the construction catalogue, ..."). Step 4a switches Stick's
-expansion to the catalogue ([Step 4a](#step-4a)).
+expansion to the catalogue ([Step 4a](#step-4a)). Step 5's first family opens
+aligned pairs where a trigger says one plain via may be wrong or crowded
+([Step 5, family 1](#step-5-family-1)).
 
 Stick diagrams state topology and design intent, while the lowering solves exact
 coordinates against a PDK's actual rules
@@ -971,6 +973,31 @@ statements.proto reserves `Statement`'s field 18, and lowering.proto
 of design intent and of a choice stay: `cuts = "one"`, `cuts = "two_x"` and
 `"two_y"`, `head_cuts = "one"`, `two_cuts` and `single_cuts`. No block's layout
 moves.
+
+## Step 5, family 1
+
+Step 5's first family (2026-12-11) opens the catalogue's `aligned` and
+`aligned_m1` where one plain via may be wrong or crowded
+([decisions/routing.md](../internal/decisions/routing.md), "Two rows' contacts,
+or two rows' gate straps, that face each other on one wire are joined as the
+construction catalogue offers, ..."). An aligned pair, each with the other
+alone, pairs as any two do where its joins' `cuts` or `no_end_pads` ask two
+vias, which the expansion refused as one via stated two ways, or where another
+net's escape into the gap stands within twice the escapes' pitch of the overlap
+and the windows differ across or the wire is the two alone; else it keeps one
+plain via. A symmetry partner of an opened pair opens with it, and a pair whose
+orbit can't open keeps its via, by another pass of the expansion
+(stick/expansion/opposing.rs, `Aligned`). No block's expansion or layout golden
+moves.
+
+Rows place a transistor's contacts and gate straps one escape wide across, so
+two aligned windows are one window today, and the partial-overlap trigger waits
+on wider windows (step 5's interval `access_lane`). Of one window, a crowded
+wire of the two alone joins them on metal 1 (`aligned_m1`, no via) on gf180mcuD,
+where MH0's strap of another net stands 790 nm off, and a `mirror_x` of two such
+wires, one crowded, opens both; `cuts` two ways open a site whose two vias the
+lowering finds no room for, its conflict naming them
+(`opposing_joins_tests.rs`).
 
 ## Decided
 
