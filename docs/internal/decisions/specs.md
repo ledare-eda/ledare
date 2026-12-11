@@ -3086,11 +3086,15 @@ again. The pool gate holds this: it lists each stage's file of simulations also
 by the digest of the file decoded with every name cleared
 (`unnamed_simulations_sha256`, ledare/spec/gate/gate.proto), and `compare`
 reports a file that differs only there apart and passes it, while any other
-difference of the file, or a name-only change against a listing without that
-digest, fails (docs/internal/simulations.md, "Comparing pools across commits").
-The StrongARM's decision threshold names its scans and the current DAC's
-transfer and transition their codes, and their pools compare with no request,
-plan or index that differs (proposals/looks.md, step 10). *Rejected:* a name in
+difference of the file fails. A base listed by an older tool has no such digest;
+the file's own digest there, of a base of no names, equal to the other listing's
+digest with names cleared passes too, and where neither listing has it, any
+difference fails; the older tool's `compare` refuses a listing with the new
+field, so a comparison with a listing of this tool uses this tool
+(docs/internal/simulations.md, "Comparing pools across commits"). The
+StrongARM's decision threshold names its scans and the current DAC's transfer
+and transition their codes, and their pools compare with no request, plan or
+index that differs (proposals/looks.md, step 10). *Rejected:* a name in
 `ledare.sim.Simulation` (the compile program's input, which would then have to
 leave it out of the request by a rule of its own, of every PDK's program); a
 name in the deck, as a comment (every request of a named simulation would

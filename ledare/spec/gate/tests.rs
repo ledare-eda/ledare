@@ -550,12 +550,38 @@ fn files_of_simulations_that_differ_only_in_names_pass_and_others_fail() {
     );
     let cmp = compare_listings(&before, &moved, &AllowIdentityChanges::none()).unwrap();
     assert!(!cmp.passed());
-    // A listing written before the unnamed digest can't tell a name apart.
-    let mut older = before.clone();
-    older.pools[0].stages[0].unnamed_simulations_sha256.clear();
-    let cmp = compare_listings(&older, &named, &AllowIdentityChanges::none()).unwrap();
-    assert!(!cmp.passed());
-    assert_eq!(cmp.compile_diffs.len(), 1);
+    // A listing written by a tool before the unnamed digest, as a base
+    // listed by main's: its text, without the field, reads, and its file of
+    // no names is the named file with names cleared, which passes, both
+    // ways round.
+    let older_of = |listing: &PoolListing| -> PoolListing {
+        let mut older = listing.clone();
+        older.pools[0].stages[0].unnamed_simulations_sha256.clear();
+        let text = format_listing(&older);
+        assert!(!text.contains("unnamed_simulations_sha256"), "{text}");
+        parse_listing(&text).expect("an older listing reads")
+    };
+    let older = older_of(&before);
+    for (b, a, what) in [(&older, &named, "named"), (&named, &older, "unnamed")] {
+        let cmp = compare_listings(b, a, &AllowIdentityChanges::none()).unwrap();
+        assert!(cmp.passed(), "{what}: {}", cmp.format_report());
+        assert_eq!(cmp.name_diffs.len(), 1, "{what}");
+        assert!(cmp.compile_diffs.is_empty(), "{what}");
+    }
+    // Another difference still fails against an older listing, and so does
+    // a rename against an older listing of a named file, whose own digest
+    // isn't of a file of no names, and any change where neither listing has
+    // the digest.
+    for (b, a, what) in [
+        (older.clone(), moved.clone(), "moved"),
+        (older_of(&named), renamed.clone(), "renamed"),
+        (older.clone(), older_of(&named), "neither"),
+    ] {
+        let cmp = compare_listings(&b, &a, &AllowIdentityChanges::none()).unwrap();
+        assert!(!cmp.passed(), "{what}");
+        assert!(cmp.name_diffs.is_empty(), "{what}");
+        assert_eq!(cmp.compile_diffs.len(), 1, "{what}");
+    }
     // A file that isn't one of simulations, here a field cut short, is
     // refused, not hashed as one.
     assert!(

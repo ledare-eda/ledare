@@ -277,9 +277,19 @@ fails. It exits 0 only when the listings match, or differ only in their files'
 simulations' names, or when only pool-wide identity changes, and plans that
 differ only where they bind the changed identity, occurred in pool kinds
 explicitly permitted by `--allow-identity-changes=<scope>`; a plan that binds
-another identity while its pool's identity stays fails. A name-only change
-compared against a listing written before `unnamed_simulations_sha256` fails;
-list the base again with the current tool:
+another identity while its pool's identity stays fails.
+
+A listing that a tool before `unnamed_simulations_sha256` wrote, as a base
+listed in a checkout of an older commit, has no such digest. Where one of the
+two listings lacks it, `compare` passes a file of simulations as changed only in
+its names where that listing's own digest of the file is the other's digest with
+names cleared, so a base of no names, listed by the older tool, and a branch
+that names its simulations pass; where neither has it, any difference of the
+file fails. The older tool's `compare` refuses a listing that holds the new
+field, so compare with this tool, or a later one, any two listings of which
+either was written by it.
+
+The scopes of `--allow-identity-changes`:
 
 - `--allow-identity-changes=spec` permits `spec_simulations` pools (step 3 of
   [measurement_api.md](../proposals/done/measurement_api.md#the-steps), where

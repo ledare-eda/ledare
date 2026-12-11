@@ -1982,6 +1982,28 @@ impl Comparison {
     }
 }
 
+/// Whether the files of simulations of `before` and `after`, one stage of a
+/// pool in two listings, are one with their simulations' names cleared,
+/// which no compile program reads: their `unnamed_simulations_sha256` are
+/// equal; or one listing, written by a tool before that digest, has none,
+/// and its file's own digest is the other's with names cleared, its file
+/// being the other's with no name, as a base of no names is listed by an
+/// older tool. Where neither listing has the digest, nothing tells a name
+/// apart, and they aren't.
+fn only_names_differ(before: &Stage, after: &Stage) -> bool {
+    let (b_raw, b_unnamed) = (
+        &before.simulations_sha256,
+        &before.unnamed_simulations_sha256,
+    );
+    let (a_raw, a_unnamed) = (&after.simulations_sha256, &after.unnamed_simulations_sha256);
+    match (b_unnamed.is_empty(), a_unnamed.is_empty()) {
+        (false, false) => b_unnamed == a_unnamed,
+        (true, false) => !b_raw.is_empty() && b_raw == a_unnamed,
+        (false, true) => !a_raw.is_empty() && a_raw == b_unnamed,
+        (true, true) => false,
+    }
+}
+
 /// Validates and compares `before` and `after` listings deterministically.
 /// Refuses empty listings, pools with no stages, unspecified pool kinds, or
 /// pools whose stages disagree on `Preparation.identity`.
@@ -2103,10 +2125,7 @@ pub fn compare_listings(
                     format!("{label} stage_{stage_num}: its {what} {b_value:?} -> {a_value:?}");
                 // Files of simulations that are one with their names cleared
                 // differ only in what no compile program reads.
-                if what == "simulations"
-                    && !b_stage.unnamed_simulations_sha256.is_empty()
-                    && b_stage.unnamed_simulations_sha256 == a_stage.unnamed_simulations_sha256
-                {
+                if what == "simulations" && only_names_differ(b_stage, a_stage) {
                     cmp.name_diffs.push(said);
                 } else {
                     cmp.compile_diffs.push(said);
