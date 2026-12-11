@@ -2804,46 +2804,50 @@ the next seed's setup's, fails it as before, as does one in a completed
 analysis's bounds, and one on the output stream, which has no order with the
 error stream's statements (the aborts that the step's fixtures ran printed none
 there). A model's error that ngspice prints within an analysis that then aborts
-of one of the three is its own so, and recorded with it, in its words, its call
-failing at its condition: a resistor's temperature expression that found no
-vector at 100 °C ("Error: no such vector inf"), beside an unrelated node that a
-current source charges alone (`op aborted 103`), was recorded so in the step's
-second review, where the expression alone failed the session of an `op` that
-completed. ngspice states no model's error apart from the analysis's outcome; a
-patch that did would reach each device's setup and evaluation, for a case of two
-faults at one condition. A record's words, and a failure's, lead with ngspice's
-specific lines, each by which it reported an error, a fatal one too ("Fatal
-error: ..."), then its warnings, its reason (`doAnalyses: ...`) and its words
-that it didn't complete the analysis (`Ran::words`). ngspice exits by its last
-analysis's `sim_status`: where that one aborted, 1, after its words of a batch
-that ran nothing ("Error: incomplete or empty netlist ... no simulations run!",
-src/main.c, `record::UNFINISHED_EXIT`), which are the abort's; any other exit
-that isn't 0, and 0 where the last aborted, fail it. Every analysis after the
-first that ngspice aborted in a reading of the circuit is recorded as having
-followed it, in its words, whatever ngspice states of it, and so is each capture
-after it in that reading (`record::recorded`); a later seed's `mc_source` reads
-the circuit again, so its analyses stand. Each plot of the request is written: a
-completed analysis's as ever; a failed analysis's or capture's with the rows
-that ngspice wrote and the mark of what became of it
-(`waveforms_write::FAILED_KEY`, `aborted` or `failed after`), its file's
-structure and payload checked first (`Header::stored`), so that a file cut short
-fails whatever its header names, and held to its table as any plot is where it
-is of the analysis's kind; and, where it counts as not written, its table
-exactly, its sweep first, of no rows, marked: ngspice opened no file of it and
-said, within its bounds, that its write found nothing to write, as of an
-operating point that it didn't find, or the file's header names another kind of
-plot, the constants that a `write` writes where no analysis's plot exists, as of
-a noise analysis whose operating point failed, after a `setplot` that found no
-plot, or holds no points, as a plain write of a transient whose operating point
-failed. A plot that is missing otherwise fails the session, as a `write` that
-couldn't open its file. The session's result records each failed analysis and
-capture, in the deck's order (session.proto, `SessionResult.failed`): its plots,
-by their files' names as the index gives them, whether it aborted or followed an
-abort, and then the abort's plots, ngspice's words of the abort, of its start to
-its outcome, each once, and the tail of the log. The step's fixtures, with the
-pinned ngspice: a transient whose step falls too small writes the points that it
-stored (`tran aborted 106`); an operating point that isn't found, alone or a
-merged session's member, as after layout, writes nothing and says "Error during
+of one of the three is its own so, and fails no session, its call failing at its
+condition: the first abort of a reading of the circuit keeps it in its words,
+and a later analysis of that reading, recorded as having followed the first
+(`record::recorded`), carries the first's words and the log's tail, where it may
+be cut off. A resistor's temperature expression that found no vector at 100 °C
+("Error: no such vector inf"), beside an unrelated node that a current source
+charges alone (`op aborted 103`), was recorded so, the error in the first
+abort's words, in the step's second review, where the expression alone failed
+the session of an `op` that completed. ngspice states no model's error apart
+from the analysis's outcome; a patch that did would reach each device's setup
+and evaluation, for a case of two faults at one condition. A record's words, and
+a failure's, lead with ngspice's specific lines, each by which it reported an
+error, a fatal one too ("Fatal error: ..."), then its warnings, its reason
+(`doAnalyses: ...`) and its words that it didn't complete the analysis
+(`Ran::words`). ngspice exits by its last analysis's `sim_status`: where that
+one aborted, 1, after its words of a batch that ran nothing ("Error: incomplete
+or empty netlist ... no simulations run!", src/main.c,
+`record::UNFINISHED_EXIT`), which are the abort's; any other exit that isn't 0,
+and 0 where the last aborted, fail it. Every analysis after the first that
+ngspice aborted in a reading of the circuit is recorded as having followed it,
+in its words, whatever ngspice states of it, and so is each capture after it in
+that reading (`record::recorded`); a later seed's `mc_source` reads the circuit
+again, so its analyses stand. Each plot of the request is written: a completed
+analysis's as ever; a failed analysis's or capture's with the rows that ngspice
+wrote and the mark of what became of it (`waveforms_write::FAILED_KEY`,
+`aborted` or `failed after`), its file's structure and payload checked first
+(`Header::stored`), so that a file cut short fails whatever its header names,
+and held to its table as any plot is where it is of the analysis's kind; and,
+where it counts as not written, its table exactly, its sweep first, of no rows,
+marked: ngspice opened no file of it and said, within its bounds, that its write
+found nothing to write, as of an operating point that it didn't find, or the
+file's header names another kind of plot, the constants that a `write` writes
+where no analysis's plot exists, as of a noise analysis whose operating point
+failed, after a `setplot` that found no plot, or holds no points, as a plain
+write of a transient whose operating point failed. A plot that is missing
+otherwise fails the session, as a `write` that couldn't open its file. The
+session's result records each failed analysis and capture, in the deck's order
+(session.proto, `SessionResult.failed`): its plots, by their files' names as the
+index gives them, whether it aborted or followed an abort, and then the abort's
+plots, ngspice's words of the abort, of its start to its outcome, each once, and
+the tail of the log. The step's fixtures, with the pinned ngspice: a transient
+whose step falls too small writes the points that it stored
+(`tran aborted 106`); an operating point that isn't found, alone or a merged
+session's member, as after layout, writes nothing and says "Error during
 'write': no writable vector found." (`op aborted 103`); a DC sweep whose point
 doesn't converge writes the points before it (`dc aborted 103`); an AC or noise
 analysis whose operating point fails writes the constants' plot

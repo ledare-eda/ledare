@@ -675,14 +675,17 @@ data out of a session that failed.
   `write`'s words that it found nothing to write; any other error line, among
   its output commands too, fails the action. A model's error that ngspice prints
   within an analysis that then aborts of one of the recorded errors falls within
-  those bounds and is recorded with the abort, in its words, so that its call
-  fails at its condition: ngspice states no model's error apart from the
-  analysis's outcome, and telling them apart would reach each device's setup and
-  evaluation for a case of two faults at one condition. What lies outside, the
-  capture, its listing, a read-back, a reload, and the next seed's setup, is
-  scanned as today. ngspice exits with its last analysis's status, so where the
-  last analysis is a recorded abort a normal exit with that status is its, and
-  no fault.
+  those bounds and fails no session, so that its call fails at its condition:
+  the first abort of a reading of the circuit keeps it in its record's words,
+  and a later analysis of that reading, which is recorded as having followed the
+  first, carries the first's words and the log's tail, where the error may be
+  cut off. ngspice states no model's error apart from the analysis's outcome,
+  and telling them apart would reach each device's setup and evaluation for a
+  case of two faults at one condition. What lies outside, the capture, its
+  listing, a read-back, a reload, and the next seed's setup, is scanned as
+  today. ngspice exits with its last analysis's status, so where the last
+  analysis is a recorded abort a normal exit with that status is its, and no
+  fault.
 - **What an aborted analysis leaves of its plots.** Its `write` runs on whatever
   plot ngspice then holds. Of a recorded abort a plot counts as not written only
   where the kernel can tell that there was none to write: ngspice opened no file
