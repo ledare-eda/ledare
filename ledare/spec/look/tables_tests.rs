@@ -1894,6 +1894,8 @@ fn a_breaks_two_runs_keep_their_own_outcomes() {
             ("shunt", 0, "failed after", None),
         ]
     );
+    // Each run's 0.1 Hz lies before the row at or before the window's
+    // start, so each plot keeps one row fewer than it stored.
     let hertz = Some(Window {
         start: 5.0,
         stop: 500.0,
@@ -1902,8 +1904,8 @@ fn a_breaks_two_runs_keep_their_own_outcomes() {
     assert_eq!(
         broken_rows(
             "broken_shunt",
-            Some(ac_run(&[1.0, 10.0, 100.0, 1000.0])),
-            Some(ac_run(&[1.0, 10.0])),
+            Some(ac_run(&[0.1, 1.0, 10.0, 100.0, 1000.0])),
+            Some(ac_run(&[0.1, 1.0, 10.0])),
             vec![failed("0_0_shunt.arrow", Fate::Aborted)],
             &out,
             hertz,

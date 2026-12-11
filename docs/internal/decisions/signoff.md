@@ -783,14 +783,14 @@ readings action records the failure's words in place of the calibration and
 still writes the spec's declarations and the netlist (symmetry_readings.proto's
 `failed`, signoff/measure/symmetry_readings.rs's `written`), and its report's
 action fails with a RuntimeError where it reads the calibration
-(signoff/symmetry/calibration.rs's and symmetry_readings.py's `calibrated`). So
-one failed entry stops no other's reading, and a look reads what was stored.
-*Rejected:* an empty or partial report where the check fails (a test would read
-it as a pass); failing the action for what the reports say today (a test's
-failure would become the build's, and the electromigration report would lose
-what it measured beside current with no way out); a failed simulation recorded
-as the check's error in its report (the check couldn't run, and a report of a
-check that ran in part would read as one that judged the block).
+(signoff/symmetry/calibration.rs's `calibrated` and symmetry_readings.py's
+`_calibration`). So one failed entry stops no other's reading, and a look reads
+what was stored. *Rejected:* an empty or partial report where the check fails (a
+test would read it as a pass); failing the action for what the reports say today
+(a test's failure would become the build's, and the electromigration report
+would lose what it measured beside current with no way out); a failed simulation
+recorded as the check's error in its report (the check couldn't run, and a
+report of a check that ran in part would read as one that judged the block).
 
 **A report says what ran and what it left out, as a hazard's answer names it.**
 DRC's says each deck that drc configures, with the options that it runs with and
