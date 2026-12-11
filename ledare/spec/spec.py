@@ -909,8 +909,11 @@ def sigma(values: Iterable[Quantity]) -> Estimate:
 
     The samples are quantities, and it is of their values in one unit,
     their normative unit (`normative`), and in that unit's differences
-    (`difference_unit`): a spread of gains in V/V is in V/V, and a spread of
-    temperatures in degC is in K. A sample in dB or a level raises, as the
+    (`difference_unit`): a spread of voltages in mV is in V, a spread of
+    gains in V/V is in 1, as like units cancel, and a spread of temperatures
+    in degC is in K. A report records it in its limit's unit, as any value,
+    so that a spread of gains held to a limit in V/V is recorded in V/V, its
+    figure unconverted. A sample in dB or a level raises, as the
     standard deviation is a difference's spread and they compose by ratio,
     and so does a number, as nothing would state its unit. The expectation
     core computes it (ledare/spec/statistics.rs), as numpy and scipy did, of

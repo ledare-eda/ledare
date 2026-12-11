@@ -266,12 +266,16 @@ quantity in `1` today and still does. So `sigma` of the voltage divider's ratio
 of two voltages takes its samples as quantities, as today, and a conversion
 below takes a number or a dimensionless quantity alike. A unit keeps the text
 that it was written or computed in, so a gain's field, its limit and its report
-still say `V/V`, and a reader sees what was divided. The text means nothing
-more, as `%` means 0.01 and nothing more: no rule reads it. Only the dimension
-changes: `V*(V/V)` is of `V`'s, `Cf / (Cs + Cf)` multiplies a gain, and each
-workaround above is a product or quotient by 1 that its spec may drop. The
-current mirror's and the voltage divider's targets keep theirs, which states the
-unit that their reports record, `A/A` and `V/V`.
+still say `V/V`, and a reader sees what was divided. The text means nothing more
+to a spec, as `%` means 0.01 and nothing more: no spec's computation or
+acceptance infers amplitude or power from a unit's spelling. Only a figure's
+placement on an axis in dB reads it, as a measurement type's plot draws a gain
+in `V/V` at 20 log10 and one in `W/W` at 10 log10, and a type's figure has no
+other word for which a gain is. Only the dimension changes: `V*(V/V)` is of
+`V`'s, `Cf / (Cs + Cf)` multiplies a gain, and each workaround above is a
+product or quotient by 1 that its spec may drop. The current mirror's and the
+voltage divider's targets keep theirs, which states the unit that their reports
+record, `A/A` and `V/V`.
 
 `%` and `ppm` stay what they are, scales of `1`: `q("5 %")` is 0.05 wherever it
 stands, and `1 %/mm` is `0.01/mm`.

@@ -2300,9 +2300,12 @@ impl Filler<'_> {
                     line_unit(&measurements)
                 };
                 // Of a line that converts its field to dB, the ratio that the
-                // conversion names, whatever the field's unit.
-                let judged_unit =
-                    self.judged_dimension(test, found, conditions, &expected, &outcomes);
+                // conversion names, whatever the field's unit; of a line that
+                // judges a field, as it is or so converted, the unit that its
+                // type states it in, which a figure in dB reads the ratio of.
+                let field_unit = self
+                    .judged_dimension(test, found, conditions, &expected, &outcomes)
+                    .unwrap_or_default();
                 let decibels = expectation_of(test, found)
                     .and_then(|e| crate::results_html::judged_decibels(&e));
                 // Of a spread by ratio, the ratio that its members say, or
@@ -2316,10 +2319,6 @@ impl Filler<'_> {
                         decibels
                             .or_else(|| expectation.and_then(|e| aliased_decibels(spec_test, e))),
                     ),
-                };
-                let converted_from = match decibels {
-                    Some(_) => judged_unit.clone().unwrap_or_default(),
-                    None => String::new(),
                 };
                 let mut cells: Vec<proto::Cell> = (0..conditions.len())
                     .map(|i| {
@@ -2642,7 +2641,7 @@ impl Filler<'_> {
                             .collect::<Vec<_>>()
                             .join(","),
                     },
-                    converted_from,
+                    field_unit,
                     ..Default::default()
                 });
                 let found = expectation.and_then(|e| {

@@ -315,6 +315,12 @@ mod places {
         near(field_figure(40.0, amplitude, "V/V", "V/V"), 100.0);
         near(field_figure(20.0, power, "V/V", "V/V"), 100.0);
         near(field_figure(40.0, amplitude, "mV/V", "mV/V"), 100_000.0);
+        // On a linear axis in another spelling of the field's dimension, the
+        // ratio that the conversion names, in the axis's unit: 40 dB of a
+        // gain's amplitude is 100 on an axis in W/W too.
+        near(field_figure(40.0, amplitude, "V/V", "W/W"), 100.0);
+        near(field_figure(20.0, power, "V/V", "W/W"), 100.0);
+        near(field_figure(40.0, amplitude, "W/W", "%"), 10_000.0);
         // Of a field whose unit has no level, the ratio of the conversion.
         near(field_figure(20.0, amplitude, "1", "%"), 1000.0);
         near(field_figure(20.0, power, "F/F", "F/F"), 100.0);
@@ -322,6 +328,56 @@ mod places {
         // a field of no unit that the line knows.
         assert_eq!(field_figure(20.0, amplitude, "1", "dB"), None);
         assert_eq!(field_figure(20.0, amplitude, "", "dB"), None);
+    }
+
+    #[test]
+    fn a_bare_limit_of_no_dimension_stands_on_a_db_axis_where_the_fields_figure_would() {
+        // A gain in V/V that its type draws on an axis in dB, at 20 log10,
+        // held as it is to a least of 100, which a limit may write in V/V,
+        // W/W or %, as like units cancel: each stands at 40 dB, as the
+        // field's spelling says, and on an axis in the field's own unit at
+        // 100.
+        let mut gain = call(0, "dB");
+        gain.measure = "response".into();
+        let figure = gain.figure.as_option_mut().expect("a figure");
+        figure.fields[0].field = "gain".into();
+        figure.panels.push(Panel {
+            x: MessageField::some(Axis {
+                label: "gain".into(),
+                unit: "V/V".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        figure.fields.push(FieldPlace {
+            field: "gain".into(),
+            panel: 1,
+            axis: EnumValue::from(Side::X),
+            ..Default::default()
+        });
+        let found = places(&proto::Results {
+            figures: vec![gain],
+            ..Default::default()
+        });
+        for (limit, unit) in [(100.0, "V/V"), (100.0, "W/W"), (10_000.0, "%")] {
+            let line = proto::Line {
+                test: "t".into(),
+                unit: unit.into(),
+                field_unit: "V/V".into(),
+                cells: vec![proto::Cell {
+                    condition: 0,
+                    measured: true,
+                    low: Some(limit),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            };
+            let cells =
+                field_limits(&line, unit, &found, "response", "gain", None).expect("limits");
+            let low = |place: usize| cells[0][place].2.expect("a bound");
+            assert!((low(0) - 40.0).abs() < 1e-12, "{unit}: {}", low(0));
+            assert!((low(1) - 100.0).abs() < 1e-12, "{unit}: {}", low(1));
+        }
     }
 
     #[test]
