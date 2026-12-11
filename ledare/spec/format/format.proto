@@ -660,8 +660,10 @@ message Derived {
   bool greatest = 5;
   bool least = 6;
   bool peak_to_peak = 7;
-  // Of `greatest`, `least` or `peak_to_peak`, a reduction over the test's
-  // conditions in place of a collection's, as Expectation's.
+  bool greatest_to_least_ratio = 10;
+  // Of `greatest`, `least`, `peak_to_peak` or `greatest_to_least_ratio`, a
+  // reduction over the test's conditions in place of a collection's, as
+  // Expectation's.
   AxisNames over = 8;
   AxisNames per = 9;
 }
@@ -705,7 +707,7 @@ message Expectation {
   // across a collection's elements, read at each element and added in the
   // collection's order, a map's keys sorted by their code points, as a
   // Python spec adds a comprehension's. None of `each`, `every`, `greatest`,
-  // `least` or `peak_to_peak` is set beside it.
+  // `least`, `peak_to_peak` or `greatest_to_least_ratio` is set beside it.
   bool sum = 15;
   // Whether the value is the greatest of several figures, one measurement:
   // `greatest(abs(cycles.cycles[1:].kickback))`, of `sum`'s operands; its
@@ -723,13 +725,21 @@ message Expectation {
   // `K` of `degC`, `dB` of a level); its report records the two members that
   // set it (`CollectionReduction`), or the first NaN member.
   bool peak_to_peak = 18;
-  // Of `greatest`, `least` or `peak_to_peak`, a reduction over the test's
-  // conditions in place of a collection's: the axes that it collapses,
-  // `over`, at least one, and those that it keeps, `per`, unset where it
-  // keeps none, `peak_to_peak(op.currents["VDD"], over = "temperature", per
-  // = ["corner", "supply"])`. Its value is then a figure at each condition,
-  // which reads across no collection, and the conditions alike in every
-  // axis of `per` form a group, which gives one value.
+  // Whether the value is the greatest over the least of several figures, one
+  // measurement: `greatest_to_least_ratio(each_output.currents)`, of `sum`'s
+  // operands; of linear figures their quotient, in the quotient of their
+  // unit by itself, and of figures in dB or of levels the greatest less the
+  // least, in dB; its report records the two members that set it
+  // (`CollectionReduction`).
+  bool greatest_to_least_ratio = 21;
+  // Of `greatest`, `least`, `peak_to_peak` or `greatest_to_least_ratio`, a
+  // reduction over the test's conditions in place of a collection's: the
+  // axes that it collapses, `over`, at least one, and those that it keeps,
+  // `per`, unset where it keeps none, `peak_to_peak(op.currents["VDD"], over
+  // = "temperature", per = ["corner", "supply"])`. Its value is then a
+  // figure at each condition, which reads across no collection, and the
+  // conditions alike in every axis of `per` form a group, which gives one
+  // value.
   AxisNames over = 19;
   AxisNames per = 20;
   // The figures of `each` written as a dict in the file,

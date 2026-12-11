@@ -311,6 +311,18 @@ fn collection_reduction_writes_enum_and_explicit_optional_strings_including_empt
                 }),
                 ..Default::default()
             },
+            Measurement {
+                test: "test_spread".to_owned(),
+                label: "ratio".to_owned(),
+                collection_reduction: MessageField::some(CollectionReduction {
+                    kind: EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO),
+                    count: 4,
+                    greatest: Some("outc".to_owned()),
+                    least: Some("outa".to_owned()),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
         ],
         ..Default::default()
     };
@@ -333,6 +345,16 @@ measurements {
     kind: GREATEST
     count: 2
     nan: "1"
+  }
+}
+measurements {
+  test: "test_spread"
+  label: "ratio"
+  collection_reduction {
+    kind: GREATEST_TO_LEAST_RATIO
+    count: 4
+    greatest: "outc"
+    least: "outa"
   }
 }
 "#

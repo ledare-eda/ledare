@@ -187,6 +187,15 @@ class DatasheetTest(unittest.TestCase):
             "| delay | delay | 44 ps, the peak-to-peak of 4, NaN at [outb] (≤ 100 ps; ",
             datasheet.render([report]),
         )
+        worst.collection_reduction.Clear()
+        worst.collection_reduction.kind = measurement_pb2.GREATEST_TO_LEAST_RATIO
+        worst.collection_reduction.count = 4
+        worst.collection_reduction.least = "outa"
+        worst.collection_reduction.greatest = "outc"
+        self.assertIn(
+            "| delay | delay | 44 ps, the greatest-to-least ratio of 4, [outa] to [outc] (≤ 100 ps; ",
+            datasheet.render([report]),
+        )
 
     def test_a_reduction_over_conditions_counts_its_groups(self) -> None:
         # Of an expectation held at groups of its test's conditions, its

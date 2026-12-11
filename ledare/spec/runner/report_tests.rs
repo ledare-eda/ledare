@@ -8771,3 +8771,426 @@ fn a_key_that_some_conditions_lack_keeps_its_records_unit() {
             .all(|m| m.unit == "mV" && m.typed_unit == "mV")
     );
 }
+
+// ---------------------------------------------------------------------------
+// A spread by ratio, `greatest_to_least_ratio(...)` (decibels_and_ratios.md,
+// step 6): the greatest over the least, beside `peak_to_peak`.
+// ---------------------------------------------------------------------------
+
+/// The proposal's worked example: a gain over temperature at each corner
+/// and supply, held to 0.1 dB, its expectations `expect`.
+fn gain_over_temperature(derived: &str, expect: &str) -> String {
+    format!(
+        r#"
+        "response": test(
+            conditions = corners("tt", "ss") * temperatures(-40, 27, 125) * supplies(1.0),
+            measures = [gain := bench().gain],
+            derived = [{derived}],
+            expect = [{expect}],
+        ),
+"#
+    )
+}
+
+/// The gains of `gain_over_temperature`'s calls: tt's from 10.012 at
+/// -40 °C to 10.000 at 125 °C, ss's from 10.0 to 10.2.
+fn gains_over_temperature() -> BTreeMap<String, f64> {
+    [10.012, 10.006, 10.000, 10.0, 10.1, 10.2]
+        .into_iter()
+        .enumerate()
+        .map(|(index, gain)| (format!("response/{index}/gain/0"), gain))
+        .collect()
+}
+
+#[test]
+fn a_gains_variation_over_temperature_records_its_ratio_in_db_and_two_temperatures() {
+    // The worked example: a gain from 10.000 to 10.012 varies by 0.0104 dB,
+    // under 0.1 dB, and its record names the two temperatures that set it.
+    // The mistaken spelling, amplitude_db of the peak-to-peak, records the
+    // dB of a difference, -38.4 dB, which passes any limit above it.
+    let tests = gain_over_temperature(
+        r#"spread := peak_to_peak(gain.gain, over = "temperature", per = ["corner", "supply"])"#,
+        r#"
+                at_most(
+                    greatest_to_least_ratio(amplitude_db(gain.gain), over = "temperature", per = ["corner", "supply"]),
+                    q("0.1 dB"),
+                    label = "gain_variation",
+                ),
+                at_most(amplitude_db(spread), q("0.1 dB"), label = "mistaken"),
+            "#,
+    );
+    assert_eq!(checker_diagnostics(&tests), Vec::<String>::new());
+    let pool = pool();
+    let found = simple_report(&tests, &extracted(&pool, &gains_over_temperature()));
+    assert_eq!(found.errors, Vec::new());
+    let variation = labelled(&found, "gain_variation");
+    let words: Vec<(String, &str, bool)> = variation
+        .iter()
+        .map(|m| (format!("{:.4}", m.value), m.unit.as_str(), m.passed))
+        .collect();
+    // ss's gain varies by 2 %, 0.172 dB, over the limit.
+    assert_eq!(
+        words,
+        [
+            ("0.0104".to_string(), "dB", true),
+            ("0.1720".to_string(), "dB", false)
+        ]
+    );
+    assert!((variation[0].value - 20.0 * (10.012_f64 / 10.0).log10()).abs() < 1e-12);
+    // Its record: a reduction of its own kind, in dB of members in dB, and
+    // the members at -40 °C and 125 °C that set it.
+    let group = variation[0].group.as_option().expect("a group's");
+    assert_eq!(group.kept, ["corner", "supply"]);
+    let [reduction] = group.reductions.as_slice() else {
+        panic!("one reduction: {:?}", group.reductions);
+    };
+    assert_eq!(
+        reduction.kind,
+        EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO)
+    );
+    assert_eq!(
+        (reduction.unit.as_str(), reduction.member_unit.as_str()),
+        ("dB", "dB")
+    );
+    assert_eq!(reduction.value, variation[0].value);
+    assert_eq!(
+        (reduction.greatest, reduction.least, reduction.nan),
+        (Some(0), Some(2), None)
+    );
+    let temperature = |position: Option<i32>| {
+        let member =
+            &reduction.members[usize::try_from(position.expect("set")).expect("a position")];
+        member.point.temperature.as_option().cloned()
+    };
+    assert_eq!(temperature(reduction.greatest), Some(q(-40.0, "degC")));
+    assert_eq!(temperature(reduction.least), Some(q(125.0, "degC")));
+    assert_eq!(
+        reading::words::describe_group(group, 2),
+        [
+            "at each corner and supply (2 groups)",
+            "the greatest-to-least ratio over 3 points of temperature"
+        ]
+    );
+    let mistaken = labelled(&found, "mistaken");
+    assert_eq!(format!("{:.1}", mistaken[0].value), "-38.4");
+    assert!(mistaken[0].passed);
+}
+
+#[test]
+fn a_spread_by_ratio_across_a_collection_records_the_two_members_that_set_it() {
+    // At the first condition, a gain of 3: levels ibias 1.5 V, ref 0.75 V
+    // and tail 3 V; fractions 0.5 and 1.
+    let pool = pool();
+    let found = simple_report(
+        &TESTS.replace(
+            r#"at_least(gain.gain, q("2 V/V"), label = "gain"),"#,
+            concat!(
+                r#"at_most(greatest_to_least_ratio(gain.levels), q("5 V/V"), label = "levels"),"#,
+                "\n",
+                r#"at_most(greatest_to_least_ratio(to(gain.levels, "dBV")), q("13 dB"), label = "levels_db"),"#,
+                "\n",
+                r#"at_most(greatest_to_least_ratio(gain.fractions), q("3 1"), label = "fractions"),"#,
+                "\n",
+                r#"at_most(greatest_to_least_ratio(exp(gain.fractions)), q("2 1"), label = "numbers"),"#,
+                "\n",
+            ),
+        ),
+        &extracted(&pool, &gains()),
+    );
+    assert_eq!(found.errors, Vec::new());
+    let first_of = |label: &str| labelled(&found, label)[0];
+    let record = |greatest: &str, least: &str, count: i32| CollectionReduction {
+        kind: EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO),
+        count,
+        greatest: Some(greatest.to_string()),
+        least: Some(least.to_string()),
+        ..Default::default()
+    };
+    // Linear members: their quotient, in the quotient of their unit by
+    // itself.
+    let levels = first_of("levels");
+    assert_eq!((levels.value, levels.unit.as_str()), (4.0, "V/V"));
+    assert_eq!(
+        levels.collection_reduction.as_option(),
+        Some(&record("tail", "ref", 3))
+    );
+    // Levels: the greatest less the least, in dB.
+    let levels_db = first_of("levels_db");
+    assert!((levels_db.value - 20.0 * 4f64.log10()).abs() < 1e-12);
+    assert_eq!(levels_db.unit, "dB");
+    assert_eq!(
+        levels_db.collection_reduction.as_option(),
+        Some(&record("tail", "ref", 3))
+    );
+    // Of `1`, `1`; of numbers, a number.
+    let fractions = first_of("fractions");
+    assert_eq!((fractions.value, fractions.unit.as_str()), (2.0, "1"));
+    assert_eq!(
+        fractions.collection_reduction.as_option(),
+        Some(&record("1", "0", 2))
+    );
+    let numbers = first_of("numbers");
+    assert!((numbers.value - 0.5f64.exp()).abs() < 1e-12);
+    assert_eq!(
+        reading::words::describe_value(levels),
+        "4 V/V (the greatest-to-least ratio of 3, [ref] to [tail])"
+    );
+}
+
+#[test]
+fn a_spread_by_ratio_refuses_each_member_that_it_takes_no_ratio_of() {
+    // A test a refusal, each of one condition, at a gain of 1: errors of 1,
+    // 2 and 3 V; levels ibias 0.5 V, ref 0.25 V and tail 1 V.
+    let refusals = [
+        // Of currents -1 mA and -3 mA the greatest over the least would be
+        // 1/3, under any limit of a spread.
+        (
+            "negative",
+            r#"greatest_to_least_ratio(-gain.errors)"#,
+            "greatest_to_least_ratio(...)'s figure of 0 is -1 V, which isn't positive: of linear figures greatest_to_least_ratio(...) takes positive ones alone, as the greatest over the least of -2 mA and -1 mA would be 0.5, under any limit of a spread; write greatest_to_least_ratio(abs(...)) where their magnitudes are meant",
+        ),
+        (
+            "zero",
+            r#"greatest_to_least_ratio(gain.errors - q("1 V"))"#,
+            "greatest_to_least_ratio(...)'s figure of 0 is 0 V, which isn't positive: of linear figures greatest_to_least_ratio(...) takes positive ones alone, as the greatest over 0 has no value",
+        ),
+        // A ratio of 0, converted.
+        (
+            "none",
+            r#"greatest_to_least_ratio(amplitude_db((gain.errors - q("1 V")) / q("1 V")))"#,
+            "greatest_to_least_ratio(...)'s figure of 0 is -inf dB, which isn't finite: of figures in dB and levels greatest_to_least_ratio(...) takes finite ones alone, as -inf is the level of none, over which the greatest has no ratio",
+        ),
+        (
+            "temperature",
+            r#"greatest_to_least_ratio(condition().temperature + gain.fractions * q("10 K"))"#,
+            "greatest_to_least_ratio(...) takes no temperature in degC, as a ratio of temperatures in degC depends on where their zero is: their spread is peak_to_peak(...), in K",
+        ),
+        // A level among linear figures, which the first, 1 mW, would
+        // convert into its unit.
+        (
+            "mixed",
+            r#"greatest_to_least_ratio(max(powers, to(gain.levels * q("1 uA"), "dBm")))"#,
+            "greatest_to_least_ratio(...)'s figure of ref is 0 dBm, in dB or a level, where its first figure, 1 mW, is linear: greatest_to_least_ratio(...) takes figures of one kind, as the first would decide between their quotient and their difference in dB; convert them into one unit with to(...)",
+        ),
+    ];
+    let mut tests = String::new();
+    for (name, value, _) in &refusals {
+        tests.push_str(&format!(
+            r#"
+        "{name}": test(
+            measures = [gain := bench().gain],
+            expect = [at_most({value}, q("100 1"), label = "{name}")],
+        ),
+"#
+        ));
+    }
+    let text = format!(
+        "powers = {{\"ibias\": q(\"1 mW\"), \"ref\": q(\"0 dBm\"), \"tail\": q(\"2 mW\")}}\n\n{}",
+        crate::tests::spec_text(&tests)
+    );
+    let pool = pool();
+    let gains: BTreeMap<String, f64> = refusals
+        .iter()
+        .map(|(name, _, _)| (format!("{name}/0/gain/0"), 1.0))
+        .collect();
+    let found = report_of(
+        &spec_format::read_spec(&text).expect("the spec reads"),
+        &extracted(&pool, &gains),
+        &reported(),
+        &Preparation::default(),
+        no_stages(),
+        Shard::WHOLE,
+    )
+    .expect("a report");
+    for (name, _, why) in &refusals {
+        assert!(labelled(&found, name).is_empty(), "{name}");
+        assert_eq!(
+            errors_saying(&found, why).len(),
+            1,
+            "{name}: {:?}",
+            found.errors
+        );
+    }
+    // Their magnitudes, which abs(...) states, are a spread by ratio.
+    let magnitudes = simple_report(
+        r#"
+        "magnitudes": test(
+            measures = [gain := bench().gain],
+            expect = [at_most(greatest_to_least_ratio(abs(-gain.errors)), q("4 V/V"), label = "magnitudes")],
+        ),
+"#,
+        &extracted(&pool, &[("magnitudes/0/gain/0".to_string(), 1.0)].into()),
+    );
+    assert_eq!(magnitudes.errors, Vec::new());
+    let found = labelled(&magnitudes, "magnitudes");
+    assert_eq!((found[0].value, found[0].unit.as_str()), (3.0, "V/V"));
+    // A member that is no number, as a gain that is none gives, is refused
+    // too, naming it, where `peak_to_peak` records it.
+    let none = simple_report(
+        r#"
+        "none": test(
+            measures = [gain := bench().gain],
+            expect = [at_most(greatest_to_least_ratio(gain.levels), q("4 V/V"), label = "none")],
+        ),
+"#,
+        &extracted(&pool, &[("none/0/gain/0".to_string(), f64::NAN)].into()),
+    );
+    assert!(labelled(&none, "none").is_empty());
+    assert_eq!(
+        errors_saying(
+            &none,
+            "greatest_to_least_ratio(...)'s figure of ibias is no number, which isn't finite: greatest_to_least_ratio(...) takes positive finite figures alone"
+        )
+        .len(),
+        1,
+        "{:?}",
+        none.errors
+    );
+}
+
+#[test]
+fn a_spread_by_ratio_over_conditions_names_the_member_that_it_refuses_by_its_point() {
+    // At ss's 27 °C the gain is negative: the group's case fails, naming
+    // the member by its point, and tt's group is held as ever.
+    let tests = gain_over_temperature(
+        "",
+        r#"at_most(greatest_to_least_ratio(gain.gain, over = "temperature", per = ["corner", "supply"]), q("1.1 (V/V)/(V/V)"), label = "variation")"#,
+    );
+    assert_eq!(checker_diagnostics(&tests), Vec::<String>::new());
+    let mut gains = gains_over_temperature();
+    gains.insert("response/4/gain/0".to_string(), -10.1);
+    let pool = pool();
+    let found = simple_report(&tests, &extracted(&pool, &gains));
+    let variation = labelled(&found, "variation");
+    assert_eq!(variation.len(), 1);
+    assert_eq!(variation[0].unit, "(V/V)/(V/V)");
+    assert!((variation[0].value - 1.0012).abs() < 1e-12);
+    let [error] = found.errors.as_slice() else {
+        panic!("one error: {:?}", found.errors);
+    };
+    assert!(
+        error.message.contains(
+            "greatest_to_least_ratio(...)'s member at temperature 27 degC is -10.1 V/V, which isn't positive"
+        ),
+        "{}",
+        error.message
+    );
+    assert_eq!(error.condition.corner, "ss");
+}
+
+#[test]
+fn a_spread_by_ratios_shards_merge_to_the_whole_runs_report() {
+    // Typed as a check types it, over the conditions and across a
+    // collection, dealt to two and three shards: merged, the whole check's
+    // records, their reductions' records too.
+    let tests = r#"
+        "response": test(
+            conditions = corners("tt", "ss") * supplies(1.0, 1.1, 1.2),
+            measures = [gain := bench().gain],
+            derived = [match := greatest_to_least_ratio(gain.levels)],
+            expect = [
+                at_most(greatest_to_least_ratio(amplitude_db(gain.gain), over = "supply", per = "corner"), q("3 dB"), label = "variation"),
+                at_most(greatest_to_least_ratio(match, over = ["corner", "supply"]), q("2 1"), label = "matched"),
+                at_most(greatest_to_least_ratio(gain.levels), q("5 V/V"), label = "levels"),
+            ],
+        ),
+"#;
+    let pool = pool();
+    let responses = extracted(&pool, &gains());
+    let whole = typed_report(tests, &[], &responses, Shard::WHOLE);
+    assert_eq!(whole.errors, Vec::new());
+    let variation = labelled(&whole, "variation");
+    assert_eq!(variation.len(), 2);
+    assert!(variation.iter().all(|m| m.typed_unit == "dB"));
+    // tt's gains 3 and 4, a ratio of 4/3.
+    assert!((variation[0].value - 20.0 * (4.0_f64 / 3.0).log10()).abs() < 1e-12);
+    // A ratio of the matches, each in V/V, is in the quotient of their unit
+    // by itself, of no dimension, which its limit in 1 records it in.
+    let matched = labelled(&whole, "matched");
+    assert_eq!((matched[0].value, matched[0].unit.as_str()), (1.0, "1"));
+    let reduction = &matched[0].group.reductions[0];
+    assert_eq!(
+        (reduction.unit.as_str(), reduction.member_unit.as_str()),
+        ("(V/V)/(V/V)", "V/V")
+    );
+    let members = &reduction.members;
+    assert!(
+        members
+            .iter()
+            .all(|m| m.collection.kind == EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO))
+    );
+    let alone = reading::merges::merge(std::slice::from_ref(&whole)).expect("merged");
+    for count in [2, 3] {
+        let shards: Vec<SpecReport> = (0..count)
+            .map(|index| typed_report(tests, &[], &responses, Shard { index, count }))
+            .collect();
+        let merged = reading::merges::merge(&shards).expect("merged");
+        let (found, expected) = (records(&merged[0]), records(&alone[0]));
+        assert_eq!(found.measurements, expected.measurements, "{count} shards");
+        assert_eq!(found.errors, expected.errors, "{count} shards");
+        assert_eq!(
+            found.summaries.len(),
+            expected.summaries.len(),
+            "{count} shards"
+        );
+    }
+}
+
+#[test]
+fn a_samples_member_that_isnt_positive_fails_its_spread_by_ratio_naming_the_sample_and_the_point() {
+    // Each part's spread by ratio over the supply, which a statistic of the
+    // parts reads: a part whose gain at one supply is 0, or negative, has no
+    // ratio there, so the group fails, naming the sample and the point, as
+    // no record keeps a sample's members.
+    let tests = r#"
+        "mc": test(
+            conditions = supplies(1.0, 1.05),
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            derived = [spread := greatest_to_least_ratio(gains.gain, over = "supply")],
+            expect = [at_most(mean(spread), q("2 1"), label = "spread")],
+        ),
+"#;
+    assert_eq!(checker_diagnostics(tests), Vec::<String>::new());
+    let pool = pool();
+    let gains = |low: [f64; 3], high: [f64; 3]| -> BTreeMap<String, f64> {
+        (0..3)
+            .flat_map(|sample| {
+                [
+                    (format!("mc/0/gains/{sample}"), low[sample]),
+                    (format!("mc/1/gains/{sample}"), high[sample]),
+                ]
+            })
+            .collect()
+    };
+    // Every part's gain positive: the mean of their ratios, 1.1, 1.2 and 1.
+    let found = simple_report(
+        tests,
+        &extracted(&pool, &gains([2.0, 1.0, 3.0], [2.2, 1.2, 3.0])),
+    );
+    assert_eq!(found.errors, Vec::new());
+    let [spread] = labelled(&found, "spread")[..] else {
+        panic!("one mean: {:?}", found.measurements);
+    };
+    assert!(spread.passed);
+    for (low, high, said) in [
+        (
+            [2.0, 1.0, 3.0],
+            [2.2, 0.0, 3.0],
+            "greatest_to_least_ratio(...)'s member at supply 1.05 of sample 1 is 0 V/V, which isn't positive",
+        ),
+        (
+            [2.0, 1.0, -3.0],
+            [2.2, 1.2, 3.0],
+            "greatest_to_least_ratio(...)'s member at supply 1 of sample 2 is -3 V/V, which isn't positive",
+        ),
+    ] {
+        let found = simple_report(tests, &extracted(&pool, &gains(low, high)));
+        assert!(labelled(&found, "spread").is_empty());
+        assert_eq!(
+            errors_saying(&found, said).len(),
+            1,
+            "{said}: {:?}",
+            found.errors
+        );
+    }
+}

@@ -44,6 +44,7 @@ use crate::model::{
 use crate::names::{self, Key};
 use crate::print;
 use crate::prose;
+use crate::ratios::GREATEST_TO_LEAST_RATIO;
 use crate::roles::{EMPTY_CHILD, ElementKind};
 use crate::transient::{self, PULSE_TIMES};
 
@@ -2944,18 +2945,19 @@ impl<'t> Reader<'t> {
         let mut greatest = false;
         let mut least = false;
         let mut peak_to_peak = false;
+        let mut greatest_to_least_ratio = false;
         let (mut over, mut per) = (None, None);
         let inner = match expr {
             Py::Call(call) if word_of(call) == Some(EACH) => {
                 return self.fail(
                     call.range(),
-                    "a derived value holds one figure, not each(...)'s several: reduce the collection with sum(...), greatest(...), least(...) or peak_to_peak(...), or write each(...) in expect",
+                    "a derived value holds one figure, not each(...)'s several: reduce the collection with sum(...), greatest(...), least(...), peak_to_peak(...) or greatest_to_least_ratio(...), or write each(...) in expect",
                 );
             }
             Py::Call(call) if word_of(call) == Some(WORST) => {
                 return self.fail(
                     call.range(),
-                    "a derived value holds one figure, not worst(...)'s several: reduce the collection with sum(...), greatest(...), least(...) or peak_to_peak(...), or write worst(...) in expect",
+                    "a derived value holds one figure, not worst(...)'s several: reduce the collection with sum(...), greatest(...), least(...), peak_to_peak(...) or greatest_to_least_ratio(...), or write worst(...) in expect",
                 );
             }
             Py::Call(call) if word_of(call) == Some(SUM) => {
@@ -2988,6 +2990,13 @@ impl<'t> Reader<'t> {
                 peak_to_peak = true;
                 path
             }
+            Py::Call(call) if word_of(call) == Some(GREATEST_TO_LEAST_RATIO) => {
+                let (path, axes) =
+                    self.reduction(call, GREATEST_TO_LEAST_RATIO, GREATEST_TO_LEAST_RATIO_READS)?;
+                (over, per) = axes;
+                greatest_to_least_ratio = true;
+                path
+            }
             other => other,
         };
         let value = self.expression(inner, true)?;
@@ -2999,6 +3008,7 @@ impl<'t> Reader<'t> {
             greatest,
             least,
             peak_to_peak,
+            greatest_to_least_ratio,
             over: over.into(),
             per: per.into(),
             ..Default::default()
@@ -3079,14 +3089,16 @@ impl<'t> Reader<'t> {
         // A value written `each(...)`, several figures, each held to the
         // limit apart: a path across a collection, or a dict written here,
         // its entries in their order; `worst(...)` of such a path, every
-        // figure held to it; or `sum(...)`, `greatest(...)`, `least(...)` or
-        // `peak_to_peak(...)` of one, its figures reduced to one; and the flag.
+        // figure held to it; or `sum(...)`, `greatest(...)`, `least(...)`,
+        // `peak_to_peak(...)` or `greatest_to_least_ratio(...)` of one, its
+        // figures reduced to one; and the flag.
         let mut each = false;
         let mut every = false;
         let mut sum = false;
         let mut greatest = false;
         let mut least = false;
         let mut peak_to_peak = false;
+        let mut greatest_to_least_ratio = false;
         let (mut over, mut per) = (None, None);
         let mut entries = Some(Vec::new());
         let mut operands = Vec::new();
@@ -3148,6 +3160,16 @@ impl<'t> Reader<'t> {
                     peak_to_peak = true;
                     path
                 }
+                Py::Call(call) if index == 0 && word_of(call) == Some(GREATEST_TO_LEAST_RATIO) => {
+                    let (path, axes) = self.reduction(
+                        call,
+                        GREATEST_TO_LEAST_RATIO,
+                        GREATEST_TO_LEAST_RATIO_READS,
+                    )?;
+                    (over, per) = axes;
+                    greatest_to_least_ratio = true;
+                    path
+                }
                 other if index > 0 => {
                     operands.push(self.limit_operand(other));
                     continue;
@@ -3207,6 +3229,7 @@ impl<'t> Reader<'t> {
             greatest,
             least,
             peak_to_peak,
+            greatest_to_least_ratio,
             over: over.into(),
             per: per.into(),
             entries,
@@ -3242,11 +3265,12 @@ impl<'t> Reader<'t> {
         }
     }
 
-    /// The argument of a reduction, `greatest(...)`, `least(...)` or
-    /// `peak_to_peak(...)`, `call` of `word`, one by position, and, of a
-    /// reduction over the test's conditions, its `over` and `per`, the axes
-    /// that it collapses and those that it keeps (`axis_names`): `per`
-    /// beside `over` alone, each given once.
+    /// The argument of a reduction, `greatest(...)`, `least(...)`,
+    /// `peak_to_peak(...)` or `greatest_to_least_ratio(...)`, `call` of
+    /// `word`, one by position, and, of a reduction over the test's
+    /// conditions, its `over` and `per`, the axes that it collapses and those
+    /// that it keeps (`axis_names`): `per` beside `over` alone, each given
+    /// once.
     #[allow(clippy::type_complexity)]
     fn reduction<'e>(
         &mut self,
@@ -3430,6 +3454,9 @@ const LEAST_READS: &str = "least(...) takes the least of the figures of one path
 
 /// What `peak_to_peak(...)` reads, as its refusals say.
 const PEAK_TO_PEAK_READS: &str = "peak_to_peak(...) takes the greatest less the least of the figures of one path across a collection's elements, or of an expression of it, as peak_to_peak(cycles.cycles[1:].kickback) or peak_to_peak(curve.current_budget)";
+
+/// What `greatest_to_least_ratio(...)` reads, as its refusals say.
+const GREATEST_TO_LEAST_RATIO_READS: &str = "greatest_to_least_ratio(...) takes the greatest over the least of the figures of one path across a collection's elements, or of an expression of it, as greatest_to_least_ratio(each_output.currents) or greatest_to_least_ratio(abs(curve.current_budget))";
 
 /// What `worst(...)` reads, as its refusals say.
 const WORST_READS: &str = "worst(...) reads one path of a measure's result across a collection's elements, as worst(curve.current_budget) or worst(cycles.cycles[1:].decision_time)";

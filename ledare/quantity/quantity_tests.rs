@@ -380,6 +380,15 @@ fn a_dimension_states_its_kind() {
     of_dimension("degC", "degC").unwrap();
     assert!(of_dimension("K", "degC").is_err());
     of_dimension("mK", "K").unwrap();
+    // A slope and a density are compounds with a logarithmic part; a level
+    // alone, a linear unit and degC aren't.
+    for unit in ["dB/K", "dB/%", "dBm/Hz", "dB/Hz", "dB/kHz"] {
+        assert!(compound_logarithmic(unit).unwrap(), "{unit}");
+    }
+    for unit in ["dB", "dBm", "dBV", "V/V", "1", "%/K", "degC", "K"] {
+        assert!(!compound_logarithmic(unit).unwrap(), "{unit}");
+    }
+    assert!(compound_logarithmic("volt").is_err());
 }
 
 #[test]

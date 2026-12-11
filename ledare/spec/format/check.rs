@@ -73,6 +73,7 @@ use crate::model::{
     formula, measure, source,
 };
 use crate::names::RENAMED;
+use crate::ratios::{GREATEST_TO_LEAST_RATIO, RatioOf};
 use crate::roles::{Binds, ElementKind, Role, chained_input, driver_child};
 use crate::schema::{
     Across, FieldType, Integer, Schema, Typed, field_names, field_type, is_required,
@@ -1157,6 +1158,38 @@ struct Owned {
     at: bool,
 }
 
+/// The reductions that order a collection's figures or a test's
+/// conditions' and reduce them to one, which `over` and `per` take, beside
+/// `sum`, which only adds a collection's.
+const ORDERED_REDUCTIONS: &[&str] = &["greatest", "least", "peak_to_peak", GREATEST_TO_LEAST_RATIO];
+
+/// The word of `expectation`'s reduction of `ORDERED_REDUCTIONS`, if any.
+fn ordered_reduction(expectation: &Expectation) -> Option<&'static str> {
+    [
+        expectation.greatest,
+        expectation.least,
+        expectation.peak_to_peak,
+        expectation.greatest_to_least_ratio,
+    ]
+    .iter()
+    .position(|set| *set)
+    .map(|index| ORDERED_REDUCTIONS[index])
+}
+
+/// The word of `entry`'s reduction of `ORDERED_REDUCTIONS`, a derived
+/// value's, if any.
+fn derived_reduction(entry: &crate::model::Derived) -> Option<&'static str> {
+    [
+        entry.greatest,
+        entry.least,
+        entry.peak_to_peak,
+        entry.greatest_to_least_ratio,
+    ]
+    .iter()
+    .position(|set| *set)
+    .map(|index| ORDERED_REDUCTIONS[index])
+}
+
 fn at(place: &crate::model::Place) -> Option<At> {
     At::of(place)
 }
@@ -1508,8 +1541,9 @@ impl Checker<'_> {
     }
 
     /// The unit of an expectation's value of several figures, `each(...)`,
-    /// `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)` or
-    /// `peak_to_peak(...)` of `expression`, in `scope`, a test's, and
+    /// `worst(...)`, `sum(...)`, `greatest(...)`, `least(...)`,
+    /// `peak_to_peak(...)` or `greatest_to_least_ratio(...)` of `expression`,
+    /// in `scope`, a test's, and
     /// whether each is a spread of samples: typed as an expectation's value
     /// is (`value`), with one path that reads across a collection, a map or
     /// a list, every element's figure, of a measure's result
@@ -1517,7 +1551,8 @@ impl Checker<'_> {
     /// (`coupling`), in its statistics too, each element's in turn, the
     /// path written whole, its slices and its fields after the crossing
     /// too, as the runner reads one path at each key; of a collection
-    /// reduction (`sum`, `greatest`, `least`, `peak_to_peak`), of no
+    /// reduction (`sum`, `greatest`, `least`, `peak_to_peak`,
+    /// `greatest_to_least_ratio`), of no
     /// statistic of Monte Carlo samples, which it doesn't reduce; else none,
     /// each error a diagnostic.
     fn crossed_value(
@@ -1539,9 +1574,7 @@ impl Checker<'_> {
                 );
                 None
             }
-            Some(valued)
-                if valued.estimate && matches!(word, "greatest" | "least" | "peak_to_peak") =>
-            {
+            Some(valued) if valued.estimate && ORDERED_REDUCTIONS.contains(&word) => {
                 self.error(
                     file,
                     At::of(&expression.place),
@@ -1577,7 +1610,7 @@ impl Checker<'_> {
                     place,
                     if word == "sum" {
                         "sum(...) adds several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as sum(abs(layout().coupling[\"ibias\"])) or sum(curve.current_budget), each element's figure, or an expression of it".to_string()
-                    } else if matches!(word, "greatest" | "least" | "peak_to_peak") {
+                    } else if ORDERED_REDUCTIONS.contains(&word) {
                         format!(
                             "{word}(...) reduces several figures: a path across a map's or a list's elements, of a measure's result or of the layout's coupling into a net, as {word}(curve.current_budget) or {word}(cycles.cycles[1:].decision_time), each element's figure, or an expression of it"
                         )
@@ -1637,14 +1670,7 @@ impl Checker<'_> {
             );
             return;
         }
-        if expectation.greatest || expectation.least || expectation.peak_to_peak {
-            let word = if expectation.greatest {
-                "greatest"
-            } else if expectation.least {
-                "least"
-            } else {
-                "peak_to_peak"
-            };
+        if let Some(word) = ordered_reduction(expectation) {
             self.error(
                 file,
                 place,
@@ -4823,7 +4849,8 @@ impl Checker<'_> {
             let reductions = usize::from(entry.sum)
                 + usize::from(entry.greatest)
                 + usize::from(entry.least)
-                + usize::from(entry.peak_to_peak);
+                + usize::from(entry.peak_to_peak)
+                + usize::from(entry.greatest_to_least_ratio);
             if reductions > 1 {
                 derived_facts.push(DerivedKind::Unknown);
                 derived_reach.push(Reach::default());
@@ -4838,34 +4865,28 @@ impl Checker<'_> {
             };
             let scope = Scope::Test(&test_scope);
             let mut kind = if let Some(over) = entry.over.as_option()
-                && (entry.greatest || entry.least || entry.peak_to_peak)
+                && let Some(word) = derived_reduction(entry)
             {
-                let word = if entry.greatest {
-                    "greatest"
-                } else if entry.least {
-                    "least"
-                } else {
-                    "peak_to_peak"
-                };
-                let reduced = self.reduced_over(
-                    word,
-                    expr,
-                    &scope,
-                    test,
-                    test_axes.as_ref(),
-                    &derived_reach,
-                    over,
-                    entry.per.as_option(),
-                    at(&entry.place),
-                    true,
-                );
+                let reduced = self
+                    .reduced_over(
+                        word,
+                        expr,
+                        &scope,
+                        test,
+                        test_axes.as_ref(),
+                        &derived_reach,
+                        over,
+                        entry.per.as_option(),
+                        at(&entry.place),
+                        true,
+                    )
+                    .and_then(|(valued, samples)| {
+                        let unit = self.reduced_unit(word, expr, &valued)?;
+                        Some((valued, unit, samples))
+                    });
                 match reduced {
-                    Some((valued, samples)) => DerivedKind::Typed(DerivedFacts {
-                        unit: if entry.peak_to_peak {
-                            quantity::difference_unit(&valued.unit).unwrap_or(valued.unit)
-                        } else {
-                            valued.unit
-                        },
+                    Some((valued, unit, samples)) => DerivedKind::Typed(DerivedFacts {
+                        unit,
                         number: valued.number,
                         estimate: false,
                         sigma: false,
@@ -4875,31 +4896,22 @@ impl Checker<'_> {
                     None => DerivedKind::Unknown,
                 }
             } else if reductions == 1 {
-                let word = if entry.sum {
-                    "sum"
-                } else if entry.greatest {
-                    "greatest"
-                } else if entry.least {
-                    "least"
-                } else {
-                    "peak_to_peak"
-                };
-                match self.crossed_value(file, word, expr, &scope, true) {
-                    Some(valued) => {
-                        let unit = if entry.peak_to_peak {
-                            quantity::difference_unit(&valued.unit).unwrap_or(valued.unit)
-                        } else {
-                            valued.unit
-                        };
-                        DerivedKind::Typed(DerivedFacts {
-                            unit,
-                            number: valued.number,
-                            estimate: false,
-                            sigma: false,
-                            fixed: false,
-                            samples: None,
-                        })
-                    }
+                let word = derived_reduction(entry).unwrap_or("sum");
+                let typed = self
+                    .crossed_value(file, word, expr, &scope, true)
+                    .and_then(|valued| {
+                        let unit = self.reduced_unit(word, expr, &valued)?;
+                        Some((valued, unit))
+                    });
+                match typed {
+                    Some((valued, unit)) => DerivedKind::Typed(DerivedFacts {
+                        unit,
+                        number: valued.number,
+                        estimate: false,
+                        sigma: false,
+                        fixed: false,
+                        samples: None,
+                    }),
                     None => DerivedKind::Unknown,
                 }
             } else {
@@ -5014,56 +5026,31 @@ impl Checker<'_> {
                 self.crossed_value(file, "sum", &expectation.value, &scope, false)
                     .map(|v| (v.unit, v.sigma))
             } else if let Some(over) = expectation.over.as_option()
-                && (expectation.greatest || expectation.least || expectation.peak_to_peak)
+                && let Some(word) = ordered_reduction(expectation)
             {
                 // One measurement a group of the test's conditions.
-                let word = if expectation.greatest {
-                    "greatest"
-                } else if expectation.least {
-                    "least"
-                } else {
-                    "peak_to_peak"
-                };
-                let reduced = self
-                    .reduced_over(
-                        word,
-                        &expectation.value,
-                        &scope,
-                        test,
-                        test_axes.as_ref(),
-                        &derived_reach,
-                        over,
-                        expectation.per.as_option(),
-                        at(&expectation.place),
-                        false,
-                    )
-                    .map(|(v, _)| (v.unit, v.sigma));
-                if expectation.peak_to_peak {
-                    reduced.map(|(unit, sigma)| {
-                        (quantity::difference_unit(&unit).unwrap_or(unit), sigma)
+                self.reduced_over(
+                    word,
+                    &expectation.value,
+                    &scope,
+                    test,
+                    test_axes.as_ref(),
+                    &derived_reach,
+                    over,
+                    expectation.per.as_option(),
+                    at(&expectation.place),
+                    false,
+                )
+                .and_then(|(valued, _)| {
+                    let unit = self.reduced_unit(word, &expectation.value, &valued)?;
+                    Some((unit, valued.sigma))
+                })
+            } else if let Some(word) = ordered_reduction(expectation) {
+                self.crossed_value(file, word, &expectation.value, &scope, false)
+                    .and_then(|valued| {
+                        let unit = self.reduced_unit(word, &expectation.value, &valued)?;
+                        Some((unit, valued.sigma))
                     })
-                } else {
-                    reduced
-                }
-            } else if expectation.greatest || expectation.least || expectation.peak_to_peak {
-                let word = if expectation.greatest {
-                    "greatest"
-                } else if expectation.least {
-                    "least"
-                } else {
-                    "peak_to_peak"
-                };
-                let valued = self
-                    .crossed_value(file, word, &expectation.value, &scope, false)
-                    .map(|v| (v.unit, v.sigma));
-                if expectation.peak_to_peak {
-                    valued.map(|(unit, sigma)| {
-                        let unit = quantity::difference_unit(&unit).unwrap_or(unit);
-                        (unit, sigma)
-                    })
-                } else {
-                    valued
-                }
             } else {
                 self.value(file, &expectation.value, &scope)
             };
@@ -5370,8 +5357,38 @@ impl Checker<'_> {
         self.uncollapsed(at(&expectation.place), &operands);
     }
 
-    /// The unit of the figure that `word`, `greatest`, `least` or
-    /// `peak_to_peak`, reduces over the conditions of `test`, `expression`,
+    /// The unit of `word`'s reduction of `expression`, a figure in
+    /// `valued`'s unit: of `peak_to_peak` its differences'
+    /// (`quantity::difference_unit`, `K` of `degC`, `dB` of a level), of
+    /// `greatest_to_least_ratio` its ratio's (`RatioOf`), a number's of
+    /// numbers, refused at the expression of a figure that it takes no ratio
+    /// of; else its own.
+    fn reduced_unit(
+        &mut self,
+        word: &str,
+        expression: &Expression,
+        valued: &Valued,
+    ) -> Option<String> {
+        let unit = valued.unit.clone();
+        match word {
+            "peak_to_peak" => Some(quantity::difference_unit(&unit).unwrap_or(unit)),
+            GREATEST_TO_LEAST_RATIO if valued.number => Some(unit),
+            GREATEST_TO_LEAST_RATIO => {
+                match RatioOf::of(Some(&unit)).and_then(|of| of.unit(&unit)) {
+                    Ok(unit) => Some(unit),
+                    Err(why) => {
+                        self.error(File::Spec, At::of(&expression.place), why);
+                        None
+                    }
+                }
+            }
+            _ => Some(unit),
+        }
+    }
+
+    /// The unit of the figure that `word`, `greatest`, `least`,
+    /// `peak_to_peak` or `greatest_to_least_ratio`, reduces over the
+    /// conditions of `test`, `expression`,
     /// in `scope`, of `over` and `per`, at `place`, and of a reduction of
     /// each sample the population's measure: a figure at each condition,
     /// typed as a derived value's is, of no path across a collection, no

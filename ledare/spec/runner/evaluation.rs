@@ -51,6 +51,7 @@ use spec_format::estimates::{Operand, Step, analysis, binary, call, unary};
 use spec_format::model::{
     AxisNames, Derived, Expectation, Expression, Place, Test, Tolerance, expectation, measure,
 };
+use spec_format::ratios::{GREATEST_TO_LEAST_RATIO, RatioOf, spread_refusal};
 use spec_format::{Converted, Formulas, LAYOUT, Read, Statistic, TypedLimits, Values};
 
 use crate::BlockUnderTest;
@@ -615,7 +616,8 @@ impl Reading<'_> {
         let reductions = usize::from(entry.sum)
             + usize::from(entry.greatest)
             + usize::from(entry.least)
-            + usize::from(entry.peak_to_peak);
+            + usize::from(entry.peak_to_peak)
+            + usize::from(entry.greatest_to_least_ratio);
         if reductions > 1 {
             return Err(self.at_place(
                 &entry.place,
@@ -693,7 +695,8 @@ impl Reading<'_> {
             (expectation, None)
         } else {
             // One figure, the sum of several (`sum(...)`), or a collection
-            // reduction (`greatest(...)`, `least(...)`, `peak_to_peak(...)`).
+            // reduction (`greatest(...)`, `least(...)`, `peak_to_peak(...)`,
+            // `greatest_to_least_ratio(...)`).
             let (figure, record) = if let Some(over) = stated.over.as_option()
                 && let Some((kind, word)) = collection_reduction(stated)
             {
@@ -775,7 +778,7 @@ impl Reading<'_> {
     /// naming the first that is false.
     fn condition(&self, stated: &Expectation) -> Result<Vec<Measurement>, Stopped> {
         let at = |why: String| self.at(stated, &why);
-        if stated.sum || stated.greatest || stated.least || stated.peak_to_peak {
+        if stated.sum || collection_reduction(stated).is_some() {
             return Err(at(format!(
                 "is_true holds every condition true, worst(...), not {}(...)",
                 several_word(stated)
@@ -1224,7 +1227,8 @@ impl Reading<'_> {
     }
 
     /// The figure and member record of `stated`'s collection reduction
-    /// (`greatest(...)`, `least(...)` or `peak_to_peak(...)`).
+    /// (`greatest(...)`, `least(...)`, `peak_to_peak(...)` or
+    /// `greatest_to_least_ratio(...)`).
     fn reduce(
         &self,
         stated: &Expectation,
@@ -1241,7 +1245,8 @@ impl Reading<'_> {
     }
 
     /// The figure and member record of a collection reduction (`greatest(...)`,
-    /// `least(...)` or `peak_to_peak(...)`) over `expression`, at `place`: its
+    /// `least(...)`, `peak_to_peak(...)` or `greatest_to_least_ratio(...)`)
+    /// over `expression`, at `place`: its
     /// expression's figure at each element of the collection that it reads
     /// across, each in the first's unit, a number where they are, reduced in
     /// the collection's members' order (map keys sorted by Unicode code points,
@@ -1255,7 +1260,10 @@ impl Reading<'_> {
     /// is `quantity::difference_unit` of the first member's unit (`dB` for a
     /// level, `K` for `degC`); when all members are the same infinity
     /// (`inf - inf`), the value is NaN with both `greatest` and `least` set to
-    /// the first member and `nan` unset.
+    /// the first member and `nan` unset. `greatest_to_least_ratio` takes
+    /// members of one kind, linear ones positive and finite and those in dB
+    /// or levels finite (`ratio_members`), each refused naming it, so that
+    /// none is NaN; its value is in `RatioOf::unit` of the first's unit.
     fn reduce_of(
         &self,
         place: &Place,
@@ -1283,7 +1291,18 @@ impl Reading<'_> {
             }
         };
         let mut values = Vec::with_capacity(figures.len());
-        for (key, figure) in keys.iter().zip(&figures) {
+        let ratio = if kind == ReductionKind::GREATEST_TO_LEAST_RATIO {
+            let named: Vec<String> = keys
+                .iter()
+                .map(|key| format!("{word}(...)'s figure of {key}"))
+                .collect();
+            let (of, members) = ratio_members(&figures, &named, unit.as_deref()).map_err(&at)?;
+            values = members;
+            Some(of)
+        } else {
+            None
+        };
+        for (key, figure) in keys.iter().zip(&figures).filter(|_| ratio.is_none()) {
             values.push(match (figure, &unit) {
                 (Figure::Number(number), None) => *number,
                 // A spread subtracts, where greatest and least only order.
@@ -1344,6 +1363,18 @@ impl Reading<'_> {
                     record.least = Some(keys[least_idx].clone());
                     values[greatest_idx] - values[least_idx]
                 }
+                ReductionKind::GREATEST_TO_LEAST_RATIO => {
+                    record.greatest = Some(keys[greatest_idx].clone());
+                    record.least = Some(keys[least_idx].clone());
+                    let of = ratio.expect("a spread by ratio's members are checked");
+                    let (greatest, least) = (values[greatest_idx], values[least_idx]);
+                    let spread = of.spread(greatest, least);
+                    let shown = |value: f64| joined(value, unit.as_deref());
+                    if let Some(why) = spread_refusal(spread, &shown(greatest), &shown(least)) {
+                        return Err(at(why));
+                    }
+                    spread
+                }
                 ReductionKind::REDUCTION_KIND_UNSPECIFIED => {
                     unreachable!("collection_reduction always returns a known ReductionKind")
                 }
@@ -1352,10 +1383,12 @@ impl Reading<'_> {
         let figure = match unit {
             None => Figure::Number(reduced),
             Some(unit) => {
-                let unit = if kind == ReductionKind::PEAK_TO_PEAK {
-                    quantity::difference_unit(&unit).map_err(|e| at(e.to_string()))?
-                } else {
-                    unit
+                let unit = match (kind, ratio) {
+                    (ReductionKind::PEAK_TO_PEAK, _) => {
+                        quantity::difference_unit(&unit).map_err(|e| at(e.to_string()))?
+                    }
+                    (_, Some(of)) => of.unit(&unit).map_err(&at)?,
+                    _ => unit,
                 };
                 Figure::Quantity(Value::new(reduced, &unit))
             }
@@ -1564,9 +1597,29 @@ impl Reading<'_> {
                 }
             ));
         }
+        // Of a spread by ratio, each member by its point, of a sample too,
+        // as a refusal of one names it; no other reduction reads them.
+        let named: Vec<String> = if kind == ReductionKind::GREATEST_TO_LEAST_RATIO {
+            group
+                .members
+                .iter()
+                .map(|member| {
+                    let point =
+                        crate::groups::words(&grouping.points.on(member.conditions[0], &over));
+                    match sample {
+                        Some(sample) => {
+                            format!("{word}(...)'s member at {point} of sample {sample}")
+                        }
+                        None => format!("{word}(...)'s member at {point}"),
+                    }
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let result = match failed {
             Some(why) => Err(at(why)),
-            None => reduced_over(&mut reduction, &figures, kind, word).map_err(at),
+            None => reduced_over(&mut reduction, &figures, &named, kind, word).map_err(at),
         };
         // A sample's values are kept nowhere.
         if of_each.is_none() {
@@ -2186,6 +2239,11 @@ fn collection_reduction(stated: &Expectation) -> Option<(ReductionKind, &'static
         Some((ReductionKind::LEAST, "least"))
     } else if stated.peak_to_peak {
         Some((ReductionKind::PEAK_TO_PEAK, "peak_to_peak"))
+    } else if stated.greatest_to_least_ratio {
+        Some((
+            ReductionKind::GREATEST_TO_LEAST_RATIO,
+            GREATEST_TO_LEAST_RATIO,
+        ))
     } else {
         None
     }
@@ -2199,6 +2257,11 @@ fn derived_collection_reduction(entry: &Derived) -> Option<(ReductionKind, &'sta
         Some((ReductionKind::LEAST, "least"))
     } else if entry.peak_to_peak {
         Some((ReductionKind::PEAK_TO_PEAK, "peak_to_peak"))
+    } else if entry.greatest_to_least_ratio {
+        Some((
+            ReductionKind::GREATEST_TO_LEAST_RATIO,
+            GREATEST_TO_LEAST_RATIO,
+        ))
     } else {
         None
     }
@@ -2216,6 +2279,8 @@ fn several_word(stated: &Expectation) -> &'static str {
         "least"
     } else if stated.peak_to_peak {
         "peak_to_peak"
+    } else if stated.greatest_to_least_ratio {
+        GREATEST_TO_LEAST_RATIO
     } else {
         "each"
     }
@@ -2293,9 +2358,13 @@ fn index_of(index: usize) -> i32 {
 /// member that is no number the first such and the value no number, and of
 /// `peak_to_peak` of one infinity the first member at both ends and the
 /// value no number, as a collection's reduction (`Reading::reduce_of`).
+/// Of `greatest_to_least_ratio`, a member that it doesn't take is refused
+/// by its name in `named`, one a member, as a refusal names it; of every
+/// other kind `named` is unread.
 fn reduced_over(
     reduction: &mut ConditionReduction,
     figures: &[Figure],
+    named: &[String],
     kind: ReductionKind,
     word: &str,
 ) -> Result<Figure, String> {
@@ -2314,7 +2383,14 @@ fn reduced_over(
         }
     };
     let mut values = Vec::with_capacity(figures.len());
-    for (position, figure) in figures.iter().enumerate() {
+    let ratio = if kind == ReductionKind::GREATEST_TO_LEAST_RATIO {
+        let (of, members) = ratio_members(figures, named, unit.as_deref())?;
+        values = members;
+        Some(of)
+    } else {
+        None
+    };
+    for (position, figure) in figures.iter().enumerate().filter(|_| ratio.is_none()) {
         let value = match (figure, &unit) {
             (Figure::Number(number), None) => *number,
             // A spread subtracts, where greatest and least only order.
@@ -2368,16 +2444,30 @@ fn reduced_over(
                 reduction.least = Some(index_of(least));
                 values[greatest] - values[least]
             }
+            ReductionKind::GREATEST_TO_LEAST_RATIO => {
+                reduction.greatest = Some(index_of(greatest));
+                reduction.least = Some(index_of(least));
+                let of = ratio.expect("a spread by ratio's members are checked");
+                let spread = of.spread(values[greatest], values[least]);
+                let shown = |value: f64| joined(value, unit.as_deref());
+                if let Some(why) =
+                    spread_refusal(spread, &shown(values[greatest]), &shown(values[least]))
+                {
+                    return Err(why);
+                }
+                spread
+            }
             ReductionKind::REDUCTION_KIND_UNSPECIFIED => {
                 unreachable!("a reduction over conditions is of a known kind")
             }
         }
     };
-    let unit = match unit {
-        Some(unit) if kind == ReductionKind::PEAK_TO_PEAK => {
+    let unit = match (unit, ratio) {
+        (Some(unit), _) if kind == ReductionKind::PEAK_TO_PEAK => {
             Some(quantity::difference_unit(&unit).map_err(|error| error.to_string())?)
         }
-        other => other,
+        (Some(unit), Some(of)) => Some(of.unit(&unit)?),
+        (other, _) => other,
     };
     reduction.value = reduced;
     reduction.unit = unit.clone().unwrap_or_default();
@@ -2385,6 +2475,65 @@ fn reduced_over(
         None => Figure::Number(reduced),
         Some(unit) => Figure::Quantity(Value::new(reduced, &unit)),
     })
+}
+
+/// Of a spread by ratio, `greatest_to_least_ratio(...)`, of `figures`,
+/// each named as a refusal names it in `named`, the first in `unit`, none
+/// of numbers: its members' kind, the first's (`RatioOf::of`), and each
+/// member's value in the first's unit; or why one isn't a member: of a kind
+/// that it takes no ratio of, of another kind than the first's, a number
+/// beside a quantity, or a value that it doesn't take
+/// (`ratios::member_refusal`), each said of the member as given.
+fn ratio_members(
+    figures: &[Figure],
+    named: &[String],
+    unit: Option<&str>,
+) -> Result<(RatioOf, Vec<f64>), String> {
+    let of = RatioOf::of(unit)?;
+    let mut values = Vec::with_capacity(figures.len());
+    for (figure, member) in figures.iter().zip(named) {
+        let (value, found) = match (figure, unit) {
+            (Figure::Number(number), None) => (*number, None),
+            (Figure::Quantity(value), Some(_)) => (value.value, Some(value.unit.as_str())),
+            _ => {
+                return Err(format!(
+                    "{member} is a number or a quantity where the first's isn't: {GREATEST_TO_LEAST_RATIO}(...) reduces figures of one kind"
+                ));
+            }
+        };
+        if let (Some(found), Some(first)) = (found, unit) {
+            let kind = RatioOf::of(Some(found))?;
+            if kind != of {
+                let first_value = match &figures[0] {
+                    Figure::Quantity(first) => first.value,
+                    _ => f64::NAN,
+                };
+                return Err(spec_format::ratios::mixed_refusal(
+                    member,
+                    (value, found),
+                    kind,
+                    (first_value, first),
+                    of,
+                ));
+            }
+        }
+        if let Some(why) = spec_format::ratios::member_refusal(member, value, found, of) {
+            return Err(why);
+        }
+        values.push(match (figure, unit) {
+            (Figure::Quantity(value), Some(unit)) => value_in(value, unit, member)?,
+            _ => value,
+        });
+    }
+    Ok((of, values))
+}
+
+/// `value` in `unit`, none of a number, as a message shows it.
+fn joined(value: f64, unit: Option<&str>) -> String {
+    match unit {
+        Some(unit) => format!("{value} {unit}"),
+        None => format!("{value}"),
+    }
 }
 
 /// `condition`'s values of `axes`, of a test's axes `test`, those alone,

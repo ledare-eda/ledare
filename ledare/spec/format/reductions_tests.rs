@@ -5,7 +5,9 @@
 //! test's conditions, `peak_to_peak(..., over = ..., per = ...)`
 //! (proposals/done/spec_reductions.md, step 5): the proposal's worked examples,
 //! the comparator's kickback and a spread over temperature, as fixtures,
-//! and each rule's refusal at its place.
+//! and each rule's refusal at its place; and of a spread by ratio,
+//! `greatest_to_least_ratio(...)` (proposals/decibels_and_ratios.md, step
+//! 6), its kinds of member and what it refuses.
 
 use crate::tests::{BENCH, SPEC, diagnostics, replaced};
 use crate::{File, format, read_spec};
@@ -481,7 +483,7 @@ fn the_reader_reads_over_and_per_on_the_three_words_alone() {
         ),
         (
             "at_most(sum(levels.currents, over = \"temperature\"), q(\"5 uA\"), label = \"drift\")",
-            "spec:45:46: sum(...) adds a collection's figures, and takes no over or per: a sum over the test's conditions is refused, as its corners are no population; over them a spec reduces with greatest(...), least(...) or peak_to_peak(...)",
+            "spec:45:46: sum(...) adds a collection's figures, and takes no over or per: a sum over the test's conditions is refused, as its corners are no population; over them a spec reduces with greatest(...), least(...), peak_to_peak(...) or greatest_to_least_ratio(...)",
         ),
         (
             "at_most(peak_to_peak(levels.currents[\"VDD\"], over = []), q(\"5 uA\"), label = \"drift\")",
@@ -758,4 +760,110 @@ fn a_value_of_each_sample_is_read_through_a_statistic_alone() {
         ]
         .map(|why| vec![why])
     );
+}
+
+/// A test of the response's and the levels' measures at `PVT`, whose derived
+/// values are `derived` and expectations `expect`.
+fn ratio(derived: &str, expect: &str) -> String {
+    spec_with_test(
+        "",
+        &format!(
+            "        \"ratio\": test(\n            conditions = {PVT},\n            measures = [response := bench().response, levels := bench().levels],\n            derived = [{derived}],\n            expect = [\n                {expect},\n            ],\n        ),"
+        ),
+    )
+}
+
+#[test]
+fn a_spread_by_ratio_reads_and_types_by_its_members_kind() {
+    // The proposal's gain over temperature, in dB, and spreads by ratio of
+    // currents across a collection, of one value of each condition and of a
+    // level: of linear figures in the quotient of their unit by itself, A/A
+    // of currents and 1 of a ratio of ratios, and of figures in dB or of
+    // levels in dB.
+    let spec = ratio(
+        "matched := greatest_to_least_ratio(levels.currents)",
+        "at_most(\n                    greatest_to_least_ratio(\n                        amplitude_db(response.dc_gain),\n                        over = \"temperature\",\n                        per = [\"corner\", \"supply\"],\n                    ),\n                    q(\"0.1 dB\"),\n                    label = \"gain_variation\",\n                ),\n                at_most(greatest_to_least_ratio(levels.currents), q(\"1.5 A/A\"), label = \"current_match\"),\n                at_most(greatest_to_least_ratio(matched, over = [\"corner\", \"temperature\", \"supply\"]), q(\"2 1\"), label = \"match_spread\"),\n                at_most(greatest_to_least_ratio(to(levels.voltages, \"dBV\")), q(\"1 dB\"), label = \"level_spread\")",
+    );
+    assert_eq!(diagnostics(BENCH, &spec), Vec::<String>::new());
+    let model = read_spec(&spec).expect("reads");
+    let test = model
+        .tests
+        .iter()
+        .find(|test| test.name == "ratio")
+        .expect("ratio");
+    assert!(test.derived[0].greatest_to_least_ratio && !test.derived[0].over.is_set());
+    let variation = &test.expectations[0];
+    assert!(variation.greatest_to_least_ratio && !variation.peak_to_peak);
+    assert_eq!(variation.over.names[0].name, "temperature");
+    assert!(test.expectations[1].greatest_to_least_ratio && !test.expectations[1].over.is_set());
+    // Its canonical text is its word's call, as peak_to_peak's.
+    let printed = format(&spec, File::Spec).expect("formats");
+    assert!(
+        printed.contains("greatest_to_least_ratio(levels.currents)"),
+        "{printed}"
+    );
+    // Held to a limit of another dimension, each says the unit that it is
+    // typed in.
+    for (expect, said) in [
+        (
+            "at_most(greatest_to_least_ratio(levels.currents), q(\"1.5 A\"), label = \"current_match\")",
+            "current_match's value is in A/A and its limit in A",
+        ),
+        (
+            "at_most(greatest_to_least_ratio(amplitude_db(response.dc_gain), over = \"temperature\", per = [\"corner\", \"supply\"]), q(\"1 V\"), label = \"gain_variation\")",
+            "gain_variation's value is in dB and its limit in V",
+        ),
+    ] {
+        let found = diagnostics(BENCH, &ratio("", expect));
+        assert!(
+            found.len() == 1 && found[0].contains(said),
+            "{expect}: {found:?}"
+        );
+    }
+}
+
+#[test]
+fn a_spread_by_ratio_refuses_what_it_takes_no_ratio_of() {
+    for (expect, refused) in [
+        // A ratio of temperatures in degC depends on where their zero is.
+        (
+            "at_most(greatest_to_least_ratio(condition().temperature, over = \"temperature\"), q(\"2 1\"), label = \"t\")",
+            "spec:46:49: greatest_to_least_ratio(...) takes no temperature in degC, as a ratio of temperatures in degC depends on where their zero is: their spread is peak_to_peak(...), in K",
+        ),
+        // A slope and a density take no arithmetic.
+        (
+            "at_most(greatest_to_least_ratio(amplitude_db(response.dc_gain) / q(\"100 K\"), over = \"temperature\", per = [\"corner\", \"supply\"]), q(\"1 dB/K\"), label = \"t\")",
+            "spec:46:49: greatest_to_least_ratio(...) takes no figure in dB/K, a unit with a logarithmic part, which takes no arithmetic: greatest(...) and least(...), which only order, take one",
+        ),
+        (
+            "at_most(greatest_to_least_ratio(to(levels.currents * q(\"1 V\") / q(\"1 Hz\"), \"dBm/Hz\")), q(\"1 dB\"), label = \"t\")",
+            "spec:46:49: greatest_to_least_ratio(...) takes no figure in dBm/Hz, a unit with a logarithmic part, which takes no arithmetic: greatest(...) and least(...), which only order, take one",
+        ),
+        // It is an expectation's whole value, so a conversion goes inside.
+        (
+            "at_most(amplitude_db(greatest_to_least_ratio(levels.currents)), q(\"1 dB\"), label = \"t\")",
+            "spec:46:38: greatest_to_least_ratio(...) reduces a collection to one figure and stands as an expectation's or derived value's whole value, not inside arithmetic, another reduction, a statistic, a limit or a formula",
+        ),
+        // One path across a collection, by position.
+        (
+            "at_most(greatest_to_least_ratio(levels.currents, levels.voltages), q(\"2 1\"), label = \"t\")",
+            "spec:46:25: greatest_to_least_ratio(...) takes the greatest over the least of the figures of one path across a collection's elements, or of an expression of it, as greatest_to_least_ratio(each_output.currents) or greatest_to_least_ratio(abs(curve.current_budget))",
+        ),
+        // One measurement, whose label holds no key.
+        (
+            "at_most(greatest_to_least_ratio(levels.currents), q(\"2 A/A\"), label = \"{}_t\")",
+            "spec:46:87: {}_t: greatest_to_least_ratio(...)'s expectation is one measurement, of its figures' greatest-to-least ratio: a label without {}, as \"spread\"",
+        ),
+        // A holds-true reads no reduction of figures.
+        (
+            "is_true(greatest_to_least_ratio(levels.currents), label = \"t\")",
+            "spec:46:75: t: is_true holds every condition true, worst(...), not a reduction of figures, greatest_to_least_ratio(...): as is_true(worst(cycles.cycles.decided), label = \"correct_decisions\")",
+        ),
+    ] {
+        assert_eq!(
+            diagnostics(BENCH, &ratio("", expect)),
+            [refused],
+            "{expect}"
+        );
+    }
 }

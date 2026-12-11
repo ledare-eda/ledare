@@ -158,6 +158,44 @@ fn a_cells_evaluations_and_its_every_are_two_keys_of_its_data() {
     );
 }
 
+#[test]
+fn a_cells_collection_reduction_is_a_key_of_its_data() {
+    // A cell of a reduction across a collection, whose members that set
+    // its value the page writes as `cr`, in the report's words; none of a
+    // cell of another value.
+    let cell = |reduced: &str| crate::proto::Cell {
+        measured: true,
+        value: 4.0,
+        reduced: reduced.into(),
+        ..Default::default()
+    };
+    let line = crate::proto::Line {
+        test: "t".into(),
+        label: "l".into(),
+        checked: true,
+        cells: vec![
+            cell("the greatest-to-least ratio of 4, [outa] to [outc]"),
+            cell(""),
+        ],
+        ..Default::default()
+    };
+    let mut out = String::new();
+    super::line_json(
+        &crate::proto::BenchView::default(),
+        &line,
+        "",
+        &Default::default(),
+        &Default::default(),
+        (0, 0),
+        &mut out,
+    );
+    assert_eq!(out.matches("\"cr\":").count(), 1, "{out}");
+    assert!(
+        out.contains("\"cr\":\"the greatest-to-least ratio of 4, [outa] to [outc]\""),
+        "{out}"
+    );
+}
+
 // A figure's field's axis, of each call: one condition's figure may write
 // its axis in s, another's in ns, and each limit is drawn on its own.
 mod places {

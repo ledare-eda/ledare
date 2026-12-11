@@ -121,9 +121,9 @@ message Measurement {
   // measurements are all quantities or none.
   bool quantity = 14;
 
-  // For a reduction across a collection (`greatest`, `least`, `peak_to_peak`),
-  // which member or members set `value`, in the collection's members' order.
-  // Unset for every other expectation.
+  // For a reduction across a collection (`greatest`, `least`, `peak_to_peak`,
+  // `greatest_to_least_ratio`), which member or members set `value`, in the
+  // collection's members' order. Unset for every other expectation.
   CollectionReduction collection_reduction = 15;
 
   // Of an expectation whose value or a bound reads a reduction over its
@@ -187,8 +187,9 @@ message Group {
 }
 
 // A reduction over a test's conditions at one of its groups: `greatest`,
-// `least` or `peak_to_peak` of a figure at each point of the axes that it
-// collapses, of the conditions alike in every axis that it keeps.
+// `least`, `peak_to_peak` or `greatest_to_least_ratio` of a figure at each
+// point of the axes that it collapses, of the conditions alike in every axis
+// that it keeps.
 message ConditionReduction {
   ReductionKind kind = 1;
   // The derived value that it gave, by its name; empty of the expectation's
@@ -201,8 +202,9 @@ message ConditionReduction {
   // Its group's values of the axes that it keeps, those of `per` alone.
   Condition group = 5;
   // Its value, in `unit`: of `greatest` and `least` its first member's unit,
-  // of `peak_to_peak` its differences' (`K` of `degC`, `dB` of a level);
-  // `unit` empty of a number.
+  // of `peak_to_peak` its differences' (`K` of `degC`, `dB` of a level), of
+  // `greatest_to_least_ratio` of linear members the quotient of their unit
+  // by itself and of members in dB or levels `dB`; `unit` empty of a number.
   double value = 6;
   string unit = 7;
   // Every point of the axes that it collapses that the group's conditions
@@ -218,8 +220,9 @@ message ConditionReduction {
   // value no number.
   optional int32 nan = 11;
   // The unit of its members' values, the first member's, into which each
-  // other's converts: of `peak_to_peak` another than `unit`, `degC` beside
-  // `K` and a level beside `dB`; empty of numbers.
+  // other's converts: of `peak_to_peak` and `greatest_to_least_ratio`
+  // another than `unit`, `degC` beside `K`, a level beside `dB` and `mA`
+  // beside `mA/mA`; empty of numbers.
   string member_unit = 12;
   // Of a reduction of each sample of a population of Monte Carlo samples,
   // a derived value that a statistic reads, which pairs the samples by
@@ -244,8 +247,8 @@ message ConditionMember {
   // Its value, in the reduction's `member_unit`.
   double value = 3;
   // Where its value is a derived value of a collection's `greatest`,
-  // `least` or `peak_to_peak`, read alone, the member or members that set
-  // it.
+  // `least`, `peak_to_peak` or `greatest_to_least_ratio`, read alone, the
+  // member or members that set it.
   CollectionReduction collection = 4;
   // The earlier reductions over conditions that its value reads, by their
   // positions in `Group.reductions`, each group that it reads.
@@ -258,20 +261,24 @@ enum ReductionKind {
   GREATEST = 1;
   LEAST = 2;
   PEAK_TO_PEAK = 3;
+  // The greatest over the least: of linear members their quotient, of
+  // members in dB or levels the greatest less the least, in dB.
+  GREATEST_TO_LEAST_RATIO = 4;
 }
 
 // Which member or members of a collection set a measurement's value for
-// `greatest(...)`, `least(...)` or `peak_to_peak(...)`, in the collection's
-// members' order: map keys sorted by their Unicode code points (UTF-8 byte
-// order), list or slice elements in list order keyed by their position in the
-// whole list from 0, and repeated named messages in list order keyed by each
-// element's `name`.
+// `greatest(...)`, `least(...)`, `peak_to_peak(...)` or
+// `greatest_to_least_ratio(...)`, in the collection's members' order: map
+// keys sorted by their Unicode code points (UTF-8 byte order), list or slice
+// elements in list order keyed by their position in the whole list from 0,
+// and repeated named messages in list order keyed by each element's `name`.
 //
 // On a tie, the first member in that order is named. When any member is NaN,
 // the reduced value is NaN, `nan` names the first NaN member in that order,
 // and `greatest` and `least` are unset. When all members are the same infinity
 // (so `peak_to_peak` computes `inf - inf = NaN`), both `greatest` and `least`
 // name the first member in that order and `nan` is unset.
+// `greatest_to_least_ratio` takes finite members alone, so neither is.
 //
 // A member of a reduction over conditions whose value is a derived value of
 // a collection's reduction holds its record (`ConditionMember.collection`).
@@ -279,14 +286,15 @@ message CollectionReduction {
   ReductionKind kind = 1;
   // How many members the collection had.
   int32 count = 2;
-  // For `GREATEST` and `PEAK_TO_PEAK`, the key or position of the first
-  // greatest member in the collection's order; unset when `nan` is set or for
-  // `LEAST`. Explicit presence distinguishes an empty map key `""` from unset.
+  // For `GREATEST`, `PEAK_TO_PEAK` and `GREATEST_TO_LEAST_RATIO`, the key or
+  // position of the first greatest member in the collection's order; unset
+  // when `nan` is set or for `LEAST`. Explicit presence distinguishes an
+  // empty map key `""` from unset.
   optional string greatest = 3;
-  // For `LEAST` and `PEAK_TO_PEAK`, the key or position of the first least
-  // member in the collection's order; unset when `nan` is set or for
-  // `GREATEST`. Explicit presence distinguishes an empty map key `""` from
-  // unset.
+  // For `LEAST`, `PEAK_TO_PEAK` and `GREATEST_TO_LEAST_RATIO`, the key or
+  // position of the first least member in the collection's order; unset when
+  // `nan` is set or for `GREATEST`. Explicit presence distinguishes an empty
+  // map key `""` from unset.
   optional string least = 4;
   // When any member is NaN, the key or position of the first NaN member in the
   // collection's order; unset when all members are non-NaN.

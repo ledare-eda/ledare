@@ -163,11 +163,13 @@ pub enum Measured {
     FirstFalse,
     /// `sum(...)`'s one.
     Sum,
-    /// `greatest(...)`, `least(...)` or `peak_to_peak(...)` over the test's
-    /// conditions, one a group: its word.
+    /// `greatest(...)`, `least(...)`, `peak_to_peak(...)` or
+    /// `greatest_to_least_ratio(...)` over the test's conditions, one a
+    /// group: its word.
     OverConditions(&'static str),
-    /// `greatest(...)`, `least(...)` or `peak_to_peak(...)` of a
-    /// collection's figures: its word and what it gives.
+    /// `greatest(...)`, `least(...)`, `peak_to_peak(...)` or
+    /// `greatest_to_least_ratio(...)` of a collection's figures: its word and
+    /// what it gives.
     Reduced(&'static str, &'static str),
     /// One value's, or `is_true(...)`'s.
     One,
@@ -175,8 +177,9 @@ pub enum Measured {
 
 impl Measured {
     /// Of `found`, by its forms, `each(...)`, `worst(...)`, `sum(...)`,
-    /// `greatest(...)`, `least(...)` and `peak_to_peak(...)`, whether a
-    /// reduction names `over`, and whether it holds a condition true.
+    /// `greatest(...)`, `least(...)`, `peak_to_peak(...)` and
+    /// `greatest_to_least_ratio(...)`, whether a reduction names `over`, and
+    /// whether it holds a condition true.
     pub fn of(found: &crate::model::Expectation) -> Measured {
         let reduced = if found.greatest {
             Some(("greatest", "greatest figure"))
@@ -184,6 +187,8 @@ impl Measured {
             Some(("least", "least figure"))
         } else if found.peak_to_peak {
             Some(("peak_to_peak", "peak-to-peak spread"))
+        } else if found.greatest_to_least_ratio {
+            Some(("greatest_to_least_ratio", "greatest-to-least ratio"))
         } else {
             None
         };
@@ -312,7 +317,7 @@ pub const OVER_PER: &str = "its keywords are over and per, of a reduction over t
 pub const PER_ALONE: &str = "per names the axes that a reduction over the test's conditions keeps, beside over, which names those that it collapses: write over too, as peak_to_peak(op.currents[\"VDD\"], over = \"temperature\", per = \"corner\")";
 
 /// What `sum(...)` over conditions is refused with.
-pub const NO_SUM_OVER: &str = "sum(...) adds a collection's figures, and takes no over or per: a sum over the test's conditions is refused, as its corners are no population; over them a spec reduces with greatest(...), least(...) or peak_to_peak(...)";
+pub const NO_SUM_OVER: &str = "sum(...) adds a collection's figures, and takes no over or per: a sum over the test's conditions is refused, as its corners are no population; over them a spec reduces with greatest(...), least(...), peak_to_peak(...) or greatest_to_least_ratio(...)";
 
 /// How `keyword`, `over` or `per`, names its axes, as a refusal says.
 pub fn axis_names_are(keyword: &str) -> String {
@@ -496,7 +501,7 @@ pub fn keyed_in_bench(name: &str) -> String {
 /// expression and the runner of anything but a value across a collection.
 pub fn keyed_read(name: &str) -> String {
     format!(
-        "{name} is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), worst(...), sum(...), greatest(...), least(...) or peak_to_peak(...), as sum(abs(layout().coupling[\"inp\"]) * {name})"
+        "{name} is a dict by key, which an expectation's value across a collection reads at each of its keys, inside each(...), worst(...), sum(...), greatest(...), least(...), peak_to_peak(...) or greatest_to_least_ratio(...), as sum(abs(layout().coupling[\"inp\"]) * {name})"
     )
 }
 

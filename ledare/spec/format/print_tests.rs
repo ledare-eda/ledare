@@ -2497,22 +2497,30 @@ impl Maker {
                 // And after them, sum(...) in place of each(...) and
                 // worst(...).
                 let sum = !each && !every && self.chance(10);
-                // And after it, greatest(...), least(...) or
-                // peak_to_peak(...) in place of each(...), worst(...) and
-                // sum(...).
-                let (greatest, least, peak_to_peak) = if !each && !every && !sum && self.chance(15)
-                {
-                    match self.below(3) {
-                        0 => (true, false, false),
-                        1 => (false, true, false),
-                        _ => (false, false, true),
-                    }
-                } else {
-                    (false, false, false)
-                };
+                // And after it, greatest(...), least(...), peak_to_peak(...)
+                // or greatest_to_least_ratio(...) in place of each(...),
+                // worst(...) and sum(...): of one draw, which chooses among
+                // the first three as a draw of three did before the fourth,
+                // which takes half of peak_to_peak's, so that every other
+                // draw is as it was.
+                let (greatest, least, peak_to_peak, greatest_to_least_ratio) =
+                    if !each && !every && !sum && self.chance(15) {
+                        match self.below(6) {
+                            0 | 3 => (true, false, false, false),
+                            1 | 4 => (false, true, false, false),
+                            2 => (false, false, true, false),
+                            _ => (false, false, false, true),
+                        }
+                    } else {
+                        (false, false, false, false)
+                    };
                 // And after them, of a reduction, now and then one over the
                 // test's conditions, its over and, now and then, its per.
-                let (over, per) = self.over_per(greatest || least || peak_to_peak, true, formulas);
+                let (over, per) = self.over_per(
+                    greatest || least || peak_to_peak || greatest_to_least_ratio,
+                    true,
+                    formulas,
+                );
                 Expectation {
                     label,
                     place,
@@ -2530,6 +2538,7 @@ impl Maker {
                     greatest,
                     least,
                     peak_to_peak,
+                    greatest_to_least_ratio,
                     over: over.into(),
                     per: per.into(),
                     entries,
@@ -2555,7 +2564,8 @@ impl Maker {
         }
         // And after it, derived values, now and then clashing with a formula
         // or measure (which the structure refuses) and now and then wrapped
-        // in one of the four collection reductions.
+        // in one of the five collection reductions, greatest_to_least_ratio
+        // taking half of peak_to_peak's draws, as an expectation's does.
         let mut derived_names: Vec<String> = if self.chance(80) {
             formulas
                 .iter()
@@ -2568,21 +2578,26 @@ impl Maker {
         let derived = if self.chance(50) {
             (0..self.below(3) + 1)
                 .map(|_| {
-                    let (sum, greatest, least, peak_to_peak) = if self.chance(40) {
-                        match self.below(4) {
-                            0 => (true, false, false, false),
-                            1 => (false, true, false, false),
-                            2 => (false, false, true, false),
-                            _ => (false, false, false, true),
-                        }
-                    } else {
-                        (false, false, false, false)
-                    };
+                    let (sum, greatest, least, peak_to_peak, greatest_to_least_ratio) =
+                        if self.chance(40) {
+                            match self.below(8) {
+                                0 | 4 => (true, false, false, false, false),
+                                1 | 5 => (false, true, false, false, false),
+                                2 | 6 => (false, false, true, false, false),
+                                3 => (false, false, false, true, false),
+                                _ => (false, false, false, false, true),
+                            }
+                        } else {
+                            (false, false, false, false, false)
+                        };
                     let name = self.name(&mut derived_names, &[]);
                     let place = self.place();
                     let value = self.expression(true).into();
-                    let (over, per) =
-                        self.over_per(greatest || least || peak_to_peak, false, formulas);
+                    let (over, per) = self.over_per(
+                        greatest || least || peak_to_peak || greatest_to_least_ratio,
+                        false,
+                        formulas,
+                    );
                     Derived {
                         name,
                         place,
@@ -2591,6 +2606,7 @@ impl Maker {
                         greatest,
                         least,
                         peak_to_peak,
+                        greatest_to_least_ratio,
                         over: over.into(),
                         per: per.into(),
                         ..Default::default()

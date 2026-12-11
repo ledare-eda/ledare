@@ -7721,7 +7721,13 @@ fn derived_values_refuse_clashes_cycles_unused_and_multiple_reductions() {
     );
     // 2. Collection reduction wrapping a gradient sensitivity inside `derived`
     //    is refused.
-    for word in ["sum", "greatest", "least", "peak_to_peak"] {
+    for word in [
+        "sum",
+        "greatest",
+        "least",
+        "peak_to_peak",
+        "greatest_to_least_ratio",
+    ] {
         assert!(
             with_derived(
                 &format!("bad := {word}(threshold_sensitivity(shifts.levels))"),

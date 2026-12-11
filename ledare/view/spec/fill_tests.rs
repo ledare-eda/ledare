@@ -1110,6 +1110,7 @@ spec(
                 at_most(greatest(gain.outputs.low), q("1 V"), label = "max_low"),
                 at_least(least(gain.outputs.low), q("0 V"), label = "min_low"),
                 at_most(peak_to_peak(gain.linearity[1:]), q("0.5 1"), label = "lin_pp"),
+                at_most(greatest_to_least_ratio(gain.linearity[1:]), q("2 1"), label = "lin_ratio"),
             ],
         ),
     },
@@ -1130,6 +1131,11 @@ spec(
             (
                 "lin_pp",
                 "peak_to_peak(gain.linearity[1:])",
+                gain.as_slice()
+            ),
+            (
+                "lin_ratio",
+                "greatest_to_least_ratio(gain.linearity[1:])",
                 gain.as_slice()
             ),
         ]

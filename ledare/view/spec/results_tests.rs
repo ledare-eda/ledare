@@ -5260,6 +5260,172 @@ mod groups {
     }
 
     #[test]
+    fn a_spread_by_ratio_is_a_reduction_of_its_own_kind_in_its_line() {
+        // The proposal's gain over temperature at each corner, in dB: the
+        // line writes its word, says what it reduces by its kind, and holds
+        // each corner's group, tt's under its limit and ss's over it.
+        let spec = spec(
+            "",
+            "                at_most(greatest_to_least_ratio(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\"), q(\"0.1 dB\"), label = \"variation\"),\n",
+        );
+        let by_ratio = |mut m: Measurement, greatest: i32, least: i32| {
+            let reduction = &mut m.group.as_option_mut().expect("a group").reductions[0];
+            reduction.kind = EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO);
+            reduction.unit = "dB".into();
+            reduction.member_unit = "dB".into();
+            reduction.greatest = Some(greatest);
+            reduction.least = Some(least);
+            m
+        };
+        let tt = by_ratio(spread("variation", "tt", 1.8, &[0, 1], 0.0104, 0.1), 0, 1);
+        let ss = by_ratio(spread("variation", "ss", 1.8, &[2, 3], 0.172, 0.1), 1, 0);
+        let found = view(
+            spec,
+            vec![tt.clone(), ss.clone()],
+            vec![summary("variation", &[tt, ss])],
+            Vec::new(),
+            Vec::new(),
+        );
+        let written: Vec<&str> = found
+            .tests
+            .iter()
+            .flat_map(|test| test.expectations.iter())
+            .filter(|e| e.label == "variation")
+            .map(|e| e.value.as_str())
+            .collect();
+        assert_eq!(
+            written,
+            [
+                "greatest_to_least_ratio(amplitude_db(gain.gain), over = \"temperature\", per = \"corner\")"
+            ]
+        );
+        let (_, variation) = line(&found, "variation");
+        assert_eq!(
+            variation.reduced,
+            [
+                "at each corner (2 groups)",
+                "the greatest-to-least ratio over 2 points of temperature"
+            ]
+        );
+        let groups: Vec<(&str, bool)> = variation
+            .groups
+            .iter()
+            .map(|g| (g.name.as_str(), g.cell.measured))
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                ("tt, over temperature", true),
+                ("ss, over temperature", true)
+            ]
+        );
+        assert_eq!(variation.worst_group, Some(1));
+    }
+
+    #[test]
+    fn a_spread_by_ratios_margin_in_db_is_the_ratio_that_its_members_say() {
+        // A spread 3 dB under its ceiling of 6 dB at each corner: of powers,
+        // converted by power_db or levels of a power, about +99.5 %; of
+        // amplitudes about +41.3 %; and where nothing says which, as of a
+        // level that arithmetic hides from the text and a record whose
+        // members are in dB, no percentage, ranked as an amplitude's.
+        let amplitude = 10f64.powf(3.0 / 20.0) - 1.0;
+        let power = 10f64.powf(3.0 / 10.0) - 1.0;
+        for (argument, member_unit, written, tightness) in [
+            ("power_db(gain.gain)", "dB", true, power),
+            ("amplitude_db(gain.gain)", "dB", true, amplitude),
+            ("to(gain.high * q(\"1 mA\"), \"dBm\")", "dBm", true, power),
+            ("to(gain.high, \"dBV\")", "dBV", true, amplitude),
+            // The record's unit says it where the text doesn't.
+            (
+                "to(gain.high * q(\"1 mA\"), \"dBm\") + q(\"0 dB\")",
+                "dBm",
+                true,
+                power,
+            ),
+            (
+                "amplitude_db(gain.gain) + q(\"0 dB\")",
+                "dB",
+                false,
+                amplitude,
+            ),
+        ] {
+            let spec = spec(
+                "",
+                &format!(
+                    "                at_most(greatest_to_least_ratio({argument}, over = \"temperature\", per = \"corner\"), q(\"6 dB\"), label = \"variation\"),\n"
+                ),
+            );
+            let by_ratio = |mut m: Measurement| {
+                let reduction = &mut m.group.as_option_mut().expect("a group").reductions[0];
+                reduction.kind = EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO);
+                reduction.unit = "dB".into();
+                reduction.member_unit = member_unit.into();
+                m
+            };
+            let tt = by_ratio(spread("variation", "tt", 1.8, &[0, 1], 3.0, 6.0));
+            let ss = by_ratio(spread("variation", "ss", 1.8, &[2, 3], 3.0, 6.0));
+            let found = view(
+                spec,
+                vec![tt.clone(), ss.clone()],
+                vec![summary("variation", &[tt, ss])],
+                Vec::new(),
+                Vec::new(),
+            );
+            let (_, variation) = line(&found, "variation");
+            for group in &variation.groups {
+                let cell = group.cell.as_option().expect("a measured group");
+                assert!(cell.ranked, "{argument}");
+                assert_eq!(cell.from_decibels, written, "{argument}");
+                assert!(
+                    (cell.tightness - tightness).abs() < 1e-12,
+                    "{argument}: {}",
+                    cell.tightness
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_collections_reduction_says_the_members_that_set_it_in_its_cell() {
+        // The report's record of a reduction across a collection reaches
+        // the cell, in the report's words; a cell of another value has
+        // none.
+        use measurement_rust_proto::ledare::CollectionReduction;
+        let mut found = check(Netlist::SCHEMATIC, "amp_0", [34.0, 31.0, 33.0]);
+        let report = &mut found.reports[0];
+        let record = CollectionReduction {
+            kind: EnumValue::from(ReductionKind::GREATEST_TO_LEAST_RATIO),
+            count: 4,
+            greatest: Some("outc".into()),
+            least: Some("outa".into()),
+            ..Default::default()
+        };
+        for m in &mut report.measurements {
+            if m.label == "gain" {
+                m.collection_reduction = MessageField::some(record.clone());
+            }
+        }
+        let found = made_of(SPEC, Some(found), None).expect("a view");
+        let (_, gain) = line(&found, "gain");
+        let measured: Vec<&str> = gain
+            .cells
+            .iter()
+            .filter(|c| c.measured)
+            .map(|c| c.reduced.as_str())
+            .collect();
+        assert!(!measured.is_empty());
+        assert!(
+            measured
+                .iter()
+                .all(|r| *r == "the greatest-to-least ratio of 4, [outa] to [outc]"),
+            "{measured:?}"
+        );
+        let (_, high) = line(&found, "high");
+        assert!(high.cells.iter().all(|c| c.reduced.is_empty()));
+    }
+
+    #[test]
     fn a_group_of_a_test_left_to_layout_is_missing_never_failed() {
         // The area's greatest over the supply, which reads the drawn layout:
         // the check before layout leaves its test out, so its one group has

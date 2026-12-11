@@ -103,15 +103,18 @@ impl Structure {
     /// a measure's figures that `each` reads, or `each`'s entries, a dict
     /// written in the file, each key a name, once, and at least one, in
     /// the reader's words, or `worst(...)`, `sum(...)`, `greatest(...)`,
-    /// `least(...)` or `peak_to_peak(...)` of one path across a collection.
+    /// `least(...)`, `peak_to_peak(...)` or `greatest_to_least_ratio(...)` of
+    /// one path across a collection.
     fn each(&mut self, expectation: &Expectation) {
         let place = &expectation.place;
         let valued = expectation.value.as_option().is_some();
         if !expectation.each && bounds(expectation).iter().any(|bound| bound.each) {
             self.error(place, names::EACH_LIMIT_ALONE);
         }
-        let has_new_reduction =
-            expectation.greatest || expectation.least || expectation.peak_to_peak;
+        let has_new_reduction = expectation.greatest
+            || expectation.least
+            || expectation.peak_to_peak
+            || expectation.greatest_to_least_ratio;
         let has_reduction = expectation.sum || has_new_reduction;
         if !has_new_reduction {
             if expectation.each && expectation.every {
@@ -134,6 +137,10 @@ impl Structure {
                 (expectation.greatest, "greatest"),
                 (expectation.least, "least"),
                 (expectation.peak_to_peak, "peak_to_peak"),
+                (
+                    expectation.greatest_to_least_ratio,
+                    "greatest_to_least_ratio",
+                ),
             ]
             .into_iter()
             .filter_map(|(set, name)| set.then_some(name))
@@ -159,6 +166,10 @@ impl Structure {
             (expectation.greatest, "greatest"),
             (expectation.least, "least"),
             (expectation.peak_to_peak, "peak_to_peak"),
+            (
+                expectation.greatest_to_least_ratio,
+                "greatest_to_least_ratio",
+            ),
         ] {
             if set && !expectation.entries.is_empty() {
                 self.error(
@@ -201,8 +212,9 @@ impl Structure {
     }
 
     /// That a reduction over conditions' axes, `over` and `per`, of an entry
-    /// at `place` that is `greatest(...)`, `least(...)` or
-    /// `peak_to_peak(...)` where `reduced`, stand beside one of them alone,
+    /// at `place` that is `greatest(...)`, `least(...)`, `peak_to_peak(...)`
+    /// or `greatest_to_least_ratio(...)` where `reduced`, stand beside one of
+    /// them alone,
     /// `per` beside `over`, each of one name or more or a formula's name, and
     /// each name an axis's, in the reader's words.
     fn over(
@@ -215,7 +227,7 @@ impl Structure {
         if (over.is_some() || per.is_some()) && !reduced {
             self.error(
                 place,
-                "over and per are a reduction over the test's conditions, greatest(...), least(...) or peak_to_peak(...): set one of them, or unset over and per",
+                "over and per are a reduction over the test's conditions, greatest(...), least(...), peak_to_peak(...) or greatest_to_least_ratio(...): set one of them, or unset over and per",
             );
         }
         if per.is_some() && over.is_none() {
@@ -988,6 +1000,7 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
                 (derived.greatest, "greatest"),
                 (derived.least, "least"),
                 (derived.peak_to_peak, "peak_to_peak"),
+                (derived.greatest_to_least_ratio, "greatest_to_least_ratio"),
             ]
             .into_iter()
             .filter_map(|(set, name)| set.then_some(name))
@@ -1004,7 +1017,10 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
             }
             structure.over(
                 &derived.place,
-                derived.greatest || derived.least || derived.peak_to_peak,
+                derived.greatest
+                    || derived.least
+                    || derived.peak_to_peak
+                    || derived.greatest_to_least_ratio,
                 derived.over.as_option(),
                 derived.per.as_option(),
             );
@@ -1051,7 +1067,10 @@ pub fn spec(spec: &Spec) -> Vec<Diagnostic> {
             }
             structure.over(
                 &expectation.place,
-                expectation.greatest || expectation.least || expectation.peak_to_peak,
+                expectation.greatest
+                    || expectation.least
+                    || expectation.peak_to_peak
+                    || expectation.greatest_to_least_ratio,
                 expectation.over.as_option(),
                 expectation.per.as_option(),
             );

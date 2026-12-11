@@ -807,6 +807,7 @@ export function remarks(row, pick) {
     );
   if (measured(cell) && cell.sa) said.push("The value is " + cell.sa + ".");
   if (measured(cell) && cell.ev) said.push("The value is " + cell.ev + ".");
+  if (measured(cell) && cell.cr) said.push("The value is " + cell.cr + ".");
   if (row.spec && row.spec.h)
     said.push("The limit holds the PDK's guideline " + row.spec.h + ".");
   return said.length ? el("p", { class: "dim" }, said.join(" ")) : null;

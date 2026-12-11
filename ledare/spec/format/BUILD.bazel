@@ -58,6 +58,7 @@ rust_library(
         "print_tests.rs",
         "prose.rs",
         "prose_tests.rs",
+        "ratios.rs",
         "read.rs",
         "reductions_tests.rs",
         "roles.rs",
