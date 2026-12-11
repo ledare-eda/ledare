@@ -207,7 +207,7 @@ impl<S: Solver + Clone> Local<S> {
 
 /// The names of the items of `choice`'s alternatives (`private_items`):
 /// their nodes, segments, accesses and copper groups.
-fn private_items(sites: &Sites<'_>, choice: &[(String, String)]) -> BTreeSet<String> {
+pub(crate) fn private_items(sites: &Sites<'_>, choice: &[(String, String)]) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for (site, alternative) in choice {
         let s = &sites.graph.sites[sites.place(site).expect("a checked site")];
@@ -591,14 +591,30 @@ pub(crate) fn local<S: Solver + Clone>(
             .correspondences
             .retain(|c| !c.pairs.is_empty() || !pending.contains(c.name.as_str()));
     }
+    let private = private_items(sites, &choice);
+    // Keep only `Stated::Ordered` that touch this orbit's private items here.
+    // Base-to-base `Stated::Ordered` are handled by the base graph's
+    // `completing = true` pass (`open_orders::held_open`, `own = true`), and
+    // `draw_pass` suppresses their `own = false` copies via `held_orders(..., false)`.
+    // Stating them here with `own = false` makes `site_locals`'s probe strictly
+    // stronger than `draw_pass`, hiding site-to-base `offered_pairs` and
+    // `near_pairs` that `draw_pass` then flags as missing.
+    let local_stated: Vec<statements::Stated> = stated
+        .into_iter()
+        .filter(|s| match s {
+            statements::Stated::Ordered(o) => {
+                private.contains(&o.first) || private.contains(&o.second)
+            }
+            _ => true,
+        })
+        .collect();
     let request = Request {
         graph,
-        stated,
+        stated: local_stated,
         ..given.base.clone()
     };
     let objects = request.objects.clone().unwrap_or_default();
     let (graph, _) = open_orders::stated_orders(&request, &request.graph, &objects);
-    let private = private_items(sites, &choice);
     let mut own_nodes: Ordered<String, Node> = Ordered::new();
     for n in &graph.nodes {
         let name = proofs::name(n);

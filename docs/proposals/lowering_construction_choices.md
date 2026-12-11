@@ -1159,27 +1159,15 @@ golden; with `separate_left` alone it draws as before, byte for byte. Sol's rail
 under a strap from another column draws on both PDKs. No block's layout golden
 moves, as no block has such a strap.
 
-One gap is open. `derived_gaps_test` draws each case again with its gaps pinned
-and every open choice of its drawing stated. Stating `landings_strap_over`'s
-open orders, which name its base items alone (a site's own items take no
-statement), makes the draw pass refuse it on both PDKs, with `separate_left` and
-with `on_strap_from_below`. Stating the rooms alone draws. The decide pass's
-model of each alternative states the stated orders that touch it directly
-(`site_locals`, `completing = false`). By those rows it proves the site's via
-apart on m2 from the landing on `ground`, so it offers no order of the pair, or
-takes none where one holds (`site_orders::offered_held`). The draw pass holds
-the decision's orders alone, finds the pair near and lacks its separation.
-Probes on 2026-12-11 found each of these insufficient alone:
-
-- taking the holding relations draws gf180mcuD, but sky130A's pair is never
-  offered;
-- accepting a near pair that the decided point keeps apart moves the refusal to
-  the proof.
-
-A redraw that held the drawing's orders would also need its open orders of a
-site's via named by the via's slot, which the pins don't do yet
-(routing/pins.py, `pinning`). The fix is the lowering's and the pins', a change
-of its own.
+`derived_gaps_test` draws each case again with its gaps pinned and every open
+choice of its drawing stated. Stating `landings_strap_over`'s open orders, which
+name only its base items, once made the draw pass refuse it on both PDKs. The
+decide pass's model of each alternative stated those orders too, so it proved
+the site's via apart on m2 from the landing on `ground`. It then offered no
+order for that pair, and the draw pass, which holds base-to-base orders on their
+own, found the pair near. An alternative's model now states only the stated
+orders that name one of its own items (`site_locals::local`,
+`site_decide::combo_base_option_rows`), and the redraw draws on both PDKs.
 
 ## Step 5, family 5a
 

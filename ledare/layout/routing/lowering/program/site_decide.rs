@@ -2033,9 +2033,21 @@ fn combo_base_option_rows<S: Solver + Clone>(
             .correspondences
             .retain(|c| !c.pairs.is_empty() || !pending.contains(c.name.as_str()));
     }
+    // As `site_locals::local`'s model: only the stated orders that name one
+    // of the combination's own items; the base graph holds the rest.
+    let private = crate::site_locals::private_items(sites, &choice);
+    let local_stated: Vec<statements::Stated> = stated
+        .into_iter()
+        .filter(|s| match s {
+            statements::Stated::Ordered(o) => {
+                private.contains(&o.first) || private.contains(&o.second)
+            }
+            _ => true,
+        })
+        .collect();
     let request = Request {
         graph,
-        stated,
+        stated: local_stated,
         ..given.base.clone()
     };
     let objects = request.objects.clone().unwrap_or_default();

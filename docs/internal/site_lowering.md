@@ -37,7 +37,14 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
    pieces of its net that hold no pin, never a piece that holds another pin and
    not its own, so open-order discovery keeps the access's pad apart from the
    strap of another pin of its net, such as the other row's strap across a
-   channel.
+   channel. The alternative's model states only the stated orders that name one
+   of its own items (`private_items`), and so does a multi-orbit combination's
+   (`combo_base_option_rows`). An order between two base items is the base
+   graph's: `D_uncond` holds it, and the draw pass holds it on its own, not as
+   one of the decision's orders. Stated in the alternative's model as well, it
+   would prove some pairs apart there that the draw pass doesn't. Then the
+   decide pass would offer no order for such a pair, and the draw pass would
+   find the pair near.
 4. **Joint single-pass decide (`program/site_decide.rs`):** Merges all live
    alternatives into one CP-SAT solve:
    - Orbit one-hot, orbit-linked equality, and self-mirrored elimination
