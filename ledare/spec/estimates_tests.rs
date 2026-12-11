@@ -345,11 +345,38 @@ fn an_absolute_value_of_an_interval_about_zero_is_from_zero() {
     assert_eq!(figures(&about), (0.0, 0.1, 0.3));
     let below = estimate(-0.1, -0.4, 0.3, "V").absolute().unwrap();
     assert_eq!(below.0.upper, 0.4);
-    // A NaN bound, as a sample that isn't a number gives, stays one.
+    // A NaN bound, as a sample that isn't a number gives, stays one, both
+    // of them: a lower bound of 0 would pass `at_least` of 0.
     let nan = estimate(f64::NAN, f64::NAN, f64::NAN, "V")
         .absolute()
         .unwrap();
-    assert!(nan.0.upper.is_nan() && nan.0.lower == 0.0);
+    assert!(nan.0.upper.is_nan() && nan.0.lower.is_nan());
+    let one = estimate(1.0, 0.5, f64::NAN, "V").absolute().unwrap();
+    assert!(one.0.lower.is_nan() && one.0.upper.is_nan());
+}
+
+#[test]
+fn a_bound_that_isnt_a_number_makes_both_none() {
+    // Python's min and max of a NaN and a number keep the first, so that a
+    // bound of +inf scaled by 0, NaN, would leave both bounds 0 and pass any
+    // upper limit: both are none instead.
+    let wide = estimate(1.0, 0.8, f64::INFINITY, "V");
+    let zero = wide.scaled(0.0).unwrap();
+    assert!(zero.0.lower.is_nan() && zero.0.upper.is_nan(), "{zero:?}");
+    let shifted = estimate(1.0, f64::NAN, 1.3, "V")
+        .plus(&quantity(1.0, "V"))
+        .unwrap();
+    assert!(shifted.0.lower.is_nan() && shifted.0.upper.is_nan());
+    // A factor whose logarithm isn't a number raises to bounds of none.
+    let mut factor = geometric(1.01, 1.008, 1.013, "1", true);
+    factor.0.log_estimate = 0.01;
+    factor.0.log_lower = 0.008;
+    factor.0.log_upper = f64::NAN;
+    let raised = factor.raised(3.0).unwrap();
+    assert!(
+        raised.0.lower.is_nan() && raised.0.upper.is_nan(),
+        "{raised:?}"
+    );
 }
 
 fn geometric(estimate: f64, lower: f64, upper: f64, unit: &str, spread: bool) -> Estimate {

@@ -3629,8 +3629,14 @@ sigma's power by a positive number, and nothing else ("A geometric statistic is
 the mean or the standard deviation of its samples' logarithms, ..."). The runner
 takes each step as the expectation core's estimate does, which refuses what
 means nothing of its unit in its words, and refuses a division by a number of
-zero as Python's `1 / divisor` raises, before the estimate scales. *Rejected:* a
-value of the unit `1` as a number (`mean(fractions) + q("0.1 1")` would shift by
+zero as Python's `1 / divisor` raises, before the estimate scales. A bound that
+isn't a number stays one, and makes the other none too, through a scale, a
+shift, a power and an absolute value (`Estimate::mapped`, `absolute`), so that
+it fails its limit: Python's `min` and `max` of a NaN and a number keep the
+first, which would have left a bound of +inf scaled by 0 the other bound's
+figure, passing any upper limit, and `abs` of bounds of no number gave a lower
+bound of 0, which `at_least` of 0 passed. *Rejected:* a value of the unit `1` as
+a number (`mean(fractions) + q("0.1 1")` would shift by
 a number, which Python's `plus` of a quantity doesn't refuse); `to(...)` of an
 estimate converting it (a statistic over a quantity has no unit to convert
 from); an estimate of a number recorded as one in `1` (its value depends on the
@@ -7381,27 +7387,32 @@ its field, itself or through a plain derived value that it reads alone
 (`aliased_decibels`), the conversion's, 20 of `amplitude_db` and 10 of
 `power_db`; of a spread by ratio, the one that its members say, written where
 they say it ("A spread by ratio is `greatest_to_least_ratio(...)`, ...",
-`spread_margin`); which the page writes beside other lines' percentages as "≈
-+6.7%", the margin itself still in dB. A margin in plain dB that no conversion
-names, of a field that its type declares in dB, has no percentage, as dB doesn't
-say whether its ratio is of amplitudes or of powers, and ranks as an
-amplitude's, by 20, among the others, by the decibels and ratios proposal's step
-4\. A line with neither ranks after those with one, the reports unchanged; a
-matrix of lines by conditions as the opening view was rejected, as it buries
-that verdict in cells that mean nothing until one knows each line's limit. A
-line whose limit differs between its conditions is drawn on its margin, the
-limit at 0; after layout the figures are written in the unit of the line before
-it, so that both stand on one scale; an expectation of a test left out by
-`unsimulated` displays as "unsimulated" with its `BUILD.bazel` reason in its
-detail and under "What the results rest on", while one missing from the report
-for another reason remains "not checked", neither passed nor failed. The block
-under test of every view is the circuit from the block's schematic alone, with
-its parameters in binary and its merged requirements, compiled to binary by
-binary_proto's compiler, so a limit that reads `layout()` or `process()` has no
-value of the view's own; the verification views take the checks' figures for it
-from their reports. A view adds no layout of its own: the schematic check reads
-none of the block's layout ("A spec check before layout reads none of the
-block's layout, ..."), and neither does its page before layout alone,
+`spread_margin`); of a geometric statistic, whose line is in dB of samples in dB
+or levels, the one that its samples' text says, `power_db(...)`,
+`amplitude_db(...)` or `to(..., unit)` of a level, through its powers and a
+derived value that names it (`geometric_argument`, `samples_ratio`), as a type
+declares no field in a level, the report recording no relative margin of it;
+which the page writes beside other lines' percentages as "≈ +6.7%", the margin
+itself still in dB. A margin in plain dB that no conversion names, of a field
+that its type declares in dB, has no percentage, as dB doesn't say whether its
+ratio is of amplitudes or of powers, and ranks as an amplitude's, by 20, among
+the others, by the decibels and ratios proposal's step 4. A line with neither
+ranks after those with one, the reports unchanged; a matrix of lines by
+conditions as the opening view was rejected, as it buries that verdict in cells
+that mean nothing until one knows each line's limit. A line whose limit differs
+between its conditions is drawn on its margin, the limit at 0; after layout the
+figures are written in the unit of the line before it, so that both stand on one
+scale; an expectation of a test left out by `unsimulated` displays as
+"unsimulated" with its `BUILD.bazel` reason in its detail and under "What the
+results rest on", while one missing from the report for another reason remains
+"not checked", neither passed nor failed. The block under test of every view is
+the circuit from the block's schematic alone, with its parameters in binary and
+its merged requirements, compiled to binary by binary_proto's compiler, so a
+limit that reads `layout()` or `process()` has no value of the view's own; the
+verification views take the checks' figures for it from their reports. A view
+adds no layout of its own: the schematic check reads none of the block's layout
+("A spec check before layout reads none of the block's layout, ..."), and
+neither does its page before layout alone,
 `name_<pdk>_prelayout_verification_view`, which holds no layout viewer's
 fragment, so that it builds where the layout doesn't draw, as
 `ledare/tests/layout_size_test`'s `_prelayout_actions_test`s hold of `measured`
@@ -10694,27 +10705,35 @@ computes the statistic, before any conversion or power, a decision that the
 statistic carries and nothing derives again (`Statistic.unspread`,
 statistics.rs): the standard deviation of their logarithms about their mean is
 within 1e-12 nepers, of linear samples their natural logarithms in their
-normative unit, of levels those of their values in their linear unit, each
-converted alone, and of values in dB their values at `LN_10 / 20` nepers a dB.
-So the test is the same of a factor near 1, of values near 0 dB, of levels in
-`dBm` and `dBW` in either order, whose order chooses the unit of their mean, and
-of the statistic to any power. *Rejected:* a geometric statistic held to its
-bounds' and its limit's sizes, as `sigma`'s is (a factor's bounds stand about 1
-whatever its spread, and one power's mean in dBm and in dBW, -100 and -130,
-would be held to tolerances of different sizes); its bounds' logarithms' width,
-derived again where it is recorded (bounds already exponentiated and raised move
-it: values in dB a rounding apart passed a 0.3 dB ceiling to the power 100, a
-real spread of 1, 1.02 and 1.04 V was refused to the power 1e-12, and which of
-two references came first moved a mean of levels across the cutoff); a failed
-measurement with a reason (its margin, which sweeps and optimizers read, would
-be made up, as the bound is the estimate and passes, and `Measurement` would
-need a field that only this sets); refusing in `sigma` and `mean`, which also
-reduce statistics that no check rests on (the CDAC's spread at its end codes,
-and the drops' unit sigma in `signoff/measure/symmetry_readings.rs`); refusing
-every statistic of `worst` that doesn't spread (the CDAC's end codes would
-refuse a check that its other codes measure); a tolerance of the values' size
-alone, which misses rounding about a value that is 0 by construction; a warning,
-which passes.
+normative unit, of levels those of their magnitudes from their figures in dB,
+each in its own unit, the logarithm of its reference in its linear unit plus its
+figure at that unit's power degree (`level_nepers`), and of values in dB their
+values at `LN_10 / 20` nepers a dB, each set summed in its sorted order. So the
+test is the same of a factor near 1, of values near 0 dB, of levels in `dBm` and
+`dBW` in either order, whose order chooses the unit of their mean, and of the
+statistic to any power. No number is a pass: where the deviation, or the
+statistic's estimate or bounds in its logarithms, aren't finite numbers, as of
+samples past the doubles' range, the core refuses the statistic, rather than a
+comparison with no number reading as samples that spread. *Rejected:* levels'
+logarithms of their values converted into their linear unit (equal levels of
+-4000 dBm underflow to 0 W, whose logarithms are -inf and whose deviation is no
+number, which read as samples that spread and passed a ceiling of 0.3 dB); a
+geometric statistic held to its bounds' and its limit's sizes, as `sigma`'s is
+(a factor's bounds stand about 1 whatever its spread, and one power's mean in
+dBm and in dBW, -100 and -130, would be held to tolerances of different sizes);
+its bounds' logarithms' width, derived again where it is recorded (bounds
+already exponentiated and raised move it: values in dB a rounding apart passed a
+0.3 dB ceiling to the power 100, a real spread of 1, 1.02 and 1.04 V was refused
+to the power 1e-12, and which of two references came first moved a mean of
+levels across the cutoff); a failed measurement with a reason (its margin, which
+sweeps and optimizers read, would be made up, as the bound is the estimate and
+passes, and `Measurement` would need a field that only this sets); refusing in
+`sigma` and `mean`, which also reduce statistics that no check rests on (the
+CDAC's spread at its end codes, and the drops' unit sigma in
+`signoff/measure/symmetry_readings.rs`); refusing every statistic of `worst`
+that doesn't spread (the CDAC's end codes would refuse a check that its other
+codes measure); a tolerance of the values' size alone, which misses rounding
+about a value that is 0 by construction; a warning, which passes.
 
 **A test holds a statistic of Monte Carlo samples to what it expects within the
 interval that their number gives, at 99.9 %.** Samples are reproducible, so a

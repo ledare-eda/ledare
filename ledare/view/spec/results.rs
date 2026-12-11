@@ -1249,6 +1249,81 @@ fn converted_ratio(test: &Test, argument: &spec_format::model::Expression) -> Op
     None
 }
 
+/// Of a line whose value is a geometric statistic of `test`,
+/// `geometric_sigma(...)` or `geometric_mean(...)`, to a chain of powers or
+/// not, its expectation's own or a plain derived value's that `expectation`
+/// reads alone, each once, the argument of the statistic, the samples'
+/// figure, as a tree; none of a line of another value.
+pub(crate) fn geometric_argument(
+    test: &Test,
+    expectation: &Expectation,
+) -> Option<quantity::evaluator::Expr<quantity_from_python::Location>> {
+    use quantity::evaluator::{Binary, Node};
+    let mut converted = spec_format::tree(expectation.value.as_option()?, true).ok()?;
+    for _ in 0..=test.derived.len() {
+        let mut node = &converted.tree;
+        while let Node::Binary(Binary::Power, base, _) = &node.node {
+            node = base;
+        }
+        let Node::Name(path) = &node.node else {
+            return None;
+        };
+        let [name] = path.as_slice() else {
+            return None;
+        };
+        if let Some(read) = converted.statistics.iter().find(|r| &r.marker == name) {
+            return bounds::geometric(read.statistic.name).then(|| read.argument.clone());
+        }
+        let entry = test.derived.iter().find(|entry| {
+            &entry.name == name
+                && !(entry.sum
+                    || entry.greatest
+                    || entry.least
+                    || entry.peak_to_peak
+                    || entry.greatest_to_least_ratio)
+        })?;
+        converted = spec_format::tree(entry.value.as_option()?, true).ok()?;
+    }
+    None
+}
+
+/// The ratio that a geometric statistic's samples, `argument`'s figures of
+/// `test`, are levels of, where its text says it: a conversion of a ratio
+/// to dB, `power_db(...)` a power's and `amplitude_db(...)` an amplitude's,
+/// `to(..., unit)` of a level against a reference (`level_ratio`), or a
+/// plain derived value that it reads alone, each once; else none, as of a
+/// measure's field, which a type declares in a linear unit alone.
+fn samples_ratio(
+    test: &Test,
+    argument: &quantity::evaluator::Expr<quantity_from_python::Location>,
+) -> Option<&'static str> {
+    use quantity::evaluator::Node;
+    let mut read = argument.clone();
+    for _ in 0..=test.derived.len() {
+        match &read.node {
+            Node::Call(name, _) if name == "power_db" => return Some("W/W"),
+            Node::Call(name, _) if name == "amplitude_db" => return Some("V/V"),
+            Node::Convert(_, unit) => return level_ratio(unit),
+            Node::Name(path) => {
+                let [name] = path.as_slice() else {
+                    return None;
+                };
+                let entry = test.derived.iter().find(|entry| {
+                    &entry.name == name
+                        && !(entry.sum
+                            || entry.greatest
+                            || entry.least
+                            || entry.peak_to_peak
+                            || entry.greatest_to_least_ratio)
+                })?;
+                read = spec_format::tree(entry.value.as_option()?, true).ok()?.tree;
+            }
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// The ratio that levels in `unit` against a reference are of, by their
 /// linear unit's power degree: an amplitude's, V/V, of `dBV`, a power's,
 /// W/W, of `dBm`; none of `dB`, which says neither, and of a linear unit.
@@ -2369,9 +2444,16 @@ impl Filler<'_> {
                 // none, of which the page writes no percentage; of any other
                 // line, its level's or its conversion's.
                 let spread = expectation.and_then(|e| spread_ratio(spec_test, e, &grouped));
-                let ratio = match spread {
-                    Some(said) => spread_margin(said),
-                    None => ratio_of(
+                // Of a geometric statistic of samples in dB or levels, the
+                // ratio that its samples say, through derived values and
+                // powers, as its line's unit, dB, doesn't.
+                let geometric = expectation
+                    .and_then(|e| geometric_argument(spec_test, e))
+                    .and_then(|argument| samples_ratio(spec_test, &argument));
+                let ratio = match (spread, geometric) {
+                    (Some(said), _) => spread_margin(said),
+                    (None, Some(said)) => spread_margin(Some(said)),
+                    (None, None) => ratio_of(
                         &unit,
                         decibels
                             .or_else(|| expectation.and_then(|e| aliased_decibels(spec_test, e))),

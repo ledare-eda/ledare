@@ -134,12 +134,21 @@ impl Estimate {
     }
 
     /// It with `estimate`, and its bounds the less and the greater of `low`
-    /// and `high`, as Python's `min` and `max` pick them.
+    /// and `high`, as Python's `min` and `max` pick them; both no number
+    /// where either is none, which Python's would drop for the other, as of
+    /// a bound of +inf scaled by 0, so that a bound that isn't a number never
+    /// passes a limit as the other's figure (decisions/specs.md, "A
+    /// statistic of samples that don't spread is refused").
     fn mapped(&self, low: f64, high: f64, estimate: f64) -> Estimate {
+        let (lower, upper) = if low.is_nan() || high.is_nan() {
+            (f64::NAN, f64::NAN)
+        } else {
+            (python_min(low, high), python_max(low, high))
+        };
         Estimate(Statistic {
             estimate,
-            lower: python_min(low, high),
-            upper: python_max(low, high),
+            lower,
+            upper,
             ..self.0.clone()
         })
     }
@@ -322,13 +331,23 @@ impl Estimate {
     }
 
     /// |x|: an interval about 0 gives 0 to the larger of its ends' sizes
-    /// (its upper bound holds at the confidence, as each side's does); no
-    /// longer negated; refused of a level or an absolute temperature.
+    /// (its upper bound holds at the confidence, as each side's does); bounds
+    /// of which one isn't a number are both none; no longer negated; refused
+    /// of a level or an absolute temperature.
     pub fn absolute(&self) -> Result<Estimate, Refusal> {
         self.arithmetic(GeometricStep::Absolute)?;
         self.takes("absolute value")?;
         let s = &self.0;
-        let mut absolute = if s.lower >= 0.0 {
+        let mut absolute = if s.lower.is_nan() || s.upper.is_nan() {
+            // A bound that isn't a number stays none, both of them, rather
+            // than a lower bound of 0 that `at_least` of 0 would pass.
+            Estimate(Statistic {
+                estimate: s.estimate.abs(),
+                lower: f64::NAN,
+                upper: f64::NAN,
+                ..s.clone()
+            })
+        } else if s.lower >= 0.0 {
             self.clone()
         } else if s.upper <= 0.0 {
             self.scaled(-1.0)?

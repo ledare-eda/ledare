@@ -332,38 +332,68 @@ fn delogged(figure: f64, logarithmic: bool) -> f64 {
 /// logarithm, and mismatch more than 1e-6 of one.
 pub const UNSPREAD_LOGARITHMS: f64 = 1e-12;
 
-/// Whether a geometric statistic's samples, `samples`, whose logarithms
-/// are `logs` in `stated`, `logarithmic` where they are in dB or levels,
-/// don't spread: their logarithms' standard deviation about their mean is
-/// within `UNSPREAD_LOGARITHMS`, in nepers, decided once of the samples,
-/// before any conversion or power, so that it is the same of a factor near
-/// 1, of values near 0 dB and of levels against any reference, and of the
-/// statistic to any power. Of linear samples, their natural logarithms in
-/// their normative unit; of levels, those of their values in their linear
-/// unit, each converted alone, so that their order, which chooses the unit
-/// that their statistic is in, chooses nothing here; of values in dB, their
-/// values, `LN_10 / 20` nepers a dB, as of an amplitude. A
-/// deviation that isn't a number, as of a level past the doubles' range in
-/// its linear unit, is no proof that they don't spread.
+/// The natural logarithm of a level's magnitude, `value` in `unit`, as
+/// `dBm` or `dBV`, from its figure in dB: the logarithm of its reference in
+/// its linear unit, 0 dBm's 1 mW, plus its figure at its linear unit's power
+/// degree, `LN_10 / 10` nepers a dB of a power and half that of an
+/// amplitude. No conversion to its linear unit, which a level far below its
+/// reference underflows to 0, whose logarithm is none.
+fn level_nepers(value: f64, unit: &str) -> Result<f64, Refusal> {
+    let linear = quantity::normative(unit)?;
+    let reference = quantity::convert(0.0, unit, &linear)?;
+    let degree = quantity::power_degree(&linear)?.to_f64();
+    Ok(reference.ln() + value * degree * std::f64::consts::LN_10 / 10.0)
+}
+
+/// Whether a geometric statistic, `statistic`, of `samples`, whose
+/// logarithms are `logs` in `stated`, `logarithmic` where they are in dB or
+/// levels, and whose figures in its logarithms are `figures`, its estimate
+/// and its bounds, is of samples that don't spread: their logarithms'
+/// standard deviation about their mean is within `UNSPREAD_LOGARITHMS`, in
+/// nepers, decided once of the samples, before any conversion or power, so
+/// that it is the same of a factor near 1, of values near 0 dB and of levels
+/// against any reference, and of the statistic to any power. Of linear
+/// samples, their natural logarithms in their normative unit; of levels,
+/// those of their magnitudes, each of its figure in its own unit
+/// (`level_nepers`); of values in dB, their values at `LN_10 / 20` nepers a
+/// dB, as of an amplitude; each set summed in its sorted order, so that the
+/// samples' order, which chooses the unit that a mean of levels is in,
+/// chooses nothing here. Refused where the deviation, or one of `figures`,
+/// isn't a finite number, as of samples past the doubles' range: no number
+/// is a pass, nor proof that the samples spread.
 fn unspread(
+    statistic: &str,
     samples: &[Quantity],
     logs: &[f64],
     stated: &str,
     logarithmic: bool,
+    figures: [f64; 3],
 ) -> Result<bool, Refusal> {
-    let nepers: Vec<f64> = if !logarithmic {
+    let mut nepers: Vec<f64> = if !logarithmic {
         logs.to_vec()
-    } else if let Ok(linear) = quantity::normative(stated) {
+    } else if quantity::normative(stated).is_ok() {
         samples
             .iter()
-            .map(|sample| quantity::value_in(sample, &linear).map(f64::ln))
+            .map(|sample| {
+                let unit = sample.unit.as_deref().unwrap_or("");
+                level_nepers(quantity::value_in(sample, unit)?, unit)
+            })
             .collect::<Result<_, _>>()?
     } else {
         logs.iter()
             .map(|decibels| decibels * std::f64::consts::LN_10 / 20.0)
             .collect()
     };
-    Ok(deviation(&nepers) <= UNSPREAD_LOGARITHMS)
+    nepers.sort_by(f64::total_cmp);
+    let deviation = deviation(&nepers);
+    if !(deviation.is_finite() && figures.iter().all(|figure| figure.is_finite())) {
+        return Err(Refusal::Value(format!(
+            "{statistic}(...) of these samples is no number: their logarithms' deviation, mean \
+             or bounds aren't finite, as of samples past the doubles' range, and a statistic \
+             that is no number is refused, not held to its limit"
+        )));
+    }
+    Ok(deviation <= UNSPREAD_LOGARITHMS)
 }
 
 /// The geometric mean of the population that `samples`, quantities,
@@ -380,7 +410,14 @@ pub fn geometric_mean(samples: &[Quantity]) -> Result<Estimate, Refusal> {
     let m = sum(&logs) / n as f64;
     let quantiles = quantiles_of(n, statistic)?;
     let half = quantiles.student_t * deviation(&logs) / (n as f64).sqrt();
-    let unspread = unspread(samples, &logs, &stated, logarithmic)?;
+    let unspread = unspread(
+        statistic,
+        samples,
+        &logs,
+        &stated,
+        logarithmic,
+        [m, m - half, m + half],
+    )?;
     Ok(Estimate(Statistic {
         estimate: delogged(m, logarithmic),
         lower: delogged(m - half, logarithmic),
@@ -434,7 +471,14 @@ pub fn geometric_sigma(samples: &[Quantity]) -> Result<Estimate, Refusal> {
         spread: true,
         unit,
         geometric: true,
-        unspread: unspread(samples, &logs, &stated, logarithmic)?,
+        unspread: unspread(
+            statistic,
+            samples,
+            &logs,
+            &stated,
+            logarithmic,
+            [s, lower, upper],
+        )?,
         log_estimate,
         log_lower,
         log_upper,

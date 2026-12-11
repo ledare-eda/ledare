@@ -1166,6 +1166,65 @@ fn a_geometric_statistics_samples_spread_as_their_logarithms_decide_once() {
     }
 }
 
+/// A NaN never counts as a pass: levels far below their reference, whose
+/// linear values underflow to 0, are of their figures in dB, so that equal
+/// ones don't spread, in either order of their references; a statistic
+/// whose logarithms' deviation or figures aren't finite is refused; and a
+/// bound that isn't a number fails its limit.
+#[test]
+fn a_nan_is_never_a_pass() {
+    use crate::statistics::{geometric_mean, geometric_sigma};
+    for samples in [
+        vec![q(-4000.0, "dBm"), q(-4000.0, "dBm"), q(-4000.0, "dBm")],
+        vec![q(-4000.0, "dBm"), q(-4030.0, "dBW")],
+        vec![q(-4030.0, "dBW"), q(-4000.0, "dBm")],
+    ] {
+        let mean = geometric_mean(&samples).unwrap().0;
+        assert!(mean.unspread, "{samples:?}");
+        assert!(refused_unspread(mean, q(0.0, "dBm")), "{samples:?}");
+        let spread = geometric_sigma(&samples).unwrap().0;
+        assert!(spread.unspread, "{samples:?}");
+        assert!(refused_unspread(spread, q(0.3, "dB")), "{samples:?}");
+    }
+    // Levels that do spread, far below their reference, spread.
+    let apart = [q(-4000.0, "dBm"), q(-4001.0, "dBm")];
+    assert!(!geometric_sigma(&apart).unwrap().0.unspread);
+    // Figures past the doubles' range: no deviation, no mean.
+    for samples in [
+        of_samples(&[1e308, -1e308], "dB"),
+        of_samples(&[1e308, 1e308, 1e308], "dB"),
+    ] {
+        for found in [geometric_mean(&samples), geometric_sigma(&samples)] {
+            let why = match found {
+                Err(why) => why.to_string(),
+                Ok(found) => panic!("refused, not {found:?}"),
+            };
+            assert!(why.contains("of these samples is no number"), "{why}");
+        }
+    }
+    // A factor, or a mean, whose bound isn't a number fails its limit,
+    // rather than passing it or its domain.
+    let fails = |statistic: Statistic, limit: Quantity| {
+        let found = recorded(of_statistic("figure", statistic).at_most(&limit));
+        assert!(!found.passed, "{found:?}");
+    };
+    fails(geometric(1.01, 1.008, f64::NAN, "1", true), q(1.05, "1"));
+    fails(geometric(1.01, f64::NAN, f64::NAN, "1", true), q(1.05, "1"));
+    fails(geometric(0.1, 0.08, f64::NAN, "dB", true), q(0.3, "dB"));
+    fails(
+        geometric(-10.0, -10.2, f64::NAN, "dBm", false),
+        q(0.0, "dBm"),
+    );
+    // And of a range, whichever bound isn't a number.
+    for (lower, upper) in [(f64::NAN, 1.02), (1.01, f64::NAN)] {
+        let found = recorded(
+            of_statistic("figure", geometric(1.015, lower, upper, "1", true))
+                .between(&q(1.0, "1"), &q(1.05, "1")),
+        );
+        assert!(!found.passed, "{found:?}");
+    }
+}
+
 /// A geometric sigma of linear samples is raised in its logarithms: a
 /// factor past the doubles' range to a small power is one within it.
 #[test]
