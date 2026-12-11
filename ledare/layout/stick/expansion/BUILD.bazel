@@ -128,6 +128,7 @@ rust_library(
         "opposing.rs",
         "opposing_tests.rs",
         "orders.rs",
+        "rail_end.rs",
         "run.rs",
         "statements.rs",
         "stations.rs",

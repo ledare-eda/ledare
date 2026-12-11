@@ -130,6 +130,7 @@ separates today's local-routing rules cleanly into three buckets:
   [Step 5, family 3](#step-5-family-3).
 - **`expansion/joins.rs` (`RunOnUnder`):** carries another `Expanded` note when
   a rail's metal 1 runs past a strap's landing without a same-layer join.
+  Retired by [Step 5, family 4](#step-5-family-4).
 
 ### 2. Lowering primitives hardcoded to one pattern (targets for generalization)
 
@@ -1120,6 +1121,72 @@ whose vias fit nearer, a via each throughout. No block's expansion or layout
 golden moved (`//blocks/cdac/...`, Stick's suites and `units_feet_cases_test`
 among them), as no block's facing feet stand within the envelope apart or partly
 overlapping.
+
+## Step 5, family 4
+
+Step 5's fourth family (2026-12-11) is the rail-end / strap join,
+`rail_end_strap_join`, which Per chose as Option A
+([decisions/routing.md](../internal/decisions/routing.md), "A strap that lands
+on a rail's end, where the rail's metal 1 is taken on beyond that end to a
+column that the strap doesn't list, standing under the strap's run, is a site of
+the construction catalogue's `rail_end_strap_join`, ..."). Its alternatives are
+the text's own pieces, `separate_left` or `separate_right` at tier 0, and the
+column on the strap's run at tier 1: `on_strap` on the strap's own layer, or
+`on_strap_from_below` or `on_strap_from_above` by a via at the column's station.
+The catalogue gains what a family along one line needs, which the two-pin
+families don't: no pin slots, node slots that a segment may end at and a via
+stand at (`ConstructionVia.at`), segments that continue a rail
+(`ConstructionSegment.continues`), no envelope, and a writer's bindings of
+widths, alternatives left out by the placement and nodes that are the
+alternatives' own (routing/constructions.rs, `Bindings`). Several columns beyond
+one end are one chained site (`chained`, `chained_images`). So are the columns
+beyond both ends of one span of the strap, where both its landings are on rails'
+ends taken on toward each other: in their site's `separate` each column takes
+its own side's separate alternative (`chained_taking`, `Taking`,
+`chained_image_taking`). Stick's expansion opens the site after the statements
+are written (stick/expansion/rail_end.rs). The front end's refusal,
+`Expanded.run_on` and `RunOnUnder`, and the drawing's `run_on_notes` are gone.
+The lowering's single-cut census of the graph without its sites now falls back
+where a node that only a site anchors leaves it unanchored, as it does on a
+conflict.
+
+`fd_ota`'s draft, three frames whose rails two straps on m2 join end to end, the
+middle one's taken on to columns beyond each end, which the front end refused,
+draws with its columns on the straps on both PDKs: on m2 on the m2 straps, on m3
+by a via down to them (`rail_end_joins_test`), and the stick case
+`landings_run_on`, its columns on m2, passes DRC and LVS. `landings_strap_over`
+opens its site through its track's order of the strap's piece, which now names
+the landing's via. It keeps the text's pieces on gf180mcuD byte for byte. On
+sky130A the lowering takes the column on the strap at 10 µm, as the rail's m1 to
+the column is wire that the objective counts before the tier, which moves its
+golden; with `separate_left` alone it draws as before, byte for byte. Sol's rail
+under a strap from another column draws on both PDKs. No block's layout golden
+moves, as no block has such a strap.
+
+`derived_gaps_test` draws each case again with its gaps pinned and every open
+choice of its drawing stated. Stating `landings_strap_over`'s open orders, which
+name only its base items, once made the draw pass refuse it on both PDKs. The
+decide pass's model of each alternative stated those orders too, so it proved
+the site's via apart on m2 from the landing on `ground`. It then offered no
+order for that pair, and the draw pass, which holds base-to-base orders on their
+own, found the pair near. An alternative's model now states only the stated
+orders that name one of its own items (`site_locals::local`,
+`site_decide::combo_base_option_rows`), and the redraw draws on both PDKs. The
+model keeps the differences of each order of two base items as its shapes stand
+them, and the decide pass holds them where it takes the alternative, in the form
+in which the draw pass holds the order (`site_decide::base_orders_held`). An
+alternative that widens an ordered base item, such as a station's via that a
+bound's order to the column includes, is then taken only where it holds the
+order (catalogue_oracle_tests.rs's
+`a_stated_order_of_base_items_holds_as_the_alternative_draws_it`).
+
+A strap whose two landings at the ends of one span both have columns beyond
+their rails' ends made a site of each landing, each rebuilding the whole span
+with its own columns alone. Each site's model of the strap's run kept the other
+site's column, unjoined there, off the strap, so `landings_strap_over` with a
+column beyond each end refused on both PDKs. The two landings now make one site
+(`rail_end.rs`, `spans_joined`), which draws on both PDKs with the strap on m2
+and on m3, 10 µm apart and with no gap stated (`rail_end_joins_test`).
 
 ## Step 5, family 5a
 

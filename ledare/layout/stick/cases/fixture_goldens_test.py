@@ -91,7 +91,15 @@ class FixtureGoldensTest(unittest.TestCase):
             [(f.name, f.pdks) for f in fixtures("landings")],
             [
                 (name, PDKS)
-                for name in ("between", "over", "near", "beyond", "track", "strap_over")
+                for name in (
+                    "between",
+                    "over",
+                    "near",
+                    "beyond",
+                    "track",
+                    "strap_over",
+                    "run_on",
+                )
             ],
         )
 

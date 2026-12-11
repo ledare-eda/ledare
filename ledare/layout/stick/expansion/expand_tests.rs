@@ -3072,68 +3072,6 @@ fn a_column_in_brackets_with_one_of_two_gate_straps_that_share_a_via_is_refused(
 }
 
 #[test]
-fn a_straps_landing_over_a_rail_taken_on_records_each_sides_names() {
-    // Sol's re-review of #301: a rail `g` taken on beyond its left end to
-    // `v`, on m2, and a strap on m3 from another column `u` to `g`, landing
-    // on its left end, which the front end lets through as the column is
-    // below the strap's layer. The record names the rail's side, its metal
-    // taken on and `v`'s landing on it, and the strap's, its own and `u`'s
-    // station on it, by which the drawing finds a pair of the two that the
-    // lowering couldn't part, `v@g` and `u@strap.vss.u-g` as the reviewer's
-    // probe lacked them on sky130A at `most_gap(u, v, 400)`.
-    let expanded = expanded(
-        "layout(
-    frames = [
-        frame(
-            columns = [
-                u := column(\"vss\", layer = \"m2\", to = \"top\"),
-                v := column(\"vss\", layer = \"m2\", to = \"top\"),
-                left_end(n, g),
-                right_end(n, g),
-            ],
-            rows = [
-                n := row(\"M0\", sd = \"down\"),
-                g := rail(\"vss\", contacts(n, \"vss\"), v),
-            ],
-        ),
-    ],
-    straps = [strap(\"vss\", u, g, layer = \"m3\")],
-)
-",
-    )
-    .expect("expanded");
-    let [record] = &expanded.run_on[..] else {
-        panic!("one record: {:?}", expanded.run_on)
-    };
-    assert_eq!(record.rail_prefixes, ["g/left_end-"]);
-    assert_eq!(record.rail_names, ["v@g"]);
-    assert_eq!(record.strap_prefixes, ["strap.vss.u-g/"]);
-    assert_eq!(record.strap_names, ["u@strap.vss.u-g"]);
-    assert!(
-        record.words.contains(
-            "list `v` among the strap's joins rather than `g`'s, `strap(\"vss\", ..., v, g)`"
-        ),
-        "{}",
-        record.words
-    );
-    // Every name of each side is the graph's.
-    let graph = expanded.graph.as_option().expect("a graph");
-    let names: Vec<&str> = graph
-        .nodes
-        .iter()
-        .filter_map(|node| match &node.kind {
-            Some(node::Kind::Via(via)) => Some(via.name.as_str()),
-            Some(node::Kind::Junction(junction)) => Some(junction.name.as_str()),
-            Some(node::Kind::Pin(pin)) => Some(pin.name.as_str()),
-            _ => None,
-        })
-        .collect();
-    for name in record.rail_names.iter().chain(&record.strap_names) {
-        assert!(names.contains(&name.as_str()), "{name} in {names:?}");
-    }
-}
-
-#[test]
 fn resistor_tap_up_orders_body_above_and_records_frame_fill_images() {
     // A column joining `chain` (tap = "up") and its `body` puts `body` ABOVE
     // `chain`, so the vertical m3 piece runs up from `chain` to `body`.
@@ -6561,4 +6499,583 @@ fn interframe_explicit_left_of_replaces_or_coexists_with_bound_order() {
         }),
         "explicit m2-only left_of(c, d) must coexist with Link B"
     );
+}
+
+/// The graph's sites of `expanded`.
+fn graph_sites(expanded: &Expanded) -> &[graph_rust_proto::ledare::routing::Site] {
+    &expanded.graph.as_option().expect("a graph").sites
+}
+
+/// The names of `site`'s alternatives.
+fn alternative_names(site: &graph_rust_proto::ledare::routing::Site) -> Vec<&str> {
+    site.alternatives.iter().map(|a| a.name.as_str()).collect()
+}
+
+/// The kind of the graph's node `name`, of `expanded`: "via", "junction",
+/// "pin" or "boundary", with its layer, its top's for a via; none where the
+/// graph holds none.
+fn node_kind(expanded: &Expanded, name: &str) -> Option<(&'static str, String)> {
+    let graph = expanded.graph.as_option().expect("a graph");
+    graph.nodes.iter().find_map(|n| match &n.kind {
+        Some(node::Kind::Via(v)) if v.name == name => Some(("via", v.top.clone())),
+        Some(node::Kind::Junction(j)) if j.name == name => Some(("junction", j.layer.clone())),
+        Some(node::Kind::Pin(p)) if p.name == name => Some(("pin", String::new())),
+        Some(node::Kind::Boundary(b)) if b.name == name => Some(("boundary", b.layer.clone())),
+        _ => None,
+    })
+}
+
+/// Whether the graph of `expanded` holds the segment `name`.
+fn has_segment(expanded: &Expanded, name: &str) -> bool {
+    let graph = expanded.graph.as_option().expect("a graph");
+    graph.segments.iter().any(|s| s.name == name)
+}
+
+/// Sol's re-review of #301: a rail `g` taken on beyond its left end to `v`,
+/// and a strap on `strap` from another column `u` to `g`, landing on its
+/// left end, the columns on `column`, `options` of `v`'s join on `g` and
+/// `to` written in `g`'s options.
+fn one_rail(column: &str, strap: &str, join: &str, to: &str) -> String {
+    format!(
+        "layout(
+    frames = [
+        frame(
+            columns = [
+                u := column(\"vss\", layer = \"{column}\", to = \"top\"),
+                v := column(\"vss\", layer = \"{column}\", to = \"top\"),
+                left_end(n, g),
+                right_end(n, g),
+            ],
+            rows = [
+                n := row(\"M0\", sd = \"down\"),
+                g := rail(\"vss\", contacts(n, \"vss\"), {join}{to}),
+            ],
+        ),
+    ],
+    straps = [strap(\"vss\", u, g, layer = \"{strap}\")],
+)
+"
+    )
+}
+
+#[test]
+fn a_straps_landing_over_a_rail_taken_on_is_a_site_of_its_column() {
+    // `v` on m2 under a strap on m3: the text's pieces, or `v` on the
+    // strap by a via up from m2 at its station, which is a junction on m2
+    // that `v`'s own segment keeps ending at.
+    let found = expanded(&one_rail("m2", "m3", "v", "")).expect("expanded");
+    closed(&found);
+    let [site] = graph_sites(&found) else {
+        panic!("one site: {:?}", graph_sites(&found))
+    };
+    assert_eq!(site.name, "strap.vss.u-g/g.run_on");
+    assert_eq!(site.family, constructions::RAIL_END);
+    assert_eq!(site.slots, ["v@g.station_via"]);
+    assert_eq!(
+        alternative_names(site),
+        ["separate_left", "on_strap_from_below"]
+    );
+    assert_eq!(node_kind(&found, "v@g"), Some(("junction", "m2".into())));
+    assert!(has_segment(&found, "v/g-top"));
+    // The rail's metal taken on, the strap's piece and the rail's end's pin
+    // are the alternatives' now.
+    assert!(!has_segment(&found, "g/left_end-v"));
+    assert!(!has_segment(&found, "strap.vss.u-g/u-g"));
+    assert_eq!(node_kind(&found, "g.left_end"), None);
+    let separate = &site.alternatives[0];
+    let ends: Vec<(&str, &str, &str, bool)> = separate
+        .segments
+        .iter()
+        .map(|s| {
+            (
+                s.layer.as_str(),
+                s.start.as_str(),
+                s.end.as_str(),
+                s.continues,
+            )
+        })
+        .collect();
+    assert_eq!(
+        ends,
+        [
+            ("m3", "u@strap.vss.u-g", "strap.vss.u-g/g", false),
+            (
+                "m1",
+                "g.left_end",
+                "strap.vss.u-g/g.run_on.separate_left.v.v",
+                true
+            ),
+        ]
+    );
+    assert!(separate.nodes.iter().any(|n| matches!(
+        &n.kind,
+        Some(node::Kind::Pin(p)) if p.name == "g.left_end"
+    )));
+    let on = &site.alternatives[1];
+    let Some(node::Kind::Via(u)) = &on.nodes[0].kind else {
+        panic!("a via: {:?}", on.nodes)
+    };
+    assert_eq!(
+        (u.bottom.as_str(), u.top.as_str(), u.at.as_deref()),
+        ("m2", "m3", Some("v@g"))
+    );
+    assert!(on.segments.iter().all(|s| s.layer == "m3"));
+    assert!(found.constructions.contains(&site.name));
+}
+
+#[test]
+fn a_column_on_the_straps_layer_joins_its_run_through_its_station() {
+    // `v` and the strap both on m3: the strap's run passes through `v`'s
+    // station, with no via; a `cuts` of `v`'s join, which asks a via there,
+    // names its slot and leaves that alternative out.
+    let found = expanded(&one_rail("m3", "m3", "v", "")).expect("expanded");
+    closed(&found);
+    let [site] = graph_sites(&found) else {
+        panic!("one site")
+    };
+    assert_eq!(alternative_names(site), ["separate_left", "on_strap"]);
+    let on = &site.alternatives[1];
+    assert!(on.nodes.is_empty());
+    let ends: Vec<(&str, &str)> = on
+        .segments
+        .iter()
+        .map(|s| (s.start.as_str(), s.end.as_str()))
+        .collect();
+    assert_eq!(
+        ends,
+        [("u@strap.vss.u-g", "v@g"), ("v@g", "strap.vss.u-g/g")]
+    );
+    let cut = expanded(&one_rail("m3", "m3", "via(v, cuts = \"one\")", "")).expect("expanded");
+    closed(&cut);
+    let [site] = graph_sites(&cut) else {
+        panic!("one site")
+    };
+    assert_eq!(alternative_names(site), ["separate_left"]);
+    let named: Vec<String> = cut
+        .statements
+        .iter()
+        .map(expanded_text::statement_text)
+        .filter(|t| t.contains("v@g"))
+        .collect();
+    assert!(
+        !named.is_empty() && named.iter().all(|t| t.contains("v@g.station_via")),
+        "{named:?}"
+    );
+}
+
+#[test]
+fn a_rail_taken_on_to_its_edge_there_keeps_the_texts_pieces() {
+    // The rail's metal runs on past `v` to the cell's left edge, which no
+    // alternative but the text's takes on: no site.
+    let found = expanded(&one_rail("m2", "m3", "v", ", to = \"left\"")).expect("expanded");
+    closed(&found);
+    assert!(graph_sites(&found).is_empty());
+    assert!(has_segment(&found, "g/left_end-v"));
+    assert_eq!(node_kind(&found, "v@g"), Some(("via", "m2".into())));
+}
+
+#[test]
+fn columns_beyond_one_end_are_one_site_chained_along_the_line() {
+    // frontend/check_fixtures/strap_end_run_on.stk, which the front end
+    // refused: `g2` taken on beyond its left end to `u` and `v`, under the
+    // strap from `g1`, and beyond its right end to `w`, under the strap to
+    // `g3`; the columns on m3, above the straps' m2.
+    let found = expanded(
+        r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(n1, g1),
+                right_end(n1, g1),
+            ],
+            rows = [
+                n1 := row("M0", sd = "down"),
+                g1 := rail("vss", contacts(n1, "vss")),
+            ],
+        ),
+        frame(
+            columns = [
+                u := column("vss", to = "top"),
+                v := column("vss", to = "top"),
+                left_end(n2, g2),
+                right_end(n2, g2),
+                w := column("vss", to = "top"),
+            ],
+            rows = [
+                n2 := row("M1 M2", sd = "down"),
+                g2 := rail("vss", u, v, w),
+            ],
+        ),
+        frame(
+            columns = [
+                left_end(n3, g3),
+                right_end(n3, g3),
+            ],
+            rows = [
+                n3 := row("M0", sd = "down"),
+                g3 := rail("vss", contacts(n3, "vss")),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", g1, g2, layer = "m2"),
+        strap("vss", g2, g3, layer = "m2"),
+    ],
+)
+"#,
+    )
+    .expect("expanded");
+    closed(&found);
+    let [left, right] = graph_sites(&found) else {
+        panic!("two sites: {:?}", graph_sites(&found))
+    };
+    assert_eq!(left.slots, ["u@g2.station_via", "v@g2.station_via"]);
+    assert_eq!(
+        alternative_names(left),
+        ["separate_left", "on_strap_from_above"]
+    );
+    assert_eq!(
+        alternative_names(right),
+        ["separate_right", "on_strap_from_above"]
+    );
+    let between = "strap.vss.g1-g2/g2.run_on.between.0";
+    assert_eq!(node_kind(&found, between), Some(("junction", "m2".into())));
+    let runs: Vec<(&str, &str)> = left.alternatives[0]
+        .segments
+        .iter()
+        .filter(|s| s.continues)
+        .map(|s| (s.start.as_str(), s.end.as_str()))
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            (
+                "strap.vss.g1-g2/g2.run_on.separate_left.v.v",
+                "strap.vss.g1-g2/g2.run_on.separate_left.u.v"
+            ),
+            ("g2.left_end", "strap.vss.g1-g2/g2.run_on.separate_left.v.v"),
+        ]
+    );
+    let straps: Vec<(&str, &str)> = left.alternatives[1]
+        .segments
+        .iter()
+        .map(|s| (s.start.as_str(), s.end.as_str()))
+        .collect();
+    assert_eq!(
+        straps,
+        [
+            (
+                "strap.vss.g1-g2/g1",
+                "strap.vss.g1-g2/g2.run_on.on_strap_from_above.u.u"
+            ),
+            ("strap.vss.g1-g2/g2.run_on.on_strap_from_above.u.u", between),
+            (between, "strap.vss.g1-g2/g2.run_on.on_strap_from_above.v.u"),
+            (
+                "strap.vss.g1-g2/g2.run_on.on_strap_from_above.v.u",
+                "strap.vss.g1-g2/g2"
+            ),
+        ]
+    );
+    // The columns' order on m2, the pads of the vias at their stations,
+    // names their slots.
+    let orders = order_labels(&found);
+    let graph = found.graph.as_option().expect("a graph");
+    let station_orders: Vec<&Vec<String>> = graph
+        .orders
+        .iter()
+        .filter(|o| o.layers == ["m2"])
+        .map(|o| &o.items)
+        .collect();
+    assert!(
+        station_orders
+            .iter()
+            .any(|items| items.contains(&"u@g2.station_via".to_string())),
+        "{orders:?}"
+    );
+}
+
+/// Two frames whose rails `g` and `g2` a strap on `layer` joins end to
+/// end, `g` taken on beyond its right end to `u` and `g2` beyond its left
+/// end to `v`, each a column on m2 under the strap's span, which it
+/// doesn't list.
+fn span_of_two_ends(layer: &str) -> String {
+    format!(
+        r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(n1, g),
+                right_end(n1, g),
+                u := column("vss", layer = "m2", to = "top"),
+            ],
+            rows = [
+                n1 := row("M0", sd = "down"),
+                g := rail("vss", u),
+            ],
+        ),
+        frame(
+            columns = [
+                v := column("vss", layer = "m2", to = "top"),
+                left_end(n2, g2),
+                right_end(n2, g2),
+            ],
+            rows = [
+                n2 := row("M1", sd = "down"),
+                g2 := rail("vss", v),
+            ],
+        ),
+    ],
+    straps = [strap("vss", g, g2, layer = "{layer}")],
+)
+"#
+    )
+}
+
+#[test]
+fn columns_beyond_both_ends_of_one_span_are_one_site() {
+    // Each landing would make a site of the whole span with its own column
+    // alone, which keeps the other's off the strap: one site holds both,
+    // each column on its own rail's metal taken on, or both on the strap.
+    let found = expanded(&span_of_two_ends("m2")).expect("expanded");
+    closed(&found);
+    let [site] = graph_sites(&found) else {
+        panic!("one site: {:?}", graph_sites(&found))
+    };
+    let name = "strap.vss.g-g2/g.run_on";
+    assert_eq!(site.name, name);
+    assert_eq!(site.slots, ["u@g.station_via", "v@g2.station_via"]);
+    assert_eq!(alternative_names(site), ["separate", "on_strap"]);
+    // Each rail's metal taken on from its own end to its own column.
+    let runs: Vec<(&str, &str)> = site.alternatives[0]
+        .segments
+        .iter()
+        .filter(|s| s.continues)
+        .map(|s| (s.start.as_str(), s.end.as_str()))
+        .collect();
+    assert_eq!(
+        runs,
+        [
+            ("g.right_end", "strap.vss.g-g2/g.run_on.separate.u.v"),
+            ("g2.left_end", "strap.vss.g-g2/g.run_on.separate.v.v"),
+        ]
+    );
+    // The strap's run through both stations, from one landing to the other.
+    let between = format!("{name}.between.0");
+    let straps: Vec<(&str, &str)> = site.alternatives[1]
+        .segments
+        .iter()
+        .map(|s| (s.start.as_str(), s.end.as_str()))
+        .collect();
+    assert_eq!(
+        straps,
+        [
+            ("strap.vss.g-g2/g", "u@g"),
+            ("u@g", between.as_str()),
+            (between.as_str(), "v@g2"),
+            ("v@g2", "strap.vss.g-g2/g2"),
+        ]
+    );
+    // The rails' pieces beyond their ends and the span leave the graph, and
+    // so do the rails' ends' pins, which the separate alternative holds.
+    let graph = found.graph.as_option().expect("a graph");
+    assert!(
+        !graph.segments.iter().any(|s| s.name == "strap.vss.g-g2"
+            || s.start == "g.right_end"
+            || s.start == "g2.left_end"),
+        "{:?}",
+        graph.segments.iter().map(|s| &s.name).collect::<Vec<_>>()
+    );
+    // Columns on m2 under a strap on m3: the via up from each.
+    let found = expanded(&span_of_two_ends("m3")).expect("expanded");
+    closed(&found);
+    let [site] = graph_sites(&found) else {
+        panic!("one site: {:?}", graph_sites(&found))
+    };
+    assert_eq!(alternative_names(site), ["separate", "on_strap_from_below"]);
+}
+
+#[test]
+fn a_wide_rails_metal_taken_on_is_a_site_too() {
+    let found = expanded(
+        r#"layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(n1, g1),
+                right_end(n1, g1),
+            ],
+            rows = [
+                n1 := row("M0", sd = "down"),
+                g1 := rail("vss", contacts(n1, "vss")),
+            ],
+        ),
+        frame(
+            columns = [
+                v := column("vss", to = "top"),
+                left_end(n2, g2),
+                right_end(n2, g2),
+            ],
+            rows = [
+                n2 := row("M1 M2", sd = "down"),
+                g2 := rail("vss", v, width = 2000),
+            ],
+        ),
+    ],
+    straps = [
+        strap("vss", g1, g2, layer = "m2"),
+    ],
+)
+"#,
+    )
+    .expect("expanded");
+    closed(&found);
+    let [site] = graph_sites(&found) else {
+        panic!("one site")
+    };
+    let run = site.alternatives[0]
+        .segments
+        .iter()
+        .find(|s| s.continues)
+        .expect("the rail's metal taken on");
+    assert_eq!(run.start, "g2.left_end");
+}
+
+#[test]
+fn an_order_of_the_straps_piece_names_the_landing_across_y() {
+    // A track below the row is ordered above the strap's piece on the
+    // rail's line (`above(t, g)`), as in `landings_strap_over`: the order
+    // names the landing's via, which stands on the run's straight line.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                left_end(n1, g1),
+                right_end(n1, g1),
+            ],
+            rows = [
+                n1 := row(\"M0\", sd = \"down\"),
+                g1 := rail(\"vss\", contacts(n1, \"vss\")),
+            ],
+        ),
+        frame(
+            columns = [
+                v := column(\"vss\", layer = \"m2\", to = \"top\"),
+                left_end(n, g),
+                right_end(n, g),
+            ],
+            rows = [
+                n := row(\"M0\", below = [t := track(wire(\"tail\", contacts(n, \"tail\")))], sd = \"down\"),
+                g := rail(\"vss\", contacts(n, \"vss\"), v),
+            ],
+        ),
+    ],
+    straps = [strap(\"vss\", g1, g, layer = \"m3\")],
+)
+";
+    let found = expanded(text).expect("expanded");
+    closed(&found);
+    assert_eq!(graph_sites(&found).len(), 1);
+    let graph = found.graph.as_option().expect("a graph");
+    let above: Vec<&Vec<String>> = graph
+        .orders
+        .iter()
+        .filter(|o| o.label == "above(t, g)")
+        .map(|o| &o.items)
+        .collect();
+    assert!(
+        above
+            .iter()
+            .any(|items| items.contains(&"strap.vss.g1-g/g".to_string())),
+        "{above:?}"
+    );
+    assert!(
+        !above
+            .iter()
+            .any(|items| items.contains(&"strap.vss.g1-g/g1-g".to_string())),
+        "{above:?}"
+    );
+}
+
+#[test]
+fn a_mirror_x_makes_the_two_ends_sites_each_others_images() {
+    // One rail taken on beyond each end, `u` left and `w` right, each under
+    // a strap from a column beyond it, `a` and `b`, which the statement
+    // pairs: the two sites are images, `separate_left` of `separate_right`.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                a := column(\"vss\", layer = \"m2\", to = \"top\"),
+                u := column(\"vss\", layer = \"m2\", to = \"top\"),
+                left_end(n, g),
+                right_end(n, g),
+                w := column(\"vss\", layer = \"m2\", to = \"top\"),
+                b := column(\"vss\", layer = \"m2\", to = \"top\"),
+            ],
+            rows = [
+                n := row(\"M0\", sd = \"down\"),
+                g := rail(\"vss\", contacts(n, \"vss\"), u, w),
+            ],
+            symmetry = [mirror_x(columns = {a: b, u: w})],
+        ),
+    ],
+    straps = [
+        strap(\"vss\", a, g, layer = \"m3\"),
+        strap(\"vss\", g, b, layer = \"m3\"),
+    ],
+)
+";
+    let found = expanded(text).expect("expanded");
+    closed(&found);
+    let [left, right] = graph_sites(&found) else {
+        panic!("two sites: {:?}", graph_sites(&found))
+    };
+    let [image] = &left.images[..] else {
+        panic!("one image: {:?}", left.images)
+    };
+    assert_eq!(image.site, right.name);
+    let separate = image
+        .alternatives
+        .iter()
+        .find(|m| m.alternative == "separate_left")
+        .expect("the text's pieces");
+    assert_eq!(separate.image, "separate_right");
+    assert_eq!(right.images.len(), 1);
+}
+
+#[test]
+fn a_mirror_y_makes_a_site_on_its_axis_its_own_image() {
+    // A rail between two rows, taken on to `v` under a strap from `u`, the
+    // frame mirrored top to bottom about the rail: the site maps onto
+    // itself.
+    let text = "layout(
+    frames = [
+        frame(
+            columns = [
+                u := column(\"vss\", layer = \"m2\", to = [\"top\", \"bottom\"]),
+                v := column(\"vss\", layer = \"m2\", to = [\"top\", \"bottom\"]),
+                left_end(upper, g, lower),
+                right_end(upper, g, lower),
+            ],
+            rows = [
+                upper := row(\"M0\", sd = \"down\"),
+                g := rail(\"vss\", contacts(upper, \"vss\"), contacts(lower, \"vss\"), v),
+                lower := row(\"M0\", sd = \"up\"),
+            ],
+            symmetry = [mirror_y()],
+        ),
+    ],
+    straps = [strap(\"vss\", u, g, layer = \"m3\")],
+)
+";
+    let found = expanded(text).expect("expanded");
+    closed(&found);
+    let [site] = graph_sites(&found) else {
+        panic!("one site: {:?}", graph_sites(&found))
+    };
+    let [image] = &site.images[..] else {
+        panic!("one image: {:?}", site.images)
+    };
+    assert_eq!(image.site, site.name);
+    assert!(image.alternatives.iter().all(|m| m.alternative == m.image));
 }

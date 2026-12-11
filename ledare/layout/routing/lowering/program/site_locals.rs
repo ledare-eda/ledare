@@ -29,7 +29,7 @@ use exact::Ordered;
 use graph_footprints::{Pads, assembled, natural_single_cuts};
 use graph_order::Holders;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
-use graph_rust_proto::ledare::routing::{Graph, Node};
+use graph_rust_proto::ledare::routing::{Graph, Node, SpatialOrder};
 use metric::{Row, Solver};
 use open_orders::{Offered, Opening, offered_pairs};
 use placing::{Expr, Footprint, PieceWidths, Wide};
@@ -92,6 +92,21 @@ pub(crate) struct NearLocal {
     pub shapes: Vec<(Footprint, bool)>,
 }
 
+/// An order that the layout states between two items of the graph without
+/// sites (`BaseOrder`), which an alternative's model leaves out (`local`),
+/// with the differences by which the draw pass holds it of the
+/// alternative's shapes: of the items' own shapes (`own`), where the
+/// completion holds the statement by a relation of the same pair, side and
+/// layers, which the draw pass then draws in its place, and else whole
+/// (`whole`), as the draw pass holds a statement on its own
+/// (`open_orders::held_orders`).
+#[derive(Clone, Debug)]
+pub(crate) struct BaseOrder {
+    pub order: SpatialOrder,
+    pub whole: Vec<Edge>,
+    pub own: Vec<Edge>,
+}
+
 /// Why an orbit's alternative is ruled out before the joint solve (`Dead`):
 /// either structurally (excluded by statements or a malformed/unbuildable
 /// alternative) or geometrically (its local differences contradicted the
@@ -116,8 +131,9 @@ pub(crate) struct Dead {
 /// vias' choices, their targets and statements of one cut, their option rows
 /// and pads' edges; its pads as assembled, for the bounds that the decision
 /// carries; its accesses' bounds as read; its arrays' selection; the pairs
-/// that its completion orders; its near pairs; and its pieces' widths, by
-/// which a side is read.
+/// that its completion orders; its near pairs; its pieces' widths, by
+/// which a side is read; and the layout's orders of base items as its
+/// shapes stand (`base_orders`).
 pub(crate) struct Local<S: Solver + Clone> {
     pub orbit: usize,
     pub guard: String,
@@ -157,6 +173,7 @@ pub(crate) struct Local<S: Solver + Clone> {
     pub slot_widened: Ordered<String, String>,
     pub default_space: Option<i64>,
     pub widths_used: BTreeSet<String>,
+    pub base_orders: Vec<BaseOrder>,
 }
 
 impl<S: Solver + Clone> Local<S> {
@@ -201,13 +218,109 @@ impl<S: Solver + Clone> Local<S> {
             slot_widened: Ordered::new(),
             default_space: None,
             widths_used: BTreeSet::new(),
+            base_orders: Vec::new(),
         }
     }
 }
 
+/// Of `stated`, the orders that name no item of `private`, a choice's own
+/// (`base_stated`), each with the place that it takes among the orders of
+/// `graph` once they are stated after them (`open_orders::stated_orders`,
+/// which states those of two items of `graph` or of `objects`), by which
+/// its rows are labelled as the draw pass labels them; and the rest of
+/// `stated`, which the choice's model states.
+pub(crate) fn base_stated(
+    stated: Vec<statements::Stated>,
+    private: &BTreeSet<String>,
+    graph: &Graph,
+    objects: &Ordered<String, lowered_rows::Object>,
+) -> (Vec<statements::Stated>, Vec<(usize, statements::Ordered)>) {
+    let mut names: HashSet<&str> = graph.nodes.iter().map(proofs::name).collect();
+    names.extend(graph.segments.iter().map(|s| s.name.as_str()));
+    names.extend(objects.iter().map(|(n, _)| n.as_str()));
+    let mut place = graph.orders.len();
+    let mut kept = Vec::new();
+    let mut base = Vec::new();
+    for s in stated {
+        match s {
+            statements::Stated::Ordered(o)
+                if names.contains(o.first.as_str()) && names.contains(o.second.as_str()) =>
+            {
+                if private.contains(&o.first) || private.contains(&o.second) {
+                    kept.push(statements::Stated::Ordered(o));
+                } else {
+                    base.push((place, o));
+                }
+                place += 1;
+            }
+            statements::Stated::Ordered(o)
+                if !private.contains(&o.first) && !private.contains(&o.second) => {}
+            other => kept.push(other),
+        }
+    }
+    (kept, base)
+}
+
+/// The layout's orders of base items, `stated` (`base_stated`), as
+/// `spaces`, a choice's model's, stands their items' shapes
+/// (`base_orders`): each held whole and of its items' own shapes, each
+/// difference as `Constraints::add` takes it, its pinned ends folded into
+/// its distance and that rounded up to the grid. An order of an item
+/// that the model has no shape of is left out, as the graph without sites
+/// refuses it.
+pub(crate) fn base_orders<S: Solver + Clone>(
+    constraints: &Constraints<S>,
+    spaces: &graph_rows::OrderSpaces<'_>,
+    stated: &[(usize, statements::Ordered)],
+) -> Result<Vec<BaseOrder>, Error> {
+    let grid = i128::from(constraints.grid);
+    let edges = |order: &SpatialOrder, label: &str| -> Result<Vec<Edge>, Error> {
+        let mut found = Vec::new();
+        for d in graph_rows::order_differences(spaces, order, label)? {
+            let (a, b, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+            if a == b && units <= 0 {
+                continue;
+            }
+            let distance = i64::try_from(units * grid)
+                .map_err(|_| Error::Layout(format!("{}: a distance past 64 bits", d.reason)))?;
+            found.push(Edge {
+                before: a,
+                after: b,
+                distance,
+                reason: d.reason,
+                names: d.names,
+                source: String::new(),
+            });
+        }
+        Ok(found)
+    };
+    let mut found = Vec::new();
+    for (place, o) in stated {
+        let order = open_orders::spatial(o);
+        if order
+            .items
+            .iter()
+            .any(|i| spaces.extents.get(i.as_str()).is_none_or(Vec::is_empty))
+        {
+            continue;
+        }
+        let label = format!("orders[{place}]");
+        let whole = edges(&order, &label)?;
+        let own = edges(
+            &SpatialOrder {
+                own: true,
+                ..order.clone()
+            },
+            &label,
+        )?;
+        found.push(BaseOrder { order, whole, own });
+    }
+    Ok(found)
+}
+
 /// The names of the items of `choice`'s alternatives (`private_items`):
 /// their nodes, segments, accesses and copper groups.
-fn private_items(sites: &Sites<'_>, choice: &[(String, String)]) -> BTreeSet<String> {
+pub(crate) fn private_items(sites: &Sites<'_>, choice: &[(String, String)]) -> BTreeSet<String> {
     let mut found = BTreeSet::new();
     for (site, alternative) in choice {
         let s = &sites.graph.sites[sites.place(site).expect("a checked site")];
@@ -591,14 +704,23 @@ pub(crate) fn local<S: Solver + Clone>(
             .correspondences
             .retain(|c| !c.pairs.is_empty() || !pending.contains(c.name.as_str()));
     }
+    let private = private_items(sites, &choice);
+    // The model states only the orders that name one of the alternative's
+    // own items. One of two base items the draw pass holds as the decision
+    // has it (`open_orders::held_orders`), and stated here as well it would
+    // prove pairs of the alternative's own apart that the draw pass doesn't,
+    // so that discovery offered no order for them (`offered_pairs`,
+    // `near_pairs`). Its differences as the alternative's shapes stand are
+    // kept apart (`base_orders`), for the decide pass to hold where it takes
+    // the alternative.
+    let objects = given.base.objects.clone().unwrap_or_default();
+    let (local_stated, of_base) = base_stated(stated, &private, &graph, &objects);
     let request = Request {
         graph,
-        stated,
+        stated: local_stated,
         ..given.base.clone()
     };
-    let objects = request.objects.clone().unwrap_or_default();
     let (graph, _) = open_orders::stated_orders(&request, &request.graph, &objects);
-    let private = private_items(sites, &choice);
     let mut own_nodes: Ordered<String, Node> = Ordered::new();
     for n in &graph.nodes {
         let name = proofs::name(n);
@@ -823,6 +945,10 @@ pub(crate) fn local<S: Solver + Clone>(
     if let Err(e) = asm.constraints.check_differences() {
         return classify(Error::from(e));
     }
+    let held_of_base = match base_orders(&asm.constraints, &asm.order_spaces, &of_base) {
+        Ok(found) => found,
+        Err(e) => return classify(e),
+    };
     // Its own shapes and rooms: those that the graph without sites lacks.
     let footprints: Vec<Footprint> = asm
         .footprints
@@ -994,6 +1120,7 @@ pub(crate) fn local<S: Solver + Clone>(
         slot_widened,
         default_space: Some(default_space),
         widths_used,
+        base_orders: held_of_base,
     })
 }
 

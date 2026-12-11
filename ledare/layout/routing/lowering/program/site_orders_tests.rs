@@ -1256,6 +1256,7 @@ fn minimal_local(
         slot_widened: Ordered::new(),
         default_space: None,
         widths_used: BTreeSet::new(),
+        base_orders: Vec::new(),
     }
 }
 

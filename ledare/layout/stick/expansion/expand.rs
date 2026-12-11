@@ -97,6 +97,7 @@
 //! | What a join makes of one contact, gate strap or terminal | the wire or strap, `/`, the rows' name of the contact: its access so, its via and its escape after it, a foot's stub | `t_tail.tail/pair.tail.sd.4`, `.via`, `.escape`, `.stub` |
 //! | The construction of two rows' gate straps, contacts or capacitor units' feet that face each other ([`opposing`]) | the wire, `/`, the rows' names of the upper and the lower strap, contact or foot, `-` between them; its via slots with `.upper_via` and `.lower_via`, an alternative's items with the alternative and the catalogue's id, a fallback's with the id, a via bound to a slot the slot | `t.g/upper.g.gate.0-lower.g.gate.0`, `.upper_via`, `.aligned.v`, `.eu` |
 //! | A wire's free end where a construction's vias stand beyond its stops | the wire, `.`, its side | `t.g.left` |
+//! | The construction of a strap's landing on a rail's end over the rail's metal taken on ([`rail_end`]) | the landing's via, `.run_on`; each column's via slot its station with `.station_via`; an alternative's items with the alternative, the column's label and the catalogue's id; a junction of the strap's run between two columns `.between.` and its place | `strap.vss.g1-g2/g2.run_on`, `v@g2.station_via`, `.on_strap.v.u`, `.between.0` |
 //! | A rail's strap to a contact | the rail, `/`, the contact: its pin on the rail so, its strap with `.strap` after it | `ground/tail.vss.sd.1.strap` |
 //! | A diode's joint, beside a contact | the strap, `/`, the contact, `.joint` | `strap.x.load-load.gate/load.x.sd.2.joint` |
 //! | A free end, an edge, a rail's end | the wire, column or rail, `.`, its side or edge; a rail's end with `_end` | `outn.top`, `t_in.inn.right`, `ground.left_end` |
@@ -147,6 +148,8 @@ mod joins;
 mod opposing;
 #[path = "orders.rs"]
 mod orders;
+#[path = "rail_end.rs"]
+mod rail_end;
 #[path = "run.rs"]
 mod run;
 #[path = "stations.rs"]
@@ -284,7 +287,8 @@ fn expand_pass(
         pads: &facts.pdk.pads,
         pdk: &facts.pdk,
         facts,
-        run_on: Vec::new(),
+        rail_landings: Vec::new(),
+        rail_beyond: BTreeMap::new(),
         opposing: Vec::new(),
         site_links: Vec::new(),
         aligned,
@@ -376,6 +380,10 @@ fn expand_pass(
     // facing feet are sites or fallbacks, each alternative's stubs read on
     // it (feet.rs).
     expander.hold_feet();
+    // The landings on rails' ends over the rails' metal taken on, once
+    // every statement that may name their columns' vias is written
+    // (rail_end.rs).
+    expander.rail_end_sites(&mut written.statements);
     expander.unpaired_passed(rows, &written.passed);
     expander.refuse_idle();
     if !expander.diagnostics.is_empty() {
@@ -416,7 +424,6 @@ fn expand_pass(
         meets: written.meets,
         fill_exclusions: written.fill_exclusions,
         unpaired: expander.unpaired,
-        run_on: expander.run_on,
         constructions: expander.constructions_made,
         cell_pin_pairs: expander.cell_pin_pairs,
         freed: match free {
@@ -519,11 +526,12 @@ pub(crate) struct Expander<'a> {
     /// devices keep a contact's escape its own, never turned along the
     /// track to the other join's via ([`opposing`]).
     facts: &'a Facts,
-    /// Of each strap that lands on a rail's end beyond which the rail is
-    /// taken on to columns that it doesn't list, the names on each side and
-    /// what a lowering's failure that names one of each says
-    /// (`Expanded.run_on`).
-    run_on: Vec<expansion_rust_proto::ledare::stick::RunOnUnder>,
+    /// Each strap's landing on a rail's end, which may open as a site of
+    /// the rail's end's construction ([`rail_end`]).
+    rail_landings: Vec<rail_end::Landed>,
+    /// What each rail took on beyond each of its ends, by the rail and the
+    /// end ([`rail_end`]).
+    rail_beyond: BTreeMap<(Id, Edge), rail_end::Beyond>,
     /// The runs' pairs of two rows' joins that face each other, which
     /// [`Expander::constructions`] makes sites or fallbacks once every
     /// statement is written ([`opposing`]).

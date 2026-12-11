@@ -374,8 +374,8 @@ native_clippy(
 # feet's family's cases and its ignored branching benchmark, run by hand under
 # `-c opt` (`--test_arg=--ignored --test_arg=feet_branching`). Small: 2.4 s
 # alone and 7.0 s in a run of the routing's and the drawing's lowering cases
-# (2026-12-10), 3.8 s alone with the feet's cases (2026-12-11), whose four
-# times small's 60 s holds.
+# (2026-12-10), 3.8 s alone with the feet's cases and 4.2 s with the rail's
+# end's bounded column's (2026-12-11), whose four times small's 60 s holds.
 rust_test(
     name = "catalogue_oracle_unit_test",
     size = "small",

@@ -2384,22 +2384,37 @@ takes one strap: a second would put its via where the first's stands, so the
 joins of both are listed in one strap.
 
 A rail whose metal 1 runs on beyond the end where a strap lands runs under the
-strap, toward its other joins, and the two join only at the landing: the
-lowering holds that metal apart from the strap's other landings, and the landing
-of a column that the rail is taken on to apart from the strap's metal, as shapes
-of two nets. Where nothing can part them, the front end refuses the strap,
-naming the rail and the columns: where the column's metal is the strap's layer
-or above it, the strap lands on another rail too, and the rail is of its PDK's
-height, one row of contacts and no `width` of its own. Elsewhere the diagram is
-drawn, and where the lowering can't part them, its failure says the same. Either
-way, move the join from the rail to the strap, as
+strap, toward its other joins. A column that the rail is taken on to there and
+that the strap doesn't list, standing between the landing and the strap's next
+join, is of the strap's net and on its line, so the lowering joins it either
+way: on the rail's metal taken on, as the text writes it, or on the strap's run,
+which then passes through the column's join, by a via where the column's layer
+isn't the strap's, with the rail taken on no farther. It chooses with the rest
+of the layout: a strap on m2 between two frames whose middle rail is taken on to
+columns on m2 in the gap joins them on the strap, as the rail's metal under the
+strap would meet it unjoined, and a column on m2 under a strap on m3 between two
+frames 10 µm apart may land on either. The columns beyond one end all join one
+way, and so do those beyond both ends of one piece of a strap between two rails
+taken on toward each other, with no join of the strap between them: each on its
+own rail's metal, or all on the strap. A `cuts` or `no_end_pads(at = ...)` that
+names such a column's join on the rail names its via either way, so a column on
+the strap's own layer, which has no via there, then stays on the rail's metal.
+Where the strap's next join is in brackets with the rail, a column stands beyond
+it or the strap lists it too, or the rail runs on to the cell's edge at that
+end, the rail's metal is taken on as written. So it is at an end whose columns
+don't all stand on the strap's layer, all below it or all above it; the other
+end keeps its own choice. Two ends whose landings face each other across one
+piece of the strap, with no join of the strap between them, choose together, so
+both keep the rail's metal as written where one end's columns stand on another
+side of the strap's layer than the other's, as an m2 column at one end and an m4
+column at the other under a strap on m3, or where the two ends' columns
+interleave along the strap. With a join of the strap between the two rails, each
+end chooses on its own. In each of these cases, where the lowering can't keep
+the rail's metal apart from the strap's, its failure says so: list the column in
+the strap rather than the rail, as
 `strap("vss", ground_b, vss_ol, ground_o, layer = "m2")` with
-`ground_o := rail("vss", ...)` listing no `vss_ol`: a column that both list
-joins two lines of two frames, whose heights the text doesn't relate, so its two
-joins need an `above` (see [Columns](#columns)). Or take the rail on to no
-column beyond that end. A column below the strap's layer may stand clear of the
-strap's other landing, as `vss` on m2 does under a strap on m3 between two
-frames 10 µm apart.
+`ground_o := rail("vss", ...)` listing no `vss_ol`, or take the rail on to no
+column beyond that end.
 
 A strap's `width` sizes its pieces in nm, as a column's `width` sizes its
 segments, apart from its net's other wires on the layer: a supply strap wider
@@ -3691,17 +3706,13 @@ schematic; a row of cells that calls a subcell places no instance, and its
   rail; a strap that lists a rail between other joins, or alone, so that no end
   of the rail stands on the one side where its other joins do; a second strap
   that lands on one end of one rail, whose via would stand where the first's
-  does; a strap that lands on a rail's end beyond which the rail lists a column
-  that the strap doesn't, on the strap's layer or above it, where the strap
-  lands on another rail too and the rail is of its PDK's height, whose metal 1
-  would run under the strap joined to it only at the landing, where nothing
-  parts them; a pin between a thing and itself; and a rail's pin between two
-  columns that it doesn't list itself, or that don't both stand beyond one of
-  its ends, as only there is a piece of its metal between them. What needs the
-  placed rows is the expansion's to refuse: a column written between two bands'
-  ends that the rows place the other way, of the bands that it isn't unordered
-  against, columns held at equal x by `mirror_y` (directly or across statements)
-  whose emitted left-to-right orders or placed band ends leave no valid x, a
+  does; a pin between a thing and itself; and a rail's pin between two columns
+  that it doesn't list itself, or that don't both stand beyond one of its ends,
+  as only there is a piece of its metal between them. What needs the placed rows
+  is the expansion's to refuse: a column written between two bands' ends that
+  the rows place the other way, of the bands that it isn't unordered against,
+  columns held at equal x by `mirror_y` (directly or across statements) whose
+  emitted left-to-right orders or placed band ends leave no valid x, a
   track-only `mirror_y(..., about = track)` whose `about` track holds no matched
   point and draws no wire or several separate horizontal runs that Stick does
   not hold at one height, contacts between two columns that the rows place

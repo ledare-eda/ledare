@@ -47,6 +47,10 @@ pub const FEET_ON_TRACK: &str = "facing_feet_on_track";
 /// stacked via or by two that step on the metal between.
 pub const STEPPED_VIA_STACK: &str = "stepped_via_stack";
 
+/// A strap's landing on a rail's end beyond which the rail is taken on to a
+/// column that the strap doesn't list, standing under the strap's run.
+pub const RAIL_END: &str = "rail_end_strap_join";
+
 /// The transforms of which each family states its map onto itself.
 pub const TRANSFORMS: [Transform; 3] = [
     Transform::MIRROR_X,
@@ -179,11 +183,11 @@ pub fn intent_under(transform: Transform, intent: Intent) -> Intent {
     }
 }
 
-/// A slot of `family` under `transform`: the pins' and the via slots' first
-/// two (upper, lower) exchanged where it exchanges the rows, the tracks'
-/// (left, right) where it exchanges the sides; any other slot, a layer's,
-/// itself. Of a family of one join, whose via slots are its stack's levels,
-/// no transform exchanges them.
+/// A slot of `family` under `transform`: of a family of two pins, the
+/// pins' and the via slots' (upper, lower) exchanged where it exchanges the
+/// rows; the tracks' (left, right) exchanged where it exchanges the sides;
+/// any other slot, a layer's or a node's, or a via slot of a family of one
+/// pin, whose via slots are its stack's levels, or of none, itself.
 pub fn slot_under<'f>(
     family: &'f ConstructionFamily,
     transform: Transform,
@@ -192,7 +196,7 @@ pub fn slot_under<'f>(
     let slots = family.slots.as_option();
     let two_joins = slots.is_some_and(|s| s.pins.len() == 2);
     let swap = |list: &'f [String], on: bool| -> Option<&'f str> {
-        if !on || list.len() < 2 {
+        if !on || list.len() != 2 {
             return None;
         }
         if list[0] == slot {
@@ -205,8 +209,9 @@ pub fn slot_under<'f>(
     };
     slots
         .and_then(|s| {
-            swap(&s.pins, swaps_rows(transform))
-                .or_else(|| swap(&s.vias, two_joins && swaps_rows(transform)))
+            let rows = two_joins && swaps_rows(transform);
+            swap(&s.pins, rows)
+                .or_else(|| swap(&s.vias, rows))
                 .or_else(|| swap(&s.tracks, swaps_sides(transform)))
         })
         .unwrap_or(slot)
@@ -291,6 +296,9 @@ struct SlotKinds<'a> {
     tracks: HashSet<&'a str>,
     layers: HashSet<&'a str>,
     vias: HashSet<&'a str>,
+    nodes: HashSet<&'a str>,
+    /// The track slots, left then right.
+    track_ends: Vec<&'a str>,
 }
 
 fn slot_kinds(family: &ConstructionFamily) -> Result<SlotKinds<'_>, String> {
@@ -304,12 +312,15 @@ fn slot_kinds(family: &ConstructionFamily) -> Result<SlotKinds<'_>, String> {
         tracks: HashSet::new(),
         layers: HashSet::new(),
         vias: HashSet::new(),
+        nodes: HashSet::new(),
+        track_ends: slots.tracks.iter().map(String::as_str).collect(),
     };
     for (list, set) in [
         (&slots.pins, &mut kinds.pins),
         (&slots.tracks, &mut kinds.tracks),
         (&slots.layers, &mut kinds.layers),
         (&slots.vias, &mut kinds.vias),
+        (&slots.nodes, &mut kinds.nodes),
     ] {
         for slot in list {
             if !plain(slot) {
@@ -324,10 +335,17 @@ fn slot_kinds(family: &ConstructionFamily) -> Result<SlotKinds<'_>, String> {
             set.insert(slot.as_str());
         }
     }
-    if !(kinds.pins.len() == 1 || kinds.pins.len() == 2) {
+    if kinds.pins.len() > 2 {
         return Err(format!(
-            "{of}: {} pin slots, where a family joins two, upper then lower, or one",
+            "{of}: {} pin slots, where a family joins two, upper then lower, or one, or lies \
+             along a line and has none",
             kinds.pins.len()
+        ));
+    }
+    if kinds.pins.is_empty() && kinds.nodes.is_empty() {
+        return Err(format!(
+            "{of}: neither pin nor node slots, where a family of no pins joins the nodes that \
+             its writer binds"
         ));
     }
     if !(kinds.tracks.is_empty() || kinds.tracks.len() == 2) {
@@ -336,7 +354,7 @@ fn slot_kinds(family: &ConstructionFamily) -> Result<SlotKinds<'_>, String> {
             kinds.tracks.len()
         ));
     }
-    if !(kinds.vias.is_empty() || kinds.vias.len() == 2) {
+    if !kinds.pins.is_empty() && !(kinds.vias.is_empty() || kinds.vias.len() == 2) {
         return Err(format!(
             "{of}: {} via slots, where a family's via slots are its two joins', upper then \
              lower, or its one join's stack's, lower then higher",
@@ -347,10 +365,13 @@ fn slot_kinds(family: &ConstructionFamily) -> Result<SlotKinds<'_>, String> {
 }
 
 /// `family` refused where it is malformed: its name and slots, its
-/// envelope, each alternative's items and what each names (`alternative_
-/// checked`), and its symmetries, one for each of `TRANSFORMS`, each a
-/// bijection of its alternatives that maps each item onto the image's item
-/// as the transform moves it, its own inverse (`symmetry_checked`).
+/// envelope, which a family of one or two pins states and one of none
+/// doesn't, each alternative's items and what each names
+/// (`alternative_checked`), a family of one pin's alternatives each leaving
+/// its pin up or down (`pin_escape`), and its symmetries, one for each of
+/// `TRANSFORMS`, each a bijection of its alternatives that maps each item
+/// onto the image's item as the transform moves it, its own inverse
+/// (`symmetry_checked`).
 pub fn validate_family(family: &ConstructionFamily) -> Result<(), String> {
     if !plain(&family.name) {
         return Err(format!(
@@ -391,46 +412,15 @@ pub fn validate_family(family: &ConstructionFamily) -> Result<(), String> {
             ));
         }
     }
-    let Some(envelope) = family.envelope.as_option() else {
-        return Err(format!("{of}: states no envelope"));
-    };
-    if !matches!(envelope.axis.as_known(), Some(Axis::X | Axis::Y)) {
-        return Err(format!("{of}: its envelope's axis is X or Y"));
-    }
-    if envelope.pitch_multiple < 1 {
-        return Err(format!(
-            "{of}: its envelope's pitch multiple {}, which is at least 1",
-            envelope.pitch_multiple
-        ));
-    }
-    match family
-        .alternatives
-        .iter()
-        .find(|a| a.name == envelope.fallback_alternative)
-    {
-        None => {
+    if kinds.pins.is_empty() {
+        if family.envelope.is_set() {
             return Err(format!(
-                "{of}: its envelope's fallback {} is no alternative of the family's",
-                quoted(&envelope.fallback_alternative)
+                "{of}: states an envelope, where a family of no pins opens where its writer's \
+                 rule finds it"
             ));
         }
-        Some(fallback) if !fallback.requires_intent.is_empty() => {
-            return Err(format!(
-                "{of}: its envelope's fallback {} requires an intent, where a fallback takes \
-                 every placement",
-                quoted(&fallback.name)
-            ));
-        }
-        Some(fallback)
-            if kinds.pins.len() == 1 && pin_escape(family, fallback) != Some(Direction::DOWN) =>
-        {
-            return Err(format!(
-                "{of}: its envelope's fallback {} leaves its pin otherwise than down, where a \
-                 one-join family's fallback is its pin's above the track",
-                quoted(&fallback.name)
-            ));
-        }
-        Some(_) => {}
+    } else {
+        envelope_checked(family, &kinds, &of)?;
     }
     let mut seen: Vec<Transform> = Vec::new();
     for symmetry in &family.symmetries {
@@ -459,16 +449,66 @@ pub fn validate_family(family: &ConstructionFamily) -> Result<(), String> {
     Ok(())
 }
 
+/// The envelope of `family`, of one or two pins (`kinds`), refused where it
+/// is unset, its axis isn't X or Y, its multiple is under 1, or its fallback
+/// is no alternative of the family's, one that requires an intent, or, of a
+/// family of one pin, one that leaves its pin otherwise than down
+/// (`pin_escape`).
+fn envelope_checked(
+    family: &ConstructionFamily,
+    kinds: &SlotKinds<'_>,
+    of: &str,
+) -> Result<(), String> {
+    let Some(envelope) = family.envelope.as_option() else {
+        return Err(format!("{of}: states no envelope"));
+    };
+    if !matches!(envelope.axis.as_known(), Some(Axis::X | Axis::Y)) {
+        return Err(format!("{of}: its envelope's axis is X or Y"));
+    }
+    if envelope.pitch_multiple < 1 {
+        return Err(format!(
+            "{of}: its envelope's pitch multiple {}, which is at least 1",
+            envelope.pitch_multiple
+        ));
+    }
+    match family
+        .alternatives
+        .iter()
+        .find(|a| a.name == envelope.fallback_alternative)
+    {
+        None => Err(format!(
+            "{of}: its envelope's fallback {} is no alternative of the family's",
+            quoted(&envelope.fallback_alternative)
+        )),
+        Some(fallback) if !fallback.requires_intent.is_empty() => Err(format!(
+            "{of}: its envelope's fallback {} requires an intent, where a fallback takes every \
+             placement",
+            quoted(&fallback.name)
+        )),
+        Some(fallback)
+            if kinds.pins.len() == 1 && pin_escape(family, fallback) != Some(Direction::DOWN) =>
+        {
+            Err(format!(
+                "{of}: its envelope's fallback {} leaves its pin otherwise than down, where a \
+                 one-join family's fallback is its pin's above the track",
+                quoted(&fallback.name)
+            ))
+        }
+        Some(_) => Ok(()),
+    }
+}
+
 /// `alternative` of `family` refused where its tier is negative, an intent
 /// unknown or repeated, an id not plain or repeated, or an item names what
 /// it may not: a layer a layer slot, a landing two track slots and the
-/// via's bottom or top, a segment's end a pin slot or a node of its own,
+/// via's bottom or top, a via's place a pin or node slot, never with a
+/// landing, a segment's end a pin, track or node slot or a node of its own,
 /// its overhang a node's end, an access a pin slot's escape to a via of its
 /// own, a copper group its own segments and vias on its layer, its covers'
 /// owners its own nodes and their edges its members' fitting sides, and a
 /// binding a via slot once to a via of its own; or where a junction ends
 /// fewer than two segments, a via none, or its segments and landings leave
-/// the pins and the track apart.
+/// apart what they join (`joined`).
 fn alternative_checked(
     family: &ConstructionFamily,
     kinds: &SlotKinds<'_>,
@@ -539,6 +579,18 @@ fn alternative_checked(
                     quoted(&on.layer)
                 ));
             }
+            if !via.at.is_empty() {
+                return Err(format!(
+                    "{of}: {what} both lands on a track and stands at {}, where a via does one",
+                    quoted(&via.at)
+                ));
+            }
+        }
+        if !via.at.is_empty() && !(slot(&via.at, &kinds.pins) || slot(&via.at, &kinds.nodes)) {
+            return Err(format!(
+                "{of}: {what} stands at {}, which is neither a pin slot nor a node slot",
+                quoted(&via.at)
+            ));
         }
         vias.insert(via.id.as_str(), (via.bottom.as_str(), via.top.as_str()));
     }
@@ -556,9 +608,12 @@ fn alternative_checked(
         let what = format!("the segment {}", quoted(&s.id));
         layer(&what, &s.layer)?;
         for end in [&s.start, &s.end] {
-            if !(slot(end, &kinds.pins) || node(end)) {
+            let slotted =
+                slot(end, &kinds.pins) || slot(end, &kinds.tracks) || slot(end, &kinds.nodes);
+            if !(slotted || node(end)) {
                 return Err(format!(
-                    "{of}: {what} ends at {}, which is neither a pin slot nor a node of its own",
+                    "{of}: {what} ends at {}, which is neither a pin, track or node slot nor a \
+                     node of its own",
                     quoted(end)
                 ));
             }
@@ -755,8 +810,12 @@ fn alternative_checked(
     joined(&of, kinds, alternative)
 }
 
-/// `alternative` refused where its segments and its vias' landings leave
-/// the family's two pins and its track, where it has one, apart.
+/// `alternative` refused where its segments, its vias' landings and their
+/// places leave apart what it joins: of a family of two pins, the pins and
+/// its track, where it has one, any landing on the track or segment ending
+/// at one of its slots joined to it; of a family of no pins, its track's two
+/// ends, a landing joining both, and each node slot that it names with
+/// another slot; and of either, each node of its own with a slot.
 fn joined(of: &str, kinds: &SlotKinds<'_>, alternative: &Construction) -> Result<(), String> {
     const TRACK: &str = "$track";
     let mut parent: HashMap<String, String> = HashMap::new();
@@ -773,26 +832,107 @@ fn joined(of: &str, kinds: &SlotKinds<'_>, alternative: &Construction) -> Result
             parent.insert(ra, rb);
         }
     };
+    let pinned = !kinds.pins.is_empty();
+    let ends: Vec<String> = kinds.track_ends.iter().map(|t| format!("${t}")).collect();
+    // A family of two pins' track is one place whatever its ends; a family
+    // of none's track is its two ends, which a landing joins.
+    if pinned {
+        for end in &ends {
+            join(end, TRACK);
+        }
+    }
     for s in &alternative.segments {
         join(&s.start, &s.end);
     }
     for v in &alternative.vias {
         if v.on.is_set() {
-            join(&v.id, TRACK);
+            if pinned {
+                join(&v.id, TRACK);
+            } else {
+                for end in &ends {
+                    join(&v.id, end);
+                }
+            }
+        }
+        if !v.at.is_empty() {
+            join(&v.id, &v.at);
         }
     }
-    let mut wanted: Vec<String> = kinds.pins.iter().map(|p| format!("${p}")).collect();
-    if !kinds.tracks.is_empty() {
-        wanted.push(TRACK.to_string());
+    let apart = |a: &str, b: &str| {
+        format!(
+            "{of}: its segments and landings leave {} apart from {}",
+            quoted(a),
+            quoted(b)
+        )
+    };
+    if pinned {
+        let mut wanted: Vec<String> = kinds.pins.iter().map(|p| format!("${p}")).collect();
+        if !kinds.tracks.is_empty() {
+            wanted.push(TRACK.to_string());
+        }
+        wanted.sort();
+        let first = root(&mut parent, &wanted[0]);
+        for w in &wanted[1..] {
+            if root(&mut parent, w) != first {
+                return Err(apart(w, &wanted[0]));
+            }
+        }
+    } else {
+        if let [left, right] = &ends[..]
+            && root(&mut parent, left) != root(&mut parent, right)
+        {
+            return Err(apart(right, left));
+        }
+        let named: BTreeSet<&str> = alternative
+            .segments
+            .iter()
+            .flat_map(|s| [s.start.as_str(), s.end.as_str()])
+            .chain(alternative.vias.iter().map(|v| v.at.as_str()))
+            .filter(|r| {
+                r.strip_prefix('$')
+                    .is_some_and(|slot| kinds.nodes.contains(slot))
+            })
+            .collect();
+        let slots: Vec<String> = kinds
+            .nodes
+            .iter()
+            .chain(&kinds.track_ends)
+            .chain(&kinds.pins)
+            .map(|s| format!("${s}"))
+            .collect();
+        for n in named {
+            let here = root(&mut parent, n);
+            let other = slots
+                .iter()
+                .filter(|s| s.as_str() != n)
+                .any(|s| root(&mut parent, s) == here);
+            if !other {
+                return Err(format!(
+                    "{of}: its segments and landings join {} to no other slot",
+                    quoted(n)
+                ));
+            }
+        }
     }
-    wanted.sort();
-    let first = root(&mut parent, &wanted[0]);
-    for w in &wanted[1..] {
-        if root(&mut parent, w) != first {
+    let slots: Vec<String> = kinds
+        .pins
+        .iter()
+        .chain(&kinds.track_ends)
+        .chain(&kinds.nodes)
+        .map(|s| format!("${s}"))
+        .chain(pinned.then(|| TRACK.to_string()))
+        .collect();
+    let roots: HashSet<String> = slots.iter().map(|s| root(&mut parent, s)).collect();
+    for id in alternative
+        .vias
+        .iter()
+        .map(|v| v.id.as_str())
+        .chain(alternative.junctions.iter().map(|j| j.id.as_str()))
+    {
+        if !roots.contains(&root(&mut parent, id)) {
             return Err(format!(
-                "{of}: its segments and landings leave {} apart from {}",
-                quoted(w),
-                quoted(&wanted[0])
+                "{of}: its segments and landings join its node {} to no slot",
+                quoted(id)
             ));
         }
     }
@@ -810,8 +950,9 @@ fn alternative<'f>(family: &'f ConstructionFamily, name: &str) -> Option<&'f Con
 /// (`intent_under`), pairs its nodes one to one with the image's of their
 /// kind and layers, and maps each of its items onto the image's as the
 /// transform moves it: each segment onto one between the images of its
-/// ends on its layer, its direction as `direction_under` turns it; each
-/// via's landing onto the image's tracks; each access onto the image pin's
+/// ends on its layer, its direction as `direction_under` turns it, as it
+/// continues a rail or doesn't; each via's landing onto the image's tracks
+/// and its place onto the image's; each access onto the image pin's
 /// onto the image's landing; each binding onto the image slot's; each
 /// copper group onto one of the images of its members, waived and covered
 /// alike, each cover's edges on the sides that `edge_under` gives.
@@ -968,6 +1109,7 @@ fn image_checked(
         let d = direction_under(t, s.direction.as_known().expect("checked"));
         let found = b.segments.iter().find(|x| {
             x.layer == under(&s.layer)
+                && x.continues == s.continues
                 && ((x.start == start
                     && x.end == end
                     && x.direction.as_known() == Some(d)
@@ -1025,6 +1167,17 @@ fn image_checked(
         if landing(v.on.as_option(), true) != landing(image.on.as_option(), false) {
             return Err(format!(
                 "{at}: its via {}'s landing isn't its image's",
+                quoted(&v.id)
+            ));
+        }
+        let place = if v.at.is_empty() {
+            String::new()
+        } else {
+            under(&v.at)
+        };
+        if place != image.at {
+            return Err(format!(
+                "{at}: its via {}'s place isn't its image's",
                 quoted(&v.id)
             ));
         }
@@ -1163,25 +1316,35 @@ pub struct Access {
 }
 
 /// What a writer binds to instantiate a family as a site: the site's name,
-/// its net, the graph's name of each pin, track and layer slot, the pins'
-/// accesses (none: the alternatives take no access), the intents that the
-/// design allows, and what the statements ask of the via slots: that some
+/// its net, the graph's name of each pin, track, node and layer slot, the
+/// pins' accesses (none: the alternatives take no access), the width of
+/// each layer slot's segments (none: the layer's least), the intents that
+/// the design allows, what the statements ask of the via slots: that some
 /// statement names one (`vias_named`), which leaves out an alternative that
 /// binds none, and that the two slots' statements conflict
 /// (`vias_distinct`), which leaves out one that binds both to one via. Of a
 /// family of one join, whether its pin stands below its track
 /// (`pin_below`), which leaves out the alternatives of a pin above it, and
-/// else those of a pin below it (`pin_escape`).
+/// else those of a pin below it (`pin_escape`). The alternatives that the
+/// placement leaves out (`left_out`), which the catalogue's symbols can't
+/// say, as on which side of a rail's end a column stands, or which of two
+/// layers is the lower; and the nodes of node slots that are the
+/// alternatives' own (`own_nodes`), each in every alternative that names its
+/// slot and none else, as a rail's end's pin, which only the metal taken on
+/// from it lands on, by the slot.
 #[derive(Clone, Debug, Default)]
 pub struct Bindings {
     pub site: String,
     pub net: String,
     pub slots: BTreeMap<String, String>,
     pub accesses: BTreeMap<String, Access>,
+    pub widths: BTreeMap<String, i64>,
     pub allowed: Vec<Intent>,
     pub vias_named: bool,
     pub vias_distinct: bool,
     pub pin_below: bool,
+    pub left_out: BTreeSet<String>,
+    pub own_nodes: BTreeMap<String, graph::Node>,
 }
 
 impl Bindings {
@@ -1196,6 +1359,7 @@ impl Bindings {
                 .map(|(s, g)| ((*s).to_string(), (*g).to_string()))
                 .collect(),
             accesses: BTreeMap::new(),
+            widths: BTreeMap::new(),
             allowed: vec![
                 Intent::SHARED_VIA_ALLOWED,
                 Intent::REACH_FROM_UPPER_ALLOWED,
@@ -1205,6 +1369,8 @@ impl Bindings {
             vias_named: false,
             vias_distinct: false,
             pin_below: false,
+            left_out: BTreeSet::new(),
+            own_nodes: BTreeMap::new(),
         }
     }
 }
@@ -1219,15 +1385,18 @@ pub fn slot_name(site: &str, slot: &str) -> String {
     format!("{site}.{slot}")
 }
 
-/// Whether `bindings` offer `alternative`: the intents that it requires
-/// allowed, a via slot bound where a statement names one, two distinct
-/// vias where the slots' statements conflict, and of a family of one join,
-/// its pin on the side of the track that `bindings` say.
+/// Whether `bindings` offer `alternative`: not left out, the intents that it
+/// requires allowed, a via slot bound where a statement names one, two
+/// distinct vias where the slots' statements conflict, and of a family of
+/// one join, its pin on the side of the track that `bindings` say.
 pub fn offered(
     family: &ConstructionFamily,
     alternative: &Construction,
     bindings: &Bindings,
 ) -> bool {
+    if bindings.left_out.contains(&alternative.name) {
+        return false;
+    }
     let intents = alternative
         .requires_intent
         .iter()
@@ -1282,13 +1451,27 @@ pub struct Items {
 }
 
 /// `alternative`'s items as `namer` names them, with the accesses of the
-/// pins that `bindings` gives one.
+/// pins that `bindings` gives one, the widths that it gives the segments'
+/// layer slots, and first the nodes that it gives as the alternative's own
+/// of the node slots that the alternative names.
 fn items(
     alternative: &Construction,
     bindings: &Bindings,
     namer: &Namer<'_>,
 ) -> Result<Items, String> {
     let mut found = Items::default();
+    let named: BTreeSet<&str> = alternative
+        .segments
+        .iter()
+        .flat_map(|s| [s.start.as_str(), s.end.as_str()])
+        .chain(alternative.vias.iter().map(|v| v.at.as_str()))
+        .filter_map(|r| r.strip_prefix('$'))
+        .collect();
+    for (slot, node) in &bindings.own_nodes {
+        if named.contains(slot.as_str()) {
+            found.nodes.push(node.clone());
+        }
+    }
     let mut own_vias: Vec<(&str, String)> = Vec::new();
     for v in &alternative.vias {
         let on = match v.on.as_option() {
@@ -1302,11 +1485,17 @@ fn items(
         };
         let name = namer.of(&v.id)?;
         own_vias.push((v.id.as_str(), name.clone()));
+        let at = if v.at.is_empty() {
+            None
+        } else {
+            Some(namer.of(&v.at)?)
+        };
         found.nodes.push(graph::Node {
             kind: Some(Kind::Via(Box::new(graph::Via {
                 name,
                 bottom: namer.of(&v.bottom)?,
                 top: namer.of(&v.top)?,
+                at,
                 on,
                 ..Default::default()
             }))),
@@ -1330,6 +1519,13 @@ fn items(
             start: namer.of(&s.start)?,
             end: namer.of(&s.end)?,
             direction: s.direction,
+            width: s
+                .layer
+                .strip_prefix('$')
+                .and_then(|slot| bindings.widths.get(slot))
+                .copied()
+                .unwrap_or(0),
+            continues: s.continues,
             start_overhang: s.start_overhang,
             end_overhang: s.end_overhang,
             ..Default::default()
@@ -1520,6 +1716,159 @@ pub fn site(family: &ConstructionFamily, bindings: &Bindings) -> Result<graph::S
     })
 }
 
+/// The graph's name of the item `id` of the instance `instance` of
+/// `alternative` of the chained site `site` (`chained`).
+pub fn chained_item_name(site: &str, alternative: &str, instance: &str, id: &str) -> String {
+    format!("{site}.{alternative}.{instance}.{id}")
+}
+
+/// What each instance of a chained site takes in one of the site's
+/// alternatives (`Taking`): the alternative's name, and the family's
+/// alternative that each instance takes, by the instance's key. Of a site
+/// whose instances all take one alternative, it is that alternative's
+/// name; instances of a line that stand either side of the family's own
+/// asymmetry, as columns beyond a rail's end at each end of a strap's
+/// span, each take their own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Taking {
+    pub name: String,
+    pub taken: BTreeMap<String, String>,
+}
+
+/// The takings of a chained site whose instances, by their keys `keys`,
+/// all take the same alternative of `family`, one for each of its
+/// alternatives (`uniformly`).
+pub fn uniformly<'a>(
+    family: &ConstructionFamily,
+    keys: impl IntoIterator<Item = &'a str> + Clone,
+) -> Vec<Taking> {
+    family
+        .alternatives
+        .iter()
+        .map(|a| Taking {
+            name: a.name.clone(),
+            taken: keys
+                .clone()
+                .into_iter()
+                .map(|k| (k.to_string(), a.name.clone()))
+                .collect(),
+        })
+        .collect()
+}
+
+/// `family` instantiated as one site `site` of several instances, each a
+/// key and its bindings, as a family of one column along a line takes each
+/// of several columns, one after another, an instance's slots bound to
+/// another's items or to nodes that lie between two: each alternative that
+/// every instance offers (`offered`), its items those of every instance,
+/// named `chained_item_name`, its bindings each instance's, of the slots
+/// `slot_name` of the instance's `Bindings.site` and each via slot; refused
+/// where a slot that an item names is unbound, no alternative is offered by
+/// all, or there is no instance.
+pub fn chained(
+    family: &ConstructionFamily,
+    site: &str,
+    instances: &[(String, Bindings)],
+) -> Result<graph::Site, String> {
+    let takings = uniformly(family, instances.iter().map(|(k, _)| k.as_str()));
+    chained_taking(family, site, instances, &takings)
+}
+
+/// [`chained`], each of the site's alternatives one of `takings`, in which
+/// each instance takes the family's alternative that it names
+/// (`chained_taking`): offered where every instance offers the alternative
+/// that it takes, its tier the greatest of theirs, its items named by the
+/// site's alternative (`chained_item_name`).
+pub fn chained_taking(
+    family: &ConstructionFamily,
+    site: &str,
+    instances: &[(String, Bindings)],
+    takings: &[Taking],
+) -> Result<graph::Site, String> {
+    if instances.is_empty() {
+        return Err(format!("site {}: has no instance", quoted(site)));
+    }
+    let via_slots: Vec<String> = family
+        .slots
+        .as_option()
+        .map(|s| s.vias.clone())
+        .unwrap_or_default();
+    let mut alternatives = Vec::new();
+    'takings: for taking in takings {
+        let mut taken: Vec<&Construction> = Vec::with_capacity(instances.len());
+        for (key, bindings) in instances {
+            let Some(name) = taking.taken.get(key) else {
+                return Err(format!(
+                    "site {}'s alternative {} takes nothing of the instance {}",
+                    quoted(site),
+                    quoted(&taking.name),
+                    quoted(key)
+                ));
+            };
+            let Some(alternative) = family.alternatives.iter().find(|a| &a.name == name) else {
+                return Err(format!(
+                    "site {}: {} has no alternative {}",
+                    quoted(site),
+                    quoted(&family.name),
+                    quoted(name)
+                ));
+            };
+            if !offered(family, alternative, bindings) {
+                continue 'takings;
+            }
+            taken.push(alternative);
+        }
+        let alt = taking.name.as_str();
+        let mut made = graph::Alternative {
+            name: taking.name.clone(),
+            preference_tier: taken.iter().map(|a| a.preference_tier).max().unwrap_or(0),
+            ..Default::default()
+        };
+        for ((key, bindings), alternative) in instances.iter().zip(taken) {
+            let name = move |id: &str| chained_item_name(site, alt, key, id);
+            let namer = Namer {
+                bindings,
+                name: &name,
+            };
+            let Items {
+                nodes,
+                segments,
+                accesses,
+                copper_groups,
+            } = items(alternative, bindings, &namer)?;
+            made.nodes.extend(nodes);
+            made.segments.extend(segments);
+            made.accesses.extend(accesses);
+            made.copper_groups.extend(copper_groups);
+            made.bindings
+                .extend(alternative.bindings.iter().map(|b| graph::SlotBinding {
+                    slot: slot_name(&bindings.site, &b.slot),
+                    node: name(&b.node),
+                    ..Default::default()
+                }));
+        }
+        alternatives.push(made);
+    }
+    if alternatives.is_empty() {
+        return Err(format!(
+            "site {}: the intents, statements and placement leave no alternative of {} that \
+             every instance offers",
+            quoted(site),
+            quoted(&family.name)
+        ));
+    }
+    Ok(graph::Site {
+        name: site.to_string(),
+        family: family.name.clone(),
+        slots: instances
+            .iter()
+            .flat_map(|(_, b)| via_slots.iter().map(|s| slot_name(&b.site, s)))
+            .collect(),
+        alternatives,
+        ..Default::default()
+    })
+}
+
 /// The image of the site `from` of `family` on the site `onto` under the
 /// correspondence `correspondence` by `transform`: each alternative of
 /// `from` mapped onto its image in `onto`, each node of its own paired with
@@ -1531,6 +1880,230 @@ pub fn image(
     correspondence: &str,
     from: &graph::Site,
     onto: &graph::Site,
+) -> Result<graph::SiteImage, String> {
+    image_paired(
+        family,
+        transform,
+        correspondence,
+        from,
+        onto,
+        &|a, b, map| {
+            map.nodes
+                .iter()
+                .map(|p| graph::Pair {
+                    first: item_name(&from.name, a, &p.first),
+                    second: item_name(&onto.name, b, &p.second),
+                    ..Default::default()
+                })
+                .collect()
+        },
+    )
+}
+
+/// The image of the chained site `from` of `family` on the chained site
+/// `onto` (`chained`), as [`image`] gives one, each instance of `from`
+/// paired with the instance of `onto` that `keys` pairs its key with.
+pub fn chained_image(
+    family: &ConstructionFamily,
+    transform: Transform,
+    correspondence: &str,
+    from: &graph::Site,
+    onto: &graph::Site,
+    keys: &[(String, String)],
+) -> Result<graph::SiteImage, String> {
+    let from_takings = uniformly(family, keys.iter().map(|(k, _)| k.as_str()));
+    let onto_takings = uniformly(family, keys.iter().map(|(_, k)| k.as_str()));
+    chained_image_taking(
+        family,
+        transform,
+        correspondence,
+        (from, &from_takings),
+        (onto, &onto_takings),
+        keys,
+    )
+}
+
+/// [`chained_image`] of chained sites whose instances take what their
+/// takings say (`chained_taking`): each alternative of `from` mapped onto
+/// the alternative of `onto` in which each instance takes the image, as the
+/// family's symmetry maps it, of what the instance that `keys` pairs with
+/// it takes in `from`'s, each node of each instance's paired with its
+/// image's; refused where `onto` offers no such alternative.
+pub fn chained_image_taking(
+    family: &ConstructionFamily,
+    transform: Transform,
+    correspondence: &str,
+    (from, from_takings): (&graph::Site, &[Taking]),
+    (onto, onto_takings): (&graph::Site, &[Taking]),
+    keys: &[(String, String)],
+) -> Result<graph::SiteImage, String> {
+    let taking_of = |takings: &'_ [Taking], site: &graph::Site, name: &str| {
+        takings
+            .iter()
+            .find(|t| t.name == name)
+            .cloned()
+            .ok_or_else(|| {
+                format!(
+                    "site {}'s alternative {} has no taking",
+                    quoted(&site.name),
+                    quoted(name)
+                )
+            })
+    };
+    let mut alternatives = Vec::new();
+    for a in &from.alternatives {
+        let taking = taking_of(from_takings, from, &a.name)?;
+        // Of each pair of instances, the map of what `from`'s takes.
+        let mut maps: Vec<(&str, &str, &ConstructionImage)> = Vec::with_capacity(keys.len());
+        for (kf, ko) in keys {
+            let taken = taking.taken.get(kf).ok_or_else(|| {
+                format!("site {} has no instance {}", quoted(&from.name), quoted(kf))
+            })?;
+            maps.push((kf, ko, mapped(family, transform, taken)?));
+        }
+        let mut found = None;
+        for b in &onto.alternatives {
+            let there = taking_of(onto_takings, onto, &b.name)?;
+            if maps
+                .iter()
+                .all(|(_, ko, map)| there.taken.get(*ko) == Some(&map.to))
+            {
+                found = Some(b);
+                break;
+            }
+        }
+        let Some(b) = found else {
+            let to: Vec<&str> = maps.iter().map(|(_, _, m)| m.to.as_str()).collect();
+            return Err(format!(
+                "site {}'s alternative {} maps onto {} under {transform:?}, which {} doesn't offer",
+                quoted(&from.name),
+                quoted(&a.name),
+                to.iter().map(|t| quoted(t)).collect::<Vec<_>>().join(", "),
+                quoted(&onto.name)
+            ));
+        };
+        alternatives.push(graph::AlternativeImage {
+            alternative: a.name.clone(),
+            image: b.name.clone(),
+            nodes: maps
+                .iter()
+                .flat_map(|(kf, ko, map)| {
+                    map.nodes.iter().map(move |p| graph::Pair {
+                        first: chained_item_name(&from.name, &a.name, kf, &p.first),
+                        second: chained_item_name(&onto.name, &b.name, ko, &p.second),
+                        ..Default::default()
+                    })
+                })
+                .collect(),
+            ..Default::default()
+        });
+    }
+    if alternatives.len() != onto.alternatives.len() {
+        return Err(format!(
+            "site {} offers {} alternatives and its image {} {}, where each maps onto one",
+            quoted(&from.name),
+            alternatives.len(),
+            quoted(&onto.name),
+            onto.alternatives.len()
+        ));
+    }
+    Ok(graph::SiteImage {
+        correspondence: correspondence.into(),
+        site: onto.name.clone(),
+        alternatives,
+        ..Default::default()
+    })
+}
+
+/// The chained sites `a` and `b` of `family` made each other's images, as
+/// [`images`] makes two sites, `keys` pairing `a`'s instances' keys with
+/// `b`'s; where `a` and `b` are one site, give it as `a` and no `b`.
+pub fn chained_images(
+    family: &ConstructionFamily,
+    transform: Transform,
+    correspondence: &str,
+    a: &mut graph::Site,
+    b: Option<&mut graph::Site>,
+    keys: &[(String, String)],
+) -> Result<(), String> {
+    let firsts = uniformly(family, keys.iter().map(|(k, _)| k.as_str()));
+    let seconds = uniformly(family, keys.iter().map(|(_, k)| k.as_str()));
+    match b {
+        Some(b) => chained_images_taking(
+            family,
+            transform,
+            correspondence,
+            (a, &firsts),
+            Some((b, &seconds)),
+            keys,
+        ),
+        None => {
+            let mut both = firsts;
+            for (t, s) in both.iter_mut().zip(seconds) {
+                t.taken.extend(s.taken);
+            }
+            chained_images_taking(family, transform, correspondence, (a, &both), None, keys)
+        }
+    }
+}
+
+/// [`chained_images`] of chained sites whose instances take what their
+/// takings say (`chained_image_taking`).
+pub fn chained_images_taking(
+    family: &ConstructionFamily,
+    transform: Transform,
+    correspondence: &str,
+    (a, a_takings): (&mut graph::Site, &[Taking]),
+    b: Option<(&mut graph::Site, &[Taking])>,
+    keys: &[(String, String)],
+) -> Result<(), String> {
+    match b {
+        Some((b, b_takings)) => {
+            let back: Vec<(String, String)> =
+                keys.iter().map(|(x, y)| (y.clone(), x.clone())).collect();
+            let there = chained_image_taking(
+                family,
+                transform,
+                correspondence,
+                (&*a, a_takings),
+                (&*b, b_takings),
+                keys,
+            )?;
+            let again = chained_image_taking(
+                family,
+                transform,
+                correspondence,
+                (&*b, b_takings),
+                (&*a, a_takings),
+                &back,
+            )?;
+            a.images.push(there);
+            b.images.push(again);
+        }
+        None => {
+            let own = chained_image_taking(
+                family,
+                transform,
+                correspondence,
+                (&*a, a_takings),
+                (&*a, a_takings),
+                keys,
+            )?;
+            a.images.push(own);
+        }
+    }
+    Ok(())
+}
+
+/// The image of `from` on `onto`, as [`image`] says, each alternative's
+/// nodes paired by `pairs`, given the alternative, its image and the map.
+fn image_paired(
+    family: &ConstructionFamily,
+    transform: Transform,
+    correspondence: &str,
+    from: &graph::Site,
+    onto: &graph::Site,
+    pairs: &dyn Fn(&str, &str, &ConstructionImage) -> Vec<graph::Pair>,
 ) -> Result<graph::SiteImage, String> {
     let mut alternatives = Vec::new();
     for a in &from.alternatives {
@@ -1547,15 +2120,7 @@ pub fn image(
         alternatives.push(graph::AlternativeImage {
             alternative: a.name.clone(),
             image: map.to.clone(),
-            nodes: map
-                .nodes
-                .iter()
-                .map(|p| graph::Pair {
-                    first: item_name(&from.name, &a.name, &p.first),
-                    second: item_name(&onto.name, &map.to, &p.second),
-                    ..Default::default()
-                })
-                .collect(),
+            nodes: pairs(&a.name, &map.to, map),
             ..Default::default()
         });
     }

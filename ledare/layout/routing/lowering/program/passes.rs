@@ -656,8 +656,11 @@ fn strip_pending_correspondences(graph: &mut Graph, sites: &sites::Sites<'_>) {
 
 /// The single-cut pass of a graph of sites (`census`): runs `choices_of` on
 /// the base graph, falling back to every non-single-net via on a `Constraint`
-/// failure, and augments the targets with any base via on a net touched by a
-/// site alternative (`site_nets`). A room's census (`room`) falls back on a
+/// failure, or on a node of the base graph that nothing anchors there, as a
+/// site's alternatives alone may anchor it (a column's station that a rail's
+/// end's construction joins to the rail's metal or to the strap's run), and
+/// augments the targets with any base via on a net touched by a site
+/// alternative (`site_nets`). A room's census (`room`) falls back on a
 /// refusal of the request too, as its single-cut pass solves what a room's
 /// build never does (a lone frame's span, `row_places::span_held`), and the
 /// room's own build refuses what it must.
@@ -694,6 +697,7 @@ fn census_of(
     ) {
         Ok(found) => Some(found),
         Err(assembly::Error::Constraint { .. }) => None,
+        Err(assembly::Error::Metric(metric::Error::Unanchored(_))) if sites.is_some() => None,
         Err(assembly::Error::Layout(_)) if room => None,
         Err(error) => return Err(stopped(error)),
     };

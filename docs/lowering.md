@@ -601,10 +601,10 @@ it has narrowed them to, of which some may not be needed; where it has more than
 30, it says them by the parts instead, the most rows first: the frames that they
 are of, the items that the narrowing found each needed with the others, or else
 the 12 items that most of them are of, and where the diagram writes those items.
-Three frames of a draft whose straps between the frames' bottom rails Stick now
-refuses, as each rail is taken on under its strap
-([Straps](stick_format.md#straps)), said this with that refusal set aside, while
-the narrowing's trials of whole frames each stopped at their limit:
+Three frames of a draft, whose bottom rails' metal 1 was taken on under the
+straps between them, said this before the lowering could join such a column on
+the strap ([Straps](stick_format.md#straps)), while the narrowing's trials of
+whole frames each stopped at their limit:
 
 ```text
 contradictory geometry constraints: the metric solve's budget ran out while narrowing them down: these 93454 of its 203830 can't all hold, but not all of them may be needed.

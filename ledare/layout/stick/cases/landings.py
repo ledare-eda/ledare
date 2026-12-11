@@ -18,6 +18,11 @@ the same names, so that the cells are named alike:
   strap, which it doesn't list (Sol's review of #301: a diagram that the
   front end mustn't refuse, as the column's landing stands clear of the
   strap's layer);
+- `landing_run_on` (`run_on`): `fd_ota`'s left-to-right draft, three frames
+  of diodes whose rails two straps on m2 join end to end, the middle one's
+  taken on beyond each end to columns on m2 that neither strap lists, which
+  the front end refused before the lowering could join them on the straps
+  (proposals/lowering_construction_choices.md, step 5, family 4);
 - `landing_near` (`near`): as `over`, the upper row's contacts on vss
   either side, so that each strap's foot stands within m1's spacing of
   the landing's pad without touching it;
@@ -54,6 +59,20 @@ def landing_over(p: CaseParameters, pdk: Pdk) -> str:
     ports([inout("x"), inout("y"), ground("vss")])
     nmos("M0", "core", d = "x", g = "x", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
     nmos("M1", "core", d = "y", g = "y", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    """
+
+
+@schematic_script(parameters=CaseParameters)
+def landing_run_on(p: CaseParameters, pdk: Pdk) -> str:
+    """Four diode-connected transistors of two fingers each, the middle two
+    on one net, all their sources on vss."""
+    least = pdk.device_class("core").min_length_nm
+    return f"""
+    ports([inout("a"), inout("b"), inout("c"), ground("vss")])
+    nmos("M0", "core", d = "a", g = "a", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    nmos("M1", "core", d = "b", g = "b", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    nmos("M2", "core", d = "b", g = "b", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
+    nmos("M3", "core", d = "c", g = "c", s = "vss", b = "vss", w = 2000, l = {least}, fingers = 2)
     """
 
 

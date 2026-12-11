@@ -37,7 +37,13 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
    pieces of its net that hold no pin, never a piece that holds another pin and
    not its own, so open-order discovery keeps the access's pad apart from the
    strap of another pin of its net, such as the other row's strap across a
-   channel.
+   channel. The alternative's model states only the stated orders that name one
+   of its own items (`private_items`, `base_stated`), and so does a multi-orbit
+   combination's (`combo_base_option_rows`), so that the pairs that their
+   discovery proves apart are those that the draw pass proves apart. Of each
+   stated order of two base items, each model keeps its differences as its own
+   shapes stand them, whole and of the items' own shapes (`base_orders`,
+   `BaseOrder`). The decide pass holds them in step 4.
 4. **Joint single-pass decide (`program/site_decide.rs`):** Merges all live
    alternatives into one CP-SAT solve:
    - Orbit one-hot, orbit-linked equality, and self-mirrored elimination
@@ -65,6 +71,15 @@ unchanged `passes::first` path. When `Graph.sites` is non-empty,
    - Guarded keep-off (`keep_off::kept_off_guarded`) accumulates both the 1%
      `NO_UNRELATED_CONDUCTORS` budget (LP-gated `$crossing.*` slacks) and shared
      `Shares` equal-coverage balances across all orbits.
+   - Stated orders of base items (`base_orders_held`), once `D_uncond`'s
+     completion has held each stated order (`Opened.held`): each alternative's
+     `BaseOrder`s where its binary is 1, and each combination's where its state
+     literal is 1, in the form in which the draw pass holds the order
+     (`open_orders::held_as_drawn`): of the items' own shapes where the
+     completion holds the statement by a relation of its own, else whole. Each
+     difference that `D_uncond`'s rows or its frozen copy already hold is left
+     out, and the rest are guarded as the alternative's own differences are
+     (`guarded_edge`).
    - Open orders (`site_orders`) handle base pairs (with widened room bounds),
      local pairs (`offered_held`, including `changed_base_vias` and deduplicated
      against base orders), cross-orbit pairs (`cross_held`), cross-orbit

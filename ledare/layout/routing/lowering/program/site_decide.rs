@@ -24,7 +24,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use constraints::{Constraints, row};
+use constraints::{Constraints, Edge, row};
 use exact::Ordered;
 use graph_footprints::{Pads, assembled, natural_single_cuts};
 use graph_order::Holders;
@@ -46,7 +46,9 @@ use via_rows::{
 
 use crate::site_diagnosis::{Tried, diagnosed};
 pub use crate::site_locals::Given;
-use crate::site_locals::{DeadKind, Local, NearLocal, Uncond, local, own_landings};
+use crate::site_locals::{
+    BaseOrder, DeadKind, Local, NearLocal, Uncond, base_orders, base_stated, local, own_landings,
+};
 use crate::site_orders::{
     Boxed, Inactive, Ordering, Side, Spacing, cross_clusters, cross_held, cross_orbit_relations,
     offered_held, precompute_boxes,
@@ -182,6 +184,99 @@ fn set(point: &HashMap<String, i128>, b: &str) -> bool {
     point.get(b).copied().unwrap_or(0) > 0
 }
 
+/// `e`, a difference of the alternative whose binary is `g`, held where `g`
+/// is 1 (`guarded_edge`), unless `D_uncond` holds it as it stands: its two
+/// variables `D_uncond`'s, and its differences (`uncond`) or its frozen
+/// copy (`frozen`) proving it. Where both its ends are 0 where `g` is 0,
+/// its private variables (`private`) or `$zero`, as `b - a - units * g >=
+/// 0`, which CP-SAT's relaxation sees, else enforced by `g`.
+fn guarded_edge<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    frozen: &mut Constraints<S>,
+    uncond: &Uncond,
+    g: &str,
+    private: &BTreeSet<String>,
+    e: &Edge,
+) -> Result<(), Error> {
+    let known = |v: &str| v == "$zero" || uncond.variables.contains(v);
+    if known(&e.before) && known(&e.after) {
+        let key = (e.before.clone(), e.after.clone());
+        if uncond.edges.get(&key).is_some_and(|d| *d >= e.distance) {
+            return Ok(());
+        }
+        let (least, _) = frozen.between(&e.before, &e.after)?;
+        if least.is_some_and(|l| l >= i128::from(e.distance)) {
+            return Ok(());
+        }
+    }
+    let (a, b, units) = constraints.unpinned(&e.before, &e.after, i128::from(e.distance));
+    let mut terms: Vec<(String, i128)> = Vec::new();
+    if a != b {
+        if b != "$zero" {
+            terms.push((b.clone(), 1));
+        }
+        if a != "$zero" {
+            terms.push((a.clone(), -1));
+        }
+    }
+    // When both endpoints vanish whenever `g == 0` (private variables or
+    // `$zero`), `b - a - units * g >= 0` is 100% equivalent to
+    // `g => b - a >= units` AND stays unconditional in CP-SAT's LP
+    // relaxation.
+    let is_zero_when_off = |v: &str| v == "$zero" || private.contains(v);
+    if is_zero_when_off(&a) && is_zero_when_off(&b) {
+        let mut lp_terms = terms.clone();
+        if units != 0 {
+            lp_terms.push((g.to_string(), -units));
+        }
+        match row(lp_terms, 0, None, &e.reason, &e.names, "", &e.source) {
+            Ok(made) => {
+                constraints.add_row(made);
+                return Ok(());
+            }
+            Err(metric::Error::Refused(_)) => {}
+            Err(err) => return Err(err.into()),
+        }
+    }
+    constraints.add_row(
+        row(terms, units, None, &e.reason, &e.names, "", &e.source)?
+            .with_enforcement(g.to_string(), false),
+    );
+    Ok(())
+}
+
+/// The layout's orders of base items, `orders`, as a model of a choice of
+/// alternatives stands them (`site_locals::base_orders`), held where its
+/// literal `g` is 1 (`base_orders_held`): each in the form in which the draw
+/// pass holds it (`open_orders::held_as_drawn`), of its items' own shapes
+/// where `D_uncond`'s completion holds the statement by a relation of its
+/// own of the same pair, side and layers (`held`, `Opened.held`), which
+/// the decision carries, else whole; each
+/// difference that `D_uncond` doesn't hold as it stands, as `guarded_edge`
+/// holds it, `private` the variables that are 0 where `g` is 0.
+fn base_orders_held<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    frozen: &mut Constraints<S>,
+    uncond: &Uncond,
+    held: &[(SpatialOrder, Option<SpatialOrder>)],
+    g: &str,
+    private: &BTreeSet<String>,
+    orders: &[BaseOrder],
+) -> Result<(), Error> {
+    for b in orders {
+        let own = held.iter().any(|(stated, found)| {
+            open_orders::same_side(stated, &b.order)
+                && found
+                    .as_ref()
+                    .is_some_and(|f| f.own && open_orders::same_side(f, stated))
+        });
+        for e in if own { &b.own } else { &b.whole } {
+            guarded_edge(constraints, frozen, uncond, g, private, e)?;
+        }
+    }
+    Ok(())
+}
+
 /// The rows of `local`, an alternative's own, that `D_uncond` lacks
 /// (`local_rows`): each difference that names a variable that `D_uncond`
 /// lacks, or that its differences don't prove; each row that names one, or
@@ -233,7 +328,6 @@ fn local_rows<S: Solver + Clone>(
         var_bounds_cache.insert(v.to_string(), found);
         Ok(found)
     };
-    let is_zero_when_off = |v: &str| v == "$zero" || private.contains(v);
     for e in &local.edges {
         // Base-via `$room.*`/`$pad.*` `edge_bounds` are superseded by the
         // exact reconciled option equalities and widened bounds installed
@@ -247,49 +341,7 @@ fn local_rows<S: Solver + Clone>(
         {
             continue;
         }
-        let known = |v: &str| v == "$zero" || uncond.variables.contains(v);
-        if known(&e.before) && known(&e.after) {
-            let key = (e.before.clone(), e.after.clone());
-            if uncond.edges.get(&key).is_some_and(|d| *d >= e.distance) {
-                continue;
-            }
-            let (least, _) = frozen.between(&e.before, &e.after)?;
-            if least.is_some_and(|l| l >= i128::from(e.distance)) {
-                continue;
-            }
-        }
-        let (a, b, units) = constraints.unpinned(&e.before, &e.after, i128::from(e.distance));
-        let mut terms: Vec<(String, i128)> = Vec::new();
-        if a != b {
-            if b != "$zero" {
-                terms.push((b.clone(), 1));
-            }
-            if a != "$zero" {
-                terms.push((a.clone(), -1));
-            }
-        }
-        // When both endpoints vanish whenever `g == 0` (private variables or
-        // `$zero`), `b - a - units * g >= 0` is 100% equivalent to
-        // `g => b - a >= units` AND stays unconditional in CP-SAT's LP
-        // relaxation.
-        if is_zero_when_off(&a) && is_zero_when_off(&b) {
-            let mut lp_terms = terms.clone();
-            if units != 0 {
-                lp_terms.push((g.clone(), -units));
-            }
-            match row(lp_terms, 0, None, &e.reason, &e.names, "", &e.source) {
-                Ok(made) => {
-                    constraints.add_row(made);
-                    continue;
-                }
-                Err(metric::Error::Refused(_)) => {}
-                Err(err) => return Err(err.into()),
-            }
-        }
-        constraints.add_row(
-            row(terms, units, None, &e.reason, &e.names, "", &e.source)?
-                .with_enforcement(g.clone(), false),
-        );
+        guarded_edge(constraints, frozen, uncond, &g, private, e)?;
     }
     for r in &local.sums {
         let known = r.terms.iter().all(|(v, _)| uncond.variables.contains(v));
@@ -853,7 +905,10 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
     let mut ov_none_cache: HashMap<Vec<usize>, String> = HashMap::new();
     let mut ov_and_cache: HashMap<Vec<String>, String> = HashMap::new();
     let mut ov_id = 0usize;
-    let mut combo_cache: HashMap<Vec<usize>, Option<(OptionRows, Pads)>> = HashMap::new();
+    let mut combo_cache: HashMap<Vec<usize>, Option<Combination>> = HashMap::new();
+    // Each state of several orbits' alternatives taken together whose model
+    // was built, by its literal, and the orbits' alternatives.
+    let mut combined: Ordered<String, Vec<usize>> = Ordered::new();
     for ((base_name, k, ev), edge_touching) in overridden.iter() {
         let touching = via_layer_of(ev)
             .and_then(|vl| overridden_vias.get(&vl))
@@ -1069,7 +1124,11 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                                 "",
                             )?);
                         }
-                        Some((combo_opts, _)) => {
+                        Some(Combination {
+                            option_rows: combo_opts,
+                            ..
+                        }) => {
+                            combined.insert(b_state.clone(), active_touching.clone());
                             if let Some(combo_slot) = combo_opts
                                 .by
                                 .get(base_name.as_str())
@@ -1265,6 +1324,35 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
     // before `opened_orders` states new orders).
     let mut uncond_clusters = found.constraints.copy_of_differences();
     let orders = crate::orders_opened(read, &held_rows, &mut found, &discovery, &how)?;
+    // The layout's orders of base items, which no alternative's model states,
+    // held where an alternative, or several orbits' together, is taken, as
+    // its shapes stand them: each in the form in which the draw pass holds
+    // it (`base_orders_held`).
+    for &n in &live {
+        base_orders_held(
+            &mut found.constraints,
+            &mut frozen,
+            &uncond,
+            &orders.opened.held,
+            &locals[n].guard,
+            &private[n],
+            &locals[n].base_orders,
+        )?;
+    }
+    for (state, touching) in combined.iter() {
+        let Some(Some(combination)) = combo_cache.get(touching) else {
+            continue;
+        };
+        base_orders_held(
+            &mut found.constraints,
+            &mut frozen,
+            &uncond,
+            &orders.opened.held,
+            state,
+            &BTreeSet::new(),
+            &combination.base_orders,
+        )?;
+    }
     // Pairs already ordered unconditionally by base `orders_opened`, skipped in
     // `offered_held` when a site alternative's `changed_base_vias` also
     // inspected them locally.
@@ -1673,7 +1761,7 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
             [n] => locals[*n].pads.as_ref(),
             _ => combo_cache
                 .get(&hit)
-                .and_then(|o| o.as_ref().map(|(_, p)| p)),
+                .and_then(|o| o.as_ref().map(|c| &c.pads)),
         };
         let Some(pads) = src_pads else {
             continue;
@@ -1990,15 +2078,16 @@ pub fn canonicalize_merged_runs(
 /// Assemble the combined partial graph of a co-active multi-orbit override set
 /// (`combo_base_option_rows`) to obtain exact base-via `$room.*`/`$pad.*`
 /// option rows and pad rooms when 2+ orbits simultaneously modify the same
-/// base via. Returns `Ok(None)` if the combination is structurally or
-/// geometrically incompatible, while propagating fatal errors (`WorkLimit`,
-/// `OutOfBudget`, `Fault`, `Rules`).
+/// base via, and the layout's orders of base items as its shapes stand them
+/// (`site_locals::base_orders`). Returns `Ok(None)` if the combination is
+/// structurally or geometrically incompatible, while propagating fatal
+/// errors (`WorkLimit`, `OutOfBudget`, `Fault`, `Rules`).
 fn combo_base_option_rows<S: Solver + Clone>(
     given: &Given<'_>,
     locals: &[Local<S>],
     active_touching: &[usize],
     solver: S,
-) -> Result<Option<(OptionRows, Pads)>, Error> {
+) -> Result<Option<Combination>, Error> {
     let sites = given.sites;
     let choice: Vec<(String, String)> = active_touching
         .iter()
@@ -2033,14 +2122,18 @@ fn combo_base_option_rows<S: Solver + Clone>(
             .correspondences
             .retain(|c| !c.pairs.is_empty() || !pending.contains(c.name.as_str()));
     }
+    // As `site_locals::local`'s model: only the stated orders that name one
+    // of the combination's own items, and those of base items kept apart.
+    let private = crate::site_locals::private_items(sites, &choice);
+    let objects = given.base.objects.clone().unwrap_or_default();
+    let (local_stated, of_base) = base_stated(stated, &private, &graph, &objects);
     let request = Request {
         graph,
-        stated,
+        stated: local_stated,
         ..given.base.clone()
     };
-    let objects = request.objects.clone().unwrap_or_default();
     let (graph, _) = open_orders::stated_orders(&request, &request.graph, &objects);
-    let non_fatal = |e: Error| -> Result<Option<(OptionRows, Pads)>, Error> {
+    let non_fatal = |e: Error| -> Result<Option<Combination>, Error> {
         match e {
             Error::Layout(_)
             | Error::Geometry(_)
@@ -2080,7 +2173,24 @@ fn combo_base_option_rows<S: Solver + Clone>(
         Ok(a) => a,
         Err(e) => return non_fatal(Error::from(e)),
     };
-    Ok(Some((asm.option_rows, asm.pad_sets)))
+    let held = match base_orders(&asm.constraints, &asm.order_spaces, &of_base) {
+        Ok(found) => found,
+        Err(e) => return non_fatal(e),
+    };
+    Ok(Some(Combination {
+        option_rows: asm.option_rows,
+        pads: asm.pad_sets,
+        base_orders: held,
+    }))
+}
+
+/// The model of several orbits' alternatives taken together
+/// (`combo_base_option_rows`): its option rows, its pads, and the layout's
+/// orders of base items as its shapes stand them.
+struct Combination {
+    option_rows: OptionRows,
+    pads: Pads,
+    base_orders: Vec<BaseOrder>,
 }
 
 /// The one solve of a graph of sites (`solve`), as the decide pass's
