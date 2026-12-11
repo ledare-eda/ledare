@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "warm": query(
+            test = "keyed_statistic",
+            where = temperatures(40),
+            measure = "nominal",
+            columns = [v("a"), i("VA")],
+            window = (q("0 s"), q("1 s")),
+            doc = """
+                The resistor's nominal current at 40 degC: an operating point, which a window keeps
+                whole.
+            """,
+        ),
+        "figures": query(
+            test = "keyed_statistic",
+            where = temperatures(-40, 125),
+            measure = "nominal",
+            doc = "The nominal current's figures at two temperatures, and no plot's table.",
+        ),
+        "samples": query(
+            test = "statistic",
+            columns = [i("VA")],
+            seeds = [3, 7],
+            doc = "Two Monte Carlo samples of the resistor's current.",
+        ),
+    },
+)

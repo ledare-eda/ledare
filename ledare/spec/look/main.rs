@@ -1,38 +1,77 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The look's program (proposals/looks.md, step 3): one binary of commands
-//! on one loading of a look's files, apart from the runner's. Its one
-//! command is `check`, which a look's target's `<name>_check` runs
-//! (ledare/look.bzl):
+//! The look's program (proposals/looks.md, steps 3 and 4): one binary of
+//! commands on one loading of a look's files, apart from the runner's. Each
+//! takes the look, its block's bench, spec, descriptors, messages' names,
+//! types and block under test, and the sources that its target states:
 //!
 //! ```text
-//! look check --look=PATH --bench=PATH --spec=PATH --descriptors=PATH
+//! look <command> --look=PATH --bench=PATH --spec=PATH --descriptors=PATH
 //!     --parameters-type=NAME --requirements-type=NAME --block=PATH
 //!     [--type=NAME=PATH ...] [--reads=spec] [--reads=electromigration]
-//!     [--plans] [--postlayout] [--spliced] [--test=test_<name> ...]
-//!     [--unsimulated=<kind> ...] [--defer-layout] [--layout] --out=PATH
+//!     [--plans] [--postlayout] [--test=test_<name> ...]
+//!     [--unsimulated=<kind> ...] [--defer-layout] [--layout] ...
+//! look check ... [--spliced] [--first-simulations=PATH] --out=PATH
+//! look plan ... --first-simulations=PATH --out=PATH
+//! look tables ... [--manifest=PATH --compiled=PATH... --simulations=PATH...
+//!     --results=SET=DIR... --extracted=PATH]
+//!     --block-label=LABEL --pdk=NAME --out=DIR
 //! ```
 //!
-//! It checks the look against the bench, the spec and the block under test
-//! of the block's spec pool before layout, before its children's forms are
-//! spliced into it, which `--spliced` says its pool does, its target
-//! stating its sources by `--reads`, `--plans` and `--postlayout`, and its
-//! queries of tests reading the pool that its target names, which runs the
-//! tests that `--test`, `--unsimulated` and `--defer-layout` select, as
-//! they select the runner's, where `--layout` says that the block has a
-//! layout (`spec_look::Pool`); and writes `--out`, a line that says so and
-//! each path that it leaves to the look's tables, where it checks; else
-//! each diagnostic to stderr, and exits 1.
+//! Each command's queries of tests read the pool that the look's target
+//! names, which runs the tests that `--test`, `--unsimulated` and
+//! `--defer-layout` select, as they select the runner's, where `--layout`
+//! says that the block has a layout (`spec_look::Pool`), and each chooses
+//! their tests and their calls alike (`spec_look::chosen`, calls.rs):
+//!
+//! - `check`, which a look's `<name>_check` runs (ledare/look.bzl), checks
+//!   the look against the bench, the spec and the block under test of the
+//!   block's spec pool before layout, before its children's forms are
+//!   spliced into it, which `--spliced` says its pool does, and, given the
+//!   first planning round of that pool, its stage 0's simulations, holds
+//!   each test's query's terms and window to them; it writes `--out`, a line
+//!   that says so and each path that it leaves to the look's tables.
+//! - `plan`, `<name>_plan`'s, writes `--out`, a listing of each test's
+//!   query's calls of the first planning round of the pool that it reads.
+//! - `tables`, `<name>`'s, writes the tables of the look's test's queries
+//!   into the directory `--out`, of the spec's pool that `--manifest`,
+//!   `--compiled`, `--simulations`, `--results` and `--extracted` give,
+//!   none of a look whose target reads no spec pool.
+//!
+//! Each writes each diagnostic to stderr where it fails, and exits 1.
 
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use buffa::Message;
+use simulations_rust_proto::ledare::sim::StageSimulations;
 use spec_fixtures::load::{Block, Text};
 use spec_format::{MeasurementType, Sources};
+use spec_look::PoolFiles;
+use spec_look::tables::Given;
 
-const USAGE: &str = "usage: look check --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--spliced] [--test=test_<name> ...] [--unsimulated=<kind> ...] [--defer-layout] [--layout] --out=PATH";
+const USAGE: &str = "usage: look check|plan|tables --look=PATH --bench=PATH --spec=PATH --descriptors=PATH --parameters-type=NAME --requirements-type=NAME --block=PATH [--type=NAME=PATH ...] [--reads=spec|electromigration ...] [--plans] [--postlayout] [--test=test_<name> ...] [--unsimulated=<kind> ...] [--defer-layout] [--layout] [--spliced] [--first-simulations=PATH] [--manifest=PATH --compiled=PATH ... --simulations=PATH ... --results=SET=DIR ... --extracted=PATH --block-label=LABEL --pdk=NAME] --out=PATH";
+
+/// The flags that every command takes.
+const COMMON: &[&str] = &[
+    "--look",
+    "--bench",
+    "--spec",
+    "--descriptors",
+    "--parameters-type",
+    "--requirements-type",
+    "--block",
+    "--type",
+    "--reads",
+    "--test",
+    "--unsimulated",
+    "--out",
+];
+
+/// The switches that every command takes.
+const SWITCHES: &[&str] = &["--plans", "--postlayout", "--defer-layout", "--layout"];
 
 /// A command's flags, each `--<name>=<value>` or a switch `--<name>`.
 struct Flags {
@@ -48,10 +87,12 @@ impl Flags {
         };
         for argument in arguments {
             match argument.split_once('=') {
-                Some((flag, value)) if valued.contains(&flag) => {
+                Some((flag, value)) if COMMON.contains(&flag) || valued.contains(&flag) => {
                     found.given.push((flag.to_string(), value.to_string()));
                 }
-                None if switches.contains(&argument.as_str()) => {
+                None if SWITCHES.contains(&argument.as_str())
+                    || switches.contains(&argument.as_str()) =>
+                {
                     found.switches.push(argument.clone());
                 }
                 _ => return Err(format!("unknown argument {argument:?}: {USAGE}")),
@@ -72,6 +113,14 @@ impl Flags {
         match self.all(flag).as_slice() {
             [one] => Ok(one),
             [] => Err(format!("{flag} is required: {USAGE}")),
+            _ => Err(format!("{flag} is given twice")),
+        }
+    }
+
+    fn optional(&self, flag: &str) -> Result<Option<&str>, String> {
+        match self.all(flag).as_slice() {
+            [] => Ok(None),
+            [one] => Ok(Some(one)),
             _ => Err(format!("{flag} is given twice")),
         }
     }
@@ -146,84 +195,180 @@ fn pool(flags: &Flags) -> spec_look::Pool {
     }
 }
 
+/// The files that every command reads, as given: the look's, the bench's
+/// and the spec's, each its path and its text.
+struct Files {
+    look: (String, String),
+    bench: (String, String),
+    spec: (String, String),
+}
+
+impl Files {
+    fn of(flags: &Flags) -> Result<Files, String> {
+        let named = |flag: &str| -> Result<(String, String), String> {
+            let path = flags.one(flag)?;
+            Ok((path.to_string(), text(path)?))
+        };
+        Ok(Files {
+            look: named("--look")?,
+            bench: named("--bench")?,
+            spec: named("--spec")?,
+        })
+    }
+
+    fn texts(&self) -> (Text<'_>, Text<'_>, Text<'_>) {
+        fn of((path, text): &(String, String)) -> Text<'_> {
+            Text { path, text }
+        }
+        (of(&self.look), of(&self.bench), of(&self.spec))
+    }
+}
+
+/// What the block's spec check reads of it, as `--block`, `--descriptors`,
+/// the messages' names and `--type` give it.
+fn block(flags: &Flags) -> Result<Block, String> {
+    Ok(Block {
+        block: decoded(flags.one("--block")?)?,
+        descriptors: decoded(flags.one("--descriptors")?)?,
+        parameters_type: flags.one("--parameters-type")?.to_string(),
+        requirements_type: flags.one("--requirements-type")?.to_string(),
+        types: types(flags)?,
+    })
+}
+
+fn write(out: &str, contents: &str) -> Result<(), Vec<String>> {
+    std::fs::write(out, contents).map_err(|error| vec![format!("{out}: {error}")])
+}
+
 fn check_command(arguments: &[String]) -> Result<(), Vec<String>> {
     let one = |why: String| vec![why];
-    let flags = Flags::parse(
-        arguments,
-        &[
-            "--look",
-            "--bench",
-            "--spec",
-            "--descriptors",
-            "--parameters-type",
-            "--requirements-type",
-            "--block",
-            "--type",
-            "--reads",
-            "--test",
-            "--unsimulated",
-            "--out",
-        ],
-        &[
-            "--plans",
-            "--postlayout",
-            "--spliced",
-            "--defer-layout",
-            "--layout",
-        ],
-    )
-    .map_err(one)?;
-    let (look_file, bench_file, spec_file) = (
-        flags.one("--look").map_err(one)?,
-        flags.one("--bench").map_err(one)?,
-        flags.one("--spec").map_err(one)?,
-    );
-    let (look_text, bench_text, spec_text) = (
-        text(look_file).map_err(one)?,
-        text(bench_file).map_err(one)?,
-        text(spec_file).map_err(one)?,
-    );
-    let block = Block {
-        block: decoded(flags.one("--block").map_err(one)?).map_err(one)?,
-        descriptors: decoded(flags.one("--descriptors").map_err(one)?).map_err(one)?,
-        parameters_type: flags.one("--parameters-type").map_err(one)?.to_string(),
-        requirements_type: flags.one("--requirements-type").map_err(one)?.to_string(),
-        types: types(&flags).map_err(one)?,
-    };
+    let flags = Flags::parse(arguments, &["--first-simulations"], &["--spliced"]).map_err(one)?;
+    let files = Files::of(&flags).map_err(one)?;
+    let (look, bench, spec) = files.texts();
+    let round: Option<StageSimulations> = flags
+        .optional("--first-simulations")
+        .map_err(one)?
+        .map(decoded)
+        .transpose()
+        .map_err(one)?;
     let out = flags.one("--out").map_err(one)?;
     let left = spec_look::check(
-        Text {
-            path: look_file,
-            text: &look_text,
-        },
-        Text {
-            path: bench_file,
-            text: &bench_text,
-        },
-        Text {
-            path: spec_file,
-            text: &spec_text,
-        },
-        block,
+        look,
+        bench,
+        spec,
+        block(&flags).map_err(one)?,
         sources(&flags).map_err(one)?,
         flags.switch("--spliced"),
         &pool(&flags),
+        round.as_ref(),
     )?;
-    let mut written =
-        format!("{look_file}: checked against its block's bench, spec and schematic\n");
+    let planned = if round.is_some() {
+        ", and its test's queries against the first planning round of its spec pool"
+    } else {
+        ""
+    };
+    let mut written = format!(
+        "{}: checked against its block's bench, spec and schematic{planned}\n",
+        look.path
+    );
     for note in left {
         written.push_str(&note);
         if !note.ends_with('\n') {
             written.push('\n');
         }
     }
-    std::fs::write(out, written).map_err(|error| one(format!("{out}: {error}")))
+    write(out, &written)
+}
+
+fn plan_command(arguments: &[String]) -> Result<(), Vec<String>> {
+    let one = |why: String| vec![why];
+    let flags = Flags::parse(arguments, &["--first-simulations"], &[]).map_err(one)?;
+    let files = Files::of(&flags).map_err(one)?;
+    let (look, bench, spec) = files.texts();
+    let round: StageSimulations =
+        decoded(flags.one("--first-simulations").map_err(one)?).map_err(one)?;
+    let out = flags.one("--out").map_err(one)?;
+    let listing = spec_look::plan(
+        look,
+        bench,
+        spec,
+        block(&flags).map_err(one)?,
+        sources(&flags).map_err(one)?,
+        &pool(&flags),
+        &round,
+    )?;
+    write(out, &listing)
+}
+
+fn tables_command(arguments: &[String]) -> Result<(), Vec<String>> {
+    let one = |why: String| vec![why];
+    let flags = Flags::parse(
+        arguments,
+        &[
+            "--manifest",
+            "--compiled",
+            "--simulations",
+            "--results",
+            "--extracted",
+            "--block-label",
+            "--pdk",
+        ],
+        &[],
+    )
+    .map_err(one)?;
+    let files = Files::of(&flags).map_err(one)?;
+    let (look, bench, spec) = files.texts();
+    let paths = |flag: &str| flags.all(flag).into_iter().map(PathBuf::from).collect();
+    let mut results = Vec::new();
+    for value in flags.all("--results") {
+        let (set, directory) = value
+            .split_once('=')
+            .ok_or_else(|| one(format!("--results={value} isn't --results=<set>=<dir>")))?;
+        results.push((set.to_string(), PathBuf::from(directory)));
+    }
+    // A look that reads no test's pool is given none.
+    let stored = match flags.optional("--manifest").map_err(one)? {
+        Some(manifest) => Some(PoolFiles {
+            manifest: PathBuf::from(manifest),
+            compiled: paths("--compiled"),
+            simulations: paths("--simulations"),
+            results,
+            extracted: PathBuf::from(flags.one("--extracted").map_err(one)?),
+        }),
+        None => None,
+    };
+    let sources = sources(&flags).map_err(one)?;
+    let selection = pool(&flags);
+    let given = Given {
+        block: flags.one("--block-label").map_err(one)?,
+        pdk: flags.one("--pdk").map_err(one)?,
+        extracted: sources.postlayout,
+        pool: &selection,
+        look_file: look.path,
+    };
+    let out = flags.one("--out").map_err(one)?;
+    // SAFETY: the pool's results are the action's inputs, which no build
+    // changes while it runs.
+    unsafe {
+        spec_look::write_tables(
+            look,
+            bench,
+            spec,
+            block(&flags).map_err(one)?,
+            sources,
+            stored,
+            &given,
+            Path::new(out),
+        )
+    }
 }
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     let result = match arguments.split_first() {
         Some((command, rest)) if command == "check" => check_command(rest),
+        Some((command, rest)) if command == "plan" => plan_command(rest),
+        Some((command, rest)) if command == "tables" => tables_command(rest),
         _ => Err(vec![USAGE.to_string()]),
     };
     match result {

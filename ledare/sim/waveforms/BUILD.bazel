@@ -5,7 +5,8 @@
 # "A simulated series is an Arrow IPC file, ..."): a writer, which the solver's
 # kernel is to link, and a mapped reader apart from it, so that an edit of the
 # reader reruns no simulation, and the kernel links no map and no decoder. No
-# other code of Ledare names an Arrow type. Nothing uses them yet.
+# other code of Ledare names an Arrow type, but a third crate of this
+# package, a table of strings, numbers and nulls, which a look's tables are.
 
 load("@rules_python//python:py_test.bzl", "py_test")
 load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
@@ -46,6 +47,64 @@ rust_library(
         "@arrow_crates//:arrow-schema",
         "@arrow_crates//:flatbuffers",
         "@arrow_crates//:memmap2",
+    ],
+)
+
+# A table of strings, numbers and nulls, which a look's tables are
+# (proposals/looks.md, step 4): Arrow's writing crates alone, apart from the
+# plot's writer, which the solver's kernel links, so that an edit of it
+# reruns no simulation.
+rust_library(
+    name = "table",
+    srcs = ["table.rs"],
+    crate_name = "waveforms_table",
+    edition = RUST_EDITION,
+    deps = [
+        "@arrow_crates//:arrow-array",
+        "@arrow_crates//:arrow-ipc",
+        "@arrow_crates//:arrow-schema",
+    ],
+)
+
+# What the table writer refuses. 0.1 s.
+rust_test(
+    name = "table_unit_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":table",
+    edition = RUST_EDITION,
+)
+
+# The table writer's files, read back by arrow-rs's reader. 0.1 s.
+rust_test(
+    name = "table_test",
+    size = "small",
+    srcs = ["table_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    edition = RUST_EDITION,
+    deps = [
+        ":table",
+        "@arrow_crates//:arrow-array",
+        "@arrow_crates//:arrow-ipc",
+        "@arrow_crates//:arrow-schema",
+    ],
+)
+
+# Prints a table that the table writer wrote, for the tests that read a
+# look's tables without PyArrow.
+rust_binary(
+    name = "table_dump",
+    testonly = True,
+    srcs = ["table_dump.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        "@arrow_crates//:arrow-array",
+        "@arrow_crates//:arrow-ipc",
+        "@arrow_crates//:arrow-schema",
     ],
 )
 

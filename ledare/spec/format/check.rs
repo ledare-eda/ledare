@@ -669,6 +669,9 @@ pub fn check_bench(bench: &Bench, schema: &Schema) -> Vec<Diagnostic> {
 struct FixtureFacts {
     parameters: Vec<(String, String)>,
     nets: Option<BTreeSet<String>>,
+    /// Its ground net, by its name, which a look's column can't read, as
+    /// it is 0 V by definition and no simulation binds it.
+    ground: String,
     elements: BTreeMap<String, ElementKind>,
     axes: Vec<AxisRead>,
 }
@@ -3266,6 +3269,7 @@ impl Checker<'_> {
         FixtureFacts {
             parameters,
             nets,
+            ground: fixture.ground.name.clone(),
             elements,
             axes,
         }

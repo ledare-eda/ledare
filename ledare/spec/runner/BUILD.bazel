@@ -208,6 +208,45 @@ rust_test(
     ],
 )
 
+# The crate `spec_fields`: a walk of a decoded result's fields by its
+# descriptor, each with its path as a spec writes it, its kind, its value
+# and whether it is set (proposals/looks.md, step 4), of what
+# `spec_runner::figures::decode_result` decodes, which a look's tables give
+# (ledare/spec/look). Apart from `spec_runner`, whose program every spec
+# pool's planning runs, so that an edit of it runs no pool again.
+rust_library(
+    name = "fields",
+    srcs = ["fields.rs"],
+    crate_name = "spec_fields",
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/spec/format",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+    ],
+)
+
+# The walk of the runner tests' result message. Milliseconds.
+rust_test(
+    name = "fields_test",
+    size = "small",
+    srcs = ["fields_tests.rs"],
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    data = [":runner_test_descriptors"],
+    edition = RUST_EDITION,
+    env = {
+        "RUNNER_TEST_DESCRIPTORS": "$(rlocationpath :runner_test_descriptors)",
+    },
+    deps = [
+        ":fields",
+        "@crates//:buffa",
+        "@crates//:buffa-descriptor",
+        "@rules_rust//rust/runfiles",
+    ],
+)
+
 # The crate `spec_runner`: plans, rounds, extractions, expectations and
 # reports, on `spec_fixtures`' and `spec_decode`'s modules.
 rust_library(

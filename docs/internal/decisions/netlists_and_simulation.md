@@ -733,10 +733,12 @@ depend on where its action ran).
 
 **A simulated series is an Arrow IPC file, which the crates `waveforms_write`
 and `waveforms_read` of ledare/sim/waveforms write and read, and which no other
-code of Ledare names an Arrow type of.** A plot is one file: a float64 column
-for each vector, or two of a complex plot, its real part and then its imaginary
-part, in the plot's order; never null, without compression or dictionaries; its
-messages and buffers aligned to 64 bytes. The schema's metadata holds
+code of Ledare names an Arrow type of but a third crate of that package,
+`waveforms_table`, which writes a table of strings, numbers and nulls, a look's
+(proposals/looks.md, step 4).** A plot is one file: a float64 column for each
+vector, or two of a complex plot, its real part and then its imaginary part, in
+the plot's order; never null, without compression or dictionaries; its messages
+and buffers aligned to 64 bytes. The schema's metadata holds
 `ledare.waveforms.plot`, the plot's name, its role, and
 `ledare.waveforms.version`, `2`; a field's, `ledare.waveforms.name`,
 `ledare.waveforms.kind` and `ledare.waveforms.unit`, its vector's label, kind
@@ -839,10 +841,19 @@ a batch of points at a time (ledare/toolbox/ngspice/docs/decisions.md, "A solver
 action runs the kernel alone, ..."), and every reader of a result reads them
 through the reader ("ngspice's raw plots are read by the solver's kernel, ..."),
 a measurement type's program among them, through the API's crate
-`measurement_plots`, which names no Arrow type either. *Rejected:* a file of
-Ledare's own, an index and raw columns (about a hundred lines, nothing in the
-kernel's closure, but no other tool reads it, where an agent or a person may
-want to); Parquet (its pages are encoded and compressed, so a reader decodes
+`measurement_plots`, which names no Arrow type either. The third crate,
+`waveforms_table`, writes a look's tables of calls, figures and plots: utf8,
+float64 and int64 columns, each nullable, with the schema's and the fields'
+metadata that its caller gives, in the keys' order, in one record batch, written
+with the plot's options; and its testonly `table_dump` prints one, for the tests
+that read a look's tables without PyArrow. A look's table of a plot,
+`plots/<n>.arrow`, is a plot, which `waveforms_write` writes, so that one reader
+reads both. The table's writer is a crate of its own, as the kernel links the
+plot's writer, and in the plots' package, as it is the third thing of Ledare's
+that writes Arrow (proposals/looks.md, "How the code is laid out"). *Rejected:*
+a file of Ledare's own, an index and raw columns (about a hundred lines, nothing
+in the kernel's closure, but no other tool reads it, where an agent or a person
+may want to); Parquet (its pages are encoded and compressed, so a reader decodes
 them into memory: a format for storage, not for mapping); compression (a
 compressed buffer is decoded into memory, and simulated doubles compress little:
 the prototype's plot by 5%); one table for every result, a row for each vector
@@ -850,7 +861,11 @@ and a list of its values (a batch couldn't be a range of points, so the writer
 couldn't write a plot a part at a time); the library's default options (a
 default that changed would move the bytes unseen); the writer and the reader in
 one crate (the kernel would link the map and the decoder, and an edit of the
-reader would rerun every simulation).
+reader would rerun every simulation); the table's writer in `waveforms_write`
+(the kernel would link it, and an edit of it would rerun every simulation) or in
+`ledare/tables` (sign-off's rendered tables, another thing); a look's tables of
+float64 columns alone, as a plot's (a call's id, its status and its error are
+text, and a field that its type left unset is a null).
 
 **A vector is identified by its plot's role, its quantity and its path; its
 label is its identity written in SPICE's notation with component escaping, and

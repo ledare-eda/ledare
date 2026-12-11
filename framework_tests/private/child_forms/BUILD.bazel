@@ -176,6 +176,32 @@ ledare_look(
     reads = ["spec"],
 )
 
+# The calls that the buffer's look chooses, in its tables and its plan's
+# listing alike (proposals/looks.md, step 4): its where's two branches, each
+# by its own axes, 12 of the test's 20 calls. It reads the buffer's spec pool
+# before layout, `//blocks/buffer:buffer_gf180mcuD_simulations`, the target
+# that the buffer's own spec check builds in `//...`, so it adds no
+# simulation to a wildcard. A second or two once the pool is built.
+py_test(
+    name = "buffer_levels_look_calls_test",
+    size = "small",
+    srcs = ["buffer_levels_look_calls_test.py"],
+    args = [
+        "$(rlocationpath :buffer_levels_look)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+        "$(rlocationpath :buffer_levels_look_plan)",
+    ],
+    data = [
+        ":buffer_levels_look",
+        ":buffer_levels_look_plan",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 look_selects_tests_test(
     name = "buffer_levels_look_selects_tests_test",
     selection = [
