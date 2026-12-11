@@ -59,7 +59,7 @@ pub struct Simulated<'a> {
     pub position: u32,
     pub planned: &'a StageSimulation,
     /// What its type named it (`StageSimulation.name`), such as "code
-    /// 3071"; none where its type named it not, as it is then known by its
+    /// 7"; none where its type named it not, as it is then known by its
     /// place alone.
     pub name: Option<&'a str>,
     pub simulation: &'a compile::Simulation,
@@ -1007,7 +1007,7 @@ pub fn names(plans: usize, names: &[String]) -> Result<Vec<&str>, String> {
     }
     if names.len() != plans {
         return Err(format!(
-            "{} names of {plans} simulations, where a name is each simulation's or none is",
+            "expected either no names or one entry per simulation, got {} for {plans} simulations",
             names.len()
         ));
     }

@@ -20,6 +20,7 @@ use gate_rust_proto::ledare::spec::gate::{Pool, PoolKind, PoolListing, RequestDi
 use preparation_rust_proto::ledare::spec::{
     Preparation, PreparedInvocation, Simulated, WorkflowState,
 };
+use simulations_rust_proto::ledare::sim::{StageSimulation, StageSimulations};
 
 use crate::cli::{Action, Context, DEFAULT_TIMEOUT_SECS, MAX_TIMEOUT_SECS, execute, parse_args};
 use crate::{
@@ -29,7 +30,7 @@ use crate::{
     file_uri_to_path, format_listing, inspect_pool, load_listing, normalize_label,
     parse_build_events, parse_listing, parse_query_label_kind, plan_without_bound_identity_sha256,
     plan_without_identity_sha256, pool_output_prefix, query_expression, sha256_hex,
-    validate_listing,
+    unnamed_simulations_sha256, validate_listing,
 };
 
 pub(crate) struct TestDir(PathBuf);
@@ -360,13 +361,28 @@ fn plan_digest_ignores_only_identity() {
     );
 }
 
+/// A stage's file of simulations of one simulation of the call `t/0/m/0`
+/// at `position`, which its type named `name`.
+fn simulations_file(position: u32, name: &str) -> Vec<u8> {
+    StageSimulations {
+        simulations: vec![StageSimulation {
+            invocation: "t/0/m/0".to_string(),
+            position,
+            name: name.to_string(),
+            ..Default::default()
+        }],
+        ..Default::default()
+    }
+    .encode_to_vec()
+}
+
 /// A pool's stage's compile action's files in `pool_dir`, of stage
 /// `stage`: its simulations, index and state, and each set's requests and
 /// its plots' markers.
 fn write_compiled_stage(pool_dir: &Path, stage: u32, requests: &[(&str, &[u8])]) {
     write_bytes(
         &pool_dir.join(format!("simulations_{stage}.binpb")),
-        b"simulations",
+        &simulations_file(0, ""),
     );
     write_bytes(&pool_dir.join(format!("compiled_{stage}.binpb")), b"index");
     write_bytes(
@@ -449,10 +465,14 @@ fn inspect_pool_lists_each_stages_plan_and_compile_actions_files() {
             stage.state_sha256.as_str()
         ),
         (
-            sha256_hex(b"simulations").as_str(),
+            sha256_hex(&simulations_file(0, "")).as_str(),
             sha256_hex(b"index").as_str(),
             sha256_hex(b"state").as_str()
         )
+    );
+    assert_eq!(
+        stage.unnamed_simulations_sha256,
+        unnamed_simulations_sha256(&simulations_file(0, "")).unwrap()
     );
     assert_eq!(
         stage.plots,
@@ -469,6 +489,80 @@ fn inspect_pool_lists_each_stages_plan_and_compile_actions_files() {
     assert_eq!(last.plan_sha256, plan_without_identity_sha256(&s1));
     assert!(last.requests.is_empty() && last.mismatch_requests.is_empty());
     assert!(last.compiled_sha256.is_empty() && last.plots.is_empty());
+}
+
+/// A stage's files of simulations that differ only in their simulations'
+/// names, which no compile program reads, pass the gate and are reported
+/// apart; files that differ otherwise fail it, and so does a name-only
+/// change against a listing written before the unnamed digest was
+/// (proposals/looks.md, step 10).
+#[test]
+fn files_of_simulations_that_differ_only_in_names_pass_and_others_fail() {
+    let dir = TestDir::new("names");
+    let plan = sample_plan("pool-id", vec![sample_invocation("t/0/m/0", 0, true)]);
+    // The pool's one stage that compiles, of a file of simulations `file`,
+    // inspected and listed as `list` writes it and `compare` reads it.
+    let listed = |tag: &str, file: Vec<u8>| -> PoolListing {
+        let pool_dir = dir.path().join(tag);
+        write_plan(&pool_dir.join("stage_0_plan.binpb"), &plan);
+        write_plan(&pool_dir.join("stage_1_plan.binpb"), &plan);
+        write_compiled_stage(&pool_dir, 0, &[("ordinary_requests_0/r.binpb", b"request")]);
+        write_bytes(&pool_dir.join("simulations_0.binpb"), &file);
+        let pool = inspect_pool("//blocks/a:p", PoolKind::SPEC_SIMULATIONS, &pool_dir, 1)
+            .expect("inspected");
+        parse_listing(&format_listing(&listing_of(vec![pool]))).expect("round trip")
+    };
+    let before = listed("before", simulations_file(0, ""));
+    let named = listed("named", simulations_file(0, "code 7"));
+    let renamed = listed("renamed", simulations_file(0, "code 6"));
+    let moved = listed("moved", simulations_file(1, "code 7"));
+    let (b, n) = (&before.pools[0].stages[0], &named.pools[0].stages[0]);
+    assert_ne!(b.simulations_sha256, n.simulations_sha256);
+    assert_eq!(b.unnamed_simulations_sha256, n.unnamed_simulations_sha256);
+    assert!(!b.unnamed_simulations_sha256.is_empty());
+
+    for (after, what) in [(&named, "named"), (&renamed, "renamed")] {
+        let cmp = compare_listings(&before, after, &AllowIdentityChanges::none()).unwrap();
+        assert!(cmp.passed(), "{what}: {}", cmp.format_report());
+        assert!(cmp.compile_diffs.is_empty(), "{what}");
+        assert_eq!(cmp.name_diffs.len(), 1, "{what}");
+        let report = cmp.format_report();
+        assert!(
+            report.contains(
+                "simulations changed only in their names (allowed): //blocks/a:p stage_0"
+            ),
+            "{report}"
+        );
+        assert!(
+            report.contains("1 file(s) of simulations changed only in their names (allowed)"),
+            "{report}"
+        );
+    }
+    // Another difference of the file fails, a name changed with it or not.
+    let cmp = compare_listings(&named, &moved, &AllowIdentityChanges::none()).unwrap();
+    assert!(!cmp.passed());
+    assert!(cmp.name_diffs.is_empty());
+    assert_eq!(cmp.compile_diffs.len(), 1);
+    assert!(
+        cmp.compile_diffs[0].contains("its simulations"),
+        "{:?}",
+        cmp.compile_diffs
+    );
+    let cmp = compare_listings(&before, &moved, &AllowIdentityChanges::none()).unwrap();
+    assert!(!cmp.passed());
+    // A listing written before the unnamed digest can't tell a name apart.
+    let mut older = before.clone();
+    older.pools[0].stages[0].unnamed_simulations_sha256.clear();
+    let cmp = compare_listings(&older, &named, &AllowIdentityChanges::none()).unwrap();
+    assert!(!cmp.passed());
+    assert_eq!(cmp.compile_diffs.len(), 1);
+    // A file that isn't one of simulations, here a field cut short, is
+    // refused, not hashed as one.
+    assert!(
+        unnamed_simulations_sha256(&[0x12, 0x05, 0x01])
+            .unwrap_err()
+            .contains("can't decode a file of simulations")
+    );
 }
 
 #[test]

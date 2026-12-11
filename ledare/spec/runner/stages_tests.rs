@@ -820,7 +820,7 @@ fn a_simulations_name_travels_to_its_readers() {
     assert_eq!(
         alone(&inputs, "c/0", &plans, &given[..1]),
         Err(
-            "c/0: 1 names of 2 simulations, where a name is each simulation's or none is"
+            "c/0: expected either no names or one entry per simulation, got 1 for 2 simulations"
                 .to_string()
         )
     );

@@ -251,11 +251,13 @@ plan with `identity` cleared, writes the SHA-256 of the plan without what else
 binds it to its identity (`unbound_plan_sha256`: a symmetry pool's
 `ledare.CalibrationState` carries a digest of the PDK, the circuit and the
 extracted netlist, and its batch a digest of that plan), and of each stage's
-compile action the SHA-256 of its file of simulations, its index and its state,
-of every request of each of the simulator's sets, `<set>_requests_<n>`, and of
-each plot's marker, as Bazel's record of the action's declared outputs gives
-them, without scanning directories in `bazel-bin`. The output is a
-deterministic, sorted `ledare.spec.gate.PoolListing` textproto
+compile action the SHA-256 of its file of simulations, and of that file decoded
+with every simulation's name cleared (`unnamed_simulations_sha256`), its index
+and its state, of every request of each of the simulator's sets,
+`<set>_requests_<n>`, and of each plot's marker, as Bazel's record of the
+action's declared outputs gives them, without scanning directories in
+`bazel-bin`. The output is a deterministic, sorted
+`ledare.spec.gate.PoolListing` textproto
 ([gate.proto](../../ledare/spec/gate/gate.proto)).
 
 `compare` refuses empty listings, pools with no stages, and any pool whose
@@ -265,11 +267,19 @@ plan that differs apart from `Preparation.identity`, and each pool's pool-wide
 identity change on its own line. A stage plan that differs only where it binds
 its pool's identity (both listings record `unbound_plan_sha256`, and the two
 agree) it reports apart, as
-`plan changed only where it binds its pool's identity`. It exits 0 only when the
-listings match, or when only pool-wide identity changes, and plans that differ
-only where they bind the changed identity, occurred in pool kinds explicitly
-permitted by `--allow-identity-changes=<scope>`; a plan that binds another
-identity while its pool's identity stays fails:
+`plan changed only where it binds its pool's identity`. A file of simulations
+that differs only in its simulations' names, the names that a type gives the
+simulations it plans, which no compile program reads (both listings record
+`unnamed_simulations_sha256`, and the two agree), it reports apart, as
+`simulations changed only in their names (allowed)`, and passes; any other
+difference of a compile action's file, its file of simulations among them,
+fails. It exits 0 only when the listings match, or differ only in their files'
+simulations' names, or when only pool-wide identity changes, and plans that
+differ only where they bind the changed identity, occurred in pool kinds
+explicitly permitted by `--allow-identity-changes=<scope>`; a plan that binds
+another identity while its pool's identity stays fails. A name-only change
+compared against a listing written before `unnamed_simulations_sha256` fails;
+list the base again with the current tool:
 
 - `--allow-identity-changes=spec` permits `spec_simulations` pools (step 3 of
   [measurement_api.md](../proposals/done/measurement_api.md#the-steps), where

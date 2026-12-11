@@ -309,7 +309,7 @@ class CodeTransition:
     ) -> tuple[Simulation, Simulation]:
         """The update's transient, from the start through the observation
         after the later edges, and the final code's operating point, named
-        by their codes, as "code 0 to 4095" and "code 4095"; raises
+        by their codes, as "code 0 to 7" and "code 7"; raises
         RoleError where a role names what the fixture lacks, and ValueError
         for codes that are the same or of no code, a ramp or an observation
         that isn't positive, or a longest step that isn't."""

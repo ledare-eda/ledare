@@ -195,7 +195,7 @@ class CodeTransfer:
         fixture: Fixture,
     ) -> tuple[Simulation, ...]:
         """An operating point a code, its controls driven at the code's
-        levels, named by the code, as "code 3071"; raises RoleError where a
+        levels, named by the code, as "code 7"; raises RoleError where a
         role names what the fixture lacks, and ValueError for a reference
         that isn't positive."""
         count = codes(parameters.controls)

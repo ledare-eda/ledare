@@ -431,7 +431,7 @@ fn a_rounds_simulations_carry_their_types_names() {
     assert_eq!(
         gathered(None, &first, &types(), &refused, false, 0).err(),
         Some(vec![
-            "t/0/a/0: 2 names of 1 simulations, where a name is each simulation's or none is"
+            "t/0/a/0: expected either no names or one entry per simulation, got 2 for 1 simulations"
                 .to_string(),
             "t/0/s/0: two simulations of a stage are named 'fine scan'".to_string(),
         ])
