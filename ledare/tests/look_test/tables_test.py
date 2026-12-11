@@ -63,19 +63,29 @@ class TablesTest(unittest.TestCase):
         plots = DUMPS.table("plots.arrow").records()
         self.assertEqual(
             [
-                (p["query"], p["analysis"], p["role"], p["seed"], p["rows"], p["file"])
+                (
+                    p["query"],
+                    p["analysis"],
+                    p["role"],
+                    p["seed"],
+                    p["rows"],
+                    p["file"],
+                    p["solved"],
+                )
                 for p in plots
             ],
             [
-                ('"warm"', "0", '"op"', "null", "1", '"plots/0.arrow"'),
-                ('"figures"', "0", '"op"', "null", "1", "null"),
-                ('"figures"', "0", '"op"', "null", "1", "null"),
+                ('"warm"', "0", '"op"', "null", "1", '"plots/0.arrow"', "null"),
+                ('"figures"', "0", '"op"', "null", "1", "null", "null"),
+                ('"figures"', "0", '"op"', "null", "1", "null", "null"),
                 # The bias point: a capture of no analysis, a file of the
-                # query's columns, and none of a query without them.
-                ('"sits"', "null", '"capture"', "null", "1", '"plots/1.arrow"'),
-                ('"listed"', "null", '"capture"', "null", "1", "null"),
-                ('"samples"', "0", '"op"', "3", "1", '"plots/2.arrow"'),
-                ('"samples"', "0", '"op"', "7", "1", '"plots/3.arrow"'),
+                # query's columns, and none of a query without them; each
+                # capture's operating point found, solved 1, where an
+                # analysis's plot has null.
+                ('"sits"', "null", '"capture"', "null", "1", '"plots/1.arrow"', "1"),
+                ('"listed"', "null", '"capture"', "null", "1", "null", "1"),
+                ('"samples"', "0", '"op"', "3", "1", '"plots/2.arrow"', "null"),
+                ('"samples"', "0", '"op"', "7", "1", '"plots/3.arrow"', "null"),
             ],
         )
         # A session's digest, a SHA-256 in hexadecimal, quoted.

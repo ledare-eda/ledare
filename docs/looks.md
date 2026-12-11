@@ -336,8 +336,10 @@ look(
 - **It is not time 0 of a transient.** It is solved at the sources' DC values,
   after the analyses, at the tolerance of the last of them.
 - **Where its operating point wasn't found**, which fails no session, the
-  capture's row is there with NaN in each column, as a plot's table holds no
-  null, and `devices.arrow` has none of its devices.
+  capture's row of `plots.arrow` says so, `solved` 0, where a found one's is 1.
+  Its plot's row is there with NaN in each column, a placeholder, as a plot's
+  table holds no null, and `devices.arrow` has none of its devices. Read
+  `solved` before a capture's values: a NaN there is no value of the solver's.
 - **Without columns**, a query of the bias point gives its calls, their figures
   and `devices.arrow`, and no plot's table. A window keeps a capture whole.
 
@@ -476,6 +478,7 @@ waveform that it was read of.
 | `session` | Its solver session's digest. |
 | `rows` | Its rows, within the query's window. |
 | `file` | Its table, `plots/<n>.arrow`, or null of a noise analysis's plots and of a query without columns. |
+| `solved` | Of a capture, 1 where its operating point was found and 0 where it wasn't, its table's values then NaN; null of an analysis's plot. |
 
 **`plots/<n>.arrow`.** One query's columns and window of one stored plot, in the
 format of a simulated plot
@@ -541,7 +544,7 @@ bazel run //scratch/looks/strongarm:slow_python -- -c 'import sys; print(sys.arg
 a project's own Python targets:
 
 ```python
-from ledare.spec.look.tables import open_tables, unit
+from ledare.spec.look.tables import open_tables, solved, unit
 
 tables = open_tables(directory)
 tables.calls, tables.figures, tables.plots, tables.devices  # pyarrow.Table, each mapped
@@ -550,6 +553,7 @@ plot = tables.plot("plots/0.arrow")  # a plot's table, by plots.arrow's file
 unit(plot, "v(outp)")  # "V"
 for row, table in tables.plots_of("slow", "decisions/11/cycles/0"):
     ...  # each plot of a call: its row of plots.arrow, and its table or None
+solved(row)  # of a capture, whether its operating point was found; else None
 ```
 
 A test or a binary of your own takes the tables as data and finds them by their

@@ -21,10 +21,11 @@ use stages_testing::{Plot, Pool, Session, ac, bound, simulation, simulations, tr
 use waveforms_read::Waveforms;
 
 use super::bias::DeviceRow;
-use super::{Files, PlotRow, Reading, rows_of, unbuilt};
+use super::{Files, PlotRow, Reading, plots_table, rows_of, unbuilt};
 use crate::calls::Call;
 use crate::pool::Stored;
 use crate::terms::{Axis, Term, Window};
+use waveforms_table::Values;
 
 #[test]
 fn a_range_of_rows_is_taken_across_a_series_batches() {
@@ -409,8 +410,14 @@ fn a_query_of_the_bias_point_reads_each_term_of_its_capture_by_the_bindings() {
     ];
     let (row, _, directory) = capture_of("bias", true, &columns).unwrap();
     assert_eq!(
-        (row.role, row.analysis, row.rows, row.file.as_deref()),
-        ("capture", None, 1, Some("plots/0.arrow"))
+        (
+            row.role,
+            row.analysis,
+            row.rows,
+            row.file.as_deref(),
+            row.solved
+        ),
+        ("capture", None, 1, Some("plots/0.arrow"), Some(true))
     );
     // A plot of one row and no axis, whatever the window.
     assert_eq!(
@@ -533,7 +540,12 @@ fn devices_are_named_by_the_schematic_where_the_bindings_join_them() {
 #[test]
 fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
     let (row, devices, directory) = capture_of("bias_unfound", false, &[term("DUT/tail")]).unwrap();
-    assert_eq!((row.rows, row.file.as_deref()), (1, Some("plots/0.arrow")));
+    // Its row of plots.arrow says that it wasn't found, so that its NaN,
+    // a placeholder, isn't taken for a value that the solver gave.
+    assert_eq!(
+        (row.rows, row.file.as_deref(), row.solved),
+        (1, Some("plots/0.arrow"), Some(false))
+    );
     let values = values_of(&directory, "0.arrow");
     assert_eq!(values.len(), 1);
     assert_eq!(
@@ -544,4 +556,33 @@ fn a_capture_whose_operating_point_wasnt_found_has_its_row_and_no_values() {
     assert!(devices.is_empty());
     // A term that no binding names is refused all the same.
     assert!(capture_of("bias_unfound_unbound", false, &[term("DUT/nowhere")]).is_err());
+    // Without columns, the row still says so, where nothing else would.
+    let (bare, _, _) = capture_of("bias_unfound_bare", false, &[]).unwrap();
+    assert_eq!((bare.file.as_deref(), bare.solved), (None, Some(false)));
+    // plots.arrow writes it, 0 or 1 of a capture and null of an analysis's
+    // plot.
+    let (found, _, _) = capture_of("bias_found_bare", true, &[]).unwrap();
+    let analysis = PlotRow {
+        query: "q".to_string(),
+        call: "t/0/m/0".to_string(),
+        stage: 0,
+        simulation: 0,
+        analysis: Some(0),
+        role: "tran",
+        seed: None,
+        session: "s".to_string(),
+        rows: 5,
+        file: None,
+        solved: None,
+    };
+    let table = plots_table(&[bare, found, analysis]);
+    let column = table
+        .columns
+        .iter()
+        .find(|column| column.name == "solved")
+        .expect("a column solved");
+    assert_eq!(
+        column.values,
+        Values::Integers(vec![Some(0), Some(1), None])
+    );
 }

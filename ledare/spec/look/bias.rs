@@ -30,8 +30,11 @@
 //!   schematic device; its class; and the quantity's value and its unit,
 //!   which `sim_capture::LISTED` states, none of a quantity that it lacks.
 //! - **Where the capture's operating point wasn't found**, which its
-//!   listing says and which fails no session, its row is there and holds
-//!   no value: NaN in each column, as a plot's table holds no null, and the
+//!   listing says and which fails no session, its row of `plots.arrow` says
+//!   so, `solved` 0, where a found one's is 1, so that a reader tells a
+//!   capture that holds no value from one whose solver gave NaN, with
+//!   columns or without; its plot's row is there and holds no value, NaN in
+//!   each column, a placeholder, as a plot's table holds no null; and the
 //!   listing lists no device. Its terms are still found by the bindings.
 //!
 //! The marking of a capture that follows an aborted analysis is step 12's.
@@ -188,6 +191,7 @@ impl Reading<'_> {
             session: session.name().to_string(),
             rows: 1,
             file,
+            solved: Some(devices.solved),
         };
         let mut rows = Vec::new();
         for device in &devices.devices {

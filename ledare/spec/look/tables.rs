@@ -24,7 +24,8 @@
 //!   noise analysis writes two plots, its spectrum, `noise`, and its totals,
 //!   `noise_totals`: its seed, its session's digest, its rows, and its file,
 //!   which a noise analysis's plots and the plots of a query without
-//!   columns don't have;
+//!   columns don't have; and of a capture, whether its operating point was
+//!   found, `solved`, 1 or 0, none of an analysis's plot;
 //! - `plots/<n>.arrow`, a query's columns of one stored plot within its
 //!   window, in the format of a simulated plot (`waveforms_write`): the
 //!   plot's axis, of a transient, an AC analysis and a DC sweep, then each
@@ -123,6 +124,9 @@ struct PlotRow {
     session: String,
     rows: usize,
     file: Option<String>,
+    /// Of a capture, whether its operating point was found, as its listing
+    /// says; none of an analysis's plot.
+    solved: Option<bool>,
 }
 
 /// A query's rows of `calls.arrow`, `figures.arrow`, `plots.arrow` and
@@ -498,6 +502,7 @@ impl Reading<'_> {
                 session: session.name().to_string(),
                 rows: rows_of,
                 file,
+                solved: None,
             };
             if role == "noise" {
                 // Its spectrum's and its totals' plots, listed with no file,
@@ -926,6 +931,7 @@ fn plots_table(rows: &[PlotRow]) -> Table {
                 "file",
                 Values::Strings(rows.iter().map(|row| row.file.clone()).collect()),
             ),
+            Column::new("solved", integers(&|row| row.solved.map(i64::from))),
         ],
     }
 }

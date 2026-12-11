@@ -48,6 +48,8 @@ class SitsTablesTest(unittest.TestCase):
                 (CALLS[1], "0", "null", '"capture"', "1", '"plots/1.arrow"'),
             ],
         )
+        # Each capture's operating point was found.
+        self.assertEqual([p["solved"] for p in plots], ["1", "1"])
 
     def test_a_capture_holds_the_tail_which_no_type_probes(self) -> None:
         for file in ("plots/0.arrow", "plots/1.arrow"):

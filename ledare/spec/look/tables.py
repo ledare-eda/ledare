@@ -63,7 +63,8 @@ class Tables:
     # A row for each plot of each call: its stage, its simulation, its
     # analysis and its role, its seed, its session, its rows and its file;
     # of a query of the bias point, each simulation's capture, of role
-    # `capture` and no analysis.
+    # `capture` and no analysis, and whether its operating point was found,
+    # `solved` (`solved`, below).
     plots: pa.Table
     # A row for each quantity of each device that each capture of a query of
     # the bias point lists: its call, stage, simulation and seed, the device
@@ -101,6 +102,20 @@ class Tables:
                 file = row["file"]
                 found.append((row, self.plot(file) if file else None))
         return found
+
+
+def solved(row: dict[str, object]) -> bool | None:
+    """Of `row`, a row of `plots.arrow`, whether its capture's operating
+    point was found, as its `solved` column holds 1 or 0; none of an
+    analysis's plot, where it is null. A capture that wasn't found holds NaN
+    in each column of its table, a placeholder, as a plot's table holds no
+    null, and lists no device."""
+    found = row.get("solved")
+    if found is None:
+        return None
+    if found not in (0, 1):
+        raise ValueError(f"a row of plots.arrow whose solved is {found!r}, not 0 or 1")
+    return found == 1
 
 
 def _metadata(table: pa.Table, key: bytes) -> str:

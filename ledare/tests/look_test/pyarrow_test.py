@@ -13,7 +13,7 @@ import unittest
 import numpy as np
 import pyarrow as pa
 
-from ledare.spec.look.tables import Tables, open_runfile, open_tables, unit
+from ledare.spec.look.tables import Tables, open_runfile, open_tables, solved, unit
 
 TABLES: Tables | None = None
 
@@ -91,6 +91,16 @@ class PyArrowTest(unittest.TestCase):
         self.assertEqual(
             (row["role"], row["analysis"], row["rows"]), ("capture", None, 1)
         )
+        self.assertEqual(tables().plots.schema.field("solved").type, pa.int64())
+        self.assertIs(solved(row), True)
+        # An analysis's plot is no capture.
+        [(op, _)] = tables().plots_of("warm", "keyed_statistic/1/nominal/0")
+        self.assertIsNone(solved(op))
+        # A capture whose operating point wasn't found, which the fixture's
+        # pool has none of: the tables' Rust tests write one.
+        self.assertIs(solved({"role": "capture", "solved": 0}), False)
+        with self.assertRaises(ValueError):
+            solved({"solved": 2})
         assert capture is not None
         self.assertEqual(capture.column_names, ["v(a)", "i(VA)"])
         self.assertEqual(capture["v(a)"].to_pylist(), [1.0])
