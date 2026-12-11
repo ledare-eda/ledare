@@ -175,6 +175,286 @@ fn cross_held_keeps_same_layer_orders_independent_when_cross_layer_clears() {
     );
 }
 
+#[test]
+fn cross_held_unlayered_order_matches_draw_grid_floor_on_zero_spacing_pairs() {
+    // On a 5 nm grid with 20 nm l1-l2 spacing and 0 nm l3-l2 spacing:
+    // `a` has l1 ending at x=40 and l3 ending at x=100 (both y in [0, 40]);
+    // `b` has l2 starting at bx with width 40 and y in [0, 40].
+    // Draw's unlayered SpatialOrder (`layers: []`) enforces >= 1 grid step (5 nm)
+    // on l3-l2 too, requiring bx >= 105.
+    let pdk = Pdk {
+        name: "synthetic".into(),
+        grid_nm: 5,
+        layout: MessageField::some(LayoutRules {
+            layers: vec![
+                Layer {
+                    name: "l1".into(),
+                    min_width_nm: 40,
+                    min_space_nm: 50,
+                    ..Default::default()
+                },
+                Layer {
+                    name: "l2".into(),
+                    min_width_nm: 40,
+                    min_space_nm: 50,
+                    ..Default::default()
+                },
+                Layer {
+                    name: "l3".into(),
+                    min_width_nm: 40,
+                    min_space_nm: 50,
+                    ..Default::default()
+                },
+            ],
+            rules: vec![Rule {
+                layer: "l1".into(),
+                other: "l2".into(),
+                space_nm: Some(20),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let tech = Tech::new(pdk).expect("synthetic 3-layer tech");
+    let spaced = Asked::default();
+    let spacing = Spacing {
+        tech: &tech,
+        spaced: &spaced,
+    };
+    let rect = |owner: &str, layer: &str, net: &str, vx: &str, x0: i128, x1: i128| Footprint {
+        owner: owner.into(),
+        layer: layer.into(),
+        net: net.into(),
+        x0: Expr::new(vx, x0),
+        y0: Expr::new("$zero", 0),
+        x1: Expr::new(vx, x1),
+        y1: Expr::new("$zero", 40),
+        joins: BTreeSet::new(),
+        of: Vec::new(),
+    };
+    let a_l1 = rect("a", "l1", "na", "$zero", 0, 40);
+    let a_l3 = rect("a", "l3", "na", "$zero", 60, 100);
+    let b_l2 = rect("b", "l2", "nb", "bx", 0, 40);
+    let a_shapes = vec![(a_l1.clone(), false), (a_l3.clone(), false)];
+    let b_shapes = vec![(b_l2.clone(), false)];
+    let clusters = Clusters::default();
+    let widths = PieceWidths::default();
+    let widened_by = Ordered::new();
+    let objects = Ordered::new();
+    let mut extents = Ordered::new();
+    extents.insert("a".into(), vec![a_l1.clone(), a_l3.clone()]);
+    extents.insert("b".into(), vec![b_l2.clone()]);
+    let order_spaces = OrderSpaces {
+        tech: &tech,
+        extents,
+        own: Ordered::new(),
+        rooms: Ordered::new(),
+        widened_by: &widened_by,
+        objects: &objects,
+        default_space: 0,
+        spaced: &spaced,
+        clustered: Clusters::default(),
+        gaps: RefCell::new(HashMap::new()),
+        wide: RefCell::new(HashMap::new()),
+        widths: PieceWidths::default(),
+    };
+
+    // Case 1: bx in [55, 70]. Decide must NOT emit LEFT_TO_RIGHT (which Draw
+    // rejects at bx >= 105); it must bar coexistence of $alt.0 and $alt.1.
+    let mut c_tight = Constraints::new(5, &[], metric::Native);
+    c_tight
+        .add("$zero", "bx", 55, "bx min", &["b".into()], "")
+        .expect("min");
+    c_tight
+        .add("bx", "$zero", -70, "bx max", &["b".into()], "")
+        .expect("max");
+    for g in ["$site.s1.0", "$site.s2.0"] {
+        c_tight.add_row(row(vec![(g.into(), 1)], 1, Some(1), "active", &[], "", "").expect("row"));
+    }
+    let a_boxes_t = precompute_boxes(&mut c_tight, &a_shapes).expect("a boxes");
+    let b_boxes_t = precompute_boxes(&mut c_tight, &b_shapes).expect("b boxes");
+    let first_t = Side {
+        guard: "$site.s1.0",
+        site: "s1",
+        shapes: vec![(&a_l1, false), (&a_l3, false)],
+        boxes: &a_boxes_t,
+        clusters: &clusters,
+        widths: &widths,
+    };
+    let second_t = Side {
+        guard: "$site.s2.0",
+        site: "s2",
+        shapes: vec![(&b_l2, false)],
+        boxes: &b_boxes_t,
+        clusters: &clusters,
+        widths: &widths,
+    };
+    let mut out_t = Ordering::default();
+    cross_held(
+        &mut c_tight,
+        &spacing,
+        &first_t,
+        &second_t,
+        &clusters,
+        &mut out_t,
+    )
+    .expect("cross_held tight");
+    assert!(
+        out_t.taken.is_empty(),
+        "Decide must not emit an unlayered order Draw rejects (got {} orders)",
+        out_t.taken.len()
+    );
+    assert!(
+        c_tight.solve().is_err(),
+        "Decide must reject coexistence when bx in [55, 70] cannot meet Draw's 105 nm l3-l2 floor"
+    );
+    // Confirm Draw's order_differences also rejects bx in [55, 70] for LEFT_TO_RIGHT.
+    let l2r = SpatialOrder {
+        direction: EnumValue::from(Direction::LEFT_TO_RIGHT),
+        items: vec!["a".into(), "b".into()],
+        layers: Vec::new(),
+        own: true,
+        ..Default::default()
+    };
+    let draw_diffs = graph_rows::order_differences(&order_spaces, &l2r, "test").expect("draw");
+    let mut draw_tight = Constraints::new(5, &[], metric::Native);
+    draw_tight
+        .add("$zero", "bx", 55, "bx min", &["b".into()], "")
+        .expect("min");
+    draw_tight
+        .add("bx", "$zero", -70, "bx max", &["b".into()], "")
+        .expect("max");
+    for d in &draw_diffs {
+        draw_tight
+            .add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")
+            .expect("draw diff");
+    }
+    assert!(
+        draw_tight.solve().is_err(),
+        "Draw's unlayered order must also reject bx in [55, 70]"
+    );
+
+    // Case 2: bx in [55, 120]. Decide must emit unlayered LEFT_TO_RIGHT and
+    // enforce bx >= 105 (not 60), so Draw accepts Decide's solved point.
+    let mut c_wide = Constraints::new(5, &[], metric::Native);
+    c_wide
+        .add("$zero", "bx", 55, "bx min", &["b".into()], "")
+        .expect("min");
+    c_wide
+        .add("bx", "$zero", -120, "bx max", &["b".into()], "")
+        .expect("max");
+    for g in ["$site.s1.0", "$site.s2.0"] {
+        c_wide.add_row(row(vec![(g.into(), 1)], 1, Some(1), "active", &[], "", "").expect("row"));
+    }
+    c_wide.objective.insert("bx".into(), 1);
+    let a_boxes_w = precompute_boxes(&mut c_wide, &a_shapes).expect("a boxes");
+    let b_boxes_w = precompute_boxes(&mut c_wide, &b_shapes).expect("b boxes");
+    let first_w = Side {
+        boxes: &a_boxes_w,
+        ..first_t
+    };
+    let second_w = Side {
+        boxes: &b_boxes_w,
+        ..second_t
+    };
+    let mut out_w = Ordering::default();
+    cross_held(
+        &mut c_wide,
+        &spacing,
+        &first_w,
+        &second_w,
+        &clusters,
+        &mut out_w,
+    )
+    .expect("cross_held wide");
+    assert_eq!(out_w.taken.len(), 1);
+    assert!(out_w.taken[0].order.layers.is_empty());
+    assert_eq!(
+        out_w.taken[0].order.direction.as_known(),
+        Some(Direction::LEFT_TO_RIGHT)
+    );
+    let solved: HashMap<String, i128> =
+        c_wide.solve().expect("Decide solves").into_iter().collect();
+    assert_eq!(
+        solved["bx"], 105,
+        "Decide must enforce Draw's 105 nm grid floor for l3-l2"
+    );
+    let emitted_diffs =
+        graph_rows::order_differences(&order_spaces, &out_w.taken[0].order, "emitted")
+            .expect("draw emitted");
+    let mut draw_wide = Constraints::new(5, &[("bx", solved["bx"] as i64)], metric::Native);
+    for d in &emitted_diffs {
+        draw_wide
+            .add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")
+            .expect("draw diff");
+    }
+    draw_wide
+        .solve()
+        .expect("Draw must accept the point Decide solved");
+}
+
+#[test]
+fn cross_held_skips_same_layer_group_when_each_pair_already_clears_on_its_own_side() {
+    // Object `a` has two fixed l1 footprints straddling object `b`'s fixed l1
+    // footprint horizontally with overlapping y ranges: `a_left` clears `b` on
+    // the left (70 >= 50) and `a_right` clears `b` on the right (70 >= 50). No
+    // single direction clears both pairs, yet every pair already meets spacing
+    // so `cross_held` must skip the group instead of forbidding coexistence.
+    let tech = synthetic_cross_layer_tech(50, 0);
+    let spaced = Asked::default();
+    let spacing = Spacing {
+        tech: &tech,
+        spaced: &spaced,
+    };
+    let mut constraints = Constraints::new(
+        5,
+        &[("alx", 0), ("arx", 300), ("bx", 150), ("y", 0)],
+        metric::Native,
+    );
+    let a_left = pad("a", "l1", "na", "alx", "y", 40, 40);
+    let a_right = pad("a", "l1", "na", "arx", "y", 40, 40);
+    let b_mid = pad("b", "l1", "nb", "bx", "y", 40, 40);
+    let a_shapes = vec![(a_left.clone(), false), (a_right.clone(), false)];
+    let b_shapes = vec![(b_mid.clone(), false)];
+    let a_boxes = precompute_boxes(&mut constraints, &a_shapes).expect("a boxes");
+    let b_boxes = precompute_boxes(&mut constraints, &b_shapes).expect("b boxes");
+    let clusters = Clusters::default();
+    let widths = PieceWidths::default();
+    let first = Side {
+        guard: "$alt.0",
+        site: "s1",
+        shapes: vec![(&a_left, false), (&a_right, false)],
+        boxes: &a_boxes,
+        clusters: &clusters,
+        widths: &widths,
+    };
+    let second = Side {
+        guard: "$alt.1",
+        site: "s2",
+        shapes: vec![(&b_mid, false)],
+        boxes: &b_boxes,
+        clusters: &clusters,
+        widths: &widths,
+    };
+    let mut out = Ordering::default();
+    cross_held(
+        &mut constraints,
+        &spacing,
+        &first,
+        &second,
+        &clusters,
+        &mut out,
+    )
+    .expect("cross_held");
+    assert!(
+        constraints.sums().is_empty(),
+        "already-clear straddling same-layer shapes must not forbid coexistence: {:?}",
+        constraints.sums()
+    );
+    assert!(out.taken.is_empty());
+}
+
 fn synthetic_arrayed_cut_tech() -> Tech {
     let pdk = Pdk {
         name: "synthetic".into(),

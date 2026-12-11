@@ -401,16 +401,58 @@ fn gap_of(
     Ok(gap)
 }
 
+/// The separation `graph_rows::order_differences` enforces between two
+/// footprints under an emitted `SpatialOrder` with `layers` (empty = unlayered,
+/// non-empty = same-layer only): `None` when Draw skips the pair (an unkept
+/// room pair or a layer mismatch against `layers`), else `Some(kept)` floored
+/// at one grid step (`graph_rows.rs:1577`).
+fn order_draw_gap(
+    spacing: &Spacing<'_>,
+    layers: &[String],
+    (a, a_room): (&Footprint, bool),
+    (b, b_room): (&Footprint, bool),
+    clusters: &[&Clusters],
+    widths: [&PieceWidths; 2],
+) -> Result<Option<i128>, Error> {
+    if (a_room || b_room) && (a.net == b.net || !spacing.spaced.room_kept(&a.net, &b.net)) {
+        return Ok(None);
+    }
+    if !layers.is_empty() && (a.layer != b.layer || !layers.contains(&a.layer)) {
+        return Ok(None);
+    }
+    let tech = spacing.tech;
+    let mut gap = i128::from(spacing::layer_space(tech, &a.layer, &b.layer)?);
+    if a.layer == b.layer && tech.is_conductor(&a.layer) {
+        for (f, piece) in [(a, widths[0]), (b, widths[1])] {
+            let width = piece.width(f);
+            if let Ok(width) = i64::try_from(width)
+                && width > 0
+            {
+                gap = gap.max(i128::from(tech.wide_space(&f.layer, width)?));
+            }
+        }
+    }
+    gap = gap.max(i128::from(spacings::least_distance(spacing.spaced, a, b)));
+    for c in clusters {
+        gap = gap.max(c.index().gap(a, b, None));
+    }
+    Ok(Some(gap.max(i128::from(tech.grid()))))
+}
+
 /// The pairs of `first`'s and `second`'s shapes, two orbits' alternatives',
 /// held apart where both are taken (`cross_held`), grouped by
 /// `(object_a, object_b)` and layer (matching `graph_rows::order_differences`
-/// in `draw_pass`): when every cross-layer pair is already separated by its own
-/// bounds, each same-layer group gets its own `[layer]` 4-way disjunction so
-/// pads, cuts, and end-pad rooms on one layer share one direction binary while
-/// distinct layers stay independent; if any cross-layer pair is not yet
-/// separated, one unlayered (`layers: []`) disjunction covers every interacting
-/// pair of `(object_a, object_b)` (the only `SpatialOrder` form that
-/// `graph_rows::order_gap` checks across distinct layers).
+/// in `draw_pass`):
+/// - A group is skipped whenever every clearance-requiring pair (`gap_of > 0`)
+///   already clears in at least one direction (matching `open_orders`).
+/// - When every cross-layer pair already clears, each remaining same-layer
+///   group gets its own `[layer]` 4-way disjunction so pads, cuts, and end-pad
+///   rooms on one layer share one direction binary while distinct layers stay
+///   independent.
+/// - If any cross-layer pair does not already clear, one unlayered
+///   (`layers: []`) disjunction is tested and enforced against Draw's exact
+///   pair set and grid-floored gaps (`order_draw_gap`), including zero-spacing
+///   pairs that `graph_rows::order_differences` holds at one grid step.
 pub fn cross_held<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     spacing: &Spacing<'_>,
@@ -422,29 +464,14 @@ pub fn cross_held<S: Solver + Clone>(
     let boxes_first = first.boxes;
     let boxes_second = second.boxes;
     let names = vec![first.site.to_string(), second.site.to_string()];
-    // Group shape pairs by `(obj_a, obj_b)`. A layer-scoped `SpatialOrder` in
-    // `graph_rows::order_gap` checks only same-layer pairs (`x == y &&
-    // order.contains(x)`), while an unlayered `SpatialOrder` (`layers: []`)
-    // checks all pairs across layers. Keep same-layer groups independent unless
-    // an unseparated cross-layer pair requires an unlayered order.
     type ShapeGap = (usize, usize, i128);
-    let mut by_pair: Ordered<(String, String), Vec<ShapeGap>> = Ordered::new();
-    for (i, &(a, a_room)) in first.shapes.iter().enumerate() {
-        for (j, &(b, b_room)) in second.shapes.iter().enumerate() {
-            let gap = gap_of(
-                spacing,
-                (a, a_room),
-                (b, b_room),
-                &[first.clusters, second.clusters, cross],
-                [first.widths, second.widths],
-            )?;
-            if gap == 0 {
-                continue;
-            }
-            by_pair
-                .setdefault((a.object().to_string(), b.object().to_string()), Vec::new)
-                .push((i, j, gap));
-        }
+    let mut first_by_obj: Ordered<&str, Vec<usize>> = Ordered::new();
+    for (i, &(a, _)) in first.shapes.iter().enumerate() {
+        first_by_obj.setdefault(a.object(), Vec::new).push(i);
+    }
+    let mut second_by_obj: Ordered<&str, Vec<usize>> = Ordered::new();
+    for (j, &(b, _)) in second.shapes.iter().enumerate() {
+        second_by_obj.setdefault(b.object(), Vec::new).push(j);
     }
     const DIRS: [(Direction, bool); 4] = [
         (Direction::LEFT_TO_RIGHT, true),
@@ -472,123 +499,160 @@ pub fn cross_held<S: Solver + Clone>(
         let (_, (low_least, _), _, (_, high_most)) = dir_edges(d, i, j);
         high_most.zip(low_least).is_none_or(|(h, l)| h - l >= gap)
     };
-    for ((obj_a, obj_b), all_pairs) in by_pair.iter() {
-        let mut same_layer: Ordered<String, Vec<ShapeGap>> = Ordered::new();
-        let mut cross_layer: Vec<ShapeGap> = Vec::new();
-        for &entry in all_pairs {
-            let la = &first.shapes[entry.0].0.layer;
-            let lb = &second.shapes[entry.1].0.layer;
-            if la == lb {
-                same_layer.setdefault(la.clone(), Vec::new).push(entry);
-            } else {
-                cross_layer.push(entry);
-            }
-        }
-        let needs_unlayered = cross_layer
-            .iter()
-            .any(|&(i, j, gap)| !(0..4).any(|d| pair_holds(d, i, j, gap)));
-        let groups: Vec<(Vec<String>, &[ShapeGap])> = if needs_unlayered {
-            vec![(Vec::new(), all_pairs.as_slice())]
-        } else {
-            same_layer
-                .iter()
-                .map(|(layer, pairs)| (vec![layer.clone()], pairs.as_slice()))
-                .collect()
-        };
-        for (layers, pairs) in groups {
-            if (0..4).any(|d| pairs.iter().all(|&(i, j, gap)| pair_holds(d, i, j, gap))) {
-                continue;
-            }
-            let open: Vec<usize> = (0..4)
-                .filter(|&d| pairs.iter().all(|&(i, j, gap)| pair_can(d, i, j, gap)))
-                .collect();
-            let what = if layers.is_empty() {
-                format!("{obj_a} and {obj_b}")
-            } else {
-                format!("{obj_a} and {obj_b} on {}", layers.join(", "))
-            };
-            if open.is_empty() {
-                constraints.add_row(row(
-                    vec![(first.guard.to_string(), 1), (second.guard.to_string(), 1)],
-                    0,
-                    Some(1),
-                    &format!("{what}: no order keeps them apart where both are drawn"),
-                    &names,
-                    "",
-                    "",
-                )?);
-                continue;
-            }
-            let guard = both(
-                constraints,
-                &mut out.boths,
-                first.guard,
-                second.guard,
-                &names,
-            )?;
-            let n = out.made;
-            out.made += 1;
-            let mut one: Vec<(String, i128)> = Vec::new();
-            for (k, &d_idx) in open.iter().enumerate() {
-                let (direction, forward) = DIRS[d_idx];
-                let z = if open.len() == 1 {
-                    guard.clone()
-                } else {
-                    format!("{OWN}order.{n}.{k}")
-                };
-                for &(i, j, gap) in pairs {
-                    if pair_holds(d_idx, i, j, gap) {
+    let clusters = [first.clusters, second.clusters, cross];
+    let widths = [first.widths, second.widths];
+    for (&obj_a, idxs_a) in first_by_obj.iter() {
+        for (&obj_b, idxs_b) in second_by_obj.iter() {
+            let mut same_layer: Ordered<String, Vec<ShapeGap>> = Ordered::new();
+            let mut cross_layer: Vec<ShapeGap> = Vec::new();
+            for &i in idxs_a {
+                for &j in idxs_b {
+                    let gap = gap_of(
+                        spacing,
+                        first.shapes[i],
+                        second.shapes[j],
+                        &clusters,
+                        widths,
+                    )?;
+                    if gap == 0 {
                         continue;
                     }
-                    let (low, _, high, _) = dir_edges(d_idx, i, j);
-                    let d = Wide::new(
-                        &low.variable,
-                        &high.variable,
-                        gap + low.offset - high.offset,
-                        &format!("{what}, {gap} nm apart"),
-                        &[obj_a.as_str(), obj_b.as_str()],
-                    );
-                    let (x, y, units) = constraints.unpinned(&d.before, &d.after, d.distance);
-                    let terms = diff_terms(&x, &y);
-                    constraints.add_row(
-                        row(terms, units, None, &d.reason, &d.names, "", "")?
-                            .with_enforcement(z.clone(), false),
-                    );
+                    let la = &first.shapes[i].0.layer;
+                    let lb = &second.shapes[j].0.layer;
+                    if la == lb {
+                        same_layer
+                            .setdefault(la.clone(), Vec::new)
+                            .push((i, j, gap));
+                    } else {
+                        cross_layer.push((i, j, gap));
+                    }
                 }
-                let items = if forward {
-                    vec![obj_a.clone(), obj_b.clone()]
-                } else {
-                    vec![obj_b.clone(), obj_a.clone()]
-                };
-                let mut guards = vec![first.guard.to_string(), second.guard.to_string()];
-                if open.len() > 1 {
-                    guards.push(z.clone());
-                    one.push((z, 1));
-                }
-                out.taken.push(Taken {
-                    guards,
-                    order: SpatialOrder {
-                        direction: EnumValue::from(direction),
-                        items,
-                        layers: layers.clone(),
-                        own: true,
-                        ..Default::default()
-                    },
-                });
             }
-            if one.len() > 1 {
-                out.ties
-                    .extend(one[1..].iter().rev().map(|(z, _)| z.clone()));
-                one.push((guard, -1));
-                constraints.add_row(row(
-                    one,
-                    0,
-                    Some(0),
-                    &format!("{what}: one order where both are drawn"),
+            if same_layer.is_empty() && cross_layer.is_empty() {
+                continue;
+            }
+            let needs_unlayered = cross_layer
+                .iter()
+                .any(|&(i, j, gap)| !(0..4).any(|d| pair_holds(d, i, j, gap)));
+            let candidate_layers: Vec<Vec<String>> = if needs_unlayered {
+                vec![Vec::new()]
+            } else {
+                same_layer
+                    .iter()
+                    .filter(|(_, req)| {
+                        req.iter()
+                            .any(|&(i, j, gap)| !(0..4).any(|d| pair_holds(d, i, j, gap)))
+                    })
+                    .map(|(layer, _)| vec![layer.clone()])
+                    .collect()
+            };
+            for layers in candidate_layers {
+                let mut enforced: Vec<ShapeGap> = Vec::new();
+                for &i in idxs_a {
+                    for &j in idxs_b {
+                        if let Some(kept) = order_draw_gap(
+                            spacing,
+                            &layers,
+                            first.shapes[i],
+                            second.shapes[j],
+                            &clusters,
+                            widths,
+                        )? {
+                            enforced.push((i, j, kept));
+                        }
+                    }
+                }
+                let open: Vec<usize> = (0..4)
+                    .filter(|&d| enforced.iter().all(|&(i, j, gap)| pair_can(d, i, j, gap)))
+                    .collect();
+                let what = if layers.is_empty() {
+                    format!("{obj_a} and {obj_b}")
+                } else {
+                    format!("{obj_a} and {obj_b} on {}", layers.join(", "))
+                };
+                if open.is_empty() {
+                    constraints.add_row(row(
+                        vec![(first.guard.to_string(), 1), (second.guard.to_string(), 1)],
+                        0,
+                        Some(1),
+                        &format!("{what}: no order keeps them apart where both are drawn"),
+                        &names,
+                        "",
+                        "",
+                    )?);
+                    continue;
+                }
+                let guard = both(
+                    constraints,
+                    &mut out.boths,
+                    first.guard,
+                    second.guard,
                     &names,
-                    "",
-                    "",
-                )?);
+                )?;
+                let n = out.made;
+                out.made += 1;
+                let mut one: Vec<(String, i128)> = Vec::new();
+                for (k, &d_idx) in open.iter().enumerate() {
+                    let (direction, forward) = DIRS[d_idx];
+                    let z = if open.len() == 1 {
+                        guard.clone()
+                    } else {
+                        format!("{OWN}order.{n}.{k}")
+                    };
+                    for &(i, j, gap) in &enforced {
+                        if pair_holds(d_idx, i, j, gap) {
+                            continue;
+                        }
+                        let (low, _, high, _) = dir_edges(d_idx, i, j);
+                        let d = Wide::new(
+                            &low.variable,
+                            &high.variable,
+                            gap + low.offset - high.offset,
+                            &format!("{what}, {gap} nm apart"),
+                            &[obj_a, obj_b],
+                        );
+                        let (x, y, units) = constraints.unpinned(&d.before, &d.after, d.distance);
+                        let terms = diff_terms(&x, &y);
+                        constraints.add_row(
+                            row(terms, units, None, &d.reason, &d.names, "", "")?
+                                .with_enforcement(z.clone(), false),
+                        );
+                    }
+                    let items = if forward {
+                        vec![obj_a.to_string(), obj_b.to_string()]
+                    } else {
+                        vec![obj_b.to_string(), obj_a.to_string()]
+                    };
+                    let mut guards = vec![first.guard.to_string(), second.guard.to_string()];
+                    if open.len() > 1 {
+                        guards.push(z.clone());
+                        one.push((z, 1));
+                    }
+                    out.taken.push(Taken {
+                        guards,
+                        order: SpatialOrder {
+                            direction: EnumValue::from(direction),
+                            items,
+                            layers: layers.clone(),
+                            own: true,
+                            ..Default::default()
+                        },
+                    });
+                }
+                if one.len() > 1 {
+                    out.ties
+                        .extend(one[1..].iter().rev().map(|(z, _)| z.clone()));
+                    one.push((guard, -1));
+                    constraints.add_row(row(
+                        one,
+                        0,
+                        Some(0),
+                        &format!("{what}: one order where both are drawn"),
+                        &names,
+                        "",
+                        "",
+                    )?);
+                }
             }
         }
     }
