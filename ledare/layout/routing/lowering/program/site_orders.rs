@@ -462,11 +462,12 @@ fn gap_of(
     Ok(gap)
 }
 
-/// The separation `graph_rows::order_differences` enforces between two
-/// footprints under an emitted `SpatialOrder` with `layers` (empty = unlayered,
-/// non-empty = same-layer only): `None` when Draw skips the pair (an unkept
-/// room pair or a layer mismatch against `layers`), else `Some(kept)` floored
-/// at one grid step (`graph_rows.rs:1577`).
+/// The separation `cross_held` enforces between two footprints under an
+/// emitted `SpatialOrder` with `layers` (empty = unlayered, non-empty =
+/// same-layer only): `None` when Draw skips the pair (an unkept room pair or a
+/// layer mismatch against `layers`), else `Some(kept)` combining Draw's
+/// `order_differences` floor (`graph_rows.rs:1577`) with Draw's physical
+/// `shapes_space` clearance (`proofs.rs:3928`) for unjoined pairs.
 fn order_draw_gap(
     spacing: &Spacing<'_>,
     layers: &[String],
@@ -482,7 +483,12 @@ fn order_draw_gap(
         return Ok(None);
     }
     let tech = spacing.tech;
-    let mut gap = i128::from(spacing::layer_space(tech, &a.layer, &b.layer)?);
+    let base_space = if a.net == b.net && !a.joins.is_disjoint(&b.joins) {
+        spacing::layer_space(tech, &a.layer, &b.layer)?
+    } else {
+        spacing::shapes_space(tech, &a.layer, &b.layer)?
+    };
+    let mut gap = i128::from(base_space);
     if a.layer == b.layer && tech.is_conductor(&a.layer) {
         for (f, piece) in [(a, widths[0]), (b, widths[1])] {
             let width = piece.width(f);
