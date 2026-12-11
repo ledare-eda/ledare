@@ -11,22 +11,30 @@
 //!
 //! What the program writes is in the directory's [`OUTPUT`], which it owns:
 //! ngspice's log and the Arrow files, each named in its record of what it
-//! wrote ([`RECORD`]) with the SHA-256 of what it wrote. A run removes the
-//! files that the record names, each only where it still holds what the
-//! record says, and refuses to run where the directory holds a file that
-//! the record doesn't name, where a file that it names has other contents,
-//! where the record names other than a plain file name, or where the
-//! directory is a link: the program deletes no file that it didn't write.
+//! wrote ([`RECORD`]) before the program creates it, as [`PENDING`], and
+//! with the SHA-256 of what it wrote once it is whole. A run removes the
+//! files that the record names, a pending one whatever it holds, as a run
+//! cut short leaves it, and any other only where it still holds what the
+//! record says; it refuses to run where the directory holds a file that the
+//! record doesn't name, where a file that it names has other contents, where
+//! the record names other than a plain file name, or where the directory is
+//! a link: the program deletes no file that it didn't write, and a run cut
+//! short leaves nothing that the next refuses.
+//!
+//! A run that a signal ends, SIGINT, SIGTERM or SIGHUP, as Ctrl-C or a
+//! shell's timeout sends, kills ngspice's process group first, which is
+//! ngspice's own and so not the terminal's.
 //!
 //! A raw file's version is its contents, never its metadata: each raw file
 //! is hashed before the run and after it. One of the same contents that
 //! ngspice doesn't state that it wrote (`ledare-status: write <file>`) the
 //! run didn't write, an earlier run's or one that the deck reads, and it
 //! isn't converted; one that it states that it wrote, the same as before,
-//! as an unedited deck's run again writes, is converted whole. One that grew, its first bytes the earlier contents, as
-//! ngspice's `appendwrite` writes, had the run's plots appended: those
-//! alone are converted, by their indexes in the file. Any other, new or
-//! rewritten, is converted whole.
+//! as an unedited deck's run again writes, is converted whole. One that
+//! grew, its first bytes the earlier contents, as ngspice's `appendwrite`
+//! writes, had the run's plots appended: those alone are converted, by
+//! their indexes in the file. Any other, new or rewritten, is converted
+//! whole.
 
 use std::collections::{BTreeMap, HashSet};
 use std::ffi::OsString;
@@ -35,6 +43,8 @@ use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
+use std::sync::Once;
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -52,6 +62,10 @@ pub const OUTPUT: &str = "out";
 /// program wrote, one a line: the SHA-256 of what it wrote, in hexadecimal,
 /// two spaces and its name.
 pub const RECORD: &str = ".written";
+
+/// What the record gives in place of a file's SHA-256 before the file is
+/// whole: a file that the next run removes whatever it holds.
+pub const PENDING: &str = "pending";
 
 /// The file, in [`OUTPUT`], that holds what ngspice wrote, its output and
 /// its errors.
@@ -204,8 +218,8 @@ fn plain(name: &str) -> bool {
 }
 
 /// The program's record in `output` of what it wrote, each file's name and
-/// its contents' SHA-256; refused where a line isn't a hash and a plain
-/// file's name.
+/// its contents' SHA-256, or [`PENDING`]; refused where a line isn't a hash,
+/// or pending, and a plain file's name.
 fn recorded(output: &Path) -> io::Result<Vec<(String, String)>> {
     let text = match fs::read_to_string(output.join(RECORD)) {
         Ok(text) => text,
@@ -215,11 +229,11 @@ fn recorded(output: &Path) -> io::Result<Vec<(String, String)>> {
     let mut entries = Vec::new();
     for line in text.lines() {
         let entry = line.split_once("  ").filter(|(hash, name)| {
-            hash.len() == 64
+            let hashed = hash.len() == 64
                 && hash
                     .chars()
-                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
-                && plain(name)
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase());
+            (hashed || *hash == PENDING) && plain(name)
         });
         let Some((hash, name)) = entry else {
             return Err(io::Error::other(format!(
@@ -277,6 +291,9 @@ fn emptied(output: &Path) -> io::Result<()> {
         match fs::symlink_metadata(&path) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
             Err(error) => return Err(error),
+            Ok(metadata) if metadata.file_type().is_dir() => changed.push(name.clone()),
+            // A file of a run cut short, which it wrote whatever it holds.
+            Ok(_) if hash == PENDING => {}
             Ok(metadata) if !metadata.file_type().is_file() => changed.push(name.clone()),
             Ok(_) => {
                 if sha256(&fs::read(&path)?) != *hash {
@@ -287,8 +304,7 @@ fn emptied(output: &Path) -> io::Result<()> {
     }
     if !changed.is_empty() {
         return Err(io::Error::other(format!(
-            "{} holds {}, which isn't what the program wrote there: move it out of {} \
-             (a run cut short leaves its {LOG} so)",
+            "{} holds {}, which isn't what the program wrote there: move it out of {}",
             output.display(),
             changed.join(", "),
             output.display()
@@ -314,6 +330,62 @@ fn record(output: &Path, written: &[(String, String)]) -> io::Result<()> {
         .map(|(name, hash)| format!("{hash}  {name}\n"))
         .collect();
     fs::write(output.join(RECORD), text)
+}
+
+/// The process group of the ngspice that a run waits for, which a signal
+/// that ends the program kills first ([`on_signal`]); 0 where none.
+static GROUP: AtomicI32 = AtomicI32::new(0);
+
+/// Kills ngspice's group, where a run waits for one, and ends the program
+/// as `signal` would have.
+extern "C" fn on_signal(signal: libc::c_int) {
+    let group = GROUP.load(Ordering::SeqCst);
+    // SAFETY: `kill`, `signal` and `raise` are async-signal-safe, and the
+    // group is ngspice's, not yet reaped.
+    unsafe {
+        if group > 0 {
+            libc::kill(-group, libc::SIGKILL);
+        }
+        libc::signal(signal, libc::SIG_DFL);
+        libc::raise(signal);
+    }
+}
+
+/// Has a signal that ends the program, as Ctrl-C or a shell's timeout
+/// sends, kill ngspice's group first, which isn't the terminal's.
+fn kill_ngspice_on_signals() {
+    static INSTALLED: Once = Once::new();
+    INSTALLED.call_once(|| {
+        let handler = on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t;
+        for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+            // SAFETY: `on_signal` calls async-signal-safe functions alone.
+            unsafe { libc::signal(signal, handler) };
+        }
+    });
+}
+
+/// How `child`, ngspice, ended: its exit status, or none where it ran past
+/// `deadline` and was killed with its group; a signal that ends the program
+/// meanwhile kills its group first ([`GROUP`]).
+fn ended_with(child: &mut Child, deadline: Option<Duration>) -> io::Result<Option<ExitStatus>> {
+    kill_ngspice_on_signals();
+    GROUP.store(
+        libc::pid_t::try_from(child.id()).unwrap_or(0),
+        Ordering::SeqCst,
+    );
+    let end = deadline.map(|deadline| Instant::now() + deadline);
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        if let Some(end) = end
+            && Instant::now() >= end
+        {
+            killed(child)?;
+            return Ok(None);
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 /// `child`, ngspice in a group of its own, killed with every process of its
@@ -344,10 +416,9 @@ pub fn run(ngspice: &Ngspice, directory: &Path, deadline: Option<Duration>) -> i
     let output = directory.join(OUTPUT);
     emptied(&output)?;
     let before = snapshots(directory)?;
-    // The log, empty until ngspice writes it, recorded as such, so that a
-    // run cut short leaves a log whose contents the next run refuses to
-    // remove unasked.
-    let mut written = vec![(LOG.to_string(), sha256(b""))];
+    // The log, pending until ngspice ends, so that the next run removes the
+    // log of a run cut short whatever it holds.
+    let mut written = vec![(LOG.to_string(), PENDING.to_string())];
     record(&output, &written)?;
     let log = File::create(output.join(LOG))?;
     let mut child = Command::new(&ngspice.program)
@@ -365,19 +436,9 @@ pub fn run(ngspice: &Ngspice, directory: &Path, deadline: Option<Duration>) -> i
         // command's processes with it.
         .process_group(0)
         .spawn()?;
-    let end = deadline.map(|deadline| Instant::now() + deadline);
-    let status = loop {
-        if let Some(status) = child.try_wait()? {
-            break Some(status);
-        }
-        if let Some(end) = end
-            && Instant::now() >= end
-        {
-            killed(&mut child)?;
-            break None;
-        }
-        thread::sleep(Duration::from_millis(10));
-    };
+    let ended = ended_with(&mut child, deadline);
+    GROUP.store(0, Ordering::SeqCst);
+    let status = ended?;
     let logged = fs::read(output.join(LOG))?;
     written[0].1 = sha256(&logged);
     record(&output, &written)?;
@@ -412,12 +473,21 @@ pub fn run(ngspice: &Ngspice, directory: &Path, deadline: Option<Duration>) -> i
             }
             Change::Written => 0,
         };
-        let mut wrote = |arrow: &str| -> Result<(), String> {
-            let hash = sha256(&fs::read(output.join(arrow)).map_err(|e| e.to_string())?);
-            written.push((arrow.to_string(), hash));
+        // Each Arrow file is recorded pending before it is created, and
+        // with its hash once it is whole.
+        let mut note = |arrow: &str, whole: bool| -> Result<(), String> {
+            let hash = if whole {
+                sha256(&fs::read(output.join(arrow)).map_err(|e| e.to_string())?)
+            } else {
+                PENDING.to_string()
+            };
+            match written.iter_mut().find(|(name, _)| name == arrow) {
+                Some(entry) => entry.1 = hash,
+                None => written.push((arrow.to_string(), hash)),
+            }
             record(&output, &written).map_err(|error| error.to_string())
         };
-        let (files, problem) = raw::convert(&name, &data, from, &output, &mut taken, &mut wrote);
+        let (files, problem) = raw::convert(&name, &data, from, &output, &mut taken, &mut note);
         converted.extend(files);
         unconverted.extend(problem);
     }

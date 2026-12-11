@@ -520,11 +520,20 @@ that the record names, an earlier run's, and no other. It refuses to run, and
 removes nothing, where `out/` holds a file that no run wrote, where a file that
 the record names no longer holds what the program wrote, as your own file put
 there under one of its names, where the record names anything but a plain file
-name in `out/`, or where `out` is a link: move your own files elsewhere. A run
-cut short leaves a log that the record doesn't match, which the next run names
-for you to remove. It removes no file outside `out/`, so an earlier run's raw
-and Arrow files that you keep beside the deck, as `reference.raw` for the deck
-to `load`, stay as they are.
+name in `out/`, or where `out` is a link: move your own files elsewhere. Each
+file is recorded as pending before the program creates it, and its hash only
+once it is whole, so a run cut short, by Ctrl-C, a shell's timeout or `kill`,
+leaves nothing that the next run refuses: it removes a pending file whatever it
+holds. It removes no file outside `out/`, so an earlier run's raw and Arrow
+files that you keep beside the deck, as `reference.raw` for the deck to `load`,
+stay as they are.
+
+A run that SIGINT, SIGTERM or SIGHUP ends, as Ctrl-C and a shell's timeout send,
+kills ngspice and every process that it started first. ngspice runs in a process
+group of its own, which a terminal's Ctrl-C doesn't reach, so that `--timeout-s`
+can kill it whole. SIGKILL ends the program alone, and leaves ngspice to finish:
+prefer `--timeout-s`, or a timeout that sends SIGTERM first, such as
+`timeout -k 10 600`.
 
 A raw file's version is its contents, not its time or size: the program hashes
 each `*.raw` file in the directory, whatever its name, before the run and after

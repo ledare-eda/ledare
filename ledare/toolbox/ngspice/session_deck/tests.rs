@@ -192,7 +192,7 @@ fn convert(
     written: &mut HashSet<String>,
 ) -> (Vec<raw::Converted>, Option<String>) {
     let data = fs::read(directory.join(name)).unwrap();
-    raw::convert(name, &data, 0, directory, written, &mut |_| Ok(()))
+    raw::convert(name, &data, 0, directory, written, &mut |_, _| Ok(()))
 }
 
 #[test]
@@ -400,13 +400,21 @@ fn of_a_raw_file_appended_to_only_the_plots_after_the_earlier_ones_are_converted
         2,
         &directory,
         &mut HashSet::new(),
-        &mut |arrow| {
-            seen.push(arrow.to_string());
+        &mut |arrow, whole| {
+            // Told before the file exists, and once it is whole.
+            assert_eq!(directory.join(arrow).exists(), whole);
+            seen.push((arrow.to_string(), whole));
             Ok(())
         },
     );
     assert_eq!(problem, None);
-    assert_eq!(seen, ["combined.2.arrow"]);
+    assert_eq!(
+        seen,
+        [
+            ("combined.2.arrow".to_string(), false),
+            ("combined.2.arrow".to_string(), true)
+        ]
+    );
     assert_eq!(converted.len(), 1);
     assert_eq!(
         read_back(&directory.join("combined.2.arrow"), SOURCE_KEY).1,
@@ -419,7 +427,7 @@ fn of_a_raw_file_appended_to_only_the_plots_after_the_earlier_ones_are_converted
         3,
         &directory,
         &mut HashSet::new(),
-        &mut |_| Ok(()),
+        &mut |_, _| Ok(()),
     );
     assert_eq!(
         problem.as_deref(),
@@ -671,6 +679,15 @@ fn a_run_removes_from_its_output_only_what_it_wrote_there_unchanged() {
         b"mine"
     );
     assert!(directory.join(OUTPUT).join("op.arrow").is_file());
+    // A file of a run cut short, recorded pending, whatever it holds now.
+    let directory = ready("record_pending");
+    let record = directory.join(OUTPUT).join(".written");
+    let mut text = fs::read_to_string(&record).unwrap();
+    text.push_str("pending  half.arrow\n");
+    fs::write(&record, text).unwrap();
+    fs::write(directory.join(OUTPUT).join("half.arrow"), b"half written").unwrap();
+    run(&ngspice, &directory, None).unwrap();
+    assert!(!directory.join(OUTPUT).join("half.arrow").exists());
     // A file of yours under the name of one that it wrote.
     let directory = ready("record_replaced");
     fs::write(directory.join(OUTPUT).join("op.arrow"), b"mine").unwrap();
@@ -690,6 +707,96 @@ fn a_run_removes_from_its_output_only_what_it_wrote_there_unchanged() {
     std::os::unix::fs::symlink(&elsewhere, directory.join(OUTPUT)).unwrap();
     refused(&directory, "is a link or a file");
     assert_eq!(fs::read(elsewhere.join("mine.arrow")).unwrap(), b"mine");
+}
+
+/// The variable that has [`interrupted_run`] run, naming its directory and
+/// its stand-in's, `<directory>:<bin>`.
+const INTERRUPTED: &str = "SESSION_DECK_INTERRUPTED";
+
+/// A run of a stand-in for ngspice that writes its pid, a raw file and its
+/// log, says that it is ready, and never ends: the program that
+/// [`a_run_cut_short_by_a_signal_leaves_nothing_that_the_next_refuses`]
+/// kills, run by the test's own binary.
+#[test]
+#[ignore = "the process that the signal test kills, not a test of its own"]
+fn interrupted_run() {
+    let Some(given) = std::env::var_os(INTERRUPTED) else {
+        return;
+    };
+    let given = given.to_string_lossy().into_owned();
+    let (directory, bin) = given.split_once(':').unwrap();
+    let plot = binary_plot("Operating Point", false, &[("v(a)", "voltage")], &[1.0]);
+    fs::write(Path::new(bin).join("plot.raw"), plot).unwrap();
+    let ngspice = stand_in(
+        Path::new(bin),
+        &format!(
+            "echo $$ > ngspice.pid\necho 'ledare-status: op started' >&2\n\
+             cp '{bin}/plot.raw' ./partial.raw\n: > ready\nexec sleep 600"
+        ),
+    );
+    let _ = run(&ngspice, Path::new(directory), None);
+}
+
+#[test]
+fn a_run_cut_short_by_a_signal_leaves_nothing_that_the_next_refuses() {
+    for (signal, name) in [(libc::SIGINT, "sigint"), (libc::SIGKILL, "sigkill")] {
+        let directory = scratch(&format!("cut_{name}"));
+        let bin = scratch(&format!("cut_{name}_bin"));
+        fs::write(directory.join("deck.cir"), "a deck\n.end\n").unwrap();
+        let mut program = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tests::interrupted_run",
+                "--ignored",
+                "--test-threads=1",
+            ])
+            .env(
+                INTERRUPTED,
+                format!("{}:{}", directory.display(), bin.display()),
+            )
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let begun = Instant::now();
+        while !directory.join("ready").exists() {
+            assert!(
+                begun.elapsed() < Duration::from_secs(30),
+                "the run never got ready"
+            );
+            thread::sleep(Duration::from_millis(10));
+        }
+        let pid = libc::pid_t::try_from(program.id()).unwrap();
+        // SAFETY: the test's own child, not yet reaped.
+        unsafe { libc::kill(pid, signal) };
+        program.wait().unwrap();
+        let ngspice: libc::pid_t = fs::read_to_string(directory.join("ngspice.pid"))
+            .unwrap()
+            .trim()
+            .parse()
+            .unwrap();
+        if signal == libc::SIGINT {
+            // The program killed ngspice's group before it ended.
+            assert!(gone(ngspice), "{name}: ngspice {ngspice} lives on");
+        } else {
+            // SIGKILL leaves the program no chance; the test cleans up.
+            // SAFETY: the stand-in's group, which it leads.
+            unsafe { libc::kill(-ngspice, libc::SIGKILL) };
+        }
+        let log = directory.join(OUTPUT).join("ngspice.log");
+        assert!(
+            fs::read_to_string(&log).unwrap().contains("op started"),
+            "{name}"
+        );
+        // The next run proceeds, and replaces the log of the one cut short.
+        let next = stand_in(&bin, "echo 'ledare-status: tran started' >&2");
+        let ran = run(&next, &directory, None).unwrap();
+        assert_eq!(ran.statements, ["ledare-status: tran started"], "{name}");
+        assert!(
+            !fs::read_to_string(&log).unwrap().contains("op started"),
+            "{name}"
+        );
+    }
 }
 
 #[test]

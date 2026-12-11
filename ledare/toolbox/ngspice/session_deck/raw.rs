@@ -277,7 +277,9 @@ pub fn arrow_name(stem: &str, index: usize, numbered: bool) -> String {
 /// Writes each plot of the raw file `name`, whose contents are `data`, from
 /// its plot `from` on, the plots before it an earlier run's, that reads as
 /// an Arrow file in `output` ([`arrow_name`]), none of a name that `written`
-/// holds, which it adds each that it writes to, telling `wrote` of each; and
+/// holds, which it adds each that it writes to, telling `note` of each
+/// before it creates the file (`false`) and after it wrote it whole
+/// (`true`); and
 /// says why a plot wasn't written, the file not read whole, or no plot read
 /// at all, where one wasn't.
 pub fn convert(
@@ -286,7 +288,7 @@ pub fn convert(
     from: usize,
     output: &Path,
     written: &mut HashSet<String>,
-    wrote: &mut dyn FnMut(&str) -> Result<(), String>,
+    note: &mut dyn FnMut(&str, bool) -> Result<(), String>,
 ) -> (Vec<Converted>, Option<String>) {
     let (plots, unread) = read(data);
     let numbered = plots.len() != 1 || unread.is_some() || from > 0;
@@ -310,7 +312,10 @@ pub fn convert(
             continue;
         }
         let path = output.join(&arrow);
-        match write(found, &format!("{name}, plot {index}"), &path).and_then(|()| wrote(&arrow)) {
+        let wrote = note(&arrow, false)
+            .and_then(|()| write(found, &format!("{name}, plot {index}"), &path))
+            .and_then(|()| note(&arrow, true));
+        match wrote {
             Ok(()) => {
                 written.insert(arrow.clone());
                 converted.push(Converted {
