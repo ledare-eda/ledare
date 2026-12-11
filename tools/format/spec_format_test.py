@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Exercise the formatter of benches and specs as data in a disposable repo:
-it formats .bench and .spec files, leaves one that doesn't read as it is,
-failing either mode, and Ruff's formatter leaves them alone. The discovery
+"""Exercise the formatter of benches, specs and looks as data in a disposable
+repo: it formats .bench, .spec and .look files, leaves one that doesn't read
+as it is, failing either mode, and Ruff's formatter leaves them alone. The discovery
 that it shares with the textproto formatter is textproto_format_test's."""
 
 import os
@@ -43,6 +43,21 @@ _SPEC_FORMATTED = """spec(
     tests = {
         "t": test(
             expect = [at_most(1, q("1 V") + q("2 V"), label = "l")],
+        ),
+    },
+)
+"""
+
+
+_LOOK = """look(queries={"t":query(test='t',where=corners( 'ss' ),columns=[v( "out" )])})
+"""
+
+_LOOK_FORMATTED = """look(
+    queries = {
+        "t": query(
+            test = "t",
+            where = corners("ss"),
+            columns = [v("out")],
         ),
     },
 )
@@ -89,20 +104,25 @@ class SpecFormatTest(unittest.TestCase):
     def test_check_and_fix(self) -> None:
         bench = self.root / "block.bench"
         spec = self.root / "block.spec"
+        look = self.root / "block.look"
         bench.write_text(_BENCH)
         spec.write_text(_SPEC)
+        look.write_text(_LOOK)
         (self.root / "other.txtpb").write_text(_SPEC)
         result = self._run("check")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("block.bench (formatted)", result.stdout)
         self.assertIn("block.spec (formatted)", result.stdout)
+        self.assertIn("block.look (formatted)", result.stdout)
         self.assertEqual(bench.read_text(), _BENCH)
         self.assertEqual(spec.read_text(), _SPEC)
+        self.assertEqual(look.read_text(), _LOOK)
 
         result = self._run("fix")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(bench.read_text(), _BENCH_FORMATTED)
         self.assertEqual(spec.read_text(), _SPEC_FORMATTED)
+        self.assertEqual(look.read_text(), _LOOK_FORMATTED)
         self.assertEqual((self.root / "other.txtpb").read_text(), _SPEC)
         self.assertEqual(self._run("check").returncode, 0)
 

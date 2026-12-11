@@ -227,7 +227,7 @@ fn rendered(diagnostics: &[Diagnostic], bench: &str, spec: &str) -> Vec<String> 
         .map(|diagnostic| {
             let (path, text) = match diagnostic.file {
                 File::Bench => ("bench", bench),
-                File::Spec => ("spec", spec),
+                File::Spec | File::Look => ("spec", spec),
             };
             let rendered = diagnostic.render(path, text);
             rendered.lines().next().expect("a line").to_string()

@@ -40,8 +40,10 @@ _actions = aspect(
 )
 
 # The mnemonics of a layout's actions (ledare/layout/layout.bzl), of its
-# checks' and of the checks that read its cells.
-_LAYOUT_MNEMONICS = [
+# checks' and of the checks that read its cells, which a look's check's test
+# holds the files that its check reads to be made by none of
+# (ledare/tests/look_test/look_test.bzl).
+LAYOUT_MNEMONICS = [
     "DrcCheck",
     "LedareDrc",
     "LedareDrcAdapt",
@@ -89,7 +91,7 @@ def _no_layout_actions_impl(ctx):
         mnemonic, _, owner = entry.partition("|")
         mnemonics[mnemonic] = True
         label = Label(owner)
-        if mnemonic in _LAYOUT_MNEMONICS or mnemonic in ctx.attr.refused or mnemonic.startswith("LedareSubcells"):
+        if mnemonic in LAYOUT_MNEMONICS or mnemonic in ctx.attr.refused or mnemonic.startswith("LedareSubcells"):
             refused.append(entry)
         elif label.package == ctx.label.package and [suffix for suffix in _LAYOUT_SUFFIXES if label.name.endswith(suffix) and not label.name.endswith("_circuit" + suffix)]:
             refused.append(entry)

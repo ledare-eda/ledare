@@ -1,0 +1,287 @@
+// SPDX-FileCopyrightText: Lumiary AB
+// SPDX-License-Identifier: GPL-3.0-only
+
+//! A look's structure (proposals/looks.md, step 3), which the checker holds
+//! a look's model to before it checks its meaning, as it holds a bench's and
+//! a spec's (structure.rs, of which this module is a child): each query of
+//! one source, with the keywords that its source takes; each name of its
+//! kind and once; and each part one that a file could write, so that a
+//! model and a file are refused alike.
+
+use super::Structure;
+use crate::diagnostic::{Diagnostic, File};
+use crate::model::{Argument, Conditions, Look, Place, Query, query, simulated};
+use crate::names::{self, Key, LEAST_SAMPLES};
+use crate::print;
+use crate::read::{COMPUTED, bare, column_name, named_refusal, simulated_name};
+
+/// The words of a query's `simulate`, which a measure written whole names no
+/// type by, as a file reads each as itself.
+const SIMULATE_WORDS: &[&str] = &["altered", "bench", "gradients", "monte_carlo"];
+
+/// Every fault of `look`'s structure.
+pub fn look(look: &Look) -> Vec<Diagnostic> {
+    let mut structure = Structure {
+        file: File::Look,
+        diagnostics: Vec::new(),
+    };
+    structure.formulas(&look.formulas, true);
+    if look.queries.is_empty() {
+        structure.error(
+            &Place::default(),
+            "a look has one query or more, as queries = {\"slow\": query(test = \"decisions\", ...)}",
+        );
+    }
+    structure.keys(
+        "queries",
+        Some(Key::Name),
+        true,
+        look.queries.iter().map(|q| (q.name.as_str(), &*q.place)),
+    );
+    for asked in &look.queries {
+        structure.query(asked);
+    }
+    structure.canonical(print::faults_look(look));
+    structure.diagnostics
+}
+
+impl Structure {
+    fn query(&mut self, asked: &Query) {
+        let place = &asked.place;
+        let name = &asked.name;
+        self.doc(place, &asked.doc);
+        let source = match &asked.source {
+            Some(query::Source::Test(_)) => "test",
+            Some(query::Source::Activity(_)) => "activity",
+            Some(query::Source::Simulate(_)) => "simulate",
+            None => {
+                self.error(
+                    place,
+                    format!(
+                        "query {name} states its source, one of test = \"...\", activity = \"...\" or simulate = [...]"
+                    ),
+                );
+                ""
+            }
+        };
+        if asked.r#where.is_set() && source == "simulate" {
+            self.error(
+                place,
+                format!("query {name} simulates, and where chooses among the calls of a test or an activity: plan its calls at conditions"),
+            );
+        }
+        if asked.conditions.is_set() && matches!(source, "test" | "activity") {
+            self.error(
+                place,
+                format!("query {name} reads a {source}, and conditions plan the calls of a query that simulates: choose among its calls with where"),
+            );
+        }
+        if asked.measure.is_set() && source != "test" {
+            self.error(
+                place,
+                format!("query {name} isn't of a test, whose measures measure keeps one of"),
+            );
+        }
+        for (keyword, found) in [
+            ("where", asked.r#where.as_option()),
+            ("conditions", asked.conditions.as_option()),
+        ] {
+            if let Some(found) = found {
+                self.conditions(place, keyword, found);
+            }
+        }
+        let mut columns: Vec<String> = Vec::new();
+        for column in &asked.columns {
+            match column.value.as_option() {
+                None => self.error(place, format!("a column of query {name} has no value")),
+                Some(value) => {
+                    let at = value.place.as_option().unwrap_or(place);
+                    match bare(value) {
+                        None => self.error(at, COMPUTED),
+                        // Named by its vector, once among its query's columns.
+                        Some(term) => {
+                            let named = column_name(&term);
+                            if columns.contains(&named) {
+                                self.error(at, names::twice("columns", &named));
+                            }
+                            columns.push(named);
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(window) = asked.window.as_option()
+            && (window.start.is_unset() || window.stop.is_unset())
+        {
+            self.error(
+                &window.place,
+                "a window states its start and its stop, as window = (period, 2 * period)",
+            );
+        }
+        if let Some(seeds) = asked.seeds.as_option() {
+            if seeds.values.is_empty() {
+                self.error(
+                    &seeds.place,
+                    "seeds keeps one sample or more, as seeds = [17]: unset it to keep every one",
+                );
+            }
+            let mut seen: Vec<u32> = Vec::new();
+            for seed in &seeds.values {
+                if *seed == 0 {
+                    self.error(
+                        &seeds.place,
+                        "a seed is a sample's number, a whole number from 1, as 17",
+                    );
+                } else if seen.contains(seed) {
+                    self.error(&seeds.place, names::twice("seeds", &seed.to_string()));
+                }
+                seen.push(*seed);
+            }
+        }
+        let mut seen: Vec<&str> = Vec::new();
+        for found in &asked.named {
+            if let Some(why) = named_refusal(&found.name) {
+                self.error(&found.place, why);
+            } else if seen.contains(&found.name.as_str()) {
+                self.error(&found.place, names::twice("named", &found.name));
+            }
+            seen.push(&found.name);
+        }
+        if let Some(query::Source::Simulate(planned)) = &asked.source {
+            if planned.measures.is_empty() {
+                self.error(
+                    &planned.place,
+                    "simulate lists one measure or more, as [bench().decisions]",
+                );
+            }
+            let mut known: Vec<&str> = Vec::new();
+            for measure in &planned.measures {
+                let at = &measure.place;
+                if !measure.name.is_empty()
+                    && let Some(why) = names::refusal(&measure.name, "measures", Key::Name, false)
+                {
+                    self.error(at, why);
+                }
+                let labelled = !measure.name.is_empty();
+                match &measure.measure {
+                    None => self.error(at, "a measure of simulate has no instance"),
+                    Some(simulated::Measure::Instance(found)) => {
+                        self.identifier(&found.place, &found.name);
+                    }
+                    Some(simulated::Measure::Altered(found)) => {
+                        if !labelled {
+                            self.error(
+                                at,
+                                "altered(...) is labelled with the name that its calls are known by, as top := altered(...)",
+                            );
+                        }
+                        self.identifier(&found.instance.place, &found.instance.name);
+                        self.arguments(&found.arguments);
+                        self.keywords_of_the_format(&found.arguments);
+                        self.keywords(
+                            found
+                                .fixture
+                                .iter()
+                                .map(|binding| (binding.name.as_str(), &*binding.place)),
+                        );
+                        for binding in &found.fixture {
+                            if binding.value.is_unset() {
+                                self.error(
+                                    &binding.place,
+                                    format!("{} has no value", binding.name),
+                                );
+                            }
+                        }
+                        self.over_condition(found.at.as_option());
+                        if found.arguments.is_empty()
+                            && found.fixture.is_empty()
+                            && found.at.is_unset()
+                        {
+                            self.error(
+                                &found.place,
+                                "altered(...) replaces one parameter or more: measure the bench's instance alone as the bench does",
+                            );
+                        }
+                    }
+                    Some(simulated::Measure::Written(found)) => {
+                        if !labelled {
+                            self.error(
+                                at,
+                                "an instance written whole is labelled with the name that its calls are known by, as own := amplifier_offset(...)",
+                            );
+                        }
+                        if !found.name.is_empty() {
+                            self.error(
+                                at,
+                                "an instance written whole in simulate is named by its label: unset its name",
+                            );
+                        }
+                        self.doc(&found.place, &found.doc);
+                        self.identifier(&found.r#type.place, &found.r#type.name);
+                        if SIMULATE_WORDS.contains(&found.r#type.name.as_str()) {
+                            self.error(
+                                &found.r#type.place,
+                                format!(
+                                    "{} is a word of simulate's, which names no type",
+                                    found.r#type.name
+                                ),
+                            );
+                        }
+                        self.arguments(&found.arguments);
+                        self.keywords_of_the_format(&found.arguments);
+                        self.fixture_use(&found.fixture);
+                        self.over_condition(found.at.as_option());
+                    }
+                }
+                if let Some(samples) = measure.monte_carlo.as_option()
+                    && samples.samples < LEAST_SAMPLES
+                {
+                    self.error(
+                        &samples.place,
+                        format!(
+                            "samples is a whole number of samples, at least {LEAST_SAMPLES}, as 30"
+                        ),
+                    );
+                }
+                let known_as = simulated_name(measure);
+                if !known_as.is_empty() {
+                    if known.contains(&known_as) {
+                        self.error(at, names::twice("simulate", known_as));
+                    }
+                    known.push(known_as);
+                }
+            }
+        }
+    }
+
+    /// That no argument of `arguments`, an instance's that a look alters or
+    /// writes whole, is named as the format's keywords of an instance are,
+    /// `at` and `doc`, as a file would read it as one.
+    fn keywords_of_the_format(&mut self, arguments: &[Argument]) {
+        for argument in arguments {
+            if [names::AT, names::DOC].contains(&argument.name.as_str()) {
+                self.error(
+                    &argument.place,
+                    format!(
+                        "{} is a keyword of the format's, which no type's parameter is named",
+                        argument.name
+                    ),
+                );
+            }
+        }
+    }
+
+    /// That `found`, a query's `keyword`, `where` or `conditions`, at
+    /// `place`, is a sum that a file writes: of one axis or more, as one of
+    /// none would print as none.
+    fn conditions(&mut self, place: &Place, keyword: &str, found: &Conditions) {
+        if found.axes.is_empty() && found.added.is_empty() {
+            self.error(
+                place,
+                format!("{keyword} states conditions, one axis or more: unset it to state none"),
+            );
+            return;
+        }
+        self.sum(place, &found.axes, &found.added);
+    }
+}

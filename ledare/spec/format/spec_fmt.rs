@@ -1,20 +1,20 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Formats a bench or a spec file: reads it from stdin and writes its
-//! canonical text to stdout, or its diagnostics to stderr and exits 1. It
-//! reads the text's shape alone ([`spec_format::format`]), as it knows no
+//! Formats a bench, a spec or a look file: reads it from stdin and writes
+//! its canonical text to stdout, or its diagnostics to stderr and exits 1.
+//! It reads the text's shape alone ([`spec_format::format`]), as it knows no
 //! block's schema; `--name`'s suffix says which kind of file it is.
 //!
-//! `spec_fmt --name=PATH < in > out`: `PATH`, which ends in `.bench` or
-//! `.spec`, names the text in the diagnostics.
+//! `spec_fmt --name=PATH < in > out`: `PATH`, which ends in `.bench`,
+//! `.spec` or `.look`, names the text in the diagnostics.
 
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
 use spec_format::File;
 
-const USAGE: &str = "usage: spec_fmt --name=PATH.bench|PATH.spec < in > out";
+const USAGE: &str = "usage: spec_fmt --name=PATH.bench|PATH.spec|PATH.look < in > out";
 
 fn main() -> ExitCode {
     let mut name = None;
@@ -35,8 +35,10 @@ fn main() -> ExitCode {
         File::Bench
     } else if name.ends_with(".spec") {
         File::Spec
+    } else if name.ends_with(".look") {
+        File::Look
     } else {
-        eprintln!("{name}: neither a bench (.bench) nor a spec (.spec); {USAGE}");
+        eprintln!("{name}: neither a bench (.bench), a spec (.spec) nor a look (.look); {USAGE}");
         return ExitCode::from(2);
     };
     let mut text = String::new();

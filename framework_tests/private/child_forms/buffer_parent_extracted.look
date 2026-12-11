@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "low": query(
+            test = "mid_probe",
+            where = corners("ss"),
+            measure = "low",
+            columns = [v("out"), v("DUT/XBUF/mid")],
+            doc = "The buffer's output and its first stage's at ss, its input low.",
+        ),
+    },
+)

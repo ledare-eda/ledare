@@ -45,8 +45,10 @@ pub struct Block {
 }
 
 /// A check's bench and spec, checked, each file's formulas converted or
-/// expanded, with what it reads of its block, and its messages decoded by
-/// the descriptors of the block's and the types', which `pool` holds.
+/// expanded, with what it reads of its block, its messages decoded by the
+/// descriptors of the block's and the types', which `pool` holds, and the
+/// schema that they were checked against, which a look's check reads too
+/// (ledare/spec/look).
 pub struct Loaded {
     pub bench: Bench,
     pub spec: Spec,
@@ -60,6 +62,7 @@ pub struct Loaded {
     pub messages: Messages,
     /// The unit that the checker types each expectation's limit in.
     pub typed: TypedLimits,
+    pub schema: Schema,
 }
 
 /// Every diagnostic, rendered as a reader of `bench` and `spec` finds it.
@@ -69,6 +72,8 @@ fn rendered(diagnostics: &[Diagnostic], bench: Text, spec: Text) -> Vec<String> 
         .map(|diagnostic| match diagnostic.file {
             File::Bench => diagnostic.render(bench.path, bench.text),
             File::Spec => diagnostic.render(spec.path, spec.text),
+            // A check of a bench and a spec reads no look.
+            File::Look => diagnostic.render("look", ""),
         })
         .collect()
 }
@@ -164,6 +169,7 @@ pub fn loaded(bench: Text, spec: Text, block: Block) -> Result<Loaded, Vec<Strin
         pool,
         messages,
         typed,
+        schema,
     })
 }
 

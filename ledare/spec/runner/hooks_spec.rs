@@ -216,7 +216,8 @@ impl Texts<'_> {
             .map(|diagnostic| {
                 let (path, text) = match diagnostic.file {
                     File::Bench => self.bench,
-                    File::Spec => self.spec,
+                    // A spec's hooks read no look.
+                    File::Spec | File::Look => self.spec,
                 };
                 diagnostic.render(path, text)
             })

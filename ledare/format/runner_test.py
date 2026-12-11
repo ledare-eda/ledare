@@ -23,6 +23,7 @@ _FILES = {
     "example.stk": "layout(frames=[frame(columns=[left_end(top), vss:=column('vss'), right_end(top)],rows=[top:=rail('vss', vss)])])\n",
     "example.bench": "x=fixture(ground='vss',labels=[label('vss',at='DUT.vss')],elements={'DUT':dut(at=(10,10))})\nbench(measurements={'m':operating_point(x,currents=['VDD'])})\n",
     "example.spec": "spec(no_activity='x',tests={'t':test(expect=[at_most((1),q('1 V')+q('2 V'),label='l')])})\n",
+    "example.look": "look(queries={'t':query(test='t',columns=[v( 'out' )])})\n",
 }
 
 
@@ -152,7 +153,18 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(linted.returncode, 0, linted.stdout + linted.stderr)
 
     def test_formats_can_be_disabled_individually(self) -> None:
-        formats = {"schi", "stk", "spec", "bench", "star", "py", "bazel", "bzl", "md"}
+        formats = {
+            "schi",
+            "stk",
+            "spec",
+            "bench",
+            "look",
+            "star",
+            "py",
+            "bazel",
+            "bzl",
+            "md",
+        }
         for name in _FILES:
             kind = "bazel" if name.endswith(".bazel") else Path(name).suffix[1:]
             selection = ",".join(sorted(formats - {kind}))
@@ -174,6 +186,7 @@ class RunnerTest(unittest.TestCase):
             "stk",
             "spec",
             "bench",
+            "look",
             "star",
             "bazel",
             "bzl",

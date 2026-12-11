@@ -24,6 +24,15 @@
 //! the block's own by its name, `condition()["iin"]`, which a test's
 //! `sweep("iin", ...)` gives, a path of the condition's word and the key
 //! (`axis_of`). What holds none of these is `quantity_from_python`'s alone.
+//!
+//! A look's columns and formulas are converted in a mode of their own
+//! (`look_tree`; proposals/looks.md, step 3), which alone admits `v` and
+//! `i`: each takes a string and names a vector of a plot, a net's voltage,
+//! `v("outp")`, or a source's or a terminal's current, `i("VDD")`. They are
+//! no functions of the evaluator's (`FUNCTIONS`), as a statistic is none:
+//! each becomes a name of the tree that no file can write, `v()` and the
+//! string as a key (`vector_of`), so that a spec's and a bench's expressions
+//! refuse them as any name of no function.
 
 use quantity::evaluator::{Binary, Expr, FUNCTIONS, MOST_DEPTH, Node, Unary};
 use quantity_from_python::{CONVERT, Location, MOST_LENGTH, MOST_NESTING, QUANTITY, convert};
@@ -53,6 +62,25 @@ pub const PROCESS: &str = "process()";
 /// its parameters on the PDK, which a bench's and a spec's expressions read
 /// alike, before and after layout: `schematic().mosfets["M0"].multiplier`.
 pub const SCHEMATIC: &str = "schematic()";
+
+/// A look's word for a net's voltage, `v("outp")`, which only a look's
+/// columns and formulas read (`look_tree`).
+pub const VOLTAGE: &str = "v";
+/// A look's word for a current, a voltage source's, `i("VDD")`, or into a
+/// device's terminal, `i("DUT/M1.d")`.
+pub const CURRENT: &str = "i";
+
+/// The vector that `path`, a name of a look's tree, names, where it names
+/// one: the word, `v` or `i`, and its string, `outp` of `v("outp")`.
+pub fn vector_of(path: &[String]) -> Option<(&'static str, &str)> {
+    let [root, key] = path else {
+        return None;
+    };
+    let word = [VOLTAGE, CURRENT]
+        .into_iter()
+        .find(|word| root.strip_suffix("()") == Some(*word))?;
+    Some((word, key_of(key)?))
+}
 
 /// The words that an expression reads by their fields, each the root of a
 /// path, with its brackets.
@@ -223,6 +251,18 @@ fn placed(expression: &Expression, location: &Location) -> Option<At> {
     })
 }
 
+/// What a conversion admits beside `quantity_from_python`'s: the words'
+/// paths, which every mode reads; the statistics and the keys of a
+/// measure's result, which a spec's tests' own expressions alone read; or
+/// a look's vectors, `v("outp")` and `i("VDD")`, which a look's columns
+/// and formulas alone read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reading {
+    Plain,
+    Statistics,
+    Look,
+}
+
 /// `expression` converted: the tree, or every error of parsing or
 /// converting it, each at its place in the file. With `statistics` (every
 /// expression of a spec's test, both values and limits), calls of
@@ -231,6 +271,27 @@ fn placed(expression: &Expression, location: &Location) -> Option<At> {
 pub fn tree(
     expression: &Expression,
     statistics: bool,
+) -> Result<Converted, Vec<(Option<At>, String)>> {
+    converted(
+        expression,
+        if statistics {
+            Reading::Statistics
+        } else {
+            Reading::Plain
+        },
+    )
+}
+
+/// `expression`, a look's column or formula, converted as `tree` converts
+/// one without statistics, and `v("outp")` and `i("VDD")` each a name of
+/// the vector that it names (`vector_of`), which no other mode admits.
+pub fn look_tree(expression: &Expression) -> Result<Converted, Vec<(Option<At>, String)>> {
+    converted(expression, Reading::Look)
+}
+
+fn converted(
+    expression: &Expression,
+    mode: Reading,
 ) -> Result<Converted, Vec<(Option<At>, String)>> {
     let text = expression.text.as_str();
     let whole = Location {
@@ -305,7 +366,7 @@ pub fn tree(
     let mut converter = Converter {
         expression,
         lines: Lines::new(text),
-        statistics,
+        mode,
         within: false,
         read: Vec::new(),
         errors: Vec::new(),
@@ -354,7 +415,7 @@ pub fn tree(
 struct Converter<'a> {
     expression: &'a Expression,
     lines: Lines<'a>,
-    statistics: bool,
+    mode: Reading,
     /// Whether it converts a statistic's argument, which holds none.
     within: bool,
     read: Vec<Read>,
@@ -369,13 +430,14 @@ struct Converter<'a> {
 /// of the PDK's descriptor's, `pdk().resistor_classes["poly_high"]`, of an
 /// axis or of the block's schematic, `schematic().mosfets["M0"]`; and with
 /// `statistics`, what only a spec's expectations read, a call of a
-/// statistic, or a map's key, as `currents["VDD"]`; at most `MOST_DEPTH`
-/// deep.
-fn holds_own(expr: &Py, statistics: bool, depth: usize) -> bool {
+/// statistic, or a map's key, as `currents["VDD"]`; of a look's, a call of
+/// a vector's word, `v("outp")`; at most `MOST_DEPTH` deep.
+fn holds_own(expr: &Py, mode: Reading, depth: usize) -> bool {
     if depth > MOST_DEPTH {
         return false;
     }
-    let own = |expr: &Py| holds_own(expr, statistics, depth + 1);
+    let statistics = mode == Reading::Statistics;
+    let own = |expr: &Py| holds_own(expr, mode, depth + 1);
     match expr {
         // An element of a list or a map of the block's parameters or
         // requirements, `r().plates[0]`, a key of a path of the PDK's
@@ -393,7 +455,8 @@ fn holds_own(expr: &Py, statistics: bool, depth: usize) -> bool {
         Py::Call(call) => {
             matches!(&*call.func, Py::Name(name) if word(name.id.as_str()).is_some()
                 || collection_reduction(name.id.as_str()).is_some()
-                || (statistics && statistic(name.id.as_str()).is_some()))
+                || (statistics && statistic(name.id.as_str()).is_some())
+                || (mode == Reading::Look && [VOLTAGE, CURRENT].contains(&name.id.as_str())))
                 || call.arguments.args.iter().any(own)
         }
         Py::BinOp(binary) => own(&binary.left) || own(&binary.right),
@@ -724,7 +787,7 @@ impl Converter<'_> {
     /// `expr` converted: by `quantity_from_python` where it holds no word,
     /// statistic or key, else node by node down to each.
     fn convert(&mut self, expr: &Py) -> Option<Expr<Location>> {
-        if !holds_own(expr, self.statistics, 0) {
+        if !holds_own(expr, self.mode, 0) {
             return match convert(expr, &self.expression.text) {
                 Ok(tree) => Some(tree),
                 Err(errors) => {
@@ -811,10 +874,15 @@ impl Converter<'_> {
                         ),
                     );
                 }
-                if self.statistics
+                if self.mode == Reading::Statistics
                     && let Some(statistic) = statistic(function)
                 {
                     return self.statistic(statistic, call);
+                }
+                if self.mode == Reading::Look
+                    && let Some(word) = [VOLTAGE, CURRENT].into_iter().find(|w| *w == function)
+                {
+                    return self.vector(word, call);
                 }
                 if function == CONVERT {
                     return self.to(call);
@@ -824,7 +892,7 @@ impl Converter<'_> {
                         "no function is named {function}: the functions are {}",
                         FUNCTIONS.join(", ")
                     );
-                    if self.statistics {
+                    if self.mode == Reading::Statistics {
                         message.push_str(&format!(
                             ", and of a population {}",
                             STATISTICS
@@ -864,6 +932,40 @@ impl Converter<'_> {
             },
             _ => unreachable!("only a call, an operator or a path holds a statistic or a key"),
         }
+    }
+
+    /// A look's vector, `v("outp")` or `i("VDD")`, of `word`: a name of the
+    /// tree, the word's and its one string as a key, as `vector_of` reads
+    /// it, at the call's place.
+    fn vector(
+        &mut self,
+        word: &'static str,
+        call: &ruff_python_ast::ExprCall,
+    ) -> Option<Expr<Location>> {
+        let takes = || {
+            format!(
+                "{word} takes one string, a net's name or its path inside the block, as {word}(\"outp\") or {word}(\"DUT/tail\")"
+            )
+        };
+        let ([Py::StringLiteral(literal)], []) =
+            (&call.arguments.args[..], &call.arguments.keywords[..])
+        else {
+            return self.fail(call.range(), takes());
+        };
+        if literal.value.is_implicit_concatenated() {
+            return self.fail(
+                literal.range,
+                format!("strings written side by side: {}", takes()),
+            );
+        }
+        let name = literal.value.to_str();
+        if name.is_empty() {
+            return self.fail(literal.range, takes());
+        }
+        Some(Expr {
+            at: self.location(call.range()),
+            node: Node::Name(vec![format!("{word}()"), key_part(name)]),
+        })
     }
 
     /// `to(x, "m")`, which holds a statistic or a key: `x` converted here,

@@ -1,0 +1,20 @@
+# SPDX-FileCopyrightText: Lumiary AB
+# SPDX-License-Identifier: GPL-3.0-only
+
+look(
+    queries = {
+        "warm": query(
+            test = "keyed_statistic",
+            where = temperatures(40),
+            measure = "nominal",
+            columns = [v("a"), i("VA")],
+            doc = "The resistor's nominal current at 40 degC, which its check simulated.",
+        ),
+        "sample": query(
+            test = "statistic",
+            columns = [i("VA")],
+            seeds = [3],
+            doc = "One Monte Carlo sample of the resistor's current.",
+        ),
+    },
+)

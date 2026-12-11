@@ -1,9 +1,9 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: Apache-2.0
 
-"""Run Ruff import sorting and formatting as one formatter. Benches and
-specs as data, `.bench` and `.spec`, are left to their own formatter,
-spec_format."""
+"""Run Ruff import sorting and formatting as one formatter. Benches, specs
+and looks as data, `.bench`, `.spec` and `.look`, are left to their own
+formatter, spec_format."""
 
 import os
 import subprocess
@@ -15,9 +15,9 @@ from python.runfiles import runfiles
 
 from tools.format.ruff_runfile import RUFF_RUNFILE
 
-# The suffixes of the files of benches and specs as data
+# The suffixes of the files of benches, specs and looks as data
 # (tools/format/spec_format.py).
-_DATA = (".bench", ".spec")
+_DATA = (".bench", ".spec", ".look")
 
 
 def _run(ruff: str, args: Sequence[str], files: Sequence[str]) -> int:

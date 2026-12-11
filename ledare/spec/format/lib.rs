@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The file format that benches and specs share (proposals/done/measurements.md,
-//! "Expressions"; decisions/specs.md, "The format of benches and specs";
+//! The file format that benches, specs and looks share
+//! (proposals/done/measurements.md, "Expressions"; proposals/looks.md, step
+//! 3; decisions/specs.md, "The format of benches and specs";
 //! docs/bench_format.md): its model, the protos of format.proto; its reader
 //! of a file into the model, through Ruff's parser; and its type checker.
 //!
@@ -37,6 +38,11 @@
 //!   expressions' texts, which print as their trees. [`format`] reads a
 //!   file's shape alone, as the reader does, prints it, and reads what it
 //!   printed back before giving it, which `spec_fmt` runs in `//:format`.
+//! - [`read_look`], [`print_look`] and [`check_look`] are a look's, the
+//!   format's third kind of file, in modules of their own beside the
+//!   bench's and the spec's (look_read.rs, look_print.rs, look_check.rs):
+//!   which simulations a look reads, from a test, an activity or a pool of
+//!   its own, and which columns of their waveforms.
 
 pub mod axes;
 mod bands;
@@ -62,6 +68,8 @@ mod formulas_tests;
 #[cfg(test)]
 mod geometry_tests;
 #[cfg(test)]
+mod look_tests;
+#[cfg(test)]
 mod print_tests;
 #[cfg(test)]
 mod prose_tests;
@@ -75,18 +83,19 @@ pub use format_rust_proto::ledare::format as model;
 
 pub use bands::{Band, band, band_mut};
 pub use check::{
-    COUPLING, FRAMEWORK, LAYOUT_SIZE, PDK_MESSAGE, TypedLimits, check, check_bench, check_typed,
-    expectation_expressions, expectation_reads_layout_size, no_normative_unit,
-    reachable_expressions, reads_layout_size, test_reads_layout_size,
+    COUPLING, FRAMEWORK, Inside, LAYOUT_SIZE, LookChecked, PDK_MESSAGE, Sources, TypedLimits,
+    check, check_bench, check_look, check_typed, expectation_expressions,
+    expectation_reads_layout_size, no_normative_unit, reachable_expressions, reads_layout_size,
+    test_reads_layout_size,
 };
 pub use diagnostic::{At, Diagnostic, File};
 pub use elements::{
     GAIN, SWITCH_VALUES, SwitchValue, TRANSCONDUCTANCE, element_values, switch_values,
 };
 pub use expression::{
-    CONDITION, Converted, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS, Read,
-    SCHEMATIC, STATISTICS, Statistic, WORDS, axis_of, index_of, index_part, key_of, key_part,
-    names, shown, slice_of, sliced, tree, written_quantity,
+    CONDITION, CURRENT, Converted, LAYOUT, PARAMETERS, PDK, PROCESS, Population, REQUIREMENTS,
+    Read, SCHEMATIC, STATISTICS, Statistic, VOLTAGE, WORDS, axis_of, index_of, index_part, key_of,
+    key_part, look_tree, names, shown, slice_of, sliced, tree, vector_of, written_quantity,
 };
 pub use formulas::{Expanded, Factor, Formulas, MOST_AXES, Values, placed};
 pub use geometry::{
@@ -95,8 +104,8 @@ pub use geometry::{
     strip_fixture_geometry,
 };
 pub use names::keyed_read;
-pub use print::{WIDTH, canonical_expression, format, print_bench, print_spec, quote};
-pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_spec};
+pub use print::{WIDTH, canonical_expression, format, print_bench, print_look, print_spec, quote};
+pub use read::{MOST_LENGTH, MOST_NESTING, MOST_OPERATORS, read_bench, read_look, read_spec};
 pub use roles::{
     Binds, CONTROLLED_PINS, ElementKind, ROLES, Role, SWITCH_PINS, chained_input, driver_child,
     driver_pins, port_words, role,

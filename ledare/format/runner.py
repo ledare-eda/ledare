@@ -22,9 +22,26 @@ from ledare.format import markdown_links
 from ledare.format.sources import project_files
 from ledare.format.tool_paths import FIX_WARNINGS, TOOL_RUNFILES
 
-_DATA_TOOLS = {".schi": "schi", ".stk": "stick", ".spec": "spec", ".bench": "spec"}
+_DATA_TOOLS = {
+    ".schi": "schi",
+    ".stk": "stick",
+    ".spec": "spec",
+    ".bench": "spec",
+    ".look": "spec",
+}
 _STAR_NAMES = {"BUILD", "WORKSPACE"}
-_FORMATTERS = {"schi", "stk", "spec", "bench", "star", "py", "bazel", "bzl", "md"}
+_FORMATTERS = {
+    "schi",
+    "stk",
+    "spec",
+    "bench",
+    "look",
+    "star",
+    "py",
+    "bazel",
+    "bzl",
+    "md",
+}
 _CHECKERS = (_FORMATTERS - {"py"}) | {"ruff", "markdown_links"}
 
 

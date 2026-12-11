@@ -3,7 +3,7 @@
 
 """A watched source inventory across BUILD package boundaries."""
 
-_SUFFIXES = [".schi", ".stk", ".spec", ".bench", ".star", ".py", ".bzl", ".md", ".bazel"]
+_SUFFIXES = [".schi", ".stk", ".spec", ".bench", ".look", ".star", ".py", ".bzl", ".md", ".bazel"]
 _NAMES = ["BUILD", "WORKSPACE"]
 
 def _project_sources_impl(ctx):

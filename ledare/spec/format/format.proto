@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-// The model of a bench file and a spec file (proposals/done/measurements.md,
-// "Expressions"; decisions/specs.md, "The format of benches and specs"):
-// what the format's reader (ledare/spec/format/read.rs) reads a file into,
-// what its checker (check.rs) checks, and what a GUI would edit as forms.
+// The model of a bench file, a spec file and a look file
+// (proposals/done/measurements.md, "Expressions"; proposals/looks.md, step 3;
+// decisions/specs.md, "The format of benches and specs"): what the format's
+// reader (ledare/spec/format/read.rs, look_read.rs) reads a file into, what
+// its checker (check.rs, look_check.rs) checks, and what a GUI would edit as
+// forms.
 //
 // An expression is held as its text, which the checker parses again with
 // Ruff's parser, and the place where the file wrote it, so that a GUI edits
@@ -759,4 +761,145 @@ message Tolerance {
     // target in dB or a level, `factor = q("0.05 dB")`.
     Expression factor = 4;
   }
+}
+
+// ---------------------------------------------------------------------------
+// A look file (proposals/looks.md, step 3): its formulas, each bound at the
+// top, as a spec's, then `look(queries = {...})`. Nothing reads a look: no
+// spec, no bench and no measurement type, so a look changes no verdict.
+// ---------------------------------------------------------------------------
+
+message Look {
+  // Its leading comment lines, each without its '#' marker, separator space,
+  // line break or trailing horizontal whitespace.
+  repeated string file_comment = 1;
+  // Its formulas, of values and of conditions, in the order of their
+  // bindings.
+  repeated Formula formulas = 2;
+  // Its queries, by name, in their written order.
+  repeated Query queries = 3;
+}
+
+// A query: which simulations a look reads, from one source, and which
+// columns of their waveforms. Its keywords are its source, `test`,
+// `activity` or `simulate`; `where` of a test's or an activity's, which
+// chooses among calls that exist; `conditions` of one that simulates, which
+// plans them; `measure` of a test's; and of any, `columns`, `window`,
+// `keep_bias_point`, `seeds`, `named` and its doc.
+message Query {
+  string name = 1;
+  Place place = 2;
+  oneof source {
+    // `test = "decisions"`: a test of the block's spec, by its name there,
+    // whose calls the spec's pool holds.
+    Reference test = 3;
+    // `activity = "positive_at_0_8_of_supply"`: an activity of the block's
+    // spec, which the electromigration pool simulates at each condition of
+    // the block's use.
+    Reference activity = 4;
+    // `simulate = [bench().decisions]`: the measures that a pool of the
+    // look's own plans.
+    Simulate simulate = 5;
+  }
+  // Of a test's or an activity's query, `where = corners("ss")`: the
+  // conditions whose calls it exports, a call where its condition agrees
+  // with one of them on every axis that they name; unset, every call.
+  Conditions where = 6;
+  // Of a query that simulates, `conditions = ...`: where its pool plans
+  // its calls, as a test's conditions are; unset, the nominal condition.
+  Conditions conditions = 7;
+  // Of a test's query, `measure = "cycles"`: the test's one measure that it
+  // exports, by its label; unset, each.
+  Reference measure = 8;
+  // What it exports of each plot, each a column; none, no plot's table.
+  repeated Column columns = 9;
+  // `window = (start, stop)`: the range of a plot's axis that it exports;
+  // unset, every row.
+  Window window = 10;
+  // `keep_bias_point = True`: the operating point that every simulation
+  // keeps after its analyses, in place of its analyses' plots.
+  bool keep_bias_point = 11;
+  // `seeds = [17]`: the samples of each Monte Carlo population that it
+  // keeps, by their numbers, from 1; unset, every one.
+  Seeds seeds = 12;
+  // `named = ["code 3071"]`: the simulations that it keeps, by the names
+  // that their types gave them; none, every one.
+  repeated Reference named = 13;
+  string doc = 14;
+}
+
+// The measures that a query of the look's own plans,
+// `simulate = [bench().decisions, ...]`.
+message Simulate {
+  repeated Simulated measures = 1;
+  Place place = 2;
+}
+
+// A measure of a query of the look's own: an instance of the bench,
+// `bench().decisions`, named by its name there unless labelled; that
+// instance with some parameters replaced, `top := altered(bench().function,
+// levels = [...])`; or an instance written whole, `own :=
+// amplifier_offset(bench().follower, ...)`, each of the last two labelled;
+// alone, or as a population of Monte Carlo samples around it,
+// `monte_carlo(..., samples = 30)`.
+message Simulated {
+  // Its label, `top`; empty where it has none, and then its instance's name
+  // names it.
+  string name = 1;
+  Place place = 2;
+  oneof measure {
+    // An instance of the bench, by its name there.
+    Reference instance = 3;
+    // An instance of the bench with some parameters replaced.
+    Altered altered = 4;
+    // An instance written whole, as a bench writes one, its fixture the
+    // bench's, `bench().follower`; its `name` and its `doc` unset, as its
+    // label names it.
+    Instance written = 5;
+  }
+  // Of a population of Monte Carlo samples around it.
+  MonteCarlo monte_carlo = 6;
+}
+
+// An instance of the bench with some parameters replaced,
+// `altered(bench().kick, testbench(difference = q("1e-3 V")), at = pvt(...))`:
+// each keyword replaces one parameter of the instance's type, `at` its
+// condition of its own, and `testbench(...)`, written without a fixture,
+// parameters of the instance's own fixture. What it keeps is the bench's.
+message Altered {
+  // The instance, `bench().kick`.
+  Reference instance = 1;
+  Place place = 2;
+  // The parameters of its type that it replaces, each by its keyword.
+  repeated Argument arguments = 3;
+  // The parameters of its fixture that it replaces, `testbench(...)`'s.
+  repeated Binding fixture = 4;
+  // Its condition of its own that it replaces, `at = pvt(...)`.
+  ConditionOverride at = 5;
+}
+
+// A column of a query's tables: an expression over the vectors of one plot,
+// evaluated row by row. Until computed columns are built
+// (proposals/looks.md, step 13), a bare term: `v("outp")`, a net's voltage,
+// `v("DUT/tail")`, a net's inside the block by its path, `i("VDD")`, a
+// voltage source's current, and of an activity's query `i("DUT/M1.d")`, the
+// current into a device's terminal.
+message Column {
+  Expression value = 1;
+}
+
+// The range of a plot's axis that a query exports, `window = (start,
+// stop)`, in the axis's unit: s of a transient's time, Hz of an AC
+// analysis's frequency.
+message Window {
+  Expression start = 1;
+  Expression stop = 2;
+  Place place = 3;
+}
+
+// The samples of each Monte Carlo population that a query keeps, by their
+// numbers, from 1, each once.
+message Seeds {
+  repeated uint32 values = 1;
+  Place place = 2;
 }

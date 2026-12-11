@@ -23,6 +23,7 @@ load("//ledare/tables:tables.bzl", "ledare_table")
 load("//tools/proto:binary_proto.bzl", "BINARY_PROTO_COMPILER", "binary_proto_action")
 load(":block_attributes.bzl", "CHILD_FORMS", "child_forms_problem", "in_package", "layout_golden_problem", "processes_of", "written")
 load(":block_info.bzl", "LedareBlockInfo", "LedareBlockUnderTestFilesInfo", "LedareChildBaselinesInfo", "check_layout", "check_process", "effective_child_baselines", "effective_child_block_under_test_files", "exposed_by", "format_child_forms")
+load(":block_targets.bzl", "checks_name", "electromigration_pool_name", "postlayout_pool_name", "spec_pool_name")
 load(":dependency_test.bzl", "no_dependency_test", "no_judging_test")
 load(":layout_file.bzl", "layout_problem")
 load(":listing.bzl", "ESTIMATE_KINDS", "LINE_BREAKS", "check_unsimulated", "unsimulated_arguments", "unsimulated_words")
@@ -4750,7 +4751,7 @@ def _spec_check_report(name, block, pdk, shard_count, layout = None, extraction 
     if not circuit:
         fail("%s: a spec check requires `circuit`" % name)
 
-    pool = name + "_simulations"
+    pool = spec_pool_name(name)
     pool_kwargs = {
         "tests": tests,
     } if tests else {}
@@ -8138,7 +8139,7 @@ def _ledare_sweep_impl(
         size = "small",
         testonly = True,
         rounds = [
-            ":" + first_round_name("%s_%s_%s_simulations" % (name, variant, pdk))
+            ":" + first_round_name(spec_pool_name(checks_name(name + "_" + variant, pdk)))
             for variant in variants
         ],
         visibility = visibility,
@@ -10034,7 +10035,7 @@ def _layout_checks(name, block, pdk, test_tags = [], undrawable = False, base_ba
     # load it (decisions/pdks_and_tools.md, "A sign-off answer is in a file
     # that only its readers load, ..."). Each is a run of the block's
     # sign-off reports, above.
-    pool = name + "_electromigration_simulations"
+    pool = electromigration_pool_name(name)
 
     # The PDK's answers file of the pool's programs, of the estimates that
     # the pool's planning reads as the block takes them
@@ -10207,7 +10208,7 @@ def _circuit_checks(name, block, pdk, test_tags = [], visibility = None):
         visibility = private,
     )
     _block_answers(name + "_pool_answers", block, pdk)
-    electromigration_pool(name = name + "_electromigration_simulations", **pools)
+    electromigration_pool(name = electromigration_pool_name(name), **pools)
     channel_pool(name = name + "_hot_carriers_simulations", **pools)
     _pool_readings(
         name = readings,
@@ -10218,7 +10219,7 @@ def _circuit_checks(name, block, pdk, test_tags = [], visibility = None):
         pool_answers = ":%s_pool_answers" % name,
         prefix = name,
         schematic_circuit = circuit,
-        simulations = ":%s_electromigration_simulations" % name,
+        simulations = ":" + electromigration_pool_name(name),
         tags = ["manual"],
         visibility = private,
     )
@@ -10918,8 +10919,8 @@ def _block_checks(
         block = block,
         base = base.same_package_label(base.name + "_block_under_test_files") if base else None,
         children = _children_block_under_test_files(children),
-        schematic_pools = {pdk: ":%s_%s_simulations" % (name, pdk) for pdk in processes} if spec else {},
-        extracted_pools = {pdk: ":%s_%s_postlayout_simulations" % (name, pdk) for pdk in processes} if (spec and draws) else {},
+        schematic_pools = {pdk: ":" + spec_pool_name(checks_name(name, pdk)) for pdk in processes} if spec else {},
+        extracted_pools = {pdk: ":" + postlayout_pool_name(checks_name(name, pdk)) for pdk in processes} if (spec and draws) else {},
         tags = ["manual"],
         visibility = cells_visibility,
     )
@@ -11153,7 +11154,7 @@ def _block_checks(
         drawn_layout = ":" + name + "_" + pdk + "_layout" if draws else None
         if spec:
             reports.append(_spec_check(
-                name = name + "_" + pdk,
+                name = checks_name(name, pdk),
                 block = block,
                 pdk = pdk,
                 shard_count = shard_count,
@@ -11177,7 +11178,7 @@ def _block_checks(
             _verification_view(
                 name = name + "_" + pdk + "_prelayout_verification_view",
                 schematic_report = ":%s_%s_report" % (name, pdk),
-                schematic_simulations = ":%s_%s_simulations" % (name, pdk),
+                schematic_simulations = ":" + spec_pool_name(checks_name(name, pdk)),
                 suffix = "_prelayout_verification_view",
                 **_view_attributes(name, block, pdk, "prelayout_verification_view")
             )
@@ -11201,7 +11202,7 @@ def _block_checks(
             # pool entries', the toolbox's, whose own tests hold them
             # (//ledare/toolbox/signoff/pools).
             _circuit_checks(
-                name = name + "_" + pdk,
+                name = checks_name(name, pdk),
                 block = block,
                 pdk = pdk,
                 test_tags = test_tags,
@@ -11262,7 +11263,7 @@ def _block_checks(
             manual = swept,
         )
         _layout_checks(
-            name = name + "_" + pdk,
+            name = checks_name(name, pdk),
             block = block,
             pdk = pdk,
             test_tags = test_tags,
@@ -11296,7 +11297,7 @@ def _block_checks(
             # for `postlayout` on the process fall short, so it isn't tagged
             # manual, and the block's other requirements stay checked.
             reports.append(_spec_check(
-                name = name + "_" + pdk + "_postlayout",
+                name = checks_name(name, pdk) + "_postlayout",
                 block = block,
                 pdk = pdk,
                 shard_count = shard_count,
@@ -11316,9 +11317,9 @@ def _block_checks(
             _verification_view(
                 name = name + "_" + pdk + "_verification_view",
                 postlayout_report = ":%s_%s_postlayout_report" % (name, pdk),
-                postlayout_simulations = ":%s_%s_postlayout_simulations" % (name, pdk),
+                postlayout_simulations = ":" + postlayout_pool_name(checks_name(name, pdk)),
                 schematic_report = ":%s_%s_report" % (name, pdk),
-                schematic_simulations = ":%s_%s_simulations" % (name, pdk),
+                schematic_simulations = ":" + spec_pool_name(checks_name(name, pdk)),
                 suffix = "_verification_view",
                 layout_view = ":%s_%s_gds_view" % (name, pdk),
                 **_view_attributes(name, block, pdk, "verification_view")
