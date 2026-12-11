@@ -3785,7 +3785,7 @@ no distance of x's. So each step says it too (`Axis`, `on_axis`): of samples, a
 mean stands at its point, a standard deviation is a distance either side of
 their mean and a geometric sigma a factor either side of their geometric mean
 (`of_samples`); a spread stays a distance as a number scales or divides it,
-positive as `signed` refuses a negative, as a quantity of no dimension
+nonnegative as `signed` refuses a negative, as a quantity of no dimension
 multiplies or divides it, as it converts and as its absolute value,
 `sigma(x) / 2` as `0.5 * sigma(x)`; a mean's absolute value stands either side
 of 0, and a conversion leaves a mean where it stands; a geometric sigma's power
@@ -3795,10 +3795,13 @@ own, a ratio, puts the figures at no point of the axis. The core carries it
 (`Statistic.axis`), as it carries a spread's flag, and a measurement records it
 of its statistic (`Sampled.axis`), which the view reads of the line's
 measurements and of its groups' (the view's `statistic::recorded_axis`), so that
-what it draws is what was run, and spec.py's `Estimate`, which keeps no
-`geometric`, keeps no axis, as nothing that Python makes is drawn. The view
-finds which statistic a line reads, through the plain derived values that it
-reads alone or names, once (`statistic::line_statistic`), and the ratio that a
+what it draws is what was run. spec.py's `Estimate`, which keeps no `geometric`,
+keeps no axis, and one that it makes records none (`SAMPLE_AXIS_UNSPECIFIED`,
+the enum's zero), which the core takes as off the axis and the view draws no
+marks of, so that an absent field is never read as a record of one off it. The
+view finds which statistic a row reads, through the plain derived values that it
+reads alone or names, of a member of `each({...})` its entry's, once, for both
+its margin and its samples (`statistic::line_statistic`), and the ratio that a
 margin in dB stands for, a power's or an amplitude's, by one walk that finds the
 word that makes the value in dB, `power_db(...)`, `amplitude_db(...)` or
 `to(..., "dBm")`, through plain derived values (`statistic::decibels`), as the

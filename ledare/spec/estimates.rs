@@ -89,14 +89,15 @@ pub fn operand_of(statistic: &Statistic) -> Operand {
 
 /// Where a statistic's figures stand on its samples' axis, as it, or a
 /// measurement of it, records it (`Statistic.axis`, `Sampled.axis`); off it
-/// of one that records no axis that this crate knows.
+/// of one that records none, as one that spec.py made, or none that this
+/// crate knows.
 pub fn axis_of(recorded: &EnumValue<SampleAxis>) -> Axis {
     match recorded.as_known() {
         Some(SampleAxis::POINT) => Axis::Point,
         Some(SampleAxis::MIRRORED) => Axis::Mirrored,
         Some(SampleAxis::DISTANCE) => Axis::Distance,
         Some(SampleAxis::FACTOR) => Axis::Factor,
-        Some(SampleAxis::OFF_AXIS) | None => Axis::Off,
+        Some(SampleAxis::OFF_AXIS | SampleAxis::SAMPLE_AXIS_UNSPECIFIED) | None => Axis::Off,
     }
 }
 
@@ -166,11 +167,21 @@ impl Estimate {
         }
     }
 
+    /// Where `gives` puts its figures on its samples' axis, as it records
+    /// it: of a statistic that records none, as spec.py's make none, none
+    /// still, so that no step makes an unrecorded axis look recorded.
+    fn carried(&self, gives: &Gives) -> EnumValue<SampleAxis> {
+        match self.0.axis.as_known() {
+            Some(SampleAxis::SAMPLE_AXIS_UNSPECIFIED) | None => self.0.axis,
+            Some(_) => recorded_axis(gives.typed.axis),
+        }
+    }
+
     /// It as `gives` says, its figures its own: as `abs(...)` leaves one
     /// that is never negative and `to(...)` one in its own unit.
     fn kept(&self, gives: &Gives) -> Estimate {
         Estimate(Statistic {
-            axis: recorded_axis(gives.typed.axis),
+            axis: self.carried(gives),
             ..self.0.clone()
         })
     }
@@ -222,7 +233,7 @@ impl Estimate {
             spread: typed.operand.spread(),
             geometric: typed.operand.geometric(),
             difference: typed.difference,
-            axis: recorded_axis(typed.axis),
+            axis: self.carried(gives),
             ..self.0.clone()
         }))
     }

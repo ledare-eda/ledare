@@ -357,18 +357,21 @@ message Sampled {
 // Where a statistic's figures stand on the axis of its samples' figure
 // (bounds::arithmetic, `Axis`).
 enum SampleAxis {
+  // No record of it, as of a statistic that spec.py made, which the core
+  // takes as off the axis and the view draws no marks of.
+  SAMPLE_AXIS_UNSPECIFIED = 0;
   // At none of its points: a statistic shifted, a mean scaled, multiplied,
   // divided or negated, a spread multiplied or divided by a quantity of a
   // dimension.
-  OFF_AXIS = 0;
+  OFF_AXIS = 1;
   // At its point, as a mean's or a geometric mean's.
-  POINT = 1;
+  POINT = 2;
   // Either side of 0, as the absolute value of a mean's.
-  MIRRORED = 2;
+  MIRRORED = 3;
   // A distance either side of the samples' mean, as a standard deviation's,
-  // scaled.
-  DISTANCE = 3;
+  // scaled by a nonnegative factor.
+  DISTANCE = 4;
   // A factor either side of the samples' geometric mean, as a geometric
   // sigma's, raised or not.
-  FACTOR = 4;
+  FACTOR = 5;
 }

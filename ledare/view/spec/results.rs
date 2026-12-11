@@ -1091,34 +1091,20 @@ pub(crate) fn tightness(measurement: &Measurement, ratio: MarginRatio) -> Option
 /// The ratio that a margin in dB of a line in `unit` stands for: of a
 /// level against a reference, alone or of a density, as `dBm` or `dBm/Hz`,
 /// its linear unit's, by its power degree, a power's of `W` and of `W/Hz`,
-/// an amplitude's of `V`; of dB, the one that the line's conversion of its
-/// field names, `amplitude_db` an amplitude's and `power_db` a power's;
-/// else an amplitude's, which ranks the line and isn't written, as dB alone
-/// doesn't say which.
+/// an amplitude's of `V` (`statistic::level_decibels`); of dB, the one that
+/// the word that makes the line's value names, `amplitude_db` an
+/// amplitude's and `power_db` a power's; else an amplitude's, which ranks
+/// the line and isn't written, as dB alone doesn't say which.
 pub(crate) fn ratio_of(
     unit: &str,
     conversion: Option<crate::results_html::Decibels>,
 ) -> MarginRatio {
-    let referenced =
-        quantity::kind(unit) == Ok("level") && quantity::unspecified_ratio_level(unit) == Ok(false);
-    let degree = referenced
-        .then(|| quantity::normative(unit).ok())
-        .flatten()
-        .and_then(|linear| quantity::power_degree(&linear).ok());
-    match (degree, conversion) {
-        (Some(degree), _) if degree == quantity::Rational::HALF => MarginRatio {
-            multiplier: 20.0,
+    match crate::statistic::level_decibels(unit).or(conversion) {
+        Some(said) => MarginRatio {
+            multiplier: said.multiplier(),
             stated: true,
         },
-        (Some(degree), _) if degree == quantity::Rational::ONE => MarginRatio {
-            multiplier: 10.0,
-            stated: true,
-        },
-        (_, Some(conversion)) => MarginRatio {
-            multiplier: conversion.multiplier(),
-            stated: true,
-        },
-        _ => MarginRatio {
+        None => MarginRatio {
             multiplier: 20.0,
             stated: false,
         },
@@ -2041,13 +2027,24 @@ impl Filler<'_> {
                 // geometric statistic of samples in dB or levels, the ratio
                 // that its samples say, as its line's unit, dB, doesn't; of
                 // any other line, its level's or the word that makes it.
+                // The row's value, of a member of `each({...})` its entry's,
+                // and the statistic that it reads, found once for its margin
+                // and its samples.
                 let key = match found {
                     Owner::Of(_, key) => key.as_deref(),
                     Owner::Unowned(_) => None,
                 };
                 let value = expectation.and_then(|e| crate::statistic::line_value(e, key));
-                let ratio =
-                    crate::statistic::margin_ratio(spec_test, *expectation, value, &grouped, &unit);
+                let line_statistic =
+                    value.and_then(|value| crate::statistic::line_statistic(spec_test, value));
+                let ratio = crate::statistic::margin_ratio(
+                    spec_test,
+                    *expectation,
+                    value,
+                    line_statistic.as_ref(),
+                    &grouped,
+                    &unit,
+                );
                 let mut cells: Vec<proto::Cell> = (0..conditions.len())
                     .map(|i| {
                         let idx = u32::try_from(i).unwrap_or(u32::MAX);
@@ -2371,6 +2368,7 @@ impl Filler<'_> {
                         test,
                         spec_test,
                         e,
+                        line_statistic.as_ref()?,
                         label,
                         line_last.key.as_deref(),
                         axis,
@@ -2762,9 +2760,11 @@ impl Filler<'_> {
     }
 
     /// The samples' figures of a statistic's line, at each of its test's
-    /// conditions: the statistic's argument read of each Monte Carlo
-    /// sample's result, as the runner reads it there, with the spec's formulas
-    /// resolved; of `each(...)` at its own member's key, and of `worst(...)` at
+    /// conditions: the argument of `line_statistic`, the row's statistic as
+    /// its margin finds it, read of each Monte Carlo sample's result, as the
+    /// runner reads it there, with the spec's formulas resolved; of
+    /// `each(...)` across a collection at its own member's key, of a member
+    /// of `each({...})` its entry's own, and of `worst(...)` at
     /// the judged member's key at that condition (`Cell.every_key`), or empty
     /// where the report gives none; and where the line's figures stand on
     /// their axis, `axis`, as the run recorded its statistic
@@ -2777,6 +2777,7 @@ impl Filler<'_> {
         test: &proto::Test,
         spec_test: &Test,
         expectation: &Expectation,
+        line_statistic: &crate::statistic::LineStatistic<'_>,
         label: &str,
         line_key: Option<&str>,
         axis: &str,
@@ -2789,14 +2790,13 @@ impl Filler<'_> {
         is_extracted: bool,
         active_runner_indices: Option<&HashSet<u32>>,
     ) -> Option<Vec<proto::Samples>> {
-        // The statistic that the line reads, through the plain derived values
+        // The statistic that the row reads, through the plain derived values
         // that it names (`spread := 3 * sigma(...)` of `alias := spread`, or
-        // `mu := mean(offsets.offset)` of `abs(mu + gradient_offset)`), and
-        // the expression that states it, whose text names it.
-        let crate::statistic::LineStatistic {
-            value,
-            read: mut statistic,
-        } = crate::statistic::line_statistic(spec_test, expectation.value.as_option()?)?;
+        // `mu := mean(offsets.offset)` of `abs(mu + gradient_offset)`), of a
+        // member of `each({...})` its entry's, and the expression that states
+        // it, whose text names it, as the row's margin finds them.
+        let value = line_statistic.value;
+        let mut statistic = line_statistic.read.clone();
         let visible_formula = |name: &str| {
             !spec_test.measures.iter().any(|m| m.name == name)
                 && !spec_test.derived.iter().any(|d| d.name == name)
@@ -2866,7 +2866,11 @@ impl Filler<'_> {
             // reading any report members below so one member's failure never
             // throws away the rest).
             let mut no_key_error: Option<String> = None;
-            let member = if expectation.label.contains("{}") {
+            // A member of `each({...})` is an expression of its own, which
+            // crosses no collection by its key.
+            let member = if !expectation.entries.is_empty() {
+                None
+            } else if expectation.label.contains("{}") {
                 Some(SampleMember::Each(expectation.label.as_str(), label))
             } else if expectation.every {
                 match cells.get(i).and_then(|c| c.every_key.as_deref()) {

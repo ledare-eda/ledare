@@ -69,6 +69,7 @@ message Statistic {
   // Where its figures stand on the axis of its samples' figure, as its
   // arithmetic gives it (`Estimate`, estimates.rs), which a measurement of
   // it records (`Sampled.axis`). spec.py's `Estimate` keeps it no more than
-  // `geometric`, so that one that Python made stands off the axis.
+  // `geometric`, so that one that Python made records none
+  // (`SAMPLE_AXIS_UNSPECIFIED`), which the core takes as off the axis.
   SampleAxis axis = 15;
 }

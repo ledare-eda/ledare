@@ -16,7 +16,7 @@
 use std::collections::BTreeSet;
 
 use bounds::arithmetic::Axis;
-use measurement_rust_proto::ledare::{Measurement, ReductionKind};
+use measurement_rust_proto::ledare::{Measurement, ReductionKind, SampleAxis};
 use quantity::evaluator::{Expr, Node};
 use quantity_from_python::Location;
 use spec_format::model::{Derived, Expectation, Expression, Test};
@@ -161,20 +161,25 @@ pub(crate) fn axis_word(axis: Axis, geometric: bool) -> &'static str {
 /// Where the figures of a line of `measurements` stand on its samples'
 /// axis (`axis_word`), as the run recorded its statistic's of the first
 /// that records one (`Sampled.axis`): every measurement of a line is of one
-/// expression, whose arithmetic decides it. "" of a line that recorded no
-/// statistic.
+/// expression, whose arithmetic decides it. "", of no marks, of a line that
+/// recorded no statistic, and of a statistic whose axis is unrecorded
+/// (`SAMPLE_AXIS_UNSPECIFIED`), which isn't taken for one recorded off it.
 pub(crate) fn recorded_axis<'m>(
     measurements: impl IntoIterator<Item = &'m Measurement>,
 ) -> &'static str {
-    measurements
+    let Some(sampled) = measurements
         .into_iter()
         .find_map(|measurement| measurement.sampled.as_option())
-        .map_or("", |sampled| {
-            axis_word(
-                expectations::estimates::axis_of(&sampled.axis),
-                sampled.geometric,
-            )
-        })
+    else {
+        return "";
+    };
+    match sampled.axis.as_known() {
+        Some(SampleAxis::SAMPLE_AXIS_UNSPECIFIED) | None => "",
+        Some(_) => axis_word(
+            expectations::estimates::axis_of(&sampled.axis),
+            sampled.geometric,
+        ),
+    }
 }
 
 /// The ratio that a value in dB of `expr`, of `test`, is of, where the word
@@ -264,14 +269,16 @@ fn spread_ratio(
 
 /// The ratio that a margin in dB of a line of `value`, of `expectation` of
 /// `test`, in `unit`, stands for (`MarginRatio`): of a spread by ratio, its
-/// members' (`spread_ratio`); of a geometric statistic, its samples', as
-/// the word inside it says (`decibels` of its argument), as its line's
+/// members' (`spread_ratio`); of a geometric statistic, `line`, the row's
+/// statistic as its samples find it too (`line_statistic`), its samples',
+/// as the word inside it says (`decibels` of its argument), as its line's
 /// unit, dB, doesn't; of any other value, of a level its unit's, else the
 /// word that makes it (`ratio_of`).
 pub(crate) fn margin_ratio(
     test: &Test,
     expectation: Option<&Expectation>,
     value: Option<&Expression>,
+    line: Option<&LineStatistic<'_>>,
     grouped: &[&Measurement],
     unit: &str,
 ) -> MarginRatio {
@@ -281,7 +288,7 @@ pub(crate) fn margin_ratio(
     if let Some(said) = spread_ratio(test, expectation, value, grouped) {
         return spread_margin(said);
     }
-    if let Some(line) = line_statistic(test, value)
+    if let Some(line) = line
         && bounds::geometric(line.read.statistic.name)
         && let Some(said) = decibels(test, &line.read.argument)
     {

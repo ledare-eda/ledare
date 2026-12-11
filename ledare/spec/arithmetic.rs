@@ -679,8 +679,9 @@ pub fn step(step: Step, of: &Typed, with: With<'_>) -> Result<Gives, Undefined> 
 
 /// Where `step` with `with`, which `of` takes, puts its figures on its
 /// samples' axis (`Axis`). A spread scaled or divided by a number, a
-/// positive one, as `signed` refuses a negative, or multiplied or divided
-/// by a quantity of no dimension, is a distance still, in a unit of its
+/// nonnegative one, as `signed` refuses a negative, or multiplied or
+/// divided by a quantity of no dimension, is a distance still, in a unit of
+/// its
 /// samples' dimension: `sigma(x) / 2` as `0.5 * sigma(x)`; by a quantity of
 /// a dimension it is a figure of another axis, and over one of its own
 /// dimension a ratio. A mean scaled, multiplied, divided or negated stands

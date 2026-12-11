@@ -761,3 +761,39 @@ fn a_quantity_without_its_value_is_refused_first() {
     );
     assert!(warm.multiplied(&quantity(2.0, "V")).is_err());
 }
+
+/// A statistic carries where its figures stand on its samples' axis through
+/// each step, as the one definition says, of a mean's absolute value either
+/// side of 0 and a spread over a number a distance still; and one that
+/// records none, as spec.py's make, records none after any step, so that
+/// no record of an axis is made up.
+#[test]
+fn a_statistic_carries_its_place_on_its_samples_axis() {
+    let mut mean = estimate(1.0, 0.5, 1.5, "V");
+    mean.0.axis = recorded_axis(Axis::Point);
+    assert_eq!(mean.absolute().expect("abs").axis(), Axis::Mirrored);
+    assert_eq!(mean.scaled(2.0).expect("scaled").axis(), Axis::Off);
+    assert_eq!(mean.converted("mV").expect("in mV").axis(), Axis::Point);
+    let mut sigma = spread(1.0, 0.8, 1.3, "V");
+    sigma.0.axis = recorded_axis(Axis::Distance);
+    let halved = sigma.over(2.0).expect("halved");
+    assert_eq!(halved.0.axis, recorded_axis(Axis::Distance));
+    assert_eq!(
+        sigma
+            .multiplied(&quantity(2.0, "A/V"))
+            .expect("a product")
+            .axis(),
+        Axis::Off
+    );
+    let unrecorded = estimate(1.0, 0.5, 1.5, "V");
+    for found in [
+        unrecorded.absolute().expect("abs"),
+        unrecorded.scaled(2.0).expect("scaled"),
+        unrecorded.converted("V").expect("in V"),
+    ] {
+        assert_eq!(
+            found.0.axis.as_known(),
+            Some(SampleAxis::SAMPLE_AXIS_UNSPECIFIED)
+        );
+    }
+}

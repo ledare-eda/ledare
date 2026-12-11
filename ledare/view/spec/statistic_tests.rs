@@ -10,7 +10,15 @@
 //! of it says that they stand on its samples' axis, and writes its margin
 //! in dB as the ratio that the word that makes its samples says. A view
 //! that read the expression's text, as `sample_axis` did, puts
-//! `sigma(x) / 2` off the axis, where `0.5 * sigma(x)` stands.
+//! `sigma(x) / 2` off the axis, where `0.5 * sigma(x)` stands. And, by
+//! literal expectations that no mapping of the view's makes, the page
+//! draws each form's figures where it stands, of samples drawn, a member of
+//! `each({...})` too, and a value in dB that a word makes of no field alone
+//! has its word's margin. And, by
+//! literal expectations that no mapping of the view's makes, the page
+//! draws each form's figures where it stands, of samples drawn, a member of
+//! `each({...})` too, and a value in dB that a word makes of no field alone
+//! has its word's margin.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -167,8 +175,11 @@ fn typing(spec: &str) -> (BTreeMap<String, Found>, Vec<String>) {
 /// 0.2, 0.4 and 0.6 V and linearities of 1, 1.03 and 0.98.
 const SAMPLES: [(f64, f64, f64); 3] = [(1.9, 0.2, 1.0), (2.0, 0.4, 1.03), (2.1, 0.6, 0.98)];
 
-/// The report of a check of `spec`, the runner's records of its test at its
-/// one condition, of `SAMPLES`, and the pool's extractions of them.
+/// The report of a check of `spec`, the runner's records of each of its
+/// tests at its one condition, of `SAMPLES` for the test `mismatch`'s
+/// population `gains`, and of one call of the test `response`'s measure
+/// `gain`, of a gain of 2 V/V, where the spec has it; and the pool's
+/// extractions of them.
 fn checked(spec: &'static str) -> crate::results::Check {
     let descriptors = descriptors();
     let pool = Arc::new(DescriptorPool::new(descriptors.clone()).expect("a pool"));
@@ -217,17 +228,23 @@ fn checked(spec: &'static str) -> crate::results::Check {
         },
     )
     .unwrap_or_else(|errors| panic!("the spec loads: {errors:?}"));
-    let ids: Vec<String> = (0..SAMPLES.len())
+    let mut ids: Vec<String> = (0..SAMPLES.len())
         .map(|s| format!("mismatch/0/gains/{s}"))
         .collect();
-    let responses = extracted(
-        ids.iter()
-            .zip(SAMPLES)
-            .map(|(id, (gain, high, linearity))| {
-                (id.as_str(), probe_result(gain, high, &[linearity]))
-            })
-            .collect(),
-    );
+    let mut outcomes: Vec<_> = SAMPLES
+        .iter()
+        .map(|(gain, high, linearity)| probe_result(*gain, *high, &[*linearity]))
+        .collect();
+    if spec_loaded
+        .spec
+        .tests
+        .iter()
+        .any(|test| test.name == "response")
+    {
+        ids.push("response/0/gain/0".to_string());
+        outcomes.push(probe_result(2.0, 1.0, &[]));
+    }
+    let responses = extracted(ids.iter().map(String::as_str).zip(outcomes).collect());
     let decoded: spec_fixtures::protocol::Responses = buffa::DecodeOptions::new()
         .decode_from_slice(&responses)
         .expect("responses");
@@ -242,23 +259,24 @@ fn checked(spec: &'static str) -> crate::results::Check {
         extracted: &extractions,
         typed: &spec_runner::evaluation::UNTYPED,
     };
-    let test = &spec_loaded.spec.tests[0];
-    let expanded = spec_loaded
-        .spec_formulas
-        .expanded(&test.conditions, &test.added, &spec_loaded.spec_file)
-        .expect("its conditions");
-    let resolved = spec_fixtures::conditions::resolve(&expanded, &pdk).expect("resolved");
-    let [condition] = resolved.as_slice() else {
-        panic!("one condition, not {}", resolved.len());
-    };
-    let recorded = evaluation.test(test, 0, condition, condition.vdd(&pdk).expect("vdd"));
-    assert_eq!(recorded.error, None);
     let mut report = SpecReport {
         netlist: EnumValue::from(Netlist::SCHEMATIC),
         module: "amp_0".to_string(),
-        measurements: recorded.measurements,
         ..Default::default()
     };
+    for test in &spec_loaded.spec.tests {
+        let expanded = spec_loaded
+            .spec_formulas
+            .expanded(&test.conditions, &test.added, &spec_loaded.spec_file)
+            .expect("its conditions");
+        let resolved = spec_fixtures::conditions::resolve(&expanded, &pdk).expect("resolved");
+        let [condition] = resolved.as_slice() else {
+            panic!("one condition, not {}", resolved.len());
+        };
+        let recorded = evaluation.test(test, 0, condition, condition.vdd(&pdk).expect("vdd"));
+        assert_eq!(recorded.error, None, "{}", test.name);
+        report.measurements.extend(recorded.measurements);
+    }
     for measurement in &report.measurements {
         report.expectations.push(ExpectationSummary {
             test: measurement.test.clone(),
@@ -359,6 +377,11 @@ fn the_views_axis_and_ratio_are_the_definitions() {
                 line.label
             ));
         }
+        // Where its figures stand on the axis, its samples are drawn, which
+        // an entry of no values isn't.
+        if !expected.is_empty() && samples.is_none_or(|samples| samples.values.is_empty()) {
+            disagree.push(format!("{}: no samples to draw its marks on", line.label));
+        }
         // A margin in dB, of a level or of a ratio in dB: as its level's
         // unit says, else as its samples' word, else an amplitude's,
         // unwritten.
@@ -402,6 +425,195 @@ fn the_views_axis_and_ratio_are_the_definitions() {
         );
     }
     assert!(ratios >= 12, "{ratios} lines in dB");
+}
+
+/// A spec of one line of each form whose place on its samples' axis the
+/// page draws: a mean, its absolute value, a spread scaled, over a quantity
+/// of no dimension and over a number, a geometric mean, a geometric sigma
+/// raised, held in `%`, a mean shifted, and the members of `each({...})`
+/// of a mean, a spread and an absolute mean; and two values in dB that
+/// words make of no field alone.
+const FORMS_SPEC: &str = r#"
+k = 2
+target = q("1 V/V") * 2
+
+spec(
+    dc_states = {
+        "follower": dc_state(bench().follower, typical = True),
+    },
+    no_activity = "biased at DC",
+    no_steering = "a follower",
+    tests = {
+        "mismatch": test(
+            measures = [gains := monte_carlo(bench().gain, samples = 3)],
+            expect = [
+                at_most(mean(gains.high), q("1 V"), label = "mean"),
+                at_most(abs(mean(gains.high)), q("1 V"), label = "abs"),
+                at_most(3 * sigma(gains.high), q("1 V"), label = "scaled"),
+                at_most(3 * sigma(gains.high) / target, q("1 V"), label = "over_target"),
+                at_most(sigma(gains.high) / k, q("1 V"), label = "over_number"),
+                at_least(geometric_mean(gains.high), q("1 mV"), label = "geometric_point"),
+                at_most(geometric_sigma(gains.high) ** 3, q("500 %"), label = "geometric_factor"),
+                at_most(mean(gains.high) - q("5 mV"), q("1 V"), label = "shifted"),
+                at_most(
+                    each({"m": mean(gains.high), "s": 3 * sigma(gains.high), "n": abs(mean(gains.high))}),
+                    q("1 V"),
+                    label = "keyed_{}",
+                ),
+            ],
+        ),
+        "response": test(
+            measures = [gain := bench().gain],
+            expect = [
+                at_least(power_db(gain.gain * 2), q("1 dB"), label = "compound_power"),
+                at_least(amplitude_db(gain.gain * 2), q("1 dB"), label = "compound_amplitude"),
+            ],
+        ),
+    },
+)
+"#;
+
+/// The text of the page's data of the samples of `label` at the test
+/// `mismatch`'s condition: its object, from its key to the brace that
+/// closes it, strings skipped.
+fn page_samples<'p>(page: &'p str, label: &str) -> &'p str {
+    let key = format!("\"mismatch/{label}@0\":{{");
+    let start = page
+        .find(&key)
+        .unwrap_or_else(|| panic!("{label}: no samples in the page's data"));
+    let body = start + key.len() - 1;
+    let (mut depth, mut quoted, mut escaped) = (0usize, false, false);
+    for (offset, c) in page[body..].char_indices() {
+        match (quoted, escaped, c) {
+            (true, true, _) => escaped = false,
+            (true, false, '\\') => escaped = true,
+            (true, false, '"') => quoted = false,
+            (true, false, _) => {}
+            (false, _, '"') => quoted = true,
+            (false, _, '{') => depth += 1,
+            (false, _, '}') => {
+                depth -= 1;
+                if depth == 0 {
+                    return &page[start..body + offset + 1];
+                }
+            }
+            _ => {}
+        }
+    }
+    panic!("{label}: its samples' data doesn't close");
+}
+
+/// The string field `field` of a page's data `entry`, or none.
+fn page_string<'e>(entry: &'e str, field: &str) -> Option<&'e str> {
+    let from = entry.find(&format!("\"{field}\":\""))? + field.len() + 4;
+    let to = entry[from..].find('"')?;
+    Some(&entry[from..from + to])
+}
+
+/// The page draws each form's figures where it stands on its samples'
+/// axis, by literal expectations, not by the mapping that makes them: a
+/// mean at its point, its absolute value either side of 0, a spread scaled,
+/// over a quantity of no dimension and over a number either side of the
+/// samples' mean, a geometric mean at its point and a geometric sigma
+/// raised, a factor, either side of their geometric mean, its marks
+/// converted from `%` to the factor's `1`; a mean shifted nowhere; a member
+/// of `each({...})` as its own entry's statistic, through the same reading
+/// as its margin; each of samples drawn, as an entry of none draws no
+/// marks. A value in dB that `power_db(...)` or `amplitude_db(...)` makes
+/// of no field alone has the margin of its word's ratio.
+#[test]
+fn the_page_draws_each_forms_figures_where_it_stands() {
+    let spec: &'static str = FORMS_SPEC;
+    let view = made_of_bench(
+        BENCH,
+        spec,
+        Some(checked(spec)),
+        None,
+        Vec::new(),
+        false,
+        false,
+    )
+    .unwrap_or_else(|errors| panic!("the view: {}", errors.join("\n")));
+    let results = view.schematic.as_option().expect("the check's results");
+    let page = crate::html::render(&view, &crate::html::Options::default(), true, "results");
+    for (label, axis) in [
+        ("mean", "mean"),
+        ("abs", "abs"),
+        ("scaled", "spread"),
+        ("over_target", "spread"),
+        ("over_number", "spread"),
+        ("geometric_point", "geometric_mean"),
+        ("geometric_factor", "geometric_spread"),
+        ("shifted", ""),
+        ("keyed_m", "mean"),
+        ("keyed_s", "spread"),
+        ("keyed_n", "abs"),
+    ] {
+        let samples = results
+            .samples
+            .iter()
+            .find(|samples| samples.label == label && samples.condition == 0)
+            .unwrap_or_else(|| panic!("{label}: no samples"));
+        assert_eq!(samples.axis, axis, "{label}");
+        assert_eq!(samples.values.len(), 3, "{label}: its samples drawn");
+        let line = results
+            .lines
+            .iter()
+            .find(|line| line.label == label)
+            .unwrap_or_else(|| panic!("{label}: a line"));
+        assert!(line.cells[0].measured, "{label}: a measured cell");
+        assert_eq!(
+            page_string(page_samples(&page, label), "ax"),
+            Some(axis),
+            "{label}"
+        );
+    }
+    // The factor's figures, held in %, stand on the axis in its 1.
+    let factor = page_samples(&page, "geometric_factor");
+    let marks = factor
+        .split("\"mk\":[")
+        .nth(1)
+        .and_then(|rest| rest.split(']').next())
+        .unwrap_or_else(|| panic!("the factor's marks: {factor}"));
+    let marks: Vec<&str> = marks.split(',').collect();
+    let cell = &results
+        .lines
+        .iter()
+        .find(|line| line.label == "geometric_factor")
+        .expect("a line")
+        .cells[0];
+    let figure = |text: &str| text.parse::<f64>().unwrap_or(f64::NAN);
+    assert_eq!(marks.len(), 4, "{marks:?}");
+    assert!(
+        (figure(marks[0]) - cell.value / 100.0).abs() < 1e-12,
+        "{marks:?}"
+    );
+    assert_eq!(marks[2], "null", "{marks:?}");
+    assert!((figure(marks[3]) - 5.0).abs() < 1e-12, "{marks:?}");
+    // No other line's figures are converted onto its axis.
+    for label in ["mean", "scaled", "over_target", "keyed_s"] {
+        assert!(
+            !page_samples(&page, label).contains("\"mk\":"),
+            "{label}: its figures are in the samples' unit"
+        );
+    }
+    // A margin in dB of a power's and of an amplitude's ratio, as the word
+    // says, of a product of a field.
+    for (label, multiplier) in [("compound_power", 10.0), ("compound_amplitude", 20.0)] {
+        let cell = &results
+            .lines
+            .iter()
+            .find(|line| line.label == label)
+            .unwrap_or_else(|| panic!("{label}: a line"))
+            .cells[0];
+        assert!(cell.from_decibels, "{label}: its percentage written");
+        assert_eq!(
+            cell.tightness,
+            10f64.powf(cell.margin / multiplier) - 1.0,
+            "{label}: {} dB",
+            cell.margin
+        );
+    }
 }
 
 /// A line's statistic is found through each alias and each derived value
