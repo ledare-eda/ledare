@@ -54,6 +54,26 @@ class PythonTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout, "5 ['one', 'two']\n")
 
+    def test_what_a_line_or_a_script_defines_is_in_main(self) -> None:
+        # As `python -c` and `python script.py` run them: a class that a
+        # command or a script defines is found in `__main__`, as pickle
+        # finds it.
+        source = (
+            "import pickle\n"
+            "import sys\n"
+            "class Found:\n"
+            "    pass\n"
+            "print(__name__, sys.modules['__main__'].Found is Found,"
+            " type(pickle.loads(pickle.dumps(Found()))).__name__)\n"
+        )
+        with tempfile.TemporaryDirectory() as started:
+            (Path(started) / "found.py").write_text(source)
+            for arguments in (["-c", source], ["found.py"]):
+                with self.subTest(arguments=arguments[0]):
+                    done = run(arguments, Path(started))
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    self.assertEqual(done.stdout, "__main__ True Found\n")
+
     def test_a_script_is_found_and_run_where_bazel_run_started(self) -> None:
         with tempfile.TemporaryDirectory() as started:
             directory = Path(started).resolve()

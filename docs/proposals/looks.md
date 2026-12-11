@@ -157,7 +157,8 @@ netlist's where the target says `postlayout = True`.
   them, and not against what a call simulated at. They differ where an instance
   states `at = pvt(...)`: a test at `ss` whose measure states
   `at = pvt(corner = "tt", ...)` is found by `corners("ss")`. A test without
-  conditions has one call, at the nominal condition, which any `where` misses.
+  conditions runs at one condition, the nominal one, which any `where` misses,
+  however many calls a population gives it there.
 - **The pool's outputs don't hold a test's conditions.** Its plan holds each
   call's id, which counts the condition's place in the test's full list, and its
   simulations hold what each simulated at. So the check and the tables' action
@@ -578,7 +579,10 @@ For either kind of query:
 - **Changing `columns` or `window` solves nothing** while the nets that it saves
   stay the same. Only the action that writes the tables runs again.
 - **The tables are the target's declared outputs**, so a build that names the
-  look downloads them from a remote executor, and nothing else.
+  look downloads them from a remote executor, and no plot or session result of
+  the pool. What an action that runs locally reads still arrives: the removal of
+  a pool's stale results runs locally and reads the pool's requests, which step
+  5 measured at 164 files and 1.47 MB of the StrongARM's spec pool.
 
 `<name>_plan` shows a pool's sharing before anything solves: a session whose
 digest the block's check also plans is one that a cache can answer.

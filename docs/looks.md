@@ -172,32 +172,42 @@ the pool ran.
   that matches no call is refused, so that a look can't come back empty by a misspelling
   ```
 
-- **A test without conditions has one call, at the nominal condition**, which
-  any `where` misses: leave `where` out. The StrongARM's `offset` is one:
+- **A test without conditions runs at one condition, the nominal one**, which
+  any `where` misses: leave `where` out. It may still have many calls there, one
+  for each sample of a population: the StrongARM's `offset` has 30, all at the
+  nominal condition.
 
   ```text
   query nothing's where chooses by corner, which test offset's conditions don't state, as where is
-  matched against them: they state none, and it has one call, at the nominal condition
+  matched against them: they state none, and it runs at one condition, the nominal one, which no
+  where matches
   ```
 
 ### A call's id
 
 Each call is named by the runner's id, `<test>/<index>/<measure>/<sample>`, as
-`decisions/11/cycles/0`. The index is the condition's place in the test's full
-list of conditions, from 0, also in a post-layout pool that runs a subset of
-them; the sample is a Monte Carlo sample's place, from 0, and 0 of a call of no
-population. So you can't easily predict an id from the file: build
-`<name>_plan`, which lists each call's id and condition and solves nothing
+`decisions/11/cycles/0`. A test has a condition for each place in its full list
+of conditions, the nominal one alone where it states none, and a call for each
+condition, measure and member of the measure's population there:
+
+- **The index** is the condition's place in the test's full list, from 0, also
+  in a post-layout pool that runs a subset of the list.
+- **The last part** is the call's place in its measure's population, from 0: a
+  Monte Carlo sample's, so that seed *k* is `/<k-1>`, or a gradient's case's. It
+  is 0 of a measure of no population.
+
+So you can't easily predict an id from the file: build `<name>_plan`, which
+lists each call's id and condition and solves nothing
 ([The target](#the-target)).
 
 ### Seeds
 
-`seeds = [17]` keeps those samples of each Monte Carlo population. Sample *k* is
-seed *k*, from 1, as in a check: seed 17 is the call whose id ends in `/16`,
-`offset/0/offsets/16`, and its `seed` column is 17. It isn't `monte_carlo`'s
-`samples`, which is a count, and it filters nothing else: a call of no
-population is kept, and a gradient's cases aren't seeds. A seed that no call has
-is an error.
+`seeds = [17]` keeps those samples of each Monte Carlo population. Seeds count
+from 1, as a check's do, and a call's id counts its samples from 0: seed *k* is
+sample index *k*−1, so seed 17 is `offset/0/offsets/16`, whose `seed` column is
+17\. It isn't `monte_carlo`'s `samples`, which is a count, and it filters nothing
+else: a call of no population is kept, and a gradient's cases aren't seeds. A
+seed that no call has is an error.
 
 ## Columns
 
@@ -413,13 +423,23 @@ waveform that it was read of.
 | `rows` | Its rows, within the query's window. |
 | `file` | Its table, `plots/<n>.arrow`, or null of a noise analysis's plots and of a query without columns. |
 
-**`plots/<n>.arrow`.** One query's columns and window of one stored plot: its
-axis first, as ngspice names it, `time` of a transient, `frequency` of an AC
-analysis or the swept value of a DC sweep, and none of an operating point; then
-each column, float64 in its unit, in the format of a simulated plot
-([simulations.md](simulations.md#what-every-simulation-keeps-of-its-operating-point)).
-Within a query, calls that read one stored plot in one range of rows name one
-file. Two queries never share one.
+**`plots/<n>.arrow`.** One query's columns and window of one stored plot, in the
+format of a simulated plot
+([simulations.md](simulations.md#what-every-simulation-keeps-of-its-operating-point)):
+its axis first, where it has one, then each column, each float64 in its unit.
+Its Arrow fields are named so:
+
+| Plot | Axis | A column `v(out)` |
+| -- | -- | -- |
+| A transient's | `time` | `v(out)` |
+| An AC analysis's, complex | `real(frequency)`, `imag(frequency)` | `real(v(out))`, `imag(v(out))` |
+| A DC sweep's | `sweep` | `v(out)` |
+| An operating point's | none | `v(out)` |
+
+Every vector of a complex plot is two fields, its real and its imaginary parts,
+its axis too, whose imaginary part is 0: read an AC plot's frequency as
+`plot["real(frequency)"]`. Within a query, calls that read one stored plot in
+one range of rows name one file. Two queries never share one.
 
 ## Reading the tables
 
@@ -494,9 +514,12 @@ A test's query reads the block's spec pool, which the block's spec check builds:
 - **Changing `columns`, `window`, `where`, `measure` or `seeds` solves
   nothing.** Only the action that writes the tables runs again.
 - **The tables are the target's declared outputs**, so a build that names the
-  look downloads them from a remote cache or executor and nothing else: with
-  `--remote_download_outputs=toplevel`, the tables arrive and the pool's plots
-  don't.
+  look downloads them from a remote cache or executor: with
+  `--remote_download_outputs=toplevel`, Bazel's default, the tables arrive, and
+  no plot and no session's result of the pool does. What an action that runs
+  locally reads still arrives: the removal of a pool's stale results runs
+  locally, before anything reads the pool, and reads its requests, about 1.5 MB
+  of files for the StrongARM's spec pool.
 - **A simulation that fails fails the pool's build, and so the look's**, as it
   fails the check
   ([simulations.md](simulations.md#when-an-analysis-doesnt-complete)). A look
@@ -642,12 +665,12 @@ look(
 )
 ```
 
-`late_clkb` has no `where`, so it has each of its test's 20 calls, `late_clkb/0`
-to `late_clkb/19`. `slow_or_hot` has 12: the ten at 125 °C, of every corner and
-both common modes, and the two more at ss and −40 °C. Neither states columns, so
-`plots.arrow` lists each call's transient with its rows and no file, and
-`figures.arrow` holds every field of every call: a table of figures across
-conditions that PyArrow groups and sorts.
+`late_clkb` has no `where`, so it has each of its test's 20 calls,
+`late_clkb/0/cycles/0` to `late_clkb/19/cycles/0`. `slow_or_hot` has 12: the ten
+at 125 °C, of every corner and both common modes, and the two more at ss and −40
+°C. Neither states columns, so `plots.arrow` lists each call's transient with
+its rows and no file, and `figures.arrow` holds every field of every call: a
+table of figures across conditions that PyArrow groups and sorts.
 
 ### A Monte Carlo sample
 
@@ -685,8 +708,10 @@ refuses each, naming the query, until it is built:
   doesn't probe.
 - **The operating point that every simulation keeps**, `keep_bias_point = True`,
   with each device's quantities in `devices.arrow`.
-- **A type's names for its simulations**, and `named = [...]`, which chooses
-  plots by them.
+- **Choosing plots by their simulations' names**, `named = [...]`, and the name
+  in `plots.arrow`. A type may already name the simulations that it plans
+  ([measurement_types.md](measurement_types.md#a-type)), as the StrongARM's
+  `decision_threshold` does; a look doesn't read the names yet.
 
 And these aren't read by the file at all yet:
 

@@ -270,12 +270,12 @@ fn a_tests_query_chooses_among_the_calls_that_its_conditions_resolve_to() {
             "query q's where chooses by supply, which test corners's conditions don't state, as where is matched against them: they state corner and temperature"
         ]
     );
-    // A test of no conditions has one call, at the nominal condition, which
-    // any where misses.
+    // A test of no conditions runs at one condition, the nominal one, which
+    // any where misses, however many calls its populations give it there.
     assert_eq!(
         chosen_of("plain", "corners(\"tt\")"),
         [
-            "query q's where chooses by corner, which test plain's conditions don't state, as where is matched against them: they state none, and it has one call, at the nominal condition"
+            "query q's where chooses by corner, which test plain's conditions don't state, as where is matched against them: they state none, and it runs at one condition, the nominal one, which no where matches"
         ]
     );
     // An axis of the block's own, of a value in another unit.

@@ -5839,11 +5839,12 @@ and of a look after layout against those that its check after layout runs, a
 subset where the test's `after_layout` narrows them, by the runner's own
 selection (`spec_runner::plan::effective_test`, whose indices into the full list
 a call's id keeps): a `where` that names an axis that the test's conditions
-don't state is refused, so that a test of no conditions, of one call at the
-nominal condition, refuses any, and each condition of each branch of a `where`,
-a product that its sum adds, a formula that adds products distributed over the
-product's other factors, agrees with a call that the pool runs on each axis that
-the branch names, a value of the block's own axis in either's unit, so that
+don't state is refused, so that a test of no conditions, which runs at one
+condition, the nominal one, however many calls a population gives it there,
+refuses any, and each condition of each branch of a `where`, a product that its
+sum adds, a formula that adds products distributed over the product's other
+factors, agrees with a call that the pool runs on each axis that the branch
+names, a value of the block's own axis in either's unit, so that
 `corners("ss") + temperatures(125)` chooses each call at ss and each at 125
 degC; and it walks each path inside the block on the block's source schematic, a
 net's by the walk of a probe's path (`sim_names::probed`) and a terminal's by
@@ -5998,18 +5999,26 @@ test, the pool's last round's plan, each stage's index and simulations, its
 results' directories and its collected extractions, ordered after the removal of
 its stale results through the last plan, as every reader outside a pool is, and
 maps each plot as the runner's readers do; a look whose target reads no spec
-pool is given none. Its tests read the tables without PyArrow, through the
-plots' package's dumps (ledare/tests/look_test, of a fixture's pool cheap enough
-for a wildcard, and framework_tests/private/looks, `manual`, of the
-StrongARM's). *Rejected:* a call's condition as simulated alone (a `where` reads
-the condition that the spec writes, which an instance's `at` changes); a plot's
-table's column named by its vector's label, `v(DUT.tail)` (a reader writes the
-term, and a label's escaping is the deck's); a query without columns' plots left
-out of `plots.arrow` (their sessions and rows say where the call's data is); the
-window applied in the solver's request (it would give a type's extraction
-another plot than its own: proposals/looks.md, "Not proposed"); the walk of a
-result's fields in `spec_runner` (every spec pool would plan again at each edit
-of it).
+pool is given none. The tables are the target's declared outputs, so a build
+that names the look with `--remote_download_outputs=toplevel` downloads them and
+no plot or session result of the pool, as leg 7 of the proposal's worked
+exploration showed against an HTTP remote cache (proposals/looks.md, step 5): it
+still downloads what an action that runs locally reads, and the removal of a
+pool's stale results runs locally (`no-remote`, `no-cache`,
+ledare/spec/stale_results/stale_results.bzl) and reads the pool's requests, 164
+files and 1.47 MB of the StrongARM's spec pool; a switch for that removal
+belongs with remote execution (proposals/looks.md, "Not proposed"). Its tests
+read the tables without PyArrow, through the plots' package's dumps
+(ledare/tests/look_test, of a fixture's pool cheap enough for a wildcard, and
+framework_tests/private/looks, `manual`, of the StrongARM's). *Rejected:* a
+call's condition as simulated alone (a `where` reads the condition that the spec
+writes, which an instance's `at` changes); a plot's table's column named by its
+vector's label, `v(DUT.tail)` (a reader writes the term, and a label's escaping
+is the deck's); a query without columns' plots left out of `plots.arrow` (their
+sessions and rows say where the call's data is); the window applied in the
+solver's request (it would give a type's extraction another plot than its own:
+proposals/looks.md, "Not proposed"); the walk of a result's fields in
+`spec_runner` (every spec pool would plan again at each edit of it).
 
 **A look's tables are read in Python with PyArrow, through
 `@ledare//ledare/spec/look:tables`, a public library that opens a look's

@@ -18,8 +18,8 @@ built, a relative path is the working directory's.
 """
 
 import os
-import runpy
 import sys
+import types
 from pathlib import Path
 
 from python.runfiles import runfiles
@@ -36,6 +36,20 @@ def tables_directory(path: str) -> Path:
     return Path(found).absolute()
 
 
+def run_as_main(source: str, file: str | None) -> None:
+    """Runs `source` as Python runs a script or a `-c` command: in a fresh
+    module that is `sys.modules["__main__"]`, so that what it defines is
+    found there, as `pickle` finds a class by its module; `file` is its
+    `__file__`, none of a command."""
+    module = types.ModuleType("__main__")
+    module.__dict__["__builtins__"] = __builtins__
+    if file is not None:
+        module.__file__ = file
+    sys.modules["__main__"] = module
+    code = compile(source, file or "<string>", "exec")
+    exec(code, module.__dict__)  # noqa: S102
+
+
 def run(tables: Path, arguments: list[str], started: Path) -> None:
     """Runs the script or the `-c` command that `arguments` give, with
     `tables` as its first argument, in `started`."""
@@ -47,15 +61,14 @@ def run(tables: Path, arguments: list[str], started: Path) -> None:
             raise SystemExit(USAGE)
         sys.argv = ["-c", str(tables), *arguments[2:]]
         sys.path.insert(0, "")
-        code = compile(arguments[1], "<string>", "exec")
-        exec(code, {"__name__": "__main__", "__builtins__": __builtins__})  # noqa: S102
+        run_as_main(arguments[1], None)
         return
     script = started / arguments[0]
     if not script.is_file():
         raise SystemExit(f"{script}: no such script")
     sys.argv = [str(script), str(tables), *arguments[1:]]
     sys.path.insert(0, str(script.parent))
-    runpy.run_path(str(script), run_name="__main__")
+    run_as_main(script.read_text(encoding="utf-8"), str(script))
 
 
 def main(path: str) -> None:
