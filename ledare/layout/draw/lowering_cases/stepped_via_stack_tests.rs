@@ -61,14 +61,15 @@ fn drawn(label: &str, placed: PlacedFixture) -> (Vec<(String, String)>, Expanded
                 .collect()
         })
         .unwrap_or_default();
-    finished(label, &mut lowered);
+    finished(label, &mut lowered, &expanded);
     (chosen, expanded, lowered)
 }
 
-/// `lowered` finished as the drawing step finishes it, which finds no
-/// open or short. The fixtures' block has ports that these diagrams pin
-/// nowhere, which `finish` refuses alone.
-fn finished(label: &str, lowered: &mut LoweredFixture) {
+/// `lowered` finished as the drawing step finishes it, and its shapes
+/// checked for opens and shorts directly. The fixtures' block has ports that
+/// these diagrams pin nowhere, which `finish` refuses alone, and `finish`
+/// runs its own `connectivity` step only once no earlier step has refused.
+fn finished(label: &str, lowered: &mut LoweredFixture, expanded: &Expanded) {
     let name = format!(
         "{}.stk",
         label.replace(|c: char| !c.is_ascii_alphanumeric(), "_")
@@ -95,6 +96,99 @@ fn finished(label: &str, lowered: &mut LoweredFixture) {
         assert!(
             !words.contains("short") && !words.contains("open"),
             "{label}: finish found the routing's nets apart or joined: {refusal}"
+        );
+    }
+    joined(label, lowered, expanded);
+}
+
+/// That the shapes of `lowered`'s cell short no two nets, that of each net
+/// that the routing drew, its routed metal stands in one piece, and that of
+/// each net with a site of `expanded`'s, that piece joins metal of the net
+/// that the rows drew. The fixtures leave other pieces of their nets open,
+/// which a check of the whole cell would report.
+fn joined(label: &str, lowered: &LoweredFixture, expanded: &Expanded) {
+    let tech = &lowered.inputs.tech;
+    let rect = |s: &cell_rust_proto::ledare::Shape| {
+        let r = s.rect.as_option().expect("a rect");
+        geometry::Rect::new(r.x0, r.y0, r.x1, r.y1)
+    };
+    let cell: Vec<spacing::Shape<'_>> = lowered
+        .drawing
+        .cell
+        .shapes
+        .iter()
+        .map(|s| spacing::Shape {
+            layer: &s.layer,
+            rect: rect(s),
+            net: &s.net,
+        })
+        .collect();
+    let shorts: Vec<String> = connectivity::check(&cell, tech, &[])
+        .unwrap_or_else(|e| panic!("{label}: connectivity check: {e}"))
+        .into_iter()
+        .filter(|p| p.kind == "short")
+        .map(|p| p.message)
+        .collect();
+    assert_eq!(shorts, Vec::<String>::new(), "{label}: shorts");
+    let routed: Vec<(&str, &str, geometry::Rect)> = lowered
+        .drawn
+        .shapes
+        .iter()
+        .filter_map(|o| o.shape.as_option())
+        .filter(|s| !s.net.is_empty() && tech.is_conductor(&s.layer))
+        .map(|s| (s.net.as_str(), s.layer.as_str(), rect(s)))
+        .collect();
+    let nets: std::collections::BTreeSet<&str> = routed.iter().map(|(n, _, _)| *n).collect();
+    let stacked: std::collections::BTreeSet<&str> = lowered
+        .drawn
+        .shapes
+        .iter()
+        .filter(|o| {
+            sites(expanded)
+                .iter()
+                .any(|(site, _)| o.owner.starts_with(&format!("{site}.")))
+        })
+        .filter_map(|o| o.shape.as_option())
+        .map(|s| s.net.as_str())
+        .filter(|n| !n.is_empty())
+        .collect();
+    assert!(
+        sites(expanded).is_empty() || !stacked.is_empty(),
+        "{label}: no shape of a site's"
+    );
+    for net in nets {
+        let of_net = |cut: bool| -> Vec<spacing::Shape<'_>> {
+            cell.iter()
+                .filter(|s| s.net == net && tech.is_cut(s.layer) == cut)
+                .filter(|s| cut || tech.is_conductor(s.layer))
+                .copied()
+                .collect()
+        };
+        let (conductors, cuts) = (of_net(false), of_net(true));
+        let parts = connectivity::components(&conductors, &cuts, tech)
+            .unwrap_or_else(|e| panic!("{label}: components of {net}: {e}"));
+        let is_routed = |c: &spacing::Shape<'_>| {
+            routed
+                .iter()
+                .any(|(n, l, r)| *n == net && *l == c.layer && *r == c.rect)
+        };
+        let routed_roots: std::collections::BTreeSet<usize> = (0..conductors.len())
+            .filter(|&i| is_routed(&conductors[i]))
+            .map(|i| parts.root(i))
+            .collect();
+        assert_eq!(
+            routed_roots.len(),
+            1,
+            "{label}: {net}'s routed metal in {} pieces",
+            routed_roots.len()
+        );
+        if !stacked.contains(net) {
+            continue;
+        }
+        let root = *routed_roots.first().expect("one root");
+        assert!(
+            (0..conductors.len()).any(|i| !is_routed(&conductors[i]) && parts.root(i) == root),
+            "{label}: {net}'s routed metal joins none of the rows' metal"
         );
     }
 }
@@ -423,6 +517,34 @@ fn single_join_wire_resistance_critical_gate_and_bottom_metal_order_hold() {
                 "{label}: expected m1 order naming {low_slot} in {:?}",
                 graph.orders
             );
+        }
+
+        // 2c. An explicit m2 order (`left_of(hc, t, layers = ["m2"])`) names
+        // `low_via` on m2 too, the stack's middle metal, where the lower via
+        // has a pad as the upper one does.
+        {
+            let label = format!("{pdk} stepped explicit m2 left_of");
+            let tag = label.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
+            let stmts = "        above(h, t),\n        left_of(hc, t, layers = [\"m2\"]),\n";
+            let text = diagram("MSA MG1", "MSB MH0", cols_left_hc, &tracks(true), "", stmts);
+            let placed = place(&tag, pdk, &text, &devices, &[]);
+            let expanded = reaching::expanded(&placed)
+                .unwrap_or_else(|said| panic!("{label}: refused: {said}"));
+            let found = sites(&expanded);
+            let [(site, _)] = found.as_slice() else {
+                panic!("{label}: one site: {found:?}");
+            };
+            let graph = expanded.graph.as_option().expect("a graph");
+            for slot in ["low_via", "high_via"] {
+                let name = constructions::slot_name(site, slot);
+                assert!(
+                    graph.orders.iter().any(|o| {
+                        o.layers.iter().any(|l| l == "m2") && o.items.iter().any(|i| i == &name)
+                    }),
+                    "{label}: expected m2 order naming {name} in {:?}",
+                    graph.orders
+                );
+            }
         }
 
         // 3. Round-1 P2: a resistance-critical gate net must NOT open a

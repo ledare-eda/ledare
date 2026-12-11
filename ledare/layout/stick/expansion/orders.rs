@@ -394,8 +394,8 @@ impl<'a> Expander<'a> {
                                 }
                                 self.stepped_vias(u)
                                     .into_iter()
-                                    .filter(|(_, _, bottom)| bottom == &layer)
-                                    .map(|(_, high, _)| high)
+                                    .filter(|slots| slots.bottom == layer)
+                                    .map(|slots| slots.high)
                                     .collect()
                             };
                             let xs = side_items(ua, from);
@@ -2578,7 +2578,7 @@ impl<'a> Expander<'a> {
 
     /// The via slots of stepped via stacks on `id` (a wire or track):
     /// `(low_via, high_via, bottom_layer)`.
-    fn stepped_vias(&self, id: Id) -> Vec<(String, String, String)> {
+    fn stepped_vias(&self, id: Id) -> Vec<run::SteppedSlots> {
         match &self.variant.thing(id).def {
             Def::Wire(_) => self
                 .wires_made
@@ -2596,13 +2596,13 @@ impl<'a> Expander<'a> {
 
     /// The layers that thing `id` has metal on: its joins' and its pieces',
     /// plus the bottom metal of any stepped via stack's `low_via` when
-    /// `include_stepped_low` holds.
+    /// `include_stepped_low` holds (its middle metal is `high_via`'s too).
     fn thing_layers(&self, id: Id, include_stepped_low: bool) -> BTreeSet<String> {
         let (nodes, pieces) = self.parts(id);
         let mut layers: BTreeSet<String> = nodes.iter().flat_map(|n| self.node_layers(n)).collect();
         if include_stepped_low {
-            for (_, _, bottom) in self.stepped_vias(id) {
-                layers.insert(bottom);
+            for slots in self.stepped_vias(id) {
+                layers.insert(slots.bottom);
             }
         }
         for p in &pieces {
@@ -2620,8 +2620,8 @@ impl<'a> Expander<'a> {
     /// piece on the layer of each run, as each stands where its rail does;
     /// and every other join of it with metal on the layer, an interior
     /// one's too; of a track, each wire's. When `include_stepped_low` holds,
-    /// stepped via stacks' `low_via` slots are also included on their bottom
-    /// metal.
+    /// stepped via stacks' `low_via` slots are also included on both their
+    /// metals, the bottom and the middle one.
     fn facing(&self, id: Id, side: Side, layer: &str, include_stepped_low: bool) -> Vec<Metal> {
         if let Def::Track(track) = &self.variant.thing(id).def {
             return track
@@ -2637,11 +2637,12 @@ impl<'a> Expander<'a> {
             .filter(|m| m.layers.contains(layer))
             .collect();
         if include_stepped_low {
-            for (slot, _, bottom) in self.stepped_vias(id) {
-                if bottom == layer && !found.iter().any(|m| m.name == slot) {
+            for slots in self.stepped_vias(id) {
+                let on_low = slots.bottom == layer || slots.mid == layer;
+                if on_low && !found.iter().any(|m| m.name == slots.low) {
                     found.push(Metal {
-                        name: slot,
-                        layers: [bottom].into(),
+                        name: slots.low,
+                        layers: [layer.to_string()].into(),
                     });
                 }
             }

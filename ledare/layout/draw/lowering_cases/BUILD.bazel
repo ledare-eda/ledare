@@ -1112,6 +1112,9 @@ rust_test(
     env = _ENV | _PROGRAM_ENV | _EXPANSION_ENV | _DRC_ENV,
     deps = _OPPOSING_DEPS + [
         "//ledare/layout/draw:draw_lowering_rust",
+        "//ledare/layout/finish:connectivity_rust",
+        "//ledare/layout/model:geometry_rust",
+        "//ledare/layout/model:spacing_rust",
         "//ledare/layout/routing:constructions_rust",
         "//ledare/layout/routing/lowering:lowering_rust_proto",
         "//ledare/layout/stick/expansion:expansion_rust_proto",

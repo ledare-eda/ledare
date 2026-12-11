@@ -162,6 +162,16 @@ struct Stop {
 /// and its continued rails' end pins; and of those, the pins of a row's
 /// contacts on its own metal, each with its band, which a piece of it
 /// lands on, on a pin's metal, as no via does.
+/// A stepped via stack's via slots on a run: `low_via`, which joins
+/// `bottom` to `mid`, and `high_via`, which joins `mid` to the run's metal.
+#[derive(Clone)]
+pub(super) struct SteppedSlots {
+    pub low: String,
+    pub high: String,
+    pub bottom: String,
+    pub mid: String,
+}
+
 pub(super) struct Made {
     pub stops: Vec<String>,
     pub pieces: Vec<(String, String, String)>,
@@ -169,12 +179,12 @@ pub(super) struct Made {
     /// lowering finds them ([`straight`]).
     pub runs: Vec<Vec<usize>>,
     pub metal: BTreeSet<String>,
-    /// The via slots of stepped via stacks on this run — `(low_via, high_via,
-    /// bottom_layer)` — so authored horizontal or layer-specific orders include
-    /// `low_via` on `bottom_layer` and unlayered `above` preserves track order
-    /// via `high_via` without pinning `low_via` vertically against a crossing
-    /// wire (`orders.rs`).
-    pub stepped_vias: Vec<(String, String, String)>,
+    /// The via slots of stepped via stacks on this run, each with the
+    /// metals of its lower via, so authored horizontal or layer-specific
+    /// orders include `low_via` on both its metals and unlayered `above`
+    /// preserves track order via `high_via` without pinning `low_via`
+    /// vertically against a crossing wire (`orders.rs`).
+    pub stepped_vias: Vec<SteppedSlots>,
     pub pins: BTreeMap<String, Id>,
     /// The columns landed among the sets in its brackets, each with the
     /// two stops that it lands between (`Via.on`).
@@ -2068,14 +2078,19 @@ impl<'a> Expander<'a> {
             .iter()
             .map(|(via, a, b)| (self.variant.via(*via).column, a.clone(), b.clone()))
             .collect();
-        let stepped_vias: Vec<(String, String, String)> = stacks
+        let stepped_vias: Vec<SteppedSlots> = stacks
             .iter()
             .map(|(k, site)| {
-                (
-                    constructions::slot_name(site, "low_via"),
-                    constructions::slot_name(site, "high_via"),
-                    layer_of(taken[*k].contact).to_string(),
-                )
+                let bottom = layer_of(taken[*k].contact).to_string();
+                let mid = self
+                    .stack_mid(&bottom, &wire_layer)
+                    .expect("an eligible stack has a middle metal");
+                SteppedSlots {
+                    low: constructions::slot_name(site, "low_via"),
+                    high: constructions::slot_name(site, "high_via"),
+                    bottom,
+                    mid,
+                }
             })
             .collect();
         let made = Made {
