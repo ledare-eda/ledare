@@ -1258,6 +1258,12 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         completing: true,
         ..How::default()
     };
+    // Snapshot `found.constraints`'s unconditional difference graph right
+    // before `orders_opened` so `cross_clusters` sees the exact same
+    // base-only separation predicate as `array_rule::selected` (including
+    // unconditional `keep_off_guarded` and `rows_in_solve` differences, and
+    // before `opened_orders` states new orders).
+    let mut uncond_clusters = found.constraints.copy_of_differences();
     let orders = crate::orders_opened(read, &held_rows, &mut found, &discovery, &how)?;
     // Pairs already ordered unconditionally by base `orders_opened`, skipped in
     // `offered_held` when a site alternative's `changed_base_vias` also
@@ -1324,7 +1330,8 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
         let cross_cl = cross_clusters(
             tech,
             &mut found.constraints,
-            &mut frozen,
+            &mut uncond_clusters,
+            &held_rows.rows_at,
             &found.footprints,
             &base_before_cuts,
             &orders.clustered,

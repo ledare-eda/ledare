@@ -403,13 +403,14 @@ fn gap_of(
 
 /// The pairs of `first`'s and `second`'s shapes, two orbits' alternatives',
 /// held apart where both are taken (`cross_held`), grouped by
-/// `(object_a, object_b)` and connected layer set so every shape and end-pad
-/// room covered by one emitted `SpatialOrder` shares one 4-way disjunction
-/// (matching `graph_rows::order_differences` in `draw_pass`): those not
-/// already separated in some direction by their own bounds, each by one of
-/// the four directions that leave every pair in the group feasible, one
-/// exactly where both binaries are (`b_both`), each held by its binary as
-/// its enforcement literal, the two ruled out together where none is left.
+/// `(object_a, object_b)` and layer (matching `graph_rows::order_differences`
+/// in `draw_pass`): when every cross-layer pair is already separated by its own
+/// bounds, each same-layer group gets its own `[layer]` 4-way disjunction so
+/// pads, cuts, and end-pad rooms on one layer share one direction binary while
+/// distinct layers stay independent; if any cross-layer pair is not yet
+/// separated, one unlayered (`layers: []`) disjunction covers every interacting
+/// pair of `(object_a, object_b)` (the only `SpatialOrder` form that
+/// `graph_rows::order_gap` checks across distinct layers).
 pub fn cross_held<S: Solver + Clone>(
     constraints: &mut Constraints<S>,
     spacing: &Spacing<'_>,
@@ -421,12 +422,11 @@ pub fn cross_held<S: Solver + Clone>(
     let boxes_first = first.boxes;
     let boxes_second = second.boxes;
     let names = vec![first.site.to_string(), second.site.to_string()];
-    // Group shape pairs by `(obj_a, obj_b)`, then partition each object pair
-    // into connected layer components (usually singletons `[layer]`, or sorted
-    // `[l1, l2, ...]` if cross-layer spacing links two layers) so that every
-    // emitted `SpatialOrder { items: [obj_a, obj_b], layers, own: true }`
-    // enforces every `(shape_a, shape_b)` pair that `draw_pass` checks for it
-    // under the exact same direction binary.
+    // Group shape pairs by `(obj_a, obj_b)`. A layer-scoped `SpatialOrder` in
+    // `graph_rows::order_gap` checks only same-layer pairs (`x == y &&
+    // order.contains(x)`), while an unlayered `SpatialOrder` (`layers: []`)
+    // checks all pairs across layers. Keep same-layer groups independent unless
+    // an unseparated cross-layer pair requires an unlayered order.
     type ShapeGap = (usize, usize, i128);
     let mut by_pair: Ordered<(String, String), Vec<ShapeGap>> = Ordered::new();
     for (i, &(a, a_room)) in first.shapes.iter().enumerate() {
@@ -473,58 +473,40 @@ pub fn cross_held<S: Solver + Clone>(
         high_most.zip(low_least).is_none_or(|(h, l)| h - l >= gap)
     };
     for ((obj_a, obj_b), all_pairs) in by_pair.iter() {
-        // Connected components over layers appearing in `all_pairs`.
-        let mut layer_ids: Ordered<String, usize> = Ordered::new();
-        for &(i, j, _) in all_pairs {
-            for layer in [&first.shapes[i].0.layer, &second.shapes[j].0.layer] {
-                if layer_ids.get(layer.as_str()).is_none() {
-                    let id = layer_ids.len();
-                    layer_ids.insert(layer.clone(), id);
-                }
-            }
-        }
-        let mut parent: Vec<usize> = (0..layer_ids.len()).collect();
-        fn find_root(parent: &mut [usize], mut x: usize) -> usize {
-            while parent[x] != x {
-                parent[x] = parent[parent[x]];
-                x = parent[x];
-            }
-            x
-        }
-        for &(i, j, _) in all_pairs {
-            let la = *layer_ids
-                .get(first.shapes[i].0.layer.as_str())
-                .expect("indexed layer");
-            let lb = *layer_ids
-                .get(second.shapes[j].0.layer.as_str())
-                .expect("indexed layer");
-            let (ra, rb) = (find_root(&mut parent, la), find_root(&mut parent, lb));
-            if ra != rb {
-                parent[rb] = ra;
-            }
-        }
-        let mut comp_pairs: Ordered<usize, Vec<ShapeGap>> = Ordered::new();
+        let mut same_layer: Ordered<String, Vec<ShapeGap>> = Ordered::new();
+        let mut cross_layer: Vec<ShapeGap> = Vec::new();
         for &entry in all_pairs {
-            let la = *layer_ids
-                .get(first.shapes[entry.0].0.layer.as_str())
-                .expect("indexed layer");
-            let root = find_root(&mut parent, la);
-            comp_pairs.setdefault(root, Vec::new).push(entry);
+            let la = &first.shapes[entry.0].0.layer;
+            let lb = &second.shapes[entry.1].0.layer;
+            if la == lb {
+                same_layer.setdefault(la.clone(), Vec::new).push(entry);
+            } else {
+                cross_layer.push(entry);
+            }
         }
-        for (&root, pairs) in comp_pairs.iter() {
+        let needs_unlayered = cross_layer
+            .iter()
+            .any(|&(i, j, gap)| !(0..4).any(|d| pair_holds(d, i, j, gap)));
+        let groups: Vec<(Vec<String>, &[ShapeGap])> = if needs_unlayered {
+            vec![(Vec::new(), all_pairs.as_slice())]
+        } else {
+            same_layer
+                .iter()
+                .map(|(layer, pairs)| (vec![layer.clone()], pairs.as_slice()))
+                .collect()
+        };
+        for (layers, pairs) in groups {
             if (0..4).any(|d| pairs.iter().all(|&(i, j, gap)| pair_holds(d, i, j, gap))) {
                 continue;
             }
-            let mut layers: Vec<String> = layer_ids
-                .iter()
-                .filter(|&(_, &id)| find_root(&mut parent, id) == root)
-                .map(|(name, _)| name.clone())
-                .collect();
-            layers.sort();
             let open: Vec<usize> = (0..4)
                 .filter(|&d| pairs.iter().all(|&(i, j, gap)| pair_can(d, i, j, gap)))
                 .collect();
-            let what = format!("{obj_a} and {obj_b} on {}", layers.join(", "));
+            let what = if layers.is_empty() {
+                format!("{obj_a} and {obj_b}")
+            } else {
+                format!("{obj_a} and {obj_b} on {}", layers.join(", "))
+            };
             if open.is_empty() {
                 constraints.add_row(row(
                     vec![(first.guard.to_string(), 1), (second.guard.to_string(), 1)],
@@ -1054,6 +1036,10 @@ fn merge_clusters(dst: &mut Clusters, more: &Clusters) {
     }
 }
 
+/// Relative `(anchor_idx, min_low, max_high)` of an axis interval against a
+/// `$row.*` or `$frame.*` anchor.
+type AnchorRel = (usize, Option<i128>, Option<i128>);
+
 /// One via or drawn-before-routing cut group on an arrayed cut layer, for
 /// cross-orbit array-cluster detection and active-set projection.
 struct ClusterVia {
@@ -1079,6 +1065,11 @@ struct ClusterVia {
     grown_bbox: Footprint,
     bbox_bounds: Boxed,
     grown_bounds: Boxed,
+    /// Relative bounds of `grown_bbox` on X against `$frame.*` anchors and on Y
+    /// against `$row.*` anchors, for proving cross-orbit separation across
+    /// moving rows/frames without CP-SAT.
+    x_rel: Vec<AnchorRel>,
+    y_rel: Vec<AnchorRel>,
 }
 
 struct LayerClusters {
@@ -1167,6 +1158,76 @@ fn separated_by_diffs<S: Solver + Clone>(
         }
     }
     Ok(false)
+}
+
+/// Whether relative bounds against shared `$row.*` or `$frame.*` anchors prove
+/// `a_rel` and `b_rel` at least `space` nm apart via the triangle inequality
+/// `b_min + (anchor_b - anchor_a)_min - a_max >= space` (or symmetric).
+fn anchors_apart(
+    a_rel: &[AnchorRel],
+    b_rel: &[AnchorRel],
+    diff: &[Vec<Option<i128>>],
+    space: i128,
+) -> bool {
+    for &(u, a_min, a_max) in a_rel {
+        for &(w, b_min, b_max) in b_rel {
+            if let (Some(am), Some(bm), Some(d)) = (a_max, b_min, diff[u][w])
+                && bm + d - am >= space
+            {
+                return true;
+            }
+            if let (Some(am), Some(bm), Some(d)) = (a_min, b_max, diff[w][u])
+                && am + d - bm >= space
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Precompute pairwise unconditional lower bounds `anchors[w] - anchors[u]` on
+/// `constraints`.
+fn anchor_diffs<S: Solver + Clone>(
+    constraints: &mut Constraints<S>,
+    anchors: &[&str],
+) -> Result<Vec<Vec<Option<i128>>>, metric::Error> {
+    let n = anchors.len();
+    let mut diff = vec![vec![None; n]; n];
+    for (u, &au) in anchors.iter().enumerate() {
+        diff[u][u] = Some(0);
+        for (w, &aw) in anchors.iter().enumerate() {
+            if u != w {
+                diff[u][w] = constraints.between(au, aw)?.0;
+            }
+        }
+    }
+    Ok(diff)
+}
+
+/// Precompute `(anchor_idx, min_low, max_high)` of `[low, high]` relative to
+/// each anchor in `anchors` on `probe`.
+fn anchor_rel<S: Solver + Clone>(
+    probe: &mut Constraints<S>,
+    anchors: &[&str],
+    low: &Expr,
+    high: &Expr,
+) -> Result<Vec<AnchorRel>, metric::Error> {
+    let mut out = Vec::new();
+    for (idx, &anchor) in anchors.iter().enumerate() {
+        let min_lo = probe
+            .between(anchor, &low.variable)?
+            .0
+            .map(|d| d + low.offset);
+        let max_hi = probe
+            .between(anchor, &high.variable)?
+            .1
+            .map(|d| d + high.offset);
+        if min_lo.is_some() || max_hi.is_some() {
+            out.push((idx, min_lo, max_hi));
+        }
+    }
+    Ok(out)
 }
 
 /// Emit a 4-side guarded separation disjunction between cut bboxes `a` and `b`
@@ -1296,6 +1357,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
     tech: &Tech,
     constraints: &mut Constraints<S>,
     uncond_probe: &mut Constraints<S>,
+    rows_at: &Ordered<String, i64>,
     base_footprints: &[Footprint],
     base_before: &[(Footprint, Shape)],
     base_clusters: &Clusters,
@@ -1340,6 +1402,18 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             }
         }
     }
+    let x_anchors: Vec<&str> = rows_at
+        .iter()
+        .map(|(k, _)| k.as_str())
+        .filter(|k| k.starts_with("$frame."))
+        .collect();
+    let y_anchors: Vec<&str> = rows_at
+        .iter()
+        .map(|(k, _)| k.as_str())
+        .filter(|k| k.starts_with("$row."))
+        .collect();
+    let x_anchor_diff = anchor_diffs(uncond_probe, &x_anchors)?;
+    let y_anchor_diff = anchor_diffs(uncond_probe, &y_anchors)?;
     let mut result = CrossClusters::default();
     let mut and_id = 0usize;
     let mut and_cache: HashMap<Vec<usize>, String> = HashMap::new();
@@ -1397,6 +1471,8 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 grown_bbox: base_grown_req[idx].0.clone(),
                 bbox_bounds: base_bb[idx],
                 grown_bounds: base_gb[idx],
+                x_rel: Vec::new(),
+                y_rel: Vec::new(),
             });
         }
         let drawn_offset = vias.len();
@@ -1419,6 +1495,8 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 grown_bbox: base_grown_req[idx].0.clone(),
                 bbox_bounds: base_bb[idx],
                 grown_bounds: base_gb[idx],
+                x_rel: Vec::new(),
+                y_rel: Vec::new(),
             });
         }
 
@@ -1451,6 +1529,9 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                 let fixed_tight = array_rule::tight(&fs, array_space);
                 let can_be_tight =
                     fixed_tight || choice_can_two.contains(&(name.clone(), layer.clone()));
+                let grown = &req_gb[idx].0;
+                let x_rel = anchor_rel(probe, &x_anchors, &grown.x0, &grown.x1)?;
+                let y_rel = anchor_rel(probe, &y_anchors, &grown.y0, &grown.y1)?;
                 vias.push(ClusterVia {
                     name,
                     owner_alt: Some(n),
@@ -1464,9 +1545,11 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     fixed_tight,
                     can_be_tight,
                     bbox: req_bb[idx].0.clone(),
-                    grown_bbox: req_gb[idx].0.clone(),
+                    grown_bbox: grown.clone(),
                     bbox_bounds: bb[idx],
                     grown_bounds: gb[idx],
+                    x_rel,
+                    y_rel,
                 });
             }
         }
@@ -1492,7 +1575,7 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
             }
             match (va.owner_alt, vb.owner_alt) {
                 (None, None) => Ok(!separated_by_diffs(
-                    constraints,
+                    uncond_probe,
                     &va.grown_bbox,
                     &vb.grown_bbox,
                     past,
@@ -1509,7 +1592,10 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                     &vb.grown_bbox,
                     past,
                 )?),
-                (Some(_), Some(_)) => Ok(true),
+                (Some(_), Some(_)) => {
+                    Ok(!(anchors_apart(&va.x_rel, &vb.x_rel, &x_anchor_diff, past)
+                        || anchors_apart(&va.y_rel, &vb.y_rel, &y_anchor_diff, past)))
+                }
             }
         };
 
@@ -1519,6 +1605,13 @@ pub(crate) fn cross_clusters<S: Solver + Clone>(
                               b: usize,
                               w: BTreeSet<usize>| {
             let key = if a < b { (a, b) } else { (b, a) };
+            // An empty witness whose pair is NOT in `D_uncond`'s
+            // `base_clusters` is unenforced in base lowering; never record it,
+            // lest `∅ ⊆ W` subsume real non-empty bridge witnesses before
+            // projection discards empty witnesses.
+            if w.is_empty() && !in_base_clusters(&vias[key.0], &vias[key.1]) {
+                return;
+            }
             let list = witnesses.setdefault(key, Vec::new);
             if list.iter().any(|existing| existing.is_subset(&w)) {
                 return;
@@ -1891,3 +1984,7 @@ impl CrossClusters {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "site_orders_tests.rs"]
+mod tests;

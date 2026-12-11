@@ -5533,12 +5533,39 @@ mod dead_zones {
                 ..Default::default()
             },
         ]);
-        oracle("cross-held-end-room/gf180mcuD", &m).unwrap_or_else(|| {
+        two_cuts(&mut m, "sa.v", CutsAxis::Y);
+        two_cuts(&mut m, "sb.v", CutsAxis::Y);
+        let drawn = oracle("cross-held-end-room/gf180mcuD", &m).unwrap_or_else(|| {
             panic!(
                 "grouped cross_held must draw cleanly and match plain lowering: {:?}",
                 lowered(&m)
             )
         });
+        // With both vias taking Way::Y (two vertical cuts), their m2 end-pad
+        // rooms need 840 nm horizontally (> 800 nm pinned x separation), so
+        // the emitted m2 order between them must be vertical.
+        let ways = drawn.choices.ways();
+        assert_eq!(ways.get("sa.v_node"), Some(&results::Way::Y));
+        assert_eq!(ways.get("sb.v_node"), Some(&results::Way::Y));
+        let m2_order = drawn
+            .orders
+            .iter()
+            .find(|o| {
+                let items: BTreeSet<&str> = o.items.iter().map(String::as_str).collect();
+                items == BTreeSet::from(["sa.v_node", "sb.v_node"])
+                    && o.layers.iter().any(|l| l == "m2")
+            })
+            .expect("an emitted m2 order between sa.v_node and sb.v_node");
+        assert!(
+            matches!(
+                m2_order.direction.as_known(),
+                Some(
+                    graph::spatial_order::Direction::BOTTOM_TO_TOP
+                        | graph::spatial_order::Direction::TOP_TO_BOTTOM
+                )
+            ),
+            "expected a vertical m2 order for Way::Y end-pad rooms, got {m2_order:?}"
+        );
     }
 
     #[test]
@@ -5561,32 +5588,29 @@ mod dead_zones {
                 drawn(&mut m, "via1", "arr", (x0, y0, x0 + 260, y0 + 260));
             }
         }
-        // Base open-choice via `v_open` pinned at x = 480 (cut x0 = 350, gap to
-        // drawn array's x1 = -20 is 370 nm: >= 360, < 405).
+        // Base open-choice via `v_open` pinned at (480, 0) by a vertical m1
+        // pin at x = 480 and a horizontal m2 pin at y = 0 (cut x0 = 350, gap
+        // to drawn array's x1 = -20 is 370 nm: >= 360 array_space, < 405 past).
         pin(&mut m, "p_open_1", "n_open", "m1", (365, -1800, 595, -1400));
-        pin(&mut m, "p_open_2", "n_open", "m2", (340, 1400, 620, 1800));
+        pin(&mut m, "p_open_2", "n_open", "m2", (1800, -140, 2200, 140));
         the_graph(&mut m)
             .nodes
             .push(request_testing::via("v_open", "m1", "m2", None, None));
         the_graph(&mut m).segments.extend([
             seg("s_open_1", "m1", "p_open_1", "v_open", Direction::UP),
-            seg("s_open_2", "m2", "v_open", "p_open_2", Direction::UP),
+            seg("s_open_2", "m2", "v_open", "p_open_2", Direction::RIGHT),
         ]);
-        the_graph(&mut m).withins.push(graph::Within {
-            name: "hold_v_open".into(),
-            item: "v_open".into(),
-            object: "v_open_box".into(),
-            end: graph::within::End::NEITHER.into(),
-            points: true,
-            ..Default::default()
-        });
         m.objects
             .get_or_insert_default()
             .objects
             .push(request_testing::object(
-                "v_open_box",
-                request_testing::rect(475, -5, 485, 5),
+                "block_r",
+                request_testing::rect(910, -500, 1400, 500),
             ));
+        // Block `Way::X` from sliding right past `past` while keeping plenty
+        // of room for `Way::One` (`m1` pad x1 <= 670, 910 - 670 = 240 >= 230).
+        // `Way::Y` is blocked on the left by `arr` (370 < 405 past).
+        drawn(&mut m, "m1", "block_r", (910, -500, 1400, 500));
         // Unrelated site far to the right with a via1 so cross_clusters runs on
         // via1. Both pins centered at x = 4120.
         pin(&mut m, "p_s1", "n_s", "m1", (4005, -1800, 4235, -1400));
@@ -5607,12 +5631,18 @@ mod dead_zones {
             }],
             ..Default::default()
         });
-        oracle("cross-clusters-open-choice-not-tight/gf180mcuD", &m).unwrap_or_else(|| {
-            panic!(
-                "open-choice base via at 370 nm from uncrowded array must draw cleanly: {:?}",
-                lowered(&m)
-            )
-        });
+        let drawn =
+            oracle("cross-clusters-open-choice-not-tight/gf180mcuD", &m).unwrap_or_else(|| {
+                panic!(
+                    "open-choice base via at 370 nm from uncrowded array must draw cleanly: {:?}",
+                    lowered(&m)
+                )
+            });
+        assert_eq!(
+            drawn.choices.ways().get("v_open"),
+            Some(&results::Way::One),
+            "v_open at 370 nm from uncrowded 4x4 array must stay Way::One"
+        );
     }
 
     #[test]
@@ -5748,6 +5778,181 @@ mod dead_zones {
                 lowered(&m)
             )
         });
+        assert_eq!(
+            drawn.choices.gaps.iter().map(|g| g.nm).collect::<Vec<_>>(),
+            vec![1500, 1500]
+        );
+    }
+
+    #[test]
+    fn cross_clusters_separates_private_blocks_across_moving_rows_on_gf180() {
+        // Two independent sites on different moving native rows (`middle` and
+        // `top`, both with unbounded absolute `max_y` and >= 1500 nm gap): each
+        // site owns two private 2x2 via2 blocks (8 cuts < 16) placed 300 nm
+        // apart in x (>= 260 nm ordinary space, < 405 nm past) and aligned
+        // across rows in x. Because every block is private (non-empty witness),
+        // only cross-orbit row-anchor separation prevents merging the two
+        // 8-cut groups into a 16-cut array and rejecting the 300 nm gap.
+        let mut m = empty("gf180mcuD");
+        {
+            use placed::__buffa::oneof::gap::Gap;
+            let rows = m
+                .placed
+                .get_or_insert_default()
+                .native_rows
+                .get_or_insert_default();
+            rows.rows = vec![
+                placed::Row {
+                    name: "top".into(),
+                    offset: 6100,
+                    envelope: MessageField::some(request_testing::rect(-2000, 6100, 5000, 8200)),
+                    ..Default::default()
+                },
+                placed::Row {
+                    name: "middle".into(),
+                    offset: 2500,
+                    envelope: MessageField::some(request_testing::rect(-2000, 2500, 5000, 4600)),
+                    ..Default::default()
+                },
+                placed::Row {
+                    name: "bottom".into(),
+                    offset: 0,
+                    envelope: MessageField::some(request_testing::rect(-2000, 0, 5000, 1000)),
+                    ..Default::default()
+                },
+            ];
+            rows.least = vec![1500, 1500];
+            rows.stated = vec![
+                placed::Gap {
+                    gap: Some(Gap::AtLeast(1500)),
+                    ..Default::default()
+                },
+                placed::Gap {
+                    gap: Some(Gap::AtLeast(1500)),
+                    ..Default::default()
+                },
+            ];
+        }
+        let w2 = 920;
+        the_graph(&mut m).widths.push(graph::Width {
+            name: "w2".into(),
+            nets: vec!["nm".into(), "nt".into()],
+            nm: w2,
+            layers: vec!["m2".into(), "m3".into()],
+            ..Default::default()
+        });
+        // Site `s_mid` on moving row `middle` (y in [2500, 4600]).
+        pin(&mut m, "pm1_1", "nm", "m2", (-1500, 2500, -580, 3420));
+        pin(&mut m, "pm2_1", "nm", "m2", (-420, 2500, 500, 3420));
+        pin(&mut m, "pm_m3", "nm", "m3", (-1500, 3600, -580, 4600));
+        // Site `s_top` on moving row `top` (y in [6100, 8200]), aligned in x.
+        pin(&mut m, "pt1_1", "nt", "m2", (-1500, 6100, -580, 7020));
+        pin(&mut m, "pt2_1", "nt", "m2", (-420, 6100, 500, 7020));
+        pin(&mut m, "pt_m3", "nt", "m3", (-1500, 7200, -580, 8200));
+        the_graph(&mut m).sites.extend([
+            graph::Site {
+                name: "s_mid".into(),
+                family: "blocks".into(),
+                slots: vec!["s_mid.v1".into(), "s_mid.v2".into()],
+                alternatives: vec![graph::Alternative {
+                    name: "only".into(),
+                    nodes: vec![
+                        request_testing::via("s_mid.v1_n", "m2", "m3", Some("pm1_1"), None),
+                        request_testing::via("s_mid.v2_n", "m2", "m3", Some("pm2_1"), None),
+                    ],
+                    segments: vec![
+                        request_testing::segment(
+                            "s_mid.m2",
+                            "m2",
+                            "s_mid.v1_n",
+                            "s_mid.v2_n",
+                            Direction::RIGHT,
+                            w2,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s_mid.m3",
+                            "m3",
+                            "s_mid.v1_n",
+                            "s_mid.v2_n",
+                            Direction::RIGHT,
+                            w2,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s_mid.up",
+                            "m3",
+                            "s_mid.v1_n",
+                            "pm_m3",
+                            Direction::UP,
+                            w2,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![
+                        bind("s_mid.v1", "s_mid.v1_n"),
+                        bind("s_mid.v2", "s_mid.v2_n"),
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            graph::Site {
+                name: "s_top".into(),
+                family: "blocks".into(),
+                slots: vec!["s_top.v1".into(), "s_top.v2".into()],
+                alternatives: vec![graph::Alternative {
+                    name: "only".into(),
+                    nodes: vec![
+                        request_testing::via("s_top.v1_n", "m2", "m3", Some("pt1_1"), None),
+                        request_testing::via("s_top.v2_n", "m2", "m3", Some("pt2_1"), None),
+                    ],
+                    segments: vec![
+                        request_testing::segment(
+                            "s_top.m2",
+                            "m2",
+                            "s_top.v1_n",
+                            "s_top.v2_n",
+                            Direction::RIGHT,
+                            w2,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s_top.m3",
+                            "m3",
+                            "s_top.v1_n",
+                            "s_top.v2_n",
+                            Direction::RIGHT,
+                            w2,
+                            false,
+                        ),
+                        request_testing::segment(
+                            "s_top.up",
+                            "m3",
+                            "s_top.v1_n",
+                            "pt_m3",
+                            Direction::UP,
+                            w2,
+                            false,
+                        ),
+                    ],
+                    bindings: vec![
+                        bind("s_top.v1", "s_top.v1_n"),
+                        bind("s_top.v2", "s_top.v2_n"),
+                    ],
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+        ]);
+        let drawn = oracle("cross-clusters-private-moving-rows/gf180mcuD", &m).unwrap_or_else(
+            || {
+                panic!(
+                    "cross-orbit private 2x2 blocks on separate moving rows must draw cleanly: {:?}",
+                    lowered(&m)
+                )
+            },
+        );
         assert_eq!(
             drawn.choices.gaps.iter().map(|g| g.nm).collect::<Vec<_>>(),
             vec![1500, 1500]
