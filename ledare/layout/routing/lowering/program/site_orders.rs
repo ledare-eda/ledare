@@ -25,8 +25,9 @@ use constraints::{Constraints, row};
 use exact::{Ordered, floor_div_wide};
 use graph_rows::OrderSpaces;
 use graph_rust_proto::ledare::routing::__buffa::oneof::node::Kind;
+use graph_rust_proto::ledare::routing::segment::Direction as SegDirection;
 use graph_rust_proto::ledare::routing::spatial_order::Direction;
-use graph_rust_proto::ledare::routing::{Graph, Node, Pair, SpatialOrder};
+use graph_rust_proto::ledare::routing::{Graph, Node, Pair, Segment, SpatialOrder};
 use metric::Solver;
 use open_orders::Offered;
 use placing::{Expr, Footprint, PieceWidths, Wide};
@@ -315,7 +316,8 @@ pub fn offered_held<S: Solver + Clone>(
 /// binary, its site, its own shapes and rooms with their precomputed bounds
 /// (`boxes`), its assembled Draw own-order extents (`order_shapes` and
 /// `order_boxes`, matching `graph_rows::order_differences` for `own: true`),
-/// its arrays' selection and its pieces' widths.
+/// each multi-segment straight run's `(tail_name, is_horizontal)` keyed by its
+/// head segment (`run_ends`), its arrays' selection and its pieces' widths.
 pub struct Side<'a> {
     pub guard: &'a str,
     pub site: &'a str,
@@ -323,8 +325,33 @@ pub struct Side<'a> {
     pub boxes: &'a [Boxed],
     pub order_shapes: Vec<(&'a Footprint, bool)>,
     pub order_boxes: &'a [Boxed],
+    pub run_ends: &'a Ordered<String, (String, bool)>,
     pub clusters: &'a Clusters,
     pub widths: &'a PieceWidths,
+}
+
+/// Map each multi-segment straight run's head segment name to
+/// `(tail_segment_name, is_horizontal)` for items in `order_items`, inserting
+/// each tail segment into `order_items` so `own_order_shapes` includes the
+/// tail's own footprint for `facing_end` orders (`open_orders.rs:1615`).
+pub(crate) fn run_ends_of(
+    runs: &[Vec<Segment>],
+    order_items: &mut BTreeSet<String>,
+) -> Ordered<String, (String, bool)> {
+    let mut run_ends = Ordered::new();
+    for run in runs.iter().filter(|r| r.len() > 1) {
+        let head = &run[0].name;
+        if order_items.contains(head) {
+            let last = &run[run.len() - 1];
+            let horiz = matches!(
+                last.direction.as_known(),
+                Some(SegDirection::LEFT | SegDirection::RIGHT)
+            );
+            order_items.insert(last.name.clone());
+            run_ends.insert(head.clone(), (last.name.clone(), horiz));
+        }
+    }
+    run_ends
 }
 
 /// Extract Draw's own-order footprints and rooms (`SpatialOrder { own: true }`)
@@ -615,29 +642,56 @@ pub fn cross_held<S: Solver + Clone>(
                     .map(|(layer, _)| vec![layer.clone()])
                     .collect()
             };
-            let order_a = first_order_by_obj.get(obj_a).map_or(&[][..], Vec::as_slice);
-            let order_b = second_order_by_obj
-                .get(obj_b)
-                .map_or(&[][..], Vec::as_slice);
             for layers in candidate_layers {
-                let mut enforced: Vec<ShapeGap> = Vec::new();
-                for &i in order_a {
-                    for &j in order_b {
-                        if let Some(kept) = order_draw_gap(
-                            spacing,
-                            &layers,
-                            first.order_shapes[i],
-                            second.order_shapes[j],
-                            &clusters,
-                            widths,
-                        )? {
-                            enforced.push((i, j, kept));
+                // Match `open_orders::facing_end`: when a multi-segment
+                // straight run comes BEFORE the other object along the run's
+                // own axis, name the run by its tail segment so Draw checks
+                // the run's facing end rather than only its head segment.
+                let mut open: Vec<(usize, &str, &str, Vec<ShapeGap>)> = Vec::new();
+                for (d_idx, &(direction, forward)) in DIRS.iter().enumerate() {
+                    let is_x = matches!(direction, Direction::LEFT_TO_RIGHT);
+                    let eff_a = if forward
+                        && let Some((last, horiz)) = first.run_ends.get(obj_a)
+                        && *horiz == is_x
+                    {
+                        last.as_str()
+                    } else {
+                        obj_a
+                    };
+                    let eff_b = if !forward
+                        && let Some((last, horiz)) = second.run_ends.get(obj_b)
+                        && *horiz == is_x
+                    {
+                        last.as_str()
+                    } else {
+                        obj_b
+                    };
+                    let order_a = first_order_by_obj.get(eff_a).map_or(&[][..], Vec::as_slice);
+                    let order_b = second_order_by_obj
+                        .get(eff_b)
+                        .map_or(&[][..], Vec::as_slice);
+                    let mut enforced: Vec<ShapeGap> = Vec::new();
+                    for &i in order_a {
+                        for &j in order_b {
+                            if let Some(kept) = order_draw_gap(
+                                spacing,
+                                &layers,
+                                first.order_shapes[i],
+                                second.order_shapes[j],
+                                &clusters,
+                                widths,
+                            )? {
+                                enforced.push((i, j, kept));
+                            }
                         }
                     }
+                    if enforced
+                        .iter()
+                        .all(|&(i, j, gap)| order_can(d_idx, i, j, gap))
+                    {
+                        open.push((d_idx, eff_a, eff_b, enforced));
+                    }
                 }
-                let open: Vec<usize> = (0..4)
-                    .filter(|&d| enforced.iter().all(|&(i, j, gap)| order_can(d, i, j, gap)))
-                    .collect();
                 let what = if layers.is_empty() {
                     format!("{obj_a} and {obj_b}")
                 } else {
@@ -665,19 +719,19 @@ pub fn cross_held<S: Solver + Clone>(
                 let n = out.made;
                 out.made += 1;
                 let mut one: Vec<(String, i128)> = Vec::new();
-                for (k, &d_idx) in open.iter().enumerate() {
-                    let (direction, forward) = DIRS[d_idx];
+                for (k, (d_idx, eff_a, eff_b, enforced)) in open.iter().enumerate() {
+                    let (direction, forward) = DIRS[*d_idx];
                     let z = if open.len() == 1 {
                         guard.clone()
                     } else {
                         format!("{OWN}order.{n}.{k}")
                     };
-                    for &(i, j, gap) in &enforced {
-                        if order_holds(d_idx, i, j, gap) {
+                    for &(i, j, gap) in enforced {
+                        if order_holds(*d_idx, i, j, gap) {
                             continue;
                         }
                         let (low, _, high, _) = dir_edges_of(
-                            d_idx,
+                            *d_idx,
                             first.order_shapes[i].0,
                             &first.order_boxes[i],
                             second.order_shapes[j].0,
@@ -688,7 +742,7 @@ pub fn cross_held<S: Solver + Clone>(
                             &high.variable,
                             gap + low.offset - high.offset,
                             &format!("{what}, {gap} nm apart"),
-                            &[obj_a, obj_b],
+                            &[*eff_a, *eff_b],
                         );
                         let (x, y, units) = constraints.unpinned(&d.before, &d.after, d.distance);
                         let terms = diff_terms(&x, &y);
@@ -698,9 +752,9 @@ pub fn cross_held<S: Solver + Clone>(
                         );
                     }
                     let items = if forward {
-                        vec![obj_a.to_string(), obj_b.to_string()]
+                        vec![(*eff_a).to_string(), (*eff_b).to_string()]
                     } else {
-                        vec![obj_b.to_string(), obj_a.to_string()]
+                        vec![(*eff_b).to_string(), (*eff_a).to_string()]
                     };
                     let mut guards = vec![first.guard.to_string(), second.guard.to_string()];
                     if open.len() > 1 {

@@ -1381,6 +1381,7 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                     boxes: &live_boxes[x],
                     order_shapes: order_shapes_n,
                     order_boxes: &live_order_boxes[x],
+                    run_ends: &locals[n].run_ends,
                     clusters: &locals[n].clusters,
                     widths: locals[n].widths.as_ref().expect("live widths"),
                 };
@@ -1391,6 +1392,7 @@ fn made<S: Solver + Clone>(given: &Given<'_>, solver: S) -> Result<Made<S>, Erro
                     boxes: &live_boxes[y],
                     order_shapes: order_shapes_m,
                     order_boxes: &live_order_boxes[y],
+                    run_ends: &locals[m].run_ends,
                     clusters: &locals[m].clusters,
                     widths: locals[m].widths.as_ref().expect("live widths"),
                 };

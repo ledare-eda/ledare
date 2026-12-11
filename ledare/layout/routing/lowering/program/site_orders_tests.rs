@@ -84,6 +84,7 @@ fn cross_held_keeps_same_layer_orders_independent_when_cross_layer_clears() {
     let b_boxes = precompute_boxes(&mut constraints, &b_shapes).expect("b boxes");
     let clusters = Clusters::default();
     let widths = PieceWidths::default();
+    let no_runs = Ordered::new();
     let first = Side {
         guard: "$alt.0",
         site: "s1",
@@ -91,6 +92,7 @@ fn cross_held_keeps_same_layer_orders_independent_when_cross_layer_clears() {
         boxes: &a_boxes,
         order_shapes: vec![(&a_l1, false), (&a_l2, false)],
         order_boxes: &a_boxes,
+        run_ends: &no_runs,
         clusters: &clusters,
         widths: &widths,
     };
@@ -101,6 +103,7 @@ fn cross_held_keeps_same_layer_orders_independent_when_cross_layer_clears() {
         boxes: &b_boxes,
         order_shapes: vec![(&b_l1, false), (&b_l2, false)],
         order_boxes: &b_boxes,
+        run_ends: &no_runs,
         clusters: &clusters,
         widths: &widths,
     };
@@ -280,6 +283,7 @@ fn cross_held_unlayered_order_matches_draw_grid_floor_on_zero_spacing_pairs() {
     }
     let a_boxes_t = precompute_boxes(&mut c_tight, &a_shapes).expect("a boxes");
     let b_boxes_t = precompute_boxes(&mut c_tight, &b_shapes).expect("b boxes");
+    let no_runs = Ordered::new();
     let first_t = Side {
         guard: "$site.s1.0",
         site: "s1",
@@ -287,6 +291,7 @@ fn cross_held_unlayered_order_matches_draw_grid_floor_on_zero_spacing_pairs() {
         boxes: &a_boxes_t,
         order_shapes: vec![(&a_l1, false), (&a_l3, false)],
         order_boxes: &a_boxes_t,
+        run_ends: &no_runs,
         clusters: &clusters,
         widths: &widths,
     };
@@ -297,6 +302,7 @@ fn cross_held_unlayered_order_matches_draw_grid_floor_on_zero_spacing_pairs() {
         boxes: &b_boxes_t,
         order_shapes: vec![(&b_l2, false)],
         order_boxes: &b_boxes_t,
+        run_ends: &no_runs,
         clusters: &clusters,
         widths: &widths,
     };
@@ -433,6 +439,7 @@ fn cross_held_skips_same_layer_group_when_each_pair_already_clears_on_its_own_si
     let b_boxes = precompute_boxes(&mut constraints, &b_shapes).expect("b boxes");
     let clusters = Clusters::default();
     let widths = PieceWidths::default();
+    let no_runs = Ordered::new();
     let first = Side {
         guard: "$alt.0",
         site: "s1",
@@ -440,6 +447,7 @@ fn cross_held_skips_same_layer_group_when_each_pair_already_clears_on_its_own_si
         boxes: &a_boxes,
         order_shapes: vec![(&a_left, false), (&a_right, false)],
         order_boxes: &a_boxes,
+        run_ends: &no_runs,
         clusters: &clusters,
         widths: &widths,
     };
@@ -450,6 +458,7 @@ fn cross_held_skips_same_layer_group_when_each_pair_already_clears_on_its_own_si
         boxes: &b_boxes,
         order_shapes: vec![(&b_mid, false)],
         order_boxes: &b_boxes,
+        run_ends: &no_runs,
         clusters: &clusters,
         widths: &widths,
     };
@@ -729,6 +738,7 @@ fn cross_held_uses_assembled_order_extents_including_wire_caps() {
             c.add_row(row(vec![(g.into(), 1)], 1, Some(1), "active", &[], "", "").expect("row"));
         }
         c.objective.insert("b.x".into(), 1);
+        let no_runs = Ordered::new();
         let first = Side {
             guard: "$site.s1.0",
             site: "s1",
@@ -736,6 +746,7 @@ fn cross_held_uses_assembled_order_extents_including_wire_caps() {
             boxes: &a_phys_boxes,
             order_shapes: a_ord.iter().map(|(f, r)| (f, *r)).collect(),
             order_boxes: &a_ord_boxes,
+            run_ends: &no_runs,
             clusters: &clusters,
             widths,
         };
@@ -746,6 +757,7 @@ fn cross_held_uses_assembled_order_extents_including_wire_caps() {
             boxes: &b_ord_boxes,
             order_shapes: b_ord.iter().map(|(f, r)| (f, *r)).collect(),
             order_boxes: &b_ord_boxes,
+            run_ends: &no_runs,
             clusters: &clusters,
             widths,
         };
@@ -799,6 +811,342 @@ fn cross_held_uses_assembled_order_extents_including_wire_caps() {
         "Decide must enforce Draw's 115 nm wire-cap floor (b.x = 135)"
     );
     draw_wide.expect("Draw must accept Decide's solved point");
+}
+
+#[test]
+fn cross_held_uses_facing_end_of_straight_run() {
+    // Exercise REAL `graph_footprints::assembled` + `run_ends_of` +
+    // `own_order_shapes` + `cross_held` + `graph_rows::order_differences` on a
+    // two-segment horizontal straight run `[s1, s2]` on `l1` (s1: x=0..50,
+    // s2: x=10..300, merged physical footprint owned by `s1` spanning x=0..300)
+    // against a different-net `l1` pad `b` (y in [0, 40], l1 min_space = 50).
+    // When `b` starts at x=150 (clearing `s1`'s own footprint at x=50 while
+    // overlapping `s2`), Decide must test/enforce the run's tail `s2` (via
+    // `facing_end`) rather than emitting `s1 LEFT_TO_RIGHT b`.
+    use geometry::Rect;
+    use graph_rust_proto::ledare::routing::{
+        Junction, Pin, Segment, Via, node::Kind as NodeKind, pin::NativeArea,
+        segment::Direction as SegDir,
+    };
+    use request::Request;
+
+    let pdk = Pdk {
+        name: "synthetic".into(),
+        grid_nm: 5,
+        layout: MessageField::some(LayoutRules {
+            layers: vec![
+                Layer {
+                    name: "l1".into(),
+                    min_width_nm: 40,
+                    min_space_nm: 50,
+                    ..Default::default()
+                },
+                Layer {
+                    name: "l2".into(),
+                    min_width_nm: 40,
+                    min_space_nm: 50,
+                    ..Default::default()
+                },
+            ],
+            metals: vec!["l1".into(), "l2".into()],
+            cuts: vec![Cut {
+                name: "v12".into(),
+                below: vec!["l1".into()],
+                above: "l2".into(),
+                size_nm: 20,
+                space_nm: 20,
+                ..Default::default()
+            }],
+            rules: vec![
+                Rule {
+                    layer: "l1".into(),
+                    other: "v12".into(),
+                    enclosure_nm: Some(10),
+                    ..Default::default()
+                },
+                Rule {
+                    layer: "l2".into(),
+                    other: "v12".into(),
+                    enclosure_nm: Some(10),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let tech = Tech::new(pdk.clone()).expect("synthetic straight-run tech");
+
+    let run_case = |pb_x1: i64| {
+        let mut pins = Ordered::new();
+        pins.insert(
+            "p_start".into(),
+            Shape::new("l1", Rect::checked(0, 0, 40, 40).unwrap(), "na"),
+        );
+        pins.insert(
+            "p_mid_l2".into(),
+            Shape::new("l2", Rect::checked(10, 200, 50, 240).unwrap(), "na"),
+        );
+        pins.insert(
+            "p_end".into(),
+            Shape::new("l1", Rect::checked(260, 0, 300, 40).unwrap(), "na"),
+        );
+        pins.insert(
+            "pb_bot".into(),
+            Shape::new("l1", Rect::checked(150, -200, pb_x1, -160).unwrap(), "nb"),
+        );
+        pins.insert(
+            "pb_right".into(),
+            Shape::new("l1", Rect::checked(600, 0, 640, 40).unwrap(), "nb"),
+        );
+        let pin_node = |name: &str| Node {
+            kind: Some(NodeKind::Pin(Box::new(Pin {
+                name: name.into(),
+                source: name.into(),
+                native_area: EnumValue::from(NativeArea::OFF),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        };
+        let graph = Graph {
+            nodes: vec![
+                pin_node("p_start"),
+                pin_node("p_mid_l2"),
+                pin_node("p_end"),
+                pin_node("pb_bot"),
+                pin_node("pb_right"),
+                Node {
+                    kind: Some(NodeKind::Via(Box::new(Via {
+                        name: "v_mid".into(),
+                        bottom: "l1".into(),
+                        top: "l2".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+                Node {
+                    kind: Some(NodeKind::Junction(Box::new(Junction {
+                        name: "b".into(),
+                        layer: "l1".into(),
+                        ..Default::default()
+                    }))),
+                    ..Default::default()
+                },
+            ],
+            segments: vec![
+                Segment {
+                    name: "s1".into(),
+                    layer: "l1".into(),
+                    start: "p_start".into(),
+                    end: "v_mid".into(),
+                    direction: EnumValue::from(SegDir::RIGHT),
+                    width: 40,
+                    ..Default::default()
+                },
+                Segment {
+                    name: "s2".into(),
+                    layer: "l1".into(),
+                    start: "v_mid".into(),
+                    end: "p_end".into(),
+                    direction: EnumValue::from(SegDir::RIGHT),
+                    width: 40,
+                    ..Default::default()
+                },
+                Segment {
+                    name: "s_mid_up".into(),
+                    layer: "l2".into(),
+                    start: "v_mid".into(),
+                    end: "p_mid_l2".into(),
+                    direction: EnumValue::from(SegDir::UP),
+                    width: 40,
+                    ..Default::default()
+                },
+                Segment {
+                    name: "sb_up".into(),
+                    layer: "l1".into(),
+                    start: "pb_bot".into(),
+                    end: "b".into(),
+                    direction: EnumValue::from(SegDir::UP),
+                    width: 40,
+                    ..Default::default()
+                },
+                Segment {
+                    name: "sb_right".into(),
+                    layer: "l1".into(),
+                    start: "b".into(),
+                    end: "pb_right".into(),
+                    direction: EnumValue::from(SegDir::RIGHT),
+                    width: 40,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        let req = Request {
+            rules: pdk.clone(),
+            circuit: request::Circuit {
+                name: "test".into(),
+                module: Default::default(),
+                edges: Ordered::new(),
+                cut: false,
+            },
+            stated: Vec::new(),
+            placed: request::Placed {
+                shapes: Vec::new(),
+                extent: None,
+                abutting: BTreeSet::new(),
+                pin_positions: Ordered::new(),
+                matched_terminals: HashSet::new(),
+                frozen: false,
+                native_rows: None,
+            },
+            graph: graph.clone(),
+            pins: pins.clone(),
+            objects: None,
+            widen: false,
+            completion: request::Rule::Rule,
+            parts: Default::default(),
+        };
+        let objects = Ordered::new();
+        let mut read = reading::read(&req, &graph, &pins, Some(&objects), &tech).expect("read");
+        let held_rows =
+            reading::rows_held(&req, &read.graph, &pins, &read.objects, true).expect("rows");
+        let mut asm = graph_footprints::assembled(
+            &mut read,
+            &held_rows,
+            &pins,
+            &[],
+            None,
+            true,
+            false,
+            false,
+            None,
+            metric::Native,
+        )
+        .expect("assembled");
+        // Verify merged physical footprint of `[s1, s2]` is owned by `s1` and
+        // spans [0, 300], while `own["s1"]` alone only reaches x1 = 50.
+        let run_phys: Vec<(Footprint, bool)> = asm
+            .footprints
+            .iter()
+            .filter(|f| f.object() == "s1")
+            .map(|f| (f.clone(), false))
+            .collect();
+        let run_phys_boxes = precompute_boxes(&mut asm.constraints, &run_phys).expect("run phys");
+        assert_eq!(
+            run_phys_boxes.iter().filter_map(|b| b[2].1).max(),
+            Some(300)
+        );
+        let mut a_items = BTreeSet::from(["s1".into()]);
+        let a_run_ends = run_ends_of(&asm.read.runs, &mut a_items);
+        assert_eq!(a_run_ends.get("s1"), Some(&("s2".to_string(), true)));
+        let a_ord = own_order_shapes(&asm.order_spaces, &a_items);
+        let a_ord_boxes = precompute_boxes(&mut asm.constraints, &a_ord).expect("a ord");
+        let s1_own_x1 = a_ord
+            .iter()
+            .zip(&a_ord_boxes)
+            .filter(|((f, _), _)| f.object() == "s1")
+            .filter_map(|(_, b)| b[2].1)
+            .max();
+        assert_eq!(s1_own_x1, Some(50), "s1 own footprint ends at x = 50");
+        let b_ord = own_order_shapes(&asm.order_spaces, &BTreeSet::from(["b".into()]));
+        let b_ord_boxes = precompute_boxes(&mut asm.constraints, &b_ord).expect("b ord");
+        let no_runs = Ordered::new();
+        let spacing = Spacing {
+            tech: &tech,
+            spaced: &asm.read.spaced,
+        };
+        let clusters = Clusters::default();
+        let widths = &asm.order_spaces.widths;
+        let mut c = asm.constraints.copy_of_differences();
+        for g in ["$site.s1.0", "$site.s2.0"] {
+            c.add_row(row(vec![(g.into(), 1)], 1, Some(1), "active", &[], "", "").expect("row"));
+        }
+        c.objective.insert("b.x".into(), 1);
+        let first = Side {
+            guard: "$site.s1.0",
+            site: "s1",
+            shapes: run_phys.iter().map(|(f, r)| (f, *r)).collect(),
+            boxes: &run_phys_boxes,
+            order_shapes: a_ord.iter().map(|(f, r)| (f, *r)).collect(),
+            order_boxes: &a_ord_boxes,
+            run_ends: &a_run_ends,
+            clusters: &clusters,
+            widths,
+        };
+        let second = Side {
+            guard: "$site.s2.0",
+            site: "s2",
+            shapes: b_ord.iter().map(|(f, r)| (f, *r)).collect(),
+            boxes: &b_ord_boxes,
+            order_shapes: b_ord.iter().map(|(f, r)| (f, *r)).collect(),
+            order_boxes: &b_ord_boxes,
+            run_ends: &no_runs,
+            clusters: &clusters,
+            widths,
+        };
+        let mut out = Ordering::default();
+        cross_held(&mut c, &spacing, &first, &second, &clusters, &mut out).expect("cross_held");
+        let decide_res = c.solve().map(|v| v.into_iter().collect::<HashMap<_, _>>());
+        let emitted: Vec<SpatialOrder> = out.taken.into_iter().map(|t| t.order).collect();
+        let draw_res = emitted.first().map(|order| {
+            let diffs = graph_rows::order_differences(&asm.order_spaces, order, "draw")
+                .expect("draw diffs");
+            let mut draw_c = asm.constraints.copy_of_differences();
+            for d in &diffs {
+                draw_c
+                    .add(&d.before, &d.after, d.distance, &d.reason, &d.names, "")
+                    .expect("draw diff");
+            }
+            if let Ok(ref pts) = decide_res {
+                let bx = pts["b.x"];
+                draw_c
+                    .add("$zero", "b.x", bx, "at decide", &[], "")
+                    .expect("pin bx");
+                draw_c
+                    .add("b.x", "$zero", -bx, "at decide", &[], "")
+                    .expect("pin bx");
+            }
+            draw_c.solve()
+        });
+        (emitted, decide_res, draw_res)
+    };
+
+    // Case 1: pb_bot in [150, 190] => b.x = 170, b.x0 = 150 (clears s1 at 50
+    // but overlaps s2 at 10..300). Decide must bar coexistence instead of
+    // emitting `s1 LEFT_TO_RIGHT b`.
+    let (emitted_overlap, decide_overlap, _) = run_case(190);
+    assert!(
+        emitted_overlap.is_empty(),
+        "Decide must not emit an order using head s1 when b overlaps tail s2: {emitted_overlap:?}"
+    );
+    assert!(
+        decide_overlap.is_err(),
+        "Decide must reject coexistence when b at x0=150 overlaps s2"
+    );
+
+    // Case 2: pb_bot in [150, 440] => b.x in [170, 420], b.x0 in [150, 400].
+    // Decide must emit `s2 LEFT_TO_RIGHT b` (naming tail `s2`), solve
+    // b.x = 370 (b.x0 = 350 = 300 + 50), and Draw must accept it.
+    let (emitted_wide, decide_wide, draw_wide) = run_case(440);
+    assert_eq!(emitted_wide.len(), 1);
+    assert_eq!(
+        emitted_wide[0].direction.as_known(),
+        Some(Direction::LEFT_TO_RIGHT)
+    );
+    assert_eq!(
+        emitted_wide[0].items,
+        vec!["s2".to_string(), "b".to_string()],
+        "LEFT_TO_RIGHT with straight run [s1, s2] first must name its facing tail s2"
+    );
+    let pts = decide_wide.expect("Decide solves wide straight-run case");
+    assert_eq!(
+        pts["b.x"], 370,
+        "Decide must place b past s2's right edge 300 + 50 space (b.x = 370)"
+    );
+    draw_wide
+        .expect("emitted order")
+        .expect("Draw must accept Decide's solved point");
 }
 
 fn synthetic_arrayed_cut_tech() -> Tech {
@@ -887,6 +1235,7 @@ fn minimal_local(
         footprints,
         rooms: Vec::new(),
         order_shapes: Vec::new(),
+        run_ends: Ordered::new(),
         choices: Vec::new(),
         coupled: Vec::new(),
         targets: Ordered::new(),
