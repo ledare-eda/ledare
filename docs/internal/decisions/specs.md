@@ -1943,11 +1943,11 @@ on LowPassResponse that a single-ended instance would leave unbound
 (proposals/done/measurements.md, step 6). So too BrokenLoopGain is a type beside
 LoopGain, whose fixture is any that holds a loop through a terminal inside the
 block under test, and whose gain is the framework's at a break there, of which
-it reports `GainFigures` through gain.py (proposals/loops_inside_blocks.md, "The
-type"; "BrokenLoopGain is the loop gain at a terminal inside the block under
-test, ...", below), rather than a `broken_at` field on LoopGain, which would
-make one type compute T / (1 - T) of a response or T at a break by whether a
-field is set. *Rejected:* the flag renamed,
+it reports `GainFigures` through gain.py (proposals/done/loops_inside_blocks.md,
+"The type"; "BrokenLoopGain is the loop gain at a terminal inside the block
+under test, ...", below), rather than a `broken_at` field on LoopGain, which
+would make one type compute T / (1 - T) of a response or T at a break by whether
+a field is set. *Rejected:* the flag renamed,
 `open_loop_response(in_use, unity_feedback = True, ...)` (still one type that
 computes two things by a bool, under a name that says "open loop" of a closed
 one); a neutral type with an enum,
@@ -2257,14 +2257,14 @@ at the sweep's lowest frequency, and where |T| falls through 1 once.** Its
 fixture is any that holds the block at an operating point where a loop passes
 through the terminal that `broken_at`, a `ledare.Terminal`, names, `DUT/M11.g`,
 as fd_ota's common-mode loop passes through no net of its fixture, which
-LoopGain can't read (proposals/loops_inside_blocks.md, the user's decisions 1,
-5, 6 and 8 of 2026-12-10). The type plans one AC analysis that breaks the loop
-there (`Simulation.broken`) and reads T of its result (`Result.broken`). The
-framework moves the terminal onto a node of its own, runs the analysis with a
-series voltage and then a shunt current injected there, every other source's AC
-value 0, and combines the two runs into T = S / (1 - S), S = v_V + i_I + 2 (i_V
-v_I - v_V i_I), which is (y12 + y21) / (y11 + y22) of the rest of the circuit's
-admittances at the break
+LoopGain can't read (proposals/done/loops_inside_blocks.md, the user's decisions
+1, 5, 6 and 8 of 2026-12-10). The type plans one AC analysis that breaks the
+loop there (`Simulation.broken`) and reads T of its result (`Result.broken`).
+The framework moves the terminal onto a node of its own, runs the analysis with
+a series voltage and then a shunt current injected there, every other source's
+AC value 0, and combines the two runs into T = S / (1 - S), S = v_V + i_I + 2
+(i_V v_I - v_V i_I), which is (y12 + y21) / (y11 + y22) of the rest of the
+circuit's admittances at the break
 ([netlists and simulation](netlists_and_simulation.md#the-simulator), "A break
 moves a device's terminal onto a node of its own, ..."). In the paper's terms
 (Tian, Visvanathan, Hantgan and Kundert, "Striving for small-signal stability",
@@ -2550,10 +2550,10 @@ nets' figures of its kind, as OperatingPoint's voltages and InputRecovery's
 `least` and `greatest`, so that a figure keeps the name that a bench gave it,
 the same before layout and after it, two of one name refused; the checker keys
 it alike, of the path alone, after its first slash. A terminal, the fourth role,
-came with a loop broken inside a block (proposals/loops_inside_blocks.md, step
-1): written as a device's terminal is in a path, the instances that hold the
-device joined by a slash and the terminal as a pin is written, `DUT/M11.g` and
-`DUT/X1/M3.g`, as proposals/looks.md writes a terminal's current,
+came with a loop broken inside a block (proposals/done/loops_inside_blocks.md,
+step 1): written as a device's terminal is in a path, the instances that hold
+the device joined by a slash and the terminal as a pin is written, `DUT/M11.g`
+and `DUT/X1/M3.g`, as proposals/looks.md writes a terminal's current,
 `i("DUT/M1.d")`; its first part the block under test's element, which the
 checker holds as it holds a probe's, and a device's name and a terminal's after
 it; `spec_runner plan` finds it by the terminal walk
@@ -2590,10 +2590,10 @@ Bazel actions with protos in and out, as the runner's work is declared today
 (proposals/done/measurements.md, "The runner, in Rust from the start").
 Measurement types stay the user-facing Python API, which a user writes without
 compiling code, by the user's decision of 2026-12-10
-(proposals/loops_inside_blocks.md, decision 5): what has to be exact and is the
-same for every type, as the two injections at a break and Tian's combination of
-them, is the framework's, in Rust, and a type's Python turns what the framework
-gives into figures, as BrokenLoopGain does. A plan's request holds the
+(proposals/done/loops_inside_blocks.md, decision 5): what has to be exact and is
+the same for every type, as the two injections at a break and Tian's combination
+of them, is the framework's, in Rust, and a type's Python turns what the
+framework gives into figures, as BrokenLoopGain does. A plan's request holds the
 instance's parameters, packed by their type's name, and its fixture's name, of
 the fixture views (`Requests.views`, built by the runner with top-module nets,
 ground, voltage sources and resolved probes) that the requests' file holds once
@@ -2954,7 +2954,7 @@ reader of memory holding the first run's sweep alone. `Result.broken` reads it,
 `real + 1j * imaginary` as a plot's complex vector reads, a result whose parts
 aren't one a point of its plot refused as it is made; and two results compare
 its values bit for bit, as they compare a plot's, not as protobuf compares the
-message's doubles (`_computed`; proposals/loops_inside_blocks.md, step 2).
+message's doubles (`_computed`; proposals/done/loops_inside_blocks.md, step 2).
 *Rejected:* the value fields kept for the in-process callers (the reader of
 memory serves them, holding the vectors that their results name as the values in
 the requests did; the fields would have kept the message a store for waveforms

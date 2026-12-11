@@ -4385,9 +4385,9 @@ Of 2026-12-10:
     a floating VCVS was a counterexample that kept the card-order lottery. The
     MNA-aware matching of BTF that merged replaced it.
 33. **A loop closed inside a block gets a proposal of its own**, PR #402
-    (`docs/proposals/loops_inside_blocks.md`, not on main when this proposal
-    closed), which measures it by Tian's method, with the break named as a
-    device terminal.
+    (`docs/proposals/done/loops_inside_blocks.md`, not on main when this
+    proposal closed), which measures it by Tian's method, with the break named
+    as a device terminal.
 34. **The switch model's simplification is recorded, not made.** The switch's
     control's resistor and source stand first in their module as a mitigation of
     KLU's maximum matching in card order, which step 23's MNA-aware matching
@@ -4401,7 +4401,7 @@ Of 2026-12-10:
 
 Nothing is open. A loop closed inside a block, such as `fd_ota`'s CMFB loop,
 which `LoopGain` can't measure, gets a proposal of its own, PR #402
-(`docs/proposals/loops_inside_blocks.md`), by Tian's method, with the break
+(`docs/proposals/done/loops_inside_blocks.md`), by Tian's method, with the break
 named as a device terminal (the user's decision 33). The other point once listed
 here, an arithmetic error in a discarded iterate, became step 22.
 

@@ -4437,7 +4437,7 @@ _BROKEN_DEPS = [
 # compiled by `ngspice_compile`, solved by the kernel on each PDK's models
 # and decoded by the runner's decoder, reads as the follower with VIN's AC
 # zeroed by hand, to the bit, and so does the follower whose VIN is inside a
-# module of the testbench's (proposals/loops_inside_blocks.md, "Before
+# module of the testbench's (proposals/done/loops_inside_blocks.md, "Before
 # layout"). Small: about 3 s on both PDKs (2026-12-10).
 rust_test(
     name = "broken_loop_test",
@@ -4461,7 +4461,7 @@ rust_test(
 # cut at M11's and M16's gates and refused at M11's drain, and the OTA's
 # `in_use` follower of the extracted OTA on each PDK, cut at M2's gate,
 # rejoined at 0 V and 0 A the extracted follower, and its loop gain positive
-# and real at 1 Hz (proposals/loops_inside_blocks.md, "After layout"). It
+# and real at 1 Hz (proposals/done/loops_inside_blocks.md, "After layout"). It
 # holds no figure of fd_ota's. Small: about 6 s (2026-12-10).
 rust_test(
     name = "broken_after_layout_test",

@@ -3146,9 +3146,9 @@ stage (a later stage's simulations come of the earlier stages' results).
 run setting its probe's AC magnitudes by `alter` before it: first the series
 voltage injection, then the shunt current injection.** A break's simulation is
 one simulation, one deck and one session member
-(proposals/loops_inside_blocks.md, the user's decision 8 of 2026-12-10), whose
-fixture the deck compiler has broken at its terminal, its probe in the testbench
-and every other source's AC value 0 (adapt.rs, `broken`;
+(proposals/done/loops_inside_blocks.md, the user's decision 8 of 2026-12-10),
+whose fixture the deck compiler has broken at its terminal, its probe in the
+testbench and every other source's AC value 0 (adapt.rs, `broken`;
 netlists_and_simulation.md, "A break moves a device's terminal onto a node of
 its own, ..."). The netlist writes the probe's series source at 1 V AC and its
 shunt source at none; before the first run the deck sets the series source's AC

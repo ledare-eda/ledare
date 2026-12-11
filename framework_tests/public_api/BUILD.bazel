@@ -160,7 +160,7 @@ wrapped_block(
 # loop gain at its MOSFET's gate, so that its spec check runs the type through
 # the runner's planning, its simulation and its report, its expectations held
 # to the crossover and the margin that the type's own test reads of the same
-# loop (proposals/loops_inside_blocks.md, step 2). Without a layout, it is
+# loop (proposals/done/loops_inside_blocks.md, step 2). Without a layout, it is
 # checked before layout alone, as a break after layout is step 3's.
 ledare_verification(
     name = "looped_follower_verification",

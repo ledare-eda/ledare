@@ -152,7 +152,7 @@ proto_library(
 )
 
 # The loop gain at a terminal inside the block under test, the loop broken
-# there, which the framework gives (proposals/loops_inside_blocks.md).
+# there, which the framework gives (proposals/done/loops_inside_blocks.md).
 ledare_measurement(
     name = "broken_loop_gain",
     src = "broken_loop_gain.py",

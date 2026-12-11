@@ -5,15 +5,41 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: measuring a loop closed inside a block
 
-Status: proposed on 2026-12-10. Step 1, the role, the break before layout and T
-in the runner, step 2, the type BrokenLoopGain, step 3, the break after layout,
-and step 4, fd_ota's test, are built ([below](#steps)). Step 2's tests hold the
-type on a loop of the measurement library's own rather than on fd_ota, and step
-3's pin none of fd_ota's figures, as the user is changing fd_ota's sizes in
-separate work, so that no figure pinned to today's fd_ota breaks under them;
-fd_ota's own checks came at step 4. It comes from the item that
-[frame_fill.md](done/frame_fill.md) left open, "A loop closed inside a block",
-and records the user's decisions of that day:
+Status: done on 2026-12-11. Steps 1 to 4 are built and merged on main
+([below](#steps)), and the durable decisions are recorded in
+`docs/internal/decisions/` (specs.md, netlists_and_simulation.md, signoff.md and
+blocks.md), in `ledare/toolbox/ngspice/docs/decisions.md`, and in
+`docs/internal/decisions.md`'s summaries. The one question left open, fd_ota's
+common-mode phase margin, was answered on 2026-12-11 ([below](#open-questions)):
+a guard of 38° on gf180mcuD and 30° on sky130A, the stage's 60° unmet. A
+redesign of fd_ota's CMFB loop to meet 60°, and a measurement of the
+resistor-load preamplifier's replica bias loop, are left for later
+([below](#left-for-later)). The sections below keep the proposal's text as
+written before and during the work, its citations of the code as they stood
+then.
+
+Built across these pull requests, in step order:
+
+- **#402 (`13ee610bb`):** the proposal.
+
+- **#412 (step 1, `860475750`):** the role, `ledare.Terminal`; the break before
+  layout, in one deck that runs both injections; and Tian's T, computed in the
+  runner and carried in the result.
+
+- **#414 (step 2, `b219537d1`):** the type, BrokenLoopGain, in Python. Its tests
+  hold it on a loop of the measurement library's own rather than on fd_ota, as
+  the user was changing fd_ota's sizes in separate work, so that no figure
+  pinned to fd_ota's sizes of the day would break under them.
+
+- **#416 (step 3, `e8d29b622`):** the break after layout, at an exact cut or
+  refused. Its tests pin none of fd_ota's figures, for the same reason.
+
+- **#436 (step 4, `a953d9039`):** fd_ota's test, `common_mode_loop_gain`, before
+  and after layout, held by a guard of 38° on gf180mcuD and 30° on sky130A.
+  fd_ota's own checks came with it.
+
+The proposal came from the item that [frame_fill.md](frame_fill.md) left open,
+"A loop closed inside a block", and records the user's decisions of 2026-12-10:
 
 - the method, Tian's;
 - the break, a device's terminal;
@@ -25,14 +51,10 @@ and records the user's decisions of that day:
 - the framework, in Rust, does both injections and Tian's combination, and the
   type turns T into figures.
 
-The one question left open, fd_ota's common-mode phase margin, is answered
-([below](#open-questions)): a guard of 38° on gf180mcuD and 30° on sky130A now,
-the stage's 60° unmet, and a redesign of the CMFB loop left to separate work.
-
 Ledare's LoopGain reads a fixture's net and source. It drives a follower in
 unity feedback and makes the loop gain T / (1 − T) of the closed loop's response
-T ([measurement_types.md](../measurement_types.md#ledares-library)). A loop that
-closes inside the block under test passes through no net of the fixture, so
+T ([measurement_types.md](../../measurement_types.md#ledares-library)). A loop
+that closes inside the block under test passes through no net of the fixture, so
 LoopGain can't measure it. This proposal adds a measurement that breaks such a
 loop at a terminal of one of the block's devices and reads the loop gain there
 from two AC analyses.
@@ -45,8 +67,8 @@ fd_ota's common-mode feedback (CMFB) loop runs from `cm`, the outputs' mean that
 RCa and RCb sense, to M11's gate. From M11's drain on `cmfb` it runs through
 M13's diode to M16's gate, and from M16's drain on `tail` through both stages to
 the outputs and back through RCa and RCb to `cm`
-([fd_ota's circuit](../../blocks/fd_ota/README.md#the-circuit)). No net of the
-fixture is on it.
+([fd_ota's circuit](../../../blocks/fd_ota/README.md#the-circuit)). No net of
+the fixture is on it.
 
 - **Driving `vcm` misreads it.** It's the nearest a fixture gets: `vcm` is M12's
   gate, the CMFB pair's other input. Driving it moves M12's gate directly and
@@ -56,7 +78,7 @@ fixture is on it.
   78.6 dB ([below](#what-it-reads-of-fd_ota)).
 - **So fd_ota's spec used a stand-in.** Its `common_mode_loop` test kicks both
   outputs the same way and holds the common mode's settling to half an LSB
-  ([fd_ota's spec](../../blocks/fd_ota/README.md#spec)). The README gave the
+  ([fd_ota's spec](../../../blocks/fd_ota/README.md#spec)). The README gave the
   loop's phase margin by hand, by Middlebrook's voltage injection at M11's gate.
   The section below shows that the injection reads it 6° high on gf180mcuD and
   17° high on sky130A. The README's sky130A row also predated #370, which
@@ -298,7 +320,7 @@ its four admittances. The two runs match them to 6e-16, and T to 1.3e-14,
 relative: 36.42 dB, 1.156 MHz, 60.66°. The paper's Eq. 30 on its A, B, C and D
 gives the same, and its Eqs. 31 and 32 sum to it. Two readings miss it: the
 normal return ratio reads 80.68°, and Middlebrook's single injection 108.7°.
-Step 1 makes this circuit its test.
+Step 1 made this circuit its test.
 
 **Four breaks of one loop** are a consistency check
 ([below](#what-it-reads-of-fd_ota)). A circuit of one loop reads the same at
@@ -414,7 +436,7 @@ layout; a Monte Carlo sample.
 **A new type, BrokenLoopGain, beside LoopGain, which stays as it is.** It
 follows the user's decision of 2026-11-19 at LoopGain's split: a configuration
 of the fixture that changes what is computed is another type, not a flag
-([decisions/specs.md](../internal/decisions/specs.md#measurement-types), "A
+([decisions/specs.md](../../internal/decisions/specs.md#measurement-types), "A
 measurement type measures one thing of one kind of fixture; ..."). LoopGain's
 fixture is a follower whose response is T. BrokenLoopGain's is any fixture that
 holds the block at an operating point where a loop passes through the named
@@ -441,7 +463,7 @@ T) of a response, or Tian's T of a break, by whether a field is set.
   message, by the decision on roles (decisions/specs.md, "A type's roles are the
   fields of its parameters message whose types are ..."). The path is written as
   a device's terminal is in a path since probes' paths took a slash
-  ([looks.md](looks.md#a-probes-path-is-written-with-a-slash), and its
+  ([looks.md](../looks.md#a-probes-path-is-written-with-a-slash), and its
   `i("DUT/M1.d")`): the instances joined by a slash and the terminal as a pin is
   written, `DUT/X1/M3.g`. This proposal first wrote it with dots, `DUT.M11.g`,
   before that change landed.
@@ -744,13 +766,13 @@ diffusion. A gate is the robust choice, and the docs say so.
 
 ## fd_ota's spec
 
-fd_ota adopts the test in its own spec, measured before and after layout, at
+fd_ota adopted the test in its own spec, measured before and after layout, at
 step 4:
 
-- **The bench** gains the instance above, at M11's gate, `cmfb_loop`. It is the
+- **The bench** gained the instance above, at M11's gate, `cmfb_loop`. It is the
   lowest phase margin of the breaks measured on both PDKs before layout, and on
   gf180mcuD after it, and it is where the sense enters the CMFB amplifier.
-- **The spec** gains a test, `common_mode_loop_gain`, at the conditions of
+- **The spec** gained a test, `common_mode_loop_gain`, at the conditions of
   `frequency_response`, `pvt * passive_corners()`, all 225 of them before and
   after layout on both PDKs, as that test has no subset after layout. It runs
   two AC analyses a condition where that test runs one. It holds `phase_margin`
@@ -771,20 +793,21 @@ step 4:
 
     So the hand figures at tt above aren't the loop's worst: the corners, a low
     capacitor corner above all, take it 7 to 10° lower before layout.
-- **The kick test stays,** as the requirement it is: the common mode within half
-  an LSB of where it stood from the settling time on, after the DAC's kick. A
-  phase margin doesn't bound a large-signal settling, nor M16's current when it
-  slews. Its doc no longer calls it a stand-in for the loop's stability.
-- **The README** replaces its hand figures with the test's, and gives why 60° is
+- **The kick test stayed,** as the requirement it is: the common mode within
+  half an LSB of where it stood from the settling time on, after the DAC's kick.
+  A phase margin doesn't bound a large-signal settling, nor M16's current when
+  it slews. Its doc no longer calls it a stand-in for the loop's stability.
+- **The README** replaced its hand figures with the test's, and gives why 60° is
   unmet
-  ([its section](../../blocks/fd_ota/README.md#the-cmfb-loops-phase-margin)).
+  ([its section](../../../blocks/fd_ota/README.md#the-cmfb-loops-phase-margin)).
 
 ## Other blocks
 
 - **The resistor-load preamplifier's replica bias.** M6 and M7, copies of the
   input pair, close a common-mode bias loop through `ibias` and M5's gate
-  ([its README](../../blocks/resistor_preamp/README.md)). Nothing measures its
-  stability today.
+  ([its README](../../../blocks/resistor_preamp/README.md)). Nothing measured
+  its stability when this proposal closed, which is left for later
+  ([below](#left-for-later)).
 - **Blocks to come:**
   - an LDO's regulation loop, at its error amplifier's input gate;
   - a bandgap's amplifier loop, and its start-up's;
@@ -817,8 +840,8 @@ Read on main at 6ee5699d2.
 
 ## Steps
 
-The work lands as changes for review in an order that keeps every test passing.
-No spec uses the type before step 4.
+The work landed as changes for review in an order that kept every test passing.
+No spec used the type before step 4.
 
 1. **The role, the break before layout, and T.** Built on 2026-12-10.
    - `ledare.Terminal` in roles.proto, and the checker's recognition of it.
@@ -852,8 +875,9 @@ No spec uses the type before step 4.
    - Its row in measurement_types.md's library and its role in bench_format.md.
    - Its tests (library/broken_loop_gain_test.py) are on a stable specimen, a
      loop of the library's own across the gate of an NMOS of gf180mcuD's, not on
-     fd_ota's follower as this step first planned. The user is resizing fd_ota
-     in separate work, which would move figures pinned to today's fd_ota.
+     fd_ota's follower as this step first planned. The user was resizing fd_ota
+     in separate work, which would have moved figures pinned to fd_ota's sizes
+     of the day.
      - An ideal source drives the gate's net, so that T at the gate and
        LoopGain's T / (1 − T) of the same fixture are one loop gain. They agree
        to 8e-14 of the DC gain, 2e-15 of the crossover and 7e-14° of the margin:
@@ -874,7 +898,7 @@ No spec uses the type before step 4.
      M11's gate and 78.50 dB, 40.38 MHz, 69.14° at M16's gate, at 20 points a
      decade. The table above has 78.6 dB and a margin 0.06° higher at each.
      ngspice's KLU ordering changed after its runs (#390), which wasn't traced
-     as the cause. fd_ota's checks come at step 4, which holds them in its spec.
+     as the cause. fd_ota's checks came at step 4, which holds them in its spec.
 3. **After layout.** Built on 2026-12-10.
    - The edit on cards through the places, by [the cut](#the-cut): per finger, a
      drain's or source's terminal found by its net; the cut nearest the
@@ -890,9 +914,9 @@ No spec uses the type before step 4.
      - fd_ota's gf180mcuD extraction: a cut at M11's and M16's gates, every
        finger's gate on its side, and M11's drain refused, naming the dummies on
        its fingers' nodes. The tests pin none of fd_ota's figures, as the user
-       resizes fd_ota apart from this proposal. Run by hand once, the cut reads
-       the table's: 78.79 dB, 40.76 MHz and 50.00° at M11's gate, and 76.00 dB,
-       37.41 MHz and 56.19° at M16's;
+       was resizing fd_ota apart from this proposal. Run by hand once, the cut
+       read the table's: 78.79 dB, 40.76 MHz and 50.00° at M11's gate, and 76.00
+       dB, 37.41 MHz and 56.19° at M16's;
      - the OTA's `in_use` follower of the extracted OTA, broken at M2's gate on
        both PDKs: rejoined at 0 V and 0 A, it is the extracted follower, of the
        same operating point and response at `out` to the solver's last bits, and
@@ -915,7 +939,7 @@ No spec uses the type before step 4.
 
 ## What it changes of the decisions
 
-In [decisions/specs.md](../internal/decisions/specs.md), each by its first
+In [decisions/specs.md](../../internal/decisions/specs.md), each by its first
 words:
 
 - "A type's roles are the fields of its parameters message whose types are ...":
@@ -938,13 +962,13 @@ words:
   computed series in the result or a plot that the runner writes (1).
 
 In
-[decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
+[decisions/netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md),
 a new entry beside "Probes walk the circuit.": a break moves a device's terminal
 onto a node of its own, with the probe in the testbench, and the framework
 computes T from its two runs, in one deck (1); and, of an extracted block, every
 finger that its places name, by the cut (3).
 
-In [the ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md):
+In [the ngspice decisions](../../../ledare/toolbox/ngspice/docs/decisions.md):
 
 - "Simulations save only the testbench's nets and sources at the points of their
   analyses.": a break's nets and source too (1);
@@ -952,23 +976,26 @@ In [the ngspice decisions](../../ledare/toolbox/ngspice/docs/decisions.md):
   simulations, ...": a broken simulation's deck runs its AC analysis twice, the
   probe's AC values set by `alter` or an equivalent between (1).
 
-In [decisions/signoff.md](../internal/decisions/signoff.md), "An extracted
+In [decisions/signoff.md](../../internal/decisions/signoff.md), "An extracted
 netlist says where each transistor is.": the compile program reads the places
 for a break too (3).
 
-In [decisions/blocks.md](../internal/decisions/blocks.md), fd_ota's section, a
-new entry: the CMFB loop's phase margin held by a guard of 38° and 30°, not by
+In [decisions/blocks.md](../../internal/decisions/blocks.md), fd_ota's section,
+a new entry: the CMFB loop's phase margin held by a guard of 38° and 30°, not by
 the stage's 60° (4).
 
 ## Open questions
 
 1. **fd_ota's common-mode phase margin:** its value, or a resize to meet the
    stage's 60°. *Answered on 2026-12-11:* a guard of 38° on gf180mcuD and 30° on
-   sky130A now, just below the worst after layout, so that a regression fails
-   the spec. The stage's 60° is unmet: no resize found meets it while keeping
-   each output's spread, the differential loop's margin and the gain, and a
-   redesign of the CMFB loop is left to separate work
-   ([fd_ota's README](../../blocks/fd_ota/README.md#the-cmfb-loops-phase-margin)).
+   sky130A, just below the worst after layout, so that a regression fails the
+   spec. The stage's 60° is unmet: no resize found meets it while keeping each
+   output's spread, the differential loop's margin and the gain, and a redesign
+   of the CMFB loop is left to separate work
+   ([fd_ota's README](../../../blocks/fd_ota/README.md#the-cmfb-loops-phase-margin);
+   [Left for later](#left-for-later)).
+
+No question is open.
 
 ## Not proposed
 
@@ -992,3 +1019,23 @@ the stage's 60° (4).
   needs the model's internals, and differs from the loop-based value where the
   device has several controlled sources, as a MOSFET has.
 - **Breaking passives' terminals or bodies:** [above](#the-type).
+
+## Left for later
+
+Neither is started.
+
+- **A redesign of fd_ota's CMFB loop, to meet the stage's 60°.** The loop misses
+  it before layout at 43 of gf180mcuD's 225 conditions and at every one of
+  sky130A's, and after layout at every condition on both. Its worst after layout
+  is 39.8° on gf180mcuD and 31.4° on sky130A, in `fd_ota_top_to_bottom`. Until
+  the redesign, `min_common_mode_phase_margin` holds it by a guard of 38° and
+  30° against regressions (the user's decision of 2026-12-11;
+  decisions/blocks.md, fd_ota's section). No resize found meets 60° at every
+  condition after layout while keeping each output's spread, the differential
+  loop's margin and the gain. fd_ota's README gives the analysis, what sets the
+  margin, what each lever costs and the sweeps, and where a redesign starts: the
+  sense's pole and M13's node, each loaded by wiring after layout
+  ([The CMFB loop's phase margin](../../../blocks/fd_ota/README.md#the-cmfb-loops-phase-margin)).
+- **The resistor-load preamplifier's replica bias loop** is still unmeasured
+  ([Other blocks](#other-blocks)). M6 and M7 close a common-mode bias loop
+  through `ibias` and M5's gate, whose stability nothing measures.
