@@ -176,13 +176,14 @@ piece of a net's wiring, `DUT/opb.t3`, or a flat net with or without one,
 `DUT/XX1.mid`, `DUT/XX1.mid.n0` ([looks.md](../looks.md)). Such a look's `v`
 reads a leaf first as the block's schematic reads it, an identifier as a net and
 a pin's form as a device's terminal or an instance's pin, and where the
-schematic has no such net or part, as the extracted block's node of exactly that
-name, which the cards' walk finds as it does today
-([probed.rs](../../ledare/sim/compile/probed.rs)). No device's pin is spelled as
-a piece's suffix, a lower-case letter and digits (a MOSFET's `d`, `g`, `s`, `b`,
-a resistor's `a`, `b`, `body`, a capacitor's `a`, `b`), so the order decides
-only for an instance with a port named so in a module that has a net of the
-instance's name. A bench and a look before layout take no such node, as today.
+schematic has no such net or pin, a part of the name without that pin among
+them, as the extracted block's node of exactly that name, which the cards' walk
+finds as it does today ([probed.rs](../../ledare/sim/compile/probed.rs)). No
+device's pin is spelled as a piece's suffix, a lower-case letter and digits (a
+MOSFET's `d`, `g`, `s`, `b`, a resistor's `a`, `b`, `body`, a capacitor's `a`,
+`b`), so the order decides only for an instance with a port named so in a module
+that has a net of the instance's name. A bench and a look before layout take no
+such node, as today.
 
 A group's members are of one module, as today's `X1:M1/M2` holds them. A bench's
 first part is the fixture's element, as today, and a pin of a fixture's element
@@ -281,10 +282,13 @@ several nodes. Proposed: a terminal's result names its occurrences' vectors, and
 the framework's `Result.v` gives their mean, so that a type's code is as it was
 and the solvers' plots are as they were; the gate walks a terminal by the
 terminal's walk and holds each occurrence's binding as it holds a probe's. The
-other way, a plot that the runner writes with the mean as a vector, keeps the
-protocol and copies every plot of a call that reads a terminal. Step 4 decides
-between them on what the views and the testing helpers need. Either way a type
-that takes probes takes a terminal with no change of its own.
+other way, a plot of the runner's own with the mean as a vector, apart from the
+solver's, whose vectors' names stay the lowered deck's alone
+([decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md),
+"A vector is identified by its plot's role, its quantity and its path; ..."),
+keeps the protocol and copies every plot of a call that reads a terminal. Step 4
+decides between them on what the views and the testing helpers need. Either way
+a type that takes probes takes a terminal with no change of its own.
 
 ### In a look
 
@@ -353,7 +357,7 @@ the pull request that turns this on ([step 4](#steps)):
 | PDK resistor | `a`, `b` | the device's cards ([below](#whose-card-a-passives-is)), an end by its net, either way round |
 | PDK capacitor | `a`, `b` | the device's cards, a plate by its position |
 | An element that no layout draws, inside an instance: an ideal one, a source, a switch of a testbench's module that the fixture places | each | it has none: its net, before layout and after |
-| MOSFET's `b`, a resistor's `body` | refused | the substrate and a well are extracted as one node, so a reading of one device's would say nothing of it |
+| MOSFET's `b`, a resistor's `body` | refused, in every query, an activity's too | a body is the substrate or a well, which devices share, as a break takes none for it; the node that the extraction puts its pin on, a piece of its supply's wiring (the SKY130 resistor chain's three bodies are on `vss.t0`, `vss.t1` and `vss.t2`), isn't the device's own. The net is read by its name |
 | PDK diode | [open](#open) |  |
 
 A fixture's own element isn't inside an instance, and its pin is no path: a
@@ -415,16 +419,17 @@ checks find a strip's or a plate's device by its ends' nets
   terminal nodes and size, and the cards and corners that share all of those
   each sorted, by name and by corner, and paired in that order. A resistor needs
   a join of its own, which step 5 writes and holds by a fixture of each PDK's
-  resistor classes, as the two files and the card state a resistor's size in
-  different terms:
+  resistor classes, as the `.ext` file and the card state a resistor's size in
+  different terms, and the `.res.ext` file states none, giving the corner by
+  which the `.ext` record is found and the terminals' nodes:
 
-  - Magic's record gives its own `l` and `w`, as it measured them;
+  - Magic's `.ext` record gives its own `l` and `w`, as it measured them;
   - the card gives the PDK's parameters, as GF180MCU's `r_length` and `r_width`
     of `ppolyf_u_1k`, after the arithmetic of the PDK's extraction rule, as
     SKY130's `l = l + 0.16`;
   - a class of a fixed width, SKY130's `poly_high`, which the voltage divider
-    draws, gives a length alone in both, and the typed sizes' reader gives its
-    card the class's width
+    draws, gives a length alone in both the `.ext` record and the card, and the
+    typed sizes' reader gives its card the class's width
     ([sizes.rs](../../ledare/toolbox/extraction/sizes.rs)).
 
   So the join brings a record's size to the card's, by its class's names and
