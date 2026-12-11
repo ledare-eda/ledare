@@ -306,7 +306,7 @@ rust_test(
 # and the unit of each quantity that a listing can hold (capture.rs), which
 # the verification view's Schematic tab (ledare/view/spec/op.rs) and a
 # look's tables of the bias point (ledare/spec/look) both read
-# (proposals/looks.md, step 6). Never the kernel's.
+# (proposals/done/looks.md, step 6). Never the kernel's.
 rust_library(
     name = "capture",
     srcs = [

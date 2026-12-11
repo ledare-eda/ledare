@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A meter that carries a probed node up to the testbench keeps the probe's
-name (proposals/looks.md, step 15): the resistor preamplifier's `recovery`
+name (proposals/done/looks.md, step 15): the resistor preamplifier's `recovery`
 measure probes its tail, `DUT/tail`, on which its tail source's drain, M0's,
 sits, so that a look's meter of `i("DUT/M0.d")` carries the tail up. Its
 type reads the tail by the probe's name, of the node in the testbench: its

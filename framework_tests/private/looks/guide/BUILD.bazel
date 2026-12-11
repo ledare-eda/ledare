@@ -6,7 +6,7 @@ load("//ledare:language_versions.bzl", "PYTHON_VERSION")
 load("//ledare/spec/look:look.bzl", "ledare_look")
 load("//LICENSES:lint.bzl", "license_check")
 
-# The looks of the guide's examples (docs/looks.md; proposals/looks.md, step
+# The looks of the guide's examples (docs/looks.md; proposals/done/looks.md, step
 # 5), each of the StrongARM on gf180mcuD but one of the OTA's, each held to
 # the checker by its `<name>_check`, which isn't `manual` and plans the
 # first round of its block's spec pool before layout, which solves nothing,
@@ -57,7 +57,7 @@ ledare_look(
 )
 
 # The operating point that the check's simulations kept, by
-# `keep_bias_point` (proposals/looks.md, step 6).
+# `keep_bias_point` (proposals/done/looks.md, step 6).
 ledare_look(
     name = "bias",
     src = "bias.look",
@@ -67,7 +67,7 @@ ledare_look(
 )
 
 # One scan of a search, by the name that its type gave its simulation,
-# `named` (proposals/looks.md, step 10): the decision threshold's fine scan,
+# `named` (proposals/done/looks.md, step 10): the decision threshold's fine scan,
 # its second stage, which the check's first round doesn't plan, so that the
 # tables hold the name.
 ledare_look(
@@ -101,7 +101,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# A pool of the look's own (proposals/looks.md, step 8): the decisions at a
+# A pool of the look's own (proposals/done/looks.md, step 8): the decisions at a
 # temperature that the check doesn't run, and one Monte Carlo sample of the
 # offset, which `seeds` plan alone. Its check plans the pool's first round,
 # which solves nothing.
@@ -114,7 +114,7 @@ ledare_look(
 )
 
 # A pool of the look's own that saves a net that the type doesn't probe
-# (proposals/looks.md, step 9): the tail in the decisions at ss, 125 degC
+# (proposals/done/looks.md, step 9): the tail in the decisions at ss, 125 degC
 # and a common mode of 0.8. Its check plans the pool's first round, which
 # solves nothing.
 ledare_look(
@@ -125,7 +125,7 @@ ledare_look(
     plans = True,
 )
 
-# A pool of the look's own that meters devices' terminals (proposals/looks.md,
+# A pool of the look's own that meters devices' terminals (proposals/done/looks.md,
 # step 15): the currents into M1's drain, gate and source in the decisions
 # at ss, 125 degC and a common mode of 0.8, and the tail, which the meter of
 # M1's source carries up. Its check plans the pool's first round, which
@@ -138,7 +138,7 @@ ledare_look(
     plans = True,
 )
 
-# Instances of the look's own (proposals/looks.md, step 9): the decisions
+# Instances of the look's own (proposals/done/looks.md, step 9): the decisions
 # altered, of a parameter of their type's, one of their fixture's and their
 # corner, and an instance written whole. Its check plans the pool's first
 # round, which solves nothing.
@@ -150,7 +150,7 @@ ledare_look(
     plans = True,
 )
 
-# An activity's query (proposals/looks.md, step 7): what sign-off simulated
+# An activity's query (proposals/done/looks.md, step 7): what sign-off simulated
 # of the StrongARM's heaviest activity, out of its electromigration pool,
 # which its check doesn't build.
 ledare_look(
@@ -161,7 +161,7 @@ ledare_look(
     reads = ["electromigration"],
 )
 
-# Computed columns (proposals/looks.md, step 13): the outputs' difference
+# Computed columns (proposals/done/looks.md, step 13): the outputs' difference
 # and the power drawn over the second clock period, each of its rows.
 ledare_look(
     name = "computed",

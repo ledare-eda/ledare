@@ -764,12 +764,12 @@ block lists names nothing measured. A test refuses a report that names no cell,
 and one that measured nothing and names no error fails, saying so: an action
 writes its report whole, so an empty one is a bug, which mustn't pass. A
 sign-off pool's simulation that failed, as its session records it
-(proposals/looks.md, step 11), is a check that can't run, and it is the report's
-action that fails, while the pool's planning and readings go on: a planner of an
-entry of several stages marks the stored entry failed, keeps its history and
-doesn't advance it (prepared.rs's `failure_of`), and the pool's last round
-accepts it; an activity, planned once and complete as planned, is read by no
-planner, so its failure is its session's record alone; the readings action
+(proposals/done/looks.md, step 11), is a check that can't run, and it is the
+report's action that fails, while the pool's planning and readings go on: a
+planner of an entry of several stages marks the stored entry failed, keeps its
+history and doesn't advance it (prepared.rs's `failure_of`), and the pool's last
+round accepts it; an activity, planned once and complete as planned, is read by
+no planner, so its failure is its session's record alone; the readings action
 writes the failure's words, ngspice's, at each condition that the stored entry
 stands for (readings.proto's `Reading.failed`, a group's later logical entries
 naming it), where it once held one failure of the pool's part, and reads every
@@ -1351,7 +1351,7 @@ fails nothing, as grouping reports nothing.
 The electromigration check's pool publishes which conditions each stored entry
 of an activity stands for, and of each stored entry the vector of each path into
 the block, so that a reader of its plots, a look, rebuilds neither with the
-planner's code (proposals/looks.md, step 7; a look's activity's query reads
+planner's code (proposals/done/looks.md, step 7; a look's activity's query reads
 them, specs.md, "An activity's query reads the block's electromigration pool
 through what its first round publishes of its entries, ..."). Its planner writes
 them in the pool's first round, `<pool>/entries.binpb`

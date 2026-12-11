@@ -463,7 +463,7 @@ T) of a response, or Tian's T of a break, by whether a field is set.
   message, by the decision on roles (decisions/specs.md, "A type's roles are the
   fields of its parameters message whose types are ..."). The path is written as
   a device's terminal is in a path since probes' paths took a slash
-  ([looks.md](../looks.md#a-probes-path-is-written-with-a-slash), and its
+  ([looks.md](looks.md#a-probes-path-is-written-with-a-slash), and its
   `i("DUT/M1.d")`): the instances joined by a slash and the terminal as a pin is
   written, `DUT/X1/M3.g`. This proposal first wrote it with dots, `DUT.M11.g`,
   before that change landed.

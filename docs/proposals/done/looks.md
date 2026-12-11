@@ -5,8 +5,17 @@ SPDX-License-Identifier: Apache-2.0
 
 # Proposal: looks, a block's waveforms as tables
 
-Status: proposed on 2026-12-10, from a design discussion with the lead, with its
-[steps](#steps). Its reading test ran the same day and renamed four of its words
+Status: done on 2026-12-11. Every [step](#steps) is built and merged on main,
+the last, step 15, as #437, and each recorded its durable decisions in
+`docs/internal/decisions/` as it landed (specs.md, netlists_and_simulation.md,
+signoff.md, blocks.md and pdks_and_tools.md) and in the ngspice toolbox's
+decisions. Step 15 changed after its research: a terminal's current is read from
+0 V meters, not from the models' saves
+([A device's terminal current](#a-devices-terminal-current)). Seven citations of
+this proposal at its old path stay ([What stays open](#what-stays-open)).
+
+It was proposed on 2026-12-10, from a design discussion with the lead, with its
+steps. Its reading test ran the same day and renamed four of its words
 ([what it found](#what-the-reading-test-found)). Revised eight times the same
 day after seven rounds of review of the design, four of them beside a review
 from the seat of an agent building blocks, and then given
@@ -15,8 +24,8 @@ from the seat of an agent building blocks, and then given
 Ledare says whether a block meets its spec. It has no good answer to "what did
 this node do". The spec reductions proposal stated the problem and left it to a
 proposal of its own
-([Down to the waveform](done/spec_reductions.md#down-to-the-waveform)); this is
-that proposal.
+([Down to the waveform](spec_reductions.md#down-to-the-waveform)); this is that
+proposal.
 
 It adds a **look**: a file in the spec's format that says which simulations to
 read and which columns of their waveforms. Bazel builds it and writes Arrow
@@ -56,7 +65,7 @@ needs, and it doesn't reduce what a solver's action writes
   is named by its seed and index, in a directory named by its request's digest,
   and which measure and condition it is of is in binary requests.
 - **Agents read the output tree.** The guide names a session's files
-  ([simulations.md](../simulations.md#what-every-simulation-keeps-of-its-operating-point))
+  ([simulations.md](../../simulations.md#what-every-simulation-keeps-of-its-operating-point))
   and gives nothing that reads them. A downstream project's agents filed that as
   a bug and wrote a reader of a check's extraction files. It also stops working
   with a remote executor: Bazel then downloads only the outputs that a build
@@ -115,7 +124,7 @@ look(
 - **It is the spec's format with another root word.** The formulas, the
   condition words, `bench()`, `r()`, `p()`, `condition()`, `monte_carlo(...)`,
   `doc`, comments, the canonical text and the checker are the spec's
-  ([bench_format.md](../bench_format.md)). The crate that reads a bench and a
+  ([bench_format.md](../../bench_format.md)). The crate that reads a bench and a
   spec reads a look as a third kind of file.
 - **A query states one source**, `test`, `activity` or `simulate`, and
   optionally `columns`, `window`, `keep_bias_point`, `seeds`, `named` and `doc`.
@@ -272,7 +281,7 @@ A column is an expression over the vectors of one plot, evaluated row by row.
 - **A term is the plot's vector as ngspice saved it**, or a terminal's meters'
   sum. A source's current is the current into its positive terminal, so a
   supply's is negative while it sources
-  ([simulations.md](../simulations.md#what-every-simulation-keeps-of-its-operating-point)).
+  ([simulations.md](../../simulations.md#what-every-simulation-keeps-of-its-operating-point)).
   The library's operating point type gives the other sign; a look doesn't.
 - **The arithmetic is the formula language's**, as it stands when this is built:
   its operators, `abs`, `exp`, `ln`, `log10`, `max`, `min`, `sqrt` and `to(...)`
@@ -342,7 +351,7 @@ It is applied when the table is written and changes no simulation
 
 Every simulation keeps an operating point after its analyses, with each device's
 listed quantities
-([simulations.md](../simulations.md#what-every-simulation-keeps-of-its-operating-point)).
+([simulations.md](../../simulations.md#what-every-simulation-keeps-of-its-operating-point)).
 Today the Schematic tab shows it and nothing gives it as numbers. A query reads
 it with `keep_bias_point = True`, in any kind of query, in place of its calls'
 analyses' plots. This proposal calls it the capture, as the code does; a user
@@ -411,7 +420,7 @@ variant or a sweep's variant, and `pdk` one of its PDKs. Every target is
   would build a pool for nothing.
 - **`simulation_stages`** is the look's own pool's, and one is enough unless a
   measure's type searches. Then it is the count that the type needs, which the
-  block states too, as a sweep states it ([sweeps.md](../sweeps.md)).
+  block states too, as a sweep states it ([sweeps.md](../../sweeps.md)).
 - **`postlayout = True`** reads the spec's extracted pool for tests, and gives a
   pool of the look's own the extracted netlist. It changes nothing of an
   activity's query in the same file, and a target with neither a test's query
@@ -509,9 +518,8 @@ changes every session, and step 12 changes that writer anyway.
   ([above](#the-operating-point-that-every-simulation-keeps)).
 
 Every call has a row whatever became of it
-([spec_reductions.md](done/spec_reductions.md#down-to-the-waveform), "Every
-planned call has a status"). Values are the solver's doubles; nothing is
-thinned.
+([spec_reductions.md](spec_reductions.md#down-to-the-waveform), "Every planned
+call has a status"). Values are the solver's doubles; nothing is thinned.
 
 ### A look and its measurement type
 
@@ -766,11 +774,12 @@ currents.
 ## A failed simulation is its call's status
 
 Today a session fails where ngspice doesn't find an operating point or aborts an
-analysis ([simulations.md](../simulations.md#when-an-analysis-doesnt-complete)),
-and its action with it. This proposal keeps the judgment and changes what
-carries it. A simulation isn't supposed to fail, and where one does the next
-thing to do is to find out why; the record is for that, and nothing here reads
-data out of a session that failed.
+analysis
+([simulations.md](../../simulations.md#when-an-analysis-doesnt-complete)), and
+its action with it. This proposal keeps the judgment and changes what carries
+it. A simulation isn't supposed to fail, and where one does the next thing to do
+is to find out why; the record is for that, and nothing here reads data out of a
+session that failed.
 
 ### What the solve program writes
 
@@ -949,7 +958,7 @@ colon marks where the path ends.
 Two lines of a project's `.bazelrc` key a solver session by its request alone,
 so that a session that one pool simulated is answered from a disk or remote
 cache for every other.
-[project_template/.bazelrc](../../project_template/.bazelrc) carried them
+[project_template/.bazelrc](../../../project_template/.bazelrc) carried them
 commented out, and sets them since step 2. Without them a pool of a look's own
 simulates again every session that its block's check simulated, and so does a
 sweep's variant. A query of a test or an activity doesn't need them.
@@ -976,7 +985,8 @@ package. Three rules make the kept ones safe.
    become `manual` too. Building a sweep by its name is unchanged, as its suite
    names its entries. The decision on record rejects this, as "a sweep's reports
    build under a wildcard, as its docs promise users"; with the lead's agreement
-   this proposal withdraws that promise, and [sweeps.md](../sweeps.md) with it.
+   this proposal withdraws that promise, and [sweeps.md](../../sweeps.md) with
+   it.
 2. **One check isn't `manual`.** A look's is `<name>_check` above. A sweep's is
    a test of the first planning round of each variant's schematic pool, at each
    PDK that the sweep names and with its `tests`. That round builds the
@@ -1000,9 +1010,9 @@ one tool's.
   targets.
 
 PyArrow read a prototype of Ledare's plots bit for bit through its memory map
-when the format was chosen ([arrow_waveforms.md](done/arrow_waveforms.md)).
-Choosing and grouping a table's calls is PyArrow's, and what a calculator does
-with a waveform is numpy's.
+when the format was chosen ([arrow_waveforms.md](arrow_waveforms.md)). Choosing
+and grouping a table's calls is PyArrow's, and what a calculator does with a
+waveform is numpy's.
 
 ## A worked exploration
 
@@ -1472,7 +1482,7 @@ elsewhere, so they keep their place, 11 before 12.
 
 Each by its first words.
 
-In [decisions/specs.md](../internal/decisions/specs.md):
+In [decisions/specs.md](../../internal/decisions/specs.md):
 
 - "A type's roles are the fields of its parameters message whose types are ...":
   a probe's path with a slash and its figure's key (1).
@@ -1498,7 +1508,7 @@ In [decisions/specs.md](../internal/decisions/specs.md):
   look's saves beside a type's probes (9), and its meters of a device's
   terminals beside them (15); a type's names for its simulations.
 
-In [decisions/blocks.md](../internal/decisions/blocks.md):
+In [decisions/blocks.md](../../internal/decisions/blocks.md):
 
 - "`ledare_block` and `ledare_variant` are Bazel symbolic macros, ...":
   followed. `ledare_look` is defined in their package, so the labels that it
@@ -1508,7 +1518,7 @@ In [decisions/blocks.md](../internal/decisions/blocks.md):
   reversed, and with it what the docs promise of a wildcard build (14).
 
 In
-[decisions/netlists_and_simulation.md](../internal/decisions/netlists_and_simulation.md):
+[decisions/netlists_and_simulation.md](../../internal/decisions/netlists_and_simulation.md):
 
 - "Probes walk the circuit.": the path's separator, and a node of the extracted
   netlist alone in a postlayout look (1, 9).
@@ -1527,7 +1537,7 @@ In
 - "In-process callers drive a PDK's two programs through a driver in Rust, ...":
   the driver raises a recorded failure as it raises a failed solve (12).
 
-In [decisions/signoff.md](../internal/decisions/signoff.md):
+In [decisions/signoff.md](../../internal/decisions/signoff.md):
 
 - "A report action fails where its check can't run; ...": kept, and it is the
   report's action that fails. A planner marks a failed entry and goes on (11).
@@ -1535,12 +1545,12 @@ In [decisions/signoff.md](../internal/decisions/signoff.md):
   entry ...": the pool publishes which conditions each stored entry stands for,
   and each path's vector (7).
 
-In [decisions/pdks_and_tools.md](../internal/decisions/pdks_and_tools.md):
+In [decisions/pdks_and_tools.md](../../internal/decisions/pdks_and_tools.md):
 
 - "Ledare's non-test code names no PDK or PDK package, ...": followed. The look
   reads what a pool publishes and names no planner (7).
 
-In [the ngspice simulator's](../../ledare/toolbox/ngspice/docs/decisions.md):
+In [the ngspice simulator's](../../../ledare/toolbox/ngspice/docs/decisions.md):
 
 - "Every simulation keeps an operating point once a request and seed, after the
   ...": a look's tables read it, by the index's bindings (6), and one that
@@ -1554,9 +1564,22 @@ In [the ngspice simulator's](../../ledare/toolbox/ngspice/docs/decisions.md):
 - "A session's plot is its request's table exactly, in both directions.": of a
   marked plot too, with fewer rows or none (12).
 
-[simulations.md](../simulations.md#bazel-ownership-and-caching) says "Failed or
-missing analyses fail their action; no error becomes a successful sample". Its
-second half stays (12).
+[simulations.md](../../simulations.md#bazel-ownership-and-caching) says "Failed
+or missing analyses fail their action; no error becomes a successful sample".
+Its second half stays (12).
+
+## What stays open
+
+- **The citations of this proposal at its old path**, proposals/looks.md: seven,
+  in the sources of the ngspice simulator's kernel, which every solver action's
+  key holds through the kernel that they build, so that an edit of a doc comment
+  in one of them can change the kernel and simulate every session again. Each is
+  rewritten with the next change that edits it:
+  - ledare/sim/session.proto;
+  - ledare/sim/waveforms/write.rs;
+  - ledare/toolbox/ngspice/request.proto;
+  - ledare/toolbox/ngspice/solver/record.rs, record_tests.rs and tests.rs;
+  - ledare/toolbox/ngspice/words/lines.rs.
 
 ## Open questions
 

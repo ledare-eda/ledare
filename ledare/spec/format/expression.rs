@@ -26,7 +26,7 @@
 //! (`axis_of`). What holds none of these is `quantity_from_python`'s alone.
 //!
 //! A look's columns and formulas are converted in a mode of their own
-//! (`look_tree`; proposals/looks.md, step 3), which alone admits `v` and
+//! (`look_tree`; proposals/done/looks.md, step 3), which alone admits `v` and
 //! `i`: each takes a string and names a vector of a plot, a net's voltage,
 //! `v("outp")`, or a source's or a terminal's current, `i("VDD")`. They are
 //! no functions of the evaluator's (`FUNCTIONS`), as a statistic is none:

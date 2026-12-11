@@ -19,7 +19,7 @@ there before step 8 of proposals/done/measurement_api.md deleted it:
   names, at each level, where the Python walk found it and by ngspice's
   name of it; and the refusals of a top net, an instance, a port, a missing
   net and a missing nested instance, in the Python walk's words, of paths
-  that a slash joins since proposals/looks.md, step 1."""
+  that a slash joins since proposals/done/looks.md, step 1."""
 
 from __future__ import annotations
 

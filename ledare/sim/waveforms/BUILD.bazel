@@ -51,7 +51,7 @@ rust_library(
 )
 
 # A table of strings, numbers and nulls, which a look's tables are
-# (proposals/looks.md, step 4): Arrow's writing crates alone, apart from the
+# (proposals/done/looks.md, step 4): Arrow's writing crates alone, apart from the
 # plot's writer, which the solver's kernel links, so that an edit of it
 # reruns no simulation.
 rust_library(

@@ -176,7 +176,7 @@ def _spec_simulations_test_impl(ctx):
     # What the first round publishes of the pool's entries, the
     # electromigration check's pool's alone: its planning action's output,
     # which every later round carries to the pool's SimulationsInfo, a round
-    # that is copied too, as none plans it again (proposals/looks.md, step 7).
+    # that is copied too, as none plans it again (proposals/done/looks.md, step 7).
     published = [
         (index, argument.removeprefix("--simulation-entries-out="))
         for index, plan in enumerate(plans)

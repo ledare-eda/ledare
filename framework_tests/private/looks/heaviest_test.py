@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Leg 6 of the looks proposal's worked exploration, its first half, "Read
-what sign-off simulated" (proposals/looks.md, step 7): the StrongARM's
+what sign-off simulated" (proposals/done/looks.md, step 7): the StrongARM's
 activity `positive_at_0_8_of_supply` at ff on gf180mcuD, out of its
 electromigration pool, read without PyArrow. A row for each condition of
 the block's use at ff, the conditions that differ only in their passive

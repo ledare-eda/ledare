@@ -631,7 +631,7 @@ fn nodes_from(written: &Body) -> HashSet<String> {
 /// voltage source currents, resolved probe vectors, in the probes' order,
 /// and then the vectors of a look's saves, `look_saves`, each resolved as a
 /// probe is, sorted, each once and each that no vector before them saves
-/// (proposals/looks.md, step 9): so that a deck of no saves is the deck that
+/// (proposals/done/looks.md, step 9): so that a deck of no saves is the deck that
 /// it was, a node that two spellings save is saved once, and the order in
 /// which a look reads its nets changes no deck.
 pub fn saved(
@@ -648,7 +648,7 @@ pub fn saved(
 /// in `package`, a testbench; of a testbench that `meters` metered, as the
 /// fixture is written (`Meters::written`), and where a meter carries the
 /// node up to the testbench, the testbench's net that it is, the meter's
-/// positive side (proposals/looks.md, step 15).
+/// positive side (proposals/done/looks.md, step 15).
 fn probed_vector(
     package: &Package,
     path: &str,
@@ -1441,7 +1441,7 @@ pub fn emit_metered_deck(
             // end (`deck_words::ENDED`), a noise analysis's after its
             // totals' plot, so that the solve program bounds what ngspice
             // says of an analysis that it aborts to the analysis and its
-            // output commands (proposals/looks.md, "What the solve program
+            // output commands (proposals/done/looks.md, "What the solve program
             // writes").
             let noise = matches!(analysis, Analysis::Noise { .. });
             for run in runs(probe_cards.as_ref(), seed, index) {

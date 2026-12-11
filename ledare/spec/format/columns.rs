@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A look's computed columns (proposals/looks.md, step 13; "Columns"):
+//! A look's computed columns (proposals/done/looks.md, step 13; "Columns"):
 //! which of a look's formulas are a column's, and what a query's columns
 //! compute, in their order, which the look's checker types
 //! (look_columns.rs) and the look's program evaluates over each plot's

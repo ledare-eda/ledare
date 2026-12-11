@@ -3418,7 +3418,7 @@ fn nested_fixture() -> ExtractedFixture {
     extract_fixture(&fixture).unwrap()
 }
 
-/// A look's saves (proposals/looks.md, step 9) are saved after the probes
+/// A look's saves (proposals/done/looks.md, step 9) are saved after the probes
 /// on the analyses' save line, each as a probe is and only where no vector
 /// before it saves its node: a save of a node gives the deck of a probe of
 /// it, a save of a node that a probe saves gives the deck of the probe
@@ -3931,7 +3931,7 @@ fn monte_carlo_block(pdk: &str) -> ExtractedFixture {
     extract_fixture(&fixture).unwrap()
 }
 
-/// A look's meters keep instances' and devices' names (proposals/looks.md,
+/// A look's meters keep instances' and devices' names (proposals/done/looks.md,
 /// step 15), so that a Monte Carlo sample of a metered deck deals the draws
 /// that the check's deck deals, each unit by its identity: on each PDK, the
 /// deck of a sample's session metered at M1's drain and body and at the gate

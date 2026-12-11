@@ -126,7 +126,7 @@ ledare_variant(
     processes = _PDKS,
 )
 
-# A look of it (proposals/looks.md, step 3), whose check reads its spec
+# A look of it (proposals/done/looks.md, step 3), whose check reads its spec
 # pool's block under test before the buffer's extracted netlist is spliced
 # into it, so that it draws nothing: not the buffer's layout, its extraction
 # or its LVS, which the spliced one is made of. Its path inside the buffer,
@@ -154,7 +154,7 @@ look_reads_unspliced_test(
     target_under_test = ":buffer_parent_extracted_look_check",
 )
 
-# A look of the variant with a pool of its own (proposals/looks.md, step 8),
+# A look of the variant with a pool of its own (proposals/done/looks.md, step 8),
 # whose pool's first round splices the buffer's extracted netlist into its
 # block under test, as the variant's check's does: the buffer's file
 # reaches it through the variant's `buffer_parent_extracted_block_under_test_files`.
@@ -209,7 +209,7 @@ ledare_look(
 )
 
 # The calls that the buffer's look chooses, in its tables and its plan's
-# listing alike (proposals/looks.md, step 4): its where's two branches, each
+# listing alike (proposals/done/looks.md, step 4): its where's two branches, each
 # by its own axes, 12 of the test's 20 calls. It reads the buffer's spec pool
 # before layout, `//blocks/buffer:buffer_gf180mcuD_simulations`, the target
 # that the buffer's own spec check builds in `//...`, so it adds no
@@ -247,7 +247,7 @@ look_selects_tests_test(
 # simulates alone: its target names the buffer's pool after layout, as the
 # look's own pool reads its extracted netlist, which a block without a layout
 # lacks, so that such a look fails to build, naming it; and its check plans
-# the look's own pool's first round on the schematic (proposals/looks.md,
+# the look's own pool's first round on the schematic (proposals/done/looks.md,
 # step 8), which draws nothing.
 ledare_look(
     name = "buffer_simulated_look",

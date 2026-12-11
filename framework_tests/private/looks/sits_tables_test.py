@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Leg 2 of the looks proposal's worked exploration, "Ask where it sits"
-(proposals/looks.md, step 6): the operating point that each simulation of
+(proposals/done/looks.md, step 6): the operating point that each simulation of
 the StrongARM's test `decisions` at ss and 125 degC on gf180mcuD kept, read
 without PyArrow. Each call's capture, a plot of one row of the tail inside
 the block, which the decisions' type doesn't probe, and of an output; and

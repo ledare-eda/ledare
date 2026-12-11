@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look as Bazel targets, `ledare_look` (proposals/looks.md, steps 3 to 5,
+"""A look as Bazel targets, `ledare_look` (proposals/done/looks.md, steps 3 to 5,
 7 and 8; "The target"): a look's file, which says which simulations of a
 block to read and which columns of their waveforms, checked against the
 block; a pool of its own, of its queries that simulate, where its target
@@ -43,7 +43,7 @@ def _first_round_draws(info):
 
     It does of a variant whose children's forms are extracted, or a
     child's that carries forms of its own whose round draws, as its block
-    under test reads a child's extracted netlist (proposals/looks.md, "The
+    under test reads a child's extracted netlist (proposals/done/looks.md, "The
     target").
 
     Args:
@@ -505,7 +505,7 @@ def _ledare_look_impl(name, visibility, src, block, pdk, reads, plans, simulatio
     # block's check's pool takes, the circuit from the block's schematic, and
     # the child forms of a variant that carries them, through the variant's
     # `<name>_block_under_test_files`, which the rule reads where the
-    # variant carries forms alone (proposals/looks.md, step 8). The pool on
+    # variant carries forms alone (proposals/done/looks.md, step 8). The pool on
     # the schematic is the check's first planning round's, and the tables'
     # before layout; after layout, a second, of the extracted netlist, the
     # block's layout, its extraction and its LVS, as its check after layout
@@ -572,7 +572,7 @@ def _ledare_look_impl(name, visibility, src, block, pdk, reads, plans, simulatio
 
     # `<name>_python`, `manual`: a script, or a line given with -c, with
     # PyArrow and numpy, on the tables, which it depends on, so that one
-    # `bazel run` builds and reads them (proposals/looks.md, step 5).
+    # `bazel run` builds and reads them (proposals/done/looks.md, step 5).
     _look_python_main(
         name = name + "_python_main",
         testonly = True,
@@ -595,7 +595,7 @@ def _ledare_look_impl(name, visibility, src, block, pdk, reads, plans, simulatio
 ledare_look = macro(
     implementation = _ledare_look_impl,
     doc = """A look of a block on one of its PDKs: a `.look` file, which says which
-simulations to read and which columns of their waveforms (proposals/looks.md).
+simulations to read and which columns of their waveforms (proposals/done/looks.md).
 Every target is `testonly`. With `plans`, a pool of the look's own plans its
 queries that simulate, `<name>_simulations`, and after layout
 `<name>_postlayout_simulations`, each `manual`. `<name>_check`, a test that

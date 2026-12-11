@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! Printing a look's model as its canonical text (proposals/looks.md, step
+//! Printing a look's model as its canonical text (proposals/done/looks.md, step
 //! 3), with the layout of a bench's and a spec's (print.rs), of which this
 //! module is a child: its formulas first, one to a line, then `look(...)`,
 //! always broken, its queries a dict, always broken, and each query a call,

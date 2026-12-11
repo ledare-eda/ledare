@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The plan's listing of a look that meters devices' terminals
-(proposals/looks.md, step 15; "What a look simulates"): the look's call's
+(proposals/done/looks.md, step 15; "What a look simulates"): the look's call's
 transient meters each terminal that its columns read and saves the net that
 they read, and its session, which the meters put apart from the check's, is
 not in the block's check's first round, where the check's own call of the

@@ -497,7 +497,7 @@ fn inspect_pool_lists_each_stages_plan_and_compile_actions_files() {
 /// where one listing, written before the unnamed digest was, gives none and
 /// its raw digest equals the other's unnamed digest, its file holding no
 /// name. Files that differ otherwise fail it, and so does a change where
-/// neither listing gives the unnamed digest (proposals/looks.md, step 10).
+/// neither listing gives the unnamed digest (proposals/done/looks.md, step 10).
 #[test]
 fn files_of_simulations_that_differ_only_in_names_pass_and_others_fail() {
     let dir = TestDir::new("names");

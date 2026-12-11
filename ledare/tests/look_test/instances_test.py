@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look's instances of its own of a fixture block (proposals/looks.md,
+"""A look's instances of its own of a fixture block (proposals/done/looks.md,
 step 9), read without PyArrow, by the plots' package's dumps: the bench's
 instance altered to measure at 40 degC, an instance written whole, and a
 sample of a population of the altered instance. Its plan's listing says

@@ -7450,7 +7450,7 @@ fn a_member_that_gives_no_value_fails_its_group_naming_its_point() {
 /// fails its test at its condition with those words, as a refused
 /// extraction does, and its group's reduction over conditions is an error
 /// that names it, never a figure of the members that remain; the other
-/// conditions and groups are measured (proposals/looks.md, step 11).
+/// conditions and groups are measured (proposals/done/looks.md, step 11).
 #[test]
 fn a_failed_simulation_fails_its_condition_and_every_group_that_holds_it() {
     let pool = pool();

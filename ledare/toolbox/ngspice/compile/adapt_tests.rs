@@ -1339,7 +1339,7 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
     );
 
     // A look's saves stand beside the probes, each once and none of them
-    // (proposals/looks.md, step 9).
+    // (proposals/done/looks.md, step 9).
     let saved = simulation_of(&compile::Simulation {
         saves: vec!["X1/tail".to_string(), "X1/x".to_string()],
         ..sim_proto.clone()

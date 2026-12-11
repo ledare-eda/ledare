@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""What a look's `<name>_python` runs (proposals/looks.md, step 5; "PyArrow"):
+"""What a look's `<name>_python` runs (proposals/done/looks.md, step 5; "PyArrow"):
 a Python script, or a line given with `-c`, with PyArrow and numpy, and the
 look's tables' directory as its first argument, `sys.argv[1]`, the arguments
 after it following.

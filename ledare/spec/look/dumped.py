@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look's tables as the tests read them without PyArrow (proposals/looks.md,
+"""A look's tables as the tests read them without PyArrow (proposals/done/looks.md,
 step 4): each table printed by the plots' package's `table_dump`, and each
 plot's table by its `waveforms_dump`, parsed back into Python's values."""
 

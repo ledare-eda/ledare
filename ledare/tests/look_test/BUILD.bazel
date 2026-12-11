@@ -8,7 +8,7 @@ load("//ledare/tests/known_failure_test:known_failure_test.bzl", "fails_to_build
 load("//LICENSES:lint.bzl", "license_check")
 load(":look_test.bzl", "look_own_pool_test", "look_reaches_test")
 
-# A look of a fixture block from a package of its own (proposals/looks.md,
+# A look of a fixture block from a package of its own (proposals/done/looks.md,
 # step 3): its check, `scheduled_check`, which builds the block under test of
 # the block's spec pool before layout and checks the look against it, the
 # bench, the spec and the PDK's conditions; and that it reaches the block's
@@ -49,7 +49,7 @@ fails_to_build_test(
     target_under_test = ":pool_named_here",
 )
 
-# A look's tables (proposals/looks.md, steps 4 and 6), of the same block,
+# A look's tables (proposals/done/looks.md, steps 4 and 6), of the same block,
 # whose spec pool before layout is a resistor's operating points, cheap
 # enough for a wildcard: its test's queries chosen by where, measure and
 # seeds, one without columns, and a window over an operating point, which
@@ -88,7 +88,7 @@ py_test(
 )
 
 # The same tables read with PyArrow, through the look's library
-# (proposals/looks.md, step 5): its tables, its units and a call's plots.
+# (proposals/done/looks.md, step 5): its tables, its units and a call's plots.
 # About a second once the pool is built.
 py_test(
     name = "pyarrow_test",
@@ -117,7 +117,7 @@ py_test(
     deps = ["@rules_python//python/runfiles"],
 )
 
-# A look's computed columns (proposals/looks.md, step 13) of the same
+# A look's computed columns (proposals/done/looks.md, step 13) of the same
 # block's spec pool before layout: a column formula, labelled columns in the
 # units that their operators give or that `to(...)` states, a formula of
 # values read at every row, a level in dB, and a computed column of the bias
@@ -152,7 +152,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# A look of the same block with a pool of its own (proposals/looks.md, step
+# A look of the same block with a pool of its own (proposals/done/looks.md, step
 # 8): the resistor's current at 40 degC, which the block's check measures
 # too, in keyed_statistic, and of the 12 samples of the current's population
 # the third alone, which `seeds` keep, so that each of its two sessions is
@@ -209,7 +209,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# A look of the same block's instances of its own (proposals/looks.md, step
+# A look of the same block's instances of its own (proposals/done/looks.md, step
 # 9): the bench's `current` altered to measure at 40 degC at the nominal
 # condition, an instance written whole at 40 degC that measures as the
 # bench's does, and the second of a population of 5 of the altered instance,
@@ -250,7 +250,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# A look that saves a net that the type doesn't probe (proposals/looks.md,
+# A look that saves a net that the type doesn't probe (proposals/done/looks.md,
 # step 9): a NAND's delay from a, of the fixture block whose spec check
 # `//...` builds, in a pool of the look's own, with the net between its NMOS
 # in series inside the block, and the same delay of the check's pool. Its
@@ -300,7 +300,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# A look that meters devices' terminals (proposals/looks.md, step 15): the
+# A look that meters devices' terminals (proposals/done/looks.md, step 15): the
 # same NAND's delay from a, in a pool of the look's own, metering the lower
 # NMOS's four terminals and the upper's source, so that the net between them,
 # `mid`, joins meters alone, and saving `mid`, which the meters carry up to
@@ -355,7 +355,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# A look of an activity (proposals/looks.md, step 7): of a NAND's, a fixture
+# A look of an activity (proposals/done/looks.md, step 7): of a NAND's, a fixture
 # on gf180mcuD without a layout, what sign-off simulated, out of its
 # electromigration pool, which its check, which reads nothing of the pool,
 # doesn't build: a row for each condition of the block's use that a query
@@ -365,7 +365,7 @@ py_test(
 # terminals on it; a window in the transient's own time; the operating
 # point that a stored entry's session kept; columns computed of a stored
 # entry's transient and of its capture; and a window of its capture, which
-# isn't evaluated (proposals/looks.md, step 13).
+# isn't evaluated (proposals/done/looks.md, step 13).
 ledare_look(
     name = "nand2",
     src = "nand2.look",
@@ -411,7 +411,7 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
-# Leg 5 of the worked exploration, "Look at a failure" (proposals/looks.md,
+# Leg 5 of the worked exploration, "Look at a failure" (proposals/done/looks.md,
 # step 12), of a fixture block, as no StrongARM condition is known at which a
 # transient aborts: a look's pool of its own of the block's measure
 # `growing`, which no test measures, a transient of a node that a negative

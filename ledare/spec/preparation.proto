@@ -32,7 +32,7 @@ message PreparedInvocation {
   repeated Simulated history = 7;
   // Whether it ended failed: its last stage's simulation failed, as its
   // session records it, so that nothing advanced it or asked its type, and
-  // a reader of its last stage reads the failure (proposals/looks.md, step
+  // a reader of its last stage reads the failure (proposals/done/looks.md, step
   // 11). It is complete too, as nothing advances it further, so that a
   // pool's last round accepts it and a round after it is copied.
   bool failed = 8;

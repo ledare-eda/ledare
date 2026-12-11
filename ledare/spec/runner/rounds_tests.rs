@@ -205,7 +205,7 @@ fn responses() -> BTreeMap<String, protocol::Response> {
 }
 
 /// A look's saves, of a call's compile inputs, stand beside each of its
-/// simulations' probes, in every stage (proposals/looks.md, step 9): each
+/// simulations' probes, in every stage (proposals/done/looks.md, step 9): each
 /// that its type doesn't probe, once, in their order; a call of none, as
 /// every spec's, gathers what its type planned to the byte; and a type's
 /// simulation that states saves of its own is refused.
@@ -323,7 +323,7 @@ fn a_calls_saves_stand_beside_its_simulations_probes() {
 
 /// A look's meters, of a call's compile inputs, stand beside each of its
 /// simulations' probes, in every stage, a search's later stage among them
-/// (proposals/looks.md, step 15): each of them, once, in their order, the
+/// (proposals/done/looks.md, step 15): each of them, once, in their order, the
 /// planner's, which sorts them; a call of none gathers what its type
 /// planned to the byte; and a type's simulation that states meters of its
 /// own is refused.

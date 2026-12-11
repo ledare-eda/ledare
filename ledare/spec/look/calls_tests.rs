@@ -306,7 +306,7 @@ fn a_first_round_holds_a_querys_terms_window_and_kinds() {
     let op = round_of(vec![analysis(analysis::Kind::Op(Default::default()))], &[]);
     assert!(held_of("columns = [v(\"a\")]", &op, Some(seconds)).is_empty());
     // A column that refuses a complex value, of a call that runs an AC
-    // analysis, whose vectors are complex (proposals/looks.md, step 13); of
+    // analysis, whose vectors are complex (proposals/done/looks.md, step 13); of
     // an operating point, real, it checks.
     let biggest =
         "columns = [big := max(v(\"a\"), q(\"1 V\")), gain := abs(v(\"a\") / q(\"1 V\"))]";
@@ -716,7 +716,7 @@ impl crate::columns::Evaluate for Axes {
 fn each_exported_call_is_held_to_the_axes_that_its_columns_read() {
     // Of a sum of conditions, the branch that sweeps no level has calls
     // whose condition has no value of it, which a column reads; the format's
-    // check types it of the axes that the query sweeps (proposals/looks.md,
+    // check types it of the axes that the query sweeps (proposals/done/looks.md,
     // step 13).
     let look = simulating(
         "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")) + temperatures(40), columns = [shifted := v(\"a\") - condition()[\"level\"]]",
@@ -745,7 +745,7 @@ fn a_column_is_held_to_the_analyses_of_the_simulations_that_named_keeps() {
     // An AC analysis named "small signal" beside an operating point named
     // "bias": a column that refuses a complex value is held to the AC
     // analysis's complex vectors where the names keep it alone, and raises
-    // nothing where they leave it out (proposals/looks.md, steps 10 and 13).
+    // nothing where they leave it out (proposals/done/looks.md, steps 10 and 13).
     let mut round = named_round(Some("small signal"), Some("bias"));
     round.simulations[0].simulation = Simulation {
         analyses: vec![analysis(analysis::Kind::Ac(Default::default()))],
@@ -794,7 +794,7 @@ fn round_named(calls: &[(&str, &str)]) -> StageSimulations {
 fn a_call_that_named_keeps_nothing_of_is_held_to_no_column() {
     // The call at 40 degC has no level, which a column reads: where its
     // first round shows none of the names, it exports no plot, and is left
-    // to the tables (proposals/looks.md, steps 10 and 13).
+    // to the tables (proposals/done/looks.md, steps 10 and 13).
     let look = simulating(
         "simulate = [bench().current], conditions = sweep(\"level\", q(\"1 V\"), q(\"2 V\")) + temperatures(40), columns = [shifted := v(\"a\") - condition()[\"level\"]], named = [\"swept\"]",
     );

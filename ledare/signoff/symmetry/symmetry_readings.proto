@@ -55,7 +55,7 @@ message SymmetryReadings {
   repeated Unit units = 10;
 
   // Where the calibration's simulation failed, as its session records it
-  // (proposals/looks.md, step 11): the failure's words, ngspice's, which the
+  // (proposals/done/looks.md, step 11): the failure's words, ngspice's, which the
   // readings action writes in place of the calibration, `calibrated` false
   // and the operating point and the units absent, the netlist and the spec's
   // declarations read as of any calibration; "" where none failed. The

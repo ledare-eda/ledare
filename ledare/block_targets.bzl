@@ -3,7 +3,7 @@
 
 """The names of a block's targets that a rule of another package derives from
 the block's and the PDK's names, as a look's macro names a block's pools
-(proposals/looks.md, step 3; ledare/look.bzl), and that ledare.bzl declares by
+(proposals/done/looks.md, step 3; ledare/look.bzl), and that ledare.bzl declares by
 the same functions, so that both name each alike. A block's provider carries
 none of its pools, so they are named, not found, and stay private; a symbolic
 macro defined in //ledare reaches them (decisions/blocks.md, "`ledare_block`

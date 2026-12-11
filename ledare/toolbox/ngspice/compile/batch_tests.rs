@@ -2778,7 +2778,7 @@ fn gate_case_dd1_instance_beside_d1_diode_on_both_pdks() {
     }
 }
 
-/// A look's saves (proposals/looks.md, step 9): a simulation that saves,
+/// A look's saves (proposals/done/looks.md, step 9): a simulation that saves,
 /// beside its probe, a node that only the extracted netlist has, a piece of
 /// a wire, and its probe's node by another spelling, writes the deck of the
 /// same simulation without them but for its analyses' save line, which
@@ -6805,7 +6805,7 @@ fn an_early_stages_edit_reruns_a_later_compile_whose_requests_keep_their_bytes()
 /// a stage of named simulations compiles to the requests, each by its
 /// digest and to the byte, the index, the state and the plots' markers of
 /// the same stage unnamed, on both PDKs, and no request holds a name's text
-/// (proposals/looks.md, step 10).
+/// (proposals/done/looks.md, step 10).
 #[test]
 fn a_simulations_name_changes_no_request() {
     for pdk in RealPdk::BOTH {

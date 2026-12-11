@@ -952,7 +952,7 @@ fn read_in(texts: Vec<String>) -> BTreeSet<String> {
 /// The bare names that `look`'s expressions read, its formulas' among them,
 /// its columns' in the look's mode (`expression::look_tree`), and the
 /// formulas of conditions that its products of conditions name, its
-/// queries' `where` and `conditions` and its formulas' (proposals/looks.md,
+/// queries' `where` and `conditions` and its formulas' (proposals/done/looks.md,
 /// step 3).
 pub(crate) fn read_in_look(look: &Look) -> BTreeSet<String> {
     let mut read = BTreeSet::new();

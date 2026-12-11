@@ -50,7 +50,7 @@ message Simulation {
   repeated string broken = 7;
   // Paths inside instances that a look's query saves beside the probes,
   // each written as a probe is, `DUT/tail`: the nets that its columns read
-  // and that the simulation's type doesn't probe (proposals/looks.md, step
+  // and that the simulation's type doesn't probe (proposals/done/looks.md, step
   // 9). The runner's, never a type's: each once and none of `probes`, which
   // it leaves out. A compile program saves each as it saves a probe, after
   // the probes and only where no vector before it saves the same node, in
@@ -65,7 +65,7 @@ message Simulation {
   repeated string saves = 8;
   // The terminals of devices inside instances whose currents a look's query
   // reads, each written as a `ledare.Terminal` names one, `DUT/M1.d`
-  // (proposals/looks.md, step 15, "A device's terminal current"). The runner's,
+  // (proposals/done/looks.md, step 15, "A device's terminal current"). The runner's,
   // never a type's: each once, sorted, so that their order changes no request.
   // A compile program meters each with 0 V sources in the testbench, one for
   // each of the terminal's pins: a schematic device's, its fingers and units

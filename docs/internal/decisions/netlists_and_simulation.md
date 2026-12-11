@@ -368,8 +368,8 @@ simulator's).
 
 **Probes walk the circuit.** A probe is the path to a net, its parts joined by a
 slash, `DUT/X1/mid`: the last part is the net, and the parts before it are
-instances (proposals/looks.md, step 1). A net's name may hold a dot and never a
-slash (ledare/circuit/names.rs), so a net named after a terminal is
+instances (proposals/done/looks.md, step 1). A net's name may hold a dot and
+never a slash (ledare/circuit/names.rs), so a net named after a terminal is
 `DUT/X1/M1.d`, and an instance's name is an identifier. The path was written
 with dots before, `DUT.X1.mid`, and the walk then tried a net of the whole rest
 of the path before an instance of its first part, at each level, as a path split
@@ -390,21 +390,21 @@ builds each fixture's view (`FixtureView`) by it, and `spec_runner plan`
 resolves each call's bound `ledare.Probe` roles through it and refuses invalid
 probes in its words before any measurement type runs. A look's save of a net
 inside the block is walked alike, the deck saving it and the index binding it
-apart from the probes (proposals/looks.md, step 9; specs.md, "A look's query
-that simulates saves each net inside the block ..."): in a look after layout its
-path may name a node that only the extracted netlist has, a piece of a wire such
-as `DUT/opb.t3`, which the walk of the extracted block's cards finds and the
-walk on the schematic, the look's check's, refuses, so the check leaves it to
-the tables; a bench's probe can't, as its paths are read on both netlists. Of a
-fixture that a look meters (step 15), probes and saves are walked on the fixture
-as it is written, and a node that a meter carries up to the testbench, a port of
-each module on its way, is the testbench's net that it joins, bound under the
-probe's own name ("A look's meter of a device's terminal is a 0 V source ...",
-below). decode_test holds it to the answers of the Python walk that it replaced,
-recorded before step 8 of proposals/done/measurement_api.md deleted it, on
-schematic, nested, dotted, extracted and wrapped probes and each refusal, of the
-paths that a slash joins, and `//framework_tests/private:pool_views_test` on
-real blocks' fixtures, their pools' first-round views and dac_comparator's
+apart from the probes (proposals/done/looks.md, step 9; specs.md, "A look's
+query that simulates saves each net inside the block ..."): in a look after
+layout its path may name a node that only the extracted netlist has, a piece of
+a wire such as `DUT/opb.t3`, which the walk of the extracted block's cards finds
+and the walk on the schematic, the look's check's, refuses, so the check leaves
+it to the tables; a bench's probe can't, as its paths are read on both netlists.
+Of a fixture that a look meters (step 15), probes and saves are walked on the
+fixture as it is written, and a node that a meter carries up to the testbench, a
+port of each module on its way, is the testbench's net that it joins, bound
+under the probe's own name ("A look's meter of a device's terminal is a 0 V
+source ...", below). decode_test holds it to the answers of the Python walk that
+it replaced, recorded before step 8 of proposals/done/measurement_api.md deleted
+it, on schematic, nested, dotted, extracted and wrapped probes and each refusal,
+of the paths that a slash joins, and `//framework_tests/private:pool_views_test`
+on real blocks' fixtures, their pools' first-round views and dac_comparator's
 generated extractions, direct and wrapped. Sign-off's planners write the paths
 that a DC state's operating point probes with a slash too
 (ledare/signoff/measure/transform.rs, `current_probes`), while the names that
@@ -428,7 +428,7 @@ loop names a terminal as a `ledare.Terminal` role does, `DUT/M11.g`
 
 - **The terminal's walk is its own** (ledare/sim/compile/terminal.rs), never the
   probe walk above. A terminal's path is written as a device's terminal is in a
-  path (proposals/looks.md, `i("DUT/M1.d")`): the instances that hold the
+  path (proposals/done/looks.md, `i("DUT/M1.d")`): the instances that hold the
   device, joined by a slash, and the terminal as a pin is written, the device's
   name and the terminal's joined by a dot, `DUT/M11.g` and `DUT/X1/M3.g`. The
   walk follows the instances, takes the device of the module that they reach and
@@ -616,7 +616,7 @@ walk and copies, the terminal's current the sum of the sources' currents; before
 layout a MOSFET's `d`, `g`, `s` or `b`, a PDK resistor's `a`, `b` or `body`, or
 a PDK capacitor's `a` or `b`; after layout a MOSFET's alone, of every finger
 that the extracted block's places name, its drain or source by the net of the
-finger's channel pin, or refused (proposals/looks.md, step 15, "A device's
+finger's channel pin, or refused (proposals/done/looks.md, step 15, "A device's
 terminal current").** A look's query that simulates names the terminals whose
 currents its columns read, `i("DUT/M1.d")`, in the compile contract beside its
 saves, each once, sorted (`Simulation.meters`, compile.proto; specs.md, "A
@@ -892,12 +892,12 @@ depend on where its action ran).
 and `waveforms_read` of ledare/sim/waveforms write and read, and which no other
 code of Ledare names an Arrow type of but a third crate of that package,
 `waveforms_table`, which writes a table of strings, numbers and nulls, a look's
-(proposals/looks.md, step 4), and the look's Python targets, which read a look's
-tables with PyArrow (proposals/looks.md, step 5).** A plot is one file: a
-float64 column for each vector, or two of a complex plot, its real part and then
-its imaginary part, in the plot's order; never null, without compression or
-dictionaries; its messages and buffers aligned to 64 bytes. The schema's
-metadata holds `ledare.waveforms.plot`, the plot's name, its role, and
+(proposals/done/looks.md, step 4), and the look's Python targets, which read a
+look's tables with PyArrow (proposals/done/looks.md, step 5).** A plot is one
+file: a float64 column for each vector, or two of a complex plot, its real part
+and then its imaginary part, in the plot's order; never null, without
+compression or dictionaries; its messages and buffers aligned to 64 bytes. The
+schema's metadata holds `ledare.waveforms.plot`, the plot's name, its role, and
 `ledare.waveforms.version`, `2`; a field's, `ledare.waveforms.name`,
 `ledare.waveforms.kind` and `ledare.waveforms.unit`, its vector's label, kind
 and unit as the next entry gives them, and, of a complex plot,
@@ -908,19 +908,20 @@ beside the format's own, each once and none of them the format's
 (`waveforms_write::write_points_with`, `write_columns_with`): a look's block and
 PDK in its plots' tables, and the mark of a plot of an analysis that its session
 records as failed, `ledare.waveforms.failed`, `aborted` or `failed after`
-(proposals/looks.md, step 12), which the solve program writes of each plot of a
-failed analysis, of the rows that ngspice stored or none; the reader refuses a
-marked plot unless its caller asks for one (`Waveforms::open_as_stored`,
-`open_file_as_stored`), so that a reader that never looked at what its session
-records can't measure an analysis cut short, and a plot without keys is the
-bytes that the writer wrote before them. *Rejected:* a key of a plot's own in
-`Plot` (every writer's literal would name it, a kernel's and a test's); the mark
-left to the session's record alone (a reader that opens a plot by its file, as a
-sign-off check's, would read a cut-short one). Version 2 is a cutover from 1,
-whose names and kinds were ngspice's: the reader refuses 1, and no reader of
-Ledare's reads it, as step 6's gate lists the commit before with that commit's
-own readers (proposals/done/pdk_packages.md, "Version 2, a cutover"). A record
-batch is a range of consecutive points, every one but the last of
+(proposals/done/looks.md, step 12), which the solve program writes of each plot
+of a failed analysis, of the rows that ngspice stored or none; the reader
+refuses a marked plot unless its caller asks for one
+(`Waveforms::open_as_stored`, `open_file_as_stored`), so that a reader that
+never looked at what its session records can't measure an analysis cut short,
+and a plot without keys is the bytes that the writer wrote before them.
+*Rejected:* a key of a plot's own in `Plot` (every writer's literal would name
+it, a kernel's and a test's); the mark left to the session's record alone (a
+reader that opens a plot by its file, as a sign-off check's, would read a
+cut-short one). Version 2 is a cutover from 1, whose names and kinds were
+ngspice's: the reader refuses 1, and no reader of Ledare's reads it, as step 6's
+gate lists the commit before with that commit's own readers
+(proposals/done/pdk_packages.md, "Version 2, a cutover"). A record batch is a
+range of consecutive points, every one but the last of
 `max(8, (8,388,608 // (8 × C) // 8) × 8)` rows, of `C` float64 columns, a
 complex vector's two among them, and the last of the rows left. The writer
 states its options, `IpcWriteOptions::try_new(64, false, MetadataVersion::V5)`,
@@ -1021,30 +1022,31 @@ that read a look's tables without PyArrow. A look's table of a plot,
 `plots/<n>.arrow`, is a plot, which `waveforms_write` writes, so that one reader
 reads both. The table's writer is a crate of its own, as the kernel links the
 plot's writer, and in the plots' package, as it is the third thing of Ledare's
-that writes Arrow (proposals/looks.md, "How the code is laid out"). The look's
-Python targets alone import PyArrow: the library `//ledare/spec/look:tables`,
-which maps each of a look's files and gives it as a `pyarrow.Table`, and what a
-look's `<name>_python` runs; a measurement type's program and every other reader
-of a plot of Ledare's read through `waveforms_read`, so that a type's results
-stay the Rust reader's, which holds a file to what the writer writes, and an
-agent's script reads a look's tables with the reader that the Arrow waveforms
-proposal held to them bit for bit ("PyArrow is pinned in Ledare's universal
-lock, ..." in [PDKs and tools](pdks_and_tools.md)). *Rejected:* a file of
-Ledare's own, an index and raw columns (about a hundred lines, nothing in the
-kernel's closure, but no other tool reads it, where an agent or a person may
-want to); Parquet (its pages are encoded and compressed, so a reader decodes
-them into memory: a format for storage, not for mapping); compression (a
-compressed buffer is decoded into memory, and simulated doubles compress little:
-the prototype's plot by 5%); one table for every result, a row for each vector
-and a list of its values (a batch couldn't be a range of points, so the writer
-couldn't write a plot a part at a time); the library's default options (a
-default that changed would move the bytes unseen); the writer and the reader in
-one crate (the kernel would link the map and the decoder, and an edit of the
-reader would rerun every simulation); the table's writer in `waveforms_write`
-(the kernel would link it, and an edit of it would rerun every simulation) or in
-`ledare/tables` (sign-off's rendered tables, another thing); a look's tables of
-float64 columns alone, as a plot's (a call's id, its status and its error are
-text, and a field that its type left unset is a null).
+that writes Arrow (proposals/done/looks.md, "How the code is laid out"). The
+look's Python targets alone import PyArrow: the library
+`//ledare/spec/look:tables`, which maps each of a look's files and gives it as a
+`pyarrow.Table`, and what a look's `<name>_python` runs; a measurement type's
+program and every other reader of a plot of Ledare's read through
+`waveforms_read`, so that a type's results stay the Rust reader's, which holds a
+file to what the writer writes, and an agent's script reads a look's tables with
+the reader that the Arrow waveforms proposal held to them bit for bit ("PyArrow
+is pinned in Ledare's universal lock, ..." in
+[PDKs and tools](pdks_and_tools.md)). *Rejected:* a file of Ledare's own, an
+index and raw columns (about a hundred lines, nothing in the kernel's closure,
+but no other tool reads it, where an agent or a person may want to); Parquet
+(its pages are encoded and compressed, so a reader decodes them into memory: a
+format for storage, not for mapping); compression (a compressed buffer is
+decoded into memory, and simulated doubles compress little: the prototype's plot
+by 5%); one table for every result, a row for each vector and a list of its
+values (a batch couldn't be a range of points, so the writer couldn't write a
+plot a part at a time); the library's default options (a default that changed
+would move the bytes unseen); the writer and the reader in one crate (the kernel
+would link the map and the decoder, and an edit of the reader would rerun every
+simulation); the table's writer in `waveforms_write` (the kernel would link it,
+and an edit of it would rerun every simulation) or in `ledare/tables`
+(sign-off's rendered tables, another thing); a look's tables of float64 columns
+alone, as a plot's (a call's id, its status and its error are text, and a field
+that its type left unset is a null).
 
 **A vector is identified by its plot's role, its quantity and its path; its
 label is its identity written in SPICE's notation with component escaping, and
@@ -1215,10 +1217,10 @@ dependencies again in each round's configuration, 179,273 targets for the
 inverter's package where main configured 69,977, and the whole repository's
 analysis ran out of a 15.5 GB heap, where with it the repository analyses with
 710 MB retained, 69 MB more than before. The two lines are the template's
-default, and a project's to remove (proposals/looks.md, step 2): a pool of a
-look's own then shares a check's sessions, and their cost is stated beside them
-in project_template/.bazelrc, that they act on the project's own actions that
-opt into path mapping too, change the keys of every Rust, C++ autoconf and
+default, and a project's to remove (proposals/done/looks.md, step 2): a pool of
+a look's own then shares a check's sessions, and their cost is stated beside
+them in project_template/.bazelrc, that they act on the project's own actions
+that opt into path mapping too, change the keys of every Rust, C++ autoconf and
 Clippy action once, and fail the solver's actions under
 `--spawn_strategy=local`. Without them a session is keyed by its round's
 configuration, correct, and simulated again in each pool and stage that asks for
@@ -1320,8 +1322,8 @@ that it plans need, the most of their types' `max_stages`, and none of its
 block's: a look of the StrongARM's `decisions`, a transient, plans in one stage
 where the block's pools plan in four, and one of its `threshold`, whose type
 needs three, in three. A search that a look's `seeds` leave no sample of plans
-no call and needs no stage (proposals/looks.md, step 8). A check's pool is held
-to its block's schedule as before, and its planning's arguments are as they
+no call and needs no stage (proposals/done/looks.md, step 8). A check's pool is
+held to its block's schedule as before, and its planning's arguments are as they
 were. *Rejected:* the stages walked at analysis through the block's provider (it
 needs Bazel's dormant dependencies, `--experimental_dormant_deps`, a flag that
 every adopting project would set, and an experimental API may change in any
@@ -1379,7 +1381,7 @@ measurements fit the stages, which the first round checked. In the last round
 (`--simulation-final`) its plan passes the planner's check, as every invocation
 is complete and it plans no simulation. An invocation that ended failed, its
 last stage's simulation failed as its session records it, is complete too, and
-marked `failed` (proposals/looks.md, step 11): the planner that would have
+marked `failed` (proposals/done/looks.md, step 11): the planner that would have
 advanced it marks it so and keeps its history (the runner's `rounds::gathered`,
 a sign-off planner's prepared.rs `plan_stage`), so that a round after it is
 copied, the mark with it, and the pool's last round accepts it, as it still
@@ -1395,9 +1397,9 @@ with it. A copied round carries what the pool's first round published of its
 entries, the electromigration check's pool's `<pool>/entries.binpb`, as every
 later round does: the first round's planning action writes it, and each round's
 provider carries the file on to the pool's `SimulationsInfo.entries`, so no
-later round writes it, and the copy needn't know it (proposals/looks.md, step 7;
-signoff.md, "A sign-off pool of a check of a layout plans, simulates and reads
-one stored entry ..."); a planner given where to publish at a later stage
+later round writes it, and the copy needn't know it (proposals/done/looks.md,
+step 7; signoff.md, "A sign-off pool of a check of a layout plans, simulates and
+reads one stored entry ..."); a planner given where to publish at a later stage
 refuses (layout_pool.rs's `planned`), and spec_check_test.bzl's
 `spec_simulations_test` holds that the first round alone declares it and that
 the pool's provider carries it. *Rejected:* a thin Python entry that copies
@@ -1439,8 +1441,8 @@ any other: of the ngspice simulator's, an analysis that ngspice aborted of a
 singular matrix, an iteration limit or a time step too small, by the error that
 ngspice states it failed of, never by where its words fall in its log.** A
 recorded failure is cached as any result is, and the call that reads it fails at
-its condition while the pool's other calls go on (proposals/looks.md, step 12);
-so it must be the circuit's at that condition, the same of any build, and
+its condition while the pool's other calls go on (proposals/done/looks.md, step
+12); so it must be the circuit's at that condition, the same of any build, and
 nothing that a request, a model or a machine got wrong. The ngspice simulator's
 kernel records an abort of E_SINGULAR (102), as of a node that no device gives
 an entry in its row or column; E_ITERLIM (103), as of an operating point that
@@ -1454,11 +1456,11 @@ circuit hasn't (E_NOTFOUND, "analysis not run"), or an error that ngspice states
 none of (ledare/toolbox/ngspice/docs/decisions.md, "A session records an
 analysis that ngspice aborted of a failure of the solve ..."). The set grows
 only where a test shows that ngspice's error is the circuit's at its condition
-(proposals/looks.md, open question 1). *Rejected:* every abort recorded, and
-every line that ngspice printed between an aborted analysis's start and the end
-of its output commands taken for the abort's own (the first version of step 12:
-it recorded and cached a BSIM4 device's setup error and a save that the circuit
-hadn't as the circuit's, its words leading with ngspice's generic
+(proposals/done/looks.md, open question 1). *Rejected:* every abort recorded,
+and every line that ngspice printed between an aborted analysis's start and the
+end of its output commands taken for the abort's own (the first version of step
+12: it recorded and cached a BSIM4 device's setup error and a save that the
+circuit hadn't as the circuit's, its words leading with ngspice's generic
 `doAnalyses: ...` and dropping the `Fatal error` line that said what failed);
 the abort's cause read of ngspice's words (a model or a deck can print words,
 and ngspice words one error otherwise where an analysis sets its own message).
@@ -1479,56 +1481,56 @@ Python adapter of step 6.6 left there to the byte: `simulations.binpb`,
 session's protobuf and has kernel.py decode it before the next, so that one
 missing or that doesn't decode raises `FileNotFoundError` or `DecodeError`, as
 `kernel.solve` raises them. A session whose result records an analysis that
-failed, which the solve program writes whole and exits 0 of (proposals/looks.md,
-step 12), it raises as it raises a session that fails, `SimulationError`, in the
-first record's words, its plots, ngspice's words of the abort and the tail of
-the log (`sim_driver::recorded`), so that an in-process caller measures no
-failed analysis; a result that is missing or doesn't decode it leaves to its
-reader, which refuses it. It runs each program as Python's `subprocess.run` ran
-the adapter's, with `close_fds` and `restore_signals`: the caller's standard
-input and environment, every other descriptor marked to close at the exec
-(`close_range`'s `CLOSE_RANGE_CLOEXEC`, or, where the kernel lacks it, each up
-to the highest that the process holds, listed before the fork, and its limit),
-so that the pipe by which Rust's `Command` hears of an exec that fails stays
-open until the exec, and SIGPIPE and SIGXFSZ, which Python ignores, at their
-defaults, in the child before its exec (`pre_exec`). It asks its caller whether
-to stop before each program starts, by a deadline at least every 50 ms as it
-runs (`ASK_EVERY`), whatever comes on its pipes, and once it has exited, which
-runs Python's signal handlers: one that raises, as SIGINT's, stops the batch
-before its next program, a program that runs killed and reaped, and its
-exception raised, as `subprocess.run` raised it, though only the caller was sent
-the signal, and a program that ends before an ask doesn't put it off. Each
-program is a process group of its own, which a cancellation kills whole, so that
-ngspice goes with the solve program that started it, with no change to the solve
-program; and a terminal's interrupt, which its foreground group gets, reaches
-the caller alone, whose handler stops the program. A program then outlives a
-caller killed outright, which takes no handler, as a kill of the caller's group
-no longer reaches it; under Bazel's sandbox the test's own PID namespace ends it
-with the test. A request of `solve`'s bytes is written in a directory of its own
-in Python's `tempfile.gettempdir()`, which kernel.py gives the driver, a
-caller's `tempfile.tempdir` among it. It maps each exit to its class in the
-programs' words (`classified`): a program's 1 `SimulationError`, the solve
-program's 3 `SimulationTimeout`, a 2 `ValueError`, and a 4, a signal by its name
-as Python's `signal.Signals` names it, or a status that the program doesn't
-define, the compile program's 3 among them, `OSError`; a program that can't
-start, or a file of the batch that can't be written, raises the `OSError` of its
-errno and its path, as Python's `subprocess` and its own I/O raised them. The
-deadline is the caller's alone, which it gives the solve program
-(`--timeout-s`), as above. kernel.py keeps every name that its callers import,
-each a binding of the driver's through `_decode`: the two classes stay
-kernel.py's, which each call gives the driver, as no exception that the
-extension defined could reach `ty` through its stubs; a `Solve` that a caller
-gives `execute`, as session_cache's, a stress test's model root of its own or a
-test's stand-in, the driver calls for each session in its place, holding the
-GIL, with the very objects that `execute` was given and the session's directory
-in its set's, where `kernel.solve` itself is solved in Rust; and
-`compile_batch`, which `compile_responses` and `measured.alone` call, is the
-driver's `compile`. The driver knows the programs by what the PDK's manifest
-names and by their interfaces (the compile program's batch interface and the
-solver's contract), links no simulator's format and reaches nothing of the
-toolbox, so the decode extension, which isn't `testonly`, keeps the toolbox's
-rule (pdks_and_tools.md, "Ledare's non-test code names no PDK or PDK package,
-..."); no action's program links it
+failed, which the solve program writes whole and exits 0 of
+(proposals/done/looks.md, step 12), it raises as it raises a session that fails,
+`SimulationError`, in the first record's words, its plots, ngspice's words of
+the abort and the tail of the log (`sim_driver::recorded`), so that an
+in-process caller measures no failed analysis; a result that is missing or
+doesn't decode it leaves to its reader, which refuses it. It runs each program
+as Python's `subprocess.run` ran the adapter's, with `close_fds` and
+`restore_signals`: the caller's standard input and environment, every other
+descriptor marked to close at the exec (`close_range`'s `CLOSE_RANGE_CLOEXEC`,
+or, where the kernel lacks it, each up to the highest that the process holds,
+listed before the fork, and its limit), so that the pipe by which Rust's
+`Command` hears of an exec that fails stays open until the exec, and SIGPIPE and
+SIGXFSZ, which Python ignores, at their defaults, in the child before its exec
+(`pre_exec`). It asks its caller whether to stop before each program starts, by
+a deadline at least every 50 ms as it runs (`ASK_EVERY`), whatever comes on its
+pipes, and once it has exited, which runs Python's signal handlers: one that
+raises, as SIGINT's, stops the batch before its next program, a program that
+runs killed and reaped, and its exception raised, as `subprocess.run` raised it,
+though only the caller was sent the signal, and a program that ends before an
+ask doesn't put it off. Each program is a process group of its own, which a
+cancellation kills whole, so that ngspice goes with the solve program that
+started it, with no change to the solve program; and a terminal's interrupt,
+which its foreground group gets, reaches the caller alone, whose handler stops
+the program. A program then outlives a caller killed outright, which takes no
+handler, as a kill of the caller's group no longer reaches it; under Bazel's
+sandbox the test's own PID namespace ends it with the test. A request of
+`solve`'s bytes is written in a directory of its own in Python's
+`tempfile.gettempdir()`, which kernel.py gives the driver, a caller's
+`tempfile.tempdir` among it. It maps each exit to its class in the programs'
+words (`classified`): a program's 1 `SimulationError`, the solve program's 3
+`SimulationTimeout`, a 2 `ValueError`, and a 4, a signal by its name as Python's
+`signal.Signals` names it, or a status that the program doesn't define, the
+compile program's 3 among them, `OSError`; a program that can't start, or a file
+of the batch that can't be written, raises the `OSError` of its errno and its
+path, as Python's `subprocess` and its own I/O raised them. The deadline is the
+caller's alone, which it gives the solve program (`--timeout-s`), as above.
+kernel.py keeps every name that its callers import, each a binding of the
+driver's through `_decode`: the two classes stay kernel.py's, which each call
+gives the driver, as no exception that the extension defined could reach `ty`
+through its stubs; a `Solve` that a caller gives `execute`, as session_cache's,
+a stress test's model root of its own or a test's stand-in, the driver calls for
+each session in its place, holding the GIL, with the very objects that `execute`
+was given and the session's directory in its set's, where `kernel.solve` itself
+is solved in Rust; and `compile_batch`, which `compile_responses` and
+`measured.alone` call, is the driver's `compile`. The driver knows the programs
+by what the PDK's manifest names and by their interfaces (the compile program's
+batch interface and the solver's contract), links no simulator's format and
+reaches nothing of the toolbox, so the decode extension, which isn't `testonly`,
+keeps the toolbox's rule (pdks_and_tools.md, "Ledare's non-test code names no
+PDK or PDK package, ..."); no action's program links it
 (`//ledare/spec/measurements:programs_link_test`), and Bazel's pools run the two
 programs themselves, so changing it reruns no `LedarePlan`, `LedareCompile`,
 `LedareSimulate` or report action. It holds no lock and no global: a child

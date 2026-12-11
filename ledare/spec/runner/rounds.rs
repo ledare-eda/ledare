@@ -14,7 +14,7 @@
 //! is found to be what its netlist states, as `data_of` finds it.
 //!
 //! A call whose last stage's simulation failed, as its session records it
-//! (`stages::failure`), is failed (proposals/looks.md, step 11): its type
+//! (`stages::failure`), is failed (proposals/done/looks.md, step 11): its type
 //! isn't asked; its search's advance ends it failed, keeping its history,
 //! which the next round's plan marks (`PreparedInvocation.failed`) while
 //! the round's other calls go on; and its extraction is its error, in
@@ -224,7 +224,7 @@ struct Compiled<'f> {
 
 /// `simulation`, as a type planned it, with the saves of a look's that its
 /// type doesn't probe, of `saves`, each once, in their order
-/// (`Simulation.saves`; proposals/looks.md, step 9): a look's saves stand
+/// (`Simulation.saves`; proposals/done/looks.md, step 9): a look's saves stand
 /// beside the probes, and a type's simulation states none.
 pub fn saving(
     simulation: &compile::Simulation,
@@ -246,7 +246,7 @@ pub fn saving(
 }
 
 /// `simulation` with the meters of a look's, `meters`, each once, in their
-/// order, which the planner sorts (`Simulation.meters`; proposals/looks.md,
+/// order, which the planner sorts (`Simulation.meters`; proposals/done/looks.md,
 /// step 15): a look's meters stand beside the type's probes, in every
 /// simulation of every stage, and a type's simulation states none. The
 /// compile program refuses them of a simulation that breaks a loop.
@@ -408,7 +408,7 @@ pub struct Round {
 /// invocation's history given the stage and its simulations' positions.
 /// An invocation of `failed`, whose last stage's simulation failed, which
 /// the advance asked its type nothing of, ends failed: complete, marked
-/// failed and its history kept, advanced no further (proposals/looks.md,
+/// failed and its history kept, advanced no further (proposals/done/looks.md,
 /// step 11). The invocations are sorted by their ids, and the identity of
 /// `first` carried on. With `last`, the pool's last round, it refuses a
 /// measurement that isn't done and a simulation planned, and accepts one
@@ -627,7 +627,7 @@ pub fn gathered(
             }
         };
         // Each name travels with its simulation into the stage's file, and
-        // into no request (proposals/looks.md, step 10).
+        // into no request (proposals/done/looks.md, step 10).
         let named = match stages::names(planned.plans.len(), &planned.names) {
             Ok(found) => found,
             Err(why) => {

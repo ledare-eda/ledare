@@ -423,7 +423,7 @@ class SimulationNameTest(unittest.TestCase):
     """A type's name of a simulation (`Simulation.name`) is taken with it
     and written beside the plans (`Planned.names`), never into a plan, so
     that what a compile program reads of a named simulation is the unnamed
-    one's (proposals/looks.md, step 10)."""
+    one's (proposals/done/looks.md, step 10)."""
 
     def test_a_name_is_written_beside_the_plans_and_in_no_plan(self) -> None:
         point = Simulation((Op(),), probes=("DUT/mid",))

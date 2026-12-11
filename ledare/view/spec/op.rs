@@ -15,7 +15,7 @@
 //! (`Bindings.parts`, [`Join`], the crate `sim_capture`'s, which a look's
 //! tables of the bias point read too, as they read the units of its
 //! quantities whose words the tab reads here, `sim_capture::LISTED`;
-//! proposals/looks.md, step 6): before layout the schematic's own element,
+//! proposals/done/looks.md, step 6): before layout the schematic's own element,
 //! after layout an extraction's card, which the block under test's places
 //! and units name the schematic device of. A device inside a child block's
 //! instance counts toward the instance in its noise at the block's level,

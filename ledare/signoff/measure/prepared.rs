@@ -23,7 +23,7 @@
 //! - a measurement whose last stage's simulation failed, as its session
 //!   records it (`failure_of`), which a planner marks failed and doesn't
 //!   advance, and a pool's readings read as failed at each condition that
-//!   it stands for (proposals/looks.md, step 11).
+//!   it stands for (proposals/done/looks.md, step 11).
 //!
 //! What the Python raised, these fail with, by its class and its words
 //! (`Fault`).
@@ -502,7 +502,7 @@ impl Simulations {
 /// invocations' order, each invocation's in its own. A measurement whose
 /// last stage's simulation failed (`failure_of`) is marked failed and
 /// complete, its history and its state kept, and isn't advanced, as the
-/// runner ends a call (proposals/looks.md, step 11), so that the pool's
+/// runner ends a call (proposals/done/looks.md, step 11), so that the pool's
 /// last stage accepts it (`last_stage`).
 #[allow(clippy::too_many_arguments)]
 pub fn plan_stage(

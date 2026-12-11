@@ -531,7 +531,7 @@ fn label(quantity: &str, path: &[String]) -> Result<String, String> {
 /// names, its probes' voltages, by each probe as its plan spells it, of its
 /// first binding, a look's saves' voltages, by each save as the look spells
 /// it, apart from the probes, which a type is given alone
-/// (proposals/looks.md, step 9), and of each terminal that a look meters,
+/// (proposals/done/looks.md, step 9), and of each terminal that a look meters,
 /// by its path, its meters' currents, whose sum is the current into it
 /// (step 15).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -961,7 +961,7 @@ fn analyses_plots<'a>(simulated: &Simulated<'a>) -> Vec<&'a str> {
 /// failed, of any of its analyses' plots, an analysis's, a noise
 /// analysis's totals' or a break's shunt run's: the first in their order;
 /// none where each completed. A call that reads the simulation is failed
-/// (proposals/looks.md, "What reads it"). The capture's own failure is set
+/// (proposals/done/looks.md, "What reads it"). The capture's own failure is set
 /// aside, as no call's measurement reads it.
 pub fn failure<'s>(simulated: &Simulated, session: &'s Session) -> Option<&'s Failed> {
     analyses_plots(simulated)

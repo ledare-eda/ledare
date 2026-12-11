@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look's computed columns of a fixture block's test (proposals/looks.md,
+"""A look's computed columns of a fixture block's test (proposals/done/looks.md,
 step 13), read without PyArrow, by the plots' package's dumps: a bare term
 beside columns that the evaluator's row walk computes of it and of a column
 formula, which no table exports, each in the unit that its operators give,

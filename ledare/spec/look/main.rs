@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! The look's program (proposals/looks.md, steps 3, 4 and 8): one binary of
+//! The look's program (proposals/done/looks.md, steps 3, 4 and 8): one binary of
 //! commands on one loading of a look's files, apart from the runner's. Each
 //! takes the look, its block's bench, spec, descriptors, messages' names,
 //! types and block under test, and the sources that its target states:

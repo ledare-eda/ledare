@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""The guide's `fine_scan` (docs/looks.md; proposals/looks.md, step 10): the
+"""The guide's `fine_scan` (docs/looks.md; proposals/done/looks.md, step 10): the
 StrongARM's decision threshold at ss, 125 degC and a common mode of 0.8 of
 the supply, its plots chosen by `named = ["fine scan"]`, read without
 PyArrow. The one call keeps its row and its figures, and of the search's

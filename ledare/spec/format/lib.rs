@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! The file format that benches, specs and looks share
-//! (proposals/done/measurements.md, "Expressions"; proposals/looks.md, step
+//! (proposals/done/measurements.md, "Expressions"; proposals/done/looks.md, step
 //! 3; decisions/specs.md, "The format of benches and specs";
 //! docs/bench_format.md): its model, the protos of format.proto; its reader
 //! of a file into the model, through Ruff's parser; and its type checker.

@@ -20,11 +20,11 @@
 //!   in the `mismatch` model set, with a real multi-point transient plot on
 //!   disk) skipped at the view's selection step for curves and operating
 //!   points, beside an ordinary simulation in the same pool.
-//! - A look's save (proposals/looks.md, step 9): a transient whose look
+//! - A look's save (proposals/done/looks.md, step 9): a transient whose look
 //!   saves a net that its type doesn't probe, another session, gives the
 //!   type the results of the transient without it, to the bit, on both
 //!   PDKs.
-//! - A look's meters (proposals/looks.md, step 15): a MOSFET's, a PDK
+//! - A look's meters (proposals/done/looks.md, step 15): a MOSFET's, a PDK
 //!   resistor's and a PDK capacitor's terminals' currents, each the sum of
 //!   its meters' as the index binds them, sum to zero in a transient, an AC
 //!   and a DC analysis on both PDKs, and so do the currents at a net that
@@ -1822,7 +1822,7 @@ fn types_values(stages: &Stages, position: u32, probes: &[String]) -> (TypesValu
 }
 
 /// A look's save of a net that the type doesn't probe changes no figure of
-/// the type's (proposals/looks.md, step 9): a transient of a diode and an RC
+/// the type's (proposals/done/looks.md, step 9): a transient of a diode and an RC
 /// ladder inside the block under test, its type probing `DUT/a`, compiled
 /// and solved on the pinned ngspice and each PDK's models without a save and
 /// with the look's save of `DUT/b`, is another session, and the type is
@@ -2053,7 +2053,7 @@ fn summed(currents: &BTreeMap<String, (Vec<f64>, Vec<f64>)>, terms: &[&str]) -> 
 }
 
 /// A look's meters of every terminal of a MOSFET, a PDK resistor and a PDK
-/// capacitor before layout (proposals/looks.md, step 15): the testbench
+/// capacitor before layout (proposals/done/looks.md, step 15): the testbench
 /// drives the MOSFET's gate and supplies its drain through the resistor, the
 /// capacitor from the drain to ground, so that the drain's net joins the
 /// three's meters alone. In a transient of a pulse at the gate, an AC
@@ -2278,7 +2278,7 @@ fn a_devices_metered_terminals_sum_to_zero_in_each_analysis() {
     }
 }
 
-/// A metered deck's noise analysis (proposals/looks.md, step 15): a
+/// A metered deck's noise analysis (proposals/done/looks.md, step 15): a
 /// common-source NMOS with an ideal load, metered at its four terminals,
 /// compiled and solved with a noise analysis and an operating point on the
 /// pinned ngspice and each PDK's models, whose meters, sources of 0 V, add no

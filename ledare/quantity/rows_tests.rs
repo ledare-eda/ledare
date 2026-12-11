@@ -4,7 +4,7 @@
 //! The row walk of a checked expression, a look's column: real rows, complex
 //! rows and the three words of a complex value's, a value that every row
 //! reads alike, each row's domain left to IEEE arithmetic, and what the
-//! checker refuses of a complex value (proposals/looks.md, step 13).
+//! checker refuses of a complex value (proposals/done/looks.md, step 13).
 
 use super::*;
 use crate::evaluator::{Expr, Node, check, evaluate};

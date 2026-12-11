@@ -19,7 +19,7 @@
 //! the device's path in the schematic (`Extracted`), by which the block's
 //! places name its fingers and the cut finds them (cut.rs).
 //!
-//! A look's meter of a device's terminal (proposals/looks.md, "A device's
+//! A look's meter of a device's terminal (proposals/done/looks.md, "A device's
 //! terminal current") shares the walk (`metered`) with rules of its own: a
 //! MOSFET's `d`, `g`, `s` and `b`, a PDK resistor's `a`, `b` and `body`, and
 //! a PDK capacitor's `a` and `b`, as circuit.proto names their nets, and no
@@ -459,7 +459,7 @@ pub fn set_terminal(device: &mut Device, terminal: &str, net: &str) -> bool {
     true
 }
 
-/// A terminal that a look's query meters (proposals/looks.md, "A device's
+/// A terminal that a look's query meters (proposals/done/looks.md, "A device's
 /// terminal current"), found by the walk that a break's shares, as
 /// [`Terminal`] is: the instances that hold its device, the device's name
 /// in the innermost one's module, its kind, the terminal's name, its

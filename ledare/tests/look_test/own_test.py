@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look's pool of its own of a fixture block (proposals/looks.md, step 8),
+"""A look's pool of its own of a fixture block (proposals/done/looks.md, step 8),
 read without PyArrow, by the plots' package's dumps: its plan's listing,
 which says that each of its sessions is in the block's check's first round,
 by its request's digest and set of models, and its tables, each call of the look's own pool,

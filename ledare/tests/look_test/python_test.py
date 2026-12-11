@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look's `<name>_python` (proposals/looks.md, step 5): it names the look's
+"""A look's `<name>_python` (proposals/done/looks.md, step 5): it names the look's
 tables itself, and runs a line given with `-c`, or a script whose relative
 path is the directory's that `bazel run` was started in, there, with the
 tables' directory, absolute, as its first argument and the arguments after

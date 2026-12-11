@@ -210,7 +210,7 @@ rust_test(
 
 # The crate `spec_fields`: a walk of a decoded result's fields by its
 # descriptor, each with its path as a spec writes it, its kind, its value
-# and whether it is set (proposals/looks.md, step 4), of what
+# and whether it is set (proposals/done/looks.md, step 4), of what
 # `spec_runner::figures::decode_result` decodes, which a look's tables give
 # (ledare/spec/look). Apart from `spec_runner`, whose program every spec
 # pool's planning runs, so that an edit of it runs no pool again.
@@ -248,7 +248,7 @@ rust_test(
 )
 
 # The crate `spec_lowered`: a look's queries that simulate, lowered to a
-# spec's tests with no expectations (proposals/looks.md, step 8), which
+# spec's tests with no expectations (proposals/done/looks.md, step 8), which
 # `spec_runner plan` given a look plans in a pool of the look's own and the
 # look's program chooses the calls of (ledare/spec/look). Of the format's
 # crate alone, and apart from `spec_runner`, which sign-off's planners and

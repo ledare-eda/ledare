@@ -2646,7 +2646,7 @@ fn a_search_needs_its_stages_of_the_schedule() {
     assert!(planned(tests, &types, 3, &unsimulated).is_ok());
 }
 
-/// A pool of a look's own (`plan_kept`; proposals/looks.md, step 9): of an
+/// A pool of a look's own (`plan_kept`; proposals/done/looks.md, step 9): of an
 /// instance that the look alters, what it writes reads the look's formulas,
 /// the lowered spec's, and what it keeps the bench's, each at the call's
 /// condition; and each call's compile inputs carry the nets that its test
@@ -2764,7 +2764,7 @@ spec(
         errors.iter().any(|why| why.contains("quarter")),
         "{errors:?}"
     );
-    // A look's meters (proposals/looks.md, step 15): an ideal resistor's
+    // A look's meters (proposals/done/looks.md, step 15): an ideal resistor's
     // terminal is refused before any type runs, by the walk that a break's
     // shares with the meter's rules; a PDK resistor's is planned, each
     // call's compile inputs carrying it.

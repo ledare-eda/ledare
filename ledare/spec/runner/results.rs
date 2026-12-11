@@ -25,7 +25,7 @@ pub const SESSION: &str = "session.binpb";
 /// reader's error; of the simulation, an analysis of it that its session
 /// records as failed (`Failed`), in ngspice's words, which a call's
 /// extraction records as its refusal and after which a search's advance
-/// ends the call failed (proposals/looks.md, "What reads it"); or of the
+/// ends the call failed (proposals/done/looks.md, "What reads it"); or of the
 /// machine, what the filesystem failed to give, as too many open files or
 /// an I/O error, which fails the action, as block.py's `raise_transient`
 /// fails dut's, so that Bazel caches no fault of the machine's.
@@ -47,7 +47,7 @@ impl fmt::Display for Unread {
 /// What became of an analysis that its session records as failed: that
 /// ngspice aborted it, or that it followed an abort in the same reading of
 /// the circuit, `After`, the abort's plots by their files' names in the
-/// session's directory (proposals/looks.md, "What the solve program
+/// session's directory (proposals/done/looks.md, "What the solve program
 /// writes").
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Fate {
@@ -59,7 +59,7 @@ pub enum Fate {
 /// own, by their files' names in the session's directory, as a stage's
 /// index names them (`Outputs`), what became of it, ngspice's words of the
 /// abort and the tail of the session's log, as a session's result records
-/// it (`SessionResult.failed`, proposals/looks.md, "The record"). A plot of
+/// it (`SessionResult.failed`, proposals/done/looks.md, "The record"). A plot of
 /// one is cut short: it holds the rows that ngspice wrote of it, or none,
 /// and is marked (`waveforms_write::FAILED_KEY`).
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A look's tables of a fixture block's test's queries (proposals/looks.md,
+"""A look's tables of a fixture block's test's queries (proposals/done/looks.md,
 steps 4 and 6), read without PyArrow, by the plots' package's dumps: each
 call that a query exports, by `where`, `measure` and `seeds`, with its
 condition and its status; each field of its result; each plot, with its

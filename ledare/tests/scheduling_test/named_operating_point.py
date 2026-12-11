@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """NamedOperatingPoint: a fixture of a type that names its simulations
-(proposals/looks.md, step 10), the library's operating point of a
+(proposals/done/looks.md, step 10), the library's operating point of a
 fixture's nets and sources, its one simulation named "biased". It plans
 what the library's type plans, of its parameters' message, and a name is in
 no deck and no request, so a look's pool of its own that plans it plans the

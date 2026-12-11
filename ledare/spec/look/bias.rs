@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A query of the bias point, `keep_bias_point = True` (proposals/looks.md,
+//! A query of the bias point, `keep_bias_point = True` (proposals/done/looks.md,
 //! step 6; "The operating point that every simulation keeps"): of each
 //! simulation of each call, the operating point that it keeps after its
 //! analyses, its capture, in place of its analyses' plots.
@@ -10,7 +10,7 @@
 //!   columns, a row of `plots.arrow` of role `capture` and of no analysis:
 //!   one for each simulation and seed, so that a call of several
 //!   simulations has several. A computed column is evaluated over its one
-//!   row (columns.rs; proposals/looks.md, step 13), which holds no complex
+//!   row (columns.rs; proposals/done/looks.md, step 13), which holds no complex
 //!   value.
 //! - **A term is found as the pool binds it**, by the stage's index's
 //!   bindings of the schematic's nets (`Bindings.nets`, `part_nets` and
@@ -21,7 +21,7 @@
 //!   the capture doesn't hold is refused by its name, whether no binding
 //!   names it or the capture's plot lacks the vector that one names. A
 //!   probe's binding is read where no net's names it, as the capture holds
-//!   each probed net too. Of an activity's query (proposals/looks.md, step
+//!   each probed net too. Of an activity's query (proposals/done/looks.md, step
 //!   7), a term inside the block is found by what its stored entry
 //!   publishes of its path, a net of its metered testbench or a terminal's
 //!   meter, through the same bindings, and a net on the testbench's ground
@@ -48,7 +48,7 @@
 //!   circuit**, which its session records as failed after it, is read as
 //!   stored, NaN in each column where ngspice stored none of it, and its row
 //!   of `plots.arrow` says what became of it, `failed after`
-//!   (proposals/looks.md, step 11); a session records it from step 12.
+//!   (proposals/done/looks.md, step 11); a session records it from step 12.
 
 use std::collections::BTreeMap;
 
@@ -204,7 +204,7 @@ impl Reading<'_> {
         })?;
         let seed = (simulated.located.seed > 0).then_some(simulated.located.seed);
         // A capture that followed an abort in its reading of the circuit is
-        // read as stored, its row saying so (proposals/looks.md, "A failed
+        // read as stored, its row saying so (proposals/done/looks.md, "A failed
         // simulation is its call's status").
         let cut = session.cut_short(capture);
         let outcome = super::outcome_of(match cut {

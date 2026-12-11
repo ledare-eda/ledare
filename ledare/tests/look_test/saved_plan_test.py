@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """The plan's listing of a look that saves a net that its type doesn't
-probe (proposals/looks.md, step 9; "What a look simulates"): the look's
+probe (proposals/done/looks.md, step 9; "What a look simulates"): the look's
 call's transient saves the net beside the delay's probes, and its session,
 which the saved net puts apart from the check's, is not in the block's
 check's first round, where the check's own call of the same delay is.

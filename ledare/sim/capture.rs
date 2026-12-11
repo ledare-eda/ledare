@@ -10,7 +10,7 @@
 //!
 //! The crate `sim_capture`, which the verification view's Schematic tab
 //! (ledare/view/spec/op.rs) and a look's tables of the bias point
-//! (ledare/spec/look) both read (proposals/looks.md, step 6; "How the code
+//! (ledare/spec/look) both read (proposals/done/looks.md, step 6; "How the code
 //! is laid out"). It names no page's key of a net or a source, which are
 //! the view's, and no table's column, which are the look's.
 //!

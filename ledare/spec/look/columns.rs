@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A query's columns over one plot's rows (proposals/looks.md, step 13;
+//! A query's columns over one plot's rows (proposals/done/looks.md, step 13;
 //! "Columns"): what the query computes, the column formulas that its
 //! columns read and then its columns, in the format's order
 //! (`spec_format::columns`), each checked and evaluated by the evaluator's

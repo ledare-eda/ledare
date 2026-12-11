@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A look's checker (proposals/looks.md, step 3): a look checked against the
+//! A look's checker (proposals/done/looks.md, step 3): a look checked against the
 //! bench and the spec of the block that it reads, the schemas that they are
 //! checked against, and the sources that its target states, before anything
 //! is planned. A child of the checker's module, so that it types as the
@@ -26,10 +26,10 @@
 //!   (`Inside`); a terminal's current of an activity's query, whose
 //!   testbench meters each terminal, and of a query that simulates but not
 //!   of its bias point, as its pool meters what its analyses' columns read
-//!   (proposals/looks.md, step 15), and of no test's query, as no test's
+//!   (proposals/done/looks.md, step 15), and of no test's query, as no test's
 //!   pool meters one;
 //! - each column and column formula typed, as a formula is
-//!   (look_columns.rs; proposals/looks.md, step 13);
+//!   (look_columns.rs; proposals/done/looks.md, step 13);
 //! - a window's bounds, of a plot's axis's unit, s or Hz, both of one;
 //! - of each query that simulates, the bench as far as its measures reach
 //!   it: their instances, the bench's or written in the look, those that
@@ -69,7 +69,7 @@ use crate::roles::ElementKind;
 use crate::schema::Schema;
 use crate::structure;
 
-/// What a look's target states of its sources (proposals/looks.md, "The
+/// What a look's target states of its sources (proposals/done/looks.md, "The
 /// target"): of `reads`, the spec's pool, `"spec"`, and the
 /// electromigration pool, `"electromigration"`; `plans`, a pool of the
 /// look's own; and `postlayout`, the extracted netlist's.
@@ -168,7 +168,7 @@ pub fn check_look(
 /// checker takes the axes that they assign (`Checker::sweeps`): first the
 /// conditions of the tests of `spec` that its queries of tests read, and
 /// the spec's formulas of conditions, whose axes a test's query's columns
-/// read at its calls (proposals/looks.md, step 13), then its formulas of
+/// read at its calls (proposals/done/looks.md, step 13), then its formulas of
 /// conditions and each query's `where` or `conditions` as a test's, so that
 /// a fault of a unit that both sweep stands at the look's. Whether a call
 /// that a query exports has a value of an axis that its columns read the
@@ -530,7 +530,7 @@ impl Checker<'_> {
                     // carry an internal node of the block, the one that its
                     // pin was on, up to the testbench, out of the block's
                     // nets by which the capture's terms are bound
-                    // (proposals/looks.md, step 15).
+                    // (proposals/done/looks.md, step 15).
                     Kind::Simulate if asked.keep_bias_point => Some(
                         "reads the current into a device's terminal, which a query of the bias point plans no meter for: a meter can carry an internal node of the block up to the testbench, out of the block's nets by which the bias point's terms are found; read it of the query's analyses, without keep_bias_point",
                     ),
@@ -583,7 +583,7 @@ impl Checker<'_> {
                 let unit = self.expression(file, bound, &scope);
                 // An activity's calls are at its block's use's conditions,
                 // which state no axis of the block's own: a bound reads
-                // none, itself or through a formula (proposals/looks.md,
+                // none, itself or through a formula (proposals/done/looks.md,
                 // steps 7 and 13).
                 if kind == Kind::Activity {
                     let axes: BTreeSet<String> = self.reads[read_before..]
@@ -777,7 +777,7 @@ struct Reached {
 /// the block's own that the spec and the query sweep, what the look writes
 /// of them reading the look's formulas; and each axis that a measure reads
 /// held to the query's conditions, which sweep it where they read it
-/// (proposals/looks.md, "How the code is laid out").
+/// (proposals/done/looks.md, "How the code is laid out").
 fn reached(
     look: &Look,
     asked: &Query,

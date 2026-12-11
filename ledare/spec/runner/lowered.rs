@@ -3,7 +3,7 @@
 
 //! A look's queries that simulate, lowered to a spec's tests with no
 //! expectations, which the planner's code plans in a pool of the look's own
-//! (proposals/looks.md, step 8; "How the code is laid out"): the crate
+//! (proposals/done/looks.md, step 8; "How the code is laid out"): the crate
 //! `spec_lowered`, which `spec_runner plan` given a look and the look's
 //! program both read, so that the calls that the pool plans and those that
 //! the look's check, its plan's listing and its tables choose are one.
@@ -33,7 +33,7 @@
 //! The lowered spec's formulas are the look's of values and of conditions,
 //! which its tests' conditions and the planner's expressions read, and none
 //! of a column's, which reads a plot's vector, a complex value's word or
-//! another column's formula (`spec_format::columns`; proposals/looks.md,
+//! another column's formula (`spec_format::columns`; proposals/done/looks.md,
 //! step 13). The lowered tests are never read
 //! or checked as a spec's, whose reader and structure refuse a test with no
 //! expectations: the look's check holds the look before it is lowered.

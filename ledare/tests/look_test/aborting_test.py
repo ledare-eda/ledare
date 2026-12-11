@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Leg 5 of the worked exploration, "Look at a failure" (proposals/looks.md,
+"""Leg 5 of the worked exploration, "Look at a failure" (proposals/done/looks.md,
 step 12), of a fixture block: a look's pool of its own of a transient that
 ngspice aborts where its time step falls too small. The call is `aborted`, in
 ngspice's words, with the log's tail; its plot's row says so; and its table

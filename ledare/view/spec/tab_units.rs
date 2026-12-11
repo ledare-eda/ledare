@@ -5,7 +5,7 @@
 //! template, js/tab_schematic.template.mjs: each string `"@unit:<word>@"`
 //! the unit of the quantity that a capture's listing names `<word>`, as
 //! `sim_capture::LISTED` states it, which a look's `devices.arrow` states too
-//! (proposals/looks.md, step 6). So the tab names no unit of a listed
+//! (proposals/done/looks.md, step 6). So the tab names no unit of a listed
 //! quantity of its own, and its module is the text that it was written as
 //! before, a literal where the template has a placeholder, which esbuild
 //! bundles to the same bytes.

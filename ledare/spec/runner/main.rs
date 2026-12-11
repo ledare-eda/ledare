@@ -29,7 +29,7 @@
 //! an output.
 //!
 //! Given a look, `--look=<name.look>`, it plans a pool of the look's own
-//! (proposals/looks.md, step 8): it reads and checks the bench and the spec
+//! (proposals/done/looks.md, step 8): it reads and checks the bench and the spec
 //! as above, then the look against them as the look's check does
 //! (`spec_format::check_look`), which types the bench by what each query's
 //! measures reach and holds that its conditions sweep the axes that they
@@ -57,7 +57,7 @@
 //! given in the same order (ledare/spec/simulation.bzl, `answered_calls`).
 //! A call whose last stage's simulation failed has no advance: it is
 //! written, with its error in ngspice's words, to `--failed`, a
-//! `Responses`, and the round's other calls go on (proposals/looks.md, step
+//! `Responses`, and the round's other calls go on (proposals/done/looks.md, step
 //! 11).
 //!
 //!     spec_runner gather --first=<name>=<requests>...
@@ -296,7 +296,7 @@ fn selected(loaded: &mut Loaded, flags: &Flags) -> Result<(), String> {
     Ok(())
 }
 
-/// The tests of a pool of a look's own (proposals/looks.md, step 8): the
+/// The tests of a pool of a look's own (proposals/done/looks.md, step 8): the
 /// look at `path`, read and checked against `loaded`'s bench, spec and
 /// schema as the look's check does (`check_look`), which types the bench by
 /// what each query's measures reach and holds that its conditions sweep the
@@ -1254,7 +1254,7 @@ bench(
     }
 
     /// Given a look, `plan` plans a pool of the look's own
-    /// (proposals/looks.md, steps 8 and 9): each query that simulates
+    /// (proposals/done/looks.md, steps 8 and 9): each query that simulates
     /// lowered to a test of its measures at its conditions, each call
     /// `<query>/<index>/<measure>/<sample>`, a population's samples among
     /// them, of a query's `seeds` those that they keep alone, an instance

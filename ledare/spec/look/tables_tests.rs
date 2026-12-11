@@ -331,7 +331,7 @@ fn a_net_inside_the_block_that_no_probe_saves_is_refused_with_what_to_do() {
 }
 
 /// A net that a look saves beside the type's probes is read by its own
-/// binding (proposals/looks.md, step 9), as a probe's, wherever ngspice
+/// binding (proposals/done/looks.md, step 9), as a probe's, wherever ngspice
 /// placed its vector in the plot, a bare term's and a computed column's
 /// alike: a column computed of the saved net gives the values that its
 /// term's column gives, computed.
@@ -1460,7 +1460,7 @@ fn a_columns_name_repeats_no_axis_of_its_plot() {
 fn a_computed_column_of_an_activity_is_of_its_stored_entrys_rows() {
     // Of the terms that its stored entry publishes, the ground's 0 V among
     // them, over its transient's rows, real, and of its capture's one row
-    // (proposals/looks.md, step 13).
+    // (proposals/done/looks.md, step 13).
     let columns = [
         "drop := v(\"DUT/tail\") - v(\"DUT/vss\")",
         "power := v(\"DUT/M1.d\") * i(\"DUT/M1.d\")",

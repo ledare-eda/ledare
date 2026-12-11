@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """A look's tables of a fixture block's activities' queries
-(proposals/looks.md, step 7), of a NAND's electromigration pool, read
+(proposals/done/looks.md, step 7), of a NAND's electromigration pool, read
 without PyArrow, by the plots' package's dumps: a row of `calls.arrow` for
 each condition of the use that a query chooses, by its place among the
 pool's, its condition as written and as its stored entry simulated it; the
@@ -160,7 +160,7 @@ class ActivityTest(unittest.TestCase):
 
     def test_a_computed_column_of_an_activitys_transient(self) -> None:
         # The conditions that one stored entry simulates share its table,
-        # as their columns read the same supply (proposals/looks.md, step
+        # as their columns read the same supply (proposals/done/looks.md, step
         # 13).
         plots = plots_of("computed")
         self.assertEqual(len(plots), 5)
@@ -209,7 +209,7 @@ class ActivityTest(unittest.TestCase):
 
     def test_a_window_of_the_bias_point_isnt_evaluated(self) -> None:
         # Its window stops before it starts, and the capture's one row is
-        # exported whole (proposals/looks.md, step 13).
+        # exported whole (proposals/done/looks.md, step 13).
         (row,) = plots_of("sits_windowed")
         self.assertEqual(
             (row["call"], row["role"], row["rows"], row["solved"]),

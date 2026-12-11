@@ -391,7 +391,7 @@ pub fn plan(check: &Check) -> Result<BTreeMap<String, PlannedType>, Vec<String>>
 
 /// What a pool of a look's own plans of its tests beside what a check's
 /// plan does, as `spec_lowered` lowers a look's queries that simulate to
-/// them (proposals/looks.md, steps 8 and 9); a check's plan has none of it.
+/// them (proposals/done/looks.md, steps 8 and 9); a check's plan has none of it.
 #[derive(Clone, Debug, Default)]
 pub struct Own {
     /// Of each test that keeps some samples alone, by its name, their seeds:
@@ -687,7 +687,7 @@ impl Planner<'_> {
         // A look's meter's, before any type runs, by the walk that a
         // break's shares, with the meter's rules: what it refuses after
         // layout, inside a block extracted from its layout, the compile
-        // program refuses (proposals/looks.md, step 15).
+        // program refuses (proposals/done/looks.md, step 15).
         for terminal in meters {
             resolved_meter(&testbench, terminal)?;
         }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A look's reader's, printer's and checker's tests (proposals/looks.md,
+//! A look's reader's, printer's and checker's tests (proposals/done/looks.md,
 //! step 3), on the bench and the spec of the reader's tests (tests.rs),
 //! with an activity, an axis of the block's own that a formula of the
 //! bench reads, and an instance that reads it. Each refusal is held to its
@@ -897,7 +897,7 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
         ]
     );
     // A pool of the look's own meters a device's terminal in its analyses
-    // (proposals/looks.md, step 15), and not in its capture.
+    // (proposals/done/looks.md, step 15), and not in its capture.
     assert_eq!(
         one(
             "query(simulate = [bench().levels], columns = [i(\"DUT/M1.d\")])",
@@ -1196,7 +1196,7 @@ fn a_query_that_simulates_types_what_its_measures_reach_of_the_bench() {
 #[test]
 fn a_test_querys_columns_read_the_axes_that_its_test_sweeps() {
     // The test centred sweeps common_mode: its query reads the axis without
-    // a where that sweeps it again (proposals/looks.md, step 13).
+    // a where that sweeps it again (proposals/done/looks.md, step 13).
     let (found, _) = checked(
         &of_one(
             "query(test = \"centred\", columns = [shifted := v(\"out\") - condition()[\"common_mode\"]])",
@@ -1290,7 +1290,7 @@ fn a_looks_expressions_read_none_of_a_specs_own_words() {
     // process(), pdk() and layout() are of the block that a spec's check
     // reads, which a look's tables read none of: refused in a column,
     // through a formula and in a window, of every kind of query
-    // (proposals/looks.md, step 13).
+    // (proposals/done/looks.md, step 13).
     let refused = |root: &str| {
         format!(
             "a spec's expectations and formulas alone read {root}, of the block that its check reads, and a look's formulas, columns and windows read what was simulated: of the block's parameters, its requirements, the condition and its schematic"
@@ -1363,7 +1363,7 @@ fn beside_centred(formulas: &str, keywords: &str) -> Vec<String> {
 fn an_activity_reads_no_axis_that_a_test_sweeps_through_any_formula() {
     // The test centred sweeps common_mode, so the look's check types a read
     // of it; an activity's calls have none of it, read itself, through a
-    // formula of values or through a column's formula (proposals/looks.md,
+    // formula of values or through a column's formula (proposals/done/looks.md,
     // steps 7 and 13).
     let refused = |what: &str| {
         format!(

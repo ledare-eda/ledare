@@ -144,8 +144,8 @@ private, which the user accepts for a sweep, whose targets are scratch (the
 proposal's "The user's decisions", 14). `ledare_look` is a symbolic macro
 defined in //ledare too, in a file of its own beside ledare.bzl,
 ledare/look.bzl, which other packages load through //ledare/spec/look:look.bzl,
-as a sweep's macro through //ledare/sweep:sweep.bzl (proposals/looks.md, step
-3): a look's `<name>_check` names its block's pools, private to the block's
+as a sweep's macro through //ledare/sweep:sweep.bzl (proposals/done/looks.md,
+step 3): a look's `<name>_check` names its block's pools, private to the block's
 package, by labels that it derives from the block's and the PDK's names, by the
 functions of ledare/block_targets.bzl that ledare.bzl declares them by, which
 Bazel checks from //ledare, and a look's pool of its own names so what it takes
@@ -1260,7 +1260,7 @@ alone makes a variant a sweep's; and nothing of a sweep's that a wildcard of
 rules reaches draws a layout or simulates, but its check, which plans its
 variants' first round (the lead's decision 4 on proposals/done/bazel_sweeps.md;
 its step 0; the user's decision of 2026-12-03 on the check of step 1's first
-part; proposals/looks.md, step 14).** `ledare_sweep`, which
+part; proposals/done/looks.md, step 14).** `ledare_sweep`, which
 ledare/sweep/sweep.bzl gives any package, makes each of its variants through
 `_sweep_variant`, a private symbolic macro of ledare.bzl that shares
 `ledare_variant`'s implementation, whose `name` is `_sweep_block`, `_block` with
@@ -1332,8 +1332,8 @@ the gate refuses outside //ledare/tests/; so a fixture whose layout can't be
 drawn, `ledare/tests/layout_size_test`'s `gapped_pinned`, has every target that
 `_block_checks` declares, and its check before layout's test holds it, while
 `bazel build //...` draws none of it. *Rejected:* a sweep's reports built under
-a wildcard, as docs/sweeps.md promised users until proposals/looks.md, step 14,
-withdrew it with the lead's agreement: a package that held a sweep drew each
+a wildcard, as docs/sweeps.md promised users until proposals/done/looks.md, step
+14, withdrew it with the lead's agreement: a package that held a sweep drew each
 variant and ran its checks on every `bazel build //...`, through the tables'
 binaries and launchers, which hold every report in their runfiles, so a sweep
 worth keeping beside its block couldn't be, and `//ledare/tables:render`

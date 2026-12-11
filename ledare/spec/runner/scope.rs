@@ -768,7 +768,7 @@ pub struct Scope<'a> {
 /// Of an instance that a look writes whole or alters, the parts that are
 /// the look's (`owned`), and what they read: `scope`, whose formulas are the
 /// look's, of its file, `file`; the rest of the instance reads the bench's
-/// (proposals/looks.md, step 9).
+/// (proposals/done/looks.md, step 9).
 #[derive(Clone, Copy)]
 pub struct Owner<'o, 's> {
     pub owned: &'o Owned,

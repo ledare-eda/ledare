@@ -28,7 +28,7 @@ use crate::model::{
 use crate::names::{self, Key, LEAST_SAMPLES};
 use crate::print;
 
-/// A look's structure, with this module's checks (proposals/looks.md, step
+/// A look's structure, with this module's checks (proposals/done/looks.md, step
 /// 3).
 #[path = "look_structure.rs"]
 mod look_structure;

@@ -19,7 +19,7 @@ package(
     default_testonly = True,
 )
 
-# A type that names its simulations (proposals/looks.md, step 10): the
+# A type that names its simulations (proposals/done/looks.md, step 10): the
 # library's operating point, its one simulation named "biased", of the
 # same request. The bench instantiates it, `named_current`, which no test
 # of the spec measures, so that no check plans it; a look's pool of its own

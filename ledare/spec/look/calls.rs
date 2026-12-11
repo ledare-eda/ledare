@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A test's query's calls (proposals/looks.md, step 4; "A query of what the
+//! A test's query's calls (proposals/done/looks.md, step 4; "A query of what the
 //! block simulates"): the calls of the spec's pool that it exports, so that
 //! the check, the plan's listing and the tables choose alike, each through
 //! [`chosen_calls`], which refuses what the look's check refuses of its

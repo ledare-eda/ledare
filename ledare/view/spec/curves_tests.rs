@@ -1910,7 +1910,7 @@ spec(
 /// A call whose simulation failed, as its session records it, gives its
 /// error in place of its curves, in ngspice's words, whatever its plot
 /// stored; a call that ran beside it in its session, which completed, gives
-/// its curves (proposals/looks.md, "What reads it").
+/// its curves (proposals/done/looks.md, "What reads it").
 #[test]
 fn a_failed_call_gives_its_error_in_place_of_its_curves() {
     let aborted = "doAnalyses: TRAN:  Timestep too small; time = 3e-09";

@@ -6,7 +6,7 @@ load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//ledare:language_versions.bzl", "RUST_EDITION")
 load("//LICENSES:lint.bzl", "license_check")
 
-# A look (proposals/looks.md, steps 3, 4 and 8; decisions/specs.md, "A look is a third
+# A look (proposals/done/looks.md, steps 3, 4 and 8; decisions/specs.md, "A look is a third
 # kind of file of the format's, ..."): its program, a crate and one binary,
 # apart from the runner's, which every spec pool's planning runs, so that an
 # edit of it runs no pool again; look.bzl, which gives any package
@@ -27,7 +27,7 @@ package(
 # the runner's code and walked by `spec_fields`, written by the plots'
 # package's writers; and of a query of the bias point, each simulation's
 # capture, its terms and its listing's devices joined to the schematic by
-# `sim_capture`, which the verification view reads too (proposals/looks.md,
+# `sim_capture`, which the verification view reads too (proposals/done/looks.md,
 # step 6); and of an activity's query, its calls and its terms by what the
 # electromigration pool's first round publishes of its entries, which names
 # no planner of a PDK's (step 7). It links the runner's crate, which no
@@ -131,7 +131,7 @@ py_library(
 )
 
 # A look's tables as PyArrow tables, for a project's own Python targets and
-# the scripts that a look's `<name>_python` runs (proposals/looks.md, step
+# the scripts that a look's `<name>_python` runs (proposals/done/looks.md, step
 # 5; docs/looks.md, "Reading the tables"). Public: `@ledare//ledare/spec/look:tables`.
 # The look's Python targets alone depend on PyArrow
 # (decisions/netlists_and_simulation.md, "A simulated series is an Arrow IPC

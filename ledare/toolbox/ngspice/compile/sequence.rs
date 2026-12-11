@@ -4,7 +4,7 @@
 //! The sequence of a session's deck's analyses, as the deck runs them, which
 //! its request states (request.proto, `SessionRequest.analyses` and
 //! `captures`) and to which the solve program binds ngspice's statements,
-//! command by command (proposals/looks.md, "What the solve program writes").
+//! command by command (proposals/done/looks.md, "What the solve program writes").
 //! A request lists its plots' files, which isn't the order that its deck runs
 //! in: a deck runs seed by seed, a merged one runs its members within each
 //! part that they share, and a noise analysis writes two files. So the

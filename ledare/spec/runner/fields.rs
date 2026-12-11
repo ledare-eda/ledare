@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! A walk of a decoded result's fields by its descriptor (proposals/looks.md,
+//! A walk of a decoded result's fields by its descriptor (proposals/done/looks.md,
 //! step 4; "How the code is laid out"): each field that its message
 //! declares, down to its leaves, with its path as a spec writes it, its kind,
 //! its value and whether it is set. It reads a message that the runner's

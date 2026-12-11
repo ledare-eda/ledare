@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Lumiary AB
 // SPDX-License-Identifier: GPL-3.0-only
 
-//! An activity's query's rows (proposals/looks.md, step 7; "The tables"), of
+//! An activity's query's rows (proposals/done/looks.md, step 7; "The tables"), of
 //! the electromigration pool, which simulates each activity once at each
 //! condition of the block's use, of the schematic-level circuit:
 //!
@@ -14,7 +14,7 @@
 //!   reads of it is in its report. Its status is `measured`, or, where its
 //!   stored entry's session records an analysis of it as failed, `aborted`
 //!   or `failed after`, with ngspice's words and the log's tail
-//!   (proposals/looks.md, step 11).
+//!   (proposals/done/looks.md, step 11).
 //! - **Its plots are its stored entry's**, found by the entry's invocation in
 //!   the pool's plan, `bench/<k>`, so that the conditions that share a
 //!   stored entry share its plot, and within a query name one file of it
@@ -27,7 +27,7 @@
 //!   and of the bias point by the same, in its capture
 //!   (`Reading::captured`).
 //! - **A computed column is evaluated over the stored entry's plot's rows**,
-//!   or over its capture's one row (columns.rs; proposals/looks.md, step
+//!   or over its capture's one row (columns.rs; proposals/done/looks.md, step
 //!   13), at the condition that the entry simulated, its call's
 //!   `simulated_*`; an activity's plot is a transient's, which holds no
 //!   complex value.
@@ -106,7 +106,7 @@ pub(super) fn rows<'c>(
         calls.push(row);
         // A capture has no axis, so a query of the bias point is exported
         // whole and its window isn't evaluated, as a test's query's isn't
-        // (proposals/looks.md, step 13).
+        // (proposals/done/looks.md, step 13).
         let window = if query.keep_bias_point {
             None
         } else {
