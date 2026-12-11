@@ -404,7 +404,8 @@ ledare_look(
 - **Its circuit has no parasitics.** It is the block's devices and their
   connections as its schematic or its layout's circuit gives them, never the
   extracted netlist: `postlayout` changes nothing of an activity's query, and
-  its calls' `netlist` is `schematic`.
+  its calls' `netlist` is `schematic`. A look whose queries are all activities'
+  refuses `postlayout = True`, which would change none of them.
 
 - **It reads more than a test's.** Sign-off places the block's devices flat in
   the activity's testbench and meters each terminal with a source of 0 V, so
