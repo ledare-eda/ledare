@@ -36,6 +36,7 @@ from ledare.layout.cell import (
     G13Outcome,
     GapsAlikeStatement,
     Instance,
+    PassiveUnitRecord,
     Pin,
     RelaxationStatement,
     Shape,
@@ -1711,6 +1712,26 @@ class ProtoTest(unittest.TestCase):
         )
         made = from_library(cell.library("sky130A"))
         self.assertEqual(made.abutting, {"top", "right"})
+        self.assertEqual(made.library("sky130A"), cell.library("sky130A"))
+
+    def test_passives_round_trip(self) -> None:
+        """A cell records each strip and plate that it draws, with its
+        device, in its order, and its library gives them back; a cell that
+        draws none records none."""
+        self.assertFalse(_leaf("plain").proto().geometry.passives)
+        cell = Cell("passive")
+        cell.add("m1", Rect(0, 0, 10, 10), "y")
+        cell.passives = [
+            PassiveUnitRecord("R1", Rect(0, 0, 350, 5000)),
+            PassiveUnitRecord("C1", Rect(-6000, -1, 0, 4000)),
+        ]
+        cell.freeze()
+        self.assertEqual(
+            [(u.device, Rect.of(u.rect)) for u in cell.proto().geometry.passives],
+            [("R1", Rect(0, 0, 350, 5000)), ("C1", Rect(-6000, -1, 0, 4000))],
+        )
+        made = from_library(cell.library("sky130A"))
+        self.assertEqual(made.passives, cell.passives)
         self.assertEqual(made.library("sky130A"), cell.library("sky130A"))
 
     def test_strips_round_trip_through_a_placing_cell(self) -> None:

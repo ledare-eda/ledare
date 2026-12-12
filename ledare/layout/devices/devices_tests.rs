@@ -1841,6 +1841,7 @@ mod mirrored_cases {
             turnable: false,
             clearance: 0,
             sized: Vec::new(),
+            units: Vec::new(),
         }
     }
 

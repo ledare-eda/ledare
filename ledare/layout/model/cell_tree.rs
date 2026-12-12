@@ -534,7 +534,8 @@ fn named(named: &NamedCut) -> Result<Rect, Refusal> {
 /// refused them, in its order: a dummy that isn't a MOSFET, a turned
 /// device's plate, an edge of no side, then the rectangles of the G13
 /// lines, the guard rings, the tap rows, the transistor rows, the G13 and
-/// end-pad outcomes, the named cuts and the sized cuts, then each subcell's
+/// end-pad outcomes, the named cuts, the sized cuts and the strips and
+/// plates (`passives`), then each subcell's
 /// scope, its transform, its box and its records' rectangles, as
 /// `_scope_record` read them. The other records read nothing that the Python refused.
 fn records(name: &str, geometry: &Geometry) -> Result<(), Refusal> {
@@ -589,6 +590,9 @@ fn records(name: &str, geometry: &Geometry) -> Result<(), Refusal> {
     }
     for cut in &geometry.sized_cuts {
         shape_rect(cut.cut.as_option())?;
+    }
+    for unit in &geometry.passives {
+        rect_of(unit.rect.as_option())?;
     }
     for scope in &geometry.subcells {
         Transform::checked(scope.x, scope.y, i64::from(scope.rotation), scope.mirror)

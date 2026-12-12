@@ -414,6 +414,7 @@ _CHECK_SCRIPTS = [
             "//ledare/quantity",
             "//ledare/schematic",
             "//ledare/schematic/procedural:testing",
+            "//ledare/signoff:passive_units",
             "//ledare/toolbox/drc:drc_check",
             "//ledare/toolbox/lvs:lvs_check",
             "//ledare/toolbox/ngspice/compile:subcircuits",

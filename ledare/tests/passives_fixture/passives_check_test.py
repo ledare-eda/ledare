@@ -40,7 +40,7 @@ from ledare.layout import (
 )
 from ledare.layout.cell import Cell
 from ledare.layout.drawers import diagram_drawer, script_drawer
-from ledare.layout.geometry import Rect
+from ledare.layout.geometry import Rect, Transform
 from ledare.layout.stick import diagram
 from ledare.layout.tech import Tech
 from ledare.parameters_pb2 import NoParameters
@@ -50,6 +50,7 @@ from ledare.pdk import testing as pdk_testing
 from ledare.quantity.quantity import value_in
 from ledare.schematic.procedural.testing import schematic_script
 from ledare.schematic.schematic import Block, Generator
+from ledare.signoff import passive_units
 from ledare.tests.passives_fixture import testing as passives
 from ledare.tests.passives_fixture.passives_fixture_pb2 import PlatedParameters
 from ledare.toolbox.drc import drc_check
@@ -102,6 +103,24 @@ _HEAD_BOUNDS = {
 }
 
 
+def _recorded(cell: Cell) -> list[tuple[str, Rect]]:
+    """Each strip and plate that `cell` and the cells placed in it record
+    (`Cell.passives`), with its device by its path, where it stands in
+    `cell`, sorted."""
+    found: list[tuple[str, Rect]] = []
+
+    def walk(inside: Cell, path: str, transform: Transform) -> None:
+        for unit in inside.passives:
+            device = f"{path}/{unit.device}" if path else unit.device
+            found.append((device, transform.rect(unit.rect)))
+        for instance in inside.instances:
+            at = f"{path}/{instance.name}" if path else instance.name
+            walk(instance.cell, at, instance.transform.then(transform))
+
+    walk(cell, "", Transform())
+    return sorted(found, key=lambda u: (u[0], u[1].x0, u[1].y0, u[1].x1, u[1].y1))
+
+
 def _sizes(line: str) -> dict[str, float]:
     """The numbers of a netlist's line's parameters, by name, as the grammar
     reads them (`cards.number`), each with its SI prefix ("4p",
@@ -152,8 +171,19 @@ class PassivesCheckTest(unittest.TestCase):
         )
 
     def _verify(self, name: str, block: Block, cell: Cell) -> Path:
-        """Checks that `cell`, the layout of `block`, passes DRC and LVS.
-        Returns the GDS."""
+        """Checks that `cell`, the layout of `block`, records each strip
+        and plate that it draws with the device that the sign-off's
+        recognition finds of it by its nets (`passive_units`), each once, and
+        passes DRC and LVS. Returns the GDS."""
+        found = passive_units.units(cell, block.package, self.pdk.descriptor.layout)
+        self.assertEqual(
+            _recorded(cell),
+            sorted(
+                ((u.name, u.body) for u in found if not u.dummy),
+                key=lambda u: (u[0], u[1].x0, u[1].y0, u[1].x1, u[1].y1),
+            ),
+            name,
+        )
         directory = self.outputs / name
         directory.mkdir(parents=True)
         path = directory / f"{name}.gds"

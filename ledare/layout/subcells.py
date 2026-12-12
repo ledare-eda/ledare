@@ -45,6 +45,9 @@ record of a drawing takes it, never by where it stands or how it is named:
   and the extraction read (layout/devices/turned.rs); each united with the
   placer's record of its device, turn and mirror, as a capacitor drawn in
   part stands in several drawings;
+- each strip and top plate that its drawing records with its device
+  (`Cell.passives`), where it stood, among the placer's, as the placer's
+  own drawing records its own;
 - in its scope (`SubcellScope`), in its frame: its records of rows, taps and
   rings, its statements of the rows' least figures and gaps alike, and its
   statements of single cuts, end pads, least widths and unrelated
@@ -72,6 +75,7 @@ from ledare.layout.cell import (
     Instance,
     NoMatchedEnclosuresStatement,
     PartialSameMetalStatement,
+    PassiveUnitRecord,
     Shape,
     SubcellScope,
     TurnedDeviceRecord,
@@ -185,6 +189,7 @@ class _Records:
     them."""
 
     turned: list[TurnedDeviceRecord]
+    passives: list[PassiveUnitRecord]
     g13_lines: list[G13Line]
     g13_outcomes: list[G13Outcome]
     end_pad_outcomes: list[EndPadOutcome]
@@ -200,6 +205,7 @@ class _Records:
         no_matched_enclosures = list(cell.no_matched_enclosures)
         return _Records(
             turned=list(cell.turned),
+            passives=list(cell.passives),
             g13_lines=list(cell.g13_lines),
             g13_outcomes=list(cell.g13_outcomes),
             end_pad_outcomes=end_pad_outcomes,
@@ -238,6 +244,9 @@ class _Records:
                 for turned in (_turned(r, t) for r in sub.turned)
                 if cell.subcell or turned.rotation % 180
             ],
+        )
+        self.passives.extend(
+            [PassiveUnitRecord(u.device, t.rect(u.rect)) for u in sub.passives]
         )
         # A G13 finding's line keeps the drawing that drew it, as a shape
         # does, so that two drawings' findings at one line stay two.
@@ -310,6 +319,7 @@ class _Records:
         """The records stored in `cell`, each its list, which the
         additions then extend."""
         cell.turned = self.turned
+        cell.passives = self.passives
         cell.g13_lines = self.g13_lines
         cell.g13_outcomes = self.g13_outcomes
         cell.end_pad_outcomes = self.end_pad_outcomes

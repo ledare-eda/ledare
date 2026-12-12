@@ -231,6 +231,18 @@ class TurnedDeviceRecord:
 
 
 @dataclass(frozen=True)
+class PassiveUnitRecord:
+    """A strip of a PDK resistor or a top plate of a MIM capacitor that the
+    cell draws, as it records it (cell.proto's `PassiveUnit`): its device,
+    by its name in the cell's module, and its rectangle in the cell's
+    frame, which a post-layout reader gives an extracted card its device
+    by."""
+
+    device: str
+    rect: Rect
+
+
+@dataclass(frozen=True)
 class DrawnUnitsRecord:
     """The top plates that a subcell's finished drawing draws of capacitors
     that a plate can't tell apart, as its cell records them (cell.proto's
@@ -452,6 +464,9 @@ class Cell(CellBase):
         self.end_pad_outcomes: list[EndPadOutcome] = []
         self.named_cuts: list[NamedCut] = []
         self.sized_cuts: list[SizedCut] = []
+        # Each strip and top plate that the cell's drawing draws, with its
+        # device (see cell.proto).
+        self.passives: list[PassiveUnitRecord] = []
         # For external cells: their GDS and the name of the cell in it.
         self.external: tuple[bytes, str] | None = None
         # Whether it is a subcell's cell, of its placer's stick diagram
@@ -597,6 +612,8 @@ class Cell(CellBase):
                 head=named.head,
             )
         geometry.sized_cuts.extend(_sized_proto(s) for s in self.sized_cuts)
+        for unit in self.passives:
+            geometry.passives.add(device=unit.device, rect=unit.rect.proto())
         geometry.subcells.extend(_scope_proto(scope) for scope in self.subcells)
         geometry.subcell = self.subcell
         return geometry.SerializeToString(deterministic=True)
@@ -700,6 +717,9 @@ class Cell(CellBase):
             for named in geometry.named_cuts
         ]
         self.sized_cuts = [_sized_record(s) for s in geometry.sized_cuts]
+        self.passives = [
+            PassiveUnitRecord(u.device, Rect.of(u.rect)) for u in geometry.passives
+        ]
         self.subcells = [_scope_record(s) for s in geometry.subcells]
         self.subcell = geometry.subcell
 
