@@ -868,7 +868,30 @@ fn curves_json(
                     values
                 );
             }
-            out.push_str("]}");
+            out.push(']');
+            // Its readings' bindings, by which the roles name what each
+            // reads (`ReadingCurve`).
+            if !analysis.readings.is_empty() {
+                out.push_str(",\"r\":[");
+                for (k, reading) in analysis.readings.iter().enumerate() {
+                    if k > 0 {
+                        out.push(',');
+                    }
+                    let nodes: Vec<String> = reading.nodes.iter().map(|node| js(node)).collect();
+                    let weights: Vec<String> =
+                        reading.weights.iter().map(|weight| num(*weight)).collect();
+                    let _ = write!(
+                        out,
+                        "[{},{},[{}],[{}]]",
+                        js(&reading.vector),
+                        js(&reading.mean),
+                        nodes.join(","),
+                        weights.join(",")
+                    );
+                }
+                out.push(']');
+            }
+            out.push('}');
         }
         out.push_str("]}");
     }

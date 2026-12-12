@@ -90,13 +90,17 @@ function readNets(row) {
     const m = data.measurements[instance];
     if (!m) continue;
     const ports = (data.fixtures[m.fixture] || {}).p || {};
-    for (const [, binds, names] of m.roles)
-      for (const name of names) {
+    for (const [, binds, names, on] of m.roles)
+      names.forEach((name, k) => {
         if (binds === "net")
           for (const port of ports[name] || []) found.add(port.toLowerCase());
+        // A probe of a device's terminal or an instance's pin reads the
+        // net that it is on (`on`).
+        else if (binds === "probe" && on && on[k])
+          found.add(on[k].toLowerCase());
         else if (binds === "probe" && name.indexOf("/") > 0)
           found.add(name.split("/").slice(1).join(".").toLowerCase());
-      }
+      });
   }
   return found;
 }

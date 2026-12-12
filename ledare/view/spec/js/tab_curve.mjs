@@ -908,16 +908,37 @@ function spelledOf(label) {
 // The vectors that a measurement's roles name, as their labels in its plots
 // spell them (`spelledOf`): a net's voltage, `v(out)`; a voltage source's
 // current, `i(VIN)`; a probe's voltage, of its path as the role spells it,
-// its parts joined by a `/` as a label's are, `v(DUT/mid)` of `DUT/mid`.
-function roleVectors(instance) {
+// its parts joined by a `/` as a label's are, `v(DUT/mid)` of `DUT/mid`; and
+// of a probe that reads a device's terminal or an instance's pin, the
+// view's own series of its mean, `v(DUT/M1.g)`, and the nodes that its
+// binding in `analysis` names (`ReadingCurve`, `analysis.r`), whose mean it
+// is (proposals/names_and_terminals.md, step 5).
+function roleVectors(instance, analysis) {
   const found = [];
   for (const [, binds, names] of (data.measurements[instance] || {}).roles ||
     []) {
     for (const name of names) {
-      found.push((binds === "source" ? "i(" : "v(") + name + ")");
+      const label = (
+        (binds === "source" ? "i(" : "v(") +
+        name +
+        ")"
+      ).toLowerCase();
+      found.push(label);
+      for (const [vector, , nodes] of (analysis && analysis.r) || [])
+        if (spelledOf(vector) === label)
+          for (const node of nodes) if (node) found.push(spelledOf(node));
     }
   }
-  return found.map((label) => label.toLowerCase());
+  return found;
+}
+
+// The mean that `vector` is, in words, where it is a reading's own series in
+// one of `shown`'s analyses (`analysis.r`): `mean of 2 fingers`; else "".
+function meanOf(shown, vector) {
+  for (const { analysis } of shown)
+    for (const [read, mean] of analysis.r || [])
+      if (read === vector) return mean;
+  return "";
 }
 
 // One panel of a curve, on its analysis's sweep: the chosen condition's,
@@ -1056,19 +1077,21 @@ function curvesTab(row, pick) {
     );
     return box;
   }
-  // The vectors to choose among: the roles' first, then the plots' others;
+  // The vectors to choose among: the roles' first, in the roles' order, a
+  // reading's mean before the nodes that it reads, then the plots' others;
   // of a noise analysis its output's density, whichever its plot holds
   // first.
   const vectors = [];
   const own = [];
   for (const { measure, analysis } of shown) {
-    const named = roleVectors(row.measures[measure][0]);
+    const named = roleVectors(row.measures[measure][0], analysis);
     if (analysis.k === "noise") named.unshift("output_noise_spectrum");
-    for (const series of analysis.s) {
-      const vector = series[0];
-      if (named.indexOf(spelledOf(vector)) >= 0 && own.indexOf(vector) < 0)
-        own.push(vector);
-    }
+    for (const name of named)
+      for (const series of analysis.s) {
+        const vector = series[0];
+        if (spelledOf(vector) === name && own.indexOf(vector) < 0)
+          own.push(vector);
+      }
   }
   for (const { analysis } of shown)
     for (const series of analysis.s)
@@ -1094,7 +1117,7 @@ function curvesTab(row, pick) {
                   el(
                     "option",
                     { value: v, selected: v === chosen ? "" : null },
-                    v,
+                    meanOf(shown, v) ? v + ", " + meanOf(shown, v) : v,
                   ),
                 ),
               )
@@ -1160,7 +1183,11 @@ function curvesTab(row, pick) {
       el(
         "h4",
         {},
-        chosen + ", " + analysis.t,
+        (meanOf(shown, chosen)
+          ? chosen + ", " + meanOf(shown, chosen)
+          : chosen) +
+          ", " +
+          analysis.t,
         shown.length > 1 ? el("span", { class: "dim" }, " · " + measure) : null,
       ),
     );

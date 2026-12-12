@@ -935,6 +935,25 @@ fn call_embedded_size(call: &proto::CallCurves) -> usize {
             + crate::html::json_string(&crate::display::unit(&analysis.x_unit)).len()
             + u32_len(analysis.axis)
             + 36;
+        // ,"r":[[<vector>,<mean>,[<nodes>],[<weights>]],...]
+        if !analysis.readings.is_empty() {
+            bytes += 6;
+            for reading in &analysis.readings {
+                bytes += crate::html::json_string(&reading.vector).len()
+                    + crate::html::json_string(&reading.mean).len()
+                    + reading
+                        .nodes
+                        .iter()
+                        .map(|node| crate::html::json_string(node).len() + 1)
+                        .sum::<usize>()
+                    + reading
+                        .weights
+                        .iter()
+                        .map(|weight| num_len(*weight) + 1)
+                        .sum::<usize>()
+                    + 10;
+            }
+        }
         for series in &analysis.series {
             // [<vector>,<unit>,<part>,<values>],
             let values = match &series.values {
@@ -1106,12 +1125,21 @@ fn call_curves(
             );
             continue;
         }
+        // Its readings of a voltage at a terminal or a pin, by their
+        // bindings, whose means its curves show.
+        let reads = match reads_of(simulated) {
+            Ok(reads) => reads,
+            Err(why) => {
+                found.error = why;
+                continue;
+            }
+        };
         // Each analysis's plot opened as it is reached: one that doesn't
         // read is its call's sentence, and the others' curves are kept; a
         // file of no plot gives no curve, as a raw file of none.
         for (analysis, file) in analyses.iter().zip(files) {
             match session.plot(file) {
-                Ok(Some(Opened::Plot(plot))) => match curves_of(analysis, &plot, axes) {
+                Ok(Some(Opened::Plot(plot))) => match curves_of(analysis, &plot, axes, &reads) {
                     Ok(curves) => found.analyses.extend(curves),
                     Err(why) => found.error = why,
                 },
@@ -1296,12 +1324,90 @@ fn values_of(plot: &Waveforms, index: usize) -> Result<Copied, String> {
     })
 }
 
+/// A simulation's reading of a voltage at a device's terminal or an
+/// instance's pin, as its curve shows it: the label of its path's voltage,
+/// the mean that it is in words, and each node's vector's label, none of the
+/// testbench's ground, with its weight, in their order.
+pub(crate) struct Read {
+    pub vector: String,
+    pub mean: String,
+    pub terms: Vec<(Option<String>, f64)>,
+}
+
+/// The readings of `simulated`, by their bindings' labels (`stages::Labels`),
+/// each with its path's voltage's label; or why its bindings don't give them.
+fn reads_of(simulated: &Simulated) -> Result<Vec<Read>, String> {
+    let labels = stages::Labels::of(simulated)?;
+    labels
+        .readings()
+        .iter()
+        .map(|(path, reading)| {
+            let parts = circuit_references::Reference::split(path).parts();
+            Ok(Read {
+                vector: sim_label::label("voltage", &parts).map_err(|error| error.to_string())?,
+                mean: reading.mean.clone(),
+                terms: reading.terms.clone(),
+            })
+        })
+        .collect()
+}
+
+/// The values of `read`, a reading, of `plot`: the weighted sum of its
+/// nodes' vectors, each part apart, in their order, a node of the ground's
+/// adding nothing; a reading of the ground alone zeros of `points` points.
+fn read_of(plot: &Waveforms, read: &Read, points: usize) -> Result<Copied, String> {
+    let mut real: Option<Vec<f64>> = None;
+    let mut complex: Option<Vec<(f64, f64)>> = None;
+    for (label, weight) in &read.terms {
+        let Some(label) = label else {
+            continue;
+        };
+        let index = plot.last(label).ok_or_else(|| {
+            format!(
+                "the plot has no vector {label} of the reading {}",
+                read.vector
+            )
+        })?;
+        match values_of(plot, index)? {
+            Copied::Real(values) => {
+                let part: Vec<f64> = values.iter().map(|value| weight * value).collect();
+                real = Some(match real {
+                    None => part,
+                    Some(sum) => sum.iter().zip(&part).map(|(a, b)| a + b).collect(),
+                });
+            }
+            Copied::Complex(values) => {
+                let part: Vec<(f64, f64)> = values
+                    .iter()
+                    .map(|(re, im)| (weight * re, weight * im))
+                    .collect();
+                complex = Some(match complex {
+                    None => part,
+                    Some(sum) => sum
+                        .iter()
+                        .zip(&part)
+                        .map(|(a, b)| (a.0 + b.0, a.1 + b.1))
+                        .collect(),
+                });
+            }
+        }
+    }
+    Ok(match (complex, real) {
+        (Some(values), _) => Copied::Complex(values),
+        (None, Some(values)) => Copied::Real(values),
+        (None, None) => Copied::Real(vec![0.0; points]),
+    })
+}
+
 /// The curves of `analysis`'s plot, `plot`: of each vector after its first
-/// by its position, its first the x axis.
+/// by its position, its first the x axis; and of each of `reads`, its
+/// simulation's readings, its own series, the weighted mean of its nodes'
+/// vectors, under its path's label, and its binding.
 fn curves_of(
     analysis: &compile::Analysis,
     plot: &Waveforms,
     axes: &mut Axes,
+    reads: &[Read],
 ) -> Result<Vec<proto::AnalysisCurve>, String> {
     let mut out = Vec::new();
     let Some((kind, title)) = kind_of(analysis) else {
@@ -1379,6 +1485,47 @@ fn curves_of(
             }
         }
     }
+    // Each reading's own series, the weighted mean of its nodes, beside
+    // the plot's; none of a noise analysis's plot, which holds no node.
+    let mut readings = Vec::new();
+    if kind != "noise" {
+        for read in reads {
+            match read_of(plot, read, x.len())? {
+                Copied::Complex(values) => {
+                    let db: Vec<f64> = values
+                        .iter()
+                        .map(|(re, im)| 20.0 * re.hypot(*im).max(1e-30).log10())
+                        .collect();
+                    columns.push((read.vector.clone(), "dBV".into(), "db".into(), db, false));
+                    columns.push((
+                        read.vector.clone(),
+                        "°".into(),
+                        "phase".into(),
+                        unwrapped(&values),
+                        false,
+                    ));
+                }
+                Copied::Real(values) => {
+                    columns.push((
+                        read.vector.clone(),
+                        "V".into(),
+                        String::new(),
+                        values,
+                        false,
+                    ));
+                }
+            }
+            readings.push(proto::ReadingCurve {
+                vector: read.vector.clone(),
+                mean: read.mean.clone(),
+                nodes: (read.terms.iter())
+                    .map(|(label, _)| label.clone().unwrap_or_default())
+                    .collect(),
+                weights: read.terms.iter().map(|(_, weight)| *weight).collect(),
+                ..Default::default()
+            });
+        }
+    }
     let all: Vec<Vec<f64>> = columns.iter().map(|c| c.3.clone()).collect();
     let points = kept(&all, x.len(), MOST_POINTS);
     let pick = |values: &[f64]| points.iter().map(|&i| values[i]).collect::<Vec<f64>>();
@@ -1395,6 +1542,7 @@ fn curves_of(
                 series(vector, unit, part, &pick(values), *exact)
             })
             .collect(),
+        readings,
         ..Default::default()
     });
     Ok(out)
