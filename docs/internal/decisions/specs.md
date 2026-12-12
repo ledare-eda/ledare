@@ -7242,7 +7242,10 @@ tables_tests.rs, calls_tests.rs, activities_tests.rs and tests.rs, and the
 format's look_tests.rs; ledare/tests/look_test's `nand2`, whose activity's
 queries read MNA's drain and MNB's source, on `mid`, the net's vector to the
 bit, and MNA's source, on the ground, 0 V, of a transient and of a capture
-(`activity_test`); and framework_tests/private/looks's `read` and
+(`activity_test`); framework_tests/private/looks's `grounded`, whose query of
+Buffer's activity reads the first inverter's output and the second's input, on
+mid, mid's vector to the bit, and the first's `vss`, a child's pin on the
+ground, 0 V (`grounded_test`); and framework_tests/private/looks's `read` and
 `read_extracted`, the resistor preamplifier's `recovery` read at its tail
 source's drain and gate, and metered at its drain, whose meter carries the nodes
 that the drain's reading reads up to the testbench, its net's vector to the bit

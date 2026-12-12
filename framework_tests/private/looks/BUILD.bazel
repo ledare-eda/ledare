@@ -362,6 +362,42 @@ py_test(
     deps = ["//ledare/spec/look:dumped"],
 )
 
+# A look of the buffer's activity read at its inverters' pins
+# (proposals/names_and_terminals.md, step 5, "In a look"; proposals/done/looks.md,
+# step 7), on gf180mcuD, out of its electromigration pool, which the buffer's
+# sign-off builds in `//...`: the first inverter's output and the second's
+# input, on mid, and the first's `vss`, a child's pin on the testbench's
+# ground.
+ledare_look(
+    name = "grounded",
+    src = "grounded.look",
+    block = "//blocks/buffer",
+    pdk = "gf180mcuD",
+    reads = ["electromigration"],
+)
+
+# Each pin on mid reads mid to the bit, and the pin on the ground 0 V. Not
+# `manual`: the tables read the buffer's electromigration pool, which its
+# sign-off builds in `//...`, so it adds no simulation to a wildcard. Seconds
+# once the pool is built.
+py_test(
+    name = "grounded_test",
+    size = "small",
+    srcs = ["grounded_test.py"],
+    args = [
+        "$(rlocationpath :grounded)",
+        "$(rlocationpath //ledare/sim/waveforms:table_dump)",
+        "$(rlocationpath //ledare/sim/waveforms:waveforms_dump)",
+    ],
+    data = [
+        ":grounded",
+        "//ledare/sim/waveforms:table_dump",
+        "//ledare/sim/waveforms:waveforms_dump",
+    ],
+    python_version = PYTHON_VERSION,
+    deps = ["//ledare/spec/look:dumped"],
+)
+
 # A look's `v` of a device's terminal (proposals/names_and_terminals.md, step
 # 5, "In a look"): the resistor preamplifier's `recovery` measure at its
 # nominal condition on sky130A, read at its tail source's drain, `DUT/M0.d`, on
