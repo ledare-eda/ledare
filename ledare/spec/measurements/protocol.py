@@ -20,7 +20,7 @@ import numbers
 import operator
 import os
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import TypeVar
 
 from google.protobuf import symbol_database
@@ -302,16 +302,28 @@ def _analysis_proto(analysis: Analysis) -> compile_pb2.Analysis:
     )
 
 
-def simulation_proto(simulation: object) -> compile_pb2.Simulation:
+def simulation_proto(
+    simulation: object, readings: Collection[str] = frozenset()
+) -> compile_pb2.Simulation:
     """`simulation`, taken as `taken` takes it, as a plan message
     (`compile.proto`'s `Simulation`), ready to cross the process boundary
-    to the deck compiler."""
+    to the deck compiler: each of its probes whose path `readings` holds, a
+    device's terminal or an instance's pin that its fixture's view reads a
+    voltage at (`FixtureView.Probe.reading`), among the simulation's
+    readings (`Simulation.readings`), each once, in their order, and each
+    other among its probes, the nets (proposals/names_and_terminals.md,
+    step 5)."""
     checked = taken(simulation)
     if not checked.analyses:
         raise ProtocolError("a simulation needs at least one analysis")
+    read: list[str] = []
+    for probe in checked.probes:
+        if probe in readings and probe not in read:
+            read.append(probe)
     return compile_pb2.Simulation(
         analyses=[_analysis_proto(analysis) for analysis in checked.analyses],
-        probes=checked.probes,
+        probes=[probe for probe in checked.probes if probe not in readings],
+        readings=read,
         drives=[
             compile_pb2.Drive(source=found.source, value=found.value)
             for found in checked.drives
@@ -320,12 +332,15 @@ def simulation_proto(simulation: object) -> compile_pb2.Simulation:
     )
 
 
-def planned_proto(simulations: Sequence[object]) -> protocol_pb2.Planned:
+def planned_proto(
+    simulations: Sequence[object], readings: Collection[str] = frozenset()
+) -> protocol_pb2.Planned:
     """`simulations`, one stage of a call's, each taken as `taken` takes it,
-    as the plan messages of a `Planned` (`simulation_proto`) with their
-    names (`Planned.names`): none where no simulation is named, else one
-    each, empty where one isn't. Raises ProtocolError as `simulation_proto`
-    does, and where two simulations have one name."""
+    as the plan messages of a `Planned` (`simulation_proto`), each probe
+    whose path `readings` holds among its readings, with their names
+    (`Planned.names`): none where no simulation is named, else one each,
+    empty where one isn't. Raises ProtocolError as `simulation_proto` does,
+    and where two simulations have one name."""
     checked = [taken(simulation) for simulation in simulations]
     seen: set[str] = set()
     for found in checked:
@@ -335,7 +350,7 @@ def planned_proto(simulations: Sequence[object]) -> protocol_pb2.Planned:
             raise ProtocolError(f"two simulations of a stage are named {found.name!r}")
         seen.add(found.name)
     planned = protocol_pb2.Planned(
-        plans=[simulation_proto(simulation) for simulation in checked]
+        plans=[simulation_proto(simulation, readings) for simulation in checked]
     )
     if seen:
         planned.names.extend(found.name or "" for found in checked)

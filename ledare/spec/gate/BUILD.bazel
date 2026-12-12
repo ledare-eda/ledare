@@ -74,6 +74,9 @@ rust_library(
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim:vector_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
+        # A reading's walk of its fixture, a terminal's by its units and a
+        # pin's by its points' weights (`held::meant_bindings`).
+        "//ledare/sim/compile:reading",
         "//ledare/sim/compile:session_buffa_proto",
         # A probe's walk of its fixture, as the runner before step 6 walked
         # it to name the vector that it read (`held::meant_bindings`).

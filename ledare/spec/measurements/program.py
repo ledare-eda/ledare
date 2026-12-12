@@ -105,12 +105,15 @@ def _simulations(
     measurement_type: MeasurementType[Any, Any],
     plan: Plan,
     search: bool,
+    fixture: Fixture,
 ) -> protocol_pb2.Planned:
     """What a plan or an advance gave, written as plan messages without
     compiling any deck: a search's `Step`, or a type's simulations. Each
     simulation, with its name, and the state are taken at once
     (`planned_proto`, `state_proto`), so that nothing that the type holds
-    or calls changes the plan."""
+    or calls changes the plan; each probe that `fixture` reads a voltage at,
+    a device's terminal or an instance's pin (`Fixture.readings`), among
+    its simulation's readings."""
     if type(plan) is Step:
         if not search:
             raise ProtocolError(
@@ -126,7 +129,7 @@ def _simulations(
             )
         given = plan if isinstance(plan, tuple) else (plan,)
         state = None
-    found = planned_proto(given)
+    found = planned_proto(given, fixture.readings)
     if not found.plans:
         raise ProtocolError("a stage must plan simulations")
     if state is not None:
@@ -280,7 +283,9 @@ def _respond(
         match request.WhichOneof("call"):
             case "plan":
                 plan = measurement_type.plan(parameters, fixture)
-                response.planned.CopyFrom(_simulations(measurement_type, plan, search))
+                response.planned.CopyFrom(
+                    _simulations(measurement_type, plan, search, fixture)
+                )
             case "advance":
                 if not isinstance(measurement_type, Search):
                     raise ProtocolError(f"{name} is no search, which alone advances")
@@ -306,7 +311,7 @@ def _respond(
                     )
                 else:
                     response.planned.CopyFrom(
-                        _simulations(measurement_type, step, search)
+                        _simulations(measurement_type, step, search, fixture)
                     )
             case "extract":
                 extract = request.extract

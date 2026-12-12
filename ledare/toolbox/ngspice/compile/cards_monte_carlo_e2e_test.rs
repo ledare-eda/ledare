@@ -1864,6 +1864,51 @@ fn an_extracted_mosfets_terminals_read_the_mean_of_their_fingers_nodes() {
                 }
                 read.push(sum);
             }
+            // The runner's decoder gives each reading as a probe of its
+            // path's instances and part's pin, its terms each its node's
+            // vector, none of the ground, with its weight.
+            // Each probe's instances, its part's pin, and of each term
+            // whether it names a vector, with its weight.
+            type Decoded = (Vec<String>, String, Vec<(bool, f64)>);
+            let decoded: Vec<Decoded> = analysis
+                .probes
+                .iter()
+                .map(|probe| {
+                    (
+                        probe.inside.clone(),
+                        probe.net.clone(),
+                        probe
+                            .terms
+                            .iter()
+                            .map(|term| (term.values.is_set(), term.weight))
+                            .collect(),
+                    )
+                })
+                .collect();
+            let dut = vec!["DUT".to_string()];
+            assert_eq!(
+                decoded,
+                vec![
+                    (
+                        dut.clone(),
+                        "MN.d".to_string(),
+                        vec![(true, 0.5), (true, 0.5)]
+                    ),
+                    (
+                        dut.clone(),
+                        "MN.g".to_string(),
+                        vec![(true, 0.5), (true, 0.5)]
+                    ),
+                    (
+                        dut.clone(),
+                        "MN.s".to_string(),
+                        vec![(false, 0.5), (false, 0.5)]
+                    ),
+                    (dut, "MP.g".to_string(), vec![(true, 1.0)]),
+                ],
+                "{}",
+                pdk.name()
+            );
             let y = analysis
                 .voltages
                 .iter()
