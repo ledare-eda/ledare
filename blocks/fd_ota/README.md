@@ -806,7 +806,7 @@ at their top edges (`align = "top"`), with **one subcell per frame**:
   `M16 | M16` (8 fingers per row on sky130A, matching each row of `M13 | M14`
   for LOD `SA`/`SB`, and 2 per row on gf180mcuD; `tail16_1` and `tail16_2`
   straddling `mid_tail16`, gates tied by `cmfb_p`), cross-coupled input quad
-  `M1/M2` (`dummies = 1`), and cross-coupled load quad `M3/M4` (`dummies = 1`),
+  `M1+M2` (`dummies = 1`), and cross-coupled load quad `M3+M4` (`dummies = 1`),
   all mirrored left to right about the frame's own axis (`|`). On sky130A,
   `load.fingers` is 4 (`2 µm` each) so each load's 12 fingers fall 6 to a place
   in `load1`/`load2`, leaving an even finger count per place with `vss` on both
@@ -832,7 +832,7 @@ at their top edges (`align = "top"`), with **one subcell per frame**:
   top `vss` track on `above_plate` (`m5` on gf180mcuD, `m4` on sky130A) shields
   the MIM top plates (`na`/`nb`) from the parent's output bus.
 - **`cmfb` (`cmfb_stage`)**: diode loads `M13 | M14`, common-centroid pair
-  `M11/M12` (`dummies = 1`), and tail `M15 | M15` about the frame's own axis. On
+  `M11+M12` (`dummies = 1`), and tail `M15 | M15` about the frame's own axis. On
   sky130A, where the CMFB loop's redesign doubled both, `M13 | M14` stand in two
   rows of 4 + 4 fingers facing one gate track and `M15 | M15` in two rows of 8
   facing the `nbias` gate track, so that the frame keeps its width.
@@ -869,8 +869,8 @@ For physical sign-off on both PDKs:
   `vdd_l`/`vdd_r` at `t_vdd_top` use `cuts = "two_y"` for DMF.5.
 - **Tap contact area (LU.7) and butted taps (LU.8, gf180mcuD):** `top_b`,
   `top_o`, and `well_o` use `contact_rows = 2`. Every transistor row whose outer
-  ends have source on body (`M8/M9`, `M10`, `M5`, `M16`, `M3/M4`, `M7a/M7b`,
-  `M6a/M6b`, `M13/M14`, `M15`) uses `butted = gf180`, with separating bulk tap
+  ends have source on body (`M8+M9`, `M10`, `M5`, `M16`, `M3+M4`, `M7a+M7b`,
+  `M6a+M6b`, `M13+M14`, `M15`) uses `butted = gf180`, with separating bulk tap
   rails (`well_b`/`substrate_b`, `mid_tail`, `mid_src12`/`mid_src34`, `mid_drv`,
   `well_c`) between neighbouring butted rows.
 
@@ -1149,7 +1149,7 @@ eight frames side by side aligned at one shared horizontal axis with
   tail rows.
 - **`loads` (`loads_stage`)**: 2D cross-coupled NMOS load quad `M3 M4` / `M4 M3`
   (`dummies = 1`) across the axis `vss` tie `tie_l`, separated from `input` so
-  both `M1/M2` and `M3/M4` keep `compact_placement` and `common_centroid`
+  both `M1+M2` and `M3+M4` keep `compact_placement` and `common_centroid`
   straddling the shared axis.
 - **`output` (`output_stage`)**: NMOS drivers `M6a`/`M6b` across the axis `vss`
   tie `tie_o`, flanked by PMOS sources `M7a` above and `M7b` below.
