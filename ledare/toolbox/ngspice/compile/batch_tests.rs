@@ -2778,6 +2778,43 @@ fn gate_case_dd1_instance_beside_d1_diode_on_both_pdks() {
     }
 }
 
+/// A simulation of both a reading and a meter that the fixture refuses
+/// reports the meter's refusal, as `compile_simulation` does (deck_tests.rs,
+/// `a_meters_refusal_is_reported_before_a_readings`).
+#[test]
+fn a_meters_refusal_is_reported_before_a_readings() {
+    let config = RealPdk::Gf180McuD.load_config();
+    let fixture = extracted_fixture(RealPdk::Gf180McuD, Some(1.0), "X1.MN1");
+    let simulation = Simulation {
+        analyses: vec![Analysis {
+            kind: Some(analysis::Kind::Op(Box::default())),
+            ..Default::default()
+        }],
+        meters: vec!["DUT/M9.d".to_string()],
+        readings: vec!["DUT/M8.g".to_string()],
+        ..Default::default()
+    };
+    let stage = StageSimulations {
+        fixtures: vec![fixture],
+        simulations: vec![StageSimulation {
+            invocation: "own/0/m/0".to_string(),
+            position: 0,
+            fixture: 0,
+            condition: MessageField::some(nominal_condition()),
+            simulation: MessageField::some(simulation),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let refused = compile_stage(&config, &stage, 0, None)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("M9") && !refused.contains("M8"),
+        "{refused}"
+    );
+}
+
 /// A look's saves (proposals/done/looks.md, step 9): a simulation that saves,
 /// beside its probe, a node that only the extracted netlist has, a piece of
 /// a wire, and its probe's node by another spelling, writes the deck of the

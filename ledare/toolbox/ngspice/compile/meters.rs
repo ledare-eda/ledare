@@ -39,6 +39,12 @@
 //! - **A node that a meter carries up** is the testbench's net of the
 //!   meter's positive side, and a probe or a look's save that names it as
 //!   the fixture is written keeps its name, bound to that net (`Meters`).
+//!   A reading of a voltage at a terminal reads each occurrence of the
+//!   terminal at its pin's node, so the metered pin itself is read at its own
+//!   node, the meter's negative side, and each other pin on the node that it
+//!   was on, as a probe of that node is, at the positive side
+//!   (`Meters::own`; proposals/names_and_terminals.md, "A terminal of several
+//!   units").
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -48,6 +54,7 @@ use circuit_rust_proto::ledare::{
     Connection, Device, Module, Package, SourceValue, VoltageSource, device, module,
 };
 use ledare_literals::quoted;
+use sim_compile_reading::{Occurrence, Unit};
 use sim_compile_terminal::MeteredKind;
 
 use crate::adapt::{ExtractedFixture, base_of, break_port, copied_with, moved, path_netlist};
@@ -65,17 +72,28 @@ pub struct Lifted {
     pub net: String,
 }
 
+/// A pin that a meter moves onto a node of its own: the instances from the
+/// testbench that reach the module that holds it, its edit there, and the
+/// testbench's net that its node is, the meter's negative side.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Own {
+    inside: Vec<String>,
+    edit: Edit,
+    net: String,
+}
+
 /// What a fixture's meters add to it: the testbench as written, on which
 /// probes and a look's saves are resolved; each terminal, in order, with
 /// the testbench's sources that meter its pins, in order; the testbench's
-/// nets that they add, none of the fixture's; and the nodes that they carry
-/// up as ports.
+/// nets that they add, none of the fixture's; the nodes that they carry up
+/// as ports; and each pin's own node.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Meters {
     pub written: Package,
     pub terms: Vec<(String, Vec<String>)>,
     pub added: Vec<String>,
     pub lifted: Vec<Lifted>,
+    pub own: Vec<Own>,
 }
 
 impl Meters {
@@ -105,6 +123,32 @@ impl Meters {
             .map(|found| found.net.as_str())
     }
 
+    /// The testbench's net of the node of its own that a meter moves
+    /// `occurrence`, a terminal's pin as the fixture is written, onto, the
+    /// meter's negative side, where a meter meters it; none of another pin,
+    /// which a reading reads at the node that it is on.
+    pub fn own(&self, occurrence: &Occurrence) -> Option<&str> {
+        self.own
+            .iter()
+            .find(|own| {
+                own.inside == occurrence.inside
+                    && match (&own.edit, &occurrence.unit) {
+                        (Edit::Card { at, position }, Unit::Card(card)) => {
+                            at == card && *position == occurrence.position
+                        }
+                        (
+                            Edit::Device { name, terminal },
+                            Unit::Device {
+                                name: device,
+                                terminal: read,
+                            },
+                        ) => name == device && *terminal == read.as_str(),
+                        _ => false,
+                    }
+            })
+            .map(|own| own.net.as_str())
+    }
+
     /// The testbench's net that the node whose voltage's vector is
     /// `vector`, as a deck of the fixture as written saves it, `v(xDUT.mid)`,
     /// is, where a meter carries it up.
@@ -130,7 +174,7 @@ fn written_vector(lifted: &Lifted) -> String {
 /// How a pin of a terminal is edited in the module that holds it: a
 /// schematic device's terminal, by its name, or a card's net, by the card's
 /// position among the module's cards and the net's among the card's.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Edit {
     Device {
         name: String,
@@ -497,6 +541,7 @@ pub fn metered(
         .map(|path| (path.clone(), Vec::new()))
         .collect();
     let mut positive: Vec<String> = Vec::with_capacity(lines.len());
+    let mut own: Vec<Own> = Vec::with_capacity(lines.len());
     let mut meters: Vec<Device> = Vec::with_capacity(lines.len());
     for (index, line) in lines.iter().enumerate() {
         let child = &line.at[..1];
@@ -505,6 +550,11 @@ pub fn metered(
         let node = nets.alloc(&line.base);
         netlist.nets.push(node.clone());
         added.push(node.clone());
+        own.push(Own {
+            inside: line.at.clone(),
+            edit: line.edit.clone(),
+            net: node.clone(),
+        });
         let instance = netlist
             .instances
             .iter_mut()
@@ -581,6 +631,7 @@ pub fn metered(
             terms,
             added,
             lifted,
+            own,
         },
     ))
 }

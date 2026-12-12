@@ -1906,12 +1906,13 @@ fn an_extracted_mosfets_terminals_read_the_mean_of_their_fingers_nodes() {
 /// are bound as the meter leaves them. On each PDK, the extracted inverter
 /// whose NMOS's second finger is swapped, its input at half its supply, the
 /// NMOS's gate metered and read, compiled and solved on the pinned ngspice:
-/// the gate's reading binds the gate wire's piece `a.n1`, which the meter
-/// carries up to the testbench, as the testbench's net that it is, at the
-/// input's voltage, and the PMOS's gate, on the same piece, reads the same
-/// vector; and the gate's meters carry no current at DC.
+/// each of the NMOS's gate fingers, on the gate wire's piece `a.n1` as the
+/// fixture is written, is bound to its own node, the meter's negative side;
+/// the PMOS's gate, on the same piece, to the testbench's net that the meter
+/// carries the piece up to, its positive side; each at the input's voltage,
+/// through the meters' 0 V; and the gate's meters carry no current at DC.
 #[test]
-fn a_reading_of_a_metered_terminal_binds_the_node_that_the_meter_carries_up() {
+fn a_reading_of_a_metered_terminal_binds_each_finger_at_its_meters_own_node() {
     for pdk in RealPdk::BOTH {
         let mut stage_sims = metered_inverter(pdk, swapped_inverter(pdk, false), &["DUT/MN.g"]);
         let readings: Vec<String> = ["DUT/MN.g", "DUT/MP.g"].map(String::from).to_vec();
@@ -1926,16 +1927,35 @@ fn a_reading_of_a_metered_terminal_binds_the_node_that_the_meter_carries_up() {
         let simulated = stages.simulated(0, 0).expect("simulated");
         let bindings = simulated.bindings;
         assert_eq!(bindings.readings.len(), readings.len(), "{}", pdk.name());
-        // Each of the gate's fingers' nodes, `a.n1` inside DUT as the
-        // fixture spells it, bound to the testbench's net that the meter
-        // carries it up to, a node of the testbench's own.
-        for reading in &bindings.readings {
-            for term in &reading.terms {
-                let node = term.node.as_option().expect("a node");
-                assert_eq!(node.name, ["DUT", "a.n1"], "{}", pdk.name());
-                assert_eq!(node.path.len(), 1, "{}: {:?}", pdk.name(), node.path);
-            }
-        }
+        // Each gate finger's node, `a.n1` inside DUT as the fixture spells
+        // it, a node of the testbench's own: the metered NMOS's fingers each
+        // at its own node, the meter's negative side, two apart, and the
+        // PMOS's fingers at the net that the meter carries `a.n1` up to, its
+        // positive side, which neither NMOS finger is bound to.
+        let paths = |at: usize| -> Vec<Vec<String>> {
+            (bindings.readings[at].terms.iter())
+                .map(|term| {
+                    let node = term.node.as_option().expect("a node");
+                    assert_eq!(node.name, ["DUT", "a.n1"], "{}", pdk.name());
+                    assert_eq!(node.path.len(), 1, "{}: {:?}", pdk.name(), node.path);
+                    node.path.clone()
+                })
+                .collect()
+        };
+        let (nmos, pmos) = (paths(0), paths(1));
+        assert_eq!(nmos.len(), 2, "{}: {nmos:?}", pdk.name());
+        assert_ne!(nmos[0], nmos[1], "{}", pdk.name());
+        assert!(!pmos.is_empty(), "{}", pdk.name());
+        assert!(
+            pmos.iter().all(|path| *path == pmos[0]),
+            "{}: {pmos:?}",
+            pdk.name()
+        );
+        assert!(
+            !nmos.contains(&pmos[0]),
+            "{}: {nmos:?} {pmos:?}",
+            pdk.name()
+        );
         let labels = spec_decode::stages::Labels::of(&simulated).expect("labels");
         let session = stages
             .session(simulated.member, false)

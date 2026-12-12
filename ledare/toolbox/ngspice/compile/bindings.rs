@@ -223,7 +223,10 @@ pub fn build_bindings(
         .map(|save| bound_path(fixture, deck, save, meters))
         .collect::<Result<Vec<_>, _>>()?;
     // Each reading's nodes, in their order, each bound as a probe's is, and
-    // its ground's share unbound (readings.rs).
+    // its ground's share unbound (readings.rs); an occurrence of a terminal
+    // that a look's meter moves onto a node of its own bound to that node, the
+    // meter's negative side, where the node that it was on is the positive
+    // side (meters.rs, `Meters::own`).
     if readings.len() != simulation.readings.len() {
         return Err(format!(
             "a simulation of {} readings, resolved as {}",
@@ -237,19 +240,27 @@ pub fn build_bindings(
         for term in &reading.terms {
             let node = match &term.node {
                 None => None,
-                Some(node) => Some(match node.path() {
-                    Some(path) => bound_path(fixture, deck, &path, meters)?,
-                    None => Bound {
-                        name: vec![node.node.clone()],
-                        path: vec![
-                            deck.top
-                                .resolve_node(&node.node)?
-                                .unwrap_or(node.node.as_str())
-                                .to_string(),
-                        ],
-                        ..Default::default()
-                    },
-                }),
+                Some(node) => {
+                    let mut bound = match node.path() {
+                        Some(path) => bound_path(fixture, deck, &path, meters)?,
+                        None => Bound {
+                            name: vec![node.node.clone()],
+                            path: vec![
+                                deck.top
+                                    .resolve_node(&node.node)?
+                                    .unwrap_or(node.node.as_str())
+                                    .to_string(),
+                            ],
+                            ..Default::default()
+                        },
+                    };
+                    let own = (term.occurrence.as_ref())
+                        .and_then(|occurrence| meters.and_then(|meters| meters.own(occurrence)));
+                    if let Some(own) = own {
+                        bound.path = vec![deck.top.resolve_node(own)?.unwrap_or(own).to_string()];
+                    }
+                    Some(bound)
+                }
             };
             terms.push(Weighted {
                 node: node.map_or_else(MessageField::none, MessageField::some),

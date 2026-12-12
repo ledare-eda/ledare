@@ -9,7 +9,7 @@ use circuit_rust_proto::ledare::{
 };
 use compile_rust_proto::ledare::sim as compile;
 
-use super::{DiodeSide, Node, Reading, Records, Term, reading_with};
+use super::{DiodeSide, Node, Reading, Records, Term, Unit, reading_with};
 
 fn mosfet(name: &str, d: &str, g: &str, s: &str) -> Device {
     Device {
@@ -212,11 +212,27 @@ fn terms(found: &[(Option<Node>, f64)]) -> Vec<Term> {
         .map(|(node, weight)| Term {
             node: node.clone(),
             weight: *weight,
+            occurrence: None,
         })
         .collect()
 }
 
+/// `found` without its terms' occurrences, which
+/// `each_term_says_which_occurrence_of_its_terminal_it_reads` holds.
+fn unplaced(found: Result<Reading, String>) -> Result<Reading, String> {
+    found.map(|mut reading| {
+        for term in &mut reading.terms {
+            term.occurrence = None;
+        }
+        reading
+    })
+}
+
 fn before(path: &str) -> Result<Reading, String> {
+    unplaced(before_placed(path))
+}
+
+fn before_placed(path: &str) -> Result<Reading, String> {
     let package = testbench(schematic().modules);
     reading_with(&package, |_| None, path, cathode)
 }
@@ -271,7 +287,7 @@ fn an_element_that_no_layout_draws_reads_its_net() {
         top: "tb".to_string(),
         ..Default::default()
     };
-    let read = |path: &str| reading_with(&package, |_| None, path, cathode);
+    let read = |path: &str| unplaced(reading_with(&package, |_| None, path, cathode));
     assert_eq!(
         read("LOAD/C.a"),
         Ok(Reading {
@@ -311,7 +327,7 @@ fn a_body_a_diodes_other_side_and_what_names_none_are_refused() {
     // Where the side isn't judged, either is read.
     let package = testbench(schematic().modules);
     assert_eq!(
-        reading_with(&package, |_| None, "DUT/D1.a", |_| Ok(None)),
+        unplaced(reading_with(&package, |_| None, "DUT/D1.a", |_| Ok(None))),
         Ok(Reading {
             terms: terms(&[(None, 1.0)]),
             mean: String::new(),
@@ -443,6 +459,10 @@ fn annotated() -> compile::Annotated {
 }
 
 fn after(path: &str) -> Result<Reading, String> {
+    unplaced(after_placed(path))
+}
+
+fn after_placed(path: &str) -> Result<Reading, String> {
     let package = testbench(vec![extracted()]);
     let own = annotated();
     reading_with(
@@ -455,6 +475,63 @@ fn after(path: &str) -> Result<Reading, String> {
         path,
         cathode,
     )
+}
+
+/// The occurrences of `found`'s terms, each its unit and its position.
+fn occurrences(found: Result<Reading, String>) -> Vec<Option<(Vec<String>, Unit, usize)>> {
+    (found.expect("read").terms.into_iter())
+        .map(|term| {
+            term.occurrence
+                .map(|found| (found.inside, found.unit, found.position))
+        })
+        .collect()
+}
+
+#[test]
+fn each_term_says_which_occurrence_of_its_terminal_it_reads() {
+    let dut = vec!["DUT".to_string()];
+    let device = |name: &str, terminal: &str| Unit::Device {
+        name: name.to_string(),
+        terminal: terminal.to_string(),
+    };
+    // Before layout, the device's terminal, by its position among the
+    // device's terminals in a card's order.
+    assert_eq!(
+        occurrences(before_placed("DUT/M1.g")),
+        [Some((dut.clone(), device("M1", "g"), 1))]
+    );
+    assert_eq!(
+        occurrences(before_placed("DUT/X1/MX.g")),
+        [Some((
+            vec!["DUT".to_string(), "X1".to_string()],
+            device("MX", "g"),
+            1
+        ))]
+    );
+    // An instance's pin is no terminal's occurrence.
+    assert_eq!(occurrences(before_placed("DUT/X1.p")), [None]);
+    // After layout, each finger's card and its pin: X2's drain is its third
+    // pin, as the finger is swapped.
+    assert_eq!(
+        occurrences(after_placed("DUT/M1.g")),
+        [
+            Some((dut.clone(), Unit::Card(0), 1)),
+            Some((dut.clone(), Unit::Card(1), 1))
+        ]
+    );
+    assert_eq!(
+        occurrences(after_placed("DUT/M1.d")),
+        [
+            Some((dut.clone(), Unit::Card(0), 0)),
+            Some((dut.clone(), Unit::Card(1), 2))
+        ]
+    );
+    // A passive's card's pin, a resistor's end by its net, either way
+    // round: R1's `a` is its card's second pin.
+    assert_eq!(
+        occurrences(after_placed("DUT/R1.a")),
+        [Some((dut, Unit::Card(6), 1))]
+    );
 }
 
 #[test]

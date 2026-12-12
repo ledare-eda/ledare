@@ -35,7 +35,10 @@
 //!
 //! It walks the path as the terminal's walk does (terminal.rs), through an
 //! extracted block's source schematic, and splits it by the references'
-//! syntax (`circuit_references`), its leaf at its first dot.
+//! syntax (`circuit_references`), its leaf at its first dot. Each node of a
+//! terminal's reading says which occurrence it is read at ([`Occurrence`]), so
+//! that a look's meter, which moves that occurrence onto a node of its own,
+//! binds it there.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -119,12 +122,38 @@ impl Node {
     }
 }
 
-/// A node that a reading reads and its weight; no node of the testbench's
-/// ground, which reads 0 V with its weight.
+/// What holds an occurrence of a terminal: an extracted block's card, by its
+/// position among its module's cards; or a schematic device, by its name, and
+/// the terminal, by its name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unit {
+    Card(usize),
+    Device { name: String, terminal: String },
+}
+
+/// The occurrence of a terminal that a term reads, a unit's pin that is the
+/// terminal (proposals/names_and_terminals.md, "A terminal of several
+/// units"): the instances of the testbench, as it is written, that reach the
+/// module that holds it, its unit there, and its position among the unit's
+/// pins in a card's order, a card's net's or a device's terminal's, `d`, `g`,
+/// `s` 0, 1, 2. A look's meter moves an occurrence onto a node of its own,
+/// which a reading of it binds (bindings.rs of the compile program).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Occurrence {
+    pub inside: Vec<String>,
+    pub unit: Unit,
+    pub position: usize,
+}
+
+/// A node that a reading reads, its weight and the terminal's occurrence that
+/// it is read at; no node of the testbench's ground, which reads 0 V with its
+/// weight, and no occurrence of an instance's pin, whose nodes are its
+/// points'.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Term {
     pub node: Option<Node>,
     pub weight: f64,
+    pub occurrence: Option<Occurrence>,
 }
 
 /// What a terminal's or a pin's voltage is: the weighted sum of its terms'
@@ -501,12 +530,25 @@ where
         ));
     };
     let Some((cards, reached)) = extracted else {
-        // Before layout, the net that it is on.
+        // Before layout, the net that it is on, of the device's terminal or
+        // of no occurrence, an instance's pin.
         let depth = written.instances.len();
+        let occurrence = match found {
+            Found::Terminal { position, .. } => Some(Occurrence {
+                inside: written.instances.clone(),
+                unit: Unit::Device {
+                    name: part.to_string(),
+                    terminal: pin.to_string(),
+                },
+                position,
+            }),
+            Found::Pin => None,
+        };
         return Ok(Reading {
             terms: vec![Term {
                 node: written.resolved(depth, net)?,
                 weight: 1.0,
+                occurrence,
             }],
             mean: String::new(),
         });
@@ -522,7 +564,7 @@ where
             .copied()
             .chain(std::iter::once(part)),
     );
-    let (nodes, mean): (Vec<(String, f64)>, String) = match found {
+    let (nodes, mean): (Vec<Weighed>, String) = match found {
         Found::Terminal {
             kind: Kind::Undrawn,
             ..
@@ -560,7 +602,7 @@ where
                     plural(count, "finger", "fingers")
                 )
             };
-            (weighted(nodes), mean)
+            (weighted(nodes, &fingers), mean)
         }
         Found::Terminal {
             kind: kind @ (Kind::Resistor(units) | Kind::Capacitor(units)),
@@ -573,10 +615,15 @@ where
         Found::Pin => points(&named, &own, &local, pin)?,
     };
     let mut terms = Vec::with_capacity(nodes.len());
-    for (node, weight) in nodes {
+    for (node, weight, pin) in nodes {
         terms.push(Term {
             node: written.resolved(reached, node)?,
             weight,
+            occurrence: pin.map(|(card, position)| Occurrence {
+                inside: written.instances.clone(),
+                unit: Unit::Card(card),
+                position,
+            }),
         });
     }
     Ok(Reading { terms, mean })
@@ -617,11 +664,21 @@ fn nodes_of(cards: &Module, pins: &[(usize, usize)]) -> Result<Vec<String>, Stri
         .collect()
 }
 
+/// A node that a reading reads after layout, its weight, and of a terminal's
+/// occurrence the card's pin that it is, by the card's position among its
+/// module's cards and the pin's among its nets.
+type Weighed = (String, f64, Option<(usize, usize)>);
+
 /// Each of `nodes`, an occurrence of the `nodes.len()` that a terminal's
-/// mean takes, with its weight, 1/n.
-fn weighted(nodes: Vec<String>) -> Vec<(String, f64)> {
+/// mean takes, the node of the card's pin of `pins` in its order, with its
+/// weight, 1/n.
+fn weighted(nodes: Vec<String>, pins: &[(usize, usize)]) -> Vec<Weighed> {
     let weight = 1.0 / nodes.len() as f64;
-    nodes.into_iter().map(|node| (node, weight)).collect()
+    nodes
+        .into_iter()
+        .zip(pins)
+        .map(|(node, pin)| (node, weight, Some(*pin)))
+        .collect()
 }
 
 /// The nodes of the terminal at `position` of `local`, a PDK passive's or
@@ -644,7 +701,7 @@ fn passive(
     position: usize,
     units: i32,
     kind: Kind,
-) -> Result<(Vec<(String, f64)>, String), String> {
+) -> Result<(Vec<Weighed>, String), String> {
     let Some(pool) = own
         .pools
         .iter()
@@ -747,7 +804,7 @@ fn passive(
     } else {
         mean_of(count, "unit", "units")
     };
-    Ok((weighted(nodes_of(cards, &pins)?), mean))
+    Ok((weighted(nodes_of(cards, &pins)?, &pins), mean))
 }
 
 /// `count` and its noun: `1 unit`, `2 units`.
@@ -770,7 +827,7 @@ fn points(
     own: &Records<'_>,
     local: &str,
     pin: &str,
-) -> Result<(Vec<(String, f64)>, String), String> {
+) -> Result<(Vec<Weighed>, String), String> {
     let Some(found) = (own.pins.iter()).find(|found| found.instance == local && found.pin == pin)
     else {
         return Err(format!(
@@ -801,7 +858,9 @@ fn points(
                 point.y_nm
             ));
         }
-        nodes.extend((point.nodes.iter()).map(|node| (node.node.clone(), node.weight / count)));
+        nodes.extend(
+            (point.nodes.iter()).map(|node| (node.node.clone(), node.weight / count, None)),
+        );
     }
     Ok((nodes, mean_of(found.points.len(), "point", "points")))
 }

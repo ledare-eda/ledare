@@ -3485,8 +3485,21 @@ fn a_readings_nodes_are_saved_among_a_looks_saves() {
         .map(String::from)
         .to_vec();
     let found = crate::readings::resolved(&fixture, &paths, None).unwrap();
+    // Each term's occurrence aside, which reading_test holds.
+    let unplaced: Vec<sim_compile_reading::Reading> = (found.iter().cloned())
+        .map(|mut reading| {
+            for term in &mut reading.terms {
+                term.occurrence = None;
+            }
+            reading
+        })
+        .collect();
     let one = |node: Option<sim_compile_reading::Node>| sim_compile_reading::Reading {
-        terms: vec![sim_compile_reading::Term { node, weight: 1.0 }],
+        terms: vec![sim_compile_reading::Term {
+            node,
+            weight: 1.0,
+            occurrence: None,
+        }],
         mean: String::new(),
     };
     let node = |inside: &[&str], name: &str| {
@@ -3496,7 +3509,7 @@ fn a_readings_nodes_are_saved_among_a_looks_saves() {
         })
     };
     assert_eq!(
-        found,
+        unplaced,
         vec![
             one(node(&["DUT", "CORE"], "mid")),
             one(node(&[], "signal")),
@@ -3759,6 +3772,54 @@ fn amplified(gf: &Process) -> compile::Fixture {
         }),
         ..Default::default()
     }
+}
+
+/// A simulation of both a reading and a meter that the fixture refuses
+/// reports the meter's refusal, as `compile_stage` does (batch_tests.rs,
+/// `a_meters_refusal_is_reported_before_a_readings`).
+#[test]
+fn a_meters_refusal_is_reported_before_a_readings() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let devices = load_cd("GF180MCUD_CELL_DEVICES");
+    let fixture = extract_fixture(&amplified(&gf)).unwrap();
+    let simulation = Simulation {
+        analyses: vec![Analysis::Op],
+        probes: Vec::new(),
+        saves: Vec::new(),
+        meters: vec!["DUT/M9.d".to_string()],
+        readings: vec!["DUT/M8.g".to_string()],
+        drives: Vec::new(),
+        device_currents: false,
+        broken: None,
+    };
+    let condition = Condition {
+        corner: "tt".to_string(),
+        passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 0,
+        mismatch: false,
+        process: false,
+        values: Vec::new(),
+        gradient: None,
+        estimated: Vec::new(),
+        session_seeds: Vec::new(),
+    };
+    let refused = compile_simulation(
+        &fixture,
+        &condition,
+        &simulation,
+        &gf,
+        None,
+        Some(&devices),
+        &mut SpiceCache::new(),
+    )
+    .unwrap_err();
+    assert!(
+        refused.contains("M9") && !refused.contains("M8"),
+        "{refused}"
+    );
 }
 
 /// A simulation that breaks a loop runs its AC analysis twice in its deck,
