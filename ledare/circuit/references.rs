@@ -14,7 +14,7 @@
 //!   the leaf, whole, for a reader that takes a net by the name that the
 //!   circuit has, dotted or not, as the probe walk does
 //!   (ledare/sim/compile/probed.rs), and for a reader of a device's
-//!   terminal, which splits the leaf at its first dot ([`Pin::split`]), as a
+//!   terminal, which splits the leaf at its first dot ([`PinForm::split`]), as a
 //!   break's walk does (ledare/sim/compile/terminal.rs).
 //! - **A leaf's forms** ([`Leaf::parse`], and a whole text's,
 //!   [`Reference::parse`]), for a reader of what an author writes: an
@@ -117,23 +117,27 @@ where
 }
 
 /// A pin's form: a part, [`TERMINAL`], and its pin, `M1.d` of a device's
-/// drain or `XC.outn` of an instance's pin.
+/// drain or `XC.outn` of an instance's pin. Named apart from the layout's
+/// `Pin`, a Python value type's copy, which the layout extension's scan of
+/// its crates' sources tells by its name alone
+/// (decisions/layout_library.md, "A value type's data may be in both
+/// languages, ...").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Pin<'a> {
+pub struct PinForm<'a> {
     pub part: &'a str,
     pub pin: &'a str,
 }
 
-impl<'a> Pin<'a> {
+impl<'a> PinForm<'a> {
     /// `leaf` split at its first [`TERMINAL`], the part before it and the
     /// rest, without asking either's form; none of a leaf of no dot.
-    pub fn split(leaf: &'a str) -> Option<Pin<'a>> {
+    pub fn split(leaf: &'a str) -> Option<PinForm<'a>> {
         leaf.split_once(TERMINAL)
-            .map(|(part, pin)| Pin { part, pin })
+            .map(|(part, pin)| PinForm { part, pin })
     }
 }
 
-impl fmt::Display for Pin<'_> {
+impl fmt::Display for PinForm<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&pin(self.part, self.pin))
     }
@@ -171,7 +175,7 @@ pub enum Leaf<'a> {
     /// identifier of no brackets (`is_name`), as the drawing holds a net's
     /// name of a pin's form (ledare/schematic/geometry/check.rs,
     /// `is_pin_form_net_name`); a bus's brackets are a net's alone.
-    Pin(Pin<'a>),
+    Pin(PinForm<'a>),
     /// A matched group's members, two or more, each a device's name,
     /// `M1+M2`.
     Group(Vec<&'a str>),
@@ -196,7 +200,7 @@ impl<'a> Leaf<'a> {
                 None => return Ok(Leaf::Group(members)),
                 Some(member) => Why::Member((*member).to_string()),
             }
-        } else if let Some(found) = Pin::split(leaf) {
+        } else if let Some(found) = PinForm::split(leaf) {
             if !is_name(found.part) {
                 Why::Part(found.part.to_string())
             } else if !is_name(found.pin) {

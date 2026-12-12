@@ -223,10 +223,10 @@ where
             "terminal {named} isn't inside an instance of the testbench: {FORM}"
         ));
     }
-    let Some(circuit_references::Pin {
+    let Some(circuit_references::PinForm {
         part: device_name,
         pin: pin_name,
-    }) = circuit_references::Pin::split(last)
+    }) = circuit_references::PinForm::split(last)
     else {
         return Err(format!(
             "terminal {named}: {} names no device's terminal; {FORM}",

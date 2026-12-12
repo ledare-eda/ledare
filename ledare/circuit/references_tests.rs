@@ -45,21 +45,21 @@ fn the_parts_are_the_texts_split_at_every_slash() {
 #[test]
 fn a_pin_splits_at_its_first_dot() {
     assert_eq!(
-        Pin::split("M1.d"),
-        Some(Pin {
+        PinForm::split("M1.d"),
+        Some(PinForm {
             part: "M1",
             pin: "d"
         })
     );
     assert_eq!(
-        Pin::split("M1.d.x"),
-        Some(Pin {
+        PinForm::split("M1.d.x"),
+        Some(PinForm {
             part: "M1",
             pin: "d.x"
         })
     );
-    assert_eq!(Pin::split("mid"), None);
-    assert_eq!(Pin::split(".d").map(|p| p.part), Some(""));
+    assert_eq!(PinForm::split("mid"), None);
+    assert_eq!(PinForm::split(".d").map(|p| p.part), Some(""));
 }
 
 #[test]
@@ -80,7 +80,7 @@ fn a_leaf_is_an_identifier_a_pin_or_a_group() {
     assert_eq!(Leaf::parse("M3"), Ok(Leaf::Identifier("M3")));
     assert_eq!(
         Leaf::parse("XC.outn"),
-        Ok(Leaf::Pin(Pin {
+        Ok(Leaf::Pin(PinForm {
             part: "XC",
             pin: "outn"
         }))
@@ -117,8 +117,8 @@ fn a_pin_of_brackets_splits_but_is_of_no_form() {
     // The terminal's walk splits a leaf without asking its form, so that
     // what it refuses is refused in its own words, as before.
     assert_eq!(
-        Pin::split("X1.d[3]"),
-        Some(Pin {
+        PinForm::split("X1.d[3]"),
+        Some(PinForm {
             part: "X1",
             pin: "d[3]"
         })
@@ -139,7 +139,7 @@ fn a_text_of_no_form_is_refused_as_a_whole() {
         Reference::parse("DUT/X1/M3.g"),
         Ok((
             vec!["DUT", "X1"],
-            Leaf::Pin(Pin {
+            Leaf::Pin(PinForm {
                 part: "M3",
                 pin: "g"
             })
