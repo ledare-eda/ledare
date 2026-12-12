@@ -1899,3 +1899,92 @@ fn an_extracted_mosfets_terminals_read_the_mean_of_their_fingers_nodes() {
         let _ = fs::remove_dir_all(&tmp);
     }
 }
+
+/// A reading and a meter of one terminal after layout: the reading is
+/// resolved on the fixture as it is written, before the meter's edit renames
+/// the extracted block's copy and moves its records with it, and its nodes
+/// are bound as the meter leaves them. On each PDK, the extracted inverter
+/// whose NMOS's second finger is swapped, its input at half its supply, the
+/// NMOS's gate metered and read, compiled and solved on the pinned ngspice:
+/// the gate's reading binds the gate wire's piece `a.n1`, which the meter
+/// carries up to the testbench, as the testbench's net that it is, at the
+/// input's voltage, and the PMOS's gate, on the same piece, reads the same
+/// vector; and the gate's meters carry no current at DC.
+#[test]
+fn a_reading_of_a_metered_terminal_binds_the_node_that_the_meter_carries_up() {
+    for pdk in RealPdk::BOTH {
+        let mut stage_sims = metered_inverter(pdk, swapped_inverter(pdk, false), &["DUT/MN.g"]);
+        let readings: Vec<String> = ["DUT/MN.g", "DUT/MP.g"].map(String::from).to_vec();
+        stage_sims.simulations[0]
+            .simulation
+            .as_option_mut()
+            .expect("a simulation")
+            .readings = readings.clone();
+        let tmp = fresh_temp_dir(&format!("read_metered_{}", pdk.name()));
+        let solved = compile_and_solve(pdk, &stage_sims, &tmp);
+        let stages = solved.stages();
+        let simulated = stages.simulated(0, 0).expect("simulated");
+        let bindings = simulated.bindings;
+        assert_eq!(bindings.readings.len(), readings.len(), "{}", pdk.name());
+        // Each of the gate's fingers' nodes, `a.n1` inside DUT as the
+        // fixture spells it, bound to the testbench's net that the meter
+        // carries it up to, a node of the testbench's own.
+        for reading in &bindings.readings {
+            for term in &reading.terms {
+                let node = term.node.as_option().expect("a node");
+                assert_eq!(node.name, ["DUT", "a.n1"], "{}", pdk.name());
+                assert_eq!(node.path.len(), 1, "{}: {:?}", pdk.name(), node.path);
+            }
+        }
+        let labels = spec_decode::stages::Labels::of(&simulated).expect("labels");
+        let session = stages
+            .session(simulated.member, false)
+            .expect("read solved session");
+        let lookup = Lookup::for_fixture(simulated.fixture, &[]).expect("lookup");
+        let mut read: Vec<f64> = Vec::new();
+        let mut gate = f64::NAN;
+        decoded_reading(&simulated, &session, &lookup, |_, plot| {
+            let value = |label: &str| -> f64 {
+                let index = plot
+                    .last(label)
+                    .unwrap_or_else(|| panic!("no vector {label}"));
+                match plot.vector(index).expect("vector values") {
+                    Values::Real(series) => series.to_vec()[0],
+                    Values::Complex { .. } => panic!("a complex operating point"),
+                }
+            };
+            for reading in &bindings.readings {
+                let mut sum = 0.0;
+                for term in &reading.terms {
+                    if let Some(node) = term.node.as_option() {
+                        let label = sim_label::label("voltage", &node.path).expect("a label");
+                        sum += term.weight * value(&label);
+                    }
+                }
+                read.push(sum);
+            }
+            gate = labels
+                .meter("DUT/MN.g")
+                .expect("a meter")
+                .iter()
+                .map(|label| value(label))
+                .sum();
+            Ok(())
+        })
+        .expect("decoded_reading");
+        eprintln!(
+            "{}: the metered NMOS's gate reads {:e} V, the PMOS's {:e} V, and its meters carry {gate:e} A",
+            pdk.name(),
+            read[0],
+            read[1]
+        );
+        assert!(
+            (read[0] - 0.5 * pdk.vdd()).abs() <= 1e-9,
+            "{}: {read:?}",
+            pdk.name()
+        );
+        assert_eq!(read[0], read[1], "{}", pdk.name());
+        assert!(gate.abs() <= 1e-12, "{}: {gate:e} A", pdk.name());
+        let _ = fs::remove_dir_all(&tmp);
+    }
+}

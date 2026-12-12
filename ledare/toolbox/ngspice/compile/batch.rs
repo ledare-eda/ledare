@@ -515,6 +515,16 @@ pub fn compile_stage(
                 }
                 None => (driven_fixture, None),
             };
+            // Its readings, each resolved to the nodes that it reads, on the
+            // fixture as it is written, before a look's meters rename the
+            // copies that they edit; the deck saves each among a look's saves
+            // and the index binds it (readings.rs). A refusal of one is
+            // reported after `kept`'s, as before.
+            let readings = sim_compile::readings::resolved(
+                &driven_fixture,
+                &simulation.readings,
+                Some(&process),
+            );
             // A look's meters edit it too, their sources in the testbench
             // (meters.rs, `metered`); a simulation that breaks a loop meters
             // none (adapt.rs, `simulation_of`).
@@ -525,15 +535,7 @@ pub fn compile_stage(
                 (found, Some(meters))
             };
             validate_kept(&driven_fixture, kept, &process)?;
-            // Its readings, each resolved to the nodes that it reads, which
-            // the deck saves among a look's saves and the index binds
-            // (readings.rs).
-            let readings = sim_compile::readings::resolved(
-                &driven_fixture,
-                meters.as_ref(),
-                &simulation.readings,
-                Some(&process),
-            )?;
+            let readings = readings?;
             let saving = sim_compile::readings::saving(&simulation.saves, &readings);
 
             let mut seeds = sim_cfg.seeds()?;

@@ -876,27 +876,30 @@ names read what they read.
   every deck saves, not again; the index binds each reading to its nodes, in
   their order, each bound as a probe's is and with its weight, the ground's
   unbound (`Bindings.readings`, index.proto). A reading is resolved on the
-  fixture as it is written, as a probe is, so that a node that a look's meter
-  carries up is the testbench's net that it is. A simulation that breaks a loop
-  reads none, and a reading that a probe or a look's save also names is refused,
-  as one text names one place. An empty list changes no request. Tests:
-  reading_test holds the walk before layout and after it, each kind of device
-  and its refusals, a diode-connected device's gate and drain apart, a pin's
-  points and the ground's share; cut_test the reading's mapping of a drain and a
-  source on one net; compile_test's adapt and deck tests the contract and the
-  saves, a deck of readings of the testbench's nets and its ground the deck of
-  none; acceptance_e2e_test and cards_monte_carlo_e2e_test, compiled and solved
-  on the pinned ngspice on both PDKs, that a reading's nodes are vectors of its
-  plots: before layout a drain's node is its net's, the vector that a probe of
-  the net names, and after layout the swapped inverter's NMOS's drain reads its
-  two fingers' pins on the block's port, whose weighted sum is the port's
-  voltage, and its gate its fingers' gates' piece of wire, at the input's
-  voltage. *Rejected:* a reading of the net's named node after layout (the node
-  of the most capacitance, not the device's); the break's cut node (it leaves
-  out the strap and the gate's poly between it and the fingers, and a device has
-  none where its fingers reach the net by two paths;
-  proposals/names_and_terminals.md, "A terminal of several units"); the mean
-  only where an author asks for it (a bench's validity would depend on its
+  fixture as it is written, before a look's meters edit it, as a probe is
+  walked, since a meter's edit renames the extracted block's copy and moves its
+  records with it; the deck saves and the index binds each node so that a node
+  that a look's meter carries up is the testbench's net that it is. A simulation
+  that breaks a loop reads none, and a reading that a probe or a look's save
+  also names is refused, as one text names one place. An empty list changes no
+  request. Tests: reading_test holds the walk before layout and after it, each
+  kind of device and its refusals, a diode-connected device's gate and drain
+  apart, a pin's points and the ground's share; cut_test the reading's mapping
+  of a drain and a source on one net; compile_test's adapt and deck tests the
+  contract and the saves, a deck of readings of the testbench's nets and its
+  ground the deck of none; acceptance_e2e_test and cards_monte_carlo_e2e_test,
+  compiled and solved on the pinned ngspice on both PDKs, that a reading's nodes
+  are vectors of its plots: before layout a drain's node is its net's, the
+  vector that a probe of the net names, and after layout the swapped inverter's
+  NMOS's drain reads its two fingers' pins on the block's port, whose weighted
+  sum is the port's voltage, and its gate its fingers' gates' piece of wire, at
+  the input's voltage, metered too, its piece of wire bound as the testbench's
+  net that the meter carries it up to. *Rejected:* a reading of the net's named
+  node after layout (the node of the most capacitance, not the device's); the
+  break's cut node (it leaves out the strap and the gate's poly between it and
+  the fingers, and a device has none where its fingers reach the net by two
+  paths; proposals/names_and_terminals.md, "A terminal of several units"); the
+  mean only where an author asks for it (a bench's validity would depend on its
   layout); the terminal's walk with a reading's rules (a break's and a meter's
   refuse an instance's pin, which a reading takes, and their `Terminal` and
   `Metered` carry what a reading doesn't read).

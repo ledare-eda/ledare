@@ -3484,7 +3484,7 @@ fn a_readings_nodes_are_saved_among_a_looks_saves() {
     let paths: Vec<String> = ["DUT/CORE/RM.b", "DUT/CORE/RM.a", "DUT/CORE/S1.b"]
         .map(String::from)
         .to_vec();
-    let found = crate::readings::resolved(&fixture, None, &paths, None).unwrap();
+    let found = crate::readings::resolved(&fixture, &paths, None).unwrap();
     let one = |node: Option<sim_compile_reading::Node>| sim_compile_reading::Reading {
         terms: vec![sim_compile_reading::Term { node, weight: 1.0 }],
         mean: String::new(),

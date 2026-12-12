@@ -1800,6 +1800,10 @@ pub fn compile_simulation(
         }
         None => (driven_fixture, None),
     };
+    // Its readings' nodes, resolved on the fixture as it is written, before
+    // a look's meters rename the copies that they edit, and saved among a
+    // look's saves (readings.rs).
+    let readings = crate::readings::resolved(&driven_fixture, &simulation.readings, Some(pdk))?;
     // A look's meters edit the driven fixture's copy, their sources in the
     // testbench (meters.rs).
     let (driven_fixture, meters) = if simulation.meters.is_empty() {
@@ -1808,13 +1812,6 @@ pub fn compile_simulation(
         let (found, meters) = metered(&driven_fixture, &simulation.meters)?;
         (found, Some(meters))
     };
-    // Its readings' nodes, saved among a look's saves (readings.rs).
-    let readings = crate::readings::resolved(
-        &driven_fixture,
-        meters.as_ref(),
-        &simulation.readings,
-        Some(pdk),
-    )?;
     let saving = crate::readings::saving(&simulation.saves, &readings);
     let lowered = lowered_metered(
         &driven_fixture,
