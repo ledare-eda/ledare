@@ -441,7 +441,9 @@ fn sky130_samples_are_three_complete_sessions() {
                 .iter()
                 .find(|bound| bound.name == [net])
                 .expect("the net's binding");
-            format!("v({})", bound.path.join("."))
+            // The label writer's spelling (sim_label::label), which this
+            // crate doesn't link: parts joined by `/`, none of them escaped here.
+            format!("v({})", bound.path.join("/"))
         };
         let (g1, g2) = (label("g1"), label("g2"));
         let file = &located.outputs.as_option().expect("its outputs").analyses[0];

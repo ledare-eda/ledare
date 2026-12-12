@@ -320,11 +320,11 @@ def analysis_result(
     reads as `[+0.0]` when the plot is complex).
 
     Plot metadata follows these of the conventions by which a solve program
-    names a plot (Ledare's names, version 2 of the Arrow format), and no
+    names a plot (Ledare's names, version 3 of the Arrow format), and no
     others: the plot's name is the analysis kind, its role; the sweep's
     vector, its label and kind, at index 0 (`time`, `frequency`, or a DC
     sweep's `sweep` of kind `voltage`); a net's voltage labelled `v(<net>)`
-    of kind `voltage`, a probe's by its path, `v(<inside>.<net>)`, and a
+    of kind `voltage`, a probe's by its path, `v(<inside>/<net>)`, and a
     source's current `i(<source>)` of kind `current`, each name as the test
     gives it, escaped as a label escapes it; and a noise analysis's two
     spectra, `input_noise_spectrum` then `output_noise_spectrum`, both of
