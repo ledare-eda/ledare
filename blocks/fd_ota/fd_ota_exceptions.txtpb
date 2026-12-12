@@ -100,15 +100,17 @@ guideline_decline {
 
 # The bias diode M10 is a single-finger NMOS on gf180mcuD (load.fingers = 1):
 # its row (`nmos_b`) is drawn with `butted = True`, so its source on vss at the
-# row's left end is butted to a vss tap, while the row's right end is its drain
-# on nbias, where no vss tap can abut (GF180MCU LU.8 and 14.3.4 item 3).
+# row's left end is butted to a vss tap, while the row's right end, past its
+# drain on nbias and the two dummies whose diffusion carries it on, stays on
+# nbias, where no vss tap can abut (GF180MCU LU.8 and 14.3.4 item 3).
 guideline_decline {
   check: "butted_taps"
   pdk: "gf180mcuD"
   why: "M10 is a single-finger transistor on gf180mcuD (load.fingers = 1, 4 um "
        "by 1 um), so its row `nmos_b` with `butted = True` butts a vss tap to "
-       "its source at the left end, while its right end is its drain on nbias, "
-       "which cannot abut a vss tap; the substrate tap rows `substrate_b` "
+       "its source at the left end, while its right end, past its drain and the "
+       "two dummies that carry its diffusion on, is on nbias, which cannot abut "
+       "a vss tap; the substrate tap rows `substrate_b` "
        "above and `ground_b` below hold its tap distance and tap contact area"
   item { name: "M10" }
 }

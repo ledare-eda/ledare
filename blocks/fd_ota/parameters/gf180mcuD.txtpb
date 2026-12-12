@@ -31,26 +31,38 @@ bias {
   l { um: 0.5 }
   fingers: 2
 }
-# The tail: 80 uA of M5, half of the loads' 160 uA, and 80 uA of M16, four
-# units of M13 at its 20 uA (4 x 4 = 2 x 4 + 4 x 2).
-tail_ratio: 4
+# The tail: 120 uA of M5, three quarters of the loads' 160 uA, and 40 uA of
+# M16, two units of M13 at its 20 uA (4 x 4 = 2 x 6 + 2 x 2): half the CMFB
+# loop's transconductance that four units gave, so that the loop crosses
+# over where M13's node and the sense take little of its phase margin, with
+# two units' gates fewer on M13's node (README.md, "The CMFB loop's phase
+# margin").
+tail_ratio: 6
 load_ratio: 4
 cmfb_ratio: 2
-control_ratio: 4
+control_ratio: 2
 # 240 uA in each second stage: its transconductance into the output's 2 pF
 # sets the second pole, which the unity-gain frequency has to stay below.
 source_ratio: 12
-# The Miller OTA's M6 at the same current density, 48 um at 0.5 um, eight
-# fingers of 6 um.
+# 48 um at 0.4 um, eight fingers of 6 um: shorter than the Miller OTA's
+# 0.5 um, so that its gate, most of the first stage's outputs' capacitance,
+# puts the second pole higher, for the phase margin that the sense
+# capacitors' load takes (README.md, "The CMFB loop's phase margin"). Below
+# the 0.56 um that GF180MCU's MP.9 asks of a matched pair, which M6a and M6b,
+# matched minimally, aren't: their mismatch reaches the input divided by the
+# first stage's gain (README.md, "Matching").
 driver {
   w { um: 48 }
-  l { um: 0.5 }
+  l { um: 0.4 }
   fingers: 8
 }
-# 20 uA per side, 8 um at 1 um.
+# 20 uA per side, 8 um at 0.56 um, twice the least, as GF180MCU's MP.9 asks
+# of a matched pair: its gate on cm half of 1 um's, and more of its
+# transconductance per unit of current, which the spread of each output
+# takes over the CMFB loop's transconductance.
 cmfb_input {
   w { um: 8 }
-  l { um: 1 }
+  l { um: 0.56 }
   fingers: 2
 }
 # The CMFB amplifier's diodes and M16, at the bias unit's size and density.
@@ -67,9 +79,17 @@ cc_length { um: 30.4 }
 # About 2.2 kohm a side (1029 ohm/sq, plus 170 ohm of heads).
 rz_length { um: 2 }
 rz_width { um: 1 }
-# About 51 kohm a side, 50 um at 1 um: it loads each output for the
+# About 36 kohm a side, 35 um at 1 um: it loads each output for the
 # differential signal, so it stands well above the second stage's output
-# resistance (README.md, "Design").
-sense_length { um: 50 }
+# resistance (README.md, "Design"); shorter than the 50 um that it was,
+# which cost 1.5 dB of the gain that gf180mcuD has to spare, so that the
+# compensation's frame holds the sense capacitors within the height that
+# the strips took (README.md, "Layout").
+sense_length { um: 35 }
 sense_width { um: 1 }
+# About 55 fF a side, 5 x 5 um, the least MIM width: across each sense
+# resistor, a zero against the pole that M11's gate and the wiring on cm
+# make with the sense, which the outputs' 2 pF hardly notice.
+sense_cap_width { um: 5 }
+sense_cap_length { um: 5 }
 bias_current { value: 20e-6 unit: "A" }

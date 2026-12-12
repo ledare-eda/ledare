@@ -76,6 +76,12 @@ message FdOtaParameters {
     default = 1,
     (ledare.at_least) = 1
   ];
+  // The sense capacitors CSa and CSb, a MIM capacitor across each sense
+  // resistor, `sense_cap_width` by `sense_cap_length`: with the resistors
+  // they divide the outputs onto `cm` at the CMFB loop's crossover, where
+  // M11's gate and the wiring on `cm` would put the sense's pole.
+  ledare.Length sense_cap_width = 22 [features.field_presence = LEGACY_REQUIRED];
+  ledare.Length sense_cap_length = 23 [features.field_presence = LEGACY_REQUIRED];
   // The bias current the amplifier is sized for, which the spec draws from
   // `ibias`.
   ledare.Quantity bias_current = 20 [
@@ -143,7 +149,9 @@ message FdOtaRequirements {
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "1"
   ];
-  // The least phase margin of the differential loop, at unity feedback.
+  // The least phase margin of each of the stage's loops: the differential
+  // loop's, at unity feedback, and the common-mode feedback loop's, broken
+  // at the CMFB pair's gate on `cm`.
   ledare.Quantity min_phase_margin = 10 [
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "rad"
@@ -188,14 +196,5 @@ message FdOtaRequirements {
   ledare.Quantity max_area = 16 [
     features.field_presence = LEGACY_REQUIRED,
     (ledare.dimension) = "m^2"
-  ];
-  // The least phase margin of the common-mode feedback loop, broken at the
-  // CMFB pair's gate on `cm`: the amplifier's own, as no use states one,
-  // apart from `min_phase_margin`, which is the differential loop's. A guard
-  // against regressions, just below what the block takes after layout, until
-  // a redesign of the CMFB loop meets the stage's 60 degrees.
-  ledare.Quantity min_common_mode_phase_margin = 17 [
-    features.field_presence = LEGACY_REQUIRED,
-    (ledare.dimension) = "rad"
   ];
 }

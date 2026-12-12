@@ -320,12 +320,11 @@ spec(
             expect = [
                 at_least(
                     cmfb.phase_margin,
-                    r().min_common_mode_phase_margin,
+                    r().min_phase_margin,
                     label = "common_mode_phase_margin",
                     doc = """
-                        Held to a guard against regressions, just below the worst that the block
-                        takes after layout, not to the stage's 60 degrees, which the CMFB loop
-                        misses (README.md, "The CMFB loop's phase margin").
+                        Held to the stage's phase margin, as the differential loop's is: the stage
+                        settles to half an LSB with both loops alike.
                     """,
                 ),
             ],

@@ -4067,49 +4067,85 @@ PDKs (gf180mcuD needs none); the AC tests narrowed too (they are fast, and read
 the stability at the corners that the transients leave out); the pre-layout
 report's worst corners, or conditions drawn at random (specs.md's entry).
 
-**`fd_ota`'s CMFB loop's phase margin is held by a guard against regressions,
-`min_common_mode_phase_margin`, 38° on gf180mcuD and 30° on sky130A, just below
-its worst after layout, and not by the stage's 60°, which the loop misses and a
-redesign of the CMFB loop is left to meet (the user's decision of 2026-12-11;
+**`fd_ota`'s CMFB loop is held to the stage's 60° phase margin,
+`min_phase_margin`, as the differential loop is, through sense capacitors across
+the sense resistors, a shorter CMFB pair, a lighter node at M13's diode and
+shorter drivers (the user's decision of 2026-12-12;
 proposals/done/loops_inside_blocks.md, step 4).** `common_mode_loop_gain`, a
 BrokenLoopGain broken at M11's gate, reads the margin at all 225 conditions
-before layout and after it, as `frequency_response` reads the differential
-loop's. At the parameter files' sizes its worst is 57.0° and 39.5° before layout
-on gf180mcuD and sky130A, and after layout 43.4° and 33.3° in `fd_ota`, 39.8°
-and 31.4° in `fd_ota_top_to_bottom`; each PDK's value stands in both layouts'
-requirement files, below the top-to-bottom layout's worst, so that a change that
-takes the worst 1.8° lower on gf180mcuD or 1.4° on sky130A fails the spec. It is
-the block's own requirement, apart from `min_phase_margin`, the differential
-loop's, which the SAR ADC states; the kick test, `common_mode_loop`, stays a
-requirement of its own, as a phase margin bounds neither the large signal's
-settling nor M16's slewing. The README gives what sets the margin and what each
-lever costs ("The CMFB loop's phase margin"). *Rejected:*
+before layout and after it. Its worst is 74.1° and 68.9° before layout on
+gf180mcuD and sky130A, and after layout 64.1° and 65.7° in `fd_ota`, 64.8° and
+63.2° in `fd_ota_top_to_bottom`, where the first design read 57.0° and 39.5°,
+then 43.4° and 33.3°, 39.8° and 31.4°. The sense's pole (sky130A) and M13's node
+(gf180mcuD), each loaded by wiring after layout, set the first design's margin.
+A MIM capacitor across each sense resistor, CSa and CSb, holds the divider at
+the crossover; the CMFB pair at 0.5 µm on sky130A and 0.56 µm on gf180mcuD puts
+half the gate on `cm`; on sky130A the CMFB tail doubles, so that M13 carries 40
+µA and M16's 80 µA is two units of a unit twice as wide, the same gates with
+twice M13's transconductance, for 40 µA more supply, 598 of 616 µA; on gf180mcuD
+M16 halves to two units, halving the loop's transconductance; and the drivers at
+0.6 µm and 0.4 µm raise the second pole of both loops, which pays for the sense
+capacitors' load. On gf180mcuD the halved transconductance doubles the loads'
+and M5's mismatch over the loop: each output's spread at the full scale's ends
+rises from 38.6 to 60.4 mV before layout (60.7 mV at the final sizes), and
+`max_output_3sigma` is set again, from 48.3 to 75.5 mV, 60.4 mV with a quarter
+more, as its definition states, from the window: each output's mean keeps about
+248 mV of room within the range, and the use states no spread of its own. On
+gf180mcuD the bias rows take two dummies a side, M8 M9's and M10's: after layout
+gf180mcuD's estimate of the diffusion-length stress took M5 18 % below its 120
+µA against M8, whose row of four fingers had none, and the loads 15 % above
+theirs against M10, which the halved loop couldn't take up (M16 left saturation
+and the output range's samples latched); two dummies put M8's mean inverse
+diffusion length nearest M5's, 0.45 against 0.47 per µm. Both layouts keep their
+frames' order. M16 moves beside the CMFB loads, the tail travelling rather than
+`cmfb`, where the worst after layout stands below 62° (the user's rule):
+gf180mcuD's top-to-bottom layout read 60.5° with M16 in the input frame, and
+64.6° with it in the compensation frame, a unit above the Miller capacitors and
+one below, each with three dummies a side of M8 M9, and 64.8° with two;
+sky130A's, at 63.2°, keeps it in the input frame. The block's README gives what
+set the margin and the levers' figures ("The CMFB loop's phase margin").
+*Rejected:*
 
-- A resize to 60°, which the user asked to be tried first. The sense's pole
-  (sky130A) and M13's diode node (gf180mcuD), each loaded by wiring after
-  layout, set the margin. On sky130A, lowering the loop's transconductance, or
-  shrinking the CMFB pair or load for less capacitance, takes each output's
-  spread past `max_output_3sigma` at every sizing above 60° that a sweep before
-  layout found (34.6 mV against 33.6 at the best, 69.9°). On gf180mcuD one
-  sizing passes before layout, 68.4° at 46.0 of 48.3 mV, but needs the NMOS unit
-  drawn again in two fingers in every layout. A capacitor across each sense
-  resistor loads the outputs differentially, so that `min_phase_margin` leaves
-  at most about 50 fF (60.17° at the differential loop's worst at idle after
-  layout on both PDKs; `output_swing`'s margin at the full scale's ends, a few
-  hundredths of a degree lower without it, wasn't read with it). A smaller sense
-  resistance costs DC gain that sky130A doesn't have. The best combination,
-  estimated after layout on the top-to-bottom extractions, read 61.6° on sky130A
-  with its spread failing, and 57.2° on gf180mcuD.
-- A lower permanent target, the stage's goal set to what the block takes. It
-  would read as met a goal that the stage's use, a switched-capacitor stage
-  settling to half an LSB, asks of both loops alike.
-- 60° held now, with the block listing the shortfall: the spec would fail before
-  layout on every sky130A condition, and a `postlayout` shortfall leaves the
-  block unfinished (decisions.md, "A block without a spec, or that lists a
-  shortfall ...").
-- `min_phase_margin` for both loops, which would tie the CMFB loop to the SAR
-  ADC's figure for the differential loop.
-- The kick test alone, which bounds the settling, not the loop's margin.
+- The guard of 38° on gf180mcuD and 30° on sky130A, held below the worst after
+  layout until a redesign, as it was: a margin that the stage's use, a
+  switched-capacitor stage settling to half an LSB, asks of both loops alike.
+- A resize alone. Lowering the loop's transconductance raises the spread with
+  the margin: on sky130A every sizing above 60° that a sweep found took the
+  spread past 33.6 mV, and the window leaves sky130A little room for the mean's
+  systematic error, which grows with it.
+- Sense capacitors alone, in the first design: 50 fF left the CMFB loop at 43.0°
+  to 49.5° after layout, and the differential loop, at 60.2°, had no load to
+  spare for more.
+- A smaller sense resistance on sky130A: half of it costs about 3.5 dB of the DC
+  gain, nearly all that sky130A has above its 60.2 dB.
+- Sensing by a differential-difference pair, each output on a pair of its own:
+  on sky130A the pairs' tail has no room below `vcm` for a pair linear over the
+  outputs' swing.
+- M12's drain into the tail directly, without M13's mirror: M11's and M12's
+  drains then stand about 1 V apart, and their channel-length modulation offsets
+  the common mode by tens of mV.
+- A lag network in the CMFB amplifier, for gain at DC: its doublet settles too
+  slowly for the kick of `common_mode_loop`.
+- For gf180mcuD's spread within 48.3 mV, a 16 µm CMFB pair with 2 µm NMOS units:
+  41.0 mV, but 65.5° before layout, too little for the top-to-bottom layout
+  after it, and a wider input frame. sky130A's approach, the CMFB tail doubled,
+  wasn't evaluated on gf180mcuD: it would cost about 40 µA over its 792 µA
+  budget.
+- M16 in a frame of its own beside the CMFB loads, as the rule named it: about
+  15 µm more width, where the compensation frame had the height to spare.
+- M16 in the CMFB loads' frame: its mirror pairs `cmfb` with `cmr`, and M16's
+  gates are all on `cmfb`; a mirror held within the loads' rows leaves the frame
+  no axis for `align_axes`.
+- Shorter M13, M14 and M16, 0.35 µm, and 50 fF more sense capacitance instead of
+  the move: 63.8° on gf180mcuD's top-to-bottom layout, but a resize of both
+  layouts for one.
+- Three dummies a side of M8 M9: 0.36 per µm, further from M5's, and 2 µm wider.
+- 60° held with the block listing a shortfall until a redesign: a `postlayout`
+  shortfall leaves the block unfinished (decisions.md, "A block without a spec,
+  or that lists a shortfall ...").
+- `min_common_mode_phase_margin` kept as a requirement of the block's own, set
+  to 60°: it would say again what `min_phase_margin` says, and could drift from
+  the SAR ADC's figure.
 
 ## Folded cascode
 

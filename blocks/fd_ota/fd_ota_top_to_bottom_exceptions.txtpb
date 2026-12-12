@@ -97,8 +97,9 @@ guideline_decline {
        "(`tail_cu`, `tail_cl`) in `cmfb` are single-finger rows on gf180mcuD "
        "(load.fingers = 1, 4 um by 1 um); `butted = True` butts a vss tap to "
        "each row's left (source) end, while the right ends reported by "
-       "butted_taps are their drain-side diffusion ends (`nbias` on M10, `ct` "
-       "on M15), which cannot abut a vss tap; the adjacent substrate tap rows "
+       "butted_taps are their drain-side diffusion ends (`nbias` on M10, "
+       "carried on by its two dummies, `ct` on M15), which cannot abut a vss "
+       "tap; the adjacent substrate tap rows "
        "hold their tap distance and tap contact area"
   item { name: "M10" }
   item { name: "M15" }
