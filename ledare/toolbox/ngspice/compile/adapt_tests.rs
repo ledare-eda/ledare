@@ -1366,6 +1366,34 @@ fn simulation_of_converts_all_analyses_and_refuses_invalid() {
         "a simulation saves 'X1/tail' of a look's twice"
     );
 
+    // Its readings, each once, of no probe's or look's save's path
+    // (proposals/names_and_terminals.md, step 5).
+    let read = simulation_of(&compile::Simulation {
+        readings: vec!["X1/M1.g".to_string(), "X1/X2.out".to_string()],
+        ..sim_proto.clone()
+    })
+    .expect("valid simulation reading voltages");
+    assert_eq!(read.readings, ["X1/M1.g", "X1/X2.out"]);
+    assert_eq!(read.probes, sim.probes);
+    assert!(sim.readings.is_empty());
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            readings: vec!["X1/mid".to_string()],
+            ..sim_proto.clone()
+        })
+        .unwrap_err(),
+        "a simulation reads the voltage at 'X1/mid' and saves a net of that path too: one path \
+         names one place"
+    );
+    assert_eq!(
+        simulation_of(&compile::Simulation {
+            readings: vec!["X1/M1.g".to_string(), "X1/M1.g".to_string()],
+            ..sim_proto.clone()
+        })
+        .unwrap_err(),
+        "a simulation reads the voltage at 'X1/M1.g' twice"
+    );
+
     // Refusals.
     assert_eq!(
         simulation_of(&compile::Simulation::default()).unwrap_err(),
