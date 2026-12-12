@@ -328,6 +328,23 @@ message AnalysisCurve {
   // Its abscissa, an index into `Curves.axes`.
   uint32 axis = 5;
   repeated Series series = 6;
+  // Of each of its simulation's readings of a voltage at a device's
+  // terminal or an instance's pin (proposals/names_and_terminals.md, step
+  // 5), in their order: its own series among `series`, the weighted mean of
+  // its nodes' vectors, and its binding, by which a measurement's roles name
+  // what it reads.
+  repeated ReadingCurve readings = 7;
+}
+
+// A reading's curve: the label of its path's voltage, `v(DUT/MNAP1.g)`, which
+// names its own series, the weighted sum of its nodes' vectors; the mean that
+// it is, in words, `mean of 2 fingers`; and the label of each node's vector,
+// empty of the testbench's ground, with its weight, in their order.
+message ReadingCurve {
+  string vector = 1;
+  string mean = 2;
+  repeated string nodes = 3;
+  repeated double weights = 4;
 }
 
 // A vector of a plot, or one view of it.
@@ -907,6 +924,13 @@ message Role {
   // "net", "source", "probe" or "terminal".
   string binds = 2;
   repeated string names = 3;
+  // Of a probe, by its position in `names`, the net that the device's
+  // terminal or the instance's pin that it names is on before layout, as the
+  // block's own views name it, a port's `a` or a net inside its instances
+  // `XBUF.mid` (proposals/names_and_terminals.md, step 5), by which the
+  // views light and read it as they do a net's probe; empty of a probe of a
+  // net, and none where no probe names a terminal or a pin.
+  repeated string on = 4;
 }
 
 message Reader {

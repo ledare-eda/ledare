@@ -8092,169 +8092,188 @@ curve is missing), and "Saved vectors" what its calls' simulations saved (the
 view's `curves`, of each pool's last plan and results, which the view's actions
 alone take): each analysis that swept something, its plot's vectors, those that
 the measurement's roles name first, which know nothing of the type, so draw no
-limit and no reading. By default a page keeps saved curves only of calls whose
-type draws no figure (or a figure with no panels); `--saved-curves` (and a
-verification view target's `saved_curves` output group) keeps both. Where a call
-has a figure and its saved analyses were omitted on purpose (recorded per call
-in `cv.om`, distinct from calls that saved no vectors and from conditions
-dropped by `curves::BUDGET`), the "Figure | Saved vectors" switch stays and
-choosing "Saved vectors" shows one short sentence saying that the saved vectors
-were omitted to keep the page small and that the page can be built with them,
-with no command, target label or flag name (the program cannot reliably know how
-it was run); calls that saved no vectors get neither switch nor note. The former
-byte limit (`html::size_target`) counted the script and styles, so growth of the
-script removed saved curves silently without letting a reader know they existed.
-_Rejected:_ a larger size limit (still drops curves silently as the script or a
-block grows); a limit that does not count the script (still a silent cutoff
-between blocks); always carrying both (inflates every default page with raw
-vectors rarely needed beside the type's figure). A check's saved curves and its
-types' figures keep every condition's so long as what the page embeds for the
-check (figures, favoured per-member samples, operating points, and embedded
-saved curves plus the small `cv.om` omission record) stays at or below 2 MB
-(`curves::BUDGET`), keeping default pages to a few megabytes instead of tens or
-hundreds on long-transient blocks (the Miller OTA's 45 conditions keep all
-theirs, about 1.8 MB a check, its page 1.75 MB). Calls whose saved vectors the
-page omits (those with a non-panel-less figure when `--saved-curves` is not
-given) cost the budget only what the page embeds for them — their figure, their
-share of the operating points, and their `cv.om` omission record — and check
-only the `.raw` plot headers without decoding or thinning dropped vectors; with
-`--saved-curves`, saved vectors are embedded and charged against
-`curves::BUDGET` at their embedded JSON/base64 byte size (base64-encoded series
-and axes plus their call, analysis, and series JSON metadata, matching
-`results_html`). `--all-curves` (and a verification view target's `all_curves`
-output group) lifts that threshold so every condition keeps its curves, figures,
-operating points, and per-member samples when a reader asks for them,
-independently of `--saved-curves` (with or without `--saved-curves`, nothing is
-trimmed). Once a check's embedded data passes 2 MB, it trims non-favoured
-conditions and keeps curves and figures only for each line's favoured conditions
-(whatever their combined size — 2 MB is the trimming threshold, not a hard cap,
-so a check's favoured conditions alone can pass 2 MB): its worst before and
-after layout, the nominal one, the worst measured cell of every grid slice
-(matching the condition grid's `◂` mark, by the report's order), and of every
-value of every varied axis (corner, passive corner, temperature, supply, and
-swept parameters) its worst by the report's order, so that every grid slice's
-worst and each corner, temperature, supply, and swept parameter value is seen at
-its worst. Rust (`curves::grid_layout`) decides each test's grid and switch axes
-once and embeds `g: [rows, cols]` in the page JSON for the condition grid
-(`js/conditions.mjs`) and the Across tab (`js/tab_across.mjs`), so the trimming
-rule and the view cannot disagree (and the reader cannot transpose the grid's
-axes). Rust also embeds the exact per-call list of calls trimmed for size
-(`Curves.dropped` / `cv.dr`, keyed by `"<test>/<measure>": [condition, ...]`,
-mirroring `cv.om`), excluding calls whose saved vectors were merely omitted in
-favour of a kept figure, failed simulations, and error-only figure entries;
-every budget-dropped claim on the page (figure notice, saved-vectors notice,
-switch presence, and cell tooltip in grid and list modes) rests solely on
-`cv.dr` (for a multi-measure line, a condition counts as trimmed when at least
-one of its curve measures is in `cv.dr` and none has saved curves or a drawn
-figure to show there, and when another measure failed the notice still shows the
-failure rather than only "left out"), so a failed call shows the cell's own
-error and a call missing for another reason keeps the unbudgeted wording. A
-condition without curves is still chosen, and conditions without curves are
-dimmed (`.nk`) in both grid cells and list rows: above its fallback figure (and
-in the Saved vectors view), the Curve tab states that the condition's curves
-were left out because the check's data passes the threshold (`cv.bg` from
-`curves::BUDGET`), names which condition's figure supplies the fallback axes and
-reference lines, and places the full kept-conditions rule (`cv.note`), a
-sentence that the page can be built with every condition's curves (with no
-command, flag, or label), and the dimming hint ("In the grid" or "In the list"
-to match the condition view) behind a "more" disclosure; kept saved-vectors
-curves do not repeat the budget `cv.note` under "how this is read" (keeping only
-non-budget notes such as a pool decode error); the check's "What the results
-rest on" panel carries the reason and full rule, and each dropped condition's
-cell tooltip states the short threshold reason, while the fallback figure draws
-the kept conditions faint and still draws the chosen condition's limit wherever
-its dropped figure's shared place (`dropped_figure_places` / `fg.dp`) matches
-the fallback panel's axis by label, unit and scale (converted where only a
-prefix differs). A figure's caption is its type's sentence; which curves are
-drawn how is a row of swatches under it, and what an operating point is stands
-once, behind "About these values". A family of more than four faint curves is
-drawn in a group whose opacity caps what they add up to where they overlap, each
-curve fainter as they grow many, as the Miller OTA's 44 others at .32 each
-stacked to the ink's full strength. A statistic's histogram stays in the unit of
-the statistic's samples (converting only by a positive linear scale to the
-line's unit, never through a logarithm, which would falsify the mean and make
-sigma infinite), and draws the report's estimate, bound and limit only where the
-line's figures stand on the samples' axis, as the run records its statistic
-(`Sampled.axis`, of the one definition's steps, "A statistic's arithmetic is
-defined once, ..."): of a mean, converted or not, where they are, of the
-absolute value of a mean either side of 0, of a spread, scaled or divided by a
-number, multiplied or divided by a quantity of no dimension, converted or its
-absolute value, either side of the samples' mean, each limit that the line has,
-lower and upper, converting marks back from a level or difference unit where
-that is exact; of a geometric statistic, by the decibels and ratios proposal's
-step 7, its samples on a logarithmic axis, binned in equal steps of their
-logarithms, or of samples in dB or levels in equal steps of dB, in the first's
-unit (`Samples.geometric`, page data `g`), with their geometric mean and, of a
-bare `geometric_mean(x)`, its estimate, bound and limit where they are, of
-`geometric_sigma(x)` and `geometric_sigma(x) ** k` each a factor either side of
-the geometric mean by ratio, over and times it, or less and plus it in dB, which
-no prefix of the samples' scales, its figures "geometric mean" and "geometric
-σ", the samples' logarithms' moments (`geometric_moments`), as the view's
-arithmetic moments and intervals by difference stay `mean`'s and `sigma`'s; of
-any other form or unconvertible unit, the raw distribution and the figures
-beside it, with a sentence of why no line is drawn; and its "how this is read"
-states the form's mapping. A member's line of `each(...)` across a collection
-samples its own key's element, by the runner's crossing of the collection
-(`member_path`), and a line of `worst(...)` over a statistic samples at each
-condition the element that the report judged (`Measurement.every.key`,
-`key_path`), naming that member on the Samples tab, or shows no samples where
-the report gives no key. When the report also holds `Measurement.every.members`,
-the Samples tab shows a spread figure above the histogram whenever the cell is
-not merged (even when reading the judged member's samples fails, in which case
-the failure appears where the histogram would be while readable members stay
-inspectable): every finite member's bound and estimate as discrete point series
-(never joined), the line's limit with its forbidden side, the judged member
-marked (ringed when finite, else a vertical line), whole-number keys at their
-numbers spanning every member and named keys at equal steps with their names as
-tick labels (with an empty map key displayed as `[]` while keeping `""` for
-selection). Non-finite members are noted under the spread, reflected in the
-heading count when omitted from plotting, and stay selectable on the axis and in
-the table to inspect their report figures and samples; the core refuses a
-statistic that isn't finite since the decibels and ratios proposal's step 8 ("An
-expression of a Monte Carlo statistic is the estimate's arithmetic, ..."), so a
-report records none, and the view keeps drawing one of an older report, which
-its samples fixture no longer makes. Clicking a member on the spread or choosing
-one in the keyboard-accessible native `<select>` in the figures table's `member`
-row (with the judged member marked `(judged)`) switches the histogram, its
-marks, its sentence and the figures table to that member, marking the chosen
-member with a vertical line (and an accent ring where it has a finite value)
-distinct from the judged mark, with a click on the judged member, choosing it in
-the select, or a reset button returning to it; the chosen member lives in the
-Alpine component's per-line detail state, not in the URL hash, like `tab`, `vec`
-and `dev`. Per-member bounds, estimates and non-judged samples are packed in
-page JSON as little-endian float64 base64 (or constant runs
-`["c", value, count]`), and the judged member's histogram marks use its packed
-float64 values too (with the cell's values as fallback where a report has no
-members) so every figure and histogram mark matches the report without losing
-digits on small spreads over a DC offset; plain `worst(...)` lines omit them
-because their Curve tab already shows their spread; non-judged member samples
-share `curves::BUDGET` (2 MB a check), keeping the judged member's samples at
-every condition and all members' on each line's favoured conditions past the
-budget, with the tab saying so where a member's samples were dropped. Report
-marks are never removed from the histogram; one centered bar at the mean is
-drawn only when all samples are equal (noted as equal) or cannot be binned
-visibly on the axis that the marks and limit give (noted as all samples lying
-within their span of the mean). Where a cell merges several runner conditions
-that the report records alike (`Condition.indices` holds more than one), the
-Samples tab shows only a plain sentence of why; where the view cannot evaluate a
-member's samples expression, it shows no histogram or sample statistics (keeping
-the spread and report figures where `every.members` is present), never another
-condition's samples or a runner error that reads as a fault of the spec. A limit
-is converted against the axis of each panel and side that its own call's figure
-places its field on, and drawn in each; another call's figure is overlaid only
-where it has the same panels with the same axes in the same roles, each axis by
-its label, unit and scale, converted where only a prefix differs, the rest left
-out, which the figure says; both domains take everything drawn: the chosen
-curve, the faint ones, the other stage's dashed, the overlaid, and every finite
-limit, reference line and marker. A figure's continuous curve is thinned to at
-most 120 points (`figures.rs`); when its panel states an opening range (`open_x`
-and/or `open_y`) narrower than the curve on the panel's drawn scales, a second
-pass of the same refinement (`refine_along`) adds up to 120 points, largest
-errors first, comparing the kept line with the real curve in both directions
-over the opening window (the real curve's visible parts against the shortcut,
-and the shortcut's visible parts against the real curve), scaled to the opening
-window's own spans (refining down to 0.2 % when only `open_y` narrows, keeping
-an already-qualifying shared stride untouched, and adding arc-length detail when
+limit and no reading. Of a simulation that reads a voltage at a device's
+terminal or an instance's pin (proposals/names_and_terminals.md, step 5), the
+view adds a series of its own beside the plot's, the weighted mean of the
+reading's nodes' vectors, of each part apart, under the label of the reading's
+path, `v(DUT/MNAP1.g)`, and the reading's binding, its mean in words and each
+node's label with its weight (`AnalysisCurve.readings`, `analysis.r`; curves.rs,
+`read_of`); a probe's role names the mean first and then its nodes
+(tab_curve.mjs, `roleVectors`), and the tab says what mean it is, "v(DUT/M1.g),
+mean of 2 fingers". The solvers' plots stay as they are, and the page's mean is
+of the same arithmetic as a type's (decisions on the probe's result, above). A
+probe of a terminal or a pin is lit and read where the block's views select or
+show the net that it is on before layout (`Role.on`, fill.rs's `reading_net`, by
+the reading's walk of the block's circuit), its port `a` or its net inside an
+instance `XBUF.mid`, as a net's probe is of its own net (selectors.mjs's
+`binds`, tab_schematic's `readNets`), and a fixture's view tags the block under
+test with its path, as any probe's; a terminal joined by a dot would name a net
+that isn't there. *Rejected:* the mean computed in the page of its nodes' curves
+(they reach the page thinned and quantized, an AC vector as its magnitude and
+phase apart, of which no mean is the mean of the vectors). By default a page
+keeps saved curves only of calls whose type draws no figure (or a figure with no
+panels); `--saved-curves` (and a verification view target's `saved_curves`
+output group) keeps both. Where a call has a figure and its saved analyses were
+omitted on purpose (recorded per call in `cv.om`, distinct from calls that saved
+no vectors and from conditions dropped by `curves::BUDGET`), the "Figure | Saved
+vectors" switch stays and choosing "Saved vectors" shows one short sentence
+saying that the saved vectors were omitted to keep the page small and that the
+page can be built with them, with no command, target label or flag name (the
+program cannot reliably know how it was run); calls that saved no vectors get
+neither switch nor note. The former byte limit (`html::size_target`) counted the
+script and styles, so growth of the script removed saved curves silently without
+letting a reader know they existed. _Rejected:_ a larger size limit (still drops
+curves silently as the script or a block grows); a limit that does not count the
+script (still a silent cutoff between blocks); always carrying both (inflates
+every default page with raw vectors rarely needed beside the type's figure). A
+check's saved curves and its types' figures keep every condition's so long as
+what the page embeds for the check (figures, favoured per-member samples,
+operating points, and embedded saved curves plus the small `cv.om` omission
+record) stays at or below 2 MB (`curves::BUDGET`), keeping default pages to a
+few megabytes instead of tens or hundreds on long-transient blocks (the Miller
+OTA's 45 conditions keep all theirs, about 1.8 MB a check, its page 1.75 MB).
+Calls whose saved vectors the page omits (those with a non-panel-less figure
+when `--saved-curves` is not given) cost the budget only what the page embeds
+for them — their figure, their share of the operating points, and their `cv.om`
+omission record — and check only the `.raw` plot headers without decoding or
+thinning dropped vectors; with `--saved-curves`, saved vectors are embedded and
+charged against `curves::BUDGET` at their embedded JSON/base64 byte size
+(base64-encoded series and axes plus their call, analysis, and series JSON
+metadata, matching `results_html`). `--all-curves` (and a verification view
+target's `all_curves` output group) lifts that threshold so every condition
+keeps its curves, figures, operating points, and per-member samples when a
+reader asks for them, independently of `--saved-curves` (with or without
+`--saved-curves`, nothing is trimmed). Once a check's embedded data passes 2 MB,
+it trims non-favoured conditions and keeps curves and figures only for each
+line's favoured conditions (whatever their combined size — 2 MB is the trimming
+threshold, not a hard cap, so a check's favoured conditions alone can pass 2
+MB): its worst before and after layout, the nominal one, the worst measured cell
+of every grid slice (matching the condition grid's `◂` mark, by the report's
+order), and of every value of every varied axis (corner, passive corner,
+temperature, supply, and swept parameters) its worst by the report's order, so
+that every grid slice's worst and each corner, temperature, supply, and swept
+parameter value is seen at its worst. Rust (`curves::grid_layout`) decides each
+test's grid and switch axes once and embeds `g: [rows, cols]` in the page JSON
+for the condition grid (`js/conditions.mjs`) and the Across tab
+(`js/tab_across.mjs`), so the trimming rule and the view cannot disagree (and
+the reader cannot transpose the grid's axes). Rust also embeds the exact
+per-call list of calls trimmed for size (`Curves.dropped` / `cv.dr`, keyed by
+`"<test>/<measure>": [condition, ...]`, mirroring `cv.om`), excluding calls
+whose saved vectors were merely omitted in favour of a kept figure, failed
+simulations, and error-only figure entries; every budget-dropped claim on the
+page (figure notice, saved-vectors notice, switch presence, and cell tooltip in
+grid and list modes) rests solely on `cv.dr` (for a multi-measure line, a
+condition counts as trimmed when at least one of its curve measures is in
+`cv.dr` and none has saved curves or a drawn figure to show there, and when
+another measure failed the notice still shows the failure rather than only "left
+out"), so a failed call shows the cell's own error and a call missing for
+another reason keeps the unbudgeted wording. A condition without curves is still
+chosen, and conditions without curves are dimmed (`.nk`) in both grid cells and
+list rows: above its fallback figure (and in the Saved vectors view), the Curve
+tab states that the condition's curves were left out because the check's data
+passes the threshold (`cv.bg` from `curves::BUDGET`), names which condition's
+figure supplies the fallback axes and reference lines, and places the full
+kept-conditions rule (`cv.note`), a sentence that the page can be built with
+every condition's curves (with no command, flag, or label), and the dimming hint
+("In the grid" or "In the list" to match the condition view) behind a "more"
+disclosure; kept saved-vectors curves do not repeat the budget `cv.note` under
+"how this is read" (keeping only non-budget notes such as a pool decode error);
+the check's "What the results rest on" panel carries the reason and full rule,
+and each dropped condition's cell tooltip states the short threshold reason,
+while the fallback figure draws the kept conditions faint and still draws the
+chosen condition's limit wherever its dropped figure's shared place
+(`dropped_figure_places` / `fg.dp`) matches the fallback panel's axis by label,
+unit and scale (converted where only a prefix differs). A figure's caption is
+its type's sentence; which curves are drawn how is a row of swatches under it,
+and what an operating point is stands once, behind "About these values". A
+family of more than four faint curves is drawn in a group whose opacity caps
+what they add up to where they overlap, each curve fainter as they grow many, as
+the Miller OTA's 44 others at .32 each stacked to the ink's full strength. A
+statistic's histogram stays in the unit of the statistic's samples (converting
+only by a positive linear scale to the line's unit, never through a logarithm,
+which would falsify the mean and make sigma infinite), and draws the report's
+estimate, bound and limit only where the line's figures stand on the samples'
+axis, as the run records its statistic (`Sampled.axis`, of the one definition's
+steps, "A statistic's arithmetic is defined once, ..."): of a mean, converted or
+not, where they are, of the absolute value of a mean either side of 0, of a
+spread, scaled or divided by a number, multiplied or divided by a quantity of no
+dimension, converted or its absolute value, either side of the samples' mean,
+each limit that the line has, lower and upper, converting marks back from a
+level or difference unit where that is exact; of a geometric statistic, by the
+decibels and ratios proposal's step 7, its samples on a logarithmic axis, binned
+in equal steps of their logarithms, or of samples in dB or levels in equal steps
+of dB, in the first's unit (`Samples.geometric`, page data `g`), with their
+geometric mean and, of a bare `geometric_mean(x)`, its estimate, bound and limit
+where they are, of `geometric_sigma(x)` and `geometric_sigma(x) ** k` each a
+factor either side of the geometric mean by ratio, over and times it, or less
+and plus it in dB, which no prefix of the samples' scales, its figures
+"geometric mean" and "geometric σ", the samples' logarithms' moments
+(`geometric_moments`), as the view's arithmetic moments and intervals by
+difference stay `mean`'s and `sigma`'s; of any other form or unconvertible unit,
+the raw distribution and the figures beside it, with a sentence of why no line
+is drawn; and its "how this is read" states the form's mapping. A member's line
+of `each(...)` across a collection samples its own key's element, by the
+runner's crossing of the collection (`member_path`), and a line of `worst(...)`
+over a statistic samples at each condition the element that the report judged
+(`Measurement.every.key`, `key_path`), naming that member on the Samples tab, or
+shows no samples where the report gives no key. When the report also holds
+`Measurement.every.members`, the Samples tab shows a spread figure above the
+histogram whenever the cell is not merged (even when reading the judged member's
+samples fails, in which case the failure appears where the histogram would be
+while readable members stay inspectable): every finite member's bound and
+estimate as discrete point series (never joined), the line's limit with its
+forbidden side, the judged member marked (ringed when finite, else a vertical
+line), whole-number keys at their numbers spanning every member and named keys
+at equal steps with their names as tick labels (with an empty map key displayed
+as `[]` while keeping `""` for selection). Non-finite members are noted under
+the spread, reflected in the heading count when omitted from plotting, and stay
+selectable on the axis and in the table to inspect their report figures and
+samples; the core refuses a statistic that isn't finite since the decibels and
+ratios proposal's step 8 ("An expression of a Monte Carlo statistic is the
+estimate's arithmetic, ..."), so a report records none, and the view keeps
+drawing one of an older report, which its samples fixture no longer makes.
+Clicking a member on the spread or choosing one in the keyboard-accessible
+native `<select>` in the figures table's `member` row (with the judged member
+marked `(judged)`) switches the histogram, its marks, its sentence and the
+figures table to that member, marking the chosen member with a vertical line
+(and an accent ring where it has a finite value) distinct from the judged mark,
+with a click on the judged member, choosing it in the select, or a reset button
+returning to it; the chosen member lives in the Alpine component's per-line
+detail state, not in the URL hash, like `tab`, `vec` and `dev`. Per-member
+bounds, estimates and non-judged samples are packed in page JSON as
+little-endian float64 base64 (or constant runs `["c", value, count]`), and the
+judged member's histogram marks use its packed float64 values too (with the
+cell's values as fallback where a report has no members) so every figure and
+histogram mark matches the report without losing digits on small spreads over a
+DC offset; plain `worst(...)` lines omit them because their Curve tab already
+shows their spread; non-judged member samples share `curves::BUDGET` (2 MB a
+check), keeping the judged member's samples at every condition and all members'
+on each line's favoured conditions past the budget, with the tab saying so where
+a member's samples were dropped. Report marks are never removed from the
+histogram; one centered bar at the mean is drawn only when all samples are equal
+(noted as equal) or cannot be binned visibly on the axis that the marks and
+limit give (noted as all samples lying within their span of the mean). Where a
+cell merges several runner conditions that the report records alike
+(`Condition.indices` holds more than one), the Samples tab shows only a plain
+sentence of why; where the view cannot evaluate a member's samples expression,
+it shows no histogram or sample statistics (keeping the spread and report
+figures where `every.members` is present), never another condition's samples or
+a runner error that reads as a fault of the spec. A limit is converted against
+the axis of each panel and side that its own call's figure places its field on,
+and drawn in each; another call's figure is overlaid only where it has the same
+panels with the same axes in the same roles, each axis by its label, unit and
+scale, converted where only a prefix differs, the rest left out, which the
+figure says; both domains take everything drawn: the chosen curve, the faint
+ones, the other stage's dashed, the overlaid, and every finite limit, reference
+line and marker. A figure's continuous curve is thinned to at most 120 points
+(`figures.rs`); when its panel states an opening range (`open_x` and/or
+`open_y`) narrower than the curve on the panel's drawn scales, a second pass of
+the same refinement (`refine_along`) adds up to 120 points, largest errors
+first, comparing the kept line with the real curve in both directions over the
+opening window (the real curve's visible parts against the shortcut, and the
+shortcut's visible parts against the real curve), scaled to the opening window's
+own spans (refining down to 0.2 % when only `open_y` narrows, keeping an
+already-qualifying shared stride untouched, and adding arc-length detail when
 `open_x` narrows) while whole-range, gap, and marker-pin precision stay intact.
 Inside an opening range the drawn curve is within 1 % of the opening's span of
 the real one, or within the encoding's step (one part in 65534 of the curve's

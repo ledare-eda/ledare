@@ -14,9 +14,16 @@ use std::io::Write;
 use std::process::ExitCode;
 
 /// The probes, as a role spells them: a net inside the block under test, a
-/// net whose name holds a dot, a net inside an instance named by a pin, and
-/// a bus's net, whose brackets the label escapes.
-const PROBES: [&str; 4] = ["DUT/mid", "DUT/mid.tap", "DUT/X1/M1.d", "DUT/X1/d[3]"];
+/// net whose name holds a dot, a net inside an instance named by a pin, a
+/// bus's net, whose brackets the label escapes, and a net inside a child's
+/// instance, `DUT/XBUF/mid` (proposals/names_and_terminals.md, step 5).
+const PROBES: [&str; 5] = [
+    "DUT/mid",
+    "DUT/mid.tap",
+    "DUT/X1/M1.d",
+    "DUT/X1/d[3]",
+    "DUT/XBUF/mid",
+];
 
 fn main() -> ExitCode {
     let Some(output) = std::env::args().nth(1) else {

@@ -18,6 +18,35 @@ import {
   viewOf,
 } from "./testing.mjs";
 
+test("Schematic: a probe's net strong, of a terminal or a pin the net that it is on", async () => {
+  // A probe of the block's net `tail` reads it; of a net inside a child's
+  // instance, `DUT/XBUF/mid`, a net that the block's own view hasn't, none of
+  // its nets; and of a device's terminal, `DUT/M1.s`, the net that the
+  // terminal is on (`on`; proposals/names_and_terminals.md, step 5).
+  const strong = async (roles) => {
+    const page = opView((data) => {
+      data.measurements.gain.roles = roles;
+    });
+    const dom = await load(page, "#result:response/gain@0");
+    const root = viewOf(dom.window.document, "a");
+    await click(dom, button(root, "tab", "schem"));
+    const block = pane(root).querySelector(
+      ".rdetail .opslot > .schematic-view",
+    );
+    return tags(block)
+      .filter(([, c]) => /strong/.test(c))
+      .map(([t]) => t);
+  };
+  assert.deepEqual(await strong([["output", "probe", ["DUT/tail"]]]), [
+    "200 mV",
+  ]);
+  assert.deepEqual(await strong([["output", "probe", ["DUT/XBUF/mid"]]]), []);
+  assert.deepEqual(
+    await strong([["output", "probe", ["DUT/M1.s"], ["tail"]]]),
+    ["200 mV"],
+  );
+});
+
 test("Schematic: the call's operating point on the block, a device table and its marks", async () => {
   const dom = await load(opView(), "#result:response/gain@0");
   const root = viewOf(dom.window.document, "a");

@@ -1235,3 +1235,90 @@ spec(
     assert!(area.reads_layout);
     assert!(area.measures.is_empty());
 }
+
+/// The net that a probe of a device's terminal or an instance's pin is on
+/// before layout, as the block's own views name it (`fill::reading_net`;
+/// proposals/names_and_terminals.md, step 5): a port's, through every port
+/// that the terminal's net is of; a net inside the block's instances by
+/// them and its name joined by a dot; and none of a net's probe, of a body,
+/// which no reading takes, and of what the block hasn't.
+#[test]
+fn a_probe_of_a_terminal_or_a_pin_is_on_the_net_that_the_views_name() {
+    use circuit_rust_proto::ledare::{
+        Connection, Device, Instance, Module, Mosfet, Netlist, Package, Port, device, module,
+    };
+    let mosfet = |name: &str, d: &str, g: &str, s: &str| Device {
+        name: name.to_string(),
+        kind: Some(device::Kind::Mosfet(Box::new(Mosfet {
+            d: d.to_string(),
+            g: g.to_string(),
+            s: s.to_string(),
+            b: s.to_string(),
+            cell: "nfet".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let module_of = |name: &str, ports: &[&str], nets: &[&str], devices, instances| Module {
+        name: name.to_string(),
+        ports: ports
+            .iter()
+            .map(|port| Port {
+                name: port.to_string(),
+                ..Default::default()
+            })
+            .collect(),
+        body: Some(module::Body::Netlist(Box::new(Netlist {
+            nets: nets.iter().map(|net| net.to_string()).collect(),
+            devices,
+            instances,
+            ..Default::default()
+        }))),
+        ..Default::default()
+    };
+    let circuit = Package {
+        top: "amp".to_string(),
+        modules: vec![
+            module_of(
+                "amp",
+                &["a", "y", "vss"],
+                &["a", "mid", "vss", "y"],
+                vec![
+                    mosfet("M1", "mid", "a", "vss"),
+                    mosfet("M2", "y", "mid", "vss"),
+                ],
+                vec![Instance {
+                    name: "XBUF".to_string(),
+                    module: "buf".to_string(),
+                    connections: [("i", "mid"), ("o", "y")]
+                        .iter()
+                        .map(|(port, net)| Connection {
+                            port: port.to_string(),
+                            net: net.to_string(),
+                            ..Default::default()
+                        })
+                        .collect(),
+                    ..Default::default()
+                }],
+            ),
+            module_of(
+                "buf",
+                &["i", "o"],
+                &["i", "n", "o"],
+                vec![mosfet("MB", "n", "i", "o")],
+                Vec::new(),
+            ),
+        ],
+        ..Default::default()
+    };
+    let on = |path: &str| crate::fill::reading_net(Some(&circuit), path);
+    assert_eq!(on("DUT/M1.g"), "a");
+    assert_eq!(on("DUT/M1.d"), "mid");
+    assert_eq!(on("DUT/XBUF.i"), "mid");
+    assert_eq!(on("DUT/XBUF/MB.d"), "XBUF.n");
+    assert_eq!(on("DUT/XBUF/MB.s"), "y");
+    for none in ["DUT/mid", "DUT/XBUF/n", "DUT/M1.b", "DUT/M9.g", "M1.g"] {
+        assert_eq!(on(none), "", "{none}");
+    }
+    assert_eq!(crate::fill::reading_net(None, "DUT/M1.g"), "");
+}
