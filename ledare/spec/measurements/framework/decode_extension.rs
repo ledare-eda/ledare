@@ -118,7 +118,8 @@ mod _decode {
         })
     }
 
-    /// Every vector that `analysis`' series name, each once, in order.
+    /// Every vector that `analysis`' series name, each once, in order: a
+    /// probe's, and each node's of a reading's (`ProbedResult.terms`).
     fn named_vectors(analysis: &protocol::AnalysisResult) -> PyResult<BTreeSet<usize>> {
         let mut series: Vec<&protocol::Series> = Vec::new();
         series.extend(analysis.sweep.as_option());
@@ -127,6 +128,12 @@ mod _decode {
         }
         for probed in &analysis.probes {
             series.extend(probed.values.as_option());
+            series.extend(
+                probed
+                    .terms
+                    .iter()
+                    .filter_map(|term| term.values.as_option()),
+            );
         }
         series.extend(analysis.output_noise.as_option());
         series.extend(analysis.input_noise.as_option());

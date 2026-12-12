@@ -46,11 +46,19 @@ pub(crate) const KA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 pub(crate) const KS: &str = "5555555555555555555555555555555555555555555555555555555555555555";
 
 /// A deck of the block under test `XDUT`; `tag` tells the decks apart.
-fn deck(tag: &str) -> String {
+/// Where `lifted`, as a look's meter carries a node up to the testbench, the
+/// block's subcircuit has its net `mid` as a port too, which `XDUT` joins to
+/// the testbench's net `lifted`, and a 0 V source there.
+fn deck(tag: &str, lifted: bool) -> String {
+    let (port, joined, source) = if lifted {
+        (" mid", " lifted", "Vmetered0 lifted 0 DC 0\n")
+    } else {
+        ("", "", "")
+    };
     format!(
-        "* ledare testbench tb_{tag}\n.subckt amp a y vdd vss\nXM1 y a vss vss nfet_03v3 w=1u l=1u\n\
-         Rint y mid 1\nRmid mid vss 1k\n.ends amp\nXDUT in out vdd 0 amp\nVVDD vdd 0 DC 3.3\n\
-         VVIN in 0 DC 1 AC 1\n.control\nop\n.endc\n.end\n"
+        "* ledare testbench tb_{tag}\n.subckt amp a y vdd vss{port}\nXM1 y a vss vss nfet_03v3 w=1u l=1u\n\
+         Rint y mid 1\nRmid mid vss 1k\n.ends amp\nXDUT in out vdd 0{joined} amp\nVVDD vdd 0 DC 3.3\n\
+         VVIN in 0 DC 1 AC 1\n{source}.control\nop\n.endc\n.end\n"
     )
 }
 
@@ -80,13 +88,19 @@ const AC: &[Column] = &[
 ];
 
 /// The request's tables: an operating point's, the capture's and an AC
-/// analysis's.
-fn tables() -> Vec<Table> {
+/// analysis's; where `lifted`, each with the testbench's net `lifted` too.
+fn tables(lifted: bool) -> Vec<Table> {
+    let extra: &[Column] = if lifted {
+        &[("v(lifted)", "voltage", &["lifted"], "voltage", "V")]
+    } else {
+        &[]
+    };
     [OP, CAPTURE, AC]
         .iter()
         .map(|columns| Table {
             vectors: columns
                 .iter()
+                .chain(extra)
                 .map(|(ngspice, quantity, path, kind, unit)| Named {
                     ngspice: ngspice.to_string(),
                     vector: MessageField::some(Vector {
@@ -136,12 +150,17 @@ fn read_back_output(seed: u32, negated: bool) -> Output {
     }
 }
 
-fn request(tag: &str, outputs: Vec<Output>, read_back: Option<ReadBack>) -> SessionRequest {
+fn request(
+    tag: &str,
+    outputs: Vec<Output>,
+    read_back: Option<ReadBack>,
+    lifted: bool,
+) -> SessionRequest {
     SessionRequest {
-        deck: deck(tag),
+        deck: deck(tag, lifted),
         spiceinit: vec!["set ngbehavior=hsa".to_string()],
         outputs,
-        tables: tables(),
+        tables: tables(lifted),
         read_back: read_back.map_or_else(MessageField::none, MessageField::some),
         ..Default::default()
     }
@@ -368,6 +387,12 @@ pub(crate) struct Fixture {
 }
 
 pub(crate) fn fixture(root: &Path) -> Fixture {
+    fixture_of(root, false)
+}
+
+/// `fixture`, its decks and tables as `deck` and `tables` give them of
+/// `lifted`.
+fn fixture_of(root: &Path, lifted: bool) -> Fixture {
     let pool_dir = root.join("blocks/amp/amp_gf180mcuD_simulations");
     let mut sessions = SessionDirectories::new();
     let mut session = |set: &str, stage: u32, request: &SessionRequest, scale: f64, records| {
@@ -397,6 +422,7 @@ pub(crate) fn fixture(root: &Path) -> Fixture {
                 listing_output("m1_0_devices.show"),
             ],
             None,
+            lifted,
         ),
         2.0,
         Vec::new(),
@@ -413,6 +439,7 @@ pub(crate) fn fixture(root: &Path) -> Fixture {
                 listing_output("0_devices.show"),
             ],
             None,
+            lifted,
         ),
         3.0,
         Vec::new(),
@@ -441,6 +468,7 @@ pub(crate) fn fixture(root: &Path) -> Fixture {
                 whole: "read_back".to_string(),
                 ..Default::default()
             }),
+            lifted,
         ),
         4.0,
         vec![
@@ -630,7 +658,10 @@ fn a_pools_simulations_are_listed_by_place_and_its_sessions_by_members() {
     assert_eq!(session.members, vec![K1.to_string(), K2.to_string()]);
     assert_eq!(session.seeds.len(), 2);
     assert_eq!(session.seeds[0].seeds, vec![0]);
-    assert_eq!(session.deck_sha256, sha256_hex(deck("combined").as_bytes()));
+    assert_eq!(
+        session.deck_sha256,
+        sha256_hex(deck("combined", false).as_bytes())
+    );
     assert_eq!(
         session.spiceinit_sha256,
         sha256_hex(b"\0set ngbehavior=hsa")
@@ -1768,19 +1799,48 @@ fn read(
     paths: &[&str],
     readings: Vec<index_rust_proto::ledare::sim::Reading>,
 ) -> Result<HeldPool, String> {
-    let found = fixture(root);
+    read_of(root, paths, readings, (&[], Vec::new()), false)
+}
+
+/// `read`, of `fixture_of(root, lifted)`, each simulation saving the
+/// look's saves of `saves`, bound as it gives them.
+fn read_of(
+    root: &Path,
+    paths: &[&str],
+    readings: Vec<index_rust_proto::ledare::sim::Reading>,
+    saves: (&[&str], Vec<Bound>),
+    lifted: bool,
+) -> Result<HeldPool, String> {
+    let found = fixture_of(root, lifted);
     let path = found.pool_dir.join("simulations_0.binpb");
     let mut simulations = StageSimulations::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
     simulations.fixtures[0].testbench = MessageField::some(read_testbench());
     for simulated in &mut simulations.simulations {
-        simulated.simulation.get_or_insert_default().readings =
-            paths.iter().map(|path| (*path).to_string()).collect();
+        let simulation = simulated.simulation.get_or_insert_default();
+        simulation.readings = paths.iter().map(|path| (*path).to_string()).collect();
+        simulation.saves = saves.0.iter().map(|path| (*path).to_string()).collect();
     }
     write_bytes(&path, &simulations.encode_to_vec());
     let path = found.pool_dir.join("compiled_0.binpb");
     let mut compiled = Compiled::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
     compiled.bindings[0].readings = readings;
+    compiled.bindings[0].saves = saves.1;
     write_bytes(&path, &compiled.encode_to_vec());
+    // A node that a meter carries up is no net inside an instance of the
+    // deck's, which the compile program binds none of (bindings.rs), in any
+    // stage.
+    if lifted {
+        for stage in 0..2 {
+            let path = found.pool_dir.join(format!("compiled_{stage}.binpb"));
+            let mut compiled = Compiled::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
+            for bindings in &mut compiled.bindings {
+                bindings
+                    .part_nets
+                    .retain(|found| found.name != ["DUT", "mid"]);
+            }
+            write_bytes(&path, &compiled.encode_to_vec());
+        }
+    }
     held_pool(
         LABEL,
         PoolKind::SPEC_SIMULATIONS,
@@ -1790,39 +1850,50 @@ fn read(
     )
 }
 
-/// A simulation's readings of a voltage at a terminal or a pin
-/// (proposals/names_and_terminals.md, step 5) are held as its probes are:
-/// the walk of each, by the reading's walk of the fixture's testbench, gives
-/// the nodes that it reads and their weights, and each node bound is the
-/// deck's of its name, the ground's unbound. M1's drain and gate read the
-/// testbench's `out` and `in` through the block's ports, its source the
-/// ground, and the resistor's end `int.b` the block's own `mid`; a node
-/// bound to another, a weight other than the walk's, a ground bound to a
-/// node and a count other than the simulation's each fail the gate.
-#[test]
-fn a_readings_nodes_and_weights_are_held_to_its_walk() {
-    use index_rust_proto::ledare::sim::{Reading, Weighted};
-    let dir = TestDir::new("held-readings");
-    let bound = |path: &[&str]| Bound {
-        name: path.iter().map(|p| p.to_string()).collect(),
-        path: path.iter().map(|p| p.to_string()).collect(),
-        ..Default::default()
-    };
-    let one = |node: Option<Bound>, weight: f64| Reading {
-        terms: vec![Weighted {
+/// A reading of one node of weight 1, `node`, none of the ground.
+fn one(node: Option<Bound>, weight: f64) -> index_rust_proto::ledare::sim::Reading {
+    index_rust_proto::ledare::sim::Reading {
+        terms: vec![index_rust_proto::ledare::sim::Weighted {
             node: node.map_or_else(MessageField::none, MessageField::some),
             weight,
             ..Default::default()
         }],
         ..Default::default()
-    };
-    let paths = ["DUT/M1.d", "DUT/M1.g", "DUT/M1.s", "DUT/int.b"];
+    }
+}
+
+/// A binding of the names `name` to the deck's node `path`.
+fn bound_as(name: &[&str], path: &[&str]) -> Bound {
+    Bound {
+        name: name.iter().map(|p| p.to_string()).collect(),
+        path: path.iter().map(|p| p.to_string()).collect(),
+        ..Default::default()
+    }
+}
+
+/// A simulation's readings of a voltage at a terminal or a pin
+/// (proposals/names_and_terminals.md, step 5) are held as its probes are:
+/// the walk of each, by the reading's walk of the fixture's testbench, gives
+/// the nodes that it reads and their weights, each node bound is the deck's
+/// of its name, the ground's unbound, and each is in the table of each of
+/// its analyses' plots that holds voltages, as the decoder reads it of each.
+/// M1's drain and the resistor's end `int.a` read the testbench's `out`
+/// through the block's port, and M1's source the ground; a node bound to
+/// another, a weight other than the walk's, a ground bound to a node, a
+/// count other than the simulation's, and the resistor's other end, `int.b`,
+/// the block's own `mid`, which no analysis's plot holds, each fail the
+/// gate.
+#[test]
+fn a_readings_nodes_and_weights_are_held_to_its_walk() {
+    use index_rust_proto::ledare::sim::Reading;
+    let dir = TestDir::new("held-readings");
+    let bound = |path: &[&str]| bound_as(path, path);
+    let paths = ["DUT/M1.d", "DUT/M1.s", "DUT/int.a"];
     let right = || {
         vec![
             one(Some(bound(&["out"])), 1.0),
-            one(Some(bound(&["in"])), 1.0),
             one(None, 1.0),
-            one(Some(bound(&["DUT", "mid"])), 1.0),
+            one(Some(bound(&["out"])), 1.0),
         ]
     };
     read(&dir.path().join("right"), &paths, right()).unwrap_or_else(|why| panic!("{why}"));
@@ -1835,26 +1906,26 @@ fn a_readings_nodes_and_weights_are_held_to_its_walk() {
              step 6 read v(out), the voltage of [out]",
         ),
         (
-            "the gate weighed a half",
-            Box::new(|found| found[1] = one(Some(bound(&["in"])), 0.5)),
-            "its reading \"DUT/M1.g\" weighs a node 0.5, where its walk weighs it 1",
+            "the resistor's end weighed a half",
+            Box::new(|found| found[2] = one(Some(bound(&["out"])), 0.5)),
+            "its reading \"DUT/int.a\" weighs a node 0.5, where its walk weighs it 1",
         ),
         (
             "the source bound to out",
-            Box::new(|found| found[2] = one(Some(bound(&["out"])), 1.0)),
+            Box::new(|found| found[1] = one(Some(bound(&["out"])), 1.0)),
             "it binds a node where its walk reads the testbench's ground",
         ),
         (
             "the resistor's end bound to none",
-            Box::new(|found| found[3] = one(None, 1.0)),
-            "its reading \"DUT/int.b\" binds no node where its walk reads DUT/mid",
+            Box::new(|found| found[2] = one(None, 1.0)),
+            "its reading \"DUT/int.a\" binds no node where its walk reads out",
         ),
         (
             "a reading unbound",
             Box::new(|found| {
                 found.pop();
             }),
-            "it reads 4 voltages at terminals or pins, bound as 3",
+            "it reads 3 voltages at terminals or pins, bound as 2",
         ),
     ];
     for (index, (what, edit, words)) in cases.into_iter().enumerate() {
@@ -1865,4 +1936,74 @@ fn a_readings_nodes_and_weights_are_held_to_its_walk() {
             .expect_err(what);
         assert!(failed.contains(words), "{what}: {failed}");
     }
+    // The resistor's other end reads the block's own `mid`, bound as the
+    // deck names it, which no analysis's plot holds, so that the decoder
+    // would refuse the result.
+    let mut readings = right();
+    readings.push(one(Some(bound(&["DUT", "mid"])), 1.0));
+    let mut missing = paths.to_vec();
+    missing.push("DUT/int.b");
+    let failed = read(&dir.path().join("missing"), &missing, readings)
+        .map(|_| ())
+        .expect_err("a column that no plot holds");
+    assert!(
+        failed
+            .contains("its binding of the reading \"DUT/int.b\" [DUT, mid]: the table of its plot")
+            && failed.contains("doesn't name its vector, the voltage of [DUT, mid]"),
+        "{failed}"
+    );
+}
+
+/// A node that a look's meter carries up to the testbench, a port of the
+/// block's subcircuit that the deck joins to the testbench's net `lifted`,
+/// is held to the net that the deck's own connections give it, of a reading
+/// and of a look's save alike: the resistor's end `int.b` and the block's
+/// own `mid`, bound as the testbench's `lifted`, pass, and either bound to
+/// another of the testbench's nets, `in`, fails the gate, whatever the
+/// binding says.
+#[test]
+fn a_node_that_a_meter_carries_up_is_held_to_the_decks_connections() {
+    let dir = TestDir::new("held-lifted");
+    let reading = |path: &[&str]| vec![one(Some(bound_as(&["DUT", "mid"], path)), 1.0)];
+    let save = |path: &[&str]| (&["DUT/mid"][..], vec![bound_as(&["DUT", "mid"], path)]);
+    read_of(
+        &dir.path().join("right"),
+        &["DUT/int.b"],
+        reading(&["lifted"]),
+        save(&["lifted"]),
+        true,
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
+    let failed = read_of(
+        &dir.path().join("reading"),
+        &["DUT/int.b"],
+        reading(&["in"]),
+        save(&["lifted"]),
+        true,
+    )
+    .map(|_| ())
+    .expect_err("a reading bound to another net");
+    assert!(
+        failed.contains(
+            "its binding of the reading \"DUT/int.b\" [DUT, mid]: it is [in], where the runner \
+             before step 6 read v(lifted), the voltage of [lifted]"
+        ),
+        "{failed}"
+    );
+    let failed = read_of(
+        &dir.path().join("save"),
+        &["DUT/int.b"],
+        reading(&["lifted"]),
+        save(&["in"]),
+        true,
+    )
+    .map(|_| ())
+    .expect_err("a save bound to another net");
+    assert!(
+        failed.contains(
+            "its binding of the look's save [DUT, mid]: it is [in], where the runner before step \
+             6 read v(lifted), the voltage of [lifted]"
+        ),
+        "{failed}"
+    );
 }

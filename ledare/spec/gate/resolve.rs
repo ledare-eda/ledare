@@ -257,12 +257,14 @@ pub fn card_ids(names: &[&str]) -> Vec<String> {
 }
 
 /// A card of a deck: its name as the deck writes it, its element letter in
-/// lower case, and of an instance its subcircuit.
+/// lower case, and of an instance its subcircuit and the nodes that it
+/// joins its ports to, in its subcircuit's ports' order, folded.
 #[derive(Clone, Debug)]
 struct DeckCard {
     name: String,
     letter: char,
     subcircuit: Option<String>,
+    joined: Vec<String>,
 }
 
 /// The deck's top level or one of its subcircuits: its cards and each one's
@@ -274,6 +276,8 @@ struct Scope {
     ids: Vec<String>,
     by_name: HashMap<String, Vec<usize>>,
     ports: BTreeSet<String>,
+    /// Its ports in the order that its `.subckt` line names them, folded.
+    ordered: Vec<String>,
     nodes: HashMap<String, BTreeSet<String>>,
 }
 
@@ -588,6 +592,7 @@ impl Deck {
                 }
                 deck.scopes.push(Scope {
                     ports: ports.iter().map(|p| p.to_ascii_lowercase()).collect(),
+                    ordered: ports.iter().map(|p| p.to_ascii_lowercase()).collect(),
                     ..Scope::default()
                 });
                 current = deck.scopes.len() - 1;
@@ -982,6 +987,65 @@ impl Deck {
         self.instances_of(instances).map(|(path, _)| path)
     }
 
+    /// The vector that ngspice names the voltage of `node`, a node of the
+    /// subcircuit that a fixture's instances `instances` reach, each as its
+    /// card `X<name>`, as the deck writes it: `v(x<I>.….<node>)` of a node
+    /// of the subcircuit's own; and of a port of it, as ngspice names a port's
+    /// node as its parent's, the node that the instance's card joins the port
+    /// to, and so up to a scope of which it is no port, `v(<net>)` at the
+    /// top. So a node that a look's meter carries up to the testbench, a port
+    /// of each subcircuit on its way, is named by the deck's own connections,
+    /// whatever a binding says of it; or why the deck has no such instances.
+    pub fn node_vector(&self, instances: &[String], node: &str) -> Result<String, String> {
+        let mut scopes = Vec::with_capacity(instances.len() + 1);
+        let mut cards = Vec::with_capacity(instances.len());
+        let mut scope = 0usize;
+        scopes.push(scope);
+        for instance in instances {
+            let here = &self.scopes[scope];
+            let Some(index) = here.card(&format!("x{}", instance.to_ascii_lowercase()))? else {
+                return Err(format!("the deck has no instance of {instance} there"));
+            };
+            let card = &here.cards[index];
+            let Some(inner) = card
+                .subcircuit
+                .as_deref()
+                .and_then(|target| self.subcircuits.get(&target.to_ascii_lowercase()).copied())
+            else {
+                return Err(format!(
+                    "{} is no instance of a subcircuit that the deck defines",
+                    card.name
+                ));
+            };
+            cards.push(card);
+            scope = inner;
+            scopes.push(scope);
+        }
+        let mut depth = instances.len();
+        let mut named = node.to_ascii_lowercase();
+        while depth > 0 {
+            let Some(at) =
+                (self.scopes[scopes[depth]].ordered.iter()).position(|port| *port == named)
+            else {
+                break;
+            };
+            let card = cards[depth - 1];
+            named = card.joined.get(at).cloned().ok_or_else(|| {
+                format!(
+                    "the instance {} joins no node to its subcircuit's port {named}",
+                    card.name
+                )
+            })?;
+            depth -= 1;
+        }
+        let mut parts: Vec<String> = instances[..depth]
+            .iter()
+            .map(|instance| format!("x{}", instance.to_ascii_lowercase()))
+            .collect();
+        parts.push(named);
+        Ok(format!("v({})", parts.join(".")))
+    }
+
     /// The identities' path of the instances that a fixture's names
     /// `instances` name, each as its card `X<name>` of a subcircuit that the
     /// deck defines, and the scope that they lead to.
@@ -1222,11 +1286,17 @@ fn card_of<'a>(found: &[&'a str]) -> Result<(DeckCard, Vec<&'a str>), String> {
             ));
         }
     };
+    let joined = if letter == 'x' {
+        nodes.iter().map(|node| node.to_ascii_lowercase()).collect()
+    } else {
+        Vec::new()
+    };
     Ok((
         DeckCard {
             name: name.to_string(),
             letter,
             subcircuit,
+            joined,
         },
         nodes,
     ))

@@ -737,7 +737,12 @@ class Result:
         the first term that has one, so that a reading of one node of weight
         1 is that node's voltage bit for bit; a term of the testbench's
         ground, of no vector, is 0 V, which keeps its weight and adds
-        nothing, and a reading of the ground alone is zeros."""
+        nothing, and a reading of the ground alone is zeros. Its bit parity
+        with a reader in Rust that sums the parts alike is of the summed real
+        and imaginary parts, before they are made complex: the complex array
+        that `_values` makes of them, `real + 1j * imag`, as rawfile.py's
+        reader made a plot's, turns an imaginary part of `-0.0` into `+0.0`,
+        a legacy of that reader, where the parts keep its sign."""
         real: npt.NDArray[np.float64] | None = None
         imaginary: npt.NDArray[np.float64] | None = None
         for series, weight in terms:

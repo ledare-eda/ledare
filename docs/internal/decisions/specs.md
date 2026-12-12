@@ -3080,21 +3080,30 @@ sum, in their order; no plot of the runner's own holds the mean
 simulation's readings (`Simulation.readings`; netlists_and_simulation.md, "A
 voltage at a device's terminal or an instance's pin is a reading of weighted
 nodes, ...") reach a type as its probes do, and the pool gate holds each node
-that one reads and its weight as it holds a probe's (`held::meant_bindings`): a
-`ProbedResult` of the path's instances and its part's pin, `inside = ["DUT"]`
-and `net = "M1.g"`, whose `terms` each name a node's vector of the analysis's
-plot, as a `Series` does, with its weight, a node of the testbench's ground
-naming none (`WeightedSeries`, protocol.proto), and whose `values` is unset. The
-runner's decoder writes them of the index's binding (`Bindings.readings`;
-stages.rs, `Labels::readings`, `decode_analysis`), and so does the framework's
-decode extension, which calls it. `Result.v(net, inside)` of a reading's key
-gives the weighted sum (`_weighted`): each node's real and imaginary parts
-apart, times its weight, summed in the terms' order from the first term that has
-a vector, then made one complex array as a plot's parts are; so a reading of one
-node of weight 1, as every reading before layout is, is that node's vector bit
-for bit, and a reading whose nodes are all on the ground is zeros, as the
-ground's net is. A type's code is as it was: it binds a `ledare.Probe`, plans
-the role's path among its probes, and reads
+that one reads and its weight as it holds a probe's (`held::meant_bindings`),
+each node named by the deck's own connections where a look's meter carries it up
+(`Deck::node_vector`), and its vector in the table of each analysis's plot that
+holds voltages, as the decoder, which refuses a result whose plot lacks it,
+reads it of each: a `ProbedResult` of the path's instances and its part's pin,
+`inside = ["DUT"]` and `net = "M1.g"`, whose `terms` each name a node's vector
+of the analysis's plot, as a `Series` does, with its weight, a node of the
+testbench's ground naming none (`WeightedSeries`, protocol.proto), and whose
+`values` is unset. The runner's decoder writes them of the index's binding
+(`Bindings.readings`; stages.rs, `Labels::readings`, `decode_analysis`), and so
+does the framework's decode extension, which calls it and, for a type that reads
+in process, holds each node's vector in memory beside a probe's
+(`named_vectors`). `Result.v(net, inside)` of a reading's key gives the weighted
+sum (`_weighted`): each node's real and imaginary parts apart, times its weight,
+summed in the terms' order from the first term that has a vector, then made one
+complex array as a plot's parts are; so a reading of one node of weight 1, as
+every reading before layout is, is that node's vector bit for bit, and a reading
+whose nodes are all on the ground is zeros, as the ground's net is. A reader in
+Rust that sums the parts alike agrees with it bit for bit on the summed real and
+imaginary parts, before they are made complex: the complex array is
+`real + 1j * imag`, as rawfile.py's reader made a plot's (`_values`), whose
+multiplication by `1j` turns an imaginary part of `-0.0` into `+0.0`, a legacy
+of that reader, where the parts keep its sign. A type's code is as it was: it
+binds a `ledare.Probe`, plans the role's path among its probes, and reads
 `result.v(probe.net, inside=probe.inside)`; its program carries each probe whose
 fixture's view marks it a reading (`FixtureView.Probe.reading`, which the
 runner's planning sets) among the simulation's readings (protocol.py,

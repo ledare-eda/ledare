@@ -876,14 +876,19 @@ fn checked_bindings(at: &str, bindings: &Bindings, names: &SessionNames) -> Resu
 /// `Deck::card_paths_of`), so that a binding to another node or card of the
 /// deck than its name's fails the gate, whatever comparison follows: of the
 /// testbench's own net `N`, `v(N)`; of its voltage source `S`, `i(vS)`; of
-/// the probe `P`, its node by the fixture's walk (`sim_names::probed`),
-/// `v(x<instance>.….<node>)`; of a net inside instances `[I…, N]`,
-/// `v(x<I>.….N)`; of a part, the card of its names before layout, and after
-/// layout the card of an extracted block whose place, or else unit, names
-/// the part's schematic device (index.proto, `Bindings.parts`); and of each
-/// kept device, of its names, its card, each of whose vectors is its card's
-/// or one of its card's pieces, of the kept quantity, and named by the
-/// table of every analysis's plot that the simulation reads, `analyses`.
+/// the probe `P` and a look's save, its node by the fixture's walk
+/// (`sim_names::probed`), `v(x<instance>.….<node>)`, or, where a look's
+/// meter carries the node up as a port of each subcircuit on its way, the
+/// node that the deck's own instances join it to (`Deck::node_vector`); of
+/// each node of a reading of a voltage at a terminal or a pin, by the
+/// reading's walk, alike, and named by the table of every analysis's plot
+/// that holds voltages; of a net inside instances `[I…, N]`, `v(x<I>.….N)`;
+/// of a part, the card of its names before layout, and after layout the
+/// card of an extracted block whose place, or else unit, names the part's
+/// schematic device (index.proto, `Bindings.parts`); and of each kept
+/// device, of its names, its card, each of whose vectors is its card's or
+/// one of its card's pieces, of the kept quantity, and named by the table of
+/// every analysis's plot that the simulation reads, `analyses`.
 fn meant_bindings(
     at: &str,
     bindings: &Bindings,
@@ -975,21 +980,15 @@ fn meant_bindings(
                 .iter()
                 .map(|step| step.instance.clone())
                 .collect();
-            let read = within(&instances, &found.node);
             // Of a simulation that meters a look's terminals, a node that a
             // meter carries up to the testbench is the testbench's net of
             // the meter's positive side, which ngspice names as the
-            // testbench's (proposals/done/looks.md, step 15).
-            if !simulation.meters.is_empty()
-                && names
-                    .deck
-                    .vector(&cells, ResolvedRole::Capture, &read)
-                    .is_err()
-                && let [net] = bound.path.as_slice()
-            {
-                meant(what, bound, &format!("v({net})"), "voltage")?;
-                continue;
-            }
+            // testbench's (proposals/done/looks.md, step 15): the deck's own
+            // connections name it, whatever the binding says.
+            let read = names
+                .deck
+                .node_vector(&instances, &found.node)
+                .map_err(|why| refused(what, &bound.name, why))?;
             meant(what, bound, &read, "voltage")?;
         }
     }
@@ -1040,6 +1039,9 @@ fn meant_bindings(
             match (&term.node, weighted.node.as_option()) {
                 (None, None) => {}
                 (Some(node), Some(found)) => {
+                    // A node that a look's meter carries up is the
+                    // testbench's net that the deck's own connections join it
+                    // to, as a probe's.
                     let read = match node.path() {
                         Some(probe) => {
                             let resolved = sim_names::probed(testbench, &probe)
@@ -1049,24 +1051,48 @@ fn meant_bindings(
                                 .iter()
                                 .map(|step| step.instance.clone())
                                 .collect();
-                            within(&instances, &resolved.node)
+                            names
+                                .deck
+                                .node_vector(&instances, &resolved.node)
+                                .map_err(|why| refused(&what, &found.name, why))?
                         }
                         None => format!("v({})", node.node),
                     };
-                    // Of a simulation that meters a look's terminals, a node
-                    // that a meter carries up is the testbench's net, as a
-                    // probe's.
-                    if !simulation.meters.is_empty()
-                        && names
-                            .deck
-                            .vector(&cells, ResolvedRole::Capture, &read)
-                            .is_err()
-                        && let [net] = found.path.as_slice()
-                    {
-                        meant(&what, found, &format!("v({net})"), "voltage")?;
-                        continue;
-                    }
                     meant(&what, found, &read, "voltage")?;
+                    // Its vector is in each analysis's plot that holds
+                    // voltages, as the decoder reads it of each, which
+                    // refuses a result whose plot lacks it.
+                    for plot in analyses {
+                        let Some(table) = names
+                            .plot_tables
+                            .get(*plot)
+                            .and_then(|&table| names.tables.get(table))
+                        else {
+                            continue;
+                        };
+                        let voltages = table.vectors.iter().any(|named| {
+                            named
+                                .vector
+                                .as_option()
+                                .is_some_and(|vector| vector.quantity == "voltage")
+                        });
+                        let named = table.vectors.iter().any(|named| {
+                            named.vector.as_option().is_some_and(|vector| {
+                                vector.quantity == "voltage" && vector.path == found.path
+                            })
+                        });
+                        if voltages && !named {
+                            return Err(refused(
+                                &what,
+                                &found.name,
+                                format!(
+                                    "the table of its plot {plot} doesn't name its vector, the \
+                                     voltage of [{}]",
+                                    found.path.join(", ")
+                                ),
+                            ));
+                        }
+                    }
                 }
                 (None, Some(found)) => {
                     return Err(refused(
