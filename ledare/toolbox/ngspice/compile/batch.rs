@@ -527,7 +527,13 @@ pub fn compile_stage(
             );
             // A look's meters edit it too, their sources in the testbench
             // (meters.rs, `metered`); a simulation that breaks a loop meters
-            // none (adapt.rs, `simulation_of`).
+            // none (adapt.rs, `simulation_of`), and none meters a gate that
+            // a threshold gradient shifts (`gradient_refused`).
+            meters::gradient_refused(
+                &driven_fixture,
+                &simulation.meters,
+                sim_cfg.gradient.as_ref(),
+            )?;
             let (driven_fixture, meters) = if simulation.meters.is_empty() {
                 (driven_fixture, None)
             } else {

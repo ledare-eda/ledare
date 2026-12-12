@@ -45,16 +45,20 @@ pub(crate) const K2: &str = "222222222222222222222222222222222222222222222222222
 pub(crate) const KA: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 pub(crate) const KS: &str = "5555555555555555555555555555555555555555555555555555555555555555";
 
-/// How a look's meter edits the decks: not at all; carrying the block's net
-/// `mid` up to the testbench, as a meter carries the node that a pin was on;
-/// metering M1's drain, `DUT/M1.d`; or metering M1's source, `DUT/M1.s`, which
-/// was on the ground.
+/// How a test edits the decks, the tables and the stored plots: not at all;
+/// carrying the block's net `mid` up to the testbench, as a look's meter
+/// carries the node that a pin was on; metering M1's drain, `DUT/M1.d`;
+/// metering M1's source, `DUT/M1.s`, which was on the ground; the operating
+/// point's table and plot of no voltage; or the operating point's table
+/// naming `v(out)` and its stored plot without it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Metering {
+enum Shape {
     None,
     Lifted,
     Drain,
     Source,
+    Voltageless,
+    Unplotted,
 }
 
 /// A deck of the block under test `XDUT`; `tag` tells the decks apart. Where
@@ -66,18 +70,18 @@ enum Metering {
 /// the net that the drain was on. Where `Source`, M1's source, which was on
 /// `vss`, the testbench's ground, is on a node of its own, `M1_s`, so too,
 /// and the source joins that to the ground.
-fn deck(tag: &str, metering: Metering) -> String {
-    let (port, drain, source, joined, meter) = match metering {
-        Metering::None => ("", "y", "vss", "", ""),
-        Metering::Lifted => (" mid", "y", "vss", " lifted", "Vmetered0 lifted 0 DC 0\n"),
-        Metering::Drain => (
+fn deck(tag: &str, shape: Shape) -> String {
+    let (port, drain, source, joined, meter) = match shape {
+        Shape::None | Shape::Voltageless | Shape::Unplotted => ("", "y", "vss", "", ""),
+        Shape::Lifted => (" mid", "y", "vss", " lifted", "Vmetered0 lifted 0 DC 0\n"),
+        Shape::Drain => (
             " M1_d",
             "M1_d",
             "vss",
             " M1_d",
             "Vmeter_M1_d out M1_d DC 0\n",
         ),
-        Metering::Source => (" M1_s", "y", "M1_s", " M1_s", "Vmeter_M1_s 0 M1_s DC 0\n"),
+        Shape::Source => (" M1_s", "y", "M1_s", " M1_s", "Vmeter_M1_s 0 M1_s DC 0\n"),
     };
     format!(
         "* ledare testbench tb_{tag}\n.subckt amp a y vdd vss{port}\nXM1 {drain} a {source} vss nfet_03v3 \
@@ -111,21 +115,29 @@ const AC: &[Column] = &[
     ("v(out)", "voltage", &["out"], "voltage", "V"),
 ];
 
+/// The testbench's net that `shape` adds to each table, as a meter adds
+/// it.
+fn extra(shape: Shape) -> &'static [Column] {
+    match shape {
+        Shape::None | Shape::Voltageless | Shape::Unplotted => &[],
+        Shape::Lifted => &[("v(lifted)", "voltage", &["lifted"], "voltage", "V")],
+        Shape::Drain => &[("v(m1_d)", "voltage", &["M1_d"], "voltage", "V")],
+        Shape::Source => &[("v(m1_s)", "voltage", &["M1_s"], "voltage", "V")],
+    }
+}
+
 /// The request's tables: an operating point's, the capture's and an AC
-/// analysis's; each with the testbench's net that `metering` adds too.
-fn tables(metering: Metering) -> Vec<Table> {
-    let extra: &[Column] = match metering {
-        Metering::None => &[],
-        Metering::Lifted => &[("v(lifted)", "voltage", &["lifted"], "voltage", "V")],
-        Metering::Drain => &[("v(m1_d)", "voltage", &["M1_d"], "voltage", "V")],
-        Metering::Source => &[("v(m1_s)", "voltage", &["M1_s"], "voltage", "V")],
-    };
+/// analysis's; each with the testbench's net that `shape` adds too, and
+/// the operating point's of no voltage where `shape` is `Voltageless`.
+fn tables(shape: Shape) -> Vec<Table> {
     [OP, CAPTURE, AC]
         .iter()
-        .map(|columns| Table {
+        .enumerate()
+        .map(|(at, columns)| Table {
             vectors: columns
                 .iter()
-                .chain(extra)
+                .filter(|column| !(at == 0 && shape == Shape::Voltageless && column.1 == "voltage"))
+                .chain(extra(shape))
                 .map(|(ngspice, quantity, path, kind, unit)| Named {
                     ngspice: ngspice.to_string(),
                     vector: MessageField::some(Vector {
@@ -179,13 +191,13 @@ fn request(
     tag: &str,
     outputs: Vec<Output>,
     read_back: Option<ReadBack>,
-    metering: Metering,
+    shape: Shape,
 ) -> SessionRequest {
     SessionRequest {
-        deck: deck(tag, metering),
+        deck: deck(tag, shape),
         spiceinit: vec!["set ngbehavior=hsa".to_string()],
         outputs,
-        tables: tables(metering),
+        tables: tables(shape),
         read_back: read_back.map_or_else(MessageField::none, MessageField::some),
         ..Default::default()
     }
@@ -291,13 +303,15 @@ fn record(name: &str) -> Record {
 
 /// The result of `request`, the session `name`, in `directory`: its
 /// `session.binpb`, of its listings and its records `records`, and each
-/// plot's file, its values by `scale`.
+/// plot's file of the columns that its table names, its values by `scale`,
+/// the operating point's without `v(out)` where `shape` is `Unplotted`.
 fn write_result(
     directory: &Path,
     name: &str,
     request: &SessionRequest,
     scale: f64,
     records: Vec<Record>,
+    shape: Shape,
 ) {
     let mut devices = Vec::new();
     for found in &request.outputs {
@@ -305,28 +319,46 @@ fn write_result(
             Some(output::Kind::LISTING) => devices.push(listing(&found.result)),
             Some(output::Kind::PLOT) => {
                 let path = directory.join(&found.result);
-                match found.role.as_str() {
-                    "ac" => write_plot(
-                        &path,
-                        "ac",
-                        true,
-                        AC,
-                        &[
-                            &[1.0, 10.0, 100.0],
-                            &[0.0; 3],
-                            &[scale, 0.5, 0.1],
-                            &[0.0, -0.1, -0.2],
-                        ],
-                    ),
-                    "capture" => write_plot(
-                        &path,
-                        "capture",
-                        false,
-                        CAPTURE,
-                        &[&[1.0], &[scale], &[-1e-3], &[0.5]],
-                    ),
-                    _ => write_plot(&path, "op", false, OP, &[&[1.0], &[scale], &[-1e-3]]),
+                let role = found.role.as_str();
+                let base = match role {
+                    "ac" => AC,
+                    "capture" => CAPTURE,
+                    _ => OP,
+                };
+                // The columns that its table names, in their order.
+                let named = &request.tables[found.table as usize];
+                let unplotted = role == "op" && shape == Shape::Unplotted;
+                let columns: Vec<Column> = (base.iter().chain(extra(shape)))
+                    .filter(|column| (named.vectors.iter()).any(|known| known.ngspice == column.0))
+                    .filter(|column| !(unplotted && column.0 == "v(out)"))
+                    .copied()
+                    .collect();
+                let mut values: Vec<Vec<f64>> = Vec::new();
+                for column in &columns {
+                    if role == "ac" {
+                        let (real, imaginary) = match column.0 {
+                            "frequency" => (vec![1.0, 10.0, 100.0], vec![0.0; 3]),
+                            "v(out)" => (vec![scale, 0.5, 0.1], vec![0.0, -0.1, -0.2]),
+                            _ => (vec![0.0; 3], vec![0.0; 3]),
+                        };
+                        values.push(real);
+                        values.push(imaginary);
+                    } else {
+                        values.push(vec![match column.0 {
+                            "v(in)" => 1.0,
+                            "v(out)" => scale,
+                            "i(vvdd)" => -1e-3,
+                            "v(xdut.mid)" => 0.5,
+                            _ => 0.0,
+                        }]);
+                    }
                 }
+                let values: Vec<&[f64]> = values.iter().map(Vec::as_slice).collect();
+                let written = match role {
+                    "ac" | "capture" => role,
+                    _ => "op",
+                };
+                write_plot(&path, written, role == "ac", &columns, &values);
             }
             _ => {}
         }
@@ -412,12 +444,12 @@ pub(crate) struct Fixture {
 }
 
 pub(crate) fn fixture(root: &Path) -> Fixture {
-    fixture_of(root, Metering::None)
+    fixture_of(root, Shape::None)
 }
 
 /// `fixture`, its decks and tables as `deck` and `tables` give them of
-/// `metering`.
-fn fixture_of(root: &Path, metering: Metering) -> Fixture {
+/// `shape`.
+fn fixture_of(root: &Path, shape: Shape) -> Fixture {
     let pool_dir = root.join("blocks/amp/amp_gf180mcuD_simulations");
     let mut sessions = SessionDirectories::new();
     let mut session = |set: &str, stage: u32, request: &SessionRequest, scale: f64, records| {
@@ -428,7 +460,7 @@ fn fixture_of(root: &Path, metering: Metering) -> Fixture {
             &bytes,
         );
         let directory = root.join(format!("{set}_results")).join(&name);
-        write_result(&directory, &name, request, scale, records);
+        write_result(&directory, &name, request, scale, records, shape);
         sessions.insert((set.to_string(), name.clone()), directory);
         name
     };
@@ -447,7 +479,7 @@ fn fixture_of(root: &Path, metering: Metering) -> Fixture {
                 listing_output("m1_0_devices.show"),
             ],
             None,
-            metering,
+            shape,
         ),
         2.0,
         Vec::new(),
@@ -464,7 +496,7 @@ fn fixture_of(root: &Path, metering: Metering) -> Fixture {
                 listing_output("0_devices.show"),
             ],
             None,
-            metering,
+            shape,
         ),
         3.0,
         Vec::new(),
@@ -493,7 +525,7 @@ fn fixture_of(root: &Path, metering: Metering) -> Fixture {
                 whole: "read_back".to_string(),
                 ..Default::default()
             }),
-            metering,
+            shape,
         ),
         4.0,
         vec![
@@ -685,7 +717,7 @@ fn a_pools_simulations_are_listed_by_place_and_its_sessions_by_members() {
     assert_eq!(session.seeds[0].seeds, vec![0]);
     assert_eq!(
         session.deck_sha256,
-        sha256_hex(deck("combined", Metering::None).as_bytes())
+        sha256_hex(deck("combined", Shape::None).as_bytes())
     );
     assert_eq!(
         session.spiceinit_sha256,
@@ -1824,11 +1856,11 @@ fn read(
     paths: &[&str],
     readings: Vec<index_rust_proto::ledare::sim::Reading>,
 ) -> Result<HeldPool, String> {
-    read_of(root, paths, readings, (&[], Vec::new()), Metering::None)
+    read_of(root, paths, readings, (&[], Vec::new()), Shape::None)
 }
 
-/// `read`, of `fixture_of(root, metering)`, each simulation saving the
-/// look's saves of `saves`, bound as it gives them, and where `metering` is
+/// `read`, of `fixture_of(root, shape)`, each simulation saving the
+/// look's saves of `saves`, bound as it gives them, and where `shape` is
 /// `Drain` or `Source` metering that terminal of M1's, bound to the deck's
 /// source.
 fn read_of(
@@ -1836,9 +1868,9 @@ fn read_of(
     paths: &[&str],
     readings: Vec<index_rust_proto::ledare::sim::Reading>,
     saves: (&[&str], Vec<Bound>),
-    metering: Metering,
+    shape: Shape,
 ) -> Result<HeldPool, String> {
-    let found = fixture_of(root, metering);
+    let found = fixture_of(root, shape);
     let path = found.pool_dir.join("simulations_0.binpb");
     let mut simulations = StageSimulations::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
     simulations.fixtures[0].testbench = MessageField::some(read_testbench());
@@ -1846,7 +1878,7 @@ fn read_of(
         let simulation = simulated.simulation.get_or_insert_default();
         simulation.readings = paths.iter().map(|path| (*path).to_string()).collect();
         simulation.saves = saves.0.iter().map(|path| (*path).to_string()).collect();
-        if let Some((terminal, _)) = metered(metering) {
+        if let Some((terminal, _)) = metered(shape) {
             simulation.meters = vec![terminal.to_string()];
         }
     }
@@ -1855,7 +1887,7 @@ fn read_of(
     let mut compiled = Compiled::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
     compiled.bindings[0].readings = readings;
     compiled.bindings[0].saves = saves.1;
-    if let Some((_, source)) = metered(metering) {
+    if let Some((_, source)) = metered(shape) {
         compiled.bindings[0].meters = vec![index_rust_proto::ledare::sim::Meter {
             sources: vec![bound_as(&[source], &[source])],
             ..Default::default()
@@ -1865,7 +1897,7 @@ fn read_of(
     // A node that a meter carries up is no net inside an instance of the
     // deck's, which the compile program binds none of (bindings.rs), in any
     // stage.
-    if metering == Metering::Lifted {
+    if shape == Shape::Lifted {
         for stage in 0..2 {
             let path = found.pool_dir.join(format!("compiled_{stage}.binpb"));
             let mut compiled = Compiled::decode_from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -1886,13 +1918,13 @@ fn read_of(
     )
 }
 
-/// The terminal that `metering` meters, and the deck's source that meters
+/// The terminal that `shape` meters, and the deck's source that meters
 /// it; none where it meters none.
-fn metered(metering: Metering) -> Option<(&'static str, &'static str)> {
-    match metering {
-        Metering::None | Metering::Lifted => None,
-        Metering::Drain => Some(("DUT/M1.d", "meter_M1_d")),
-        Metering::Source => Some(("DUT/M1.s", "meter_M1_s")),
+fn metered(shape: Shape) -> Option<(&'static str, &'static str)> {
+    match shape {
+        Shape::None | Shape::Lifted | Shape::Voltageless | Shape::Unplotted => None,
+        Shape::Drain => Some(("DUT/M1.d", "meter_M1_d")),
+        Shape::Source => Some(("DUT/M1.s", "meter_M1_s")),
     }
 }
 
@@ -1993,11 +2025,44 @@ fn a_readings_nodes_and_weights_are_held_to_its_walk() {
         .map(|_| ())
         .expect_err("a column that no plot holds");
     assert!(
-        failed
-            .contains("its binding of the reading \"DUT/int.b\" [DUT, mid]: the table of its plot")
-            && failed.contains("doesn't name its vector, the voltage of [DUT, mid]"),
+        failed.contains(
+            "its binding of the reading \"DUT/int.b\" [DUT, mid]: the plot of its analysis 0, \
+             of op, has no column of its vector, the voltage of [DUT, mid]"
+        ),
         "{failed}"
     );
+}
+
+/// A reading's vector is held to each analysis's stored plot, as the decoder
+/// reads it, whatever the request's table says: M1's drain, `out`, bound
+/// right, fails the gate where the operating point's table and plot hold no
+/// voltage at all, and where its table names `v(out)` but its stored plot
+/// hasn't the column.
+#[test]
+fn a_readings_vector_is_held_to_each_analysiss_stored_plot() {
+    let dir = TestDir::new("held-unplotted");
+    let none = || (&[][..], Vec::new());
+    for (what, shape) in [
+        ("no voltage in the table", Shape::Voltageless),
+        ("the table's vector unplotted", Shape::Unplotted),
+    ] {
+        let failed = read_of(
+            &dir.path().join(what.replace(' ', "_")),
+            &["DUT/M1.d"],
+            vec![one(Some(bound_as(&["out"], &["out"])), 1.0)],
+            none(),
+            shape,
+        )
+        .map(|_| ())
+        .expect_err(what);
+        assert!(
+            failed.contains(
+                "its binding of the reading \"DUT/M1.d\" [out]: the plot of its analysis 0, of \
+                 op, has no column of its vector, the voltage of [out]"
+            ),
+            "{what}: {failed}"
+        );
+    }
 }
 
 /// A node that a look's meter carries up to the testbench, a port of the
@@ -2017,7 +2082,7 @@ fn a_node_that_a_meter_carries_up_is_held_to_the_decks_connections() {
         &["DUT/int.b"],
         reading(&["lifted"]),
         save(&["lifted"]),
-        Metering::Lifted,
+        Shape::Lifted,
     )
     .unwrap_or_else(|why| panic!("{why}"));
     let failed = read_of(
@@ -2025,7 +2090,7 @@ fn a_node_that_a_meter_carries_up_is_held_to_the_decks_connections() {
         &["DUT/int.b"],
         reading(&["in"]),
         save(&["lifted"]),
-        Metering::Lifted,
+        Shape::Lifted,
     )
     .map(|_| ())
     .expect_err("a reading bound to another net");
@@ -2041,7 +2106,7 @@ fn a_node_that_a_meter_carries_up_is_held_to_the_decks_connections() {
         &["DUT/int.b"],
         reading(&["lifted"]),
         save(&["in"]),
-        Metering::Lifted,
+        Shape::Lifted,
     )
     .map(|_| ())
     .expect_err("a save bound to another net");
@@ -2078,7 +2143,7 @@ fn a_metered_terminals_own_reading_is_held_at_its_meters_node() {
         &paths,
         readings(&["M1_d"], &["out"]),
         none(),
-        Metering::Drain,
+        Shape::Drain,
     )
     .unwrap_or_else(|why| panic!("{why}"));
     let failed = read_of(
@@ -2086,7 +2151,7 @@ fn a_metered_terminals_own_reading_is_held_at_its_meters_node() {
         &paths,
         readings(&["out"], &["out"]),
         none(),
-        Metering::Drain,
+        Shape::Drain,
     )
     .map(|_| ())
     .expect_err("the drain at the meter's positive side");
@@ -2102,7 +2167,7 @@ fn a_metered_terminals_own_reading_is_held_at_its_meters_node() {
         &paths,
         readings(&["M1_d"], &["M1_d"]),
         none(),
-        Metering::Drain,
+        Shape::Drain,
     )
     .map(|_| ())
     .expect_err("another terminal at the meter's node");
@@ -2133,7 +2198,7 @@ fn a_metered_pin_that_was_on_the_ground_is_held_at_its_meters_node() {
         &paths,
         vec![one(source(), 1.0), one(None, 1.0)],
         none(),
-        Metering::Source,
+        Shape::Source,
     )
     .unwrap_or_else(|why| panic!("{why}"));
     let failed = read_of(
@@ -2141,7 +2206,7 @@ fn a_metered_pin_that_was_on_the_ground_is_held_at_its_meters_node() {
         &paths,
         vec![one(None, 1.0), one(None, 1.0)],
         none(),
-        Metering::Source,
+        Shape::Source,
     )
     .map(|_| ())
     .expect_err("the source unbound");
@@ -2157,7 +2222,7 @@ fn a_metered_pin_that_was_on_the_ground_is_held_at_its_meters_node() {
         &paths,
         vec![one(source(), 1.0), one(source(), 1.0)],
         none(),
-        Metering::Source,
+        Shape::Source,
     )
     .map(|_| ())
     .expect_err("the resistor's end bound");

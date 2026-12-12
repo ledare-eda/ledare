@@ -3822,6 +3822,71 @@ fn a_meters_refusal_is_reported_before_a_readings() {
     );
 }
 
+/// A simulation that meters an NMOS's gate under a gradient of the NMOS
+/// threshold is refused by `compile_simulation`, naming the terminal and the
+/// device (meters.rs, `gradient_refused`), as `compile_stage` refuses it.
+#[test]
+fn a_meter_of_a_gate_that_a_threshold_gradient_shifts_is_refused() {
+    let gf = load_pdk("GF180MCUD_PDK");
+    let devices = load_cd("GF180MCUD_CELL_DEVICES");
+    let mut fixture = amplified(&gf);
+    for module in &mut fixture
+        .testbench
+        .as_option_mut()
+        .expect("a testbench")
+        .modules
+    {
+        if let Some(module::Body::Netlist(netlist)) = &mut module.body {
+            for device in &mut netlist.devices {
+                if let Some(device::Kind::Mosfet(mosfet)) = &mut device.kind {
+                    mosfet.polarity = EnumValue::Known(circuit_rust_proto::ledare::Polarity::NMOS);
+                }
+            }
+        }
+    }
+    let fixture = extract_fixture(&fixture).unwrap();
+    let simulation = Simulation {
+        analyses: vec![Analysis::Op],
+        probes: Vec::new(),
+        saves: Vec::new(),
+        meters: vec!["DUT/M1.g".to_string()],
+        readings: vec!["DUT/M1.g".to_string()],
+        drives: Vec::new(),
+        device_currents: false,
+        broken: None,
+    };
+    let condition = Condition {
+        corner: "tt".to_string(),
+        passive_corner: TYPICAL_PASSIVE_CORNER.to_string(),
+        temperature_c: 27.0,
+        supply_scale: 1.0,
+        supply_class: "core".to_string(),
+        sample: 0,
+        mismatch: false,
+        process: false,
+        values: Vec::new(),
+        gradient: Some(
+            Gradient::new(Parameter::Threshold, Polarity::Nmos, 1.0, 0.0, 10.0).unwrap(),
+        ),
+        estimated: Vec::new(),
+        session_seeds: Vec::new(),
+    };
+    let refused = compile_simulation(
+        &fixture,
+        &condition,
+        &simulation,
+        &gf,
+        None,
+        Some(&devices),
+        &mut SpiceCache::new(),
+    )
+    .unwrap_err();
+    assert!(
+        refused.starts_with("terminal 'DUT/M1.g': a look meters the gate of 'M1'"),
+        "{refused}"
+    );
+}
+
 /// A simulation that breaks a loop runs its AC analysis twice in its deck,
 /// each run's probe's AC magnitudes set before it, of each seed, its second
 /// run's plot after its first's among its outputs, and VIN's AC value

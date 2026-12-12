@@ -895,7 +895,7 @@ fn meant_bindings(
     names: &SessionNames,
     simulation: &Simulation,
     fixture: &Fixture,
-    analyses: &[&str],
+    (analyses, plotted): (&[&str], &[(&str, &[HeldColumn])]),
 ) -> Result<(), String> {
     let cells = Cells::default();
     let refused = |what: &str, name: &[String], why: String| {
@@ -1082,35 +1082,24 @@ fn meant_bindings(
                 (None, None) => {}
                 (Some(read), Some(found)) => {
                     meant(&what, found, &read, "voltage")?;
-                    // Its vector is in each analysis's plot that holds
-                    // voltages, as the decoder reads it of each, which
-                    // refuses a result whose plot lacks it.
-                    for plot in analyses {
-                        let Some(table) = names
-                            .plot_tables
-                            .get(*plot)
-                            .and_then(|&table| names.tables.get(table))
-                        else {
+                    // Its vector is a column of each analysis's stored plot
+                    // but a noise analysis's, whose plot holds no node, as
+                    // the decoder reads it of each, which refuses a result
+                    // whose plot lacks it.
+                    for (index, (role, columns)) in plotted.iter().enumerate() {
+                        if *role == "noise" {
                             continue;
-                        };
-                        let voltages = table.vectors.iter().any(|named| {
-                            named
-                                .vector
-                                .as_option()
-                                .is_some_and(|vector| vector.quantity == "voltage")
+                        }
+                        let held = columns.iter().any(|column| {
+                            column.quantity == "voltage" && column.path == found.path
                         });
-                        let named = table.vectors.iter().any(|named| {
-                            named.vector.as_option().is_some_and(|vector| {
-                                vector.quantity == "voltage" && vector.path == found.path
-                            })
-                        });
-                        if voltages && !named {
+                        if !held {
                             return Err(refused(
                                 &what,
                                 &found.name,
                                 format!(
-                                    "the table of its plot {plot} doesn't name its vector, the \
-                                     voltage of [{}]",
+                                    "the plot of its analysis {index}, of {role}, has no column \
+                                     of its vector, the voltage of [{}]",
                                     found.path.join(", ")
                                 ),
                             ));
@@ -1370,6 +1359,7 @@ fn held_simulation(
     found: &HeldSession,
     names: &SessionNames,
     bindings: &Bindings,
+    pool_tables: &[HeldTable],
 ) -> Result<HeldSimulation, String> {
     let at = format!("{invocation} simulation {position}");
     let analyses = simulation.analyses.as_slice();
@@ -1500,7 +1490,27 @@ fn held_simulation(
         .iter()
         .filter_map(|result| names.results.get(result).map(String::as_str))
         .collect();
-    meant_bindings(&at, bindings, names, simulation, fixture, &plots)?;
+    // Each analysis's role and its stored plot's columns, which a reading's
+    // vectors must be among as the decoder reads them.
+    let mut plotted: Vec<(&str, &[HeldColumn])> = Vec::with_capacity(analyses.len());
+    for (index, analysis) in analyses.iter().enumerate() {
+        let columns = (names.results.get(&outputs.analyses[index]))
+            .and_then(|name| found.files.iter().find(|file| &file.name == name))
+            .and_then(|file| match &file.content {
+                Some(Content::Plot(plot)) => pool_tables.get(plot.table as usize),
+                _ => None,
+            })
+            .ok_or_else(|| format!("{at}: its analysis {index}'s plot has no columns"))?;
+        plotted.push((analysis_role(analysis), columns.columns.as_slice()));
+    }
+    meant_bindings(
+        &at,
+        bindings,
+        names,
+        simulation,
+        fixture,
+        (&plots, &plotted),
+    )?;
     read_records(&at, member, located.seed, placed.rank, names)?;
     Ok(HeldSimulation {
         invocation: invocation.to_string(),
@@ -1780,8 +1790,17 @@ pub fn held_pool(
                     })?;
                 held_simulations.push(
                     held_simulation(
-                        invocation, position, simulation, fixture, found, member, placed, held,
-                        names, bindings,
+                        invocation,
+                        position,
+                        simulation,
+                        fixture,
+                        found,
+                        member,
+                        placed,
+                        held,
+                        names,
+                        bindings,
+                        &tables.tables,
                     )
                     .map_err(at)?,
                 );

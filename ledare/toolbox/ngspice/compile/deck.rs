@@ -1806,7 +1806,13 @@ pub fn compile_simulation(
     // meters', as `compile_stage` reports it (batch.rs).
     let readings = crate::readings::resolved(&driven_fixture, &simulation.readings, Some(pdk));
     // A look's meters edit the driven fixture's copy, their sources in the
-    // testbench (meters.rs).
+    // testbench (meters.rs), and meter no gate that a threshold gradient
+    // shifts.
+    crate::meters::gradient_refused(
+        &driven_fixture,
+        &simulation.meters,
+        sim_cfg.gradient.as_ref(),
+    )?;
     let (driven_fixture, meters) = if simulation.meters.is_empty() {
         (driven_fixture, None)
     } else {
