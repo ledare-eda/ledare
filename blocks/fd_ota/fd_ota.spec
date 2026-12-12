@@ -323,8 +323,10 @@ spec(
                     r().min_phase_margin,
                     label = "common_mode_phase_margin",
                     doc = """
-                        Held to the stage's phase margin, as the differential loop's is: the stage
-                        settles to half an LSB with both loops alike.
+                        Held to min_phase_margin, which SAR_ADC states for the stage's amplifier at
+                        unity feedback. Holding the CMFB loop, a loop inside the block, to the same
+                        figure is fd_ota's own choice; common_mode_loop checks the common mode's
+                        settling separately.
                     """,
                 ),
             ],

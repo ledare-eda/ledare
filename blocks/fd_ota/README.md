@@ -177,9 +177,11 @@ Its tests:
   the loop at M11's gate, where the sense enters the CMFB amplifier, and reads
   the loop gain there by Tian's method, two AC analyses at the break
   ([measurement_types.md](../../docs/measurement_types.md#ledares-library)). The
-  test holds the margin to the stage's phase margin, `min_phase_margin`, which
-  `SAR_ADC` states, as `frequency_response` holds the differential loop's: the
-  stage settles to half an LSB with both loops alike (see
+  test holds the margin to the stage's phase margin, `min_phase_margin`, as
+  `frequency_response` holds the differential loop's. `SAR_ADC` states that
+  figure for the stage's amplifier at unity feedback; holding the CMFB loop, a
+  loop inside the block, to it is fd_ota's own choice, and `common_mode_loop`
+  checks the common mode's settling separately (see
   [The CMFB loop's phase margin](#the-cmfb-loops-phase-margin)).
 - `offset`: over 50 Monte Carlo samples at the nominal condition, the offset at
   3 sigma and its mean.
@@ -209,10 +211,10 @@ Its own requirements (`requirements/<pdk>.txtpb`):
   a quarter more, as no floorplan gives the stage room: `14,759` and
   `21,602 µm²` for `fd_ota` (`11,806.9 µm²` on sky130A after the M16/M10
   `SA`/`SB` fix and `17,281.5 µm²` on gf180mcuD; now `11,806.9` and
-  `14,643.6 µm²`), and `17,581` and `27,153 µm²` for `fd_ota_top_to_bottom`
+  `14,971.4 µm²`), and `17,581` and `27,153 µm²` for `fd_ota_top_to_bottom`
   (`14,064.7 µm²` on sky130A and `21,722.2 µm²` on gf180mcuD when set after the
   MP.9 plates, `SA`/`SB` dummy matching, and `exp3b` frame reorder; now
-  `14,125.7` and `20,213.4 µm²`).
+  `14,125.7` and `20,617.8 µm²`).
 
 The latch that the first sizes met on sky130A, the outputs at the supply at fs
 (slow PMOS), -40 C and 0.9 of the supply (see [Sizing](#sizing)), stays a
@@ -469,10 +471,11 @@ room is the nearer limit's, at the condition nearest it: on sky130A the top, at
 ss (slow NMOS and PMOS), -40 C and 0.9 of the supply, with the outputs'
 difference at a full scale's end. Each output's allocation is what the block
 took, with a quarter more (see [Spec](#spec)). The supply current's limits are
-the currents that the designs are for, 720 and 560 uA, with 10 % more: the bias
-current times two, M8's and M9's, and the units of the loads, the second stages'
-sources and the CMFB tail. sky130A's figures are its spec report's, as no sweep
-about its last sizes was needed.
+the currents that the designs were for when they were set, 720 and 560 uA, with
+10 % more: the bias current times two, M8's and M9's, and the units of the
+loads, the second stages' sources and the CMFB tail. sky130A's design is now for
+600 uA, its CMFB tail doubled, within the 616 uA set from 560. sky130A's figures
+are its spec report's, as no sweep about its last sizes was needed.
 
 The sweeps were BUILD files in a package of the checkout's own, git-ignored
 `scratch/sweeps/fd_ota`; gf180mcuD's last:
@@ -552,13 +555,16 @@ does:
   least, on gf180mcuD: half the gate on `cm`, and more of the pair's
   transconductance per unit of its current, which narrows the spread that M16
   against M13 gives (below).
-- **M13's node lighter.** On sky130A the CMFB amplifier's tail doubles to four
-  units, 80 uA, and its PMOS unit to 32 um at 0.5 um, so that M13 carries 40 uA
-  at the same density: M16's 80 uA is two of its units rather than four, the
-  same gates, and M13's node has twice M13's transconductance. It costs 40 uA of
-  supply, 598 of the 616 uA. On gf180mcuD M16 halves to two units, 40 uA, and M5
-  takes six, 120 uA: the loop's transconductance halves, so the loop crosses
-  over at about 25 MHz rather than 36, with two gates fewer on M13's node.
+- **A faster pole at M13's node.** On sky130A the CMFB amplifier's tail doubles
+  to four units, 80 uA, and its PMOS unit to 32 um at 0.5 um, so that M13
+  carries 40 uA at the same density. M16's 80 uA is two of the wider units
+  rather than four, its sixteen fingers kept, while M13 grows from four fingers
+  to eight: the node carries 24 fingers' gate where it carried 20, but M13's
+  diode conductance doubles with its current and width, so the node's pole rises
+  by about two thirds. It costs 40 uA of supply, 598 of the 616 uA. On gf180mcuD
+  M16 halves to two units, 40 uA, and M5 takes six, 120 uA: the loop's
+  transconductance halves, so the loop crosses over at about 25 MHz rather than
+  36, with two units' gates fewer on M13's node.
 - **Shorter drivers,** 0.6 um on sky130A and 0.4 um on gf180mcuD. The driver's
   gate is most of the first stage's outputs' capacitance, which sets the second
   pole of both loops: the differential loop's worst before layout rises from
@@ -585,18 +591,19 @@ first design, at its worst condition before layout:
 | RCa and RCb | 6.8 mV | 5.9 mV |
 | M5, M8 and M9 | 5.5 mV | 18.5 mV |
 
-On sky130A the window has little room: at ss, -40 °C and 0.9 of the supply M16,
-0.26 V across it, gives 3.56 times M13's current rather than four, so the loop
-holds `cm` 29 mV above `vcm`, and the spread and that error share 81 mV. So the
-loop's transconductance stays, and the larger M13 and M16, the doubled CMFB
-current and the shorter pair narrow the spread from 25.5 to 23.7 mV, with 15.5
-mV of room for the mean. On gf180mcuD the window has room to spare: halving the
-loop's transconductance doubles the loads' and M5's share, 50.3 and 52.1 mV
-alone, to 60.4 mV in all, against the 48.3 mV that `max_output_3sigma` allowed;
-60.7 mV at the parameter files' final sizes. It was set again to 75.5 mV, 60.4
-mV with a quarter more, as its definition asks: each output's end of the swing
-stands 0.125 of the supply from the range's end, 371 mV at 0.9 of it, and the
-mean takes at most 48 mV of it.
+On sky130A the window has little room. In the first design, at ss, -40 °C and
+0.9 of the supply, M16, 0.26 V across it, gave 3.56 times M13's current rather
+than four, so the loop held `cm` 29 mV above `vcm`, and the spread and that
+error shared 81 mV; the redesign's ratio is two, nominally. So the loop's
+transconductance stays, and the larger M13 and M16, the doubled CMFB current and
+the shorter pair narrow the spread from 25.5 to 23.7 mV, with 15.5 mV of room
+for the mean. On gf180mcuD the window has room to spare: halving the loop's
+transconductance doubles the loads' and M5's share, 50.3 and 52.1 mV alone, to
+60.4 mV in all, against the 48.3 mV that `max_output_3sigma` allowed; 60.7 mV at
+the parameter files' final sizes. It was set again to 75.5 mV, 60.4 mV with a
+quarter more, as its definition asks: each output's end of the swing stands
+0.125 of the supply from the range's end, 371 mV at 0.9 of it, and the mean
+takes at most 48 mV of it.
 
 **After layout.** Both layouts keep their frames' order. In each, the sense
 capacitors stand beside the sense resistors, by `cm`, and the redesign's rows
@@ -616,6 +623,20 @@ top-to-bottom layout, at 63.2 deg, keeps M16 in the input frame. After layout
 each output's spread is at most 23.7 and 23.5 mV on sky130A's left-to-right and
 top-to-bottom layouts, and 55.4 and 63.7 mV on gf180mcuD's; sky130A's mean keeps
 9.3 and 11.1 mV of room, gf180mcuD's 269 and 278 mV.
+
+gf180mcuD's top-to-bottom layout keeps a shift of the bias that the dummies
+don't remove. At typical, 27 °C and 3.3 V, with the outputs where they idle, M5
+and M16 carry 130.8 and 34.3 uA there, against 119.0 and 47.1 uA left to right
+and 119.6 and 49.1 uA before layout. Its M5 rows, six fingers each without
+dummies, have a mean inverse diffusion length of about 0.73 per um, where M8's
+has 0.45 and the left-to-right layout's twelve-finger M5 row 0.47. Without the
+stress M5 reads 119.3 uA. M16's smaller share leaves the CMFB pair less current,
+M13 17.3 uA against 20.9 uA left to right, and the spread grows with it: in a
+Monte Carlo of Ledare's own samples on the extracted decks, the worst 3 sigma
+reads 63.2 mV with the stress and 58.1 mV without it, where the left-to-right
+layout reads 55.0 and 58.8 mV. The stress moves the two layouts' spreads apart,
+to the spec's 63.7 and 55.4 mV, which the dummies on M8 M9, chosen for the
+left-to-right layout's M5, don't close.
 
 **The levers that weren't taken:**
 
@@ -768,11 +789,11 @@ at their top edges (`align = "top"`), with **one subcell per frame**:
   states no symmetry, so its strip keeps the generator's own fill. On sky130A,
   `M10` draws `dummies = 1` so its diffusion length (`SA`/`SB`) matches the
   row-dummy environment of the `M3`/`M4` load quad. On gf180mcuD `M8 M9` draws
-  `dummies = 2` and `M10` `dummies = 2`, the dummies' gates on `substrate_b`:
-  without them the diffusion-length stress that gf180mcuD's estimate applies
-  after layout took `M5` 18 % below its 120 uA against `M8`, and the loads 15 %
-  above their 160 uA against `M10`, more than the CMFB loop's halved
-  transconductance takes up (see
+  `dummies = 2` and `M10` `dummies = 2`, the PMOS dummies' gates on `vdd` and
+  `M10`'s on `vss` (`substrate_b`): without them the diffusion-length stress
+  that gf180mcuD's estimate applies after layout took `M5` 18 % below its 120 uA
+  against `M8`, and the loads 15 % above their 160 uA against `M10`, more than
+  the CMFB loop's halved transconductance takes up (see
   [The CMFB loop's phase margin](#the-cmfb-loops-phase-margin)).
 - **`input` (`input_stage`)**: split tail `M5 | M5` and two stacked rows of
   `M16 | M16` (8 fingers per row on sky130A, matching each row of `M13 | M14`
@@ -863,6 +884,31 @@ ngspice's discarded-iterate error deferral, #372, without which
 | Offset, mean (95 % bound) | 1.16 mV | 0.71 mV | at most 1.65 / 1.08 mV |
 | Systematic offset | 0.158 uV | 0.059 uV | at most 1.49 / 0.97 mV |
 | Supply current | 746.7 uA | 550.3 uA | at most 792 / 616 uA |
+
+sky130A's supply current falls after layout, nearly all of it in the second
+stages' sources M7a and M7b, which copy M8 nine times over. Each branch at the
+supply current's worst condition, ff, 125 °C and 1.95 V, with the outputs where
+they idle, read from the spec's decks by hand with the pinned ngspice:
+
+| Branch | Before layout | `fd_ota` | `fd_ota_top_to_bottom` |
+| -- | -- | -- | -- |
+| M7a, M7b, each | 179.1 uA | 157.7 uA | 162.0 uA |
+| M16 | 80.9 uA | 80.8 uA | 81.2 uA |
+| M5 | 39.9 uA | 39.3 uA | 39.3 uA |
+| M13, M14 | 40.8, 38.1 uA | 39.8, 34.5 uA | 40.0, 35.6 uA |
+| M8, M9 | 20.0, 20.2 uA | 20.0, 20.2 uA | 20.0, 20.2 uA |
+| Supply | 598.0 uA | 550.0 uA | 560.4 uA |
+
+M7's copy of M8 is short alike on both halves, a systematic error of the ratio
+from the diffusion-length stress and the extracted wiring's resistance. Without
+the stress M7 reads 170.1 and 174.9 uA, with the wiring's resistance a
+thousandth of itself 165.6 uA in both layouts, and with both 179.1 uA, as before
+layout: the stress costs each M7 about 13.5 uA in either layout, and the wiring
+9.1 uA left to right and 4.3 uA top to bottom. The redesign leaves M7's and M8's
+rows as they were, and main's layouts lost the same: M7 read 179.1 uA before
+layout and 158.1 and 162.3 uA after it, the supply 559.0, 514.5 and 524.0 uA.
+The slew rate and the second pole that M7's current sets stay within their
+limits after layout (above).
 
 Splitting `M16` into two rows matching `M13 | M14` (4 fingers per row on
 `gf180mcuD`, 8 per row on `sky130A`) also lowered `gf180mcuD`'s post-layout
