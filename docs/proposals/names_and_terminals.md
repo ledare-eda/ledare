@@ -9,10 +9,10 @@ Status: proposed on 2026-12-11 against `main` (`20aabb90a`), after
 [looks.md](done/looks.md) and
 [loops_inside_blocks.md](done/loops_inside_blocks.md), which built part of what
 this rests on ([What is built](#what-is-built)). The design choices under
-[Decided](#decided) are the user's, of 2026-12-10 and 2026-12-11, made in a
-discussion that ran beside those two proposals and didn't know of them; those
-under [Open](#open) are not settled, the first because of that. Revised on
-2026-12-11 after five reviews, and then to read an instance's pin at the pin.
+[Decided](#decided) are the user's, of 2026-12-10 to 2026-12-12, made in a
+discussion that ran beside those two proposals and didn't know of them until the
+last three. Revised on 2026-12-11 after five reviews, then to read an instance's
+pin at the pin, and on 2026-12-12 to settle the three points that were open.
 Nothing of this proposal is built.
 
 A downstream report, "A spec can't read a net at a device's terminal after
@@ -241,6 +241,10 @@ an instance's pin:
 )
 ```
 
+`transient_readings` is the downstream `latch_amp`'s own type, whose `probes`
+are `ledare.Probe`, so its bench reads the arbiter's gates with no change of the
+type ([Decided](#decided), 13).
+
 | Written | Before layout | After layout |
 | -- | -- | -- |
 | An identifier, `DUT/gp` | the net | the net's named node, as today |
@@ -357,7 +361,7 @@ the pull request that turns this on ([step 5](#steps)):
 | PDK capacitor | `a`, `b` | the device's cards, a plate by its position |
 | An element that no layout draws, inside an instance: an ideal one, a source, a switch of a testbench's module that the fixture places | each | it has none: its net, before layout and after |
 | MOSFET's `b`, a resistor's `body` | refused, in every query, an activity's too | a body is the substrate or a well, which devices share, as a break takes none for it; the node that the extraction puts its pin on, a piece of its supply's wiring (the SKY130 resistor chain's three bodies are on `vss.t0`, `vss.t1` and `vss.t2`), isn't the device's own. The net is read by its name |
-| PDK diode | [open](#open) |  |
+| PDK diode | its diffusion's side, an N+ diode's cathode `c` and a P+ diode's anode `a`; the other side, the substrate or the n-well, refused as a body is | by the diode's card, which nothing ties to its schematic device today ([places.rs](../../ledare/spec/dut/places/places.rs) passes a diode by): step 0's census finds how the card is tied, and step 5 reads the terminal by that tie; until a tie is found, a diode's terminal is refused, naming the device |
 
 A fixture's own element isn't inside an instance, and its pin is no path: a
 probe names what is inside the block under test, and a look's bare `v("out")` is
@@ -655,7 +659,8 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
    read are as they were. A census of every place that builds or splits a name
    of the forms in [Where the code stands](#where-the-code-stands), by search
    and by the tests that fail when the crate's writer replaces a `format!`,
-   recorded in this file.
+   recorded in this file, with how an extracted diode's card is tied to its
+   schematic device on each PDK ([Which terminals](#which-terminals)).
 1. **A dotted net name is a pin's, and a net has one name.** A script's net
    argument is held to the drawing's rule. Where a net is asked for, a pin that
    isn't the one that names the net is refused with the name to write.
@@ -692,15 +697,18 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
    diode-connected device's gate and drain, held apart; a terminal on a port's
    net; a source on the fixture's ground; a look's `v` of a terminal in each
    kind of query; a passive alone of its key and the refusal of one that isn't;
-   an instance's pin at two levels, one left open and one of two shapes, the
-   resistor preamp's supply parent's, held to the nodes that step 4 keeps; a pin
-   with an unbound point, refused.
+   a diode's diffusion's side, and the refusal of its other side; an instance's
+   pin at two levels, one left open and one of two shapes, the resistor preamp's
+   supply parent's, held to the nodes that step 4 keeps; a pin with an unbound
+   point, refused.
 6. **A passive's cards by their places.** The drawn cell records each strip's
    and plate's device and place; the extraction keeps a point of each passive;
    the places match by position; a terminal of a passive in a pool is read, and
    a look's meter takes a passive's terminal after layout.
 7. **The docs.** Every public guide that a step hasn't already brought along.
-   This file moves to `done/`.
+   This file moves to `done/`, and the matching test's reading of passives in
+   parallel by their places ([Not proposed](#not-proposed)) is brought to the
+   user, who asked to look into it then.
 
 ## What it changes of the decisions
 
@@ -708,7 +716,8 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
   fields of its parameters message ...": `ledare.Probe` is a net, a device's
   terminal or an instance's pin inside the block under test, at which a voltage
   is read; its name stays and its meaning widens, which the entry's "their
-  meanings stay as they are" forbade ([Open](#open), 1).
+  meanings stay as they are" forbade ([Decided](#decided), 13). The rule stays
+  for every other role, `ledare.Terminal` among them.
 - The same file, "A look's query that simulates saves each net inside the block
   that its columns read ...": a column's `v` of a pin's form is a terminal's or
   an instance's pin's voltage, which travels apart from the saves; the saves
@@ -775,7 +784,7 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
 
 ## Decided
 
-The user's, of 2026-12-10 and 2026-12-11:
+The user's, of 2026-12-10 to 2026-12-12:
 
 01. What makes a good design decides, not how much text changes; breaks of the
     authored formats are accepted.
@@ -796,28 +805,30 @@ The user's, of 2026-12-10 and 2026-12-11:
     downstream project moves by the commits.
 12. An instance's pin is read at the pin, after layout at nodes that the
     extraction keeps there by a patch to Magic, rather than refused.
-
-## Open
-
-1. **Whether a probe takes a terminal, or a type reads a `ledare.Terminal`
-   role's voltage.** Decision 5 was made before `ledare.Terminal` was known to
-   the discussion. Proposed: a probe takes both, as decided. A voltage is then
-   read through one role wherever it is, every type that takes probes reads a
-   terminal without a field more, and `v` and `i` of one text name one place;
-   the price is that `ledare.Probe`'s meaning widens. The other way keeps both
-   roles' meanings, has each type that wants a terminal's voltage add a field,
-   and leaves `DUT/M1.d` a net in a probe and a terminal in a break.
-2. **A diode's terminal.** Its diffusion's side is a node of its own and its
-   other side is the substrate or a well. Proposed: step 5 reads the diffusion's
-   side and refuses the other, once the census has shown how an extracted
-   diode's card is tied to its schematic device; until it has, a diode's
-   terminal is refused.
-3. **Whether step 6 also changes how a Monte Carlo sample is dealt and what the
-   matching test refuses.** With a passive's cards known by their places, the
-   dealing in the netlist's order and the matching test's refusal of two
-   resistors on the same nets could both be replaced. Proposed: not here; step 6
-   records the places and reads terminals by them, and those two keep their
-   decisions until a proposal of their own.
+13. A probe takes a net, a device's terminal and an instance's pin, and
+    `ledare.Probe`'s meaning widens, rather than a type reading a terminal's
+    voltage through a field of a terminal's role. A voltage is read through one
+    role wherever it is, every type that takes probes reads a terminal and a pin
+    without a field more, and one text names one place in a probe, a look's `v`
+    and `i` and a break. The other way keeps `DUT/M1.d` a net in a probe and a
+    terminal elsewhere, and widens a role all the same, as `ledare.Terminal`, a
+    MOSFET's terminal alone, would have to take a passive's terminal and an
+    instance's pin, or a third role would. No bench or spec in this repository
+    probes a pin's form today.
+14. A diode's diffusion's side is read and its other side, the substrate or the
+    n-well, is refused as a body is, once step 0's census has found how an
+    extracted diode's card is tied to its schematic device; until then a diode's
+    terminal is refused ([Which terminals](#which-terminals)). Refusing a
+    diode's terminals until a block reads one was the simpler choice; no block
+    in this repository places a diode yet.
+15. Step 6 changes neither how a Monte Carlo sample is dealt nor what the
+    matching test refuses; it records the places and reads terminals by them.
+    Dealing by place would move every pooled block's Monte Carlo statistics by
+    their sampling error, for a circuit that differs only in the wiring of
+    devices in parallel, and would deal a card that has no place by the
+    netlist's order all the same. The matching test's reading of passives in
+    parallel is a larger change of sign-off, which the user is to look into once
+    this is built ([Not proposed](#not-proposed)).
 
 ## Not proposed
 
@@ -832,4 +843,15 @@ The user's, of 2026-12-10 and 2026-12-11:
   begins with a name that the extraction gives a device.
 - **A current into an instance's pin**, `i("DUT/X1.out")`, which would split the
   pin's wiring as a meter splits a device's terminal.
+- **A Monte Carlo sample dealt by the passives' places** ([Decided](#decided),
+  15).
+- **The matching test's reading of passives in parallel by their places**, which
+  step 6's record makes possible. The matching test refuses two resistors on the
+  same two nets and two capacitors on the same plates' nets the same way round,
+  as it can't tell their strips and plates apart
+  ([passive_units.rs](../../ledare/signoff/passive_units.rs)), and every other
+  reader of a passive in sign-off would have to take them right too
+  ([parallel_passives.md](done/parallel_passives.md), "Passives in parallel in
+  the sign-off checks"). The user asked, on 2026-12-12, to look into it once
+  this is built ([step 7](#steps)).
 - **A name for a matched group**, in place of its members' list.
