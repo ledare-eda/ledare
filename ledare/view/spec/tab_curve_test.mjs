@@ -285,13 +285,52 @@ test("a reading's mean and the nodes that its binding names are the measurement'
     curveTab(root).querySelector("h4").textContent,
     "v(DUT/M1.g), mean of 2 fingers, AC analysis",
   );
-  // A node chosen is titled as any vector.
+  // Its caption says that the view summed the mean, which the solver saved
+  // no curve of.
+  assert.equal(
+    curveTab(root).querySelector(".fcap").textContent,
+    "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
+  );
+  // A node chosen is titled and captioned as any saved vector.
   select.value = "v(DUT/g.t1)";
   select.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
   await tick(dom);
   assert.equal(
     curveTab(root).querySelector("h4").textContent,
     "v(DUT/g.t1), AC analysis",
+  );
+  assert.equal(
+    curveTab(root).querySelector(".fcap").textContent,
+    "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
+  );
+});
+
+test("the roles' vectors are offered in the plot's order, whatever the roles' order, and the tab opens on the first", async () => {
+  // A source's role before the output's, where the plot holds `v(out)`
+  // before `i(VIN)`: the tab opens on `v(out)`, as it did before readings
+  // were offered.
+  const reordered = JSON.parse(JSON.stringify(CURVES));
+  reordered.measurements.gain.roles = [
+    ["source", "source", ["VIN"]],
+    ["output", "net", ["out"]],
+  ];
+  const dom = await load(specView("a", "response/gain@1", false, reordered));
+  const root = viewOf(dom.window.document, "a");
+  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+  const select = curveTab(root).querySelector("select[data-vec]");
+  assert.deepEqual(
+    Array.from(select.querySelectorAll("optgroup")).map((g) => [
+      g.label,
+      Array.from(g.querySelectorAll("option")).map((o) => o.value),
+    ]),
+    [
+      ["Named by the measurement", ["v(out)", "i(VIN)"]],
+      ["Also saved", ["v(x)"]],
+    ],
+  );
+  assert.equal(
+    curveTab(root).querySelector("h4").textContent,
+    "v(out), AC analysis",
   );
 });
 

@@ -1984,3 +1984,47 @@ fn a_readings_curve_is_the_weighted_mean_of_its_nodes_beside_its_binding() {
     assert_eq!(reading.nodes, ["v(DUT/M1.g.0)", ""]);
     assert_eq!(reading.weights, [0.5, 0.5]);
 }
+
+/// A reading whose nodes are all on the testbench's ground, as the
+/// inverter's `MN.s` before layout, in an AC analysis: its series are the
+/// magnitude and the phase of complex zeros, as any vector's of the plot,
+/// so that the curve tab draws it as it draws them.
+#[test]
+fn a_reading_of_the_ground_alone_in_an_ac_plot_has_its_magnitude_and_phase() {
+    let path = base("curves_ground_reading.arrow");
+    std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+    Plot::complex(
+        "ac",
+        &[
+            ("frequency", &[(1.0, 0.0), (10.0, 0.0), (100.0, 0.0)]),
+            ("v(out)", &[(1.0, 0.0), (0.5, -0.5), (0.1, -0.2)]),
+        ],
+    )
+    .write(&path);
+    // SAFETY: the test's own file, which nothing else writes while it reads it.
+    let plot = unsafe { waveforms_read::Waveforms::open(&path) }.expect("a plot");
+    let analysis = compile::Analysis {
+        kind: Some(stages_testing::ac()),
+        ..Default::default()
+    };
+    let read = super::Read {
+        vector: "v(DUT/MN.s)".to_string(),
+        mean: String::new(),
+        terms: vec![(None, 1.0)],
+    };
+    let curves =
+        super::curves_of(&analysis, &plot, &mut super::Axes::default(), &[read]).expect("curves");
+    let parts: Vec<(&str, &str, &str)> = (curves[0].series.iter())
+        .map(|s| (s.vector.as_str(), s.unit.as_str(), s.part.as_str()))
+        .collect();
+    assert_eq!(
+        parts,
+        [
+            ("v(out)", "dBV", "db"),
+            ("v(out)", "°", "phase"),
+            ("v(DUT/MN.s)", "dBV", "db"),
+            ("v(DUT/MN.s)", "°", "phase"),
+        ]
+    );
+    assert_eq!(curves[0].readings[0].nodes, [""]);
+}

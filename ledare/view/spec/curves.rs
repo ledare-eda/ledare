@@ -1354,7 +1354,9 @@ fn reads_of(simulated: &Simulated) -> Result<Vec<Read>, String> {
 
 /// The values of `read`, a reading, of `plot`: the weighted sum of its
 /// nodes' vectors, each part apart, in their order, a node of the ground's
-/// adding nothing; a reading of the ground alone zeros of `points` points.
+/// adding nothing; a reading of the ground alone zeros of `points` points,
+/// complex of a complex plot, so that an AC analysis's curve of it has its
+/// magnitude and its phase as any vector's.
 fn read_of(plot: &Waveforms, read: &Read, points: usize) -> Result<Copied, String> {
     let mut real: Option<Vec<f64>> = None;
     let mut complex: Option<Vec<(f64, f64)>> = None;
@@ -1395,6 +1397,7 @@ fn read_of(plot: &Waveforms, read: &Read, points: usize) -> Result<Copied, Strin
     Ok(match (complex, real) {
         (Some(values), _) => Copied::Complex(values),
         (None, Some(values)) => Copied::Real(values),
+        (None, None) if plot.complex() => Copied::Complex(vec![(0.0, 0.0); points]),
         (None, None) => Copied::Real(vec![0.0; points]),
     })
 }

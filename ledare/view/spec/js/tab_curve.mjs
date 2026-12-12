@@ -1077,22 +1077,33 @@ function curvesTab(row, pick) {
     );
     return box;
   }
-  // The vectors to choose among: the roles' first, in the roles' order, a
-  // reading's mean before the nodes that it reads, then the plots' others;
-  // of a noise analysis its output's density, whichever its plot holds
-  // first.
+  // The vectors to choose among: the roles' first, in the plots' order,
+  // then the plots' others; of a noise analysis its output's density,
+  // whichever its plot holds first. A reading's mean, which the view adds
+  // after the plot's vectors, is moved ahead of the first of the nodes that
+  // it reads, and no further, so that every other vector keeps its place.
   const vectors = [];
   const own = [];
   for (const { measure, analysis } of shown) {
     const named = roleVectors(row.measures[measure][0], analysis);
     if (analysis.k === "noise") named.unshift("output_noise_spectrum");
-    for (const name of named)
-      for (const series of analysis.s) {
-        const vector = series[0];
-        if (spelledOf(vector) === name && own.indexOf(vector) < 0)
-          own.push(vector);
-      }
+    for (const series of analysis.s) {
+      const vector = series[0];
+      if (named.indexOf(spelledOf(vector)) >= 0 && own.indexOf(vector) < 0)
+        own.push(vector);
+    }
   }
+  for (const { analysis } of shown)
+    for (const [vector, , nodes] of analysis.r || []) {
+      const at = own.indexOf(vector);
+      const first = own.findIndex((v) =>
+        nodes.some((node) => node && spelledOf(node) === spelledOf(v)),
+      );
+      if (at >= 0 && first >= 0 && first < at) {
+        own.splice(at, 1);
+        own.splice(first, 0, vector);
+      }
+    }
   for (const { analysis } of shown)
     for (const series of analysis.s)
       if (own.indexOf(series[0]) < 0 && vectors.indexOf(series[0]) < 0)
@@ -1235,8 +1246,12 @@ function curvesTab(row, pick) {
       }),
     );
   }
+  // A reading's mean is the view's own sum of its nodes' saved curves, each
+  // times its weight in the binding, which the solver saved none of.
   const said = [
-    "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
+    meanOf(shown, chosen)
+      ? "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it. How the line's value is read from it is not shown yet."
+      : "The simulated curve as it was saved. How the line's value is read from it is not shown yet.",
   ];
   if (note && !budget) said.push(note);
   if (drawnPanels)
