@@ -173,8 +173,8 @@ pub enum Leaf<'a> {
     /// A part's pin, `M1.d` or `XC.outn`: the part a device's or an
     /// instance's name and the pin a terminal's or a port's, each an
     /// identifier of no brackets (`is_name`), as the drawing holds a net's
-    /// name of a pin's form (ledare/schematic/geometry/check.rs,
-    /// `is_pin_form_net_name`); a bus's brackets are a net's alone.
+    /// name of a pin's form (ledare/schematic/words/nets.rs,
+    /// `dotted_net_problem`); a bus's brackets are a net's alone.
     Pin(PinForm<'a>),
     /// A matched group's members, two or more, each a device's name,
     /// `M1+M2`.

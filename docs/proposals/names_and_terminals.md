@@ -955,11 +955,12 @@ Step 4 needs none of them, and step 5 needs steps 0 and 4.
    `format!`, recorded in this file, with how an extracted diode's card is tied
    to its schematic device on each PDK ([Which terminals](#which-terminals)).
 1. **A dotted net name is a pin's, and a net has one name.** A script's net
-   argument is held to the drawing's rule. Where a net is asked for, a pin that
-   isn't the one that names the net is refused with the name to write. It begins
-   by rerunning the census's searches for its surface
-   ([The census](#the-census)), and records in the census each place that it
-   adds.
+   argument is held to the drawing's rule. Where an intent or a layout's
+   statement asks for a net, a pin that isn't the one that names the net is
+   refused with the name to write; an exceptions file's item of such a pin is
+   refused as stale ([A net has one name](#a-net-has-one-name)). It begins by
+   rerunning the census's searches for its surface ([The census](#the-census)),
+   and records in the census each place that it adds.
 2. **Sign-off's items.** `X1/M3`, `X1/mid`, `X1/M1+M2`, in the items' crate, the
    exceptions' validator, the checks and sign-off's own readers of an item
    ([transform.rs](../../ledare/signoff/measure/transform.rs), `inside_of`),
