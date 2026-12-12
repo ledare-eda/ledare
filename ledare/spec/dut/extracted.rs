@@ -56,6 +56,9 @@ pub struct Extracted {
     /// Each extracted diode's `(area_nm2, perimeter_nm)` by card name, where
     /// the extraction recorded `Device.junction`.
     pub junctions: BTreeMap<String, (i64, i64)>,
+    /// A point of each passive's card whose device Magic wrote again, in nm,
+    /// by card name (`Extraction.passives`).
+    pub passives: BTreeMap<String, (i64, i64)>,
     /// Where each placed block's pin is in the netlist (`Extraction.pins`),
     /// in its order.
     pub pins: Vec<extraction::Pin>,
@@ -263,6 +266,7 @@ pub fn of_extraction(
     let points = dut_places::points_of(extraction);
     let sizes = dut_places::sizes_of(extraction);
     let junctions = dut_places::junctions_of(extraction);
+    let passives = dut_places::passive_points_of(extraction);
     let estimated_squares = extraction.estimated_squares.as_option().map(|squares| {
         // Round to six significant figures as Python's `float(f"{squares.ohms:.6g}")`
         // so downstream two-figure rounding in `block::ohms` matches the extraction mark.
@@ -287,6 +291,7 @@ pub fn of_extraction(
         points,
         sizes,
         junctions,
+        passives,
         pins: extraction.pins.clone(),
         estimated_squares,
         own_fill,

@@ -881,6 +881,7 @@ fn resting_and_stressed_cover_schematic_and_extracted_cases() {
         points: BTreeMap::new(),
         sizes: BTreeMap::new(),
         junctions: BTreeMap::new(),
+        passives: BTreeMap::new(),
         pins: Vec::new(),
         estimated_squares: Some(EstimatedSquares {
             estimated: 2,

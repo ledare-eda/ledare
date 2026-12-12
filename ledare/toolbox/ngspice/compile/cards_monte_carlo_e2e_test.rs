@@ -1716,7 +1716,8 @@ fn compile_refused(pdk: RealPdk, stage_sims: &StageSimulations, root: &Path) -> 
 /// After layout the compile action fails of a meter that it can't
 /// attribute, naming the path and the reason (proposals/done/looks.md, step 15):
 /// of a device whose drain and source share a net, every finger's channel
-/// pins are on it; and of a passive, whose extracted cards no place names.
+/// pins are on it; and of a passive of which the block's pools key no card
+/// (proposals/names_and_terminals.md, step 6).
 #[test]
 fn the_compile_action_refuses_a_meter_after_layout_that_it_cant_attribute() {
     let pdk = RealPdk::Gf180McuD;
@@ -1751,8 +1752,8 @@ fn the_compile_action_refuses_a_meter_after_layout_that_it_cant_attribute() {
     let refused = compile_refused(pdk, &passive, &tmp);
     assert!(
         refused.contains(
-            "terminal 'DUT/RP.a': 'RP', a PDK resistor, is inside a block extracted from its \
-             layout"
+            "terminal 'DUT/RP.a': inv_swapped, a block extracted from its layout, keys no card \
+             of RP (`Annotated.pools`)"
         ),
         "{refused}"
     );

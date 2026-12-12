@@ -2202,3 +2202,104 @@ fn pools_of_a_device_without_cards_and_of_a_block_without_passives() {
     let (_, inverter) = inverter_fixture();
     assert!(pooled(&[], &inverter, &[], &[]).is_empty());
 }
+
+#[test]
+fn place_cards_gives_each_card_the_device_whose_unit_holds_its_point() {
+    // Two capacitors of one key, C1 and C2, and a resistor alone, R0; and a
+    // diode pool, which has no places.
+    let pool = |devices: &[&str], cards: &[&str], placed: usize| Pool {
+        devices: strings(devices),
+        cards: strings(cards),
+        key: "key".to_string(),
+        placed: vec![String::new(); placed],
+    };
+    let mut pools = vec![
+        pool(&["C1", "C2"], &["X2", "X3", "X4", "X5", "X6", "X7"], 6),
+        pool(&["R0"], &["X0"], 1),
+        pool(&["D1", "D2"], &["X8", "X9"], 0),
+    ];
+    let unit = |device: &str, x0: i64, y0: i64, x1: i64, y1: i64| placed_passives::Placed {
+        device: device.to_string(),
+        rect: Rect::new(x0, y0, x1, y1),
+    };
+    let units = [
+        unit("C1", 0, 0, 5000, 5000),
+        unit("C2", 6000, 0, 11000, 5000),
+        unit("R0", 20000, 0, 20350, 9000),
+        // A strip over another's, which leaves a point in both no device.
+        unit("R9", 30000, 0, 30350, 9000),
+        unit("R8", 30000, 0, 30350, 9000),
+    ];
+    let points: BTreeMap<String, (i64, i64)> = [
+        // C2's card at its plate's lower left corner, C1's inside its plate.
+        ("X2", (6000, 0)),
+        ("X3", (100, 200)),
+        // At C1's plate's right edge, outside it, in no unit.
+        ("X4", (5000, 0)),
+        // In R0's strip, a device of another pool.
+        ("X5", (20000, 80)),
+        // In two strips.
+        ("X6", (30000, 0)),
+        // X7 has no point.
+        ("X0", (20000, 80)),
+        ("X8", (0, 0)),
+    ]
+    .into_iter()
+    .map(|(name, point)| (name.to_string(), point))
+    .collect();
+    place_cards(&mut pools, &units, &points);
+    assert_eq!(
+        pools[0].placed,
+        strings(&["C2", "C1", "", "", "", ""]),
+        "{:?}",
+        pools[0]
+    );
+    assert_eq!(pools[1].placed, strings(&["R0"]));
+    assert!(pools[2].placed.is_empty());
+    assert_eq!(pools[0].to_proto().placed, pools[0].placed);
+}
+
+#[test]
+fn a_passive_pool_has_a_place_for_each_card_and_a_diode_pool_none() {
+    let package = Package {
+        top: "top".to_string(),
+        modules: vec![netlist_module(
+            "top",
+            &["a", "b", "vss", "g"],
+            &["a", "b", "vss", "g"],
+            vec![
+                cap_device("C1", "cap_mim", "a", "b", 5000, 5000, 1),
+                diode_device("D1", "diode_n", "vss", "g"),
+            ],
+            vec![],
+        )],
+        ..Default::default()
+    };
+    let mut pdk = test_pdk();
+    pdk.diode_classes.push(DiodeClass {
+        name: "ndiode".to_string(),
+        cell: "diode_n".to_string(),
+        ..Default::default()
+    });
+    let cards = Cards {
+        cards: vec![
+            device_card("X0", "cap_mim_ext", &["a", "b"]),
+            device_card("X1", "diode_n", &["vss", "g"]),
+        ],
+        ..Default::default()
+    };
+    let sizes: BTreeMap<String, (i64, i64)> = [("X0".to_string(), (5000, 5000))].into();
+    let junctions: BTreeMap<String, (i64, i64)> = [("X1".to_string(), (1_000_000, 4000))].into();
+    let found = pools(&cards, &package, &pdk, &sizes, &junctions).unwrap();
+    let placed: Vec<(Vec<String>, Vec<String>)> = found
+        .into_iter()
+        .map(|pool| (pool.devices, pool.placed))
+        .collect();
+    assert_eq!(
+        placed,
+        vec![
+            (strings(&["C1"]), strings(&[""])),
+            (strings(&["D1"]), Vec::new()),
+        ]
+    );
+}

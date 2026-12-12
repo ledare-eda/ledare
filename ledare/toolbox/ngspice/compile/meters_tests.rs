@@ -5,6 +5,7 @@
 //! copies on their paths, the meters in the testbench, the nodes that they
 //! carry up, and the refusals.
 
+use circuit_rust_proto::ledare::cards::{Card, Device as CardDevice, card};
 use circuit_rust_proto::ledare::{
     Device, Package, PdkCapacitor, PdkResistor, SourceValue, device, module,
 };
@@ -361,8 +362,12 @@ fn a_meter_after_layout_refuses_what_it_cant_attribute() {
     );
 }
 
-#[test]
-fn a_meter_after_layout_refuses_a_passive() {
+/// The extracted bench with two PDK resistors of one key, R1 and R2, from
+/// `mid` to `vdd` on `vss`, and one, R3, whose ends are both on `vdd`, in its
+/// block's schematic, their cards X5 and X6, each with its ends the other
+/// way round, and X7, and their pools: R1's and R2's cards given by
+/// `placed`.
+fn passives_bench(placed: &[&str]) -> compile::Fixture {
     let mut bench = extracted_bench(true);
     let schematic = bench.annotated[0].schematic.as_option_mut().unwrap();
     let amp = schematic
@@ -373,22 +378,112 @@ fn a_meter_after_layout_refuses_a_passive() {
     let Some(module::Body::Netlist(netlist)) = &mut amp.body else {
         unreachable!("a netlist");
     };
-    netlist.devices.push(Device {
-        name: "R1".to_string(),
-        kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
-            a: "mid".to_string(),
-            b: "vdd".to_string(),
-            body: "vss".to_string(),
+    for (name, a, b) in [
+        ("R1", "mid", "vdd"),
+        ("R2", "mid", "vdd"),
+        ("R3", "vdd", "vdd"),
+    ] {
+        netlist.devices.push(Device {
+            name: name.to_string(),
+            kind: Some(device::Kind::PdkResistor(Box::new(PdkResistor {
+                a: a.to_string(),
+                b: b.to_string(),
+                body: "vss".to_string(),
+                multiplier: 1,
+                ..Default::default()
+            }))),
             ..Default::default()
-        }))),
-        ..Default::default()
-    });
+        });
+    }
+    let package = bench.testbench.as_option_mut().unwrap();
+    let block = package
+        .modules
+        .iter_mut()
+        .find(|m| m.name == "amp_0123456789ab")
+        .unwrap();
+    let Some(module::Body::Cards(cards)) = &mut block.body else {
+        unreachable!("cards");
+    };
+    for (name, nets) in [
+        ("X5", ["vdd.t1", "mid.t4", "vss"]),
+        ("X6", ["vdd.t2", "mid.t5", "vss.t1"]),
+        ("X7", ["vdd.t3", "vdd.t4", "vss"]),
+    ] {
+        cards.cards.push(Card {
+            name: name.to_string(),
+            element: Some(card::Element::Device(Box::new(CardDevice {
+                cell: "res".to_string(),
+                nets: nets.map(String::from).to_vec(),
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+    }
+    let strings = |names: &[&str]| names.iter().map(|name| (*name).to_string()).collect();
+    bench.annotated[0].pools = vec![
+        compile::Pool {
+            devices: strings(&["R1", "R2"]),
+            cards: strings(&["X5", "X6"]),
+            key: "res on mid vdd vss".to_string(),
+            placed: strings(placed),
+            ..Default::default()
+        },
+        compile::Pool {
+            devices: strings(&["R3"]),
+            cards: strings(&["X7"]),
+            key: "res on vdd vdd vss".to_string(),
+            placed: strings(&[""]),
+            ..Default::default()
+        },
+    ];
+    bench
+}
+
+#[test]
+fn a_meter_after_layout_meters_a_passives_cards_that_its_places_give_it() {
+    // X5 stands in R2's strip, X6 in R1's: R1's a is X6's end on mid, by
+    // its net, and its body X6's third pin, by its position.
+    let (found, meters) =
+        metering(&passives_bench(&["R2", "R1"]), &["DUT/R1.a", "DUT/R1.body"]).expect("metered");
+    let package = &found.testbench;
+    let top = module_of(package, &package.top);
+    let amp = module_of(package, &instance_in(top, "DUT").module);
+    assert_eq!(card_nets(amp, "X6"), ["vdd.t2", "R1_a", "R1_body"]);
+    assert_eq!(card_nets(amp, "X5"), ["vdd.t1", "mid.t4", "vss"]);
     assert_eq!(
-        metering(&bench, &["DUT/R1.a"]).expect_err("a passive"),
-        "terminal 'DUT/R1.a': 'R1', a PDK resistor, is inside a block extracted from its layout, \
-         whose passives' cards no place names, by which a meter would find them: a look meters \
-         a passive's terminal before layout alone"
+        meters.terms,
+        [
+            ("DUT/R1.a".to_string(), vec!["meter_R1_a".to_string()]),
+            ("DUT/R1.body".to_string(), vec!["meter_R1_body".to_string()]),
+        ]
     );
+    assert_eq!(meter(package, "meter_R1_a").0, "mid_t5");
+}
+
+#[test]
+fn a_meter_after_layout_refuses_a_passive_that_it_cant_attribute() {
+    // A card of R1's and R2's pool with no device by its place, named.
+    let refused = metering(&passives_bench(&["R2", ""]), &["DUT/R1.a"]).expect_err("unplaced");
+    assert!(
+        refused.contains(
+            "R1 shares its key, res on mid vdd vss, with R2, and the extraction's card X6 of the \
+             key has no device by its place"
+        ),
+        "{refused}"
+    );
+    // A resistor whose ends are on one net, which no card's pins tell
+    // apart.
+    let refused = metering(&passives_bench(&["R2", "R1"]), &["DUT/R3.a"]).expect_err("one net");
+    assert_eq!(
+        refused,
+        "terminal 'DUT/R3.a': R3's ends are on one net, so that no card's pins tell its a from \
+         its b, and a meter takes one end's current"
+    );
+    // A passive of no pool.
+    let mut bench = passives_bench(&["R2", "R1"]);
+    bench.annotated[0].pools.clear();
+    let refused = metering(&bench, &["DUT/R1.a"]).expect_err("no pool");
+    assert!(refused.contains("keys no card of R1"), "{refused}");
 }
 
 #[test]
