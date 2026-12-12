@@ -18,7 +18,7 @@
 //! The fixture: a layout of no MOSFETs of its own, whose row of cells
 //! `cells` places XC, its box 0 to 4 um across and 0 to 3 um up, on
 //! sky130A, over which the routing may stand on `m1` to `m5`, XC's fill
-//! giving way to it. XC's group XC:M1/M2 asks for no unrelated
+//! giving way to it. XC's group XC/M1+M2 asks for no unrelated
 //! conductors and the same metal; M1's gate is 1 to 1.5 um across, M2's
 //! 2.5 to 3 um, both 1 to 2 um up, each 500,000 nm², so that MP.10's 1 %
 //! of each is 5,000 nm², 5 nm across a gate's height.
@@ -59,7 +59,7 @@ fn record_at(channels: [Rect; 2], nc: bool, eq: bool) -> MatchedGroup {
         channels: vec![c],
     };
     MatchedGroup {
-        group: "XC:M1/M2".into(),
+        group: "XC/M1+M2".into(),
         members: vec!["XC/M1".into(), "XC/M2".into()],
         no_unrelated_conductors: nc,
         equal_metal_coverage: eq,
@@ -299,7 +299,7 @@ fn same_metal(
 
 #[test]
 fn the_layouts_own_gates_are_recognised_less_the_placed_channels() {
-    // The layout's own pair MA/MB, beside XC, and XC's M1, whose gate,
+    // The layout's own pair MA+MB, beside XC, and XC's M1, whose gate,
     // source and drain the layout joins to MA's g, s and a: by its nets
     // alone it is a finger of MA's.
     let mut req = placed_request("sky130A", vec![record(true, true)], &[], &[]);
@@ -379,7 +379,7 @@ fn a_placed_group_is_held_by_default_and_waived_whole_by_its_members_paths() {
     assert_eq!(
         groups,
         vec![(
-            "no unrelated conductors over XC:M1/M2".to_string(),
+            "no unrelated conductors over XC/M1+M2".to_string(),
             vec!["XC/M1".to_string(), "XC/M2".to_string()]
         )]
     );
@@ -412,7 +412,7 @@ fn a_waiver_by_paths_that_isnt_a_whole_recorded_group_is_refused() {
             &["XC/M1"][..],
             true,
             "its devices aren't all the members of one matched group of a block that the rows \
-             of cells place that asks for no unrelated conductors (those that do: XC:M1/M2)",
+             of cells place that asks for no unrelated conductors (those that do: XC/M1+M2)",
         ),
         (&["XC/M1", "XC/M2"][..], false, "(those that do: none)"),
         (
@@ -922,7 +922,7 @@ fn the_drawing_holds_an_unchanged_shortfall_and_refuses_a_worsened_one() {
         &req.placed.shapes,
     ));
     assert!(
-        text.contains("no unrelated conductors over XC:M1/M2: other nets' conductors cover")
+        text.contains("no unrelated conductors over XC/M1+M2: other nets' conductors cover")
             && text.contains("XC/M2's")
             && text.contains("its block's own drawing covers"),
         "{text}"

@@ -1004,7 +1004,7 @@ fn a_layouts_same_metal_names_devices_of_its_own_rows_or_the_block_any() {
 
 #[test]
 fn a_subcells_same_metal_names_every_member_of_a_split_group_that_it_draws() {
-    // The group M1/M2/M3: the subcell `s` draws M1 and M2, the block M3.
+    // The group M1+M2+M3: the subcell `s` draws M1 and M2, the block M3.
     let same = |members: &[&str], at: At| SameMetal {
         members: members.iter().map(|m| m.to_string()).collect(),
         none: true,
@@ -1015,9 +1015,9 @@ fn a_subcells_same_metal_names_every_member_of_a_split_group_that_it_draws() {
         same(&["M1", "M2"], "both"),
         // M1 alone, though it draws M2 too.
         same(&["M1"], "one"),
-        // M4/M5, a group that it draws whole, named whole: today's rule.
+        // M4+M5, a group that it draws whole, named whole: today's rule.
         same(&["M4", "M5"], "whole"),
-        // Part of M4/M5, which it draws whole.
+        // Part of M4+M5, which it draws whole.
         same(&["M4"], "part of a whole"),
     ];
     let circuit = |d: &str| ["M1", "M2", "M3", "M4", "M5"].contains(&d);
@@ -1039,32 +1039,32 @@ fn a_subcells_same_metal_names_every_member_of_a_split_group_that_it_draws() {
     };
     let one = (
         "one",
-        "`same_metal` in the subcell `s` names part of the matched group M1/M2/M3, but not \
+        "`same_metal` in the subcell `s` names part of the matched group M1+M2+M3, but not \
          \"M2\", which its own rows draw too: a subcell's statement over part of a group names \
          every member that it draws, and a group that it draws whole, whole"
             .to_string(),
     );
     let whole = (
         "part of a whole",
-        "`same_metal` in the subcell `s` names part of the matched group M4/M5, but not \"M5\", \
+        "`same_metal` in the subcell `s` names part of the matched group M4+M5, but not \"M5\", \
          which its own rows draw too: a subcell's statement over part of a group names every \
          member that it draws, and a group that it draws whole, whole"
             .to_string(),
     );
-    // The block's own layout states M1/M2/M3 at "none".
+    // The block's own layout states M1+M2+M3 at "none".
     let stated = rowed(Some(vec![group(&["M1", "M2", "M3"])]));
     assert_eq!(
         refused(&stated, Words::Diagram),
         [one.clone(), whole.clone()]
     );
-    // It states nothing: the statement over part of M1/M2/M3 is refused.
+    // It states nothing: the statement over part of M1+M2+M3 is refused.
     let unstated = rowed(Some(Vec::new()));
     assert_eq!(
         refused(&unstated, Words::Diagram),
         [
             (
                 "both",
-                "`same_metal` in the subcell `s` names part of the matched group M1/M2/M3, which \
+                "`same_metal` in the subcell `s` names part of the matched group M1+M2+M3, which \
                  the block's own layout doesn't state at coverage \"none\": a subcell's statement \
                  holds its own routing off the members that it draws, and the block's own layout \
                  states the group whole at \"none\", which holds the block's routing and checks \
@@ -1224,7 +1224,7 @@ fn a_subcells_part_of_overlapping_groups_is_held_alike_in_either_order() {
         assert!(
             unstated[0]
                 .message
-                .contains("the matched group M1/M2, which the block's own"),
+                .contains("the matched group M1+M2, which the block's own"),
             "{}",
             unstated[0].message
         );
@@ -1233,9 +1233,9 @@ fn a_subcells_part_of_overlapping_groups_is_held_alike_in_either_order() {
 
 #[test]
 fn a_parts_eligible_groups_are_those_of_which_it_names_all_that_it_draws() {
-    // The subcell draws M1, M2 and M3, and names M1: part of M1/M4, of
-    // which another drawing draws M4, but not of M1/M2/M4, as it leaves out
-    // M2, nor of M1/M3, which it draws whole.
+    // The subcell draws M1, M2 and M3, and names M1: part of M1+M4, of
+    // which another drawing draws M4, but not of M1+M2+M4, as it leaves out
+    // M2, nor of M1+M3, which it draws whole.
     let set = |members: &[&'static str]| members.iter().copied().collect::<BTreeSet<_>>();
     let (one, two, three) = (
         set(&["M1", "M4"]),
@@ -1245,7 +1245,7 @@ fn a_parts_eligible_groups_are_those_of_which_it_names_all_that_it_draws() {
     let own = set(&["M1", "M2", "M3"]);
     let part = [&one, &two, &three];
     assert_eq!(eligible_groups(&set(&["M1"]), &part, &own), [&one]);
-    // The block's statement of M1/M2/M4 alone doesn't hold it; of M1/M4
+    // The block's statement of M1+M2+M4 alone doesn't hold it; of M1+M4
     // it does.
     let refused = part_refused(
         "the subcell `s`",
@@ -1254,7 +1254,7 @@ fn a_parts_eligible_groups_are_those_of_which_it_names_all_that_it_draws() {
         &own,
         Some(std::slice::from_ref(&two)),
     );
-    assert!(refused.is_some_and(|m| m.contains("M1/M4, which the block's own")));
+    assert!(refused.is_some_and(|m| m.contains("M1+M4, which the block's own")));
     assert_eq!(
         part_refused(
             "the subcell `s`",

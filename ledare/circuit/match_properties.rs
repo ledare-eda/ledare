@@ -27,7 +27,7 @@ pub struct Named<P> {
     /// Its word: its name in circuit.proto in lower case, `end_dummies`,
     /// by which a schematic states it, a preset's `without` or
     /// `electrical` names it, and a check's report and a target's
-    /// exceptions file name its rule, "M1/M2: end_dummies".
+    /// exceptions file name its rule, "M1+M2: end_dummies".
     pub word: &'static str,
     /// The word in prose, "end dummies", as a level's label names it:
     /// its underscores spaces, but "no MIM above" and "non-minimum size".

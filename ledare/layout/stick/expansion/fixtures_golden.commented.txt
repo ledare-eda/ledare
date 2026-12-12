@@ -3529,7 +3529,7 @@ provenance:
   metal.bottom.X9.4: cells_vertical_layers.stk:13:17: the metal on "inp" of `bottom`'s cells on a metal of the routing, as the rows place it
 
 == centroids_common.stk
-refused: centroids_common.stk:12:17: MA/MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gap upper to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state that gap (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
+refused: centroids_common.stk:12:17: MA+MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gap upper to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state that gap (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
                 upper := row("MA MB MA", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3561,12 +3561,12 @@ provenance:
   metal.ground.vss: centroids_equal.stk:14:17: the metal on "vss" of `ground`, as the rows place it
 
 == centroids_frames_below.stk
-refused: centroids_frames_below.stk:13:17: MA/MB stand in rows `a` to `b` in unequal shares, and the lowering derives the gaps a to ground, b to ground2, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [a, b] over points drawn alike, which keeps the gaps that it derives each other's images
+refused: centroids_frames_below.stk:13:17: MA+MB stand in rows `a` to `b` in unequal shares, and the lowering derives the gaps a to ground, b to ground2, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [a, b] over points drawn alike, which keeps the gaps that it derives each other's images
                 a := row("MA MB", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == centroids_frames_derived.stk
-refused: centroids_frames_derived.stk:13:17: MA/MB stand on both sides of the gap between frames power and power2 in unequal shares, and the lowering derives that gap, which could move the members' centroids apart: state as numbers the gaps that move it (frames power to power2), or place each member's share of its places on each side of it alike
+refused: centroids_frames_derived.stk:13:17: MA+MB stand on both sides of the gap between frames power and power2 in unequal shares, and the lowering derives that gap, which could move the members' centroids apart: state as numbers the gaps that move it (frames power to power2), or place each member's share of its places on each side of it alike
                 a := row("MA MB", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3608,12 +3608,12 @@ provenance:
   metal.ground2.vss: centroids_frames_pinned.stk:25:17: the metal on "vss" of `ground2`, as the rows place it
 
 == centroids_frames_rules.stk
-refused: centroids_frames_rules.stk:13:17: MA/MB stand on both sides of the gap between frames first and second in unequal shares, and the rules between the frames set that pinned gap again at the heights where the lowering places them, which could move the members' centroids apart: state as numbers the gaps that move it (power to a, power2 to b), or place each member's share of its places on each side of it alike
+refused: centroids_frames_rules.stk:13:17: MA+MB stand on both sides of the gap between frames first and second in unequal shares, and the rules between the frames set that pinned gap again at the heights where the lowering places them, which could move the members' centroids apart: state as numbers the gaps that move it (power to a, power2 to b), or place each member's share of its places on each side of it alike
                 a := row("MA MB", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == centroids_frames_top.stk
-refused: centroids_frames_top.stk:13:17: MA/MB stand in rows `a` to `b` in unequal shares, and the lowering derives the gaps power to a, power2 to b, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [a, b] over points drawn alike, which keeps the gaps that it derives each other's images
+refused: centroids_frames_top.stk:13:17: MA+MB stand in rows `a` to `b` in unequal shares, and the lowering derives the gaps power to a, power2 to b, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [a, b] over points drawn alike, which keeps the gaps that it derives each other's images
                 a := row("MA MB", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3701,7 +3701,7 @@ provenance:
   metal.bottom.vss: centroids_held.stk:19:17: the metal on "vss" of `bottom`, as the rows place it
 
 == centroids_moments.stk
-refused: centroids_moments.stk:12:17: MC/MD stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gap upper to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state that gap (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
+refused: centroids_moments.stk:12:17: MC+MD stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gap upper to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state that gap (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
                 upper := row("MC MD MC", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3734,7 +3734,7 @@ provenance:
   metal.ground.vss: centroids_neither.stk:14:17: the metal on "vss" of `ground`, as the rows place it
 
 == centroids_off_middle.stk
-refused: centroids_off_middle.stk:15:17: MA/MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gaps upper to middle, middle to lower, lower to extra, extra to last, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
+refused: centroids_off_middle.stk:15:17: MA+MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gaps upper to middle, middle to lower, lower to extra, extra to last, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
                 upper := row("MA", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -3767,12 +3767,12 @@ provenance:
   metal.ground.vss: centroids_stated.stk:14:17: the metal on "vss" of `ground`, as the rows place it
 
 == centroids_unlike.stk
-refused: centroids_unlike.stk:16:17: MA/MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gap upper to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state that gap (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
+refused: centroids_unlike.stk:16:17: MA+MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gap upper to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state that gap (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
                 upper := row("MA MB MA", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == centroids_unpaired.stk
-refused: centroids_unpaired.stk:13:17: MA/MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gaps upper to middle, middle to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
+refused: centroids_unpaired.stk:13:17: MA+MB stand in rows `upper` to `lower` in unequal shares, and the lowering derives the gaps upper to middle, middle to lower, which could move the members' centroids apart, as no symmetry statement pairs each with an image that moves them back: state those gaps (`exact_gap`), or place each member alike in each row and its image and state `mirror_y` (or `half_turn`) within [upper, lower] over points drawn alike, which keeps the gaps that it derives each other's images
                 upper := row("MA", sd = "up"),
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

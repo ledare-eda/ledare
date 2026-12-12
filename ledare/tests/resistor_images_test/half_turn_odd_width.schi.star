@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 """Two symmetric pairs of 1,005 nm wide gf180mcuD poly_high resistors from vss
-to differential outputs: R1/R2 (laid across 90/270 under half_turn) and R3/R4
+to differential outputs: R1+R2 (laid across 90/270 under half_turn) and R3+R4
 (upright 0/180 under half_turn), exercising off-midpoint cut-array grid snapping
 on paired resistor rows."""
 

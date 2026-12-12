@@ -115,7 +115,7 @@ fn the_rows_taken_hold_each_capacitors_units_and_their_centroids() {
                 capacitor_units(\"lower\", \"CV | CU\", legs = \"down\")])";
     let axis_found = outcome(axis);
     assert!(
-        axis_found.contains("the rows mirror (CU, CV), which is a symmetry of the circuit"),
+        axis_found.contains("the rows mirror CU+CV, which is a symmetry of the circuit"),
         "{axis_found}"
     );
     let self_axis = "place_rows([capacitor_units(\"caps\", \"CL | CL\", legs = \"down\")])";
@@ -128,7 +128,7 @@ fn the_rows_taken_hold_each_capacitors_units_and_their_centroids() {
                   capacitor_units(\"lower\", \"CV\", legs = \"down\")]{gaps})";
     let found = outcome(&shared.replace("{gaps}", ""));
     assert!(
-        found.contains("CU/CV stand in rows `upper` to `lower` in unequal shares"),
+        found.contains("CU+CV stand in rows `upper` to `lower` in unequal shares"),
         "{found}"
     );
     let pinned = shared.replace("{gaps}", ", gaps = [exact_gap(\"upper\", \"lower\", 6000)]");

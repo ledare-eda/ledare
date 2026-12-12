@@ -487,7 +487,7 @@ fn rows_that_mirror_an_undeclared_pair_are_refused_after_the_modules_name() {
     let words = found.said();
     let opening = format!(
         "{BLOCK}: the rows that its stick diagram declares can't be placed:\ncell: the rows \
-         mirror (M1, M2)"
+         mirror M1+M2"
     );
     assert!(words.starts_with(&opening), "{words}");
 }
@@ -623,7 +623,7 @@ fn rows_of_cells_that_meet_are_placed_edge_to_edge_their_pairs_checked() {
         panic!("rows that mirror instances that the schematic doesn't pair are refused");
     };
     let words = found.said();
-    assert!(words.contains("the rows mirror (XN, XP)"), "{words}");
+    assert!(words.contains("the rows mirror XN+XP"), "{words}");
 }
 
 /// The placement whole of `declarations` of `package`, declared by `form`,

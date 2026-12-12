@@ -307,7 +307,7 @@ class SplitGroupTest(unittest.TestCase):
         # Refused at the statement, in the run of the subcell drawn first.
         self.assertIn(
             'same_metal("M2", coverage="equal"): names part of the matched group '
-            'M1/M2, which a subcell states at coverage "none" alone',
+            'M1+M2, which a subcell states at coverage "none" alone',
             str(raised.exception),
         )
 
@@ -322,7 +322,7 @@ class SplitGroupTest(unittest.TestCase):
                     self.assertIn(
                         f'same_metal("{"M1" if subcell == path else "M2"}", '
                         f'coverage="none"), of the subcell `{subcell}`: it names part '
-                        "of the matched group M1/M2, which the block's own layout "
+                        "of the matched group M1+M2, which the block's own layout "
                         'doesn\'t state at coverage "none"',
                         str(raised.exception),
                     )

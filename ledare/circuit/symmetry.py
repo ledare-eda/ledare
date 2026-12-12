@@ -400,8 +400,8 @@ def _mirrored_symmetry(
             for part, other in found.items()
             if part < other and part not in symmetric
         )
-        names = ", ".join(f"({p}, {o})" for p, o in listed if p in mirroring)
-        rest = ", ".join(f"({p}, {o})" for p, o in listed if p not in mirroring)
+        names = ", ".join(f"{p}+{o}" for p, o in listed if p in mirroring)
+        rest = ", ".join(f"{p}+{o}" for p, o in listed if p not in mirroring)
         return (
             f"the mirrored pairs {names}"
             + (f", with {rest}," if rest else "")

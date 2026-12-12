@@ -654,7 +654,7 @@ const CASES: &[Case] = &[
         recorded: &[],
         groups: &[
             Expected::Found {
-                group: "X1/X3:M1/M2",
+                group: "X1/X3/M1+M2",
                 members: &["X1/X3/M1", "X1/X3/M2"],
                 unrelated: true,
                 equal: true,
@@ -702,7 +702,7 @@ const CASES: &[Case] = &[
                 ],
             },
             Expected::Found {
-                group: "XC:M1/M2",
+                group: "XC/M1+M2",
                 members: &["XC/M1", "XC/M2"],
                 unrelated: true,
                 equal: true,
@@ -954,7 +954,7 @@ const CASES: &[Case] = &[
         recorded: &[],
         groups: &[
             Expected::Found {
-                group: "X1/X3:M1/M2",
+                group: "X1/X3/M1+M2",
                 members: &["X1/X3/M1", "X1/X3/M2"],
                 unrelated: true,
                 equal: true,
@@ -1002,7 +1002,7 @@ const CASES: &[Case] = &[
                 ],
             },
             Expected::Found {
-                group: "XC:M1/M2",
+                group: "XC/M1+M2",
                 members: &["XC/M1", "XC/M2"],
                 unrelated: true,
                 equal: true,
@@ -1243,7 +1243,7 @@ const CASES: &[Case] = &[
         by_rows: &[],
         recorded: &[],
         groups: &[Expected::Found {
-            group: "XC:M1/M2",
+            group: "XC/M1+M2",
             members: &["XC/M1", "XC/M2"],
             unrelated: true,
             equal: true,
@@ -1483,7 +1483,7 @@ const CASES: &[Case] = &[
         by_rows: &[],
         recorded: &[],
         groups: &[Expected::Found {
-            group: "XC:M1/M2",
+            group: "XC/M1+M2",
             members: &["XC/M1", "XC/M2"],
             unrelated: true,
             equal: true,
@@ -1742,7 +1742,7 @@ const CASES: &[Case] = &[
         recorded: &[],
         groups: &[
             Expected::Found {
-                group: "X1/X3:M1/M2",
+                group: "X1/X3/M1+M2",
                 members: &["X1/X3/M1", "X1/X3/M2"],
                 unrelated: true,
                 equal: true,
@@ -1790,7 +1790,7 @@ const CASES: &[Case] = &[
                 ],
             },
             Expected::Found {
-                group: "XC:M1/M2",
+                group: "XC/M1+M2",
                 members: &["XC/M1", "XC/M2"],
                 unrelated: true,
                 equal: true,
@@ -2267,10 +2267,10 @@ const CASES: &[Case] = &[
         cell: 0,
         block: 0,
         by_rows: &["XC"],
-        recorded: &[("XC:M1/M2", &[("XC/M1", 1), ("XC/M2", 1)])],
+        recorded: &[("XC/M1+M2", &[("XC/M1", 1), ("XC/M2", 1)])],
         groups: &[
             Expected::Found {
-                group: "X1/X3:M1/M2",
+                group: "X1/X3/M1+M2",
                 members: &["X1/X3/M1", "X1/X3/M2"],
                 unrelated: true,
                 equal: true,
@@ -2680,7 +2680,7 @@ const CASES: &[Case] = &[
         by_rows: &[],
         recorded: &[],
         groups: &[Expected::Found {
-            group: "X1/X3:M1/M2",
+            group: "X1/X3/M1+M2",
             members: &["X1/X3/M1", "X1/X3/M2"],
             unrelated: true,
             equal: true,
@@ -2933,7 +2933,7 @@ const CASES: &[Case] = &[
         recorded: &[],
         groups: &[
             Expected::Found {
-                group: "X1/X3:M1/M2",
+                group: "X1/X3/M1+M2",
                 members: &["X1/X3/M1", "X1/X3/M2"],
                 unrelated: true,
                 equal: true,
@@ -2962,7 +2962,7 @@ const CASES: &[Case] = &[
                 ],
             },
             Expected::Found {
-                group: "XC:M1/M2",
+                group: "XC/M1+M2",
                 members: &["XC/M1", "XC/M2"],
                 unrelated: true,
                 equal: true,

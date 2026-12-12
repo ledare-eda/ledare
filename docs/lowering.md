@@ -766,12 +766,15 @@ rather than assumed symmetric. Both selected nets must have geometry in the
 requested layers; an empty selection is an error, not evidence of agreement.
 
 The report is `ledare.routing.Inspection` in the package's `inspection.proto`.
-It retains per-layer route/environment union areas, residual rectangles and
-candidate owner names. Native rows get stable names from layer, net and
-rectangle coordinates. Normalized runs retain all their constituent segment
-aliases; these are possible contributors, not exact attribution of each residual
-rectangle to one original segment. Output order is independent of input shape
-enumeration.
+`describe`, the inspection's errors and `MatchedNets`' refusal of a pair that no
+intent covers, as the procedural layouts' `matched_nets`, name a net and its
+counterpart joined by `+`, `inp+inn`, as a reference joins a set's members, and
+`describe` a net that is its own counterpart by its one name. It retains
+per-layer route/environment union areas, residual rectangles and candidate owner
+names. Native rows get stable names from layer, net and rectangle coordinates.
+Normalized runs retain all their constituent segment aliases; these are possible
+contributors, not exact attribution of each residual rectangle to one original
+segment. Output order is independent of input shape enumeration.
 
 The radius is viewing scope, not an electrical coupling cutoff. Equal routes can
 have unequal surroundings, and equal geometry is not electrical qualification.

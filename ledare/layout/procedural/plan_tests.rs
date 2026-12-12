@@ -456,7 +456,7 @@ fn a_subcells_run_states_the_same_metal_of_its_part_of_a_split_group_at_none_alo
     assert_eq!(
         subcell(&text),
         "test.stk.star:4:5: fixture: same_metal(\"M0\", coverage=\"equal\"): names part of the \
-         matched group M0/M3, which a subcell states at coverage \"none\" alone: the members' \
+         matched group M0+M3, which a subcell states at coverage \"none\" alone: the members' \
          shares compared across separate solves can't be held by either solve, so the block's \
          own layout states the group's equal coverage whole"
     );
@@ -480,14 +480,14 @@ fn a_subcells_run_states_the_same_metal_of_its_part_of_a_split_group_at_none_alo
 #[test]
 fn a_blocks_own_layout_states_the_same_metal_of_a_group_whole() {
     // A layout of no subcells, which draws the whole group, names M3 alone:
-    // part of M0/M3, refused at the statement.
+    // part of M0+M3, refused at the statement.
     let text = "def layout():\n    place_rows([rail(\"top\", \"vdd\"), row(\"loads\", \"M3 M4\", \
                 sd = \"down\"), row(\"pair\", \"M1 M2\", sd = \"up\"), row(\"tail\", \"M0\", sd = \
                 \"up\"), rail(\"ground\", \"vss\")])\n    same_metal([\"M3\"], coverage = \"none\")\n";
     assert_eq!(
         ran(&split_inputs(text), text),
         "test.stk.star:3:5: fixture: same_metal(\"M3\", coverage=\"none\"): names part of the \
-         matched group M0/M3: a block's own layout states the same metal of a group whole, and \
+         matched group M0+M3: a block's own layout states the same metal of a group whole, and \
          only a subcell's drawing states it of part of one, the members that it draws"
     );
 }
@@ -930,7 +930,7 @@ def layout():
     ])
 "#;
     let base = capacitor_pair_inputs(subcell_unpaired).with_depth(1);
-    let errors = plan(&base).expect_err("unpaired C1/C2 beside M1 | M2 must be refused at plan");
+    let errors = plan(&base).expect_err("unpaired C1+C2 beside M1 | M2 must be refused at plan");
     let message = &errors[0].message;
     assert!(
         message

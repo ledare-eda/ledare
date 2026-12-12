@@ -250,7 +250,7 @@ fn each_placed_blocks_group_is_recorded_with_its_gates_where_the_rows_put_them()
         .iter()
         .map(|g| g.group.as_str())
         .collect();
-    assert_eq!(names, ["XA/XP:M1/M2", "XP:M1/M2", "XS:M1/M2"]);
+    assert_eq!(names, ["XA/XP/M1+M2", "XP/M1+M2", "XS/M1+M2"]);
     let wrap = Transform {
         x: 3000,
         y: 1000,
@@ -455,7 +455,7 @@ fn a_dummys_and_parallel_devices_fingers_are_channels_that_no_member_holds() {
     let [group] = rows.matched_groups.as_slice() else {
         panic!("one group: {:?}", rows.matched_groups);
     };
-    assert_eq!(group.group, "XQ:M1/M2");
+    assert_eq!(group.group, "XQ/M1+M2");
     assert!(group.equal_metal_coverage && !group.no_unrelated_conductors);
     let held: Vec<(&str, usize)> = group
         .held
@@ -494,7 +494,7 @@ fn a_member_whose_fingers_cant_be_told_apart_is_refused() {
     );
     assert!(
         words.ends_with(
-            "the matched group XQ:M3/M4 is recorded with its members' gates, for the lowering \
+            "the matched group XQ/M3+M4 is recorded with its members' gates, for the lowering \
              that routes over them, but XQ/M3 has 1 finger in the schematic and 0 in its cell, \
              parallel, as fingers.py recognises a placed cell's fingers"
         ),

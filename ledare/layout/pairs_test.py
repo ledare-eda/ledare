@@ -206,7 +206,7 @@ class PairsTest(unittest.TestCase):
     def test_a_symmetry_must_be_declared(self) -> None:
         with self.assertRaisesRegex(
             LayoutError,
-            r": the rows mirror \(M1, M2\), which is a symmetry of the circuit: "
+            r": the rows mirror M1\+M2, which is a symmetry of the circuit: "
             "declare them as symmetric pairs in the schematic; add "
             r"ParasiticSymmetry\(\) to require equal parasitics$",
         ):
@@ -218,7 +218,7 @@ class PairsTest(unittest.TestCase):
         block = _resistor_loaded(self.pdk, mirrored_bias=False)
         with self.assertRaisesRegex(
             LayoutError,
-            r"the rows mirror \(M1, M2\), which with \(R1, R2\) is a "
+            r"the rows mirror M1\+M2, which with R1\+R2 is a "
             "symmetry of the circuit: declare them",
         ):
             _placed(block, self.pdk, "M1 | M2\nM0 | M0\ntap vss")
@@ -229,7 +229,7 @@ class PairsTest(unittest.TestCase):
         block = _resistor_loaded(self.pdk, mirrored_bias=True)
         with self.assertRaisesRegex(
             LayoutError,
-            r"the rows mirror \(M1, M2\), which with \(R1, R2\) is a "
+            r"the rows mirror M1\+M2, which with R1\+R2 is a "
             r"symmetry of the circuit: declare them as symmetric pairs in the "
             r"schematic; add ParasiticSymmetry\(\) to require equal parasitics$",
         ):
@@ -247,7 +247,7 @@ class PairsTest(unittest.TestCase):
         mirrored, so that what can be checked of them is."""
         with self.assertRaisesRegex(
             LayoutError,
-            r"the rows mirror \(M1, M2\), \(M3, M4\), which the schematic "
+            r"the rows mirror M1\+M2, M3\+M4, which the schematic "
             "neither pairs nor mirrors, and which are no symmetry of the "
             "circuit: declare them as mirrored pairs",
         ):
@@ -260,7 +260,7 @@ class PairsTest(unittest.TestCase):
         block = _differential(self.pdk, load=True, pairs=False, grouped=True)
         with self.assertRaisesRegex(
             LayoutError,
-            r"the rows mirror \(M1, M2\), \(M3, M4\), which the schematic "
+            r"the rows mirror M1\+M2, M3\+M4, which the schematic "
             "neither pairs nor mirrors, and which are no symmetry of the "
             "circuit: declare them as mirrored pairs",
         ):
@@ -306,7 +306,7 @@ class PairsTest(unittest.TestCase):
                 "layout can be built until it can.\n"
                 "//ledare/layout:pairs: the rows that its stick diagram "
                 "declares can't be placed:\n"
-                f"{undeclared.name}: the rows mirror (M1, M2), which is a "
+                f"{undeclared.name}: the rows mirror M1+M2, which is a "
                 "symmetry of the circuit: declare them as symmetric pairs in "
                 "the schematic; add ParasiticSymmetry() to require equal "
                 "parasitics"

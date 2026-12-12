@@ -47,21 +47,22 @@ rust_library(
     ],
     edition = RUST_EDITION,
     deps = [
-        "//ledare/layout/model:part_rust_proto",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
         "//ledare/circuit:net_images_rust_proto",
+        "//ledare/circuit:references_rust",
         "//ledare/file_format",
         "//ledare/file_format/formulas",
         "//ledare/file_format/prose",
-        # The rules that hold a diagram's call tree together, over the
-        # summary that parts.rs fills.
         "//ledare/layout/model:cuts_rust",
+        "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/rows:rows_rust",
-        # A net that the schematic hasn't, refused in the drawing's words
-        # (`net_problem`).
         "//ledare/layout/statements:statements_rust",
         "//ledare:build_decode_rust",
+        # (`net_problem`).
+        # A net that the schematic hasn't, refused in the drawing's words
+        # The rules that hold a diagram's call tree together, over the
+        # summary that parts.rs fills.
         "@crates//:buffa",
         "@crates//:buffa-descriptor",
         "@crates//:ruff_python_ast",

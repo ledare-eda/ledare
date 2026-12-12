@@ -167,7 +167,7 @@ pub fn run_a_mirror_x_pairs_a_lone_cells_pins_on_one_layer_alone() {
         !paired
             .iter()
             .any(|n| n.starts_with("strap.inp") || n.starts_with("strap.inn")),
-        "inp/inn straps must not be paired: {paired:?}"
+        "inp+inn straps must not be paired: {paired:?}"
     );
     assert!(paired.contains("strap.outp.co-lone/lone.X7.l.via"));
     let l = f.pin_rect("lone.X7.l");
@@ -374,10 +374,10 @@ pub fn run_a_most_gap_draws_two_columns_nearer() {
             ("outp_step.top", "outn_step.top", out_most),
             ("inp_step.bottom", "inn_step.bottom", in_most),
         ] {
-            assert!((free[a].0 - free[b].0).abs() > most, "{pdk} free {a}/{b}");
+            assert!((free[a].0 - free[b].0).abs() > most, "{pdk} free {a}+{b}");
             assert!(
                 (tight[a].0 - tight[b].0).abs() <= most,
-                "{pdk} tight {a}/{b}"
+                "{pdk} tight {a}+{b}"
             );
         }
     }
@@ -743,8 +743,8 @@ pub fn run_one_most_gap_holds_its_columns_images_too() {
             ("outp_step.top", "inp_step.bottom"),
             ("outn_step.top", "inn_step.bottom"),
         ] {
-            assert!((free[a].0 - free[b].0).abs() > 340, "{pdk} free {a}/{b}");
-            assert!((at[a].0 - at[b].0).abs() <= 340, "{pdk} held {a}/{b}");
+            assert!((free[a].0 - free[b].0).abs() > 340, "{pdk} free {a}+{b}");
+            assert!((at[a].0 - at[b].0).abs() <= 340, "{pdk} held {a}+{b}");
         }
     }
 }
@@ -1089,9 +1089,9 @@ pub fn run_columns_beyond_the_ends_of_rows_of_cells_lower_beyond_them() {
             let bound = cell_tree::rect(objects[format!("row.{row}").as_str()].rect.as_option());
             for r in &run {
                 if left {
-                    assert!(r.x1 < bound.x0, "{column}/{row}: {r} vs {bound}");
+                    assert!(r.x1 < bound.x0, "{column}+{row}: {r} vs {bound}");
                 } else {
-                    assert!(r.x0 > bound.x1, "{column}/{row}: {r} vs {bound}");
+                    assert!(r.x0 > bound.x1, "{column}+{row}: {r} vs {bound}");
                 }
             }
         }

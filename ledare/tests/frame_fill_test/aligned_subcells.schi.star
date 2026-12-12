@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Two dual-axis symmetric quads, M1/M2 over M3/M4 and M5/M6 over M7/M8,
+"""Two dual-axis symmetric quads, M1+M2 over M3+M4 and M5+M6 over M7+M8,
 plus a bias device M9 on bias and vss. Used to test aligning two subcells
 of different heights at their horizontal axes via `align_axes` and procedural
 `align` beside an unmirrored bias frame (proposals/done/frame_fill.md, step 11)."""

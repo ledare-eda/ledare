@@ -5819,7 +5819,7 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
     .unwrap();
     assert!(
         v.unpaired.iter().all(|u| u.hint.is_none()),
-        "expected no hint when pairing on_c/op_c breaks t_outp's end(), got {:?}",
+        "expected no hint when pairing on_c+op_c breaks t_outp's end(), got {:?}",
         v.unpaired
     );
     let err = resolved_with(
@@ -5832,7 +5832,7 @@ fn mirror_y_hint_skips_pair_that_breaks_free_end_image_and_checks_multi_pair() {
     assert!(
         err.iter()
             .any(|m| m.contains("has no image under a symmetry statement")),
-        "expected free-end refusal when op_c/on_c are paired, got {err:?}"
+        "expected free-end refusal when op_c+on_c are paired, got {err:?}"
     );
 
     // Multi-pair joint validation: pairing `(a, b)` alone or `(c, d)` alone is

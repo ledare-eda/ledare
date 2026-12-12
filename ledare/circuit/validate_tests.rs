@@ -288,10 +288,10 @@ fn a_groups_kinds_and_units_are_named_by_their_first_members() {
     assert_eq!(
         problems_of(vec![cell]),
         [
-            "pair: matched group M1/M3/M2/M4/M3 names M3 more than once",
-            "pair: matched group M1/M3/M2/M4/M3 isn't made of one unit: polarity NMOS (M1) \
+            "pair: matched group M1+M3+M2+M4+M3 names M3 more than once",
+            "pair: matched group M1+M3+M2+M4+M3 isn't made of one unit: polarity NMOS (M1) \
              and PMOS (M3); length 500 nm (M1) and 600 nm (M4)",
-            "pair: matched group R1/M1/R2 has members of 2 kinds: R1 a PDK resistor, M1 a \
+            "pair: matched group R1+M1+R2 has members of 2 kinds: R1 a PDK resistor, M1 a \
              MOSFET; a group's members are of one kind, or instances of one module",
         ]
     );

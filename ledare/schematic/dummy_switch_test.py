@@ -92,7 +92,7 @@ class DummySwitchTest(unittest.TestCase):
             ),
         )
         self.assertIn(
-            "structural: MD1/M1: dummy switch on y, 1/2 as wide (from DummySwitch)",
+            "structural: MD1+M1: dummy switch on y, 1/2 as wide (from DummySwitch)",
             block.describe_intents(),
         )
         # The ratio in lowest terms, and a statement made twice once.
@@ -165,7 +165,7 @@ class DummySwitchTest(unittest.TestCase):
             fingers=4,
         )
         self.assertIn(
-            "structural: MD1/M1: dummy switch on y, 2 as wide (from DummySwitch)",
+            "structural: MD1+M1: dummy switch on y, 2 as wide (from DummySwitch)",
             block.describe_intents(),
         )
 

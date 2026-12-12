@@ -269,7 +269,8 @@ pub fn record(
         }
     }
     for (members, unrelated, equal) in groups {
-        let group = format!("{}:{}", block.path, members.join("/"));
+        let group =
+            circuit_references::join([block.path.as_str(), &circuit_references::group(&members)]);
         let mut held = Vec::new();
         for name in &members {
             let Some(m) = mosfet(name) else {

@@ -71,9 +71,7 @@ class MatchedNets:
             if other != net and {net, other} != {mate, images[other]}
         )
         if not (capacitance or resistance):
-            raise LayoutError(
-                f"{net}, {mate}: no parasitic symmetry intent covers pair"
-            )
+            raise LayoutError(f"{net}+{mate}: no parasitic symmetry intent covers pair")
         for name, value in (
             ("a", net),
             ("b", mate),

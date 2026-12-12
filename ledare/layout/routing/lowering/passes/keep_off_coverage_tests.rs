@@ -185,7 +185,7 @@ fn reversed_members_keep_the_physical_gap_and_the_option_at_its_bound() {
         assert_eq!(banded.len(), 1);
         assert_eq!((band.row.as_str(), band.y0, band.y1), ("$row.r", 0, 1000));
         // Physical order is M2:[0,500], M1:[1000,1500], despite the
-        // statement's M1/M2 order. The sole gap admits centres 600..900.
+        // statement's M1+M2 order. The sole gap admits centres 600..900.
         assert_eq!(
             members
                 .iter()
@@ -421,7 +421,7 @@ fn a_gate_edge_off_the_grid_that_a_column_may_cross_is_refused_and_one_on_it_low
     let mut c = Constraints::new(5, &[], metric::Native);
     assert_eq!(
         refused_text(kept(Rect::new(1, 0, 502, 1000), &mut c)),
-        "no unrelated conductors over M1/M2: col (m2, x) left of M1's gate at x = 0.001 to 0.502 um: the edge at x = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+        "no unrelated conductors over M1+M2: col (m2, x) left of M1's gate at x = 0.001 to 0.502 um: the edge at x = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
     );
     // M1 at x = 0 to 501: its left edge on the grid, its right edge off
     // it, which the column, beyond it, crosses the other way: refused
@@ -430,7 +430,7 @@ fn a_gate_edge_off_the_grid_that_a_column_may_cross_is_refused_and_one_on_it_low
     let mut c = Constraints::new(5, &[], metric::Native);
     assert_eq!(
         refused_text(kept(Rect::new(0, 0, 501, 1000), &mut c)),
-        "no unrelated conductors over M1/M2: col (m2, x) right of M1's gate at x = 0 to 0.501 um: the edge at x = 0.501 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+        "no unrelated conductors over M1+M2: col (m2, x) right of M1's gate at x = 0 to 0.501 um: the edge at x = 0.501 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
     );
     // M1 at x = 1 to 101: its 1 % of 100,000 nm2, 1,000 nm2, is 1 nm of
     // the column's 1,000 nm height, 0 on the 5 nm grid. A crossing of its
@@ -441,7 +441,7 @@ fn a_gate_edge_off_the_grid_that_a_column_may_cross_is_refused_and_one_on_it_low
     let mut c = Constraints::new(5, &[], metric::Native);
     assert_eq!(
         refused_text(kept(Rect::new(1, 0, 101, 1000), &mut c)),
-        "no unrelated conductors over M1/M2: col (m2, x) left of M1's gate at x = 0.001 to 0.101 um: the edge at x = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+        "no unrelated conductors over M1+M2: col (m2, x) left of M1's gate at x = 0.001 to 0.101 um: the edge at x = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
     );
     // M1 at x = 0 to 500, on the grid: each member's 1 % is 5,000 nm2, 5
     // nm of the column's 1,000 nm height. The places where it covers at
@@ -499,7 +499,7 @@ fn a_track_crosses_a_rows_gate_edges_where_they_stand_on_the_grid_as_placed() {
     let mut c = Constraints::new(5, &[], metric::Native);
     assert_eq!(
         refused_text(kept(&mut c)),
-        "no unrelated conductors over M1/M2: trk (m1, x) below M1 and M2's gates: the edge at $row.r - 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+        "no unrelated conductors over M1+M2: trk (m1, x) below M1 and M2's gates: the edge at $row.r - 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
     );
     // Pinned at y = 1, the row holds them at y = 0 and 1000, on the grid,
     // where an edge judged by its offset from the row alone would be
@@ -600,7 +600,7 @@ fn a_column_crosses_a_frames_gate_edges_where_they_stand_on_the_grid_as_placed()
     let mut c = Constraints::new(5, &[], metric::Native);
     assert_eq!(
         refused_text(kept(&mut c)),
-        "no unrelated conductors over M1/M2: col (m2, x) left of M1's gate at x = 0 to 0.5 um: the edge at $frame.f - 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+        "no unrelated conductors over M1+M2: col (m2, x) left of M1's gate at x = 0 to 0.5 um: the edge at $frame.f - 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
     );
     // Pinned at x = 1, the frame holds them at 0, 500, 1000 and 1500, on
     // the grid, where the column stands as without a frame
@@ -659,7 +659,7 @@ fn an_edge_off_the_grid_is_refused_before_a_crossings_depth_past_64_bits() {
     // is refused first, before the crossing's range is stated.
     assert_eq!(
         refused_text(kept(Rect::new(1, 0, 502, 1000))),
-        "no unrelated conductors over M1/M2: col (m2, x) left of M1's gate at x = 0.001 to 0.502 um: the edge at x = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
+        "no unrelated conductors over M1+M2: col (m2, x) left of M1's gate at x = 0.001 to 0.502 um: the edge at x = 0.001 um, off the 5 nm grid on which the solve holds how deep the routing crosses it"
     );
 }
 

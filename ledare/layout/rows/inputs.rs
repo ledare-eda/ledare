@@ -998,7 +998,7 @@ pub fn check_pairs_for(
     let named = |pairs: &[Pair]| -> String {
         pairs
             .iter()
-            .map(|(a, b)| format!("({a}, {b})"))
+            .map(|(a, b)| circuit_references::group([a, b]))
             .collect::<Vec<_>>()
             .join(", ")
     };

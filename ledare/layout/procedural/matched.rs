@@ -107,7 +107,8 @@ pub(crate) fn matched_nets(
     });
     if !(capacitance || resistance) {
         return Err(format!(
-            "{net}, {mate}: no parasitic symmetry intent covers pair"
+            "{}: no parasitic symmetry intent covers pair",
+            circuit_references::group([net, mate.as_str()])
         ));
     }
     Ok(Matched {

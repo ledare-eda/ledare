@@ -197,7 +197,7 @@ shapes {
   relaxed_strip: true
 }
 matched_groups {
-  group: "XC:M1/M2"
+  group: "XC/M1+M2"
   members: [ "XC/M1", "XC/M2" ]
   no_unrelated_conductors: true
   held {

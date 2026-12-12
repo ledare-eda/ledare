@@ -202,6 +202,7 @@ rust_library(
     deps = [
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
+        "//ledare/circuit:references_rust",
         "//ledare/layout/model:geometry_rust",
         "//ledare/layout/model:spacing_rust",
         "//ledare/layout/model:tech_rust",
@@ -600,6 +601,7 @@ rust_library(
         "//ledare:literals_rust",
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:references_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout/devices:devices_rust",
         "//ledare/layout/devices:fingers_rust",
@@ -770,6 +772,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:references_rust",
         "//ledare/layout/model:part_rust_proto",
         "//ledare/layout/statements:statements_rust",
         "//ledare/pdk:pdk_rust_proto",

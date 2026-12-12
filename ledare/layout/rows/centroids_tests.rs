@@ -40,7 +40,7 @@ fn a_derived_gap_between_unequal_shares_of_a_group_moves_its_centroids() {
             found,
             if refused {
                 vec![Uncentred::Rows {
-                    members: "MA/MB".into(),
+                    members: "MA+MB".into(),
                     top: 0,
                     bottom: 1,
                     gaps: vec![0],
@@ -85,7 +85,7 @@ fn a_derived_gap_between_frames_with_unequal_shares_moves_its_centroids() {
             found,
             if refused {
                 vec![Uncentred::Frames {
-                    members: "MA/MB".into(),
+                    members: "MA+MB".into(),
                     first: 0,
                     frame: 0,
                     movers: vec![Mover::Frames(0)],
@@ -181,7 +181,7 @@ fn align_links_propagates_gap_motion_through_the_frame_tree() {
     assert_eq!(
         uncentred(&placement, &groups),
         vec![Uncentred::Rows {
-            members: "MA/MB".into(),
+            members: "MA+MB".into(),
             top: 0,
             bottom: 3,
             gaps: vec![0],
@@ -251,7 +251,7 @@ fn size(units: i64) -> Size {
     }
 }
 
-/// What the guard finds of the group MA/MB in `places`, three rows of one
+/// What the guard finds of the group MA+MB in `places`, three rows of one
 /// frame with every gap derived, with the devices' `sizes`.
 fn of_pair(places: &[BTreeMap<String, i64>], sizes: &[(&str, Size)]) -> Vec<Uncentred> {
     let sizes: BTreeMap<String, Size> = (sizes.iter())
@@ -284,7 +284,7 @@ fn a_pair_of_one_size_each_in_a_row_of_its_own_is_not_judged() {
     let one = [("MA", size(2)), ("MB", size(2))];
     assert!(of_pair(&split, &one).is_empty());
     let refused = vec![Uncentred::Rows {
-        members: "MA/MB".into(),
+        members: "MA+MB".into(),
         top: 0,
         bottom: 2,
         gaps: vec![0, 1],
@@ -309,7 +309,7 @@ fn a_pair_of_one_size_each_in_a_row_of_its_own_is_not_judged() {
     assert_eq!(
         of_pair(&two_rows, &one),
         [Uncentred::Rows {
-            members: "MA/MB".into(),
+            members: "MA+MB".into(),
             top: 0,
             bottom: 2,
             gaps: vec![0, 1],
@@ -371,7 +371,7 @@ fn a_group_of_three_each_in_a_row_of_its_own_is_judged() {
     assert_eq!(
         uncentred(&placement, &[&members]),
         [Uncentred::Rows {
-            members: "MA/MB/MC".into(),
+            members: "MA+MB+MC".into(),
             top: 0,
             bottom: 2,
             gaps: vec![0, 1],

@@ -363,7 +363,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             mutate,
-            "inverter: matched group MN/MP has no intents",
+            "inverter: matched group MN+MP has no intents",
         )
 
     def test_match_group_rejects_unknown_level_values(self) -> None:
@@ -383,7 +383,7 @@ class ValidateTest(unittest.TestCase):
 
                 self.assert_problem(
                     mutate,
-                    f"inverter: matched group MN/MN2 has unknown geometric intent {value}",
+                    f"inverter: matched group MN+MN2 has unknown geometric intent {value}",
                 )
 
     def test_match_group_of_one_kind(self) -> None:
@@ -405,7 +405,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             resistor,
-            "inverter: matched group MN/R1 has members of 2 kinds: MN a MOSFET, R1 a "
+            "inverter: matched group MN+R1 has members of 2 kinds: MN a MOSFET, R1 a "
             "PDK resistor; a group's members are of one kind, or instances of one "
             "module",
         )
@@ -415,7 +415,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             sources,
-            "inverter_tb: matched group VDD/VIN: VDD is a voltage source; a group's "
+            "inverter_tb: matched group VDD+VIN: VDD is a voltage source; a group's "
             "members are MOSFETs, PDK resistors, PDK capacitors or instances",
         )
 
@@ -426,7 +426,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             widths,
-            "inverter: matched group MN/MW isn't made of one unit: finger width "
+            "inverter: matched group MN+MW isn't made of one unit: finger width "
             "420 nm (MN) and 840 nm (MW)",
         )
 
@@ -435,7 +435,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             polarities,
-            "inverter: matched group MN/MP isn't made of one unit: polarity NMOS (MN) "
+            "inverter: matched group MN+MP isn't made of one unit: polarity NMOS (MN) "
             "and PMOS (MP); cell sky130_fd_pr__nfet_01v8 (MN) and "
             "sky130_fd_pr__pfet_01v8 (MP); finger width 420 nm (MN) and 1260 nm (MP)",
         )
@@ -512,7 +512,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             resistors,
-            "inverter: matched group R1/R2 isn't made of one unit: cell "
+            "inverter: matched group R1+R2 isn't made of one unit: cell "
             "sky130_fd_pr__res_high_po_0p35 (R1) and sky130_fd_pr__res_high_po_0p69 "
             "(R2); width 350 nm (R1) and 690 nm (R2)",
         )
@@ -524,7 +524,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             capacitors,
-            "inverter: matched group C1/C2 isn't made of one unit: length "
+            "inverter: matched group C1+C2 isn't made of one unit: length "
             "10000 nm (C1) and 20000 nm (C2)",
         )
 
@@ -557,7 +557,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             modules,
-            "inverter_tb: matched group dut/dut2 has members of 2 kinds: dut an "
+            "inverter_tb: matched group dut+dut2 has members of 2 kinds: dut an "
             "instance of inverter, dut2 an instance of buffer; a group's members "
             "are of one kind, or instances of one module",
         )
@@ -568,7 +568,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             device,
-            "inverter_tb: matched group dut/R1 has members of 2 kinds: dut an "
+            "inverter_tb: matched group dut+R1 has members of 2 kinds: dut an "
             "instance of inverter, R1 a PDK resistor",
         )
 
@@ -584,7 +584,7 @@ class ValidateTest(unittest.TestCase):
 
         self.assert_problem(
             mutate,
-            "inverter: two matched groups have the members MW/MN; normalize their intents first",
+            "inverter: two matched groups have the members MW+MN; normalize their intents first",
         )
 
     def test_match_group_names_its_members_once(self) -> None:
@@ -592,7 +592,7 @@ class ValidateTest(unittest.TestCase):
             self._group(package, "inverter", "MN", "MN")
 
         self.assert_problem(
-            mutate, "inverter: matched group MN/MN names MN more than once"
+            mutate, "inverter: matched group MN+MN names MN more than once"
         )
         self.assert_problem(
             mutate, "inverter: a matched group needs at least two members"

@@ -93,7 +93,7 @@ def _runfile(rlocation: str) -> Path:
 
 @schematic_script(parameters=FrameFillParameters)
 def different_diffusion_schematic(p: FrameFillParameters, pdk: Pdk) -> str:
-    """M1/M2, L1/L2, R1/R2 symmetric pairs plus bias M5 for the diffusion-sharing refusal."""
+    """M1+M2, L1+L2, R1+R2 symmetric pairs plus bias M5 for the diffusion-sharing refusal."""
     return """
     ports([
         inp("inp"),
@@ -116,7 +116,7 @@ def different_diffusion_schematic(p: FrameFillParameters, pdk: Pdk) -> str:
 
 @schematic_script(parameters=FrameFillParameters)
 def different_mos_geometry_schematic(p: FrameFillParameters, pdk: Pdk) -> str:
-    """Symmetric M1/M2 paired alongside unpaired L1 (2f) and L2 (4f) sharing `.` marks."""
+    """Symmetric M1+M2 paired alongside unpaired L1 (2f) and L2 (4f) sharing `.` marks."""
     return """
     ports([
         inp("inp"),

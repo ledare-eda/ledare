@@ -27,8 +27,16 @@ intents too, and "custom" for other combinations (below, "A matching helper
 leaves out ..."). Identical requirements deduplicate, requirements on the same
 members combine by union, and declaration order is immaterial. `Block.intents`
 and `describe_intents()` expose the effective contract and every contributing
-helper/declaration. Provenance stays outside the circuit hash, so equivalent
-handwritten and helper declarations have the same identity.
+helper/declaration. `describe_intents()` names each intent's subject by its
+members joined by "+", whatever the subject is: a matched group's members,
+`M1+M2`, a symmetric or mirrored pair, a dummy switch and its device,
+`MD11+M11`, and a list of nets (the user's decision of 2026-12-12, step 2 of
+proposals/names_and_terminals.md). *Rejected:* "/", which joined them until then
+and now means only "inside" (that proposal's decision 3); "+" for a matched
+group alone and another sign for the other subjects ("+" joins a set's members,
+decision 8, and the U-shaped diffusion's items join their nets by it too).
+Provenance stays outside the circuit hash, so equivalent handwritten and helper
+declarations have the same identity.
 
 A drawn schematic's file states them as one list,
 `intents = [precise_match(["M1", "M2"]), ...]`, and a script as

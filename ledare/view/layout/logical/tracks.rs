@@ -901,25 +901,33 @@ fn make_ir_lane_name(
         if wnets.len() == 2 && net_partner.get(&wnets[0]) == Some(&wnets[1]) {
             let (a, b) = (&wnets[0], &wnets[1]);
             if let Some(rest) = st.strip_prefix(&format!("{a}_")) {
-                format!("{a}/{b} · {rest}")
+                format!("{} · {rest}", circuit_references::group([a, b]))
             } else if let Some(rest) = st.strip_prefix(&format!("{b}_")) {
-                format!("{b}/{a} · {rest}")
+                format!("{} · {rest}", circuit_references::group([b, a]))
             } else {
-                format!("{a}/{b}")
+                circuit_references::group([a, b])
             }
         } else {
             st.replace(".shield.upper", ".sh.up")
                 .replace(".shield.lower", ".sh.lo")
         }
     } else if !stems.is_empty() {
-        stems
-            .iter()
-            .take(2)
-            .map(|s| s.replace("feedback_", "fb_").replace("outer_", "out_"))
-            .collect::<Vec<_>>()
-            .join(" / ")
+        // Two stems that are the lane's nets, as the segments `outp_feed`
+        // and `outn_feed` give, are a group of nets, joined as a reference
+        // joins a set's members; other stems are the segments' own names,
+        // shortened for the heading.
+        let shown = &stems[..stems.len().min(2)];
+        if shown.iter().all(|st| wnets.contains(st)) {
+            circuit_references::group(shown)
+        } else {
+            shown
+                .iter()
+                .map(|s| s.replace("feedback_", "fb_").replace("outer_", "out_"))
+                .collect::<Vec<_>>()
+                .join(" / ")
+        }
     } else if !wnets.is_empty() {
-        wnets.join("/")
+        circuit_references::group(&wnets)
     } else {
         "lane".to_owned()
     };
@@ -941,7 +949,64 @@ fn make_ir_lane_name(
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use super::pack_ir_lanes;
+    use graph_rust_proto::ledare::routing::Segment;
+
+    use super::{make_ir_lane_name, pack_ir_lanes};
+
+    /// The heading of a wire lane whose two segments are `names`, from the
+    /// nodes `a` and `b` on the nets `nets`, which pair each other.
+    fn heading(names: [&str; 2], nets: [&str; 2]) -> String {
+        let segments: Vec<Segment> = names
+            .iter()
+            .zip(["a", "b"])
+            .map(|(name, node)| Segment {
+                name: (*name).to_owned(),
+                start: node.to_owned(),
+                end: format!("{node}_end"),
+                ..Default::default()
+            })
+            .collect();
+        let y_groups = BTreeMap::from([("g".to_owned(), vec!["u0".to_owned(), "u1".to_owned()])]);
+        let h_by_u = BTreeMap::from([
+            ("u0".to_owned(), vec![&segments[0]]),
+            ("u1".to_owned(), vec![&segments[1]]),
+        ]);
+        let node_net = BTreeMap::from([
+            ("a".to_owned(), nets[0].to_owned()),
+            ("b".to_owned(), nets[1].to_owned()),
+        ]);
+        let net_partner = BTreeMap::from([
+            (nets[0].to_owned(), nets[1].to_owned()),
+            (nets[1].to_owned(), nets[0].to_owned()),
+        ]);
+        let (_, shown) = make_ir_lane_name(
+            true,
+            &["G:g".to_owned()],
+            &y_groups,
+            &h_by_u,
+            &node_net,
+            &BTreeSet::new(),
+            &net_partner,
+            &mut BTreeSet::new(),
+        );
+        shown
+    }
+
+    #[test]
+    fn a_lane_whose_two_segments_name_its_nets_is_headed_by_their_group() {
+        assert_eq!(
+            heading(["outp_feed", "outn_feed"], ["outp", "outn"]),
+            "outp+outn"
+        );
+    }
+
+    #[test]
+    fn a_lane_whose_two_segments_name_no_nets_is_headed_by_their_stems() {
+        assert_eq!(
+            heading(["feedback_a_wire", "outer_b"], ["outp", "outn"]),
+            "fb_a / out_b"
+        );
+    }
 
     #[test]
     fn packs_disjoint_unordered_wires_into_one_lane_and_separates_ordered_ones() {

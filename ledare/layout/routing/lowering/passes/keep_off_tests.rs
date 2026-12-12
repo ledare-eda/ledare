@@ -99,17 +99,17 @@ fn intent_groups_filter_non_mosfets_and_honor_the_whole_group_waiver() {
         placed,
     } = intent_groups(&request(&grouped()));
     assert!(placed.is_empty());
-    // Only NC groups count. R9 is not a MOSFET; the M1/R9 group then has
-    // one member. The M1/M2/M3 group's waiver is independent of order.
+    // Only NC groups count. R9 is not a MOSFET; the M1+R9 group then has
+    // one member. The M1+M2+M3 group's waiver is independent of order.
     assert_eq!(
         groups,
         vec![
             (
-                "no unrelated conductors over M1/M2".into(),
+                "no unrelated conductors over M1+M2".into(),
                 vec!["M1".into(), "M2".into()]
             ),
             (
-                "no unrelated conductors over M2/M3".into(),
+                "no unrelated conductors over M2+M3".into(),
                 vec!["M2".into(), "M3".into()]
             ),
         ]
@@ -925,7 +925,7 @@ fn declarations_refuse_reserved_names_missing_members_and_missing_fingers() {
             0,
             "statements of the same metal need unique, nonempty names without a $ prefix",
         ),
-        (1, "names part of the matched group M1/M2"),
+        (1, "names part of the matched group M1+M2"),
         (2, "doesn't ask for the same metal"),
         (3, "is finished"),
         (4, "M2 has 1 of its 6 fingers drawn before the routing"),
@@ -1309,13 +1309,13 @@ fn a_cuts_same_metal_of_part_of_a_group_holds_the_members_that_it_names() {
         (
             Coverage::NONE,
             false,
-            "names part of the matched group M1/M2/M3: a block's own layout states the same \
+            "names part of the matched group M1+M2+M3: a block's own layout states the same \
              metal of a group whole",
         ),
         (
             Coverage::EQUAL,
             true,
-            "names part of the matched group M1/M2/M3, which a subcell states at coverage \
+            "names part of the matched group M1+M2+M3, which a subcell states at coverage \
              \"none\" alone",
         ),
     ] {
@@ -1328,7 +1328,7 @@ fn a_cuts_same_metal_of_part_of_a_group_holds_the_members_that_it_names() {
 
 #[test]
 fn a_cuts_default_hold_counts_the_modules_members_and_holds_those_that_it_draws() {
-    // The group M1/M2/M3 asks for no unrelated conductors, and the cut
+    // The group M1+M2+M3 asks for no unrelated conductors, and the cut
     // draws M1 alone: the group is held, as its MOSFETs are the module's,
     // M1 with its gates, M2 and M3 of none, of no area.
     let req = split_request(NC, None, true);
@@ -1336,7 +1336,7 @@ fn a_cuts_default_hold_counts_the_modules_members_and_holds_those_that_it_draws(
     assert_eq!(
         groups,
         [(
-            "no unrelated conductors over M1/M2/M3".to_string(),
+            "no unrelated conductors over M1+M2+M3".to_string(),
             ["M1", "M2", "M3"].map(String::from).to_vec()
         )]
     );

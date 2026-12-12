@@ -669,8 +669,8 @@ fn resistor_mirrored_pair_is_declared() {
         "undeclared symmetry must be refused",
     ));
     assert!(
-        err.contains("the rows mirror (M1, M2), which with (R1, R2) is a symmetry")
-            || err.contains("the rows mirror (M1, M2), (R1, R2), which is a symmetry"),
+        err.contains("the rows mirror M1+M2, which with R1+R2 is a symmetry")
+            || err.contains("the rows mirror M1+M2, R1+R2, which is a symmetry"),
         "unexpected refusal: {err}"
     );
 }

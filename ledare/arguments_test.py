@@ -33,8 +33,8 @@ class ParseTest(unittest.TestCase):
         self.assertEqual("symmetry", args.command)
         self.assertEqual(
             [
-                "M1/M2|same drops|a reason with $ and | and ' in it",
-                "M3/M4|dummies|none",
+                "M1+M2|same drops|a reason with $ and | and ' in it",
+                "M3+M4|dummies|none",
             ],
             args.known,
         )
@@ -63,8 +63,8 @@ class ExpandedTest(unittest.TestCase):
             [
                 "--first",
                 "symmetry",
-                "--known=M1/M2|same drops|a reason with $ and | and ' in it",
-                "--known=M3/M4|dummies|none",
+                "--known=M1+M2|same drops|a reason with $ and | and ' in it",
+                "--known=M3+M4|dummies|none",
                 "--last",
             ],
             arguments.expanded(["--first", f"@{_FILE}", "--last"]),

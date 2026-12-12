@@ -5385,7 +5385,7 @@ impl<'a> Checker<'a> {
             match cuts::same_metal_group(&set, &groups, self.facts.cut, none) {
                 cuts::Meant::Whole | cuts::Meant::Part(_) => Ok(()),
                 cuts::Meant::PartEqual(group) => {
-                    Err(Some(group.iter().copied().collect::<Vec<_>>().join("/")))
+                    Err(Some(circuit_references::group(group.iter().copied())))
                 }
                 _ => Err(None),
             }
@@ -5416,7 +5416,9 @@ impl<'a> Checker<'a> {
             } else {
                 ("no unrelated conductors", "NoUnrelatedConductors")
             };
-            let groups: Vec<String> = asking.iter().map(|g| g.members.join("/")).collect();
+            let groups: Vec<String> = (asking.iter())
+                .map(|g| circuit_references::group(&g.members))
+                .collect();
             self.fail(
                 range,
                 format!(

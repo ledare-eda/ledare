@@ -302,7 +302,7 @@ fn each_members_gates_and_nets_are_the_matching_tests() {
         .iter()
         .map(|g| g.group.as_str())
         .collect();
-    assert_eq!(group_names, ["XA/XP:M1/M2", "XP:M1/M2", "XS:M1/M2"]);
+    assert_eq!(group_names, ["XA/XP/M1+M2", "XP/M1+M2", "XS/M1+M2"]);
     for group in &rows.matched_groups {
         assert_eq!(group.held.len(), 2, "{group:?}");
         for member in &group.held {

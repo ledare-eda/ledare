@@ -340,7 +340,7 @@ fn matched_records() -> (Vec<MatchedGroup>, Vec<PlacedChannels>) {
             let at = 1000 * i64::try_from(i).expect("an index");
             let members = [format!("{path}/M1"), format!("{path}/M2")];
             MatchedGroup {
-                group: format!("{path}:M1/M2"),
+                group: format!("{path}/M1+M2"),
                 members: members.to_vec(),
                 no_unrelated_conductors: i != 1,
                 equal_metal_coverage: i == 2,

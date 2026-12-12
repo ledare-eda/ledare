@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Symmetric differential pairs M1/M2, L1/L2, R1/R2 of equal size plus bias M5
+"""Symmetric differential pairs M1+M2, L1+L2, R1+R2 of equal size plus bias M5
 for `subcell_mirror_y_equivalent_diffusion.stk`: `L1 . M1 . R1` over `L2 M2 R2`
 produces identical reflected MOSFET geometry on both PDKs despite differing
 syntactic diffusion marks (`.` vs space), so placed-geometry verification

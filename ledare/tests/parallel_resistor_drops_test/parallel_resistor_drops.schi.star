@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""A matched NMOS pair M1/M2 sharing an internal source net `tail` loaded by
+"""A matched NMOS pair M1+M2 sharing an internal source net `tail` loaded by
 two parallel poly_high resistors of different lengths (X1 short, X2 long)."""
 
 ports([

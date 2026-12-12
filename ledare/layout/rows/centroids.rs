@@ -100,7 +100,7 @@ pub enum Mover {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Uncentred {
     /// Gaps between rows that move its members in unequal shares: the
-    /// members, joined by `/`; the first and the last row that holds one,
+    /// members, joined by `+`; the first and the last row that holds one,
     /// by their places among the rows; and the gaps, by their places among
     /// `adjacent`, sorted.
     Rows {
@@ -111,7 +111,7 @@ pub enum Uncentred {
     },
     /// The gap between frames `frame` and `frame + 1`, which its members
     /// stand on both sides of in unequal shares: the members, joined by
-    /// `/`; the first row that holds one; the gaps that a lowering may
+    /// `+`; the first row that holds one; the gaps that a lowering may
     /// widen that move it; and whether the lowering derives that gap
     /// itself, else the rules between the frames set that pinned gap
     /// again.
@@ -242,7 +242,7 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
             .copied()
             .collect();
         moving.sort();
-        let joined = members.join("/");
+        let joined = circuit_references::group(members.iter());
         if !moving.is_empty() {
             found.push(Uncentred::Rows {
                 members: joined,

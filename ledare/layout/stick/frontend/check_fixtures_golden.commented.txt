@@ -1031,7 +1031,7 @@ groups.stk:25:9: "M3" is in no row of transistors of the diagram (in gf180mcuD, 
 groups.stk:25:9: "M4" is in no row of transistors of the diagram (in gf180mcuD, sky130A)
         same_metal(["M3", "M4"], coverage = "equal"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:25:9: the devices M3, M4 aren't exactly the members of one matched group of the schematic's that asks for the same metal (EqualMetalCoverage); those that do: M1/M2 (in gf180mcuD, sky130A)
+groups.stk:25:9: the devices M3, M4 aren't exactly the members of one matched group of the schematic's that asks for the same metal (EqualMetalCoverage); those that do: M1+M2 (in gf180mcuD, sky130A)
         same_metal(["M3", "M4"], coverage = "equal"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 groups.stk:26:9: "M1" is named twice (in gf180mcuD, sky130A)
@@ -1052,13 +1052,13 @@ groups.stk:27:9: "R2" is a resistor, where `same_metal` names MOSFETs (in gf180m
 groups.stk:27:9: "R2" is in no row of transistors of the diagram (in gf180mcuD, sky130A)
         same_metal(["R1", "R2"], coverage = "none"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:27:9: the devices R1, R2 aren't exactly the members of one matched group of the schematic's that asks for the same metal (EqualMetalCoverage); those that do: M1/M2 (in gf180mcuD, sky130A)
+groups.stk:27:9: the devices R1, R2 aren't exactly the members of one matched group of the schematic's that asks for the same metal (EqualMetalCoverage); those that do: M1+M2 (in gf180mcuD, sky130A)
         same_metal(["R1", "R2"], coverage = "none"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:28:9: the devices M3, M4 aren't exactly the members of one matched group of the schematic's that asks for no unrelated conductors (NoUnrelatedConductors); those that do: M1/M2 (in gf180mcuD, sky130A)
+groups.stk:28:9: the devices M3, M4 aren't exactly the members of one matched group of the schematic's that asks for no unrelated conductors (NoUnrelatedConductors); those that do: M1+M2 (in gf180mcuD, sky130A)
         allow_unrelated_conductors(["M3", "M4"], why = "a group that asks for none"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-groups.stk:29:9: the devices M1 aren't exactly the members of one matched group of the schematic's that asks for no unrelated conductors (NoUnrelatedConductors); those that do: M1/M2 (in gf180mcuD, sky130A)
+groups.stk:29:9: the devices M1 aren't exactly the members of one matched group of the schematic's that asks for no unrelated conductors (NoUnrelatedConductors); those that do: M1+M2 (in gf180mcuD, sky130A)
         allow_unrelated_conductors(["M1"], why = "a group named in part"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 groups.stk:30:9: the pin "nope" is of no port of the schematic (in gf180mcuD, sky130A)
@@ -1675,7 +1675,7 @@ passes on: gf180mcuD, sky130A
 
 == placed_paths_refused.stk
 passes on: 
-placed_paths_refused.stk:42:9: the devices XC/M3, XC/M4 aren't exactly the members of one matched group of a block that the schematic places that asks for the same metal (EqualMetalCoverage); those that do: XC:M1/M2, XC:M5/M6/R1, XD:M1/M2, XD:M5/M6/R1 (in gf180mcuD, sky130A)
+placed_paths_refused.stk:42:9: the devices XC/M3, XC/M4 aren't exactly the members of one matched group of a block that the schematic places that asks for the same metal (EqualMetalCoverage); those that do: XC/M1+M2, XC/M5+M6+R1, XD/M1+M2, XD/M5+M6+R1 (in gf180mcuD, sky130A)
         same_metal(["XC/M3", "XC/M4"], coverage = "none"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 placed_paths_refused.stk:43:9: "XC/R1" is no MOSFET of its block, where `same_metal` names MOSFETs (in gf180mcuD, sky130A)
@@ -1684,7 +1684,7 @@ placed_paths_refused.stk:43:9: "XC/R1" is no MOSFET of its block, where `same_me
 placed_paths_refused.stk:44:9: "XD" is the block's own beside a placed block's devices named by their paths: a statement names one matched group, of the block's own devices or of a block that it places, by all its members' paths (in gf180mcuD, sky130A)
         allow_unrelated_conductors(["XC/M1", "XD"], why = "mixed"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-placed_paths_refused.stk:45:9: the devices XC/M1, XD/M2 aren't exactly the members of one matched group of a block that the schematic places that asks for no unrelated conductors (NoUnrelatedConductors); those that do: XC:M1/M2, XC:M3/M4, XD:M1/M2, XD:M3/M4 (in gf180mcuD, sky130A)
+placed_paths_refused.stk:45:9: the devices XC/M1, XD/M2 aren't exactly the members of one matched group of a block that the schematic places that asks for no unrelated conductors (NoUnrelatedConductors); those that do: XC/M1+M2, XC/M3+M4, XD/M1+M2, XD/M3+M4 (in gf180mcuD, sky130A)
         allow_unrelated_conductors(["XC/M1", "XD/M2"], why = "two blocks"),
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -2176,16 +2176,16 @@ passes on: gf180mcuD, sky130A
 
 == subcells_split_same_metal_equal.stk
 passes on: 
-subcells_split_same_metal_equal.stk:31:13: the device M1 is part of the matched group M1/M2/M3, which a subcell states at coverage "none" alone: the members' shares compared across separate solves can't be held by either solve, so the block's own layout states the group's equal coverage whole (in gf180mcuD, sky130A)
+subcells_split_same_metal_equal.stk:31:13: the device M1 is part of the matched group M1+M2+M3, which a subcell states at coverage "none" alone: the members' shares compared across separate solves can't be held by either solve, so the block's own layout states the group's equal coverage whole (in gf180mcuD, sky130A)
             same_metal(["M1"], coverage = "equal"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == subcells_split_same_metal_unstated.stk
 passes on: 
-subcells_split_same_metal_unstated.stk:30:13: `same_metal` in the subcell `unit_a` names part of the matched group M1/M2/M3, which the block's own layout doesn't state at coverage "none": a subcell's statement holds its own routing off the members that it draws, and the block's own layout states the group whole at "none", which holds the block's routing and checks the whole group's coverage (in gf180mcuD, sky130A)
+subcells_split_same_metal_unstated.stk:30:13: `same_metal` in the subcell `unit_a` names part of the matched group M1+M2+M3, which the block's own layout doesn't state at coverage "none": a subcell's statement holds its own routing off the members that it draws, and the block's own layout states the group whole at "none", which holds the block's routing and checks the whole group's coverage (in gf180mcuD, sky130A)
             same_metal(["M1"], coverage = "none"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-subcells_split_same_metal_unstated.stk:55:13: `same_metal` in the subcell `unit_b` names part of the matched group M1/M2/M3, which the block's own layout doesn't state at coverage "none": a subcell's statement holds its own routing off the members that it draws, and the block's own layout states the group whole at "none", which holds the block's routing and checks the whole group's coverage (in gf180mcuD, sky130A)
+subcells_split_same_metal_unstated.stk:55:13: `same_metal` in the subcell `unit_b` names part of the matched group M1+M2+M3, which the block's own layout doesn't state at coverage "none": a subcell's statement holds its own routing off the members that it draws, and the block's own layout states the group whole at "none", which holds the block's routing and checks the whole group's coverage (in gf180mcuD, sky130A)
             same_metal(["M2"], coverage = "none"),
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
