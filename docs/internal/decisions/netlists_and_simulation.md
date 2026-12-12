@@ -782,6 +782,77 @@ each instance whatever its edit (two instances of one module metered alike would
 be two modules of one content, which the copy's name, its content's, can't tell
 apart).
 
+**A voltage at a device's terminal or an instance's pin is a reading of weighted
+nodes, which the compile contract carries in a list of its own and the compile
+program resolves by a walk of its own to the nodes that it saves and binds, each
+with its weight; before layout the net that it is on, after layout the mean over
+the terminal's units' occurrences or over the pin's points
+(proposals/names_and_terminals.md, step 5, "A voltage is read where it is
+named").** A simulation names each reading by its path, as a probe is written,
+`DUT/MNAP1.g` or `DUT/X1.out` (`Simulation.readings`, compile.proto), apart from
+its probes and a look's saves, which hold nets by the names that the circuit
+has, dotted or not, so that the probes that Ledare's own planners make of nets'
+names read what they read.
+
+- **The walk** (ledare/sim/compile/reading.rs, `reading_with`) follows the
+  path's instances as the terminal's walk does, through an extracted block's
+  source schematic (`Annotated.schematic`), and reads its leaf at its first dot
+  as a part, a device or an instance of the module reached, and its pin. A
+  MOSFET's `d`, `g` and `s`, a PDK resistor's and capacitor's `a` and `b`, a PDK
+  diode's diffusion's side, an N+ diode's cathode and a P+ diode's anode as its
+  class's junction says, and each terminal of an element that no layout draws
+  are read; a body, a MOSFET's `b`, a resistor's `body` and a diode's other
+  side, is refused, the substrate or a well that devices share.
+- **Before layout**, and of an element that no layout draws, it reads the net
+  that the terminal or the pin is on: a net that is a module's port is the net
+  that the port joins above it, up to a module of which it is no port or the
+  testbench. One node of weight 1.
+- **After layout**, inside a module of cards: a MOSFET's terminal is each
+  finger's pin by the break's mapping of its fingers (cut.rs,
+  `reading_fingers`), a gate by its position and a drain or a source by net, and
+  of a device whose drain and source share a net, both channel pins of every
+  finger; a PDK passive's or diode's terminal is each card's pin of the device's
+  pool (`Annotated.pools`) where the device is its key's only one and its cards
+  are its units, a resistor's end by its net either way round, both ends where
+  they share a net, a capacitor's plate and a diode's side by their positions;
+  an instance's pin is each of its points' weighted nodes (`Annotated.pins`). A
+  terminal's occurrences each weigh 1/n of n, and a point's node its weight over
+  the number of the pin's points. Each node is carried up through the ports that
+  it is of as before layout, and a node on the testbench's ground has none and
+  reads 0 V with its weight, which no other node takes a share of. The walk
+  refuses a device of a pool of several, naming the others, a pool whose cards
+  aren't the device's units, a pin of a point that reads no node, naming the
+  point, and what the break's mapping refuses.
+- **The deck saves each node once** among a look's saves, sorted, where no
+  vector before it saves the same node, and a net of the testbench's own, which
+  every deck saves, not again; the index binds each reading to its nodes, in
+  their order, each bound as a probe's is and with its weight, the ground's
+  unbound (`Bindings.readings`, index.proto). A reading is resolved on the
+  fixture as it is written, as a probe is, so that a node that a look's meter
+  carries up is the testbench's net that it is. A simulation that breaks a loop
+  reads none, and a reading that a probe or a look's save also names is refused,
+  as one text names one place. An empty list changes no request. Tests:
+  reading_test holds the walk before layout and after it, each kind of device
+  and its refusals, a diode-connected device's gate and drain apart, a pin's
+  points and the ground's share; cut_test the reading's mapping of a drain and a
+  source on one net; compile_test's adapt and deck tests the contract and the
+  saves, a deck of readings of the testbench's nets and its ground the deck of
+  none; acceptance_e2e_test and cards_monte_carlo_e2e_test, compiled and solved
+  on the pinned ngspice on both PDKs, that a reading's nodes are vectors of its
+  plots: before layout a drain's node is its net's, the vector that a probe of
+  the net names, and after layout the swapped inverter's NMOS's drain reads its
+  two fingers' pins on the block's port, whose weighted sum is the port's
+  voltage, and its gate its fingers' gates' piece of wire, at the input's
+  voltage. *Rejected:* a reading of the net's named node after layout (the node
+  of the most capacitance, not the device's); the break's cut node (it leaves
+  out the strap and the gate's poly between it and the fingers, and a device has
+  none where its fingers reach the net by two paths;
+  proposals/names_and_terminals.md, "A terminal of several units"); the mean
+  only where an author asks for it (a bench's validity would depend on its
+  layout); the terminal's walk with a reading's rules (a break's and a meter's
+  refuse an instance's pin, which a reading takes, and their `Terminal` and
+  `Metered` carry what a reading doesn't read).
+
 **ngspice's raw plots are read by the solver's kernel, which writes each as an
 Arrow file of its session's directory, and otherwise by the tests alone, with
 the crate `raw_plot` of ledare/sim; every reader of a result reads its plots'

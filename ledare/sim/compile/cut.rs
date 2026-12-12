@@ -414,6 +414,23 @@ pub fn cut(
     Err(refused)
 }
 
+/// Who maps a device's fingers, which its refusals name and which pins it
+/// takes of a drain or a source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Finder {
+    /// A break's cut, which refuses a finger whose drain and source are both
+    /// on the terminal's net.
+    Break,
+    /// A look's meter, which refuses too a drain or a source of a device
+    /// whose drain and source share a net, which no finger's pins tell
+    /// apart.
+    Meter,
+    /// A voltage's reading, which takes both channel pins of every finger as
+    /// a drain or a source of a device whose drain and source share a net, as
+    /// they can't be told apart.
+    Reading,
+}
+
 /// What the mapping of a schematic device's fingers finds in a module of
 /// cards: its cards, the terminal's net as the flat schematic names it, the
 /// flat schematic's nets, the names that a refusal reads, and the fingers'
@@ -436,24 +453,24 @@ struct Mapped<'a> {
 /// `Place.device`), none where the block has no places: a finger's gate and
 /// body by their position in its card, each on the device's net; its drain
 /// or source by net, the one of its channel's two on the terminal's net, as
-/// an extraction swaps some fingers' drain and source. Or why its mapping is
-/// missing or ambiguous, naming the place and the finger; and, where
-/// `apart`, of a drain or a source of a device whose drain and source share
-/// a net, that no finger's pins tell them apart.
+/// an extraction swaps some fingers' drain and source, and of a reading, of a
+/// device whose drain and source share a net, both. Or why its mapping is
+/// missing or ambiguous, naming the place and the finger; and, of a meter, of
+/// a drain or a source of a device whose drain and source share a net, that
+/// no finger's pins tell them apart.
 fn mapped<'a>(
     module: &'a Module,
     schematic: &Package,
     places: Option<&'a [(&'a str, &'a str)]>,
     device: &str,
     position: usize,
-    apart: bool,
+    finder: Finder,
 ) -> Result<Mapped<'a>, String> {
-    // Who finds the fingers, as a refusal names it: a break's cut, or a
-    // look's meter, which asks a drain and a source told apart.
-    let (who, finder) = if apart {
-        ("a meter after layout", "the meter")
-    } else {
-        ("a break after layout", "the break")
+    // Who finds the fingers, as a refusal names it.
+    let (who, finder_word) = match finder {
+        Finder::Break => ("a break after layout", "the break"),
+        Finder::Meter => ("a meter after layout", "the meter"),
+        Finder::Reading => ("a reading after layout", "the reading"),
     };
     let word = terminal_word(position);
     let Some(module::Body::Cards(cards)) = &module.body else {
@@ -487,9 +504,11 @@ fn mapped<'a>(
         ));
     };
     let nets = &found.device.nets;
-    // A drain or a source of a device whose drain and source share a net,
-    // where `apart` asks it told apart: every finger has both on the net.
-    if apart && matches!(position, 0 | 2) && nets.first() == nets.get(2) {
+    // A drain or a source of a device whose drain and source share a net:
+    // every finger has both on the net, which a meter asks told apart, and
+    // which a reading takes both of.
+    let shared = matches!(position, 0 | 2) && nets.first() == nets.get(2);
+    if finder == Finder::Meter && shared {
         return Err(format!(
             "{device}'s drain and source are both on {net}, so that a finger's channel pin on it \
              may be either, which the extraction doesn't say"
@@ -513,6 +532,7 @@ fn mapped<'a>(
         .map(|(at, found)| (found.name.as_str(), at))
         .collect();
     let mut fingers: BTreeSet<(usize, usize)> = BTreeSet::new();
+    let reads_both = finder == Finder::Reading && shared;
     let mut seen_cards: BTreeSet<&str> = BTreeSet::new();
     for &(card_name, of) in places {
         if of != device || !seen_cards.insert(card_name) {
@@ -564,6 +584,18 @@ fn mapped<'a>(
                     .into_iter()
                     .filter(|&channel| net_of(&card_nets[channel]) == net)
                     .collect();
+                if reads_both {
+                    if on.len() != 2 {
+                        return Err(format!(
+                            "{place} names a card with {} of its drain and its source on {net}, \
+                             where both of {device}'s are",
+                            if on.is_empty() { "neither" } else { "one" }
+                        ));
+                    }
+                    fingers.insert((at, 0));
+                    fingers.insert((at, 2));
+                    continue;
+                }
                 match on.as_slice() {
                     [channel] => *channel,
                     [] => {
@@ -586,7 +618,7 @@ fn mapped<'a>(
     if fingers.is_empty() {
         return Err(format!(
             "no place of {}, a block extracted from its layout, names a card as a finger of \
-             {device} (`Place.device`), so {finder} finds none of its fingers",
+             {device} (`Place.device`), so {finder_word} finds none of its fingers",
             module.name
         ));
     }
@@ -615,10 +647,37 @@ pub fn fingers(
     device: &str,
     position: usize,
 ) -> Result<Vec<(usize, usize)>, String> {
-    Ok(mapped(module, schematic, places, device, position, true)?
-        .fingers
-        .into_iter()
-        .collect())
+    Ok(
+        mapped(module, schematic, places, device, position, Finder::Meter)?
+            .fingers
+            .into_iter()
+            .collect(),
+    )
+}
+
+/// The pins of the fingers of the terminal at `position` of `device`, a
+/// MOSFET's drain, gate or source (0 to 2), in `module`, a module of cards
+/// extracted from a layout of `schematic`, whose fingers `places` name, as a
+/// break after layout finds them ([`cut`]), each its card's position among
+/// the cards and its terminal's among the card's nets, in their order: the
+/// occurrences of the terminal whose voltages a reading after layout takes
+/// the mean of (proposals/names_and_terminals.md, "A terminal of several
+/// units"). A drain or a source of a device whose drain and source share a
+/// net is both channel pins of every finger, which no finger's pins tell
+/// apart. Refuses what the break's mapping refuses.
+pub fn reading_fingers(
+    module: &Module,
+    schematic: &Package,
+    places: Option<&[(&str, &str)]>,
+    device: &str,
+    position: usize,
+) -> Result<Vec<(usize, usize)>, String> {
+    Ok(
+        mapped(module, schematic, places, device, position, Finder::Reading)?
+            .fingers
+            .into_iter()
+            .collect(),
+    )
 }
 
 /// The cut of [`cut`], or why there is none, of no suggestion.
@@ -636,8 +695,15 @@ fn search(
         named,
         fingers,
         ..
-    } = mapped(module, schematic, places, device, pin.position(), false)
-        .map_err(Refusal::Mapping)?;
+    } = mapped(
+        module,
+        schematic,
+        places,
+        device,
+        pin.position(),
+        Finder::Break,
+    )
+    .map_err(Refusal::Mapping)?;
 
     // The net's wiring.
     let is_on = |node: &str| -> bool { net_names::net(node, &flat_nets) == net };

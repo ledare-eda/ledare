@@ -140,6 +140,42 @@ rust_test(
     edition = RUST_EDITION,
 )
 
+# The reading of a voltage at a device's terminal or an instance's pin
+# (reading.rs; proposals/names_and_terminals.md, step 5): the nodes that it
+# reads and their weights, before layout the net that it is on and after it
+# the mean over its units or its points, which the compile program saves and
+# binds, the runner's planning refuses before any type runs, and the pool
+# gate holds.
+rust_library(
+    name = "reading",
+    srcs = [
+        "reading.rs",
+        "reading_tests.rs",
+    ],
+    crate_name = "sim_compile_reading",
+    edition = RUST_EDITION,
+    deps = [
+        ":compile_rust_proto",
+        ":cut",
+        "//ledare:literals_rust",
+        "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:net_names_rust",
+        "//ledare/circuit:references_rust",
+        "@crates//:buffa",
+    ],
+)
+
+# Small: about 0.1 s (2026-12-12).
+rust_test(
+    name = "reading_test",
+    size = "small",
+    # One thread, as every test uses one CPU unless it declares more
+    # (decisions/netlists_and_simulation.md).
+    args = ["--test-threads=1"],
+    crate = ":reading",
+    edition = RUST_EDITION,
+)
+
 # Tian's combination of a break's two runs into the loop gain at it
 # (broken.rs), which the runner's decoder, and so the framework's decode
 # extension, link, so that a type's program and an in-process caller read
