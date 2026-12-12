@@ -124,12 +124,32 @@ message Extraction {
     // parameters give no width or length of at least 1 nm, which a reader
     // that needs it refuses.
     Size size = 4;
+
+    // Its junction's area and perimeter, of a device of a PDK diode's cell:
+    // the parameters that its class's `DiodeSpice` names, in the netlists'
+    // units once the extraction has divided out its tool's factors, read as
+    // a parameter's number and given in whole square nanometres and whole
+    // nanometres, rounded half to even, as `size` gives a passive's. Readers
+    // tell a diode's card from another of its cell on the same nets by it,
+    // as a schematic diode's width and length give it, without the
+    // simulator's configuration (proposals/names_and_terminals.md, "A
+    // diode's card"). Unset of another cell's device, and of a diode whose
+    // parameters give no area of at least 1 nm² or no perimeter of at least
+    // 1 nm.
+    Junction junction = 5;
   }
 
   // A device's width and length, in whole nanometres.
   message Size {
     int64 width_nm = 1;
     int64 length_nm = 2;
+  }
+
+  // A diode's junction: its area in whole square nanometres and its
+  // perimeter in whole nanometres.
+  message Junction {
+    int64 area_nm2 = 1;
+    int64 perimeter_nm = 2;
   }
 
   message Parameter {

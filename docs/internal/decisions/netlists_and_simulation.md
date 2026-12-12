@@ -227,6 +227,31 @@ readers read it:
   each extracted card ..."), so that neither reads the netlists' unit of length
   of the simulator's configuration. A passive that a reader needs the size of
   and that has none is refused, as #170 refused one whose parameters gave none.
+- Each PDK diode's junction, its area in whole square nanometres and its
+  perimeter in whole nanometres, is the message's too (`Device.junction`,
+  proposals/names_and_terminals.md, step 5, "A diode's card"): the extraction
+  reads them of the parameters that the class's `DiodeSpice` names, once it has
+  divided out its tool's factors, in its own unit of length and its square, as a
+  parameter's number, rounded half to even, and writes none where they aren't at
+  least 1 nm² and 1 nm (ledare/toolbox/extraction/sizes.rs). A schematic diode's
+  width and length give the same, `w·l` and `2(w + l)`, which the netlists write
+  in the PDK's units, so that the block under test keys an extracted diode as it
+  keys a passive, without the simulator's parameters' names
+  (`ledare/spec/dut/places/places.rs`, `pools`). Its unit is the passive's
+  size's, whole nanometres, rather than the netlists' units, so that a key
+  compares integers, as the netlists' units differ between PDKs (SKY130's
+  micrometres, GF180MCU's metres) and a float of one is no exact image of the
+  other's. The block under test carries its PDK passives and diodes by their
+  keys and the cards of each key, every cell's, varying or not
+  (`Annotated.pools`, compile.proto; proposals/names_and_terminals.md, "Whose
+  card a passive's is"), of which a reading of a terminal takes the cards of a
+  device that is its key's only one, and the placed blocks' pins' points, as the
+  extraction records them (`Annotated.pins`), each of an extracted block that
+  has any, so that the annotations of a block of neither are as they were. The
+  pools refuse nothing that the extraction decides, where `units` refuses a pool
+  of a varying cell whose cards aren't its devices' units: a reading refuses a
+  device of a pool of several, or of a pool whose cards aren't its units, by the
+  pool, and nothing else fails.
 
 The module's name is its body's content: every testbench's name is its circuit's
 content hash (ledare/spec/runner/testbench.rs, the compiler's `driven` and

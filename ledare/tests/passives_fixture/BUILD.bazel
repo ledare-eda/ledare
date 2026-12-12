@@ -424,3 +424,27 @@ _CHECK_SCRIPTS = [
 ]
 
 license_check(name = "license_query")
+
+# That each block's post-layout block under test keys its passives and
+# diodes to their cards, and that a parent carries its placed blocks' pins
+# (pools_test.py; proposals/names_and_terminals.md, step 5). Small: it reads
+# built files.
+[
+    py_test(
+        name = "pools_test_" + pdk,
+        size = "small",
+        srcs = ["pools_test.py"],
+        args = ["--pdk=" + pdk],
+        data = [
+            ":%s_block_under_test_files" % name
+            for name in ("diode", "two_diodes", "rc", "two_rc")
+        ],
+        main = "pools_test.py",
+        python_version = PYTHON_VERSION,
+        deps = [
+            "//ledare/spec/dut:dut_py_pb2",
+            "@rules_python//python/runfiles",
+        ],
+    )
+    for pdk in _PDKS
+]

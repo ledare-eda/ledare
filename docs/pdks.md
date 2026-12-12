@@ -785,6 +785,14 @@ refused where its size is needed: by a Monte Carlo sample that deals its
 mismatch after layout, and by the symmetry check's drops where passives in
 parallel share a net.
 
+It gives each device of a PDK diode's cell its junction, `Device.junction`: its
+area in whole square nanometres and its perimeter in whole nanometres, above 0,
+read of the parameters that the class's `DiodeSpice` names, in the netlists'
+units once the extraction tool's factors are divided out. An extraction tool of
+your own must write it of every such device, as it writes a passive's size: the
+block under test tells an extracted diode from another of its cell on the same
+nets by it, and a diode without one is of no schematic diode's key.
+
 ### The LVS tool's configuration
 
 The LVS tool's `config` is a `ledare.toolbox.lvs.LvsConfig`

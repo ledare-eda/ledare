@@ -41,6 +41,10 @@
 //!   whole-nm size in netlist order to schematic devices sorted by path.
 //! - [`attach_places`] and [`attach`]: the cell-top, pre-layout module-top,
 //!   and missing-points checks of `places.attach`.
+//! - [`pools`]: every PDK resistor, capacitor and diode of the schematic by
+//!   its key, with the extracted cards of the key, of which a reading of a
+//!   terminal takes the cards of a device that is its key's only one
+//!   (proposals/names_and_terminals.md, "Whose card a passive's is").
 
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -315,6 +319,59 @@ pub fn sizes_of(extraction: &Extraction) -> BTreeMap<String, (i64, i64)> {
                 | extraction::card::Element::Comment(_),
             )
             | None => None,
+        })
+        .collect()
+}
+
+/// Each extracted diode's junction, `(area_nm2, perimeter_nm)`, by card name,
+/// from an extraction's typed result (`extraction.proto`'s
+/// `Device.junction`), where it recorded one (last entry wins, as
+/// [`sizes_of`]).
+pub fn junctions_of(extraction: &Extraction) -> BTreeMap<String, (i64, i64)> {
+    extraction
+        .cards
+        .iter()
+        .filter_map(|card| match card.element.as_ref() {
+            Some(extraction::card::Element::Device(device)) => device
+                .junction
+                .as_option()
+                .map(|j| (card.name.clone(), (j.area_nm2, j.perimeter_nm))),
+            Some(
+                extraction::card::Element::Resistor(_)
+                | extraction::card::Element::Capacitor(_)
+                | extraction::card::Element::Comment(_),
+            )
+            | None => None,
+        })
+        .collect()
+}
+
+/// Each placed block's pin `pins` of an extraction's typed result
+/// (`extraction.proto`'s `pins`), as the fixture's annotations carry it
+/// (`compile.proto`'s `PlacedPin`, which is wire-identical to it), in its
+/// order.
+pub fn placed_pins_proto(pins: &[extraction::Pin]) -> Vec<compile::PlacedPin> {
+    pins.iter()
+        .map(|pin| compile::PlacedPin {
+            instance: pin.instance.clone(),
+            pin: pin.pin.clone(),
+            points: (pin.points.iter())
+                .map(|point| compile::PinPoint {
+                    shape: point.shape,
+                    x_nm: point.x_nm,
+                    y_nm: point.y_nm,
+                    nodes: (point.nodes.iter())
+                        .map(|node| compile::NodeWeight {
+                            node: node.node.clone(),
+                            weight: node.weight,
+                            ..Default::default()
+                        })
+                        .collect(),
+                    unbound: point.unbound.clone(),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
         })
         .collect()
 }
@@ -1028,6 +1085,237 @@ pub fn units(
         return Err(Error::Places(PlacesError::new(&package.top, problems)));
     }
     Ok(found)
+}
+
+/// What a PDK resistor, capacitor or diode is, of the schematic and of the
+/// extracted cards alike: a passive's [`PoolKey`], or a diode's cell, its
+/// anode's and its cathode's nets in that order, and its junction's area and
+/// perimeter.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+enum CardKey {
+    Passive(PoolKey),
+    Diode {
+        cell: String,
+        nets: Vec<String>,
+        area_nm2: i64,
+        perimeter_nm: i64,
+    },
+}
+
+impl CardKey {
+    /// The key in words, as a passive's pool's refusals name it, and a
+    /// diode's with its junction: `diode_pw2nd on vss g, 1 um2 and 4 um`.
+    fn describe(&self) -> String {
+        match self {
+            CardKey::Passive(key) => key.describe(),
+            CardKey::Diode {
+                cell,
+                nets,
+                area_nm2,
+                perimeter_nm,
+            } => format!(
+                "{cell} on {}, {} um2 and {} um",
+                nets.join(" "),
+                python_format::format_g(python_format::true_divide(*area_nm2, 1_000_000)),
+                format_um::format_um(*perimeter_nm),
+            ),
+        }
+    }
+}
+
+/// The PDK resistors, capacitors or diodes of a block's schematic of one
+/// key and the extracted cards of that key (`compile.proto`'s `Pool`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pool {
+    /// The schematic devices, by their paths (`"R1"`, `"X1/R1"`), sorted.
+    pub devices: Vec<String>,
+    /// The cards, by their names, in the netlist's order.
+    pub cards: Vec<String>,
+    /// The key in words.
+    pub key: String,
+}
+
+impl Pool {
+    /// Encodes this pool as `ledare.sim.Pool`.
+    pub fn to_proto(&self) -> compile::Pool {
+        compile::Pool {
+            devices: self.devices.clone(),
+            cards: self.cards.clone(),
+            key: self.key.clone(),
+            ..Default::default()
+        }
+    }
+}
+
+/// The ends of a resistor's `nets`, either way round, and its body: its
+/// key's nets; a ValueError as Python's unpacking gave one where it has
+/// other than three.
+fn resistor_nets(nets: Vec<String>) -> Result<Vec<String>, Error> {
+    let [a, b, body]: [String; 3] = nets.try_into().map_err(|nets: Vec<String>| {
+        let msg = if nets.len() < 3 {
+            format!(
+                "not enough values to unpack (expected 3, got {})",
+                nets.len()
+            )
+        } else {
+            "too many values to unpack (expected 3)".to_string()
+        };
+        Error::Names(Raised::new("ValueError", msg))
+    })?;
+    let (e0, e1) = if a <= b { (a, b) } else { (b, a) };
+    Ok(vec![e0, e1, body])
+}
+
+/// Every PDK resistor, capacitor and diode of `package`, the schematic of the
+/// extracted netlist's `cards`, by its key, with the cards of its key, of
+/// every cell, varying or not: a pool of one device is that device's, every
+/// card of its key its unit; a pool of several says which cards are theirs
+/// and nothing of which is whose (proposals/names_and_terminals.md, "Whose
+/// card a passive's is"). A passive's key is its cell, its nets in the flat
+/// netlist, a resistor's ends either way round and its body, a capacitor's
+/// plates in their order, and its width and length; a diode's is its cell,
+/// its anode's and its cathode's nets in that order, and its junction's area
+/// and perimeter, which a schematic diode's width and length give. A card is
+/// keyed by the same, of its typed size (`sizes`, by card name) or junction
+/// (`junctions`), its cell a capacitor's extracted cell's class's: a card of
+/// none, or of a key that no schematic device has, is in no pool, and a pool
+/// may have no card. It refuses nothing that the extraction decides: a
+/// reading of a terminal refuses a device of a pool of several, or whose
+/// pool's cards aren't its units, by the pool. The pools are in the order of
+/// their first devices.
+///
+/// # Errors
+///
+/// The walk's refusals (`net_names`), a module without a netlist among
+/// them, a resistor of other than three nets, and a diode's junction past
+/// an i64.
+pub fn pools(
+    cards: &Cards,
+    package: &Package,
+    pdk: &Pdk,
+    sizes: &BTreeMap<String, (i64, i64)>,
+    junctions: &BTreeMap<String, (i64, i64)>,
+) -> Result<Vec<Pool>, Error> {
+    let kinds = passive_kinds(pdk);
+    let diodes: HashSet<&str> = pdk.diode_classes.iter().map(|d| d.cell.as_str()).collect();
+    let mut by_key: HashMap<CardKey, Pool> = HashMap::new();
+    for entry in net_names::schematic_devices_with_paths(package).map_err(Error::Names)? {
+        let key = match &entry.message.kind {
+            Some(device::Kind::PdkResistor(res)) => CardKey::Passive(PoolKey {
+                kind: PassiveKind::Resistor,
+                cell: res.cell.clone(),
+                nets: resistor_nets(entry.device.nets)?,
+                width_nm: res.width_nm,
+                length_nm: res.length_nm,
+            }),
+            Some(device::Kind::PdkCapacitor(cap)) => CardKey::Passive(PoolKey {
+                kind: PassiveKind::Capacitor,
+                cell: cap.cell.clone(),
+                nets: entry.device.nets,
+                width_nm: cap.width_nm,
+                length_nm: cap.length_nm,
+            }),
+            Some(device::Kind::PdkDiode(diode)) => {
+                let area_nm2 = diode.width_nm.checked_mul(diode.length_nm);
+                let perimeter_nm = diode
+                    .width_nm
+                    .checked_add(diode.length_nm)
+                    .and_then(|sum| sum.checked_mul(2));
+                let (Some(area_nm2), Some(perimeter_nm)) = (area_nm2, perimeter_nm) else {
+                    return Err(Error::Overflow);
+                };
+                CardKey::Diode {
+                    cell: diode.cell.clone(),
+                    nets: entry.device.nets,
+                    area_nm2,
+                    perimeter_nm,
+                }
+            }
+            Some(
+                device::Kind::Mosfet(_)
+                | device::Kind::IdealResistor(_)
+                | device::Kind::IdealCapacitor(_)
+                | device::Kind::IdealInductor(_)
+                | device::Kind::VoltageSource(_)
+                | device::Kind::CurrentSource(_)
+                | device::Kind::Vcvs(_)
+                | device::Kind::Vccs(_)
+                | device::Kind::Switch(_),
+            )
+            | None => continue,
+        };
+        let described = key.describe();
+        by_key
+            .entry(key)
+            .or_insert_with(|| Pool {
+                devices: Vec::new(),
+                cards: Vec::new(),
+                key: described,
+            })
+            .devices
+            .push(entry.path);
+    }
+    if by_key.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut extracted_cells: HashMap<&str, &str> = HashMap::new();
+    for cap in &pdk.capacitor_classes {
+        if !cap.extracted_cell.is_empty() {
+            extracted_cells.insert(cap.extracted_cell.as_str(), cap.cell.as_str());
+        }
+    }
+    let flat_nets = net_names::flat_nets(package).map_err(Error::Names)?;
+    let typed_cards = device_cards(cards);
+    for card in net_names::extracted_devices(&typed_cards, &flat_nets).map_err(Error::Names)? {
+        let cell = extracted_cells
+            .get(card.cell.as_str())
+            .map_or_else(|| card.cell.clone(), |cell| (*cell).to_string());
+        let key = if diodes.contains(cell.as_str()) {
+            let (Some(&(area_nm2, perimeter_nm)), 2) = (junctions.get(&card.name), card.nets.len())
+            else {
+                continue;
+            };
+            CardKey::Diode {
+                cell,
+                nets: card.nets,
+                area_nm2,
+                perimeter_nm,
+            }
+        } else {
+            let Some(&kind) = kinds.get(cell.as_str()) else {
+                continue;
+            };
+            let Some(&(width_nm, length_nm)) = sizes.get(&card.name) else {
+                continue;
+            };
+            let nets = match kind {
+                PassiveKind::Resistor if card.nets.len() == 3 => resistor_nets(card.nets)?,
+                PassiveKind::Capacitor if card.nets.len() == 2 => card.nets,
+                PassiveKind::Resistor | PassiveKind::Capacitor => continue,
+            };
+            CardKey::Passive(PoolKey {
+                kind,
+                cell,
+                nets,
+                width_nm,
+                length_nm,
+            })
+        };
+        if let Some(pool) = by_key.get_mut(&key) {
+            pool.cards.push(card.name);
+        }
+    }
+    let mut found: Vec<Pool> = by_key.into_values().collect();
+    for pool in &mut found {
+        pool.devices.sort();
+    }
+    found.sort_by(|a, b| a.devices.cmp(&b.devices));
+    Ok(found)
+}
+
+/// Encodes `pools` as `ledare.sim.Pool`s.
+pub fn pools_proto(pools: &[Pool]) -> Vec<compile::Pool> {
+    pools.iter().map(Pool::to_proto).collect()
 }
 
 /// Checks `tree`'s top cell against `package.top`, as `places.py`'s `attach`
