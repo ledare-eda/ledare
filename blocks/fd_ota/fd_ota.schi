@@ -7,7 +7,7 @@ schematic(
         inp("inn", at = (58, 16)),
         out("outp", at = (21, 20)),
         out("outn", at = (79, 20)),
-        bias("vcm", at = (111, 20)),
+        bias("vcm", at = (135, 20)),
         bias("ibias", at = (8, 17)),
         supply("vdd"),
         ground("vss"),
@@ -73,7 +73,7 @@ schematic(
         ),
         "M7b": pmos("core", size = p().bias, copies = p().source_ratio, at = (74, 10), flip = True),
         "M6b": nmos("core", size = p().driver, at = (74, 30)),
-        "RCa": resistor(
+        "RCa1": resistor(
             "poly_high",
             l = p().sense_length,
             w = p().sense_width,
@@ -82,34 +82,68 @@ schematic(
             flip = True,
             turn = 90,
         ),
-        "RCb": resistor(
+        "RCa2": resistor(
             "poly_high",
             l = p().sense_length,
             w = p().sense_width,
             multiplier = p().sense_multiplier,
             at = (91, 28),
+            flip = True,
+            turn = 90,
+        ),
+        "RCa3": resistor(
+            "poly_high",
+            l = p().sense_length,
+            w = p().sense_width,
+            multiplier = p().sense_multiplier,
+            at = (97, 28),
+            flip = True,
+            turn = 90,
+        ),
+        "RCb1": resistor(
+            "poly_high",
+            l = p().sense_length,
+            w = p().sense_width,
+            multiplier = p().sense_multiplier,
+            at = (115, 28),
+            turn = 270,
+        ),
+        "RCb2": resistor(
+            "poly_high",
+            l = p().sense_length,
+            w = p().sense_width,
+            multiplier = p().sense_multiplier,
+            at = (109, 28),
+            turn = 270,
+        ),
+        "RCb3": resistor(
+            "poly_high",
+            l = p().sense_length,
+            w = p().sense_width,
+            multiplier = p().sense_multiplier,
+            at = (103, 28),
             turn = 270,
         ),
         "CSa": capacitor(
             "mim",
             w = p().sense_cap_width,
             l = p().sense_cap_length,
-            at = (85, 24),
+            at = (97, 24),
             turn = 90,
         ),
         "CSb": capacitor(
             "mim",
             w = p().sense_cap_width,
             l = p().sense_cap_length,
-            at = (91, 24),
+            at = (103, 24),
             flip = True,
             turn = 270,
         ),
-        "M13": pmos("core", size = p().cmfb_load, at = (98, 10)),
-        "M14": pmos("core", size = p().cmfb_load, at = (106, 10), flip = True),
-        "M11": nmos("core", size = p().cmfb_input, at = (98, 20)),
-        "M12": nmos("core", size = p().cmfb_input, at = (106, 20), flip = True),
-        "M15": nmos("core", size = p().load, copies = p().cmfb_ratio, at = (104, 30), flip = True),
+        "M13": pmos("core", size = p().cmfb_load, at = (122, 10)),
+        "M14": pmos("core", size = p().cmfb_load, at = (130, 10), flip = True),
+        "M11": nmos("core", size = p().cmfb_input, at = (122, 20)),
+        "M12": nmos("core", size = p().cmfb_input, at = (130, 20), flip = True),
+        "M15": nmos("core", size = p().load, copies = p().cmfb_ratio, at = (128, 30), flip = True),
     },
     wires = [
         wire("vdd", ["M8.s", y(6), "M14.s"]),
@@ -146,15 +180,19 @@ schematic(
         wire("outn", [(74, 20), port("outn")]),
         wire("outn", ["CCb.b", x(74)]),
         wire("cm", ["CSa.b", "CSb.b"]),
-        wire("cm", ["RCa.b", "RCb.b"]),
-        wire("cm", [(88, 24), (88, 28)]),
-        wire("cm", [(88, 26), x(95), "M11.g"]),
-        wire("outp", ["CSa.a", x(82), "RCa.a"]),
-        wire("outn", ["CSb.a", x(94), "RCb.a"]),
+        wire("cm", ["RCa3.b", "RCb3.b"]),
+        wire("cm", [(100, 24), (100, 28)]),
+        wire("cm", [(100, 26), x(119), "M11.g"]),
+        wire("outp", ["CSa.a", x(82), "RCa1.a"]),
+        wire("outn", ["CSb.a", x(118), "RCb1.a"]),
+        wire("m1a", ["RCa1.b", "RCa2.a"]),
+        wire("m2a", ["RCa2.b", "RCa3.a"]),
+        wire("m1b", ["RCb1.b", "RCb2.a"]),
+        wire("m2b", ["RCb2.b", "RCb3.a"]),
         wire("cmfb", ["M13.d", "M11.d"]),
-        wire("cmfb", ["M13.g", x(95), y(14), x(98)]),
+        wire("cmfb", ["M13.g", x(119), y(14), x(122)]),
         wire("cmr", ["M14.d", "M12.d"]),
-        wire("cmr", ["M14.g", x(109), y(14), x(106)]),
+        wire("cmr", ["M14.g", x(133), y(14), x(130)]),
         wire("ct", ["M11.s", y(24), "M12.s"]),
         wire("ct", ["M15.d", y(24)]),
         wire("vcm", ["M12.g", port("vcm")]),
@@ -173,14 +211,14 @@ schematic(
         label("ibias", at = "M5.g"),
         label("ibias", at = "M7b.g"),
         label("cmfb", at = "M16.g"),
-        label("cmfb", at = (95, 12), side = "left"),
+        label("cmfb", at = (119, 12), side = "left"),
         label("outp", at = (82, 26), side = "left"),
-        label("outn", at = (94, 27), side = "right"),
+        label("outn", at = (118, 27), side = "right"),
         label("tail", at = (50, 15), side = "top"),
         label("xa", at = (40, 25), side = "bottom"),
         label("xb", at = (60, 25), side = "bottom"),
-        label("cm", at = (95, 24), side = "right"),
-        label("ct", at = (102, 24), side = "bottom"),
+        label("cm", at = (119, 24), side = "right"),
+        label("ct", at = (126, 24), side = "bottom"),
         label("vdd", at = "M8.b"),
         label("vdd", at = "M9.b"),
         label("vdd", at = "M7a.b"),
@@ -201,8 +239,12 @@ schematic(
         label("vss", at = "M15.b"),
         label("vss", at = "RZa.body"),
         label("vss", at = "RZb.body"),
-        label("vss", at = "RCa.body"),
-        label("vss", at = "RCb.body"),
+        label("vss", at = "RCa1.body"),
+        label("vss", at = "RCa2.body"),
+        label("vss", at = "RCa3.body"),
+        label("vss", at = "RCb1.body"),
+        label("vss", at = "RCb2.body"),
+        label("vss", at = "RCb3.body"),
     ],
     intents = [
         symmetric(
@@ -219,7 +261,9 @@ schematic(
         symmetric("M7a", "M7b"),
         symmetric("RZa", "RZb"),
         symmetric("CCa", "CCb"),
-        symmetric("RCa", "RCb"),
+        symmetric("RCa1", "RCb1"),
+        symmetric("RCa2", "RCb2"),
+        symmetric("RCa3", "RCb3"),
         symmetric("CSa", "CSb"),
         mirrored(
             "M11",
@@ -290,12 +334,15 @@ schematic(
             """,
         ),
         minimal_match(
-            ["RCa", "RCb"],
+            ["RCa1", "RCb1"],
             doc = """
                 Minimal: the sense's mismatch moves `cm` from the outputs' mean by a part of their
-                difference, a few millivolts at the ends of their range.
+                difference, a few millivolts at the ends of their range. Each sense resistor is
+                three strips in series, each matched to its mirror image.
             """,
         ),
+        minimal_match(["RCa2", "RCb2"], doc = "Minimal, as the sense's first strips."),
+        minimal_match(["RCa3", "RCb3"], doc = "Minimal, as the sense's first strips."),
         minimal_match(
             ["CSa", "CSb"],
             doc = """
@@ -358,14 +405,15 @@ schematic(
 
         The first stage's tail is two PMOS in parallel: M5, `tail_ratio` units of the bias diode M8,
         which the bias current flows out of into a sink at `ibias`, and M16, `control_ratio` units
-        of M13, which the CMFB amplifier sets. Two poly resistors, RCa and RCb, sense the outputs'
-        common mode at `cm`. The CMFB amplifier's NMOS pair, M11 on `cm` and M12 on `vcm`, whose
-        tail M15 is `cmfb_ratio` units of M10, has PMOS diode loads M13 and M14. Where the outputs'
-        common mode rises above `vcm`, M11 takes more of M15's current, M13's gate falls, M16 gives
-        the tail more, both first-stage outputs rise, and both outputs fall: one loop, through both
-        stages and their compensation, holds the outputs' common mode at `vcm`. M5 gives a part of
-        the tail, so that M16, the rest, has the range to follow what M5 can't give where the supply
-        is low (see README.md, "Design").
+        of M13, which the CMFB amplifier sets. A poly resistor from each output to `cm`, three
+        strips in series, RCa1 to RCa3 from `outp` and RCb1 to RCb3 from `outn`, senses the outputs'
+        common mode. The CMFB amplifier's NMOS pair, M11 on `cm` and M12 on `vcm`, whose tail M15 is
+        `cmfb_ratio` units of M10, has PMOS diode loads M13 and M14. Where the outputs' common mode
+        rises above `vcm`, M11 takes more of M15's current, M13's gate falls, M16 gives the tail
+        more, both first-stage outputs rise, and both outputs fall: one loop, through both stages
+        and their compensation, holds the outputs' common mode at `vcm`. M5 gives a part of the
+        tail, so that M16, the rest, has the range to follow what M5 can't give where the supply is
+        low (see README.md, "Design").
 
         The circuit is symmetric about its axis, the two halves mirror images and the tail, the bias
         and the CMFB amplifier on the axis, its pair and its loads mirrored pairs of their own (see

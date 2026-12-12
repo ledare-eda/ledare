@@ -2574,6 +2574,56 @@ fn resistor_tap_up_reflects_down_and_keeps_terminal_orientation() {
     }
 }
 
+/// Two matched resistors turned a quarter meet end to end, where each
+/// head's pad on m1 grows past the head to hold two vias (gf180mcuD's
+/// ppolyf_u_1k at 1 um, as fd_ota's sense strips are): pads of two nets
+/// keep m1's drawn space, the second unit standing further right; pads of
+/// one net stay where the strips' space puts them, overlapping.
+#[test]
+fn turned_resistors_end_to_end_keep_m1_s_drawn_space_between_pads_of_two_nets() {
+    let t = tech("gf180mcuD");
+    // m1's drawn space, its relaxed space on gf180mcuD (G13), as a layout
+    // that keeps no `least_spaces` draws it, and wider than its least.
+    let space = t.drawn_space("m1", None, least_rows()).unwrap();
+    assert!(space > t.layer("m1").unwrap().min_space_nm);
+    let facing = |left: &str, right: &str| {
+        let make = |a: &str, b: &str| passives::Resistor {
+            a: a.into(),
+            b: b.into(),
+            body: "vss".into(),
+            cell: "ppolyf_u_1k".into(),
+            width: 1000,
+            length: 11560,
+            multiplier: 1,
+        };
+        // R1 turned 90 has b at its right end, R2 turned 270 b at its left.
+        let devices = vec![
+            ("R1".to_string(), make("outp", left)),
+            ("R2".to_string(), make("outn", right)),
+        ];
+        let turned = vec![("R1".to_string(), 90), ("R2".to_string(), 270)];
+        let matched = vec!["R1".to_string(), "R2".to_string()];
+        let drawing =
+            passives::resistors(&t, least_rows(), &devices, &[], &turned, &matched, "down")
+                .unwrap();
+        let drawing = passives::with_matched_heads(&t, drawing, true).unwrap();
+        let pad = |device: &str| {
+            let found = drawing
+                .terminals
+                .iter()
+                .find(|t| t.device == device && t.name == "b")
+                .unwrap();
+            assert_eq!(found.shape.layer, "m1");
+            found.shape.rect
+        };
+        (pad("R1"), pad("R2"))
+    };
+    let (r1, r2) = facing("m1a", "m1b");
+    assert!(r2.x0 - r1.x1 >= space, "{r1:?} {r2:?} at {space} nm");
+    let (r1, r2) = facing("cm", "cm");
+    assert!(r2.x0 < r1.x1, "{r1:?} {r2:?}");
+}
+
 #[test]
 fn resistors_as_image_mirrors_half_turn_odd_width_cuts_and_ownership() {
     let t = tech("gf180mcuD");

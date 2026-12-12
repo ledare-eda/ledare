@@ -4170,21 +4170,22 @@ test at or below 0.9 of its tolerance: `bias` to `input` and `compensation` to
 `cmfb` 3 µm on both PDKs, `input` to `output` 5.5 µm on gf180mcuD, where at 5.25
 µm the input frame's `tail` couples to `outp` alone (0.92), and 4.5 µm on
 sky130A, where at 3.75 µm its `xb` couples to `outp` more than `xa` to `outn`
-(0.96), and `output` to `compensation` 3 µm on gf180mcuD and 3.5 µm on sky130A,
-where at 3 µm the output frame's `vdd` couples to `na` more than to `nb` (1.32).
-In the top-to-bottom layout the mirrored frames share one axis and face their
-neighbours alike above and below it, so they stand 2 µm apart, but for the
-unmirrored bias frame and `cmfb_loads` beside `compensation`: the symmetry test
-pairs `na` with `nb` but neither `cmfb` nor `cmr`, and across a narrower gap
-each couples to `na` and `nb` unequally (`cmfb` still 0.2251 against 0.2126 fF
-at 4 µm on gf180mcuD). The Miller capacitors stand upright: on gf180mcuD as two
-10 × 15.1 µm units a side, the area of the one 10 × 30.4 µm unit that they
-replace, upright left to right and one above the other top to bottom; in
-sky130A's left-to-right layout turned a quarter, after which the sense
-resistors, 45 µm strips at the least width side by side, set the compensation
-frame's width. The boxes fall by 19.0 % and 9.8 % on gf180mcuD and sky130A left
-to right, and 15.5 % and 6.3 % top to bottom (the block's README, "Layout").
-*Rejected:*
+(0.96), and `output` to `compensation` 5 µm on gf180mcuD and 4.5 µm on sky130A,
+where the output frame's `vdd` couples to `na` more than to `nb`: with the sense
+resistors' strips (below), 1.46 at 4 µm on gf180mcuD and 1.03 at 3.5 µm on
+sky130A, which read 1.32 at 3 µm with the one strip. In the top-to-bottom layout
+the mirrored frames share one axis and face their neighbours alike above and
+below it, so they stand 2 µm apart, but for the unmirrored bias frame and
+`cmfb_loads` beside `compensation`: the symmetry test pairs `na` with `nb` but
+neither `cmfb` nor `cmr`, and across a narrower gap each couples to `na` and
+`nb` unequally (`cmfb` still 0.2251 against 0.2126 fF at 4 µm on gf180mcuD). The
+Miller capacitors stand upright: on gf180mcuD as two 10 × 15.1 µm units a side,
+the area of the one 10 × 30.4 µm unit that they replace, upright left to right
+and one above the other top to bottom; in sky130A's left-to-right layout turned
+a quarter, after which the sense resistors, 45 µm strips at the least width side
+by side, set the compensation frame's width until they were split (below). The
+boxes fell by 19.0 % and 9.8 % on gf180mcuD and sky130A left to right, and 15.5
+% and 6.3 % top to bottom (the block's README, "Layout"). *Rejected:*
 
 - One upright 10 × 30.4 µm unit a side on gf180mcuD: the compensation frame
   stood 15.5 µm taller than the input frame, 13,367 µm² against 12,577 at the
@@ -4207,6 +4208,48 @@ to right, and 15.5 % and 6.3 % top to bottom (the block's README, "Layout").
   bias-to-input gap tried from 6.5 to 9 µm.
 - sky130A's top-to-bottom Miller units turned upright: their bottom plates, on
   m3, meet the parent's `vss` column over the compensation frame.
+
+**`fd_ota`'s sense resistors are each three strips in series, six resistors of
+the schematic, laid out as each layout's frame allows (the user's request of
+2026-12-12).** Each strip is a resistor of its own, `RCa1` to `RCa3` and `RCb1`
+to `RCb3`, joined by nodes of their own (`m1a`, `m2a`, `m1b`, `m2b`), each pair
+symmetric and matched at `minimal`, the sense capacitors across the whole of
+each; `sense_length` is a strip's length, 14.63 µm on sky130A and 11.56 µm on
+gf180mcuD, which keeps each side's resistance with the joints' heads (50.36
+against 50.37 kohm, 36.20 against 36.19). The long strips sized the
+left-to-right compensation frame, its width on sky130A and its height on
+gf180mcuD, where they kept the Miller units in one row of four. Left to right,
+sky130A's strips lie across in three rows, one a side each, joined at alternate
+ends, and gf180mcuD's stand upright in one row of six, joined at their tops and
+bottoms, the Miller units two by two above them: 5.9 % and 16.9 % less area,
+with `output` 4.5 and 5 µm from `compensation` (above). Top to bottom each
+side's strips lie end to end in one row of the resistors frame, 1.6 %
+(gf180mcuD) and 3.0 % (sky130A) more area than the one strip, as each joint adds
+two heads. gf180mcuD's row of six holds the symmetry test only because the test
+leaves a resistor's body out of its resistances (signoff.md, "The mirror images
+of nets must have the same parasitics.", the user's decision of 2026-12-12): the
+outer strips' bodies read 174.6 against 165.2 ohms from the CMFB's tail through
+the extracted substrate. *Rejected:*
+
+- A layout construct for one resistor drawn as strips in series: a resistor's
+  multiplier is its strips in parallel, which the matched cuts, LVS and the
+  sign-off's matching count a unit to a strip; teaching them a series unit, for
+  one block, against six resistors that the schematic already says.
+- Top to bottom, three rows a side in the resistors frame (15,258.2 and 12,393.0
+  µm²): matching's `proximity` holds each pair within 20 µm across the frame's
+  tie, and the rows between push the outer pairs apart, the nulling resistors to
+  28.8 µm on sky130A and the sense capacitors to 31.5 µm on gf180mcuD.
+- Top to bottom, the strips in a frame of their own: 0.9 % more area on
+  gf180mcuD, and on sky130A 0.3 % less, where `inn`'s capacitance to `vss`
+  failed the symmetry test against `inp`'s (1.72 of its tolerance).
+- On gf180mcuD left to right, three rows lying across, as on sky130A: 3 % more
+  area than the row of six, and their landings at the axis shorted until the
+  resistor row kept m1's drawn space between turned units' pads
+  (layout_library.md, "A row's units turned a quarter keep m1's drawn space
+  between the pads of two nets that meet end to end."); the strips stacked as
+  upright pairs by the axis, 5 % more area than the one strip.
+- The split on sky130A alone, which leaves gf180mcuD's 16.9 % (the user's
+  choice).
 
 ## Folded cascode
 

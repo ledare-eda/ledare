@@ -387,12 +387,19 @@ fn draw_resistors(
     // The markers placed so far, each by its layer, and whether its unit is
     // turned a quarter.
     let mut placed_markers: Vec<(String, Rect, bool)> = Vec::new();
+    // The heads' pads placed so far, each by its net, as `matched_heads`
+    // grows it to hold a via, and whether its unit is turned a quarter; and
+    // the space that m1 is drawn at between two nets, its relaxed space where
+    // the PDK has one and the layout doesn't keep m1 at the least (G13).
+    let mut placed_pads: Vec<(String, Rect, bool)> = Vec::new();
+    let pad_space = tech.drawn_space("m1", None, least)?;
     // Each unit, a device's strips, side by side from x = 0: drawn upright
     // in its own frame from x = 0, its markers merged there as a row's are
     // ([`merged_markers`]), then turned where `turned` turns it a quarter,
     // about the origin, and moved so that its box of strips and heads
     // starts at `x`, or further right where a turned unit's markers would
-    // stand nearer its neighbour's than their layer's space, its bottom
+    // stand nearer its neighbour's than their layer's space, or its pads,
+    // grown, nearer a neighbour's of another net than m1's drawn space, its bottom
     // where an upright unit's heads end.
     let mut x = 0;
     for (name, device) in devices {
@@ -513,8 +520,54 @@ fn draw_resistors(
                 shift = shift.max(space - (rect.x0 - before.x1));
             }
         }
+        // Where this unit or a neighbour is turned, their heads meet end to
+        // end, past which the pads grow for a via: a pad keeps m1's drawn space
+        // from a neighbour's of another net, by a whole pair of grid steps,
+        // so that a mirrored row's axis, its strips' middle, stays on grid.
+        let mut grown_pads: Vec<(String, Rect)> = Vec::new();
+        for (terminal, rects) in &pads {
+            let turned_rects = rects.iter().map(&turn).collect::<Result<Vec<_>>>()?;
+            let pad = bounding(turned_rects.iter().copied())?;
+            let head = Head {
+                name: terminal.clone(),
+                matched: held_here,
+                rect: pad,
+            };
+            let grown = match matched_heads(tech, &[head], true)? {
+                Some(found) => found
+                    .into_iter()
+                    .next()
+                    .flatten()
+                    .map_or(pad, |(rect, _)| rect),
+                None => pad,
+            };
+            grown_pads.push((device.net(terminal).to_string(), grown));
+        }
+        let mut pad_shift = 0;
+        for (net, rect) in &grown_pads {
+            let rect = rect.moved(dx, dy);
+            for (other, before, turned_before) in &placed_pads {
+                if other == net
+                    || !(across || *turned_before)
+                    || rect.y0 >= before.y1 + pad_space
+                    || before.y0 >= rect.y1 + pad_space
+                {
+                    continue;
+                }
+                pad_shift = pad_shift.max(pad_space - (rect.x0 - before.x1));
+            }
+        }
+        let mut moved_by = 0;
         if shift > 0 {
-            dx += tech.snap_up(shift)?;
+            moved_by = tech.snap_up(shift)?;
+        }
+        if pad_shift > 0 {
+            let pair = 2 * tech.grid();
+            moved_by = moved_by.max(ceil(pad_shift, pair)? * pair);
+        }
+        dx += moved_by;
+        for (net, rect) in &grown_pads {
+            placed_pads.push((net.clone(), rect.moved(dx, dy), across));
         }
         let placed = |r: &Rect| -> Result<Rect> { Ok(turn(r)?.moved(dx, dy)) };
         for s in &unit {

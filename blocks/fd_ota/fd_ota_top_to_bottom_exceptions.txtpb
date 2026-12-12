@@ -38,8 +38,8 @@ known_violation {
        "capacitors (4 left, 4 right, 1 above, 1 below) of the turned "
        "15.1 x 10.0 um units, a column each side of the four stacked units at "
        "about 17.5 x 12.4 um pitch, widening the "
-       "drawn 188.2 x 92.6 um (17,429 um^2) layout by about 35 um, past "
-       "max_area's 21,787 um^2, and placing dummy plates within 2.4 um across "
+       "drawn 191.1 x 92.6 um (17,700 um^2) layout by about 35 um, past "
+       "max_area's 22,125 um^2, and placing dummy plates within 2.4 um across "
        "CCa/CCb's top/bottom straps to outp/outn and RZa/RZb"
   item { name: "CCa/CCb: end_dummies" }
 }
@@ -63,9 +63,9 @@ known_violation {
        "Ledare has no layout-only capacitor dummy, so satisfying it takes ten "
        "tied schematic dummy capacitors (2 left, 2 right, 3 above, 3 below) of "
        "16.4 x 10.5 um at 17.88 x 11.98 um pitch, growing the drawn "
-       "295.9 x 47.5 um (14,065 um^2) layout by +35.8 um (+12 %) in width and "
+       "284.4 x 47.9 um (13,630 um^2) layout by +35.8 um (+13 %) in width and "
        "+24.0 um in compensation_stage height (+22 % cell height to ~58 um) to "
-       "about 19,200 um^2 (+37 %, past max_area's 17,581 um^2) and placing "
+       "about 18,600 um^2 (+36 %, past max_area's 17,037 um^2) and placing "
        "dummy plates within 1.48 um across the live plates' top/bottom straps "
        "to outp/outn and RZa/RZb"
   item { name: "CCa/CCb: end_dummies" }

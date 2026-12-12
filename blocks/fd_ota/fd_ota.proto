@@ -67,9 +67,10 @@ message FdOtaParameters {
     default = 1,
     (ledare.at_least) = 1
   ];
-  // The common-mode sense RCa and RCb, a poly resistor from each output to
-  // `cm`, each `sense_multiplier` strips in parallel; their width is the
-  // PDK's least (or its only one) unless given.
+  // The common-mode sense, a poly resistor from each output to `cm`, each
+  // three strips in series (RCa1 to RCa3, RCb1 to RCb3), each of length
+  // `sense_length` and `sense_multiplier` strips in parallel; their width is
+  // the PDK's least (or its only one) unless given.
   ledare.Length sense_length = 17 [features.field_presence = LEGACY_REQUIRED];
   ledare.Length sense_width = 18;
   int32 sense_multiplier = 19 [

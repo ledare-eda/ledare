@@ -84,13 +84,16 @@ cc_multiplier: 2
 # About 2.2 kohm a side (1029 ohm/sq, plus 170 ohm of heads).
 rz_length { um: 2 }
 rz_width { um: 1 }
-# About 36 kohm a side, 35 um at 1 um: it loads each output for the
-# differential signal, so it stands well above the second stage's output
-# resistance (README.md, "Design"); shorter than the 50 um that it was,
-# which cost 1.5 dB of the gain that gf180mcuD has to spare, so that the
-# compensation's frame holds the sense capacitors within the height that
-# the strips took (README.md, "Layout").
-sense_length { um: 35 }
+# About 36 kohm a side, three strips of 11.56 um at 1 um in series, each
+# 1029 ohm/sq plus 170 ohm of heads, 36.20 kohm against the one 35 um
+# strip's 36.19 that they replace: short enough for the Miller units to
+# stand two by two above them left to right; top to bottom they lie end to
+# end, 1.6 % more area than the one strip (README.md, "The sense resistors'
+# strips"). It loads each output for the differential signal, so it stands
+# well above the second stage's output resistance (README.md, "Design");
+# 35 um in all rather than the 50 um that it was, which cost 1.5 dB of the
+# gain that gf180mcuD has to spare.
+sense_length { um: 11.56 }
 sense_width { um: 1 }
 # About 55 fF a side, 5 x 5 um, the least MIM width: across each sense
 # resistor, a zero against the pole that M11's gate and the wiring on cm

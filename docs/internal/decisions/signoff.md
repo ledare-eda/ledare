@@ -3848,8 +3848,29 @@ substrate) with that between their mirror images, and each resistance between
 two terminals of a net's network (a device's, as `M1.d`, or the pin's) with that
 between the terminals' mirror images. The copies of a device with multipliers
 are compared as sorted lists. A part's two ends are one terminal there, as
-either may be on a net's mirror image. The bulk terminals are left out, as no
-current flows through them, and so are pins of nets on the axis, which are on
+either may be on a net's mirror image. The bulk terminals, a MOSFET's bulk and a
+resistor's body, are left out of the resistances, as no current flows through
+them but what charges their capacitances: a poly resistor's body touches only
+its capacitances to the substrate, so it carries their charging current alone,
+as the matched groups' wiring already takes both, carrying no current by the
+device's kind ("A matched group from moderate up asks for the same wiring,
+..."). What still compares them is the capacitances' comparison, which compares
+extracted totals: each net's capacitance to the substrate's net with its mirror
+image's, where that image is another net. A resistor's capacitance to the
+substrate counts in the totals of the nets that it stands on and isn't compared
+resistor by resistor: fd_ota's sense strips' share on `cm`, which is its own
+image, falls in one total that nothing compares. Resistor bodies were compared
+until the user's decision of 2026-12-12: Magic extracts the substrate as a sheet
+of the p-well's resistance and a resistor's body as a node of its own in it, so
+the resistance from a transistor's source on `vss` to a body depended on where
+Magic's tiles put the body's node and on which neighbouring frame's taps the
+sheet reached, not on any wiring the layout draws. fd_ota's gf180mcuD sense
+resistors, three strips a side in one row, read 174.6 against 165.2 ohms from
+the CMFB's tail on one side of them, twice the tolerance, in every arrangement
+of the strips that saved area; a strip's own tap beside it moved them by less
+than 0.1 ohm. `compare_tests.rs` holds a pair of resistors whose bodies stand
+100 and 120 ohms of substrate from a source on `vss`, compared without them and
+with their capacitances. Pins of nets on the axis are left out too, which are on
 one side where the parent connects them: the block's own pins, as a subcell of
 its stick diagram leaves none in the flat cell, whose wires to where its pins
 stood are compared as any (`cut_paired`). Terminals that the network doesn't
