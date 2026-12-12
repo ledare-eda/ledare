@@ -948,6 +948,22 @@ function readingOf(shown, vector) {
   return null;
 }
 
+// The share of `reading`'s binding, `[vector, mean, nodes, weights]`, that
+// is on the testbench's ground, in words: its nodes there of all its nodes
+// and their weights' sum, "1 of 2 nodes, 50% of the weight".
+function groundShare(reading) {
+  const [, , nodes, weights] = reading;
+  let count = 0;
+  let weight = 0;
+  nodes.forEach((node, index) => {
+    if (node) return;
+    count += 1;
+    weight += weights[index];
+  });
+  const percent = Number((weight * 100).toPrecision(3));
+  return `${count} of ${nodes.length} ${nodes.length === 1 ? "node" : "nodes"}, ${percent}% of the weight`;
+}
+
 // One panel of a curve, on its analysis's sweep: the chosen condition's,
 // highlighted, which the crosshair reads out; the line's other
 // conditions', faint; the other check's at the chosen one, dashed.
@@ -1255,15 +1271,18 @@ function curvesTab(row, pick) {
   }
   // A reading's curve is the view's own, by its binding, whatever its mean's
   // words, which are empty of one node before layout: the sum of its nodes'
-  // saved curves, each times its weight, which the solver saved none of, or
-  // of the ground alone a constant 0 V.
+  // saved curves, each times its weight, which the solver saved none of, a
+  // node on the ground counted 0 V, whose share the caption gives, or of the
+  // ground alone a constant 0 V.
   const reading = readingOf(shown, chosen);
   const said = [
     !reading
       ? "The simulated curve as it was saved. How the line's value is read from it is not shown yet."
       : reading[2].every((node) => !node)
         ? "A constant reading of 0 V: every node that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it. How the line's value is read from it is not shown yet."
-        : "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
+        : reading[2].some((node) => !node)
+          ? `The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, ${groundShare(reading)}, adds nothing; the solver saved no curve of it. How the line's value is read from it is not shown yet.`
+          : "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
   ];
   if (note && !budget) said.push(note);
   if (drawnPanels)

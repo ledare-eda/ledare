@@ -305,10 +305,12 @@ test("a reading's mean and the nodes that its binding names are the measurement'
   );
 });
 
-test("a reading's caption is its binding's, whatever its mean's words, and the ground's alone a constant 0 V", async () => {
+test("a reading's caption is its binding's, whatever its mean's words, the ground's share 0 V and the ground's alone a constant 0 V", async () => {
   // Before layout a reading of one node has no mean's words: its curve is
   // still the view's own, which its caption says by its binding; a binding
-  // of the ground alone is a constant 0 V.
+  // partly on the ground counts the ground 0 V and gives its share, so that
+  // half a saved node's curve isn't read as the node's whole; a binding of
+  // the ground alone is a constant 0 V.
   const captionOf = async (binding) => {
     const read = JSON.parse(JSON.stringify(CURVES));
     read.measurements.gain.roles = [["output", "probe", ["DUT/M1.g"], ["a"]]];
@@ -340,6 +342,21 @@ test("a reading's caption is its binding's, whatever its mean's words, and the g
     "v(DUT/M1.g), AC analysis",
     "The weighted mean of the saved curves of the nodes that the reading binds, each times its weight, as the view sums them; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
   ]);
+  // Half a finger's node, half the ground, as curves_tests.rs's
+  // `a_readings_curve_is_the_weighted_mean_of_its_nodes_beside_its_binding`
+  // binds its reading.
+  assert.deepEqual(
+    await captionOf([
+      "v(DUT/M1.g)",
+      "mean of 2 fingers",
+      ["v(DUT/g.t1)", ""],
+      [0.5, 0.5],
+    ]),
+    [
+      "v(DUT/M1.g), mean of 2 fingers, AC analysis",
+      "The weighted mean of the nodes that the reading binds, as the view sums it: each saved node's curve times its weight, and the testbench's ground, which no saved curve holds, as 0 V, so that its share, 1 of 2 nodes, 50% of the weight, adds nothing; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
+    ],
+  );
   assert.deepEqual(await captionOf(["v(DUT/M1.g)", "", [""], [1]]), [
     "v(DUT/M1.g), AC analysis",
     "A constant reading of 0 V: every node that the reading binds is on the testbench's ground, which no saved curve holds, so the view draws 0 V; the solver saved no curve of it. How the line's value is read from it is not shown yet.",
