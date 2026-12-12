@@ -47,12 +47,13 @@ def bias_cell():
                         wire("ibias", [contacts(pmos_b, "ibias"), ibias_p]),
                         wire("nbias", [contacts(pmos_b, "nbias"), nbias_p]),
                     ),
-                    pmos_b := row("M8 M9", sd = "up", butted = gf180),
+                    pmos_b := row("M8 M9", sd = "up", dummies = 2 if gf180 else 0, butted = gf180),
                     t_ib_g := track(wire("ibias", ibias_p, gate(pmos_b, "ibias"))),
                     well_b := rail("vdd", vdd_p),
-                    substrate_b := rail("vss", vss_p),
+                    substrate_b := rail("vss", vss_p, when = not gf180),
+                    substrate_b := rail("vss", gate(nmos_b, "vss"), vss_p, when = gf180),
                     t_nb_g := track(wire("nbias", gate(nmos_b, "nbias"), nbias_p)),
-                    nmos_b := row("M10", sd = "down", dummies = 0 if gf180 else 1, butted = gf180),
+                    nmos_b := row("M10", sd = "down", dummies = 2 if gf180 else 1, butted = gf180),
                     t_nb_d := track(wire("nbias", contacts(nmos_b, "nbias"), nbias_p)),
                     ground_b := rail("vss", contacts(nmos_b, "vss"), vss_p),
                 ],
@@ -549,7 +550,10 @@ def output_stage():
 
 
 def compensation_stage():
-    """Miller capacitors CCa/CCb, nulling resistors RZa/RZb, and sense resistors RCa/RCb."""
+    """
+        Miller capacitors CCa/CCb, nulling resistors RZa/RZb, sense capacitors CSa/CSb and sense
+        resistors RCa/RCb.
+    """
     return layout(
         frames = [
             frame(
@@ -558,14 +562,14 @@ def compensation_stage():
                     outp_l := column("outp"),
                     na_l := column("na"),
                     xa_l := column("xa"),
-                    left_end(cc, rz, rz_body, rc, ground_cc),
+                    left_end(cc, rz, rz_body, cs, rc, ground_cc),
                     outp_p := column("outp", to = "top", pin = "top"),
                     xa_p := column("xa", to = "bottom", pin = "bottom"),
                     cm_mid := column("cm"),
                     vss_p := column("vss", layer = "m4", to = "bottom", pin = "bottom"),
                     xb_p := column("xb", to = "bottom", pin = "bottom"),
                     outn_p := column("outn", to = "top", pin = "top"),
-                    right_end(cc, rz, rz_body, rc, ground_cc),
+                    right_end(cc, rz, rz_body, cs, rc, ground_cc),
                     xb_r := column("xb"),
                     nb_r := column("nb"),
                     outn_r := column("outn"),
@@ -590,6 +594,16 @@ def compensation_stage():
                         rz_body := rail("vss", vss_l, vss_r),
                         tap = "down",
                         turned = {"RZa": 180, "RZb": 180},
+                    ),
+                    cs := capacitor_units("CSa | CSb", legs = "down"),
+                    cs_feet := track(
+                        wire(
+                            "cm",
+                            contacts(left(cs), "cm"),
+                            cm_mid,
+                            contacts(right(cs), "cm"),
+                            layer = above_plate,
+                        ),
                     ),
                     t_cm_pin := track(wire("cm", cm_mid, to = ["left", "right"], pin = True)),
                     rc := resistors(
@@ -618,6 +632,8 @@ def compensation_stage():
                     strap("outp", outp_l, contacts(rc, "outp"), layer = "m2"),
                     strap("outn", contacts(rc, "outn"), outn_r, layer = "m2"),
                     strap("cm", [contacts(rc, "cm"), cm_mid], layer = "m2"),
+                    strap("outp", outp_l, contacts(cs, "outp"), layer = above_plate),
+                    strap("outn", contacts(cs, "outn"), outn_r, layer = above_plate),
                 ],
                 symmetry = [
                     mirror_x(
@@ -639,7 +655,11 @@ def compensation_stage():
         statements = [
             exclude_fill(
                 cc,
-                why = "the pair's units' fill exclusions, merged across the row (DE.4)",
+                cs,
+                why = """
+                    the Miller and the sense capacitors' units' fill exclusions, merged across their
+                    rows and down from the one to the other (DE.4)
+                """,
                 when = gf180,
             ),
             require(
@@ -675,6 +695,21 @@ def cmfb_stage():
                         mid_c2,
                         tail_c,
                         ground_c,
+                        when = gf180,
+                    ),
+                    left_end(
+                        top_c,
+                        loads_c,
+                        loads_c2,
+                        well_c,
+                        mid_c1,
+                        pair_c1,
+                        pair_c2,
+                        mid_c2,
+                        tail_c0,
+                        tail_c,
+                        ground_c,
+                        when = not gf180,
                     ),
                     cmfb_step := column("cmfb", layer = "m2"),
                     cm_step := column("cm", layer = "m2"),
@@ -692,6 +727,21 @@ def cmfb_stage():
                         mid_c2,
                         tail_c,
                         ground_c,
+                        when = gf180,
+                    ),
+                    right_end(
+                        top_c,
+                        loads_c,
+                        loads_c2,
+                        well_c,
+                        mid_c1,
+                        pair_c1,
+                        pair_c2,
+                        mid_c2,
+                        tail_c0,
+                        tail_c,
+                        ground_c,
+                        when = not gf180,
                     ),
                     cmfb_r := column("cmfb"),
                     cmr_r := column("cmr"),
@@ -707,8 +757,32 @@ def cmfb_stage():
                     t_lg := track(
                         wire("cmfb", cmfb_l, gate(left(loads_c), "cmfb")),
                         wire("cmr", gate(right(loads_c), "cmr"), cmr_r),
+                        when = gf180,
                     ),
-                    well_c := rail("vdd", vdd_cl, vdd_cr),
+                    t_lg := track(
+                        wire(
+                            "cmfb",
+                            cmfb_l,
+                            gate(left(loads_c), "cmfb"),
+                            gate(left(loads_c2), "cmfb"),
+                        ),
+                        wire(
+                            "cmr",
+                            gate(right(loads_c), "cmr"),
+                            gate(right(loads_c2), "cmr"),
+                            cmr_r,
+                        ),
+                        when = not gf180,
+                    ),
+                    loads_c2 := row("M13 | M14", sd = "down", when = not gf180),
+                    well_c := rail("vdd", vdd_cl, vdd_cr, when = gf180),
+                    well_c := rail(
+                        "vdd",
+                        contacts(loads_c2, "vdd"),
+                        vdd_cl,
+                        vdd_cr,
+                        when = not gf180,
+                    ),
                     g3 := track(wire("cm", cm_l, end()), wire("vcm", vcm_step, vcm_r)),
                     g2 := track(wire("vcm", vcm_l, vcm_step), wire("cm", end(), cm_r)),
                     g1 := track(wire("vcm", vcm_l, end()), wire("cm", cm_step, cm_r)),
@@ -739,9 +813,33 @@ def cmfb_stage():
                         wire("vcm", vcm_l, gate(left(pair_c2), "vcm")),
                         wire("cm", gate(right(pair_c2), "cm"), cm_r),
                     ),
-                    mid_c2 := rail("vss", gate(pair_c2, "vss"), vss_cl, vss_cr),
+                    mid_c2 := rail("vss", gate(pair_c2, "vss"), vss_cl, vss_cr, when = gf180),
+                    mid_c2 := rail(
+                        "vss",
+                        gate(pair_c2, "vss"),
+                        contacts(tail_c0, "vss"),
+                        vss_cl,
+                        vss_cr,
+                        when = not gf180,
+                    ),
+                    t_ct0 := track(
+                        wire("ct", ct_l, contacts(tail_c0, "ct"), ct_r),
+                        when = not gf180,
+                    ),
+                    tail_c0 := row("M15 | M15", sd = "up", when = not gf180),
                     t_g15 := track(
                         wire("nbias", gate(tail_c, "nbias"), to = ["left", "right"], pin = True),
+                        when = gf180,
+                    ),
+                    t_g15 := track(
+                        wire(
+                            "nbias",
+                            gate(tail_c0, "nbias"),
+                            gate(tail_c, "nbias"),
+                            to = ["left", "right"],
+                            pin = True,
+                        ),
+                        when = not gf180,
                     ),
                     tail_c := row("M15 | M15", sd = "down", butted = gf180),
                     t_ct2 := track(wire("ct", ct_l, contacts(tail_c, "ct"), ct_r)),
@@ -750,6 +848,18 @@ def cmfb_stage():
                 straps = [
                     strap("cmfb", contacts(loads_c, "cmfb"), gate(loads_c, "cmfb")),
                     strap("cmr", contacts(loads_c, "cmr"), gate(loads_c, "cmr")),
+                    strap(
+                        "cmfb",
+                        contacts(loads_c2, "cmfb"),
+                        gate(loads_c2, "cmfb"),
+                        when = not gf180,
+                    ),
+                    strap(
+                        "cmr",
+                        contacts(loads_c2, "cmr"),
+                        gate(loads_c2, "cmr"),
+                        when = not gf180,
+                    ),
                 ],
                 symmetry = [
                     mirror_x(

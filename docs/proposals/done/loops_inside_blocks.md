@@ -12,11 +12,11 @@ blocks.md), in `ledare/toolbox/ngspice/docs/decisions.md`, and in
 `docs/internal/decisions.md`'s summaries. The one question left open, fd_ota's
 common-mode phase margin, was answered on 2026-12-11 ([below](#open-questions)):
 a guard of 38° on gf180mcuD and 30° on sky130A, the stage's 60° unmet. A
-redesign of fd_ota's CMFB loop to meet 60°, and a measurement of the
-resistor-load preamplifier's replica bias loop, are left for later
-([below](#left-for-later)). The sections below keep the proposal's text as
-written before and during the work, its citations of the code as they stood
-then.
+redesign of fd_ota's CMFB loop then met 60° on 2026-12-12 and retired the guard
+(decisions/blocks.md, fd_ota's section). A measurement of the resistor-load
+preamplifier's replica bias loop is left for later ([below](#left-for-later)).
+The sections below keep the proposal's text as written before and during the
+work, its citations of the code as they stood then.
 
 Built across these pull requests, in step order:
 
@@ -993,9 +993,8 @@ the stage's 60° (4).
    sky130A, just below the worst after layout, so that a regression fails the
    spec. The stage's 60° is unmet: no resize found meets it while keeping each
    output's spread, the differential loop's margin and the gain, and a redesign
-   of the CMFB loop is left to separate work
-   ([fd_ota's README](../../../blocks/fd_ota/README.md#the-cmfb-loops-phase-margin);
-   [Left for later](#left-for-later)).
+   of the CMFB loop is left to separate work, which met 60° on 2026-12-12
+   ([fd_ota's README](../../../blocks/fd_ota/README.md#the-cmfb-loops-phase-margin)).
 
 No question is open.
 
@@ -1024,20 +1023,8 @@ No question is open.
 
 ## Left for later
 
-Neither is started.
+It isn't started.
 
-- **A redesign of fd_ota's CMFB loop, to meet the stage's 60°.** The loop misses
-  it before layout at 43 of gf180mcuD's 225 conditions and at every one of
-  sky130A's, and after layout at every condition on both. Its worst after layout
-  is 39.8° on gf180mcuD and 31.4° on sky130A, in `fd_ota_top_to_bottom`. Until
-  the redesign, `min_common_mode_phase_margin` holds it by a guard of 38° and
-  30° against regressions (the user's decision of 2026-12-11;
-  decisions/blocks.md, fd_ota's section). No resize found meets 60° at every
-  condition after layout while keeping each output's spread, the differential
-  loop's margin and the gain. fd_ota's README gives the analysis, what sets the
-  margin, what each lever costs and the sweeps, and where a redesign starts: the
-  sense's pole and M13's node, each loaded by wiring after layout
-  ([The CMFB loop's phase margin](../../../blocks/fd_ota/README.md#the-cmfb-loops-phase-margin)).
 - **The resistor-load preamplifier's replica bias loop** is still unmeasured
   ([Other blocks](#other-blocks)). M6 and M7 close a common-mode bias loop
   through `ibias` and M5's gate, whose stability nothing measures.

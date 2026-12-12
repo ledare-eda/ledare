@@ -320,12 +320,13 @@ spec(
             expect = [
                 at_least(
                     cmfb.phase_margin,
-                    r().min_common_mode_phase_margin,
+                    r().min_phase_margin,
                     label = "common_mode_phase_margin",
                     doc = """
-                        Held to a guard against regressions, just below the worst that the block
-                        takes after layout, not to the stage's 60 degrees, which the CMFB loop
-                        misses (README.md, "The CMFB loop's phase margin").
+                        Held to min_phase_margin, which SAR_ADC states for the stage's amplifier at
+                        unity feedback. Holding the CMFB loop, a loop inside the block, to the same
+                        figure is fd_ota's own choice; common_mode_loop checks the common mode's
+                        settling separately.
                     """,
                 ),
             ],

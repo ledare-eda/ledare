@@ -16,7 +16,7 @@ input {
   l { um: 0.5 }
   fingers: 16
 }
-# The NMOS unit: 20 uA in M10, three units of it in each load, two in the
+# The NMOS unit: 20 uA in M10, three units of it in each load, four in the
 # CMFB amplifier's tail. 1 um long, as the Miller OTA's mirror. Four fingers
 # of 2 um, so that each load's twelve fall six to a place of the loads'
 # quad, an even number: each place then ends on vss at both ends, and the
@@ -39,37 +39,45 @@ bias {
   fingers: 8
 }
 # The tail: 40 uA of M5, a third of the loads' 120 uA, and 80 uA of M16,
-# four units of M13 at its 20 uA (4 x 3 = 2 x 2 + 4 x 2): with M16 the
-# larger part, the CMFB amplifier follows what M5 can't give, and the
-# outputs' common mode spreads less over Monte Carlo (README.md, "Sizing").
+# two units of M13 at its 40 uA (4 x 3 = 2 x 2 + 2 x 4): with M16 the
+# larger part, the CMFB amplifier follows what M5 can't give (README.md,
+# "Sizing"). The CMFB amplifier's tail, four units, gives M13 40 uA, so
+# that M16's 80 uA is two of its units rather than four: M13's node, which
+# carries M13's gate and M16's, has twice M13's transconductance for M16's
+# same gates (README.md, "The CMFB loop's phase margin").
 tail_ratio: 2
 load_ratio: 3
-cmfb_ratio: 2
-control_ratio: 4
+cmfb_ratio: 4
+control_ratio: 2
 # 180 uA in each second stage, as the Miller OTA's one.
 source_ratio: 9
-# 72 um at 1 um, sixteen fingers of 4.5 um, twice the Miller OTA's M6: the
+# 72 um at 0.6 um, sixteen fingers of 4.5 um, twice the Miller OTA's M6: the
 # second stage's gain is its transconductance's, which the gain at the full
-# scale's ends needs at sf (slow NMOS) and 125 C (README.md, "Sizing").
+# scale's ends needs at sf (slow NMOS) and 125 C (README.md, "Sizing"); 0.6
+# um long, so that its gate, most of the first stage's outputs'
+# capacitance, puts the second pole higher, for the phase margin that the
+# sense capacitors' load takes (README.md, "The CMFB loop's phase margin").
 driver {
   w { um: 72 }
-  l { um: 1 }
+  l { um: 0.6 }
   fingers: 16
 }
-# 20 uA per side, 16 um at 1 um.
+# 40 uA per side, 16 um at 0.5 um: its gate on cm half of 1 um's, and more
+# of its transconductance per unit of current, which the spread of each
+# output takes over the CMFB loop's transconductance.
 cmfb_input {
-  w { um: 16 }
-  l { um: 1 }
-  fingers: 4
-}
-# The CMFB amplifier's diodes and M16, 16 um at 0.5 um, at a quarter of the
-# bias unit's area: M13's node carries M13's and M16's gates, whose pole the
-# bias unit's size would put at the CMFB loop's crossover (README.md,
-# "Design").
-cmfb_load {
   w { um: 16 }
   l { um: 0.5 }
   fingers: 4
+}
+# The CMFB amplifier's diodes and M16's units, 32 um at 0.5 um, half of the
+# bias unit's area, at the bias unit's current density with 40 uA: M13's
+# node carries M13's and M16's gates, whose pole the bias unit's size would
+# put at the CMFB loop's crossover (README.md, "Design").
+cmfb_load {
+  w { um: 32 }
+  l { um: 0.5 }
+  fingers: 8
 }
 # About 0.89 pF a side, three units of 16.4 x 10.5 um on one bottom plate:
 # shorter than the Miller OTA's 11.51 um, for the unity-gain frequency at ss
@@ -90,7 +98,16 @@ rz_length { um: 2.7 }
 rz_multiplier: 4
 # About 50 kohm a side, one strip of 45 um (387 ohm/sq, plus 610 ohm of
 # heads): it loads each output for the differential signal, so it stands
-# well above the second stage's output resistance, and with the CMFB pair's
-# gate keeps its pole above the CMFB loop's crossover (README.md, "Design").
+# well above the second stage's output resistance (README.md, "Design"). Its
+# pole with M11's gate and the wiring on cm, near the CMFB loop's crossover,
+# is the sense capacitors' to cancel.
 sense_length { um: 45 }
+# About 150 fF a side, 23.5 x 3.1 um: across each sense resistor, a zero
+# against the pole that M11's gate and the wiring on cm make with the
+# sense's 25 kohm, which set the CMFB loop's phase margin without it
+# (README.md, "The CMFB loop's phase margin"); long and low, so that a row
+# of them fits within the height that the top-to-bottom layout's input
+# frame sets (README.md, "Layout").
+sense_cap_width { um: 23.5 }
+sense_cap_length { um: 3.1 }
 bias_current { value: 20e-6 unit: "A" }
