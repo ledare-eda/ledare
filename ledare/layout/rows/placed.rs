@@ -116,7 +116,7 @@ pub struct Stepped {
 
 /// A placed block's matched group, which the rows record for the lowering
 /// that routes over it (placed.proto's `MatchedGroup`): its name as the
-/// matching test names it, "XC:M1/M2"; every member by its path, in that
+/// matching test names it, "XC/M1+M2"; every member by its path, in that
 /// order; whether it asks for no unrelated conductors and for equal metal
 /// coverage over its gates; and its MOSFET members with their gates.
 ///

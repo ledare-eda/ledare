@@ -164,8 +164,8 @@ fn a_statement_names_a_placed_blocks_group_by_its_members_paths_by_the_shared_ch
         (
             "same_metal([\"XC/M1\", \"XC/M2\"], coverage = \"equal\")".to_string(),
             "XC/M1 and XC/M2 aren't a matched group of a block that the rows of cells place, \
-             whose intent it serves (those that ask for the same metal: XC:M1/M2/R1, \
-             XC:M4/M5)",
+             whose intent it serves (those that ask for the same metal: XC/M1+M2+R1, \
+             XC/M4+M5)",
         ),
         (
             format!("same_metal({XC_GROUP}, coverage = \"none\")"),
@@ -174,7 +174,7 @@ fn a_statement_names_a_placed_blocks_group_by_its_members_paths_by_the_shared_ch
         (
             "allow_unrelated_conductors([\"XC/M1\", \"XC/M2\"], why = \"w\")".to_string(),
             "its devices aren't all the members of one matched group of a block that the rows \
-             of cells place that asks for no unrelated conductors (those that do: XC:M1/M2/R1)",
+             of cells place that asks for no unrelated conductors (those that do: XC/M1+M2+R1)",
         ),
     ] {
         let shown = on_matched_dac(&format!("{ARRAYS}\n{statement}\n"));

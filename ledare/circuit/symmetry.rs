@@ -913,7 +913,7 @@ fn mirrored_symmetry(
             listed
                 .iter()
                 .filter(|(part, _)| mirroring.contains_key(*part) == declared)
-                .map(|(part, other)| format!("({part}, {other})"))
+                .map(|(part, other)| circuit_references::group([part, other]))
                 .collect::<Vec<_>>()
                 .join(", ")
         };

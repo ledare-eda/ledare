@@ -937,7 +937,7 @@ class MirroredTest(unittest.TestCase):
         netlist.add_intents(Mirrored(("M1", "M2")), ParasiticSymmetry())
         with self.assertRaisesRegex(
             CircuitError,
-            r"the mirrored pairs \(M1, M2\) are a symmetry of the circuit: "
+            r"the mirrored pairs M1\+M2 are a symmetry of the circuit: "
             "declare them as symmetric pairs",
         ):
             netlist.build("pair", _PAIR_PORTS)
@@ -955,7 +955,7 @@ class MirroredTest(unittest.TestCase):
         ports = [*_PAIR_PORTS, supply("vdd")]
         with self.assertRaisesRegex(
             CircuitError,
-            r"the mirrored pairs \(M1, M2\), with \(RA, RB\), are a symmetry of "
+            r"the mirrored pairs M1\+M2, with RA\+RB, are a symmetry of "
             "the circuit",
         ):
             netlist.build("loaded", ports)
@@ -966,7 +966,7 @@ class MirroredTest(unittest.TestCase):
         netlist.add_intents(Mirrored(("M5", "M6")), ParasiticSymmetry())
         with self.assertRaisesRegex(
             CircuitError,
-            r"the mirrored pairs \(M1, M2\), \(RA, RB\) are a symmetry of the "
+            r"the mirrored pairs M1\+M2, RA\+RB are a symmetry of the "
             "circuit",
         ):
             netlist.build("loaded", [*ports, inp("ref"), out("sink")])
@@ -1084,7 +1084,7 @@ class MatchingTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(
             CircuitError,
-            "matched group M0/M3 isn't made of one unit: finger width 1000 nm "
+            "matched group M0\\+M3 isn't made of one unit: finger width 1000 nm "
             "\\(M0\\) and 2000 nm \\(M3\\)",
         ):
             netlist.build("pair", _PAIR_PORTS)

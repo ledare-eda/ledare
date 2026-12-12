@@ -545,28 +545,28 @@ fn a_placed_blocks_groups_are_named_by_their_members_paths_at_any_depth() {
         named,
         [
             (
-                "XC:M1/M2",
+                "XC/M1+M2",
                 vec!["XC/M1", "XC/M2"],
                 vec!["XC/M1", "XC/M2"],
                 true,
                 true
             ),
             (
-                "XC:M9/M10/R1",
+                "XC/M9+M10+R1",
                 vec!["XC/M9", "XC/M10", "XC/R1"],
                 vec!["XC/M9", "XC/M10"],
                 false,
                 true
             ),
             (
-                "X1/X3:M1/M2",
+                "X1/X3/M1+M2",
                 vec!["X1/X3/M1", "X1/X3/M2"],
                 vec!["X1/X3/M1", "X1/X3/M2"],
                 true,
                 true
             ),
             (
-                "X1/X3:M9/M10/R1",
+                "X1/X3/M9+M10+R1",
                 vec!["X1/X3/M9", "X1/X3/M10", "X1/X3/R1"],
                 vec!["X1/X3/M9", "X1/X3/M10"],
                 false,
@@ -601,5 +601,5 @@ fn a_module_placed_inside_itself_is_read_once_on_each_path() {
         .into_iter()
         .map(|g| g.group)
         .collect();
-    assert_eq!(found, ["XC:M1/M2"]);
+    assert_eq!(found, ["XC/M1+M2"]);
 }

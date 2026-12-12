@@ -387,7 +387,7 @@ fn an_undeclared_symmetry_is_to_be_declared() {
     assert_eq!(
         checked(&cell, &rows),
         Err(Failure::Rows(
-            "the rows mirror (M1, M2), which with (R1, R2) is a symmetry of the circuit: \
+            "the rows mirror M1+M2, which with R1+R2 is a symmetry of the circuit: \
              declare them as symmetric pairs in the schematic; add ParasiticSymmetry() to \
              require equal parasitics"
                 .to_string()
@@ -413,7 +413,7 @@ fn a_mirrored_row_that_is_no_symmetry_is_to_be_declared_mirrored() {
     assert_eq!(
         checked(&cell, &rows),
         Err(Failure::Rows(
-            "the rows mirror (M1, M2), which the schematic neither pairs nor mirrors, and \
+            "the rows mirror M1+M2, which the schematic neither pairs nor mirrors, and \
              which are no symmetry of the circuit: declare them as mirrored pairs \
              (`Mirrored(...)` in `intents=`); add ParasiticSymmetry() to require equal \
              parasitics"
@@ -683,9 +683,9 @@ fn a_pictured_pair_that_the_schematic_doesnt_declare_is_to_be_declared() {
     assert_eq!(
         checked_framed(&cell, &[(&rows, &[(0, 1, false)])]),
         Err(Failure::Rows(
-            "the rows mirror (C1, C2), which is a symmetry of the circuit: declare them as \
+            "the rows mirror C1+C2, which is a symmetry of the circuit: declare them as \
              symmetric pairs in the schematic; add ParasiticSymmetry() to require equal \
-             parasitics; (C1, C2) are capacitors that a row's axis or its frame's images picture: \
+             parasitics; C1+C2 are capacitors that a row's axis or its frame's images picture: \
              the advice to declare them doesn't check that each one's top plate would then be the \
              other's image, nor that the declarations would validate, which the rows' check and \
              the schematic's validation do once they are declared"
@@ -1231,12 +1231,12 @@ fn the_advice_to_declare_a_pictured_pair_of_capacitors_promises_no_more_than_it_
             panic!("{how}: an undeclared pictured pair passes");
         };
         assert!(
-            words.contains("the rows mirror (C1, C2), which is a symmetry of the circuit"),
+            words.contains("the rows mirror C1+C2, which is a symmetry of the circuit"),
             "{how}: {words}"
         );
         assert!(
             words.ends_with(
-                "(C1, C2) are capacitors that a row's axis or its frame's images picture: the \
+                "C1+C2 are capacitors that a row's axis or its frame's images picture: the \
                  advice to declare them doesn't check that each one's top plate would then be the \
                  other's image, nor that the declarations would validate, which the rows' check \
                  and the schematic's validation do once they are declared"
@@ -1853,7 +1853,7 @@ fn instances_that_a_row_mirrors_and_the_schematic_doesn_t_pair_are_to_be_declare
         panic!("a row that mirrors instances that the schematic doesn't pair passes");
     };
     assert!(
-        words.starts_with("the rows mirror (XN, XP), which "),
+        words.starts_with("the rows mirror XN+XP, which "),
         "{words}"
     );
 }
@@ -1925,7 +1925,7 @@ fn a_mirrored_pair_that_is_a_symmetry_is_to_be_declared_symmetric() {
     };
     assert!(
         words.starts_with(
-            "the rows mirror (M1, M2), (M3, M4), which with (R1, R2) is a symmetry of the \
+            "the rows mirror M1+M2, M3+M4, which with R1+R2 is a symmetry of the \
              circuit: declare them as symmetric pairs in the schematic, not as mirrored ones"
         ),
         "{words}"
@@ -1950,8 +1950,7 @@ fn a_common_centroid_row_is_its_own_mirror_image() {
         panic!("a pair that no symmetry holds and the schematic doesn't mirror passes");
     };
     assert!(
-        words
-            .starts_with("the rows mirror (M1, M2), which the schematic neither pairs nor mirrors"),
+        words.starts_with("the rows mirror M1+M2, which the schematic neither pairs nor mirrors"),
         "{words}"
     );
 }
@@ -2555,7 +2554,7 @@ fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() 
         &mixed_subcells,
         false,
     )
-    .expect("M0 | M0 + top-to-bottom (C1, C2) subcell does not trigger | check");
+    .expect("M0 | M0 + top-to-bottom C1+C2 subcell does not trigger | check");
     let mirrored_mixed =
         frames_mirroring_pairs(&cap_cell, &mixed_decls, &mixed_subcells).expect("frames check");
     assert!(
@@ -2704,7 +2703,7 @@ fn top_to_bottom_subcell_credits_pairs_without_axis_and_skips_left_right_fill() 
         &dual_subcells,
         false,
     )
-    .expect_err("dual-axis subcell switches on parent | check for unmirrored M1/M2");
+    .expect_err("dual-axis subcell switches on parent | check for unmirrored M1+M2");
     assert!(
         format!("{dual_err}").contains("M1 is in no row with an axis"),
         "{dual_err}"
@@ -2785,7 +2784,7 @@ fn local_instance_pairs_keep_vertical_axis_and_local_mos_images_credit_after_axi
         ..Default::default()
     };
     let no_img_err = check_pairs_for(&package(&two_pairs), &two_pairs, &without_images, &[], true)
-        .expect_err("without DeclaredFrame.images, local M1/M2 is refused when M3 | M4 sets axis");
+        .expect_err("without DeclaredFrame.images, local M1+M2 is refused when M3 | M4 sets axis");
     assert!(
         format!("{no_img_err}").contains("M1 is in no row with an axis"),
         "{no_img_err}"
@@ -2805,7 +2804,7 @@ fn local_instance_pairs_keep_vertical_axis_and_local_mos_images_credit_after_axi
         ..Default::default()
     };
     check_pairs_for(&package(&two_pairs), &two_pairs, &with_images, &[], true)
-        .expect("verified transistor DeclaredFrame.images satisfies local M1/M2 beside M3 | M4");
+        .expect("verified transistor DeclaredFrame.images satisfies local M1+M2 beside M3 | M4");
 
     // And when alone (no `|`), transistor `DeclaredFrame.images` does NOT switch
     // on `axis` for unmirrored transistor rows (`M3`, `M4`) or trigger
@@ -2837,7 +2836,7 @@ fn local_instance_pairs_keep_vertical_axis_and_local_mos_images_credit_after_axi
         &[],
         true,
     )
-    .expect("transistor DeclaredFrame.images alone must not turn on `|` check for M3/M4");
+    .expect("transistor DeclaredFrame.images alone must not turn on `|` check for M3+M4");
     assert!(
         frames_mirroring_pairs(&two_pairs, &alone_with_images, &[])
             .expect("frames check")

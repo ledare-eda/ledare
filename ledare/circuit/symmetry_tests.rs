@@ -605,7 +605,7 @@ fn mirrored_pairs_that_are_a_symmetry_are_to_be_declared_symmetric() {
     let pair = package(vec![diff_pair("pair", "i2", vec![], vec![mir("M1", "M2")])]);
     assert_eq!(
         symmetry_error(partial(&Modules::of(&pair), "pair")),
-        "pair: the mirrored pairs (M1, M2) are a symmetry of the circuit: declare them as \
+        "pair: the mirrored pairs M1+M2 are a symmetry of the circuit: declare them as \
          symmetric pairs, which validation checks"
     );
     let loaded = package(vec![diff_pair(
@@ -616,7 +616,7 @@ fn mirrored_pairs_that_are_a_symmetry_are_to_be_declared_symmetric() {
     )]);
     assert_eq!(
         symmetry_error(partial(&Modules::of(&loaded), "loaded")),
-        "loaded: the mirrored pairs (M1, M2), with (RA, RB), are a symmetry of the circuit: \
+        "loaded: the mirrored pairs M1+M2, with RA+RB, are a symmetry of the circuit: \
          declare them as symmetric pairs, which validation checks"
     );
 }

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Lumiary AB
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""An NMOS pair M1/M2 on vss beside a taller PMOS pair M3/M4 on vdd driving
+"""An NMOS pair M1+M2 on vss beside a taller PMOS pair M3+M4 on vdd driving
 shared differential outputs outn and outp, each mirrored top to bottom about a
 substrate/well tie of a different net. Used to test `align_axes` aligning
 different-net axis rails without a strap and mirrored differential signal

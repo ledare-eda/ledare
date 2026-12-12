@@ -323,9 +323,10 @@ fn check_pwl(
     }
 }
 
-/// A matched group's name: its members joined by "/", "M1/M2": `_label`.
+/// A matched group's name, as a reference names one: its members joined by
+/// "+", "M1+M2": `_label`.
 fn label(members: &[String]) -> String {
-    members.join("/")
+    circuit_references::group(members)
 }
 
 /// What a matched group's member of `kind` is, as problems name it; `None`

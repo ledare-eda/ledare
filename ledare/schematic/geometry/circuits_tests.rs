@@ -243,8 +243,8 @@ fn resolves_proposal_inverter_with_zero_errors_and_zero_notes() {
 #[test]
 fn resolves_five_transistor_ota_with_zero_errors_and_zero_notes() {
     // 6 MOSFETs:
-    // - M3/M4: PMOS current-mirror load (mirrored pair around axis x = 22), M3 diode-connected
-    // - M1/M2: NMOS differential input pair (mirrored pair around axis x = 22)
+    // - M3+M4: PMOS current-mirror load (mirrored pair around axis x = 22), M3 diode-connected
+    // - M1+M2: NMOS differential input pair (mirrored pair around axis x = 22)
     // - M5: NMOS tail current source at x = 22
     // - M6: NMOS diode-connected bias mirror at x = 10, mirrored into M5
     let input = SceneInput {

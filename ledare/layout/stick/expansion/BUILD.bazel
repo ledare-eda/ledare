@@ -143,6 +143,7 @@ rust_library(
         ":expansion_rust_proto",
         "//ledare:parameters_rust_proto",
         "//ledare:units_rust_proto",
+        "//ledare/circuit:references_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:statements_rust_proto",
         "//ledare/layout/model:row_gaps_rust",

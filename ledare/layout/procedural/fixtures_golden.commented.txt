@@ -20,7 +20,7 @@ after_the_run.stk.star:18:5: fixture: least_spaces(nets="outn", layers="m3", why
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == allow_unrelated_no_group.stk.star
-allow_unrelated_no_group.stk.star:16:5: fixture: allow_unrelated_conductors('M3', 'M4', why='the loads allow them'): its devices aren't all the members of one matched group of fixture's that asks for no unrelated conductors (those that do: M1/M2)
+allow_unrelated_no_group.stk.star:16:5: fixture: allow_unrelated_conductors('M3', 'M4', why='the loads allow them'): its devices aren't all the members of one matched group of fixture's that asks for no unrelated conductors (those that do: M1+M2)
     allow_unrelated_conductors(["M3", "M4"], why = "the loads allow them")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -4333,7 +4333,7 @@ same_metal_no_group.stk.star:16:5: fixture: same_metal("M3", "M4", coverage="non
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 == same_metal_one_member.stk.star
-same_metal_one_member.stk.star:15:5: fixture: same_metal("M1", coverage="none"): names part of the matched group M1/M2: a block's own layout states the same metal of a group whole, and only a subcell's drawing states it of part of one, the members that it draws
+same_metal_one_member.stk.star:15:5: fixture: same_metal("M1", coverage="none"): names part of the matched group M1+M2: a block's own layout states the same metal of a group whole, and only a subcell's drawing states it of part of one, the members that it draws
     same_metal(["M1"], coverage = "none")
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

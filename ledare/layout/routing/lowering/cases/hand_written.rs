@@ -337,7 +337,7 @@ pub const WAIVERS: [(&[&str], &str); 2] = [
         &["XC/M1", "XC/M3"],
         "allow_unrelated_conductors('XC/M1', 'XC/M3', why='the parent\\'s strap crosses'): its \
          devices aren't all the members of one matched group of a block that the rows of cells \
-         place that asks for no unrelated conductors (those that do: XC:M1/M2)",
+         place that asks for no unrelated conductors (those that do: XC/M1+M2)",
     ),
     (
         &["XC/M1", "M2"],
@@ -348,14 +348,14 @@ pub const WAIVERS: [(&[&str], &str); 2] = [
 ];
 
 /// The hand-written first request, unfinished and without its order, whose
-/// rows record XC's group XC:M1/M2, with a waiver by `members`
+/// rows record XC's group XC/M1+M2, with a waiver by `members`
 /// (matched_gates_test.py's `_toy_first`, edited).
 pub fn waiver(members: &[&str]) -> lowering::Request {
     let mut m = drawing_first("sky130A");
     m.placed.get_or_insert_default().frozen = false;
     m.graph.get_or_insert_default().orders.clear();
     let mut group = placed::MatchedGroup {
-        group: "XC:M1/M2".into(),
+        group: "XC/M1+M2".into(),
         members: vec!["XC/M1".into(), "XC/M2".into()],
         no_unrelated_conductors: true,
         ..Default::default()

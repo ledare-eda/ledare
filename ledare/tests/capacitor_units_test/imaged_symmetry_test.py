@@ -93,12 +93,12 @@ class ImagedSymmetryTest(unittest.TestCase):
                 self.assertIn(
                     frozenset((frozenset(("bn", "top")), frozenset(("bp", "top")))),
                     cap_pairs,
-                    f"{key}: missing bn/bp-to-top capacitance comparison: {cap_pairs}",
+                    f"{key}: missing bn+bp-to-top capacitance comparison: {cap_pairs}",
                 )
                 self.assertIn(
                     frozenset((frozenset(("bn", "vss")), frozenset(("bp", "vss")))),
                     cap_pairs,
-                    f"{key}: missing bn/bp-to-vss capacitance comparison: {cap_pairs}",
+                    f"{key}: missing bn+bp-to-vss capacitance comparison: {cap_pairs}",
                 )
                 res_devices = [
                     frozenset((frozenset(c.devices), frozenset(c.mirror_devices)))
@@ -108,7 +108,7 @@ class ImagedSymmetryTest(unittest.TestCase):
                 self.assertIn(
                     frozenset((frozenset(("C1",)), frozenset(("C2",)))),
                     res_devices,
-                    f"{key}: missing C1/C2 terminal resistance comparison: {res_devices}",
+                    f"{key}: missing C1+C2 terminal resistance comparison: {res_devices}",
                 )
 
 

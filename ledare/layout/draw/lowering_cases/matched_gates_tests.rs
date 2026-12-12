@@ -470,7 +470,7 @@ fn a_column_that_no_place_keeps_off_names_the_unrelated_conductors_conflict() {
             conflict
                 .rows
                 .iter()
-                .any(|r| r.reason.starts_with("no unrelated conductors over M1/M2:")),
+                .any(|r| r.reason.starts_with("no unrelated conductors over M1+M2:")),
             "{pdk}: conflict rows missing keep-off reason: {:?}",
             conflict.rows
         );
@@ -500,7 +500,7 @@ contradictory geometry constraints: these 18 can't all hold, whichever of its op
   wire.T.top-vss+1 (m3, x) right of M2's gate at x = 0.26 to 1.26 um: $crossing.5 >= 1.24 um
   wire.T.top-vss+1 (m3, x) right of M2's gate at x = 1.78 to 2.78 um: lower.x.sd.access.via.x >= $crossing.7 + 0.14 um (option 5)
   wire.T.top-vss+1 (m3, x) right of M2's gate at x = 1.78 to 2.78 um: $crossing.7 >= 2.76 um
-  no unrelated conductors over M1/M2: wire.T.top-vss+1 (m3, x), across the gates of M1 and M2 from y = 4.04 to 5.04 um, beside them or between two where it fits: one of its options 1 to 5 holds",
+  no unrelated conductors over M1+M2: wire.T.top-vss+1 (m3, x), across the gates of M1 and M2 from y = 4.04 to 5.04 um, beside them or between two where it fits: one of its options 1 to 5 holds",
             "sky130A" => "\
 contradictory geometry constraints: these 18 can't all hold, whichever of its options each choice among them takes:
   wire.T.top-vss+1 (m3, x) left of M1's gate at x = -2.42 to -1.42 um: $crossing.0 >= lower.x.sd.access.via.x + 0.15 um (option 1)
@@ -520,7 +520,7 @@ contradictory geometry constraints: these 18 can't all hold, whichever of its op
   wire.T.top-vss+1 (m3, x) right of M2's gate at x = 0.14 to 1.14 um: $crossing.5 >= 1.12 um
   wire.T.top-vss+1 (m3, x) right of M2's gate at x = 1.42 to 2.42 um: lower.x.sd.access.via.x >= $crossing.7 + 0.15 um (option 5)
   wire.T.top-vss+1 (m3, x) right of M2's gate at x = 1.42 to 2.42 um: $crossing.7 >= 2.4 um
-  no unrelated conductors over M1/M2: wire.T.top-vss+1 (m3, x), across the gates of M1 and M2 from y = 3.645 to 4.645 um, beside them or between two where it fits: one of its options 1 to 5 holds",
+  no unrelated conductors over M1+M2: wire.T.top-vss+1 (m3, x), across the gates of M1 and M2 from y = 3.645 to 4.645 um, beside them or between two where it fits: one of its options 1 to 5 holds",
             other => panic!("unexpected PDK {other}"),
         };
         assert_eq!(words, expected, "{pdk}");

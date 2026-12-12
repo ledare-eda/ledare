@@ -162,7 +162,7 @@ class MatchedGroup:
     depth, inside subcells too, that asks for no unrelated conductors or
     for equal metal coverage over its gates and has two MOSFET members or
     more (placed.proto's `MatchedGroup`, rows/matched.rs): its name as the
-    matching test names it, "XC:M1/M2"; every member by its path, in that
+    matching test names it, "XC/M1+M2"; every member by its path, in that
     order, as a waiver names a group whole; what it asks for; and its
     MOSFET members with their gates (``held``), in ``members``' order."""
 

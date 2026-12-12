@@ -243,9 +243,9 @@ pub fn ratio(value: &DummySwitch) -> String {
 /// [`placed_groups`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlacedGroup {
-    /// As the matching test names it: its block's path, ":", and its
-    /// members' names in the order of their letters and numbers, joined by
-    /// "/" ("XC:M1/M2", "X1/X3:M3/M4").
+    /// As the matching test names it, as a reference names a group: its
+    /// block's path, "/", and its members' names in the order of their
+    /// letters and numbers, joined by "+" ("XC/M1+M2", "X1/X3/M3+M4").
     pub group: String,
     /// Every member by its path, MOSFET or not, in that order ("XC/M1").
     pub members: Vec<String>,
@@ -311,7 +311,10 @@ pub fn placed_groups(package: &Package, module: &Module) -> Vec<PlacedGroup> {
             members.sort_by_cached_key(|m| crate::names::natural(m));
             let at = |m: &String| format!("{path}/{m}");
             found.push(PlacedGroup {
-                group: format!("{path}:{}", members.join("/")),
+                group: circuit_references::join([
+                    path.as_str(),
+                    &circuit_references::group(&members),
+                ]),
                 mosfets: members
                     .iter()
                     .filter(|m| mosfets.contains(m.as_str()))

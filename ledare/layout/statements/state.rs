@@ -1378,7 +1378,7 @@ fn no_matched_enclosures_problem(
                  name the group whole",
                 given.text(i)?,
                 joined(&shared, ", "),
-                joined(&group, ", "),
+                circuit_references::group(group.iter().copied()),
                 joined(group.difference(&named), ", ")
             ));
         }

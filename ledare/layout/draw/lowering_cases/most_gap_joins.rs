@@ -255,9 +255,9 @@ pub fn run_one_most_gap_of_joins_holds_their_images_too() {
             ("tail_col@t_lower", "vss_col@bottom"),
         ] {
             let unheld = apart(&free, a, b);
-            assert!(unheld > 800, "{pdk}: free {a}/{b} {unheld}");
+            assert!(unheld > 800, "{pdk}: free {a}+{b} {unheld}");
             let within = apart(&held, a, b);
-            assert!(within <= 800, "{pdk}: held {a}/{b} {within}");
+            assert!(within <= 800, "{pdk}: held {a}+{b} {within}");
         }
     }
 }

@@ -330,7 +330,7 @@ fn spacing_reasons_use_the_label_else_the_whole_literal_name() {
         let asked = found
             .asked
             .get(&(vec!["a".into(), "b".into()], "m2".into()))
-            .expect("a/b on m2");
+            .expect("a+b on m2");
         assert_eq!(
             asked.distance,
             2 * tech.space("m2", None).expect("least m2 space")

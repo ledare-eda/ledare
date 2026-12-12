@@ -2075,7 +2075,7 @@ fn the_written_rows_give_their_every_value() {
             group.equal_metal_coverage
         ),
         (
-            "XC:M1/M2",
+            "XC/M1+M2",
             &["XC/M1".to_string(), "XC/M2".to_string()][..],
             true,
             false

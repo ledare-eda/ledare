@@ -136,7 +136,7 @@ fn a_capacitance_that_the_declaration_excludes_selects_no_pair() {
     );
     assert_eq!(
         matched(&package, "outp"),
-        Err("outp, outn: no parasitic symmetry intent covers pair".to_string())
+        Err("outp+outn: no parasitic symmetry intent covers pair".to_string())
     );
 }
 
@@ -202,7 +202,7 @@ fn what_establishes_no_pair_is_refused_in_matched_nets_words() {
         (
             package(unrelated, Vec::new()),
             "outp",
-            "outp, outn: no parasitic symmetry intent covers pair",
+            "outp+outn: no parasitic symmetry intent covers pair",
         ),
     ] {
         assert_eq!(matched(&package, net), Err(words.to_string()), "{words}");

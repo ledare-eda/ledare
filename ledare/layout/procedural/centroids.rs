@@ -225,7 +225,7 @@ fn partial(
                 part.name,
                 found.held,
                 found.total,
-                members.join("/"),
+                circuit_references::group(members),
                 moves.join(", and ")
             ),
         ));
