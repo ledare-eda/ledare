@@ -230,10 +230,10 @@ readers read it:
 - Each PDK diode's junction, its area in whole square nanometres and its
   perimeter in whole nanometres, is the message's too (`Device.junction`,
   proposals/names_and_terminals.md, step 5, "A diode's card"): the extraction
-  reads them of the parameters that the class's `DiodeSpice` names, once it has
-  divided out its tool's factors, in its own unit of length and its square, as a
-  parameter's number, rounded half to even, and writes none where they aren't at
-  least 1 nm² and 1 nm (ledare/toolbox/extraction/sizes.rs). A schematic diode's
+  reads them of Magic's record of the diode's device in its `.ext` file, its `a`
+  and `p` in Magic's units, at a unit's whole picometres, and pairs the record
+  with its card by their cell and nodes, as it pairs a MIM capacitor's plate
+  (ledare/toolbox/extraction/readers.rs, `diode_junctions`). A schematic diode's
   width and length give the same, `w·l` and `2(w + l)`, which the netlists write
   in the PDK's units, so that the block under test keys an extracted diode as it
   keys a passive, without the simulator's parameters' names
@@ -241,7 +241,13 @@ readers read it:
   size's, whole nanometres, rather than the netlists' units, so that a key
   compares integers, as the netlists' units differ between PDKs (SKY130's
   micrometres, GF180MCU's metres) and a float of one is no exact image of the
-  other's. The block under test carries its PDK passives and diodes by their
+  other's. Rejected: reading the card's parameters that the class's `DiodeSpice`
+  names, as a passive's size is read. Magic prints them to six digits, so a
+  junction 1.005 µm square, 1,010,025 nm², reads as 1,010,020 nm², and the diode
+  would be of no card's key. The record's integers are exact on the grid, and
+  the card's bytes stay as Magic wrote them. Rejected too: Magic's float scale
+  squared, which rounds an area of about 11 µm² or more to the wrong square
+  nanometre. The block under test carries its PDK passives and diodes by their
   keys and the cards of each key, every cell's, varying or not
   (`Annotated.pools`, compile.proto; proposals/names_and_terminals.md, "Whose
   card a passive's is"), of which a reading of a terminal takes the cards of a

@@ -5,6 +5,7 @@
 # proto-message: ledare.Exceptions
 
 target: "diode"
+target: "rounded_diode"
 target: "two_diodes"
 
 unchecked {

@@ -787,11 +787,13 @@ parallel share a net.
 
 It gives each device of a PDK diode's cell its junction, `Device.junction`: its
 area in whole square nanometres and its perimeter in whole nanometres, above 0,
-read of the parameters that the class's `DiodeSpice` names, in the netlists'
-units once the extraction tool's factors are divided out. An extraction tool of
-your own must write it of every such device, as it writes a passive's size: the
-block under test tells an extracted diode from another of its cell on the same
-nets by it, and a diode without one is of no schematic diode's key.
+of the layout's geometry, which Magic's `.ext` file records exactly, rather than
+of the card's parameters, which Magic prints to six digits. An extraction tool
+of your own must write it of every such device, exact on the layout's grid, as
+it writes a passive's size: the block under test tells an extracted diode from
+another of its cell on the same nets by it, comparing it with the schematic's
+`w·l` and `2(w + l)` exactly, and a diode without one, or with one rounded, is
+of no schematic diode's key.
 
 ### The LVS tool's configuration
 

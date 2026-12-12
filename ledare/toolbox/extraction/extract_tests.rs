@@ -162,6 +162,87 @@ device subckt cap_x 2 4 10 20 \"sub\" \"a\" 1 \"b\" 1
     assert!(refused.is_some_and(|words| words.contains("MIM capacitors XC2, so not")));
 }
 
+/// Magic's CIF scale of 5 nm a unit, as it prints it of a single-precision
+/// float.
+const FIVE_NM: f64 = 0.004999999888241291;
+
+#[test]
+fn a_diode_s_junction_is_its_device_record_s_exact_where_its_card_rounds_it() {
+    // SKY130's records of a diode 1.005 um square (201 units): its card
+    // prints 1.01002 um², its records 40401 units squared, 1,010,025 nm².
+    // X1 is on nets of no network, which the .res.ext file doesn't write;
+    // X2 is 10 um square, where the float scale squared is off by 4.5 nm².
+    let ext = "\
+device msubckt dio -100 0 -99 1 a=40401 p=804 \"None\" \"g\" 340 0 \"vss\" 0 0
+device msubckt dio 300 0 301 1 a=4 p=8 \"None\" \"a\" 0 0 \"b#\" 0 0
+device msubckt dio 500 0 501 1 a=4000000 p=8000 \"None\" \"c\" 0 0 \"d\" 0 0
+";
+    let res_ext = "\
+device msubckt dio -100 0 -99 1  \"None\" \"g.t0\" 1484 0 \"vss.t0\" -556 0
+";
+    let netlist = spice(
+        "vss g",
+        &[
+            "X0 vss.t0 g.t0 dio pj=4.02e+06 area=1.01002e+12",
+            "X1 b a dio pj=40000 area=1e+08",
+            "X2 c d dio pj=4e+07 area=1e+14",
+            "X3 c e dio pj=4e+07 area=1e+14",
+        ],
+    );
+    let found = readers::diode_junctions(&netlist, ext, res_ext, FIVE_NM, &pdk()).expect("read");
+    let mut found: Vec<_> = found.into_iter().collect();
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            ("X0".to_string(), (1_010_025, 4020)),
+            ("X1".to_string(), (100, 40)),
+            ("X2".to_string(), (100_000_000, 40_000)),
+        ]
+    );
+}
+
+#[test]
+fn diodes_in_parallel_are_paired_with_their_records_by_their_areas() {
+    // X2, 2 um square, before X3, 1 um square, by name; its record after
+    // X3's by corner.
+    let ext = "\
+device msubckt dio 0 10 1 11 a=40000 p=800 \"None\" \"a\" 0 0 \"b\" 0 0
+device msubckt dio 0 20 1 21 a=160000 p=1600 \"None\" \"a\" 0 0 \"b\" 0 0
+";
+    let netlist = spice(
+        "a b",
+        &[
+            "X2 b a dio pj=8e+06 area=4e+12",
+            "X3 b a dio pj=4e+06 area=1e+12",
+        ],
+    );
+    let found = readers::diode_junctions(&netlist, ext, "", FIVE_NM, &pdk()).expect("read");
+    assert_eq!(found["X2"], (4_000_000, 8000));
+    assert_eq!(found["X3"], (1_000_000, 4000));
+}
+
+#[test]
+fn a_diode_s_record_without_its_junction_or_a_unit_under_a_picometre_is_refused() {
+    let netlist = spice("a b", &["X0 a b dio pj=4e+06 area=1e+12"]);
+    for record in ["p=800", "a=40000", "a=40000 p=0", "a=4.5 p=800"] {
+        let ext = format!("device msubckt dio 0 0 1 1 {record} \"None\" \"a\" 0 0 \"b\" 0 0\n");
+        let refused =
+            readers::diode_junctions(&netlist, &ext, "", FIVE_NM, &pdk()).expect_err(record);
+        assert!(
+            refused.words.contains("without its area and perimeter"),
+            "{}",
+            refused.words
+        );
+    }
+    let refused = readers::diode_junctions(&netlist, "", "", 1e-7, &pdk()).expect_err("a unit");
+    assert!(
+        refused.words.contains("under a picometre"),
+        "{}",
+        refused.words
+    );
+}
+
 #[test]
 fn the_substrate_and_the_nodes_are_python_s() {
     let ext = "\

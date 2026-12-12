@@ -4,10 +4,11 @@
 """That the post-layout block under test of each of the passives fixture's
 blocks keys its PDK resistors, capacitors and diodes to the cards of their
 extraction on each PDK (`Annotated.pools`, ledare/spec/dut/places/places.rs's
-`pools`): a device alone of its key with a card a unit, the two diodes of
-`two_diodes`, in blocks of their own on one net, one pool of two cards, and
-the parents' placed blocks' pins carried from the extraction's typed result
-(`Annotated.pins`; proposals/names_and_terminals.md, step 5)."""
+`pools`): a device alone of its key with a card a unit, a diode whose card
+prints its area to six digits too, the two diodes of `two_diodes`, in blocks
+of their own on one net, one pool of two cards, and the parents' placed
+blocks' pins carried from the extraction's typed result (`Annotated.pins`;
+proposals/names_and_terminals.md, step 5)."""
 
 import argparse
 import sys
@@ -60,6 +61,24 @@ def _pools(block: dut_pb2.BlockUnderTest) -> list[tuple[list[str], int]]:
 class PoolsTest(unittest.TestCase):
     def test_a_diode_alone_is_its_keys_one_device_and_card(self) -> None:
         self.assertEqual(_pools(_block("diode")), [(["D"], 1)])
+
+    def test_a_diode_whose_card_rounds_its_area_is_its_keys_one_device_and_card(
+        self,
+    ) -> None:
+        # 1.005 um square: its schematic's w·l is 1,010,025 nm², which its
+        # card prints as 1.01002 um², and Magic's record of it gives exactly
+        # (ledare/toolbox/extraction/readers.rs's `diode_junctions`).
+        block = _block("rounded_diode")
+        module = next(m for m in block.dut.testbench.modules if m.HasField("cards"))
+        (diode,) = (
+            card.device
+            for card in module.cards.cards
+            if card.WhichOneof("element") == "device"
+        )
+        (area,) = (p.value for p in diode.parameters if p.name.lower() == "area")
+        self.assertTrue(area.startswith("1.01002"), area)
+        self.assertFalse(area.startswith("1.010025"), area)
+        self.assertEqual(_pools(block), [(["D"], 1)])
 
     def test_two_diodes_on_one_net_are_one_pool(self) -> None:
         self.assertEqual(_pools(_block("two_diodes")), [(["X1/D", "X2/D"], 2)])

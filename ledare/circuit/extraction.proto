@@ -125,17 +125,16 @@ message Extraction {
     // that needs it refuses.
     Size size = 4;
 
-    // Its junction's area and perimeter, of a device of a PDK diode's cell:
-    // the parameters that its class's `DiodeSpice` names, in the netlists'
-    // units once the extraction has divided out its tool's factors, read as
-    // a parameter's number and given in whole square nanometres and whole
-    // nanometres, rounded half to even, as `size` gives a passive's. Readers
-    // tell a diode's card from another of its cell on the same nets by it,
-    // as a schematic diode's width and length give it, without the
-    // simulator's configuration (proposals/names_and_terminals.md, "A
-    // diode's card"). Unset of another cell's device, and of a diode whose
-    // parameters give no area of at least 1 nm² or no perimeter of at least
-    // 1 nm.
+    // Its junction's area and perimeter, of a device of a PDK diode's cell,
+    // in whole square nanometres and whole nanometres: of Magic's record of
+    // its device in the `.ext` file, exact on the layout's grid, where the
+    // parameters that its class's `DiodeSpice` names print them to six
+    // digits (ledare/toolbox/extraction/readers.rs's `diode_junctions`).
+    // Readers tell a diode's card from another of its cell on the same nets
+    // by it, as a schematic diode's width and length give it, exactly,
+    // without the simulator's configuration (proposals/names_and_terminals.md,
+    // "A diode's card"). Unset of another cell's device, and of a diode's
+    // card that no record of Magic's is.
     Junction junction = 5;
   }
 

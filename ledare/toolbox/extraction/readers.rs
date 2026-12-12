@@ -4,7 +4,9 @@
 //! What the extraction reads of Magic's `.ext` and `.res.ext` files (see
 //! Magic's ext(5)), as extraction.py read them: each transistor's point
 //! (`points`), each MIM capacitor's top plate (`plate_points`), the
-//! substrate's nodes (`substrates`) and the nodes' locations (`nodes`).
+//! substrate's nodes (`substrates`) and the nodes' locations (`nodes`); and
+//! each diode's junction, exact (`diode_junctions`), which the Python didn't
+//! read.
 //! Words are Python's `str.split`'s, quoted nodes `re.findall(r'"([^"]*)"')`'s,
 //! numbers Rust's parse's and Python's `round`'s; what Python raised, it raises.
 
@@ -608,6 +610,198 @@ pub fn check_plates(
          of their width and length",
         lost.join(", ")
     )))
+}
+
+/// The cells of `pdk`'s diodes, each with the names of its area's and its
+/// perimeter's parameters, as its class's `DiodeSpice` names them, lower
+/// case.
+fn diode_cells(pdk: &Pdk) -> HashMap<&str, (String, String)> {
+    (pdk.diode_classes.iter())
+        .map(|class| {
+            (
+                class.cell.as_str(),
+                (
+                    class.spice.area.to_ascii_lowercase(),
+                    class.spice.perimeter.to_ascii_lowercase(),
+                ),
+            )
+        })
+        .collect()
+}
+
+/// Magic's unit of `um_per_unit` micrometres, in whole picometres. Magic
+/// gives its CIF scale as a single-precision float: 0.005 um a unit is
+/// 0.004999999888241291, 5 nm to about a ten-thousandth of a picometre. A
+/// unit's whole picometres are exact where the float squared isn't: it
+/// is 4.5e-8 short, which rounds an area of about 11 um² or more to the
+/// wrong square nanometre. Refused where it is under a picometre.
+fn picometres(um_per_unit: f64) -> Result<i64, Raised> {
+    let pm = round(um_per_unit * 1e6)?;
+    if pm < 1 {
+        return Err(refused(format!(
+            "Magic's unit of {um_per_unit} um is under a picometre"
+        )));
+    }
+    Ok(pm)
+}
+
+/// `value`, in Magic's units to the power `power`, at `pm` picometres a
+/// unit, in whole nanometres to that power, rounded half to even: exact,
+/// in integers, and refused past 64 bits.
+fn in_nanometres(value: i64, power: u32, pm: i64) -> Result<i64, Raised> {
+    let past = || {
+        refused(format!(
+            "{value} of Magic's units is past the 64 bits that the extraction holds"
+        ))
+    };
+    let scaled = (i128::from(pm).checked_pow(power))
+        .and_then(|per_unit| i128::from(value).checked_mul(per_unit))
+        .ok_or_else(past)?;
+    let per = 1000_i128.pow(power);
+    let (whole, part) = (scaled.div_euclid(per), scaled.rem_euclid(per));
+    let rounded = match (2 * part).cmp(&per) {
+        std::cmp::Ordering::Less => whole,
+        std::cmp::Ordering::Greater => whole + 1,
+        std::cmp::Ordering::Equal => whole + (whole & 1),
+    };
+    i64::try_from(rounded).map_err(|_| past())
+}
+
+/// The junction of each diode of `spice`, the netlist that Magic extracted
+/// with resistance, parsed, before its nets are named, by its card's name:
+/// its area in nm² and its perimeter in nm.
+///
+/// They are the `a` and the `p` of Magic's record of its device in the
+/// .ext file, `ext`, in Magic's units (`um_per_unit`), at a unit's whole
+/// picometres (`picometres`). The card prints them to six digits, which
+/// can't key it: a junction 1.005 um square prints `area=1.01002e+12` on
+/// SKY130, where its record gives 40401 units of 5 nm squared, 1,010,025
+/// nm², its schematic's `w·l` exactly.
+///
+/// A device's nodes are those of its record in the .res.ext file,
+/// `res_ext`, at its corner, which Magic writes of a device one of whose
+/// terminals it gave a network, else those of its record in the .ext file.
+/// A card is the device of its cell on its nodes, in either order. Cards
+/// and devices that share both, in parallel, are paired in the order of
+/// their areas, then perimeters, the cards' as their parameters print them,
+/// then of their names and corners. A card that no device is has none.
+///
+/// # Errors
+///
+/// A diode's record in the .ext file without its area and perimeter, each a
+/// whole number above 0; a corner that isn't a number; a unit under a
+/// picometre; a junction past 64 bits; a card without its parts.
+pub fn diode_junctions(
+    spice: &Spice,
+    ext: &str,
+    res_ext: &str,
+    um_per_unit: f64,
+    pdk: &Pdk,
+) -> Result<HashMap<String, (i64, i64)>, Raised> {
+    let cells = diode_cells(pdk);
+    let pm = picometres(um_per_unit)?;
+    // A diode's `device` line: its words, none of another line.
+    let device = |line: &str| -> Option<Vec<String>> {
+        let given = words(line);
+        (given.len() >= 7 && given[0] == "device" && cells.contains_key(given[2]))
+            .then(|| given.into_iter().map(String::from).collect())
+    };
+    // Its terminals after the substrate, without the `#` of generated
+    // names, sorted.
+    let terminals = |line: &str| -> Vec<String> {
+        let mut found: Vec<String> = (quoted(line).into_iter().skip(1))
+            .map(|node| bare(node).to_string())
+            .collect();
+        found.sort();
+        found
+    };
+    type Recorded = ((i64, i64), Vec<String>);
+    let mut recorded: HashMap<(String, (i64, i64)), Recorded> = HashMap::new();
+    for line in python_format::splitlines(ext) {
+        let Some(given) = device(line) else {
+            continue;
+        };
+        let corner = nm(&given[3], &given[4], um_per_unit)?;
+        // Its parameters, the words before its first terminal.
+        let parameters: HashMap<&str, &str> = (given[7..].iter())
+            .take_while(|word| !word.contains('"'))
+            .filter_map(|word| word.split_once('='))
+            .collect();
+        let whole = |name: &str| {
+            (parameters.get(name))
+                .and_then(|value| value.parse::<i64>().ok())
+                .filter(|value| *value > 0)
+        };
+        let (Some(area), Some(perimeter)) = (whole("a"), whole("p")) else {
+            return Err(refused(format!(
+                "a diode's device without its area and perimeter, each a whole number above 0: \
+                 {line}"
+            )));
+        };
+        let junction = (
+            in_nanometres(area, 2, pm)?,
+            in_nanometres(perimeter, 1, pm)?,
+        );
+        recorded.insert((given[2].clone(), corner), (junction, terminals(line)));
+    }
+    for line in python_format::splitlines(res_ext) {
+        let Some(given) = device(line) else {
+            continue;
+        };
+        let corner = nm(&given[3], &given[4], um_per_unit)?;
+        if let Some(found) = recorded.get_mut(&(given[2].clone(), corner)) {
+            found.1 = terminals(line);
+        }
+    }
+    type Key = (String, Vec<String>);
+    // Each device's junction and corner.
+    type Found = ((i64, i64), (i64, i64));
+    let mut devices: HashMap<Key, Vec<Found>> = HashMap::new();
+    for ((cell, corner), (junction, nodes)) in recorded {
+        devices
+            .entry((cell, nodes))
+            .or_default()
+            .push((junction, corner));
+    }
+    let mut cards: HashMap<Key, Vec<(f64, f64, String)>> = HashMap::new();
+    for card in spice.cards() {
+        let cell = Card::value(card)?;
+        let Some((area, perimeter)) = cells.get(cell) else {
+            continue;
+        };
+        let parameters = card.parameters();
+        // A parameter's number as the card prints it, the last of a name
+        // given twice; NaN where it gives none.
+        let printed = |name: &str| {
+            (parameters.iter().rev())
+                .find(|(known, _)| known.eq_ignore_ascii_case(name))
+                .and_then(|(_, value)| circuit_cards::number(value, 0).ok())
+                .unwrap_or(f64::NAN)
+        };
+        let mut nodes: Vec<String> = (Card::nodes(card).iter())
+            .map(|node| bare(node).to_string())
+            .collect();
+        nodes.sort();
+        cards.entry((cell.to_string(), nodes)).or_default().push((
+            printed(area),
+            printed(perimeter),
+            Card::name(card)?.to_string(),
+        ));
+    }
+    let mut found = HashMap::new();
+    for (key, mut named) in cards {
+        let mut paired = devices.remove(&key).unwrap_or_default();
+        named.sort_by(|one, other| {
+            (one.0.total_cmp(&other.0))
+                .then(one.1.total_cmp(&other.1))
+                .then_with(|| one.2.cmp(&other.2))
+        });
+        paired.sort_unstable();
+        for ((_, _, name), (junction, _)) in named.into_iter().zip(paired) {
+            found.insert(name, junction);
+        }
+    }
+    Ok(found)
 }
 
 /// The names of the substrate nodes of a .ext file, with and without the
