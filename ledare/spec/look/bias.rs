@@ -141,7 +141,7 @@ impl Reading<'_> {
             (VOLTAGE, false) => join.net_label(std::slice::from_ref(&term.name)),
             // The look's check refuses it first (proposals/names_and_terminals.md,
             // "In a look").
-            (VOLTAGE, true) if term.pin() => {
+            (VOLTAGE, true) if (self.pins)(&term.name) => {
                 return Err(format!(
                     "{}'s capture holds no {}, the voltage at a device's terminal or an instance's pin: it holds the block's nets, each at its named node, and no unit's or pin's",
                     self.named(),

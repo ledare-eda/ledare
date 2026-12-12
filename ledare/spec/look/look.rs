@@ -88,7 +88,7 @@ use spec_format::model::Axis;
 use spec_format::model::{Bench, Look, Spec, measure, query};
 use spec_format::{
     At, Diagnostic, Expanded, Factor, File, Formulas, Inside, MeasurementType, Sources, VOLTAGE,
-    check_look, read_look,
+    check_look_with, read_look,
 };
 use spec_runner::plan::{checked, effective_test};
 
@@ -169,7 +169,15 @@ fn read_checked(
 ) -> Result<(Look, spec_format::LookChecked), Vec<String>> {
     let render = |diagnostics: &[Diagnostic]| rendered(diagnostics, look, bench, spec);
     let read = read_look(look.text).map_err(|errors| render(&errors))?;
-    let found = check_look(&read, &loaded.bench, &loaded.spec, &loaded.schema, sources);
+    let pins = pins_of(schematic_of(loaded));
+    let found = check_look_with(
+        &read,
+        &loaded.bench,
+        &loaded.spec,
+        &loaded.schema,
+        sources,
+        &pins,
+    );
     if !found.diagnostics.is_empty() {
         return Err(render(&found.diagnostics));
     }
@@ -216,6 +224,54 @@ impl Lowered {
             file: &self.file,
         }
     }
+}
+
+/// The schematic of `loaded`'s block under test, on which a look's paths
+/// inside it are walked and classified, or of none its fixture's testbench.
+pub(crate) fn schematic_of(loaded: &Loaded) -> Option<&Package> {
+    loaded.block.schematic.as_option().or_else(|| {
+        loaded
+            .block
+            .dut
+            .as_option()
+            .and_then(|dut| dut.testbench.as_option())
+    })
+}
+
+/// Whether a path inside the block under test, `DUT/M1.d`, names a device's
+/// terminal or an instance's pin of `schematic`, the block's
+/// (`sim_compile_reading::PinsInside`), where a pin's form that it names
+/// nothing by is an extracted block's node, a net's; by the path's syntax
+/// alone where the block has no schematic.
+pub(crate) fn pins_of(schematic: Option<&Package>) -> impl Fn(&str) -> bool + use<> {
+    let inside = schematic.map(sim_compile_reading::PinsInside::new);
+    move |path: &str| match &inside {
+        Some(inside) => inside.names(path),
+        None => spec_format::pin_form(path),
+    }
+}
+
+/// The faults of the walk of the paths of `inside` that `look`'s activities'
+/// queries read, strictly, on `schematic`, as the check walks them
+/// (`walked`): an activity's pool simulates the schematic-level circuit, so
+/// that its tables refuse a body, a diode's other side and a path of the
+/// block's own port as its check does, of what the stored entry publishes.
+pub fn activities_walked(
+    look: &Look,
+    inside: &[Inside],
+    schematic: &Package,
+    pdk: &Pdk,
+) -> Vec<Fault> {
+    let activities: Vec<Inside> = (inside.iter())
+        .filter(|found| {
+            look.queries.iter().any(|asked| {
+                asked.name == found.query
+                    && matches!(asked.source, Some(query::Source::Activity(_)))
+            })
+        })
+        .cloned()
+        .collect();
+    walked(&activities, schematic, pdk, &|_| false).faults
 }
 
 /// The PDK of `loaded`'s block under test.
@@ -266,18 +322,9 @@ pub fn check(
         pool,
     );
     faults.extend(chosen_faults);
-    let schematic = loaded
-        .block
-        .schematic
-        .as_option()
-        .or_else(|| {
-            loaded
-                .block
-                .dut
-                .as_option()
-                .and_then(|dut| dut.testbench.as_option())
-        })
+    let schematic = schematic_of(&loaded)
         .ok_or_else(|| vec!["the block under test has no schematic".to_string()])?;
+    let pins = pins_of(Some(schematic));
     // A query whose pool reads another netlist than the schematic, of a
     // test or one that simulates, after layout or of a block whose
     // children's forms its pool splices in; never an activity's.
@@ -317,6 +364,7 @@ pub fn check(
                 window,
                 |asked, call| searches(&loaded.bench, &lowered.bench, &loaded.types, asked, call),
                 typed,
+                &pins,
             ));
         }
     }
@@ -438,14 +486,14 @@ fn loaded_look(
     spec: Text,
     block: Block,
     sources: Sources,
-) -> Result<(Loaded, Look, Lowered), Vec<String>> {
+) -> Result<(Loaded, Look, Lowered, Vec<Inside>), Vec<String>> {
     let loaded = loaded(bench, spec, block)?;
-    let (read, _) = read_checked(look, bench, spec, &loaded, sources)?;
+    let (read, found) = read_checked(look, bench, spec, &loaded, sources)?;
     let (lowered, faults) = Lowered::of(&read, &loaded.bench, look.path);
     if !faults.is_empty() {
         return Err(rendered_faults(faults, look, bench, spec));
     }
-    Ok((loaded, read, lowered))
+    Ok((loaded, read, lowered, found.inside))
 }
 
 /// The first planning round of a look's own pool, as `<name>_plan` lists
@@ -492,7 +540,7 @@ pub fn plan(
     own: Option<OwnRound>,
     activities: Option<ActivityRound>,
 ) -> Result<String, Vec<String>> {
-    let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources)?;
+    let (loaded, read, lowered, _) = loaded_look(look, bench, spec, block, sources)?;
     let pdk = pdk_of(&loaded)?;
     let (selected, mut faults) = calls::chosen_calls(
         &read,
@@ -594,7 +642,7 @@ pub unsafe fn write_tables(
     given: &tables::Given,
     out: &Path,
 ) -> Result<(), Vec<String>> {
-    let (loaded, read, lowered) = loaded_look(look, bench, spec, block, sources)?;
+    let (loaded, read, lowered, inside) = loaded_look(look, bench, spec, block, sources)?;
     let pdk = pdk_of(&loaded)?;
     let (selected, mut faults) = calls::chosen_calls(
         &read,
@@ -603,6 +651,11 @@ pub unsafe fn write_tables(
         sources.postlayout,
         given.pool,
     );
+    // Its activities' paths, refused as the check refuses them, whatever the
+    // stored entry publishes of them.
+    if let Some(schematic) = schematic_of(&loaded) {
+        faults.extend(activities_walked(&read, &inside, schematic, pdk));
+    }
     // What the electromigration pool published of its entries, which an
     // activity's query's calls are chosen of.
     let entries: Option<ElectromigrationEntries> = match &electromigration {

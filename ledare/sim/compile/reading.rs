@@ -459,6 +459,58 @@ where
         .is_some_and(|module| module.ports.iter().any(|port| port.name == pin))
 }
 
+/// A block's schematic placed as the one element of a testbench of it
+/// alone, by which a path inside the block, as a look or a probe writes
+/// one, its first part the block's element, `DUT/M1.d`, is told a device's
+/// terminal or an instance's pin of the schematic (`names_pin`) from a net's
+/// path: the classification of a pin's form by the schematic, so that an
+/// extracted block's node of a pin's form, `DUT/XX1.mid`, which the
+/// schematic names nothing by, is a net's (proposals/names_and_terminals.md,
+/// "In a look"). It is placed once, as a look classifies each term of each
+/// call by it.
+pub struct PinsInside {
+    placed: Package,
+}
+
+/// The name of the element that a [`PinsInside`] places the block as, which
+/// a path's own first part stands for.
+const ELEMENT: &str = "DUT";
+
+impl PinsInside {
+    /// `schematic`, a block's, placed.
+    pub fn new(schematic: &Package) -> Self {
+        let mut placed = schematic.clone();
+        let mut name = "look".to_string();
+        while placed.modules.iter().any(|found| found.name == name) {
+            name.push('_');
+        }
+        placed.modules.push(Module {
+            name: name.clone(),
+            body: Some(module::Body::Netlist(Box::new(Netlist {
+                instances: vec![circuit_rust_proto::ledare::Instance {
+                    name: ELEMENT.to_string(),
+                    module: schematic.top.clone(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }))),
+            ..Default::default()
+        });
+        placed.top = name;
+        Self { placed }
+    }
+
+    /// Whether `path`, whatever its first part, the block's element, names
+    /// a device's terminal or an instance's pin of the schematic; a path of
+    /// no instance, `M1.g`, names none.
+    pub fn names(&self, path: &str) -> bool {
+        let Some((_, rest)) = path.split_once('/') else {
+            return false;
+        };
+        names_pin(&self.placed, |_| None, &format!("{ELEMENT}/{rest}"))
+    }
+}
+
 /// Where a path's instances, `instances`, reach from `package`'s top, a
 /// testbench as it is written: the modules on the path as it is written,
 /// the modules that the module reached is among, a schematic's where the

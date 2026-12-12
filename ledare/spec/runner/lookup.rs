@@ -210,11 +210,41 @@ pub fn records<'f>(fixture: &'f compile::Fixture, module: &str) -> Option<Record
 
 /// Builds a [`protocol::FixtureView`] for `fixture` with every probe in
 /// `probes` resolved (deduplicated and sorted by `path`), a device's
-/// terminal's or an instance's pin's as a reading ([`reading_probe`]).
+/// terminal's or an instance's pin's as a reading ([`reading_probe`]), of a
+/// diode's either side, as no PDK says which is its diffusion's.
 pub fn fixture_view(
     fixture: &compile::Fixture,
     probes: &[String],
 ) -> Result<protocol::FixtureView, String> {
+    fixture_view_sided(fixture, probes, |_| Ok(None))
+}
+
+/// [`fixture_view`], of `pdk`'s diode classes, where it is given one: a
+/// reading of a diode's terminal is of its diffusion's side alone, as the
+/// runner's planning and the compile program refuse its other side
+/// (`sim_compile_reading::diode_side`).
+pub fn fixture_view_of(
+    fixture: &compile::Fixture,
+    probes: &[String],
+    pdk: Option<&pdk_rust_proto::ledare::Pdk>,
+) -> Result<protocol::FixtureView, String> {
+    match pdk {
+        Some(pdk) => fixture_view_sided(fixture, probes, |cell| {
+            sim_compile_reading::diode_side(pdk, cell)
+        }),
+        None => fixture_view(fixture, probes),
+    }
+}
+
+/// [`fixture_view`], a reading's diode's side that is read given by `side`.
+fn fixture_view_sided<S>(
+    fixture: &compile::Fixture,
+    probes: &[String],
+    side: S,
+) -> Result<protocol::FixtureView, String>
+where
+    S: Fn(&str) -> Result<Option<DiodeSide>, String> + Copy,
+{
     let mut view = base_fixture_view(fixture)?;
     if probes.is_empty() {
         return Ok(view);
@@ -227,12 +257,10 @@ pub fn fixture_view(
     let unique: BTreeSet<&str> = probes.iter().map(String::as_str).collect();
     view.probes.reserve(unique.len());
     for probe in unique {
-        // A device's terminal or an instance's pin, of a diode's either
-        // side: the deck compiler refuses its other side by the PDK's
-        // diode classes, which this view isn't given.
+        // A device's terminal or an instance's pin, of a diode's side that
+        // `side` gives.
         if reads_pin(probe) {
-            view.probes
-                .push(reading_probe(fixture, probe, |_| Ok(None))?);
+            view.probes.push(reading_probe(fixture, probe, side)?);
             continue;
         }
         let found = probed_with(package, probe, |module| {

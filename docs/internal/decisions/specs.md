@@ -2609,13 +2609,16 @@ part is a pin's form, `DUT/R1.b` or `DUT/X1.out`, a device's terminal or an
 instance's pin, whose voltage its simulations read where it is named, the view
 marking it a reading (`FixtureView.Probe.reading`), which the runner walks by
 the reading's walk before any type runs (`reading_probe`, lookup.rs, of the
-PDK's diodes' sides in planning) and the type's program carries among its
-simulation's readings (`Simulation.readings`; netlists_and_simulation.md, "A
-voltage at a device's terminal or an instance's pin is a reading of weighted
-nodes, ..."), so that `DUT/R1.b` is R1's terminal `b`, whatever net a schematic
-names `R1.b` (proposals/names_and_terminals.md, step 5, "Only what an author
-writes is read so"). A type gives its figure by its path inside its instance,
-`tail` of `DUT/tail`, `R1.b` of `DUT/R1.b` and `X1/mid` of `DUT/X1/mid`
+PDK's diodes' sides in planning, and of the framework's Python `fixture_view`,
+decode.py, by `fixture_view_of`, of the PDK that it is given, as `testing` and
+`measured` give it theirs, so that a unit test's view refuses a diode's other
+side as the planning does) and the type's program carries among its simulation's
+readings (`Simulation.readings`; netlists_and_simulation.md, "A voltage at a
+device's terminal or an instance's pin is a reading of weighted nodes, ..."), so
+that `DUT/R1.b` is R1's terminal `b`, whatever net a schematic names `R1.b`
+(proposals/names_and_terminals.md, step 5, "Only what an author writes is read
+so"). A type gives its figure by its path inside its instance, `tail` of
+`DUT/tail`, `R1.b` of `DUT/R1.b` and `X1/mid` of `DUT/X1/mid`
 (`ProbedNet.name`), beside the nets' figures of its kind, as OperatingPoint's
 voltages and InputRecovery's `least` and `greatest`, so that a figure keeps the
 name that a bench gave it, the same before layout and after it, two of one name
@@ -4342,15 +4345,18 @@ a file's `"..."` string, which says each character exactly, would not format).
 **A role is a field of a type's parameters whose message the checker recognizes
 by its full name, `ledare.Net`, a named net of the fixture (declared by a `wire`
 or `label`), `ledare.Source`, a voltage source of the fixture, and
-`ledare.Probe`, a net inside the fixture's block under test by its path,
-`DUT/tail`, in `ROLES` (roles.rs), the one place that says what each binds to;
-the measurement API defines the messages, in `ledare/spec/measurements`, and a
-type's parameters import them.** An instance binds a singular role by a string
-and a repeated one by a list of strings, and every singular role is required. A
-type's description, which `ledare_measurement` makes, names its roles too, each
-with its field, its reference and whether it is repeated, and the schema refuses
-a description whose roles aren't its parameters' role fields. The format's tests
-and the OTA's read the types' descriptions, `<name>_description`, which
+`ledare.Probe`, a net, a device's terminal or an instance's pin inside the
+fixture's block under test, by its path, `DUT/tail`, `DUT/M1.g` or `DUT/X1.out`,
+a terminal's or a pin's voltage read where it is named
+(proposals/names_and_terminals.md, Decided 13), in `ROLES` (roles.rs), the one
+place that says what each binds to; the measurement API defines the messages, in
+`ledare/spec/measurements`, and a type's parameters import them.** An instance
+binds a singular role by a string and a repeated one by a list of strings, and
+every singular role is required. A type's description, which
+`ledare_measurement` makes, names its roles too, each with its field, its
+reference and whether it is repeated, and the schema refuses a description whose
+roles aren't its parameters' role fields. The format's tests and the OTA's read
+the types' descriptions, `<name>_description`, which
 `MeasurementType::from_description` reads by the description's field numbers, as
 no crate of protocol.proto is built, which imports the simulator's protos. A
 result's map whose name is a repeated role's of the type's parameters is keyed
@@ -7222,31 +7228,42 @@ postlayout look's node keeps its spelling"). The look's check walks a pin's form
 that the schematic names by the reading's walk on the schematic, refusing a body
 and a diode's other side of every query, and one that it names not as a net's
 path, which a query of another netlist leaves to the tables and any other
-refuses in the reading's words (look.rs, `walked`); the format's check refuses a
-pin's form of a query of a test's bias point or the look's own, whose capture
-holds the block's nets, each at its named node, and no unit's or pin's, saying
-to read the net by its name or the query's analyses (look_check.rs), and the
-capture's reader refuses it too (bias.rs). The check of the pool's first round
-holds a term among each simulation's probes, saves and readings, listing its
-readings beside its probes where it reads none (round.rs); the tables find a
-reading by its binding (`stages::Labels::reading`) and read it as the
-framework's `Result.v` does, each node's rows times its weight, summed from the
-first that has a vector, each part of an AC plot apart, a node of the
-testbench's ground 0 V with its weight and a reading of the ground alone zeros,
-and a net's path or a saved node by its save's binding (terms.rs, tables.rs);
-`<name>_plan` lists each simulation's readings. A test's query reads one where
-the type's simulation reads it, its probe of the path, and is refused otherwise
-in the words of a net that the type doesn't save, saying to `simulate` it. Its
-tests: lowered_tests.rs, the runner's plan tests (tests.rs), and the look's
-tables_tests.rs, calls_tests.rs, activities_tests.rs and tests.rs, and the
-format's look_tests.rs; ledare/tests/look_test's `nand2`, whose activity's
-queries read MNA's drain and MNB's source, on `mid`, the net's vector to the
-bit, and MNA's source, on the ground, 0 V, of a transient and of a capture
-(`activity_test`); framework_tests/private/looks's `grounded`, whose query of
-Buffer's activity reads the first inverter's output and the second's input, on
-mid, mid's vector to the bit, and the first's `vss`, a child's pin on the
-ground, 0 V (`grounded_test`); and framework_tests/private/looks's `read` and
-`read_extracted`, the resistor preamplifier's `recovery` read at its tail
+refuses in the reading's words (look.rs, `walked`); the tables of an activity's
+query walk its paths so too, strictly, as its pool simulates the schematic's
+circuit, so that they refuse what the check refuses whatever the stored entry
+publishes (look.rs, `activities_walked`). Which path names a device's terminal
+or an instance's pin the look's program tells by the block's schematic
+(`sim_compile_reading::names_pin_inside`, look.rs `pin_of`), and the runner's
+`check` alike, the format's check, which has no schematic, by the form alone
+(`spec_format::pin_form`); of the schematic's, the format's check refuses one of
+a query of a test's bias point or the look's own, whose capture holds the
+block's nets, each at its named node, and no unit's or pin's, saying to read the
+net by its name or the query's analyses (`check_look_with`, look_check.rs), and
+the capture's reader refuses it too (bias.rs), where an extracted block's node
+of a pin's form that the schematic names nothing by, `DUT/XX1.mid`, is a net
+that the capture holds. The check of the pool's first round holds a term that
+the schematic names a terminal or a pin by among each simulation's readings
+alone, and any other among its probes, saves and readings, listing its readings
+beside its probes where it reads none (round.rs); the tables read the one by its
+reading's binding alone (`stages::Labels::reading`), never a probe's or a save's
+of a net that the circuit names so, as a net named `M1.d` beside M1's drain is,
+and read it as the framework's `Result.v` does, each node's rows times its
+weight, summed from the first that has a vector, each part of an AC plot apart,
+a node of the testbench's ground 0 V with its weight and a reading of the ground
+alone zeros, and the other, a net's path or a saved node, by its save's binding
+(terms.rs, tables.rs); `<name>_plan` lists each simulation's readings. A test's
+query reads one where the type's simulation reads it, its probe of the path, and
+is refused otherwise in the words of a net that the type doesn't save, saying to
+`simulate` it. Its tests: lowered_tests.rs, the runner's plan tests (tests.rs),
+and the look's tables_tests.rs, calls_tests.rs, activities_tests.rs and
+tests.rs, and the format's look_tests.rs; ledare/tests/look_test's `nand2`,
+whose activity's queries read MNA's drain and MNB's source, on `mid`, the net's
+vector to the bit, and MNA's source, on the ground, 0 V, of a transient and of a
+capture (`activity_test`); framework_tests/private/looks's `grounded`, whose
+query of Buffer's activity reads the first inverter's output and the second's
+input, on mid, mid's vector to the bit, and the first's `vss`, a child's pin on
+the ground, 0 V (`grounded_test`); and framework_tests/private/looks's `read`
+and `read_extracted`, the resistor preamplifier's `recovery` read at its tail
 source's drain and gate, and metered at its drain, whose meter carries the nodes
 that the drain's reading reads up to the testbench, its net's vector to the bit
 before layout, and after it its 16 fingers' mean, 3.8 mV from the tail's named
@@ -7259,7 +7276,13 @@ fixture that a call simulates, before layout or after); a pin's form always a
 reading (an extracted block's node of a pin's form, `XX1.mid`, which a look
 after layout names by its name there, would be refused); the bias point read at
 a terminal (its capture holds the block's nets at their named nodes, and no
-unit's or pin's node).
+unit's or pin's node); a pin's form told by its syntax alone in the tables and
+the round's check (a net named `M1.d` beside M1's drain, which a type probes or
+a look saves, would answer a query of the drain with the net's vector, and an
+extracted node of a pin's form, `DUT/XX1.mid`, be refused of the bias point); an
+activity's tables trusting what the stored entry publishes (an activity's query
+of a body or a port's path, which `<name>_check` refuses, would read whatever
+the entry gives where the tables are built without the check).
 
 **An activity's query reads the block's electromigration pool through what its
 first round publishes of its entries (`SimulationsInfo.entries`,

@@ -758,7 +758,10 @@ analysis = testing.analysis_result(
     sweep=[0.0, 1e-9, 2e-9],
     voltages={"out": [0.0, 0.9, 1.8]},
     currents={"VDD": [-1e-3, -2e-3, -1e-3]},
-    probes={("DUT", "R1.b"): [0.0, 0.45, 0.9]},  # (*inside, net); net may hold dots
+    probes={("DUT", "mid"): [0.0, 0.45, 0.9]},  # (*inside, net)
+    # The voltage at R1's terminal b, the nodes that it reads with their
+    # weights, keyed as a probe is: (*inside, part.pin).
+    readings={("DUT", "R1.b"): [([0.0, 0.45, 0.9], 1.0)]},
 )
 sim_results = [protocol_pb2.SimulationResult(analyses=[analysis])]
 
@@ -776,9 +779,14 @@ response = testing.call(
         parameters=protocol.pack(parameters),
         extract=protocol_pb2.Extract(results=sim_results),
     ),
-    probes=("DUT/R1.b",),
+    probes=("DUT/mid", "DUT/R1.b"),
 )
 ```
+
+A probe of a net is a path whose leaf is an identifier, `DUT/mid`; a probe whose
+leaf is a pin's form, `DUT/R1.b`, is the voltage at that device's terminal or
+instance's pin, which `testing.call` resolves as a reading, so its synthetic
+values go in `readings=`, not in `probes=`.
 
 A synthetic plot names its vectors as a solve program names a simulated one, by
 Ledare's labels (version 3 of the Arrow plot format): the plot is named by its

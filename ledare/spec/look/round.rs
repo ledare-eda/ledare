@@ -110,7 +110,11 @@ pub fn kept(named: &[String], name: Option<&str>) -> bool {
 /// call's condition as `window` gives it, and its columns, typed alone of
 /// complex vectors or of real ones at a call's condition as simulated, as
 /// `typed` types them. Of a query of the bias point, none of an analysis's
-/// rules, as it reads no analysis's plot.
+/// rules, as it reads no analysis's plot. A term that `pins` says names a
+/// device's terminal or an instance's pin of the block's schematic is a
+/// reading of the simulation's alone, never a probe's or a save's of a net
+/// of that name (proposals/names_and_terminals.md, "In a look").
+#[allow(clippy::too_many_arguments)]
 pub fn held<'c, 'l: 'c>(
     look: &Look,
     chosen: impl IntoIterator<Item = &'c Chosen<'l>>,
@@ -118,6 +122,7 @@ pub fn held<'c, 'l: 'c>(
     window: impl Fn(&Query, &Condition) -> Result<Option<Window>, String>,
     searches: impl Fn(&Chosen, &Call) -> bool,
     typed: impl Fn(&Columns, &Condition, bool) -> Result<(), String>,
+    pins: &dyn Fn(&str) -> bool,
 ) -> Vec<Fault> {
     let mut faults = Vec::new();
     for asked in chosen {
@@ -204,12 +209,17 @@ pub fn held<'c, 'l: 'c>(
                     }
                     // A probe of its type's, a look's save beside them, or
                     // a reading of a device's terminal or an instance's pin,
-                    // its type's or a look's
+                    // its type's or a look's, which a terminal or a pin that
+                    // the schematic names is alone
                     // (proposals/names_and_terminals.md, "In a look").
-                    if !simulation.probes.contains(&term.name)
-                        && !simulation.saves.contains(&term.name)
-                        && !simulation.readings.contains(&term.name)
-                    {
+                    let read = if pins(&term.name) {
+                        simulation.readings.contains(&term.name)
+                    } else {
+                        simulation.probes.contains(&term.name)
+                            || simulation.saves.contains(&term.name)
+                            || simulation.readings.contains(&term.name)
+                    };
+                    if !read {
                         let read: Vec<&str> = simulation
                             .probes
                             .iter()
@@ -223,10 +233,15 @@ pub fn held<'c, 'l: 'c>(
                         };
                         // A test's query reads only what its type saves.
                         let save = unsaved(asked.own);
+                        let what = if pins(&term.name) {
+                            ", the voltage at a device's terminal or an instance's pin, which its simulation doesn't read, and which no probe or save of a net of that name is"
+                        } else {
+                            ""
+                        };
                         fault(
                             term.column(),
                             format!(
-                                "call {}'s simulation {position} of stage 0 saves no {}: its type probes {probes}; {save}",
+                                "call {}'s simulation {position} of stage 0 saves no {}{what}: its type probes {probes}; {save}",
                                 call.id,
                                 term.column()
                             ),

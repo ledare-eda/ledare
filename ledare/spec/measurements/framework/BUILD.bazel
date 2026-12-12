@@ -30,6 +30,9 @@ pyo3_module(
     deps = [
         "//ledare:build_decode_rust",
         "//ledare/circuit:circuit_rust_proto",
+        # A PDK's diode classes, which a fixture's view reads a diode's side
+        # of (`fixture_view`).
+        "//ledare/pdk:pdk_rust_proto",
         "//ledare/sim:driver",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/waveforms:reader",

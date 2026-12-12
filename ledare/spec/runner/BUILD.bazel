@@ -143,6 +143,9 @@ rust_library(
         "//ledare/sim/compile:broken",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:probed",
+        # A PDK's diode classes, which say which side of a diode a reading
+        # reads (`lookup::fixture_view_of`).
+        "//ledare/pdk:pdk_rust_proto",
         "//ledare/sim/compile:reading",
         "//ledare/sim/compile:session_buffa_proto",
         "//ledare/sim/names:label",
@@ -374,6 +377,9 @@ rust_binary(
         ":preparation_rust_proto",
         ":runner",
         "//ledare:build_decode_rust",
+        # Whether a look's pin's form names a terminal or a pin of the
+        # block's schematic (`check_look_with`).
+        "//ledare/sim/compile:reading",
         "//ledare/spec:reports_rust",
         "//ledare/spec/format",
         "@crates//:buffa",

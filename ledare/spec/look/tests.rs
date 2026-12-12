@@ -7,14 +7,15 @@
 //! them on a PDK; and the paths inside the block that a look's columns
 //! read, walked on its schematic.
 
+use buffa::EnumValue;
 use circuit_rust_proto::ledare::{
-    Connection, Device, Instance, Module, Mosfet, Netlist, Package, Port, device, module,
+    Connection, Device, Instance, Module, Mosfet, Netlist, Package, PdkDiode, Port, device, module,
 };
-use pdk_rust_proto::ledare::{DeviceClass, Pdk};
+use pdk_rust_proto::ledare::{DeviceClass, DiodeClass, Pdk, diode_class};
 use quantity_rust_proto::ledare::Quantity;
 use spec_format::{Formulas, Inside, read_look, read_spec};
 
-use crate::{Fault, Pool, chosen, walked};
+use crate::{Fault, Pool, activities_walked, chosen, walked};
 
 /// A schematic of a stage whose top places an instance, `X1`, of a module
 /// of its own: each its nets, its ports and a MOSFET.
@@ -164,6 +165,57 @@ fn a_net_that_another_netlist_has_is_left_to_the_tables() {
         [
             "v(\"DUT/y.t1\") of query q isn't of the block's schematic, and is left to the look's tables, which read the netlist that its pool simulates: probe 'DUT/y.t1': stage has no instance 'y.t1' or net 'y.t1'",
             "v(\"DUT/X1/n1.t3\") of query q isn't of the block's schematic, and is left to the look's tables, which read the netlist that its pool simulates: probe 'DUT/X1/n1.t3': inner has no instance 'n1.t3' or net 'n1.t3'",
+        ]
+    );
+}
+
+/// An activity's tables refuse what its check refuses of its paths, whatever
+/// the stored entry publishes, which is both sides of a diode and a port's
+/// net: a diode's other side, an N+ diode's anode on the substrate, and a
+/// path of the block's own port, `DUT/vss`, which is the fixture's net; and
+/// they walk an activity's paths alone, a test's query's being the check's.
+#[test]
+fn an_activitys_tables_refuse_what_its_check_refuses() {
+    let mut schematic = schematic();
+    let Some(module::Body::Netlist(stage)) = &mut schematic.modules[0].body else {
+        panic!("a netlist");
+    };
+    stage.devices.push(Device {
+        name: "D1".to_string(),
+        kind: Some(device::Kind::PdkDiode(Box::new(PdkDiode {
+            a: "vss".to_string(),
+            c: "mid".to_string(),
+            cell: "ndiode".to_string(),
+            ..Default::default()
+        }))),
+        ..Default::default()
+    });
+    let mut pdk = pdk();
+    pdk.diode_classes.push(DiodeClass {
+        cell: "ndiode".to_string(),
+        junction: EnumValue::Known(diode_class::Junction::N_IN_SUBSTRATE),
+        ..Default::default()
+    });
+    let look = read_look(
+        "look(queries = {\"q\": query(activity = \"cycling\"), \"t\": query(test = \"plain\")})\n",
+    )
+    .expect("the look reads");
+    let of = |query: &str, path: &str| Inside {
+        query: query.to_string(),
+        ..inside("v", path)
+    };
+    let found = [
+        of("q", "D1.c"),
+        of("q", "D1.a"),
+        of("q", "vss"),
+        of("q", "mid"),
+        of("t", "tail"),
+    ];
+    assert_eq!(
+        messages(activities_walked(&look, &found, &schematic, &pdk)),
+        [
+            "v(\"DUT/D1.a\") is refused: reading 'DUT/D1.a': 'a' is an N+ diode's anode, the substrate, which devices share, and no device's own terminal, so no voltage is read at it; its net is read by its name",
+            "v(\"DUT/vss\") names nothing of the block's schematic: probe 'DUT/vss': 'vss' is a port of stage; probe the net that it is connected to",
         ]
     );
 }

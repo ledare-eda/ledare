@@ -462,7 +462,14 @@ fn two_rc(arguments: &BTreeMap<String, Vec<String>>, pdk: &str) {
             );
         } else {
             // The ground's share reads 0 V, and the rest the drop along its
-            // wiring.
+            // wiring: at least one node of each, so that the case holds a
+            // pin that is partly on the ground.
+            let grounded = read.terms.iter().filter(|(node, _)| node.is_none()).count();
+            assert!(
+                grounded >= 1 && grounded < read.terms.len(),
+                "{pdk}: {leaf} has {grounded} of {} nodes on the ground",
+                read.terms.len()
+            );
             assert!(read.value.abs() < 1e-3, "{pdk}: {leaf} at {} V", read.value);
         }
     }

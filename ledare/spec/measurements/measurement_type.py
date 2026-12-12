@@ -223,10 +223,12 @@ class Source:
 
 @dataclass(frozen=True)
 class ProbedNet:
-    """A net inside the block under test that a `ledare.Probe` role binds
-    (`Fixture.probe`): the instances that hold it, outermost first, and its
-    name inside the innermost, by which a result reads it
-    (`Result.v(net, inside=inside)`)."""
+    """Where a voltage is read inside the block under test that a
+    `ledare.Probe` role binds (`Fixture.probe`), a net, or a device's
+    terminal or an instance's pin, which a simulation reads where it is
+    named (`Fixture.readings`): the instances that hold it, outermost first,
+    and its name inside the innermost, a net's, `mid`, or a pin's form,
+    `M1.g`, by which a result reads it (`Result.v(net, inside=inside)`)."""
 
     inside: tuple[str, ...]
     net: str
@@ -312,9 +314,10 @@ class Fixture:
         return found
 
     def probe(self, role: roles_pb2.Probe) -> ProbedNet:
-        """The resolved net inside an instance of the testbench that `role`
-        names by its path, `DUT/tail`. Raises RoleError where the path is
-        not of an instance and a net inside it or wasn't resolved into the
+        """The resolved net, device's terminal or instance's pin inside an
+        instance of the testbench that `role` names by its path, `DUT/tail`
+        or `DUT/M1.g`. Raises RoleError where the path is not of an
+        instance and what is inside it or wasn't resolved into the
         fixture's view."""
         if "/" not in role.name:
             raise RoleError(

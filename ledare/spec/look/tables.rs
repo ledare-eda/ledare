@@ -587,6 +587,9 @@ fn query_rows<'c>(
         look_file: given.look_file,
         pdk,
     };
+    // A terminal's or a pin's path by the block's schematic, against a net's.
+    let classified = crate::pins_of(crate::schematic_of(loaded));
+    let pins: &dyn Fn(&str) -> bool = &classified;
     let mut calls = Vec::new();
     let mut figures = Vec::new();
     let mut plots = Vec::new();
@@ -685,6 +688,7 @@ fn query_rows<'c>(
                     columns: &columns,
                     context: &context,
                     window,
+                    pins,
                 };
                 let (row, listed) = read
                     .capture(stored, files, &mut named, name, &dut)
@@ -722,6 +726,7 @@ fn query_rows<'c>(
                 columns: &columns,
                 context: &context,
                 window,
+                pins,
             };
             plots.extend(
                 read.plots(stored, files, &mut named, name)
@@ -800,6 +805,10 @@ struct Reading<'r> {
     /// What the columns read beside the plot's vectors.
     context: &'r dyn Evaluate,
     window: Option<Window>,
+    /// Whether a path inside the block names a device's terminal or an
+    /// instance's pin of the block's schematic (`crate::pins_of`), which is
+    /// read by the simulation's reading of it alone.
+    pins: &'r dyn Fn(&str) -> bool,
 }
 
 impl Reading<'_> {
@@ -1319,22 +1328,25 @@ impl<'r> Reading<'r> {
     /// saves none.
     fn label<'l>(&self, term: &Term, labels: &'l Labels) -> Result<Option<Labelled<'l>>, String> {
         let Some(entry) = self.entry else {
-            return term.labels(labels).map(Some).map_err(|why| {
-                // Of a net inside the block, or a device's terminal, what
-                // the look can do of it, in any stage, as the check says it
-                // of the first.
-                let save = match (term.inside(), term.word == spec_format::CURRENT) {
-                    (true, true) => format!("; {}", unmetered(self.own)),
-                    (true, false) => format!("; {}", unsaved(self.own)),
-                    (false, _) => String::new(),
-                };
-                format!(
-                    "{} saves no {}: {why}; its type probes {}{save}",
-                    self.named(),
-                    term.column(),
-                    probes(self.simulated)
-                )
-            });
+            return term
+                .labels(labels, (self.pins)(&term.name))
+                .map(Some)
+                .map_err(|why| {
+                    // Of a net inside the block, or a device's terminal, what
+                    // the look can do of it, in any stage, as the check says it
+                    // of the first.
+                    let save = match (term.inside(), term.word == spec_format::CURRENT) {
+                        (true, true) => format!("; {}", unmetered(self.own)),
+                        (true, false) => format!("; {}", unsaved(self.own)),
+                        (false, _) => String::new(),
+                    };
+                    format!(
+                        "{} saves no {}: {why}; its type probes {}{save}",
+                        self.named(),
+                        term.column(),
+                        probes(self.simulated)
+                    )
+                });
         };
         let found = if term.inside() {
             match published(entry, term) {

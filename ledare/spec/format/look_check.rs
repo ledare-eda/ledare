@@ -116,13 +116,40 @@ enum Kind {
 }
 
 /// Checks `look` against `bench` and `spec`, the block's, which `schema`
-/// checks, and against `sources`, its target's.
+/// checks, and against `sources`, its target's, a pin's form told from a
+/// net's path by its syntax alone (`pin_form`).
 pub fn check_look(
     look: &Look,
     bench: &Bench,
     spec: &Spec,
     schema: &Schema,
     sources: Sources,
+) -> LookChecked {
+    check_look_with(look, bench, spec, schema, sources, &pin_form)
+}
+
+/// Whether `path`, a path inside the block under test, `DUT/M1.d`, has a
+/// pin's form for its leaf, a device's terminal's or an instance's pin's,
+/// by its syntax alone, where a net's is an identifier.
+pub fn pin_form(path: &str) -> bool {
+    path.rsplit('/')
+        .next()
+        .is_some_and(|last| last.contains('.'))
+}
+
+/// `check_look`, of `pins`, which says whether a path inside the block under
+/// test names a device's terminal or an instance's pin of the block's
+/// schematic, by which a query of the bias point is refused the voltage at
+/// one, where an extracted block's node of a pin's form, which the
+/// schematic names nothing by, is a net's that the capture holds
+/// (proposals/names_and_terminals.md, "In a look").
+pub fn check_look_with(
+    look: &Look,
+    bench: &Bench,
+    spec: &Spec,
+    schema: &Schema,
+    sources: Sources,
+    pins: &dyn Fn(&str) -> bool,
 ) -> LookChecked {
     let mut checker = Checker {
         diagnostics: structure::look(look),
@@ -141,7 +168,7 @@ pub fn check_look(
     checker.sources(look, sources);
     let mut inside = Vec::new();
     for asked in &look.queries {
-        checker.query(look, asked, bench, spec, &fixtures, &mut inside);
+        checker.query(look, asked, bench, spec, &fixtures, &mut inside, pins);
         checker.query_columns(look, asked, &column_formulas);
     }
     checker.unused(File::Look, &look.formulas, &read_in_look(look));
@@ -311,7 +338,10 @@ impl Checker<'_> {
 
     /// `asked`'s names, conditions, columns and window, of `look`, against
     /// `bench`, `spec` and `fixtures`, the bench's fixtures' facts; each path
-    /// inside the block that a column reads added to `inside`.
+    /// inside the block that a column reads added to `inside`; a path that
+    /// `pins` says names a device's terminal or an instance's pin refused
+    /// its voltage of a bias point.
+    #[allow(clippy::too_many_arguments)]
     fn query(
         &mut self,
         look: &Look,
@@ -320,6 +350,7 @@ impl Checker<'_> {
         spec: &Spec,
         fixtures: &BTreeMap<String, FixtureFacts>,
         inside: &mut Vec<Inside>,
+        pins: &dyn Fn(&str) -> bool,
     ) {
         let file = File::Look;
         let name = &asked.name;
@@ -526,7 +557,7 @@ impl Checker<'_> {
             // hold; an activity's capture holds the net that it is on, as
             // its stored entry publishes it (proposals/names_and_terminals.md,
             // "In a look").
-            if word == VOLTAGE && terminal && asked.keep_bias_point && kind != Kind::Activity {
+            if word == VOLTAGE && pins(&term) && asked.keep_bias_point && kind != Kind::Activity {
                 self.error(
                     file,
                     place,

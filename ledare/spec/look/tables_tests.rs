@@ -271,10 +271,22 @@ fn read_of(
 
 /// `read_of`, of `stored`, a pool's stored plots and their directory.
 fn read_stored(
+    stored: (Stored, std::path::PathBuf),
+    columns: &[&str],
+    window: Option<Window>,
+    own: bool,
+) -> Result<Vec<Row>, String> {
+    read_classified(stored, columns, window, own, &spec_format::pin_form)
+}
+
+/// `read_stored`, a terminal's or a pin's path told from a net's by `pins`,
+/// as the block's schematic tells it.
+fn read_classified(
     (stored, root): (Stored, std::path::PathBuf),
     columns: &[&str],
     window: Option<Window>,
     own: bool,
+    pins: &dyn Fn(&str) -> bool,
 ) -> Result<Vec<Row>, String> {
     let simulated = stored.stages.simulated(0, 0).expect("the simulation");
     let call = call();
@@ -290,6 +302,7 @@ fn read_stored(
         columns: &columns,
         context: &Plain,
         window,
+        pins,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -408,6 +421,62 @@ fn stored_reading(name: &str) -> (Stored, std::path::PathBuf) {
     )
 }
 
+/// The stored plots of one call whose type probes a net named as M1's drain,
+/// `DUT/M1.d`, as the StrongARM has one, through the raw compile interface:
+/// its transient holds the net's vector, each time's fifth.
+fn stored_net_named_as_a_terminal(name: &str) -> (Stored, std::path::PathBuf) {
+    let times = [0.0, 1e-9, 2e-9, 3e-9, 4e-9];
+    let nets: Vec<f64> = times.iter().map(|time| time / 5.0).collect();
+    let root = scratch(name);
+    let mut pool = Pool::new(&root);
+    pool.stage(
+        simulations(&[("t/0/m/0", fixture(), simulation(&[tran()], &["DUT/M1.d"]))]),
+        vec![Session::of(vec![Plot::real(
+            "tran",
+            &[("time", &times), ("v(DUT/M1.d)", &nets)],
+        )])],
+    );
+    (
+        Stored {
+            invocations: BTreeMap::new(),
+            stages: pool.stages(),
+            extracted: BTreeMap::new(),
+        },
+        root,
+    )
+}
+
+/// A query of a device's terminal that the block's schematic names is read
+/// of the simulation's reading of it alone, never of a net of its name that
+/// the type probes, which the tables refuse; of a pin's form that the
+/// schematic names nothing by, an extracted block's node, the net's vector
+/// is read (proposals/names_and_terminals.md, "In a look").
+#[test]
+fn a_terminal_is_read_of_its_reading_never_of_a_net_of_its_name() {
+    let refused = read_classified(
+        stored_net_named_as_a_terminal("net_as_terminal"),
+        &["v(\"DUT/M1.d\")"],
+        None,
+        false,
+        &|path: &str| path == "DUT/M1.d",
+    )
+    .unwrap_err();
+    assert!(
+        refused.starts_with("call t/0/m/0's simulation 0 of stage 0 saves no v(DUT/M1.d): "),
+        "{refused}"
+    );
+    assert_eq!(
+        read_classified(
+            stored_net_named_as_a_terminal("net_as_net"),
+            &["v(\"DUT/M1.d\")"],
+            None,
+            false,
+            &|_| false,
+        ),
+        Ok(vec![("tran", 5, Some("plots/0.arrow".to_string()))])
+    );
+}
+
 /// The voltage at a device's terminal that a simulation reads is read by
 /// its reading's binding, the weighted sum of its nodes' vectors, a node of
 /// the testbench's ground 0 V with its weight, a bare term's and a computed
@@ -519,6 +588,7 @@ fn a_plots_table_is_its_axis_and_its_columns_within_the_window() {
         columns: &columns,
         context: &Plain,
         window: None,
+        pins: &spec_format::pin_form,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -659,6 +729,7 @@ fn capture_of(
         columns: &columns,
         context: &Plain,
         window: seconds(0.0, 1.0),
+        pins: &spec_format::pin_form,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -1031,6 +1102,7 @@ fn activity_read<T>(
         columns: &columns,
         context: &Plain,
         window: None,
+        pins: &spec_format::pin_form,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -1200,6 +1272,7 @@ fn a_plots_row_holds_the_name_that_its_type_gave_its_simulation() {
             columns: &columns,
             context: &Plain,
             window: None,
+            pins: &spec_format::pin_form,
         };
         rows.extend(
             reading
@@ -1250,6 +1323,7 @@ fn tables_of(
         columns: &columns,
         context: &Plain,
         window,
+        pins: &spec_format::pin_form,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -1482,6 +1556,7 @@ fn two_supplies(
             columns: &columns,
             context: &BySupply,
             window: None,
+            pins: &spec_format::pin_form,
         };
         if bias {
             let (row, _) = reading
@@ -1713,6 +1788,7 @@ fn failed_tables(
         columns: &columns,
         context: &Plain,
         window,
+        pins: &spec_format::pin_form,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");
@@ -1950,6 +2026,7 @@ fn broken_rows(
         columns: &columns,
         context: &Plain,
         window,
+        pins: &spec_format::pin_form,
     };
     let plots = root.join("plots");
     std::fs::create_dir_all(&plots).expect("the plots' directory");
@@ -2096,6 +2173,7 @@ fn a_looks_save_on_a_cut_short_plot_holds_the_rows_that_were_stored() {
         columns: &columns,
         context: &Plain,
         window: seconds(0.5e-9, 4e-9),
+        pins: &spec_format::pin_form,
     };
     let directory = root.join("plots");
     std::fs::create_dir_all(&directory).expect("the plots' directory");

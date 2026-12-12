@@ -784,7 +784,8 @@ A column is an expression over the vectors of one plot, evaluated row by row: a
   alone. So `v("DUT/M1.d")` is M1's drain, whatever net the schematic names
   after it. After layout, a pin's form that the schematic names no terminal or
   pin by is the extracted block's node of that name, `v("DUT/XX1.mid")`
-  ([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)). A
+  ([A net that the type doesn't probe](#a-net-that-the-type-doesnt-probe)),
+  which a query of the bias point looks up among the capture's nets. A
   terminal's current, `i("DUT/M1.d")`, is a column of a query that simulates
   ([A device's terminal current](#a-devices-terminal-current)) and of an
   activity's query ([A query of an activity](#a-query-of-an-activity)), never of

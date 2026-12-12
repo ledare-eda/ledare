@@ -43,25 +43,23 @@ impl Term {
     /// net inside the block a probe's voltage, by the probe as its type
     /// spells it, or else a look's save's, by the save as the look spells
     /// it, each one vector; of a device's terminal's or an instance's pin's
-    /// voltage that the simulation reads, its type's or a look's, its nodes'
-    /// voltages and their weights, whose weighted sum it is
-    /// (proposals/names_and_terminals.md, "In a look"); and of a device's
-    /// terminal's current, the currents of the meters that a look's own pool
-    /// adds of its pins, whose sum it is (proposals/done/looks.md, step 15);
-    /// or why the simulation saves none.
-    pub fn labels<'l>(&self, labels: &'l Labels) -> Result<Labelled<'l>, String> {
+    /// voltage, where `pin` says that the block's schematic names it so, the
+    /// simulation's reading of it, its type's or a look's, its nodes'
+    /// voltages and their weights, whose weighted sum it is, and never a
+    /// net's of that name (proposals/names_and_terminals.md, "In a look");
+    /// and of a device's terminal's current, the currents of the meters that
+    /// a look's own pool adds of its pins, whose sum it is
+    /// (proposals/done/looks.md, step 15); or why the simulation saves none.
+    pub fn labels<'l>(&self, labels: &'l Labels, pin: bool) -> Result<Labelled<'l>, String> {
         match (self.word, self.inside()) {
             (VOLTAGE, false) => labels.net(&self.name).map(Labelled::One),
-            (VOLTAGE, true) => match labels.reading(&self.name) {
-                Ok(reading) => Ok(Labelled::Weighted(&reading.terms)),
-                // A net's path, or after layout an extracted block's node
-                // of a pin's form that the block's schematic doesn't name,
-                // which a look saves.
-                Err(unread) => labels
-                    .inside(&self.name)
-                    .map(Labelled::One)
-                    .map_err(|unsaved| if self.pin() { unread } else { unsaved }),
-            },
+            (VOLTAGE, true) if pin => labels
+                .reading(&self.name)
+                .map(|reading| Labelled::Weighted(&reading.terms)),
+            // A net's path, or after layout an extracted block's node of a
+            // pin's form that the block's schematic doesn't name, which a
+            // look saves.
+            (VOLTAGE, true) => labels.inside(&self.name).map(Labelled::One),
             (CURRENT, false) => labels.source(&self.name).map(Labelled::One),
             _ => labels.meter(&self.name).map(Labelled::Sum),
         }

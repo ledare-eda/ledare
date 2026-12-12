@@ -10,7 +10,9 @@
 use crate::diagnostic::{Diagnostic, File};
 use crate::model::{query, simulated};
 use crate::tests::{BENCH, SPEC, replaced, schema};
-use crate::{Inside, Sources, check_look, format, print_look, read_bench, read_look, read_spec};
+use crate::{
+    Inside, Sources, check_look_with, format, print_look, read_bench, read_look, read_spec,
+};
 
 /// The tests' bench, with a formula that reads an axis of the block's own,
 /// `common_mode`, and an instance that reads it, `centred`, beside the
@@ -111,6 +113,16 @@ fn rendered(diagnostics: &[Diagnostic], look: &str, bench: &str, spec: &str) -> 
 /// paths inside the block that its columns read. A look that reads prints
 /// as a canonical text that reads back to its model.
 fn checked(look: &str, sources: Sources) -> (Vec<String>, Vec<Inside>) {
+    checked_with(look, sources, &crate::pin_form)
+}
+
+/// `checked`, a terminal's or a pin's path told from a net's by `pins`, as
+/// the block's schematic tells it (`check_look_with`).
+fn checked_with(
+    look: &str,
+    sources: Sources,
+    pins: &dyn Fn(&str) -> bool,
+) -> (Vec<String>, Vec<Inside>) {
     let (bench_text, spec_text) = (bench(), spec());
     let read = match read_look(look) {
         Ok(read) => read,
@@ -119,7 +131,7 @@ fn checked(look: &str, sources: Sources) -> (Vec<String>, Vec<Inside>) {
     crate::print_tests::round_trips_look(&read);
     let bench = read_bench(&bench_text).expect("the bench reads");
     let spec = read_spec(&spec_text).expect("the spec reads");
-    let found = check_look(&read, &bench, &spec, &schema(), sources);
+    let found = check_look_with(&read, &bench, &spec, &schema(), sources, pins);
     (
         rendered(&found.diagnostics, look, &bench_text, &spec_text),
         found.inside,
@@ -128,9 +140,15 @@ fn checked(look: &str, sources: Sources) -> (Vec<String>, Vec<Inside>) {
 
 /// A look of one query, `query`, its target stating `sources`.
 fn one(query: &str, sources: Sources) -> Vec<String> {
-    checked(
+    one_with(query, sources, &crate::pin_form)
+}
+
+/// `one`, a terminal's or a pin's path told from a net's by `pins`.
+fn one_with(query: &str, sources: Sources, pins: &dyn Fn(&str) -> bool) -> Vec<String> {
+    checked_with(
         &format!("look(\n    queries = {{\n        \"q\": {query},\n    }},\n)\n"),
         sources,
+        pins,
     )
     .0
 }
@@ -932,6 +950,19 @@ fn a_column_reads_a_term_of_each_fixture_that_its_query_reads() {
             SPEC_ONLY
         ),
         [format!("look:3:50: v(\"DUT/X1.out\") {bias_pin}")]
+    );
+    // A pin's form that the block's schematic names nothing by, an extracted
+    // block's node, `DUT/XX1.mid`, is a net's, which the capture holds: the
+    // refusal follows the schematic's classification, not the syntax.
+    let extracted =
+        "query(test = \"response\", columns = [v(\"DUT/XX1.mid\")], keep_bias_point = True)";
+    assert_eq!(
+        one_with(extracted, SPEC_ONLY, &|_| false),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        one_with(extracted, SPEC_ONLY, &|path: &str| path == "DUT/XX1.mid"),
+        [format!("look:3:50: v(\"DUT/XX1.mid\") {bias_pin}")]
     );
     for (query, sources) in [
         (

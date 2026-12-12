@@ -789,6 +789,34 @@ fn a_path_names_a_terminal_or_a_pin_of_the_schematic_or_none() {
     assert!(!super::names_pin(&laid_out, |_| None, "DUT/M1.g"));
 }
 
+/// A block's schematic classifies a path inside it by its element, whatever
+/// the element's name: a device's terminal, a body's too, and an instance's
+/// pin, at any depth; not a net, an extracted block's node of a pin's form,
+/// a part that the module lacks, nor a path of no instance.
+#[test]
+fn a_blocks_schematic_tells_its_terminals_and_pins_from_its_nets() {
+    let pins = super::PinsInside::new(&schematic());
+    for path in [
+        "DUT/M1.g",
+        "XDUT/M1.b",
+        "DUT/D1.a",
+        "DUT/X1.q",
+        "DUT/X1/MX.g",
+    ] {
+        assert!(pins.names(path), "{path}");
+    }
+    for path in [
+        "DUT/mid",
+        "DUT/XX1.mid",
+        "DUT/M9.g",
+        "DUT/X1.zz",
+        "DUT/X1/p",
+        "M1.g",
+    ] {
+        assert!(!pins.names(path), "{path}");
+    }
+}
+
 /// A PDK diode's side that is read, its diffusion's, by its class's
 /// junction: an N+ diode's cathode and a P+ diode's anode; a cell of no
 /// class, or of a class of no junction, is refused.

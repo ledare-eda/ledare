@@ -119,7 +119,7 @@ use std::process::ExitCode;
 use buffa::Message;
 use preparation_rust_proto::ledare::spec::Preparation;
 use spec_format::model::query;
-use spec_format::{Diagnostic, File, MeasurementType, Sources, check_look, read_look};
+use spec_format::{Diagnostic, File, MeasurementType, Sources, read_look};
 use spec_lowered::Lowered;
 use spec_runner::encode::{calls_bytes, encoded};
 use spec_runner::figures::{ExpectedResults, Extracted};
@@ -337,7 +337,29 @@ fn lowered_look(loaded: &Loaded, path: &str) -> Result<Lowered, Vec<String>> {
         plans: true,
         postlayout: is_extracted(&loaded.block),
     };
-    let checked = check_look(&look, &loaded.bench, &loaded.spec, &loaded.schema, sources);
+    // A pin's form told from a net's path by the block's schematic, as the
+    // look's program tells it (ledare/spec/look, `pins_of`): an extracted
+    // block's node of a pin's form that the schematic names nothing by is a
+    // net's.
+    let schematic = loaded.block.schematic.as_option().or_else(|| {
+        loaded
+            .block
+            .dut
+            .as_option()
+            .and_then(|dut| dut.testbench.as_option())
+    });
+    let inside = schematic.map(sim_compile_reading::PinsInside::new);
+    let checked = spec_format::check_look_with(
+        &look,
+        &loaded.bench,
+        &loaded.spec,
+        &loaded.schema,
+        sources,
+        &|path: &str| match &inside {
+            Some(inside) => inside.names(path),
+            None => spec_format::pin_form(path),
+        },
+    );
     if !checked.diagnostics.is_empty() {
         return Err(render(&checked.diagnostics));
     }
