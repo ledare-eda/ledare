@@ -20,15 +20,16 @@ known_violation {
 }
 
 # The Miller capacitors CCa and CCb are drawn as one mirrored row of MIM units
-# about the compensation frame's axis (`CCa | CCb` on gf180mcuD,
-# `CCa CCa CCa | CCb CCb CCb` on sky130A), without interdigitation or a
-# four-sided ring of dummy capacitors.
+# about the compensation frame's axis (`CCa CCa | CCb CCb` on gf180mcuD,
+# `CCa CCa CCa | CCb CCb CCb` on sky130A), upright, without interdigitation
+# or a four-sided ring of dummy capacitors.
 known_violation {
   check: "matching"
   pdk: "gf180mcuD"
-  why: "each Miller capacitor is one 10 x 30.4 um MIM unit (`CCa | CCb`) "
-       "symmetric about the compensation frame's axis, so two single units "
-       "cannot interdigitate"
+  why: "each Miller capacitor is two upright 10 x 15.1 um MIM units "
+       "(`CCa CCa | CCb CCb`) symmetric about the compensation frame's axis, "
+       "keeping each half's bottom-plate legs and top-plate strap on its own "
+       "side of the axis without crossing the opposite half's plates"
   item { name: "CCa/CCb: interdigitation" }
 }
 
@@ -37,14 +38,14 @@ known_violation {
   pdk: "gf180mcuD"
   why: "end_dummies requires an identical aligned plate on all four cardinal "
        "sides of every MIM plate within 2.4 um; Ledare has no layout-only "
-       "capacitor dummy, so satisfying it takes six tied schematic dummy "
-       "capacitors (1 left, 1 right, 2 above, 2 below) of 30.4 x 10.0 um at "
-       "32.8 x 12.4 um pitch, growing the drawn 166.7 x 90.1 um (15,011 um^2) "
-       "layout by +65.6 um (+39 %) in width and +24.8 um (+28 %) in height to "
-       "about 26,700 um^2 (+78 %, past max_area's 21,602 um^2) and placing a "
-       "dummy row within 2.4 um across CCa/CCb's bottom legs to RZa/RZb and "
-       "outp/outn (left/right dummies alone would still fail top/bottom "
-       "edges while adding +65.6 um width)"
+       "capacitor dummy, so satisfying it takes ten tied schematic dummy "
+       "capacitors (1 left, 1 right, 4 above, 4 below) of 10.0 x 15.1 um at "
+       "about 12.4 x 17.5 um pitch, widening the drawn 142.0 x 88.6 um "
+       "(12,577 um^2) layout by about 25 um and raising the compensation "
+       "frame by about 35 um, past the input frame's height, to well past "
+       "max_area's 15,721 um^2, and placing a dummy row within 2.4 um across "
+       "CCa/CCb's bottom legs to RZa/RZb and outp/outn (left/right dummies "
+       "alone would still fail the top and bottom edges)"
   item { name: "CCa/CCb: end_dummies" }
 }
 
@@ -66,15 +67,14 @@ known_violation {
        "top and bottom neighbours, and the outer two lack outer side "
        "neighbours); Ledare has no layout-only capacitor dummy, so satisfying "
        "it takes fourteen tied schematic dummy capacitors (1 left, 1 right, "
-       "6 above, 6 below) of 16.4 x 10.5 um at 17.88 x 11.98 um pitch, "
-       "growing the drawn 256.9 x 46.0 um (11,807 um^2) layout by +35.8 um "
-       "(+14 %) in width and pushing compensation_stage from 24.4 to about "
-       "48.4 um (+11.0 um taller than input_stage, +24 % cell height) to "
-       "about 16,700 um^2 (+41 %, past max_area's 14,759 um^2) and placing a "
-       "dummy row within 1.48 um across the live plates' bottom legs to "
-       "RZa/RZb and the horizontal RCa/RCb channel (left/right dummies alone "
-       "would still fail all six plates' top/bottom edges while adding "
-       "+35.8 um width)"
+       "6 above, 6 below) of the upright 10.5 x 16.4 um units at about "
+       "11.98 x 17.88 um pitch, widening the drawn 235.8 x 46.0 um "
+       "(10,838 um^2) layout by about 24 um and raising compensation_stage by "
+       "about 36 um, past input_stage's height, to well past max_area's "
+       "13,547 um^2, and placing a dummy row within 1.48 um across the live "
+       "plates' bottom legs to RZa/RZb and the horizontal RCa/RCb channel "
+       "(left/right dummies alone would still fail all six plates' top and "
+       "bottom edges)"
   item { name: "CCa/CCb: end_dummies" }
 }
 

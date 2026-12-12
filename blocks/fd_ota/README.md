@@ -208,13 +208,12 @@ Its own requirements (`requirements/<pdk>.txtpb`):
   outputs each drive an array at the stage's speed. sky130A's design is for 600
   uA since the CMFB amplifier's tail doubled, within the 616 uA set for its 560.
 - `max_area`: what each framed subcell layout took when its limit was set, with
-  a quarter more, as no floorplan gives the stage room: `14,759` and
-  `21,602 µm²` for `fd_ota` (`11,806.9 µm²` on sky130A after the M16/M10
-  `SA`/`SB` fix and `17,281.5 µm²` on gf180mcuD; now `11,806.9` and
-  `14,971.4 µm²`), and `17,581` and `27,153 µm²` for `fd_ota_top_to_bottom`
-  (`14,064.7 µm²` on sky130A and `21,722.2 µm²` on gf180mcuD when set after the
-  MP.9 plates, `SA`/`SB` dummy matching, and `exp3b` frame reorder; now
-  `14,125.7` and `20,617.8 µm²`).
+  a quarter more, as no floorplan gives the stage room: `13,547` and
+  `15,721 µm²` for `fd_ota` (`10,837.6 µm²` on sky130A and `12,576.7 µm²` on
+  gf180mcuD), and `16,548` and `21,787 µm²` for `fd_ota_top_to_bottom`
+  (`13,238.4 µm²` on sky130A and `17,429.2 µm²` on gf180mcuD), set when the
+  frames were drawn closer and the Miller capacitors stood upright (see
+  [Layout](#layout)).
 
 The latch that the first sizes met on sky130A, the outputs at the supply at fs
 (slow PMOS), -40 C and 0.9 of the supply (see [Sizing](#sizing)), stays a
@@ -349,9 +348,11 @@ each of the two a tenth or more above its least; 14 costs a current beyond the
 budget that 12 sets. The parameter file draws that capacitance as `10 × 30.4 µm`
 (`0.6242` against `0.6240 pF` including perimeter fringing) so each MIM plate
 meets GF180MCU's MP.9 (`10 µm`, twice the `5 µm` minimum) while shrinking the
-drawn layout by 13 %. Every variant passes the rest: the gain, where each step
-ends, the common mode's return after a kick, each output's mean within the
-stage's range and the offset.
+drawn layout by 13 %, and now as two units of `10 × 15.1 µm` a side, the same
+area with a little more perimeter, about `0.625 pF`, so that the left-to-right
+layout stands them upright (see [Layout](#layout)). Every variant passes the
+rest: the gain, where each step ends, the common mode's return after a kick,
+each output's mean within the stage's range and the offset.
 
 **sky130A.** The starting sizes, the Miller OTA's PMOS unit of 8 um and half of
 the tail set by M16, latched at fs (slow PMOS), -40 C and 0.9 of the supply,
@@ -451,15 +452,15 @@ worst over its conditions, against each limit:
 | -- | -- | -- | -- |
 | DC gain | 67.39 dB | 65.78 dB | at least 60.2 dB |
 | Unity-gain frequency | 77.0 MHz | 71.8 MHz | at least 66.2 MHz |
-| Phase margin | 69.53 deg | 69.84 deg | at least 60 deg |
+| Phase margin | 69.56 deg | 69.84 deg | at least 60 deg |
 | Gain at the full scale's ends | 67.26 dB | 65.15 dB | at least 60.2 dB |
-| Phase margin there | 69.45 deg | 69.74 deg | at least 60 deg |
+| Phase margin there | 69.49 deg | 69.74 deg | at least 60 deg |
 | Slew rate | 159 V/us | 78.7 V/us | at least 45.4 / 29.3 V/us |
 | Settling | 23.7 ns | 28.9 ns | at most 50 ns |
 | Where a step ends, from the full scale's end | 0.99 mV | 0.73 mV | at most 1.45 / 0.95 mV |
 | Common mode's settling after a kick | 20.4 ns | 12.9 ns | at most 50 ns |
 | Where it ends, from where it stood | under 1 uV | under 1 uV | at most 1.77 / 1.14 mV |
-| CMFB loop's phase margin | 74.11 deg | 68.93 deg | at least 60 deg |
+| CMFB loop's phase margin | 74.13 deg | 68.93 deg | at least 60 deg |
 | Each output's mean, room within the range less the allocation | 248.5 mV | 15.5 mV | at least 0 |
 | Each output, 3 sigma | 60.7 mV | 23.7 mV | at most 75.5 / 33.6 mV |
 | Offset, 3 sigma | 10.9 mV | 8.26 mV | at most 16.5 / 10.8 mV |
@@ -621,8 +622,8 @@ compensation frame, a unit above the Miller capacitors and one below, both with
 three dummies a side of M8 and M9; 64.8 deg with the two that it has. sky130A's
 top-to-bottom layout, at 63.2 deg, keeps M16 in the input frame. After layout
 each output's spread is at most 23.7 and 23.5 mV on sky130A's left-to-right and
-top-to-bottom layouts, and 55.4 and 63.7 mV on gf180mcuD's; sky130A's mean keeps
-9.3 and 11.1 mV of room, gf180mcuD's 269 and 278 mV.
+top-to-bottom layouts, and 55.4 and 63.5 mV on gf180mcuD's; sky130A's mean keeps
+9.2 and 10.7 mV of room, gf180mcuD's 269 and 278 mV.
 
 gf180mcuD's top-to-bottom layout keeps a shift of the bias that the dummies
 don't remove. At typical, 27 °C and 3.3 V, with the outputs where they idle, M5
@@ -633,10 +634,12 @@ has 0.45 and the left-to-right layout's twelve-finger M5 row 0.47. Without the
 stress M5 reads 119.3 uA. M16's smaller share leaves the CMFB pair less current,
 M13 17.3 uA against 20.9 uA left to right, and the spread grows with it: in a
 Monte Carlo of Ledare's own samples on the extracted decks, the worst 3 sigma
-reads 63.2 mV with the stress and 58.1 mV without it, where the left-to-right
+reads 63.1 mV with the stress and 57.9 mV without it, where the left-to-right
 layout reads 55.0 and 58.8 mV. The stress moves the two layouts' spreads apart,
-to the spec's 63.7 and 55.4 mV, which the dummies on M8 M9, chosen for the
-left-to-right layout's M5, don't close.
+to the spec's 63.5 and 55.4 mV, which the dummies on M8 M9, chosen for the
+left-to-right layout's M5, don't close. One dummy a side on the top-to-bottom M5
+rows would bring them to about 0.49 per um at no width, but the input pair's
+couplings to `xa` and `xb` then fail the symmetry test (see [Layout](#layout)).
 
 **The levers that weren't taken:**
 
@@ -807,10 +810,12 @@ at their top edges (`align = "top"`), with **one subcell per frame**:
 - **`output` (`output_stage`)**: four rows of PMOS sources `M7a | M7b` and two
   rows of NMOS drivers `M6a | M6b` about the frame's own axis.
 - **`compensation` (`compensation_stage`)**: Miller capacitors as one mirrored
-  row of MIM units about the frame's axis (`capacitor_units("CCa | CCb", ...)`
-  on gf180mcuD, `CCa CCa CCa | CCb CCb CCb` on sky130A; `exclude_fill` on
-  gf180mcuD, merged with the sense capacitors', for DE.4), nulling resistors
-  `RZa | RZb`, the sense capacitors as a mirrored row of MIM units
+  row of upright MIM units about the frame's axis
+  (`capacitor_units("CCa CCa | CCb CCb", ...)` on gf180mcuD, two `10 × 15.1 µm`
+  units a side, and `CCa CCa CCa | CCb CCb CCb` turned a quarter on sky130A,
+  `10.5 µm` wide and `16.4 µm` tall; `exclude_fill` on gf180mcuD, merged with
+  the sense capacitors', for DE.4), nulling resistors `RZa | RZb`, the sense
+  capacitors as a mirrored row of MIM units
   (`capacitor_units("CSa | CSb", ...)`), and common-mode sense resistors
   `RCa | RCb` (upright on gf180mcuD, 35 µm, horizontal on sky130A). The sense
   capacitors' bottom plates, on `cm`, join on a track of their own on
@@ -831,6 +836,15 @@ nets at matched offsets straddling its axis; the parent routes only the
 inter-frame nets in shielded upper (`vdd`) and lower (`vss`) channels with
 symmetric `vdd` side shields flanking `input_c`.
 
+The frames stand `4.5 µm` apart (`6 µm` between `input` and `output` on
+gf180mcuD). The gaps keep each mirrored frame's pairs from its neighbours, which
+aren't its mirror images: a frame's left edge faces one neighbour and its right
+edge another, so what couples across a gap reaches one member of a pair alone.
+At `3 µm` the symmetry test fails on both PDKs, on `outp` against `outn` to the
+input frame's `tail` and `cm` against the outputs on gf180mcuD, and on `na`
+against `nb` to the output frame's `vdd` on sky130A; at `4.5 µm` only
+gf180mcuD's `outp`/`outn` to `tail` remains, which `6 µm` there clears.
+
 For physical sign-off on both PDKs:
 
 - **Electromigration and redundant cuts (gf180mcuD):** supply tracks on `m2` are
@@ -848,13 +862,16 @@ For physical sign-off on both PDKs:
 
 Measured bounding boxes (`fd_ota_layout_golden.txtpb`):
 
-- `sky130A`: `256.895 × 45.960 µm = 11,806.9 µm²` (`max_area` limit
-  `14,759 µm²`), as before the CMFB loop's redesign.
-- `gf180mcuD`: `169.465 × 88.345 µm = 14,971.4 µm²` (`max_area` limit
-  `21,602 µm²`), from `15,010.6 µm²` before it: the compensation's frame, the
-  layout's tallest, holds the sense capacitors within the height that the
-  shorter sense resistors free, and the bias rows' dummies widen the bias frame
-  by `3.7 µm`.
+- `sky130A`: `235.805 × 45.960 µm = 10,837.6 µm²` (`max_area` limit
+  `13,547 µm²`), from `11,806.9 µm²` before the frames were drawn closer: the
+  upright Miller units take `8.1 µm` off the compensation frame, whose sense
+  resistors, `45 µm` strips side by side, set its width now, and the gaps
+  `13.0 µm`.
+- `gf180mcuD`: `141.965 × 88.590 µm = 12,576.7 µm²` (`max_area` limit
+  `15,721 µm²`), from `14,971.4 µm²`: the upright Miller units take `16 µm` off
+  the compensation frame, and the gaps `11.5 µm`. The frame's height holds the
+  units, `15.1 µm` tall, above the nulling resistors, the sense capacitors and
+  the `35 µm` sense resistors.
 
 DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
 mismatches on both PDKs, zero fill-caused exceptions), and sign-off pass on both
@@ -866,24 +883,24 @@ ngspice's discarded-iterate error deferral, #372, without which
 
 | Post-layout figure (worst) | gf180mcuD (225/225) | sky130A (25/225 trans.) | Limit, gf180mcuD / sky130A |
 | -- | -- | -- | -- |
-| Area | 14,971.4 µm² | 11,806.9 µm² | at most 21,602 / 14,759 µm² |
+| Area | 12,576.7 µm² | 10,837.6 µm² | at most 15,721 / 13,547 µm² |
 | DC gain | 67.09 dB | 65.60 dB | at least 60.21 dB |
-| Unity-gain frequency | 72.46 MHz | 70.57 MHz | at least 66.19 MHz |
-| Phase margin | 67.21 deg | 71.17 deg | at least 60 deg |
+| Unity-gain frequency | 72.38 MHz | 70.38 MHz | at least 66.19 MHz |
+| Phase margin | 67.39 deg | 71.05 deg | at least 60 deg |
 | Gain at the full scale's ends | 66.96 dB | 64.99 dB | at least 60.21 dB |
-| Phase margin there | 67.14 deg | 71.05 deg | at least 60 deg |
-| Slew rate | 151.3 V/us | 77.7 V/us | at least 45.4 / 29.3 V/us |
-| Settling | 26.07 ns | 33.17 ns | at most 50 ns |
+| Phase margin there | 67.33 deg | 70.92 deg | at least 60 deg |
+| Slew rate | 151.0 V/us | 77.2 V/us | at least 45.4 / 29.3 V/us |
+| Settling | 26.12 ns | 33.07 ns | at most 50 ns |
 | Where a step ends, from the full scale's end | 1.09 mV | 0.77 mV | at most 1.45 / 0.95 mV |
-| Common mode's settling after a kick | 20.02 ns | 15.02 ns | at most 50 ns |
+| Common mode's settling after a kick | 19.97 ns | 14.97 ns | at most 50 ns |
 | Common mode's return from idle | under 1 uV | under 1 uV | at most 1.77 / 1.14 mV |
-| CMFB loop's phase margin | 64.09 deg | 65.74 deg | at least 60 deg |
-| Each output's mean, room within range less 3 sigma | 269.2 mV | 9.3 mV | at least 0 |
+| CMFB loop's phase margin | 64.72 deg | 65.88 deg | at least 60 deg |
+| Each output's mean, room within range less 3 sigma | 269.3 mV | 9.2 mV | at least 0 |
 | Each output, 3 sigma (95 % bound) | 55.44 mV | 23.69 mV | at most 75.5 / 33.6 mV |
 | Offset, 3 sigma (95 % bound) | 11.23 mV | 8.26 mV | at most 16.5 / 10.8 mV |
 | Offset, mean (95 % bound) | 1.16 mV | 0.71 mV | at most 1.65 / 1.08 mV |
-| Systematic offset | 0.158 uV | 0.059 uV | at most 1.49 / 0.97 mV |
-| Supply current | 746.7 uA | 550.3 uA | at most 792 / 616 uA |
+| Systematic offset | 0.158 uV | 0.054 uV | at most 1.49 / 0.97 mV |
+| Supply current | 746.9 uA | 550.9 uA | at most 792 / 616 uA |
 
 sky130A's supply current falls after layout, nearly all of it in the second
 stages' sources M7a and M7b, which copy M8 nine times over. Each branch at the
@@ -892,23 +909,25 @@ they idle, read from the spec's decks by hand with the pinned ngspice:
 
 | Branch | Before layout | `fd_ota` | `fd_ota_top_to_bottom` |
 | -- | -- | -- | -- |
-| M7a, M7b, each | 179.1 uA | 157.7 uA | 162.0 uA |
-| M16 | 80.9 uA | 80.8 uA | 81.2 uA |
+| M7a, M7b, each | 179.1 uA | 157.9 uA | 162.3 uA |
+| M16 | 80.9 uA | 80.9 uA | 81.4 uA |
 | M5 | 39.9 uA | 39.3 uA | 39.3 uA |
-| M13, M14 | 40.8, 38.1 uA | 39.8, 34.5 uA | 40.0, 35.6 uA |
+| M13, M14 | 40.8, 38.1 uA | 39.9, 34.6 uA | 40.2, 35.6 uA |
 | M8, M9 | 20.0, 20.2 uA | 20.0, 20.2 uA | 20.0, 20.2 uA |
-| Supply | 598.0 uA | 550.0 uA | 560.4 uA |
+| Supply | 598.0 uA | 550.7 uA | 561.4 uA |
 
 M7's copy of M8 is short alike on both halves, a systematic error of the ratio
 from the diffusion-length stress and the extracted wiring's resistance. Without
-the stress M7 reads 170.1 and 174.9 uA, with the wiring's resistance a
+the stress M7 reads 170.3 and 175.2 uA, with the wiring's resistance a
 thousandth of itself 165.6 uA in both layouts, and with both 179.1 uA, as before
 layout: the stress costs each M7 about 13.5 uA in either layout, and the wiring
-9.1 uA left to right and 4.3 uA top to bottom. The redesign leaves M7's and M8's
-rows as they were, and main's layouts lost the same: M7 read 179.1 uA before
-layout and 158.1 and 162.3 uA after it, the supply 559.0, 514.5 and 524.0 uA.
-The slew rate and the second pole that M7's current sets stay within their
-limits after layout (above).
+8.8 uA left to right and 3.9 uA top to bottom. The CMFB loop's redesign left
+M7's and M8's rows as they were, and the layouts before it lost the same: M7
+read 179.1 uA before layout and 158.1 and 162.3 uA after it, the supply 559.0,
+514.5 and 524.0 uA. Matching M8's diffusion length to M7's, a mean inverse of
+0.22 per um where M8's row of sixteen fingers has 0.42, would take a row of
+about 46 um, so the bias frame keeps its row. The slew rate and the second pole
+that M7's current sets stay within their limits after layout (above).
 
 Splitting `M16` into two rows matching `M13 | M14` (4 fingers per row on
 `gf180mcuD`, 8 per row on `sky130A`) also lowered `gf180mcuD`'s post-layout
@@ -1025,9 +1044,9 @@ Beyond the existing sky130A `voltages` known violation (see
 
 - `matching`: `CCa/CCb` `interdigitation` and `end_dummies` (both PDKs; single
   mirrored row without interdigitation, and a four-sided dummy capacitor ring
-  would add `+78 %` area on gf180mcuD and `+41 %` on sky130A while blocking the
-  plates' bottom legs). `gf180mcuD`'s `10 × 30.4 µm` plates meet MP.9 with no
-  `non_minimum_size` decline.
+  would raise the compensation frame past the input frame's height on both PDKs
+  while blocking the plates' bottom legs). `gf180mcuD`'s `10 × 15.1 µm` units
+  meet MP.9 with no `non_minimum_size` decline.
 - `source_tap_distance` (gf180mcuD guideline decline): `M1`, `M2`, `M11`, `M12`
   keep their differential gate tracks between each transistor row and its tap
   row so opposite-sign metal does not cross the matched pair's gates; LU.3/LU.4
@@ -1089,16 +1108,16 @@ eight frames side by side aligned at one shared horizontal axis with
   sky130A each stands in two rows of 4 fingers across a `vdd` rail, with `vdd`
   tap rails at the frame's outer edges for the n-well's tap contacts.
 - **`compensation` (`compensation_stage`)**: Miller capacitors `CCa` above and
-  `CCb` below `tie_cc` (`capacitors` rows, `10 × 30.4 µm` MP.9 plates with
-  `exclude_fill` across `tie_cc` on gf180mcuD for DE.4), placed at the far right
-  past `cmfb_loads` so `cmfb` never crosses `compensation`. On gf180mcuD the
-  frame also holds `M16`, one unit in a row above the subcell (`tail16_u`) and
-  one below (`tail16_l`), each with `dummies = 2` as `M13`'s rows, beside the
-  CMFB loads: `cmfb` reaches them from `cmfb_cl_c` on one gate track and a
-  column of its own, and `tail` runs back to the input frame on `t_tail_u` and
-  `t_tail_l`, the tracks that carry `cmfb` on sky130A, both joined. The
-  `cmfb_loads` frame can't hold them: its mirror pairs `cmfb` with `cmr`, and
-  `M16`'s gates are all on `cmfb`.
+  `CCb` below `tie_cc` (`capacitors` rows, on gf180mcuD two `10 × 15.1 µm` MP.9
+  units each, turned, one above the other, with `exclude_fill` across `tie_cc`
+  on gf180mcuD for DE.4), placed at the far right past `cmfb_loads` so `cmfb`
+  never crosses `compensation`. On gf180mcuD the frame also holds `M16`, one
+  unit in a row above the subcell (`tail16_u`) and one below (`tail16_l`), each
+  with `dummies = 2` as `M13`'s rows, beside the CMFB loads: `cmfb` reaches them
+  from `cmfb_cl_c` on one gate track and a column of its own, and `tail` runs
+  back to the input frame on `t_tail_u` and `t_tail_l`, the tracks that carry
+  `cmfb` on sky130A, both joined. The `cmfb_loads` frame can't hold them: its
+  mirror pairs `cmfb` with `cmr`, and `M16`'s gates are all on `cmfb`.
 
 Each of the seven symmetric frames holds one `mirror_y`-only subcell (no `|`),
 pairs its differential columns in the subcells and inter-frame gaps with
@@ -1113,16 +1132,23 @@ across the short `resistors`–`cmfb` gap separated by one empty track slot;
 mirrored `t_cm_l`/`t_cmfb_l` stubs kept for parasitic symmetry; and `vdd`/`vss`
 pinned full-height across four mirrored buses for gf180mcuD electromigration).
 
+The mirrored frames stand `2 µm` apart, as each is its own image top to bottom
+and so faces its neighbours alike above and below the axis, but for two gaps.
+`bias`, which isn't mirrored, stands `7.5 µm` from `input` on gf180mcuD and
+`6 µm` on sky130A (above). `cmfb_loads` stands `6 µm` from `compensation`: the
+symmetry test pairs `na` with `nb` but neither `cmfb` nor `cmr`, so `cmr`, below
+the axis, would couple to `nb` alone across a narrower gap (at `2 µm`, `0.024`
+against `0.0006 fF` on gf180mcuD, more than twice its tolerance).
+
 Measured bounding boxes (`fd_ota_top_to_bottom_layout_golden.txtpb`):
 
-- `sky130A`: `296.260 × 47.680 µm = 14,125.7 µm²` (`max_area` limit
-  `17,581 µm²`), from `14,106.1 µm²` before the CMFB loop's redesign: the
-  resistors' frame is `0.42 µm` wider for the sense capacitors' straps.
-- `gf180mcuD`: `222.775 × 92.550 µm = 20,617.8 µm²` (`max_area` limit
-  `27,153 µm²`), from `21,764.5 µm²`: the shorter sense resistors lie across a
-  frame 15 µm narrower, `M16` stands in the compensation frame's spare height,
-  and the bias rows' dummies and the bias frame's `7.5 µm` gap take back
-  `4.4 µm`.
+- `sky130A`: `276.260 × 47.920 µm = 13,238.4 µm²` (`max_area` limit
+  `16,548 µm²`), from `14,125.7 µm²` before the frames were drawn closer.
+- `gf180mcuD`: `188.180 × 92.620 µm = 17,429.2 µm²` (`max_area` limit
+  `21,787 µm²`), from `20,617.8 µm²`: each Miller capacitor's two units stand
+  one above the other, so the compensation frame is `19.8 × 66.3 µm` where it
+  was `35.1 × 45.1 µm`, within the height that the output frame sets, and the
+  gaps take `19.3 µm` less.
 
 DRC (0 rule violations on both PDKs), LVS, matching, symmetry (0 parasitic
 mismatches on both PDKs, zero fill-caused exceptions), sign-off, and pre-layout
@@ -1136,24 +1162,24 @@ discarded-iterate `res_high_po` line):
 
 | Post-layout figure (worst) | gf180mcuD (225/225) | sky130A (25/225 trans.) | Limit, gf180mcuD / sky130A |
 | -- | -- | -- | -- |
-| Area | 20,617.8 µm² | 14,125.7 µm² | at most 27,153 / 17,581 µm² |
+| Area | 17,429.2 µm² | 13,238.4 µm² | at most 21,787 / 16,548 µm² |
 | DC gain | 67.13 dB | 65.57 dB | at least 60.21 dB |
-| Unity-gain frequency | 71.91 MHz | 67.95 MHz | at least 66.19 MHz |
-| Phase margin | 68.56 deg | 69.10 deg | at least 60 deg |
-| Gain at the full scale's ends | 66.99 dB | 64.95 dB | at least 60.21 dB |
-| Phase margin there | 68.50 deg | 69.00 deg | at least 60 deg |
-| Slew rate | 155.4 V/us | 74.5 V/us | at least 45.4 / 29.3 V/us |
-| Settling | 26.62 ns | 31.77 ns | at most 50 ns |
+| Unity-gain frequency | 71.74 MHz | 67.96 MHz | at least 66.19 MHz |
+| Phase margin | 68.48 deg | 68.96 deg | at least 60 deg |
+| Gain at the full scale's ends | 67.00 dB | 64.96 dB | at least 60.21 dB |
+| Phase margin there | 68.41 deg | 68.87 deg | at least 60 deg |
+| Slew rate | 155.0 V/us | 74.5 V/us | at least 45.4 / 29.3 V/us |
+| Settling | 26.62 ns | 31.67 ns | at most 50 ns |
 | Where a step ends, from the full scale's end | 1.04 mV | 0.74 mV | at most 1.45 / 0.95 mV |
-| Common mode's settling after a kick | 21.07 ns | 15.02 ns | at most 50 ns |
+| Common mode's settling after a kick | 21.07 ns | 14.97 ns | at most 50 ns |
 | Common mode's return from idle | under 1 uV | under 1 uV | at most 1.77 / 1.14 mV |
-| CMFB loop's phase margin | 64.78 deg | 63.24 deg | at least 60 deg |
-| Each output's mean, room within range less 3 sigma | 277.8 mV | 11.1 mV | at least 0 |
-| Each output, 3 sigma (95 % bound) | 63.70 mV | 23.47 mV | at most 75.5 / 33.6 mV |
+| CMFB loop's phase margin | 64.59 deg | 63.37 deg | at least 60 deg |
+| Each output's mean, room within range less 3 sigma | 277.8 mV | 10.7 mV | at least 0 |
+| Each output, 3 sigma (95 % bound) | 63.54 mV | 23.52 mV | at most 75.5 / 33.6 mV |
 | Offset, 3 sigma (95 % bound) | 11.23 mV | 8.26 mV | at most 16.5 / 10.8 mV |
 | Offset, mean (95 % bound) | 1.16 mV | 0.70 mV | at most 1.65 / 1.08 mV |
-| Systematic offset | 1.45 uV | 0.26 uV | at most 1.49 / 0.97 mV |
-| Supply current | 749.5 uA | 560.4 uA | at most 792 / 616 uA |
+| Systematic offset | 1.49 uV | 0.26 uV | at most 1.49 / 0.97 mV |
+| Supply current | 749.8 uA | 561.4 uA | at most 792 / 616 uA |
 
 #### Top-to-bottom post-layout diagnosis and fix (`sky130A`)
 
@@ -1226,11 +1252,12 @@ on `sky130A` but failed two post-layout checks:
   failing `phase_margin_at_output_{high,low}` at `[sf, ll, 125 °C, 1.95 V]`.
 
 `fd_ota_top_to_bottom_exceptions.txtpb` mirrors `fd_ota_exceptions.txtpb`'s
-sky130A `voltages` known violation, `CCa/CCb` matching entries (`10 × 30.4 µm`
-MP.9 plates on gf180mcuD with no `non_minimum_size` decline; `end_dummies` would
-cost `+28 %` area on gf180mcuD and `+37 %` on sky130A), and gf180mcuD
-`source_tap_distance` decline, adding `M15` beside `M10` under the gf180mcuD
-`butted_taps` decline because splitting `M15` into separate upper and lower rows
-(`tail_cu`, `tail_cl`) makes each half a single-finger NMOS (`load.fingers = 1`)
-whose left (source) end already butts a `vss` tap while the reported right end
-is its drain-side diffusion (`ct`), which cannot abut a `vss` tap.
+sky130A `voltages` known violation, `CCa/CCb` matching entries (`10 × 15.1 µm`
+MP.9 units on gf180mcuD with no `non_minimum_size` decline; `end_dummies` would
+cost about `+35 µm` of width on gf180mcuD and `+37 %` area on sky130A), and
+gf180mcuD `source_tap_distance` decline, adding `M15` beside `M10` under the
+gf180mcuD `butted_taps` decline because splitting `M15` into separate upper and
+lower rows (`tail_cu`, `tail_cl`) makes each half a single-finger NMOS
+(`load.fingers = 1`) whose left (source) end already butts a `vss` tap while the
+reported right end is its drain-side diffusion (`ct`), which cannot abut a `vss`
+tap.

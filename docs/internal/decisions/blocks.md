@@ -4158,6 +4158,42 @@ frame. The block's README gives what set the margin and the levers' figures
   to 60°: it would say again what `min_phase_margin` says, and could drift from
   the SAR ADC's figure.
 
+**`fd_ota`'s frames stand as close as each mirrored frame's symmetry allows, and
+its Miller capacitors stand upright (the user's request of 2026-12-12 to
+minimise its wasted area).** In the left-to-right layout each frame is mirrored
+about its own vertical axis, so what couples across a gap between frames reaches
+one member of a pair alone: the frames stand 4.5 µm apart (6 µm between `input`
+and `output` on gf180mcuD), where at 3 µm the symmetry test failed on both PDKs,
+on `outp` against `outn` to `tail` and `cm` against the outputs on gf180mcuD and
+on `na` against `nb` to `vdd` on sky130A. In the top-to-bottom layout the
+mirrored frames share one axis and face their neighbours alike above and below
+it, so they stand 2 µm apart, but for the unmirrored bias frame and `cmfb_loads`
+beside `compensation`, whose `cmr` the symmetry test pairs with nothing while it
+pairs `na` with `nb`. The Miller capacitors stand upright: on gf180mcuD as two
+10 × 15.1 µm units a side, the area of the one 10 × 30.4 µm unit that they
+replace; on sky130A turned a quarter, after which the sense resistors, 45 µm
+strips at the least width side by side, set the left-to-right compensation
+frame's width. The boxes fall by 16.0 % and 8.2 % on gf180mcuD and sky130A left
+to right, and 15.5 % and 6.3 % top to bottom (the block's README, "Layout").
+*Rejected:*
+
+- One upright 10 × 30.4 µm unit a side on gf180mcuD: the compensation frame
+  stood 15.5 µm taller than the input frame, 13,367 µm² against 12,577.
+- The sense resistors moved out of the compensation frame, beside the CMFB
+  amplifier: another gap to pay for in a frame of their own, or, below the CMFB
+  frame's subcell, rows that no statement mirrors.
+- sky130A's bias rows split, M8 and M9 in rows of eight fingers: about 10 µm
+  narrower, but their mean inverse diffusion length rises from 0.42 to about
+  0.71 per µm against M5's 0.42, shifting the tail against the loads where each
+  output's mean has 9.3 mV of room. Matching M7's 0.22 instead would take a row
+  of about 46 µm.
+- One dummy a side on gf180mcuD's top-to-bottom M5 rows, which would bring their
+  0.73 per µm near M8's 0.45 at no width: the input pair's couplings to `xa` and
+  `xb` then fail the symmetry test, 1.3 to 2.3 times its tolerance, at every
+  bias-to-input gap tried from 6.5 to 9 µm.
+- sky130A's top-to-bottom Miller units turned upright: their bottom plates, on
+  m3, meet the parent's `vss` column over the compensation frame.
+
 ## Folded cascode
 
 **The folded cascode draws from its stick diagram, each crossing's outer tracks
