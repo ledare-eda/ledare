@@ -212,6 +212,66 @@ message Annotated {
   // (circuit.proto's `Cards`; decisions/netlists_and_simulation.md, "Code
   // that reads an extracted netlist reads its typed result, ...").
   reserved 6;
+  // Of an extracted block, its source schematic's PDK resistors, capacitors
+  // and diodes by their keys, each key's devices and its cards
+  // (proposals/names_and_terminals.md, "Whose card a passive's is"), every
+  // key of a device of the schematic's, in the order of its first device's
+  // path: of which a reading of a passive's or a diode's terminal takes the
+  // cards of a device that is its key's only one. Empty where it has none.
+  repeated Pool pools = 7;
+  // Of an extracted block that places blocks, where each placed block's pin
+  // is in its netlist, at any depth (`ledare.Extraction.pins`), in the order
+  // in which the layout places the blocks: of which a reading of an
+  // instance's pin takes its points' weights (proposals/names_and_terminals.md,
+  // "An instance's pin"). Empty where it places none.
+  repeated PlacedPin pins = 8;
+}
+
+// The PDK resistors, capacitors or diodes of an extracted block's source
+// schematic of one key, a pool, and the block's cards of that key: of a
+// resistor its cell, its ends' nets either way round, its body's and its width
+// and length; of a capacitor its cell, its plates' nets in their order and its
+// width and length; of a diode its cell, its anode's and its cathode's nets in
+// that order, and its junction's area and perimeter (`ledare.Extraction`'s
+// `Device.size` and `Device.junction`), each net the flat netlist's, which
+// says which cards are the pool's and nothing of which of them is whose.
+message Pool {
+  // Its devices, by their paths in the schematic, `X1/R3`, sorted.
+  repeated string devices = 1;
+  // Its cards, by their names, in the netlist's order; none where the
+  // extraction has none of the key.
+  repeated string cards = 2;
+  // The key, in words: its cell on its nets, and its size, as the places'
+  // refusals name it, `ppolyf_u on a b vss, 1 by 10 um`.
+  string key = 3;
+}
+
+// As `ledare.Extraction.Pin`, which it is wire-identical to: a pin of a
+// block that the layout places, by the block's instance path, `X1`, `X1/X3`,
+// and its name, and its points.
+message PlacedPin {
+  string instance = 1;
+  string pin = 2;
+  repeated PinPoint points = 3;
+}
+
+// As `ledare.Extraction.PinPoint`: which of the pin's shapes it is of, in the
+// order of the block's cell; where it is, in nm, in the top cell's frame; the
+// netlist's nodes whose voltages it reads, each with its weight, in the order
+// of their names, the weights at least 0 and summing to 1; and why it reads
+// none, of a point on no conductor of its net.
+message PinPoint {
+  uint32 shape = 1;
+  int64 x_nm = 2;
+  int64 y_nm = 3;
+  repeated NodeWeight nodes = 4;
+  string unbound = 5;
+}
+
+// As `ledare.Extraction.NodeWeight`.
+message NodeWeight {
+  string node = 1;
+  double weight = 2;
 }
 
 message Places {

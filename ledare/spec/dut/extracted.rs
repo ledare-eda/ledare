@@ -12,7 +12,7 @@ use std::fmt;
 
 use buffa::EnumValue;
 use circuit_rust_proto::ledare::{Module, Package, module};
-use extraction_rust_proto::ledare::Extraction;
+use extraction_rust_proto::ledare::{Extraction, extraction};
 use lvs_report_rust_proto::ledare::LvsReport;
 
 /// How many of an extracted netlist's transistors rest on Ledare's estimate of
@@ -53,6 +53,12 @@ pub struct Extracted {
     /// Each extracted passive's `(width_nm, length_nm)` by card name, where
     /// the extraction recorded `Device.size`.
     pub sizes: BTreeMap<String, (i64, i64)>,
+    /// Each extracted diode's `(area_nm2, perimeter_nm)` by card name, where
+    /// the extraction recorded `Device.junction`.
+    pub junctions: BTreeMap<String, (i64, i64)>,
+    /// Where each placed block's pin is in the netlist (`Extraction.pins`),
+    /// in its order.
+    pub pins: Vec<extraction::Pin>,
     /// Ledare's estimate of the transistors' diffusion squares, with `ohms`
     /// rounded to six significant figures (`format_general(ohms, 6)`), or
     /// `None` when unset on the extraction.
@@ -256,6 +262,7 @@ pub fn of_extraction(
     let package = build_package(schematic, extraction)?;
     let points = dut_places::points_of(extraction);
     let sizes = dut_places::sizes_of(extraction);
+    let junctions = dut_places::junctions_of(extraction);
     let estimated_squares = extraction.estimated_squares.as_option().map(|squares| {
         // Round to six significant figures as Python's `float(f"{squares.ohms:.6g}")`
         // so downstream two-figure rounding in `block::ohms` matches the extraction mark.
@@ -279,6 +286,8 @@ pub fn of_extraction(
         package,
         points,
         sizes,
+        junctions,
+        pins: extraction.pins.clone(),
         estimated_squares,
         own_fill,
     })
