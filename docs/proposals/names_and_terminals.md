@@ -469,13 +469,18 @@ So step 4:
   net that the netlist has; each point's weighted reading at DC against the
   point's voltage in a reference network that the patch writes: Magic's tiles as
   it cuts them, before any change of the network, with each point a node of its
-  own (`extresist simplify off` is no such network, as Magic's series check in
-  `ResDoneWithNode` and `ResFixRes` still remove nodes under it, the diagram
-  parent's `ibias` breakpoint among them), the net's device terminals and ports
-  drawing currents that set its nodes apart, on a net without a port too (one
-  port of an unloaded net sets every node alike, which any weights would pass),
-  within a tolerance that the step states from the approximate changes below;
-  and each binding by itself: the supply parent's `vdd` stub and its
+  own and each join of no resistance kept as a join (`extresist simplify off` is
+  no such network, as Magic's series check in `ResDoneWithNode` and `ResFixRes`
+  still remove nodes under it, the diagram parent's `ibias` breakpoint among
+  them). Both networks are solved alike: the nodes of one port of the top cell
+  held as one node, as the deck has them once Magic has merged a port's nodes of
+  one name (the diagram parent's `vdd` has five); the same currents drawn at
+  each device terminal, where each network has it, which set the net's nodes
+  apart, on a net without a port too (one port of an unloaded net sets every
+  node alike, which any weights would pass); and one datum held at 0 V, a port's
+  node, or on a net without a port a node that the reduction keeps. The readings
+  agree within a tolerance that the step states from the approximate changes
+  below; and each binding by itself: the supply parent's `vdd` stub and its
   passed-through `ibias`, the diagram parent's `ibias` on a junction that the
   reduction takes out, a pin of two shapes, and the DAC comparator's mirrored
   `XP`. The step reports how many nodes a point's weights reach on each parent,
@@ -498,9 +503,11 @@ the weights by what it does to the nodes, whichever function makes it:
 - a node that the change removes, joining its resistors between its neighbours,
   gives its weight to its distinct neighbours in proportion to its conductances
   to them, all of it to one if it has one: a node between two resistors joined
-  in series, a dead end, a node whose two resistors go to one neighbour (Magic's
-  series check, `ResSeriesCheck`, which `ResDoneWithNode` runs while the tiles
-  are still being cut), and a node of `ResEliminateNodes`' star-mesh;
+  in series, `ResSimplifyNet`'s fold of a small resistor in series among them,
+  which also moves the node's device terminals to one of its ends; a dead end; a
+  node whose two resistors go to one neighbour (Magic's series check,
+  `ResSeriesCheck`, which `ResDoneWithNode` runs while the tiles are still being
+  cut); and a node of `ResEliminateNodes`' star-mesh;
 - a node merged into another, by any of Magic's merges of two nodes
   (`ResMergeNodes`: a join of no resistance, as SKY130's taps make, the fold of
   a small resistor, `ResScrunchNet`, and the merge of a port's nodes of one
@@ -514,13 +521,14 @@ the weights by what it does to the nodes, whichever function makes it:
 simulated: the voltage that a node at the point would have there if it were put
 back carrying no current, neither a device's nor a capacitance's. At DC it is
 the point's voltage in the network as Magic cut it wherever the changes are
-exact and move no device's terminal: a removal and a parallel merge are exact; a
-pruned resistor, a delta-to-wye, whose arms Magic rounds by half its unit of
-resistance, and a merge, which may carry a device's terminal to the node that it
-keeps (`ResSimplifyNet`'s fold of a small resistor in series), are as close as
-each change is to the network that it changes. In a transient it is as close as
-Magic's move of a removed node's capacitance to its neighbours, which the
-simulated network makes of every node, read or not.
+exact and move no device's terminal: a removal of a node that holds no device's
+terminal and a parallel merge are exact; a removal that moves a device's
+terminal to a neighbour, whose current then enters there, a merge, a pruned
+resistor, and a delta-to-wye, to each of whose arms Magic adds 0.5 mΩ
+(`resis/ResMerge.c`, `ResTriangleCheck`), are as close as each change is to the
+network that it changes, which the DC check's tolerance states. In a transient
+it is as close as Magic's move of a removed node's capacitance to its
+neighbours, which the simulated network makes of every node, read or not.
 
 The weights are kept under the final netlist's names, after Ledare's folds and
 its choices of names. A point on a net that the extraction doesn't split has all
