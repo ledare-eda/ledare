@@ -257,9 +257,14 @@ fn a_transient_of_the_devices_placed_in_the_bench() {
     assert_eq!(found, expected);
 }
 
-/// `metered_paths`' paths and their vectors, `(path, net)` each of a net
-/// and `(path, source)` each of a terminal's current.
-fn paths_of(nets: &[(&str, &str)], currents: &[(&str, &str)]) -> Vec<MeteredPath> {
+/// `metered_paths`' paths and their vectors, `(path, net)` each of a net,
+/// `(path, source)` each of a terminal's current and `(path, net)` each of a
+/// terminal's or a pin's voltage.
+fn paths_of(
+    nets: &[(&str, &str)],
+    currents: &[(&str, &str)],
+    readings: &[(&str, &str)],
+) -> Vec<MeteredPath> {
     let net = |(path, net): &(&str, &str)| MeteredPath {
         path: path.to_string(),
         vector: MeteredVector::Net(net.to_string()),
@@ -268,9 +273,14 @@ fn paths_of(nets: &[(&str, &str)], currents: &[(&str, &str)]) -> Vec<MeteredPath
         path: path.to_string(),
         vector: MeteredVector::Source(source.to_string()),
     };
+    let reading = |(path, net): &(&str, &str)| MeteredPath {
+        path: path.to_string(),
+        vector: MeteredVector::Reading(net.to_string()),
+    };
     nets.iter()
         .map(net)
         .chain(currents.iter().map(current))
+        .chain(readings.iter().map(reading))
         .collect()
 }
 
@@ -281,8 +291,10 @@ fn paths_of(nets: &[(&str, &str)], currents: &[(&str, &str)]) -> Vec<MeteredPath
 /// port of an instance inside the block, X1's iin, is the net of the module
 /// that holds it, and no path of its own; and each device's terminal,
 /// "DUT/X1/M1.d", the current through its 0 V source, by the device's
-/// number in the metered copy. Each net and each source is the metered
-/// copy's own.
+/// number in the metered copy; and the voltage at each terminal but a body
+/// and at each pin of an instance inside the block, "DUT/X1.iin", the net
+/// that it is on (proposals/names_and_terminals.md, step 5), the ground's
+/// by its name. Each net and each source is the metered copy's own.
 #[test]
 fn each_path_names_its_vector_in_the_metered_testbench() {
     let terminals = |k: usize, path: &str| -> Vec<(String, String)> {
@@ -306,21 +318,39 @@ fn each_path_names_its_vector_in_the_metered_testbench() {
                 ("DUT/vss", "gnd"),
             ],
             [terminals(0, "DUT/X1/M1"), terminals(1, "DUT/X1/M2")].concat(),
+            vec![
+                ("DUT/X1/M1.d", "iin"),
+                ("DUT/X1/M1.g", "iin"),
+                ("DUT/X1/M1.s", "DUT.X1.mid"),
+                ("DUT/X1/M2.d", "DUT.X1.mid"),
+                ("DUT/X1/M2.g", "DUT.X1.mid"),
+                ("DUT/X1/M2.s", "gnd"),
+                ("DUT/X1.iin", "iin"),
+                ("DUT/X1.vss", "gnd"),
+            ],
         ),
         (
             mirror(),
             fed(&mirror()),
             vec![("DUT/iin", "iin"), ("DUT/iout", "iout"), ("DUT/vss", "gnd")],
             [terminals(0, "DUT/M1"), terminals(1, "DUT/M2")].concat(),
+            vec![
+                ("DUT/M1.d", "iin"),
+                ("DUT/M1.g", "iin"),
+                ("DUT/M1.s", "gnd"),
+                ("DUT/M2.d", "iout"),
+                ("DUT/M2.g", "iin"),
+                ("DUT/M2.s", "gnd"),
+            ],
         ),
     ];
-    for (dut, bench, nets, currents) in cases {
+    for (dut, bench, nets, currents, readings) in cases {
         let currents: Vec<(&str, &str)> = currents
             .iter()
             .map(|(path, source)| (path.as_str(), source.as_str()))
             .collect();
         let found = metered_paths(&bench, &dut).expect("the paths");
-        assert_eq!(found, paths_of(&nets, &currents));
+        assert_eq!(found, paths_of(&nets, &currents, &readings));
         let copy = metered(&bench, &dut).expect("the metered copy");
         let Some(module::Body::Netlist(netlist)) = &copy
             .modules
@@ -333,7 +363,9 @@ fn each_path_names_its_vector_in_the_metered_testbench() {
         };
         for found in &found {
             match &found.vector {
-                MeteredVector::Net(net) => assert!(netlist.nets.contains(net), "{net}"),
+                MeteredVector::Net(net) | MeteredVector::Reading(net) => {
+                    assert!(netlist.nets.contains(net), "{net}");
+                }
                 MeteredVector::Source(source) => assert!(
                     netlist.devices.iter().any(|device| &device.name == source),
                     "{source}"
