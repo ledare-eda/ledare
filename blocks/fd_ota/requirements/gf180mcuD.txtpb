@@ -44,9 +44,9 @@ max_output_3sigma { value: 75.5e-3 unit: "V" }
 # amplifier its share.
 max_supply_current { value: 792e-6 unit: "A" }
 
-# No floorplan gives the stage its room: 1.25 times the 12576.7 um^2
-# (141.965 x 88.590 um) that its left-to-right framed subcell layout took
+# No floorplan gives the stage its room: 1.25 times the 12133.7 um^2
+# (136.965 x 88.590 um) that its left-to-right framed subcell layout took
 # when the limit was set, a quarter more, so that a search pays for the
 # area that it adds, and a change of the layout that makes the cell a
 # little larger passes.
-max_area { value: 15721e-12 unit: "m^2" }
+max_area { value: 15167e-12 unit: "m^2" }

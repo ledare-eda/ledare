@@ -25,7 +25,7 @@ known_violation {
 known_violation {
   check: "matching"
   pdk: "gf180mcuD"
-  why: "each Miller capacitor is two 10 x 15.1 um MIM units side by side in its own row (`c_a` above `tie_cc` above `c_b`) mirrored top to bottom about `tie_cc`, so the two capacitors' units cannot interdigitate"
+  why: "each Miller capacitor is two turned 10 x 15.1 um MIM units, one above the other, in its own row (`c_a` above `tie_cc` above `c_b`) mirrored top to bottom about `tie_cc`, so the two capacitors' units cannot interdigitate"
   item { name: "CCa/CCb: interdigitation" }
 }
 
@@ -34,9 +34,10 @@ known_violation {
   pdk: "gf180mcuD"
   why: "end_dummies requires an identical aligned plate on all four cardinal "
        "sides of every MIM plate within 2.4 um; Ledare has no layout-only "
-       "capacitor dummy, so satisfying it takes eight tied schematic dummy "
-       "capacitors (2 left, 2 right, 2 above, 2 below) of the turned "
-       "15.1 x 10.0 um units at about 17.5 x 12.4 um pitch, widening the "
+       "capacitor dummy, so satisfying it takes ten tied schematic dummy "
+       "capacitors (4 left, 4 right, 1 above, 1 below) of the turned "
+       "15.1 x 10.0 um units, a column each side of the four stacked units at "
+       "about 17.5 x 12.4 um pitch, widening the "
        "drawn 188.2 x 92.6 um (17,429 um^2) layout by about 35 um, past "
        "max_area's 21,787 um^2, and placing dummy plates within 2.4 um across "
        "CCa/CCb's top/bottom straps to outp/outn and RZa/RZb"

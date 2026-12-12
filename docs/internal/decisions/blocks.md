@@ -4077,30 +4077,32 @@ at all 225 conditions before layout and after it. `SAR_ADC` states
 `min_phase_margin` for the stage's amplifier at unity feedback
 (blocks/cdac/requirements/sar_adc.bzl); holding the CMFB loop, a loop inside the
 block, to the same figure is fd_ota's own choice, and `common_mode_loop` checks
-the common mode's settling separately. Its worst is 74.1° and 68.9° before
-layout on gf180mcuD and sky130A, and after layout 64.1° and 65.7° in `fd_ota`,
-64.8° and 63.2° in `fd_ota_top_to_bottom`, where the first design read 57.0° and
-39.5°, then 43.4° and 33.3°, 39.8° and 31.4°. The sense's pole (sky130A) and
-M13's node (gf180mcuD), each loaded by wiring after layout, set the first
-design's margin. A MIM capacitor across each sense resistor, CSa and CSb, holds
-the divider at the crossover; the CMFB pair at 0.5 µm on sky130A and 0.56 µm on
-gf180mcuD puts half the gate on `cm`; on sky130A the CMFB tail doubles, so that
-M13 carries 40 µA at its unit's density and M16's 80 µA is two units of a unit
-twice as wide: M16 keeps its sixteen fingers while M13 grows from four to eight,
-so the node carries 24 fingers' gate where it carried 20, but M13's diode
-conductance doubles with its current and width, which raises the node's pole,
-for 40 µA more supply, 598 of 616 µA; on gf180mcuD M16 halves to two units,
-halving the loop's transconductance; and the drivers at 0.6 µm and 0.4 µm raise
-the second pole of both loops, which pays for the sense capacitors' load. On
-gf180mcuD the halved transconductance doubles the loads' and M5's mismatch over
-the loop: each output's spread at the full scale's ends rises from 38.6 to 60.4
-mV before layout (60.7 mV at the final sizes), and `max_output_3sigma` is set
-again, from 48.3 to 75.5 mV, 60.4 mV with a quarter more, as its definition
-states, from the window: each output's mean keeps about 248 mV of room within
-the range, and the use states no spread of its own. On gf180mcuD the bias rows
-take two dummies a side, M8 M9's and M10's: after layout gf180mcuD's estimate of
-the diffusion-length stress took M5 18 % below its 120 µA against M8, whose row
-of four fingers had none, and the loads 15 % above theirs against M10, which the
+the common mode's settling separately. When the loop was redesigned its worst
+was 74.1° and 68.9° before layout on gf180mcuD and sky130A, and after layout
+64.1° and 65.7° in `fd_ota`, 64.8° and 63.2° in `fd_ota_top_to_bottom`, where
+the first design read 57.0° and 39.5°, then 43.4° and 33.3°, 39.8° and 31.4°;
+the block's README gives the current figures, which the frames' later compaction
+moved by under a degree. The sense's pole (sky130A) and M13's node (gf180mcuD),
+each loaded by wiring after layout, set the first design's margin. A MIM
+capacitor across each sense resistor, CSa and CSb, holds the divider at the
+crossover; the CMFB pair at 0.5 µm on sky130A and 0.56 µm on gf180mcuD puts half
+the gate on `cm`; on sky130A the CMFB tail doubles, so that M13 carries 40 µA at
+its unit's density and M16's 80 µA is two units of a unit twice as wide: M16
+keeps its sixteen fingers while M13 grows from four to eight, so the node
+carries 24 fingers' gate where it carried 20, but M13's diode conductance
+doubles with its current and width, which raises the node's pole, for 40 µA more
+supply, 598 of 616 µA; on gf180mcuD M16 halves to two units, halving the loop's
+transconductance; and the drivers at 0.6 µm and 0.4 µm raise the second pole of
+both loops, which pays for the sense capacitors' load. On gf180mcuD the halved
+transconductance doubles the loads' and M5's mismatch over the loop: each
+output's spread at the full scale's ends rises from 38.6 to 60.4 mV before
+layout (60.7 mV at the final sizes), and `max_output_3sigma` is set again, from
+48.3 to 75.5 mV, 60.4 mV with a quarter more, as its definition states, from the
+window: each output's mean keeps about 248 mV of room within the range, and the
+use states no spread of its own. On gf180mcuD the bias rows take two dummies a
+side, M8 M9's and M10's: after layout gf180mcuD's estimate of the
+diffusion-length stress took M5 18 % below its 120 µA against M8, whose row of
+four fingers had none, and the loads 15 % above theirs against M10, which the
 halved loop couldn't take up (M16 left saturation and the output range's samples
 latched); two dummies put M8's mean inverse diffusion length nearest M5's, 0.45
 against 0.47 per µm, the left-to-right layout's twelve-finger M5 row. The
@@ -4159,26 +4161,38 @@ frame. The block's README gives what set the margin and the levers' figures
   the SAR ADC's figure.
 
 **`fd_ota`'s frames stand as close as each mirrored frame's symmetry allows, and
-its Miller capacitors stand upright (the user's request of 2026-12-12 to
-minimise its wasted area).** In the left-to-right layout each frame is mirrored
-about its own vertical axis, so what couples across a gap between frames reaches
-one member of a pair alone: the frames stand 4.5 µm apart (6 µm between `input`
-and `output` on gf180mcuD), where at 3 µm the symmetry test failed on both PDKs,
-on `outp` against `outn` to `tail` and `cm` against the outputs on gf180mcuD and
-on `na` against `nb` to `vdd` on sky130A. In the top-to-bottom layout the
-mirrored frames share one axis and face their neighbours alike above and below
-it, so they stand 2 µm apart, but for the unmirrored bias frame and `cmfb_loads`
-beside `compensation`, whose `cmr` the symmetry test pairs with nothing while it
-pairs `na` with `nb`. The Miller capacitors stand upright: on gf180mcuD as two
+its Miller capacitors stand upright where their frame has the height, all but
+sky130A's top-to-bottom layout (the user's request of 2026-12-11 to minimise its
+wasted area).** In the left-to-right layout each frame is mirrored about its own
+vertical axis, so what couples across a gap between frames reaches one member of
+a pair alone. Each gap is as narrow as keeps every comparison of the symmetry
+test at or below 0.9 of its tolerance: `bias` to `input` and `compensation` to
+`cmfb` 3 µm on both PDKs, `input` to `output` 5.5 µm on gf180mcuD, where at 5.25
+µm the input frame's `tail` couples to `outp` alone (0.92), and 4.5 µm on
+sky130A, where at 3.75 µm its `xb` couples to `outp` more than `xa` to `outn`
+(0.96), and `output` to `compensation` 3 µm on gf180mcuD and 3.5 µm on sky130A,
+where at 3 µm the output frame's `vdd` couples to `na` more than to `nb` (1.32).
+In the top-to-bottom layout the mirrored frames share one axis and face their
+neighbours alike above and below it, so they stand 2 µm apart, but for the
+unmirrored bias frame and `cmfb_loads` beside `compensation`: the symmetry test
+pairs `na` with `nb` but neither `cmfb` nor `cmr`, and across a narrower gap
+each couples to `na` and `nb` unequally (`cmfb` still 0.2251 against 0.2126 fF
+at 4 µm on gf180mcuD). The Miller capacitors stand upright: on gf180mcuD as two
 10 × 15.1 µm units a side, the area of the one 10 × 30.4 µm unit that they
-replace; on sky130A turned a quarter, after which the sense resistors, 45 µm
-strips at the least width side by side, set the left-to-right compensation
-frame's width. The boxes fall by 16.0 % and 8.2 % on gf180mcuD and sky130A left
+replace, upright left to right and one above the other top to bottom; in
+sky130A's left-to-right layout turned a quarter, after which the sense
+resistors, 45 µm strips at the least width side by side, set the compensation
+frame's width. The boxes fall by 19.0 % and 9.8 % on gf180mcuD and sky130A left
 to right, and 15.5 % and 6.3 % top to bottom (the block's README, "Layout").
 *Rejected:*
 
 - One upright 10 × 30.4 µm unit a side on gf180mcuD: the compensation frame
-  stood 15.5 µm taller than the input frame, 13,367 µm² against 12,577.
+  stood 15.5 µm taller than the input frame, 13,367 µm² against 12,577 at the
+  same gaps.
+- The gaps narrower still where the symmetry test passes but near its tolerance:
+  5.25 µm from `input` to `output` on gf180mcuD reads 0.92, and a review's set
+  of narrower gaps reached about 0.95 there, too little margin for a layout
+  whose couplings move with small changes.
 - The sense resistors moved out of the compensation frame, beside the CMFB
   amplifier: another gap to pay for in a frame of their own, or, below the CMFB
   frame's subcell, rows that no statement mirrors.
