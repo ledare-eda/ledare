@@ -68,9 +68,9 @@ fn the_files_bytes_are_pinned() {
         complex: false,
         vectors: vec![
             vector("time", "time", "s"),
-            vector("v(DUT.out)", "voltage", "V"),
+            vector("v(DUT/out)", "voltage", "V"),
             vector("i(VDD)", "current", "A"),
-            vector("v(DUT.out)", "voltage", "V"),
+            vector("v(DUT/out)", "voltage", "V"),
         ],
     };
     let ac = Plot {
@@ -78,7 +78,7 @@ fn the_files_bytes_are_pinned() {
         complex: true,
         vectors: vec![
             vector("frequency", "frequency", "Hz"),
-            vector("v(DUT.out)", "voltage", "V"),
+            vector("v(DUT/out)", "voltage", "V"),
         ],
     };
     let transient_held = held(

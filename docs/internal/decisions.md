@@ -235,7 +235,7 @@ requirements use protobuf editions, ...";
 [compiled](decisions/pdks_and_tools.md#pdks);
 [stick diagrams](decisions/routing.md#stick-diagrams);
 [plots](decisions/netlists_and_simulation.md#the-simulator), "A simulated series
-is an Arrow IPC file, ..." (version 2, carrying Ledare's escaped vector labels
+is an Arrow IPC file, ..." (version 3, carrying Ledare's escaped vector labels
 and units: "A vector is identified by its plot's role, its quantity and its
 path; ..."); [one form](decisions/specs.md#measurement-types), "A request of a
 type's calls has one form of a result, ...".
@@ -403,7 +403,7 @@ stage, block and branch that asks for it. Under the solver's contract, the
 template validates request names and plot markers across every set before any
 solve program runs, and the PDK's solve program solves one session's request
 into its directory whole or not at all (`SessionResult` with listed devices and
-read-back records, plus Arrow version 2 plot files named by Ledare's escaped
+read-back records, plus Arrow version 3 plot files named by Ledare's escaped
 vector labels and units) with defined exit statuses (1 session failure, 2 caller
 mistake, 3 in-process deadline, 4 machine fault). Every reader locates results,
 bindings and records through each stage's index and `--results=<set>=<dir>`

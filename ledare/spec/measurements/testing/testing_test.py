@@ -233,7 +233,7 @@ class AnalysisResultTest(unittest.TestCase):
             kind="op",
         )
         plot = session_testing.plot(_plot_file(apart))
-        self.assertEqual(plot.variables, ["sweep", "v(xDUT\\.mid)", "v(DUT.mid)"])
+        self.assertEqual(plot.variables, ["sweep", "v(xDUT.mid)", "v(DUT/mid)"])
         for voltages, probes in (
             ({"out": [1.0], "OUT": [2.0]}, None),
             (None, {("DUT", "mid"): [1.0], ("dut", "MID"): [2.0]}),
@@ -536,7 +536,7 @@ class AnalysisResultTest(unittest.TestCase):
         raw = session_testing.plot(_plot_file(analysis))
         self.assertEqual(
             raw.variables,
-            ["time", r"v(DUT.R1\.b)", "v(DUT.X1.mid)", r"v(DUT.X1\.mid)"],
+            ["time", "v(DUT/R1.b)", "v(DUT/X1/mid)", "v(DUT/X1.mid)"],
         )
 
     def test_invalid_inputs_and_duplicate_names_refused_without_residue(self) -> None:

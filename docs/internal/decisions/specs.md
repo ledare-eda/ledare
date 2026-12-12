@@ -6719,12 +6719,13 @@ Its tests read the tables without PyArrow, through the plots' package's dumps
 framework_tests/private/looks, `manual`, of the StrongARM's). *Rejected:* a
 call's condition as simulated alone (a `where` reads the condition that the spec
 writes, which an instance's `at` changes); a plot's table's column named by its
-vector's label, `v(DUT.tail)` (a reader writes the term, and a label's escaping
-is the deck's); a query without columns' plots left out of `plots.arrow` (their
-sessions and rows say where the call's data is); the window applied in the
-solver's request (it would give a type's extraction another plot than its own:
-proposals/done/looks.md, "Not proposed"); the walk of a result's fields in
-`spec_runner` (every spec pool would plan again at each edit of it).
+vector's label, `v(DUT/d\[3\])` of the term `v(DUT/d[3])` (a reader writes the
+term, and a label's escaping is the label's); a query without columns' plots
+left out of `plots.arrow` (their sessions and rows say where the call's data
+is); the window applied in the solver's request (it would give a type's
+extraction another plot than its own: proposals/done/looks.md, "Not proposed");
+the walk of a result's fields in `spec_runner` (every spec pool would plan again
+at each edit of it).
 
 A plot's row holds, since step 10, the name that its simulation's type gave it,
 `name`, null where it gave none, as `stages::Simulated` gives it; a query's

@@ -16,4 +16,4 @@ pub use identity::{
     Identity, Kind, NameError, Part, Role, is_quantity, kind_of_quantity, quantities,
     saved_quantity,
 };
-pub use label::{escape_component, field_name, format_path, label};
+pub use label::{SEPARATOR, escape_component, field_name, format_path, label};

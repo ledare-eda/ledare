@@ -20,7 +20,8 @@ mod _writer {
 
     /// Ledare's label of the vector of `quantity` of `path`, as a solve
     /// program names a plot's vectors (`sim_label::label`): `v(<path>)` of a
-    /// voltage, `i(<path>)` of a current, each component escaped. Raises
+    /// voltage, `i(<path>)` of a current, the components joined by `/`, each
+    /// escaped. Raises
     /// `ValueError` where the quantity or the path isn't one.
     #[pyfunction]
     fn label(quantity: &str, path: Vec<String>) -> PyResult<String> {

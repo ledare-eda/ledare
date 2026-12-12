@@ -127,7 +127,7 @@ fn renames_real_and_complex_plots_preserving_order_and_duplicates() {
                     unit: "V".to_string(),
                 },
                 RenamedVector {
-                    label: "v(DUT.XX1\\.mid)".to_string(),
+                    label: "v(DUT/XX1.mid)".to_string(),
                     kind: "voltage".to_string(),
                     unit: "V".to_string(),
                 },
@@ -137,7 +137,7 @@ fn renames_real_and_complex_plots_preserving_order_and_duplicates() {
                     unit: "V".to_string(),
                 },
                 RenamedVector {
-                    label: "v(DUT\\.mid)".to_string(),
+                    label: "v(DUT.mid)".to_string(),
                     kind: "voltage".to_string(),
                     unit: "V".to_string(),
                 },
@@ -152,7 +152,7 @@ fn renames_real_and_complex_plots_preserving_order_and_duplicates() {
                     unit: "A".to_string(),
                 },
                 RenamedVector {
-                    label: "DUT.M1[saved_igidl]".to_string(),
+                    label: "DUT/M1[saved_igidl]".to_string(),
                     kind: "current".to_string(),
                     unit: "A".to_string(),
                 },
@@ -233,9 +233,9 @@ fn same_ngspice_name_maps_differently_across_roles() {
         vec![
             "output_noise_total",
             "input_noise_total",
-            "DUT.M1[noise_total]",
-            "DUT.M1[thermal_noise_total]",
-            "DUT.M1[flicker_noise_total]",
+            "DUT/M1[noise_total]",
+            "DUT/M1[thermal_noise_total]",
+            "DUT/M1[flicker_noise_total]",
         ]
     );
 }

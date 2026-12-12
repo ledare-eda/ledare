@@ -236,12 +236,14 @@ class WriterExtensionTest(unittest.TestCase):
 
     def test_labels_are_ledares(self) -> None:
         """A vector's label as a solve program names it: a voltage's and a
-        current's of their paths, each component escaped, and a quantity of
-        no path by its name; a voltage of no path is refused."""
+        current's of their paths, the components joined by `/` and each
+        escaped but for a dot, and a quantity of no path by its name; a
+        voltage of no path is refused."""
         self.assertEqual(
-            _writer.label("voltage", ["DUT", "X1", "mid"]), "v(DUT.X1.mid)"
+            _writer.label("voltage", ["DUT", "X1", "mid"]), "v(DUT/X1/mid)"
         )
-        self.assertEqual(_writer.label("voltage", ["DUT", "R1.b"]), r"v(DUT.R1\.b)")
+        self.assertEqual(_writer.label("voltage", ["DUT", "R1.b"]), "v(DUT/R1.b)")
+        self.assertEqual(_writer.label("voltage", ["DUT", "d[3]"]), r"v(DUT/d\[3\])")
         self.assertEqual(_writer.label("current", ["VIN"]), "i(VIN)")
         self.assertEqual(_writer.label("time", []), "time")
         with self.assertRaises(ValueError):

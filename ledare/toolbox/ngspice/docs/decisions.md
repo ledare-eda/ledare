@@ -3275,7 +3275,7 @@ on `--request`, `--output`, each `--plot` that the markers declare and
 (proposals/done/pdk_packages.md, "The solver's contract"): it writes the
 session's directory whole or not at all, its result (`ledare.sim.SessionResult`:
 the request's digest, each listing's devices and each read-back's record) and
-each plot's Arrow file of Ledare's names, version 2; it exits 1 where the
+each plot's Arrow file of Ledare's names, version 3; it exits 1 where the
 session fails, 2 of its caller's mistake, 3 past a deadline that an in-process
 caller gives, which a solver action never does, and 4 of the machine's. A
 simulator's failure that is the circuit's, as an analysis that ngspice aborted,

@@ -194,6 +194,7 @@ rust_library(
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
         "//ledare/sim/compile:session_buffa_proto",
+        "//ledare/sim/names:label",
         "//ledare/spec/runner",
         "//ledare/spec/runner:decode",
         "//ledare/spec/runner:preparation_rust_proto",

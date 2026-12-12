@@ -322,7 +322,8 @@ pub fn reals(vectors: &[(&str, &[f64])]) -> Vec<(String, Vec<(f64, f64)>)> {
 
 /// The labels' bindings, each name that a reader binds its own path, of
 /// each of `labels`: `v(<path>)` a net's, of the instances and the net that
-/// its path joins with `.`; `i(<name>)` a voltage source's; and
+/// its path joins with `/`, none of them escaped; `i(<name>)` a voltage
+/// source's; and
 /// `<device>[channel_current]` a kept device's one vector.
 pub fn names_of(labels: &[&str]) -> Names {
     let mut bindings = Bindings::default();
@@ -337,9 +338,12 @@ pub fn names_of(labels: &[&str]) -> Names {
             .strip_prefix("v(")
             .and_then(|rest| rest.strip_suffix(')'))
         {
-            bindings
-                .probes
-                .push(bound(inner.split('.').map(String::from).collect()));
+            bindings.probes.push(bound(
+                inner
+                    .split(sim_label::SEPARATOR)
+                    .map(String::from)
+                    .collect(),
+            ));
         } else if let Some(inner) = label
             .strip_prefix("i(")
             .and_then(|rest| rest.strip_suffix(')'))

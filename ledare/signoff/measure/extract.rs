@@ -143,12 +143,21 @@ impl Names {
     }
 }
 
-/// What a reader that finds no binding of a net's voltage names it: its
-/// instances and its name, as a label of its path would join them.
-fn unbound_voltage(net: &str, inside: &[String]) -> String {
+/// What a reader that finds no binding of a net's voltage names it: the
+/// label of its path, its instances and its name (`sim_label::label`); or,
+/// of a path that no label names, as of an empty part, why, a ValueError.
+fn unbound_voltage(net: &str, inside: &[String]) -> Result<String, Raised> {
     let mut path = inside.to_vec();
     path.push(net.to_string());
-    format!("v({})", path.join("."))
+    unbound("voltage", &path)
+}
+
+/// The label of `quantity` of `path` that a reader finds no binding of
+/// names it by (`sim_label::label`); or why no label names it, a
+/// ValueError.
+fn unbound(quantity: &str, path: &[String]) -> Result<String, Raised> {
+    sim_label::label(quantity, path)
+        .map_err(|error| Raised::new(Class::ValueError, error.to_string()))
 }
 
 /// The vectors of one analysis, as a measurement type's `Result` reads them:
@@ -234,7 +243,7 @@ impl Analysis {
         }
         match self.bound.voltage(net, inside) {
             Some(label) => self.vector(label),
-            None => Err(missing_vector(&unbound_voltage(net, inside), &self.names)),
+            None => Err(missing_vector(&unbound_voltage(net, inside)?, &self.names)),
         }
     }
 
@@ -243,7 +252,10 @@ impl Analysis {
     pub fn i(&self, source: &str) -> Result<Vector, Raised> {
         match self.bound.current(source) {
             Some(label) => self.vector(label),
-            None => Err(missing_vector(&format!("i({source})"), &self.names)),
+            None => Err(missing_vector(
+                &unbound("current", &[source.to_string()])?,
+                &self.names,
+            )),
         }
     }
 
@@ -345,7 +357,10 @@ impl Columns {
     pub fn i(&self, source: &str) -> Result<usize, Raised> {
         match self.bound.current(source) {
             Some(label) => self.vector(label),
-            None => Err(missing_vector(&format!("i({source})"), &self.names)),
+            None => Err(missing_vector(
+                &unbound("current", &[source.to_string()])?,
+                &self.names,
+            )),
         }
     }
 
@@ -354,7 +369,7 @@ impl Columns {
     pub fn v(&self, net: &str) -> Result<usize, Raised> {
         match self.bound.voltage(net, &[]) {
             Some(label) => self.vector(label),
-            None => Err(missing_vector(&unbound_voltage(net, &[]), &self.names)),
+            None => Err(missing_vector(&unbound_voltage(net, &[])?, &self.names)),
         }
     }
 }

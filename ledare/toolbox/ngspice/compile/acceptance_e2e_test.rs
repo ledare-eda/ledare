@@ -13,8 +13,8 @@
 //!   its schematic device, and a declined estimate (`estimated_resistor_mismatch`)
 //!   reported of the schematic child's test alone.
 //! - Case 6: a card that a neighbour's letter decides (`DD1` instance holding
-//!   net `mid` beside diode `D1`) on both gf180mcuD (`v(DUT.XDD1.mid)`) and
-//!   sky130A (`v(DUT.DD1.mid)`), through compile, solve, the runner's probe,
+//!   net `mid` beside diode `D1`) on both gf180mcuD (`v(DUT/XDD1/mid)`) and
+//!   sky130A (`v(DUT/DD1/mid)`), through compile, solve, the runner's probe,
 //!   net and source columns, and the view's join of the instance and the diode.
 //! - Case 11: a real compiled and solved mismatch condition (`mismatch: true`
 //!   in the `mismatch` model set, with a real multi-point transient plot on
@@ -548,7 +548,7 @@ struct DecodedOp {
 
 /// Decodes simulation `position` of stage 0 through `Stages` and the runner's
 /// `Lookup` + `decoded_reading`, returning the first value of each net voltage,
-/// source current, and probe voltage from the solved Arrow v2 plot.
+/// source current, and probe voltage from the solved Arrow v3 plot.
 fn decode_op(stages: &Stages, position: u32) -> DecodedOp {
     let simulated = stages.simulated(0, position).expect("simulated");
     let session = stages
@@ -1249,10 +1249,10 @@ fn gate_case_5_d1_and_dd1_end_to_end_solve_view_and_declined_estimate_report() {
 
 /// Step 6 gate case 6: a block under test whose instance `DD1` holds the net
 /// `mid` (a matched PDK resistor divider `R1`/`R2`) beside its diode `D1`, on
-/// both gf180mcuD (`v(DUT.XDD1.mid)`) and sky130A (`v(DUT.DD1.mid)`):
+/// both gf180mcuD (`v(DUT/XDD1/mid)`) and sky130A (`v(DUT/DD1/mid)`):
 ///
-/// - The solved Arrow v2 plot carries `v(DUT.XDD1.mid)` on gf180mcuD and
-///   `v(DUT.DD1.mid)` on sky130A, and the listed resistor cards carry
+/// - The solved Arrow v3 plot carries `v(DUT/XDD1/mid)` on gf180mcuD and
+///   `v(DUT/DD1/mid)` on sky130A, and the listed resistor cards carry
 ///   `["DUT", "XDD1", "R1"]`/`["DUT", "XDD1", "R2"]` on gf180mcuD vs
 ///   `["DUT", "DD1", "R1"]`/`["DUT", "DD1", "R2"]` on sky130A, beside diode
 ///   `["DUT", "D1"]` on both;
@@ -1366,11 +1366,11 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
         let tmp = fresh_temp_dir(&format!("case6_{}", pdk.name()));
         let solved = compile_and_solve(pdk, &stage_sims, &tmp);
 
-        // Verify the solved Arrow v2 plot column and listed devices carry the
+        // Verify the solved Arrow v3 plot column and listed devices carry the
         // PDK-dependent Ledare names (`XDD1` on gf180mcuD, `DD1` on sky130A).
         let (expected_inst, expected_label, other_label) = match pdk {
-            RealPdk::Gf180McuD => ("XDD1", "v(DUT.XDD1.mid)", "v(DUT.DD1.mid)"),
-            RealPdk::Sky130A => ("DD1", "v(DUT.DD1.mid)", "v(DUT.XDD1.mid)"),
+            RealPdk::Gf180McuD => ("XDD1", "v(DUT/XDD1/mid)", "v(DUT/DD1/mid)"),
+            RealPdk::Sky130A => ("DD1", "v(DUT/DD1/mid)", "v(DUT/XDD1/mid)"),
         };
         let req = solved.requests["ordinary"].values().next().expect("req");
         assert!(
@@ -1488,7 +1488,7 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
         assert!((v_inp - 1.0).abs() < 1e-6, "{}: v(inp)={v_inp}", pdk.name());
         assert!(
             (v_mid - 0.5).abs() < 2e-2,
-            "{}: v(DUT.DD1.mid)={v_mid}",
+            "{}: {expected_label}={v_mid}",
             pdk.name()
         );
         assert!(
@@ -1590,7 +1590,7 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
 /// Monte Carlo mismatch transient (`mismatch: true, sample: 1`, `mismatch` set
 /// on real `gf180mcuD_mismatch_models`), and a real process-only Monte Carlo
 /// transient (`mismatch: false, process: true, sample: 1`, `ordinary` set).
-/// Even though the mismatch session writes a multi-point Arrow v2 transient
+/// Even though the mismatch session writes a multi-point Arrow v3 transient
 /// plot and operating-point capture on disk, `bench_view::curves::read` and
 /// `bench_view::op::read` skip it at selection while keeping both the ordinary
 /// call and the process-only Monte Carlo control (pinning selection to
@@ -1692,7 +1692,7 @@ fn gate_case_11_real_solved_mismatch_condition_skipped_by_view() {
     let solved = compile_and_solve(pdk, &stage_sims, &tmp);
 
     // Confirm the mismatch simulation actually solved into the `mismatch` set
-    // and produced a real multi-point Arrow v2 transient plot on disk, while
+    // and produced a real multi-point Arrow v3 transient plot on disk, while
     // the process-only MC control compiled with seed 1 into the `ordinary` set.
     let mm_loc = &solved.compiled.simulations[1];
     let mm_member = &solved.compiled.members[mm_loc.member as usize];

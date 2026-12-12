@@ -3168,12 +3168,12 @@ fn gate_case_subcircuit_port_shadowed_by_top_level_net() {
             .expect("parse port-shadow deck");
     let table_proto = model.table_for(Role::Op).expect("op table");
     let table = CompiledTable::from_proto("op", &table_proto).expect("compiled table");
-    assert_eq!(table.get("v(xdut.a)").unwrap().label, r"v(XDUT\.a)");
-    assert_eq!(table.get("v(xdut.mid)").unwrap().label, "v(DUT.mid)");
+    assert_eq!(table.get("v(xdut.a)").unwrap().label, "v(XDUT.a)");
+    assert_eq!(table.get("v(xdut.mid)").unwrap().label, "v(DUT/mid)");
 
     // 2. Through `compile_stage`, top-level `DUT.mid` beside instance `DUT`
     //    (SPICE card `XDUT`) with internal net `mid` escapes cleanly to
-    //    `v(DUT\.mid)` vs `v(DUT.mid)`.
+    //    `v(DUT.mid)` vs `v(DUT/mid)`.
     let config = RealPdk::Sky130A.load_config();
     let dut = Module {
         name: "port_shadow_dut".to_string(),
@@ -3254,8 +3254,8 @@ fn gate_case_subcircuit_port_shadowed_by_top_level_net() {
         .find(|o| o.role == "capture")
         .expect("capture output");
     let table = CompiledTable::from_proto("capture", &req.tables[cap_out.table as usize]).unwrap();
-    assert_eq!(table.get("v(dut.mid)").unwrap().label, r"v(DUT\.mid)");
-    assert_eq!(table.get("v(xdut.mid)").unwrap().label, "v(DUT.mid)");
+    assert_eq!(table.get("v(dut.mid)").unwrap().label, "v(DUT.mid)");
+    assert_eq!(table.get("v(xdut.mid)").unwrap().label, "v(DUT/mid)");
 }
 
 #[test]
@@ -4629,25 +4629,25 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
                     });
                     seen_roles.insert(renamed.role);
                     for v in &renamed.vectors {
-                        if v.label == "DUT.M1[channel_current]" {
+                        if v.label == "DUT/M1[channel_current]" {
                             saw_channel_current = true;
                         }
                         if v.label == "S1[saved_i]" {
                             saw_top_switch_saved_i = true;
                         }
-                        if v.label == "DUT.SW1[saved_i]" {
+                        if v.label == "DUT/SW1[saved_i]" {
                             saw_dut_switch_saved_i = true;
                         }
                         if v.label == "GGM[saved_i]" {
                             saw_top_vccs_saved_i = true;
                         }
-                        if v.label == "DUT.G1[saved_i]" {
+                        if v.label == "DUT/G1[saved_i]" {
                             saw_dut_vccs_saved_i = true;
                         }
                         if renamed.role == Role::Op && v.label == "v(onoise_total)" {
                             saw_top_onoise_net = true;
                         }
-                        if renamed.role == Role::Op && v.label == "v(DUT.onoise_total)" {
+                        if renamed.role == Role::Op && v.label == "v(DUT/onoise_total)" {
                             saw_subckt_onoise_net = true;
                         }
                         if renamed.role == Role::NoiseTotals && v.label == "output_noise_total" {
@@ -4750,11 +4750,11 @@ fn end_to_end_pinned_ngspice_with_ngspice_convert_zero_unmapped_zero_unlisted() 
         BTreeSet::from(Role::ALL),
         "must cover all 7 plot roles end-to-end"
     );
-    assert!(saw_channel_current, "must rename DUT.M1[channel_current]");
+    assert!(saw_channel_current, "must rename DUT/M1[channel_current]");
     assert!(saw_top_switch_saved_i, "must rename S1[saved_i]");
-    assert!(saw_dut_switch_saved_i, "must rename DUT.SW1[saved_i]");
+    assert!(saw_dut_switch_saved_i, "must rename DUT/SW1[saved_i]");
     assert!(saw_top_vccs_saved_i, "must rename GM[saved_i]");
-    assert!(saw_dut_vccs_saved_i, "must rename DUT.G1[saved_i]");
+    assert!(saw_dut_vccs_saved_i, "must rename DUT/G1[saved_i]");
     assert!(
         saw_switch_devices_listed,
         "must convert ASRC/VCVS/VCCS listings (including #control) with class other"
@@ -5485,9 +5485,9 @@ fn a_sessions_members_whose_captures_save_different_nets_each_have_their_own_tab
             annotated.iter().filter(|&&a| a).count(),
             "{annotated:?}"
         );
-        // Each capture's Arrow file names `CH.mid` by Ledare's label where
+        // Each capture's Arrow file names `CH/mid` by Ledare's label where
         // its table does, and only there.
-        let label = b"v(CH.mid)";
+        let label = b"v(CH/mid)";
         for (capture, keeps) in captures.iter().zip(&kept) {
             let plot = fs::read(session.join(&capture.result)).expect("the capture's plot");
             let named = plot.windows(label.len()).any(|window| window == label);

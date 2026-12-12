@@ -70,9 +70,9 @@ fn a_join_names_a_captures_nets_and_sources_both_ways() {
         join.net(&node),
         Some(path(&["DUT", "X1", "mid"]).as_slice())
     );
-    assert_eq!(join.net("v(BUF.n)"), None);
+    assert_eq!(join.net("v(BUF/n)"), None);
     assert_eq!(join.source("i(VDD)"), Some("VDD"));
-    assert_eq!(join.net_label(&path(&["DUT", "tail"])), Some("v(DUT.tail)"));
+    assert_eq!(join.net_label(&path(&["DUT", "tail"])), Some("v(DUT/tail)"));
     assert_eq!(
         join.net_label(&path(&["DUT", "X1", "mid"])),
         Some(node.as_str())

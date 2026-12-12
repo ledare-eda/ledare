@@ -225,7 +225,7 @@ fn a_capture_joins_its_nets_sources_and_devices_by_the_simulations_bindings() {
         captured(
             capture(&[
                 ("v(out)", 0.9),
-                ("v(DUT.tail)", 0.3),
+                ("v(DUT/tail)", 0.3),
                 ("i(VDD)", -1e-3),
                 ("v(elsewhere)", 7.0),
             ]),
@@ -432,11 +432,11 @@ fn inside_an_instance_its_devices_noise_shares_by_their_paths() {
         &[
             ("output_noise_total", &[1e-4]),
             ("input_noise_total", &[2e-6]),
-            ("DUT.X1.MN[noise_total]", &[3.6e-9f64.sqrt()]),
-            ("DUT.X1.MN[thermal_noise_total]", &[2.5e-9f64.sqrt()]),
-            ("DUT.X1.MN[flicker_noise_total]", &[0.9e-9f64.sqrt()]),
-            ("DUT.X1.MP[noise_total]", &[1.6e-9f64.sqrt()]),
-            ("DUT.X2.MN[noise_total]", &[0.9e-9f64.sqrt()]),
+            ("DUT/X1/MN[noise_total]", &[3.6e-9f64.sqrt()]),
+            ("DUT/X1/MN[thermal_noise_total]", &[2.5e-9f64.sqrt()]),
+            ("DUT/X1/MN[flicker_noise_total]", &[0.9e-9f64.sqrt()]),
+            ("DUT/X1/MP[noise_total]", &[1.6e-9f64.sqrt()]),
+            ("DUT/X2/MN[noise_total]", &[0.9e-9f64.sqrt()]),
             ("RL[noise_total]", &[1e-9f64.sqrt()]),
         ],
     );
@@ -626,15 +626,15 @@ fn before_layout_a_device_or_net_inside_an_instance_is_kept_by_its_path() {
     assert_eq!(join.nested_of(&card(&["DUT", "X9", "MN"])), None);
     assert_eq!(join.nested_of(&card(&["DUT", "X1", "Q"])), None);
     let key = |label: &str| join.net(label).and_then(|name| net_key(name, "DUT"));
-    assert_eq!(key("v(DUT.X1.n)").as_deref(), Some("xdut.x1/n"));
-    assert_eq!(key("v(DUT.mid)").as_deref(), Some("xdut.mid"));
-    assert_eq!(key("v(DUT.X1.nowhere)"), None);
+    assert_eq!(key("v(DUT/X1/n)").as_deref(), Some("xdut.x1/n"));
+    assert_eq!(key("v(DUT/mid)").as_deref(), Some("xdut.mid"));
+    assert_eq!(key("v(DUT/X1/nowhere)"), None);
     let points = points_of(
         "op_nested",
         &[stages_testing::op()],
         bindings(&["a"], inside, &[], parts),
         captured(
-            capture(&[("v(DUT.mid)", 0.9), ("v(DUT.X1.n)", 0.7), ("v(a)", 0.1)]),
+            capture(&[("v(DUT/mid)", 0.9), ("v(DUT/X1/n)", 0.7), ("v(a)", 0.1)]),
             vec![
                 mosfet_piece(&["DUT", "X1", "MN"], "", 1e-6, 0.3, 0.1),
                 mosfet_piece(&["DUT", "X2", "MN"], "", 2e-6, 0.4, 0.1),
@@ -661,7 +661,7 @@ fn after_layout_a_device_inside_an_instance_is_kept_by_its_places_path() {
         join.nested_of(&card(&["DUT", "X7"])),
         Some("X1/MN".to_string())
     );
-    assert_eq!(join.net("v(DUT.X7.y)"), None);
+    assert_eq!(join.net("v(DUT/X7/y)"), None);
 }
 
 /// Main's case of the same name, of the bindings that the compile program
@@ -758,8 +758,8 @@ fn a_dotted_net_of_the_block_is_kept_and_a_childs_net_is_not() {
             capture(&[
                 ("v(out)", 0.9),
                 (dotted.as_str(), 0.4),
-                ("v(DUT.tail)", 0.3),
-                ("v(DUT.XC.n)", 0.2),
+                ("v(DUT/tail)", 0.3),
+                ("v(DUT/XC/n)", 0.2),
             ]),
             Vec::new(),
             true,
@@ -861,8 +861,8 @@ fn ota() -> (Bindings, Session) {
                 ("v(ibias)", 0.5),
                 ("v(out)", 0.9),
                 ("v(vdd)", 1.8),
-                ("v(DUT.tail)", 0.3),
-                ("v(DUT.x)", 1.2),
+                ("v(DUT/tail)", 0.3),
+                ("v(DUT/x)", 1.2),
                 ("i(VDD)", -2.1e-5),
             ]),
             devices,
