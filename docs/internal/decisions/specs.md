@@ -7192,27 +7192,38 @@ terminal of the path, whose current is into the terminal, so that the
 StrongARM's `DUT/M1.d`, both a net and M1's drain, is told apart by the word; a
 path that the entry doesn't publish is refused by its name; and a path that it
 publishes on the testbench's ground, which no vector holds, is 0 V in the
-tables. Each such path is a port of the block, though, which the check refuses:
-it walks an activity's paths on the schematic strictly, as the pool simulates
-the schematic-level circuit, so a port of the block is the fixture's net,
-`v("outp")`, as for a test, and the fixture's ground is refused, 0 V by
-definition, as for any query. Its plot is its transient's, stored from two of
-its greatest steps before its last period or whole, in the transient's own time,
-and a window that it doesn't reach is refused as a test's is. An activity's call
-has no figures, as no type extracts it, and its status is `measured`; its
-netlist is `schematic`, whatever the target's `postlayout`.
-`keep_bias_point = True` reads its stored entry's session's capture, which every
-simulation keeps ("A look's query of the bias point, ...", above). Where the PDK
-doesn't list the electromigration check the pool is empty, and the look fails to
-build, as its check, its plan and its tables each say (`_electromigration`,
-ledare/look.bzl). `<name>_plan` reads the pool's published entries and its first
-round's simulations, the round's planning action's outputs, which read the
-layout's circuit of a block with a layout, so the plan draws the layout and
-solves nothing; the check reads neither, and draws nothing
-(`look_draws_nothing_test` of framework_tests/private/looks's `heaviest`). A
-look of activities alone reads the block under test of its spec pool before its
-children's forms are spliced into it, as it reads nothing of the spec pool. Its
-tests: activities_tests.rs and tables_tests.rs of the crate;
+tables. The entry publishes too, of each terminal of each device of the block
+but a body, a MOSFET's `b` and a resistor's `body`, and of each pin of each
+instance inside the block at any depth, `DUT/X1.out`, the voltage there, the
+testbench's net that the terminal or the pin is on, a kind of its own
+(`Path.reading`, entries.proto; transform.rs, `metered_paths`, a pin's net by
+the reading's walk of the testbench), the ground's by its name; the pool's
+metered testbench is the block's schematic with each terminal on its net through
+a 0 V source, so that the net is the terminal's voltage there
+(proposals/names_and_terminals.md, step 5, "In a look"). A diode's both sides
+are published, and the query's check judges which a reading takes. em_plan's
+tests hold each published reading bound in the stage's index and, simulated, its
+vector the voltage at the terminal's own node. Each such path is a port of the
+block, though, which the check refuses: it walks an activity's paths on the
+schematic strictly, as the pool simulates the schematic-level circuit, so a port
+of the block is the fixture's net, `v("outp")`, as for a test, and the fixture's
+ground is refused, 0 V by definition, as for any query. Its plot is its
+transient's, stored from two of its greatest steps before its last period or
+whole, in the transient's own time, and a window that it doesn't reach is
+refused as a test's is. An activity's call has no figures, as no type extracts
+it, and its status is `measured`; its netlist is `schematic`, whatever the
+target's `postlayout`. `keep_bias_point = True` reads its stored entry's
+session's capture, which every simulation keeps ("A look's query of the bias
+point, ...", above). Where the PDK doesn't list the electromigration check the
+pool is empty, and the look fails to build, as its check, its plan and its
+tables each say (`_electromigration`, ledare/look.bzl). `<name>_plan` reads the
+pool's published entries and its first round's simulations, the round's planning
+action's outputs, which read the layout's circuit of a block with a layout, so
+the plan draws the layout and solves nothing; the check reads neither, and draws
+nothing (`look_draws_nothing_test` of framework_tests/private/looks's
+`heaviest`). A look of activities alone reads the block under test of its spec
+pool before its children's forms are spliced into it, as it reads nothing of the
+spec pool. Its tests: activities_tests.rs and tables_tests.rs of the crate;
 ledare/tests/look_test's `nand2`, of a NAND whose electromigration pool the
 block's sign-off tables build in `//...`, a net inside the block and the
 currents into the terminals on it, a window and the bias point

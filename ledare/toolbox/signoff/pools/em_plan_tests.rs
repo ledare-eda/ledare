@@ -1414,9 +1414,12 @@ fn published_paths(found: &ElectromigrationEntries) -> Vec<(String, path::Vector
 /// Each path into the block that the stored entry publishes is a net or a
 /// source of its metered testbench that the stage's index binds, through
 /// which its reader finds the plot's vector: a net inside the block,
-/// "DUT/X1/mid", and each device's terminal current, "DUT/X1/M1.d", among
-/// them. The testbench's ground, which a port of the block is on, has no
-/// binding, as no vector holds it.
+/// "DUT/X1/mid", each device's terminal current, "DUT/X1/M1.d", and the
+/// voltage at each terminal but a body and at each pin of an instance inside
+/// the block, "DUT/X1.iin", the net that it is on
+/// (proposals/names_and_terminals.md, step 5), among them. The testbench's
+/// ground, which a port of the block is on, has no binding, as no vector
+/// holds it.
 #[test]
 fn each_published_path_is_bound_in_the_stages_index() {
     let (hooks, dut, pooled) = nested_pool();
@@ -1424,6 +1427,7 @@ fn each_published_path_is_bound_in_the_stages_index() {
     let paths = published_paths(&found);
     let net = |name: &str| path::Vector::Net(name.to_string());
     let source = |name: &str| path::Vector::Source(name.to_string());
+    let reading = |name: &str| path::Vector::Reading(name.to_string());
     let mut expected = vec![
         ("DUT/X1/mid".to_string(), net("DUT.X1.mid")),
         ("DUT/iin".to_string(), net("iin")),
@@ -1436,6 +1440,18 @@ fn each_published_path_is_bound_in_the_stages_index() {
                 source(&format!("VMETERED{k}_{terminal}")),
             ));
         }
+    }
+    for (path, net) in [
+        ("DUT/X1/M1.d", "iin"),
+        ("DUT/X1/M1.g", "iin"),
+        ("DUT/X1/M1.s", "DUT.X1.mid"),
+        ("DUT/X1/M2.d", "DUT.X1.mid"),
+        ("DUT/X1/M2.g", "DUT.X1.mid"),
+        ("DUT/X1/M2.s", "gnd"),
+        ("DUT/X1.iin", "iin"),
+        ("DUT/X1.vss", "gnd"),
+    ] {
+        expected.push((path.to_string(), reading(net)));
     }
     assert_eq!(paths, expected);
     let measured = Electromigration {
@@ -1463,10 +1479,12 @@ fn each_published_path_is_bound_in_the_stages_index() {
     };
     for (path, vector) in &paths {
         match vector {
-            path::Vector::Net(name) if name == "gnd" => {
+            path::Vector::Net(name) | path::Vector::Reading(name) if name == "gnd" => {
                 assert!(!bound(&bindings.nets, name), "{path}: the ground")
             }
-            path::Vector::Net(name) => assert!(bound(&bindings.nets, name), "{path}: {name}"),
+            path::Vector::Net(name) | path::Vector::Reading(name) => {
+                assert!(bound(&bindings.nets, name), "{path}: {name}")
+            }
             path::Vector::Source(name) => {
                 assert!(bound(&bindings.sources, name), "{path}: {name}")
             }
@@ -1511,14 +1529,15 @@ fn physics_each_published_path_names_its_vector_in_the_stored_plot() {
                 );
                 read += 1;
             }
-            path::Vector::Net(name) => {
+            path::Vector::Net(name) | path::Vector::Reading(name) => {
                 let found = reals_of(plot.v(&name, &[]).expect("the voltage"));
                 // A terminal on the net, whose 0 V source holds its own net
-                // at the same voltage.
+                // at the same voltage: of a terminal's voltage, the terminal
+                // itself.
                 let on = match path.as_str() {
-                    "DUT/X1/mid" => ("XX1.M2", "d"),
-                    "DUT/iin" => ("XX1.M1", "d"),
-                    "DUT/vss" => ("XX1.M2", "s"),
+                    "DUT/X1/mid" | "DUT/X1/M1.s" | "DUT/X1/M2.d" | "DUT/X1/M2.g" => ("XX1.M2", "d"),
+                    "DUT/iin" | "DUT/X1/M1.d" | "DUT/X1/M1.g" | "DUT/X1.iin" => ("XX1.M1", "d"),
+                    "DUT/vss" | "DUT/X1/M2.s" | "DUT/X1.vss" => ("XX1.M2", "s"),
                     other => panic!("a net of no terminal: {other}"),
                 };
                 let terminal = series(on.0, on.1, &volts);
@@ -1529,12 +1548,12 @@ fn physics_each_published_path_names_its_vector_in_the_stored_plot() {
                         "{path}: {a} where its terminal's is {b}"
                     );
                 }
-                if path == "DUT/vss" {
+                if name == "gnd" {
                     assert!(found.iter().all(|&v| v == 0.0), "{path}: the ground");
                 }
                 read += 1;
             }
         }
     }
-    assert_eq!(read, 11);
+    assert_eq!(read, 19);
 }
