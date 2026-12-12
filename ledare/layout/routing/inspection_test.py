@@ -13,7 +13,7 @@ from ledare.layout.cell import Shape
 from ledare.layout.errors import LayoutError
 from ledare.layout.geometry import Rect
 from ledare.layout.routing import inspection_pb2
-from ledare.layout.routing.inspection import Frame, difference, inspect
+from ledare.layout.routing.inspection import Frame, describe, difference, inspect
 from ledare.layout.routing.lowering import lowering_pb2
 from ledare.layout.routing.lowering.results import Drawn
 from ledare.pdk import testing as pdk_testing
@@ -113,6 +113,15 @@ class InspectionTest(unittest.TestCase):
         self.assertEqual(c.counterpart_area_nm2, 0)
         self.assertEqual(list(c.differences[0].owners), ["supply"])
         self.assertEqual(list(result.unmapped_nets), ["unmapped"])
+        # The pair is named as a reference joins a set's members, a + b,
+        # where "/" would read as a path; a net that is its own
+        # counterpart, vss, by its one name.
+        lines = describe(result).split("\n")
+        self.assertEqual(lines[0], "a+b: mirror_x, radius 3 nm")
+        self.assertTrue(
+            any(line.startswith("  nearby vss m3: ") for line in lines), lines
+        )
+        self.assertFalse(any("/" in line for line in lines), lines)
         self.assertEqual(
             result,
             inspect(
@@ -169,7 +178,7 @@ class InspectionTest(unittest.TestCase):
 
     def test_scope_errors_do_not_look_like_matching_geometry(self) -> None:
         source = drawn(("a", Shape("m2", Rect(-10, 0, -8, 10), "a")))
-        with self.assertRaisesRegex(ValueError, "both nets need geometry"):
+        with self.assertRaisesRegex(ValueError, r"^a\+b: both nets need geometry"):
             inspect(
                 block(),
                 source,

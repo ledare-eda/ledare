@@ -334,7 +334,7 @@ pub fn block_grouped(
 
     if mirrored {
         let expanded =
-            procedural_finish::intents::expand(&mirrored_intent("M1", "M2")).expect("M1/M2");
+            procedural_finish::intents::expand(&mirrored_intent("M1", "M2")).expect("M1+M2");
         netlist.add_intents(&expanded);
     }
     for &(a, b) in pairs {

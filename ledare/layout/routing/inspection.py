@@ -48,6 +48,14 @@ class Frame:
         return Rect(x0, y0, x1, y1)
 
 
+def pair_name(net: str, counterpart: str) -> str:
+    """A net and its counterpart as the report names them: joined by "+", as
+    a reference joins a set's members (proposals/names_and_terminals.md,
+    "References"), where "/" would read as a path, `a+b`; a net that is its
+    own counterpart by its one name."""
+    return net if net == counterpart else f"{net}+{counterpart}"
+
+
 def _intersection(a: Rect, b: Rect) -> Rect | None:
     if not a.overlaps(b):
         return None
@@ -189,7 +197,7 @@ def inspect(
     )
     if not a or not b:
         raise ValueError(
-            f"{pair.a}/{pair.b}: both nets need geometry on selected layers"
+            f"{pair_name(pair.a, pair.b)}: both nets need geometry on selected layers"
         )
     window = difference([s.rect.grown(radius_nm) for _, s in (*a, *b)])
     report = inspection_pb2.Inspection(
@@ -253,7 +261,8 @@ def inspect(
 def describe(report: inspection_pb2.Inspection) -> str:
     """Compact source-oriented summary; full residual rectangles stay in proto."""
     lines = [
-        f"{report.net}/{report.counterpart}: {report.transform}, radius {report.radius_nm} nm",
+        f"{pair_name(report.net, report.counterpart)}: {report.transform}, "
+        f"radius {report.radius_nm} nm",
         "Geometric differences only; no electrical attribution or matching verdict.",
         "Supplied flat geometry only; owners are candidate construction provenance.",
     ]
@@ -267,8 +276,8 @@ def describe(report: inspection_pb2.Inspection) -> str:
         owners = sorted({n for d in c.differences for n in d.owners})
         role = "nearby" if c.role == c.ENVIRONMENT else "route"
         lines.append(
-            f"  {role} {c.net}/{c.counterpart} {c.layer}: {area / 1e6:.6f} um^2 differs; "
-            + ", ".join(owners)
+            f"  {role} {pair_name(c.net, c.counterpart)} {c.layer}: "
+            f"{area / 1e6:.6f} um^2 differs; " + ", ".join(owners)
         )
     if report.unmapped_nets:
         lines.append("  unpaired geometry: " + ", ".join(report.unmapped_nets))
