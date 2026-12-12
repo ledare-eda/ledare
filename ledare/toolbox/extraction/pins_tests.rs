@@ -48,7 +48,8 @@ fn magic_s_records_are_read_and_others_refused_by_their_line() {
          point \"0\" 10 20 nodes 2 \"vdd\" 0.25 \"vdd.n0\" 0.75\n\
          point \"1\" -5 7 net \"a_n1_2#\"\n\
          point \"1\" -5 9 unbound unreached\n\
-         missing \"2\"\n",
+         missing \"2\"\n\
+         end 3 3\n",
         "top.res.points",
         3,
     )
@@ -91,11 +92,44 @@ fn magic_s_records_are_read_and_others_refused_by_their_line() {
             "isn't a number at least 0",
         ),
         ("resist \"a\" \"b\" 1\n", "doesn't read"),
+        ("end 3 0\nmissing \"0\"\n", "a record after the last"),
     ] {
         let refused = records(text, "top.res.points", 3).expect_err(text);
-        assert!(refused.starts_with("top.res.points:1: "), "{refused}");
+        assert!(refused.starts_with("top.res.points:"), "{refused}");
         assert!(refused.contains(why), "{refused}");
     }
+}
+
+#[test]
+fn a_points_file_that_magic_didn_t_write_whole_or_of_other_shapes_is_refused() {
+    let whole = "point \"0\" 1 2 nodes 1 \"a\" 1\n\
+                 point \"1\" 1 2 nodes 1 \"a\" 1\n\
+                 missing \"2\"\n";
+    for (text, why) in [
+        // Cut off after a whole record, as a short write leaves it.
+        (whole.to_string(), "doesn't end in its last record"),
+        (
+            "point \"0\" 1 2 nodes 1 \"a\" 1\nmissing \"2\"\nend 3 1\n".to_string(),
+            "shape 1 neither of a point nor missing",
+        ),
+        (
+            format!("{whole}end 4 2\n"),
+            "ends in a record of 4 shapes and 2 points",
+        ),
+        (
+            format!("{whole}end 3 3\n"),
+            "ends in a record of 3 shapes and 3 points",
+        ),
+        (
+            format!("{whole}missing \"1\"\nend 3 2\n"),
+            "shape 1 both of points and missing",
+        ),
+    ] {
+        let refused = records(&text, "top.res.points", 3).expect_err(&text);
+        assert!(refused.starts_with("top.res.points"), "{refused}");
+        assert!(refused.contains(why), "{refused}");
+    }
+    assert!(records(&format!("{whole}end 3 2\n"), "top.res.points", 3).is_ok());
 }
 
 #[test]

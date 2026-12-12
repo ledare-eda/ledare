@@ -88,7 +88,8 @@ fn shape_of(word: &str, count: usize) -> Option<usize> {
 
 /// The records of `text`, Magic's `.res.points` file `file`, of `count`
 /// shapes (third_party/magic/extresist_points.patch), a net's count of
-/// delta-to-wye transforms passed by:
+/// delta-to-wye transforms passed by, the last record the shapes given and
+/// the point records written, by which the file is whole:
 ///
 /// ```text
 /// triangles <count>
@@ -96,20 +97,35 @@ fn shape_of(word: &str, count: usize) -> Option<usize> {
 /// point "<shape>" <x> <y> net "<net>"
 /// point "<shape>" <x> <y> unbound <why>
 /// missing "<shape>"
+/// end <shapes> <points>
 /// ```
 ///
 /// # Errors
 ///
 /// By the file, its line and why, a record of another kind or whose words
 /// aren't these, of a shape not given, or a weight that isn't a number at
-/// least 0.
+/// least 0; and by the file, one that doesn't end in its last record, or
+/// whose last record isn't of `count` shapes and of its point records, or
+/// that misses a shape, neither of a point nor missing, or holds one both:
+/// a file that Magic didn't write whole, or of other shapes.
 pub fn records(text: &str, file: &str, count: usize) -> Result<Records, String> {
     let mut found = Records::default();
+    let mut end: Option<(usize, usize)> = None;
     for (k, line) in python_format::splitlines(text).into_iter().enumerate() {
         let given = words(line);
         let refused = |why: &str| format!("{file}:{}: {why}: {line}", k + 1);
+        if end.is_some() && !given.is_empty() {
+            return Err(refused("a record after the last, `end`"));
+        }
         match given.first().copied() {
             None => {}
+            Some("end") => {
+                let counts = (given.len() == 3)
+                    .then(|| Some((given[1].parse().ok()?, given[2].parse().ok()?)))
+                    .flatten()
+                    .ok_or_else(|| refused("an end record whose words aren't Magic's"))?;
+                end = Some(counts);
+            }
             Some("triangles") if given.len() == 2 && given[1].parse::<u64>().is_ok() => {}
             Some("missing") => {
                 let shape = (given.len() == 2)
@@ -164,6 +180,32 @@ pub fn records(text: &str, file: &str, count: usize) -> Result<Records, String> 
             }
             Some(_) => return Err(refused("a record that the extraction doesn't read")),
         }
+    }
+    let Some((shapes, points)) = end else {
+        return Err(format!(
+            "{file} doesn't end in its last record, `end`, as Magic writes it of a file that it \
+             wrote whole"
+        ));
+    };
+    if shapes != count || points != found.points.len() {
+        return Err(format!(
+            "{file} ends in a record of {shapes} shapes and {points} points, where the \
+             extraction gave Magic {count} shapes and the file has {} points",
+            found.points.len()
+        ));
+    }
+    let placed: HashSet<usize> = found.points.iter().map(|point| point.shape).collect();
+    let missing: HashSet<usize> = found.missing.iter().copied().collect();
+    if let Some(shape) = (0..count).find(|shape| placed.contains(shape) == missing.contains(shape))
+    {
+        return Err(format!(
+            "{file} has shape {shape} {}",
+            if placed.contains(&shape) {
+                "both of points and missing"
+            } else {
+                "neither of a point nor missing"
+            }
+        ));
     }
     Ok(found)
 }

@@ -267,6 +267,24 @@ fn flattened(
     Ok(path)
 }
 
+/// Each file of `workdir` whose name ends in `.res.points`, a points' file
+/// of Magic's of an earlier run, removed; any other entry of such a name,
+/// as a directory, is left, which Magic can't write over.
+fn stale_points(workdir: &Path) -> Result<(), Stop> {
+    let entries = std::fs::read_dir(workdir).map_err(|error| eda::os_raised(&error, workdir))?;
+    for entry in entries {
+        let entry = entry.map_err(|error| eda::os_raised(&error, workdir))?;
+        let path = entry.path();
+        let kind = entry
+            .file_type()
+            .map_err(|error| eda::os_raised(&error, &path))?;
+        if path.to_string_lossy().ends_with(".res.points") && !kind.is_dir() {
+            std::fs::remove_file(&path).map_err(|error| eda::os_raised(&error, &path))?;
+        }
+    }
+    Ok(())
+}
+
 /// The file at `path` as `read_text` reads it.
 fn text(path: &Path) -> Result<String, Stop> {
     Ok(eda::read_text(path)?)
@@ -548,6 +566,9 @@ pub fn extract_parasitics(
     let gds_bytes = std::fs::read(gds).map_err(|error| eda::os_raised(&error, gds))?;
     let shapes = flat::placed_pins(&gds_bytes, &named(gds), &flat::pin_layers(pdk))?;
     let script = parasitics_script(&heads, &pins::script(&shapes), &flat_copy, &netlist)?;
+    // A points' file of an earlier run in the working directory, which Magic
+    // leaves where it can't write its own, taken out first.
+    stale_points(workdir)?;
     let lines = eda::run_magic(
         &tools.magic,
         &tools.runfiles,

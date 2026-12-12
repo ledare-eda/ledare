@@ -311,13 +311,15 @@ milliohm, and merges, `ResSimplifyNet`'s small series fold among them, are
 approximate to their own extent. Magic writes the points, net by net, with the
 net's count of delta-to-wye transforms, to the cell's `.res.points` file, made
 only where points are given, so its `.ext` and `.res.ext` files and its netlist
-are the same with the points and without them; a points' file that Magic can't
-open is reported, and the extraction goes on as without the points.
-`extresist reference on` writes the networks as cut instead, the reference that
-the readings are held to: `ResDoneWithNode` and `ResDoSimplify` reduce nothing,
-and each point between two breakpoints is a node of its own, while the cut
-itself still makes the breakpoints of one coordinate in a tile one node and a
-modelled resistor's head one node.
+are the same with the points and without them. The file ends in a record of the
+shapes given and the points written, `end <shapes> <points>`, by which a reader
+knows that it is whole; a points' file that Magic can't open, or whose writing
+or closing fails, is reported and removed, and the extraction goes on as without
+the points. `extresist reference on` writes the networks as cut instead, the
+reference that the readings are held to: `ResDoneWithNode` and `ResDoSimplify`
+reduce nothing, and each point between two breakpoints is a node of its own,
+while the cut itself still makes the breakpoints of one coordinate in a tile one
+node and a modelled resistor's head one node.
 `//blocks/resistor_preamp:resistor_preamp_layout_test` holds both on the
 preamplifier's two parents (ledare/layout/pin_points_check.py), and every
 extraction with a placed block reads them (ledare/toolbox/extraction/pins.rs).

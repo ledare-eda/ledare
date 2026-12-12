@@ -51,8 +51,12 @@ a chain of resistors whose resistances the lengths share out.  The cut
 itself is as without the option:  it still makes the breakpoints of one
 coordinate in a tile one node, and a modelled resistor's head one node.
 
-A points' file that can't be opened is reported, and the extraction goes on
-as without the points, which then aren't written.
+The points' file is opened once the ordinary outputs are, and ends in a last
+record of the shapes given and the point records written, by which a reader
+knows that it is whole.  A points' file that can't be opened, or whose
+writing or closing fails, is reported and removed, and the extraction goes
+on as without the points, which then aren't written.  Where an ordinary
+output can't be opened, those that are are closed.
 
 The points are written, net by net, once the net's nodes are named, to the
 cell's ".res.points" file, which is made only where points are given, so
@@ -62,6 +66,7 @@ that the ".ext" and ".res.ext" files and the netlist are as without them:
   point "<name>" <x> <y> unbound <why>
   point "<name>" <x> <y> net "<net>"	(a net whose network isn't written)
   missing "<name>"			(a shape that no network held)
+  end <shapes> <points>			(last:  the shapes given, the points written)
 <x> and <y> are the point's place in Magic's units; its nodes are in the
 order of their names, as the .res.ext file names them, each weight to 17
 significant digits.
@@ -283,10 +288,10 @@ index d3eb0f0..0e66d54 100644
  	    freeMagic((char *)resptr->rn_client);
 diff --git a/resis/ResPoints.c b/resis/ResPoints.c
 new file mode 100644
-index 0000000..282f77c
+index 0000000..559108f
 --- /dev/null
 +++ b/resis/ResPoints.c
-@@ -0,0 +1,982 @@
+@@ -0,0 +1,1039 @@
 +/*
 + * ResPoints.c --
 + *
@@ -341,6 +346,7 @@ index 0000000..282f77c
 +#include <stdlib.h>
 +#include <string.h>
 +#include <math.h>
++#include <unistd.h>
 +
 +#include "utils/magic.h"
 +#include "utils/geometry.h"
@@ -375,6 +381,10 @@ index 0000000..282f77c
 + * file gives as a bias that a reading of the network may carry.
 + */
 +static int resPointTriangles = 0;
++
++/* The points' file's name, as opened, and how many points it has. */
++static char *resPointsName = NULL;
++static int resPointsWritten = 0;
 +
 +/* Why a point reads no node:  its tile was never cut, or a node that it
 + * read was freed without passing its weight on (neither of which the
@@ -1185,6 +1195,7 @@ index 0000000..282f77c
 +    for (i = 0; i < count; i++)
 +    {
 +	point = sorted[i];
++	resPointsWritten++;
 +	fprintf(f, "point \"%s\" %d %d ", point->rpt_spec->rps_name,
 +		point->rpt_loc.p_x, point->rpt_loc.p_y);
 +	if (failed)
@@ -1246,6 +1257,57 @@ index 0000000..282f77c
 +}
 +
 +/*
++ * ResPointsOpen --
++ *	Open the cell's points' file, "<base>.res.points", as ResPointsFile;
++ *	one that can't be opened is reported, and ResPointsFile is NULL.
++ */
++
++void
++ResPointsOpen(char *base)
++{
++    char *realName;
++
++    resPointsWritten = 0;
++    ResPointsFile = PaOpen(base, "w", ".res.points", ".", (char *)NULL, &realName);
++    if (ResPointsFile == NULL)
++    {
++	TxError("Error:  Couldn't open the points' file %s.res.points;"
++		" the points aren't written\n", base);
++	return;
++    }
++    resPointsName = StrDup((char **)NULL, realName);
++}
++
++/*
++ * ResPointsClose --
++ *	End the points' file with its last record, "end <shapes> <points>",
++ *	the shapes given and the point records written, by which a reader
++ *	knows that it is whole, and close it.  A file that wasn't written
++ *	whole, by an error of a write or of its closing, is reported and
++ *	removed.
++ */
++
++void
++ResPointsClose()
++{
++    bool failed;
++
++    if (ResPointsFile == NULL) return;
++    fprintf(ResPointsFile, "end %d %d\n", resPointSpecCount, resPointsWritten);
++    failed = (ferror(ResPointsFile) != 0);
++    if (fclose(ResPointsFile) != 0) failed = TRUE;
++    ResPointsFile = NULL;
++    if (failed)
++    {
++	TxError("Error:  Couldn't write the points' file %s;"
++		" it is removed\n", resPointsName);
++	(void) unlink(resPointsName);
++    }
++    freeMagic(resPointsName);
++    resPointsName = NULL;
++}
++
++/*
 + * ResPointsFree --
 + *	Free the points of the net just extracted, before its network is.
 + */
@@ -1270,7 +1332,7 @@ index 0000000..282f77c
 +    }
 +}
 diff --git a/resis/ResRex.c b/resis/ResRex.c
-index c64b018..6af9fb3 100644
+index c64b018..40b08a2 100644
 --- a/resis/ResRex.c
 +++ b/resis/ResRex.c
 @@ -74,6 +74,7 @@ char	*ResCurrentNode;
@@ -1353,14 +1415,29 @@ index c64b018..6af9fb3 100644
  	}
  	else
  	{
-@@ -1459,6 +1495,32 @@ ResCheckExtNodes(celldef, resisdata)
+@@ -1459,14 +1495,43 @@ ResCheckExtNodes(celldef, resisdata)
      else
       	ResFHFile = NULL;
  
++
+     if ((ResExtFile == NULL && (ResOptionsFlags & ResOpt_DoExtFile))
+          || ((ResOptionsFlags & ResOpt_DoLumpFile) && ResLumpFile == NULL)
+          || ((ResOptionsFlags & ResOpt_FastHenry) && ResFHFile == NULL))
+     {
+      	TxError("Couldn't open output file\n");
++	/* Close those that did open (extresist point). */
++	if (ResExtFile != NULL) (void) fclose(ResExtFile);
++	if (ResLumpFile != NULL) (void) fclose(ResLumpFile);
++	if (ResFHFile != NULL) (void) fclose(ResFHFile);
++	ResExtFile = ResLumpFile = ResFHFile = NULL;
+ 	return;
+     }
+ 
 +    /* Where points are given, they are written to a file of their own,
 +     * so that the .res.ext file is as without them.  A points' file that
-+     * can't be opened is reported and leaves the extraction as it is:  the
-+     * points are then not written, which a reader of them finds.
++     * can't be opened or written is reported and removed, and leaves the
++     * extraction as it is:  the points are then not written, which a reader
++     * of them finds by the file's last record (ResPointsClose()).
 +     */
 +    ResPointsFile = NULL;
 +    if (ResPointGiven() && (ResOptionsFlags & ResOpt_DoExtFile))
@@ -1374,19 +1451,15 @@ index c64b018..6af9fb3 100644
 +				strlen(celldef->cd_name) + 2);
 +		sprintf(pointsfile, "%s/%s", ExtLocalPath, celldef->cd_name);
 +	    }
-+	ResPointsFile = PaOpen(pointsfile, "w", ".res.points", ".", (char *)NULL,
-+			(char **)NULL);
-+	if (ResPointsFile == NULL)
-+	    TxError("Error:  Couldn't open the points' file %s.res.points;"
-+			" the points aren't written\n", pointsfile);
++	ResPointsOpen(pointsfile);
 +	if (alloc) freeMagic(alloc);
 +	ResPointsStart();
 +    }
 +
-     if ((ResExtFile == NULL && (ResOptionsFlags & ResOpt_DoExtFile))
-          || ((ResOptionsFlags & ResOpt_DoLumpFile) && ResLumpFile == NULL)
-          || ((ResOptionsFlags & ResOpt_FastHenry) && ResFHFile == NULL))
-@@ -1510,6 +1572,9 @@ ResCheckExtNodes(celldef, resisdata)
+     /*
+      * Write a scale line at the top of the .res.ext file, as the
+      * scale may be different from the original .ext file.
+@@ -1510,6 +1575,9 @@ ResCheckExtNodes(celldef, resisdata)
  	ResPrintExtCaps(ResExtFile);
      }
  
@@ -1396,16 +1469,15 @@ index c64b018..6af9fb3 100644
      /*
       *	Write end statement to the FastHenry geometry file.
       * (Frequency range should be user-specified. . .)
-@@ -1551,6 +1616,8 @@ ResCheckExtNodes(celldef, resisdata)
+@@ -1551,6 +1619,7 @@ ResCheckExtNodes(celldef, resisdata)
      /* close output files */
  
      if (ResExtFile != NULL) (void) fclose(ResExtFile);
-+    if (ResPointsFile != NULL) (void) fclose(ResPointsFile);
-+    ResPointsFile = NULL;
++    ResPointsClose();
      if (ResLumpFile != NULL) (void) fclose(ResLumpFile);
      if (ResFHFile != NULL) (void) fclose(ResFHFile);
  }
-@@ -2406,6 +2473,7 @@ ResWriteExtFile(celldef, node, resisdata, nidx, eidx)
+@@ -2406,6 +2475,7 @@ ResWriteExtFile(celldef, node, resisdata, nidx, eidx)
  	    if (ResOptionsFlags & ResOpt_Debug)
  		TxPrintf("Not adding %s (maxres = %.2fohm)\n", node->name,
  			resisdata->rg_maxres * MILLIOHMSTOOHMS);
@@ -1413,7 +1485,7 @@ index c64b018..6af9fb3 100644
  	    return 0;
  	}
      }
-@@ -2429,6 +2497,7 @@ ResWriteExtFile(celldef, node, resisdata, nidx, eidx)
+@@ -2429,6 +2499,7 @@ ResWriteExtFile(celldef, node, resisdata, nidx, eidx)
  		    TxPrintf("Not adding  %s; (Tnew = %.2fps ; Tmin = %.2fps)\n",
  				node->name, ftdi, fdmin);
  	    }
@@ -1421,7 +1493,7 @@ index c64b018..6af9fb3 100644
  	    return 0;
  	}
      }
-@@ -2483,6 +2552,7 @@ ResWriteExtFile(celldef, node, resisdata, nidx, eidx)
+@@ -2483,6 +2554,7 @@ ResWriteExtFile(celldef, node, resisdata, nidx, eidx)
      {
  	ResPrintExtNode(ResExtFile, ResNodeList, node);
        	ResPrintExtRes(ResExtFile, ResResList, newname);
@@ -1468,7 +1540,7 @@ index 2d85a24..70ac508 100644
  		((ResOptionsFlags & ResOpt_DoLumpFile) == 0))
      	return 0;
 diff --git a/resis/resis.h b/resis/resis.h
-index 528c801..c1b0b44 100644
+index 528c801..c51ebf9 100644
 --- a/resis/resis.h
 +++ b/resis/resis.h
 @@ -529,6 +529,7 @@ typedef struct capval
@@ -1479,7 +1551,7 @@ index 528c801..c1b0b44 100644
  
  /* Assorted Variables */
  
-@@ -655,4 +656,72 @@ extern void InitializeResNode();
+@@ -655,4 +656,74 @@ extern void InitializeResNode();
  extern void ResInfoInit();
  extern void ResNewBreak();
  
@@ -1549,6 +1621,8 @@ index 528c801..c1b0b44 100644
 +extern void ResPointsWriteUnsplit(FILE *f, char *net);
 +extern void ResPointsWriteFailed(FILE *f);
 +extern void ResPointsWriteMissing(FILE *f);
++extern void ResPointsOpen(char *base);
++extern void ResPointsClose();
 +extern void ResPointsFree();
 +
  #endif /* _MAGIC__RESIS__RESIS_H */

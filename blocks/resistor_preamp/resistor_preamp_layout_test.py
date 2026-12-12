@@ -589,6 +589,27 @@ class PinPointsTest(unittest.TestCase):
                     (workdir / name).read_bytes(), (extracted / name).read_bytes()
                 )
 
+    def test_a_points_file_of_an_earlier_run_is_never_read(self) -> None:
+        # A points' file left in the working directory, read-only and of
+        # other weights, which Magic couldn't write over, is taken out before
+        # Magic runs: the extraction reads Magic's own, as a fresh run does.
+        extraction, extracted = _diagram_parent_extracted()
+        (points,) = extracted.glob("*.res.points")
+        workdir = extracted.parent / "stale"
+        workdir.mkdir()
+        stale = workdir / points.name
+        stale.write_text(points.read_text().replace(" 0.", " 1."))
+        stale.chmod(0o444)
+        written = extraction_check.extract_parasitics(
+            _Files.magic,
+            pdk_testing.load(_PDK),
+            extracted.parent / "diagram_parent.gds",
+            workdir,
+        )
+        again = extraction_pb2.Extraction.FromString(written.read_bytes())
+        self.assertEqual(list(again.pins), list(extraction.pins))
+        self.assertEqual(stale.read_bytes(), points.read_bytes())
+
 
 def main(argv: list[str]) -> None:
     p = argparse.ArgumentParser()
