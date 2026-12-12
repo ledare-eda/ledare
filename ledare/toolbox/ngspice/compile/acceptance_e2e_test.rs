@@ -1488,7 +1488,7 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
         assert!((v_inp - 1.0).abs() < 1e-6, "{}: v(inp)={v_inp}", pdk.name());
         assert!(
             (v_mid - 0.5).abs() < 2e-2,
-            "{}: v(DUT/DD1/mid)={v_mid}",
+            "{}: {expected_label}={v_mid}",
             pdk.name()
         );
         assert!(
