@@ -2009,13 +2009,96 @@ fn a_reading_of_a_metered_terminal_binds_each_finger_at_its_meters_own_node() {
     }
 }
 
+/// The node of each term of the reading `path` of `stage_sims`' fixture, in
+/// the terms' order, as `deck`, its compiled deck, joins it: each term's
+/// occurrence by the reading's walk of the fixture as written, a card of an
+/// extracted block and its pin, and in the deck that card's node at that
+/// pin, carried up through the block's subcircuit's ports to the testbench's
+/// net that `XDUT` joins it to, folded.
+fn finger_nodes(stage_sims: &StageSimulations, path: &str, deck: &str) -> Vec<String> {
+    let fixture = &stage_sims.fixtures[0];
+    let testbench = fixture.testbench.as_option().expect("a testbench");
+    let walked = sim_compile_reading::reading_with(
+        testbench,
+        |module| {
+            (fixture.annotated.iter())
+                .find(|own| own.module == module)
+                .and_then(sim_compile_reading::Records::of)
+        },
+        path,
+        |_| Ok(None),
+    )
+    .expect("the reading's walk");
+    // The deck's lines, each continuation joined to the line before it.
+    let mut lines: Vec<String> = Vec::new();
+    for line in deck.lines() {
+        match line.strip_prefix('+') {
+            Some(rest) => lines.last_mut().expect("a line").push_str(rest),
+            None => lines.push(line.to_string()),
+        }
+    }
+    let words = |line: &str| -> Vec<String> {
+        line.split_whitespace()
+            .take_while(|word| !word.contains('='))
+            .map(str::to_ascii_lowercase)
+            .collect()
+    };
+    // `XDUT`'s nodes and subcircuit, at the top level.
+    let dut = (lines.iter())
+        .map(|line| words(line))
+        .find(|found| found.first().map(String::as_str) == Some("xdut"))
+        .expect("XDUT");
+    let (subckt, joined) = dut[1..].split_last().expect("XDUT's subcircuit");
+    let start = (lines.iter())
+        .position(|line| words(line).get(..2) == Some(&[".subckt".to_string(), subckt.clone()]))
+        .expect("the block's subcircuit");
+    let ports: Vec<String> = words(&lines[start])[2..].to_vec();
+    let body: Vec<Vec<String>> = (lines[start + 1..].iter())
+        .take_while(|line| !line.to_ascii_lowercase().starts_with(".ends"))
+        .map(|line| words(line))
+        .collect();
+    let written = (testbench.modules.iter())
+        .find(|module| module.name == testbench.top)
+        .and_then(|top| match &top.body {
+            Some(module::Body::Netlist(netlist)) => {
+                netlist.instances.iter().find(|found| found.name == "DUT")
+            }
+            _ => None,
+        })
+        .and_then(|dut| (testbench.modules.iter()).find(|module| module.name == dut.module))
+        .expect("the block as written");
+    let Some(module::Body::Cards(cards)) = &written.body else {
+        panic!("a module of cards");
+    };
+    walked
+        .terms
+        .iter()
+        .map(|term| {
+            let occurrence = term.occurrence.as_ref().expect("a finger's pin");
+            let sim_compile_reading::Unit::Card(at) = occurrence.unit else {
+                panic!("a card");
+            };
+            let name = cards.cards[at].name.to_ascii_lowercase();
+            let card = (body.iter())
+                .find(|card| card.first() == Some(&name))
+                .unwrap_or_else(|| panic!("no card {name}"));
+            let node = &card[1 + occurrence.position];
+            let port = (ports.iter())
+                .position(|port| port == node)
+                .unwrap_or_else(|| panic!("{node} is no port of {subckt}"));
+            joined[port].clone()
+        })
+        .collect()
+}
+
 /// A reading of a terminal that a look's meter meters too, after layout, of
 /// pins that were on the testbench's ground: the swapped inverter's NMOS's
 /// source, on `vss`, which the testbench grounds, metered and read. The meter
 /// moves each finger's source pin onto a node of its own, and the reading
-/// binds each there, of weight 1/2, two apart, though the source's net had no
-/// vector; each reads 0 V through the meter's 0 V. Compiled and solved on
-/// each PDK on the pinned ngspice.
+/// binds each term at its own finger's, the node that the compiled deck's card
+/// of that finger joins at its source (`finger_nodes`), of weight 1/2, two
+/// apart, though the source's net had no vector; each reads 0 V through the
+/// meter's 0 V. Compiled and solved on each PDK on the pinned ngspice.
 #[test]
 fn a_metered_source_that_was_on_the_ground_reads_its_fingers_meter_nodes() {
     for pdk in RealPdk::BOTH {
@@ -2043,6 +2126,23 @@ fn a_metered_source_that_was_on_the_ground_reads_its_fingers_meter_nodes() {
             })
             .collect();
         assert_ne!(paths[0], paths[1], "{}", pdk.name());
+        // Each term is its own finger's: the node that the compiled deck's
+        // card of the finger that the term reads, by the reading's walk,
+        // joins at its source, carried up to the testbench, its meter's
+        // negative side, so that two fingers' bindings swapped fail.
+        let deck = &(solved.requests["ordinary"].values().next())
+            .expect("a request")
+            .deck;
+        let fingers = finger_nodes(&stage_sims, "DUT/MN.s", deck);
+        assert_eq!(fingers.len(), 2, "{}: {fingers:?}", pdk.name());
+        for (path, own) in paths.iter().zip(&fingers) {
+            assert_eq!(
+                path[0].to_ascii_lowercase(),
+                *own,
+                "{}: {paths:?} {fingers:?}",
+                pdk.name()
+            );
+        }
         let session = stages
             .session(simulated.member, false)
             .expect("read solved session");

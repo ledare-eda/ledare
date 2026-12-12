@@ -642,6 +642,9 @@ rust_test(
         "//ledare/sim:result_rust_proto",
         "//ledare/sim:simulations_rust_proto",
         "//ledare/sim/compile:compile_rust_proto",
+        # The reading's walk, which names the finger of each of a reading's
+        # terms (`finger_nodes`).
+        "//ledare/sim/compile:reading",
         "//ledare/sim/names:label",
         "//ledare/sim/waveforms:reader",
         "//ledare/spec/runner",
