@@ -115,7 +115,7 @@ pub fn counts_over_gate(layer: &str, net: &str, own: Option<&BTreeSet<String>>) 
 /// A matched group of a block that the layout's rows of cells place, as a
 /// statement names it by its members' paths (`PlacedGroup`), from the
 /// rows' record of it (placed.proto's `MatchedGroup`): its name as the
-/// matching test names it, "XC:M1/M2"; every member by its path, MOSFET or
+/// matching test names it, "XC/M1+M2"; every member by its path, MOSFET or
 /// not; its MOSFET members; and whether it asks for no unrelated conductors
 /// and for the same metal over their gates.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -222,7 +222,9 @@ pub fn matched_statement_problem(
             if asking.iter().any(|g| whole(&g.members)) {
                 return None;
             }
-            let named: Vec<String> = asking.iter().map(|g| g.members.join("/")).collect();
+            let named: Vec<String> = (asking.iter())
+                .map(|g| circuit_references::group(&g.members))
+                .collect();
             Some(format!(
                 "{statement}: its devices aren't all the members of one matched group of \
                  {name}'s that asks for no unrelated conductors (those that do: {})",
@@ -2825,7 +2827,7 @@ pub fn block_same_metal_problem(
         })
         .collect();
     let none = statement.coverage == Coverage::Nothing;
-    let joined = |g: &BTreeSet<&str>| g.iter().copied().collect::<Vec<_>>().join("/");
+    let joined = |g: &BTreeSet<&str>| circuit_references::group(g.iter().copied());
     match cuts::same_metal_group(&members, &groups, cut, none) {
         cuts::Meant::Whole | cuts::Meant::Part(_) => None,
         cuts::Meant::NotAsking(group) => Some(format!(

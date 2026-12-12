@@ -122,7 +122,7 @@ message Viewed {
 message MatchedGroup {
   // As the matching test names it: its block's path, ":", and its members'
   // names joined by "/" in the order of their letters and numbers (M9
-  // before M10): "XC:M1/M2", "X1/X3:M3/M4".
+  // before M10): "XC/M1+M2", "X1/X3/M3+M4".
   string group = 1;
   // Every member by its path, MOSFET or not, in that order: "XC/M1",
   // "XC/M2", as a waiver names a group whole.

@@ -877,7 +877,7 @@ fn unrelated_conductors_are_allowed_over_a_whole_group_that_asks_for_none() {
         problem(&at, &[], std::slice::from_ref(&part)),
         format!(
             "blk: {part}: its devices aren't all the members of one matched group of blk's that \
-             asks for no unrelated conductors (those that do: M1/M2)"
+             asks for no unrelated conductors (those that do: M1+M2)"
         )
     );
     let plain = block(vec![matched(&["M1", "M2"], &[])]);
@@ -966,7 +966,7 @@ fn a_placed_blocks_group_is_named_whole_by_its_members_paths() {
             format!(
                 "top: {part}: its devices aren't all the members of one matched group of a \
                  block that the rows of cells place that asks for no unrelated conductors \
-                 (those that do: XC:M1/M2, X1/X3:M1/M2)"
+                 (those that do: XC/M1+M2, X1/X3/M1+M2)"
             )
         );
     }
@@ -984,7 +984,7 @@ fn a_placed_blocks_group_is_named_whole_by_its_members_paths() {
             std::slice::from_ref(&pair)
         ),
         format!(
-            "top: {pair}: the group XC:M1/M2 doesn't ask for the same metal \
+            "top: {pair}: the group XC/M1+M2 doesn't ask for the same metal \
              (EqualMetalCoverage, which the moderate and precise presets include), the intent \
              that it serves"
         )

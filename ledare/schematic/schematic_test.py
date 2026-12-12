@@ -1084,7 +1084,7 @@ class MatchingTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(
             CircuitError,
-            "matched group M0/M3 isn't made of one unit: finger width 1000 nm "
+            "matched group M0\\+M3 isn't made of one unit: finger width 1000 nm "
             "\\(M0\\) and 2000 nm \\(M3\\)",
         ):
             netlist.build("pair", _PAIR_PORTS)

@@ -1130,7 +1130,7 @@ impl Finishing<'_, '_> {
                 } else {
                     eligible
                 };
-                let group = whole.first().unwrap_or(&members).join("/");
+                let group = circuit_references::group(whole.first().unwrap_or(&members));
                 let statement = Stated::SameMetal(statements::SameMetal {
                     members: partial.members.clone(),
                     coverage: statements::Coverage::Nothing,

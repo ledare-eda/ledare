@@ -207,8 +207,9 @@ def _check_device(where: str, device: circuit_pb2.Device, problems: list[str]) -
 
 
 def _label(members: Iterable[str]) -> str:
-    """A matched group's name: its members joined by "/", e.g. "M1/M2"."""
-    return "/".join(members)
+    """A matched group's name, as a reference names one: its members joined
+    by "+", e.g. "M1+M2"."""
+    return "+".join(members)
 
 
 def _matchable(kind: devices.Kind) -> str | None:

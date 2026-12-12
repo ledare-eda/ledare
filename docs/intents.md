@@ -519,7 +519,7 @@ are on the bulk and which the schematic doesn't have. `describe_intents` lists
 it:
 
 ```text
-structural: MD11/M11: dummy switch on tail2, 1/2 as wide (from DummySwitch)
+structural: MD11+M11: dummy switch on tail2, 1/2 as wide (from DummySwitch)
 ```
 
 ## Inspecting the contract
@@ -528,9 +528,9 @@ structural: MD11/M11: dummy switch on tail2, 1/2 as wide (from DummySwitch)
 and `sources`. `block.describe_intents()` prints that same inventory:
 
 ```text
-structural: M1/M2: symmetry (from Symmetric)
-geometric: M1/M2: common_centroid (from precise_match)
-electrical: M1/M2: wiring_drop_match (from precise_match)
+structural: M1+M2: symmetry (from Symmetric)
+geometric: M1+M2: common_centroid (from precise_match)
+electrical: M1+M2: wiring_drop_match (from precise_match)
 ```
 
 These lines are the inventory's output, not exceptions items: an exceptions file

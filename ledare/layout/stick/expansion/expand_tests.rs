@@ -2400,7 +2400,7 @@ fn a_subcell_that_holds_some_of_a_group_pins_every_gap_between_its_rows() {
     assert_eq!(
         expanded_placed_then(&text(""), |_| {}, as_half).err(),
         Some(vec![
-            "the subcell `half` draws 2 of the 4 fingers of the group MA/MB, some and not all, \
+            "the subcell `half` draws 2 of the 4 fingers of the group MA+MB, some and not all, \
              and the lowering derives the gap a to ground, which would move its fingers against \
              the group's others outside it, where its placer's guard sees it as one count: a \
              subcell that holds some of a group's units and not all states every gap between \
@@ -2463,7 +2463,7 @@ fn a_subcell_that_draws_a_capacitor_in_part_holds_its_count_of_its_units() {
         .unwrap_or_default();
     assert!(
         found.iter().any(|m| m.starts_with(
-            "the subcell `half` draws 1 of the 5 units of the group C1/C2, some and not all, and \
+            "the subcell `half` draws 1 of the 5 units of the group C1+C2, some and not all, and \
              the lowering derives the gap one to ground"
         )),
         "{found:?}"
@@ -2510,7 +2510,7 @@ fn a_row_of_cells_counts_its_subcells_units_of_a_group() {
         .unwrap_or_default();
     assert!(
         found.iter().any(|m| m.starts_with(
-            "MA/MB stand in rows `top` to `b` in unequal shares, and the lowering derives the \
+            "MA+MB stand in rows `top` to `b` in unequal shares, and the lowering derives the \
              gaps top to halves, halves to b, which could move the members' centroids apart"
         )),
         "{found:?}"
@@ -2603,7 +2603,7 @@ fn a_row_of_cells_counts_its_subcells_share_of_a_capacitor_drawn_in_part() {
         .unwrap_or_default();
     assert!(
         found.iter().any(|m| m.starts_with(
-            "C1/C2 stand in rows `upper` to `lower` in unequal shares, and the lowering derives \
+            "C1+C2 stand in rows `upper` to `lower` in unequal shares, and the lowering derives \
              the gap units to lower"
         )),
         "{found:?}"
@@ -2650,7 +2650,7 @@ fn a_whole_capacitors_row_counts_its_units() {
         .unwrap_or_default();
     assert!(
         found.iter().any(|m| m.starts_with(
-            "C1/MA stand in rows `top` to `bottom` in unequal shares, and the lowering derives \
+            "C1+MA stand in rows `top` to `bottom` in unequal shares, and the lowering derives \
              the gaps top to one, one to bottom"
         )),
         "{found:?}"
@@ -2685,7 +2685,7 @@ fn a_whole_capacitors_row_counts_its_units() {
         .unwrap_or_default();
     assert!(
         found.iter().any(|m| m.starts_with(
-            "C1/MA stand in rows `one` to `bottom` in unequal shares, and the lowering derives \
+            "C1+MA stand in rows `one` to `bottom` in unequal shares, and the lowering derives \
              the gap one to bottom"
         )),
         "{found:?}"

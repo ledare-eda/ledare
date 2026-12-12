@@ -1195,7 +1195,7 @@ fn the_same_metal_is_of_a_matched_group_that_asks_for_it() {
         (
             false,
             same(&["M2", "M4"], Coverage::Equal),
-            "same_metal(\"M2\", \"M4\", coverage=\"equal\"): the group M2/M4 doesn't ask for the same metal (EqualMetalCoverage, which the moderate and precise presets include), the intent that it serves",
+            "same_metal(\"M2\", \"M4\", coverage=\"equal\"): the group M2+M4 doesn't ask for the same metal (EqualMetalCoverage, which the moderate and precise presets include), the intent that it serves",
         ),
         (false, same(&["M2", "M1"], Coverage::Equal), ""),
     ] {
@@ -1204,7 +1204,7 @@ fn the_same_metal_is_of_a_matched_group_that_asks_for_it() {
     // A block's own layout names a group whole: part of one is refused.
     assert_eq!(
         check(false, same(&["M1"], Coverage::Nothing)),
-        "same_metal(\"M1\", coverage=\"none\"): names part of the matched group M1/M2: a block's own layout states the same metal of a group whole, and only a subcell's drawing states it of part of one, the members that it draws",
+        "same_metal(\"M1\", coverage=\"none\"): names part of the matched group M1+M2: a block's own layout states the same metal of a group whole, and only a subcell's drawing states it of part of one, the members that it draws",
     );
     let names: Vec<String> = mosfets(&module).into_iter().map(|(n, _)| n).collect();
     assert_eq!(names, ["M1", "M2", "M4"]);
@@ -1227,18 +1227,18 @@ fn a_subcell_states_the_same_metal_of_part_of_a_group_at_none_alone() {
     };
     for (cut, statement, expected) in [
         (true, same(&["M1"], Coverage::Nothing), ""),
-        // M2 is of M1/M2, which asks for the same metal, and of M2/M4,
+        // M2 is of M1+M2, which asks for the same metal, and of M2+M4,
         // which doesn't.
         (true, same(&["M2"], Coverage::Nothing), ""),
         (
             true,
             same(&["M1"], Coverage::Equal),
-            "same_metal(\"M1\", coverage=\"equal\"): names part of the matched group M1/M2, which a subcell states at coverage \"none\" alone: the members' shares compared across separate solves can't be held by either solve, so the block's own layout states the group's equal coverage whole",
+            "same_metal(\"M1\", coverage=\"equal\"): names part of the matched group M1+M2, which a subcell states at coverage \"none\" alone: the members' shares compared across separate solves can't be held by either solve, so the block's own layout states the group's equal coverage whole",
         ),
         (
             true,
             same(&["M4"], Coverage::Nothing),
-            "same_metal(\"M4\", coverage=\"none\"): the group M2/M4, of which it names part, doesn't ask for the same metal (EqualMetalCoverage, which the moderate and precise presets include), the intent that it serves",
+            "same_metal(\"M4\", coverage=\"none\"): the group M2+M4, of which it names part, doesn't ask for the same metal (EqualMetalCoverage, which the moderate and precise presets include), the intent that it serves",
         ),
         (
             true,
@@ -1251,7 +1251,7 @@ fn a_subcell_states_the_same_metal_of_part_of_a_group_at_none_alone() {
         (
             false,
             same(&["M1"], Coverage::Nothing),
-            "same_metal(\"M1\", coverage=\"none\"): names part of the matched group M1/M2: a block's own layout states the same metal of a group whole, and only a subcell's drawing states it of part of one, the members that it draws",
+            "same_metal(\"M1\", coverage=\"none\"): names part of the matched group M1+M2: a block's own layout states the same metal of a group whole, and only a subcell's drawing states it of part of one, the members that it draws",
         ),
     ] {
         assert_eq!(check(cut, statement), expected);
@@ -2294,20 +2294,20 @@ fn a_neighbouring_layers_space_is_refused_even_when_its_net_has_none() {
 }
 
 /// The placed blocks' groups that the rows of `block`'s rows of cells place:
-/// XC's XC:M1/M2, which asks for no unrelated conductors and the same metal,
-/// with a resistor member; and XD's XD:M1/M2, which asks for no unrelated
+/// XC's XC/M1+M2, which asks for no unrelated conductors and the same metal,
+/// with a resistor member; and XD's XD/M1+M2, which asks for no unrelated
 /// conductors alone.
 fn placed_groups() -> Vec<PlacedGroup> {
     vec![
         PlacedGroup {
-            group: "XC:M1/M2/R1".into(),
+            group: "XC/M1+M2+R1".into(),
             members: v(&["XC/M1", "XC/M2", "XC/R1"]),
             mosfets: v(&["XC/M1", "XC/M2"]),
             no_unrelated_conductors: true,
             equal_metal_coverage: true,
         },
         PlacedGroup {
-            group: "XD:M1/M2".into(),
+            group: "XD/M1+M2".into(),
             members: v(&["XD/M1", "XD/M2"]),
             mosfets: v(&["XD/M1", "XD/M2"]),
             no_unrelated_conductors: true,
@@ -2340,8 +2340,8 @@ fn a_statement_by_paths_names_one_placed_group_whole() {
             waiver(&["XC/M1", "XC/M2"]),
             "allow_unrelated_conductors('XC/M1', 'XC/M2', why='the strap crosses'): its \
              devices aren't all the members of one matched group of a block that the rows of \
-             cells place that asks for no unrelated conductors (those that do: XC:M1/M2/R1, \
-             XD:M1/M2)",
+             cells place that asks for no unrelated conductors (those that do: XC/M1+M2+R1, \
+             XD/M1+M2)",
         ),
         // The layout's own, by their names: a group of its module's that
         // asks for no unrelated conductors, of which `block` has none.
@@ -2372,12 +2372,12 @@ fn a_statement_by_paths_names_one_placed_group_whole() {
             metal(&["XC/M1", "XC/M2"]),
             "same_metal(\"XC/M1\", \"XC/M2\", coverage=\"none\"): XC/M1 and XC/M2 aren't a \
              matched group of a block that the rows of cells place, whose intent it serves \
-             (those that ask for the same metal: XC:M1/M2/R1)",
+             (those that ask for the same metal: XC/M1+M2+R1)",
         ),
         (
             false,
             metal(&["XD/M1", "XD/M2"]),
-            "same_metal(\"XD/M1\", \"XD/M2\", coverage=\"none\"): the group XD:M1/M2 doesn't \
+            "same_metal(\"XD/M1\", \"XD/M2\", coverage=\"none\"): the group XD/M1+M2 doesn't \
              ask for the same metal (EqualMetalCoverage, which the moderate and precise presets \
              include), the intent that it serves",
         ),
@@ -3691,10 +3691,10 @@ mod as_written {
 
 #[test]
 fn an_exact_group_that_asks_for_no_same_metal_masks_no_cuts_part_of_a_larger_one() {
-    // M1/M2/M4 asks for the same metal, M1/M2 is a group of its own that
-    // doesn't: a cut that draws M1 and M2 states its part of M1/M2/M4 at
+    // M1+M2+M4 asks for the same metal, M1+M2 is a group of its own that
+    // doesn't: a cut that draws M1 and M2 states its part of M1+M2+M4 at
     // "none"; a leaf's, and a cut's at "equal", stay exact, and are refused
-    // for M1/M2, whatever the groups' order.
+    // for M1+M2, whatever the groups' order.
     let group = |members: &[&str], equal: bool| Intent {
         kind: Some(intent::Kind::Match(Box::new(MatchGroup {
             members: v(members),
@@ -3727,7 +3727,7 @@ fn an_exact_group_that_asks_for_no_same_metal_masks_no_cuts_part_of_a_larger_one
                 .unwrap_or_default()
         };
         assert_eq!(check(true, Coverage::Nothing), "");
-        let not_asking = "the group M1/M2 doesn't ask for the same metal";
+        let not_asking = "the group M1+M2 doesn't ask for the same metal";
         assert!(check(false, Coverage::Nothing).contains(not_asking));
         assert!(check(true, Coverage::Equal).contains(not_asking));
     }

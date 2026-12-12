@@ -128,7 +128,7 @@ fn the_rows_taken_hold_each_capacitors_units_and_their_centroids() {
                   capacitor_units(\"lower\", \"CV\", legs = \"down\")]{gaps})";
     let found = outcome(&shared.replace("{gaps}", ""));
     assert!(
-        found.contains("CU/CV stand in rows `upper` to `lower` in unequal shares"),
+        found.contains("CU+CV stand in rows `upper` to `lower` in unequal shares"),
         "{found}"
     );
     let pinned = shared.replace("{gaps}", ", gaps = [exact_gap(\"upper\", \"lower\", 6000)]");

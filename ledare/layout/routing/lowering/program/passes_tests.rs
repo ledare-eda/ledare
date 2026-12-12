@@ -12615,7 +12615,7 @@ mod over_cells {
         format!("{failure:?}")
     }
 
-    /// `m` with a placed block's matched group in X1, X1:M1/M2, which asks
+    /// `m` with a placed block's matched group in X1, X1/M1+M2, which asks
     /// for no unrelated conductors: M1's gate under X1's pin a; M2's
     /// elsewhere in X1; their nets in the layout's names, of which a is
     /// none.
@@ -12634,7 +12634,7 @@ mod over_cells {
             .native_rows
             .get_or_insert_default();
         rows.matched_groups.push(placed::MatchedGroup {
-            group: "X1:M1/M2".into(),
+            group: "X1/M1+M2".into(),
             members: vec!["X1/M1".into(), "X1/M2".into()],
             no_unrelated_conductors: true,
             equal_metal_coverage: false,

@@ -61,7 +61,7 @@ fn a_derived_gap_between_frames_that_part_a_centred_group_is_refused() {
     };
     assert!(
         refused.starts_with(
-            "test.stk.star:2:27: M1/M2 stand on both sides of the gap between frames left and \
+            "test.stk.star:2:27: M1+M2 stand on both sides of the gap between frames left and \
              right in unequal shares, and the lowering derives that gap, which could move the \
              members' centroids apart: state as numbers the gaps that move it (frames left to \
              right), or place each member's share of its places on each side of it alike"
@@ -180,7 +180,7 @@ fn a_subcell_that_holds_some_of_a_groups_units_pins_every_gap_between_its_rows()
     let found = tile_errors(&tiled(""));
     assert!(
         found.iter().any(|e| e.starts_with(
-            "test.stk.star:3:5: the subcell `tile` draws 4 of the 8 units of the group CA/CB, \
+            "test.stk.star:3:5: the subcell `tile` draws 4 of the 8 units of the group CA+CB, \
              some and not all, and the lowering derives the gap r0 to r1, which would move its \
              units against the group's others outside it, where its placer's guard sees it as \
              one count: a subcell that holds some of a group's units and not all states every \
@@ -248,7 +248,7 @@ fn a_subcell_that_holds_one_of_a_pair_of_mosfets_pins_every_gap_between_its_rows
     let found = subcell_errors(&halved(""), unpaired, "half");
     assert!(
         found.iter().any(|e| e.starts_with(
-            "test.stk.star:3:5: the subcell `half` draws 2 of the 4 fingers of the group M1/M2, \
+            "test.stk.star:3:5: the subcell `half` draws 2 of the 4 fingers of the group M1+M2, \
              some and not all, and the lowering derives the gap a to ground, which would move \
              its fingers against the group's others outside it, where its placer's guard sees \
              it as one count: a subcell that holds some of a group's units and not all states \

@@ -678,7 +678,7 @@ fn subcell_at_depth(
             Some(outer_part.clone()),
             &outer_tag,
         );
-        // When `pair` stated `same_metal` so `x`'s column stays off M1/M2,
+        // When `pair` stated `same_metal` so `x`'s column stays off M1+M2,
         // `outer` (which passes `pair`'s full `x` pin via `applied::said`) must
         // state `same_metal` too so `outer`'s own G13 does not widen `x`'s pin
         // back over M2's gate.
@@ -2196,7 +2196,7 @@ fn a_subcells_part_of_a_split_group_is_at_none_alone() {
         Failure::Refused(words) => assert_eq!(
             words,
             "split: same_metal(\"M1\", \"M2\", coverage=\"equal\"): names part of the matched \
-             group M1/M2/M4, which a subcell states at coverage \"none\" alone: the members' \
+             group M1+M2+M4, which a subcell states at coverage \"none\" alone: the members' \
              shares compared across separate solves can't be held by either solve, so the \
              block's own layout states the group's equal coverage whole"
         ),
@@ -2284,7 +2284,7 @@ fn a_block_states_a_split_group_whole_at_none() {
 
     // Unstated: finish's `unstated_partials` reports the exact refusal.
     let expected_partial = "same_metal(\"M1\", \"M2\", coverage=\"none\"), of the subcell `pair`: \
-        it names part of the matched group M1/M2/M4, which the block's own layout doesn't state \
+        it names part of the matched group M1+M2+M4, which the block's own layout doesn't state \
         at coverage \"none\": a subcell's statement holds its own routing off the members that it \
         draws, and the block's own layout states the group whole at \"none\", which holds the \
         block's routing and checks the whole group's coverage";
@@ -2313,7 +2313,7 @@ fn a_block_states_a_split_group_whole_at_none() {
         Failure::Refused(words) => assert_eq!(
             words,
             "split: same_metal(\"M1\", \"M2\", coverage=\"none\"): names part of the matched \
-             group M1/M2/M4: a block's own layout states the same metal of a group whole, and \
+             group M1+M2+M4: a block's own layout states the same metal of a group whole, and \
              only a subcell's drawing states it of part of one, the members that it draws"
         ),
         other => panic!("expected Refused, got {other:?}"),
@@ -2396,7 +2396,7 @@ fn a_block_states_one_of_the_groups_that_a_part_may_mean() {
         ..Default::default()
     };
     let expected_eligible_refusal = "same_metal(\"M1\", coverage=\"none\"), of the subcell `pair`: \
-        it names part of the matched group M1/M4, which the block's own layout doesn't state at \
+        it names part of the matched group M1+M4, which the block's own layout doesn't state at \
         coverage \"none\": a subcell's statement holds its own routing off the members that it \
         draws, and the block's own layout states the group whole at \"none\", which holds the \
         block's routing and checks the whole group's coverage";

@@ -139,7 +139,7 @@ class GuardTest(unittest.TestCase):
     def test_tiles_across_a_derived_gap_in_unequal_shares_are_refused(self) -> None:
         self._refused(
             "rows",
-            "CA/CB stand in rows `t0` to `t1` in unequal shares, and the lowering "
+            "CA+CB stand in rows `t0` to `t1` in unequal shares, and the lowering "
             "derives the gap t0 to t1, which could move the members' centroids apart",
         )
 
@@ -156,21 +156,21 @@ class GuardTest(unittest.TestCase):
     def test_a_derived_gap_inside_a_tile_is_refused_at_the_tile(self) -> None:
         self._refused(
             "tile",
-            "the subcell `tile(2)` draws 4 of the 8 units of the group CA/CB, some and "
+            "the subcell `tile(2)` draws 4 of the 8 units of the group CA+CB, some and "
             "not all, and the lowering derives the gap r0 to r1",
         )
 
     def test_a_tile_of_two_frames_is_refused_for_its_frames(self) -> None:
         self._refused(
             "frames",
-            "the subcell `framed` draws 4 of the 8 units of the group CA/CB, some and "
+            "the subcell `framed` draws 4 of the 8 units of the group CA+CB, some and "
             "not all, and it places frames side by side",
         )
 
     def test_a_subcell_of_all_of_a_members_tiles_pins_its_gaps(self) -> None:
         self._refused(
             "outer",
-            "the subcell `outer` draws 4 of the 8 units of the group CA/CB, some and "
+            "the subcell `outer` draws 4 of the 8 units of the group CA+CB, some and "
             "not all, and the lowering derives the gap a0 to a1",
             depth=2,
         )
@@ -178,7 +178,7 @@ class GuardTest(unittest.TestCase):
     def test_a_whole_capacitors_row_and_a_tile_are_counted(self) -> None:
         self._refused(
             "whole",
-            "CT/CW stand in rows `units` to `t6` in unequal shares, and the lowering "
+            "CT+CW stand in rows `units` to `t6` in unequal shares, and the lowering "
             "derives the gaps units to whole, whole to t6",
         )
 
@@ -200,14 +200,14 @@ class GuardTest(unittest.TestCase):
     def test_a_subcell_of_one_of_a_pair_of_mosfets_pins_its_gaps(self) -> None:
         self._refused(
             "half",
-            "the subcell `half(M1)` draws 2 of the 4 fingers of the group M1/M2, "
+            "the subcell `half(M1)` draws 2 of the 4 fingers of the group M1+M2, "
             "some and not all, and the lowering derives the gap m to tie",
         )
 
     def test_a_row_of_cells_counts_its_subcells_fingers(self) -> None:
         self._refused(
             "halves",
-            "M1/M2 stand in rows `top` to `bottom` in unequal shares, and the lowering "
+            "M1+M2 stand in rows `top` to `bottom` in unequal shares, and the lowering "
             "derives the gaps top to h1, h1 to bottom, which could move the members' "
             "centroids apart",
         )

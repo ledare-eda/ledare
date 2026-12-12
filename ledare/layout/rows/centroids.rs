@@ -242,7 +242,7 @@ pub fn uncentred(placement: &Placement, groups: &[&[String]]) -> Vec<Uncentred> 
             .copied()
             .collect();
         moving.sort();
-        let joined = members.join("/");
+        let joined = circuit_references::group(members.iter());
         if !moving.is_empty() {
             found.push(Uncentred::Rows {
                 members: joined,

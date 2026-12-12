@@ -272,12 +272,12 @@ module size_in_a_function_66478634f4e7
 
 == validation.schi.star on gf180mcuD
 validation.schi.star: invalid circuit:
-  validation_439bd4900c59: matched group C1/XL has members of 2 kinds: C1 a PDK capacitor, XL an instance of left_0123456789ab; a group's members are of one kind, or instances of one module
+  validation_439bd4900c59: matched group C1+XL has members of 2 kinds: C1 a PDK capacitor, XL an instance of left_0123456789ab; a group's members are of one kind, or instances of one module
   validation_439bd4900c59: sensitive net 'vdd' is a supply or ground
 
 == validation.schi.star on sky130A
 validation.schi.star: invalid circuit:
-  validation_c37df04dd5b6: matched group C1/XL has members of 2 kinds: C1 a PDK capacitor, XL an instance of left_0123456789ab; a group's members are of one kind, or instances of one module
+  validation_c37df04dd5b6: matched group C1+XL has members of 2 kinds: C1 a PDK capacitor, XL an instance of left_0123456789ab; a group's members are of one kind, or instances of one module
   validation_c37df04dd5b6: sensitive net 'vdd' is a supply or ground
 
 == without_leaves_out_all.schi.star on gf180mcuD and sky130A

@@ -426,6 +426,7 @@ rust_library(
     ],
     crate_name = "cuts",
     edition = RUST_EDITION,
+    deps = ["//ledare/circuit:references_rust"],
 )
 
 # Each rule over hand-built summaries: each refusal, its place and its

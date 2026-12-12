@@ -302,7 +302,7 @@ pub struct IntentGroups {
 /// each member's own nets, its terminals'. The layout's own groups are its
 /// schematic's; a placed block's are the rows' records of them
 /// (`Rows.matched_groups`), held by default, as a leaf's are, named as the
-/// matching test names them, "no unrelated conductors over XC:M1/M2", each
+/// matching test names them, "no unrelated conductors over XC/M1+M2", each
 /// member by its path, its nets in the layout's names, and waived by a
 /// statement that names the whole group by its members' paths, as a
 /// leaf's is by its members (decisions/routing.md, "The lowering keeps
@@ -364,7 +364,10 @@ fn own_intent_groups(request: &Request, allowed: &[BTreeSet<&str>]) -> IntentGro
             continue;
         }
         groups.push((
-            format!("no unrelated conductors over {}", members.join("/")),
+            format!(
+                "no unrelated conductors over {}",
+                circuit_references::group(&members)
+            ),
             members.clone(),
         ));
         for m in &members {

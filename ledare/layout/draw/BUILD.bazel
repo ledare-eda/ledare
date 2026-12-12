@@ -399,6 +399,7 @@ rust_library(
         "//ledare:python_format_rust",
         "//ledare/circuit:circuit_rust",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:references_rust",
         "//ledare/layout:cell_rust_proto",
         "//ledare/layout:golden_rust_proto",
         "//ledare/layout/devices:devices_rust",

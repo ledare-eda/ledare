@@ -555,7 +555,7 @@ impl<H: Hierarchy> Walk<'_, H> {
                 });
             }
             self.found.push(Group::Found(MatchedGroup {
-                group: format!("{path}:{}", members.join("/")),
+                group: circuit_references::join([path, &circuit_references::group(&members)]),
                 members: members.iter().map(|m| format!("{path}/{m}")).collect(),
                 no_unrelated_conductors: unrelated,
                 equal_metal_coverage: equal,

@@ -897,7 +897,7 @@ fn the_gates_and_nets_match_fingers_across_depths_and_minimal_match_is_none() {
             .iter()
             .map(|g| g.group.as_str())
             .collect();
-        assert_eq!(group_names, vec!["X1/X3:M1/M2", "XC:M1/M2"]);
+        assert_eq!(group_names, vec!["X1/X3/M1+M2", "XC/M1+M2"]);
 
         // Pass `XC` and `X1`'s pins through production `applied::said` and join
         // shared nets `p` (above the row) and `vss` (below the row) on `m4` so

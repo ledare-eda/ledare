@@ -1323,7 +1323,7 @@ pub fn part_refused(
     block_none: Option<&[BTreeSet<&str>]>,
 ) -> Option<String> {
     let eligible = eligible_groups(members, part, own);
-    let joined = |g: &BTreeSet<&str>| g.iter().copied().collect::<Vec<_>>().join("/");
+    let joined = |g: &BTreeSet<&str>| circuit_references::group(g.iter().copied());
     let Some(first) = eligible.first() else {
         let group = part.first().expect("a group of a part");
         let unnamed: Vec<String> = (group.iter())

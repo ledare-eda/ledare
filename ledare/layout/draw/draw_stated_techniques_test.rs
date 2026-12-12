@@ -1487,7 +1487,7 @@ fn the_layout_refuses_same_metal_members_that_arent_a_group_asking_for_it() {
             MatchLevel::Minimal,
             "unkept",
             vec!["M1", "M2"],
-            "unkept: same_metal(\"M1\", \"M2\", coverage=\"none\"): the group M1/M2 doesn't ask \
+            "unkept: same_metal(\"M1\", \"M2\", coverage=\"none\"): the group M1+M2 doesn't ask \
              for the same metal (EqualMetalCoverage, which the moderate and precise presets \
              include), the intent that it serves",
         ),
@@ -1513,7 +1513,7 @@ fn the_layout_refuses_a_waivers_members_that_arent_one_such_group() {
             format!(
                 "unrelated: allow_unrelated_conductors('M1', 'M3', why='{WHY}'): its devices \
                  aren't all the members of one matched group of unrelated's that asks for no \
-                 unrelated conductors (those that do: M1/M2)"
+                 unrelated conductors (those that do: M1+M2)"
             ),
         ),
         (
@@ -1523,7 +1523,7 @@ fn the_layout_refuses_a_waivers_members_that_arent_one_such_group() {
             format!(
                 "unrelated: allow_unrelated_conductors('M1', 'M2', 'M3', why='{WHY}'): its \
                  devices aren't all the members of one matched group of unrelated's that asks \
-                 for no unrelated conductors (those that do: M1/M2)"
+                 for no unrelated conductors (those that do: M1+M2)"
             ),
         ),
         (
