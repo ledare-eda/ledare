@@ -68,7 +68,7 @@ fn the_writers_write_what_the_readers_read() {
     assert_eq!(join(Vec::<String>::new()), "");
     assert_eq!(pin("M1", "d"), "M1.d");
     assert_eq!(group(["M1", "M2", "M3"]), "M1+M2+M3");
-    for leaf in ["mid", "d[3]", "M1.d", "XC.outn", "X1.d[3]", "M1+M2"] {
+    for leaf in ["mid", "d[3]", "M1.d", "XC.outn", "M1+M2"] {
         assert_eq!(Leaf::parse(leaf).unwrap().to_string(), leaf);
     }
 }
@@ -93,13 +93,16 @@ fn a_leaf_is_an_identifier_a_pin_or_a_group() {
 
 #[test]
 fn a_leaf_of_no_form_is_refused_with_why() {
-    let cases: [(&str, Why); 9] = [
+    let cases: [(&str, Why); 10] = [
         ("", Why::Empty),
         ("a/b", Why::Inside),
         ("M1+", Why::Member(String::new())),
         ("M1+M2.g", Why::Member("M2.g".to_string())),
         ("M1+d[3]", Why::Member("d[3]".to_string())),
         ("M1.d.x", Why::PinName("d.x".to_string())),
+        // A pin is an identifier of no brackets, as the drawing's pin form
+        // is: a bus's brackets are a net's alone.
+        ("X1.d[3]", Why::PinName("d[3]".to_string())),
         (".d", Why::Part(String::new())),
         ("d[3].x", Why::Part("d[3]".to_string())),
         ("1x", Why::Identifier),
@@ -107,6 +110,27 @@ fn a_leaf_of_no_form_is_refused_with_why() {
     for (leaf, why) in cases {
         assert_eq!(Leaf::parse(leaf), Err(Refusal::new(leaf, why)), "{leaf:?}");
     }
+}
+
+#[test]
+fn a_pin_of_brackets_splits_but_is_of_no_form() {
+    // The terminal's walk splits a leaf without asking its form, so that
+    // what it refuses is refused in its own words, as before.
+    assert_eq!(
+        Pin::split("X1.d[3]"),
+        Some(Pin {
+            part: "X1",
+            pin: "d[3]"
+        })
+    );
+    assert_eq!(
+        Reference::parse("DUT/X1.d[3]"),
+        Err(Refusal::new(
+            "DUT/X1.d[3]",
+            Why::PinName("d[3]".to_string())
+        ))
+    );
+    assert_eq!(Leaf::parse("d[3]"), Ok(Leaf::Identifier("d[3]")));
 }
 
 #[test]

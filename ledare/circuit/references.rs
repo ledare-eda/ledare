@@ -167,7 +167,10 @@ pub enum Leaf<'a> {
     /// an instance's where it has no brackets, `M3`.
     Identifier(&'a str),
     /// A part's pin, `M1.d` or `XC.outn`: the part a device's or an
-    /// instance's name, the pin a net's name of no dot.
+    /// instance's name and the pin a terminal's or a port's, each an
+    /// identifier of no brackets (`is_name`), as the drawing holds a net's
+    /// name of a pin's form (ledare/schematic/geometry/check.rs,
+    /// `is_pin_form_net_name`); a bus's brackets are a net's alone.
     Pin(Pin<'a>),
     /// A matched group's members, two or more, each a device's name,
     /// `M1+M2`.
@@ -196,7 +199,7 @@ impl<'a> Leaf<'a> {
         } else if let Some(found) = Pin::split(leaf) {
             if !is_name(found.part) {
                 Why::Part(found.part.to_string())
-            } else if !is_identifier(found.pin) {
+            } else if !is_name(found.pin) {
                 Why::PinName(found.pin.to_string())
             } else {
                 return Ok(Leaf::Pin(found));
@@ -244,7 +247,7 @@ pub enum Why {
     Member(String),
     /// The part before a pin's dot is no device's or instance's name.
     Part(String),
-    /// The pin after a pin's dot is no pin's name.
+    /// The pin after a pin's dot is no terminal's or port's name.
     PinName(String),
     /// The leaf, of no dot or `+`, is no net's name.
     Identifier,
