@@ -250,6 +250,27 @@ genrule(
     tools = [":tab_curve_fixtures"],
 )
 
+# The labels that Ledare's label writer gives a few probes' voltages, for
+# tab_curve_test.mjs's `roleVectors` (tab_curve_labels.rs).
+rust_binary(
+    name = "tab_curve_labels",
+    testonly = True,
+    srcs = ["tab_curve_labels.rs"],
+    edition = RUST_EDITION,
+    deps = [
+        "//ledare/circuit:references_rust",
+        "//ledare/sim/names:label",
+    ],
+)
+
+genrule(
+    name = "tab_curve_labels_text",
+    testonly = True,
+    outs = ["tab_curve_labels.txt"],
+    cmd = "$(execpath :tab_curve_labels) $@",
+    tools = [":tab_curve_labels"],
+)
+
 # Rust-encoded spec view fragments of Monte Carlo statistics (`worst(...)`,
 # merged conditions, logarithmic units and spec formulas) for
 # tab_samples_test.mjs.
@@ -490,6 +511,7 @@ js_library(
             ":samples_fixture_html",
             ":select_fixture_html",
             ":tab_curve_fixtures_html",
+            ":tab_curve_labels_text",
             "//:node_modules/@napi-rs/canvas",
             "//:node_modules/alpinejs",
             "//:node_modules/jsdom",

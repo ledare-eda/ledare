@@ -125,7 +125,7 @@ fn point() -> Plot {
             ("v(in)", &[1.0]),
             ("v(out)", &[0.5]),
             ("i(VIN)", &[-1e-3]),
-            ("v(DUT.mid)", &[0.75]),
+            ("v(DUT/mid)", &[0.75]),
         ],
     )
 }
@@ -260,7 +260,7 @@ fn a_plot_missing_empty_of_another_role_or_short_of_a_vector_is_refused() {
     short.vectors.remove(1);
     assert_eq!(
         refused("short", Session::of(vec![short])),
-        "the result of analysis 0 (op) has no vector 'v(out)' (it has: v(in), i(VIN), v(DUT.mid))"
+        "the result of analysis 0 (op) has no vector 'v(out)' (it has: v(in), i(VIN), v(DUT/mid))"
     );
     let garbled = refused(
         "garbled",
@@ -870,7 +870,7 @@ fn a_looks_save_reaches_its_reader_and_no_type() {
     let with = Plot::real(
         "op",
         &[
-            ("v(DUT.mid)", &[0.75]),
+            ("v(DUT/mid)", &[0.75]),
             ("v(in)", &[1.0]),
             ("v(out)", &[0.5]),
             ("i(VIN)", &[-1e-3]),
@@ -910,7 +910,7 @@ fn a_looks_save_reaches_its_reader_and_no_type() {
     // The look's reader finds it by its own binding.
     let simulated = stages.simulated(0, 1).expect("placed");
     let labels = spec_decode::stages::Labels::of(&simulated).expect("its labels");
-    assert_eq!(labels.inside("DUT/mid"), Ok("v(DUT.mid)"));
+    assert_eq!(labels.inside("DUT/mid"), Ok("v(DUT/mid)"));
     assert_eq!(
         labels.probe("DUT/mid"),
         Err("the simulation binds no probe 'DUT/mid'".to_string())

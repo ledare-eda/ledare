@@ -60,13 +60,13 @@ fn an_analysis_reads_its_vectors_as_the_pythons_result() {
         "tran",
         &[
             ("time", &[0.0, 1.0]),
-            ("v(DUT.X1.mid)", &[0.5, 0.25]),
+            ("v(DUT/X1/mid)", &[0.5, 0.25]),
             ("v(out)", &[1.0, 2.0]),
             ("time", &[5.0, 6.0]),
             ("v(out)", &[3.0, 4.0]),
         ],
     );
-    assert_eq!(found.names(), ["time", "v(DUT.X1.mid)", "v(out)"]);
+    assert_eq!(found.names(), ["time", "v(DUT/X1/mid)", "v(out)"]);
     assert_eq!(found.x(), Ok(vec![5.0, 6.0]));
     assert_eq!(found.v("out", &[]), Ok(Vector::Real(vec![3.0, 4.0])));
     assert_eq!(
@@ -79,7 +79,7 @@ fn an_analysis_reads_its_vectors_as_the_pythons_result() {
         found.i("VDD"),
         Err(Raised::new(
             Class::KeyError,
-            "no vector 'i(VDD)' in the results (they have: time, v(DUT.X1.mid), v(out)); \
+            "no vector 'i(VDD)' in the results (they have: time, v(DUT/X1/mid), v(out)); \
              nets inside instances must be named in the simulation's probes"
         ))
     );
@@ -87,7 +87,17 @@ fn an_analysis_reads_its_vectors_as_the_pythons_result() {
         found.v("OUT", &[]),
         Err(Raised::new(
             Class::KeyError,
-            "no vector 'v(OUT)' in the results (they have: time, v(DUT.X1.mid), v(out)); \
+            "no vector 'v(OUT)' in the results (they have: time, v(DUT/X1/mid), v(out)); \
+             nets inside instances must be named in the simulation's probes"
+        ))
+    );
+    // A net inside instances that the simulation doesn't bind is named by
+    // its path's label, a dotted net's dot its own.
+    assert_eq!(
+        found.v("M1.d", &["DUT".to_string(), "X2".to_string()]),
+        Err(Raised::new(
+            Class::KeyError,
+            "no vector 'v(DUT/X2/M1.d)' in the results (they have: time, v(DUT/X1/mid), v(out)); \
              nets inside instances must be named in the simulation's probes"
         ))
     );
@@ -628,8 +638,8 @@ fn a_metered_devices_channel_vector() {
     assert_eq!(
         channel_vector(&two, 6),
         refused(
-            "the metered device 6 has 2 channel currents, not one: METERED6.m0[channel_current], \
-             METERED6.m1[channel_current]"
+            "the metered device 6 has 2 channel currents, not one: METERED6/m0[channel_current], \
+             METERED6/m1[channel_current]"
         )
     );
 }

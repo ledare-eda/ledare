@@ -1369,8 +1369,8 @@ fn gate_case_6_dd1_instance_beside_d1_diode_end_to_end_both_pdks() {
         // Verify the solved Arrow v2 plot column and listed devices carry the
         // PDK-dependent Ledare names (`XDD1` on gf180mcuD, `DD1` on sky130A).
         let (expected_inst, expected_label, other_label) = match pdk {
-            RealPdk::Gf180McuD => ("XDD1", "v(DUT.XDD1.mid)", "v(DUT.DD1.mid)"),
-            RealPdk::Sky130A => ("DD1", "v(DUT.DD1.mid)", "v(DUT.XDD1.mid)"),
+            RealPdk::Gf180McuD => ("XDD1", "v(DUT/XDD1/mid)", "v(DUT/DD1/mid)"),
+            RealPdk::Sky130A => ("DD1", "v(DUT/DD1/mid)", "v(DUT/XDD1/mid)"),
         };
         let req = solved.requests["ordinary"].values().next().expect("req");
         assert!(

@@ -256,7 +256,7 @@ fn every_row_of_the_design_vector_table() {
             Role::Op,
             quantities::VOLTAGE,
             vec!["DUT", "X1", "mid"],
-            "v(DUT.X1.mid)",
+            "v(DUT/X1/mid)",
             Kind::Voltage,
             "V",
         ),
@@ -283,7 +283,7 @@ fn every_row_of_the_design_vector_table() {
             Role::Tran,
             &saved_igidl,
             vec!["DUT", "M1"],
-            "DUT.M1[saved_igidl]",
+            "DUT/M1[saved_igidl]",
             Kind::Current,
             "A",
         ),
@@ -326,7 +326,7 @@ fn every_row_of_the_design_vector_table() {
             Role::NoiseTotals,
             quantities::NOISE_TOTAL,
             vec!["DUT", "M1"],
-            "DUT.M1[noise_total]",
+            "DUT/M1[noise_total]",
             Kind::Voltage,
             "V",
         ),
@@ -334,7 +334,7 @@ fn every_row_of_the_design_vector_table() {
             Role::NoiseTotals,
             quantities::THERMAL_NOISE_TOTAL,
             vec!["DUT", "M1"],
-            "DUT.M1[thermal_noise_total]",
+            "DUT/M1[thermal_noise_total]",
             Kind::Voltage,
             "V",
         ),
@@ -342,7 +342,7 @@ fn every_row_of_the_design_vector_table() {
             Role::NoiseTotals,
             quantities::FLICKER_NOISE_TOTAL,
             vec!["DUT", "M1"],
-            "DUT.M1[flicker_noise_total]",
+            "DUT/M1[flicker_noise_total]",
             Kind::Voltage,
             "V",
         ),
@@ -368,6 +368,19 @@ fn every_row_of_the_design_vector_table() {
             assert_eq!(kind_of_quantity(quantity), Some(expected_kind));
         }
     }
+}
+
+/// A label's path is a reference's: its parts joined by the references'
+/// "inside", which `sim_label` states rather than links, so that the
+/// solver's kernel doesn't link the references' crate
+/// (proposals/names_and_terminals.md, "Vector labels").
+#[test]
+fn a_labels_separator_is_the_references_inside() {
+    assert_eq!(sim_names::label::SEPARATOR, circuit_references::INSIDE);
+    assert_eq!(
+        label("voltage", &["DUT", "X1", "M1.d"]).unwrap(),
+        format!("v({})", circuit_references::join(["DUT", "X1", "M1.d"]))
+    );
 }
 
 #[test]
@@ -396,11 +409,11 @@ fn label_four_forms_and_future_quantities() {
     );
     assert_eq!(
         label("saved_igs", &["DUT", "M1"]).unwrap(),
-        "DUT.M1[saved_igs]"
+        "DUT/M1[saved_igs]"
     );
     assert_eq!(
         label("gate_charge", &["DUT", "M1"]).unwrap(),
-        "DUT.M1[gate_charge]"
+        "DUT/M1[gate_charge]"
     );
 }
 
@@ -410,35 +423,41 @@ fn label_escaping_and_dut_mid_vs_mid_of_dut_and_xx1_mid() {
     let top_dut_mid = Identity::voltage(Role::Op, ["DUT.mid"]).unwrap();
     let nested_mid = Identity::voltage(Role::Op, ["DUT", "mid"]).unwrap();
     assert_ne!(top_dut_mid, nested_mid);
-    assert_eq!(top_dut_mid.label().unwrap(), r"v(DUT\.mid)");
-    assert_eq!(nested_mid.label().unwrap(), "v(DUT.mid)");
+    assert_eq!(top_dut_mid.label().unwrap(), "v(DUT.mid)");
+    assert_eq!(nested_mid.label().unwrap(), "v(DUT/mid)");
     assert_ne!(top_dut_mid.label().unwrap(), nested_mid.label().unwrap());
 
     // Extracted node XX1.mid inside DUT (user's decision 26): one whole component.
     let extracted_xx1 = Identity::voltage(Role::Capture, ["DUT", "XX1.mid"]).unwrap();
     let schematic_x1 = Identity::voltage(Role::Capture, ["DUT", "X1", "mid"]).unwrap();
-    assert_eq!(extracted_xx1.label().unwrap(), r"v(DUT.XX1\.mid)");
-    assert_eq!(schematic_x1.label().unwrap(), "v(DUT.X1.mid)");
+    assert_eq!(extracted_xx1.label().unwrap(), "v(DUT/XX1.mid)");
+    assert_eq!(schematic_x1.label().unwrap(), "v(DUT/X1/mid)");
     assert_ne!(
         extracted_xx1.label().unwrap(),
         schematic_x1.label().unwrap()
     );
 
-    // All six escaped characters: \, ., (, ), [, ].
-    assert_eq!(escape_component(r"a\b.c(d)e[f]g"), r"a\\b\.c\(d\)e\[f\]g");
-    assert_eq!(format_path(&["DUT", "d[3]"]), r"DUT.d\[3\]");
+    // All six escaped characters: \, /, (, ), [, ]; a dot is a part's own.
+    assert_eq!(
+        escape_component(r"a\b/c(d)e[f]g.h"),
+        r"a\\b\/c\(d\)e\[f\]g.h"
+    );
+    assert_eq!(format_path(&["DUT", "d[3]"]), r"DUT/d\[3\]");
+    // A part's slash is escaped, so it is no separator.
+    assert_eq!(label("voltage", &["a/b"]).unwrap(), r"v(a\/b)");
+    assert_eq!(label("voltage", &["a", "b"]).unwrap(), "v(a/b)");
     assert_eq!(
         label("voltage", &["DUT", "d[3]"]).unwrap(),
-        r"v(DUT.d\[3\])"
+        r"v(DUT/d\[3\])"
     );
-    assert_eq!(label("voltage", &["DUT", "M1.d"]).unwrap(), r"v(DUT.M1\.d)");
-    assert_eq!(label("voltage", &["DUT.M1.d"]).unwrap(), r"v(DUT\.M1\.d)");
+    assert_eq!(label("voltage", &["DUT", "M1.d"]).unwrap(), "v(DUT/M1.d)");
+    assert_eq!(label("voltage", &["DUT.M1.d"]).unwrap(), "v(DUT.M1.d)");
 
     // Trailing backslash before component boundary stays unambiguous.
     let a = label("voltage", &[r"a\", "b"]).unwrap();
     let b = label("voltage", &[r"a\.b"]).unwrap();
-    assert_eq!(a, r"v(a\\.b)");
-    assert_eq!(b, r"v(a\\\.b)");
+    assert_eq!(a, r"v(a\\/b)");
+    assert_eq!(b, r"v(a\\.b)");
     assert_ne!(a, b);
 
     // Brackets inside component cannot collide with `<path>[<quantity>]`.
@@ -455,24 +474,24 @@ fn complex_vector_parts() {
     assert_eq!(Part::parse("imag"), None);
 
     let v_nested = Identity::voltage(Role::Ac, ["DUT", "mid"]).unwrap();
-    assert_eq!(v_nested.field_name(None).unwrap(), "v(DUT.mid)");
+    assert_eq!(v_nested.field_name(None).unwrap(), "v(DUT/mid)");
     assert_eq!(
         v_nested.field_name(Some(Part::Real)).unwrap(),
-        "real(v(DUT.mid))"
+        "real(v(DUT/mid))"
     );
     assert_eq!(
         v_nested.field_name(Some(Part::Imaginary)).unwrap(),
-        "imag(v(DUT.mid))"
+        "imag(v(DUT/mid))"
     );
 
     let v_dotted = Identity::voltage(Role::Ac, ["DUT.mid"]).unwrap();
     assert_eq!(
         v_dotted.field_name(Some(Part::Real)).unwrap(),
-        r"real(v(DUT\.mid))"
+        "real(v(DUT.mid))"
     );
     assert_eq!(
         v_dotted.field_name(Some(Part::Imaginary)).unwrap(),
-        r"imag(v(DUT\.mid))"
+        "imag(v(DUT.mid))"
     );
     assert_ne!(
         v_nested.field_name(Some(Part::Real)).unwrap(),
@@ -492,11 +511,11 @@ fn complex_vector_parts() {
     let ch = Identity::new(Role::Ac, quantities::CHANNEL_CURRENT, ["DUT", "M1"]).unwrap();
     assert_eq!(
         field_name(&ch.label().unwrap(), Some(Part::Real)),
-        "real(DUT.M1[channel_current])"
+        "real(DUT/M1[channel_current])"
     );
     assert_eq!(
         field_name(&ch.label().unwrap(), Some(Part::Imaginary)),
-        "imag(DUT.M1[channel_current])"
+        "imag(DUT/M1[channel_current])"
     );
 }
 
@@ -613,24 +632,24 @@ fn non_ascii_names_pinned() {
     assert!(card_components(&["RΩ", "rΩ"]).is_err());
 
     // Path escaping and labels iterate UTF-8 `chars()`, preserving non-ASCII
-    // characters untouched while escaping only ASCII `\`, `.`, `(`, `)`, `[`, `]`.
-    assert_eq!(escape_component("R_μ.a(b)[c]"), r"R_μ\.a\(b\)\[c\]");
+    // characters untouched while escaping only ASCII `\`, `/`, `(`, `)`, `[`, `]`.
+    assert_eq!(escape_component("R_μ/a(b)[c]"), r"R_μ\/a\(b\)\[c\]");
     assert_eq!(escape_component("Ω1"), "Ω1");
-    assert_eq!(format_path(&["DUT", "v_μ.1"]), r"DUT.v_μ\.1");
+    assert_eq!(format_path(&["DUT", "v_μ.1"]), "DUT/v_μ.1");
     assert_eq!(
         label(quantities::VOLTAGE, &["DUT", "v_μ.1"]).unwrap(),
-        r"v(DUT.v_μ\.1)"
+        "v(DUT/v_μ.1)"
     );
     assert_eq!(
         label(quantities::NOISE_TOTAL, &["DUT", "Ω1"]).unwrap(),
-        "DUT.Ω1[noise_total]"
+        "DUT/Ω1[noise_total]"
     );
     let id = Identity::voltage(Role::Ac, ["DUT", "Ω1"]).unwrap();
-    assert_eq!(id.label().unwrap(), "v(DUT.Ω1)");
-    assert_eq!(id.field_name(Some(Part::Real)).unwrap(), "real(v(DUT.Ω1))");
+    assert_eq!(id.label().unwrap(), "v(DUT/Ω1)");
+    assert_eq!(id.field_name(Some(Part::Real)).unwrap(), "real(v(DUT/Ω1))");
     assert_eq!(
         id.field_name(Some(Part::Imaginary)).unwrap(),
-        "imag(v(DUT.Ω1))"
+        "imag(v(DUT/Ω1))"
     );
 }
 
@@ -788,7 +807,7 @@ fn dd1_beside_d1_on_both_pdks_cell_vocabularies() {
             .unwrap()
             .label()
             .unwrap(),
-        "v(DUT.XDD1.mid)"
+        "v(DUT/XDD1/mid)"
     );
 
     // On sky130A's vocabulary: diode D1 lowers to `XD1`, so `XDD1` strips to
@@ -835,7 +854,7 @@ fn dd1_beside_d1_on_both_pdks_cell_vocabularies() {
             .unwrap()
             .label()
             .unwrap(),
-        "v(DUT.DD1.mid)"
+        "v(DUT/DD1/mid)"
     );
 
     // In a typed card body representing an extracted child with diode card
@@ -1060,7 +1079,7 @@ fn cell_device_paths_for_both_pdks_vocabularies() {
     assert_eq!(sky_res[0].piece.as_deref(), Some("brend"));
     assert_eq!(
         label(quantities::NOISE_TOTAL, &sky_res[1].path).unwrap(),
-        "DUT.R1.brhrpoly_0p35[noise_total]"
+        "DUT/R1/brhrpoly_0p35[noise_total]"
     );
 
     let gf_res =
@@ -1141,7 +1160,7 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
     };
 
     // Both `DUT/X1/mid` and `DUT/XX1.mid` resolve to node `XX1.mid` inside
-    // `DUT`, giving the same identity `[DUT, XX1.mid]` (`v(DUT.XX1\.mid)`)
+    // `DUT`, giving the same identity `[DUT, XX1.mid]` (`v(DUT/XX1.mid)`)
     // while keeping each caller's own `inside` and `net`.
     let by_schematic_path = probed(&pkg, "DUT/X1/mid").unwrap();
     assert_eq!(by_schematic_path.inside, vec!["DUT", "X1"]);
@@ -1164,7 +1183,7 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
             .unwrap()
             .label()
             .unwrap(),
-        r"v(DUT.XX1\.mid)"
+        "v(DUT/XX1.mid)"
     );
 
     let by_extracted_node = probed(&pkg, "DUT/XX1.mid").unwrap();
@@ -1182,7 +1201,7 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
             .unwrap()
             .label()
             .unwrap(),
-        r"v(DUT.XX1\.mid)"
+        "v(DUT/XX1.mid)"
     );
 
     // Deeper nested extracted node `XX1.XY.tail`.
@@ -1197,11 +1216,11 @@ fn probe_walk_extracted_xx1_mid_and_deeper_nodes() {
             .unwrap()
             .label()
             .unwrap(),
-        r"v(DUT.XX1\.XY\.tail)"
+        "v(DUT/XX1.XY.tail)"
     );
 
     // Top-level net `DUT.mid` is refused as a probe (it is already saved as
-    // `v(DUT\.mid)`): a path of a dot alone names a net of the testbench.
+    // `v(DUT.mid)`): a path of a dot alone names a net of the testbench.
     let err = probed(&pkg, "DUT.mid").unwrap_err();
     assert!(err.contains("is not inside an instance"), "{err}");
 
@@ -1249,7 +1268,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
         ..Default::default()
     };
 
-    // Single level: `DUT/mid` -> `[DUT, mid]` -> `v(DUT.mid)`.
+    // Single level: `DUT/mid` -> `[DUT, mid]` -> `v(DUT/mid)`.
     let p1 = probed_with(&pkg, "DUT/mid", |_| unreachable!()).unwrap();
     assert_eq!(p1.inside, vec!["DUT"]);
     assert_eq!(p1.net, "mid");
@@ -1259,10 +1278,10 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
             .unwrap()
             .label()
             .unwrap(),
-        "v(DUT.mid)"
+        "v(DUT/mid)"
     );
 
-    // Nested: `DUT/X1/mid` -> `[DUT, X1, mid]` -> `v(DUT.X1.mid)`.
+    // Nested: `DUT/X1/mid` -> `[DUT, X1, mid]` -> `v(DUT/X1/mid)`.
     let p2 = probed_with(&pkg, "DUT/X1/mid", |_| unreachable!()).unwrap();
     assert_eq!(p2.inside, vec!["DUT", "X1"]);
     assert_eq!(p2.net, "mid");
@@ -1275,10 +1294,10 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
             .unwrap()
             .label()
             .unwrap(),
-        "v(DUT.X1.mid)"
+        "v(DUT/X1/mid)"
     );
 
-    // Dotted schematic net: `DUT/X1/M1.d` -> `[DUT, X1, M1.d]` -> `v(DUT.X1.M1\.d)`.
+    // Dotted schematic net: `DUT/X1/M1.d` -> `[DUT, X1, M1.d]` -> `v(DUT/X1/M1.d)`.
     let p3 = probed_with(&pkg, "DUT/X1/M1.d", |_| unreachable!()).unwrap();
     assert_eq!(p3.inside, vec!["DUT", "X1"]);
     assert_eq!(p3.net, "M1.d");
@@ -1288,17 +1307,17 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
             .unwrap()
             .label()
             .unwrap(),
-        r"v(DUT.X1.M1\.d)"
+        "v(DUT/X1/M1.d)"
     );
 
-    // Bus net: `DUT/X1/d[3]` -> `[DUT, X1, d[3]]` -> `v(DUT.X1.d\[3\])`.
+    // Bus net: `DUT/X1/d[3]` -> `[DUT, X1, d[3]]` -> `v(DUT/X1/d\[3\])`.
     let p4 = probed_with(&pkg, "DUT/X1/d[3]", |_| unreachable!()).unwrap();
     assert_eq!(
         p4.identity_with(Role::Op, uncontested_card)
             .unwrap()
             .label()
             .unwrap(),
-        r"v(DUT.X1.d\[3\])"
+        r"v(DUT/X1/d\[3\])"
     );
 
     // A module's own dotted net `X1.mid` is `DUT/X1.mid`, and instance `X1`'s
@@ -1345,7 +1364,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
             .unwrap()
             .label()
             .unwrap(),
-        r"v(DUT.X1\.mid)"
+        "v(DUT/X1.mid)"
     );
     let p6 = probed_with(&shadowed, "DUT/X1/mid", |_| unreachable!()).unwrap();
     assert_eq!(p6.inside, vec!["DUT", "X1"]);
@@ -1441,7 +1460,7 @@ fn probe_walk_schematic_nested_dotted_bus_and_refusals() {
             .unwrap()
             .label()
             .unwrap(),
-        r"v(DUT.XX1\.mid)"
+        "v(DUT/XX1.mid)"
     );
     assert!(
         probed(&bodyless_pkg, "LEAF/foo")

@@ -895,28 +895,26 @@ export function curveTab(row, pick) {
 
 // A plot's label as a measurement's role spells what it names, in lower
 // case: Ledare's label (sim_label's `label`), each component with its `\`,
-// `.`, `(`, `)`, `[` and `]` escaped by a `\` and joined by `.`, with its
-// escapes taken away, so that a probe of a net whose own name holds a `.`,
-// `DUT/mid.tap` of the net `mid.tap`, is found as `v(DUT.mid\.tap)`, which
-// a split of the probe's spelling at its dots would miss. No two vectors
-// of a plot spell alike: the compile program resolves a probe's spelling
-// to one net, and an analysis saves no other net inside an instance.
+// `/`, `(`, `)`, `[` and `]` escaped by a `\` and joined by `/`, with its
+// escapes taken away, so that a probe of a bus's net, `DUT/d[3]`, is found
+// as `v(DUT/d\[3\])`, and a net whose own name holds a `.`, `DUT/mid.tap`,
+// as `v(DUT/mid.tap)`. No two vectors of a plot spell alike: the compile
+// program resolves a probe's spelling to one net, and an analysis saves no
+// other net inside an instance.
 function spelledOf(label) {
   return label.replace(/\\(.)/g, "$1").toLowerCase();
 }
 
 // The vectors that a measurement's roles name, as their labels in its plots
 // spell them (`spelledOf`): a net's voltage, `v(out)`; a voltage source's
-// current, `i(VIN)`; a probe's voltage, as the role spells it, its
-// instances and its net joined by a `.` where its path joins them by a `/`,
-// `v(DUT.mid)` of `DUT/mid`.
+// current, `i(VIN)`; a probe's voltage, of its path as the role spells it,
+// its parts joined by a `/` as a label's are, `v(DUT/mid)` of `DUT/mid`.
 function roleVectors(instance) {
   const found = [];
   for (const [, binds, names] of (data.measurements[instance] || {}).roles ||
     []) {
     for (const name of names) {
-      const spelled = binds === "probe" ? name.replaceAll("/", ".") : name;
-      found.push((binds === "source" ? "i(" : "v(") + spelled + ")");
+      found.push((binds === "source" ? "i(" : "v(") + name + ")");
     }
   }
   return found.map((label) => label.toLowerCase());

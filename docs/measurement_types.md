@@ -775,33 +775,35 @@ response = testing.call(
 ```
 
 A synthetic plot names its vectors as a solve program names a simulated one, by
-Ledare's labels (version 2 of the Arrow plot format): the plot is named by its
+Ledare's labels (version 3 of the Arrow plot format): the plot is named by its
 analysis, `op`, `dc`, `ac`, `tran` or `noise`; its sweep comes first, `time` of
 kind `time`, `frequency` of kind `frequency`, or a DC sweep's `sweep` of kind
 `voltage` (a synthetic `"op"` plot keeps a 1-point `sweep` at index 0 too,
 unlike a solve program's, so that `Result.x` reads it); a net's voltage is
-`v(<net>)`, a probe's `v(<inside>.<net>)` (`("DUT", "R1.b")` is `v(DUT.R1\.b)`,
-each component escaped as a label escapes it) and a voltage source's current
-`i(<source>)`, each by the name that the test gives it; a noise analysis's two
-spectra are `input_noise_spectrum` and then `output_noise_spectrum`, both of
-kind `voltage_density`; and each vector's unit is its kind's. The vectors after
-the sweep come in the order that the test gives them, voltages, then currents,
-then probes: nothing reads a plot by its vectors' order, as the result names
-each by its position. For AC analyses pass complex arrays (or `kind="ac"`; every
-vector in the plot is stored complex, with `+0.0` imaginary parts for real
-inputs), and for noise analyses pass both `output_noise` and `input_noise` (and
-no voltages, currents, or probes). Two voltages whose labels differ only in the
-case of their letters collide, as no circuit has both nets; a top-level net
-`xDUT.mid` and a probe `("DUT", "mid")` don't, as their labels differ. Probe
-keys are tuples `(*inside, net)` (outermost instance first) so a net name
-containing dots stays unambiguous. NumPy arrays must be 1-D, unmasked, and of a
-real integer, real floating, or (for AC) complex floating dtype. Float64 parts
-are stored bit for bit in the plot; reading a real plot through `Result` returns
-those exact bits, while reading a complex plot applies `Result`'s existing
-`real + 1j * imag` reconstruction identically in the test's process and in a
-program subprocess (matching simulated plots, so e.g. `complex(2.0, inf)` reads
-as `nan+infj`, `complex(-0.0, -0.0)` loses its imaginary sign, and a real sweep
-`[-0.0]` reads as `[+0.0]` when the plot is complex).
+`v(<net>)`, a probe's `v(<inside>/<net>)` (`("DUT", "R1.b")` is `v(DUT/R1.b)`,
+each component escaped as a label escapes it, a `\`, `/`, `(`, `)`, `[` or `]`
+by a `\`, so that `("DUT", "d[3]")` is `v(DUT/d\[3\])`) and a voltage source's
+current `i(<source>)`, each by the name that the test gives it; a noise
+analysis's two spectra are `input_noise_spectrum` and then
+`output_noise_spectrum`, both of kind `voltage_density`; and each vector's unit
+is its kind's. The vectors after the sweep come in the order that the test gives
+them, voltages, then currents, then probes: nothing reads a plot by its vectors'
+order, as the result names each by its position. For AC analyses pass complex
+arrays (or `kind="ac"`; every vector in the plot is stored complex, with `+0.0`
+imaginary parts for real inputs), and for noise analyses pass both
+`output_noise` and `input_noise` (and no voltages, currents, or probes). Two
+voltages whose labels differ only in the case of their letters collide, as no
+circuit has both nets; a top-level net `xDUT.mid` and a probe `("DUT", "mid")`
+don't, as their labels differ. Probe keys are tuples `(*inside, net)` (outermost
+instance first) so a net name containing dots stays unambiguous. NumPy arrays
+must be 1-D, unmasked, and of a real integer, real floating, or (for AC) complex
+floating dtype. Float64 parts are stored bit for bit in the plot; reading a real
+plot through `Result` returns those exact bits, while reading a complex plot
+applies `Result`'s existing `real + 1j * imag` reconstruction identically in the
+test's process and in a program subprocess (matching simulated plots, so e.g.
+`complex(2.0, inf)` reads as `nan+infj`, `complex(-0.0, -0.0)` loses its
+imaginary sign, and a real sweep `[-0.0]` reads as `[+0.0]` when the plot is
+complex).
 
 Both simulated results (`simulate`, `simulate_plans`) and synthetic results
 (`analysis_result`) name their plots in directories that Ledare keeps for as
@@ -857,7 +859,7 @@ A type and its tests written against an earlier Ledare need these changes:
 - **Vectors are named by Ledare's labels**, in simulated and synthetic plots
   alike, never by ngspice's names: a DC sweep is `sweep`, not `v(v-sweep)`; a
   source's current is `i(VDD)`, not `i(vvdd)`; a probe's voltage is
-  `v(DUT.mid)`, not `v(xdut.mid)`; the noise spectra are `output_noise_spectrum`
+  `v(DUT/mid)`, not `v(xdut.mid)`; the noise spectra are `output_noise_spectrum`
   and `input_noise_spectrum`, not `onoise_spectrum` and `inoise_spectrum`, of
   kind `voltage_density`, not `voltage-density`; and a plot is named by its
   analysis, `ac`, not `AC Analysis`. A test that reads a plot through `Result`,

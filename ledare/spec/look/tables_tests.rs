@@ -108,7 +108,7 @@ fn stored_saving(name: &str, with_ac: bool, saving: bool) -> (Stored, std::path:
             vec![tran()],
             vec![Plot::real(
                 "tran",
-                &[("time", &times), ("v(DUT.tail)", &tails), ("v(out)", &outs)],
+                &[("time", &times), ("v(DUT/tail)", &tails), ("v(out)", &outs)],
             )],
         )
     } else {
@@ -491,7 +491,7 @@ fn captured(name: &str, solved: bool) -> (Stored, std::path::PathBuf) {
     let capture = if solved {
         Plot::real(
             "op",
-            &[("v(out)", &out), ("v(DUT.tail)", &tail), ("i(VDD)", &vdd)],
+            &[("v(out)", &out), ("v(DUT/tail)", &tail), ("i(VDD)", &vdd)],
         )
     } else {
         Plot::real("op", &[("no_operating_point", &point(1.0))])
@@ -646,7 +646,7 @@ fn a_term_that_the_capture_lacks_is_refused_by_its_name() {
     let refused = capture_of("bias_unsaved", true, &["v(\"DUT/far\")"]).unwrap_err();
     assert_eq!(
         refused,
-        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/far): its plot has no vector v(DUT.far)"
+        "call t/0/m/0's simulation 0 of stage 0's capture holds no v(DUT/far): its plot has no vector v(DUT/far)"
     );
 }
 
@@ -1969,7 +1969,7 @@ fn a_looks_save_on_a_cut_short_plot_holds_the_rows_that_were_stored() {
             failed: vec![Failing::aborted(0, ABORTED)],
             ..Session::of(vec![Plot::real(
                 "tran",
-                &[("time", &times), ("v(DUT.tail)", &tails), ("v(out)", &outs)],
+                &[("time", &times), ("v(DUT/tail)", &tails), ("v(out)", &outs)],
             )])
         }],
     );

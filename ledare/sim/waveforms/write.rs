@@ -25,11 +25,13 @@ use arrow_ipc::writer::{FileWriter, IpcWriteOptions};
 use arrow_schema::{DataType, Field, Metadata, Schema, SchemaRef};
 
 /// The format's version, which a file's schema states under
-/// [`VERSION_KEY`] and which the reader requires: 2, whose plots and vectors
+/// [`VERSION_KEY`] and which the reader requires: 3, whose plots and vectors
 /// are named in Ledare's words, a plot by its role and a vector by its
-/// label, kind and unit, where 1's were ngspice's
+/// label, kind and unit, a label's path's parts joined by `/`
+/// (proposals/names_and_terminals.md, "Vector labels"), where 2's were
+/// joined by `.` and 1's names were ngspice's
 /// (proposals/done/pdk_packages.md, "Version 2, a cutover").
-pub const VERSION: &str = "2";
+pub const VERSION: &str = "3";
 
 /// The schema's metadata key of the format's version.
 pub const VERSION_KEY: &str = "ledare.waveforms.version";
@@ -51,7 +53,7 @@ pub const FAILED_KEY: &str = "ledare.waveforms.failed";
 pub const ABORTED: &str = "aborted";
 pub const FAILED_AFTER: &str = "failed after";
 
-/// A field's metadata key of its vector's name, its label: `v(DUT.X1.mid)`.
+/// A field's metadata key of its vector's name, its label: `v(DUT/X1/mid)`.
 pub const NAME_KEY: &str = "ledare.waveforms.name";
 
 /// A field's metadata key of its vector's kind, Ledare's: `voltage`.
@@ -112,7 +114,7 @@ impl Part {
     }
 }
 
-/// A vector of a plot: its name, its label `v(DUT.X1.mid)`, its kind,
+/// A vector of a plot: its name, its label `v(DUT/X1/mid)`, its kind,
 /// `voltage`, and its unit, `V`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Vector {

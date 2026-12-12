@@ -48,7 +48,8 @@ rust_library(
     ],
 )
 
-# Every row of the design's card-rule and label tables, probe walk cases, and
+# Every row of the design's card-rule and label tables, a label's separator
+# held to the references' (`circuit_references::INSIDE`), probe walk cases, and
 # buffa round-trips of the step-6 interface protos. 0.1 s.
 rust_test(
     name = "names_test",
@@ -61,6 +62,7 @@ rust_test(
     deps = [
         ":names",
         "//ledare/circuit:circuit_rust_proto",
+        "//ledare/circuit:references_rust",
         "//ledare/quantity:quantity_rust",
         "//ledare/quantity:quantity_rust_proto",
         "//ledare/sim:index_rust_proto",

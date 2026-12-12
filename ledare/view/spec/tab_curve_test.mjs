@@ -179,39 +179,51 @@ test("a measurement's source names its current by its label, which the tab opens
   );
 });
 
-test("a probe of a net whose name holds a dot is found by Ledare's escaped label, which the tab opens on", async () => {
-  // Its one role a probe of the literal net `mid.tap` inside `DUT`,
-  // `DUT/mid.tap`, which
-  // the compile program labels `v(DUT.mid\.tap)` after the plot's `v(out)`:
-  // the tab opens on the probe's, named by the measurement, not on the
-  // plot's first, as a label built of the probe's spelling split at its
-  // dots, `v(DUT.mid.tap)`, would have it.
-  const probed = JSON.parse(JSON.stringify(CURVES));
-  probed.measurements.gain.roles = [["output", "probe", ["DUT/mid.tap"]]];
-  for (const result of Object.values(probed.results))
-    for (const call of Object.values(result.cv.calls))
-      for (const analysis of call.a)
-        analysis.s = analysis.s.map((series) =>
-          series[0] === "i(VIN)"
-            ? ["v(DUT.mid\\.tap)", ...series.slice(1)]
-            : series,
-        );
-  const dom = await load(specView("a", "response/gain@1", false, probed));
-  const root = viewOf(dom.window.document, "a");
-  await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
-  const select = curveTab(root).querySelector("select[data-vec]");
-  const groups = Array.from(select.querySelectorAll("optgroup")).map((g) => [
-    g.label,
-    Array.from(g.querySelectorAll("option")).map((o) => o.value),
-  ]);
-  assert.deepEqual(groups, [
-    ["Named by the measurement", ["v(DUT.mid\\.tap)"]],
-    ["Also saved", ["v(out)", "v(x)"]],
-  ]);
-  assert.equal(
-    curveTab(root).querySelector("h4").textContent,
-    "v(DUT.mid\\.tap), AC analysis",
-  );
+// The labels that Ledare's label writer gives a few probes' voltages
+// (tab_curve_labels.rs), each line a probe as a role spells it, a tab and
+// its vector's label: a dotted net's, `v(DUT/mid.tap)`, a bus's net's,
+// `v(DUT/X1/d\[3\])`, among them.
+const WRITTEN = fs
+  .readFileSync(path.join(import.meta.dirname, "tab_curve_labels.txt"), "utf8")
+  .split("\n")
+  .filter((line) => line)
+  .map((line) => line.split("\t"));
+
+test("a probe is found by the label that Ledare's writer gives its voltage, which the tab opens on", async () => {
+  // Its one role a probe, which the compile program labels after the
+  // plot's `v(out)`: the tab opens on the probe's, named by the
+  // measurement, not on the plot's first.
+  assert.equal(WRITTEN.length, 4);
+  for (const [probe, label] of WRITTEN) {
+    const probed = JSON.parse(JSON.stringify(CURVES));
+    probed.measurements.gain.roles = [["output", "probe", [probe]]];
+    for (const result of Object.values(probed.results))
+      for (const call of Object.values(result.cv.calls))
+        for (const analysis of call.a)
+          analysis.s = analysis.s.map((series) =>
+            series[0] === "i(VIN)" ? [label, ...series.slice(1)] : series,
+          );
+    const dom = await load(specView("a", "response/gain@1", false, probed));
+    const root = viewOf(dom.window.document, "a");
+    await click(dom, pane(root).querySelector('.cgrid td[data-cond="3"]'));
+    const select = curveTab(root).querySelector("select[data-vec]");
+    const groups = Array.from(select.querySelectorAll("optgroup")).map((g) => [
+      g.label,
+      Array.from(g.querySelectorAll("option")).map((o) => o.value),
+    ]);
+    assert.deepEqual(
+      groups,
+      [
+        ["Named by the measurement", [label]],
+        ["Also saved", ["v(out)", "v(x)"]],
+      ],
+      probe,
+    );
+    assert.equal(
+      curveTab(root).querySelector("h4").textContent,
+      label + ", AC analysis",
+    );
+  }
 });
 
 test("a condition chosen redraws the figure's host of its description, which a redraw then keeps", async () => {

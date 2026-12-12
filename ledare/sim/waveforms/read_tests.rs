@@ -227,13 +227,18 @@ fn a_dictionary_is_refused() {
 #[test]
 fn another_version_is_refused() {
     let (field, array) = doubles(&[1.0, 2.0]);
-    // Version 1, whose names were ngspice's, is another version.
-    let file = arrow_file(field.clone(), array.clone(), "1", options());
-    let error = refused("version.arrow", &file);
-    assert!(
-        error.contains("of the format's version Some(\"1\")"),
-        "{error}"
-    );
+    // Version 1, whose names were ngspice's, and version 2, whose labels
+    // joined their paths' parts by `.`, are other versions.
+    for former in ["1", "2"] {
+        let file = arrow_file(field.clone(), array.clone(), former, options());
+        let error = refused("version.arrow", &file);
+        assert_eq!(
+            error,
+            format!(
+                "the file is of the format's version Some({former:?}), where this reader reads \"3\""
+            ),
+        );
+    }
     let v4 = IpcWriteOptions::try_new(64, false, MetadataVersion::V4).expect("V4");
     let error = refused("v4.arrow", &arrow_file(field, array, VERSION, v4));
     assert!(error.contains("version V4, where it is V5"), "{error}");

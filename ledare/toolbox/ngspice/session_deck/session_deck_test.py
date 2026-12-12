@@ -108,16 +108,17 @@ def _request(path: Path) -> request_pb2.SessionRequest:
 
 def _escaped(component: str) -> str:
     """A path's component as a vector's label escapes it."""
-    return "".join(f"\\{c}" if c in "\\.()[]" else c for c in component)
+    return "".join(f"\\{c}" if c in "\\/()[]" else c for c in component)
 
 
 def _label(vector: vector_pb2.Vector) -> str:
     """A vector's label, as ledare/sim/names/label.rs writes it: its
     quantity alone without a path; `v(<path>)` or `i(<path>)` of a voltage
-    or a current; else `<path>[<quantity>]`."""
+    or a current; else `<path>[<quantity>]`, the path's components joined
+    by `/`."""
     if not vector.path:
         return vector.quantity
-    path = ".".join(_escaped(component) for component in vector.path)
+    path = "/".join(_escaped(component) for component in vector.path)
     if vector.quantity == "voltage":
         return f"v({path})"
     if vector.quantity == "current":

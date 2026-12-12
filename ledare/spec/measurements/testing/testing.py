@@ -283,8 +283,8 @@ def _voltage_key(net: str, inside: Sequence[str] = ()) -> str:
     label of the voltage (`_writer.label`), which a reader finds it by, with
     ASCII letters folded, as no two nets differ in their case alone. A
     top-level net `xDUT.mid` and a probe `("DUT", "mid")`, which ngspice
-    would flatten alike, are labelled apart (`v(xDUT\\.mid)` and
-    `v(DUT.mid)`)."""
+    would flatten alike, are labelled apart (`v(xDUT.mid)` and
+    `v(DUT/mid)`)."""
     return _writer.label("voltage", [*inside, net]).lower()
 
 

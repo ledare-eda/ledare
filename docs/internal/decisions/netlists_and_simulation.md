@@ -905,7 +905,7 @@ file: a float64 column for each vector, or two of a complex plot, its real part
 and then its imaginary part, in the plot's order; never null, without
 compression or dictionaries; its messages and buffers aligned to 64 bytes. The
 schema's metadata holds `ledare.waveforms.plot`, the plot's name, its role, and
-`ledare.waveforms.version`, `2`; a field's, `ledare.waveforms.name`,
+`ledare.waveforms.version`, `3`; a field's, `ledare.waveforms.name`,
 `ledare.waveforms.kind` and `ledare.waveforms.unit`, its vector's label, kind
 and unit as the next entry gives them, and, of a complex plot,
 `ledare.waveforms.part`, `real` or `imaginary`; a field's own name is the
@@ -924,11 +924,16 @@ and a plot without keys is the bytes that the writer wrote before them.
 *Rejected:* a key of a plot's own in `Plot` (every writer's literal would name
 it, a kernel's and a test's); the mark left to the session's record alone (a
 reader that opens a plot by its file, as a sign-off check's, would read a
-cut-short one). Version 2 is a cutover from 1, whose names and kinds were
-ngspice's: the reader refuses 1, and no reader of Ledare's reads it, as step 6's
-gate lists the commit before with that commit's own readers
-(proposals/done/pdk_packages.md, "Version 2, a cutover"). A record batch is a
-range of consecutive points, every one but the last of
+cut-short one). Each version is a cutover from the one before: the reader
+refuses every other version, in words that name the file's version and its own,
+and no reader of Ledare's reads a former one, as a plot is a build's output that
+the solve program of the same commit writes. Version 2 was a cutover from 1,
+whose names and kinds were ngspice's, as step 6's gate lists the commit before
+with that commit's own readers (proposals/done/pdk_packages.md, "Version 2, a
+cutover"); version 3 from 2, whose labels joined a path's parts by `.` and
+escaped a dot inside one (proposals/names_and_terminals.md, "Vector labels"),
+which reran every simulation, as the kernel writes the labels. A record batch is
+a range of consecutive points, every one but the last of
 `max(8, (8,388,608 // (8 × C) // 8) × 8)` rows, of `C` float64 columns, a
 complex vector's two among them, and the last of the rows left. The writer
 states its options, `IpcWriteOptions::try_new(64, false, MetadataVersion::V5)`,
@@ -1056,13 +1061,14 @@ alone, as a plot's (a call's id, its status and its error are text, and a field
 that its type left unset is a null).
 
 **A vector is identified by its plot's role, its quantity and its path; its
-label is its identity written in SPICE's notation with component escaping, and
-its Arrow field's name is that label or `real(<label>)` and `imag(<label>)` for
-a complex plot.** Every identity is a function of the lowered deck and the
-simulator's configuration alone, never of simulation-only annotations, so
-simulations that lower to identical decks share one name table
-(`ledare/sim/names`, `ledare/sim/vector.proto`; proposals/done/pdk_packages.md,
-"Ledare's names" and the user's decisions 24 and 26):
+label is its identity written with its path's parts joined by `/`, as a
+reference joins them, each part escaped, and its Arrow field's name is that
+label or `real(<label>)` and `imag(<label>)` for a complex plot.** Every
+identity is a function of the lowered deck and the simulator's configuration
+alone, never of simulation-only annotations, so simulations that lower to
+identical decks share one name table (`ledare/sim/names`,
+`ledare/sim/vector.proto`; proposals/done/pdk_packages.md, "Ledare's names" and
+the user's decisions 24 and 26):
 
 - **The plot's role** is `op`, `dc`, `ac`, `tran`, `noise` (spectra), `capture`
   or `noise_totals`, and becomes the plot's name (`ledare.waveforms.plot`). A
@@ -1084,49 +1090,62 @@ simulations that lower to identical decks share one name table
   inside the innermost subcircuit; empty for a whole-analysis quantity. A net or
   node keeps its name whole as written, and a node inside an external or
   extracted body keeps the body's name whole as one component (`XX1.mid`, so
-  `v(DUT.XX1\.mid)` for both probes `DUT/X1/mid` and `DUT/XX1.mid`; decision
-  26). A card drops its leading SPICE element letter if what remains is a strict
-  Ledare name (`[A-Za-z_][A-Za-z0-9_]*`, no trailing newline) and no other card
-  in the same subcircuit (or the top level) claims the same name, ASCII
-  case-folded, by its whole name or its name without its letter; otherwise it
-  keeps its whole name (`XDD1` beside `DD1` stays `XDD1` while `DD1` becomes
+  `v(DUT/XX1.mid)` for both probes `DUT/X1/mid` and `DUT/XX1.mid` after layout;
+  decision 26). A card drops its leading SPICE element letter if what remains is
+  a strict Ledare name (`[A-Za-z_][A-Za-z0-9_]*`, no trailing newline) and no
+  other card in the same subcircuit (or the top level) claims the same name,
+  ASCII case-folded, by its whole name or its name without its letter; otherwise
+  it keeps its whole name (`XDD1` beside `DD1` stays `XDD1` while `DD1` becomes
   `D1`, whereas `XDD1` beside `XD1` becomes `DD1`; `Ckeep` beside `Rkeep`,
   `X0`/`C0`/`R0`, and `VX0_gradient` beside `RX0_gradient` stay whole). A device
   that a PDK cell builds inside a card is the card alone when the cell builds
   one device, and `[card..., device]` when it builds several.
 - **The label** is computed by one function (`sim_names::label`, decision 24):
-  each `\`, `.`, `(`, `)`, `[` or `]` inside a path component is prefixed with
-  `\`, components are joined with `.`, and the quantity takes one of four forms:
-  `<quantity>` without a path, `v(<path>)` for `voltage`, `i(<path>)` for
-  `current`, and `<path>[<quantity>]` for any other quantity with a path
-  (`v(DUT\.mid)` beside `v(DUT.mid)`, `v(DUT.XX1\.mid)`,
-  `METERED3[channel_current]`). Because a quantity contains no escaped character
-  and each form ends in its own unescaped delimiter, no two distinct identities
-  share a label. The label is stored in `ledare.waveforms.name` and the Arrow
-  field's name (`real(<label>)` and `imag(<label>)` for a complex plot's two
-  columns); readers construct labels by this function and compare them whole,
-  never parsing labels, and a vector ngspice writes twice keeps two columns of
-  one label.
+  each `\`, `/`, `(`, `)`, `[` or `]` inside a path component is prefixed with
+  `\`, components are joined with `/`, the references' "inside"
+  (proposals/names_and_terminals.md, "Vector labels"), and the quantity takes
+  one of four forms: `<quantity>` without a path, `v(<path>)` for `voltage`,
+  `i(<path>)` for `current`, and `<path>[<quantity>]` for any other quantity
+  with a path (`v(DUT.mid)` of a top-level net beside `v(DUT/mid)` of `mid`
+  inside `DUT`, `v(DUT/X1/M1.d)`, `v(DUT/XX1.mid)`, `v(DUT/d\[3\])`,
+  `DUT/M1[saved_igs]`, `METERED3[channel_current]`). A dot is a part's own, a
+  net's that a pin names or an extracted block's flat net's, and isn't escaped:
+  the separator is. `sim_label` states the separator rather than linking the
+  references' crate (`circuit_references`), as the solver's kernel links it and
+  an edit of the references' crate would then rerun every simulation;
+  `names_test` holds the two equal. Because a quantity contains no escaped
+  character and each form ends in its own unescaped delimiter, no two distinct
+  identities share a label. The label is stored in `ledare.waveforms.name` and
+  the Arrow field's name (`real(<label>)` and `imag(<label>)` for a complex
+  plot's two columns); readers construct labels by this function and compare
+  them whole, never parsing labels, and a vector ngspice writes twice keeps two
+  columns of one label.
 
 *Rejected:* separate metadata keys per identity part (quantity plus one key per
 path component) with an unescaped visible label (two columns could show one
 visible label and every reader would compare several keys; decision 24); joining
 paths by `.` without escaping or components (`DUT.mid` at top level and `mid`
-inside `DUT` would collide); parsing an extracted body's node name as a
-schematic path by splitting leading `X<instance>.` prefixes (`v(DUT.X1.mid)`
-would misread a flat net named `XX1.mid` that belongs to no instance `X1`;
-decision 26); one name table for a whole request rather than per plot role (a
-net `onoise_total` and the noise totals' `v(onoise_total)` would collide);
-putting a simulation's own names in its session's table (simulations of one
-member may spell a probe differently or carry different annotations, and
-splitting members would change session grouping); a custom label form per
-quantity such as `noise(output)` (the four-form rule covers future quantities
-with no table to keep); always dropping a card's element letter (collides `X0`,
-`C0`, `R0` and `Ckeep`, `Rkeep`); dropping the letter whenever the remainder is
-a name and refusing collisions (rejects existing fixtures such as `Ckeep` beside
-`Rkeep`); and always keeping a card's whole SPICE name (leaks SPICE element
-letters such as `XDUT` and `VVDD` and PDK MOSFET forms `XM1`/`MM1` into every
-label).
+inside `DUT` would collide); joining them by `.` with each part's dots escaped,
+SPICE's notation, which version 2 wrote (a label spelled a path otherwise than
+every reference of Ledare's, `v(DUT.X1.M1\.d)` of the probe `DUT/X1/M1.d`, and a
+reader that built one of a probe had to rewrite its slashes); the label applied
+after the solver's action, by a step that renames a plot's vectors, so that a
+change of it reruns no simulation (every result on disk twice, which "ngspice's
+raw plots are read by the solver's kernel, ..." rejected); parsing an extracted
+body's node name as a schematic path by splitting leading `X<instance>.`
+prefixes (`v(DUT.X1.mid)` would misread a flat net named `XX1.mid` that belongs
+to no instance `X1`; decision 26); one name table for a whole request rather
+than per plot role (a net `onoise_total` and the noise totals' `v(onoise_total)`
+would collide); putting a simulation's own names in its session's table
+(simulations of one member may spell a probe differently or carry different
+annotations, and splitting members would change session grouping); a custom
+label form per quantity such as `noise(output)` (the four-form rule covers
+future quantities with no table to keep); always dropping a card's element
+letter (collides `X0`, `C0`, `R0` and `Ckeep`, `Rkeep`); dropping the letter
+whenever the remainder is a name and refusing collisions (rejects existing
+fixtures such as `Ckeep` beside `Rkeep`); and always keeping a card's whole
+SPICE name (leaks SPICE element letters such as `XDUT` and `VVDD` and PDK MOSFET
+forms `XM1`/`MM1` into every label).
 
 **A session's deck is run by hand by a tool of its own, each ngspice PDK's
 `<simulator>_session_deck`, outside every build and every solver action's key:

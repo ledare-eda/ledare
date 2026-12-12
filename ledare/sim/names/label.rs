@@ -2,17 +2,27 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 //! Escaped vector labels and Arrow column field names
-//! (proposals/done/pdk_packages.md, "Ledare's names", user's decision 24).
+//! (proposals/done/pdk_packages.md, "Ledare's names", user's decision 24),
+//! a label's path written as a reference's, its parts joined by `/`
+//! (proposals/names_and_terminals.md, "Vector labels").
 
 use crate::identity::{NameError, Part, is_quantity, quantities};
 
-/// Escapes one path component for SPICE-style path notation: prefixes each
-/// `\`, `.`, `(`, `)`, `[` or `]` with `\`.
+/// What joins a label's path's parts: the references' "inside"
+/// (`circuit_references::INSIDE`, ledare/circuit/references.rs). Stated here
+/// rather than linked, as the solver's kernel links this crate and an edit
+/// of the references' crate would then rerun every simulation;
+/// `//ledare/sim/names:names_test` holds the two equal.
+pub const SEPARATOR: char = '/';
+
+/// Escapes one path component of a label: prefixes each `\`, `/`, `(`, `)`,
+/// `[` or `]` with `\`. A dot is a part's own (`M1.d`, an extracted block's
+/// `XX1.mid`) and isn't escaped.
 #[must_use]
 pub fn escape_component(component: &str) -> String {
     let mut out = String::with_capacity(component.len());
     for ch in component.chars() {
-        if matches!(ch, '\\' | '.' | '(' | ')' | '[' | ']') {
+        if matches!(ch, '\\' | SEPARATOR | '(' | ')' | '[' | ']') {
             out.push('\\');
         }
         out.push(ch);
@@ -20,14 +30,14 @@ pub fn escape_component(component: &str) -> String {
     out
 }
 
-/// Joins path components with `.`, escaping each component with
+/// Joins path components with [`SEPARATOR`], escaping each component with
 /// [`escape_component`].
 #[must_use]
 pub fn format_path<S: AsRef<str>>(path: &[S]) -> String {
     let mut out = String::new();
     for (index, component) in path.iter().enumerate() {
         if index > 0 {
-            out.push('.');
+            out.push(SEPARATOR);
         }
         out.push_str(&escape_component(component.as_ref()));
     }
